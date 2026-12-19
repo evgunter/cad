@@ -309,8 +309,8 @@ pub(crate) fn sliver_text(
             "where {what} lies on its spline face's chart{at}, which the kernel does not yet read"
         ),
         WedgeRung::Span => format!(
-            "whether {what} meets its spline face the same way between the points it is read \
-             at, which its normal bound does not carry there"
+            "whether the faces at {what} meet the same way along all of it, between the points \
+             it is read at, which no reading of the whole edge decides there"
         ),
         WedgeRung::Sign => format!("whether the corner at {what} is convex or concave{at}"),
         WedgeRung::Pairing => {

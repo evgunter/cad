@@ -353,6 +353,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         geom_brep::contact::CONTACT_END_FOLDED => {
             "whether an edge's faces fold onto each other at an end of the edge"
         }
+        geom_brep::contact::CONTACT_ROW_ON_PLANE => {
+            "whether a spline face's edge lies on the plane it meets"
+        }
         geom_brep::CHART_ARM_COVERS => {
             "whether a spline face's curvature is bounded along all of an edge"
         }

@@ -906,7 +906,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// **The arms the contact reader decides over**
     /// ([`crate::contact::ContactArms`]), each face's curvature arm bounded
     /// over the walk's span: an analytic face's from its kind
-    /// ([`crate::curvature_arm::arm_bounds_over`]), a spline face's from
+    /// ([`crate::curvature_arm::arms_along`]), a spline face's from
     /// below through the walk's arm reader
     /// ([`crate::curvature_arm::chart_arm_over`]). A crossing's arm is the
     /// least of the reach's bound from below and the faces' bounds from
@@ -920,8 +920,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
     ) -> crate::contact::ContactArms<'r, T> {
         let points = reach.below();
         let bounds = [self.plus.surface, self.minus.surface].map(|surface| {
-            if let Some(bounds) =
-                crate::curvature_arm::arm_bounds_over(surface, self.carrier, self.span)
+            if let Some(bounds) = crate::curvature_arm::arms_along(surface, self.carrier, self.span)
             {
                 return (Some(bounds.0), Some(bounds.1));
             }
@@ -3113,42 +3112,33 @@ mod tests {
         (cone, plane)
     }
 
-    /// **A crossing is decided at the arm over the whole edge, not at the
-    /// stations'** (C7). A plane through a cone's apex, turned off its
-    /// tangent plane by `θ` about a ruling, crosses it along the ruling
-    /// with the sine `sin θ` everywhere; over `[10⁻³, 1]` the cone's arm,
-    /// its parallel radius, runs from `10⁻³·sin α` up. With `sin θ` past
-    /// the band at the first station's arm and inside it near the near end,
-    /// D1 reads the near stretch tangent: the reader decides no crease over
-    /// the edge, and the must-carry rule carries no transversal.
+    /// **A cone along a ruling levers no arm of its own** (C7). A plane
+    /// through a cone's apex, turned off its tangent plane by `θ` about a
+    /// ruling, crosses it along the ruling with the sine `sin θ`
+    /// everywhere, the cone's normal one vector along it as the plane's
+    /// is. Its parallel radius, which falls to zero at the apex, bounds no
+    /// arm of the dihedral there: the crossing is decided at the reach,
+    /// over an edge that reaches the apex as over one that stops short.
     #[test]
-    fn a_crossing_is_decided_at_the_edges_least_arm() {
+    fn a_ruling_crossing_is_decided_whatever_the_cones_parallel() {
         let alpha = 0.5_f64;
         let ruling = Vec3::new(alpha.sin(), 0.0, alpha.cos());
         let edge = geom::Curve3::line(Point3::new(0.0, 0.0, 0.0), geom::stated_direction(ruling));
-        let span = (1e-3, 1.0);
-        let (_, first) = crate::dihedral::interior_stations(&edge, span.0, span.1)
-            .next()
-            .unwrap();
-        let t1 = first.param();
-        let theta = (2.0 * band().escalate() / (t1 * alpha.sin())).asin();
-        let (cone, plane) = cone_and_turned_plane(alpha, theta);
         let reach = crate::ReachBounds::exact(fixture_lever(1.0));
-        let read =
-            crate::dihedral::pair_contact_class(&cone, &plane, &edge, span, false, reach, band());
-        assert!(
-            !matches!(read, Ok(Some(_))),
-            "the stations' arm proves no crease over the edge: {read:?}"
-        );
-        let carried =
-            crate::must_carry_over_edge(&cone, &plane, &edge, span.0, span.1, reach, band());
-        assert_ne!(carried, crate::MustCarryVerdict::Transverse);
-        // Turned well off the tangent plane, the crossing holds at the
-        // edge's least arm too.
-        let (cone, plane) = cone_and_turned_plane(alpha, 0.3);
-        let read =
-            crate::dihedral::pair_contact_class(&cone, &plane, &edge, span, false, reach, band());
-        assert!(matches!(read, Ok(Some(_))), "a plain crossing: {read:?}");
+        let theta = (2.0 * band().escalate()).asin();
+        for span in [(1e-3, 1.0), (0.0, 1.0)] {
+            let (cone, plane) = cone_and_turned_plane(alpha, theta);
+            let read = crate::dihedral::pair_contact_class(
+                &cone,
+                &plane,
+                &edge,
+                span,
+                false,
+                reach,
+                band(),
+            );
+            assert!(matches!(read, Ok(Some(_))), "{span:?}: {read:?}");
+        }
     }
 
     /// A bound from above read on first ask.

@@ -24,7 +24,10 @@
 //! the class the stations read:
 //!
 //! - **Two analytic faces along a line or a conic** ([`conic_first_cut`]):
-//!   each face's polynomial gradient composed with the carrier, written
+//!   each face's normal field along the carrier ([`Field`]: its implicit
+//!   gradient, or with the factor that vanishes at a chart singularity
+//!   divided out, a cone's on a ruling and a spindle's on a meridian),
+//!   composed with the carrier, written
 //!   in the tangent half-angle `s = tan(φ/2)` of the conic's own angle
 //!   (the parameter itself on a line), is a polynomial in `s`, so `w` is
 //!   a trigonometric polynomial of known degree in the angle (at most 7
@@ -46,6 +49,12 @@
 //! is decided within the band touches, and one in between is halved.
 //! Pieces that decide differently bracket a point where the contact turns
 //! (D1's mixed edge), named by the cover's own points ([`CoverPoint`]).
+//! An edge is an open cell: a piece that touches an end of the edge and
+//! decides nothing is read one order down there ([`end_read`]), and a
+//! crease whose sine closes at that end says whether the faces close flat
+//! or folded ([`Contact::Closes`]). A crossing is decided at the folded
+//! arm's bound from below over the whole edge, a touch at the reach's
+//! bounds as a station's is ([`ContactArms`]).
 
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, NonzeroSign, Real, Sign, Vec3};
 
@@ -91,6 +100,11 @@ pub const CONTACT_END_COSINE: &str = "contact_end_cosine";
 /// vertex reads and the edge does not.
 pub const CONTACT_END_FOLDED: &str = "contact_end_folded";
 
+/// The decision that a spline wall's row lies on the plane it meets
+/// ([`plane_cover`]): its distance from the plane, bounded over each knot
+/// span, within the band.
+pub const CONTACT_ROW_ON_PLANE: &str = "contact_row_on_plane";
+
 /// How many times the cover halves a piece it cannot decide.
 const DEPTH: u8 = 10;
 
@@ -102,12 +116,14 @@ const READS: usize = 512;
 const CONIC_PIECES: u32 = 8;
 
 /// **A point of the reader's cover of an edge**: the cover's first cut
-/// `piece` (a conic span's eighth, a shared row's knot span within the
-/// edge, a line's whole span), at the fraction `num / 2^depth` along it.
-/// On a shared row a piece's ends are its knots.
+/// `piece` (a conic span's eighth, a line's whole span, or on a shared
+/// row the knot span's index in the row chart's own order, which a row
+/// walked against the carrier's parameter runs from the edge's end to its
+/// start), at the fraction `num / 2^depth` along it. On a shared row a
+/// piece's ends are its knots.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CoverPoint {
-    /// The first cut's index, in the edge's own order.
+    /// The first cut's index, in the cover's order.
     pub piece: u32,
     /// The fraction's numerator.
     pub num: u32,
@@ -149,7 +165,9 @@ pub(crate) enum Contact<T> {
         from: CoverPoint,
         /// Where it ends.
         to: CoverPoint,
-        /// The stretch's ends on the carrier's parameter.
+        /// The stretch's ends on the carrier's parameter, in the cover's
+        /// order ([`CoverPoint`]): decreasing on a row walked against
+        /// the carrier.
         params: (T, T),
         /// Two crossings of opposite sign, rather than a crossing beside
         /// a touch.
@@ -670,6 +688,7 @@ fn end_read<T: Decide>(
         let [dot, plus, minus] = &p.cosine;
         let at = |b: &Bern<T>| from_end(b)[0];
         let cosine = at(dot) / (at(plus) * at(minus)).sqrt();
+        // question-mark: not-a-search — the order is decided; an end whose closing is not read is unread.
         let closes =
             crate::dihedral::decide_nonzero(CONTACT_END_COSINE, Margin::of(cosine), band).ok()?;
         return Some((sign, closes));
@@ -862,7 +881,8 @@ struct Homogeneous<T> {
 }
 
 /// A line's span, whole: `x` its points from `t0` to `t1`, `q = 1`, `d` its
-/// chord (a positive multiple of its tangent).
+/// derivative, along the carrier's own direction whichever way the span
+/// runs, as a conic's is.
 fn line_piece<T: Decide>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Homogeneous<T> {
     let (p0, p1) = (carrier.eval(t0), carrier.eval(t1));
     Homogeneous {
@@ -872,7 +892,7 @@ fn line_piece<T: Decide>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Homogeneous<T
             Bern::line(p0.z, p1.z),
         ],
         q: Bern::constant(T::one()),
-        d: bvec_const(p1 - p0),
+        d: bvec_const(carrier.deriv(t0)),
     }
 }
 
@@ -1019,11 +1039,12 @@ fn field<T: Decide>(surface: &Surface<T>, carrier: &Curve3<T>, band: Band) -> Fi
 /// along a line. A line on a cone is a ruling, along which the cone's
 /// normal holds still on each side of the apex and flips across it, and
 /// its polynomial gradient, `ρ·cos α` times the unit normal, is linear in
-/// the parameter and vanishes at the apex. The cone's normal there is the
-/// gradient at the line's end farther from the apex, held: the gradient
-/// at the nearer end is a non-negative multiple of it unless the apex
-/// lies inside the piece: the ends' heights along the axis from the apex
-/// (`"contact_ruling_apex"`) decided of one sign, or one of them zero.
+/// the parameter and vanishes at the apex. The cone's normal there is held
+/// as the sum of the gradients at the line's two ends, each a
+/// non-negative multiple of it unless the apex lies inside the piece: the
+/// ends' heights along the axis from the apex (`"contact_ruling_apex"`)
+/// decided of one sign, or one of them zero. The sum is as long as the
+/// longer of the two, the end farther from the apex.
 /// The piece has no gradient (`None`) where they are of opposite signs,
 /// both zero or undecided. The polynomial gradient's vanishing at an end
 /// the edge reaches would otherwise leave no piece touching that end a
@@ -1054,18 +1075,14 @@ fn along<T: Decide>(
             .ok()
             .map(|decided| decided.sign)
     };
-    let held = match (side(0)?, side(last)?) {
+    match (side(0)?, side(last)?) {
         (Sign::Zero, Sign::Zero) => return None,
-        (Sign::Zero, _) => last,
-        (_, Sign::Zero) => 0,
-        (a, b) if a == b => 0,
+        (Sign::Zero, _) | (_, Sign::Zero) => {}
+        (a, b) if a == b => {}
         _ => return None,
-    };
-    Some(bvec_const(Vec3::new(
-        g[0].0[held],
-        g[1].0[held],
-        g[2].0[held],
-    )))
+    }
+    let end = |k: usize| Vec3::new(g[0].0[k], g[1].0[k], g[2].0[k]);
+    Some(bvec_const(end(0) + end(last)))
 }
 
 /// The piece's sine from the two gradients' numerators and the carrier's
@@ -1148,7 +1165,7 @@ pub(crate) fn conic_reaches<T: Real>(faces: [&Surface<T>; 2], carrier: &Curve3<T
 /// line's span whole, a conic's [`CONIC_PIECES`] cuts) by the hulls of
 /// its square's numerator and denominator. `None` for a carrier that is
 /// neither a line nor a conic.
-pub(crate) fn axis_distance_bounds<T: Decide>(
+pub(crate) fn parallel_radii_along<T: Decide>(
     (apex, axis): (geom_core::Point3<T>, Vec3<T>),
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
@@ -1165,20 +1182,16 @@ pub(crate) fn axis_distance_bounds<T: Decide>(
     };
     let apex = Vec3::new(apex.x, apex.y, apex.z);
     let zero = T::zero();
-    Some(
-        pieces
-            .iter()
-            .fold((T::from_f64(f64::INFINITY), zero), |(lo, hi), h| {
-                let rel = bvec_minus(&h.x, &bvec_along(apex, &h.q));
-                let off = bvec_minus(&rel, &bvec_along(axis, &bvec_dot_const(&rel, axis)));
-                let (num_lo, num_hi) = bvec_dot(&off, &off).hull();
-                let (q_lo, q_hi) = h.q.times(&h.q).hull();
-                (
-                    lo.min((num_lo.max(zero) / q_hi).sqrt()),
-                    hi.max((num_hi / q_lo).sqrt()),
-                )
-            }),
-    )
+    pieces
+        .iter()
+        .map(|h| {
+            let rel = bvec_minus(&h.x, &bvec_along(apex, &h.q));
+            let off = bvec_minus(&rel, &bvec_along(axis, &bvec_dot_const(&rel, axis)));
+            let (num_lo, num_hi) = bvec_dot(&off, &off).hull();
+            let (q_lo, q_hi) = h.q.times(&h.q).hull();
+            ((num_lo.max(zero) / q_hi).sqrt(), (num_hi / q_lo).sqrt())
+        })
+        .reduce(|(lo, hi), (l, h)| (lo.min(l), hi.max(h)))
 }
 
 // ---------------------------------------------------------------------
@@ -1329,7 +1342,11 @@ pub(crate) fn net_cover<T: Decide>(
 /// and whether it is the edge's plus face).
 enum Partner<'a, T: Real> {
     Row(&'a Posed<T>),
-    Plane { normal: Vec3<T>, plus: bool },
+    Plane {
+        normal: Vec3<T>,
+        origin: Vec3<T>,
+        plus: bool,
+    },
 }
 
 /// **The cover of a spline wall's row against a plane** over the edge's
@@ -1339,18 +1356,20 @@ enum Partner<'a, T: Real> {
 /// numerator along the row and `n` the plane's unit normal (`normal`),
 /// the plus face's where `plane_plus`. A plane's normal is one vector
 /// everywhere, so this is the dihedral's sine at the wall's own points of
-/// the edge, which the wall holds exactly, whatever the row's distance
-/// from the plane.
+/// the edge, where the row is decided within the band of the plane on
+/// each knot span (`"contact_row_on_plane"`), so the plane holds them
+/// within the band too.
 ///
 /// `None` where the image is no iso line along a domain side of the
 /// wall's chart.
 ///
 /// # Errors
 ///
-/// As [`net_cover`].
+/// As [`net_cover`], and where a knot span of the row is not decided on
+/// the plane.
 pub(crate) fn plane_cover<T: Decide>(
     (chart, image): (&geom::NurbsSurface<T>, &crate::Pcurve<T>),
-    normal: Vec3<T>,
+    (normal, origin): (Vec3<T>, geom_core::Point3<T>),
     plane_plus: bool,
     span: (T, T),
     band: Band,
@@ -1363,6 +1382,7 @@ pub(crate) fn plane_cover<T: Decide>(
         &posed,
         Partner::Plane {
             normal,
+            origin: Vec3::new(origin.x, origin.y, origin.z),
             plus: plane_plus,
         },
         (at0, rate),
@@ -1404,13 +1424,13 @@ fn net_pieces<T: Decide>(
         /// The other chart's two rows, and whether its pose and the row
         /// chart's turn the normals apart.
         Rows([Vec<[T; 4]>; 2], bool),
-        Normal(Vec3<T>),
+        Normal(Vec3<T>, Vec3<T>),
     }
     let rows = |posed: &Posed<T>| [posed.row(0), posed.row(1)];
     let plus_rows = rows(plus);
     let across_side = match &partner {
         Partner::Row(minus) => Across::Rows(rows(minus), plus.flips != minus.flips),
-        Partner::Plane { normal, .. } => Across::Normal(*normal),
+        Partner::Plane { normal, origin, .. } => Across::Normal(*normal, *origin),
     };
     let breaks: Vec<(T, usize)> = knots.runs().collect();
     let mut last = 0_usize;
@@ -1419,22 +1439,24 @@ fn net_pieces<T: Decide>(
     for (j, w) in breaks.windows(2).enumerate() {
         last += w[0].1;
         let ((b0, _), (b1, _)) = (w[0], w[1]);
-        // Whether the span reaches into the edge at all, and where the
-        // edge's ends fall inside it.
+        // Whether the span reaches into the edge past the band, and where
+        // the edge's ends fall inside it. A span the edge enters only
+        // within the band of its far knot is read by its neighbour, whose
+        // piece starts at the edge's end itself, a sliver before its own
+        // knot included.
         if place(b1 - ua)? != Sign::Positive || place(ub - b0)? != Sign::Positive {
             continue;
         }
         let span = b1 - b0;
-        let zero = T::zero();
-        let xa = if place(ua - b0)? == Sign::Positive {
+        let xa = if place(ua - b0)? == Sign::Negative {
+            T::zero()
+        } else {
             (ua - b0) / span
-        } else {
-            zero
         };
-        let xb = if place(b1 - ub)? == Sign::Positive {
-            (ub - b0) / span
-        } else {
+        let xb = if place(b1 - ub)? == Sign::Negative {
             T::one()
+        } else {
+            (ub - b0) / span
         };
         let k = last - 1;
         let at = |net: &[[T; 4]]| homogeneous_span(&bezier_span(values, p, k, net));
@@ -1474,7 +1496,19 @@ fn net_pieces<T: Decide>(
             }
             // `(N × n)·B′` with `N = B′ × D` the row's chart normal and `n`
             // the plane's unit normal, over `|N|·|B′|`.
-            Across::Normal(normal) => {
+            Across::Normal(normal, origin) => {
+                // The row on the plane: its distance `(a − w·o)·n / w`,
+                // bounded over the span by its numerator's hull over the
+                // least weight.
+                let off = bvec_dot_const(&bvec_minus(&a0, &bvec_along(*origin, &w0)), *normal);
+                let ((lo, hi), (least, _)) = (off.hull(), w0.hull());
+                let gap = lo.abs().max(hi.abs()) / least;
+                // question-mark: not-a-search — every span of the row must lie on the plane.
+                if crate::dihedral::decide_magnitude(CONTACT_ROW_ON_PLANE, Margin::of(gap), band)?
+                    != geom_core::k_stats::Magnitude::Zero
+                {
+                    return Err(crate::dihedral_side::unread(CONTACT_ROW_ON_PLANE, band));
+                }
                 let np = bvec_dot(&cp, &cp);
                 (
                     bvec_dot(&bvec_cross(&cp, &bvec_const(*normal)), &bn),
@@ -1533,12 +1567,12 @@ pub(crate) fn contact_over<T: Decide>(
         return Some(decide_cover(cover, arms, band));
     }
     let plane = |face: &Surface<T>| match face {
-        Surface::Plane { frame, .. } => Some(frame.axis()),
+        Surface::Plane { frame, .. } => Some((frame.axis(), frame.origin())),
         _ => None,
     };
     let cover = match (plane(plus), plane(minus)) {
-        (None, Some(normal)) => plane_cover(wall(plus, image_plus)?, normal, false, span, band)?,
-        (Some(normal), None) => plane_cover(wall(minus, image_minus)?, normal, true, span, band)?,
+        (None, Some(plane)) => plane_cover(wall(plus, image_plus)?, plane, false, span, band)?,
+        (Some(plane), None) => plane_cover(wall(minus, image_minus)?, plane, true, span, band)?,
         _ => net_cover(
             [wall(plus, image_plus)?, wall(minus, image_minus)?],
             span,
@@ -1799,5 +1833,45 @@ mod tests {
             matches!(short, Ok(Contact::Crossing(NonzeroSign::Negative))),
             "{short:?}"
         );
+    }
+
+    /// The lemon of signed major radius `−½` and minor radius `1` about
+    /// the z axis: the arc of each meridian circle (centre `½` off the axis
+    /// on the far side, radius `1`) that keeps to the near side of the
+    /// axis, between its poles at `z = ±√3/2`.
+    fn lemon() -> Surface<f64> {
+        Surface::Spindle {
+            frame: frame([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+            sheet: geom::SpindleSheet::fixture(-0.5, 1.0, Tol::witness()),
+        }
+    }
+
+    /// **A spindle reads its normal field** (C7): along a meridian that
+    /// runs pole to pole, the meridian sphere's gradient `p − c`, nonzero
+    /// at the poles where the quartic's gradient vanishes, so the lemon's
+    /// cap rim against the meridian plane reads a crossing over its whole
+    /// edge, poles included; along a latitude, the quartic's gradient
+    /// signed for the lemon, so the lemon's equator against the plane
+    /// `z = 0` reads one too.
+    #[test]
+    fn a_spindle_reads_its_normal_field_pole_to_pole() {
+        let lemon = lemon();
+        let cap = plane([0.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+        let third = core::f64::consts::FRAC_PI_3;
+        let meridian = Curve3::circle(
+            p([-0.5, 0.0, 0.0]),
+            v([0.0, 1.0, 0.0]),
+            geom_core::Size::fixture(1.0),
+            v([1.0, 0.0, 0.0]),
+        );
+        let rim = read([&lemon, &cap], &meridian, (-third, third));
+        assert!(crossing(&rim), "the cap rim, pole to pole: {rim:?}");
+        let floor = plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+        let equator = read(
+            [&lemon, &floor],
+            &circle(0.0, 0.5),
+            (0.0, core::f64::consts::TAU),
+        );
+        assert!(crossing(&equator), "the equator: {equator:?}");
     }
 }

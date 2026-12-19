@@ -4,7 +4,7 @@ kind: issue
 title: A loft or sweep mints a wall-wall junction as one wall's chart image, never as a shared row of both charts
 status: open
 opened: 2026-12-17
-priority: P3
+priority: P1
 cost: M
 design: true
 ---

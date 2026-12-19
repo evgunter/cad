@@ -77,19 +77,28 @@ pub(crate) fn principal_radius<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
 /// and from above: [`curvature_lever_arm`] at every point of `carrier`
 /// over `span`. A uniform arm where the face's is the same at every point
 /// ([`uniform_curvature_arm`]); a cone's parallel radius, the carrier's
-/// distance from its axis ([`crate::contact::axis_distance_bounds`]).
+/// distance from its axis ([`crate::contact::parallel_radii_along`]),
+/// except along a ruling, where the cone's normal is one vector and the
+/// cone bounds no arm, as a plane does.
 /// `None` for a spline face, or a cone along a carrier that is neither a
 /// line nor a conic.
 #[must_use]
-pub(crate) fn arm_bounds_over<T: geom_core::Decide>(
+pub(crate) fn arms_along<T: geom_core::Decide>(
     s: &Surface<T>,
     carrier: &Curve3<T>,
     span: (T, T),
 ) -> Option<(Lever<T>, Lever<T>)> {
     match *s {
         Surface::Nurbs(_) | Surface::Approx(_) => None,
+        // Along a ruling the cone's normal holds still, as a plane's does:
+        // its parallel's bend levers no turn of the dihedral along the
+        // edge, which the apex does not close, so it bounds no arm there.
+        Surface::Cone { .. } if matches!(carrier, Curve3::Line(_)) => {
+            let flat = Lever::curvature_radius(T::from_f64(f64::MAX));
+            Some((flat, flat))
+        }
         Surface::Cone { frame, .. } => {
-            let (lo, hi) = crate::contact::axis_distance_bounds(
+            let (lo, hi) = crate::contact::parallel_radii_along(
                 (frame.origin(), frame.axis()),
                 carrier,
                 span,

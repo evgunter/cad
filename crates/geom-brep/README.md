@@ -79,11 +79,13 @@ bound read per surface. It picks its curve by construction rather than
 by measurement, so it owes no transversality margin; what its
 certificate does measure is decided with a margin, as everything the
 kernel measures is. A shared row also reads its contact class over the
-whole row, never at sampled feet alone (C7's contact reader, through
-`row_contact`). Two walls, spline or
-analytic, must cross along all of it or touch along all of it, as a
-blend's section between two bands does; a row that does neither
-refuses, and so does a row that reaches its chart's singular point (a
+whole row, never at sampled feet alone (today's means: C7's contact
+reader, through `row_contact`). Two walls must cross along all of it,
+or touch along all of it where the reader reads a touch: two analytic
+walls, or two spline walls whose charts hold the same net along the
+row, as a blend's section between two bands does (a touching row whose
+two charts hold different nets is not read, and refuses); a row that
+does neither refuses, and so does a row that reaches its chart's singular point (a
 cone's apex). A spline wall's row on an implicit partner (a side of the
 wall's domain within ε of the partner's surface, such as a lofted
 wall's rim on a plane face) is the edge as it stands: exact on the
@@ -1985,10 +1987,13 @@ geometry and never by the class the stations read:
   holding the same net along it: `det(B′, D₊, D₋)`, `B` the row and `D`
   each chart's derivative across it, is a B-spline whose control
   coefficients bound it;
-- a spline wall's row against a plane: the plane's normal is one vector
-  everywhere, so `(N × n)·B′`, `N` the wall's chart normal along the
-  row, is the sine at the wall's own points of the edge, a B-spline
-  bounded as the row of two charts is (`contact::plane_cover`);
+- a spline wall's row against a plane: the row is decided within the
+  band of the plane over each knot span (its distance's control
+  coefficients against the plane, `contact_row_on_plane`), so the
+  plane holds its points within the band; the plane's normal is one vector everywhere,
+  so `(N × n)·B′`, `N` the wall's chart normal along the row, is the
+  sine at those points, a B-spline bounded as the row of two charts is
+  (`contact::plane_cover`);
 - a crease anywhere else: the turn bound (each face's normal turns
   across a span by at most its largest principal curvature times the
   length of its points' path, `NurbsLane::window_normal_turn` and
