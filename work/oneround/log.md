@@ -3260,3 +3260,8 @@ Times in this entry are clock readings where given. The first three items happen
   - Two issues filed: an overlap's bound carries its stored point (P2, M); a line carrier's parameter and its projection coordinate part on the rounded axis (P3, M). The lane withdrew its earlier explanation of why `t(p1)` fails; the second issue leaves the cause open.
   - CI: every red is main's.
   The delta read went to the original reviewer (`session_01EdpJs6UGuo8S43xPJVhDga`): re-run the threshold row's mutant on seeds the lane did not pick, and judge whether the cut lists' end owes a row. The PR merges after 9580.
+- 2026-12-19 13:31Z — Corner fork: the lane bisected and traced the stuck turned cone-top leg (lane/round13-stuck-leg-1325.md, 0632b068d0f).
+  - The cause is CR_NEAR alone. With it, a line a few ulps inside a window-end side reads as not on the side, so the pair bisects toward the line forever while also splitting along u. The fold blows up level by level and runs to the 65,536 budget. There is no loop.
+  - This is B's round-13 risk, realised.
+  - Round 15 went to both designers (briefs/corner-r15.md, 196ae6cf2f5). The questions: is the fix in the build (cut at the near bound and drop the line's strip) or in the rule; what certifies the dropped strip; is the window end placed right; and what to build next, with which legs.
+  - The lane holds CR_NEAR and goes on with the round-14 pin work.
