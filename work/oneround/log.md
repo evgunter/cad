@@ -3152,3 +3152,13 @@ Times in this entry are clock readings where given. The first three items happen
   - **Lands as:** the readers, main's two slacks named, and no line cut. Rows filed for the line cut D, the turn as a count, one value per line, and removing the two slacks.
   - If nodes or the 4 mirrored cone legs stay red, neither form lands.
   - Lane build sent (`briefs/corner-r13-lane.md` @ `d100954fcbc`). The designers hold.
+- 12:20Z **PR 9580 (floor), final report on `2a7e30ee83`** (run 50477038615).
+  - **Every red but N1's kink row is main's:**
+    - `enclosure_mints`;
+    - the tour walk at the least ε (bottle wall 3, reproduced on main `02e8b146d`);
+    - the slow set's 8: offer_rows; cone apex ×3, pierce-graze, bisector and square_search (red in nightly 50394791717); tier_gate TAIL_TURBINE (red on main `02e8b146d` locally, filed in green).
+  - Also filed: the lens row pinned red at the least ε (`a-far-arcs-lenses-validate-only-at-1e-12s-rounding`).
+  - The per-decision differential moves no reading.
+  - **The lane reports no N1–N3 ruling,** but I sent it at 20:21Z and 21:44Z yesterday; likely lost to a compaction. Re-sent in substance:
+    - N1 and N2: (b), the carrier held about a point of its piece. Scope it first (readers, placement, cut), then build it in this unit or one stacked under it.
+    - N3: the count first (rows, the smallest natural body, the ε where it begins, what a local form takes), then perhaps to Ev.
