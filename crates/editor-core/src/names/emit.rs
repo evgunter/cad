@@ -148,8 +148,7 @@ pub enum NamingError {
         what: &'static str,
     },
     /// An edge's split lineage cycles, as `topo::Body::split_root`
-    /// refuses it where an emitter chases through it (the emitters' own
-    /// walks over the copies panic instead, `names::chase`) — the same category of kernel bug as
+    /// refuses it where an emitter chases through it — the same category of kernel bug as
     /// [`Self::Emission`], carrying the one thing the repair needs
     /// that a sentence cannot supply: WHICH edge.
     ///
