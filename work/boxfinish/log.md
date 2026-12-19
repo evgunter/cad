@@ -4331,3 +4331,12 @@ Both delta reads of PR 9083 (`c03d65762e`) are APPROVE-WITH-FIXES. Both found th
 - **Code:** the unheld read-back, a dead `Reached` write, an unreachable typed refusal, and the revolve apex's mixed spelling.
 
 Next: I read the delta myself.
+
+## 2026-12-19 19:09 UTC: read door's delta read out
+
+PR 8459 merged main twice today (head `674df77ea3`) and re-measured the three open questions:
+- **A2:** on today's main the tilted cut no longer parts, and the head certifies more than main at ±0.4.
+- **A3:** on the zero-budget document main takes about 3 s and the head about 100 s. That ratio is down from about 50× to about 33× because main itself slowed.
+- **C1:** the point refuter's rows build 4 to 10 forms.
+
+The delta read (`probe/briefs/review-read-door-delta.md` @ `3def7ac19c`) went to both reviewers as one identical message. It asks what closed A2's gap, for a bound on A3, and for an input on C1. I'll rule on the three with their reports.
