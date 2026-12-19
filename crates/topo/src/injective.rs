@@ -65185,6 +65185,187 @@ mod lens_reading_rows {
         }
     }
 
+    /// R2 PROBE (measurement only). A line and an arc at `V`, read alone:
+    /// every sampled point of `O` the cell holds lies in the presented
+    /// region.
+    #[test]
+    fn r2_probe_every_sampled_curve_point_lies_in_the_region_read_alone() {
+        let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next = move || {
+            state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = state;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let (mut read, mut cut, mut kept, mut bad) = (0, 0, 0, Vec::new());
+        let mut cut_back = Vec::new();
+        let mut worst_all: f64 = 0.0;
+        let thetas = [
+            0.0, 1e-9, 1e-6, 1e-3, 0.05, 0.3, 0.8, 1.2, 1.5, 1.5607, 1.5707, 1.570_796, 1.5708,
+            1.58, 1.7, 2.2, 2.9, 3.1, 3.141_592,
+        ];
+        for round in 0..6000 {
+            let theta = if round % 3 == 0 {
+                next() * core::f64::consts::PI
+            } else {
+                thetas[(next() * thetas.len() as f64) as usize % thetas.len()]
+            };
+            let r = [0.02, 0.1, 0.5, 2.0, 30.0][(next() * 5.0) as usize % 5];
+            let len = [0.03, 0.2, 1.0][(next() * 3.0) as usize % 3];
+            let ccw = next() < 0.5;
+            let span = [0.05, 0.5, 1.0, 3.0, 6.0][(next() * 5.0) as usize % 5];
+            let shift = [0.0, 0.0, -1e-12, -1e-10, -1e-9, 1e-10][(next() * 6.0) as usize % 6];
+            let shape = (next() * 3.0) as usize % 3;
+            let a = [0.0, 1e-12, 1e-3, 0.01, 0.05][(next() * 5.0) as usize % 5];
+            let b = [1e-9, 0.004, 0.02, 0.05, 0.3][(next() * 5.0) as usize % 5];
+            let d = [0.005, 0.02, 0.2][(next() * 3.0) as usize % 3];
+            let c = [-0.4 * d, 0.0, 1e-9, 0.01][(next() * 4.0) as usize % 4];
+            // Mirror in `x` for the shape whose line arrives at `V`.
+            let m = if shape == 1 { -1.0 } else { 1.0 };
+            let heading = if shape == 1 {
+                core::f64::consts::PI - theta
+            } else {
+                theta
+            };
+            let normal = if ccw { m } else { -m };
+            let from = (m * shift, 0.0);
+            let centre = (
+                from.0 - normal * r * heading.sin(),
+                from.1 + normal * r * heading.cos(),
+            );
+            let circle = circle_from(centre, from, r, normal);
+            let far = pmid(circle.eval(iv0(span)));
+            let line = match shape {
+                0 => rim(1, [11, 13], segment((0.0, 0.0), (len, 0.0)), true),
+                1 => rim(1, [13, 11], segment((-len, 0.0), (0.0, 0.0)), true),
+                _ => rim(1, [13, 11], segment((len, 0.0), (0.0, 0.0)), false),
+            };
+            let ties = if theta == 0.0 && ccw {
+                vec![(11, tie([1, 2], m, 1.0, r.min(0.5)))]
+            } else {
+                Vec::new()
+            };
+            let (u, v) = if shape == 1 {
+                ((-b, a), (-c, d))
+            } else {
+                ((-a, b), (-c, d))
+            };
+            let piece = plane_piece(
+                vec![
+                    line,
+                    rim(
+                        2,
+                        [11, 12],
+                        (circle.clone(), (iv0(0.0), iv0(span))),
+                        shape == 1,
+                    ),
+                ],
+                &[(11, (0.0, 0.0)), (12, (far.x, far.y)), (13, (m * len, 0.0))],
+                ties,
+                (u, v),
+            );
+            let corner = Corner {
+                vertex: super::margin_rows::key(11),
+                read: 0,
+                other: 1,
+                on: OnShared::Alone,
+                lens: false,
+            };
+            let Some(h) = plane_curve(piece.surface, &piece.boundary.edges[1], band()) else {
+                continue;
+            };
+            let Ok(Presentation::Of(q)) = present_plane_corner(&piece, corner, h, band()) else {
+                continue;
+            };
+            read += 1;
+            let Map::Affine { o, a: ax, b: bv } = q.map else {
+                continue;
+            };
+            let (o, ax, bv) = (o.map(mid), ax.map(mid), bv.map(mid));
+            let det = ax[0] * bv[1] - ax[1] * bv[0];
+            let scale = (ax[0] * ax[0] + ax[1] * ax[1]).sqrt();
+            let is_cut = matches!(q.zero, Zero::Point(..)) && a > 0.0;
+            if is_cut {
+                cut += 1;
+                if theta > core::f64::consts::FRAC_PI_2 {
+                    cut_back.push(format!("theta {theta} shape {shape} ccw {ccw} r {r} a {a} cell {u:?} x {v:?} x {:?} zero {:?}", q.x, q.zero));
+                }
+            } else {
+                kept += 1;
+            }
+            let mut worst: f64 = 0.0;
+            let n = 4000;
+            for i in 0..=n {
+                let t = span * f64::from(i) / f64::from(n);
+                let w = pmid(circle.eval(iv0(t)));
+                if w.x < u.0 || w.x > u.1 || w.y < v.0 || w.y > v.1 {
+                    continue;
+                }
+                let (dx, dy) = (w.x - o[0], w.y - o[1]);
+                let x = (dx * bv[1] - dy * bv[0]) / det;
+                let y = (ax[0] * dy - ax[1] * dx) / det;
+                worst = worst.max((q.x.0 - x).max(q.y.0 - y).max(x - q.x.1).max(y - q.y.1) * scale);
+            }
+            worst_all = worst_all.max(worst);
+            if worst > 2e-9 {
+                bad.push(format!(
+                    "theta {theta} r {r} len {len} ccw {ccw} span {span} shift {shift} shape \
+                     {shape} cell {u:?} x {v:?} zero {:?} x {:?}: off by {worst:e}",
+                    q.zero, q.x
+                ));
+            }
+        }
+        println!("R2-FUZZ read {read} cut {cut} kept {kept} worst {worst_all:e}");
+        assert!(cut_back.is_empty(), "cut past a right angle: {cut_back:#?}");
+        assert!(
+            bad.is_empty(),
+            "{} bad of {read}: {:#?}",
+            bad.len(),
+            &bad[..bad.len().min(12)]
+        );
+        assert!(cut > 50 && kept > 50, "read {read} cut {cut} kept {kept}");
+    }
+
+    /// R2 PROBE (measurement only). The horn against every sector of a
+    /// grid: certified only where the sector holds no direction of the
+    /// horn's face in the cell.
+    #[test]
+    fn r2_probe_no_sector_over_the_horn_is_parted() {
+        let mut parted = Vec::new();
+        let mut wrong = Vec::new();
+        let mut off_quadrant_unparted = Vec::new();
+        for i in 0..72 {
+            let from = -180.0 + 5.0 * f64::from(i) + 0.37;
+            for width in [4.0, 25.0, 61.0, 89.0, 118.0, 170.0] {
+                let to = from + width;
+                let got = horn_against_sector(from, to);
+                // The horn's face in its cell lies in directions 0° to
+                // under 2.9° (`y < x²` at `x ≤ 0.05`).
+                let holds = |lo: f64, hi: f64| {
+                    [-360.0, 0.0, 360.0]
+                        .iter()
+                        .any(|k| from < hi + k && to > lo + k)
+                };
+                if got {
+                    parted.push((from, to));
+                    if holds(0.0, 2.86) {
+                        wrong.push((from, to));
+                    }
+                } else if !holds(0.0, 90.0) {
+                    off_quadrant_unparted.push((from, to));
+                }
+            }
+        }
+        println!(
+            "R2-SECTORS parted {} of 432; off the quadrant and unparted {}: {:?}",
+            parted.len(),
+            off_quadrant_unparted.len(),
+            off_quadrant_unparted
+        );
+        assert!(wrong.is_empty(), "parted over the horn: {wrong:?}");
+    }
+
     /// A plane horn at the far end `V′` of a short line: on `z = 0`, `E`
     /// from `V` at the origin to `V′ = (0.04, 0)`; `O′` the circle of
     /// radius a half tangent to `E` at `V′`, leaving it back along `E`'s
