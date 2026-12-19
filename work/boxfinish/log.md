@@ -4296,3 +4296,16 @@ I read the diff myself (orchestrator's-read tier). Hosted run 49199949950 is gre
 - ONEROUND's PR 9016 merged 2026-12-15; PR 9127 was retargeted to main and the lane merged main (`f4a0f3d9b7`). I read what the merge wrote by hand and accepted it, including one move: `assert_copies_alike` went from `src` to the test helper module `crates/topo/tests/dual_copies/mod.rs`. The new `CertifiedEnclosure` bound on `copy_out::stored_differences` made it a compound bound the bounds allowlist refuses, and its only callers are integration rows. Also `CopyStop::NullScaffold` → `NoCarrier`, after main's renames.
 - 9016's final form changed nothing for this unit. `rounding_bound` is no longer reached by production code and stays for ONEROUND's row (it needs Ev's sign-off on a README clause).
 - The review tier was a single review, delivered and adjudicated on 12-13; the closing list was taken then. Hosted run 50509117531 is green at every job. Merged with today's main (doc and tracker changes only since that head).
+
+## 2026-12-19 16:39 UTC: two-doors' pair out; the switch dispatched
+
+- **Two-doors (PR 9104):** the merge of main is in at `48c54bb062`. Main's conflicts were 35 files, and approx-slot's three couplings are settled:
+  - (a) the `rounds` carry is gone with main's `copy_out`;
+  - (b) the `SurfaceImage` prose is rewritten, and `SurfaceImage` is deleted;
+  - (c) the projection of a `Surface::Approx` stays `Approx`, since no surface holds a certificate since PR 9197.
+  The pair's byte is drawn and committed to `analysis/second-reviewer/boxfinish-two-doors`. Both reviewers have the same brief (`probe/briefs/review-two-doors.md` @ `cd7fa4fabe`) and are dispatched concurrently on the frozen head. The lane's own blind spot, hand-written `without_tangent` projections on `topo`'s crate-private readings, is in the reviewers' claims, and I rule on it with their reports. The lane filed `work/green/main-red-a-dual-interval-copy-out-row-overflows-its-test-threads-stack.md` (P1, red on main).
+- **The replay-finish switch** (`a-replay-finish-admits-a-body-the-builds-own-finish-refuses`, P1, H) opens now that piece-sort has landed. Implementer on Opus 5.5, `session_013QoYWUbMFSju6yAhZ2T8kA`, branch `boxfinish/replay-switch`, brief `probe/briefs/replay-switch.md` @ `7546931105`. Tier: DUAL, a concurrent pair, letter H, as the cut set it on 2026-12-06: it changes the finished type at a scalar, the type every door takes. The brief folds in what DL3 owes here:
+  - the dual edge door's refusal at checks 3 to 6 is shown at the dual's finish;
+  - the riding move row closes here;
+  - the node-for-node comparison with the record is built while the record still exists;
+  - the cost at one slot is measured against the undertaking.

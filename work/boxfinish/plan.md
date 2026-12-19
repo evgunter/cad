@@ -21,14 +21,14 @@ The box scalars' tier-3 readers can read a sweep leaf over a box, at a cost a re
 
 ### In flight
 
-- **Seat digests** (`the-seat-digests-of-four-documents-moved-at-9108-and-are-pinned-unjudged`, P1): implementer out; single FULL review on Fable.
+- **The replay-finish switch** (`a-replay-finish-admits-a-body-the-builds-own-finish-refuses`, P1, H): implementer out; dual tier.
 - **After the reader door:** kinds 1–3 of PR 9097's readings rows, then the door's panic (`the-reader-door-keeps-an-answering-attempts-escalation-where-one-is-a-kernel-defect`).
 
 ### Chains
 
 These are serial, and each starts when the one before it is merged.
 
-1. **Piece-sort** (`the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel`, PR 9127, retargeted to main once ONEROUND's PR 9016 merged): merging main, then lands.
+1. **Piece-sort**: merged (PR 9127, 2026-12-19).
 2. **The replay-finish switch** (`a-replay-finish-admits-a-body-the-builds-own-finish-refuses`). It also wires the dual edge door's refusal, under DUAL-DESIGN DL3.
 3. **Two rows parked on the switch:** `a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six` and `a-sensitivity-request-is-one-gated-build-and-the-record-goes`.
 4. **`delete-the-box-scalar-sweep-leaf-switch`**, last. Its `blocked_on` lists the rows that stand before it.
