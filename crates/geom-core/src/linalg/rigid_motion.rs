@@ -191,9 +191,10 @@
 //! long and the distance to the polar factor, `(I + G)^½ − I` applied to
 //! it, half that to first order, under `7.8u`. A frame past it is squared
 //! about its `w`, and a squared seam is posed so it does not cancel
-//! (`square_part`): the squared outputs stand under `4.5u` (their exact
-//! Gram entries under `8.8u` over two million drawn, so a squared frame
-//! measured again is kept, bit for bit). The mints that sign, permute or
+//! (`square_part`) and its `v` normalized, so the squared outputs stand
+//! under `4u` and their exact Gram entries under `5.4u` (over two million
+//! drawn from frames the door admits), well inside the keep threshold: a
+//! squared frame measured again is kept, bit for bit. The mints that sign, permute or
 //! re-place a frame's axes store a minted frame's entries. So every
 //! stored frame is within `8u` of the rotation it holds, whatever chain
 //! made it, and no chain of products drifts. It is a property of
@@ -1467,7 +1468,16 @@ fn square_part<T: Real>(a: Vec3<T>, x: Vec3<T>) -> Vec3<T> {
 /// `w × u`.
 fn squared_square_to<T: Real>(w: UnitVec3<T>, u: Vec3<T>) -> (UnitVec3<T>, UnitVec3<T>) {
     let u = UnitVec3::squared(square_part(w.get(), u));
-    (u, UnitVec3::cross_of_orthonormal(w, u))
+    let v = match T::WITNESS {
+        // At a point scalar `w × u` carries both columns' norms' rounding
+        // and its own; normalized, it stands as near unit as they do, so
+        // a squared frame's Gram entries stay well under the keep
+        // threshold and measuring it again keeps it (module docs, "The
+        // mint invariant").
+        crate::Witness::Inexact => UnitVec3::squared(w.get().cross(u.get())),
+        crate::Witness::Exact => UnitVec3::cross_of_orthonormal(w, u),
+    };
+    (u, v)
 }
 
 /// The columns `[u, v, w]` of [`RigidMotion::squared_about`] of `w`
