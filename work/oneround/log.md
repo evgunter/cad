@@ -2964,3 +2964,7 @@ Times in this entry are clock readings where given. The first three items happen
   - Every cut tried, including A's narrowest, costs the cut rod's departures at a wall cell beside a ruling. Both designers read that as the reader's gap, exposed by the cut, not the cut's fault (medium confidence, untraced).
   - **Split only on an interim:** round 5 alone with known refusals (A), or main's vacuous-touch slack kept and named (B).
   - **Ruled (sequencing):** the lane builds the agreed final state now: print first, then the reader's extension, then the eight bodies and the rod at four ε. The interim question goes back to the designers only if the extension fails.
+- 01:13Z **PR 9032 (sphere-cusp) merged** (`e8deadd3d38`) on my read of fix pass 3 (`5435c36db4f`).
+  - D-1 to D-5 and the kind carried by value are all done as the delta read asked.
+  - CI is red only on main's `enclosure_mints`, annotated on the PR with its splice issue.
+  - Row closed. Lane `session_01EdpJs8UW6zYKQfHzqoUGJB` released.
