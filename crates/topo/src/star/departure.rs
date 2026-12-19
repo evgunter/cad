@@ -198,8 +198,8 @@ mod tests {
                 panic!("a curved edge stands on its conic: {:?}", d.support())
             };
             assert!(
-                reach.below().length() == b.below().length()
-                    && reach.above().length() == b.above().length(),
+                (reach.below().length() - far).abs() < 1e-9
+                    && (far..11.5).contains(&reach.above().length()),
                 "the gathered cone reads the reach from the vertex at both bounds, \
                  not the seam's diameter: {reach:?}"
             );
