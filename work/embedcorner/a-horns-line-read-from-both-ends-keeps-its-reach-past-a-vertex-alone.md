@@ -2,7 +2,7 @@
 id: a-horns-line-read-from-both-ends-keeps-its-reach-past-a-vertex-alone
 kind: issue
 title: A plane horn at a vertex shared alone, read only in its face's root cell, holds its line's far corner in reach and keeps its reach past the vertex, so a coplanar sector beside it is parted by no separator at Interval and the gate refuses the union
-status: open
+status: dispatched
 opened: 2026-12-17
 priority: P1
 cost: E
