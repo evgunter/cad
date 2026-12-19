@@ -2,12 +2,11 @@
 id: a-sensitivity-request-is-one-gated-build-and-the-record-goes
 kind: unit
 title: A sensitivity request is one gated build with every parameter seeded, and the record, its binding and its refusals are deleted
-status: parked
+status: open
 opened: 2026-12-06
 priority: P1
 cost: H
 parent: a-replay-finish-admits-a-body-the-builds-own-finish-refuses
-blocked_on: [a-replay-finish-admits-a-body-the-builds-own-finish-refuses]
 ---
 
 

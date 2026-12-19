@@ -2,10 +2,9 @@
 id: check-7-at-a-dual-hands-on-its-own-round-zero-beside-roles-read-at-the-base
 kind: issue
 title: Check 7 at a dual hands on its own round-0 parts as the body certificate, beside roles read at the base
-status: parked
+status: open
 opened: 2026-12-12
 priority: P1
-blocked_on: [a-replay-finish-admits-a-body-the-builds-own-finish-refuses]
 ---
 
 Found by `the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel` (`boxfinish/piece-sort`). That unit made a dual's role its base's read: `AtRestPolicy::roles_at_base` (`topo::props`) copies the body out and walks the selections there; `role_walk_set` asks it for certificates already read at the dual.
