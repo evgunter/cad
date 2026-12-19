@@ -20,7 +20,9 @@ use crate::shared::topo::edge;
 use core::f64::consts::PI;
 use geom::{Curve3, Surface};
 use geom_brep::FaceSense;
-use geom_brep::props::{LoopEdge, curved_face_loops, face_anchor, loop_vector_area};
+use geom_brep::props::{
+    LoopEdge, curved_face_loops, face_anchor, loop_vector_area, state_vertex_points,
+};
 use geom_core::{Band, Bounds, Interval, Point3, Real, Tol, Vec3};
 
 /// **The band the strips are read in: the default ε's, pinned to the
@@ -606,15 +608,26 @@ fn a_seamless_band_reads_its_flux_to_its_records_digits() {
 fn a_needle_wall_reads_its_flux_to_its_last_bit() {
     for s in [0.0, 1.0] {
         let (surface, [lo, hi]) = needle(s);
-        holds_seamless(
-            &format!("needle from {s}"),
-            &surface,
-            &[lo, hi],
-            needle_band(),
-            NEEDLE,
-            NEEDLE_MISS,
-            NEEDLE_WIDTH,
-        );
+        // As a body's loops state them, each rim through its one
+        // vertex, its traversal start: the closing segments take each
+        // rim's end, a turn on, back to that point.
+        let closed = |rim: &Vec<LoopEdge<f64>>| {
+            let (tag, at) = (rim[0].start, rim[0].traversal_start());
+            state_vertex_points(rim.clone(), vec![at; tag as usize + 1])
+                .expect("every tag has its point")
+        };
+        let stated = [closed(&lo), closed(&hi)];
+        for (how, loops) in [("as stated", [lo, hi]), ("through its vertices", stated)] {
+            holds_seamless(
+                &format!("needle from {s}, {how}"),
+                &surface,
+                &loops,
+                needle_band(),
+                NEEDLE,
+                NEEDLE_MISS,
+                NEEDLE_WIDTH,
+            );
+        }
     }
 }
 
@@ -755,13 +768,9 @@ fn interval_read(
         edges
             .iter()
             .map(|e| {
-                LoopEdge::hand_built(
+                e.lifted(
                     e.carrier.map_scalar(geom_core::lift::Embed),
-                    Interval::from_f64(e.t0),
-                    Interval::from_f64(e.t1),
-                    e.forward,
-                    0,
-                    0,
+                    Interval::from_f64,
                 )
             })
             .collect()

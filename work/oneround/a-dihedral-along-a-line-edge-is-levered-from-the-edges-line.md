@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-05
 priority: P1
 cost: H
-blocked_on: [the-three-claims-are-types-in-geom-brep-made-by-two-doors]
+blocked_on: [9514]
 refs: [7619, 7262, 8239]
 ---
 
@@ -18,3 +18,5 @@ Step 2 of the build Ev approved on PR 7619 (2026-11-24; the order is in the clos
 **Why it waits on PR 8239.** Since step 1 was specified, Ev approved what a definite sign over an extent is (PR 7948) and its three claim types by name (PR 8214), and the types' shape in code is with Ev (PR 8239: two doors in `geom_brep::claim`, every other deciding door answering a `Sign`). A sign levered from a known line is a claim about a known point's stand-off under that design, so this unit is cut with the definite-sign units (the scoping on the row `a-definite-sign-over-a-face-is-levered-past-its-displacement-arm`), once PR 8239 is answered, and builds on the first of them. Built before that, it would mint the sign through a door the next unit removes.
 
 **What step 1 left for it** (from its reviews): the strip on a body at the dihedral wedge (both reviews of PR 7262, on the definite-sign row); the two doors that read a bound from below off a boundary not yet on its face (`two-doors-read-a-bound-from-below-off-a-boundary-that-is-not-yet-on-its-face`); the two edge reaches and both-bounds doors now on main beside `oneround/sector-departure`'s (`two-both-bounds-doors-and-two-edge-reaches-are-in-flight-on-two-units`).
+
+**Re-scoped 2026-12-18** (`oneround/dsu-rescope` @ `9eaf9633ce`, `scoping/definite-sign-2026-12-18.md` §2, U3): it waits on PR 9514 (the embed-smooth contact reader), which rewrites `edge_wedge`'s `WedgeWalk` (`after_positive` included) and `must_carry_over_edge`, and on PR 9374's question 2. It needs no line form: a line hinge between plane faces reads a vertex against the other face's plane, so the sentence above that a stand-off from a line comes with this unit is wrong; the corners unit needs one.

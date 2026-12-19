@@ -27,7 +27,7 @@ the legs, so nothing distinct goes red.
 
 ## Done when
 
-Five scheduled nightlies on main after PR 7365 merges each have
+Five scheduled nightlies on main after PR 9593 merges (PR 7365 until 2026-12-18) each have
 `full suite, build once` green at the step level (jobs API). If one is
 killed instead (exit 143, or "lost communication"), reopen the shutdown
 row with that job's id and the sampler's last lines, if its log survives.
@@ -38,3 +38,19 @@ row with that job's id and the sampler's last lines, if its log survives.
 scheduled nightly (49983283351, job 154069944819: "The hosted runner lost
 communication with the server"), so no full-suite eps leg ran. It had
 finished on each of the six nights before (12-11 to 12-16, after PR 8877).
+
+## 2026-12-18
+
+It lost its runner again on the 12-18 scheduled nightly (50231795263, job
+154923965369, about 83 minutes into the build). The 12-16 build's sampler
+shows why the earlier levers leave the agent exposed: from about 55 to 75
+minutes in, `editor-core/all[test]` (8.7 GB), `sweep/all[test]` (4-7 GB)
+and `editor_core[test]` (4-5 GB) overlap, available memory falls to
+500 MB with 8-12 GB of swap in use, and reclaim takes the agent's pages
+with theirs. PR 9593 runs the build in a cgroup of its own (`memory.high`
+12 GiB, `memory.max` 14 GiB) and gives it 20 GB of swap. On dispatched
+nightly 50394791717 the cgroup peaked at 12290 MB, the runner kept at least
+2.8 GB available, swap peaked at 13.7 GB, and the build took 103 min. This
+note stands in for reopening the shutdown row, since PR 9593 is the new
+lever: "Done when" counts its five nights from the first scheduled night
+after PR 9593 merges.

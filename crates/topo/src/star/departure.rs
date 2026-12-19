@@ -61,7 +61,7 @@ impl<T: Decide> Departure<T> {
     ///
     /// # Errors
     ///
-    /// [`StarFault::NullEdge`]: the edge has no certified curve.
+    /// [`StarFault::NoCarrier`]: the edge has no certified curve.
     pub(crate) fn of(
         body: &Body<T>,
         vertex: VertexKey,
@@ -72,7 +72,7 @@ impl<T: Decide> Departure<T> {
         let p_far = body.resolve_vertex_point(far, Proven);
         let he_data = proven(&body.half_edges, he, EntityId::HalfEdge);
         let edge = body.linked_edge(he_data.edge, EntityId::HalfEdge(he), "edge");
-        let curve = edge.certified().ok_or(StarFault::NullEdge(he_data.edge))?;
+        let curve = edge.certified().ok_or(StarFault::NoCarrier(he_data.edge))?;
         // cover-reader: two-sided — the one door of a departure: its reach from the vertex, which every corner predicate takes through the corner's arm and decides at both bounds where it is known only from both sides (a bigger cover then only turns agreement into a straddle, which refuses); on a line or a circle arc it is the cover's far distance itself, exact, where a looser cover lengthens the arm and reads a definite sign sooner
         let reach = crate::cover::departure_reach(body, edge, base)
             .unwrap_or_else(|| unreachable!("{he:?}'s edge is certified, so its reach is read"));
@@ -132,11 +132,17 @@ impl<T: Real> Departure<T> {
     /// unit gives them this record
     /// (`work/oneround/the-bound-side-reading-takes-the-departure-record.md`):
     /// a line's chord, a curved edge's extent from below with its bend
-    /// and its arc, as they read it before the record.
+    /// and its arc, as they read it before the record, and its reach at
+    /// both bounds, which the Boolean's gathered cone reads.
     pub(crate) fn support(&self) -> BoundSupport<T> {
         match self.behind {
             Behind::LineEdge { base, far } => BoundSupport::Chord { base, far },
-            Behind::CurvedEdge { bend, arc, extent } => BoundSupport::Conic { extent, bend, arc },
+            Behind::CurvedEdge { bend, arc, extent } => BoundSupport::Conic {
+                extent,
+                reach: self.reach.outside_the_arm(),
+                bend,
+                arc,
+            },
         }
     }
 }
@@ -180,13 +186,24 @@ mod tests {
             let b = d.reach().outside_the_arm();
             let far = 101_f64.sqrt();
             assert!(
-                (b.below().length() - far).abs() < 1e-9
+                b.below().length() <= far
+                    && far - b.below().length() < 1e-9
                     && (far..11.5).contains(&b.above().length()),
                 "the reach from the minor axis's end is √101: {b:?}"
             );
             assert!(
                 (d.support().lever().length() - 20.0).abs() < 1e-9,
                 "the seam still reads the diameter, 20"
+            );
+            let BoundSupport::Conic { reach, .. } = d.support() else {
+                panic!("a curved edge stands on its conic: {:?}", d.support())
+            };
+            assert!(
+                reach.below().length() <= far
+                    && far - reach.below().length() < 1e-9
+                    && (far..11.5).contains(&reach.above().length()),
+                "the gathered cone reads the reach from the vertex at both bounds, \
+                 not the seam's diameter: {reach:?}"
             );
         }
         let arm = CornerArm::of(own.reach(), next.reach());

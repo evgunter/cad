@@ -1697,15 +1697,14 @@ impl SsiError {
             } => End::Defect,
             // The march's wall, met by refinement: where the refused
             // residual was still falling it is the branch's size, whose
-            // levers are the curvature-held march's. One that stopped
-            // falling is no between-sample error, so what the wall met is
-            // the arithmetic's floor, and the tolerance alone is left
-            // (D4 ¶1 (i)'s last resort).
+            // levers are the curvature-held march's. Where it had stopped
+            // falling no lever is shown to move it, and the tolerance
+            // alone is left (D4 ¶1 (i)'s last resort).
             Self::RefinementExhausted {
                 stop: RefineStop::StepBudget { trend, .. },
                 ..
             } => match trend {
-                ResidualTrend::Stalled => End::last_resort(STEP_BUDGET_FLOOR_RECOURSE),
+                ResidualTrend::Stalled => End::last_resort(STEP_BUDGET_STALL_RECOURSE),
                 ResidualTrend::Falling => step_budget_end(StepBound::Curvature),
             },
             // Refinement reached the band where the refusal sits: the
@@ -2485,11 +2484,13 @@ fn step_budget_end(bound: StepBound) -> End<'static> {
 }
 
 /// [`SsiError::RefinementExhausted`]'s ending where the step budget
-/// stopped a refinement whose refused residual had stopped falling: the
-/// arithmetic's floor at this ε and scale, so the tolerance alone.
-const STEP_BUDGET_FLOOR_RECOURSE: &str = concat!(
-    "Recourse: loosen the tolerance; the refused residual stopped falling, so at this ε and scale ",
-    "it is the arithmetic's floor, not the geometry's size, ",
+/// stopped a refinement whose refused residual, over its last two
+/// rounds, stayed undecided in the band or kept a bound that did not
+/// fall ([`ResidualTrend::Stalled`], what `stopped_falling` reads): that
+/// reading, and the tolerance alone.
+const STEP_BUDGET_STALL_RECOURSE: &str = concat!(
+    "Recourse: loosen the tolerance; over two rounds the refused residual stayed in band or its ",
+    "bound never fell when the step budget stopped refinement, ",
     geom_core::kernel_limit_last_resort!()
 );
 
@@ -5153,7 +5154,7 @@ mod ending_tests {
     /// own (separating the operands among them), each with the tolerance
     /// their in-band margin gives (`m/K`, here `K = 10`), never a
     /// declaration (the doors take none); refinement stopped by the step
-    /// budget ends in the loosening clause, the arithmetic's floor and
+    /// budget ends in the loosening clause, the stall and
     /// the last resort; the fit's sample shortfall, which `march_both` never
     /// hands it, ends as a kernel defect with no fit recourse in its
     /// payload; and a trace too short to fit ends as the march's limit,
@@ -5259,9 +5260,9 @@ mod ending_tests {
             (
                 &budget,
                 format!(
-                    "Recourse: loosen the tolerance; the refused residual stopped falling, so at \
-                     this ε and scale it is the arithmetic's floor, not the geometry's size, \
-                     {KERNEL_LIMIT_LAST_RESORT}"
+                    "Recourse: loosen the tolerance; over two rounds the refused residual \
+                     stayed in band or its bound never fell when the step budget stopped \
+                     refinement, {KERNEL_LIMIT_LAST_RESORT}"
                 ),
             ),
             (&size, super::STEP_BUDGET_CURVATURE_RECOURSE.to_owned()),
@@ -5495,9 +5496,9 @@ mod ending_tests {
                 KERNEL_OR_FILE_DEFECT_ENDING,
             ),
             (
-                "refinement exhausted, step budget, floor",
-                super::STEP_BUDGET_FLOOR_RECOURSE,
-                super::STEP_BUDGET_FLOOR_RECOURSE,
+                "refinement exhausted, step budget, stall",
+                super::STEP_BUDGET_STALL_RECOURSE,
+                super::STEP_BUDGET_STALL_RECOURSE,
             ),
             (
                 "refinement exhausted, step budget, size",
@@ -5791,9 +5792,9 @@ mod ending_tests {
                 },
             ),
             (
-                // The shape the escalated floor takes: limb 2 in band
+                // The shape a stall takes: limb 2 in band
                 // round after round, the longest the wall renders.
-                "refinement exhausted, step budget, floor",
+                "refinement exhausted, step budget, stall",
                 SsiError::RefinementExhausted {
                     stop: RefineStop::StepBudget {
                         budget: SSI_MAX_STEPS,

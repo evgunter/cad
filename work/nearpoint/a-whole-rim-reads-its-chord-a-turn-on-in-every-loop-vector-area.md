@@ -31,11 +31,20 @@ the needle was.
 
 ## Cure
 
-The closed-loops lane (PR 9529) joins each carrier end to its
-vertex's stored point by a closing segment, which closes a whole rim
-through its vertex for every reader at once: the residue becomes the
-triangle `p0, p1, v`, of order `(ε·R)²`. The cylinder's `rim_end`
-then reads an end the closing segments would already have closed, and
-should give way to them. So this row closes with PR 9529, once a
-needle cone (apex at the origin, radius `10.5e-12` at its base) and a
-needle torus reading their mpmath references to the bit show it.
+PR 9529 (closed loops, merged at `361a528204`) joins each carrier end
+to its vertex's stored point by a closing segment, which closes a whole
+rim through its vertex for every reader at once: the residue becomes
+`(p0 − v)×(p1 − v)`, of order `(ε·R)²`. Every loop topo hands the
+closed forms states its vertex points (`topo::props`' loop flattening),
+so for a body's faces this is cured. Since its merge into PR 9570 the
+cylinder reads its rims through `loop_vector_area` wherever the loop
+states vertex points, and the needle wall's row reads the same loops
+closed through their vertices to the same last bits as through
+`rim_end`.
+
+What is left is a loop stated without vertex points (a hand-built
+loop), which has no closing segments: there the cylinder keeps
+`rim_end`, and the cone, sphere and torus keep the residue. So this row
+closes once that case is judged worth curing or not; a needle cone and
+a needle torus read hand-built against their mpmath references would
+show its size.

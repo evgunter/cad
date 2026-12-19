@@ -142,8 +142,28 @@ impl<T: Real> Taylor<T> {
     /// [`Taylor`] of the jet `jet` (`N` from 3 to 5 terms) and the bound
     /// `top` on the next derivative, over half-width `w`.
     pub(crate) fn over<const N: usize>(jet: [Rounded<T>; N], top: T, w: T) -> Self {
+        Self::of::<N>(
+            core::array::from_fn(|k| jet[k].magnitude()),
+            [jet[0].room(), jet[1].room()],
+            top,
+            w,
+        )
+    }
+
+    /// [`Taylor`] of the jet's values as read, `jet`, claiming nothing
+    /// about their rounding: each term's magnitude is its value's, and
+    /// the least `|f|` and `|f′|` start from those values. A search at
+    /// `f64` proves which root a number stands for, not how near it lies
+    /// (`crates/geom-core/README.md` DL5.2).
+    pub(crate) fn of_values<const N: usize>(jet: [T; N], top: T, w: T) -> Self {
+        let magnitude: [T; N] = core::array::from_fn(|k| jet[k].abs());
+        Self::of(magnitude, [magnitude[0], magnitude[1]], top, w)
+    }
+
+    /// [`Taylor`] of each term's bound on its magnitude, `magnitude`, and
+    /// the least the first two can be, `room`.
+    fn of<const N: usize>(magnitude: [T; N], room: [T; 2], top: T, w: T) -> Self {
         const { assert!(N >= 3 && N <= 5, "a jet of three to five terms") };
-        let magnitude: [T; N] = core::array::from_fn(|k| jet[k].magnitude());
         // The bound on `|f⁽ʲ⁾|` over the piece: its terms from `j` on.
         let swing = |j: usize, from: usize| {
             let tail = (from..N).fold(None, |sum: Option<T>, k| {
@@ -157,9 +177,9 @@ impl<T: Real> Taylor<T> {
         let turn = swing(1, 2);
         let drift = swing(2, 3);
         Self {
-            least: jet[0].room() - fall,
+            least: room[0] - fall,
             most: magnitude[0] + fall,
-            least_slope: jet[1].room() - turn,
+            least_slope: room[1] - turn,
             most_slope: magnitude[1] + turn,
             most_bend: magnitude[2] + drift,
             bend_drift: drift,
