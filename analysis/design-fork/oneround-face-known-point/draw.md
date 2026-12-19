@@ -29,3 +29,4 @@
 - Round 2, B delivered (message queued 01:21:43Z) (`round-2/B.md`, verbatim).
 - Round 2, A delivered (message queued 01:39:11Z) (`round-2/A.md`, verbatim).
 - After round 2: agreed on the means (candidates kept where `face_placement` decides `In`; A's chart-segment crossing dropped, no door for it), on re-wording "never where a caller computes it", on the refusal naming its two causes, on the lens in the class and the self-loop fixture outside it. Apart on four: the fourth case's wording (region vs boundary), the refusal sentence's wording, the point's form into geom-brep (token vs `KnownPoint` carrying the decision), and the kissing rows (I read the fixture's doc: "deliberately degenerate (zero-area faces)", a digon of two coincident chords). Round 3 dispatched at 01:40Z (brief `oneround/briefs` @ `ce96416c542`).
+- Round 3, B delivered (message queued 01:43:55Z) (`round-3/B.md`, verbatim).
