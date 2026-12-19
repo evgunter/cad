@@ -258,9 +258,9 @@ pub mod pcurves;
 pub(crate) mod pieced_arc;
 pub mod pieces;
 #[cfg(test)]
-mod point_key_ties;
-#[cfg(test)]
 mod pieces_dual_rows;
+#[cfg(test)]
+mod point_key_ties;
 pub(crate) mod policy_lane;
 pub mod props;
 pub mod provenance;

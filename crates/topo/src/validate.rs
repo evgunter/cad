@@ -13453,7 +13453,8 @@ fn embedding_refusal_words(refusal: &crate::clearance::EngineRefusal) -> Cow<'st
             "the least distance of two faces that share nothing was undecided at the band's \
              edge after {max_bracket_pairs} cell pairs, its bracket's budget"
         )
-        .into(),        R::OpensWithinBand { .. } => {
+        .into(),
+        R::OpensWithinBand { .. } => {
             "a corner two faces share opens within the band at every lever read".into()
         }
         R::MaterialUnread { .. } => "a touching pair's material was not read".into(),
