@@ -185,27 +185,8 @@ impl Box3 {
         }
     }
 
-    /// The componentwise intersection, or `self` where the two share no
-    /// point or either side refused: a reach for what lies in both, which
-    /// an empty meet has nothing of. Not a certified enclosure.
-    pub(crate) fn meet(self, o: Self) -> Self {
-        let side = |a: Interval, b: Interval| {
-            if !(a.is_certified() && b.is_certified()) {
-                return None;
-            }
-            let (lo, hi) = (a.lo().max(b.lo()), a.hi().min(b.hi()));
-            (lo <= hi).then(|| Interval::from_bounds(lo, hi))
-        };
-        match (side(self.x, o.x), side(self.y, o.y), side(self.z, o.z)) {
-            (Some(x), Some(y), Some(z)) => Self { x, y, z },
-            _ => self,
-        }
-    }
-
     /// The componentwise intersection where it has interior on every
-    /// axis, `None` where it has none or a side is refused: the strict
-    /// sibling of [`Box3::meet`], for a reader that needs a box rather
-    /// than a reach.
+    /// axis, `None` where it has none or a side is refused.
     pub(crate) fn intersection(self, o: Self) -> Option<Self> {
         let side = |a: Interval, b: Interval| {
             if !(a.is_certified() && b.is_certified()) {

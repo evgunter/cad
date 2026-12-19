@@ -597,16 +597,17 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         node: usize,
         (inside, outside): ([f64; N], [f64; N]),
     ) -> Result<(), SsiError> {
-        let lost = |to: &[f64; N]| SsiError::StepRefinementFailed {
-            mode: StepperMode::Realized.name(),
-            step_meters: distance(self.sys, &inside, to),
-        };
-        // The march ended on this chord meeting a box, so it has an entry.
         let (_, at) = self
             .exit
             .entry(&inside, &outside)
-            .ok_or_else(|| lost(&outside))?;
-        let x = super::march::newton_refine(self.sys, at, self.ctx.tol).ok_or_else(|| lost(&at))?;
+            .expect("the march ended on this chord entering a node's box");
+        let x = super::march::newton_refine(self.sys, at, self.ctx.tol)
+            .map_err(|unsettled| SsiError::StepRefinementFailed {
+                mode: StepperMode::Realized.name(),
+                step_meters: distance(self.sys, &inside, &at),
+                unsettled,
+            })?
+            .state;
         close_at(self.sys, states, x);
         // The node's chart point, over the bounded coordinates; every
         // other coordinate rides with the last state (the 1×2 lane has
@@ -636,7 +637,9 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             }
             let aim =
                 core::array::from_fn::<f64, N, _>(|k| geom_core::bracket_mid((centre[k], prev[k])));
-            let Some(y) = super::march::newton_refine(self.sys, aim, self.ctx.tol) else {
+            let Ok(super::march::Settle { state: y, .. }) =
+                super::march::newton_refine(self.sys, aim, self.ctx.tol)
+            else {
                 break;
             };
             // A sample Newton carries off its halving, to the node or

@@ -83,11 +83,11 @@ use super::four::{
     face_roots_outside, row_cover,
 };
 use super::handle::{Banked, foot, passed};
-use super::march::{MarchContext, MarchTol, Readout};
+use super::march::{MarchContext, MarchTol, SSI_NEWTON_TOL, Settle, SettleStop};
 use super::system::{Chart, LocalSystem, ParametricPairR4};
 use super::{
     ChartAxis, ChartedNurbs, PairBoundaryCause, SSI_MAX_STEPS, SSI_NEWTON_ITERS,
-    SSI_SPLINE_NOISE_ULPS, SsiBranch, SsiDomain, SsiError, SsiOutcome, finite_net,
+    SsiBranch, SsiDomain, SsiError, SsiOutcome, finite_net,
 };
 use crate::Pcurve;
 use geom_core::linalg::svd::Svd;
@@ -296,7 +296,7 @@ impl<'a> Section<'a> {
     /// # Errors
     ///
     /// [`SsiError::OperandNotFinite`], [`SsiError::DomainUnusable`],
-    /// [`SsiError::ChartSpeed`] and [`SsiError::SettlingUnresolvable`].
+    /// and [`SsiError::ChartSpeed`].
     pub fn of(
         s1: &'a NurbsSurface<f64>,
         s2: &'a NurbsSurface<f64>,
@@ -368,22 +368,12 @@ impl<'a> Section<'a> {
         let (sa, sb) = (a.speeds(), b.speeds());
         let speeds = [sa.u.get(), sa.v.get(), sb.u.get(), sb.v.get()];
         let r = Box4::of_charts(s1, s2);
-        let rect = |k: usize| super::exhaust::UvRect {
-            u: r.0[k],
-            v: r.0[k + 1],
-        };
-        let reach = match (net_box(s1), net_box(s2)) {
-            (Some(p), Some(q)) => p.hull(q),
-            _ => {
-                return Err(SsiError::WrongLane {
-                    expected: "two NURBS surfaces with control points",
-                });
-            }
-        };
-        let readout = Readout::spatial(reach, None, SSI_SPLINE_NOISE_ULPS)
-            .or_chart(rect(0), sa.max(), SSI_SPLINE_NOISE_ULPS)
-            .or_chart(rect(2), sb.max(), SSI_SPLINE_NOISE_ULPS);
-        let tol = MarchTol::from_band(band, readout)?;
+        if net_box(s1).is_none() || net_box(s2).is_none() {
+            return Err(SsiError::WrongLane {
+                expected: "two NURBS surfaces with control points",
+            });
+        }
+        let tol = MarchTol::of(band);
         let ctx = MarchContext::<4> {
             domain: r.0.map(|(lo, hi)| [lo, hi]),
             extent: domain.extent,
@@ -584,16 +574,17 @@ impl<'a> PairLane<'a> {
             fixed: ChartAxis::U,
             end: corner.u,
         };
-        let tol = self.ctx.tol.settling();
-        if self
-            .sys
-            .residual(&at)
-            .iter()
-            .any(|v| v.is_nan() || v.abs() > tol)
-        {
+        let tol = self.ctx.tol;
+        let residual = super::march::worst(&self.sys.residual(&at));
+        if let Err(unsettled) = tol.keep(Settle {
+            state: at,
+            residual,
+            stop: SettleStop::Given,
+        }) {
             return Err(SsiError::EndNotOnLocus {
                 side,
                 bracket: (at[1], at[1]),
+                unsettled,
             });
         }
         Ok(Crossing {
@@ -613,7 +604,7 @@ impl<'a> PairLane<'a> {
     fn settle_crossing(&self, q: Box4, k: usize, high: bool) -> Result<Crossing, SsiError> {
         let free: Vec<usize> = (0..4).filter(|&i| i != k).collect();
         let mut x = q.0.map(|(lo, hi)| geom::mid_param(lo, hi));
-        let tol = self.ctx.tol.settling();
+        let tol = self.ctx.tol;
         let chart = if k < 2 {
             BoundaryChart::First
         } else {
@@ -628,43 +619,65 @@ impl<'a> PairLane<'a> {
             end: if high { ChartEnd::High } else { ChartEnd::Low },
         };
         let along = k ^ 1;
-        let refuse = || SsiError::EndNotOnLocus {
-            side,
-            bracket: q.0[along],
-        };
-        let mut settled = false;
-        for _ in 0..SSI_NEWTON_ITERS {
+        // Newton on the free coordinates, keeping its lowest-residual
+        // state and stopping on its own progress, as the march's settle.
+        let worst = |x: &[f64; 4]| super::march::worst(&self.sys.residual(x));
+        let target = SSI_NEWTON_TOL * tol.meters();
+        let (mut best, mut best_r) = (x, worst(&x));
+        let mut since_best = 0usize;
+        let mut corrections = 0usize;
+        let stop = loop {
+            if best_r.is_nan() {
+                break SettleStop::NotFinite;
+            }
+            if best_r <= target {
+                break SettleStop::Target;
+            }
+            if since_best >= 2 {
+                break SettleStop::Stall;
+            }
+            if corrections == SSI_NEWTON_ITERS {
+                break SettleStop::Cap;
+            }
             let f = self.sys.residual(&x);
-            if f.iter().any(|v| v.is_nan()) {
-                return Err(refuse());
-            }
-            if f.iter().all(|v| v.abs() <= tol) {
-                settled = true;
-                break;
-            }
             let j = self.sys.jacobian(&x);
             let m: [[f64; 3]; 3] =
                 core::array::from_fn(|r| core::array::from_fn(|c| j[r][free[c]]));
             let svd = Svd::<3, 3>::new(m);
             let dx = svd.solve_min_norm(&f.map(|v| -v));
+            corrections += 1;
             for (c, &i) in free.iter().enumerate() {
                 x[i] += dx[c];
             }
-        }
+            let r = worst(&x);
+            if r.is_nan() {
+                break SettleStop::NotFinite;
+            }
+            if r < best_r {
+                (best, best_r) = (x, r);
+                since_best = 0;
+            } else {
+                since_best += 1;
+            }
+        };
         // `q` holds the one solution, and its sides can be as thin as a
         // coordinate the two charts share exactly: the settled state is
         // read in it, and must still settle there.
+        let mut x = best;
         for (c, (lo, hi)) in x.iter_mut().zip(q.0) {
             *c = c.clamp(lo, hi);
         }
-        if !settled
-            || self
-                .sys
-                .residual(&x)
-                .iter()
-                .any(|v| v.abs().is_nan() || v.abs() > tol)
-        {
-            return Err(refuse());
+        let kept = tol.keep(Settle {
+            state: x,
+            residual: worst(&x),
+            stop,
+        });
+        if let Err(unsettled) = kept {
+            return Err(SsiError::EndNotOnLocus {
+                side,
+                bracket: q.0[along],
+                unsettled,
+            });
         }
         Ok(Crossing {
             at: BoundaryPoint {

@@ -115,9 +115,8 @@ struct Lane<'a> {
     wall: ImplicitWall<'a>,
     wall_op: SsiOperand<'a, f64>,
     sys: ImplicitChartR2<'a>,
-    /// The march's context, or the refusal of its tolerance, which only
-    /// a reading that marches meets.
-    ctx: Result<MarchContext<2>, SsiError>,
+    /// The march's context.
+    ctx: MarchContext<2>,
     seed_floor: SweepFloor<UvRect>,
     /// The node boxes a march ends on entering, by node
     /// ([`ImplicitSection::with_criticals`]).
@@ -133,19 +132,14 @@ struct Lane<'a> {
 
 impl Lane<'_> {
     /// The ends' reader over this lane.
-    ///
-    /// # Errors
-    ///
-    /// The march tolerance's refusal.
-    fn ends(&self) -> Result<Ends<'_, ImplicitChartR2<'_>, 1, 2>, SsiError> {
-        let ctx = self.ctx.clone()?;
-        Ok(Ends::implicit(
+    fn ends(&self) -> Ends<'_, ImplicitChartR2<'_>, 1, 2> {
+        Ends::implicit(
             &self.sys,
-            ctx,
+            self.ctx,
             &self.wall_op,
             self.wall.band(),
             (&self.nodes, &self.node_at),
-        ))
+        )
     }
 
     /// Whether the partner's form over the cell's box is clear of zero
@@ -276,13 +270,13 @@ impl<'a> ImplicitSection<'a> {
         let root = UvRect { u: ud, v: vd };
         let speed = read.charted().speeds().max();
         let seed_floor = SweepFloor::chart(root, domain.seed_floor(), speed, FloorKind::Seeding)?;
-        let ctx = read.march_tol(&form).map(|tol| MarchContext::<2> {
+        let ctx = MarchContext::<2> {
             domain: [[ud.0, ud.1], [vd.0, vd.1]],
             extent: domain.extent,
-            tol,
+            tol: read.march_tol(),
             max_steps,
             spent: Default::default(),
-        });
+        };
         let wall_op = SsiOperand::Nurbs(read.charted().clone());
         Ok(Self {
             lane: Lane {
@@ -439,7 +433,7 @@ impl<'a> ImplicitSection<'a> {
             seed,
             self.lane.wall.band(),
         )?;
-        let x = self.lane.ends()?.settle([u, v])?;
+        let x = self.lane.ends().settle([u, v])?;
         if let Some(i) = self.banked.holding(&x) {
             return Ok(SectionReading::Branch(&self.banked.branches[i]));
         }
@@ -449,7 +443,7 @@ impl<'a> ImplicitSection<'a> {
         }
         let i = self
             .banked
-            .through(&self.lane.ends()?, x, &pass.crossings)?;
+            .through(&self.lane.ends(), x, &pass.crossings)?;
         Ok(SectionReading::Branch(&self.banked.branches[i]))
     }
 
@@ -494,7 +488,7 @@ impl<'a> ImplicitSection<'a> {
     /// row does not read, and the certificate's refusal.
     fn row_branch(&self, side: super::ChartSide) -> Result<SsiBranch, SsiError> {
         use super::boundary::{BoundaryPoint, ChartEnd, WALL_CHART};
-        let ends = self.lane.ends()?;
+        let ends = self.lane.ends();
         let wall = self.lane.wall.charted().surface();
         let row = super::boundary::side_row(wall, side)
             .map_err(|source| SsiError::ChartRow { source })?;
@@ -539,8 +533,7 @@ impl<'a> ImplicitSection<'a> {
     ///
     /// # Errors
     ///
-    /// The march tolerance's ([`SsiError::SettlingUnresolvable`], naming
-    /// the partner's reach where that binds), the boundary pass's, the
+    /// The boundary pass's, the
     /// seeding sweep's, any refusal of the
     /// trace, the fit or the certificate on a branch between crossings
     /// or of a closed loop's march where no tube holds its seed, and the
@@ -550,7 +543,7 @@ impl<'a> ImplicitSection<'a> {
         let lane = &self.lane;
         // Every whole reading marches, so the march's tolerance is met
         // first, ahead of the pass whose crossings it would settle.
-        let ends = lane.ends()?;
+        let ends = lane.ends();
         let pass = passed(&self.pass, || lane.wall.pass(&lane.form))?;
         // A cell inside a decided point's box is that point's: no seed.
         // A cost guard and nothing depends on it: a seed in a node's box

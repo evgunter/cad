@@ -145,194 +145,175 @@
 //!   (`work/ssiedge/ssi-r3-slab-is-not-geometry.md`).
 
 use geom_core::linalg::svd::Svd;
-use geom_core::{Band, Margin, Point3, Real, Sign, SupSpeed, Vec3};
+use geom_core::k_stats::Magnitude;
+use geom_core::{Band, Margin, Point3, Real, Sign, Vec3};
 
-use crate::dihedral::{decide, decide_positive};
+use crate::dihedral::{decide, decide_magnitude_reported, decide_positive};
+use crate::recourse::{Classified, Refused, RefusedArm};
 
-use super::enclose::Box3;
-use super::exhaust::{self, ExhaustLane, UvRect};
+use super::exhaust::UvRect;
 use super::section::{BandVerdict, band_verdict};
 use super::system::{LocalSystem, SectionSystem};
 use super::{SSI_FIT_DEGREE, SsiError, TraceDecision};
 
+/// The site `SSI_MARCH_MUTANT` names at compile time, which then takes
+/// the reading the march's rows hold it against ([`mutant`]).
+/// `option_env!` because `scripts/gates/no-ambient-env.sh` forbids a
+/// runtime read in `crates/*/src`.
+const MUTANT: Option<&str> = option_env!("SSI_MARCH_MUTANT");
+
+/// **The march's settle and its door's re-posing read wrong again, one
+/// site at a time**: each site keeps a one-line hook that asks whether
+/// it is named, and answers nothing unless it is. The rows each one
+/// reds name it in their docs (`tests/march_state.rs`).
+pub const MUTANT_SITES: [&str; 5] = [
+    // The settle hands back its last state, not its lowest.
+    "settle-keeps-last",
+    // A state is kept on a residual within K·ε, not ε.
+    "settle-keeps-in-band",
+    // A state not kept is read sign-certain below K·ε.
+    "settle-certain-in-band",
+    // The door reads its operands where they are stored, unposed.
+    "world-coordinates",
+    // The endings that stopped short stand sign-certain, no value read.
+    "ending-certain-unread",
+];
+
+/// Whether `site` is the one `SSI_MARCH_MUTANT` names ([`MUTANT_SITES`]).
+#[doc(hidden)]
+#[must_use]
+pub fn mutant(site: &str) -> bool {
+    debug_assert!(
+        MUTANT_SITES.contains(&site),
+        "an unlisted mutant site: {site}"
+    );
+    MUTANT == Some(site)
+}
+
 /// The **candidate generator's** step tolerance, in meters.
 ///
-/// The marcher is deliberately untrusted: it runs in `f64`, it makes no
-/// trilean decision, and every number it produces is re-derived by the
-/// certificate through the run's [`Band`] before anything is claimed.
-/// [`SSI_NEWTON_TOL`] and [`SSI_STEP_DEVIATION`] scale this value into
-/// that generator's convergence tolerance and between-sample deviation
-/// budget.
+/// The marcher is deliberately untrusted: it runs in `f64`, and every
+/// number it produces is re-derived by the certificate through the
+/// run's [`Band`] before anything is claimed. [`SSI_NEWTON_TOL`] and
+/// [`SSI_STEP_DEVIATION`] scale this value into the generator's settle
+/// target and between-sample deviation budget.
 ///
-/// It is a distinct type — not a bare `f64` beside the `Band` — because
+/// It is a distinct type, not a bare `f64` beside the `Band`, because
 /// the two are the *same quantity* on every door that certifies, and a
 /// second `f64` copy of the run tolerance is exactly the shape that
 /// lets a caller march at one tolerance and certify at another.
 ///
 /// **The type does not leave this crate**: no public door takes or
-/// returns one, and the uncertified trace — the only door that names
-/// the generator's tolerance at all — takes a bare `f64`. A tolerance
-/// that is not the run band's is mintable only inside `ssi`
+/// returns one, and the uncertified trace, the only door that names the
+/// generator's tolerance at all, takes a bare `f64`. A tolerance that is
+/// not the run band's is mintable only inside `ssi`
 /// ([`MarchTol::decoupled`]), and only that one door reaches for it;
 /// every certifying door derives its own from the run band.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct MarchTol {
-    /// The tolerance, in metres.
+    /// The tolerance, in metres: a settled state is kept within it.
     meters: f64,
-    /// The residual Newton settles every state to, in metres.
-    settle: f64,
+    /// The run's band, on which a state not kept is read.
+    band: Band,
 }
 
-/// **How finely a march's residual can be read**, where its states
-/// reach furthest: the spacing of adjacent floats there, and the noise
-/// the lane's evaluation carries on top of it, in ulps of that spacing.
-/// A Newton target below that noise is one no state reliably reaches,
-/// so [`MarchTol`] settles to whichever is larger.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Readout {
-    /// Whose coordinates bind: the ℝ³ box the residual is evaluated in,
-    /// or a NURBS operand's chart Newton moves through.
-    lane: ExhaustLane,
-    /// Their largest magnitude, in the lane's units.
-    reach: f64,
-    /// The spacing of adjacent floats there, in the lane's units.
-    gap: f64,
-    /// What bounds the reach.
-    bound: ReachBound,
-    /// The residual noise, in metres.
-    noise: f64,
-}
-
-/// What bounds how far a march's states reach from zero
-/// ([`SettlingRefusal::bound`]).
+/// **What ended a settle** ([`newton_refine`]): an iteration whose
+/// progress the spacing of floats can end stops on its own progress.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ReachBound {
-    /// The operands: the states lie on them, nearer zero than the
-    /// domain's far side.
-    Geometry,
-    /// The caller's domain: no operand box bounds the states nearer.
-    Domain,
-    /// A curved partner's frame: its residual is read at the wall's
-    /// points written about the partner's centre or axis, and they stand
-    /// this far from it, whatever the domain.
-    Partner,
+pub enum SettleStop {
+    /// Its lowest residual reached [`SSI_NEWTON_TOL`] of the tolerance.
+    Target,
+    /// Two corrections in a row did not lower its lowest residual.
+    Stall,
+    /// It spent its [`SSI_NEWTON_ITERS`] corrections.
+    Cap,
+    /// A correction or a residual was not a finite number.
+    NotFinite,
+    /// The state was handed in and read as it stands, unsettled.
+    Given,
 }
 
-impl Readout {
-    /// The residual evaluated at coordinates in the caller's `domain`,
-    /// cut down to the box the `operands` lie in where one bounds them,
-    /// with `ulps` of their spacing as noise.
-    pub(crate) fn spatial(domain: Box3, operands: Option<Box3>, ulps: f64) -> Self {
-        let (whole, _) = exhaust::coordinate_gap(domain);
-        let (reach, gap) = exhaust::coordinate_gap(operands.map_or(domain, |o| domain.meet(o)));
-        let bound = if reach < whole {
-            ReachBound::Geometry
-        } else {
-            ReachBound::Domain
-        };
-        Self {
-            lane: ExhaustLane::R3,
-            reach,
-            gap,
-            bound,
-            noise: ulps * gap,
-        }
-    }
-
-    /// The residual read at the operands' own points, which lie in the
-    /// box `operands` wherever the caller's domain reaches (the 1×2
-    /// trace's states are the wall's points), with `ulps` of their
-    /// spacing as noise.
-    pub(crate) fn on_operands(operands: Box3, ulps: f64) -> Self {
-        let (reach, gap) = exhaust::coordinate_gap(operands);
-        Self {
-            lane: ExhaustLane::R3,
-            reach,
-            gap,
-            bound: ReachBound::Geometry,
-            noise: ulps * gap,
-        }
-    }
-
-    /// The residual read at coordinates written about a curved partner's
-    /// centre or axis, `framed` the wall's box in that frame, with `ulps`
-    /// of their spacing as noise.
-    pub(crate) fn about_partner(framed: Box3, ulps: f64) -> Self {
-        let (reach, gap) = exhaust::coordinate_gap(framed);
-        Self {
-            lane: ExhaustLane::R3,
-            reach,
-            gap,
-            bound: ReachBound::Partner,
-            noise: ulps * gap,
-        }
-    }
-
-    /// The louder of two readouts: the one whose noise is larger.
-    pub(crate) fn louder(self, other: Self) -> Self {
-        if other.noise > self.noise {
-            other
-        } else {
-            self
-        }
-    }
-
-    /// The louder of this readout and a NURBS operand's chart `root`,
-    /// whose parameter spacing crosses into metres at `speed`, with
-    /// `ulps` of it as noise.
-    pub(crate) fn or_chart(self, root: UvRect, speed: SupSpeed<f64>, ulps: f64) -> Self {
-        let (reach, gap) = exhaust::coordinate_gap(root);
-        let noise = ulps * speed.to_meters(gap);
-        if noise <= self.noise {
-            return self;
-        }
-        Self {
-            lane: ExhaustLane::Chart { speed },
-            reach,
-            gap,
-            bound: ReachBound::Geometry,
-            noise,
+impl SettleStop {
+    /// The stop, in words.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Target => "reached its target",
+            Self::Stall => "stalled",
+            Self::Cap => "spent its corrections",
+            Self::NotFinite => "met a value that is not a number",
+            Self::Given => "was not run, the state read as handed in",
         }
     }
 }
 
-/// Why the march cannot settle its states finely enough for the run's
-/// tolerance ([`SsiError::SettlingUnresolvable`]): the coordinates the
-/// residual is read in are too coarse, where they reach furthest, for a
-/// settled state to sit well inside ε.
+/// A settle's lowest-residual state ([`newton_refine`]).
 #[derive(Clone, Copy, Debug)]
-pub struct SettlingRefusal {
-    /// Whose coordinates bind, and on the chart lane the rate their
-    /// spacing crossed into metres by.
-    pub lane: ExhaustLane,
-    /// Their largest magnitude, in the lane's units.
-    pub reach: f64,
-    /// The spacing of adjacent floats there, in the lane's units.
-    pub gap: f64,
-    /// What bounds the reach: on the chart lane, always the geometry.
-    pub bound: ReachBound,
-    /// The residual the march can settle to there, in metres.
-    pub settle: f64,
-    /// The run's tolerance, in metres.
-    pub tolerance: f64,
+pub(crate) struct Settle<const N: usize> {
+    /// The state.
+    pub(crate) state: [f64; N],
+    /// Its residual, the largest of the system's, in metres.
+    pub(crate) residual: f64,
+    /// What ended it.
+    pub(crate) stop: SettleStop,
+}
+
+/// **A settle that stopped short of the tolerance**
+/// (`[tolerance.recourse]` (iv)): read by the residual it stopped at,
+/// on the run's band. Within K·ε it is undecided; past it the state
+/// certainly lies off one of the surfaces, a sign-certain miss.
+#[derive(Clone, Debug)]
+pub struct Unsettled {
+    /// The lowest residual the settle reached, in metres.
+    pub residual: f64,
+    /// What ended it.
+    pub stop: SettleStop,
+    /// The residual read on the run's band (`ssi_settle_residual`).
+    pub verdict: BandVerdict,
+}
+
+impl Unsettled {
+    /// Whether the state certainly lies off the locus: a caller that
+    /// reads a failed settle as a fact ("outside", "no curve here")
+    /// reads only this.
+    #[must_use]
+    pub fn certain(&self) -> bool {
+        matches!(self.verdict, BandVerdict::Refused(Refused::Negative { .. }))
+    }
+
+    /// The refused arm the residual stands on.
+    #[must_use]
+    pub fn arm(&self) -> RefusedArm<'_> {
+        self.verdict.arm()
+    }
+}
+
+impl core::fmt::Display for Unsettled {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "its settle {} at a residual of {:e} m",
+            self.stop.name(),
+            self.residual
+        )
+    }
 }
 
 impl MarchTol {
-    /// The generator's tolerance derived from the run's band — the run
+    /// The generator's tolerance derived from the run's band: the run
     /// tolerance ε itself, since a linear [`Band`]'s `zero()` **is** ε,
     /// stored unmodified by `Band::new`.
     ///
     /// A tolerance built any other way cannot cross the certifying
-    /// seam — the finishers refuse with
-    /// [`SsiError::MarchTolMismatch`] — so the marcher's spacing, the
-    /// accounting floor and the certificate's floors are one number by
-    /// enforcement rather than by intent.
-    ///
-    /// # Errors
-    ///
-    /// [`SsiError::SettlingUnresolvable`] as [`MarchTol::settling`].
-    pub(crate) fn from_band(band: Band, readout: Readout) -> Result<Self, SsiError> {
-        Self::mint(band.zero(), readout)
+    /// seam (the finishers refuse with [`SsiError::MarchTolMismatch`]),
+    /// so the marcher's spacing, the accounting floor and the
+    /// certificate's floors are one number by enforcement rather than
+    /// by intent.
+    pub(crate) fn of(band: Band) -> Self {
+        Self {
+            meters: band.zero(),
+            band,
+        }
     }
 
     /// Whether this is the run band's own tolerance.
@@ -341,29 +322,54 @@ impl MarchTol {
         self.meters == band.zero()
     }
 
-    /// The tolerance, settling to the larger of [`SSI_NEWTON_TOL`] of it
-    /// and the `readout`'s noise, refused where that is not within
-    /// [`SSI_SETTLE_MAX`] of it.
-    fn mint(meters: f64, readout: Readout) -> Result<Self, SsiError> {
-        let settle = Real::max(SSI_NEWTON_TOL * meters, readout.noise);
-        if settle.is_nan() || settle > SSI_SETTLE_MAX * meters {
-            return Err(SsiError::SettlingUnresolvable(SettlingRefusal {
-                lane: readout.lane,
-                reach: readout.reach,
-                gap: readout.gap,
-                bound: readout.bound,
-                settle,
-                tolerance: meters,
-            }));
+    /// `settle` kept: its residual within the tolerance. Otherwise the
+    /// value it stopped at, read on the band.
+    ///
+    /// # Errors
+    ///
+    /// The [`Unsettled`] reading of a state not kept.
+    pub(crate) fn keep<const N: usize>(self, settle: Settle<N>) -> Result<Settle<N>, Unsettled> {
+        let within = if mutant("settle-keeps-in-band") {
+            settle.residual <= self.band.escalate()
+        } else {
+            settle.residual <= self.meters
+        };
+        if within {
+            return Ok(settle);
         }
-        Ok(Self { meters, settle })
+        Err(self.unsettled(settle.residual, settle.stop))
     }
 
-    /// The residual, in metres, Newton refinement settles every state
-    /// to.
-    #[must_use]
-    pub(crate) fn settling(self) -> f64 {
-        self.settle
+    /// The residual `residual` a settle stopped at with `stop`, read on
+    /// the band (`ssi_settle_residual`): within ε it is a Zero that does
+    /// not pass (a tolerance decoupled below the band's), within K·ε
+    /// undecided, past it sign-certain. A residual that is not a number
+    /// is undecided, poisoned.
+    pub(crate) fn unsettled(self, residual: f64, stop: SettleStop) -> Unsettled {
+        let read = if mutant("settle-certain-in-band") {
+            self.band.zero()
+        } else {
+            residual
+        };
+        let verdict = match decide_magnitude_reported(
+            "ssi_settle_residual",
+            Margin::of(read),
+            self.band,
+        ) {
+            Ok((Magnitude::Zero, margin)) => BandVerdict::Refused(Refused::Zero(Classified {
+                margin,
+                band: self.band,
+            })),
+            Ok((Magnitude::Positive, margin)) => {
+                BandVerdict::Refused(Refused::Negative { margin })
+            }
+            Err(cause) => BandVerdict::Undecided(cause),
+        };
+        Unsettled {
+            residual,
+            stop,
+            verdict,
+        }
     }
 
     /// A generator tolerance **deliberately decoupled** from the run
@@ -372,7 +378,7 @@ impl MarchTol {
     /// Private to `ssi` on purpose: a `pub` version of this is the
     /// second ε entering under a nicer name, and a maintainer editing a
     /// certifying door is the caller who would reach for it. The only
-    /// legitimate use is measuring the marcher against itself — how the
+    /// legitimate use is measuring the marcher against itself: how the
     /// fitted pair's deviation scales as the generator is tightened,
     /// independently of the ambient tolerance the run is banded at.
     ///
@@ -380,58 +386,35 @@ impl MarchTol {
     /// floor and every trilean downstream is stated in the `Band`, so a
     /// generator run at some other tolerance can only produce a *worse
     /// carrier*, which then certifies honestly at the band or refuses
-    /// on one of the three limbs.
+    /// on one of the three limbs. A state it does not keep is read on
+    /// `band`.
     ///
     /// # Errors
     ///
     /// [`SsiError::InvalidMarchTol`] when `meters` is not finite and
-    /// strictly positive — a typed refusal, never a silent clamp — and
-    /// [`MarchTol::from_band`]'s refusal.
-    pub(super) fn decoupled(meters: f64, readout: Readout) -> Result<Self, SsiError> {
+    /// strictly positive: a typed refusal, never a silent clamp.
+    pub(super) fn decoupled(meters: f64, band: Band) -> Result<Self, SsiError> {
         if !(meters.is_finite() && meters > 0.0) {
             return Err(SsiError::InvalidMarchTol { value: meters });
         }
-        Self::mint(meters, readout)
+        Ok(Self { meters, band })
     }
 
-    /// The tolerance in meters — the `f64` the untrusted lane consumes.
+    /// The tolerance in meters: the `f64` the untrusted lane consumes.
     #[must_use]
     pub(crate) fn meters(self) -> f64 {
         self.meters
     }
+
 }
 
-/// Fixed Newton-refinement cap per step (D9 — never data-dependent).
+/// Fixed Newton-refinement cap per settle (D9: never data-dependent).
 pub const SSI_NEWTON_ITERS: usize = 8;
 
-/// Newton's early-exit residual, as a fraction of ε: refinement stops
-/// once the state satisfies both surfaces two orders inside tolerance,
-/// where the coordinates resolve that (`Readout`).
-/// A structure branch on `f64` (C6's lane), not a predicate.
+/// Newton's target residual, as a fraction of ε: a settle stops once
+/// its lowest residual is two orders inside the tolerance. A structure
+/// branch on `f64` (C6's lane), not a predicate.
 pub const SSI_NEWTON_TOL: f64 = 1.0e-2;
-
-/// The coarsest residual, as a fraction of ε, a march may settle its
-/// states to. The certificate bounds the fitted carrier against ε, so
-/// samples settled much coarser than this leave it no room: measured on
-/// the threaded cylinder × sphere at ε = 1e-9, states settled to 0.47ε
-/// certify and states settled to 0.93ε escalate limb 2; the plane ×
-/// wall at ε = 1e-12 reads the same (0.45ε certifies, 0.91ε escalates).
-/// The headroom below it is the fixture's, not a bound: a rational wall
-/// (weights 1, 1.05, 0.97, 1) at 500 m and ε = 1e-12, settled to 0.45ε,
-/// reads limb 2 at 0.92ε, 8% inside the band.
-pub const SSI_SETTLE_MAX: f64 = 0.5;
-
-/// A quadric pair's residual noise, in ulps of its coordinates: twice
-/// the measured need. The threaded cylinder × sphere settles at every
-/// reach to 1e6 m at ε = 1e-9 with one ulp.
-pub const SSI_QUADRIC_NOISE_ULPS: f64 = 2.0;
-
-/// A spline pair's residual noise, in ulps of its coordinates. The
-/// plane × certifiable wall of `tests/m5_pr7_ssi.rs` at 20–1000 m and
-/// ε = 1e-12 loses its branch settling to two ulps and settles at four;
-/// across further walls the need measured 4 to 6 ulps, so this is 1.3
-/// to 2 times the measured need, not a bound.
-pub const SSI_SPLINE_NOISE_ULPS: f64 = 8.0;
 
 /// Hoffmann's "keep the higher contributions small" (p. 215) as a named
 /// constant: the quadratic and cubic terms of the approximant may each
@@ -1028,7 +1011,7 @@ mod open_end {
         match decide("ssi_branch_open_end", Margin::of(margin), band) {
             Ok(Sign::Positive) => Ok(None),
             Ok(Sign::Zero | Sign::Negative) => {
-                push_boundary(sys, states, inside, next, ctx, holds);
+                push_boundary(sys, states, inside, next, ctx, holds)?;
                 Ok(Some(SlabEnd::Cut))
             }
             Err(diag) => Err(TraceDecision::BranchOpenEnd.escalated(diag)),
@@ -1307,10 +1290,13 @@ impl<E> NodeExit<'_, E> {
         (inside, at): ([f64; 3], [f64; 3]),
         ctx: &MarchContext<3>,
     ) -> Result<(), SsiError> {
-        let x = newton_refine(sys, at, ctx.tol).ok_or_else(|| SsiError::StepRefinementFailed {
-            mode: StepperMode::Realized.name(),
-            step_meters: distance_meters(sys, &inside, &at),
-        })?;
+        let x = newton_refine(sys, at, ctx.tol)
+            .map_err(|unsettled| SsiError::StepRefinementFailed {
+                mode: StepperMode::Realized.name(),
+                step_meters: distance_meters(sys, &inside, &at),
+                unsettled,
+            })?
+            .state;
         super::ends::close_at(sys, states, x);
         let centre = node.point.to_array();
         let floor = NODE_SETTLE_FLOOR_R3 * ctx.tol.meters();
@@ -1321,7 +1307,7 @@ impl<E> NodeExit<'_, E> {
                 break;
             }
             let aim = core::array::from_fn(|k| geom_core::bracket_mid((centre[k], prev[k])));
-            let Some(y) = newton_refine(sys, aim, ctx.tol) else {
+            let Ok(Settle { state: y, .. }) = newton_refine(sys, aim, ctx.tol) else {
                 break;
             };
             // A sample Newton carries off its halving, to the node or
@@ -1552,8 +1538,14 @@ where
     S: LocalSystem<M, N> + TransversalityData<N>,
     E: Exit<M, N, S>,
 {
-    let mut x = newton_refine(sys, seed, ctx.tol)
-        .ok_or(SsiError::SeedRefinementFailed { mode: mode.name() })?;
+    let seeded = newton_refine(sys, seed, ctx.tol).map_err(|unsettled| {
+        SsiError::SeedRefinementFailed {
+            mode: mode.name(),
+            unsettled,
+        }
+    })?;
+    let mut x = seeded.state;
+    let mut x_residual = seeded.residual;
     exit.seed(sys, &x, &ctx, mode, band)?;
     let seed_state = x;
     let mut states = vec![x];
@@ -1682,12 +1674,12 @@ where
                     .into_iter()
                     .fold(h_curve, Real::min);
                 // (e) the residual test: the predicted state on the locus
-                //     to ε plus the settle tolerance; a step whose end
-                //     leaves the domain has its midpoint and its last
-                //     predicted state inside on the locus instead. Otherwise
-                //     halve, down to the band, where the step guard below
-                //     speaks.
-                let reach = ctx.tol.meters() + ctx.tol.settling();
+                //     to ε plus the residual the state it steps from
+                //     settled to; a step whose end leaves the domain has
+                //     its midpoint and its last predicted state inside on
+                //     the locus instead. Otherwise halve, down to the
+                //     band, where the step guard below speaks.
+                let reach = ctx.tol.meters() + x_residual;
                 let predict = |h: f64| -> [f64; N] {
                     core::array::from_fn(|i| {
                         h * d1[i] + 0.5 * h * h * d2[i] + (h * h * h / 6.0) * d3[i]
@@ -1778,25 +1770,30 @@ where
         }
 
         // ---- 7. Newton refinement to the surface pair ----
-        let Some(refined) = newton_refine(sys, next, ctx.tol) else {
-            // A step that will not settle is a step into nothing:
-            // refuse rather than record a bad sample, unless it left
-            // the lane's domain, which is where the branch ends.
-            if let Some(end) = exit.unsettled(sys, &mut states, x, next, &ctx)? {
-                return Ok(Trace {
-                    states,
-                    end,
-                    steps: steps + 1 + halved,
-                    longest_step,
-                    held,
+        let refined = match newton_refine(sys, next, ctx.tol) {
+            Ok(refined) => refined,
+            Err(unsettled) => {
+                // A step that will not settle is a step into nothing:
+                // refuse rather than record a bad sample, unless it left
+                // the lane's domain, which is where the branch ends.
+                if let Some(end) = exit.unsettled(sys, &mut states, x, next, &ctx)? {
+                    return Ok(Trace {
+                        states,
+                        end,
+                        steps: steps + 1 + halved,
+                        longest_step,
+                        held,
+                    });
+                }
+                return Err(SsiError::StepRefinementFailed {
+                    mode: mode.name(),
+                    step_meters: h_meters,
+                    unsettled,
                 });
             }
-            return Err(SsiError::StepRefinementFailed {
-                mode: mode.name(),
-                step_meters: h_meters,
-            });
         };
-        next = refined;
+        next = refined.state;
+        let next_residual = refined.residual;
         steps += 1 + halved;
         match bound {
             StepBound::Curvature => held.curvature += 1,
@@ -1872,6 +1869,7 @@ where
 
         states.push(next);
         x = next;
+        x_residual = next_residual;
     }
     let (spent, before) = ctx.spent;
     let held = held.plus(before);
@@ -1902,54 +1900,98 @@ fn returned(margin: f64, band: Band) -> Result<bool, SsiError> {
     }
 }
 
-/// Minimum-norm Newton onto `F = 0`, fixed cap, early exit at
-/// [`MarchTol::settling`]. `None` when the iteration poisons or fails to
-/// settle — never a best-effort state.
-pub(crate) fn newton_refine<const M: usize, const N: usize, S>(
+/// The largest magnitude of `f`'s components, or NaN where one is not
+/// a number.
+pub(crate) fn worst<const M: usize>(f: &[f64; M]) -> f64 {
+    let mut worst = 0.0f64;
+    for v in f {
+        let a = v.abs();
+        if a.is_nan() {
+            return f64::NAN;
+        }
+        worst = worst.max(a);
+    }
+    worst
+}
+
+/// **The settle**: minimum-norm Newton onto `F = 0` from `x`, keeping
+/// its lowest-residual state. It stops on its own progress
+/// ([`SettleStop`]): at [`SSI_NEWTON_TOL`] of the tolerance, when two
+/// corrections in a row do not lower the lowest residual, at its cap of
+/// [`SSI_NEWTON_ITERS`] corrections, or on a value that is not a
+/// number. It decides nothing: [`MarchTol::keep`] reads the state it
+/// hands back. A start whose residual is not a number is handed back
+/// with a NaN residual.
+pub(crate) fn settle<const M: usize, const N: usize, S>(
     sys: &S,
     mut x: [f64; N],
-    step_tol: MarchTol,
-) -> Option<[f64; N]>
+    tol: MarchTol,
+) -> Settle<N>
 where
     S: LocalSystem<M, N>,
 {
-    let tol = step_tol.settling();
-    for _ in 0..SSI_NEWTON_ITERS {
+    let target = SSI_NEWTON_TOL * tol.meters();
+    let mut best = Settle {
+        state: x,
+        residual: worst(&sys.residual(&x)),
+        stop: SettleStop::NotFinite,
+    };
+    if best.residual.is_nan() {
+        return best;
+    }
+    let mut since_best = 0usize;
+    let mut corrections = 0usize;
+    let stop = loop {
+        if best.residual <= target {
+            break SettleStop::Target;
+        }
+        if since_best >= 2 {
+            break SettleStop::Stall;
+        }
+        if corrections == SSI_NEWTON_ITERS {
+            break SettleStop::Cap;
+        }
         let f = sys.residual(&x);
-        let mut worst = 0.0f64;
-        for v in f.iter() {
-            let a = v.abs();
-            if a.is_nan() {
-                return None;
-            }
-            if a > worst {
-                worst = a;
-            }
-        }
-        if worst <= tol {
-            return Some(x);
-        }
         let svd = Svd::<M, N>::new(sys.jacobian(&x));
-        let mut rhs = [0.0f64; M];
-        for (i, r) in rhs.iter_mut().enumerate() {
-            *r = -f[i];
+        let dx = svd.solve_min_norm(&f.map(|v| -v));
+        corrections += 1;
+        for (v, d) in x.iter_mut().zip(dx) {
+            *v += d;
         }
-        let dx = svd.solve_min_norm(&rhs);
-        for (i, v) in x.iter_mut().enumerate() {
-            *v += dx[i];
-            if !v.is_finite() {
-                return None;
-            }
+        if !x.iter().all(|v| v.is_finite()) {
+            break SettleStop::NotFinite;
         }
-    }
-    // One last look: the cap is fixed, so a state that arrived inside
-    // tolerance on the final correction still counts.
-    let f = sys.residual(&x);
-    if f.iter().all(|v| v.abs() <= tol) {
-        Some(x)
-    } else {
-        None
-    }
+        let r = worst(&sys.residual(&x));
+        if r.is_nan() {
+            break SettleStop::NotFinite;
+        }
+        if r < best.residual || mutant("settle-keeps-last") {
+            best.state = x;
+            best.residual = r;
+            since_best = 0;
+        } else {
+            since_best += 1;
+        }
+    };
+    best.stop = stop;
+    best
+}
+
+/// [`settle`] read by [`MarchTol::keep`]: the state kept, or the value
+/// the settle stopped at.
+///
+/// # Errors
+///
+/// The [`Unsettled`] reading of a state not kept.
+pub(crate) fn newton_refine<const M: usize, const N: usize, S>(
+    sys: &S,
+    x: [f64; N],
+    tol: MarchTol,
+) -> Result<Settle<N>, Unsettled>
+where
+    S: LocalSystem<M, N>,
+{
+    tol.keep(settle(sys, x, tol))
 }
 
 fn dot<const N: usize>(a: &[f64; N], b: &[f64; N]) -> f64 {
@@ -2080,9 +2122,16 @@ pub(crate) fn within<const N: usize>(x: &[f64; N], domain: &[[f64; 2]; N]) -> bo
 /// and duly failed limb 1. The endpoint this produces is on the locus
 /// **and** inside the domain, within one bisection of the boundary.
 ///
-/// A crossing that will not refine, or one that lands on top of the
-/// previous state, is dropped: the branch then ends at its last
-/// certified state, which is honest.
+/// A bisection point whose settle certainly lands off the locus, or
+/// settles outside the domain, is read as outside; one whose settle
+/// stopped short within K·ε is no fact either way, and refuses on that
+/// value ([`SsiError::StepRefinementFailed`]). A crossing that lands on
+/// top of the previous state is dropped: the branch then ends at its
+/// last certified state, which is honest.
+///
+/// # Errors
+///
+/// [`SsiError::StepRefinementFailed`] on a settle left undecided.
 fn push_boundary<S>(
     sys: &S,
     states: &mut Vec<[f64; 3]>,
@@ -2090,7 +2139,8 @@ fn push_boundary<S>(
     outside: [f64; 3],
     ctx: &MarchContext<3>,
     holds: impl Fn(&[f64; 3]) -> bool,
-) where
+) -> Result<(), SsiError>
+where
     S: LocalSystem<2, 3>,
 {
     let mut lo = 0.0f64;
@@ -2103,15 +2153,23 @@ fn push_boundary<S>(
             *v = inside[i] + (outside[i] - inside[i]) * m;
         }
         match newton_refine(sys, t, ctx.tol) {
-            Some(r) if holds(&r) => {
+            Ok(Settle { state: r, .. }) if holds(&r) => {
                 lo = m;
                 best = Some(r);
             }
-            _ => hi = m,
+            Ok(_) => hi = m,
+            Err(unsettled) if unsettled.certain() => hi = m,
+            Err(unsettled) => {
+                return Err(SsiError::StepRefinementFailed {
+                    mode: StepperMode::Realized.name(),
+                    step_meters: distance_meters(sys, &inside, &t),
+                    unsettled,
+                });
+            }
         }
     }
     let Some(end) = best else {
-        return;
+        return Ok(());
     };
     // Reject a duplicate of the previous state (zero-length chord).
     let mut d = 0.0f64;
@@ -2122,6 +2180,7 @@ fn push_boundary<S>(
     if d.sqrt() > 0.0 {
         states.push(end);
     }
+    Ok(())
 }
 
 /// The 3-D points of a trace — the fitting stack's input.

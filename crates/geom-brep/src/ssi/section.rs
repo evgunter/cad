@@ -47,6 +47,7 @@ use geom_core::spline::{RingRefinement, restrict_segment};
 use geom_core::{Band, Decide, Indeterminate, Interval, Margin, Sign, SupSpeed, Vec3};
 
 use super::SsiError;
+use super::march::SettleStop;
 use super::exhaust::{ParamSpan, SweepFloor, isolate_section};
 use super::residual::ImplicitForm;
 use crate::dihedral::decide_reported;
@@ -858,48 +859,82 @@ pub(crate) fn decide_crossing(root: SectionRoot, arm: f64, band: Band) -> Result
     })
 }
 
-/// A root of the partner's `φ` along `curve`, settled: the partner's residual in
-/// metres along the curve ([`ImplicitForm::residual`]) settled to `tol`.
+/// A root of the partner's `φ` along `curve`, settled: the iterate of
+/// least `|φ|`, the partner's residual in metres along the curve
+/// ([`ImplicitForm::residual`]), stopped on its own progress below
+/// `target`. `None` where the curve does not evaluate finitely.
 pub(crate) fn settle_implicit_root(
     curve: &NurbsCurve3<f64>,
     form: &ImplicitForm,
     bracket: (f64, f64),
-    tol: f64,
-) -> Option<f64> {
+    target: f64,
+) -> Option<RootSettle> {
     settle_by(
         |t| form.residual(curve.eval(t)),
         |t| form.residual_rate(curve.eval(t), curve.deriv(t)),
         bracket,
-        tol,
+        target,
     )
 }
 
-/// [`settle_implicit_root`]'s safeguarded Newton on `phi`, its rate `dphi`.
+/// A bracketed root's settle: its parameter of least `|φ|`, that
+/// residual, and what ended it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RootSettle {
+    /// The parameter.
+    pub(crate) t: f64,
+    /// `|φ|` there, in metres.
+    pub(crate) residual: f64,
+    /// What ended the settle.
+    pub(crate) stop: SettleStop,
+}
+
+/// [`settle_implicit_root`]'s safeguarded Newton on `phi`, its rate
+/// `dphi`, keeping the sign change bracketed: it keeps its iterate of
+/// least `|φ|` and stops at `target`, where the bracket no longer
+/// shrinks (its ends adjacent floats: a stall), or at
+/// [`SECTION_SETTLE_ITERS`].
 fn settle_by(
     phi: impl Fn(f64) -> f64,
     dphi: impl Fn(f64) -> f64,
     bracket: (f64, f64),
-    tol: f64,
-) -> Option<f64> {
+    target: f64,
+) -> Option<RootSettle> {
     let (mut lo, mut hi) = bracket;
     let (mut f_lo, f_hi) = (phi(lo), phi(hi));
     if !(f_lo.is_finite() && f_hi.is_finite()) {
-        return Some(f64::NAN);
+        return None;
     }
-    // The end nearer the plane, when an end already settles.
-    for (t, f) in [(lo, f_lo), (hi, f_hi)] {
-        if f.abs() <= tol {
-            return Some(t);
+    let mut best = if f_hi.abs() < f_lo.abs() {
+        RootSettle {
+            t: hi,
+            residual: f_hi.abs(),
+            stop: SettleStop::Cap,
         }
-    }
+    } else {
+        RootSettle {
+            t: lo,
+            residual: f_lo.abs(),
+            stop: SettleStop::Cap,
+        }
+    };
     let mut t = geom::mid_param(lo, hi);
     for _ in 0..SECTION_SETTLE_ITERS {
+        if best.residual <= target {
+            best.stop = SettleStop::Target;
+            return Some(best);
+        }
+        if t <= lo || t >= hi {
+            best.stop = SettleStop::Stall;
+            return Some(best);
+        }
         let f = phi(t);
         if !f.is_finite() {
-            return Some(f64::NAN);
+            return None;
         }
-        if f.abs() <= tol {
-            return Some(t);
+        if f.abs() < best.residual {
+            best.t = t;
+            best.residual = f.abs();
         }
         // Keep the sign change bracketed where there is one.
         if (f < 0.0) == (f_lo < 0.0) {
@@ -916,7 +951,10 @@ fn settle_by(
             geom::mid_param(lo, hi)
         };
     }
-    (phi(t).abs() <= tol).then_some(t)
+    if best.residual <= target {
+        best.stop = SettleStop::Target;
+    }
+    Some(best)
 }
 
 /// The fixed iteration count of [`settle_by`] (D9): enough bisections

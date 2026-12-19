@@ -59,7 +59,7 @@ use geom_core::{Band, Bounds, CertifiedBounds, Interval, Margin, Point3, Sign};
 
 use super::enclose::{ChartSpeeds, NurbsBoxes, UvWindow};
 use super::exhaust::UvRect;
-use super::march::MarchTol;
+use super::march::{MarchTol, SSI_NEWTON_TOL, Settle, Unsettled};
 use super::residual::ImplicitForm;
 use super::section::{
     BandVerdict, BoundarySection, SIDE_SIGN_HALVINGS, SectionRoot, band_verdict, implicit_roots,
@@ -273,20 +273,21 @@ pub(crate) trait Partner {
     fn sine(&self, boxes: &NurbsBoxes<'_, f64>, r: UvRect, inf: f64, speed: f64) -> f64;
 
     /// The state at the root of `φ` in `bracket` along `side`'s `curve`
-    /// of `wall`, settled to `tol` and held there, `uv` the wall's point
-    /// at a parameter along the side; `Ok(None)` where it does not settle.
+    /// of `wall`, settled under `tol` and kept where its residual on the
+    /// wall is within it, `uv` the wall's point at a parameter along the
+    /// side; `Ok(Err(..))` the value a settle not kept stopped at.
     ///
     /// # Errors
     ///
     /// [`SsiError::UnsupportedCertificate`] where the curve does not
-    /// evaluate finitely at the bracket's ends.
+    /// evaluate finitely.
     fn settle(
         &self,
         on: (&NurbsSurface<f64>, &geom::NurbsCurve3<f64>),
         bracket: (f64, f64),
         uv: impl Fn(f64) -> (f64, f64),
-        tol: f64,
-    ) -> Result<Option<(f64, Self::State)>, SsiError>;
+        tol: MarchTol,
+    ) -> Result<Result<(f64, Self::State), Unsettled>, SsiError>;
 
     /// The wall's `(u, v)` of a settled state.
     fn uv(state: &Self::State) -> (f64, f64);
@@ -444,18 +445,21 @@ impl Partner for &ImplicitForm {
         (wall, curve): (&NurbsSurface<f64>, &geom::NurbsCurve3<f64>),
         bracket: (f64, f64),
         uv: impl Fn(f64) -> (f64, f64),
-        tol: f64,
-    ) -> Result<Option<(f64, [f64; 2])>, SsiError> {
-        let Some(t) = settle_implicit_root(curve, self, bracket, tol) else {
-            return Ok(None);
-        };
-        if t.is_nan() {
-            return Err(SsiError::UnsupportedCertificate {
+        tol: MarchTol,
+    ) -> Result<Result<(f64, [f64; 2]), Unsettled>, SsiError> {
+        let root = settle_implicit_root(curve, self, bracket, SSI_NEWTON_TOL * tol.meters())
+            .ok_or(SsiError::UnsupportedCertificate {
                 what: super::exhaust::SIDE_ENCLOSURE_REFUSED,
-            });
-        }
-        let (u, v) = uv(t);
-        Ok((self.residual(wall.eval(u, v)).abs() <= tol).then_some((t, [u, v])))
+            })?;
+        let (u, v) = uv(root.t);
+        let residual = self.residual(wall.eval(u, v)).abs();
+        Ok(tol
+            .keep(Settle {
+                state: [u, v],
+                residual,
+                stop: root.stop,
+            })
+            .map(|kept| (root.t, kept.state)))
     }
 
     fn uv(state: &[f64; 2]) -> (f64, f64) {
@@ -958,7 +962,7 @@ impl<P: Partner> Pass<'_, P> {
     fn settle(&self, side: ChartSide, root: SectionRoot) -> Result<Crossing<P::State>, SsiError> {
         let ((u0, u1), (v0, v1)) = self.domain();
         let curve = self.curve(side)?;
-        let tol = self.tol.settling();
+        let tol = self.tol;
         let uv = |t: f64| match side.fixed {
             ChartAxis::U => (at((u0, u1), side.end), t),
             ChartAxis::V => (t, at((v0, v1), side.end)),
@@ -966,9 +970,10 @@ impl<P: Partner> Pass<'_, P> {
         let (t, state) = self
             .partner
             .settle((self.wall, &curve), root.bracket, uv, tol)?
-            .ok_or(SsiError::EndNotOnLocus {
+            .map_err(|unsettled| SsiError::EndNotOnLocus {
                 side,
                 bracket: root.bracket,
+                unsettled,
             })?;
         Ok(Crossing {
             at: BoundaryPoint {
