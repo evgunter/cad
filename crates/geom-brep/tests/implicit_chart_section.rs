@@ -467,7 +467,13 @@ fn a_far_planes_origin_is_re_posed_with_its_wall_at_every_door() {
     let read = whole_at(&plane, &wall, d);
     assert_eq!(read.branches.len(), 2, "the section read whole");
     let seed = Point3::new(1.0, 0.0, 0.35) + o;
-    match ImplicitSection::read_about(&plane, (&wall, geom_brep::ChartedNurbs::mint), d, band(), seed) {
+    match ImplicitSection::read_about(
+        &plane,
+        (&wall, geom_brep::ChartedNurbs::mint),
+        d,
+        band(),
+        seed,
+    ) {
         Ok(Ok(geom_brep::SectionAt::Branch(b))) => {
             let q = b.carrier.eval(0.5 * (b.params.0 + b.params.1));
             assert!(

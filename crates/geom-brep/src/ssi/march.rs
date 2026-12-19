@@ -169,8 +169,8 @@ const MUTANT: Option<&str> = option_env!("SSI_MARCH_MUTANT");
 /// it is named, and answers nothing unless it is. The rows each one
 /// reds name it in their docs: the unit rows of `ssi::march`,
 /// `ssi::pose` and `ssi`'s endings, and the far-pose rows of
-/// geom-brep's `tests/m5_pr7_ssi.rs` and `tests/nurbs_nurbs_section.rs`
-/// and topo's `tests/the_offset_door_reads_a_far_spline_pair_about_its_own_point.rs`.
+/// geom-brep's `tests/m5_pr7_ssi.rs`, `tests/nurbs_nurbs_section.rs` and
+/// `tests/implicit_chart_section.rs` and topo's `tests/the_offset_door_reads_a_far_spline_pair_about_its_own_point.rs`.
 pub const MUTANT_SITES: [&str; 5] = [
     // The settle hands back its last state, not its lowest.
     "settle-keeps-last",
