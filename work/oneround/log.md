@@ -2955,3 +2955,7 @@ Times in this entry are clock readings where given. The first three items happen
 - **Design fork `oneround-face-known-point` dispatched** (two designers by the draw; bytes and mapping on `analysis/design-fork/oneround-face-known-point`).
   - The question: what proves that two neighbouring faces on distinct carriers of one kind are two faces, when every known point lies on both carriers.
   - It touches PR 7948's approved list of known points, so its outcome goes to Ev unless the designers find an answer inside the ratified text.
+- 01:05Z **Corner fork: A's round 7 is in, and round 8 is out.**
+  - A's round 7 (01:01:25Z) agrees with B on the cause of `3.33e-16` (a halving midpoint) and on the cut. A withdraws "the mint blocks", and puts the coaxial seam's `7e-17` down to the face's extent reading a row's end, which round 5's rule covers.
+  - Round 8 (`briefs/corner-r8-to-{A,B}.md` @ `a884cd1d3f3`) gives both designers the lane's 00:23Z measurements. The cut, in the lane's forms, costs the cut rod's turned and mirrored departures at the `beside_line` cells. It asks three things: whether that is the cut's defect or the departure reading's; which remedy the coaxial seam takes; and the landing if nothing clean is found.
+  - The lane was asked to measure A's exact, narrower prototype as a fourth variant.
