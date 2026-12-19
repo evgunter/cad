@@ -8,8 +8,8 @@
 //! corner ([`Link::reads`]). A cone holds its rays in one of two
 //! pictures ([`picture`]), and its readers are written once over either:
 //! real points, each ray fixed by its point at its reach (a link of planar
-//! faces, the boolean's gathered cone), or directions read over extents
-//! ([`Dir`]: a link of tangent sectors, [`FaceSector::tangent`]). A link of
+//! faces), or directions read over extents ([`Dir`]: a link of tangent
+//! sectors, [`FaceSector::tangent`], and the boolean's gathered cone). A link of
 //! points is a cone whose wedges are its faces' real points, and it is
 //! read at their scale too:
 //! - [`Link::offset`]: a point's signed distance from the cone's
@@ -30,7 +30,8 @@
 //! gathered across the keys a touch ties to its point. The boolean
 //! gathers a cone of the other operand at a vertex the same way, off
 //! its partners' orbits and a face the vertex touches
-//! ([`Cone::gathered`]): a cone of tangent sectors, never a link.
+//! ([`Cone::gathered`]): a cone of directions, each bound read over its
+//! reach from the vertex at both bounds, never a link.
 //!
 //! **Every sign decided here is a signed distance in metres**: a point's
 //! from a plane or from a sphere's or cylinder's carrier, or a direction's
@@ -2276,11 +2277,15 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
 impl<T: Decide> Cone<T, Dir<T>> {
     /// **The cone of a solid at `p`, gathered across the keys the point
     /// ties**, a cone of directions: a sector for each face corner
-    /// (`corners`), its first ray and its last the sector's bounds, and for each face `p` lies
-    /// inside, by its outward unit normal (`inside`), its whole plane
-    /// about `p`, which no ray of a construction's own choosing bounds
-    /// or divides ([`Sector::wedges`]). Nothing is decided here: a corner on
-    /// another key of the point keeps its own apex, which the cone's
+    /// (`corners`), its first ray and its last the sector's bounds, and
+    /// for each face `p` lies inside, by its outward unit normal
+    /// (`inside`), its whole plane about `p`, which no ray of a
+    /// construction's own choosing bounds or divides ([`Sector::wedges`]).
+    /// Each ray is read over its extent at both bounds ([`Dir`]), so every
+    /// reading of the cone is levered at the lesser of the extents of the
+    /// two things it compares, and no reading at the extent of a ray it
+    /// does not compare. Nothing is decided here: a corner on another key
+    /// of the point keeps its own apex, which the cone's
     /// [`tie`](Cone::tie) measures. Such a cone closes by construction,
     /// so [`Cone::reads_tied`] does not hold it to close.
     pub(crate) fn gathered(

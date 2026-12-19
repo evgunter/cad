@@ -1,9 +1,10 @@
 //! **What a cone's rays and probes are: its picture.** A link of real
 //! points ([`super::FaceSector::of_face`], [`super::FaceSector::cleared`],
-//! the chord reading) and the Boolean's gathered cone hold points, each
-//! ray fixed by its point at its reach, and every length read off them
-//! is geometry. A cone of directions holds unit directions and their
-//! arms ([`super::Dir`]), and nothing in it is a direction times a lever.
+//! the chord reading) holds points, each ray fixed by its point at its
+//! reach, and every length read off them is geometry. A cone of
+//! directions (the census tangent link, the Boolean's gathered cone)
+//! holds unit directions and their arms ([`super::Dir`]), and nothing in
+//! it is a direction times a lever.
 //! The cone's readers ([`super::Sector::place`], [`super::Cone::reads_given`],
 //! [`super::Cone::crossing`], [`super::Cone::winds`], …) are written once
 //! over these primitives; each picture supplies them.
