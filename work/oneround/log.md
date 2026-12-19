@@ -3552,3 +3552,8 @@ Times in this entry are clock readings where given. The first three items happen
   - **The cause:** ends stored at TAU's f64 sit one ulp inside main's outward end, so no line holds the end and A's key misses them.
   - **`min_separation` does not reach `sheets`:** it is reached only through the Bound question's certify arms.
   - The full lists for both keys are running.
+- 19:41Z — **PR 9607: R2's delta read is in** (`oneround/review-march-state-6242a908` @ `b448976e90`, `review/PR-9607/delta-report.md`). APPROVE-WITH-FIXES, no MAJOR. All of R2's first-read findings are fixed, disclosed or filed; the re-planted mutants die at three ε; `settle_with` is one rule; the wall row holds.
+  - **MINOR 1 (demonstrated):** the TRY disclosure is false. A plane tilted toward the wall's normal, at 900–990 m and ε 1.4e-12 or 2e-12, certifies re-posed but refuses `TubeNotOneArc` in world coordinates (17 of 40 cases). R2's row is in the report.
+  - **MINOR 2 (demonstrated):** the slab row's cliff sits at the first midpoint, so its "narrows" half cannot fail. Mutant `r-slab-certain-inside` survives; R2's row with the cliff at 0.3 kills it.
+  - **NOTEs:** the node-width figure is half the worst case; the plane × wall killer row runs at 1e-12, below the floor; stale timings and the unit-row sentence.
+  - R1 is still out.
