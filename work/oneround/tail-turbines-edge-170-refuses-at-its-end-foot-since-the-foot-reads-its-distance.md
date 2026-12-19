@@ -9,7 +9,7 @@ cost: M
 ---
 
 
-Found by GREEN's lane A (`green/tail-turbine-and-washer`), on the nightly
+Found by GREEN's lane A (`green/tail-turbine-and-washer`, PR 9611), on the nightly
 of 2026-12-19 (run 50448586029, main `819bd42a26`).
 
 ## Measured
