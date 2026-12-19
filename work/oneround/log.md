@@ -3414,3 +3414,10 @@ Times in this entry are clock readings where given. The first three items happen
   - **What reaches Ev:** this changes the approved Stored-lengths bullet's means and what refuses, so it goes to Ev on PR 9580 with the count corrected. The scope of holding (spheres, tori and large cylinders) is Ev's too, but it is asked when the arc unit is proposed (A Yes, B No).
   - **What is awaited:** the floor lane's measurement over the in-box domain, read through the sites' functions. At 32 or under, the question goes as is. Over 32, the budget becomes part of the question.
   - The designers are on hold, and the lane has been told the likely second pass.
+- 16:07Z — **PR 9580, fix pass item 9: base (eb7d6574d, built) against head (1050bbf5a).**
+  - **Every new refusal is N1**, the apex past the reach: report 2's tank and tower frusta at 1e-9 (r 100 m with a 0.3 mm taper over 10 m; r 500 m with 5 cm over 500 m); report 1's frusta at two reaches; and at the least ε, r = 100 m with a 1.44 m taper (a 0.8° draft).
+  - **Not new:**
+    - the half-reach arc's `AnalyticRung3(KernelLimit{Cylinder})` (main's, bit for bit);
+    - the least-ε "kernel defect" frusta (main's, identical text);
+    - the Earth-radius arc (refused on base by its edge certificate at both ε, now named by the reach).
+  - **The agreed plan asks no apex**, so it newly refuses none of the bodies probed.
