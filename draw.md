@@ -26,3 +26,4 @@
   - to A's round-1 principle-first bullet (a decision for Ev).
   - Order (unsure): the constant, ε_min and the family tests now with no door; the re-forms; then the door and the Stored-lengths bullet as the backstop.
 - **After round 2:** agreed on N3 (held about the arc), on the re-forms of N2 and N1, and against cut B. The anchor, naturalness and the ratified text CROSSED (each took the other's round-1 position). The order differs: A lands the door now, B after the re-forms.
+- Round 3 dispatched at about 12:33Z: brief `briefs/reach-lengths-r3.md` @ `15835a13e3c`, each shown the other's round-2 report. Asked to decide the crossed points on the final state: the anchor (with a decisive measurement), naturalness at the default ε, the order (door now or last), and whether 'holding is the rule' changes what Ev approved.
