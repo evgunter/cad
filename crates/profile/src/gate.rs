@@ -342,3 +342,12 @@ pub(crate) fn check_unlogged<T: Decide>(
 ) -> Result<Sign, Escalation> {
     gate.read(|name| geom_core::k_stats::check_unlogged(name, margin, band, ledger_row))
 }
+
+/// Two readings of `gate` that disagree, escalated through
+/// [`geom_core::k_stats::straddle`] under its name.
+pub(crate) fn straddle(gate: Gate, lower: Decided, upper: Decided, band: Band) -> Escalation {
+    Escalation {
+        gate,
+        source: geom_core::k_stats::straddle(gate.predicate(), lower, upper, band),
+    }
+}

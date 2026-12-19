@@ -14,8 +14,13 @@
 //! span's START, by arc length from there, never from a carrier's origin
 //! or the origin of space. Each is one difference and one dot of points
 //! as given, a short chain whose rounding is at the spans' own lengths
-//! (`crates/geom-core/README.md`, "Float rounding"), so the overlap, the
-//! gap and their ends are plain values, decided as they read.
+//! (`crates/geom-core/README.md`, "Float rounding"). Between points the
+//! session box bounds that rounding stays under the admission floor to
+//! the box's diagonal (the family test,
+//! `rows::the_readings_fit_under_the_admission_floor_to_the_box_diagonal`),
+//! so the overlap, the gap and their ends are plain values, decided as
+//! they read. A reader whose points no box bounds reads them past a
+//! charge of its own (`profile::seg`'s `on_one_line_charged`).
 
 use crate::{Point2, Point3, Real, Vec2, Vec3};
 
@@ -127,6 +132,7 @@ on_one_line!(
 mod rows {
     #![allow(clippy::unwrap_used)]
 
+    use crate::exact::Dyadic;
     use crate::{Bounds, Interval, Point3, Real, Vec3};
     use test_utils::fuzz;
 
@@ -137,81 +143,127 @@ mod rows {
         v.map(Interval::from_f64)
     }
 
-    /// A unit direction drawn uniformly over the cube's directions.
-    fn direction(rng: &mut fuzz::Rng) -> Vec3<f64> {
-        Vec3::new(
-            rng.range(-1.0, 1.0),
-            rng.range(-1.0, 1.0),
-            rng.range(-1.0, 1.0),
-        )
-        .normalize()
-    }
-
-    /// The farthest any of `lo`, `hi`, the extent and the gap of `got`
-    /// stands from either end of the enclosure `real` of the same real
-    /// quantity, after checking `real` holds it.
-    fn spread(got: super::OnOneLine<f64>, real: super::OnOneLine<Interval>) -> f64 {
-        [
+    /// Each of `lo`, `hi`, the extent and the gap of `got` lies inside
+    /// the enclosure `real` of the same real quantity.
+    fn enclosed(got: super::OnOneLine<f64>, real: super::OnOneLine<Interval>) {
+        for (what, v, e) in [
             ("lo", got.lo(), real.lo()),
             ("hi", got.hi(), real.hi()),
             ("extent", got.extent(), real.extent()),
             ("gap", got.apart(), real.apart()),
-        ]
-        .into_iter()
-        .map(|(what, v, e)| {
+        ] {
             assert!(
                 e.lo() <= v && v <= e.hi(),
                 "{what}: {v} outside its enclosure {e:?} — {}",
                 fuzz::replay()
             );
-            (v - e.lo()).max(e.hi() - v)
-        })
-        .fold(0.0, f64::max)
+        }
+    }
+
+    /// The exact value of `x`.
+    fn exact(x: f64) -> Dyadic {
+        Dyadic::of(x).unwrap()
+    }
+
+    /// `lo`, `hi`, the extent and the gap of [`on_one_line`]'s formula
+    /// over the same `f64` points and axis, each in exact arithmetic:
+    /// the real quantities the `f64` reading stands for.
+    fn exact_reading(unit: Vec3<f64>, [a0, a1, b0, b1]: [Point3<f64>; 4]) -> [Dyadic; 4] {
+        let along = |p: Point3<f64>| {
+            [(p.x, a0.x, unit.x), (p.y, a0.y, unit.y), (p.z, a0.z, unit.z)]
+                .into_iter()
+                .fold(Dyadic::zero(), |sum, (p, o, u)| {
+                    sum.plus(&exact(p).minus(&exact(o)).times(&exact(u)))
+                })
+        };
+        let a = (Dyadic::zero(), along(a1));
+        let b = (along(b0), along(b1));
+        let (a_lo, a_hi) = (a.0.clone().min(a.1.clone()), a.0.max(a.1));
+        let (b_lo, b_hi) = (b.0.clone().min(b.1.clone()), b.0.max(b.1));
+        let lo = a_lo.clone().max(b_lo.clone());
+        let hi = a_hi.clone().min(b_hi.clone());
+        let extent = hi.minus(&lo);
+        let gap = b_lo.minus(&a_hi).max(a_lo.minus(&b_hi));
+        [lo, hi, extent, gap]
+    }
+
+    /// The farthest any of `lo`, `hi`, the extent and the gap of `got`
+    /// stands from its exact value `real`.
+    fn error(got: super::OnOneLine<f64>, real: &[Dyadic; 4]) -> f64 {
+        [got.lo(), got.hi(), got.extent(), got.apart()]
+            .into_iter()
+            .zip(real)
+            .map(|(v, e)| exact(v).minus(e).magnitude_above())
+            .fold(0.0, f64::max)
     }
 
     /// **The reading's family test: every value fits under the admission
-    /// floor across a kilometre and a half of span.** The same formula at
-    /// `Interval`, over the same `f64` points and axis, encloses the real
-    /// projections; each `f64` value of `lo`, `hi`, the extent and the
-    /// gap lies within [`crate::tolerance::ADMISSION_FLOOR`] of both ends
-    /// of its enclosure. The spans are drawn anywhere in the session box,
-    /// each end within 1.5 km of `a0`, half of them near each other.
+    /// floor between any two points of the session box.** The ends are
+    /// drawn anywhere in the box, `±1000` m on each axis, the axis `a`'s
+    /// own chord, and the draws binned by the farthest end's reach from
+    /// `a0`, from `0.75` of each bin's reach to all of it, up to the box's
+    /// diagonal. Each `f64` value of `lo`, `hi`, the extent and the gap
+    /// lies within [`crate::tolerance::ADMISSION_FLOOR`] of the same
+    /// formula over the same `f64` points and axis read exactly.
+    ///
+    /// The same formula at `Interval` encloses each value too, and that is
+    /// checked; its width is not the reading's error but the enclosure's
+    /// own rounding, the products and sums each widened outward, so the
+    /// floor is read against the exact value.
     #[test]
-    fn the_readings_fit_under_the_admission_floor_across_a_kilometre_and_a_half() {
+    fn the_readings_fit_under_the_admission_floor_to_the_box_diagonal() {
         let floor = crate::tolerance::ADMISSION_FLOOR;
-        let reach = 1500.0 / 3f64.sqrt();
         let mut rng = fuzz::start("one-line-floor");
-        let mut worst = 0.0_f64;
-        for _ in 0..fuzz::scaled(20_000) {
-            let box_point = |rng: &mut fuzz::Rng| {
-                Point3::new(
-                    rng.range(-500.0, 500.0),
-                    rng.range(-500.0, 500.0),
-                    rng.range(-500.0, 500.0),
-                )
-            };
-            let near = |rng: &mut fuzz::Rng, p: Point3<f64>, r: f64| {
-                p + Vec3::new(rng.range(-r, r), rng.range(-r, r), rng.range(-r, r))
-            };
-            let a0 = box_point(&mut rng);
-            let scale = reach * 10f64.powf(rng.range(-6.0, 0.0));
-            let d = direction(&mut rng);
-            let a1 = a0 + d * (scale * rng.range(-1.0, 1.0));
-            let b0 = near(&mut rng, a0, scale);
-            let b1 = near(&mut rng, a0, scale);
-            let got = on_one_line(d, (a0, a1), (b0, b1));
-            let real = on_one_line(
-                d.map(Interval::from_f64),
-                (iv(a0), iv(a1)),
-                (iv(b0), iv(b1)),
+        let in_box = |rng: &mut fuzz::Rng| {
+            Point3::new(
+                rng.range(-1000.0, 1000.0),
+                rng.range(-1000.0, 1000.0),
+                rng.range(-1000.0, 1000.0),
+            )
+        };
+        for reach in [375.0, 1500.0, 2000.0, 2500.0, 3464.2] {
+            let mut worst = 0.0_f64;
+            let mut drawn = 0;
+            while drawn < fuzz::scaled(20_000) {
+                let a0 = in_box(&mut rng);
+                let far = in_box(&mut rng);
+                let r = (far - a0).norm();
+                if r > reach || r < 0.75 * reach {
+                    continue;
+                }
+                let near = |rng: &mut fuzz::Rng| loop {
+                    let q = a0
+                        + Vec3::new(
+                            rng.range(-reach, reach),
+                            rng.range(-reach, reach),
+                            rng.range(-reach, reach),
+                        );
+                    let inside = [q.x, q.y, q.z].iter().all(|c| c.abs() <= 1000.0);
+                    if inside && (q - a0).norm() <= r {
+                        break q;
+                    }
+                };
+                let mut ends = [far, near(&mut rng), near(&mut rng)];
+                ends.swap(0, (rng.range(0.0, 3.0) as usize).min(2));
+                let [a1, b0, b1] = ends;
+                drawn += 1;
+                let d = (a1 - a0).normalize();
+                let got = on_one_line(d, (a0, a1), (b0, b1));
+                let real = on_one_line(
+                    d.map(Interval::from_f64),
+                    (iv(a0), iv(a1)),
+                    (iv(b0), iv(b1)),
+                );
+                enclosed(got, real);
+                worst = worst.max(error(got, &exact_reading(d, [a0, a1, b0, b1])));
+            }
+            assert!(
+                worst <= floor,
+                "reach {reach} m: a reading stands {worst:e} from its exact value, \
+                 past the floor {floor:e} — {}",
+                fuzz::replay()
             );
-            worst = worst.max(spread(got, real));
         }
-        assert!(
-            worst <= floor,
-            "a reading stands {worst:e} from its enclosure's end, past the floor {floor:e} — {}",
-            fuzz::replay()
-        );
     }
 
     /// **Each projection is read from the first span's start.** Points a
