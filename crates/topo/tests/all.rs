@@ -60,6 +60,7 @@
 // loaded twice any more; if one ever is, the lint is meant to fire.
 use topo::test_support as common;
 
+mod dual_copies;
 mod fixture;
 mod probe_support;
 
@@ -87,6 +88,8 @@ mod a_definite_sign_over_a_face_is_levered_past_its_displacement_arm;
 mod a_doubled_line_does_not_revert;
 #[path = "a_dual_runs_no_row_certification_at_rest.rs"]
 mod a_dual_runs_no_row_certification_at_rest;
+#[path = "a_duals_boolean_and_split_read_a_needle_at_its_base.rs"]
+mod a_duals_boolean_and_split_read_a_needle_at_its_base;
 #[path = "a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat.rs"]
 mod a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat;
 #[path = "a_face_inside_an_edges_wedge_refuses_at_tier_3_prime.rs"]

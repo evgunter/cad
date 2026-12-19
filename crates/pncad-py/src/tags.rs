@@ -369,6 +369,7 @@ pub fn mass_props_error_tag(err: &pncad::topo::MassPropsError) -> &'static str {
     use pncad::topo::MassPropsError as M;
     match err {
         M::Band { .. } => "band",
+        M::BaseUncopied { .. } => "base_uncopied",
         M::Face { .. } => "face",
         M::RingOnCurvedFace { .. } => "ring_on_curved_face",
         M::Corrupt { .. } => "corrupt",
