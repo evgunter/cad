@@ -169,3 +169,105 @@ multiplies it by the two faces' sines off the separator, SUMMED
 Letter H. Tier: dual, because it changes what a certifying reading
 accepts beside every shared edge of every body and the lever's lower
 bound is the kind of logic that is easy to get subtly wrong.
+
+## 2026-12-01: built on `embed/near-run`
+
+What the Spec expected and what was measured, where they differ:
+
+- **The near run's door** (retired 2026-12-06: the question now
+  measures the run itself, `geom_brep::NearRun`, below) was
+  `geom_brep::Strangers` in `extent.rs`:
+  every edge in pieces, each a chord with a bulge, read differences
+  first; an arc of a circle also about its whole circle. It is
+  `T: SpanLocate` and cannot `decide`, and the Sym floor holds (4 of 4).
+  Each stranger edge's whole cover is NOT what is read, as the Spec
+  said: a cover's near distance from a line reads zero for an arc in
+  its own plane and does not certify for a parallel segment at a box
+  scalar (the PR body's three dropped readings).
+- **Piece counts carried verdicts** (retired 2026-12-06: no fixed count
+  is left; below): a line 1 as the shared edge and 16
+  as a stranger, a circle's arc 8 and 16, an ellipse or spiric 32, a
+  spline 64. A spline at 32 refused the tour's spring; at 16 a long
+  helical sweep. Filed P1:
+  `a-curved-edge-that-is-no-circle-is-read-through-its-pieces-bulge-so-a-strip-narrower-than-it-has-no-near-run`.
+- **"What they share" is pair-wide** (every edge and vertex on both
+  faces), not the shared edge's own two ends.
+- **The slot held `Run { near, far }`** (retired 2026-12-06: tier 3
+  keeps the far run alone again), not one number: the spanned
+  raise is the question's, and `min(near, max(far, spanned))` is no
+  function of `min(near, far)`.
+- **The carrier arm past a right angle** reads `sin θ`, not one: the
+  1.5·K·ε strip at 2.6 rad is certified by the plane arm alone. Filed:
+  `a-pair-only-the-carrier-arm-reads-at-an-obtuse-wedge-is-read-at-its-sine`.
+- **A vertex shared alone** composes the two faces' sines as across an
+  edge. The text does not state that angle. Filed for Ev:
+  `the-angle-between-two-faces-at-a-vertex-shared-alone-is-not-stated`.
+- **The 20ε sector sliver reads `Embedded` in the one pose the row
+  builds** (`the_sector_sliver_twenty_epsilon_apart_at_its_far_end_is_embedded_as_built`,
+  130 splits), since `embed/verdict-read` at `a60dc87b17` was merged
+  in; on the unit's first base that pose ran out of depth. The body is
+  not certified in general: in other poses it is refused at the depth
+  floor, which
+  `the-verifier-reads-a-separation-inside-the-band-as-a-coincidence-where-the-tiers-clause-says-ambiguous`
+  holds.
+- **The run-probe bodies** are `crates/topo/src/near_run_bodies/`: the
+  L, the notch, the taper and the notch revolved, each never
+  `Embedded` in band by the pair holding the shared edge, in five
+  poses at `f64` and `Interval`. Their whole-body controls that the
+  base refuses stay refused (the taper in every pose, the L and the
+  notch turned or mirrored: `work/embedwalk/a-plate-against-a-step-wall-runs-out-of-depth-turned-or-mirrored.md`).
+- **Newly refused valid bodies: none on the head reported.** The suite
+  set at ε 1e-9, 1e-6 and 1e-12 fails only the rows the base fails, by
+  name; the tour walk's 87 lines are the base's. Topo's and sweep's
+  slow sets were not run whole (orchestrator's ruling): the suite
+  file's slow rows were.
+
+## The asks as built (PR 8408, after its review's fix pass)
+
+`docs/DESIGN.md` `[topology.tiers]` asks three distances beside what two
+faces share. This unit builds the first and the third; **the second ("the
+rest of an edge that meets what they share") is not built here**: it is
+`the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band`
+(P1), which `no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question`
+waits on. Main's gate, tier 3's kept far run, is unchanged on this head.
+
+- **The parts** (`injective::near_run::Keyed::parts_beside`): what two
+  faces share is every edge and vertex on both; a part is an edge with
+  no vertex among them, or a vertex off them. A part with no point to
+  read it at refuses (`PoisonEnclosure`).
+- **The part reading** (`clearance::part_distance::distance_to_face`),
+  in order:
+  1. the part past the band from the other face's whole carrier (its
+     carrier floor) clears;
+  2. `geom_brep::NearRun` from the part to every edge and vertex of the
+     other face's boundary, stepped up to `RUN_CUTS / 4` cuts; a high end
+     in the band refuses by name;
+  3. placement (`by_placement`) where the trim's low end is past the
+     band and the carrier has a closed form and a reach (a plane's is
+     unbounded): one station per run of pieces within
+     `L = min(trim low, reach / 4)` of the carrier, placed by the face's
+     point door;
+  4. else the cells: best-first over pairs of a piece of the part and a
+     cell of the other face's window, `Outside` dropped, `Undecided` kept
+     (a plane face's undecided cell read as its part of the cell,
+     `clearance::part_gap`), `Inside` adding a point certainly on the face
+     to the high end. A pair's low end is the greatest of the box
+     separation, its parent's, and the piece's floor: the carrier's signed
+     forms (plane, sphere, cylinder, ring torus, a cone's two lines), its
+     range at a level, its support along a plane's normal, an arc read in
+     `(ρ, h)` off a cone or a torus, and the mean value along it.
+  Past the band it clears; inside it it refuses `Sliver { near: Some }`;
+  at `RUN_CUTS` it refuses `Budget { RunCuts }`.
+- **Wholeness** (`a_point_clear_of`), for a face with no part: its
+  vertices and edge middles, then stations of its own window's cells,
+  climbing toward its farthest point (cells in order of their nearest
+  on-face station's found distance), halved across the side longer in
+  model space while wider than the band, a cell dropped once its
+  station's distance from above plus its width is not past the band. A
+  station the face's point door places `In` that clears is the witness;
+  none found refuses `Budget { WitnessCells }` at `WITNESS_CELLS`.
+- **Where**: `Engine::run` asks both of each pair of distinct faces that
+  share a cell, under the injectivity question, before the pair's first
+  task. Any refusal an ask gives is held and the pair walked; a crossing
+  the walk proves outranks it (ruling B), and nothing the walk certifies
+  lifts it.

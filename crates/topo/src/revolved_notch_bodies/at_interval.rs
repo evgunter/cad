@@ -8,4 +8,4 @@ const SCALAR: &str = "Interval";
     reason = "the rows are compiled once per scalar"
 )]
 #[path = "rows.rs"]
-mod rows;
+pub(crate) mod rows;

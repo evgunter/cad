@@ -2520,6 +2520,11 @@ impl<T: SpanLocate> BoundaryStations<T> {
     }
 }
 
+mod near_run;
+#[cfg(any(test, feature = "test-support"))]
+pub use near_run::with_near_run_start;
+pub use near_run::{NearRun, RunFrom, RunPart};
+
 /// **The line a closed planar curve with a centre winds once about**:
 /// through the centre of a circle, an ellipse or a spiric oval, square
 /// to its plane; `None` for any other carrier.
@@ -2618,12 +2623,17 @@ pub fn span_pieced<T: SpanLocate>(carrier: &Curve3<T>, span: (T, T)) -> (Vec<(T,
 
 /// `span` halved [`LOCUS_HALVINGS`] times: the pieces' spans, in order.
 fn span_cuts<T: Real>(span: (T, T)) -> Vec<(T, T)> {
+    halved(span, LOCUS_HALVINGS, geom::mid_param)
+}
+
+/// `span` in `2^halvings` pieces, each cut at `middle` of its ends.
+fn halved<T: Real>(span: (T, T), halvings: u32, middle: impl Fn(T, T) -> T) -> Vec<(T, T)> {
     let mut spans = vec![span];
-    for _ in 0..LOCUS_HALVINGS {
+    for _ in 0..halvings {
         spans = spans
             .into_iter()
             .flat_map(|(t0, t1)| {
-                let mid = geom::mid_param(t0, t1);
+                let mid = middle(t0, t1);
                 [(t0, mid), (mid, t1)]
             })
             .collect();
