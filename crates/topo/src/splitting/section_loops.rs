@@ -17,9 +17,9 @@ use geom_brep::curve_pair::Span;
 use geom_core::{Decide, Indeterminate, Point3, Real, RigidMotion, UnitVec3, Vec3};
 
 use super::PlaneSide;
-use super::containment::{LoopContainment, point_in_loop};
 use crate::body::Body;
 use crate::chord_join::ring_representative;
+use crate::containment::{LoopContainment, point_in_loop};
 use crate::entity::{EntityId, LoopBoundary, LoopKey};
 use crate::live::{CycleLoop, EdgeMember, NoCycle};
 use crate::unresolved::Unresolved;
@@ -79,8 +79,8 @@ pub(super) fn section_frame<T: Real>(plane: geom::Frame<T>, side: PlaneSide) -> 
 /// On a loop of one corner whose edge is not a whole section conic,
 /// which is a kernel bug. That edge is a self-loop chord, and
 /// [`crate::chord_join`] mints one only as the whole conic or as a lone
-/// site's placeholder; the join refuses a loop of placeholders alone
-/// (`DegenerateSection`) before any frame is read.
+/// site's self-loop with no carrier; the join refuses a loop of those
+/// alone (`DegenerateSection`) before any frame is read.
 pub(super) fn chord_u_ref<T: Decide>(
     body: &Body<T>,
     l: LoopKey,
@@ -121,19 +121,15 @@ fn chord_direction<T: Real>(body: &Body<T>, l: LoopKey, points: &[Point3<T>]) ->
     let Some(principal) = whole_conic_principal(body, first) else {
         unreachable!(
             "section loop {l:?} has one corner and no whole section conic: the join refuses a \
-             loop of lone-site placeholders before it is charted"
+             loop of lone-site self-loops with no carrier before it is charted"
         )
     };
     principal
 }
 
 /// The principal direction (`u_ref`) of the section conic the cycle at
-/// `first` is, when that cycle is one edge on a section conic that is no
-/// placeholder ([`crate::chord_join::lone_site_placeholder`]).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
+/// `first` is, when that cycle is one edge on a section conic (an edge
+/// with no carrier has none).
 fn whole_conic_principal<T: Real>(
     body: &Body<T>,
     first: crate::entity::HalfEdgeKey,
@@ -142,16 +138,10 @@ fn whole_conic_principal<T: Real>(
     let curve = body
         .linked_edge(he.edge, crate::entity::EntityId::HalfEdge(first), "edge")
         .certified()?;
-    let end = body.half_edge_end(first)?;
-    if he.next != first || crate::chord_join::lone_site_placeholder(he.start, end, curve) {
+    if he.next != first {
         return None;
     }
-    match *curve.carrier() {
-        ref conic @ (geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_)) => {
-            conic.frame().map(|frame| frame.u_ref())
-        }
-        _ => None,
-    }
+    curve.carrier().conic().map(|k| k.plane_basis().0)
 }
 
 /// Why a loop's role could not be read.
@@ -353,7 +343,7 @@ impl<K> UnplacedHole<K> {
 ///
 /// A margin in the band is `false` too: an undecided pair is not a
 /// disjoint one.
-pub(super) fn outlines_disjoint<T: Decide>(
+pub(super) fn outlines_disjoint<T: geom::StoresFoot>(
     body: &Body<T>,
     a: LoopKey,
     b: LoopKey,
@@ -444,7 +434,7 @@ fn loop_edges<T: Decide>(lp: CycleLoop<'_, T>) -> Vec<OutlineEdge<T>> {
 /// apart**: the curve-pair meeting reader
 /// ([`geom_brep::curve_pair::meet`]) over the two spans reads no meeting
 /// and no shared run.
-fn edges_clear<T: Decide>(x: &Edge<T>, y: &Edge<T>, band: geom_core::Band) -> bool {
+fn edges_clear<T: geom::StoresFoot>(x: &Edge<T>, y: &Edge<T>, band: geom_core::Band) -> bool {
     matches!(
         geom_brep::curve_pair::meet(
             &Span::new(&x.carrier, x.params),

@@ -999,17 +999,14 @@ fn a_zero_or_non_finite_request_refuses_at_the_door() {
 
 /// **The recentring row.** The offset residual is translation
 /// invariant — moving a part does not change how well a surface fits
-/// its own offset — so the certified bound should be too. It was not:
-/// the composite's nets were built in world coordinates, so the
-/// ring's rounding on the intermediates scaled with the base's
-/// coordinate magnitude, and a micron offset on a metre part a
-/// kilometre from the origin certified as `inf` while the same part
-/// at the origin certified at 1.5e-5 (1.2e-5 since the floor on `‖E‖`
-/// became the hull's).
-///
-/// The composite now builds every net against one recentring origin
-/// (the base control net's bbox midpoint), which is exact in ℝ and
-/// leaves every claim identical.
+/// its own offset — so the certified bound should be too. In world
+/// coordinates the ring's rounding on the composite's intermediates
+/// scales with the base's coordinate magnitude, and a micron offset on
+/// a metre part a kilometre from the origin certifies as `inf`. The
+/// composite builds every net against one recentring origin (the base
+/// control net's bbox midpoint), which is exact in ℝ and leaves every
+/// claim identical, so the same part certifies near its 1.2e-5 at the
+/// origin.
 ///
 /// **The row states its true domain, because the invariance is not
 /// unlimited.** Measured on the decade ladder at `d = 1e-6`, every

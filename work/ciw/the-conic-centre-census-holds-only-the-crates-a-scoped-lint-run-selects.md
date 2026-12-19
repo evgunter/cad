@@ -65,3 +65,5 @@ needs to be read under the scope that wrote it, or the census needs to
 be scope-invariant. Spans the branch's run reports in that file: lines
 2868, 2873, 3903, 3906, 3936, 3941, 6242, 10422, 11600, 11683, 11685,
 11686, 11829, 11836, 11937, 11954, 11956.
+
+- 2026-12-15 (CIW, branch `census/conic-centre-counts`): the per-file pins of the centre-door reads (`conic-centre-reads.counts`) are deleted. A read is now held by its `#[expect(reason)]` under the unforced gating clippy, which checks the same `$SCOPE`, so this blind spot now applies to that run. The census keeps only `geom::Centre`'s datum doors (`conic-centre-datum.counts`).

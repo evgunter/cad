@@ -43,7 +43,7 @@
 
 use std::sync::Arc;
 
-use geom::{ApproxSurface, ApproxWindow, Surface, SurfaceDescription, SurfaceSpec};
+use geom::{ApproxWindow, Surface, SurfaceDescription, SurfaceSpec};
 use geom_core::{Band, RigidMotion, Tol, Vec3};
 use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EmbeddingReport};
 use topo::{Body, FaceKey};
@@ -93,7 +93,7 @@ fn on_fixture_facts<'b>(body: &'b Body<f64>, finding: Option<&str>) -> topo::Geo
 
 /// **The fit `z = 1` certified as the plane `z = 0.95` offset by `0.04`**,
 /// at a target of `0.02`, by the production certifier.
-fn loose_cap() -> Surface<f64> {
+fn loose_cap() -> topo::SurfaceSlot<f64> {
     let fit = planar_patch(1.0);
     let base = Arc::new(pulled_back(&fit, 0.05));
     let window = ApproxWindow::of(&*base);
@@ -102,26 +102,35 @@ fn loose_cap() -> Surface<f64> {
         fit,
         window,
     };
-    let approx = ApproxSurface::certify(spec, |description, fit, window| {
-        geom_brep::certify_offset_over_at(description, fit, window, 0.02, band())
+    // Derived at the chosen target, held as decided there: a finish at
+    // the run's ε does not read it.
+    let at = geom::OffsetClassification {
+        tolerance: 0.02,
+        band: band(),
+    };
+    let approx = topo::SurfaceSlot::forged_for_tests(spec, |description, fit, window| {
+        geom_brep::certify_offset_over_at(description, fit, window, 0.02, band()).map(|c| (c, at))
     })
     .unwrap_or_else(|e| panic!("the fit certifies within 0.02 of its description: {e:?}"));
-    let off = approx.certificate().hull_sup;
+    let off = approx
+        .certificate()
+        .expect("a certified slot holds one")
+        .hull_sup;
     assert!(
         (0.009..=0.02).contains(&off),
         "the certificate proves the fit's 0.01 from its description: {off}"
     );
-    Surface::Approx(Arc::new(approx))
+    approx
 }
 
 /// The loosely capped box and its cap, and the same box capped with the
 /// cap's fit as a plain NURBS face.
 fn capped() -> [(Body<f64>, FaceKey); 2] {
     let cap = loose_cap();
-    let Surface::Approx(a) = &cap else {
+    let Ok(Surface::Approx(a)) = cap.described() else {
         unreachable!()
     };
-    let fit = Surface::Nurbs(Arc::new(a.fit().clone()));
+    let fit = crate::common::approx::plain(Surface::Nurbs(Arc::new(a.fit().clone())));
     [box_with_spline_cap(cap), box_with_spline_cap(fit)]
 }
 
@@ -161,7 +170,7 @@ fn an_approximated_cap_reads_as_its_fit_beside_and_through_a_brick() {
         match (&a.verdict, clear) {
             (Embedding::Embedded, true) => {}
             (Embedding::Crosses(c), false) => assert!(
-                c.faces.0 == cap || c.faces.1 == cap,
+                c.faces().0 == cap || c.faces().1 == cap,
                 "a brick {how} the cap crosses only the cap: {c:?}"
             ),
             (verdict, _) => panic!("a brick {how} the approximated cap reads {verdict:?}"),

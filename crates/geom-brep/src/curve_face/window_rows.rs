@@ -418,7 +418,6 @@ fn turn_frame() -> crate::half_angle::SubdivisionFrame<f64> {
         t0: -PI,
         t1: PI,
         speed_hi: 1.0,
-        noise: 0.0,
         f_per_metre: 1.0,
         f_per_metre_hi: 1.0,
         residual_reach: None,
@@ -426,11 +425,11 @@ fn turn_frame() -> crate::half_angle::SubdivisionFrame<f64> {
 }
 
 /// `F = cos θ − 1/2`, roots at `±π/3`.
-fn half_cosine() -> crate::half_angle::TrigPoly<f64> {
+fn half_cosine() -> crate::half_angle::fixture::TrigPoly<f64> {
     let mut cos = [0.0; crate::half_angle::MAX_DEGREE + 1];
     cos[0] = -0.5;
     cos[1] = 1.0;
-    crate::half_angle::TrigPoly {
+    crate::half_angle::fixture::TrigPoly {
         cos,
         sin: [0.0; crate::half_angle::MAX_DEGREE + 1],
         degree: 1,
@@ -457,15 +456,18 @@ fn a_walk_with_a_window_skips_its_parity_check() {
             t.cos() - 0.5
         }
     };
-    let got = crate::half_angle::certified_subdivision_past(
-        crate::half_angle::Terms::Harmonics(&f),
-        &residual,
-        &turn_frame(),
-        &WALK_ROWS,
-        None,
-        b,
-    )
-    .unwrap_or_else(|r| panic!("the walk read past its refusal: {r:?}"));
+    let got = f
+        .read(0.0, |terms| {
+            crate::half_angle::certified_subdivision_past(
+                terms,
+                &residual,
+                &turn_frame(),
+                &WALK_ROWS,
+                None,
+                b,
+            )
+        })
+        .unwrap_or_else(|r| panic!("the walk read past its refusal: {r:?}"));
     assert_eq!(got.roots.len(), 1, "one root decided: {:?}", got.roots);
     assert!((got.roots[0] + FRAC_PI_3).abs() < 1e-9, "{:?}", got.roots);
     assert_eq!(got.refused.len(), 1, "one window: {:?}", got.refused);
@@ -476,14 +478,16 @@ fn a_walk_with_a_window_skips_its_parity_check() {
         (lo, hi)
     );
     // The legacy entry stops at the refusal, as before.
-    let legacy = crate::half_angle::certified_subdivision(
-        crate::half_angle::Terms::Harmonics(&f),
-        &residual,
-        &turn_frame(),
-        &WALK_ROWS,
-        None,
-        b,
-    );
+    let legacy = f.read(0.0, |terms| {
+        crate::half_angle::certified_subdivision(
+            terms,
+            &residual,
+            &turn_frame(),
+            &WALK_ROWS,
+            None,
+            b,
+        )
+    });
     assert!(legacy.is_err(), "the legacy walk refuses: {legacy:?}");
 }
 
@@ -504,22 +508,25 @@ fn a_refused_root_slack_is_a_window_over_the_slack() {
         error: 1e-6,
     };
     let meter = crate::half_angle::RootSlack {
-        row: "conic_quadric_sub_root_slack",
+        row: "half_angle_guard_root_slack",
         residual: &rounded,
         f_per_metre_hi: 1.0,
     };
-    let got = crate::half_angle::certified_subdivision_past(
-        crate::half_angle::Terms::Harmonics(&f),
-        &residual,
-        &turn_frame(),
-        &WALK_ROWS,
-        Some(&meter),
-        b,
-    )
-    .unwrap_or_else(|r| panic!("the walk read past its refusals: {r:?}"));
+    let got = f
+        .read(0.0, |terms| {
+            crate::half_angle::certified_subdivision_past(
+                terms,
+                &residual,
+                &turn_frame(),
+                &WALK_ROWS,
+                Some(&meter),
+                b,
+            )
+        })
+        .unwrap_or_else(|r| panic!("the walk read past its refusals: {r:?}"));
     assert!(got.roots.is_empty(), "no root certified: {:?}", got.roots);
     assert_eq!(got.refused.len(), 2, "two windows: {:?}", got.refused);
-    for (want, &((lo, hi), _)) in [-FRAC_PI_3, FRAC_PI_3].iter().zip(&got.refused) {
+    for (want, &((lo, hi), _, _)) in [-FRAC_PI_3, FRAC_PI_3].iter().zip(&got.refused) {
         assert!(
             lo <= *want - 1e-6 && *want + 1e-6 <= hi,
             "the window {:?} holds {want} and its slack",
@@ -1012,10 +1019,14 @@ fn a_line_lying_near_a_cone_by_its_apex_is_refused_over_all_it_lies_near() {
 /// Every true crossing of `c` with `s` on the span, clear of its ends,
 /// is found or lies in a window, at any turn; every found meeting is a
 /// true one. `roots` are the true crossings in `[0, 2π)`; `rho` the
-/// carrier's radius.
+/// carrier's radius. With the exact oracle's `truth`, a found meeting
+/// stands for a true crossing by the settled standard
+/// ([`super::conic_oracle::settled`]: the carrier within the zero band
+/// from one to the other, not where along the arc it stands); without
+/// it, by arc length within `Kε`.
 fn every_crossing_answered(
     label: &str,
-    c: &Curve3<f64>,
+    (c, truth): (&Curve3<f64>, Option<&super::conic_oracle::exact::Truth>),
     s: &Surface<f64>,
     span: (f64, f64),
     roots: &[f64],
@@ -1023,7 +1034,17 @@ fn every_crossing_answered(
     b: Band,
 ) {
     let eps = b.zero();
-    let near = |t: f64, u: f64| ((t - u + PI).rem_euclid(TAU) - PI).abs() * rho;
+    let arc = |t: f64, u: f64| ((t - u + PI).rem_euclid(TAU) - PI).abs() * rho;
+    // The arc from `t` to `u`, zero where `t` stands for `u`.
+    let near = |t: f64, u: f64| match truth {
+        Some(truth) => {
+            let u = t + (u - t + PI).rem_euclid(TAU) - PI;
+            let stands =
+                (0..=16).all(|k| truth.distance_at(t + (u - t) * f64::from(k) / 16.0).abs() <= eps);
+            if stands { 0.0 } else { arc(t, u) }
+        }
+        None => arc(t, u),
+    };
     let (m, h) = ((span.0 + span.1) / 2.0, (span.1 - span.0) / 2.0);
     let on_span = |t: f64| {
         let turn = (m - t).rem_euclid(TAU);
@@ -1105,7 +1126,8 @@ fn ring(center: Point3<f64>, r: f64, u: Vec3<f64>) -> Curve3<f64> {
 /// hair inside) the seam — a plane's belly, a torus's walk, a wall's
 /// ladder, a sphere's first-harmonic extreme, each dipped `3ε`, `30ε` and
 /// a slack's depth. Each true crossing clear of the arc's ends is found
-/// or lies in a window, at every `ε`. Red where a window crossing the
+/// (standing for it by the settled standard) or lies in a window, at
+/// every `ε`. Red where a window crossing the
 /// seam is clipped at the span's ends by its one copy (it then keeps
 /// only `(2π − w, 2π)` and drops the crossing at `θ ≈ w`).
 #[test]
@@ -1157,11 +1179,27 @@ fn a_window_across_the_seam_holds_its_crossings_at_either_end() {
             ];
             for &span in &spans {
                 let label = format!("plane, ε {eps:e}, dip {dip:e}, span {span:?}");
-                every_crossing_answered(&label, &belly, &plane_z(), span, &[w, TAU - w], 1.0, b);
+                every_crossing_answered(
+                    &label,
+                    (&belly, None),
+                    &plane_z(),
+                    span,
+                    &[w, TAU - w],
+                    1.0,
+                    b,
+                );
                 for (name, c, s) in &cases {
                     let label = format!("{name}, ε {eps:e}, dip {dip:e}, span {span:?}");
                     let truth = exact::truth(c, s);
-                    every_crossing_answered(&label, c, s, span, &truth.roots, 0.5, b);
+                    every_crossing_answered(
+                        &label,
+                        (c, Some(&truth)),
+                        s,
+                        span,
+                        &truth.roots,
+                        0.5,
+                        b,
+                    );
                 }
             }
         }

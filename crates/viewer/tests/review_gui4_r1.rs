@@ -479,10 +479,11 @@ fn r1_the_memo_bounds_scan_at_resolution_a_changed_store_is_not_re_read() {
     let fresh = asm::open_bench(&bench, tol);
     let mut failed = 0usize;
     for row in fresh.tree_rows() {
-        if let RowStatus::Failed { message, .. } = &row.status {
+        if let RowStatus::Failed { failure, .. } = &row.status {
             assert!(
-                message.to_string().contains("no document with id"),
-                "the store's own refusal, at the instantiate node: {message}"
+                failure.line.to_string().contains("no document with id"),
+                "the store's own refusal, at the instantiate node: {}",
+                failure.line
             );
             failed += 1;
         }
@@ -500,9 +501,10 @@ fn r1_the_memo_bounds_scan_at_resolution_a_changed_store_is_not_re_read() {
     let broken = asm::open_bench(&bench, tol);
     for row in asm::instance_rows(&broken) {
         match &row.status {
-            RowStatus::Failed { message, .. } => assert!(
-                message.to_string().contains("r1-junk.pncad"),
-                "the scan refusal names the offending file: {message}"
+            RowStatus::Failed { failure, .. } => assert!(
+                failure.line.to_string().contains("r1-junk.pncad"),
+                "the scan refusal names the offending file: {}",
+                failure.line
             ),
             other => panic!("a broken store must refuse each resolution, got {other:?}"),
         }
@@ -939,9 +941,10 @@ fn r1_an_assembly_alone_in_an_empty_directory_opens_and_badges() {
     assert_eq!(rows.len(), 3, "the tree still shows every instance");
     for row in &rows {
         match &row.status {
-            RowStatus::Failed { message, .. } => assert!(
-                message.to_string().contains("no document with id"),
-                "each instantiate refuses typed, naming the missing id: {message}"
+            RowStatus::Failed { failure, .. } => assert!(
+                failure.line.to_string().contains("no document with id"),
+                "each instantiate refuses typed, naming the missing id: {}",
+                failure.line
             ),
             other => panic!("expected a typed resolution refusal, got {other:?}"),
         }

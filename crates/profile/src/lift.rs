@@ -395,6 +395,7 @@ fn carrier_form(
             continue;
         };
         let (centre, radius) = (arc.centre, arc.radius);
+        // atan2: user — an angle the user states or reads
         let phase = geom_core::Real::atan2(a.y - centre.y, a.x - centre.x);
         let want = rotated(loop_, tangent, r);
         let mut candidates = Vec::with_capacity(2);

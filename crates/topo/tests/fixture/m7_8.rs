@@ -55,7 +55,7 @@ where
             cube.mefs[1].face,
             topo::construction::FaceSurface::New {
                 surface: nurbs_wall::<T>(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -136,7 +136,7 @@ pub fn m7_8_edges<T: SpanLocate>(body: &Body<T>) -> usize {
                         geom_brep::EdgeDescription::Intersection { .. }
                     )
             }
-            topo::CurveGeom::NullScaffold(_) => false,
+            topo::CurveGeom::NoCarrier(_) => false,
         })
         .count()
 }

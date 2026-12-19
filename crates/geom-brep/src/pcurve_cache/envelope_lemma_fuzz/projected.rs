@@ -280,14 +280,14 @@ fn lift(c: &Curve3<f64>) -> Curve3<Interval> {
 /// `Interval`. A counterexample search.
 ///
 /// At ε 1e-12 a draw's `Interval` certificate may escalate
-/// `pcurve_envelope` with its margin in `(1.0e-12, 2.0e-12]` (measured
-/// 1.237e-12, a torus spline at seed `0xe36d1e24280147a5`; a ceiling
-/// across seeds). Cause: both jointly: a stored frame read as its polar
-/// enclosure (decision 1, #7131) and frames built at Interval from
-/// bracket inputs, a rigid-motion claim (fork 274); either alone stays
-/// under the band, so mutant A alone and mutant F1X alone each build it
-/// in the companion row. Such a draw is counted, not certified; any
-/// other refusal is a failure.
+/// `pcurve_envelope` with its margin in `(1.0e-12, 2.0e-12]` (a ceiling
+/// across seeds). Cause: polar, a stored frame read as its polar
+/// enclosure (decision 1, #7131): mutant A alone certifies every such
+/// draw. The bracket cause no longer reaches this sweep: under mutant
+/// F1X alone each of the 16 escalating seeds found in a 2,700-seed scan
+/// (2026-12-19, PR 9446) still escalates. F1X's own rows are
+/// `RigidMotion`'s bracket-squaring rows in `geom-core`. Such a draw is
+/// counted, not certified; any other refusal is a failure.
 /// [`a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses`]
 /// replays the seed that draws one.
 #[test]
@@ -297,16 +297,15 @@ fn a_carrier_on_its_chart_images_exactly_at_f64_and_interval() {
 
 /// The seed at which [`a_carrier_on_its_chart_images_exactly_at_f64_and_interval`]
 /// drew a torus spline whose `Interval` certificate escalates at ε 1e-12.
-const EXACTNESS_FRAME_COST_SEED: u64 = 0xe36d_1e24_2801_47a5;
+const EXACTNESS_FRAME_COST_SEED: u64 = 0xbb3d_a7f6_656d_a9e2;
 
 /// **The exactness sweep at the seed that draws the frame cost**: at
 /// ε 1e-12 at least one draw's `Interval` certificate escalates
-/// `pcurve_envelope` in `(1.0e-12, 2.0e-12]`. Cause: both jointly: a
-/// stored frame read as its polar enclosure (decision 1, #7131) and
-/// frames built at Interval from bracket inputs, a rigid-motion claim
-/// (fork 274); either alone stays under the band, so mutant A alone and
-/// mutant F1X alone each certify every draw and turn this pin red. At ε
-/// 1e-9 and 1e-6 every draw certifies.
+/// `pcurve_envelope` in `(1.0e-12, 2.0e-12]`. Cause: polar, a stored
+/// frame read as its polar enclosure (decision 1, #7131): mutant A alone
+/// certifies every draw and turns this pin red; under mutant F1X alone
+/// the draw still escalates (measured 2026-12-19, PR 9446). At ε 1e-9
+/// and 1e-6 every draw certifies.
 #[test]
 fn a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses() {
     let escalated = exactness_sweep(fuzz::pinned_sweep(
@@ -1505,12 +1504,11 @@ fn an_off_chart_spline_refuses_by_incidence() {
 /// At ε 1e-12 a draw's `Interval` certificate may escalate
 /// `pcurve_envelope` with its margin in `(1.0e-12, 2.0e-12]` (measured
 /// 1.070e-12 and 1.514e-12 on two draws, a ceiling across seeds).
-/// Cause: both jointly: a stored frame read as its polar enclosure
-/// (decision 1, #7131) and frames built at Interval from bracket
-/// inputs, a rigid-motion claim (fork 274); either alone stays under
-/// the band, so mutant A alone and mutant F1X alone each build it in
-/// the companion row. Such a draw is counted, not certified; any other
-/// refusal is a failure.
+/// Cause: polar, a stored frame read as its polar enclosure (decision
+/// 1, #7131): mutant A alone certifies the companion row's draws; under
+/// mutant F1X alone they still escalate (measured 2026-12-19, PR 9446).
+/// Such a draw is counted, not certified; any other refusal is a
+/// failure.
 /// [`a_line_near_a_ruling_pinned_where_the_frame_cost_refuses`] replays
 /// the seed that draws one.
 #[test]
@@ -1524,12 +1522,11 @@ const LINE_FRAME_COST_SEED: u64 = 0x2464_932a_c03c_aa76;
 
 /// **The line-near-a-ruling sweep at the seed that draws the frame
 /// cost**: at ε 1e-12 at least one draw's `Interval` certificate
-/// escalates `pcurve_envelope` in `(1.0e-12, 2.0e-12]`. Cause: both
-/// jointly: a stored frame read as its polar enclosure (decision 1,
-/// #7131) and frames built at Interval from bracket inputs, a rigid-
-/// motion claim (fork 274); either alone stays under the band, so
-/// mutant A alone and mutant F1X alone each certify every draw and turn
-/// this pin red. At ε 1e-9 and 1e-6 every draw certifies.
+/// escalates `pcurve_envelope` in `(1.0e-12, 2.0e-12]`. Cause: polar, a
+/// stored frame read as its polar enclosure (decision 1, #7131): mutant
+/// A alone certifies every draw and turns this pin red; under mutant F1X
+/// alone the draw still escalates (measured 2026-12-19, PR 9446). At ε
+/// 1e-9 and 1e-6 every draw certifies.
 #[test]
 fn a_line_near_a_ruling_pinned_where_the_frame_cost_refuses() {
     let escalated = line_near_a_ruling_sweep(fuzz::pinned_sweep(

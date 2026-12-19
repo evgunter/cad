@@ -1573,8 +1573,10 @@ impl crate::Say for SplitError {
                 f,
                 "split: ",
                 Said(&name, by),
+                " spells a piece of ",
+                crate::ByTag::Step(*step),
                 format_args!(
-                    " spells a piece of the profile step {step}, which no profile \
+                    ", which no profile \
                  of this document draws any more. {}",
                     Recourse("rebind that name to a live entity (Rebind), then split")
                 )
@@ -1583,8 +1585,10 @@ impl crate::Say for SplitError {
                 f,
                 "split: ",
                 Said(&name, by),
+                " spells ",
+                crate::ByTag::Section(*section),
                 format_args!(
-                    " spells the loft section {section}, which no loft of this \
+                    ", which no loft of this \
                  document holds any more. {}",
                     Recourse("rebind that name to a live entity (Rebind), then split")
                 )
@@ -1982,12 +1986,14 @@ impl crate::Say for InlineError {
             ),
             Self::PartCarriesMetadata { key } => write!(
                 f,
-                "inline: the referenced document carries metadata ({key:?}) the edit vocabulary \
+                "inline: the referenced document carries metadata ({key}) the edit vocabulary \
                  cannot splice. {}",
                 Recourse(&format!(
-                    "delete {key:?} from the referenced document's file, point this instance at \
-                     that version (UpdateReference), then inline"
-                ))
+                    "delete {key} from the referenced document's file, point this instance at \
+                     that version (UpdateReference), then inline",
+                    key = geom_core::prose::Quoted(key)
+                )),
+                key = geom_core::prose::Quoted(key)
             ),
             Self::VarNameConflict { name } => write!(
                 f,
@@ -2062,8 +2068,10 @@ impl crate::Say for InlineError {
                 f,
                 "inline: ",
                 Said(&name, by),
+                " spells a piece of ",
+                crate::ByTag::Step(*step),
                 format_args!(
-                    " spells a piece of the profile step {step}, which no profile \
+                    ", which no profile \
                  of the referenced document draws any more. {}",
                     Recourse(STRANDED_IN_THE_PART)
                 )
@@ -2072,8 +2080,10 @@ impl crate::Say for InlineError {
                 f,
                 "inline: ",
                 Said(&name, by),
+                " spells ",
+                crate::ByTag::Section(*section),
                 format_args!(
-                    " spells the loft section {section}, which no loft of the \
+                    ", which no loft of the \
                  referenced document holds any more. {}",
                     Recourse(STRANDED_IN_THE_PART)
                 )
@@ -2212,6 +2222,7 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::ProfileProgramRefused { .. }
             | EditError::UnresolvedInput { .. }
             | EditError::WouldCycle { .. }
+            | EditError::ReadsItsReader { .. }
             | EditError::SelectionShape { .. }
             | EditError::PickPath { .. }
             | EditError::ProductRead { .. }
@@ -2222,6 +2233,7 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::SetLoftSectionsOnNonLoft { .. }
             | EditError::LoftShape { .. }
             | EditError::SetProgramOnNonProfile { .. }
+            | EditError::SetDrawnOnNonProfile { .. }
             | EditError::StepIdsRefused { .. }
             | EditError::SectionIdsRefused { .. }
             | EditError::LoftSectionsSpelled { .. }

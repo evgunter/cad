@@ -64,7 +64,7 @@ fn notched_cone_built() -> Body<f64> {
     let p = Point3::new(0.0, 1.0, 1.0);
     let (q1, q2) = (Point3::new(0.1, 0.3, 0.6), Point3::new(-0.1, 0.3, 0.6));
     let mut b = Body::<f64>::new();
-    let seed = b.mvfs(a, true).unwrap();
+    let seed = b.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     let f0 = seed.face;
     let e1 = b
         .mev(
@@ -156,7 +156,7 @@ fn notched_cone_built() -> Body<f64> {
         .face;
     let plane = |c: &[Point3<f64>]| FaceSurface::New {
         surface: topo::test_support::plane(c, t),
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     b.set_face_surface(
         f0,
@@ -165,7 +165,7 @@ fn notched_cone_built() -> Body<f64> {
                 frame: geom::Frame::new(a, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
                 half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

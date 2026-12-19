@@ -2,11 +2,14 @@
 id: a-gather-under-a-union-parts-at-a-box-on-the-census-question-the-lanes-ask
 kind: issue
 title: A ⊔ taken by a union parts at a box leaf: the census at the taker asks a curve-pair chord at the box lane where f64 asks the edge-face residual
-status: open
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: M
 refs: [a-moved-gather-leaf-is-finished-again-at-f64-without-its-census-so-the-lanes-part-at-its-taker]
+branch: boxfinish/gather-taker-census
+pr: 9192
+closed: 2026-12-13
 ---
 
 
@@ -52,3 +55,14 @@ lanes.
 
 The cut-of-⊔ variant is no witness: its Boolean fails first
 (`ShellWitnessExhausted`, `bool_point_in_solid_plane`).
+
+## Closed (2026-12-13, PR 9192)
+
+A `⊔`'s census is decided once, by its gate, for every reader of the
+value at the box scalars, and by its door's finish at `f64`, `Probe`
+and a dual. `topo::CensusedLeaf` says which by type (`Finished` or
+`AtItsGate`), so the taker asks the census question the f64 lane asks.
+The single FULL review and its delta read (Opus 5.5) are taken; the
+last fix list (guards carried by type, one `Arrivals`, the gate's key
+naming the symbolic session) was read by the orchestrator at
+4972fc422d, hosted green (run 49151674717).

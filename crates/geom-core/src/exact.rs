@@ -11,7 +11,20 @@
 //! answer therefore admits structure that is an ulp away from what it
 //! claims. [`two_sum`] is how such a door decides the real identity
 //! instead, in six correctly-rounded operations and without any wider
-//! arithmetic type.
+//! arithmetic type; [`Expansion`] sums them exactly.
+//!
+//! Where an `f64` result cannot hold the exact value, the module holds it
+//! wider: [`Dyadic`] is an exact `m · 2^e` over big integers, and
+//! [`decompose`] the home of an `f64`'s decode into those parts.
+//! [`ExactRing`] is the ring a predicate is written once over, evaluated
+//! at an enclosure and, where that cannot decide, exactly ([`decide`]);
+//! [`det3`] is its orientation determinant.
+
+mod dyadic;
+mod ring;
+
+pub use dyadic::{Dyadic, decompose, exponent};
+pub use ring::{ExactRing, cross, decide, det3, dot, enclosed_sign, enclosure, negv, scale, sub};
 
 /// Knuth's 2Sum: the exact sum of two `f64`s as the unevaluated pair
 /// `(s, e)` with `s = fl(a + b)` and `s + e = a + b` **in ℝ**.
@@ -249,18 +262,12 @@ impl Expansion {
 /// of `2^k` and no larger power; `None` for zero, which constrains
 /// nothing.
 fn low_bit(x: f64) -> Option<i32> {
-    if x == 0.0 || !x.is_finite() {
-        return None;
-    }
-    let bits = x.to_bits();
-    let biased = i32::try_from((bits >> 52) & 0x7ff).unwrap_or(0);
-    let fraction = bits & ((1u64 << 52) - 1);
-    let (mantissa, exponent) = if biased == 0 {
-        (fraction, -1074)
-    } else {
-        (fraction | (1u64 << 52), biased - 1075)
-    };
-    Some(exponent + i32::try_from(mantissa.trailing_zeros()).unwrap_or(0))
+    let (_, mantissa, exponent) = decompose(x)?;
+    (mantissa != 0).then(|| {
+        exponent
+            + i32::try_from(mantissa.trailing_zeros())
+                .unwrap_or_else(|_| unreachable!("at most 64"))
+    })
 }
 
 /// **Whether every digit of [`harmonic_belly`]'s expansions is kept**
@@ -540,7 +547,13 @@ pub fn harmonic_belly(
 
 /// **The exact determinant `p · (q × r)`** of three points' coordinates,
 /// six times the signed volume of the tetrahedron they span with the
-/// world origin.
+/// world origin. Where every nonzero coordinate is within `2^±300`, so
+/// its expansion is exact, it is [`det3`]'s value in a six-term form, its
+/// six products summed apart; outside that range the two can differ.
+/// Its components are read by
+/// [`harmonic_belly`]'s estimates and enclosure and by topo's polygon
+/// volume, so its form is theirs to change
+/// (`work/tesslane/triple-product-keeps-a-second-form-of-det3.md`).
 #[must_use]
 pub fn triple_product(p: [f64; 3], q: [f64; 3], r: [f64; 3]) -> Expansion {
     let mut out = Expansion::default();
@@ -565,11 +578,22 @@ pub fn triple_product(p: [f64; 3], q: [f64; 3], r: [f64; 3]) -> Expansion {
 /// the sign is the exact expansion's, `[dir, p, q] − [dir, p, o] − [dir, o, q]`
 /// ([`triple_product`]).
 ///
+/// Both tiers are trusted only where every nonzero coordinate is within
+/// `2^±300`. There the expansion's products neither overflow nor lose a
+/// residual below the normal range, and the filter's determinant has no
+/// product under `2^−1004` (a difference is zero or at least `2^−352`).
+/// Its bound can itself be subnormal, where the permanent is under
+/// `2^−969`, and then rounds down by up to `2^−18` of itself. That is
+/// still sound: every term of so small a permanent has a difference
+/// under `2^−334` as a factor. Its two coordinates are each zero or at
+/// least `2^−300`, so they are within a factor of two of each other or
+/// one is zero, and either way the difference is exact. The real error
+/// is then at most `6u` of the permanent against a bound of `7u`. Past that
+/// range the sign is the exact dyadic value's ([`det3`] at [`Dyadic`]).
+///
 /// Swapping `p` and `q` negates the value exactly, so the answer is
-/// [`Ordering::reverse`](core::cmp::Ordering::reverse)d. `None` where
-/// the expansion is not finite (a product overflowed); the one loss
-/// inside the range is a product's residual below the normal range,
-/// which no coordinate within `2^±300` reaches.
+/// [`Ordering::reverse`](core::cmp::Ordering::reverse)d. `None` only
+/// where a coordinate is not finite: no real value is then asked about.
 #[must_use]
 pub fn line_side(
     dir: [f64; 3],
@@ -578,6 +602,18 @@ pub fn line_side(
     q: [f64; 3],
 ) -> Option<core::cmp::Ordering> {
     use core::cmp::Ordering;
+    let all = || dir.iter().chain(&o).chain(&p).chain(&q);
+    if !all().all(|c| c.is_finite()) {
+        return None;
+    }
+    // Within `2^±300` the filter is sound and each of the expansion's
+    // products is at most `2^900`, so it is finite (the doc above).
+    let (least, most) = (0.5_f64.powi(300), 2.0_f64.powi(300));
+    if !all().all(|c| *c == 0.0 || (least..=most).contains(&c.abs())) {
+        let at = |v: [f64; 3]| v.map(<Dyadic as ExactRing>::coord);
+        let o = at(o);
+        return Some(det3(&at(dir), &sub(&at(p), &o), &sub(&at(q), &o)).sign());
+    }
     let u = [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
     let v = [q[0] - o[0], q[1] - o[1], q[2] - o[2]];
     let det = dir[0] * (u[1] * v[2] - u[2] * v[1])
@@ -609,9 +645,6 @@ pub fn line_side(
     let mut exact = triple_product(dir, p, q);
     exact.add_expansion(&triple_product(dir, p, o).negated());
     exact.add_expansion(&triple_product(dir, o, q).negated());
-    if !exact.is_finite() {
-        return None;
-    }
     Some(
         exact
             .components()
@@ -623,6 +656,132 @@ pub fn line_side(
 #[cfg(test)]
 mod tests {
     use super::{Expansion, two_sum};
+
+    /// The exact sign of `dir · ((p − o) × (q − o))`.
+    fn exact_side(dir: [f64; 3], o: [f64; 3], p: [f64; 3], q: [f64; 3]) -> core::cmp::Ordering {
+        use super::{Dyadic, ExactRing, det3, sub};
+        let at = |v: [f64; 3]| v.map(<Dyadic as ExactRing>::coord);
+        let o = at(o);
+        det3(&at(dir), &sub(&at(p), &o), &sub(&at(q), &o)).sign()
+    }
+
+    /// **`line_side` answers the exact sign of every finite input and
+    /// refuses every non-finite one**, over draws of every class (zeros,
+    /// axis directions, subnormals, values near overflow, non-finite
+    /// ones). Red with the dyadic arm answering `None`.
+    #[test]
+    fn line_side_answers_the_exact_sign_and_refuses_what_is_not_a_point() {
+        let mut rng = test_utils::fuzz::start("line-side-differential");
+        let draw = |rng: &mut test_utils::fuzz::Rng| match rng.below(10) {
+            0 | 1 => 0.0,
+            2 => f64::from_bits(rng.next_u64() >> 12),
+            3 => f64::from_bits(rng.next_u64() & !(1 << 63) | (0x7fd << 52)),
+            4 => [f64::INFINITY, f64::NEG_INFINITY, f64::NAN][rng.below(3)],
+            5 => rng.range(-2.0, 2.0).round(),
+            _ => rng.range(-4.0, 4.0) * 2f64.powi(i32::try_from(rng.below(80)).unwrap_or(0) - 40),
+        };
+        for _ in 0..test_utils::fuzz::scaled(20_000) {
+            let mut v = || [draw(&mut rng), draw(&mut rng), draw(&mut rng)];
+            let (dir, o, p, q) = (v(), v(), v(), v());
+            let got = super::line_side(dir, o, p, q);
+            let why = test_utils::fuzz::replay();
+            if ![dir, o, p, q].iter().flatten().all(|c| c.is_finite()) {
+                assert_eq!(
+                    got, None,
+                    "{dir:?} {o:?} {p:?} {q:?}: a non-finite point; {why}"
+                );
+                continue;
+            }
+            let exact = exact_side(dir, o, p, q);
+            assert_eq!(
+                got,
+                Some(exact),
+                "{dir:?} {o:?} {p:?} {q:?}: the exact sign; {why}"
+            );
+        }
+    }
+
+    /// **`line_side` decides a ray whose products overflow**, positive,
+    /// negative and zero, every coordinate finite; and refuses a NaN or an
+    /// infinity in any point.
+    #[test]
+    fn line_side_decides_past_overflow_and_refuses_what_is_not_a_point() {
+        use core::cmp::Ordering;
+        let big = 1e300;
+        let x = [1.0, 0.0, 0.0];
+        let (o, p, q) = ([0.0; 3], [0.0, big, 0.0], [0.0, 0.0, big]);
+        assert_eq!(super::line_side(x, o, p, q), Some(Ordering::Greater));
+        assert_eq!(super::line_side(x, o, q, p), Some(Ordering::Less));
+        let (p, q) = ([0.0, big, big], [0.0, 1.5 * big, 1.5 * big]);
+        assert_eq!(
+            super::line_side(x, o, p, q),
+            Some(Ordering::Equal),
+            "collinear with o"
+        );
+        let (p, q) = ([0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            for at in 0..4 {
+                let mut pts = [x, o, p, q];
+                pts[at][1] = bad;
+                let [d, o, p, q] = pts;
+                assert_eq!(super::line_side(d, o, p, q), None, "{bad} in point {at}");
+            }
+        }
+    }
+
+    /// **`line_side` is exact where products fall below the normal
+    /// range**: a ray at about `2⁻³⁸⁵` scale, where an expansion's
+    /// products underflow to zero and read `Equal`, answers the exact
+    /// sign.
+    #[test]
+    fn line_side_is_exact_below_the_normal_range() {
+        use core::cmp::Ordering;
+        let dir = [
+            -6.349046701395456e-116,
+            -6.346495177786502e-116,
+            3.8078689664412215e-116,
+        ];
+        let o = [
+            2.5384348779189046e-116,
+            -8.887037196844757e-116,
+            -5.080217992570346e-116,
+        ];
+        let p = [
+            -5.080048811921655e-116,
+            8.890380397484478e-116,
+            3.8093625624187457e-116,
+        ];
+        let q = [
+            2.537988934455852e-116,
+            -8.886852906482167e-116,
+            1.2691938363023567e-116,
+        ];
+        assert_eq!(exact_side(dir, o, p, q), Ordering::Less);
+        assert_eq!(super::line_side(dir, o, p, q), Some(Ordering::Less));
+        assert_eq!(super::line_side(dir, o, q, p), Some(Ordering::Greater));
+    }
+
+    /// **The lowest set bit**: of a normal, a subnormal and the largest
+    /// value, and none for a zero of either sign, a NaN or an infinity.
+    /// Red with a subnormal read as normal.
+    #[test]
+    fn the_lowest_set_bit_is_read_at_every_class() {
+        for (x, want) in [
+            (1.0, Some(0)),
+            (0.75, Some(-2)),
+            (-6.0, Some(1)),
+            (f64::from_bits(1), Some(-1074)),
+            (f64::from_bits(6), Some(-1073)),
+            (f64::MAX, Some(971)),
+            (0.0, None),
+            (-0.0, None),
+            (f64::NAN, None),
+            (f64::INFINITY, None),
+            (f64::NEG_INFINITY, None),
+        ] {
+            assert_eq!(super::low_bit(x), want, "{x:e}");
+        }
+    }
 
     /// **Compressing keeps the value exactly** ([`Expansion::compressed`]):
     /// over sums of products spanning many binades and cancelling, the

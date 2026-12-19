@@ -155,7 +155,7 @@ fn torus_patch<T: Decide>(
 }
 
 fn measure<T: Decide + Mid>(s: &Surface<T>, loops: &[&[LoopEdge<T>]]) -> Result<f64, PropsError> {
-    curved_face_loops(s, loops, true, band()).map(|c| c.area.mid())
+    curved_face_loops(s, loops, geom_brep::FaceSense::ALONG, band()).map(|c| c.area.mid())
 }
 
 fn close(got: Result<f64, PropsError>, want: f64, what: &str) {

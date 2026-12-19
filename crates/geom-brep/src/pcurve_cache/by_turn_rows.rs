@@ -323,7 +323,7 @@ fn a_long_span_and_one_by_the_pole_decide_at_the_first_reading() {
         let band = Band::new(zero, 10.0 * zero).unwrap();
         let (read, composed) = limb2(&carrier, &surface, band);
         assert_eq!(composed, 1, "{what}: decided at the first reading");
-        let projected::Offset::Bound(bound) = read.offset else {
+        let projected::Offset::Bound(bound, _) = read.offset else {
             panic!("{what}: clears")
         };
         assert!(
@@ -352,7 +352,7 @@ fn a_short_span_on_a_cone_or_a_torus_decides_at_the_first_reading() {
         let (read, composed) = limb2(&c, &s, band);
         assert_eq!(composed, 1, "{what}: decided at the first reading");
         assert!(
-            matches!(read.offset, projected::Offset::Bound(b) if b <= 4.0 * one),
+            matches!(read.offset, projected::Offset::Bound(b, _) if b <= 4.0 * one),
             "{what}: clears"
         );
     }
@@ -373,7 +373,7 @@ fn a_chord_of_short_spans_reads_one_part_a_span() {
     let (read, composed) = limb2(&c, &s, band);
     assert_eq!(composed, 1, "decided at the first reading");
     assert!(
-        matches!(read.offset, projected::Offset::Bound(b) if b <= 4.0 * one),
+        matches!(read.offset, projected::Offset::Bound(b, _) if b <= 4.0 * one),
         "clears"
     );
 }
@@ -390,7 +390,7 @@ fn a_first_reading_that_does_not_clear_is_the_rounds() {
     let band = Band::new(0.25 * eight, 2.5 * eight).unwrap();
     let (read, composed) = limb2(&c, &s, band);
     assert!(composed > 1, "the rounds read after the first reading");
-    let cleared = matches!(read.offset, projected::Offset::Bound(b) if b <= band.zero());
+    let cleared = matches!(read.offset, projected::Offset::Bound(b, _) if b <= band.zero());
     assert!(
         !cleared,
         "a span off the chart by more than the band does not clear"

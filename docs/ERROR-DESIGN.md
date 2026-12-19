@@ -322,8 +322,11 @@ drive(doc, box) -> ParamBoxVerdict {
   certified: [ Leaf { box, verdict_vector_key, results } ],
   refused:   [ Leaf { box, reason: SliverTerminal { predicate }
                | FlipCrossing { flipped predicates, never none }  // no-flips v1
-               | Parted { node, step }  // the vectors differ, no decision turned:
-                 // a kernel defect whose known cause is still open
+               | Parted { node, at }  // the vectors differ, no decision turned:
+                 // a kernel defect whose known cause is still open. `at` says
+                 // where the two built records part: in the choices or the
+                 // checks, at a query's mark, another step, or one's end;
+                 // or, both walks agreeing, at a check moved against the choices
                | Bifurcation(WitnessBifurcation) | Infeasible  // E8
                | Budget { depth/work bound hit }
                | ReadsNoVariable { node, undecided | failed } } ],
@@ -348,12 +351,15 @@ verbatim per E8); no leaf is certified at `Interval` alone.
   answered by a reading definite over the leaf. A reader that tries
   sufficient readings in turn owns its attempts: an attempt, abandoned
   or answering, leaves no step and no escalation on the node, and the
-  reader records its answer once. That is sound on two conditions,
-  each held by the reader's door: an attempt answers only from signs
-  definite over the leaf, so it is by itself a proof of the answer at
-  every member; and the recorded answer is all the reader hands its
-  caller, so what the build does next depends on nothing an attempt
-  read. An escalation on a node's log means
+  reader records its answer once. That is sound on two conditions: an
+  attempt answers only from readings definite over the leaf, each
+  asked as the question it is (DESIGN [verdicts]), so it is by itself
+  a proof of the answer at every member; and the recorded answer is
+  all the reader hands its caller, so what the build does next depends
+  on nothing an attempt read. The readings hold the first, and the
+  door checks it: an answering attempt's frame holds no escalation,
+  and one there is a kernel defect. The door's signature holds the
+  second. An escalation on a node's log means
   a question ended unanswered, and the leaf bisects; an assertion's
   undecided bound is the assertion's report (E10).
 - **No-flips v1 (adopted round 3; Ev's proposal)**: a leaf
@@ -362,8 +368,8 @@ verbatim per E8); no leaf is certified at `Interval` alone.
   `FlipCrossing`, that decision named, a node that fails on a decided
   answer where the witness builds included. Where the vectors differ
   and no decision turned, the kernel has a defect, found by a
-  load-bearing check: `unreachable!`, naming the node and step (DESIGN
-  [failure.taxonomy]). While a known cause of a parting is open the
+  load-bearing check: `unreachable!`, naming the node and what parted
+  (DESIGN [failure.taxonomy]). While a known cause of a parting is open the
   leaf is refused at once as `Parted`, naming them: never a flip, not
   bisected. No branch
   enumeration, no analysis of the far side. Topology change under
@@ -442,16 +448,29 @@ embedding. The proof covers M by the sweep's cells and calls two cells
 *touching* when they share a point of M. f is injective iff (1) on
 every touching pair, f is injective on their union, and (2) every
 non-touching pair has images at strictly positive distance. (2) is
-the interval distance test. (1) is a local certificate:
+the interval distance test, except between two faces that share an
+edge or a vertex: there distance only clears, and a pair of their cells it does
+not clear is read by a certificate of (1), which puts their images
+apart off the cells the faces share. (1) is a local certificate:
 - a strongly monotone projection within one face;
 - departure to opposite sides across a shared edge or vertex;
-- second order where two faces, or a face's two edges, leave a shared
-  edge or vertex along one tangent ray.
+- second order where two cells, faces or edges, leave a shared edge or
+  vertex along a common tangent direction (the body's tangency).
 
 A face on an analytic carrier is injective by its kind; a torus needs
-R > r decided first. A pair that is neither certified nor separated
-refuses typed. A non-touching pair at distance 0 is a violation, with
-a witness. The clearance question between two scopes is metric only:
+R > r decided first. A pair is a violation, with a witness, in two
+ways: a non-touching pair at distance 0 whose faces share no edge or
+vertex (a *coincidence*: two points decided within ε), or a pair shown to cross
+by a change of side (a *side change*: a path in one cell from one side of
+the other face's carrier to the other, each side decided past the
+band, the path inside its face and every point where it can meet
+that carrier inside the other face; `[topology.tiers]`). A pair that is
+neither certified, separated nor shown to cross is split, and refuses
+typed at the walk's budgets; under the injectivity question two faces
+that share nothing are first read as one bracket of their least
+distance, refined against the band, which parts them past it, refuses
+typed, unsplit, at the band or at the bracket's own budget, and leaves
+them to the walk otherwise. The clearance question between two scopes is metric only:
 scopes that meet are at distance 0, with the witness named on the
 shared cell.
 

@@ -1,8 +1,9 @@
 //! **What an op made of each cell it touched** (D1). An op's
 //! [`Lineage`] states, for each input cell it touched, one [`Fate`]:
-//! kept, substituted by a cell that holds its interior, divided into
-//! pieces, the cells minted between them and the cells removed, or
-//! removed whole. The record
+//! held whole, by each of the cells it names, every one holding its
+//! interior (the cell itself, its copies, or a cell that took it in);
+//! divided, into its pieces, the cells minted between them and the
+//! cells removed; or removed whole. The record
 //! carry ([`crate::ContactRecords::carried_through`]) reads it and nothing else,
 //! so a removal is stated, never read off a missing image.
 //!
@@ -14,8 +15,10 @@
 //! three lists of minted cells it reads back, checked the same way:
 //! each operand's null-edge copies (`NullEdgeCopies`) and edge splits
 //! (`EdgeDivisions`), and the zip's cone copies ([`ConeCopies`]); a
-//! split records its edge splits too ([`SplitEdgeDivisions`]). All five
-//! are one list of minted cells ([`Minted`]). Every list carries the
+//! split records its edge splits too ([`SplitEdgeDivisions`]), and the
+//! copies its cut makes of each vertex on its plane ([`VertexCopies`])
+//! and of each edge lying in it ([`EdgeCopies`]). All seven are one list
+//! of minted cells ([`Minted`]). Every list carries the
 //! [`LineageRows`] arm that names it, given where it is made: that enum
 //! is the one roster of lists.
 //! [`Descent`] is the walk division and copy rows need: a cell and
@@ -23,31 +26,55 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::boolean::{Cell, EdgeJoin};
+use crate::Cell;
+use crate::boolean::EdgeJoin;
 use crate::entity::FaceKey;
 
 /// **What an op made of one input cell.**
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fate {
-    /// The cell holds itself in the result, as `at` (its own key where
-    /// the op keeps keys, its key across a graft) and as each copy of it
-    /// the op cut (a vertex a split copied onto both of its sides, every
-    /// copy on the vertex's point). A kept cell has a result cell, so a
-    /// kept cell with none is not a fate.
-    Kept {
-        /// The cell as the result holds it.
-        at: Cell,
-        /// The copies, `at` excluded.
-        copies: Vec<Cell>,
-    },
-    /// A cell that holds its interior now: a merge's kept face, a
-    /// join's edge, a seam.
-    Substituted(Cell),
+    /// Held whole by each of the cells it names, every one holding its
+    /// interior: the cell itself, a copy of it the op cut (a vertex on a
+    /// split's plane, an edge lying in it), or a cell that took it in (a
+    /// merge's face, a join's edge, a seam).
+    Held(Holders),
     /// Divided into pieces, the cells the op minted between them, and
     /// the cells it removed.
     Divided(Division),
     /// Removed whole, with whatever lay under a touch on it.
     Removed,
+}
+
+/// **The cells a held cell is held by** ([`Fate::Held`]): at least one,
+/// each named once, in key order, none of them privileged.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Holders(Vec<Cell>);
+
+impl Holders {
+    /// The one cell `cell`.
+    #[must_use]
+    pub fn one(cell: Cell) -> Self {
+        Self(vec![cell])
+    }
+
+    /// The cells `cells`, each once: `None` where there are none.
+    #[must_use]
+    pub fn of(cells: impl IntoIterator<Item = Cell>) -> Option<Self> {
+        let cells: BTreeSet<Cell> = cells.into_iter().collect();
+        (!cells.is_empty()).then(|| Self(cells.into_iter().collect()))
+    }
+
+    /// The cells, in key order.
+    #[must_use]
+    pub fn cells(&self) -> &[Cell] {
+        &self.0
+    }
+
+    /// Whether `cell` is one of them.
+    #[must_use]
+    pub fn contains(&self, cell: Cell) -> bool {
+        self.0.contains(&cell)
+    }
 }
 
 /// **A cell's division**: its pieces, the cells the op minted between
@@ -107,8 +134,7 @@ pub enum LineageError {
 
 /// **One op's lineage** (D1): the [`Fate`] of each input cell it
 /// touched, read through the joins it ended with. A cell no row names
-/// is kept under its key. The carry lands a record on kept and
-/// substituted cells unread, relying on each image being on its input
+/// is held by itself. The carry lands a record on held cells unread, relying on each image being on its input
 /// cell's carrier and holding its old interior; an op that writes new
 /// geometry under kept keys hands its input's geometry over
 /// ([`Self::from_source`]), and the carry then reads every image that
@@ -297,18 +323,23 @@ impl Lineage {
         self.glues
     }
 
-    /// `cell`'s fate: its row, else kept under its key.
+    /// `cell`'s fate: its row, else held by itself.
     #[must_use]
     pub fn fate(&self, cell: Cell) -> Fate {
-        self.rows.get(&cell).cloned().unwrap_or_else(|| Fate::Kept {
-            at: cell,
-            copies: Vec::new(),
-        })
+        self.rows
+            .get(&cell)
+            .cloned()
+            .unwrap_or_else(|| Fate::Held(Holders::one(cell)))
+    }
+
+    /// The cells the lineage states a fate of, in key order.
+    pub(crate) fn stated(&self) -> impl Iterator<Item = Cell> + '_ {
+        self.rows.keys().copied()
     }
 
     /// Every cell of the result `cell`'s fate names, read through the
-    /// joins: the cell as kept, the substitute, or the pieces and minted
-    /// cells; none for a removed cell.
+    /// joins: the cells holding it, or the pieces and minted cells; none
+    /// for a removed cell.
     #[must_use]
     pub fn images(&self, cell: Cell) -> Vec<Cell> {
         let mut out: Vec<Cell> = Vec::new();
@@ -339,11 +370,10 @@ impl Lineage {
 
 impl Fate {
     /// Every cell of the result this fate names, before the joins: the
-    /// cell as kept, the substitute, or the pieces and minted cells.
+    /// cells holding it, or the pieces and minted cells.
     pub(crate) fn images(&self) -> Vec<Cell> {
         match self {
-            Self::Kept { at, copies } => core::iter::once(*at).chain(copies.clone()).collect(),
-            Self::Substituted(by) => vec![*by],
+            Self::Held(by) => by.cells().to_vec(),
             Self::Divided(d) => d.pieces.iter().chain(&d.minted).copied().collect(),
             Self::Removed => Vec::new(),
         }
@@ -355,6 +385,11 @@ impl Fate {
             Self::Divided(d) => Some(d),
             _ => None,
         }
+    }
+
+    /// Whether the cell is held whole.
+    pub(crate) fn holds_whole(&self) -> bool {
+        matches!(self, Self::Held(_))
     }
 
     /// Whether the op removed the whole cell.
@@ -374,7 +409,7 @@ enum Shape {
     ),
     Face {
         surface: crate::geometry::SurfaceKey,
-        sense: bool,
+        sense: geom_brep::FaceSense,
         points: BTreeSet<crate::geometry::PointKey>,
         curves: BTreeSet<crate::geometry::CurveKey>,
     },
@@ -475,8 +510,8 @@ impl SourceGeometry {
 
 /// **A cell's descent**: the cell and every cell the division rows
 /// (`(new cell, divided-from cell)`, in any order) divide off it or off
-/// one of its pieces; over copy rows (`(copy, vertex it copies)`), a
-/// vertex and every copy made of it or of one of its copies.
+/// one of its pieces; over copy rows (`(copy, cell it copies)`), a
+/// cell and every copy made of it or of one of its copies.
 pub(crate) struct Descent<K> {
     cells: BTreeSet<K>,
 }
@@ -547,6 +582,15 @@ pub enum LineageRows {
     /// A zip's cone copy list ([`ConeCopies`]): one row per copy it made
     /// of a pinch vertex, one per cone.
     ConeCopies,
+    /// A split's vertex copy list ([`VertexCopies`]): one row per copy a
+    /// null edge made of a vertex on the plane.
+    VertexCopies,
+    /// A cut's edge copy list ([`EdgeCopies`]): one row per chord a join
+    /// minted along an edge lying on its section segment.
+    EdgeCopies,
+    /// A cut's section chord list ([`SectionChords`]): one row per other
+    /// chord a join minted, with the face it divided.
+    SectionChords,
 }
 
 impl LineageRows {
@@ -564,6 +608,9 @@ impl LineageRows {
             Self::NullEdgeCopies(A) => "first operand's null-edge copy",
             Self::NullEdgeCopies(B) => "second operand's null-edge copy",
             Self::ConeCopies => "cone copy",
+            Self::VertexCopies => "vertex copy",
+            Self::EdgeCopies => "edge copy",
+            Self::SectionChords => "section chord",
         }
     }
 }
@@ -641,7 +688,7 @@ impl core::fmt::Display for RowRefusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "a {} row that {} ({:?})",
+            "a {} row that {} ({})",
             self.rows.word(),
             self.defect.word(),
             self.key
@@ -879,6 +926,79 @@ pub type SplitEdgeDivisions = Minted<crate::entity::EdgeKey>;
 /// (`mev_null`), so each row is `(copy, vertex it copies)`.
 pub type ConeCopies = Minted<crate::entity::VertexKey>;
 
+/// **A split's vertex copy list**: one row per end of a null edge other
+/// than the vertex it was minted at. A null edge mints its copy (`mev`),
+/// so each row is `(copy, vertex it copies)`.
+pub type VertexCopies = Minted<crate::entity::VertexKey>;
+
+/// **A cut's edge copy list**: one row per chord a join minted along a
+/// section segment an edge already lies on, where the adjacency skip
+/// let that edge stand in for the segment's other chord
+/// ([`crate::chord_join::JoinPlan`]). A join mints its copy (`mef`), so
+/// each row is `(copy, edge it copies)`.
+pub type EdgeCopies = Minted<crate::entity::EdgeKey>;
+
+/// **A cut's section chord list**: rows `(chord, face it divided)`, one
+/// per chord a join minted other than a copy ([`EdgeCopies`]), in mint
+/// order. [`Self::push`] refuses a chord an earlier row names
+/// ([`RowDefect::NotFresh`]): a mint hands out a fresh key, so a chord is
+/// one row, and the list is left as it was.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SectionChords {
+    rows: Vec<(crate::entity::EdgeKey, FaceKey)>,
+    named: BTreeSet<crate::entity::EdgeKey>,
+}
+
+impl Default for SectionChords {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SectionChords {
+    /// An empty list.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            rows: Vec::new(),
+            named: BTreeSet::new(),
+        }
+    }
+
+    /// The list a refusal names this one as.
+    #[must_use]
+    pub fn tag(&self) -> LineageRows {
+        LineageRows::SectionChords
+    }
+
+    /// The rows, in the order they were added.
+    #[must_use]
+    pub fn rows(&self) -> &[(crate::entity::EdgeKey, FaceKey)] {
+        &self.rows
+    }
+
+    /// Appends `(chord, face)`.
+    ///
+    /// # Errors
+    ///
+    /// [`RowDefect::NotFresh`] where an earlier row names `chord`; the
+    /// list is left as it was.
+    pub(crate) fn push(
+        &mut self,
+        (chord, face): (crate::entity::EdgeKey, FaceKey),
+    ) -> Result<(), RowRefusal> {
+        if !self.named.insert(chord) {
+            return Err(RowRefusal::of(
+                LineageRows::SectionChords,
+                RowDefect::NotFresh,
+                chord,
+            ));
+        }
+        self.rows.push((chord, face));
+        Ok(())
+    }
+}
+
 /// **One operand's edge division list in a Boolean**: one row per edge
 /// its reduction split (`Body::split_edge`), `(new edge, divided-from
 /// edge)`.
@@ -1052,7 +1172,7 @@ mod tests {
             Ok(removed_part(&[f[1], f[2]], &[f[3], f[4]])),
             "two parts"
         );
-        let kept = Fate::Substituted(Cell::Face(f[1]));
+        let kept = Fate::Held(Holders::one(Cell::Face(f[1])));
         assert_eq!(
             Lineage::new()
                 .with(cell, kept.clone())
@@ -1231,8 +1351,8 @@ mod tests {
     /// **Every list the kernel makes names itself by what it records,
     /// not by its key type**: the lists in a Boolean's and a split's
     /// naming, made by their `Default`s, carry their own arm, though
-    /// vertex fusions and cone copies share a key type, and so do the
-    /// split's and an operand's edge divisions. Red if a `Default`
+    /// vertex fusions, cone copies and vertex copies share a key type,
+    /// and so do the split's edge divisions and edge copies. Red if a `Default`
     /// hands a list another list's arm.
     #[test]
     fn every_list_the_kernel_makes_names_itself() {
@@ -1245,6 +1365,9 @@ mod tests {
         let split = crate::splitting::SplitNaming::default();
         assert_eq!(split.face_fragments.tag(), LineageRows::FaceDivisions);
         assert_eq!(split.edge_pieces.tag(), LineageRows::EdgeDivisions(None));
+        assert_eq!(split.vertex_copies.tag(), LineageRows::VertexCopies);
+        assert_eq!(split.edge_copies.tag(), LineageRows::EdgeCopies);
+        assert_eq!(split.section_chords.tag(), LineageRows::SectionChords);
         let mut vertices: SlotMap<crate::entity::VertexKey, ()> = SlotMap::with_key();
         let v = vertices.insert(());
         assert_eq!(
@@ -1393,7 +1516,7 @@ mod tests {
         assert_eq!(
             row,
             format!(
-                "a face division row that mints a cell an earlier row already names ({:?})",
+                "a face division row that mints a cell an earlier row already names ({})",
                 Cell::Face(f[0])
             )
         );

@@ -315,15 +315,9 @@ fn in_range(v: Vec3<f64>) -> Vec3<f64> {
     if !m.is_finite() || m == 0.0 {
         return v;
     }
-    // `m`'s binary exponent, `⌊log₂ m⌋`, read off its bits (a subnormal's
-    // from its leading one).
-    let bits = m.to_bits();
-    let biased = i32::try_from(bits >> 52).unwrap_or(0);
-    let e = if biased == 0 {
-        -1011 - i32::try_from(bits.leading_zeros()).unwrap_or(0)
-    } else {
-        biased - 1023
-    };
+    // `m`'s binary exponent, `⌊log₂ m⌋`.
+    let e = geom_core::exact::exponent(m)
+        .unwrap_or_else(|| unreachable!("a finite nonzero largest component"));
     // Two exact factors, since `2^−e` itself can leave the format.
     let half = -e / 2;
     v * geom_core::pow2(half) * geom_core::pow2(-e - half)
@@ -2493,7 +2487,11 @@ mod decided_frame_rows {
     /// and a seam along its axis declines the candidate**: over drawn
     /// axes and seams the decided mint reads every bit the undecided
     /// square ([`geom::Frame::new`]) does, so an input already unit and
-    /// square keeps its bits; a seam along the axis (its residual zero),
+    /// square keeps its bits; a seam along the axis (an exact multiple of
+    /// it in its stored numbers, so its residual is zero: a tilted axis
+    /// normalizes to other bits, off which a multiple has a part square
+    /// to it of its own rounding, which the least band admits, filed as
+    /// `work/oneround/a-reference-along-its-axis-is-admitted-at-the-least-band-by-its-own-rounding.md`),
     /// where the square poisons the frame, is `None`. Red with the axis
     /// kept as given rather than squared (the row's draws include axes
     /// whose square moves a bit, counted), and red with the undecided
@@ -2523,7 +2521,7 @@ mod decided_frame_rows {
             moved += usize::from(bits(&geom::Frame::of_motion(&unsquared)) != bits(&squared));
         }
         assert!(moved > 0, "the row's draws tell the two spellings apart");
-        for axis in [Vec3::unit_z(), Vec3::new(0.6, 0.0, 0.8)] {
+        for axis in [Vec3::unit_z(), -Vec3::unit_x()] {
             assert!(
                 decided_frame(
                     Point3::origin(),

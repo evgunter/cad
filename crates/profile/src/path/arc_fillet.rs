@@ -136,8 +136,8 @@ pub(crate) struct ArcFilletTrims<T: Real> {
     /// The fillet arc's own carrier.
     pub arc: ArcData<T>,
     /// What the offset construction proved of the centre
-    /// ([`crate::sugar::ArcFilletCandidate::centre_facts`]).
-    pub centre_facts: crate::Facts,
+    /// ([`crate::sugar::ArcFilletCandidate::centre_held`]).
+    pub centre_held: crate::Held,
     /// The fillet's turn sense, the corner's decided turn
     /// ([`crate::sugar::ArcFilletCandidate::sense`]).
     pub sense: ArcSweep,
@@ -146,12 +146,12 @@ pub(crate) struct ArcFilletTrims<T: Real> {
 impl<T: Real> ArcFilletTrims<T> {
     /// The fillet arc as this resolution built it, from `t1` — or from
     /// the chain head the exact fit absorbed `t1` into — to `t2`
-    /// ([`super::fillet_arc`], [`super::fillet_facts`]).
+    /// ([`super::fillet_arc`], [`super::fillet_held`]).
     pub(crate) fn fillet(&self) -> crate::BuiltArc<T> {
         super::fillet_arc(
             self.arc,
             self.bulge,
-            super::fillet_facts(self.centre_facts, self.fit_in),
+            crate::Facts::minted(super::fillet_held(self.centre_held, self.fit_in)),
         )
         .sensed(self.sense)
     }
@@ -326,6 +326,7 @@ fn circle_circle<T: Decide>(
 /// The angular coordinate of `p` on the carrier about `centre`.
 fn about<T: Real>(p: Point2<T>, centre: Point2<T>) -> T {
     let v = p - centre;
+    // atan2: user — an angle the user states or reads
     v.y.atan2(v.x)
 }
 
@@ -482,6 +483,13 @@ struct RadiusWindow<T> {
     exact_fit_edge: T,
 }
 
+// sole-bounds: selection — the refusal-payload door. Its reads are payload fields and a
+// message-site branch, plus the anchor-fit arm's SELECTION of which overrunning candidate (through
+// `fillet_select::nearest_candidate`, whose dominance and selection-rule arguments carry it) and
+// which of its legs the payload is about — off the diagnostic channel, among constructions already
+// classified on the value channel. What is selected is a payload that stops rather than a quantity
+// re-entering the computation, so nothing downstream branches on it; the locally-constant clause is
+// not what carries this site, the ladder's own argument is, and the site says so
 fn map_refusal<T: Bounds>(
     refusal: ArcTrimRefusal<T>,
     corner: Point2<T>,
@@ -703,6 +711,10 @@ fn map_refusal<T: Bounds>(
 /// even though the key is read off the diagnostic channel; and the
 /// entries the sort permutes carry the same payloads whatever order
 /// they land in, so nothing downstream can branch on it.
+// sole-bounds: payload — the corner-outcome PRESENTATION sort key: the two bracketing anchors'
+// span, read as an `f64` enclosure lower bound off the diagnostic channel. A sort key and nothing
+// else — the sort is stable, so the order is a function of the inputs (D9), and the permuted
+// entries carry identical payloads, so nothing downstream branches on it
 fn anchor_span<T: Bounds>(
     corner: Point2<T>,
     incoming: &FilletSide<T>,
@@ -734,6 +746,7 @@ fn anchor_span<T: Bounds>(
 /// anchor windows' when none did. An escalation ANYWHERE aborts
 /// immediately: a joint space one of whose members cannot be
 /// classified cannot be honestly ranked.
+// bounds: lb3 — LIB-G2's LB3 (ruled 2026-08-08), in this file's module docs
 pub(crate) fn resolve<T: Decide + Bounds>(
     guide: &mut Guide<T>,
     step: usize,
@@ -1089,7 +1102,7 @@ pub(crate) fn resolve<T: Decide + Bounds>(
             center: c.center,
             radius,
         },
-        centre_facts: c.centre_facts,
+        centre_held: c.centre_held,
         sense: c.sense,
     })
 }
@@ -1188,6 +1201,9 @@ pub(crate) fn carrier_tangent<T: Decide>(
 /// bound CONFINED to this file, which is exactly what the confinement
 /// exists for ("so path.rs itself stays bracket-free"). The driver reads
 /// no bracket of its own: it propagates this obligation and nothing more.
+// bounds: lb3 — LIB-G2's LB3 (ruled 2026-08-08), in this file's module docs: the alias the profile
+// lanes name (rostered: KNOWN GAP 3)
 pub trait ArcCarrierScalar: Decide + Bounds {}
 
+// bounds: lb3 — LIB-G2's LB3 (ruled 2026-08-08), in this file's module docs
 impl<T: Decide + Bounds> ArcCarrierScalar for T {}

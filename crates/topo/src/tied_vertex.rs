@@ -179,6 +179,7 @@ impl TieRefused {
     ///
     /// [`geom_core::ladder::Aborts`] for a curvature that did not read.
     pub fn refusal(&self) -> geom_brep::recourse::Standing {
+        // reads-at: at_rest — a tied vertex is a finding of the body at rest
         self.end().standing(geom_brep::recourse::Reading::AtRest)
     }
 }
@@ -527,7 +528,7 @@ pub(crate) fn settle<T: geom_core::Real>(
 /// the band ([`lune`]). Where the
 /// pair is the corner of more than one face, every corner is read, and
 /// the horn kept is the face's that is the horn between them.
-pub(crate) fn tied_vertex_errors<T: Decide>(
+pub(crate) fn tied_vertex_errors<T: geom::StoresFoot>(
     body: &Body<T>,
     band: Band,
     facts: &mut Tier3Facts<T>,

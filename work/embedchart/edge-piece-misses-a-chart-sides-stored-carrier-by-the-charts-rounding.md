@@ -54,3 +54,7 @@ needs it answers nothing under the graph. Nothing measured moved.
 What stays is this row's own gap: a spline side covered by its edges has
 points that are the edge's, but whether `edge_piece`'s hull holds them
 rests on the chart box against the stored carrier.
+
+## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
+
+Shape only, not re-measured: no failing case. `a_filleted_drum_certifies_across_its_fillet` passes on main. The rounding gap needs a print in `graph_of` and was not re-traced.

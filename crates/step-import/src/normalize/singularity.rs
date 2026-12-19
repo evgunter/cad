@@ -260,6 +260,7 @@ impl Read {
                 file: self.coincidence(),
             },
             Unread::Carrier { .. } => foreign_carrier(id),
+            Unread::EveryPoint { .. } => vertex_off_its_circle(id),
             Unread::Loop { .. } | Unread::SplineSide => unreadable(id),
         }
     }
@@ -271,6 +272,15 @@ fn unreadable(id: u64) -> StepImportError {
         what: "a sphere or cone face whose boundary's winding about the surface axis its \
                own geometry cannot state through the chart inverse, so whether the pole or \
                apex lies inside it is a guess, and D7 forbids guessing it",
+    }
+}
+
+fn vertex_off_its_circle(id: u64) -> StepImportError {
+    StepImportError::Topology {
+        id,
+        what: "a sphere or cone face whose pole or apex lies within the file's tolerance of \
+               every point of a circle edge about whose axis it stands, while that edge's \
+               vertices lie off it: the edge's vertices do not lie on its circle",
     }
 }
 
@@ -330,7 +340,7 @@ fn scan(solid: &SolidSpec, fi: usize, read: &Read) -> Result<Option<Action>, Ste
         solid.surface_of(face),
         &views,
         &images,
-        face.sense,
+        geom_brep::FaceSense::of_same_sense(face.sense),
         read.band(),
     )
     .into_iter()
@@ -399,7 +409,7 @@ fn image_edges(solid: &SolidSpec, fi: usize) -> Vec<Vec<LoopEdge<f64>>> {
 }
 
 /// A run of uses as the kernel's reading takes them, with run-local
-/// vertex tags.
+/// vertex tags and each vertex's stated point.
 fn use_edges(solid: &SolidSpec, uses: &[EdgeUse]) -> Vec<LoopEdge<f64>> {
     let mut tags: Vec<u64> = Vec::new();
     let mut tag = |v: u64| {
@@ -409,7 +419,8 @@ fn use_edges(solid: &SolidSpec, uses: &[EdgeUse]) -> Vec<LoopEdge<f64>> {
         });
         u32::try_from(i).unwrap_or(u32::MAX)
     };
-    uses.iter()
+    let edges: Vec<LoopEdge<f64>> = uses
+        .iter()
         .map(|u| {
             let spec = &solid.edges[&u.edge];
             let (start, end) = (use_start(solid, *u), use_end(solid, *u));
@@ -422,7 +433,14 @@ fn use_edges(solid: &SolidSpec, uses: &[EdgeUse]) -> Vec<LoopEdge<f64>> {
                 tag(end),
             )
         })
-        .collect()
+        .collect();
+    // Every vertex a use names is in the solid's table, as the corners the
+    // pass reads take it: a run is never read through its carriers alone.
+    let points: Vec<Point3<f64>> = tags.iter().map(|v| solid.vertices[v]).collect();
+    match geom_brep::props::state_vertex_points(edges, points) {
+        Ok(edges) => edges,
+        Err(_) => unreachable!("a run's tags each name a vertex the table gives a point"),
+    }
 }
 
 /// Whether face `fi`'s one loop arrives at `vertex` once and leaves it
@@ -461,8 +479,14 @@ fn holds(
     };
     let images = image_edges(solid, fi);
     let views: Vec<&[LoopEdge<f64>]> = images.iter().map(Vec::as_slice).collect();
-    home::holds(&surface, &views, face.sense, singularity, read.band())
-        .map_err(|why| read.unread(why, face.id))
+    home::holds(
+        &surface,
+        &views,
+        geom_brep::FaceSense::of_same_sense(face.sense),
+        singularity,
+        read.band(),
+    )
+    .map_err(|why| read.unread(why, face.id))
 }
 
 /// The nappe face `fi`'s outer loop runs on, `±1`, read off its walk
@@ -1779,5 +1803,30 @@ mod a_wrap_edge_landing_where_the_loop_passes_twice {
             }
             other => panic!("want the typed refusal, got {other:?}"),
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod every_point_of_an_edge {
+    use geom_brep::chart_singularity::Unread;
+
+    use super::Read;
+    use crate::error::StepImportError;
+
+    /// **A point within the band of every point of a circle edge is
+    /// refused as its own reading**: the edge's vertices off its circle,
+    /// not a carrier the normalization cannot cut, nor a winding it
+    /// cannot read.
+    #[test]
+    fn a_point_within_the_band_of_every_point_of_an_edge_names_its_vertices() {
+        let read = Read::of(crate::interpret::FileBand::with_run(1e-9, 1e-9, 10.0).unwrap());
+        let StepImportError::Topology { id, what } =
+            read.unread(Unread::<f64>::EveryPoint { r#loop: 0, edge: 0 }, 7)
+        else {
+            panic!("a topology refusal")
+        };
+        assert_eq!(id, 7);
+        assert!(what.contains("vertices do not lie on its circle"), "{what}");
     }
 }

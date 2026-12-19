@@ -304,9 +304,7 @@ fn every_arc_capped_kind_reads_its_truth_at_every_pose() {
                     )),
                     Err(
                         PointInSolidError::Escalated { .. }
-                        | PointInSolidError::Loop(topo::splitting::PointInLoopError::Escalated {
-                            ..
-                        }),
+                        | PointInSolidError::Loop(topo::PointInLoopError::Escalated { .. }),
                     ) => refused += 1,
                     Err(e) => wrong.push(format!("{} | {pose} | {p:?}: refused {e:?}", case.name)),
                 }
@@ -1213,7 +1211,7 @@ fn every_tilted_cut_section_face_is_counter_clockwise() {
             });
             if in_a_cut {
                 sections += 1;
-                if !face.sense {
+                if !face.sense.same_sense() {
                     problems.push(format!("{}: section face {key:?} is clockwise", case.name));
                 }
             }

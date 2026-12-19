@@ -632,6 +632,81 @@ pub enum ProfileError {
     Structure(crate::structure::StructureRefusal),
 }
 
+/// **Where in the profile a refusal is** ([`ProfileError::places`]):
+/// the segments it names, and the loops it names whole. Indices are the
+/// refused profile's own.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ErrorPlaces {
+    /// Each segment named, in the refusal's order.
+    pub segments: Vec<SegmentRef>,
+    /// Each loop named whole, in the refusal's order.
+    pub loops: Vec<usize>,
+}
+
+impl ErrorPlaces {
+    /// Every loop the refusal touches, ascending: the loops it names
+    /// whole and the loops of the segments it names.
+    #[must_use]
+    pub fn loops_touched(&self) -> Vec<usize> {
+        let mut out: Vec<usize> = (self.loops.iter().copied())
+            .chain(self.segments.iter().map(|at| at.loop_index))
+            .collect();
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+}
+
+impl ProfileError {
+    /// **The places this refusal names** ([`ErrorPlaces`]): the one
+    /// projection from a refusal to where it is, which every reader
+    /// that marks or counts its place reads. A refusal of the whole
+    /// profile (its band, its plane, its structure) names none.
+    #[must_use]
+    pub fn places(&self) -> ErrorPlaces {
+        let segments = |at: &[&SegmentRef]| ErrorPlaces {
+            segments: at.iter().map(|&&at| at).collect(),
+            loops: Vec::new(),
+        };
+        let loops = |at: &[usize]| ErrorPlaces {
+            segments: Vec::new(),
+            loops: at.to_vec(),
+        };
+        match self {
+            Self::DegenerateSegment(at)
+            | Self::NearFullArc(at)
+            | Self::InconsistentArc { at, .. }
+            | Self::ArcBelowSceneResolution { at, .. }
+            | Self::Escalated {
+                site: EscalationSite::Segment(at),
+                ..
+            } => segments(&[at]),
+            Self::NonSimple { first, second, .. }
+            | Self::TangentialContact { first, second }
+            | Self::TangencyContradicted { first, second, .. }
+            | Self::Escalated {
+                site: EscalationSite::SegmentPair(first, second),
+                ..
+            } => segments(&[first, second]),
+            Self::EmptyLoop { loop_index }
+            | Self::TangentJointOutOfRange { loop_index, .. }
+            | Self::TangentJointOnFullTurn { loop_index }
+            | Self::SliverLoop { loop_index }
+            | Self::NestingTooDeep { loop_index, .. }
+            | Self::Escalated {
+                site: EscalationSite::Loop { loop_index },
+                ..
+            } => loops(&[*loop_index]),
+            Self::RayCastingExhausted {
+                loop_index,
+                against_loop,
+            } => loops(&[*loop_index, *against_loop]),
+            Self::MultipleOuterLoops { outer_loops } => loops(outer_loops),
+            Self::Band(_) | Self::PlaneNotFinite | Self::Structure(_) => ErrorPlaces::default(),
+        }
+    }
+}
+
 impl fmt::Display for ProfileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -2366,8 +2441,8 @@ fn lex_less<T: Decide>(p: Point2<T>, q: Point2<T>) -> Result<bool, Escalation> {
 /// The index of a chain's lexicographically minimal vertex — the
 /// containment representative point.
 ///
-/// **Not the decided argmin** (`scripts/gates/argmin-folds.tsv`,
-/// lex-total): the order is strict and total on what this fold reads, so
+/// **Not the decided argmin** (`argmin-folds.sh`, class lex-total):
+/// the order is strict and total on what this fold reads, so
 /// the fold's n − 1 reads find the minimum the door's every-pair read
 /// would. Its band is `prove`'s hairline (the exact-order band, module
 /// docs), not the tolerance band: a tie there is two coordinates at most
@@ -2384,6 +2459,8 @@ fn lex_min_index<T: Decide>(
     vertices: &[Point2<T>],
     loop_index: usize,
 ) -> Result<usize, ProfileError> {
+    // argmin-fold: lex-total — a strict total order on what the fold reads, so its n − 1 reads
+    // find the door's minimum (the doc above)
     let mut best = 0;
     for i in 1..vertices.len() {
         if lex_less(vertices[i], vertices[best]).map_err(|source| {

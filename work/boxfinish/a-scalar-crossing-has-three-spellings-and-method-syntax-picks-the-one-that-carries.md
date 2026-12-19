@@ -67,7 +67,7 @@ The two doors and nothing else:
 
 The closure doors are gone on every family. `OverScalar`'s one method is the projection, and `crossed_to` is gone.
 
-No certificate crosses. An approximating surface projects to its spec, and a dual's view of one reads its fit.
+No certificate crosses: since approx-slot (PR 9197) none is stored in a surface, so an approximating surface projects and is viewed as the approximating surface it is, at the target.
 
 The same-scalar carries are named (the signed-zero fold, an interval net's bracket re-read, `map_approx`'s isometry carry). The narrowing reads are named (`point_values`, `certified_points`, `lower_ends`, `bracket_middles`, `stated_lower_ends`). The certifying lanes' generic bracket read is named too, `read_brackets`, and is owed to `tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it`.
 

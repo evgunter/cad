@@ -2,10 +2,11 @@
 id: main-red-a-cone-pairs-cut-end-stands-a-micron-off-the-marchs-ends-at-1e-6
 kind: issue
 title: main red at eps 1e-6: cone_pair_section's carried-components row reads a cut end 1.03e-6 off the march's ends
-status: open
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: M
+closed: 2026-12-17
 ---
 
 
@@ -38,3 +39,11 @@ Read whether the march's end or the listed cut end is the one off the
 region's sphere by a micron at this band, and whether the row's bound
 should be the band or the branch's pad, which the carry itself reads a
 cut end against (`PairSection::ended_by`).
+
+## Re-read on main (PICKUP, 2026-12-15)
+
+Still red at ε 1e-6 on main `8b86c811aa` (hosted probe 49638768357). Not taken: whether the row's bound is the band or the branch's pad (`PairSection::ended_by`) is the row's open question.
+
+## Closed (2026-12-17)
+
+Pinned red at ε 1e-6 by GREEN's lane A (PR 9523) with `test_utils::pinned_red::row` on the row's message and its margin; it runs as written at every other ε. Red since the merge that added it, SECTCONE's PR 7457 (probe 50000136669 on `dcc7f8041e`), and the same on main `5e043ae29` (probe 49999632623). The bound question and the pin's lifting are SECTCONE's: `work/sectcone/the-cone-pair-rows-cut-end-bound-is-the-band-or-the-branchs-pad.md`.

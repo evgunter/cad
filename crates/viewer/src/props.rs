@@ -854,15 +854,27 @@ impl MemberFault {
     /// The evaluation's refusal of a family reaching these indices, the
     /// one place the kernel words it.
     #[must_use]
+    // failure-read: admitted — `MemberFault::node_error` is a slot fault's own method of the same
+    // name, speaking the refusal a family over unlistable indices gets; its slot row saying the
+    // node's words a second time is
+    // `work/chrome/a-family-slots-member-fault-repeats-the-nodes-failure-words-in-properties.md`
     pub fn node_error(self) -> NodeErrorKind {
         match self {
             Self::Unrelated(a, b) => NodeErrorKind::TwoBinders { a, b },
+            // failure-read: admitted — `MemberFault::node_error` is a slot fault's own method of
+            // the same name, speaking the refusal a family over unlistable indices gets; its slot
+            // row saying the node's words a second time is
+            // `work/chrome/a-family-slots-member-fault-repeats-the-nodes-failure-words-in-properties.md`
             Self::Count(fault) => fault.node_error(),
         }
     }
 
     fn slot_fault(self, doc: &Doc<ProfileProgram>) -> SlotFault {
-        let said = spoken_by(&self.clone().node_error(), doc).to_string();
+        // failure-read: admitted — `MemberFault::node_error` is a slot fault's own method of the
+        // same name, speaking the refusal a family over unlistable indices gets; its slot row
+        // saying the node's words a second time is
+        // `work/chrome/a-family-slots-member-fault-repeats-the-nodes-failure-words-in-properties.md`
+        let said = crate::tree::said(&spoken_by(&self.clone().node_error(), doc));
         SlotFault::Members {
             fault: Box::new(self),
             said,
@@ -870,17 +882,41 @@ impl MemberFault {
     }
 }
 
+/// Its sentence: the kernel's refusal said by `by`, its variables
+/// mentions.
+impl pncad::document::Say for SlotFault {
+    fn say(
+        &self,
+        f: &mut pncad::document::Sentence,
+        by: pncad::document::Speaker<'_>,
+    ) -> core::fmt::Result {
+        match self {
+            Self::Eval(error) => {
+                f.append(pncad::document::Said(error, by).sentence());
+                Ok(())
+            }
+            Self::NoExpression => {
+                f.append("the node lists this slot but carries no expression for it".into());
+                Ok(())
+            }
+            Self::Members { said, .. } => {
+                f.append(said.as_str().into());
+                Ok(())
+            }
+            Self::Unresolved(fault) => {
+                f.append(fault.to_string().into());
+                Ok(())
+            }
+        }
+    }
+}
+
 impl core::fmt::Display for SlotFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Eval(error) => write!(f, "{error}"),
-            Self::NoExpression => write!(
-                f,
-                "the node lists this slot but carries no expression for it"
-            ),
-            Self::Members { said, .. } => write!(f, "{said}"),
-            Self::Unresolved(fault) => write!(f, "{fault}"),
-        }
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
+        crate::tree::display_said(self, pncad::document::Speaker::TAG, f)
     }
 }
 
@@ -1034,12 +1070,14 @@ impl MemberValues {
     /// family's size, and every refused member is in a count when not
     /// in a name, so no refusal goes unsaid.
     #[must_use]
-    pub fn refusals(&self) -> Vec<String> {
+    pub fn refusals(&self, doc: &Doc<ProfileProgram>) -> Vec<String> {
         // Distinct refusals in the order their first member stands,
-        // each with its members.
+        // each with its members, each spoken by `doc` (G4).
         let mut groups: Vec<(String, Vec<&[i64]>)> = Vec::new();
         for (at, error) in self.refused() {
-            let said = error.to_string();
+            let said = crate::tree::said(
+                &pncad::document::Said(error, pncad::document::Speaker::of(doc)).sentence(),
+            );
             match groups.iter_mut().find(|(held, _)| *held == said) {
                 Some((_, members)) => members.push(at),
                 None => groups.push((said, vec![at])),
@@ -1201,7 +1239,9 @@ pub(crate) fn formula_row(
         driver: SlotDriver::of(doc, expr),
         value: reading(doc, expr, slot.expr_dimension()),
         unit: expr.display_unit(),
-        source: Some(doc.unparse(expr)),
+        // As shown and as an edit opens on it: a variable the document
+        // no longer declares reads `?`, never its id (G4).
+        source: Some(shown_formula(doc, expr)),
     }
 }
 
@@ -1578,8 +1618,9 @@ impl Definition {
     /// `expr` as `doc` writes it.
     #[must_use]
     pub fn of(doc: &Doc<ProfileProgram>, expr: &ExprTree<impl LeafSet>) -> Self {
+        let formula = shown_formula(doc, expr);
         Self {
-            formula: doc.unparse(expr),
+            formula,
             driver: SlotDriver::of(doc, expr),
         }
     }
@@ -1591,6 +1632,31 @@ impl Definition {
     pub fn driving(&self) -> Option<&str> {
         self.driver.is_driven().then_some(self.formula.as_str())
     }
+}
+
+/// **A formula as the viewer shows it** (G4): `doc`'s text for it, a
+/// variable it reads with no name to write it by — the text door's
+/// spelling is its id, never shown — read as its value where `doc`
+/// holds one (VR2), and as [`NO_VALUE`] where `doc` holds none.
+pub fn shown_formula(doc: &Doc<ProfileProgram>, expr: &ExprTree<impl LeafSet>) -> String {
+    let mut formula = doc.unparse(expr);
+    let mut refs = Vec::new();
+    expr.var_reads(&mut refs);
+    for (var, _) in refs {
+        if doc.var_name(var).is_some() {
+            continue;
+        }
+        let value = match doc.var(var).and_then(|held| held.def().free()) {
+            Some(pncad::document::FreeVar::Continuous {
+                value,
+                display_unit,
+                ..
+            }) => shown_text(Some(display_unit.def()), *value),
+            _ => NO_VALUE.to_owned(),
+        };
+        formula = formula.replace(&var.to_string(), &value);
+    }
+    formula
 }
 
 /// **What a slot's value field shows INSTEAD of its number**, and
@@ -2037,6 +2103,19 @@ pub fn slot_typed_edit(
     ))
 }
 
+/// **A bare number typed at a field is the lone `0`** — the rule is the
+/// kernel's own (`Formula::is_zero`, "the lone constant `0`, at any
+/// dimension"; DESIGN `[variables.literals]`, GUI-DESIGN G4): every
+/// spelling of a zero with no unit (`0`, `0.0`, `-0`, `0e0`) parses to
+/// it, and a bare number is one of those exactly when its value is zero.
+/// The number door's reading of that rule, for a value that reaches it
+/// with no text: a count's `0` too, which reads the integer constant. A
+/// zero with a unit (`0 mm`) never reaches the number door.
+#[must_use]
+pub fn is_lone_zero(value: SlotValue) -> bool {
+    matches!(value, SlotValue::Continuous(0.0) | SlotValue::Count(0))
+}
+
 /// **The literal a number typed at `slot` writes**, remembering `unit`
 /// — what [`slot_typed_edit`] puts in a slot the document holds and a
 /// profile editor's held field puts in its draft, so a typed number
@@ -2126,6 +2205,10 @@ pub fn equal_variables(
 /// constant (a lone `0`, `turn/4`) lowers to no free variable, so it is
 /// neither offered nor draws an offer.
 ///
+/// A default `0` is the constant, so it is never the one offered
+/// (GUI-DESIGN G4); a typed `0 mm` is a value like any other, and is
+/// offered an existing free `0 mm`.
+///
 /// Empty where the document holds no `own`, `own` is a constant, or
 /// nothing else equals its value.
 pub fn offered_for(doc: &Doc<ProfileProgram>, own: VarId) -> Vec<Offered> {
@@ -2184,7 +2267,8 @@ pub fn bit_equal(a: SlotValue, b: SlotValue) -> bool {
 
 /// **A variable as a person reads it**: its name, or, unnamed, the first
 /// slot in document order that reads it (VR2: "the depth of Extrude
-/// "base plate""), or its tag where no slot does.
+/// "base plate""), or, where no slot does, the operation defining it,
+/// else [`crate::tree::UNNAMED_VARIABLE`] — never its id.
 pub fn variable_label(doc: &Doc<ProfileProgram>, var: VarId) -> String {
     if let Some(name) = doc.var_name(var) {
         return name.to_string();
@@ -2203,7 +2287,7 @@ pub fn variable_label(doc: &Doc<ProfileProgram>, var: VarId) -> String {
                 crate::tree::spelled(&doc.spoken(node))
             ))
         })
-        .unwrap_or_else(|| crate::tree::spelled_var(&doc.spoken_var(var)))
+        .unwrap_or_else(|| crate::tree::said(&pncad::document::Speaker::of(doc).read(var)))
 }
 
 /// The `FreeVar` a dimension, a value and a NOTATION mint — the
@@ -2524,8 +2608,11 @@ pub fn slot_literal(
     // A display unit belongs to a LITERAL. An expression's value is
     // computed, so there is no authored notation to change — refused
     // rather than silently flattened to the computed number, the same
-    // direction `SlotDriver` refuses a drag in.
+    // direction `SlotDriver` refuses a drag in. The constant zero a
+    // gesture writes (a datum's values) is a literal written in no unit
+    // yet.
     expr.literal_value()
+        .or_else(|| expr.is_zero().then_some(0.0))
         .ok_or_else(|| SlotUnitFault::NotALiteral {
             node: doc.spoken(node),
             slot,

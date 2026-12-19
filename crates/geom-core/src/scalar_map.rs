@@ -130,13 +130,14 @@
 //! **An `Arc` maps to a new `Arc`**: two holders of one payload hold
 //! two images. A holder whose readers name a payload by its address
 //! (one spline surface under two surface slots,
-//! `geom::Surface::same_content_by`) keeps that sharing in its own map
+//! `geom::Surface::shares_content_by`) keeps that sharing in its own map
 //! (`topo::copy_out`'s surface slots).
 //!
 //! The geometry families (`geom::Curve3`, `geom::Surface`, the NURBS
 //! nets, a chart row's image) write their impls by hand over the same
-//! walk; an approximating surface projects to its spec
-//! (`geom::SurfaceImage::Approx`), whose target certifies it again.
+//! walk; an approximating surface projects to the approximating surface
+//! its spec makes at the target (`geom::ApproxSurface`), which holds no
+//! certificate: a face's sits on its slot, earned at the target.
 //!
 //! **What the projection is at each scalar**: at `f64`, `Interval` and
 //! `Probe` the identity on every scalar, a copy only of the structure.

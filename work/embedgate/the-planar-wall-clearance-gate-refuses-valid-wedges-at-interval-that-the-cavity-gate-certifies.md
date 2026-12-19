@@ -45,7 +45,7 @@ gates at every scalar.
 - Skipping them where a lane answers lets this wedge, and the box with
   a dilated cylindrical void, reach the cavity gate. The box then
   refuses with a witness.
-- But `lib_g17_r2_probes::p5_the_interval_witness_reports_the_declared_end_of_a_widened_parameter`
+- But `lib_g17_r2_probes::p5_the_pairs_witness_reports_the_declared_end_of_a_parameter_over_a_box_of_width`
   loses its typed `WallClearance` and escalates in the offset door
   instead (`offset_together_concurrence`, `[-0.03125, 0.03125]`).
 

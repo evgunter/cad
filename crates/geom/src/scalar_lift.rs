@@ -18,9 +18,10 @@
 //! added to either fails to compile here rather than falling to a
 //! default arm, and each payload's walk beside its private fields, the
 //! only place that can construct it (the NURBS nets' and a periodic
-//! cubic's `walk_by`, a conic's, a frame's). No certificate crosses: a
-//! surface's projection is a [`SurfaceImage`], whose approximating arm
-//! is the spec its target certifies again.
+//! cubic's `walk_by`, a conic's, a frame's). No certificate crosses: none
+//! is stored in a surface (an approximating face's sits on its slot), so
+//! an approximating surface walks as the geometry it is, its spec
+//! walked.
 //!
 //! A caller's closure reaches no record's walk:
 //!
@@ -231,17 +232,16 @@ impl<T: Real> Curve3<T> {
 
 impl<T: Real> Surface<T> {
     /// **The same surface at another scalar**, by a record map's walk
-    /// (module docs), but for an approximating surface, which `approx`
-    /// answers: a frame re-minted there (its own walk), every other
-    /// analytic field through the walk, the NURBS payload through its
-    /// own. Poison travels. The walk is sealed: a cylinder's and a
+    /// (module docs): a frame re-minted there (its own walk, or `frame_of`
+    /// as a test states it), every other analytic field through the walk,
+    /// the NURBS payload and an approximating surface's spec through
+    /// theirs. Poison travels. The walk is sealed: a cylinder's and a
     /// sphere's radius and a torus's ring cross with their decision
     /// ([`crate::Radius::lifted`], [`crate::RingTorus::lifted`]).
     fn walk_with<W: Walk<T>>(
         &self,
         w: &W,
         frame_of: impl Fn(&crate::Frame<T>) -> crate::Frame<W::To>,
-        approx: impl FnOnce(&ApproxSurface<T>) -> Surface<W::To>,
     ) -> Surface<W::To> {
         match self {
             Surface::Plane { frame } => Surface::Plane {
@@ -268,23 +268,19 @@ impl<T: Real> Surface<T> {
                 sheet: sheet.lifted(w),
             },
             Surface::Nurbs(n) => Surface::Nurbs(std::sync::Arc::new(n.walk_by(|x| w.of(x)))),
-            Surface::Approx(a) => approx(a),
+            Surface::Approx(a) => Surface::Approx(std::sync::Arc::new(ApproxSurface::new(
+                a.spec_at(|x| w.of(x)),
+            ))),
         }
     }
 
     /// **A test's fixture surface built at `U`**, every number through
-    /// `lift` ([`Self::walk_with`]): test builds only. An approximating
-    /// surface is no fixture of this door: no certificate crosses a
-    /// scalar, so a row builds one at its scalar by its certifier.
-    ///
-    /// # Panics
-    ///
-    /// On an approximating surface.
+    /// `lift` ([`Self::walk_with`]): test builds only.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn fixture_at<U: Real>(&self, lift: impl Lift<T, U>) -> Surface<U> {
         let w = geom_core::lift::Stated(|x| lift.of(x));
-        self.walk_with(&w, |frame| frame.walk(&w), |_| no_approx_fixture())
+        self.walk_with(&w, |frame| frame.walk(&w))
     }
 
     /// **A test's reading of this surface at another scalar**, its frame
@@ -292,10 +288,6 @@ impl<T: Real> Surface<T> {
     /// row that samples an enclosure's surface at its midpoints, which is
     /// no frame read, states the frame it samples on (squared from the
     /// midpoints at `f64`). Test builds only.
-    ///
-    /// # Panics
-    ///
-    /// On an approximating surface ([`Self::fixture_at`]).
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn fixture_at_on<U: Real>(
@@ -304,21 +296,8 @@ impl<T: Real> Surface<T> {
         frame: impl Fn(&crate::Frame<T>) -> crate::Frame<U>,
     ) -> Surface<U> {
         let w = geom_core::lift::Stated(|x| lift.of(x));
-        self.walk_with(&w, frame, |_| no_approx_fixture())
+        self.walk_with(&w, frame)
     }
-}
-
-/// An approximating surface asked of a fixture walk.
-#[cfg(any(test, feature = "test-support"))]
-#[expect(
-    clippy::panic,
-    reason = "a test-support door asked for a fixture it does not build: the row is wrong"
-)]
-fn no_approx_fixture<S>() -> S {
-    panic!(
-        "an approximating surface is no fixture of a scalar walk: its certificate is earned at its \
-         scalar, so a row builds it there by its certifier"
-    )
 }
 
 /// **A carrier in a record map** ([`geom_core::scalar_map`]): its own
@@ -349,6 +328,22 @@ use crate::surfaces::NurbsSurface;
 
 walked_by_walk_by!(NurbsCurve2, NurbsCurve3, PeriodicNurbs3, NurbsSurface);
 
+/// A circle and an ellipse in a record map: each by its curve's walk, its
+/// frame by the frame's and its sizes by the walk.
+impl<T: Real> MapScalar<T> for crate::curves::Circle<T> {
+    type At<U: Real> = crate::curves::Circle<U>;
+    fn walked<W: Walk<T>>(&self, walk: &W) -> crate::curves::Circle<W::To> {
+        self.walk_by(|at| at.walk(walk), walk)
+    }
+}
+
+impl<T: Real> MapScalar<T> for crate::curves::Ellipse<T> {
+    type At<U: Real> = crate::curves::Ellipse<U>;
+    fn walked<W: Walk<T>>(&self, walk: &W) -> crate::curves::Ellipse<W::To> {
+        self.walk_by(|at| at.walk(walk), walk)
+    }
+}
+
 /// A frame in a record map: its motion's walk ([`Frame::walk`]).
 impl<T: Real> MapScalar<T> for Frame<T> {
     type At<U: Real> = Frame<U>;
@@ -369,6 +364,8 @@ impl NurbsCurve3<geom_core::Interval> {
     }
 }
 
+// sole-bounds: payload — a carrier's lower ends as f64, compared bit for bit by `topo`'s stated
+// rims, read only at a point scalar (`Witness::Inexact`), and `None` where a size straddles zero
 impl<T: geom_core::Bounds> Curve3<T> {
     /// **A line or conic carrier with each number its bracket's lower
     /// end**: the stored carrier itself at a point scalar. `None` for
@@ -412,52 +409,14 @@ included!(
     crate::curves::Line<f64>,
 );
 
-/// **A surface in a record map** ([`geom_core::scalar_map`]): what it
-/// is at the target, before the target earns what it certifies.
-#[derive(Clone, Debug)]
-pub enum SurfaceImage<T: Real> {
-    /// Every surface but an approximating one: the surface itself.
-    Surface(Surface<T>),
-    /// An approximating surface's spec: its certificate is the
-    /// certifier's at the target ([`ApproxSurface::certify`]), never the
-    /// source's.
-    Approx(Box<crate::surfaces::SurfaceSpec<T>>),
-}
-
-impl<T: Real> SurfaceImage<T> {
-    /// **The image as geometry to evaluate on**: the surface itself, and
-    /// an approximating surface's fit, which every evaluation of it reads
-    /// ([`ApproxSurface::fit`]). No certificate is read here; a reader
-    /// that needs one earns it on the spec.
-    #[must_use]
-    pub fn geometry(self) -> Surface<T> {
-        match self {
-            SurfaceImage::Surface(s) => s,
-            SurfaceImage::Approx(spec) => Surface::Nurbs(std::sync::Arc::new(spec.fit)),
-        }
-    }
-}
-
-/// Its own walk ([`Surface::walk_with`]), but for an approximating
-/// surface: its spec at the target ([`ApproxSurface::spec_at`]), its
-/// certificate dropped ([`SurfaceImage::Approx`]).
+/// **A surface in a record map** ([`geom_core::scalar_map`]): its own
+/// walk ([`Surface::walk_with`]). An approximating surface walks as the
+/// geometry it is; no certificate crosses, since none is stored in a
+/// surface.
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for Surface<T> {
-    type At<U: Real> = SurfaceImage<U>;
-    fn walked<W: geom_core::lift::Walk<T>>(&self, lift: &W) -> SurfaceImage<W::To> {
-        match self {
-            Surface::Approx(a) => SurfaceImage::Approx(Box::new(a.spec_at(|x| lift.of(x)))),
-            Surface::Nurbs(_)
-            | Surface::Plane { .. }
-            | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
-            | Surface::Sphere { .. }
-            | Surface::Torus { .. }
-            | Surface::Spindle { .. } => SurfaceImage::Surface(self.walk_with(
-                lift,
-                |frame| frame.walk(lift),
-                |_| unreachable!("the approximating arm is matched above"),
-            )),
-        }
+    type At<U: Real> = Surface<U>;
+    fn walked<W: geom_core::lift::Walk<T>>(&self, lift: &W) -> Surface<W::To> {
+        self.walk_with(lift, |frame| frame.walk(lift))
     }
 }
 

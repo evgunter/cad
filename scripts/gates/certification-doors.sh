@@ -234,6 +234,7 @@ CERT_IMPORTERS=(
   crates/geom-brep/src/props/spiric.rs
   crates/geom-brep/src/props/taylor.rs
   crates/geom-brep/src/ssi/boundary.rs
+  crates/geom-brep/src/ssi/crossing.rs
   crates/geom-brep/src/ssi/enclose.rs
   crates/geom-brep/src/ssi/exhaust.rs
   crates/geom-brep/src/ssi/four.rs

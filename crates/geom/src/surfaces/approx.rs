@@ -1,27 +1,18 @@
-//! The approximating surface: an intensional description, a fitted
-//! NURBS that stands in for it, and a private certificate binding the
-//! two.
+//! The approximating surface: an intensional description and a fitted
+//! NURBS that stands in for it.
 //!
 //! The offset of a NURBS surface is not a NURBS — normalizing the chart
 //! normal introduces a square root that breaks rationality — so the
-//! kernel fits one and carries the *intent* alongside the fit. That is
-//! the same triple `EdgeCurve` uses one dimension down (description,
-//! uncertified spec, certified product with private fields), and the
-//! same invariant: **an uncertified approximating surface is
-//! unrepresentable**. [`ApproxSurface`] has no public constructor other
-//! than [`ApproxSurface::certify`], which takes the certifier as an
-//! argument and stores only what that certifier returned.
-//!
-//! # Why the certifier is injected
-//!
-//! The certificate's derivation (hull bounds over a span schedule, a
-//! regularity floor, a curvature-reach meter) lives one crate up, in
-//! `geom_brep::offset_fit` — it needs the ring/interval composite
-//! machinery this crate does not carry, and it is `f64`-only while
-//! [`Surface`](crate::Surface) is generic. So the door takes the
-//! capability as a parameter, exactly as edge certification takes its
-//! plane × NURBS lane: a caller that can derive the certificate hands
-//! one in, and there is no second door that skips it.
+//! kernel fits one and carries the *intent* alongside the fit.
+//! [`ApproxSurface`] is geometry, as every other surface is: the
+//! description, the fit and the window. The certificate bounding the
+//! distance between fit and description ([`OffsetCertificate`]) is a
+//! fact a body holds about a face, on that face's surface slot (`topo`'s
+//! `SurfaceSlot`); only a door that certifies or carries one puts an
+//! approximating surface on a slot (DESIGN `[surfaces]`, OFFSET-DESIGN
+//! O2 and O5). Its derivation lives one crate up, in
+//! `geom_brep::offset_fit`, which needs the ring/interval composite
+//! machinery this crate does not carry.
 //!
 //! # Why the base is owned, not an arena key
 //!
@@ -95,9 +86,9 @@ impl ApproxWindow {
 /// a bound, in metres, that the corresponding limb proved — or the
 /// structure it proved it over.
 ///
-/// The derivation is `geom_brep::offset_fit`'s; the record lives here
-/// because [`ApproxSurface`] stores it and [`Surface`](crate::Surface)
-/// stores that.
+/// The derivation is `geom_brep::offset_fit`'s; the record lives here,
+/// beside the surface it is about, because the slot that holds it is
+/// one crate above that.
 #[derive(Clone, Copy, Debug)]
 pub struct OffsetCertificate {
     /// The signed offset distance the claim is about, in metres.
@@ -119,36 +110,19 @@ pub struct OffsetCertificate {
     /// The collapse meter's certified fold radius on the folding side,
     /// in metres.
     pub curvature_reach: f64,
-    /// How many refinement rounds the fit that this certificate is
-    /// about took to reach its tolerance.
-    ///
-    /// **Provenance of the FIT, not a limb**, and the one field a
-    /// re-derivation cannot recompute: re-measuring a finished fit runs
-    /// no refinement. A bare `geom_brep::certify_offset` — which has no
-    /// loop behind it — therefore reports `0`.
-    ///
-    /// **This is the one home of the carry argument**, and the two
-    /// doors that carry it cite this field rather than restate it; both
-    /// carry it through [`OffsetCertificate::carrying_rounds`].
-    /// Whoever holds the honest count passes it across a re-derivation:
-    /// the storage door (`geom_brep::approx_offset_surface`) has the
-    /// mint loop's, and `topo::transform_rigid` has the operand
-    /// surface's — the mapped fit is the rigid image of a fit that took
-    /// exactly that many rounds; on a re-fit it is the mint door's
-    /// count, as at any mint. Nothing classifies against this field,
-    /// so carrying it cannot make a bad surface look good; resetting it
-    /// to `0` would only lose provenance.
-    pub rounds: u32,
 }
 
-impl OffsetCertificate {
-    /// This re-derived certificate with `rounds` carried from the fit it
-    /// is about — every measured field stays the re-derivation's
-    /// ([`OffsetCertificate::rounds`] states why the count travels).
-    #[must_use]
-    pub fn carrying_rounds(self, rounds: u32) -> Self {
-        Self { rounds, ..self }
-    }
+/// **Where an [`OffsetCertificate`]'s verdict was decided**: the target
+/// its limbs were classified against and the band its door meters were
+/// decided at. Part of the certificate's support, held beside it on the
+/// slot as plain data at every scalar, so a reader compares it with its
+/// own run's without opening the record.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OffsetClassification {
+    /// The target, in metres.
+    pub tolerance: f64,
+    /// The meters' band.
+    pub band: geom_core::Band,
 }
 
 /// What an approximating surface **is**, independent of any fit — the
@@ -183,12 +157,12 @@ impl<T: Real> SurfaceDescription<T> {
         self.walk_by(f)
     }
 
-    /// The same description read at another scalar: the base through
-    /// `NurbsSurface`'s walk (whose own door states why the
-    /// net's invariants survive), the distance through `f`. A
-    /// structural map, exact whenever `f` is; this enum carries no
-    /// invariant of its own beyond its base's, so there is nothing
-    /// here for a check to re-establish.
+    /// The same description read at another scalar (its surface's walk):
+    /// the base through its net's walk (which states why the net's
+    /// invariants survive), the distance through `f`. A structural map,
+    /// exact whenever `f` is; this enum carries no invariant of its own
+    /// beyond its base's, so there is nothing here for a check to
+    /// re-establish.
     #[must_use]
     pub(crate) fn walk_by<U: Real>(&self, f: impl Fn(T) -> U) -> SurfaceDescription<U> {
         match self {
@@ -200,14 +174,13 @@ impl<T: Real> SurfaceDescription<T> {
     }
 }
 
-/// The uncertified input to [`ApproxSurface::certify`]: the intent, the
-/// fit that claims to realize it, and the window the claim is made
-/// over. Plain data — the certified product is [`ApproxSurface`].
+/// What an approximating surface is made of: the intent, the fit that
+/// claims to realize it, and the window the claim is made over. A
+/// certifier reads it ([`ApproxSurface::spec`]); a slot's certifying
+/// door takes one.
 ///
 /// There is no tolerance here: the claim is O3's `≤ ε_precision`, and
 /// ε is the run's (D4 ¶1: one value per run, no per-entity tolerance).
-/// The certifier handed to [`ApproxSurface::certify`] carries its own
-/// target, and every production certifier's is the run's witness.
 #[derive(Clone, Debug)]
 pub struct SurfaceSpec<T: Real> {
     /// The intensional description (authoritative).
@@ -219,160 +192,91 @@ pub struct SurfaceSpec<T: Real> {
     pub window: ApproxWindow,
 }
 
-/// A certified approximating surface: description, fit, window and
-/// the [`OffsetCertificate`] of the run that bound them together.
-///
-/// Fields are private and the only constructor from uncertified parts
-/// is [`ApproxSurface::certify`], so an uncertified value is
-/// unrepresentable (D4 ¶2 made structural — the `EdgeCurve` invariant,
-/// lifted one dimension). `ApproxSurface`'s walk only re-reads
-/// a value that already passed that door at another scalar.
-///
-/// **The certificate is provenance, not authority**, and that holds at
-/// every scalar by one of two mechanisms. Where the derivation exists —
-/// `f64`, the only scalar the offset fit runs at — tier-3 validation
-/// re-derives it against the description on every call and never
-/// consults the stored copy. Where it does not, tier 3 does not fall
-/// back on the carried record either: the validation lane reports that
-/// it has no re-derivation at this scalar and the face is REFUSED. So
-/// the stored copy is never the thing a claim rests on; it is what the
-/// construction run measured, kept so a consumer can report it.
+/// An approximating surface: description, fit and window. Geometry,
+/// as every other [`Surface`](crate::Surface) variant is; the
+/// certificate binding fit to description sits on the slot that holds
+/// the surface (module docs).
 #[derive(Clone, Debug)]
 pub struct ApproxSurface<T: Real> {
     description: SurfaceDescription<T>,
     fit: NurbsSurface<T>,
     window: ApproxWindow,
-    certificate: OffsetCertificate,
 }
 
 impl<T: Real> ApproxSurface<T> {
-    /// **The only door.** Runs `certifier` against the spec's
-    /// description and fit, and stores the certificate it returned.
-    ///
-    /// The certifier carries its own classification target, captured
-    /// where the closure is written; every production certifier's is
-    /// the run's ε, captured as the `Tol` witness. The surface stores no
-    /// ε of its own, so a re-derivation classifies at the ε of the run
-    /// that performs it.
-    ///
-    /// The certifier's refusal propagates verbatim — this door neither
-    /// interprets it nor works around it, so a capability the
-    /// certification stack does not have stays a refusal all the way
-    /// out. (A RATIONAL fit is not one of those: the fit door's
-    /// composite is weighted, so rationality takes the polynomial
-    /// path and a rational base mints like any other.)
-    ///
-    /// **The window is handed to the certifier**, not merely stored
-    /// beside its answer: the today's certifier
-    /// (`geom_brep::certify_offset`) derives over the base's whole
-    /// chart rectangle and so can check the window it is asked for
-    /// rather than have one attested at it. A certifier that ever
-    /// bounds a SUB-rectangle needs this argument to know which.
-    ///
-    /// # Errors
-    ///
-    /// Whatever `certifier` returns as its error, unchanged.
-    pub fn certify<E>(
-        spec: SurfaceSpec<T>,
-        certifier: impl FnOnce(
-            &SurfaceDescription<T>,
-            &NurbsSurface<T>,
-            ApproxWindow,
-        ) -> Result<OffsetCertificate, E>,
-    ) -> Result<Self, E> {
-        let certificate = certifier(&spec.description, &spec.fit, spec.window)?;
-        Ok(Self {
-            description: spec.description,
-            fit: spec.fit,
-            window: spec.window,
-            certificate,
-        })
+    /// The surface `spec` describes.
+    #[must_use]
+    pub fn new(spec: SurfaceSpec<T>) -> Self {
+        let SurfaceSpec {
+            description,
+            fit,
+            window,
+        } = spec;
+        Self {
+            description,
+            fit,
+            window,
+        }
     }
 
     /// The intensional description — what this surface is *meant* to
-    /// be, and what a re-derivation measures against.
+    /// be, and what a derivation of its certificate measures against.
     pub fn description(&self) -> &SurfaceDescription<T> {
         &self.description
     }
 
     /// The fitted NURBS that stands in for the description. Every
     /// evaluation, box and tessellation of an approximating surface
-    /// goes through this: the fit **is** the geometry, and the
-    /// certificate bounds its distance from the intent.
+    /// goes through this: the fit **is** the geometry.
     pub fn fit(&self) -> &NurbsSurface<T> {
         &self.fit
     }
 
-    /// The `(u, v)` rectangle the certificate covers.
+    /// The `(u, v)` rectangle a certificate covers.
     pub fn window(&self) -> ApproxWindow {
         self.window
     }
 
-    /// The construction-time certificate. Provenance: the validator
-    /// re-derives rather than reading this (see the type docs).
-    pub fn certificate(&self) -> &OffsetCertificate {
-        &self.certificate
+    /// **Whether `other` is this surface by value**: the description's
+    /// base and distance, the fit and the window, every value one by
+    /// `same` ([`NurbsSurface::same_values`]). (`Surface::shares_content_by`
+    /// answers an approximating surface by its address instead.)
+    pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+        let (
+            SurfaceDescription::Offset { base: b, d: e },
+            SurfaceDescription::Offset { base: c, d: f },
+        ) = (&self.description, &other.description);
+        self.window == other.window
+            && same(*e, *f)
+            && b.same_values(c, &same)
+            && self.fit.same_values(&other.fit, &same)
     }
 
-    /// The uncertified spec this surface would certify from — the
-    /// input a re-derivation reconstructs.
+    /// The spec this surface is made of.
     pub fn spec(&self) -> SurfaceSpec<T> {
-        self.spec_by(SurfaceDescription::clone, NurbsSurface::clone)
-    }
-
-    /// **A test's fixture surface built at `U`**: its spec through `f`
-    /// ([`Self::spec_fixture_at`]), certified there by a certifier that
-    /// states this surface's certificate ([`Self::certify`]). The row
-    /// states it; no door carries a certificate across scalars. Test
-    /// builds only.
-    #[cfg(any(test, feature = "test-support"))]
-    #[must_use]
-    pub fn stated_fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> ApproxSurface<U> {
-        let certificate = self.certificate;
-        match ApproxSurface::certify(self.spec_at(f), |_, _, _| {
-            Ok::<_, core::convert::Infallible>(certificate)
-        }) {
-            Ok(stated) => stated,
-            Err(never) => match never {},
+        SurfaceSpec {
+            description: self.description.clone(),
+            fit: self.fit.clone(),
+            window: self.window,
         }
     }
 
-    /// **A test's fixture spec built at `U`**, every number through `f`
-    /// ([`Self::spec_at`]): test builds only. A row that wants a
-    /// certified surface there certifies the spec at `U` by a certifier it
-    /// states ([`Self::certify`]).
+    /// **A test's fixture surface built at `U`**, every number through
+    /// `f` ([`Self::spec_at`]): test builds only.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
-    pub fn spec_fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> SurfaceSpec<U> {
-        self.spec_at(f)
+    pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> ApproxSurface<U> {
+        ApproxSurface::new(self.spec_at(f))
     }
 
-    /// The spec at another scalar, each field through `f`: what a record
-    /// map carries of an approximating surface
-    /// (`geom::SurfaceImage::Approx`), whose target certifies it again.
+    /// The spec at another scalar, each field through `f`: the walk a
+    /// surface's record map takes.
     #[must_use]
     pub(crate) fn spec_at<U: Real>(&self, f: impl Fn(T) -> U) -> SurfaceSpec<U> {
-        self.spec_by(|d| d.walk_by(&f), |n| n.walk_by(&f))
-    }
-
-    /// The spec, every field named: the certificate is the one field a
-    /// spec leaves behind, and a field added here does not compile until
-    /// a spec carries it or leaves it by name.
-    fn spec_by<U: Real>(
-        &self,
-        description: impl FnOnce(&SurfaceDescription<T>) -> SurfaceDescription<U>,
-        fit: impl FnOnce(&NurbsSurface<T>) -> NurbsSurface<U>,
-    ) -> SurfaceSpec<U> {
-        let Self {
-            description: held,
-            fit: net,
-            window,
-            certificate: _,
-        } = self;
         SurfaceSpec {
-            description: description(held),
-            fit: fit(net),
-            window: *window,
+            description: self.description.walk_by(&f),
+            fit: self.fit.walk_by(&f),
+            window: self.window,
         }
     }
 }

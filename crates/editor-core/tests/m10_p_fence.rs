@@ -392,11 +392,17 @@ fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
 /// **The `Interval` corpus with ids masked, pinned** — the witness of
 /// an open row, not a baseline. PR 7354 (SECTCONE, merge
 /// `4a94f7109b`) moved `boss_union`'s `Interval` enclosures, and PR 7299
-/// (judged) narrowed `cut_cylinder`'s; this pin holds PR 7354's move
-/// unjudged, and SECTCONE owes the judgement
-/// (`work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section.md`).
-/// Once that row closes, this pin goes and the row above carries the
-/// fence. GERM U4c (the planar lane reads `cross`) re-took it: 152
+/// (judged) narrowed `cut_cylinder`'s. PR 7354's move is judged: the
+/// boss rim's three arcs on the top plane moved, one arc re-seated a
+/// whole turn lower over the same points, and no outcome moved. Every
+/// moved enclosure is inside the one it had (the seam end from
+/// `±2.0e-14` to `±1.3e-15`) but two, at the junction the re-seated arc
+/// now shares with its neighbour at `−2π/3`: the neighbour's start
+/// widened an ulp each side, to the re-seated arc's end enclosure, and
+/// the re-seated arc's start, shifted `−2π`, widened `1.865e-14` to
+/// `1.954e-14`, an ulp at its new magnitude. The pin now holds main's
+/// later move, unjudged on its own row (below). Once that row closes, this pin goes
+/// and the row above carries the fence. GERM U4c (the planar lane reads `cross`) re-took it: 152
 /// points of eight documents (`heat_sink`, the `nested_islands`
 /// trio, `crossing_slots`, `corner_table`, `boss_union`,
 /// `plate_param`) moved, each to an enclosure inside the one it had,

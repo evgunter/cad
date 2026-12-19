@@ -716,7 +716,7 @@ fn within_a_brick_the_steep_end_plane_is_embedded_beside_its_arc_in_every_pose()
 /// ellipse's other part, where the two carriers cross: one of each pair
 /// there lies outside its face. Each cell is decided clear of the arc by
 /// its pieces, the ellipse's annulus aside
-/// (`topo::splitting::containment::arc_distance_floor`), so it is no
+/// (`topo::containment::arc_distance_floor`), so it is no
 /// pair across the arc and is placed off its face.
 ///
 /// Red, the pair across the arc unpresented at the depth floor, if a

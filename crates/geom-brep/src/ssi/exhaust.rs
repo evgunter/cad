@@ -727,12 +727,16 @@ enum SweepDuty<'a, C> {
         /// zero inward.
         clear: &'a [C],
     },
-    /// Stop at every cell `regular` holds, and return the centres of the
-    /// cells that are neither excluded nor regular at the floor, up to
-    /// [`REGULAR_SURVIVORS`]: the spline × implicit pose's regularity
-    /// sweep, which decides each cluster of them as a critical point or
-    /// declines.
-    Regular(&'a dyn Fn(C) -> bool),
+    /// Stop at every cell `regular` holds, and stop the sweep at the
+    /// first cell that is neither excluded nor regular at the floor,
+    /// handed to `unread`: the spline × implicit pose's regularity sweep,
+    /// which declines there.
+    Regular {
+        /// Whether a cell is accounted without reaching the floor.
+        regular: &'a dyn Fn(C) -> bool,
+        /// Takes the floor cell the sweep stops at.
+        unread: &'a dyn Fn(C),
+    },
 }
 
 /// Which certificate accounts for a cell ([`SweepDuty::accounts`]).
@@ -744,7 +748,9 @@ enum Accounted {
     Tube,
     /// A boundary contact's certified region.
     Contact,
-    /// The regularity sweep's: `∇φ` bounded off zero over it.
+    /// The regularity sweep's: `∇φ` bounded off zero over it, or the
+    /// cell inside a decided critical point's region, which holds `∇φ`'s
+    /// one zero.
     Regular,
 }
 
@@ -756,7 +762,7 @@ impl<C: SweepCell> SweepDuty<'_, C> {
     fn accounts(self, cell: C) -> Option<Accounted> {
         match self {
             Self::Seed => None,
-            Self::Regular(regular) => regular(cell).then_some(Accounted::Regular),
+            Self::Regular { regular, .. } => regular(cell).then_some(Accounted::Regular),
             Self::Account {
                 tubes,
                 regions,
@@ -853,8 +859,6 @@ struct SweepTally {
     excluded: u32,
     accounted: u32,
     contact: u32,
-    /// Cells the regularity sweep read regular.
-    regular: u32,
     refined: u32,
     max_depth: u32,
 }
@@ -889,8 +893,8 @@ impl SweepTally {
 /// places: at (ii), what accounts for a cell (nothing when seeding, a
 /// tube, region or clear cell when accounting, a regular cell for the
 /// regularity sweep), and at the floor, where seeding banks the
-/// survivor, accounting refuses, and the regularity sweep banks it too,
-/// to be decided as a critical point, up to [`REGULAR_SURVIVORS`].
+/// survivor, accounting refuses, and the regularity sweep hands it on and
+/// stops.
 /// Every other line — the budget,
 /// the bookkeeping, the exclude/account/refine ladder — is written once,
 /// so the never-silence refusal cannot be edited in one lane and
@@ -934,10 +938,7 @@ fn sweep<C: SweepCell>(
                     stats.contact += 1;
                     return Step::Settled;
                 }
-                Some(Accounted::Regular) => {
-                    stats.regular += 1;
-                    return Step::Settled;
-                }
+                Some(Accounted::Regular) => return Step::Settled,
                 None => {}
             }
             // (iii) refine, unless we are at the floor.
@@ -947,16 +948,9 @@ fn sweep<C: SweepCell>(
                         out.push(cell.seed());
                         Step::Settled
                     }
-                    // A cell the sweep cannot read is a critical point's to
-                    // decide; past the cap, there are more than one point
-                    // can hold, and the sweep stops.
-                    SweepDuty::Regular(_) => {
-                        out.push(cell.seed());
-                        if out.len() > REGULAR_SURVIVORS {
-                            Step::Stop(Ok(()))
-                        } else {
-                            Step::Settled
-                        }
+                    SweepDuty::Regular { unread, .. } => {
+                        unread(cell);
+                        Step::Stop(Ok(()))
                     }
                     SweepDuty::Account { .. } => Step::Stop(Err(
                         SsiError::ExhaustivenessInconclusive(ExhaustivenessRefusal {
@@ -1139,7 +1133,8 @@ impl UvRect {
         }
     }
 
-    fn contained_in(self, o: Self) -> bool {
+    /// Whether the rectangle lies in `o`, sides included.
+    pub(crate) fn contained_in(self, o: Self) -> bool {
         o.u.0 <= self.u.0 && self.u.1 <= o.u.1 && o.v.0 <= self.v.0 && self.v.1 <= o.v.1
     }
 }
@@ -1265,18 +1260,11 @@ pub(crate) fn account_chart_partner(
     Ok(tally.receipt(floor.lane, floor.width()))
 }
 
-/// The most floor cells the regularity sweep hands on to be decided as
-/// critical points (D9, a fixed rule): past it the sweep stops, and the
-/// pose declines.
-pub(crate) const REGULAR_SURVIVORS: usize = 256;
-
 /// **The regularity sweep**, chart lane, over the one shared [`sweep`]:
 /// a cell is excluded where `excluded` reads the partner's `φ` over it,
 /// `value`'s enclosure (the partner's form over the cell's box), as past
-/// it, and stops where
-/// `regular` holds. The answer is the centres of the cells neither holds
-/// at the floor, more than [`REGULAR_SURVIVORS`] of them where the sweep
-/// stopped; and how many cells read regular.
+/// it, and stops where `regular` holds. The first cell neither holds at
+/// the floor is handed to `unread`, and the sweep stops there.
 ///
 /// # Errors
 ///
@@ -1286,12 +1274,13 @@ pub(crate) fn sweep_chart_regular(
     floor: SweepFloor<UvRect>,
     excluded: impl Fn(UvRect, Interval) -> bool,
     regular: &dyn Fn(UvRect) -> bool,
-) -> Result<(Vec<(f64, f64)>, u32), SsiError> {
-    let (tally, survivors) = sweep(floor, SweepDuty::Regular(regular), |cell| {
+    unread: &dyn Fn(UvRect),
+) -> Result<(), SsiError> {
+    sweep(floor, SweepDuty::Regular { regular, unread }, |cell| {
         let phi = value(cell)?;
         Ok(excluded(cell, phi))
     })?;
-    Ok((survivors, tally.regular))
+    Ok(())
 }
 
 /// A box in the NURBS × NURBS lane's ℝ⁴ state space — the pair lane's
@@ -1412,14 +1401,15 @@ pub(crate) fn account_pair(
 
 /// The pair lane's exclusion rule, over the one shared [`sweep`]: a cell
 /// is solution-free when a component of `S₁ − S₂`, enclosed by the two
-/// charts' first-order boxes over it, excludes zero.
+/// charts' boxes over it ([`PairBoxes::residual_unless`]), excludes
+/// zero.
 fn sweep_pair(
     pair: &PairBoxes<'_, f64>,
     floor: SweepFloor<PairCell>,
     duty: SweepDuty<'_, PairCell>,
 ) -> Result<(SweepTally, Vec<[f64; 4]>), SsiError> {
     sweep(floor, duty, |cell| {
-        let f = pair.residual(cell.b);
+        let f = pair.residual_unless(cell.b, |f| f.iter().copied().any(excludes_zero));
         if f.iter().any(|c| !c.is_certified()) {
             return Err(SsiError::UnsupportedCertificate {
                 what: "the NURBS control-net enclosure refused over a cell — \
