@@ -7,3 +7,17 @@
 - Revolved-ball pin red on main (whole-turn lune windows; 2 Vacuous). Round 14: rewrite the pin (designers A/B on the fork branch).
 - Probe branches to delete at the end: corner-readings-probe-*, -proto-*.
 - Main repo stash@{0} = round 9 instrumentation (never commit).
+
+## 13:35Z queue (orchestrator)
+- r14 pin work DONE and reported 13:33 (probe commit 9d1d3338c). Findings: one_sphere certifies lunes at root without extents;
+  mutants a/b keep verdict Holds on main and r13; r13 sheets reads own lune cell Missed (CR_INNER + encl: end enclosures [0,π]).
+  Orchestrator said to skip item 5 (wedge) — already sent a guess; fine.
+- NEXT, in order:
+  1. Two prints (diagnostic only) on the stuck leg (CR_LEG="the 45° cone, cone ∪ box, turned about a generic axis"):
+     a. r12+CR_NEAR: cone 4v5 v window end 1.57e-15: source (window_of row allowance / extent / line enclosure);
+        apex line stored v enclosure; same for box 9v1/10v1 u.lo and the edge at u=-0.225.
+     b. r12 without NEAR: how the cone cell with v.hi=1.57e-15 reads the apex line (on side / Local / other), and which arm certifies.
+  2. r16 build: briefs/corner-r16-build.md @ ea2103dca04 (oneround/briefs). CR_WINLINE + CR_SEAM3 (replacing SEAM2), on r13 state
+     (encl SLACK2 SEAMSTART INNER). Run A = +CR_NEAR, run B = without. Full leg list in the brief. No cuts.
+  3. Then the r14 pin work on whichever state lands (re-run cr14_revolved_ball_rows + mutants).
+- Do not change CR_NEAR. Keep CR_LEG/CR_WALKTRACE as switches.
