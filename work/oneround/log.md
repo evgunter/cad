@@ -3632,3 +3632,9 @@ Times in this entry are clock readings where given. The first three items happen
     - the Interval decision agrees with the exact read within an ulp of 9u;
     - `det_margin` is bit for bit;
     - the 8,000 draws still kill a non-idempotent mint.
+- 22:03Z — **PR 9607: fix pass 2 is pushed** (head `0208495e30`, three commits on `d13de378e8`).
+  - **Both delta reads' fixtures are rows,** red under `world-coordinates` at the admitted ε. Item 8's hazard is restated.
+  - **Other fixes:** the slab cliff moved to 0.3; `Anchor::partner` checks the origin's exactness by two-sum, with a four-door row red under each per-door switch; the keep probe at 1.05ε; the seven-row list has one home.
+  - **Lane runs:** 137/137 rows of the edited files; geom-brep and topo ci 8,553/8,553.
+  - **No hosted run yet:** main conflicted on `.config/nextest.toml`'s slow-set filter. The lane's merge `70def9a087` is told to push.
+  - **Confirming reads** sent to R1 and R2 on the frozen `0208495e30` (`march-state-confirm-2.md` @ `968a903091`).
