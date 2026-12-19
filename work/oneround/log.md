@@ -3591,3 +3591,4 @@ Times in this entry are clock readings where given. The first three items happen
     - rows 2 and 3 with their mutants; the two-poles pin one turn wide; main's revolved-ball clause kept.
   - **Filed:** the line cut, the near-end reader, the strip key, `sheets` through `extent_of`, the turn as a count, one value per line, and removing the slacks.
   - **Then** the eight bodies at four ε and the hosted slow set on `oneround/corner-readings-land`, and PR 9588's body and fork-log half.
+- 20:15Z — **PR 9017 (fillet-centre) MERGED** to main as `7e5ad060d1`, on `dba095a39e` (main with 9013, the yes state, and the unit row closed); every check green. The lane is told to stop.
