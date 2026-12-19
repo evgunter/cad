@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Fail the per-PR gate when a fast-set test costs too much.
 
-    check-fast-set-times.py --new-since <base> > new-tests.txt
+    check-fast-set-times.py --new-since <base> [--carried-from <ref>...] > new-tests.txt
         print the `pkg:ident` tokens of the Rust lines HEAD adds to <base>,
-        and the `pkg:fn:` / `pkg:file:` tokens of the files it edits
+        and the `pkg:fn:` / `pkg:file:` tokens of the files it edits, less
+        what HEAD carries in from each <ref>
     check-fast-set-times.py <label> <nextest rc> <new-tests.txt> <cargo scope> [--save <dir>]
         read the `ci` profile's junit report, re-time alone the passing
         tests it reads over a bar, and fail on a test whose cost is over it
@@ -23,8 +24,8 @@ the contended pass, and no runner reads faster than FASTEST times the median
 one (fast_set_alone.py fails a pass that does), so only a test the pass reads
 at or over its bar times FASTEST is re-run alone, in the same step and on the same binaries, under `<cargo
 scope>` (the step's own): one pass, then up to RUNS in all for a test still
-at or over its bar on every pass so far (`fast_set_alone.retime`). The
-fastest re-run, scaled, is its cost. A test
+at or over its bar on every pass so far and under CLEAR times it
+(`fast_set_alone.retime`). The fastest re-run, scaled, is its cost. A test
 whose cost is under its bar is printed in the log and fails nothing; a test
 that drifts past BAR on main without reaching CEILING is the drift check's
 (`fast-set-drift.py`), not this PR's.
@@ -56,6 +57,16 @@ spell the file name of a non-Rust file the diff edits counts as edited too
 runs. What neither reading sees is slow_set.py's to say; such a test meets
 CEILING here and BAR in the drift check.
 
+WHAT A MERGE CARRIES IN. A PR whose head merges main into a branch other
+than main (an integration branch taking main) diffs every change main made
+since that branch last took it, and none of it is the PR's. So each
+`--carried-from` ref (ci.yml passes main's tip and HEAD's merge bases with
+main) takes its share out: a file is edited only if HEAD differs from the
+base AND from every carried ref there, and a token is added only if an
+added line spells it in the diff from the base AND in the diff from every
+carried ref. A main merge is then left with its conflict resolutions; a PR
+to main, whose base is main, loses nothing.
+
 The parallel report is the one nextest-failures.py reads and deletes, so
 this runs first; the re-runs overwrite it, so it is put back after them,
 and `--save <dir>` copies it to `<dir>/junit.xml` (with the re-timed rows in
@@ -74,7 +85,7 @@ import sys
 import tempfile
 import time
 import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path, PurePosixPath
 
 import fast_set_alone as alone
@@ -118,9 +129,9 @@ def _package_of(path: Path, cache: dict[Path, str | None]) -> str | None:
     return None
 
 
-def added_tokens(diff: str, root: Path) -> set[str]:
+def added_tokens(diff: str, root: Path, only: set[str] | None = None) -> set[str]:
     """`pkg:ident` for every identifier on an added line, `pkg:mod:name` for
-    every module an added line declares."""
+    every module an added line declares; with `only`, in those files alone."""
     tokens: set[str] = set()
     cache: dict[Path, str | None] = {}
     pkg = None
@@ -128,7 +139,11 @@ def added_tokens(diff: str, root: Path) -> set[str]:
         if line.startswith("+++ "):
             target = line[4:].strip()
             pkg = None
-            if target.startswith("b/") and target.endswith(".rs"):
+            if (
+                target.startswith("b/")
+                and target.endswith(".rs")
+                and (only is None or target[2:] in only)
+            ):
                 pkg = _package_of(root / target[2:], cache)
         elif line.startswith("+") and pkg:
             body = line[1:]
@@ -208,25 +223,34 @@ def _git_referrers(root: Path) -> Callable[[list[str]], list[str]]:
     return referrers
 
 
-def diff_tokens(base: str, root: Path) -> set[str]:
+def diff_tokens(base: str, root: Path, carried: Sequence[str] = ()) -> set[str]:
     """Every token `--new-since` prints, for the diff `base..HEAD` of the
-    checkout at `root`. Packages are read from the checkout's own
-    `Cargo.toml`s, which is why the far end is HEAD and nothing else."""
+    checkout at `root`, less what HEAD carries in from each `carried` ref
+    (main: WHAT A MERGE CARRIES IN). Packages are read from the checkout's
+    own `Cargo.toml`s, which is why the far end is HEAD and nothing else."""
 
     def diff(*args: str) -> str:
         return _git(root, "diff", "--no-renames", "--no-color", *args) or ""
 
-    paths = diff("--name-only", base, "HEAD").splitlines()
-    return added_tokens(diff("-U0", base, "HEAD", "--", "*.rs"), root) | edited_tokens(
-        paths,
+    def changed(ref: str) -> set[str]:
+        return set(diff("--name-only", ref, "HEAD").splitlines())
+
+    own = changed(base)
+    for ref in carried:
+        own &= changed(ref)
+    added = added_tokens(diff("-U0", base, "HEAD", "--", "*.rs"), root, own)
+    for ref in carried:
+        added &= added_tokens(diff("-U0", ref, "HEAD", "--", "*.rs"), root, own)
+    return added | edited_tokens(
+        sorted(own),
         root,
         lambda path: _git(root, "show", f"HEAD:{path}", ok=(0, 128)),
         _git_referrers(root),
     )
 
 
-def new_since(base: str) -> int:
-    print(" ".join(sorted(diff_tokens(base, Path.cwd()))))
+def new_since(base: str, carried: list[str]) -> int:
+    print(" ".join(sorted(diff_tokens(base, Path.cwd(), carried))))
     return 0
 
 
@@ -707,6 +731,80 @@ def git_selftest(root: Path) -> None:
     assert {"geom:file:\u00e9t\u00e9", "geom:fn:summer_row", "geom:summer_row"} <= got, (
         f"a non-ASCII path is read unquoted, by both readers: {got}"
     )
+    merge_selftest()
+
+
+def merge_selftest() -> None:
+    """`--carried-from`: an integration branch's PR that merges main is left
+    with what it resolves and edits itself."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+
+        def git(*args: str) -> str:
+            return _git(root, "-c", "user.name=t", "-c", "user.email=t@t", *args) or ""
+
+        def put(rel: str, text: str) -> None:
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text(text)
+
+        put("crates/geom/Cargo.toml", '[package]\nname = "geom"\n')
+        for f in ("main_only", "gate_only", "both", "own"):
+            put(f"crates/geom/tests/all/{f}.rs", "fn first_row() {}\n")
+        git("init", "-q", "-b", "main")
+        git("add", "-A")
+        git("commit", "-qm", "base")
+        git("branch", "gate")
+        # main's file also spells `gate_side`, which every carried diff reads
+        # on both.rs's gate-side lines: only the file filter drops it.
+        put(
+            "crates/geom/tests/all/main_only.rs",
+            "fn first_row() {}\nfn main_row() {}\nfn calls() { gate_side(); }\n",
+        )
+        put("crates/geom/tests/all/both.rs", "fn first_row() {}\nfn main_side() {}\n")
+        git("commit", "-qam", "main moves")
+        git("checkout", "-q", "gate")
+        put("crates/geom/tests/all/gate_only.rs", "fn first_row() {}\nfn gate_row() {}\n")
+        put("crates/geom/tests/all/both.rs", "fn first_row() {}\nfn gate_side() {}\n")
+        git("commit", "-qam", "gate moves")
+        git("checkout", "-q", "-b", "take-main")
+        _git(root, "-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "main", ok=(0, 1))
+        put(
+            "crates/geom/tests/all/both.rs",
+            "fn first_row() {}\nfn gate_side() {}\nfn main_side() {}\nfn resolved_row() {}\n",
+        )
+        put("crates/geom/tests/all/own.rs", "fn first_row() {}\nfn own_row() {}\n")
+        git("add", "-A")
+        git("commit", "-qm", "take main; resolve both.rs; edit own.rs")
+        main = git("rev-parse", "main").strip()
+        bases = git("merge-base", "--all", "HEAD", "main").split()
+        whole = diff_tokens("gate", root)
+        assert {"geom:main_row", "geom:file:main_only"} <= whole, (
+            f"read from the gate alone, main's own edits count: {whole}"
+        )
+        got = diff_tokens("gate", root, [main, *bases])
+        assert got == {
+            "geom:fn",
+            "geom:resolved_row",
+            "geom:own_row",
+            "geom:file:both",
+            "geom:fn:first_row",
+            "geom:fn:gate_side",
+            "geom:fn:main_side",
+            "geom:fn:resolved_row",
+            "geom:file:own",
+            "geom:fn:own_row",
+        }, f"a main merge keeps its resolution and its own edit, and nothing main carried: {got}"
+        git("checkout", "-q", "main")
+        put("crates/geom/tests/all/own.rs", "fn first_row() {}\nfn to_main_row() {}\n")
+        git("commit", "-qam", "a PR to main")
+        got = diff_tokens("HEAD~1", root, [git("rev-parse", "HEAD~1").strip()])
+        assert got == diff_tokens("HEAD~1", root) == {
+            "geom:fn",
+            "geom:to_main_row",
+            "geom:file:own",
+            "geom:fn:first_row",
+            "geom:fn:to_main_row",
+        }, f"a PR to main, whose base is main, loses nothing: {got}"
 
 
 def edited_selftest(root: Path) -> None:
@@ -755,8 +853,10 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     if args == ["--selftest"]:
         sys.exit(selftest())
-    if len(args) == 2 and args[0] == "--new-since":
-        sys.exit(new_since(args[1]))
+    if args[:1] == ["--new-since"] and len(args) >= 2 and args[2:3] in ([], ["--carried-from"]):
+        sys.exit(new_since(args[1], args[3:]))
+    if args[:1] == ["--new-since"]:
+        args = []  # malformed: the usage below, not the four-argument form
     save = None
     if len(args) == 6 and args[4] == "--save":
         save, args = Path(args[5]), args[:4]
@@ -775,6 +875,6 @@ if __name__ == "__main__":
             _error("check-fast-set-times.py failed", f"{type(exc).__name__}: {exc}")
             sys.exit(2)
     sys.exit(
-        "usage: check-fast-set-times.py --new-since <base> "
+        "usage: check-fast-set-times.py --new-since <base> [--carried-from <ref>...] "
         "| <label> <rc> <tokens file> <cargo scope> [--save <dir>] | --selftest"
     )

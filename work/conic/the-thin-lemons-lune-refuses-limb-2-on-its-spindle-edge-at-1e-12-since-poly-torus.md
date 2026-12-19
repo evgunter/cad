@@ -15,12 +15,12 @@ red row this leaves.
 ## Measured
 
 `sweep::all the_football_revolves::a_thin_lemons_lune_and_half_take_no_row`
-(`crates/sweep/tests/the_football_revolves.rs`, the panic in
-`thin_lemon`'s `revolve(..).unwrap_or_else`), on main `5e043ae29` by
+(`crates/sweep/tests/the_football_revolves.rs:1039`; the panic is in
+`thin_lemon`'s `revolve(..).unwrap_or_else`, `:857`, `thin_lemon` at `:848`), on main `5e043ae29` by
 hosted `probe.yml` at ε 1e-12 (run 49999283007):
 
 ```
-the lune, R -0.99999, r 1: an Euler operation refused: edge EdgeKey(3v1)'s description does not certify: the analytic Intersection's rung-3 certificate refused — limb 2 (control-hull sup-norm bound) bounds the carrier's distance from the spindle by 1.350767731087229e-12 m over 8.944255139453995e-3 m of it, which does not clear the run tolerance; the carrier's own enclosure width there is 4.3063488624569874e-15 m, and an upper bound shows no miss, so the certificate cannot show the carrier stays on that surface at this tolerance
+the lune, R -0.99999, r 1: an Euler operation refused: edge 3v1's description does not certify: the analytic Intersection's rung-3 certificate refused — limb 2 (control-hull sup-norm bound) bounds the carrier's distance from the spindle by 1.350767731087229e-12 m over 8.944255139453995e-3 m of it, which does not clear the run tolerance; the carrier's own enclosure width there is 4.3063488624569874e-15 m, and an upper bound shows no miss, so the certificate cannot show the carrier stays on that surface at this tolerance
 ```
 
 It passes at the default ε (run 49999290986) and at 1e-6 (49999287567).
@@ -32,7 +32,8 @@ The message is byte-identical to the one first seen on 2026-12-14.
 first-parent history, green at `0e0cb6989` and red at `7536705cc`
 (GREEN's row `main-red-a-thin-lemons-lune-refuses-at-1e-12-after-poly-torus`).
 PR 9167 touched `crates/geom-brep/src/carrier_net.rs`, an input to limb
-2's bound. PR 9253 (ENCL, `ssi/enclose.rs`) touched limb 2's inputs in
+2's bound (the limb is `HullSup`, named at
+`crates/geom-brep/src/ssi/certify.rs:410`). PR 9253 (ENCL, `ssi/enclose.rs`) touched limb 2's inputs in
 the same window but merged after 9167, and its own head, without 9167,
 passes.
 

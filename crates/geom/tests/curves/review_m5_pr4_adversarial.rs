@@ -221,9 +221,9 @@ fn f2_projection_fuzz_no_silent_wrong_answers() {
             rng.range(-3.0, 3.0),
             rng.range(-3.0, 3.0),
         );
-        match curve.project(p) {
-            Err(_) => refused += 1,
-            Ok(proj) => {
+        match curve.project(p).best {
+            None => refused += 1,
+            Some(proj) => {
                 accepted += 1;
                 // Dense global min, plus the longest chord between
                 // consecutive samples. The sampled min is only an UPPER
@@ -307,9 +307,10 @@ fn f2_poisoned_control_point_refuses() {
     ];
     let curve = NurbsCurve3::new(kv, control, vec![1.0; 4]).unwrap();
     let p = Point3::new(1.0, 5.0, 0.0);
-    match curve.project(p) {
-        Err(e) => println!("[F2 poison] refused as expected: {e}"),
-        Ok(pr) => {
+    let run = curve.project(p);
+    match run.best {
+        None => println!("[F2 poison] refused as expected: {run:?}"),
+        Some(pr) => {
             // If it accepted it must NOT be through a NaN-laundered path:
             // the accepted foot must carry finite honest residuals.
             assert!(
@@ -348,8 +349,9 @@ fn f2_stagnation_plateau_probe() {
     let curve = NurbsCurve3::new(kv, control, vec![1.0; 7]).unwrap();
     // A point whose true foot is elsewhere but near-ish the stall.
     let p = Point3::new(1.0, 2.0, 0.0);
-    match curve.project(p) {
-        Ok(pr) => {
+    let run = curve.project(p);
+    match run.best {
+        Some(pr) => {
             let speed = curve.deriv(pr.t).norm();
             let m = 20000u32;
             let mut dmin = f64::INFINITY;
@@ -359,14 +361,14 @@ fn f2_stagnation_plateau_probe() {
             }
             println!(
                 "[F2 plateau] accepted t={} d={:e} (dense min {dmin:e}) speed={:e} iters={}",
-                pr.t, pr.distance, speed, pr.iterations
+                pr.t, pr.distance, speed, run.iterations
             );
             assert!(
                 pr.distance >= dmin - 1e-7,
                 "plateau acceptance fabricated a distance"
             );
         }
-        Err(e) => println!("[F2 plateau] refused: {e}"),
+        None => println!("[F2 plateau] refused: {run:?}"),
     }
 }
 
@@ -882,7 +884,7 @@ fn f9_e2e_cylinder_fit_project_certify_decide() {
     // Project a few off-curve points onto the fit; residuals honest.
     for (px, py, pz) in [(1.5, 0.2, 0.0), (0.0, 1.4, 0.15), (0.9, 0.9, 0.05)] {
         let p = Point3::new(px, py, pz);
-        let proj = fit.curve.project(p).unwrap();
+        let proj = fit.curve.project(p).best.unwrap();
         let (_, d1, _) = fit.curve.ders(proj.t);
         let cosine = d1.dot(proj.foot - p).abs() / (d1.norm() * proj.distance).max(1e-300);
         let (lo, hi) = fit.curve.domain();

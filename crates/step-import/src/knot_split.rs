@@ -423,15 +423,16 @@ fn crossing_knots(solid: &SolidSpec, f: usize, along_v: bool, eps_in: f64) -> Ve
 
 /// Face `f`'s boundary samples on its chart `s`: each edge at nine
 /// points, each read by projection as `[u, v, |S_u|, |S_v|]` at its
-/// foot. A sample whose projection fails is no evidence, and is left
-/// out.
+/// projection run's best iterate, whatever stopped the run. A sample
+/// whose projection held no iterate is no evidence, and is left out.
 fn feet(solid: &SolidSpec, f: usize, s: &NurbsSurface<f64>) -> Vec<[f64; 4]> {
     let mut out = Vec::new();
     for u in solid.faces[f].loops.iter().flat_map(|l| &l.uses) {
         let spec = &solid.edges[&u.edge];
         for i in 0..=8 {
             let t = spec.t0 + (spec.t1 - spec.t0) * f64::from(i) / 8.0;
-            let Ok(foot) = s.project(spec.carrier.eval(t)) else {
+            let p = spec.carrier.eval(t);
+            let Some(foot) = s.project(p).best else {
                 continue;
             };
             let jet = s.ders(foot.u, foot.v);
@@ -553,7 +554,7 @@ fn clear_of(
         across || {
             let mid = |c: &Interval| geom::mid_param(c.lo(), c.hi());
             let centre = Point3::new(mid(&bx[0]), mid(&bx[1]), mid(&bx[2]));
-            let Ok(foot) = s.project(centre) else {
+            let Some(foot) = s.project(centre).best else {
                 return false;
             };
             let on = if along_v {
@@ -926,11 +927,12 @@ fn split_face_once(
     };
     let line = Span::new(&reading, read_span);
     // The chart's side of a point: its coordinate across the line, read
-    // at its foot, which must lie within the band of it.
+    // at the projection run's best iterate, which must lie within the
+    // band of it: its distance bounds the point's from above.
     let side_at = |p: Point3<f64>| -> Option<Side> {
         let f = s
             .project(p)
-            .ok()
+            .best
             .filter(|f| f.distance <= band.escalate())?;
         let across = if along_v { f.v } else { f.u };
         if across < knot {
@@ -945,7 +947,7 @@ fn split_face_once(
     // The parameter along `column` (an iso curve of the chart) of a point
     // within the band of it.
     let on = |column: &NurbsCurve3<f64>, p: Point3<f64>| {
-        let f = column.project(p).ok()?;
+        let f = column.project(p).best?;
         (f.distance <= band.escalate()).then_some(f.t)
     };
     // The chart's iso pcurve at `at` an edge runs along, certified, as
@@ -2248,7 +2250,7 @@ mod tests {
                         let (a, b) = (lp.uses[i], lp.uses[(i + 1) % n]);
                         let end = use_end(solid, a);
                         assert_eq!(end, use_start(solid, b), "the loop closes");
-                        let foot = s.project(solid.vertices[&end]).unwrap();
+                        let foot = s.project(solid.vertices[&end]).best.unwrap();
                         assert!(foot.distance < 1e-9, "a corner lies on its piece's chart");
                         (lo, hi) = (lo.min(foot.u), hi.max(foot.u));
                     }
