@@ -893,15 +893,15 @@ mod tests {
                 if !walked
                     .bounds
                     .iter()
-                    .any(|w| (w.dir.get() - sb.dir.get()).norm() == 0.0)
+                    .any(|w| w.dir.get().equals_exactly(sb.dir.get()))
                     || !walked
                         .bounds
                         .iter()
-                        .any(|w| (w.dir.get() - eb.dir.get()).norm() == 0.0)
+                        .any(|w| w.dir.get().equals_exactly(eb.dir.get()))
                     || walked
                         .bounds
                         .iter()
-                        .any(|w| (w.dir.get() - cut.dir.get()).norm() == 0.0)
+                        .any(|w| w.dir.get().equals_exactly(cut.dir.get()))
                 {
                     continue;
                 }
