@@ -33,3 +33,17 @@ Part two of `work/oneround/diameter-levers-of-a-datum-read-at-a-point.md`, cut f
 **What a row needs.** A sample (or root) at a span's middle whose reading sits between the thresholds the reach and the diameter give, as PR 7661's rows do for the analytic arm.
 
 **Read against PR 7948 before dispatch (orchestrator, 2026-12-01).** "Owed the span's reach from the sample, from below" is what PR 7661's rule gave. Under PR 7948's text (decision approved by Ev on 2026-12-01, wording still with Ev) a tilt times a length is a point's own stand-off only where the point stands at that length from the line and moves squarely across the other carrier, which a sample of a spline span does not; elsewhere a tilt times the cover's far distance is a width about what the datum reads at the site, and proves claims about every point. So for each site above the spec first says which claim the lane's definite transversality is acted on as (every point of the span past the band, or apart at a known point) and reads the lever that claim is owed. This is the same question as the parked row `a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray` asks of a corner's curved edge, and the unit is specified with it, after PR 7948's wording is settled.
+
+**Recast by the design fork on the scoping's §5 Q2 (orchestrator, 2026-12-19; `[ev]` PR 9594).** Three designers agree that the row is not dispatched as written.
+- **A sample's read is a licence.** Its definite sine licenses the residual-to-distance conversion at that sample, held at a budget read from below. It proves nothing about the span. So the "which claim" question above is answered "none", and no read point needs the span's reach for soundness.
+- **Whole-span transversality is the tube's.** The Intersection class's whole-span transversality, against `TangentIntersection`, is an every-point claim, and only a bound over the cover, the lane's uniqueness tube, proves it. Seven samples prove it at seven points.
+
+What the row lands:
+- A check, per lane above, that the class's whole-span transversality rests on the tube (`tube_separated`, the residual × NURBS tube, `certify_branch`'s `Limbs::Tube`) and not on the samples. Neither the fork nor this row has checked which analytic lanes run no tube. A lane found resting on samples alone is a defect of its own, named and filed.
+
+What the row does not land:
+- **The per-sample budget's length:** `a-spline-samples-budget-is-a-length-across-the-edge`, beside README Open item 1. Nothing here waits on it.
+- **`boundary_section`'s root graze:** under PR 9594 it is either a licence (its refusal then names no pose) or a claim proved at the swing. It goes with `the-offset-doors-pose-words-claim-more-than-their-arms-prove`.
+- **`contact_verify`:** sound from above, so it stays as it is.
+
+The row is dispatchable once Ev answers PR 9594.
