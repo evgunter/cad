@@ -8811,6 +8811,9 @@ fn present_plane<'a>(
         }
         // Off either frame line on its non-face side, the cell holds none
         // of the face, which lies on the face side of both.
+        if std::env::var_os("R2_NO_CENSUS").is_none() {
+            panic!("R2-CENSUS the whole-face reading reads here");
+        }
         if x.hi() <= 0.0 || y.hi() <= 0.0 {
             return Some(Ok(Presentation::Vacuous));
         }
