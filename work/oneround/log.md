@@ -3598,3 +3598,6 @@ Times in this entry are clock readings where given. The first three items happen
   - Nothing newly refuses (a 144-row battery), and nothing at f64 holds a rounding bound.
 - 20:22Z — **PR 9607: fix pass 2 sent** (`briefs/march-state-fix-2.md` @ `b788105099`): both fixtures lifted as rows that kill `world-coordinates` at the admitted ε, item 8 corrected, the slab cliff off the midpoint, the partner pinned at the doors, and the notes (keep at about 1.05ε, node width, row ε, timings, the wall doc).
   - Both reviewers hold for a confirming read. SR record `3c01440aaa`.
+- 20:30Z — **Check-in.** Ev has left no new comment on 9594, 9588, 9580, 9599, 9607, 9031 or 7948 since 18:50Z.
+  - The floor lane is filling its mutant table; U1b is running its mutants. The 9607 and 9031 passes and the corner landing build are in flight.
+  - Re-armed for 22:30Z.
