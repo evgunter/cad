@@ -270,13 +270,20 @@ impl<T: Real> ApproxSurface<T> {
     }
 
     /// The spec at another scalar, each field through `f`: the walk a
-    /// surface's record map takes.
+    /// surface's record map takes. Every field is bound by name, so a
+    /// field added to the surface does not compile here until it is
+    /// walked or dropped by name.
     #[must_use]
     pub(crate) fn spec_at<U: Real>(&self, f: impl Fn(T) -> U) -> SurfaceSpec<U> {
+        let Self {
+            description,
+            fit,
+            window,
+        } = self;
         SurfaceSpec {
-            description: self.description.walk_by(&f),
-            fit: self.fit.walk_by(&f),
-            window: self.window,
+            description: description.walk_by(&f),
+            fit: fit.walk_by(&f),
+            window: *window,
         }
     }
 }

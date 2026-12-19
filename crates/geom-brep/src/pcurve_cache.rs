@@ -5822,9 +5822,10 @@ pub struct RowCertificate<T: Real> {
 /// [`RowCertificate`] is named and left behind: a dual holds none, by
 /// type, and the target earns its own.
 ///
-/// **No certificate crosses, by type**: an edge, a row and a surface map
-/// to what their target certifies (an edge's spec, a row's image, an
-/// approximating surface's spec), and no certificate kind a body stores
+/// **No certificate crosses, by type**: an edge and a row map to what
+/// their target certifies (an edge's spec, a row's image), a surface is
+/// geometry that holds none (an approximating face's sits on its slot,
+/// earned at the target), and no certificate kind a body stores
 /// has a map of its own: an edge's certificate and its locus, a row's
 /// certificate. Nor does the turn an edge's mint decided, which the
 /// target's mint decides again.

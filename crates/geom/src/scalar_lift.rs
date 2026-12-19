@@ -173,7 +173,8 @@
 //! embedding keeps a value that is not a finite number non-finite
 //! (`from_f64` sends NaN and `±∞` to the interval's poison), so a net
 //! that is not finite walks to one that is not finite, in the same
-//! points. A [`Surface::Approx`] projects to its spec (above).
+//! points. A [`Surface::Approx`] walks to the approximating surface its
+//! spec makes at the target (above), which holds no certificate.
 
 use geom_core::Real;
 #[cfg(any(test, feature = "test-support"))]

@@ -25,3 +25,9 @@ Callers, at `two-doors`'s head:
 Why `two-doors` did not seal them: the walk that calls them is in `geom`, and `Knots`/`Weights` are in `geom_core`, so neither can become crate-private to its walk. Sealing them means giving `Knots` and `Weights` a record map of their own (`MapScalar::walked`, sealed), with the closure body private to `geom_core`. It also means moving the NURBS walk from a closure to a `Walk` throughout. `NurbsCurve3<Interval>::bracketed`, the memo's re-read of a net through its brackets, then needs a walk of its own, or a ruling that the decoration cap it applies is not read (`two-doors` found no production reader of `Def` against `Com`). The seal `two-doors` landed covers the named doors (`map_scalar` on every family, `OverScalar::map`, `MapScalar::crossed_to`). This row is what it leaves open.
 
 What would close it: `Knots` and `Weights` cross by the sealed walk only; the test callers build their fixtures through a test-support door or through `Knots::map`.
+
+- 2026-12-19 (PR 9104's review): **the target can be a dual.** Both doors are bounded `U: Real`, and `Real` includes the duals.
+  - `Knots::lift(|x| Dual64::new(-x, 1.0))` mints a knot vector whose breakpoints run backwards and carry a tangent. `Knots::new` refuses both: breakpoints must be points and must ascend.
+  - `Weights::lift` mints a tangent-carrying or non-positive weight the same way.
+  - So the hole is wider than "a closure that moves a point": these doors reach a scalar no `f64` spline may enter (DUAL-DESIGN DL5.2: no door embeds `f64` geometry into a dual).
+  - `NurbsCurve3<Interval>::bracketed`, named above as a caller, is gone: it retired in the fix pass for `read_brackets`, which is the identity at `Interval`. The decoration-cap question it raised is answered: no reader is above `Def`.

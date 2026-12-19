@@ -5359,21 +5359,15 @@ mod lift {
     impl<T> Copy for Lift<'_, T> {}
 
     impl<T: CertifiedBounds> Lift<'_, T> {
-        /// `x`'s bracket.
+        /// `x`'s bracket ([`Reads::read_brackets_noting`] of a scalar).
         pub(super) fn of(self, x: T) -> Interval {
-            let read = x.bracket_read();
-            if !read.is_certified() {
-                self.0.set(true);
-            }
-            read
+            x.read_brackets_noting(self.0)
         }
 
-        /// Every bracket `x` holds ([`Reads::read_brackets`]).
+        /// Every bracket `x` holds, in one walk
+        /// ([`Reads::read_brackets_noting`]).
         pub(super) fn brackets<X: Reads<T>>(self, x: &X) -> X::At<Interval> {
-            x.read_brackets_whole().unwrap_or_else(|| {
-                self.0.set(true);
-                x.read_brackets()
-            })
+            x.read_brackets_noting(self.0)
         }
     }
 

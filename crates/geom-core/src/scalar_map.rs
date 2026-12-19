@@ -177,9 +177,22 @@ pub trait MapScalar<T: Real> {
 /// **Stored `f64` geometry read at an enclosing scalar**: the
 /// inclusion, every number its point enclosure there
 /// ([`crate::lift::InclusionTarget`], whose one member is [`crate::Interval`]).
-/// Geometry only: a type opts in by naming itself here, and no record a
-/// body stores beside its geometry (an edge, a row, a certificate) does.
-/// Its target is the door's type parameter, sealed, and it takes no map.
+/// Geometry only: a type opts in by naming itself (`impl Included for
+/// …`), and no record a body stores beside its geometry (an edge, a row,
+/// a certificate) does. Its target is the door's type parameter, sealed,
+/// and it takes no map.
+///
+/// **What keeps a certificate out is its map, not this trait.** The trait
+/// is open, so a crate can opt its own record in, but only a record with
+/// a map ([`MapScalar`]) can be included. No certificate type has one:
+/// each certifying crate pins its own (`geom_brep::PcurveCache`'s docs,
+/// `geom`'s `scalar_lift`). A derived record cannot hold one either
+/// ([`HoldsNoScalar`]: an `f64` field is a number and so not one). A
+/// record that states a certificate's bound as a field at its scalar
+/// `T`, and opts in, is that crate's own claim that the bound is
+/// geometry. It is not sealed because the inclusion's geometry spans
+/// `geom_core` and `geom`, and a seal one crate owns would need a second
+/// door for the other.
 ///
 /// ```compile_fail,E0599
 /// use geom_core::scalar_map::Included;
@@ -336,8 +349,21 @@ pub trait Reads<T: Real>: MapScalar<T> {
         T: crate::CertifiedEnclosure,
     {
         let uncertified = core::cell::Cell::new(false);
-        let read = self.walked(&crate::lift::Brackets::new(&uncertified));
+        let read = self.read_brackets_noting(&uncertified);
         (!uncertified.get()).then_some(read)
+    }
+
+    /// **[`Reads::read_brackets`], noting in `uncertified` any bracket
+    /// that does not certify** (it is set, never cleared): one walk, for
+    /// a reader that takes the read either way and records the refusal.
+    fn read_brackets_noting(
+        &self,
+        uncertified: &core::cell::Cell<bool>,
+    ) -> Self::At<crate::Interval>
+    where
+        T: crate::CertifiedEnclosure,
+    {
+        self.walked(&crate::lift::Brackets::new(uncertified))
     }
 }
 

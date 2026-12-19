@@ -3256,14 +3256,11 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         p: Point3<T>,
         reach: T,
     ) -> Result<f64, crate::ChartArmRefusal> {
-        let point = |x: T| match x.certified_bracket() {
-            Some((lo, hi)) if lo == hi => lo,
-            _ => f64::NAN,
-        };
+        use geom_core::scalar_map::Reads;
         crate::offset_meters::chart_arm(
-            &geom_core::scalar_map::Reads::certified_points(chart),
-            p.map(point),
-            point(reach),
+            &chart.certified_points(),
+            p.certified_points(),
+            reach.certified_points(),
         )
     }
 

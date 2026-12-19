@@ -127,3 +127,26 @@ The 22 sites, which now read through one named read, `geom_core::scalar_map::Rea
 - geom-brep `carrier_net.rs`: `harmonic` (3); `pcurve_cache.rs`: `projected_hull_lane`, `fitted_lane`; `intersect/section_bounds.rs`: `witness`; `curve_face/spline_face.rs`: `Path::of`; `props/quad/projected_edge.rs`: `of_image`.
 
 Nothing moved: this unit names the read and leaves every lane where it was; the lanes reading at the pair is this row and `param-box-certification-of-implicit-quantities`.
+
+## The lanes' bracket reads, re-listed on the merged tree (2026-12-19, two-doors fix pass)
+
+The list above is from 2026-12-13. This is the same census on PR 9104's head after it merged main at `4e3fa7b13b`. Each site reads through `geom_core::scalar_map::Reads::read_brackets` (or `_whole`), which is now opt-in per record. A loop edge and a traversed carrier are each read by one read of the whole record, no longer the carrier by its brackets beside a closure for the rest.
+
+- topo `clearance.rs`: `carrier_lifted` (2), `posed_extents_holding`, `boundary_of`, `row_of`, `row_at_interval`, `iso_of`, all through `certified_lift`'s `Lift::brackets`.
+- topo `cell_region.rs`: `cell_region`, `lift_boundary`.
+- topo `props/quad_lane.rs`:
+  - `closed_form` (the surface, and its loop edges through `certified_edge`);
+  - `rotational_face` (a net, and its spiric and loop edges through `certified_edge`);
+  - `rim_face` (its edges through `certified_edge`), which no longer reads a carrier itself;
+  - `certified_edge` (one read of a `LoopEdge`), new with main's `certified_edge`;
+  - `certified_traversed` (one read of a carrier and its span: the loop winding's, through `QuadLane::lift_traversed`).
+  - `lift_carrier` is gone.
+- topo `props.rs`: `region_carries`, through `QuadLane::lift_edge`.
+- geom-brep:
+  - `carrier_net.rs`: `harmonic` (2: a conic carrier, a spiric's frame);
+  - `pcurve_cache.rs`: `projected_hull_lane`, `fitted_lane`;
+  - `intersect/section_bounds.rs`: `witness`;
+  - `curve_face/spline_face.rs`: `Path::of`;
+  - `props/quad/projected_edge.rs`: `of_image`;
+  - `ssi/certify.rs:2837`: `chart_partner_form` (`read_brackets_whole` of a frame at an `Exact` scalar).
+- geom `curves/boxes.rs:172`: `lifted`, a conic carrier projected and then read as its brackets.

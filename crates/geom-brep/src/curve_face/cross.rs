@@ -126,7 +126,7 @@ pub struct Along<T> {
 /// What a reading taken at a proposed root's point is for every
 /// candidate ([`Along::decide_every`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Reads {
+pub(super) enum EveryCandidate {
     /// Past the band at every candidate.
     Apart,
     /// Within the band's zero at every candidate.
@@ -244,15 +244,15 @@ impl<T: Decide> Along<T> {
         row: &'static str,
         chord: geom_core::Vec3<T>,
         band: Band,
-    ) -> Result<Reads, Indeterminate> {
+    ) -> Result<EveryCandidate, Indeterminate> {
         let (chord, reach) = (chord.norm(), self.arc);
         let nearest = (chord - reach).max(T::zero());
         if decide(row, Margin::of(nearest), band)? == Sign::Positive {
-            return Ok(Reads::Apart);
+            return Ok(EveryCandidate::Apart);
         }
         Ok(match decide(row, Margin::of(chord + reach), band)? {
-            Sign::Zero => Reads::Within,
-            Sign::Positive | Sign::Negative => Reads::Neither,
+            Sign::Zero => EveryCandidate::Within,
+            Sign::Positive | Sign::Negative => EveryCandidate::Neither,
         })
     }
 }
@@ -2252,8 +2252,8 @@ pub(super) fn place_past<T: Decide>(
                 match (stated(&item), stated(before)) {
                     (None, None) => decide("curve_face_cross_apart", Margin::norm3(chord), band)
                         .map(|sign| match sign {
-                            Sign::Zero => Reads::Within,
-                            Sign::Positive | Sign::Negative => Reads::Apart,
+                            Sign::Zero => EveryCandidate::Within,
+                            Sign::Positive | Sign::Negative => EveryCandidate::Apart,
                         }),
                     (Some(a), Some(b)) => {
                         a.with(b)
@@ -2264,14 +2264,14 @@ pub(super) fn place_past<T: Decide>(
                     }
                 };
             match apart {
-                Ok(Reads::Within) => {
+                Ok(EveryCandidate::Within) => {
                     refused.push((window, PlaceWhy::Together(before.0)));
                     ordered.remove(at - 1);
                     continue 'next;
                 }
-                Ok(Reads::Apart) => {}
+                Ok(EveryCandidate::Apart) => {}
                 // Apart at some candidates and one at others.
-                Ok(Reads::Neither) => {
+                Ok(EveryCandidate::Neither) => {
                     refused.push((window, PlaceWhy::Reach));
                     ordered.remove(at - 1);
                     continue 'next;
@@ -2522,11 +2522,11 @@ fn clear_of_ends<T: Decide>(
     let read = |end: Option<(T, Point3<T>)>| match end {
         Some((_, p)) => along.decide_every(END_REACH, point - p, band),
         // An endless span has no end to stand at.
-        None => Ok(Reads::Apart),
+        None => Ok(EveryCandidate::Apart),
     };
     let mut ends = span.ends();
     let (start, stop) = (read(ends.next())?, read(ends.next())?);
-    Ok(start == Reads::Apart && stop == Reads::Apart)
+    Ok(start == EveryCandidate::Apart && stop == EveryCandidate::Apart)
 }
 
 /// **The end rule's answer `at` for a searched root at `t`, where it is
@@ -2572,8 +2572,8 @@ fn every_candidates<T: Decide>(
                 .decide_every(END_REACH, chord, band)
                 .map_err(PlaceWhy::End)?
             {
-                Reads::Within => Ok(at),
-                Reads::Apart | Reads::Neither => Err(PlaceWhy::Reach),
+                EveryCandidate::Within => Ok(at),
+                EveryCandidate::Apart | EveryCandidate::Neither => Err(PlaceWhy::Reach),
             }
         }
         RootPlace::Joined(_) => Ok(at),

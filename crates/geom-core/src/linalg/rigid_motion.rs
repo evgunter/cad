@@ -5978,7 +5978,7 @@ mod mint_rows {
                 ("translated", f.translated(raw.0).unwrap()),
                 ("standing_at", f.standing_at(o).unwrap()),
                 ("turn_alone", f.turn_alone()),
-                ("map_scalar", f.fixture_at(|x| x)),
+                ("fixture_at", f.fixture_at(|x| x)),
             ] {
                 note(name, &m);
             }

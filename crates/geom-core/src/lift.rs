@@ -174,9 +174,13 @@ impl<T: Real> Lift<T, T::Value> for ValueChannel {
 
 /// **The walk a record map takes** ([`crate::scalar_map::MapScalar`]):
 /// a sealed lift whose target is fixed by its type, so a record's map
-/// names no target and takes no caller's closure. Its walks are
-/// [`ValueChannel`] (the projection, `T` to `T::Value`) and, in a test
-/// build, the reading that records each number and keeps it.
+/// names no target and takes no caller's closure. Its shipped walks are
+/// the projection's [`ValueChannel`] (`T` to `T::Value`), the
+/// inclusion's [`Inclusion`] (`f64` to `Interval`), and the named reads'
+/// walks ([`crate::scalar_map::Reads`]: [`Brackets`], [`PointValues`],
+/// [`CertifiedPoints`], [`LowerEnds`], [`Middles`]); `Listing` records
+/// each number for [`crate::scalar_map::numbers`]. A test build adds
+/// `Stated`, a fixture's walk.
 pub trait Walk<T: Real>: Lift<T, Self::To> {
     /// The scalar the walk lands on.
     type To: Real;

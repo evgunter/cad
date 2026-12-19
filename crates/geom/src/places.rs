@@ -122,7 +122,7 @@ fn at_place<T: Real<Value = T>>(x: f64) -> T {
 }
 
 macro_rules! value_views {
-    ($($family:ident: $($ty:ident)::+ $(, $read:ident)?;)*) => {$(
+    ($($family:ident: $($ty:ident)::+;)*) => {$(
         /// The family `Real::view` reads this type through.
         struct $family;
 
@@ -130,7 +130,7 @@ macro_rules! value_views {
             type At<S: Real> = $($ty)::+<S>;
 
             fn projected<S: Real>(x: &$($ty)::+<S>) -> $($ty)::+<S::Value> {
-                geom_core::scalar_map::MapScalar::projected(x)$(.$read())?
+                geom_core::scalar_map::MapScalar::projected(x)
             }
         }
 

@@ -97,7 +97,7 @@ use geom_core::k_stats::{decide, prove};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
 
 use super::CompositeRefusal;
-use crate::curve_face::cross::{Held, Reads, Walked};
+use crate::curve_face::cross::{EveryCandidate, Held, Walked};
 use crate::curve_pair::{MeetFault, Span};
 use crate::half_angle::{Bisected, SPLITS};
 use crate::pcurve_cache::spline_incidence::{Control, refined};
@@ -1649,8 +1649,8 @@ fn settle<T: Decide>(
                 // Apart from the crease at every parameter that reads ON,
                 // or its place against the crease is not read.
                 Ok(_) => match along.decide_every(AT_CREASE, p - crease, band) {
-                    Ok(Reads::Apart) => continue,
-                    Ok(Reads::Within | Reads::Neither) => Unsettled::Reach.into(),
+                    Ok(EveryCandidate::Apart) => continue,
+                    Ok(EveryCandidate::Within | EveryCandidate::Neither) => Unsettled::Reach.into(),
                     Err(diag) => CompositeRefusal::Escalated(diag),
                 },
                 Err(diag) => CompositeRefusal::Escalated(diag),
