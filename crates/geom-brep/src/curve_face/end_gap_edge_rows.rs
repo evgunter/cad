@@ -105,10 +105,13 @@ impl Face {
     }
 }
 
-/// The arcs: the conic, the torus, ε, the arc's parameters, and the end
-/// that stands at the gap's edge.
+/// One arc: the conic, the torus, ε's bits, the arc's parameters' bits,
+/// and the end that stands at the gap's edge.
+type Arc = (Conic, Face, u64, (u64, u64), SpanEnd);
+
+/// The arcs ([`Arc`]).
 #[rustfmt::skip]
-const ARCS: [(Conic, Face, u64, (u64, u64), SpanEnd); 140] = [
+static ARCS: [Arc; 140] = [
     // row 1010: T[1/0.25@-150] along s=-1e-5 tau=1e-2 dx=1e-2
     (Conic::Circle { origin: [0xc062bfae147ae148_u64, 0x4054000000000000_u64, 0x40441fffac1d29dc_u64], axis: [0x0000000000000000_u64, 0x3f847a9e2d196519_u64, 0x3fefff972677adf7_u64], u: [0x3feea8b3b6f9875f_u64, 0x3fd2550df3834f89_u64, 0xbf67771c18f9ff69_u64], a: 0x3ff0000000000000_u64 }, Face::Torus { origin: [0xc062c00000000000_u64, 0x4054000000000000_u64, 0x4044000000000000_u64], axis: [0x0000000000000000_u64, 0x0000000000000000_u64, 0x3ff0000000000000_u64], u: [0x3ff0000000000000_u64, 0x0000000000000000_u64, 0x8000000000000000_u64], big: 0x3ff0000000000000_u64, small: 0x3fd0000000000000_u64 }, 0x3d719799812dea11_u64, (0x4006a811603b26fd_u64, 0x40135408b01d937e_u64), SpanEnd::Start),
     // row 1010: T[1/0.25@-150] along s=-1e-5 tau=1e-2 dx=1e-2
