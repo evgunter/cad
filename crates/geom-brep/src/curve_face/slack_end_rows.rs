@@ -390,11 +390,12 @@ fn an_arc_ending_in_the_bands_gap_answers_as_main_does() {
 /// **A root inside the span whose runs to both ends are neither on nor
 /// off is refused** (`cross::place_by_runs`). Read with no run joined,
 /// the root is inside; with both joined, it is joined to both; with one,
-/// joined to that end. Where the readings differ the place turns on the
-/// runs, and it refuses over both. From `cross` the pose reads such a
-/// span first (its two runs cover it), so the row hands `place_by_runs`
-/// a reading that leaves every run uncertified, on an arc whose ends and
-/// root stand apart by their chords.
+/// joined to that end. Where the readings differ the place turns on
+/// the runs, and it refuses over both. The pose reaches it on a line
+/// hugging a wall (`pose_rows::a_higher_order_contact_escalates_on_kappa`);
+/// here `place_by_runs` is handed a reading that leaves every run
+/// uncertified, on an arc whose ends and root stand apart by their
+/// chords.
 #[test]
 fn a_root_inside_with_both_runs_uncertified_is_refused() {
     use super::carrier_distance::RunReading;

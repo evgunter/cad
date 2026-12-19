@@ -272,19 +272,38 @@ fn a_span_through_a_cones_apex_is_through() {
 /// span's length. A line tangent to a unit wall at a slope `s` off its
 /// axis has `κ = s²/r`, its sagitta over the wall's radius `s²r/2`: at
 /// `s = 1e-4` that is `5e-9`, in the gap, and it escalates over the
-/// whole run and over `0.6` about the touch alike (levered by the run of
-/// `6`, it would read definite); at `s = 1e-3` it is a definite touch
-/// over both. A conic against a plane is never so: past the parallel
-/// gate its sagitta over its diameter is its whole swing `2R`, past `Kε`.
+/// whole run (levered by the run of `6`, it would read definite); at
+/// `s = 1e-3` it is a definite touch over both. Over `0.6` about the
+/// touch at `s = 1e-4` the touch is inside the span and its runs to both
+/// ends hug the wall past what the run reader certifies within its
+/// budget: whether it joins either end turns on those runs, and the pose
+/// refuses there first, on `Kappa`, on the run budget's meter
+/// (`cross::place_by_runs`). A conic against a plane is never so: past
+/// the parallel gate its sagitta over its diameter is its whole swing
+/// `2R`, past `Kε`.
 #[test]
 fn a_higher_order_contact_escalates_on_kappa() {
     for (slope, touches) in [(1e-4_f64, false), (1e-3, true)] {
         let c = line([1.0, 0.0, 0.0], [0.0, slope, (1.0 - slope * slope).sqrt()]);
-        for span in [whole(&c), Span::new(&c, (-0.3, 0.3))] {
+        for (span, ended) in [(whole(&c), false), (Span::new(&c, (-0.3, 0.3)), true)] {
             let got = pose(&span, &wall(1.0), band());
             let label = format!("slope {slope} over {:?}", span.params());
             if touches {
                 assert!(matches!(got, Ok(Pose::Tangent(_))), "{label}: {got:?}");
+            } else if ended {
+                assert!(
+                    matches!(
+                        got,
+                        Err(super::Undecided {
+                            why: PoseRefusal::Meter {
+                                rung: PoseRung::Kappa,
+                                row: "curve_face_end_run_budget",
+                            },
+                            ..
+                        })
+                    ),
+                    "{label}: {got:?}"
+                );
             } else {
                 assert!(
                     matches!(
