@@ -5,7 +5,7 @@
    - With the edge carrier spelled back from one chord read, the head still reads 1566 and `[1419, 1623, …]`. On the merged tree the line pair moves neither.
    - So the comments at `sym_9_retry_interval.rs:487-490` and `:652-655` ("when a line recorded its director and signed length … the pad's line carriers are the exact axis beside the fillets' radials") are false.
    - Fix: state what was measured (main moved; this unit moves each by 0). Then record the re-pin under main's open row `work/green/main-red-sym-9-the-ladders-receipt-reads-symbolic-1492-against-its-pin-1436.md` as a dated paragraph: what main reads at `eb7d6574d6`, that this PR re-takes the pin at main's reading, and that the moving merge is still unnamed. Do not close it; its owed bisect stands. The bracket's pin goes the same way, beside it in that row.
-   - Re-measure the 1e-6 pin beside `[1397, 1559, 0, 20]` → `[1417, 1625, 0, 20]` the same way.
+   - The `LADDER_TERMS` entry of `BRACKET_LEAF`, `[1397, 1559, 0, 20]` → `[1417, 1625, 0, 20]`: measure it on main's merge base the same way, and state its cause accordingly.
    - The L-face receipt's cause holds; leave it.
 2. **Text today's merge made false.**
    - README, profile's line-record paragraph (l.608-611): "a segment that starts at a fillet's tangent point … has its stride minted from its own chord". A run-in from a trailing head records `Along(pending.dir)` (`path.rs:3397`, `:5641`), and the seam retrim keeps the first side's director (`:3907`).
