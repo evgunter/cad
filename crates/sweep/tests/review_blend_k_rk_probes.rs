@@ -110,7 +110,30 @@ fn print_rk_probe() {
                 }
             }
         }
-        Err(e) => println!("RKPROBE extrude=Err {e:?}"),
+        Err(e) => {
+            println!("RKPROBE extrude=Err {e:?}");
+            if let sweep::ExtrudeError::NotFinished { findings } = &e {
+                for f in findings.as_slice() {
+                    println!("RKPROBE finding={}", finding_word(f));
+                }
+            }
+        }
+    }
+}
+
+/// A finish gate's finding as the rows read it: `neighbours_in_band`
+/// for two neighbouring faces whose coincidence the merge scan left in
+/// band, `other` for anything else.
+fn finding_word(f: &topo::ValidationError) -> &'static str {
+    match f {
+        topo::ValidationError::MergeUndecidedAtRest { refusal, .. } => match refusal.as_ref() {
+            topo::MergeCoplanarError::Escalated {
+                decision: topo::MergeDecision::NeighbourCoincidence,
+                diag,
+            } if geom_core::ladder::in_band(diag) => "neighbours_in_band",
+            _ => "other",
+        },
+        _ => "other",
     }
 }
 
@@ -177,10 +200,34 @@ fn the_tilt_along_the_short_chord_leaves_every_rim_transverse() {
 }
 
 /// **On a tilted sketch plane the same rows read the same**: every rim
-/// transverse and the body valid at rest, as on `xy`.
+/// transverse and the body valid at rest, as on `xy`, but for one probe
+/// at the band's edge.
+///
+/// The tilt along the short chord at K = 1.1 leans each long wall off
+/// its neighbour's plane by `K·ε` less a billionth (module docs), and
+/// the tilted frame rounds that to within the band
+/// (`[ε, 1.1·ε]`) at ε 1e-9 and 1e-12, and past it at 1e-6. The finish
+/// gate reads two neighbouring faces one plane only when every point of
+/// each stands within the band of the other's plane, and two only when a
+/// point stands past it, so inside it the pair is undecided. There the
+/// body is refused with exactly that finding, and nothing else.
 #[test]
 fn a_tilted_sketch_plane_moves_nothing() {
     assert_all_transverse_and_valid(&at("1.1", "1.002", "x", "tilted"), "tilted K=1.1");
     assert_all_transverse_and_valid(&at("1.3", "1.002", "x", "tilted"), "tilted K=1.3");
-    assert_all_transverse_and_valid(&at("1.1", "1.002", "y", "tilted"), "tilted y K=1.1");
+    let text = at("1.1", "1.002", "y", "tilted");
+    if Tol::witness().eps() >= 1e-6 {
+        assert_all_transverse_and_valid(&text, "tilted y K=1.1");
+    } else {
+        let words: Vec<&str> = text
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("RKPROBE finding="))
+            .collect();
+        assert!(
+            text.contains("RKPROBE extrude=Err NotFinished")
+                && !words.is_empty()
+                && words.iter().all(|&w| w == "neighbours_in_band"),
+            "tilted y K=1.1: refused with neighbours in band and nothing else:\n{text}"
+        );
+    }
 }
