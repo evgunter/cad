@@ -22655,6 +22655,73 @@ mod edge_pairs_as_segments {
             }
         }
     }
+
+    /// Two collinear spans meeting at one stored coordinate, `a` running
+    /// `len` from `a0` and `b` on from `a`'s end, with no point keys: a
+    /// touch in ℝ. The census's reading of the pair, and its order of
+    /// `a`'s end against `b`'s start ([`span_cmp`]).
+    fn touch_at_one_coordinate(
+        rng: &mut test_utils::fuzz::Rng,
+        len: f64,
+        band: Band,
+    ) -> Option<(
+        Option<Option<((f64, f64), MarginDiag)>>,
+        Option<core::cmp::Ordering>,
+    )> {
+        let in_box = |p: Point3<f64>| [p.x, p.y, p.z].iter().all(|c| c.abs() <= 1e3);
+        let a0 = Point3::new(rng.range(-1e3, 1e3), rng.range(-1e3, 1e3), rng.range(-1e3, 1e3));
+        let d = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(-1.0, 1.0))
+            .normalize();
+        let a1 = a0 + d * len;
+        let b1 = a1 + d * (len * rng.range(0.1, 1.0));
+        if !(in_box(a1) && in_box(b1)) {
+            return None;
+        }
+        let (ea, eb) = (segment((a0, a1)), segment((a1, b1)));
+        let mut errors = Vec::new();
+        let read = collinear_overlap(&ea, &eb, band, &mut errors);
+        let (sa, sb) = (ea.span(), eb.span());
+        let t0 = on_one_line(sa.dir.get(), (sa.p0, sa.ends[1]), (sb.ends[0], sb.ends[1])).b.0;
+        let end = |at| End { at, key: None };
+        let order = span_cmp(end(sa.at.1), end(t0), band, &mut Vec::new());
+        Some((read, order))
+    }
+
+    /// **Collinear spans touching at one stored coordinate, with no point
+    /// key, read a touch or escalate at the least band; never an overlap
+    /// and never apart.** Pairs drawn anywhere in the session box, `a`
+    /// 900 m to 1.5 km long and `b` running on from `a`'s end, at
+    /// [`geom_core::tolerance::EPS_MIN`]: the pair reads no overlap or
+    /// escalates, and `a`'s end against `b`'s start reads `Equal` or
+    /// escalates, never ordered. At that band `a`'s length and `b`'s
+    /// start's projection, two readings of one point, can differ in band,
+    /// and about a third of such pairs escalate: a refusing class, of
+    /// pairs a body holds with one vertex as two coordinates.
+    #[test]
+    fn spans_touching_at_one_coordinate_read_a_touch_or_escalate_at_the_least_band() {
+        let eps = geom_core::tolerance::EPS_MIN;
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        let mut rng = test_utils::fuzz::start("census-touch-at-one-coordinate");
+        let mut drawn = 0;
+        while drawn < test_utils::fuzz::scaled(400) {
+            let len = rng.range(900.0, 1500.0);
+            let Some((read, order)) = touch_at_one_coordinate(&mut rng, len, band) else {
+                continue;
+            };
+            drawn += 1;
+            assert!(
+                matches!(read, None | Some(None)),
+                "{len} m: read an overlap {read:?} — {}",
+                test_utils::fuzz::replay()
+            );
+            assert!(
+                matches!(order, None | Some(core::cmp::Ordering::Equal)),
+                "{len} m: a's end and b's start read {order:?} — {}",
+                test_utils::fuzz::replay()
+            );
+        }
+    }
+
 }
 
 #[cfg(test)]
