@@ -26,3 +26,4 @@
 | Off the question | `merge_faces`' `OutsideInventory` arm never refuses at check 12; the lens belongs in the class; the self-loop fixture is invalid | `Reach::of_face_region` takes vertices as bare caller points under a reason string |
 
 - Round 2 dispatched at 01:18Z to both by send_message (brief `oneround/briefs` @ `194cbd5016d`, `briefs/face-known-point-r2-to-{A,B}.md`, each holding the other's round-1 report verbatim): five points (the means, the sentence, the refusal's two causes, provenance into geom-brep, the class).
+- Round 2, B delivered (message queued 01:21:43Z) (`round-2/B.md`, verbatim).
