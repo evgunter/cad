@@ -14623,7 +14623,7 @@ fn present_plane_corner<'a>(
         ),
         _ => None,
     };
-    if let Some(k) = wedge {
+    if let Some(k) = wedge.filter(|_| false) {
         let run = [a[0] * at(along), a[1] * at(along)];
         return Ok(Presentation::Of(Box::new(Presented {
             surface,
