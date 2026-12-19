@@ -12,3 +12,4 @@
   - B = `claude-opus-5-5`, `session_01EdpJs6xotVmkCtJouy5Yk5`;
   - C = `claude-opus-5-5`, `session_01EdpJs8U7YSjKk5ktMKZzmq`.
 - Round 1, B delivered (message queued 00:07:07Z on 2026-12-19) (`round-1/B.md`, verbatim). A and C pending.
+- Round 1, C delivered (message queued 00:10:02Z) (`round-1/C.md`, verbatim). A pending.
