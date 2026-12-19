@@ -192,15 +192,28 @@ pub(crate) fn fit_states<const M: usize, const N: usize, S: SectionSystem<M, N>>
         |k: usize| -> Option<Vec<Point2<f64>>> { states.iter().map(|s| sys.feet(s)[k]).collect() };
     let (chart_a, chart_b) = (chart(0), chart(1));
     let (carrier, pa, pb) = fit_branch(&points, [chart_a.as_deref(), chart_b.as_deref()])?;
-    // The carrier certified is the one whose world write-back is exact
-    // (`pose`, the write-back rule).
-    let carrier = sys
-        .grid()
-        .carrier_snapped(&carrier)
+    Ok((on_grid(sys, &carrier)?, pa, pb))
+}
+
+/// **`carrier` on the world's grid about `sys`'s anchor**: the carrier
+/// certified is the one whose world write-back is exact (`pose`, the
+/// write-back rule). Every carrier a section certifies passes here after
+/// its last change of control points (the fit, a node's grading, the
+/// Hermite candidate); a carrier already on the grid is returned as it is.
+///
+/// # Errors
+///
+/// [`SsiError::UnsupportedCertificate`] ([`CARRIER_OFF_GRID`]) where a
+/// control point lies outside the anchor's reach.
+fn on_grid<const M: usize, const N: usize, S: SectionSystem<M, N>>(
+    sys: &S,
+    carrier: &NurbsCurve3<f64>,
+) -> Result<NurbsCurve3<f64>, SsiError> {
+    sys.grid()
+        .carrier_snapped(carrier)
         .ok_or(SsiError::UnsupportedCertificate {
             what: CARRIER_OFF_GRID,
-        })?;
-    Ok((carrier, pa, pb))
+        })
 }
 
 /// The refusal of a carrier with a control point outside its anchor's
@@ -757,6 +770,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                 let mut level = 0;
                 loop {
                     let (carrier, pa, pb) = self.graded((end, level), states, fitted.clone())?;
+                    let carrier = on_grid(self.sys, &carrier)?;
                     let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
                     match certify::certify_located(
                         &carrier,
@@ -858,6 +872,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         end: BranchEnd,
         march_tol: f64,
     ) -> Result<SsiBranch, SsiError> {
+        let carrier = on_grid(self.sys, &carrier)?;
         let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
         let cert = certify::certify_branch(
             &Curve3::Nurbs(std::sync::Arc::new(carrier.clone())),
