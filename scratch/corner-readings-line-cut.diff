@@ -1,0 +1,92 @@
+diff --git a/crates/topo/src/clearance.rs b/crates/topo/src/clearance.rs
+index fd17b6156..118c3a822 100644
+--- a/crates/topo/src/clearance.rs
++++ b/crates/topo/src/clearance.rs
+@@ -7294,6 +7294,16 @@ fn cut_at<T: Real>(
+             let (shared, band) = shared?;
+             shared_cut(cell, root, axis, shared, band)
+         })
++        .or_else(|| {
++            injective::line_cut(
++                &root.boundary,
++                &root.surface,
++                axis,
++                (cell.u, cell.v),
++                shared.map_or(&[][..], |(s, _)| s),
++            )
++        })
++        .filter(|&at| lo < at && at < hi)
+         .unwrap_or_else(|| geom::mid_param(lo, hi))
+ }
+ 
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index 236ff5d3b..013837a6f 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -4153,6 +4153,66 @@ pub(crate) fn corner_cut(
+         .min_by(|x, y| (x - middle).abs().total_cmp(&(y - middle).abs()))
+ }
+ 
++/// **Where the walk cuts a cell on a line before it halves it**: a bound
++/// of a stored line holding `axis` that lies strictly inside the cell's
++/// span on `axis`, of a line whose edge reaches the cell (its run along
++/// the line, read where it may run, [`Span::cover`], meets the cell's
++/// span on the other axis). Each bound of a wide enclosure is a cut, so
++/// no cell is cut strictly inside one value's enclosure, and a cell that
++/// lies inside one reads that line. Of several, the nearest the cell's
++/// middle. `None` where no such bound lies inside.
++///
++/// Halving a cell a line crosses leaves the line inside both halves, at
++/// every depth: a halving midpoint lands on a stored value only by
++/// chance. Cut on the line, each part reads it at its side, three ways
++/// ([`on_cell_side`]).
++///
++/// A line on a periodic axis is moved to the copy nearest the cell's
++/// middle, as [`corner_cut`] moves it.
++pub(crate) fn line_cut(
++    b: &Boundary,
++    surface: &Surface<Interval>,
++    axis: Axis,
++    cell: ChartRect,
++    shared: &[usize],
++) -> Option<f64> {
++    let ((lo, hi), other) = (axis.of(cell), axis.other());
++    let (olo, ohi) = other.of(cell);
++    let (middle, near) = (geom::mid_param(lo, hi), geom::mid_param(olo, ohi));
++    let mut best: Option<f64> = None;
++    for (ei, e) in b.edges.iter().enumerate() {
++        if shared.contains(&ei) {
++            continue;
++        }
++        for u in &e.uses {
++            let Some(iso) = u.iso.filter(|iso| iso.held == axis) else {
++                continue;
++            };
++            let reaches = iso.full
++                || along(b, e.ends, u, iso).is_some_and(|r| {
++                    turned_copies(r, near, periodic(surface, other))
++                        .map(Span::cover)
++                        .any(|(a, z)| a <= ohi && olo <= z)
++                });
++            if !reaches {
++                continue;
++            }
++            let at = if periodic(surface, axis) {
++                wrap(iso.at, middle)
++            } else {
++                iso.at
++            };
++            for x in [at.lo(), at.hi()] {
++                if lo < x && x < hi && best.is_none_or(|c| (x - middle).abs() < (c - middle).abs())
++                {
++                    best = Some(x);
++                }
++            }
++        }
++    }
++    best
++}
++
+ /// **The one line of `axis` among the edges `shared` that the cell
+ /// meets on that axis**: a use of one of those edges whose chart image
+ /// holds `axis` at a value within the cell's closed range there, moved
