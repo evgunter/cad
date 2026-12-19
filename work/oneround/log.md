@@ -3638,3 +3638,13 @@ Times in this entry are clock readings where given. The first three items happen
   - **Lane runs:** 137/137 rows of the edited files; geom-brep and topo ci 8,553/8,553.
   - **No hosted run yet:** main conflicted on `.config/nextest.toml`'s slow-set filter. The lane's merge `70def9a087` is told to push.
   - **Confirming reads** sent to R1 and R2 on the frozen `0208495e30` (`march-state-confirm-2.md` @ `968a903091`).
+- 22:15Z — **PR 9031, delta read 4: APPROVE** (`oneround/review-frame-rotation-9d26fa2c` @ `522f5a8692`, `review/PR-9031/delta-4.md`). No MAJOR, no MINOR. All four claims stand, each by a run:
+  - the Interval decision agrees with an exact sign test on 400,000 columns (231,519 straddling);
+  - `det_margin` is bit-identical on 300,000 matrices;
+  - the 8,000 draws still kill three mutants.
+  - **NITs, sent to the lane as one commit:**
+    - N1 (demonstrated): the exact read sums its expansion to f64 before comparing, so 9u + 2⁻¹¹⁰ is kept. The fix decides the comparison as an expansion;
+    - N2: the body is stale;
+    - N3: a long doc line, and the agreement row doesn't assert both branches are reached;
+    - N4: `keeps_its_bits` lacks a finiteness check.
+  - **Scope gap, mine:** no reviewer had read fix pass 4 (`164193d64e..47975b89fd`); I had checked it myself and sent back only its f64 filter. It is now delta read 5, on the frozen `d8d40f9a7d`, with six claims (the keep on every crossing mint, the worst stored Gram, the re-pins' reasons, the sidecar, nothing newly refused, no f64 bound).
