@@ -2807,7 +2807,8 @@ pub(crate) fn corner_mode() -> u8 {
     *M.get_or_init(|| match std::env::var("CORNER_MODE").as_deref() {
         Ok("exact") => 1,
         Ok("encl") => 2,
-        _ => 0,
+        Ok("main") => 0,
+        _ => 2,
     })
 }
 fn trace(site: &str, msg: impl FnOnce() -> String) {
@@ -3952,7 +3953,7 @@ fn along(u: &Use, iso: Iso) -> Option<Interval> {
 /// PROTOTYPE: with env `SLACK2` set, main's `few_ulps` is kept at two
 /// sites only, the vacuous touch and the cover's want (`inward`).
 fn fu2(x: f64) -> f64 {
-    if std::env::var_os("SLACK2").is_some() { few_ulps(x) } else { fu(x) }
+    if std::env::var_os("NO_SLACK2").is_none() { few_ulps(x) } else { fu(x) }
 }
 fn inward(want: (f64, f64)) -> (f64, f64) {
     (want.0 + fu2(want.0), want.1 - fu2(want.1))
