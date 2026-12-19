@@ -1,20 +1,46 @@
 //! Item 0 probe: a ball with two flat faces whose circles touch at one
 //! point P (the two planes meet along a line tangent to the sphere at P),
 //! through `import_step`; then tessellation and mass properties.
-#![allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::disallowed_methods)]
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
+#![allow(
+    clippy::all,
+    clippy::pedantic,
+    clippy::nursery,
+    clippy::disallowed_methods
+)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::print_stdout
+)]
 #![allow(missing_docs)]
 
 use geom_core::Tol;
 use step_import::{ImportOptions, StepImport, import_step};
 
 type V3 = [f64; 3];
-fn add(a: V3, b: V3) -> V3 { [a[0] + b[0], a[1] + b[1], a[2] + b[2]] }
-fn mul(a: V3, s: f64) -> V3 { [a[0] * s, a[1] * s, a[2] * s] }
-fn dot(a: V3, b: V3) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
-fn cross(a: V3, b: V3) -> V3 { [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] }
-fn unit(a: V3) -> V3 { mul(a, 1.0 / dot(a, a).sqrt()) }
-fn f(p: V3) -> String { format!("({:.17E},{:.17E},{:.17E})", p[0], p[1], p[2]) }
+fn add(a: V3, b: V3) -> V3 {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+fn mul(a: V3, s: f64) -> V3 {
+    [a[0] * s, a[1] * s, a[2] * s]
+}
+fn dot(a: V3, b: V3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+fn cross(a: V3, b: V3) -> V3 {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+fn unit(a: V3) -> V3 {
+    mul(a, 1.0 / dot(a, a).sqrt())
+}
+fn f(p: V3) -> String {
+    format!("({:.17E},{:.17E},{:.17E})", p[0], p[1], p[2])
+}
 
 /// Ball of radius `r` at `centre`, axis `axis`; P = centre + r·u; the two
 /// planes contain the line through P along `t` (tangent to the sphere),
@@ -33,7 +59,14 @@ fn ball_two_flats(r: f64, centre: V3, axis: V3, u: V3, t: V3, b1: f64, b2: f64) 
     let x1 = unit([p[0] - c1[0], p[1] - c1[1], p[2] - c1[2]]);
     let x2 = unit([p[0] - c2[0], p[1] - c2[1], p[2] - c2[2]]);
     let ax = unit(axis);
-    let refd = unit(cross(ax, if ax[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] }));
+    let refd = unit(cross(
+        ax,
+        if ax[0].abs() < 0.9 {
+            [1.0, 0.0, 0.0]
+        } else {
+            [0.0, 1.0, 0.0]
+        },
+    ));
     format!(
         "ISO-10303-21;
 HEADER;
@@ -111,7 +144,15 @@ fn main() {
     let tol = Tol::witness();
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("one") {
-        let text = ball_two_flats(10.0, [0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.5, 0.5);
+        let text = ball_two_flats(
+            10.0,
+            [0.0; 3],
+            [0.0, 0.0, 1.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            0.5,
+            0.5,
+        );
         match import_step(&text, &ImportOptions::default(), tol) {
             Ok(_) => println!("imported"),
             Err(e) => println!("{}", e.render()),
@@ -119,30 +160,72 @@ fn main() {
         return;
     }
     if args.get(1).map(String::as_str) == Some("dump") {
-        print!("{}", ball_two_flats(10.0, [0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.5, 0.5));
+        print!(
+            "{}",
+            ball_two_flats(
+                10.0,
+                [0.0; 3],
+                [0.0, 0.0, 1.0],
+                [1.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0],
+                0.5,
+                0.5
+            )
+        );
         return;
     }
     // (axis, u, t): the poles off the face's boundary in each.
     let poses: [(&str, V3, V3, V3); 3] = [
-        ("poles-clear", [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
-        ("tilted", [0.3, 0.4, 0.866], [0.8, -0.6, 0.0], [0.36, 0.48, -0.8]),
+        (
+            "poles-clear",
+            [0.0, 0.0, 1.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+        ),
+        (
+            "tilted",
+            [0.3, 0.4, 0.866],
+            [0.8, -0.6, 0.0],
+            [0.36, 0.48, -0.8],
+        ),
         ("axis-x", [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
     ];
-    for (r, centre) in [(10.0, [0.0; 3]), (1000.0, [0.0; 3]), (10.0, [300.0, -200.0, 50.0])] {
+    for (r, centre) in [
+        (10.0, [0.0; 3]),
+        (1000.0, [0.0; 3]),
+        (10.0, [300.0, -200.0, 50.0]),
+    ] {
         for (name, axis, u, t) in poses {
-            let t = { let uu = unit(u); let k = dot(t, uu); unit([t[0] - k * uu[0], t[1] - k * uu[1], t[2] - k * uu[2]]) };
+            let t = {
+                let uu = unit(u);
+                let k = dot(t, uu);
+                unit([t[0] - k * uu[0], t[1] - k * uu[1], t[2] - k * uu[2]])
+            };
             for (b1, b2) in [(0.5, 0.5), (0.3, 0.9), (1.2, 0.2), (0.05, 0.05)] {
                 let text = ball_two_flats(r, centre, axis, u, t, b1, b2);
                 let out = match import_step(&text, &ImportOptions::default(), tol) {
                     Ok(StepImport::Solid { body, .. }) => {
                         let mesh = match mesh::tessellate(&body, 0.01 * r, tol) {
-                            Ok(m) => format!("mesh ok ({} tris)", m.patches.iter().map(|p| p.triangles.len()).sum::<usize>()),
-                            Err(e) => format!("mesh refuses: {}", format!("{e:?}").chars().take(100).collect::<String>()),
+                            Ok(m) => format!(
+                                "mesh ok ({} tris)",
+                                m.patches.iter().map(|p| p.triangles.len()).sum::<usize>()
+                            ),
+                            Err(e) => format!(
+                                "mesh refuses: {}",
+                                format!("{e:?}").chars().take(100).collect::<String>()
+                            ),
                         };
                         format!("imported (tier 3 passed); {mesh}")
                     }
                     Ok(_) => "imported (not a solid)".to_string(),
-                    Err(e) => format!("refused: {}", e.render().replace('\n', " ").chars().take(260).collect::<String>()),
+                    Err(e) => format!(
+                        "refused: {}",
+                        e.render()
+                            .replace('\n', " ")
+                            .chars()
+                            .take(260)
+                            .collect::<String>()
+                    ),
                 };
                 println!("r{r}/c{}/{name}/b{b1},{b2}\t{out}", centre[0]);
             }

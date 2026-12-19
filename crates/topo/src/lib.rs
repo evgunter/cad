@@ -1753,7 +1753,7 @@ pub use props::{
     SignLimit, SignNames, Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of,
     classify_shells_structural, mass_properties, mass_properties_structural,
 };
-pub use provenance::{Provenance, SplitLineageCycle};
+pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // The query VOCABULARY rides at the root like every other type;
 // the query DOORS (materializers, predicates) keep their module
 // identity, like `readback`'s.
