@@ -3471,3 +3471,10 @@ Times in this entry are clock readings where given. The first three items happen
     - B: only where the window would have been `full_turn()`;
     - A: only where a line of the face holds a window end, three ways.
   - **The lane builds both** (N and N′) beside S, reporting where each fires.
+- 17:45Z — **Corner fork: run N (B's narrowed seam start) clears both refusals** (lane note `lane/round19-N-1744.md` @ `1dcbd5ec9`).
+  - **Green:** the mirrored vertex at f64 and Interval, the cone top's 30 legs at both scalars, the nodes, and rows 2 and 3. The torus keeps its own window; the cones are seam-started.
+  - **New finding:** INNER's whole-turn window is one ulp short of a turn. The two-poles face's width encloses exactly TAU − ulp, outside the turn's enclosure, leaving a sliver at the seam that no copy covers.
+  - **Posed boundaries** copy their facts. `min_separation` reads bare windows; whether it reaches `sheets` is unchecked. A posed-line clause for row 3 is not cheap.
+  - **The face-keyed guard mutants** never read embedded.
+  - **The full list runs on N**, then N′ on the key legs.
+  - **Round 21 to the designers** (`briefs/corner-r21.md` @ `a63c6bf6c`): the ulp-short turn, N or N′, whether the `sheets` real form lands here, and the landing state.
