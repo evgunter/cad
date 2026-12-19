@@ -2899,3 +2899,9 @@ Times in this entry are clock readings where given. The first three items happen
   - Delta read 2 dispatched (`briefs/fillet-centre-delta-2.md` @ 64bd127832c). It merges after Ev answers 9013.
 - Class: a CI check that runs in lint but not in `scripts/gates` (`payload-rung-sweep.py --check`) is missed by a lane that runs the gates locally.
 - 00:13Z Sine-claim fork: all three first reports are in (00:07Z to 00:12Z) and recorded verbatim on the analysis branch with the first-reports table. All three say neither reading as posed: classify by what each arm is acted on as, with a Zero arm read as geometry an extent claim, and none would literally owe every pose a claim. They split on six points: the definite arm (a licence on one number, or `SomeNonzero`); `line_pairs`; the spline row; `meeting_lines_hold`; PR 7948's lever bullet; and `cap_pair_corner`. Round 2 sent (`briefs/sine-r2-to-{A,B,C}.md` @ 4b1122bc174).
+- 00:16Z PR 9017's delta read 2 is in: APPROVE in both states, no MAJOR or MINOR (report @ fbe34df5b04). MAJOR 1 and MAJOR 2 are confirmed by execution; battery M builds 0→refused; the class 3 counts are confirmed. Class 3 is "class 1 seen through the ladder", not natural, and also includes an r = 1 body at 1e-9. The lane restates class 3 in the body and holds. **PR 9017 is ready, and merges in the state Ev chooses on 9013.** The reviewer is released.
+- 00:16Z Sine-claim fork: round 2 from A and C is in, verbatim on the analysis branch.
+  - A moves to the licence reading at dividing sites and withdraws "one decision serves both".
+  - C moves to claims-only on `line_pairs` (probe) and to recasting the spline row.
+  - A and C agree on scoping PR 7948's lever sentence for budgets; any change to that text is Ev's.
+  B pending.
