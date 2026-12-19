@@ -3621,3 +3621,14 @@ Times in this entry are clock readings where given. The first three items happen
   - **The 2e-13 reds are main's,** test for test: the bar, the vertex P − T, the wedge, the tee, and the rod and stub mirrored.
   - **One pin stays,** the notched donut mirrored at ε < 1e-12 (plane/torus, Departure). Every other pin is now `None`, and the env-gated helpers are gone.
   - **Owed by the lane** (re-sent): rows 2 and 3 with their mutants; topo's unit rows re-pinned; the strip key filed. Also the work rows the old pin docs cited, each with whether the landing falsifies it, left for me to close. The hosted slow set (run 50536987959) is about 70 minutes in.
+- 21:56Z — **PR 9031: the keep path is redone at Interval** (head `d8d40f9a7d`).
+  - **`39c7d605c9`:** `exact_gram_within` decides each Gram entry from its Interval enclosure. It reads the exact expansion only where the enclosure straddles 9u, and the f64 hand filter is gone. `det_margin` is factored out of `charged_margins` with the same arithmetic and reads the existing charge door. Cost: about 510 ns per `gram_schmidt` call.
+  - **`d8d40f9a7d`:** the idempotence row's draws are cut to 8,000, under the edited-row time bar, which the first push missed (0.305 s against 0.25).
+  - **Hosted:**
+    - run 50534493044's slow-set reds are main's (m10_bulge, the wide_barred digests, and square_wall at seed 0x61e9139277a057c8, the same on main by hand);
+    - run 50538197319's slow set stalled in its build step at 60 min, so I reran the failed job.
+  - **Short delta read sent** to the reviewer session on four claims:
+    - no f64 bound;
+    - the Interval decision agrees with the exact read within an ulp of 9u;
+    - `det_margin` is bit for bit;
+    - the 8,000 draws still kill a non-idempotent mint.
