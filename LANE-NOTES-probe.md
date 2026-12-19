@@ -30,3 +30,9 @@
   Stuck leg: run B (no NEAR) 5 s pass; run A (NEAR) still stalls >300 s.
 - Full runs: p16_A.sh / p16_B.sh, filter r16.filter, logs p16_{A,B}.log, .res when done.
 - After: if a run holds all → eight bodies at 4 ε, then hosted; then r14 pin re-run on that state.
+
+## 15:06Z
+- r16 runs finished & reported ~15:00 (provisional; superseded). 4 orchestrator msgs (13:35-13:48) arrived late at 15:05:
+  r17-lane (sheets end-type fix + row-3 gate) and r18-build (replaces r16: sheets fix + row-3 gate; r13 gates + CR_SEAM3,
+  NO WINLINE; run P no NEAR, run Q NEAR equality form: on side iff p.min(q)==0, past iff p.min(q)>=0; diff print on any stall/refusal).
+- Also asked: third print — the call building lune 1v3's s=e=[0,π] under encl+SLACK2+INNER.
