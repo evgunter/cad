@@ -81,12 +81,128 @@ pub(crate) fn face_region<T: geom_brep::ScalarLanes>(
             BoundaryMember::Isolated { .. } => None,
         })
         .collect();
+    // PROBE (oneround/face-pair-door-interior-probe, never merged): the
+    // points of the face's carrier `face_placement` decides inside the
+    // face, among the candidates `interior_candidates` names.
+    let mut vertices = vertices;
+    if std::env::var_os("FPD_NO_INTERIOR").is_none() {
+        let surface = body.proven_face(face).surface().ok().cloned();
+        if let Some(surface) = surface {
+            for q in interior_candidates(&surface, &vertices, &edges) {
+                if matches!(
+                    crate::contain::face_placement(body, face, q, band, "fpd_probe_on_plane"),
+                    Ok(crate::contain::CurvedPlacement::Trim(Some(
+                        crate::contain::FaceContainment::In
+                    )))
+                ) {
+                    vertices.push(q);
+                }
+            }
+        }
+    }
     #[expect(
         clippy::disallowed_methods,
         reason = "known-point: the face's own boundary vertices and its boundary edges' certified carriers over their own spans, the geometry the face's region is bounded by"
     )]
     let region = Reach::of_face_region(cover, &vertices, &edges);
     Ok(region.ok().map(Arc::new))
+}
+
+/// PROBE: the foot of `p` on an analytic carrier (plane, sphere,
+/// cylinder); `None` for every other kind, or where it has none.
+fn probe_foot<T: geom_brep::ScalarLanes>(
+    surface: &geom::Surface<T>,
+    p: geom_core::Point3<T>,
+) -> Option<geom_core::Point3<T>> {
+    match surface {
+        geom::Surface::Plane { frame } => {
+            let n = frame.axis();
+            Some(p - n * (p - frame.origin()).dot(n))
+        }
+        geom::Surface::Sphere { frame, radius } => {
+            let d = p - frame.origin();
+            let len = d.norm();
+            probe_positive(len).then(|| frame.origin() + d * (radius.get() / len))
+        }
+        geom::Surface::Cylinder { frame, radius } => {
+            let a = frame.axis();
+            let d = p - frame.origin();
+            let along = a * d.dot(a);
+            let rej = d - along;
+            let len = rej.norm();
+            probe_positive(len).then(|| frame.origin() + along + rej * (radius.get() / len))
+        }
+        _ => None,
+    }
+}
+
+/// PROBE: `x` read positive past the witness band.
+fn probe_positive<T: geom_brep::ScalarLanes>(x: T) -> bool {
+    let band = Band::linear(geom_core::Tol::witness()).expect("the witness band");
+    matches!(x.sign_within(band), Ok(d) if d.sign == geom_core::Sign::Positive)
+}
+
+/// PROBE: the carrier's normal direction at `p` on it, by its foot.
+fn probe_normal<T: geom_brep::ScalarLanes>(
+    surface: &geom::Surface<T>,
+    p: geom_core::Point3<T>,
+) -> Option<geom_core::Vec3<T>> {
+    match surface {
+        geom::Surface::Plane { frame } => Some(frame.axis()),
+        geom::Surface::Sphere { frame, .. } => Some((p - frame.origin()).normalize()),
+        geom::Surface::Cylinder { frame, .. } => {
+            let a = frame.axis();
+            let d = p - frame.origin();
+            Some((d - a * d.dot(a)).normalize())
+        }
+        _ => None,
+    }
+}
+
+/// PROBE: the candidates for a point inside the face: the foot of the
+/// mean of its boundary points (the window's middle, approximately), and
+/// a step across each edge's middle into either side, a quarter of the
+/// edge's chord (or of its half-chord where it closes), put on the
+/// carrier.
+fn interior_candidates<T: geom_brep::ScalarLanes>(
+    surface: &geom::Surface<T>,
+    vertices: &[geom_core::Point3<T>],
+    edges: &[(&geom::Curve3<T>, (T, T))],
+) -> Vec<geom_core::Point3<T>> {
+    let mut out = Vec::new();
+    let mut pts: Vec<geom_core::Point3<T>> = vertices.to_vec();
+    for &(c, (t0, t1)) in edges {
+        pts.extend([c.eval(t0), c.eval(geom_core::mid_param(t0, t1)), c.eval(t1)]);
+    }
+    if !pts.is_empty() {
+        let n = T::from_f64(pts.len() as f64);
+        let mut sum = geom_core::Vec3::new(T::from_f64(0.0), T::from_f64(0.0), T::from_f64(0.0));
+        for p in &pts {
+            sum = sum + (*p - geom_core::Point3::new(T::from_f64(0.0), T::from_f64(0.0), T::from_f64(0.0)));
+        }
+        let mean = geom_core::Point3::new(T::from_f64(0.0), T::from_f64(0.0), T::from_f64(0.0)) + sum * (T::from_f64(1.0) / n);
+        out.extend(probe_foot(surface, mean));
+    }
+    for &(c, (t0, t1)) in edges {
+        let tm = geom_core::mid_param(t0, t1);
+        let dt = (t1 - t0) * T::from_f64(1e-3);
+        let m = c.eval(tm);
+        let tangent = c.eval(tm + dt) - c.eval(tm - dt);
+        let (a, b) = (c.eval(t0), c.eval(t1));
+        let chord = (b - a).norm();
+        let half = (m - a).norm();
+        let step = if probe_positive(chord - half * T::from_f64(0.5)) { chord } else { half } * T::from_f64(0.25);
+        let Some(normal) = probe_normal(surface, m) else { continue };
+        let across = normal.cross(tangent);
+        if !probe_positive(across.norm()) {
+            continue;
+        }
+        let across = across.normalize();
+        for sign in [1.0, -1.0] {
+            out.extend(probe_foot(surface, m + across * (step * T::from_f64(sign))));
+        }
+    }
+    out
 }
 
 /// [`face_extent`]'s refusal: `face` has no cover, and why.
