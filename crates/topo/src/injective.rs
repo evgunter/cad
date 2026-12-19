@@ -4059,6 +4059,44 @@ fn chart_corners(b: &Boundary) -> BTreeMap<VertexKey, [HalfLine<'_>; 2]> {
         .collect()
 }
 
+/// **Designer A's narrow cut**: the stored point line of `axis` (a line
+/// stored as an exact point) nearest the cell's middle, strictly inside
+/// the cell's middle half. `None` where there is none.
+pub(crate) fn point_line_cut(
+    b: &Boundary,
+    surface: &Surface<Interval>,
+    axis: Axis,
+    cell: ChartRect,
+) -> Option<f64> {
+    let (lo, hi) = axis.of(cell);
+    let middle = geom::mid_param(lo, hi);
+    let q = (hi - lo) / 4.0;
+    let mut best: Option<f64> = None;
+    for e in &b.edges {
+        for u in &e.uses {
+            let Some(iso) = u.iso.filter(|iso| iso.held == axis) else {
+                continue;
+            };
+            if iso.at.lo() != iso.at.hi() {
+                continue;
+            }
+            let at = if periodic(surface, axis) {
+                wrap(iso.at, middle)
+            } else {
+                iso.at
+            };
+            let x = at.lo();
+            if lo + q < x
+                && x < hi - q
+                && best.is_none_or(|c| (x - middle).abs() < (c - middle).abs())
+            {
+                best = Some(x);
+            }
+        }
+    }
+    best
+}
+
 /// **Where the walk cuts a cell of this face that holds one of its
 /// reflex chart corners in it**, on `axis` (the walk's split,
 /// `clearance`'s `cut_at`): the line on `axis` of such a corner, the
