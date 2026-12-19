@@ -59,8 +59,8 @@ fn wiggle_carrier(a: f64) -> NurbsCurve3<f64> {
 /// the number of samples whose foot-point projection did not converge.
 ///
 /// That count matters to a caller comparing a certified sup against
-/// this: a refused projection contributes `last_distance`, the final
-/// iterate's distance, which is an UPPER estimate of the true distance
+/// this: a run whose best iterate is no foot at the band contributes
+/// that iterate's distance, which is an UPPER estimate of the true distance
 /// to the surface. While it is zero the returned value is a genuine
 /// sampled sup and a bound may be required to dominate it exactly.
 fn dense_true_sup(c: &NurbsCurve3<f64>, wall: &NurbsSurface<f64>) -> (f64, usize) {
@@ -70,18 +70,16 @@ fn dense_true_sup(c: &NurbsCurve3<f64>, wall: &NurbsSurface<f64>) -> (f64, usize
         let t = f64::from(i) / 4096.0;
         let p = c.eval(t);
         let plane_res = p.y.abs();
-        let run = wall.project(p);
-        let wall_res = match run.best {
-            Some(pr) => {
-                if run.stop == geom::ProjectionStop::Budget {
-                    unconverged += 1;
-                }
-                let q = wall.eval(pr.u, pr.v);
-                p.distance(q)
+        // A foot read at the band is a stationary point, whose distance is
+        // the sample's; any other run's best iterate over-reads it.
+        let wall_res = match geom_brep::stopped_foot::foot(wall.project(p), band(), "r1_probe") {
+            Ok(foot) => {
+                let pr = foot.iterate();
+                p.distance(wall.eval(pr.u, pr.v))
             }
-            None => {
+            Err(run) => {
                 unconverged += 1;
-                f64::NAN
+                run.best.map_or(f64::NAN, |b| b.distance)
             }
         };
         sup = sup.max(plane_res.max(wall_res));
