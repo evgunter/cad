@@ -1537,11 +1537,18 @@ stand there. `Undecided` escalates
 `pair_contact` reads the same pair by), read over both faces at each
 crossing the pair is asked about: `SameOpposite` is `OppositeSides`, `SameOriented` is
 `SameSide`, and two distinct planes answer for nothing. The census reads sides in three
-other places, all through the touch analysis's `rest` module: pass 4,
-of an edge lying in a face of its own solid (`edge_in_own_face`, by
-`rest::judge`, a cylinder or cone face the edge is a ruling of read as
-its chord across the edge, `FaceSector::chord`); arm 2's touches between two solids
-(`TouchSite::verdict`, by `rest::judge`); and every point where one
+other places. Along one line it reads them by one wedge reading: two
+coincident edges' material wedges (pass 5, `line_wedges`, the reading
+the Boolean's result gate takes too), and an edge lying in a face of its
+own solid, planar or curved (pass 4, `edge_in_own_face`), each edge's
+wedge from its two faces' sheets at a point, a direction strictly inside
+it by tier 3's pinch-corner reading under names of its own, and a face
+as the straight wedge its tangent plane makes; a wall on that plane is
+read one order down by `rest::judge`, a cylinder or cone face the edge
+is a ruling of read as its chord across the edge (`FaceSector::chord`).
+Two places read through the touch analysis's `rest` module: arm 2's
+touches between two solids (`TouchSite::verdict`, by `rest::judge`);
+and every point where one
 solid touches itself, its whole link there (`sweep_self_touch_points`,
 by `rest::one_material`), a link holding a curved face, a face with a
 curved edge held at its corner, a planar face with a spline edge, or a

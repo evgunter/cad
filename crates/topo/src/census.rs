@@ -5137,6 +5137,156 @@ fn edge_in_own_face<T: geom_brep::ScalarLanes>(
     )
 }
 
+/// **Pass 4's wedge reading agrees with the touch analysis's**, which
+/// read an edge in a planar face of its own solid before it: a slab
+/// `[0, 4]² × [0, 1]` and a prism along `x` over a triangle whose apex
+/// `(y, z) = (2, 1)` lies in the slab's top, one solid. On each, the
+/// touch analysis's two links ([`rest::judge`] over the edge's and the
+/// face's) and [`edge_in_own_face`] answer alike, and as the geometry
+/// says: a wedge above the top rests, one with a sheet below it or
+/// hanging into the slab crosses, and so does the reflex wedge of a
+/// keel that the top runs through.
+#[cfg(test)]
+mod edge_in_face_agreement {
+    use super::*;
+    use crate::test_support_fixtures::{FaceGeometry, describe_as_intersections, prism_ops};
+
+    /// The prism along `x` over `profile`, `(y, z)`, across `x ∈ xs`.
+    fn along_x(body: &mut Body<f64>, profile: &[(f64, f64)], xs: (f64, f64)) {
+        prism_ops(
+            body,
+            profile,
+            xs,
+            |y, z, x| Point3::new(x, y, z),
+            FaceGeometry::Certified,
+            Tol::witness(),
+        );
+        describe_as_intersections(body, Tol::witness());
+    }
+
+    /// The slab and the triangle `(2, 1)`, `a`, `b` as one solid.
+    fn slab_and_spike(a: (f64, f64), b: (f64, f64)) -> Body<f64> {
+        let mut body = Body::<f64>::new();
+        along_x(
+            &mut body,
+            &[(0.0, 0.0), (4.0, 0.0), (4.0, 1.0), (0.0, 1.0)],
+            (0.0, 4.0),
+        );
+        // Counter-clockwise in `(y, z)`, so each face's normal points out.
+        let turn = (a.0 - 2.0) * (b.1 - 1.0) - (a.1 - 1.0) * (b.0 - 2.0);
+        let (a, b) = if turn > 0.0 { (a, b) } else { (b, a) };
+        let mut spike = Body::<f64>::new();
+        along_x(&mut spike, &[(2.0, 1.0), a, b], (1.0, 3.0));
+        crate::instance::graft_disjoint(&mut body, &spike).unwrap();
+        body.merge_all_solids().unwrap();
+        body
+    }
+
+    /// The slab less a V-trench whose keel `(2, 1)` lies in the floor
+    /// `z = 1` wall to wall, as one prism: the keel's wedge is the
+    /// reflex one, the floor through it.
+    fn keel_in_floor(a: f64, b: f64) -> Body<f64> {
+        let mut body = Body::<f64>::new();
+        along_x(
+            &mut body,
+            &[
+                (0.0, 1.0),
+                (4.0, 1.0),
+                (4.0, 2.0),
+                (2.0 + b, 2.0),
+                (2.0, 1.0),
+                (2.0 - a, 2.0),
+                (0.0, 2.0),
+            ],
+            (0.0, 4.0),
+        );
+        body
+    }
+
+    /// What each reading finds of the edge along `(y, z) = (2, 1)` in the
+    /// face on `z = 1` holding `(2, 2, 1)`: the touch analysis's verdict,
+    /// and pass 4's finding.
+    fn both(body: &Body<f64>) -> (TouchVerdict, Option<ValidationError>) {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let geo = snapshot(body);
+        let near = |p: Point3<f64>| (p.y - 2.0).abs() < 1e-12 && (p.z - 1.0).abs() < 1e-12;
+        let edges: Vec<_> = geo
+            .edges
+            .iter()
+            .filter(|e| near(e.p0) && near(e.p1))
+            .collect();
+        let [edge] = edges[..] else {
+            panic!("one edge on the line: {}", edges.len());
+        };
+        let p = Point3::new(2.0, 2.0, 1.0);
+        let faces: Vec<FaceKey> = geo
+            .faces
+            .iter()
+            .filter(|f| f.normal.z.abs() > 1.0 - 1e-12 && (f.origin.z - 1.0).abs() < 1e-12)
+            .filter(|f| {
+                matches!(
+                    placed(body, f.key, crate::held::Held::in_band(p), band, &mut Vec::new()),
+                    Some(Some(FaceContainment::In))
+                )
+            })
+            .map(|f| f.key)
+            .collect();
+        let [face] = faces[..] else {
+            panic!("one face on z = 1 holding the point: {faces:?}");
+        };
+        let old = match (
+            Link::touch_on_edge(body, &geo, edge.key, p, band),
+            Link::touch_in_face(body, &geo, face, p, band),
+        ) {
+            (Ok(a), Ok(b)) => rest::judge(&a, &b, band),
+            (Err(v), _) | (_, Err(v)) => v.into(),
+        };
+        (old, edge_in_own_face(body, &geo, edge, face, p, band))
+    }
+
+    #[test]
+    fn the_wedge_reading_and_the_touch_analysis_agree() {
+        let rests = [
+            ("upright", (1.8, 1.6), (2.2, 1.6)),
+            ("wide", (0.5, 1.4), (3.5, 1.4)),
+            ("leaning", (1.0, 1.1), (2.2, 1.6)),
+            ("needle", (1.99, 2.5), (2.01, 2.5)),
+        ];
+        let crossings = [
+            ("hanging", (2.2, 0.4), (1.8, 0.4)),
+            ("hanging aslant", (2.6, 0.5), (2.9, 0.6)),
+            ("one wall under", (1.0, 0.9), (2.2, 1.6)),
+        ];
+        let cases = rests
+            .iter()
+            .map(|&(what, a, b)| (what, slab_and_spike(a, b), false))
+            .chain(
+                crossings
+                    .iter()
+                    .map(|&(what, a, b)| (what, slab_and_spike(a, b), true)),
+            )
+            .chain([
+                ("keel", keel_in_floor(0.3, 0.3), true),
+                ("keel aslant", keel_in_floor(0.1, 0.8), true),
+            ]);
+        for (what, body, crosses) in cases {
+            let (old, new) = both(&body);
+            let old = match old {
+                TouchVerdict::Rest(_) => false,
+                TouchVerdict::Crossing => true,
+                TouchVerdict::Unread(why) => panic!("{what}: the touch analysis reads it: {why:?}"),
+            };
+            let new = match new {
+                None => false,
+                Some(ValidationError::FaceThroughEdgeWedge { .. }) => true,
+                Some(other) => panic!("{what}: pass 4 reads it, got {other:?}"),
+            };
+            assert_eq!(old, crosses, "{what}: the touch analysis crosses");
+            assert_eq!(new, crosses, "{what}: pass 4 crosses");
+        }
+    }
+}
+
 /// Where a cut of an edge's span in a face's plane sits.
 #[derive(Clone, Copy, Debug)]
 enum CutAt {
