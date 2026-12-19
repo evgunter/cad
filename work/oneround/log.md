@@ -3315,3 +3315,11 @@ Times in this entry are clock readings where given. The first three items happen
   - E2: `cut_vertex` plus the row `a_cut_at_an_edges_end_reads_its_vertex`, red with `e.far()` on 3 of 3 seeds.
   - The lane also found that pass 2's b side (`Line::param` vs `eb.far()`) read 4 in 200 000 as a false `UnrecordedContact` at ε_min, km scale. It is restored to main's `eb.len`, which reads 0, so the change moves no row.
   - The PR holds for 9580 and the hosted CI on this head.
+- 2026-12-19 14:34Z — PR 9580: the lane's pass is in at frozen head 1050bbf5a.
+  - The refusal names the admitting ε through the text-only `eps_admitting_length`. StoredLength gains PlaneOrigin and LineOrigin.
+  - The N1 and N2 rows are pinned to the refusal, each naming its unit. The composed-frame family is printing-only. BODY.md gains a 'What newly refuses' section.
+  - Local runs at three ε: only main's `enclosure_mints` is red.
+  - Dual review dispatched. The unit row's `## Tier` (H, from the row's cost letter) was written a few minutes after the draw; the SR record notes the slip.
+    - SR byte 199 → FF.
+    - R1 session_01EdpJs6BZL619rydFm71cWQ and R2 session_01EdpJs7zX7QbPqSQJvK4Fqv, both Fable 5.2, at 14:34Z.
+    - Brief: review-admission-floor.md @ 9fd7ec8adf5. Record: analysis/second-reviewer/oneround-admission-floor.
