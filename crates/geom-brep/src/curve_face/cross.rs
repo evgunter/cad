@@ -2275,13 +2275,6 @@ pub(super) fn place_past<T: Decide>(
 /// A refusal's stretch of a located root, by the end it reaches.
 type EndWindow<T> = (SpanEnd, (T, T));
 
-/// **A located root's place from its three readings** ([`place_past`]):
-/// the root's, and its slack's two ends' (`lo`, `hi`). The place where all
-/// three are joined to the same ends, or all three are past; otherwise
-/// the stretches the refusal stands on, each the slack reaching to an end
-/// and named by it: to the start's copy ahead of the slack, and back to
-/// the stop's behind it, since a slack past a closed carrier's span stands
-/// in its gap.
 /// **A root's place by the end rule, its runs read three ways**
 /// ([`Span::place_root`], [`RunReading`]): a run on the surface joins the
 /// root to its end, and one decided off does not. A run neither certified
@@ -2292,7 +2285,7 @@ type EndWindow<T> = (SpanEnd, (T, T));
 /// refusal, never a meeting dropped for a certificate that ran out. A
 /// surface with no distance reads no run ([`RunReading::Unread`]), and its
 /// roots are placed by their chords, as ever.
-fn place_by_runs<T: Decide>(
+pub(super) fn place_by_runs<T: Decide>(
     span: &Span<'_, T>,
     t: T,
     on: &dyn Fn((T, T)) -> RunReading,
@@ -2341,6 +2334,13 @@ fn place_by_runs<T: Decide>(
     }
 }
 
+/// **A located root's place from its three readings** ([`place_past`]):
+/// the root's, and its slack's two ends' (`lo`, `hi`). The place where all
+/// three are joined to the same ends, or all three are past; otherwise
+/// the stretches the refusal stands on, each the slack reaching to an end
+/// and named by it: to the start's copy ahead of the slack, and back to
+/// the stop's behind it, since a slack past a closed carrier's span stands
+/// in its gap.
 fn located_place<T: Decide>(
     span: &Span<'_, T>,
     readings: [Result<RootPlace<T>, Indeterminate>; 3],

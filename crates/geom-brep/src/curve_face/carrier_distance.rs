@@ -160,6 +160,11 @@ pub fn piece_range<T: Real>(dist: T, slope: T, ell: T, curl: Option<T>) -> (T, T
 /// The most pieces [`run_on`] reads before it certifies nothing.
 const RUN_BUDGET: usize = 64;
 
+/// The meter a refusal names where a root's place turns on a run not
+/// certified within [`RUN_BUDGET`] pieces, every point read within the
+/// band's zero ([`RunReading::Uncertified`] with no diagnosis).
+pub(super) const END_RUN_BUDGET: &str = "curve_face_end_run_budget";
+
 /// **Whether every point of `carrier` over the parameters `run`, in
 /// either order, is decided on `surface`**: within the band's zero of it
 /// ([`run_within`], by the surface's [`distance`] and [`reach`]). `false`

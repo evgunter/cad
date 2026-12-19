@@ -198,53 +198,78 @@ fn a_located_root_beside_an_end_meets_there_on_the_quadric_and_ellipse_doors() {
     }
 }
 
-/// The near-Villarceau ellipse on R 100 / r 0.01, the arc starting
-/// 1e-4 to 1e-2 m past its crossing at a quarter turn. Every such start
-/// stands within 1.5e-11 m of the torus by the exact oracle's distance,
-/// inside the zero band (ε 1e-9): C5's end rule owes the start a meeting,
-/// or a refusal, never an answer without one. Near the crossing the run
-/// from the root to the start is certified on the torus and the start
-/// meets by it; farther out the run is not certified within its budget,
-/// and the walk's root is refused over the run (`cross::place_by_runs`),
-/// where a slack meter's three readings disagreed before, and where a
-/// two-valued run reading answered no meeting.
+/// Arcs starting 1e-4 to 1e-2 m past a shallow crossing, at every crossing
+/// of three carriers: the near-Villarceau circles on R 100 / r 0.01 and
+/// on R 1 / r 0.25 (both reviews' stand-offs) and the near-Villarceau
+/// ellipse on R 100 / r 0.01. Where the start stands inside the zero band
+/// (ε 1e-9) by the exact oracle's distance, C5's end rule owes it a
+/// meeting, or a refusal, never an answer without one. Near the crossing
+/// the run from the root to the start is certified on the torus and the
+/// start meets by it; farther out the run is not certified within its
+/// budget, and the walk's root is refused over the run
+/// (`cross::place_by_runs`), where a two-valued run reading answered no
+/// meeting.
 #[test]
 fn a_root_beside_the_start_meets_there_or_refuses() {
-    let surface = torus(100.0, 0.01);
-    let carrier = near_villarceau_ellipse(100.0, 0.01);
-    let exact = truth(&carrier, &surface);
-    let root = *exact
-        .roots
-        .iter()
-        .find(|&&r| (r - core::f64::consts::FRAC_PI_4).abs() < 1e-3)
-        .unwrap_or_else(|| panic!("a crossing at a quarter turn, got {:?}", exact.roots));
+    let cases = [
+        (
+            "the circle on R 100 / r 0.01",
+            near_villarceau(100.0, 0.01, -1e-7),
+            torus(100.0, 0.01),
+        ),
+        (
+            "the circle on R 1 / r 0.25",
+            near_villarceau(1.0, 0.25, -1e-7),
+            torus(1.0, 0.25),
+        ),
+        (
+            "the ellipse on R 100 / r 0.01",
+            near_villarceau_ellipse(100.0, 0.01),
+            torus(100.0, 0.01),
+        ),
+    ];
     let (mut met, mut refused_at) = (0, 0);
-    for past in [1e-4, 2.5e-4, 2.9e-4, 3.16e-4, 5e-4, 1e-3, 3e-3, 1e-2] {
-        let params = arc_beside(&carrier, root, SpanEnd::Start, past);
-        let off = exact.distance_at(params.0).abs();
+    for (name, carrier, surface) in &cases {
+        let read_before = met + refused_at;
+        let exact = truth(carrier, surface);
         assert!(
-            off <= band().zero(),
-            "{past:e}: the start stands {off:e} m off"
+            !exact.roots.is_empty(),
+            "{name}: the conic crosses the torus"
         );
-        let (meetings, refused) = read(&carrier, &surface, params);
-        let at_start: Vec<_> = meetings
-            .iter()
-            .filter(|m| m.on_span.end() == Some(SpanEnd::Start))
-            .collect();
-        match (refused, at_start.len()) {
-            (_, 1) => {
-                assert!(
-                    located_at(at_start[0], SpanEnd::Start),
-                    "{past:e}: the start's meeting is the root's by its run, got {meetings:?}"
-                );
-                met += 1;
+        for &root in &exact.roots {
+            for past in [
+                1e-4, 2.5e-4, 2.9e-4, 3.16e-4, 5e-4, 1e-3, 1.2e-3, 3e-3, 1e-2,
+            ] {
+                let params = arc_beside(carrier, root, SpanEnd::Start, past);
+                if exact.distance_at(params.0).abs() > band().zero() {
+                    continue;
+                }
+                let (meetings, refused) = read(carrier, surface, params);
+                let at_start: Vec<_> = meetings
+                    .iter()
+                    .filter(|m| m.on_span.end() == Some(SpanEnd::Start))
+                    .collect();
+                let what = format!("{name} at {root}, {past:e} past");
+                match (refused, at_start.len()) {
+                    (_, 1) => {
+                        assert!(
+                            located_at(at_start[0], SpanEnd::Start),
+                            "{what}: the start's meeting is the root's by its run, got {meetings:?}"
+                        );
+                        met += 1;
+                    }
+                    (true, 0) => refused_at += 1,
+                    _ => panic!("{what}: an answer with no meeting at the start, got {meetings:?}"),
+                }
             }
-            (true, 0) => refused_at += 1,
-            _ => panic!("{past:e}: an answer with no meeting at the start, got {meetings:?}"),
         }
+        assert!(
+            met + refused_at > read_before,
+            "{name}: some start stands inside the zero band"
+        );
     }
     assert!(
-        met >= 3 && refused_at >= 1,
+        met >= 20 && refused_at >= 1,
         "{met} met, {refused_at} refused"
     );
 }
