@@ -192,7 +192,7 @@ mod interval {
         if !past_box.is_empty() {
             let eps = Tol::witness().eps();
             assert!(
-                eps > 1e-12,
+                eps > test_utils::least_eps(),
                 "at eps = {eps} an in-box pair separates, yet every separating pair met is past \
                  the session box: {}",
                 past_box.join(", ")

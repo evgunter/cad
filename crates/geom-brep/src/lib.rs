@@ -75,6 +75,8 @@ pub mod edge_nurbs;
 pub mod edge_wedge;
 pub mod enters;
 #[cfg(test)]
+mod admission_family_rows;
+#[cfg(test)]
 mod exact_dyadic;
 #[cfg(any(test, feature = "test-support"))]
 #[cfg_attr(

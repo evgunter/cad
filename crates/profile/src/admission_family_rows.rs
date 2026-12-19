@@ -1,0 +1,91 @@
+//! **The admission floor's family at the segment–circle site**: the row
+//! calls the site's own generic formulas ([`crate::seg`]'s line segment
+//! as [`crate::seg::build_constructed_seg`] builds it, its chord line's
+//! height of the circle's centre, and [`crate::seg::circle_foot_miss`]),
+//! at `f64` and at `Interval`, on a segment from one corner of the
+//! session box's sketch plane to the opposite one, and holds the `f64`
+//! value within the admission floor of both ends of the enclosure (the
+//! geom-core README, "Float rounding"). The harness is shared
+//! ([`test_utils::admission`]); the same family on carriers the reach
+//! door admits is printed beside it, not held.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom_core::tolerance::{
+    ADMISSION_FLOOR, DEFAULT_K, SESSION_BOX_DIAGONAL, SESSION_BOX_EXTENT, rounding_reach,
+};
+use geom_core::{Band, Bounds, Decide, Interval, Point2, Tol, UNIT_ROUNDOFF};
+use test_utils::admission::{Draw, Floor, Held, Reading, at_corners, family, one, within_the_reach};
+
+use crate::Segment;
+use crate::seg::{build_constructed_seg, circle_foot_miss};
+
+fn floor() -> Floor {
+    Floor {
+        extent: SESSION_BOX_EXTENT,
+        diagonal: SESSION_BOX_DIAGONAL,
+        roundoff: UNIT_ROUNDOFF,
+        floor: ADMISSION_FLOOR,
+    }
+}
+
+/// **A sketch segment clear of a circle** (`circle_foot_past_segment`):
+/// the segment from `a` to `b` in the plane, the circle's centre's foot
+/// `tc` along its chord line and the miss `min(tc, L − tc)`. The sketch's
+/// corners: `a` at `p`, `b` at `q`, and the centre `c` along the second
+/// direction from `a`, `l0` out. A segment that does not build at both
+/// scalars reads nothing.
+fn segment_circle<T: Decide>(d: &Draw) -> Option<Vec<T>> {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let pt = |x: f64, y: f64| Point2::new(T::from_f64(x), T::from_f64(y));
+    let (a, b) = (pt(d.p[0], d.p[1]), pt(d.q[0], d.q[1]));
+    let c = pt(
+        d.p[0] - d.b[0].abs() * d.lengths[0],
+        d.p[1] - d.b[1].abs() * d.lengths[0],
+    );
+    let line = build_constructed_seg(a, b, Segment::Line, band).ok()?;
+    let tc = line.chord_line().height(c);
+    Some(vec![line.len, tc, circle_foot_miss(&line, tc)])
+}
+
+fn reads(d: &Draw) -> Vec<Reading> {
+    match (segment_circle::<f64>(d), segment_circle::<Interval>(d)) {
+        (Some(f), Some(i)) => f
+            .into_iter()
+            .zip(i)
+            .map(|(value, e)| Reading {
+                value,
+                lo: e.lo(),
+                hi: e.hi(),
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// **The segment–circle family holds the floor at the diagonal**, read
+/// by its site's own formulas; it prints its worst reading in `u·D`, and
+/// its worst on carriers the reach door admits beside it.
+#[test]
+fn the_segment_circle_family_holds_its_reading_within_the_floor_at_the_diagonal() {
+    let f = floor();
+    let tilt = one(1e-3, 2e2);
+    let lengths = |rng: &mut test_utils::fuzz::Rng| [tilt(rng), 0.0, 0.0];
+    family(
+        &f,
+        "segment_circle",
+        Held::ToTheBudget,
+        lengths,
+        |rng, l| at_corners(&f, rng, l),
+        reads,
+    );
+    let r = rounding_reach(test_utils::least_eps(), DEFAULT_K);
+    family(
+        &f,
+        "segment_circle within the reach",
+        Held::Printed,
+        lengths,
+        |rng, l| within_the_reach(r, rng, l),
+        reads,
+    );
+}

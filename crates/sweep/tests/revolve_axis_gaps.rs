@@ -694,11 +694,11 @@ fn a_kink_in_a_pocket_has_the_outer_loops_reading() {
             Tol::witness(),
         ) {
             Ok(t) => t,
+            // The reach refusal, read off the typed error: a face whose
+            // cone stores its apex past the reach.
             Err(e)
-                if e.render(geom_brep::recourse::Reading::Build)
-                    .contains("a cone's apex")
-                    && e.render(geom_brep::recourse::Reading::Build)
-                        .contains("past the run's rounding reach") =>
+                if format!("{e:?}").contains("PastRoundingReach")
+                    && format!("{e:?}").contains("what: Apex") =>
             {
                 refused.push(s);
                 continue;
@@ -706,9 +706,16 @@ fn a_kink_in_a_pocket_has_the_outer_loops_reading() {
             // The kink's collapsed run fails attachment at some ε, on a
             // single-run shell as well:
             // work/lathe/a-near-collinear-kink-on-a-full-revolve-refuses-as-a-kernel-defect.md.
+            // Matched whole enough that the edge door's reach refusal
+            // ("the minted edge's description does not certify: the edge
+            // cannot be read: its carrier stores …") cannot pass as it.
             Err(e)
-                if e.render(geom_brep::recourse::Reading::Build)
-                    .contains("description does not certify") =>
+                if !format!("{e:?}").contains("PastRoundingReach")
+                    && e.render(geom_brep::recourse::Reading::Build).contains(
+                        "description does not certify: the unified conventional residual at sample",
+                    )
+                    && e.render(geom_brep::recourse::Reading::Build)
+                        .contains("definitely exceeds the tolerance band") =>
             {
                 println!(
                     "SKIPPED at ε {eps:e}: {what}: the filed kink attachment defect: {e_at}",

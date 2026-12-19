@@ -173,6 +173,8 @@ pub mod euler;
 pub mod euler_kill;
 pub mod euler_ring;
 #[cfg(test)]
+mod admission_family_rows;
+#[cfg(test)]
 pub(crate) mod euler_theorem;
 pub(crate) mod face_boundary;
 pub mod face_boxes;

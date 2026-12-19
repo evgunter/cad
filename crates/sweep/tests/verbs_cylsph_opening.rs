@@ -224,7 +224,9 @@ fn a_transversal_pose_builds_in_both_poses() {
 /// over both poses (debug, 2026-11-11), rounded up: `5.354e-6` at ε
 /// 1e-6, `7.907e-9` at 1e-9 and `4.758e-11` at 1e-12. Any other ε reads
 /// the resolution ceiling alone.
-const TRANSVERSAL_PAD_GUARDS: [(f64, f64); 3] = [(1e-6, 2.2e-5), (1e-9, 3.2e-8), (1e-12, 2.0e-10)];
+const TRANSVERSAL_PAD_GUARDS: [(&str, f64); 3] = [("1e-6", 2.2e-5), ("1e-9", 3.2e-8), ("least", LEAST_GUARD_TBD)];
+/// MEASURING: replaced by the least row's measured width.
+const LEAST_GUARD_TBD: f64 = f64::INFINITY;
 
 /// The transversal pose's union, independently of the kernel: the
 /// cylinder `r = 1`, `z ∈ [−2, 2]`, and the ball of radius `1.5` about

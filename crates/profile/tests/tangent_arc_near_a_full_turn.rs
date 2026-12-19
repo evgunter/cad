@@ -81,12 +81,14 @@ fn f64_replay_or_unresolvable(
     what: &str,
 ) -> Option<ConstructedLoop<f64>> {
     let eps = tol().get().eps;
+    let row = test_utils::eps_row(eps);
     let pinned = REFUSES_PAST_RESOLUTION
         .iter()
-        .find(|(e, _)| *e == eps)
+        .find(|(e, _)| *e == row)
         .map(|(_, rows)| rows.contains(&what));
     let refusal = match try_replay_at::<f64>(steps) {
         Ok(lp) => {
+            println!("MEASURE {what}: builds");
             assert_ne!(
                 pinned,
                 Some(true),
@@ -94,7 +96,10 @@ fn f64_replay_or_unresolvable(
             );
             return Some(lp);
         }
-        Err(e) => e,
+        Err(e) => {
+            println!("MEASURE {what}: refused");
+            e
+        }
     };
     assert_ne!(
         pinned,
@@ -132,11 +137,12 @@ fn f64_replay_or_unresolvable(
 }
 
 /// **The rows whose `f64` replay the door refuses, per ε row the gate
-/// runs**: each a sound arc on a scene that cannot resolve the door's
-/// read of it. Every row not listed builds at that ε.
-const REFUSES_PAST_RESOLUTION: &[(f64, &[&str])] = &[
+/// runs** ([`test_utils::eps_row`]): each a sound arc on a scene that
+/// cannot resolve the door's read of it. Every row not listed builds at
+/// that ε.
+const REFUSES_PAST_RESOLUTION: &[(&str, &[&str])] = &[
     (
-        1e-9,
+        "1e-9",
         &[
             "Via, R 1.37e7",
             "Via, R 1.37e8",
@@ -146,9 +152,9 @@ const REFUSES_PAST_RESOLUTION: &[(f64, &[&str])] = &[
             "tangent_arc_to, R 1.37e8",
         ],
     ),
-    (1e-6, &[]),
+    ("1e-6", &[]),
     (
-        1e-12,
+        "least",
         &[
             "Center, R 1.37e5",
             "Center, R 1.37e6",

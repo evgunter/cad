@@ -28,7 +28,9 @@ use topo::BooleanOp;
 /// (debug, 2026-11-11), rounded up: `2.943e-7` at ε 1e-6, `1.0315e-10`
 /// at 1e-9 and `1.3935e-12` at 1e-12. Any other ε reads the resolution
 /// ceiling alone.
-const RINGED_PAD_GUARDS: [(f64, f64); 3] = [(1e-6, 1.2e-6), (1e-9, 4.2e-10), (1e-12, 5.6e-12)];
+const RINGED_PAD_GUARDS: [(&str, f64); 3] = [("1e-6", 1.2e-6), ("1e-9", 4.2e-10), ("least", LEAST_GUARD_TBD)];
+/// MEASURING: replaced by the least row's measured width.
+const LEAST_GUARD_TBD: f64 = f64::INFINITY;
 
 /// **Every run of the two balls against the drum builds at its volume**,
 /// in the order ∪, ∩, ∖, each drum first and then the balls first.

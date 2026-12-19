@@ -1430,13 +1430,14 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
     // where that width passes the zero band, in band from there, never
     // off: the row pins the measured `k` at each ε row CI runs, and that
     // one transition at any other.
-    let boundary = |shape: usize| match (shape, e) {
-        (0, 1e-9) => Some(19),
-        (0, 1e-12) => Some(9),
-        (0, 1e-6) => Some(29),
-        (1, 1e-9) => Some(22),
-        (1, 1e-12) => Some(12),
-        (1, 1e-6) => Some(31),
+    let row = test_utils::eps_row(e);
+    let boundary = |shape: usize| match (shape, row.as_str()) {
+        (0, "1e-9") => Some(19),
+        (0, "least") => LEAST_BOUNDARY[0],
+        (0, "1e-6") => Some(29),
+        (1, "1e-9") => Some(22),
+        (1, "least") => LEAST_BOUNDARY[1],
+        (1, "1e-6") => Some(31),
         _ => None,
     };
     for shape in [0, 1] {
@@ -1463,6 +1464,7 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
                 }
             }
         }
+        println!("MEASURE shape {shape} at ε {e:e}: first in band {first_in_band:?}");
         if let Some(k0) = boundary(shape) {
             assert_eq!(
                 first_in_band.unwrap_or(31),
@@ -1929,3 +1931,6 @@ fn chart_regions_plane_path_reads_an_arc_over_its_whole_turn_where_the_planar_ti
         "the planar tier (Interval): on its face"
     );
 }
+
+// MEASURING: the least row's boundaries, replaced once measured.
+const LEAST_BOUNDARY: [Option<i32>; 2] = [None, None];

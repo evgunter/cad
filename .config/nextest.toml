@@ -1376,8 +1376,22 @@ failure-output = "immediate-final"
 #    0.278 s  sweep::all blend_recourse_followability::the_ring_recourse_is_screened_first_on_a_lattice_aligned_dimple
 #    0.271 s  sweep::all snowman::a_slab_cutting_a_cap_off_a_banded_ball_builds
 #    0.262 s  sweep::all band_closed_mixed_chain_shapes::a_hole_beside_the_rim_builds_where_it_clears_the_strips
+# The admission floor's family rows, each calling its sites' own formulas
+# over 4 000 draws at the corners and 4 000 within the reach (local dev,
+# alone, effort 1, the least eps): 0.29 to 0.55 s for geom-brep's, 0.18 s
+# for profile's, about 0.7 s for topo's (14 s at effort 20); and two rows in files the PR
+# edits, read over the bar on its hosted gate (run on 1050bbf5a):
+#    0.55 s  geom-brep admission_family_rows::every_family_holds_its_reading_within_the_floor_at_the_diagonal
+#    0.18 s  profile admission_family_rows::the_segment_circle_family_holds_its_reading_within_the_floor_at_the_diagonal
+#    ~0.7 s  topo admission_family_rows::the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal
+#    0.277 s sweep::all self_intersection_proves_injectivity::a_pole_cornered_balls_window_with_its_cap_outset_holds_its_face
+#    0.250 s sweep::all torus_touch_off_faces::a_touch_along_a_parallel_refuses_off_its_face
 default-filter = """
 not (
+  (binary_id(geom-brep) & test(=admission_family_rows::every_family_holds_its_reading_within_the_floor_at_the_diagonal)) |
+  (binary_id(profile) & test(=admission_family_rows::the_segment_circle_family_holds_its_reading_within_the_floor_at_the_diagonal)) |
+  (binary_id(topo) & test(=admission_family_rows::the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal)) |
+  (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::a_pole_cornered_balls_window_with_its_cap_outset_holds_its_face) | test(=torus_touch_off_faces::a_touch_along_a_parallel_refuses_off_its_face))) |
   (binary_id(sweep::all) & (test(=tilted_sphere_pair::a_pierce_off_the_seam_plane_builds_under_every_boolean) | test(=blend_recourse_followability::the_ring_recourse_is_screened_first_on_a_lattice_aligned_dimple) | test(=snowman::a_slab_cutting_a_cap_off_a_banded_ball_builds) | test(=band_closed_mixed_chain_shapes::a_hole_beside_the_rim_builds_where_it_clears_the_strips))) |
   (binary_id(editor-core::all) & (test(=a_buried_body_violates_a_clearance_interval::a_block_in_a_free_form_body_is_buried_in_it) | test(=a_buried_body_violates_a_clearance_interval::a_core_in_a_cavity_holds) | test(=a_buried_body_violates_a_clearance_interval::a_block_buried_in_a_block_violates_a_lower_bound) | test(=a_buried_body_violates_a_clearance_interval::a_buried_block_proves_an_upper_bound_from_either_seat) | test(=a_buried_body_violates_a_clearance_interval::a_face_seat_reads_its_face_in_the_other_seats_material) | test(=m10_5_r1_probes_interval::a_block_with_a_rounded_bump_certifies_strictly_positive) | test(=trim_3_windows_interval::a_scallop_band_is_violated_at_its_built_approach_on_its_arc) | test(=m10_5_r2_probes_interval::self_intersection_over_a_sound_body_examines_every_face_pair) | test(=m10_5_r2_probes_interval::the_unsupported_arm_names_its_carrier_class_when_it_fires) | test(=m10_5_r2_probes_interval::self_intersection_ends_at_its_first_refusal) | test(=m10_5_r1_probes_interval::what_the_sound_prism_rows_hand_to_the_funnel) | test(=member_read_key::a_clearance_per_member_holds_against_a_far_body_with_no_rebuild))) |
   (binary_id(sweep::all) & (test(=verbs_germarms2::a_lens_cell_whose_plane_side_is_undecided_is_split_not_refused) | test(=a_lens_cell_wide_past_its_ball::a_lens_cell_wide_past_its_ball_is_embedded_in_every_pose_at_f64) | test(=a_lens_cell_wide_past_its_ball::a_lens_cell_wide_past_its_ball_is_embedded_in_every_pose_at_interval))) |

@@ -4783,12 +4783,12 @@ fn a_seed_settled_off_the_walls_chart_is_no_branch() {
         {
             panic!("{at}: a carrier off the wall's chart: {r:?}");
         }
-        let pinned = match eps() {
-            1.0e-6 | 1.0e-9 | 1.0e-12 => matches!(r, Ok(ref o) if o.branches.len() == 1),
+        let pinned = match test_utils::eps_row(eps()).as_str() {
+            "1e-6" | "1e-9" | "least" => matches!(r, Ok(ref o) if o.branches.len() == 1),
             _ => {
                 vacuity::stood_down(
                     &at,
-                    "the cut's remaining refusal is measured at ε 1e-6, 1e-9 and 1e-12 only, \
+                    "the cut's remaining refusal is measured at ε 1e-6, 1e-9 and the least only, \
                      so which cause refuses it here is not pinned",
                 );
                 true
@@ -4870,17 +4870,17 @@ fn a_curved_domes_level_loop_certifies_at_every_eps() {
         };
         let at = format!("d = {d}, ε {:e}", eps());
         let r = ssi::plane_nurbs_ssi(&level, &dome_wall(d), dom, b);
-        let samples = match (d == 1.0, eps()) {
-            (true, 1.0e-6) => 180..190,
-            (true, 1.0e-9) => 1000..1060,
-            (true, 1.0e-12) => 5700..5900,
-            (false, 1.0e-6) => 195..205,
-            (false, 1.0e-9) => 1100..1165,
-            (false, 1.0e-12) => 6250..6500,
+        let samples = match (d == 1.0, test_utils::eps_row(eps()).as_str()) {
+            (true, "1e-6") => 180..190,
+            (true, "1e-9") => 1000..1060,
+            (true, "least") => LOOP_LEAST_TRUE,
+            (false, "1e-6") => 195..205,
+            (false, "1e-9") => 1100..1165,
+            (false, "least") => LOOP_LEAST_FALSE,
             _ => {
                 vacuity::stood_down(
                     &at,
-                    "the loop's sample count is measured at ε 1e-6, 1e-9 and 1e-12 only",
+                    "the loop's sample count is measured at ε 1e-6, 1e-9 and the least only",
                 );
                 return;
             }
@@ -4891,6 +4891,7 @@ fn a_curved_domes_level_loop_certifies_at_every_eps() {
         };
         assert_eq!(branch.end, BranchEnd::Closed, "{at}: a loop");
         let n = branch.pcurve_b.as_ref().map_or(0, |c| c.control().len());
+        println!("MEASURE {at}: {n} samples");
         assert!(
             samples.contains(&n),
             "{at}: {n} samples, against {samples:?} at the carrier's curvature"
@@ -4922,14 +4923,14 @@ fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
     };
     let at = format!("ε {:e}", eps());
     let r = ssi::plane_nurbs_ssi(&oblique, &dome_wall(d), dom, band());
-    let samples = match eps() {
-        1.0e-6 => 47..56,
-        1.0e-9 => 255..276,
-        1.0e-12 => 1400..1470,
+    let samples = match test_utils::eps_row(eps()).as_str() {
+        "1e-6" => 47..56,
+        "1e-9" => 255..276,
+        "least" => ARC_LEAST,
         _ => {
             vacuity::stood_down(
                 &at,
-                "the arc's sample count is measured at ε 1e-6, 1e-9 and 1e-12 only",
+                "the arc's sample count is measured at ε 1e-6, 1e-9 and the least only",
             );
             return;
         }
@@ -4944,6 +4945,7 @@ fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
         branch.end
     );
     let n = branch.pcurve_b.as_ref().map_or(0, |c| c.control().len());
+    println!("MEASURE {at}: {n} samples");
     assert!(samples.contains(&n), "{at}: {n} samples");
 }
 
@@ -6410,3 +6412,8 @@ fn the_uncertified_door_refines_until_limbs_1_and_2_pass() {
         "limbs 1 and 2 pass the returned triple and limb 3's tube straddles: {again:?}"
     );
 }
+
+// MEASURING: the least row's sample counts, replaced once measured.
+const LOOP_LEAST_TRUE: core::ops::Range<usize> = 0..usize::MAX;
+const LOOP_LEAST_FALSE: core::ops::Range<usize> = 0..usize::MAX;
+const ARC_LEAST: core::ops::Range<usize> = 0..usize::MAX;

@@ -490,17 +490,17 @@ mod tests {
 
     /// **Every carrier kind's stored lengths are asked against the run's
     /// rounding reach** (the geom-core README, "Stored lengths"): each
-    /// kind with each length it stores at twice the reach is refused,
-    /// naming that length, and at half the reach is not. *Breaks if* a
-    /// kind's length goes unread (the refusal is gone), or if the reach is
-    /// not the run's (a length at half of it refuses).
+    /// kind with each length it stores at 1% past the reach is refused,
+    /// naming that length, and at 1% inside it is not. *Breaks if* a
+    /// kind's length goes unread (the refusal is gone, or names another
+    /// length), or if the door's reach is not the run's by 1% or more.
     #[test]
     fn every_carrier_kinds_stored_lengths_are_asked_against_the_reach() {
         use geom::StoredLength::{
             Apex, AxisPoint, Centre, LineOrigin, Offset, PlaneOrigin, Radius, SemiAxis,
         };
         let tol = Tol::witness();
-        let (far, near) = (2.0 * reach(), 0.5 * reach());
+        let (far, near) = (1.01 * reach(), 0.99 * reach());
         let at = move |d: f64| frame(out(d));
         let r = move |x: f64| geom::Radius::fixture(x, tol);
         type Kind = (
@@ -603,6 +603,17 @@ mod tests {
                 }),
             ),
             (
+                "spindle minor radius",
+                Radius,
+                Box::new(move |d| {
+                    geom::Surface::Spindle {
+                        frame: at(0.0),
+                        sheet: geom::SpindleSheet::fixture(1.0, d, tol),
+                    }
+                    .stored_lengths()
+                }),
+            ),
+            (
                 "line origin",
                 LineOrigin,
                 Box::new(move |d| {
@@ -644,6 +655,14 @@ mod tests {
                 }),
             ),
             (
+                "ellipse second semi-axis",
+                SemiAxis,
+                Box::new(move |d| {
+                    Curve3::Ellipse(geom::Ellipse::new(at(0.0), size(1.0), size(d)))
+                        .stored_lengths()
+                }),
+            ),
+            (
                 "spiric centre",
                 Centre,
                 Box::new(move |d| {
@@ -661,7 +680,7 @@ mod tests {
                 Box::new(move |d| {
                     Curve3::Spiric {
                         frame: at(0.0),
-                        ring: geom::RingTorus::fixture(1.2 * d + 1.0, 1.0, tol),
+                        ring: geom::RingTorus::fixture(3.0, 1.0, tol),
                         offset: d,
                     }
                     .stored_lengths()
@@ -669,15 +688,15 @@ mod tests {
             ),
         ];
         for (what, length, kind) in &kinds {
-            let got = past(kind(far));
-            assert!(
-                got.is_some_and(|g| g == *length || (*what == "spiric offset" && g == Radius)),
-                "{what} at twice the reach ({far:e} m): refused naming {length:?}, read {got:?}"
+            assert_eq!(
+                past(kind(far)),
+                Some(*length),
+                "{what} at 1% past the reach ({far:e} m): refused naming {length:?}"
             );
             assert_eq!(
                 past(kind(near)),
                 None,
-                "{what} at half the reach ({near:e} m) is read"
+                "{what} at 1% inside the reach ({near:e} m) is read"
             );
         }
     }
@@ -1128,6 +1147,92 @@ mod tests {
                 e.ending(crate::recourse::Reading::Build),
                 Some(SESSION_BOX_RECOURSE.to_owned()),
                 "door {door}"
+            );
+        }
+    }
+
+    /// **The reach is read at its edge, in its band and just past it**: a
+    /// circle's radius two escalation widths inside the reach is read, half
+    /// a width past it is in the band and read, and two widths past it is
+    /// refused naming the radius. *Breaks if* the door's reach moves by
+    /// more than about a width either way, or if a length in the band of
+    /// the reach is refused.
+    #[test]
+    fn the_reach_is_read_at_its_edge_and_in_its_band() {
+        let (r, w) = (reach(), band().escalate());
+        assert!(
+            r + 0.5 * w > r && r - 2.0 * w < r,
+            "the band's width ({w:e} m) is representable at the reach ({r:e} m)"
+        );
+        let circle = |radius: f64| {
+            Curve3::Circle(geom::Circle::new(frame(Point3::origin()), size(radius))).stored_lengths()
+        };
+        assert_eq!(past(circle(r - 2.0 * w)), None, "two widths inside the reach");
+        assert_eq!(past(circle(r + 0.5 * w)), None, "in the band of the reach");
+        assert_eq!(
+            past(circle(r + 2.0 * w)),
+            Some(geom::StoredLength::Radius),
+            "two widths past the reach"
+        );
+    }
+
+    /// **The edge doors ask the reach of a carrier in the box, after the
+    /// box**: an arc of a circle twice the reach in radius, its ends and
+    /// its span at the origin, is refused at each of the five certification
+    /// doors as [`crate::CertifyError::PastRoundingReach`] naming the
+    /// circle's centre (the centre is the first length it stores past the
+    /// reach); with an end 2 km out the box refuses it first. *Breaks if*
+    /// a door's reach ask is dropped, or asked before the box.
+    #[test]
+    fn every_certification_door_asks_the_reach_after_the_box() {
+        use crate::{CertifyError, EdgeCurve, EdgeCurveSpec};
+        let radius = 2.0 * reach();
+        let centre = Point3::new(0.0, -radius, 0.0);
+        // The circle's parameter 0 at the origin, so the arc (0, 1/radius)
+        // is the held edge's span `(0, 1)` stretched by `1/radius`.
+        let circle = Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(centre, Vec3::unit_z(), Vec3::unit_y()),
+            size(radius),
+        ));
+        let o = Point3::origin();
+        let turn = 1.0 / radius;
+        let (t0, t1) = (0.0, turn);
+        let (a, b) = (circle.eval(t0), circle.eval(t1));
+        let home = EdgeCurve::certify(
+            EdgeCurveSpec::line_between(o, Point3::new(1.0, 0.0, 0.0)),
+            o,
+            Point3::new(1.0, 0.0, 0.0),
+            |_| Err(crate::SurfaceMiss::Stale),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+            band(),
+            crate::NurbsLane::certified(),
+        )
+        .unwrap();
+        let held = home.carried(circle.clone(), turn, home.description().clone(), home.authority());
+        let spec = |end: Point3<f64>| EdgeCurveSpec {
+            carrier: circle.clone(),
+            param_start: t0,
+            param_end: t1,
+            ..EdgeCurveSpec::line_between(a, end)
+        };
+        assert!(
+            a.x.abs().max(a.y.abs()).max(b.x.abs()).max(b.y.abs()) < 2.0,
+            "the arc's ends stand at the origin: {a:?} {b:?}"
+        );
+        for (door, got) in every_door(&spec(b), &held, (a, b)).into_iter().enumerate() {
+            assert!(
+                matches!(
+                    got,
+                    Err(CertifyError::PastRoundingReach { past: PastReach { what: geom::StoredLength::Centre, .. } })
+                ),
+                "door {door}: the reach's refusal, naming the centre: {got:?}"
+            );
+        }
+        let far = Point3::new(2e3, 0.0, 0.0);
+        for (door, got) in every_door(&spec(far), &held, (a, far)).into_iter().enumerate() {
+            assert!(
+                matches!(got, Err(CertifyError::OutsideSessionBox { .. })),
+                "door {door}: an end 2 km out is the box's to refuse, first: {got:?}"
             );
         }
     }

@@ -2175,11 +2175,20 @@ fn arc_clear_of_carrier<T: Decide>(
 fn segment_clear_of_circle<T: Decide>(line: &Seg<T>, g: &ArcGeom<T>, tc: T, band: Band) -> bool {
     let made = (g.arc.centre - line.a).norm() + reach(line.a) + reach(g.arc.centre) + line.len;
     // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
-    let miss = tc.min(line.len - tc) + geom_core::rounding_charge(made);
+    let miss = circle_foot_miss(line, tc) + geom_core::rounding_charge(made);
     decide(Gate::CircleFootPastSegment, Margin::of(miss), band) == Ok(Sign::Negative)
         && [line.a, line.b]
             .into_iter()
             .all(|q| end_clear_of_circle(g, q, true, band))
+}
+
+/// **How far a circle's foot misses a segment's span**
+/// (**`circle_foot_past_segment`**'s reading): `line_span`'s margin
+/// `min(tc, L − tc)` at the foot's parameter `tc` along the chord
+/// ([`Seg::chord_line`]'s height of the centre). The admission floor's
+/// family rows read it at `f64` and at `Interval`.
+pub(crate) fn circle_foot_miss<T: Real>(line: &Seg<T>, tc: T) -> T {
+    tc.min(line.len - tc)
 }
 
 /// Whether a segment's end lies definitely outside a circle, or with

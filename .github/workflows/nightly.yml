@@ -543,7 +543,7 @@ jobs:
             "../../target/k-fresh/k-eps-$(cat ../../.config/least-eps).csv" \
             2>&1 | tee ../../k-lint-large.out
           status=${PIPESTATUS[0]}
-          counts=$(grep -oE 'k-eps-[0-9e-]+\.csv: [0-9]+ samples \([^)]*\), [0-9]+ flagged — rule 1 \(undecided/invalid\): [0-9]+, rule 2 \(near a threshold\): [0-9]+, rule 3 \(below a floor\): [0-9]+' ../../k-lint-large.out \
+          counts=$(grep -oE 'k-eps-[0-9.e-]+\.csv: [0-9]+ samples \([^)]*\), [0-9]+ flagged — rule 1 \(undecided/invalid\): [0-9]+, rule 2 \(near a threshold\): [0-9]+, rule 3 \(below a floor\): [0-9]+' ../../k-lint-large.out \
             | LC_ALL=C sort -u | paste -sd ';' -)
           case "$status" in
             2)

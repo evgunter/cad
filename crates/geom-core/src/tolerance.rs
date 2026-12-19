@@ -1024,12 +1024,40 @@ impl Tol {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
 
+    /// **The least ε a length names is the one whose reach holds it**:
+    /// past the floor's own reach, [`eps_admitting_length`]'s ε has a reach
+    /// within a few roundings of the length, and the next ε down, by a
+    /// part in a million, falls short of it; under that reach it names
+    /// [`eps_min`]. *Breaks if* the named ε is off by any factor.
+    #[test]
+    fn the_eps_a_length_names_is_the_one_whose_reach_holds_it() {
+        for k in [2.0, DEFAULT_K, 40.0] {
+            for length in [1e4, 1e5, 2.5e6, 6.371e6, 1e9] {
+                let eps = eps_admitting_length(length, k);
+                let reach = rounding_reach(eps, k);
+                assert!(
+                    (reach - length).abs() <= 8.0 * f64::EPSILON * length,
+                    "k={k} length={length:e}: eps {eps:e} reads to {reach:e}"
+                );
+                assert!(
+                    rounding_reach(eps * (1.0 - 1e-6), k) < length,
+                    "k={k} length={length:e}: a finer eps holds it too"
+                );
+            }
+            assert_eq!(
+                eps_admitting_length(1.0, k).to_bits(),
+                eps_min(k).to_bits(),
+                "k={k}: a length the floor reads names the least ε"
+            );
+        }
+    }
+
     /// **The rounding reach is the admission rule read as a length**:
-    /// at least the session box wherever the headroom covers the floor,
+    /// at least the session box's diagonal wherever the headroom covers the floor,
     /// short of it wherever it does not, at Ks either side of the
     /// coordinate floor's crossover, and scaled by `(k − 1)·eps`.
     #[test]
-    fn the_rounding_reach_is_the_box_exactly_where_the_headroom_covers_the_floor() {
+    fn the_rounding_reach_is_the_diagonal_exactly_where_the_headroom_covers_the_floor() {
         for k in [1.5, 2.0, DEFAULT_K, 16.0, 40.0] {
             let floor = ADMISSION_FLOOR / (k - 1.0);
             for scale in [1.0 + 1e-9, 2.0, 1e3, 1e6] {
