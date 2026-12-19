@@ -33,9 +33,9 @@ use geom::CurveKind;
 use geom_brep::curve_pair::{Hit, MeetKind, MeetUnread, Meeting, Span, SpanEnd, meet};
 use geom_core::{Band, Indeterminate};
 
-use crate::body::Body;
-use crate::entity::{EdgeKey, LoopKey};
+use crate::entity::{EdgeKey, EntityId};
 use crate::geometry::PointKey;
+use crate::live::{CycleLoop, proven};
 
 /// Why [`loop_self_contact`] could not decide whether two edges of one
 /// loop meet.
@@ -86,11 +86,13 @@ impl<T: geom_core::Real> Read<'_, T> {
     }
 }
 
-/// **Whether loop `lk` meets itself** (module docs): `None` where every
+/// **Whether loop `lp` meets itself** (module docs): `None` where every
 /// two of its edges the arm reads meet only at ends they share, or the
 /// first pair found meeting elsewhere. A definite meeting anywhere is
 /// reported over an undecided pair elsewhere, and an undecided pair with
-/// no meeting found is [`SelfContact::Undecided`], never `None`.
+/// no meeting found is [`SelfContact::Undecided`], never `None`. An edge
+/// in `refused` is one check 2 refused, whose carrier does not reach its
+/// vertices, and is not read.
 ///
 /// # Panics
 ///
@@ -99,47 +101,31 @@ impl<T: geom_core::Real> Read<'_, T> {
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: check 9's broad phase over one loop's
 // edges, as over a face's rings (argued beside topo::census in geom-core real.rs)
 pub(crate) fn loop_self_contact<T: geom::StoresFoot + geom_core::Bounds>(
-    body: &Body<T>,
-    lk: LoopKey,
+    lp: CycleLoop<'_, T>,
+    refused: &[EdgeKey],
     band: Band,
 ) -> Option<SelfContact> {
-    let cycle = body.loop_halves(lk)?;
+    let body = lp.body();
     let mut reads: Vec<Read<'_, T>> = Vec::new();
-    for &he in &cycle {
-        let Some(edge) = body.half_edges.get(he).map(|h| h.edge) else {
-            continue;
-        };
-        if reads.iter().any(|r| r.edge == edge) {
-            continue; // walked both ways: bounds nothing (module docs)
+    for member in lp.edges() {
+        let edge = member.edge.key();
+        if refused.contains(&edge) || reads.iter().any(|r| r.edge == edge) {
+            continue; // check 2's, or walked both ways (module docs)
         }
-        // An uncertified edge is check 2's.
-        let Some(curve) = body
-            .get_edge(edge)
-            .and_then(|e| body.get_curve_geom(e.curve))
-            .and_then(crate::null::CurveGeom::certified)
-        else {
-            continue;
+        let Some(curve) = member.edge.certified() else {
+            continue; // scaffolding: check 2's
         };
         match curve.carrier().kind() {
             CurveKind::Line | CurveKind::Circle | CurveKind::Ellipse => {}
             CurveKind::Spiric | CurveKind::Nurbs | CurveKind::Periodic => continue, // the residue
         }
         let (from, to) = crate::query::edge_ends(body, edge);
-        let ends = [from, to].map(|v| body.vertices.get(v).map(|v| v.point));
-        let [Some(from), Some(to)] = ends else {
-            continue;
-        };
-        let (Some(&p0), Some(&p1)) = (body.points.get(from), body.points.get(to)) else {
-            continue;
-        };
+        let ends = [from, to].map(|v| proven(&body.vertices, v, EntityId::Vertex).point);
+        let [p0, p1] = [from, to].map(|v| body.linked_vertex_point(v, EntityId::Edge(edge), "end"));
         let span = Span::new(curve.carrier(), curve.params())
             .joined(SpanEnd::Start, p0, band)
             .joined(SpanEnd::Stop, p1, band);
-        reads.push(Read {
-            edge,
-            span,
-            ends: [from, to],
-        });
+        reads.push(Read { edge, span, ends });
     }
     let pad = crate::boxes::sweep_pad(band);
     // cover-reader: prunes — two edges of one loop whose padded boxes clear are never handed to the meeting reader: a bigger box costs a pair the exact reading
@@ -178,9 +164,11 @@ pub(crate) fn loop_self_contact<T: geom::StoresFoot + geom_core::Bounds>(
                         }
                         MeetKind::Unread(why) => SelfContactUnread::Unread(why),
                         MeetKind::Fault { what } => unreachable!(
-                            "check 9: the meeting reading of edges {:?} and {:?} of loop {lk:?} \
+                            "check 9: the meeting reading of edges {:?} and {:?} of loop {:?} \
                              faulted: {what}",
-                            a.edge, b.edge
+                            a.edge,
+                            b.edge,
+                            lp.key()
                         ),
                     };
                     undecided = undecided.or(Some(SelfContact::Undecided(pair, why)));

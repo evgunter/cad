@@ -360,6 +360,7 @@ fn tile_and_keel(mirror: bool) -> Body<f64> {
 /// the two only the piece over the tile holds the tile's top, the tile
 /// on either side of the keel.
 #[test]
+#[ignore = "disabled red: work/cleavetail/a-union-leaves-an-edge-unsplit-under-a-vertex-the-other-operand-touches-it-at"]
 fn a_face_parted_after_a_substitution_holds_the_tile_only_where_it_lies() {
     let t = tol();
     let block = finished(

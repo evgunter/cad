@@ -7055,9 +7055,12 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    and nested in its outer loop ([`ValidationError::RingMeetsOuter`]
 ///    and its siblings), no two rings meeting
 ///    ([`ValidationError::RingMeetsRing`]) or nested
-///    ([`ValidationError::RingInsideRing`]), and every corner a slice of
+///    ([`ValidationError::RingInsideRing`]), every corner a slice of
 ///    its face where a loop passes one point key twice
-///    ([`ValidationError::PinchCornerCrossed`]).
+///    ([`ValidationError::PinchCornerCrossed`]), and each loop of a
+///    planar face simple: two of its edges meet only at an end they
+///    share ([`ValidationError::LoopMeetsItself`],
+///    [`crate::loop_simple`]).
 /// 10. **One piece per solid** (solids with more than one shell,
 ///     behind a clean check 7): exactly one `Outer` shell
 ///     ([`ValidationError::SolidOuterShells`] for two or more), and the
@@ -7159,6 +7162,9 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   - check 9's CONTACT half off a plane and on an `Ellipse`, `Spiric`
 ///     or NURBS edge, where a ring crossing its outer loop at a point no
 ///     vertex carries is not seen;
+///   - check 9's simple-loop arm off a plane, and on a `Spiric`, NURBS
+///     or periodic edge, where a loop meeting itself along such an edge
+///     is not seen ([`crate::loop_simple`]'s residue);
 ///   - the curved arm's documented residuals: the rimless sphere band;
 ///     NURBS faces; a torus face no closed form parses; a cylinder or
 ///     sphere face whose trims no closed form parses where the
@@ -9901,6 +9907,11 @@ pub(crate) fn tier3_local_checks_marked<
     // edges at the point (`pinch_corner_errors`, which states its
     // residue). Two DIFFERENT loops at one point are the contact arms'
     // `Vertex` shape already, so the corner arm reads each loop alone.
+    // One loop against itself away from its corners is the simple-loop
+    // arm's, on every planar face (`crate::loop_simple`, which states its
+    // instrument, the curve-pair meeting reader, and its residue): two
+    // edges of the loop meeting anywhere but an end they share is
+    // `LoopMeetsItself`, and a meeting in band `LoopSelfContactUndecided`.
     // ------------------------------------------------------------------
     // Tier 3, the tied vertex (`crate::tied_vertex`, which states what
     // it reads and what it does not): every two sides leaving a vertex
@@ -9913,29 +9924,7 @@ pub(crate) fn tier3_local_checks_marked<
         let plane = plane_gate(body, face.surface);
         let normal = plane.map(|p| p.axis());
         if plane.is_some() {
-            for &lk in core::iter::once(&face.outer).chain(&face.rings) {
-                errors.extend(
-                    crate::loop_simple::loop_self_contact(body, lk, band).map(
-                        |found| match found {
-                            crate::loop_simple::SelfContact::Meets(edges) => {
-                                ValidationError::LoopMeetsItself {
-                                    face: face_key,
-                                    r#loop: lk,
-                                    edges,
-                                }
-                            }
-                            crate::loop_simple::SelfContact::Undecided(edges, why) => {
-                                ValidationError::LoopSelfContactUndecided {
-                                    face: face_key,
-                                    r#loop: lk,
-                                    edges,
-                                    why,
-                                }
-                            }
-                        },
-                    ),
-                );
-            }
+            loop_self_contact_errors(body, face_key, band, &mut errors);
         }
         for &ring in &face.rings {
             match ring_outer_contact_about_as(body, face.outer, ring, normal, band) {
@@ -10277,6 +10266,46 @@ fn lone_rings_contact<T: geom::StoresFoot>(
         }),
         Ok(Sign::Positive | Sign::Negative) => RingOuterVerdict::Disjoint,
         Err(source) => RingOuterVerdict::Escalated(source),
+    }
+}
+
+/// Check 9's simple-loop arm on one planar face
+/// ([`crate::loop_simple`]): each of its loops read against itself,
+/// past the edges check 2 refused, one refusal per loop.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: check 9's broad phase over one loop's
+// edges (argued beside topo::census in geom-core real.rs)
+fn loop_self_contact_errors<T: geom::StoresFoot + geom_core::Bounds>(
+    body: &Body<T>,
+    face_key: FaceKey,
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) {
+    let refused: Vec<EdgeKey> = errors
+        .iter()
+        .filter_map(|e| match e {
+            ValidationError::EdgeCertification { edge, .. } => Some(*edge),
+            _ => None,
+        })
+        .collect();
+    for (lp, _) in body.proven_face(face_key).cycle_loops() {
+        let r#loop = lp.key();
+        errors.extend(
+            crate::loop_simple::loop_self_contact(lp, &refused, band).map(|found| match found {
+                crate::loop_simple::SelfContact::Meets(edges) => ValidationError::LoopMeetsItself {
+                    face: face_key,
+                    r#loop,
+                    edges,
+                },
+                crate::loop_simple::SelfContact::Undecided(edges, why) => {
+                    ValidationError::LoopSelfContactUndecided {
+                        face: face_key,
+                        r#loop,
+                        edges,
+                        why,
+                    }
+                }
+            }),
+        );
     }
 }
 
@@ -16377,13 +16406,34 @@ mod tests {
     fn crossed_corners(body: &Body<f64>, tol: Tol) -> Vec<(FaceKey, VertexKey)> {
         let mut got: Vec<(FaceKey, VertexKey)> = check_9_words(body, tol)
             .into_iter()
-            .map(|e| match e {
-                ValidationError::PinchCornerCrossed { face, vertex, .. } => (face, vertex),
+            .filter_map(|e| match e {
+                ValidationError::PinchCornerCrossed { face, vertex, .. } => Some((face, vertex)),
+                // The simple-loop arm's, read by `each_cap_crosses_itself`.
+                ValidationError::LoopMeetsItself { .. } => None,
                 other => panic!("only crossed corners: {other:?}"),
             })
             .collect();
         got.sort();
         got
+    }
+
+    /// Each cap of a pinched prism whose walk crosses itself away from
+    /// the pinch refuses that crossing once, by the simple-loop arm.
+    fn each_cap_crosses_itself(body: &Body<f64>, caps: [FaceKey; 2], tol: Tol) {
+        let mut got: Vec<FaceKey> = check_9_words(body, tol)
+            .into_iter()
+            .filter_map(|e| match e {
+                ValidationError::LoopMeetsItself { face, .. } => Some(face),
+                _ => None,
+            })
+            .collect();
+        got.sort();
+        let mut want = caps.to_vec();
+        want.sort();
+        assert_eq!(
+            got, want,
+            "each cap's walk crosses itself away from the pinch"
+        );
     }
 
     /// Each cap of a pinched prism refuses once, at one of its two
@@ -16435,6 +16485,7 @@ mod tests {
         ];
         let (body, caps, pinch) = prism_through(&profile, [1, 7], tol);
         each_cap_refuses_once(&body, caps, pinch, tol);
+        each_cap_crosses_itself(&body, caps, tol);
     }
 
     /// **A STRAIGHT corner crossing its face refuses.** One pass runs
@@ -16459,6 +16510,7 @@ mod tests {
         ];
         let (body, caps, pinch) = prism_through(&profile, [1, 5], tol);
         each_cap_refuses_once(&body, caps, pinch, tol);
+        each_cap_crosses_itself(&body, caps, tol);
     }
 
     /// **A corner crossing its face at a pinch refuses typed**, and the
@@ -20929,15 +20981,38 @@ mod tests {
             *body.curves.get_mut(stored.curve).unwrap() = CurveGeom::Certified(curve);
         }
 
+        /// Check 9's words on `body` but the simple-loop arm's
+        /// ([`loop_words`]): its corner arm's.
         fn pinch_words(body: &Body<f64>, tol: Tol) -> Vec<String> {
             check_9_words(body, tol)
                 .into_iter()
+                .filter(|e| {
+                    !matches!(
+                        e,
+                        ValidationError::LoopMeetsItself { .. }
+                            | ValidationError::LoopSelfContactUndecided { .. }
+                    )
+                })
                 .map(|e| match e {
                     ValidationError::PinchCornerCrossed { .. } => "PinchCornerCrossed".to_string(),
                     ValidationError::PinchCornerEscalated { source, .. } => {
                         format!("PinchCornerEscalated({:?})", source.predicate)
                     }
                     other => format!("{other:?}"),
+                })
+                .collect()
+        }
+
+        /// The simple-loop arm's words on `body`, by variant name.
+        fn loop_words(body: &Body<f64>, tol: Tol) -> Vec<String> {
+            check_9_words(body, tol)
+                .into_iter()
+                .filter_map(|e| match e {
+                    ValidationError::LoopMeetsItself { .. } => Some("LoopMeetsItself".to_string()),
+                    ValidationError::LoopSelfContactUndecided { why, .. } => {
+                        Some(format!("LoopSelfContactUndecided({why:?})"))
+                    }
+                    _ => None,
                 })
                 .collect()
         }
@@ -21000,6 +21075,20 @@ mod tests {
                 Vec::<String>::new(),
                 "the control"
             );
+            // The two passes stand within the band of each other along
+            // a run from the pinch, where the meeting reader cannot tell
+            // whether they meet again: the simple-loop arm escalates
+            // there, at the ε that resolves the run, and never reads a
+            // meeting.
+            for (label, face) in [("the pinch", &body), ("the control", &control)] {
+                let words = loop_words(face, tol);
+                assert!(
+                    words
+                        .iter()
+                        .all(|w| w.starts_with("LoopSelfContactUndecided(Escalated")),
+                    "{label}: the simple-loop arm escalates or passes: {words:?}"
+                );
+            }
         }
 
         /// **First order (C7).** `E` is an arc of the circle of radius 2

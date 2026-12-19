@@ -4,9 +4,10 @@
 //! wholly in the band, or with its lower end in the band when its
 //! refinement stalls, it refuses them typed, [`EngineRefusal::BandGap`],
 //! carrying the bracket.
-//! These rows pin each reading on a turned slab's two caps and on the
-//! faces across a ring's slit, and that no reading parts a pair that is
-//! not apart.
+//! These rows pin each reading on a turned slab's two caps, that no
+//! reading parts a pair that is not apart, and that a ring's slit in the
+//! band never reaches the door: tier 3 refuses the caps whose loops run
+//! its two sides.
 #![allow(clippy::expect_used, clippy::panic)]
 
 use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded};
@@ -52,11 +53,10 @@ impl Pose {
     }
 }
 
-/// What the verdict door reads of a prism over `profile`, `h` tall, in
-/// `pose`, at the scalar `$t`, over its caps alone or every face: the
-/// verdict and the walk's receipt, with the prism's bottom and top faces.
-macro_rules! asked {
-    ($t:ty, $profile:expr, $h:expr, $pose:expr, $only_caps:expr) => {{
+/// A prism over `profile`, `h` tall, in `pose`, at the scalar `$t`: the
+/// body and its bottom and top faces.
+macro_rules! built {
+    ($t:ty, $profile:expr, $h:expr, $pose:expr) => {{
         let pose: Pose = $pose;
         let mut body = crate::Body::<$t>::new();
         let ops = prism_ops(
@@ -71,7 +71,17 @@ macro_rules! asked {
             tol(),
         );
         describe_as_intersections(&mut body, tol());
-        let caps = [ops.bottom.face, ops.seed.face];
+        (body, [ops.bottom.face, ops.seed.face])
+    }};
+}
+
+/// What the verdict door reads of a prism over `profile`, `h` tall, in
+/// `pose`, at the scalar `$t`, over its caps alone or every face: the
+/// verdict and the walk's receipt, with the prism's bottom and top faces.
+macro_rules! asked {
+    ($t:ty, $profile:expr, $h:expr, $pose:expr, $only_caps:expr) => {{
+        let pose: Pose = $pose;
+        let (body, caps) = built!($t, $profile, $h, pose);
         let g = crate::geometric(&body, tol())
             .unwrap_or_else(|e| panic!("{pose:?}: the slab is geometric: {e:?}"));
         let report = embedded(
@@ -155,37 +165,31 @@ fn a_turned_slab_a_hair_over_the_band_refuses_at_its_caps_across_the_edge() {
     }
 }
 
-/// Whether `got` is the band's finding with a bracket `holds` reads.
-fn at_band(got: &Embedding, holds: impl Fn((f64, f64)) -> bool) -> bool {
-    matches!(
-        got,
-        Embedding::Refused(EngineRefusal::BandGap { separation, .. }) if holds(*separation)
-    )
-}
-
 macro_rules! slit_rows_at {
     ($t:ty, $name:literal) => {{
-        let (zero, k) = (band().zero(), band().escalate());
+        let k = band().escalate();
         for pose in Pose::ALL {
             let what = format!("{}, {pose:?}", $name);
-            let (got, receipt, _) = asked!($t, slit_ring(0.5 * k), 1e-2, pose, false);
-            assert!(
-                at_band(&got, |(lo, _)| zero < lo && lo < k),
-                "{what}: a slit K·ε/2 wide refuses by a bracket whose lower end is in the band: \
-                 {got:?}"
-            );
-            assert!(
-                receipt.splits < PAIRS / 64,
-                "{what}: short of the pair budget: {receipt:?}"
-            );
-            let (got, receipt, _) = asked!($t, slit_ring(k), 1e-2, pose, false);
-            assert!(
-                at_band(&got, |(lo, hi)| zero < lo && lo <= k && k <= hi),
-                "{what}: a slit K·ε wide refuses by a bracket across the band's edge: {got:?}"
-            );
-            assert!(
-                receipt.splits < PAIRS / 64,
-                "{what}: short of the pair budget: {receipt:?}"
+            let (body, caps) = built!($t, slit_ring(0.5 * k), 1e-2, pose);
+            let mut escalated: Vec<FaceKey> = crate::geometric(&body, tol())
+                .err()
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|f| match f {
+                    crate::ValidationError::LoopSelfContactUndecided {
+                        face,
+                        why: crate::SelfContactUnread::Escalated(_),
+                        ..
+                    } => Some(face),
+                    _ => None,
+                })
+                .collect();
+            escalated.sort();
+            let mut want = caps.to_vec();
+            want.sort();
+            assert_eq!(
+                escalated, want,
+                "{what}: a slit K·ε/2 wide escalates at tier 3, once on each cap"
             );
             let (got, _, _) = asked!($t, slit_ring(2.0 * k), 1e-2, pose, false);
             assert_eq!(
@@ -197,16 +201,13 @@ macro_rules! slit_rows_at {
     }};
 }
 
-/// **A ring cut through by a slit reads the slit by one bracket per pair
-/// of faces across it**, which share nothing ([`slit_ring`]): a slit
-/// `K·ε/2` wide refuses [`EngineRefusal::BandGap`] with the bracket's
-/// lower end in the band, one `K·ε` wide refuses with a bracket across
-/// the band's edge, both short of the pair budget, and one `2K·ε` wide
-/// is embedded. As built and turned, at both scalars. Red where a
-/// bracket in the band or across its edge parts its pair, or where the
-/// slit is split on toward the pair budget.
+/// **A ring cut through by a slit in the band is refused by tier 3, and
+/// one past it is embedded** ([`slit_ring`]): each cap's loop runs its
+/// two slit edges within the band of each other, so tier 3's simple-loop
+/// arm escalates a slit `K·ε/2` wide, before the door is asked; one
+/// `2K·ε` wide is embedded. As built and turned, at both scalars.
 #[test]
-fn a_slit_ring_reads_its_slit_by_one_bracket_per_pair() {
+fn a_slit_ring_in_the_band_is_refused_and_one_past_it_is_embedded() {
     slit_rows_at!(f64, "f64");
     slit_rows_at!(geom_core::interval::Interval, "Interval");
 }

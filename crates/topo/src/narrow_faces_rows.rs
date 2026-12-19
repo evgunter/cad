@@ -4,12 +4,11 @@
 //! by a distance, its cap within the band of its base
 //! (`an_end_narrower_than_the_band_is_not_read`). These rows pin, by kind
 //! and at both scalars, what refuses the faces that end does not reach:
-//! tier 3, the door's distance between pieces that do not meet, or the
-//! bracket of two faces that share nothing. Red if that reading stops
-//! refusing it.
+//! tier 3, by a lamina wedge or by a cap's loop meeting itself, so the
+//! door is never asked. Red if that reading stops refusing it.
 #![allow(clippy::expect_used)]
 
-use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded};
+use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, embedded};
 use crate::test_support_fixtures::{FaceGeometry, describe_as_intersections, prism_ops};
 use geom_core::{Band, Point3, Real, Tol};
 
@@ -143,65 +142,52 @@ macro_rules! narrow_faces_at {
                 matches!(&got, Err(f) if f.iter().any(|f| matches!(f, crate::ValidationError::LaminaWedge { .. }))),
                 "{what}: a spike ε/2 wide is a lamina wedge to tier 3: {got:?}"
             );
-            // A dip to `ε/2` over the base: the base's wall and the dip's
-            // walls, which do not meet, read within the band.
+            // A dip to `ε/2` over the base: each cap's loop runs through
+            // the dip's vertex within the band's zero of its own base
+            // edge, so tier 3's simple-loop arm reads it meeting itself.
             let got = asked!($t, dip_to_the_base(half_eps()), pose, 65_536);
             assert!(
-                matches!(
-                    &got,
-                    Ok(Embedding::Crosses(crate::clearance::Crossing::Coincidence { distance, .. }))
-                        if *distance <= band().zero()
-                ),
-                "{what}: a dip ε/2 over its base crosses it by their distance: {got:?}"
+                matches!(&got, Err(f) if f.iter().any(|f| matches!(f, crate::ValidationError::LoopMeetsItself { .. }))),
+                "{what}: a dip ε/2 over its base is a loop meeting itself to tier 3: {got:?}"
             );
-            // A dip to `3ε` and to `0.7Kε`, in the band: the base's wall
-            // and the dip's, which share nothing, refuse by their
-            // bracket, its lower end in the band: turned, undecided at
-            // the bracket's own budget; as built and mirrored, at the band.
+            // A dip to `3ε` and to `0.7Kε`, in the band: the same reading
+            // escalates, and reads no meeting.
             for w in [3.0 * tol().eps(), 0.7 * k] {
                 let got = asked!($t, dip_to_the_base(w), pose, 4_096);
-                let in_band = |lo: f64| band().zero() < lo && lo <= k;
-                let read = match &got {
-                    Ok(Embedding::Refused(EngineRefusal::BandGap { separation: (lo, _), .. }))
-                        if in_band(*lo) => Some(false),
-                    Ok(Embedding::Refused(EngineRefusal::BracketBudget {
-                        separation: (lo, _),
-                        ..
-                    })) if in_band(*lo) => Some(true),
-                    _ => None,
+                let escalated = |f: &crate::ValidationError| {
+                    matches!(
+                        f,
+                        crate::ValidationError::LoopSelfContactUndecided {
+                            why: crate::SelfContactUnread::Escalated(_),
+                            ..
+                        }
+                    )
                 };
-                assert_eq!(
-                    read,
-                    Some(matches!(pose, Pose::Turned)),
-                    "{what}: a dip {w:e} over its base refuses by a bracket in the band, \
-                     at its budget where turned: {got:?}"
+                assert!(
+                    matches!(&got, Err(f) if f.iter().any(escalated)
+                        && !f.iter().any(|f| matches!(f, crate::ValidationError::LoopMeetsItself { .. }))),
+                    "{what}: a dip {w:e} over its base escalates at tier 3: {got:?}"
                 );
             }
         }
     }};
 }
 
-/// **A face narrower than the band is refused by tier 3, by a distance,
-/// or by its bracket**, at both scalars, as built, turned and
-/// mirrored:
+/// **A face narrower than the band is refused by tier 3**, at both
+/// scalars, as built, turned and mirrored:
 /// - a spike whose far ends are `ε/2` apart, joined by no edge, opening
 ///   into a box ([`spike_into_a_box`]): tier 3 reads a lamina wedge;
 /// - a face whose cap dips to `ε/2` over its base ([`dip_to_the_base`]):
-///   the door reads the base's wall and the dip's within the band, and
-///   says they cross;
-/// - the same dip to `3ε` and to `0.7Kε`, in the band: the base's wall
-///   and the dip's share nothing, and their least distance is one
-///   bracket (`crate::clearance`'s `least_distance`), whose lower end
-///   reads in the band, so the door refuses them typed and spends none
-///   of the pair budget: as built and mirrored the bracket stalls with
-///   its lower end in the band, [`EngineRefusal::BandGap`]; turned, its
-///   upper end still narrows from above at its own budget,
-///   [`EngineRefusal::BracketBudget`], at every ε the rows run at.
+///   each cap's loop runs through the dip's vertex within the band's
+///   zero of its own base edge, a loop meeting itself
+///   (`crate::loop_simple`);
+/// - the same dip to `3ε` and to `0.7Kε`, in the band: the same reading
+///   escalates.
 ///
 /// A spike `3ε` or `0.7Kε` wide is not built at all: the prism builder
 /// refuses its dihedral wedge (`WedgeEscalation`).
 #[test]
-fn a_face_narrower_than_the_band_is_refused_by_tier_3_a_distance_or_its_bracket() {
+fn a_face_narrower_than_the_band_is_refused_by_tier_3() {
     narrow_faces_at!(f64, "f64");
     narrow_faces_at!(geom_core::interval::Interval, "Interval");
 }
