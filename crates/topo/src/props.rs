@@ -5284,17 +5284,23 @@ fn closed_form_about<U: Decide>(
     closed_form_of(&moved, &loops, &held, sense, band, place)
 }
 
-/// **The point a shell or region is read about**, on the face `face`:
-/// the least corner of the box of its outer loop's first half-edge's two
-/// ends, each coordinate the lesser of theirs (a lone outer loop's vertex
-/// where the loop has no edge). Each coordinate is a stored one, so moving
-/// geometry by it rounds no more than the body's own coordinates do. It
-/// depends on neither end's order nor on any key: `revert` keeps every
-/// loop's `first` and swaps that half-edge's ends, so a body and its
-/// reverse are read about one point and their volumes negate bit for bit
-/// where each face's term does; a body written out and read back keeps
-/// its loops and its points but not its keys, and is read about the same
-/// point.
+/// **The vertex a shell or region is read about**, on the face `face`:
+/// of its outer loop's first half-edge's two ends, the one whose stored
+/// point comes first by its coordinates in turn, x, then y, then z
+/// ([`first_by_coordinates`]); where an enclosure leaves that order open,
+/// the end the half-edge's edge starts at, where its carrier runs from
+/// (`start(he_plus)`); a lone outer loop's vertex where the loop has no
+/// edge. A stored vertex, so the levers about it are the body's own size
+/// and moving geometry by it rounds no more than the body's coordinates
+/// do. A pick that is never open keeps an interval body's reference one
+/// point, where a select would widen it to both. It depends on neither
+/// end's order nor on any key: `revert`, which keeps every loop's
+/// `first` and every edge's curve, swaps that half-edge's ends and swaps
+/// `he_plus` with `he_minus`, so neither rule moves; it reads a body and
+/// its reverse about one vertex, and their volumes negate bit for bit
+/// where each face's term does. A body written out and read back keeps
+/// its loops, its curves and its points but not its keys, and is read
+/// about the same vertex.
 fn face_reference<T: Decide>(body: &Body<T>, face: FaceKey) -> Point3<T> {
     use crate::entity::EntityId;
     let (outer, l) = body.proven_face(face).outer();
@@ -5310,12 +5316,42 @@ fn face_reference<T: Decide>(body: &Body<T>, face: FaceKey) -> Point3<T> {
                 EntityId::Loop(outer),
                 "boundary",
             );
-            let p = body.linked_vertex_point(half.start, EntityId::HalfEdge(first), "start");
+            let start = body.linked_vertex_point(half.start, EntityId::HalfEdge(first), "start");
             let end = body.proven_half_edge_end(first);
-            let q = body.linked_vertex_point(end, EntityId::HalfEdge(half.next), "start");
-            Point3::new(p.x.min(q.x), p.y.min(q.y), p.z.min(q.z))
+            let end = body.linked_vertex_point(end, EntityId::HalfEdge(half.next), "start");
+            match first_by_coordinates(start, end) {
+                Some(true) => start,
+                Some(false) => end,
+                None => {
+                    let edge = body.linked_edge(half.edge, EntityId::HalfEdge(first), "edge");
+                    if crate::live::claimed(first, half.edge, edge.record()).plus {
+                        start
+                    } else {
+                        end
+                    }
+                }
+            }
         }
     }
+}
+
+/// **Whether `p` comes before `q` by its coordinates in turn**: the
+/// lesser x, or, at equal x, the lesser y, or, at equal y, the lesser z;
+/// `false` where the two are one point, and `None` where an enclosure
+/// leaves a coordinate's order open. Decided on the least band
+/// ([`Band::least`]), the home of an exact order, so at `f64` it is the
+/// exact order and answers for every pair; it asks the same question of
+/// `q` and `p` whichever is passed first.
+fn first_by_coordinates<T: Decide>(p: Point3<T>, q: Point3<T>) -> Option<bool> {
+    for d in [p.x - q.x, p.y - q.y, p.z - q.z] {
+        // NO-DECISION: which of two stored vertices to read about, each a sound centre.
+        match d.sign_within(Band::least()).ok()?.sign {
+            Sign::Negative => return Some(true),
+            Sign::Positive => return Some(false),
+            Sign::Zero => {}
+        }
+    }
+    Some(false)
 }
 
 /// **Whether a face of a shell takes the quadrature**, as the shell's
@@ -10882,11 +10918,12 @@ mod exact_enclosure_rows {
     /// mean of its vertices, closed through its carriers**, held against
     /// an oracle that reads the stored boundary itself ([`raw_face`]): a
     /// skew prism whose every vertex point is moved a few `2⁻¹²` off its
-    /// edges' carriers and off its faces' records, so each face's carrier
-    /// ends stand off its vertices, its loops stand off its record, and
-    /// its record's origin stands off the face. Each of these readings
-    /// moves the exact volume well past the enclosure's width: dropping
-    /// the record term, taking the anchor over the carrier ends, or
+    /// edges' carriers, so each face's carrier ends stand off its
+    /// vertices, and whose every plane record is turned `2⁻⁶` about its
+    /// `u_ref` through its origin, so each face's loops lean off its
+    /// record and its reading depends on the point it is read at. Each of
+    /// these readings moves the exact volume past the enclosure: dropping
+    /// the record term, taking the anchor over the carriers' starts, or
     /// reading a face's polygon through its vertices alone.
     #[test]
     fn the_enclosure_holds_a_prism_whose_vertices_stand_off_its_carriers() {
@@ -10903,6 +10940,14 @@ mod exact_enclosure_rows {
             #[allow(clippy::cast_precision_loss)]
             let k = (i % 5) as f64 - 2.0;
             *p = Point3::new(p.x + k * step, p.y - 0.5 * k * step, p.z + 0.25 * k * step);
+        }
+        let lean = 2f64.powi(-6);
+        for (_, slot) in body.surfaces.iter_mut() {
+            if let Some(Surface::Plane { frame, .. }) = slot.plain_mut_for_tests() {
+                let (normal, u_ref) = (frame.axis(), frame.u_ref());
+                let turned = (normal + normal.cross(u_ref) * lean).normalize();
+                *frame = geom::Frame::new(frame.origin(), turned, u_ref);
+            }
         }
         let runs = walked(&body, band, tol);
         let got = rederive(&body, band, tol, lane, &runs, true).unwrap();
@@ -11147,10 +11192,11 @@ mod shell_reference_rows {
         }
     }
 
-    /// The least corner of the box of the face `face`'s outer loop's
-    /// first half-edge's two ends, read off the stored points here (a lone
-    /// outer loop's vertex where the loop has no edge).
-    fn corner_of_first_half_edge(body: &Body<f64>, face: FaceKey) -> Point3<f64> {
+    /// Of the face `face`'s outer loop's first half-edge's two ends, the
+    /// one whose stored point comes first by x, then y, then z, read off
+    /// the stored points here (a lone outer loop's vertex where the loop
+    /// has no edge); at `f64` that order is never open.
+    fn reference_vertex_of(body: &Body<f64>, face: FaceKey) -> Point3<f64> {
         let point = |v| body.vertex_points().find(|&(k, _)| k == v).unwrap().1;
         match body
             .get_loop(body.get_face(face).unwrap().outer)
@@ -11161,32 +11207,64 @@ mod shell_reference_rows {
             LoopBoundary::Cycle { first } => {
                 let p = point(body.get_half_edge(first).unwrap().start);
                 let q = point(body.half_edge_end(first).unwrap());
-                Point3::new(p.x.min(q.x), p.y.min(q.y), p.z.min(q.z))
+                if (p.x, p.y, p.z) < (q.x, q.y, q.z) {
+                    p
+                } else {
+                    q
+                }
             }
         }
     }
 
+    /// **The order a shell's reference vertex is picked by is the exact
+    /// order at `f64`, and open where an enclosure is** ([`first_by_coordinates`]):
+    /// at `f64` it answers for every pair, alike whichever point is
+    /// passed first; at the interval scalar two ends whose x enclosures
+    /// overlap leave it open, so the pick falls to the edge's own start
+    /// and stays one point, rather than a select widening it to both.
+    #[test]
+    fn the_reference_vertexs_order_is_exact_at_f64_and_open_where_enclosures_overlap() {
+        let p = Point3::new(1.0, 2.0, 3.0);
+        // (q, whether p comes first, whether q comes first)
+        for (q, p_first, q_first) in [
+            (Point3::new(1.0 + f64::EPSILON, 0.0, 0.0), true, false),
+            (Point3::new(1.0, 2.0 + 4.0 * f64::EPSILON, 0.0), true, false),
+            (Point3::new(1.0, 2.0, 3.0 - 4.0 * f64::EPSILON), false, true),
+            (p, false, false),
+        ] {
+            assert_eq!(first_by_coordinates(p, q), Some(p_first), "{q:?}");
+            assert_eq!(first_by_coordinates(q, p), Some(q_first), "{q:?}");
+        }
+        let wide = Interval::from_bounds;
+        let at = |x| Interval::from_bounds(x, x);
+        let p = Point3::new(wide(0.0, 1.0), at(0.0), at(0.0));
+        let q = Point3::new(wide(0.5, 2.0), at(-1.0), at(0.0));
+        assert_eq!(first_by_coordinates(p, q), None);
+        let q = Point3::new(wide(1.5, 2.0), at(-1.0), at(0.0));
+        assert_eq!(first_by_coordinates(p, q), Some(true));
+    }
+
     /// **A shell with no quadrature face is read about its first face's
-    /// reference point** ([`face_reference`]), the least corner of its
-    /// outer loop's first half-edge's two ends: the reference is that
+    /// reference vertex** ([`face_reference`]), whichever end of its outer
+    /// loop's first half-edge comes first by its coordinates: the reference is that
     /// point, and the volume and area read the same bits as a walk about
     /// it.
     #[test]
-    fn a_shell_of_no_quadrature_face_reads_about_its_first_faces_reference_point() {
+    fn a_shell_of_no_quadrature_face_reads_about_its_first_faces_reference_vertex() {
         let tol = Tol::witness();
         for (name, body) in &closed_form_corpus(tol) {
             for (key, shell) in body.shells() {
-                let want = corner_of_first_half_edge(body, shell.faces[0]);
+                let want = reference_vertex_of(body, shell.faces[0]);
                 let got = shell_reference(body, key);
                 assert_eq!(
                     [got.x, got.y, got.z].map(f64::to_bits),
                     [want.x, want.y, want.z].map(f64::to_bits),
-                    "{name}: the reference is the first face's reference point"
+                    "{name}: the reference is the first face's reference vertex"
                 );
             }
             let first_start = |f: FaceKey| {
                 let shell = body.get_face(f).unwrap().shell;
-                corner_of_first_half_edge(body, body.get_shell(shell).unwrap().faces[0])
+                reference_vertex_of(body, body.get_shell(shell).unwrap().faces[0])
             };
             let band = Band::linear(tol).unwrap();
             let faces = crate::query::all_faces(body);

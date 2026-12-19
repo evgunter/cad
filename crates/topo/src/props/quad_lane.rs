@@ -2371,6 +2371,75 @@ mod tests {
             );
         }
 
+        /// **A plane cap reads its record and is read closed through its
+        /// vertices** (`[geom-brep.face-anchored.plane]`, `.closed`): the
+        /// quarter disc of radius 2 bounded by two lines and a rational
+        /// arc, its arc's end vertex stated `2⁻¹⁰` off the arc's end, read
+        /// through a record parallel to it `1/2` above it. The record term
+        /// lifts the flux lever by `1/2` along the normal, `(a − o)·N` being
+        /// `−1/2` at an anchor on `z = 0`; and the closed vector area holds
+        /// the lines' terms and the arc's closure segments, in loop order,
+        /// bit for bit. Dropping either the record term or the arc's
+        /// closure turns it red.
+        #[test]
+        fn a_plane_cap_reads_its_record_and_its_rims_closure() {
+            let r = 2.0;
+            let (o, a, b) = (ip(0.0, 0.0), ip(r, 0.0), ip(0.0, r));
+            let arc = LoopEdge::hand_built(
+                nurbs(
+                    vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                    2,
+                    vec![a, ip(r, r), b],
+                    &[1.0, core::f64::consts::FRAC_1_SQRT_2, 1.0],
+                ),
+                iv(0.0),
+                iv(1.0),
+                true,
+                1,
+                2,
+            );
+            let off = ip(2f64.powi(-10), r);
+            let loops = vec![
+                geom_brep::props::state_vertex_points(
+                    vec![line(o, a, (0, 1)), arc, line(b, o, (2, 0))],
+                    vec![o, a, off],
+                )
+                .unwrap(),
+            ];
+            let up = Vec3::new(iv(0.0), iv(0.0), iv(1.0));
+            let record = Point3::new(iv(0.0), iv(0.0), iv(0.5));
+            let face = plane_cap(&loops, record, up, Point3::origin()).unwrap();
+            assert_eq!(
+                (face.lever[2].lo(), face.lever[2].hi()),
+                (0.5, 0.5),
+                "the record term lifts the lever by the record's height: {:?}",
+                face.lever
+            );
+            let anchor = geom_brep::props::loops_anchor(&loops).unwrap().lever;
+            let mut want = [Interval::zero(); 3];
+            for e in &loops[0] {
+                let term = match e.carrier {
+                    Curve3::Nurbs(_) => geom_brep::props::closure_vector_area(e, anchor),
+                    _ => geom_brep::props::loop_vector_area(core::slice::from_ref(e), anchor)
+                        .unwrap(),
+                };
+                want = [0, 1, 2].map(|k| want[k] + [term.x, term.y, term.z][k]);
+            }
+            let bits = |v: [Interval; 3]| v.map(|x| (x.lo().to_bits(), x.hi().to_bits()));
+            assert!(
+                geom_brep::props::closure_vector_area(&loops[0][1], anchor)
+                    .z
+                    .mag()
+                    > 0.0,
+                "the arc's end stands off its vertex"
+            );
+            assert_eq!(
+                bits(face.closed_va),
+                bits(want),
+                "the lines' terms and the arc's closure, in loop order"
+            );
+        }
+
         /// **The length bound reads a spline edge**: a polynomial spline,
         /// the chord of a spiric cap stated as a degree-1 B-spline, is
         /// bounded by its speed's supremum times its span, where before

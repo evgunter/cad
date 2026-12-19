@@ -978,7 +978,7 @@ const INDIRECT: &[(&str, &str)] = &[
         NOT_A_NAME,
     ),
     (
-        "props.rs: a_shell_of_no_quadrature_face_reads_about_its_first_faces_reference_point: &faces",
+        "props.rs: a_shell_of_no_quadrature_face_reads_about_its_first_faces_reference_vertex: &faces",
         NOT_A_NAME,
     ),
     ("props.rs: at_round_zero: faces", NOT_A_NAME),

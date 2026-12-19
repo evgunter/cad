@@ -924,9 +924,9 @@ fn every_door_reads_a_carried_region_about_its_own_point() {
 fn a_shell_whose_regions_all_lie_near_its_point_reads_as_about_one_point_bit_for_bit() {
     let tol = Tol::witness();
     let stop = if tol.eps() == 1e-12 {
-        "T ∪ P: the walk's pad 1.20e-7, the one-point reading's 9.68e-9"
+        "T ∪ P: the walk's pad 9.59e-8, the one-point reading's 8.26e-9"
     } else {
-        "P ∪ T: the walk's pad 2.46e-5, the one-point reading's 1.68e-5"
+        "P ∪ T: the walk's pad 3.01e-5, the one-point reading's 1.40e-5"
     };
     test_utils::pinned_red::row(
         tol.eps(),
@@ -1115,19 +1115,23 @@ fn each_shell_is_read_about_the_first_face_its_walk_measures_by_quadrature() {
                     .boundary
                 {
                     topo::LoopBoundary::Empty { vertex } => point(vertex),
-                    // The least corner of the outer loop's first
-                    // half-edge's two ends: neither `revert` nor a
-                    // re-keying moves it.
+                    // The end of the outer loop's first half-edge that
+                    // comes first by x, then y, then z: neither `revert`
+                    // nor a re-keying moves it.
                     topo::LoopBoundary::Cycle { first } => {
                         let p = point(b.get_half_edge(first).unwrap().start);
                         let q = point(b.half_edge_end(first).unwrap());
-                        Point3::new(p.x.min(q.x), p.y.min(q.y), p.z.min(q.z))
+                        if (p.x, p.y, p.z) < (q.x, q.y, q.z) {
+                            p
+                        } else {
+                            q
+                        }
                     }
                 };
                 assert_eq!(
                     [got.x, got.y, got.z].map(f64::to_bits),
                     [want.x, want.y, want.z].map(f64::to_bits),
-                    "{name}, rotation {k}: the shell is read about its first quadrature face's reference point"
+                    "{name}, rotation {k}: the shell is read about its first quadrature face's reference vertex"
                 );
             }
         }
