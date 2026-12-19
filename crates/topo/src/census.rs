@@ -3543,8 +3543,7 @@ fn pair_vertex_curved_edge<T: geom_brep::ScalarLanes>(
     );
 }
 
-/// `q` against the span `e` (an edge's segment, or a [`Stretch`] of its
-/// line) by [`CarrierSpan::contact`], the one point-on-span reading, at
+/// `q` against the span `e` (an edge's segment) by [`CarrierSpan::contact`], the one point-on-span reading, at
 /// its foot on the line ([`geom::Curve3::foot`]):
 /// `Some(Some((s, margin)))` on the interior at arc length `s`, by the
 /// margin that put it on the line; `Some(None)` off the interior, an end
@@ -5096,12 +5095,11 @@ fn meetings<T: geom::StoresFoot>(
 /// key, the same one, so one point by topology (`[verdicts.closeness]`)
 /// and read without a coordinate. The census's one test of it:
 /// [`shares_an_end`], the curved readers' joint ([`curved::joined`]),
-/// and [`one_point`]'s first arm. Only `one_point` goes on to read two
-/// distinct stored vertices by value (`pm_census_vv_gap`), since the
-/// line census orders ends along an axis and must place two in band of
-/// each other somewhere; a joint takes topology alone, as an end on
-/// another edge's interior on its own key is a meeting to report, not
-/// one point.
+/// and [`span_cmp`]'s first arm. Past it, `span_cmp` orders two distinct
+/// ends by their projections along the axis, which is how the line
+/// census places two ends in band of each other; a joint takes topology
+/// alone, as an end on another edge's interior on its own key is a
+/// meeting to report, not one point.
 pub(super) fn on_one_point_key(x: Option<PointKey>, y: Option<PointKey>) -> bool {
     x.is_some() && x == y
 }
