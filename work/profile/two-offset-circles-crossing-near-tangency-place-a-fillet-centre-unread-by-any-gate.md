@@ -34,7 +34,7 @@ The largest circle inscribed in a lens, less a little: both legs nested, ρ₁ =
 
 ## Fix
 
-The designers who weighed the fillet's joint (`analysis/design-fork/a-fillets-tangent-point-where-its-offset-circle-shrinks-to-a-point`, rounds 5 to 8) split the two sides, and PR 9013 asks Ev the half-turn side. The `oneround/fillet-centre` unit builds both:
+The designers who weighed the fillet's joint (`analysis/design-fork/a-fillets-tangent-point-where-its-offset-circle-shrinks-to-a-point`, rounds 5 to 8) split the two sides, and PR 9013 asked Ev the half-turn side; Ev answered yes (2026-12-19). The `oneround/fillet-centre` unit builds both:
 
 - the small-sweep side: the fit asks how far the fillet's arc would move if it ended at the leg's end, read off the fillet tangent there, which reads no crossing (`sugar::Leg::fit`). The six frames agree (`tests/fillet_centre.rs`'s `a_fillet_that_turns_a_little_reads_one_verdict_in_every_frame`);
-- the half-turn side, under Ev's yes: a crossing whose `2·arm/|u₁ + u₂|` passes the run's rounding reach refuses `NearHalfTurn` (`fillet_half_turn`, `least_turn`'s conditioning), naming the largest radius that fits, which builds through the decided-tangent arm. The review's lens refuses typed (`a_fillet_that_turns_nearly_a_half_turn_refuses_on_both_doors`).
+- the half-turn side: a crossing whose `2·arm/|u₁ + u₂|` passes the run's rounding reach refuses `NearHalfTurn` (`fillet_half_turn`, `least_turn`'s conditioning), naming a radius that builds when followed (`HalfTurnRadius`: the largest that fits, or one that turns it clear of the half turn). The review's lens refuses typed (`a_fillet_that_turns_nearly_a_half_turn_refuses_on_both_doors`).

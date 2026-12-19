@@ -15,4 +15,4 @@ Neither is measured on the crate. The rows near a hairpin that build today are `
 
 ## Fix
 
-Decide the meet's lever at the half turn as the arc doors decide the crossing's (the session box over `|u₁ + u₂|`, against the run's rounding reach), or say why the closed form is exempt. This depends on Ev's answer to PR 9013.
+Decide the meet's lever at the half turn as the arc doors decide the crossing's (the session box over `|u₁ + u₂|`, against the run's rounding reach), or say why the closed form is exempt. Ev's yes on PR 9013 (2026-12-19) puts a fillet's centre near a half turn under the rounding reach, as the arc doors read it.

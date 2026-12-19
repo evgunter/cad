@@ -12,7 +12,7 @@ refs: [9013]
 ---
 
 
-Question 3 of the re-posing census (`site-rounding-charges-owed-a-re-posing`, unit U10's design question): a fillet against a circular leg whose offset circle shrinks to a point. Three designers agreed after four rounds (the rounds are in `log.md`, 2026-12-11); the one sentence it adds to DESIGN `[placement.frame]` is with Ev on the `[ev]` PR this row's `refs` names. The unit builds on the recommendation and merges only after Ev's answer.
+Question 3 of the re-posing census (`site-rounding-charges-owed-a-re-posing`, unit U10's design question): a fillet against a circular leg whose offset circle shrinks to a point. Three designers agreed after four rounds (the rounds are in `log.md`, 2026-12-11); the sentence it adds to geom-core's "Float rounding" (`crates/geom-core/README.md`) was put to Ev on the `[ev]` PR this row's `refs` names, and Ev answered yes (2026-12-19). The unit builds that state.
 
 ## The state to build
 
@@ -22,10 +22,11 @@ Terms: a circular leg of radius R about O; a fillet of radius r about P; ρ the 
 - `LEVER_ULPS`, the least-lever law, its tripwire test and `FilletOffsetLeverTooShort` go. Nothing estimates rounding in their place.
 - ρ is classified once on every circular leg (both legs; arc × arc and line × arc). Zero, or within the band, refuses; a decidedly nonzero ρ builds, with no band at the rounding reach.
 - Reach is the sign of P's side of the line through O and the corner.
-- Fit asks how far the fillet's arc would move if the fillet ended exactly at the leg's end. Under a quarter turn its margin is the clearance of the fillet tangent at the leg's end from the other leg's offset curve, which reads no crossing; from a quarter turn up it is the distance between that fillet's centre and P. A Zero fit emits the fillet tangent at the anchor, its other joint at its foot on the other carrier. In band refuses and drops nothing.
+- Fit asks how far the fillet's arc would move if the fillet ended exactly at the leg's end. Under a quarter turn, while the fillet tangent at the leg's end is centred nearer P than the other crossing, its margin is that fillet's clearance from the other leg's offset curve, which reads no crossing; otherwise it is the distance between that fillet's centre and P. A Zero fit emits the fillet tangent at the anchor, its other joint at its foot on the other carrier. In band refuses and drops nothing.
 - No verdict reads a joint's place along its leg, or the centre's place along the offset curves at a small sweep.
 - Refusal payloads report the margin that was decided.
-- Under Ev's yes on PR 9013 (one separable commit): a crossing near a half turn refuses `NearHalfTurn` where `2·arm/|u₁ + u₂|` passes the run's rounding reach (`fillet_half_turn`, `least_turn`'s conditioning, arm the session box), on both doors, naming the largest radius that fits.
+- The fillet a call asks for is the corner-side candidate the S8 ladder ranks first, survivors and undecided candidates alike; an undecided candidate refuses only where it ranks first.
+- A crossing near a half turn refuses `NearHalfTurn` where `2·arm/|u₁ + u₂|` passes the run's rounding reach (`fillet_half_turn`, `least_turn`'s conditioning, arm the session box), on both doors, where no other candidate survives. It names a radius that builds when followed: the largest that fits, or one that turns the fillet clear of the half turn.
 - `crates/profile/README.md`, "Enclosing tangency" (a Zero ρ refuses; the lever refusal goes; the joint's promise; the pointwise fit and its windows; what newly refuses) and geom-core's DL5.2 list of sine-free questions. These sentences describe the code and land with it.
 
 ## What is measured (one designer, on the crate at `4b3825279a`, unit scene, ε 1e-9, two frames 0.4 m apart, centre by `Circles`)
@@ -45,9 +46,5 @@ Terms: a circular leg of radius R about O; a fillet of radius r about P; ρ the 
 
 - `work/profile/offset-circles-centres-are-placed-by-differences-of-squares.md` and `work/profile/offset-circles-representation-floor-claim-is-false-at-the-box-edge.md` close with it (the unit claims them by `git mv`).
 - The second lever, two offset circles crossing near tangency, is not this unit's: file it beside `work/profile/a-line-arc-near-tangent-crossing-resolves-coarser-than-eps.md`.
-
-## If Ev rules the other way
-
-PR 9013's "no": a fillet near a half turn is admitted as a circle of the asked radius tangent to both legs within the band. The half-turn commit comes out (its gate, reason, rows and README text); the centre by `Circles`, the deleted law, the one classification of ρ and the pointwise fit stay.
 
 Review tier: single FULL review on Fable 5.2 (H: geometry whose verdicts move; believing it takes more than reading it).
