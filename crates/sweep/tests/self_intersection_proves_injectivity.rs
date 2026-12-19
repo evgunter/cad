@@ -731,6 +731,50 @@ fn a_revolved_ball_holds_only_after_it_splits() {
     assert_eq!(vacuous, 0, "lune cells presented vacuous: {:?}", report.receipt);
 }
 
+#[test]
+fn cr14_revolved_ball_rows() {
+    use core::f64::consts::PI;
+    let p = |y: f64, b: f64| (Point2::new(0.0, y).map(f64::from_f64), b);
+    let mut lunes: Body<f64> = revolved_about_y_at(vec![p(-1.0, 1.0), p(1.0, 0.0)], Revolution::Full, tol());
+    crate::seam_region_common::two_lunes(&mut lunes, tol());
+    let faces: Vec<FaceKey> = lunes.faces().map(|(k, _)| k).filter(|&k| kind(&lunes, k) == "sphere").collect();
+    // Baseline (unmutated) extents fix each lune's own mid-meridian.
+    topo::cr14_bypass(true);
+    let base: Vec<_> = faces.iter().map(|&f| topo::clearance::cr14_lune(&lunes, f, None).and_then(|r| r.0)).collect();
+    topo::cr14_bypass(false);
+    let mids: Vec<f64> = base.iter().map(|e| {
+        let (lo, hi) = e.and_then(|e| e[0]).expect("a known u extent");
+        let m = 0.5 * (lo + hi);
+        // as built: π/2 or 3π/2
+        if (m - PI / 2.0).abs() < (m - 1.5 * PI).abs() { PI / 2.0 } else { 1.5 * PI }
+    }).collect();
+    let report = injective(&lunes, None, BUDGET);
+    eprintln!("CR14 verdict {:?} receipt {:?}", report.verdict, report.receipt);
+    let in_copy = |e: (f64, f64), m: f64| (-3..=3).any(|k| { let s = f64::from(k) * TAU; e.0 + s <= m && m <= e.1 + s && e.1 > e.0 });
+    let mut ok2 = true;
+    let mut ok3 = true;
+    for (i, &f) in faces.iter().enumerate() {
+        let (ext, _) = topo::clearance::cr14_lune(&lunes, f, None).expect("probe");
+        let own = mids[i];
+        let other = mids[1 - i];
+        let u = ext.and_then(|e| e[0]);
+        let a = u.is_some_and(|e| in_copy(e, own));
+        let b = u.is_some_and(|e| !in_copy(e, other));
+        ok2 &= a && b;
+        let cell = |m: f64| ((m - 0.1, m + 0.1), (-0.1, 0.1));
+        let (_, s_own) = topo::clearance::cr14_lune(&lunes, f, Some(cell(own))).expect("probe");
+        let (_, s_oth) = topo::clearance::cr14_lune(&lunes, f, Some(cell(other))).expect("probe");
+        let (_, s_up) = topo::clearance::cr14_lune(&lunes, f, Some(cell(own + TAU))).expect("probe");
+        let (_, s_dn) = topo::clearance::cr14_lune(&lunes, f, Some(cell(own - TAU))).expect("probe");
+        eprintln!("CR14 lune {f:?} copies own+turn={s_up:?} own-turn={s_dn:?}");
+        let c = s_own.as_deref() == Some("On") && s_oth.as_deref() == Some("Missed") && s_up.as_deref() == Some("On") && s_dn.as_deref() == Some("On");
+        ok3 &= c;
+        eprintln!("CR14 lune {f:?} base {:?} extent {ext:?} own_mid {own:.4} in_own {a} not_in_other {b} sheets own={s_own:?} other={s_oth:?}", base[i]);
+    }
+    let holds = format!("{:?}", report.verdict).starts_with("Holds");
+    eprintln!("CR14 ROW2 verdict_holds={holds} clause2={ok2} ROW3 sheets={ok3}");
+}
+
 /// **A flat cone on its base disc is never told it crosses.** The
 /// triangle `(0,0) (1,0) (0,25ε)` revolved a full turn: the cone and
 /// the disc share the base circle and part at about `2.5e-8` rad all

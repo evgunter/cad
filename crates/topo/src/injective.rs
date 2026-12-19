@@ -4978,6 +4978,60 @@ fn face_extent(
     b: &Boundary,
     band: Band,
 ) -> Result<Extent, Unpresented> {
+    let r = face_extent_raw(surface, b, band);
+    let mutv = if cr13::BYPASS.with(|c| c.get()) { None } else { std::env::var("CR_MUT14").ok() };
+    let r = match (r, mutv.as_deref()) {
+        (Ok(Extent::Known(mut e)), Some(m @ ("half" | "empty"))) => {
+            let lo0: f64 = std::env::var("CR_MUT14_LO").ok().and_then(|x| x.parse().ok()).unwrap_or(0.0);
+            if let Some((lo, hi)) = e[0] {
+                if (lo - lo0).abs() < 1e-6 {
+                    e[0] = Some(if m == "half" { (lo + core::f64::consts::PI, hi + core::f64::consts::PI) } else { (lo, lo) });
+                }
+            }
+            Ok(Extent::Known(e))
+        }
+        (r, _) => r,
+    };
+    if std::env::var_os("CR_EXT").is_some() {
+        let line = match &r {
+            Ok(Extent::Known(e)) => format!("Known({e:?})"),
+            Ok(Extent::Unknown) => "Unknown".into(),
+            Err(_) => "Err".into(),
+        };
+        let k = format!("{} :: {line}", cr13::FACE.with(|c| c.borrow().clone()));
+        if CR_EXT_SEEN.with(|m| m.borrow_mut().insert(k.clone())) {
+            eprintln!("CREXT {k}");
+        }
+    }
+    r
+}
+thread_local! {
+    static CR_EXT_SEEN: core::cell::RefCell<std::collections::HashSet<String>> = core::cell::RefCell::new(std::collections::HashSet::new());
+}
+/// Probe (round 14): a face's extent and a cell's sheet reading.
+pub(crate) fn cr14_probe(
+    surface: &Surface<Interval>,
+    b: &Boundary,
+    band: Band,
+    cell: Option<((f64, f64), (f64, f64))>,
+) -> (Option<[Option<(f64, f64)>; 2]>, Option<String>) {
+    let e = match face_extent(surface, b, band) {
+        Ok(Extent::Known(e)) => Some(e),
+        _ => None,
+    };
+    let s = cell.map(|c| match sheets(surface, b, c, band) {
+        Ok(Sheets::On(_)) => "On".to_string(),
+        Ok(Sheets::Missed) => "Missed".to_string(),
+        Err(Unpresented::Local(_)) => "Local".to_string(),
+        Err(_) => "Unpresented".to_string(),
+    });
+    (e, s)
+}
+fn face_extent_raw(
+    surface: &Surface<Interval>,
+    b: &Boundary,
+    band: Band,
+) -> Result<Extent, Unpresented> {
     let Some(extent) = b.chart_extent(surface, band) else {
         return Ok(Extent::Unknown);
     };
@@ -5486,6 +5540,7 @@ fn sheets(
         }
         let copies: Vec<(f64, f64)> = core::iter::successors(Some(k0), |k| Some(k + 1.0))
             .take_while(|&k| k <= k1)
+            .filter(|&k| std::env::var("CR_MUT14").as_deref() != Ok("nocopy") || k == 0.0)
             .filter(|&k| {
                 if corner_mode() != 2 {
                     return true;
@@ -67525,6 +67580,7 @@ pub(crate) mod cr13 {
     thread_local! {
         pub(crate) static FACE: RefCell<String> = const { RefCell::new(String::new()) };
         pub(crate) static POSED: Cell<bool> = const { Cell::new(false) };
+        pub(crate) static BYPASS: Cell<bool> = const { Cell::new(false) };
     }
     pub(crate) static VACUOUS: AtomicUsize = AtomicUsize::new(0);
     pub(crate) fn on(name: &str) -> bool {

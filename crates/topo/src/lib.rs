@@ -1827,3 +1827,8 @@ mod share_nothing_rows;
 pub fn cr13_vacuous_reads() -> usize {
     injective::cr13::vacuous_reads()
 }
+
+/// Probe (round 14): turn the extent mutants off on this thread.
+pub fn cr14_bypass(on: bool) {
+    injective::cr13::BYPASS.with(|c| c.set(on));
+}

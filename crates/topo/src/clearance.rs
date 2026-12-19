@@ -2958,6 +2958,7 @@ where
                         (pair.a.v.0.min(pair.b.v.0), pair.a.v.1.max(pair.b.v.1)),
                     );
                     if injective::monotone(&x.surface, hull.0, hull.1) {
+                        CR_ARM.with(|c| c.set("meet-monotone"));
                         Outcome::Certified { corner: false }
                     } else {
                         Outcome::Split {
@@ -2969,6 +2970,7 @@ where
                 } else if let Some((near, la, lb, routed)) = &near {
                     let (px, py) = (piece_of(x, pair.a, la), piece_of(y, pair.b, lb));
                     let faces = (&x.poses, &y.poses);
+                    CR_ARM.with(|c| c.set(if same { "certify_self" } else if *routed { "strip-or-pair_in(routed)" } else { "certify_pair_in" }));
                     let read = if same {
                         injective::certify_self(&px, &py, near, band, &x.poses)
                     } else if *routed {
@@ -2995,6 +2997,7 @@ where
                                     &mut Candidate::station_off(&mut self.region, &task, (x, y)),
                                 ) =>
                             {
+                                CR_ARM.with(|c| c.set("one_sphere"));
                                 Outcome::Certified { corner: false }
                             }
                             other => other,
@@ -3041,6 +3044,9 @@ where
                 };
                 match outcome {
                     Outcome::Certified { corner } => {
+                        if std::env::var_os("CR_CERT").is_some() {
+                            eprintln!("CRCERT faces={:?},{:?} depth={} arm={} a=({:?},{:?}) b=({:?},{:?}) near={:?}", x.face, y.face, pair.depth, CR_ARM.with(|c| c.get()), pair.a.u, pair.a.v, pair.b.u, pair.b.v, near.as_ref().map(|n| n.3));
+                        }
                         discharge(&mut walk.receipt, &mut self.widths);
                         walk.receipt.certified += 1;
                         if x.face != y.face {
@@ -5683,6 +5689,19 @@ pub(crate) fn posed_extents_holding(
     ))
 }
 
+/// Probe (round 14): a face's extent and a cell's sheet reading.
+pub fn cr14_lune(
+    body: &crate::Body<f64>,
+    face: FaceKey,
+    cell: Option<((f64, f64), (f64, f64))>,
+) -> Option<(Option<[Option<(f64, f64)>; 2]>, Option<String>)> {
+    let stored = body.face(face)?.surface().ok()?;
+    let (_, boundary) = boundary_of(body, face)?;
+    let surface = certified_lift(|lift: Lift<'_, f64>| stored.map_scalar(lift.sealed()))?;
+    let band = Band::linear(geom_core::Tol::witness()).ok()?;
+    injective::cr13::FACE.with(|c| *c.borrow_mut() = format!("{face:?}"));
+    Some(injective::cr14_probe(&surface, &boundary, band, cell))
+}
 /// The face's boundary region, and the boundary itself lifted.
 ///
 /// The region is the hull of every boundary edge's region — its
@@ -6979,6 +6998,7 @@ fn support_separation(
 /// separation ([`support_separation`]). `None` where `n` is zero or not
 /// finite, or either support is poisoned.
 thread_local! {
+    static CR_ARM: core::cell::Cell<&'static str> = const { core::cell::Cell::new("?") };
     static CR_WALKS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
     static CR_WALK_PAIRS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
     static CR_GAPS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
