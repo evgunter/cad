@@ -1783,16 +1783,19 @@ mod tests {
 
     /// **A graze at the box's edge** (D4: no coordinate past 1 km): the
     /// torus at `(800, −600, 450)`, circles grazing it by ±{2e-11, 5e-11,
-    /// 2e-10} m at `ε = 1e-12` are answered truly or refused, typed
-    /// ([`graze_answers_at`]); the jet's charge is pinned by
-    /// [`JET_CHARGE_POSES`].
+    /// 2e-10} m at `ε = 1e-12`, at four azimuths, are all answered truly
+    /// ([`graze_answers_at`]): the walk admits a root on its monotone
+    /// piece, so none refuses (a root-slack meter refused the dips).
     #[test]
     fn a_graze_in_a_far_frame_is_answered_truly_or_not_at_all() {
         let band = Band::new(1e-12, 1e-11).unwrap();
         let depths = [-2e-10, -5e-11, -2e-11, 2e-11, 5e-11, 2e-10];
         for rho in [1.0, 10.0, 100.0] {
             let (answered, refused) = graze_answers_at([800.0, -600.0, 450.0], rho, &depths, band);
-            assert!(answered >= 12, "ρ {rho}: refused {refused:?}");
+            assert!(
+                answered == 24 && refused.is_empty(),
+                "ρ {rho}: {answered} answered, refused {refused:?}"
+            );
         }
     }
 

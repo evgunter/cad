@@ -596,7 +596,7 @@ mod torus_rows {
     /// root each stands for, and its point's distance, not where along the
     /// arc it stands, `crates/geom-core/README.md` DL5.2).
     #[test]
-    fn a_root_the_band_cannot_place_is_not_certified() {
+    fn a_graze_pair_the_band_cannot_place_is_answered_by_which_root() {
         let band = Band::new(1e-12, 1e-11).unwrap();
         let cases = [
             (
@@ -1178,14 +1178,12 @@ mod torus_rows {
     /// `1e-9` and `1e-12`, against the exact oracle's
     /// crossings on the arc `±4(R + r)/b` about the vertex
     /// ([`conic_oracle::exact::truth`], [`conic_oracle::holds_on_arc`]).
-    /// Held on its arc, every pose is certified. Held at its centre, it is
-    /// certified at `1e4` and `1e5` at ε `1e-9`; elsewhere the root slack
-    /// refuses, its point read at `u·a`, and nothing else does. The door
-    /// reads `F` at the point through the conic's position
-    /// ([`crate::conic_torus_jet`]): read from the derived centre, every
-    /// arc-held pose exhausted the walk's budget, and read off the form's
-    /// coefficients, every centre-held one did. Red where either
-    /// placement's jet is read about the centre or off the coefficients.
+    /// Every pose is certified, held on its arc or at its centre: the walk
+    /// reads the conic's own point (`crate::conic_distance`) and admits a
+    /// root on its monotone piece, where a root-slack meter refused the
+    /// centre-held poses past `1e5` and at ε `1e-12`, their point read at
+    /// `u·a`. Red where a placement's point is read about the derived
+    /// centre, whose rounding grows with `a`.
     #[test]
     fn a_large_ellipse_beside_its_stored_point_is_answered_truly() {
         use crate::curve_face::conic_oracle::{arc_truth, exact, holds_on_arc};
@@ -1202,16 +1200,8 @@ mod torus_rows {
                         let what =
                             format!("a {a:e}, b/a {ratio}, held on its arc {arc_held}, ε {eps:e}");
                         let got = ellipse_torus_roots(&e, -wa, wa, &s, band);
-                        // Held at its centre, its point rounds at `u·a`:
-                        // past `1e5` or at the fine band the walk may
-                        // refuse it, a typed refusal.
-                        let must = arc_held || (a <= 1e5 && eps == 1e-9);
-                        let found = match got {
-                            Ok(Ok(CircleRoots::Certified(found))) => found,
-                            Ok(Err(_)) if !must => {
-                                continue;
-                            }
-                            other => panic!("{what}: {other:?}"),
+                        let Ok(Ok(CircleRoots::Certified(found))) = got else {
+                            panic!("{what}: {got:?}");
                         };
                         assert_eq!(
                             holds_on_arc(found.roots(), &on_arc, (-wa, wa), band.zero()),

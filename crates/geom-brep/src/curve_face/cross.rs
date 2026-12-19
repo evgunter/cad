@@ -1472,7 +1472,15 @@ pub fn cross<T: crate::ScalarLanes>(
     })?;
     let params = span.params();
     // The end rule's run, read on this surface.
-    let on = |run| super::carrier_distance::run_reading(surface, span.carrier(), run, band);
+    // The end rule's run, read on this surface: three ways on the conic
+    // doors' walks (a root a run neither certified nor decided off joins
+    // is refused, [`place_by_runs`]), and on every other door's an
+    // uncertified run reads as not joined, as it always has there.
+    let three_ways = matches!(door, Door::ConicTorus | Door::ConicQuadric);
+    let on = |run| match super::carrier_distance::run_reading(surface, span.carrier(), run, band) {
+        RunReading::Uncertified(_) if !three_ways => RunReading::Off,
+        reading => reading,
+    };
     let fault = |readings| Walked::whole(params, MeetFault::Contradiction { readings });
     let desync = || Walked::whole(params, MeetFault::Desync);
     let walked = match pose {

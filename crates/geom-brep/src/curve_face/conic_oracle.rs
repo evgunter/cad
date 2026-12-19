@@ -282,8 +282,11 @@ pub fn on_arc((t0, t1): (f64, f64), t: f64) -> bool {
 /// the oracle's in number on the arc; each, paired with the oracle's in
 /// order along the arc, stands for that root, the carrier within `eps`
 /// of the surface at seventeen points from one to the other; and each
-/// root's own point lies within `eps`. Where along the arc a root stands
-/// is not judged. `Err` names the first failure.
+/// root's own point lies within `eps`. A root the door reports off the
+/// arc is not counted, but it must still stand for some true root of
+/// the turn the same way, so a root no true one accounts for fails
+/// rather than drops out. Where along the arc a root stands is not
+/// judged. `Err` names the first failure.
 pub fn settled(
     found: &[f64],
     truth: &exact::Truth,
@@ -325,6 +328,19 @@ pub fn settled(
                     "root {t} stands for {x} across {s}, {gap:e} m off the surface"
                 ));
             }
+        }
+    }
+    // A root reported off the arc: some true root of the turn accounts
+    // for it, its nearest by angle, the carrier within `eps` between.
+    let stands_for = |t: f64, x: f64| {
+        let x = t + (x - t + core::f64::consts::PI).rem_euclid(TAU) - core::f64::consts::PI;
+        (0..=16).all(|k| truth.distance_at(t + (x - t) * f64::from(k) / 16.0).abs() <= eps)
+    };
+    for &t in found.iter().filter(|&&t| !on_arc((t0, t1), t)) {
+        if !truth.roots.iter().any(|&x| stands_for(t, x)) {
+            return Err(format!(
+                "a root {t} off the arc that no true root of the turn accounts for"
+            ));
         }
     }
     Ok(())

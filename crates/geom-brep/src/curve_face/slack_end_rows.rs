@@ -199,47 +199,54 @@ fn a_located_root_beside_an_end_meets_there_on_the_quadric_and_ellipse_doors() {
 }
 
 /// The near-Villarceau ellipse on R 100 / r 0.01, the arc starting
-/// 2.5e-4 and 3.16e-4 m past its crossing at a quarter turn, where a
-/// slack meter's three readings of the located root disagreed and the
-/// answer refused over the start. The walk bisects the root to two
-/// adjacent scalars, so one reading stands: where the run from the root
-/// to the start is decided on the surface (2.5e-4), the start has the
-/// root's one meeting by its run; where it is not (3.16e-4), the start
-/// has none and the answer stands (C5's end rule owes a meeting only by
-/// a run).
+/// 1e-4 to 1e-2 m past its crossing at a quarter turn. Every such start
+/// stands within 1.5e-11 m of the torus by the exact oracle's distance,
+/// inside the zero band (ε 1e-9): C5's end rule owes the start a meeting,
+/// or a refusal, never an answer without one. Near the crossing the run
+/// from the root to the start is certified on the torus and the start
+/// meets by it; farther out the run is not certified within its budget,
+/// and the walk's root is refused over the run (`cross::place_by_runs`),
+/// where a slack meter's three readings disagreed before, and where a
+/// two-valued run reading answered no meeting.
 #[test]
-fn a_root_beside_the_start_meets_there_only_by_its_run() {
+fn a_root_beside_the_start_meets_there_or_refuses() {
     let surface = torus(100.0, 0.01);
     let carrier = near_villarceau_ellipse(100.0, 0.01);
-    let roots = truth(&carrier, &surface).roots;
-    let root = *roots
+    let exact = truth(&carrier, &surface);
+    let root = *exact
+        .roots
         .iter()
         .find(|&&r| (r - core::f64::consts::FRAC_PI_4).abs() < 1e-3)
-        .unwrap_or_else(|| panic!("a crossing at a quarter turn, got {roots:?}"));
-    for past in [2.5e-4, 3.16e-4] {
+        .unwrap_or_else(|| panic!("a crossing at a quarter turn, got {:?}", exact.roots));
+    let (mut met, mut refused_at) = (0, 0);
+    for past in [1e-4, 2.5e-4, 2.9e-4, 3.16e-4, 5e-4, 1e-3, 3e-3, 1e-2] {
         let params = arc_beside(&carrier, root, SpanEnd::Start, past);
+        let off = exact.distance_at(params.0).abs();
+        assert!(
+            off <= band().zero(),
+            "{past:e}: the start stands {off:e} m off"
+        );
         let (meetings, refused) = read(&carrier, &surface, params);
         let at_start: Vec<_> = meetings
             .iter()
             .filter(|m| m.on_span.end() == Some(SpanEnd::Start))
             .collect();
-        assert!(
-            at_start.iter().all(|m| located_at(m, SpanEnd::Start)),
-            "{past:e}: a meeting at the start is the root's by its run, got {meetings:?}"
-        );
-        let joined = super::carrier_distance::run_on(&surface, &carrier, (root, params.0), band());
-        assert_eq!(
-            joined,
-            past < 3e-4,
-            "{past:e}: the run to the start is decided on the surface at 2.5e-4 only"
-        );
-        assert!(!refused, "{past:e}: answered, got {meetings:?}");
-        assert_eq!(
-            at_start.len(),
-            usize::from(joined),
-            "{past:e}: a meeting at the start by its run alone, got {meetings:?}"
-        );
+        match (refused, at_start.len()) {
+            (_, 1) => {
+                assert!(
+                    located_at(at_start[0], SpanEnd::Start),
+                    "{past:e}: the start's meeting is the root's by its run, got {meetings:?}"
+                );
+                met += 1;
+            }
+            (true, 0) => refused_at += 1,
+            _ => panic!("{past:e}: an answer with no meeting at the start, got {meetings:?}"),
+        }
     }
+    assert!(
+        met >= 3 && refused_at >= 1,
+        "{met} met, {refused_at} refused"
+    );
 }
 
 /// The circles of the first row started 0.3 rad past the crossing, the

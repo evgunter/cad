@@ -642,11 +642,11 @@ enum Family {
 }
 
 /// How many of `family` the door certifies at ε = 1e-9, each certified
-/// answer of the exact oracle's count and each root's point within the
-/// zero band of the wall (where along the arc it stands is not judged:
-/// a crossing's search proves which root a number stands for, not how
-/// near it lies, `crates/geom-core/README.md` DL5.2); every other pose
-/// must refuse typed, or this panics.
+/// answer holding the settled standard against the exact oracle
+/// ([`settled`]: its count, which root each stands for, and each root's
+/// true distance from the wall, not where along the arc it stands,
+/// `crates/geom-core/README.md` DL5.2); every other pose must refuse
+/// typed, or this panics.
 fn certified_near_gap(family: &[geom::Curve3<f64>]) -> usize {
     let eps = 1e-9;
     let band = Band::new(eps, 10.0 * eps).unwrap();
@@ -665,10 +665,8 @@ fn certified_near_gap(family: &[geom::Curve3<f64>]) -> usize {
                 "{c:?}: {:?}",
                 found.roots()
             );
-            for &t in found.roots() {
-                let p = c.eval(t);
-                let off = (p.x.hypot(p.y) - 1.0).abs();
-                assert!(off <= eps, "{c:?}: root {t} stands {off:e} m off the wall");
+            if let Err(why) = settled(found.roots(), &truth, (-1.0, 1.0), eps) {
+                panic!("{c:?}: {why}");
             }
             true
         })
