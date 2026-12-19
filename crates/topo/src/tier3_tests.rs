@@ -2278,7 +2278,12 @@ fn revert_maps_the_legal_cusp_to_the_legal_slit() {
 fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
     let tol = Tol::witness();
     let eps = tol.get().eps;
-    let (determinate, [seg, split]) = kissing_cylinder_pillow(tol, 2.0);
+    let (determinate, [seg, split], unread) = kissing_cylinder_pillow(tol, 2.0);
+    assert_eq!(
+        unread,
+        [seg, split],
+        "zero-area faces: no point known inside either, unread at each edge"
+    );
     assert_eq!(
         determinate,
         vec![
@@ -2286,14 +2291,19 @@ fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
             ValidationError::TangentNotIntrinsic { edge: split },
         ]
     );
-    let (osculating, _) = kissing_cylinder_pillow(tol, 1.0);
+    let (osculating, _, unread) = kissing_cylinder_pillow(tol, 1.0);
+    assert!(
+        unread.is_empty(),
+        "one carrier: the claims decide it, no point inside is asked for: {unread:?}"
+    );
     assert!(
         osculating
             .iter()
             .all(|e| matches!(e, ValidationError::LaminaWedge { .. })),
         "{osculating:?}"
     );
-    let (in_band, _) = kissing_cylinder_pillow(tol, 1.0 / (1.0 - 24.0 * eps));
+    let (in_band, edges, unread) = kissing_cylinder_pillow(tol, 1.0 / (1.0 - 24.0 * eps));
+    assert_eq!(unread, edges, "zero-area faces: unread at each edge");
     assert!(
         in_band.iter().all(|e| matches!(
             e,
@@ -2471,7 +2481,8 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
         )
     };
 
-    let (tier3, [seg, split]) = kissing_cylinder_pillow(tol, 2.0);
+    let (tier3, [seg, split], unread) = kissing_cylinder_pillow(tol, 2.0);
+    assert_eq!(unread, [seg, split], "zero-area faces: unread at each edge");
     assert_eq!(
         (rule(2.0), tier3),
         (
@@ -2484,7 +2495,8 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
         "determinate: the rule demands the intrinsic tangency and tier 3 refuses its absence"
     );
 
-    let (tier3, _) = kissing_cylinder_pillow(tol, 1.0);
+    let (tier3, _, unread) = kissing_cylinder_pillow(tol, 1.0);
+    assert!(unread.is_empty(), "one carrier: {unread:?}");
     assert_eq!(
         rule(1.0),
         MustCarryVerdict::UnderDetermined,
@@ -2499,7 +2511,8 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
     );
 
     let r2 = 1.0 / (1.0 - 24.0 * eps);
-    let (tier3, _) = kissing_cylinder_pillow(tol, r2);
+    let (tier3, edges, unread) = kissing_cylinder_pillow(tol, r2);
+    assert_eq!(unread, edges, "zero-area faces: unread at each edge");
     assert!(
         matches!(
             rule(r2),
@@ -2611,10 +2624,22 @@ fn material_end(body: &Body<f64>, edge: crate::entity::EdgeKey) -> WedgeEnd {
 /// arm. The body is deliberately degenerate (zero-area faces): what it
 /// is for is the SECOND-ORDER band, which needs only two tangent
 /// surfaces and an edge between them.
+///
+/// Zero-area faces have no point inside them the placement door can
+/// place, so where the merge scan reads the two carriers in band along
+/// the chord it refuses the pair as unread
+/// ([`MergeCoplanarError::PairInsideUnknown`](crate::merge_faces::MergeCoplanarError::PairInsideUnknown)),
+/// an honest refusal of the degenerate body and no reading of the band
+/// the rows ask about. Those refusals are returned apart, as the edges
+/// they name, with every other finding as tier 3 reads it.
 fn kissing_cylinder_pillow(
     tol: Tol,
     r2: f64,
-) -> (Vec<ValidationError>, [crate::entity::EdgeKey; 2]) {
+) -> (
+    Vec<ValidationError>,
+    [crate::entity::EdgeKey; 2],
+    Vec<crate::entity::EdgeKey>,
+) {
     let mut body = Body::<f64>::new();
     let seed = body
         .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
@@ -2669,10 +2694,24 @@ fn kissing_cylinder_pillow(
     let flipped = body
         .flipped_face_sense_for_tests(split.face, geom_core::Tol::witness())
         .unwrap();
-    (
-        validate_geometric(&flipped, tol).unwrap_err(),
-        [seg.edge, split.edge],
-    )
+    let (unread, kept): (Vec<_>, Vec<_>) = validate_geometric(&flipped, tol)
+        .unwrap_err()
+        .into_iter()
+        .partition(|e| {
+            matches!(
+                e,
+                ValidationError::MergeUndecidedAtRest { refusal, .. }
+                    if matches!(**refusal, crate::merge_faces::MergeCoplanarError::PairInsideUnknown { .. })
+            )
+        });
+    let unread = unread
+        .into_iter()
+        .map(|e| match e {
+            ValidationError::MergeUndecidedAtRest { edge, .. } => edge,
+            _ => unreachable!("partitioned on the merge scan's unread refusal"),
+        })
+        .collect();
+    (kept, [seg.edge, split.edge], unread)
 }
 
 /// **What each verdict of the fold EMITS at tier 3, and the mark it

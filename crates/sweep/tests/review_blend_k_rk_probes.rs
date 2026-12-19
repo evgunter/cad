@@ -123,7 +123,8 @@ fn print_rk_probe() {
 
 /// A finish gate's finding as the rows read it: `neighbours_in_band`
 /// for two neighbouring faces whose coincidence the merge scan left in
-/// band, `other` for anything else.
+/// band, `inside_unknown` for two whose boundaries read in band with no
+/// point known inside either face, `other` for anything else.
 fn finding_word(f: &topo::ValidationError) -> &'static str {
     match f {
         topo::ValidationError::MergeUndecidedAtRest { refusal, .. } => match refusal.as_ref() {
@@ -131,6 +132,11 @@ fn finding_word(f: &topo::ValidationError) -> &'static str {
                 decision: topo::MergeDecision::NeighbourCoincidence,
                 diag,
             } if geom_core::ladder::in_band(diag) => "neighbours_in_band",
+            topo::MergeCoplanarError::PairInsideUnknown { diag, .. }
+                if geom_core::ladder::in_band(diag) =>
+            {
+                "inside_unknown"
+            }
             _ => "other",
         },
         _ => "other",
@@ -209,8 +215,10 @@ fn the_tilt_along_the_short_chord_leaves_every_rim_transverse() {
 /// (`[ε, 1.1·ε]`) at ε 1e-9 and 1e-12, and past it at 1e-6. The finish
 /// gate reads two neighbouring faces one plane only when every point of
 /// each stands within the band of the other's plane, and two only when a
-/// point stands past it, so inside it the pair is undecided. There the
-/// body is refused with exactly that finding, and nothing else.
+/// point known on one stands past it. The walls are `K·ε` tall, so their
+/// boundaries' points read in band and no point inside either wall can be
+/// placed: the pair is unread. There the body is refused with exactly
+/// that finding, and nothing else.
 #[test]
 fn a_tilted_sketch_plane_moves_nothing() {
     assert_all_transverse_and_valid(&at("1.1", "1.002", "x", "tilted"), "tilted K=1.1");
@@ -226,8 +234,8 @@ fn a_tilted_sketch_plane_moves_nothing() {
         assert!(
             text.contains("RKPROBE extrude=Err NotFinished")
                 && !words.is_empty()
-                && words.iter().all(|&w| w == "neighbours_in_band"),
-            "tilted y K=1.1: refused with neighbours in band and nothing else:\n{text}"
+                && words.iter().all(|&w| w == "inside_unknown"),
+            "tilted y K=1.1: refused with no point known inside the walls and nothing else:\n{text}"
         );
     }
 }

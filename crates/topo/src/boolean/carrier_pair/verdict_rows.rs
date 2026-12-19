@@ -584,3 +584,36 @@ fn a_moved_curved_face_off_the_pair_is_read_over_its_cover() {
         other => panic!("the wall stands off fa's plane: {other:?}"),
     }
 }
+
+/// **A plane face with area knows a point inside it, and only there.**
+/// The brick's top `[0, 2]²` at `z = 1` has points the placement door
+/// decides in among its candidates, each on its plane and inside its
+/// boundary, minted as [`geom_brep::Placed::PlaneTrim`]. The mint
+/// ([`crate::contain::inside_point`]) refuses a point on the plane
+/// outside the boundary, one on the boundary, and one off the plane.
+#[test]
+fn a_plane_face_with_area_knows_a_point_inside_it_and_only_there() {
+    let lower = brick::<f64>((0.0, 2.0), (0.0, 2.0), (0.0, 1.0), tol());
+    let top = face_facing(&lower, 1.0);
+    let inside = crate::face_reach::face_inside(&lower, top, band());
+    assert!(!inside.is_empty(), "the top's middle is inside it");
+    for p in &inside {
+        let q = p.point();
+        assert_eq!(p.how(), geom_brep::Placed::PlaneTrim);
+        assert!(
+            (q.z - 1.0).abs() < 1e-12 && (0.0..2.0).contains(&q.x) && (0.0..2.0).contains(&q.y),
+            "{q:?}"
+        );
+    }
+    let mint = |q| crate::contain::inside_point(&lower, top, q, band());
+    assert!(mint(Point3::new(1.0, 1.0, 1.0)).is_some(), "the middle");
+    assert!(
+        mint(Point3::new(3.0, 1.0, 1.0)).is_none(),
+        "on the plane, outside"
+    );
+    assert!(
+        mint(Point3::new(2.0, 1.0, 1.0)).is_none(),
+        "on the boundary"
+    );
+    assert!(mint(Point3::new(1.0, 1.0, 1.5)).is_none(), "off the plane");
+}

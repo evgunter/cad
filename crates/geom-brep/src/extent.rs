@@ -1979,7 +1979,9 @@ pub enum Reach<T: Real> {
 /// **A point known on a reach**: placed by one of the reach's
 /// constructors ([`Reach::of_span`]: a point of an edge's carrier inside
 /// its span; [`Reach::of_face_region`]: a vertex its caller hands, or a
-/// point of an edge carrier it hands). A reader of a reach cannot make
+/// point of an edge carrier it hands), or a point of a face's carrier
+/// decided to lie in the face ([`InsidePoint`], held by
+/// [`Reach::with_inside`]). A reader of a reach cannot make
 /// one (it is built only in this module); what is held of the geometry a
 /// caller hands those constructors is that each caller states, at the
 /// call, why it is the reach's own (`clippy.toml`'s `disallowed-methods`,
@@ -1993,6 +1995,68 @@ impl<T: Real> KnownPoint<T> {
     #[must_use]
     pub fn point(self) -> Point3<T> {
         self.0
+    }
+}
+
+/// **A point of a face's carrier decided to lie in the face**: the
+/// token a face's reach takes such a point as ([`Reach::with_inside`]).
+/// It is minted where the placement door decides the point in the face
+/// (`topo`'s `contain::inside_point`, the one call of
+/// [`Self::placed`], fenced as every point-placing constructor is), and
+/// records how it was placed and the margin that decided it, where the
+/// placement read one; a placement whose decisions are logged under
+/// their own rows carries none here.
+#[derive(Clone, Copy, Debug)]
+pub struct InsidePoint<T: Real> {
+    point: KnownPoint<T>,
+    placed: Placed,
+    margin: Option<geom_core::MarginDiag>,
+}
+
+/// **How an [`InsidePoint`] was placed in its face.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Placed {
+    /// On a plane face: decided on the plane, then held inside its
+    /// boundary by the plane's containment.
+    PlaneTrim,
+    /// On a curved face, by the boundary pass of its containment.
+    CurvedBoundary,
+    /// On a curved face, by its interior placement (a winding, or a
+    /// spline face's trim at its foot), whose decisions are logged under
+    /// their own rows.
+    CurvedInterior,
+}
+
+impl<T: Real> InsidePoint<T> {
+    /// **The token for `point`, decided in its face as `placed` says**,
+    /// with the `margin` that decided it where the placement read one.
+    /// Fenced (`clippy.toml`'s `disallowed-methods`): its one caller says
+    /// at the call why the point is the face's own (`known-point: …`).
+    #[must_use]
+    pub fn placed(point: Point3<T>, placed: Placed, margin: Option<geom_core::MarginDiag>) -> Self {
+        Self {
+            point: KnownPoint(point),
+            placed,
+            margin,
+        }
+    }
+
+    /// Where the point stands.
+    #[must_use]
+    pub fn point(&self) -> Point3<T> {
+        self.point.0
+    }
+
+    /// How it was placed.
+    #[must_use]
+    pub fn how(&self) -> Placed {
+        self.placed
+    }
+
+    /// The margin that decided it, where its placement read one.
+    #[must_use]
+    pub fn margin(&self) -> Option<geom_core::MarginDiag> {
+        self.margin
     }
 }
 
@@ -2158,6 +2222,30 @@ impl<T: Real> Reach<T> {
             cover,
             known: Vec::new(),
         })
+    }
+
+    /// **The reach with the points `inside` its face known on it**: each
+    /// a point of the face's carrier decided to lie in the face
+    /// ([`InsidePoint`]), appended to a [`Self::Region`]'s known points,
+    /// its cover hulled with them as every constructor's is. Any other
+    /// reach holds no region and is returned as it is.
+    ///
+    /// # Errors
+    ///
+    /// [`NotAPoint`], with the point, where one is not a finite number.
+    pub fn with_inside(&self, inside: &[InsidePoint<T>]) -> Result<Self, NotAPoint<T>> {
+        match self {
+            Self::Region(region) => {
+                let known = region
+                    .known
+                    .iter()
+                    .copied()
+                    .chain(inside.iter().map(|p| p.point))
+                    .collect();
+                Region::holding(region.cover.clone(), known).map(Self::Region)
+            }
+            Self::Ball(_) | Self::Measured { .. } | Self::Face { .. } => Ok(self.clone()),
+        }
     }
 
     /// The region the reach holds as a cover; none for a ball or a
@@ -2806,6 +2894,32 @@ mod locus_fuzz;
 mod tests {
     use super::*;
     use geom::Surface;
+
+    /// **A point inside a face is known on its reach, and held by its
+    /// cover**: [`Reach::with_inside`] appends it to the region's known
+    /// points and hulls the cover with it, so a cover handed short of
+    /// it still holds it; a reach with no region is returned unchanged,
+    /// and a point that is not a finite number is refused.
+    #[test]
+    fn a_point_inside_a_face_is_known_on_its_reach_and_held_by_its_cover() {
+        let at = |x: f64| Point3::new(x, 0.0, 0.0);
+        let reach = Reach::of_cover(Cover::points(vec![at(0.0), at(1.0)]).unwrap());
+        let inside = InsidePoint::placed(at(5.0), Placed::PlaneTrim, None);
+        let held = reach.with_inside(&[inside]).unwrap();
+        let known: Vec<_> = held.known().iter().map(|k| k.point().x).collect();
+        assert_eq!(known, vec![5.0]);
+        let aabb = held.region().unwrap().held().aabb(0.0);
+        assert!(
+            aabb.max_x >= 5.0,
+            "the cover is hulled with the point: {aabb:?}"
+        );
+        assert!(matches!(
+            Reach::fixture(at(0.0), 1.0).with_inside(&[inside]),
+            Ok(Reach::Measured { .. })
+        ));
+        let nan = InsidePoint::placed(at(f64::NAN), Placed::CurvedInterior, None);
+        assert!(reach.with_inside(&[nan]).is_err());
+    }
 
     /// Two plates 300 by 1 crossing in a unit square: the meet's ball
     /// ([`ExtentBall::of_cover_boxed`]) reaches the square's corner, not

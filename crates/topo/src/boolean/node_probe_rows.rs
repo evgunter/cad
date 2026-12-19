@@ -212,3 +212,54 @@ fn both_pieces_of_the_subtraction_as_one_body() {
         crate::finish(crate::Built::of(both), tol).map(|_| "finished")
     );
 }
+
+/// **Two lunes of the bicylinder are two carriers by a point inside a
+/// face.** Each lune's whole boundary, two half-ellipses, lies on both
+/// cylinders, so no point the boundary places stands off the other
+/// carrier and the boundary's claims leave the pair in band. The point
+/// of the first lune's carrier the placement door decides inside it
+/// ([`crate::face_reach::face_inside`]) stands past the band from the
+/// other cylinder, and the door answers two carriers there, at a point
+/// that is no boundary point.
+#[test]
+fn two_lunes_are_two_carriers_by_a_point_inside_a_face() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let done = crate::test_support::finished("the bicylinder", bicylinder(true), tol);
+    let faces: Vec<_> = done.faces().map(|(f, _)| f).collect();
+    let mut read = 0;
+    for (i, &fa) in faces.iter().enumerate() {
+        for &fb in &faces[i + 1..] {
+            let (sa, sb) = (
+                done.proven_face(fa).record().surface,
+                done.proven_face(fb).record().surface,
+            );
+            if sa == sb {
+                continue;
+            }
+            let verdict = crate::boolean::carrier_pair_decided(&done, fa, &done, fb, band);
+            let Ok(Ok(crate::boolean::PairVerdict::Two(two))) = &verdict else {
+                panic!("two lunes on two cylinders are two carriers: {verdict:?}")
+            };
+            let at = two.point().point();
+            let boundary: Vec<_> = [fa, fb]
+                .iter()
+                .flat_map(|&f| {
+                    let region = crate::face_reach::face_region(&done, f, band)
+                        .unwrap()
+                        .unwrap();
+                    region.known().iter().map(|k| k.point()).collect::<Vec<_>>()
+                })
+                .collect();
+            assert!(
+                boundary.iter().all(|p| (*p - at).norm() > 1e-6),
+                "the point that decides it is inside a face, no boundary point: {at:?}"
+            );
+            read += 1;
+        }
+    }
+    assert_eq!(
+        read, 4,
+        "each lune meets the two lunes of the other cylinder"
+    );
+}

@@ -332,6 +332,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "carrier_pair_every_floor" => {
             "whether every point of a face stands clear of another face's carrier"
         }
+        crate::contain::CARRIER_PAIR_INSIDE_POINT => {
+            "whether a point looked for inside a plane face lies on the face's plane"
+        }
         "carrier_pair_some_point" => {
             "whether a point known on a face stands clear of another face's carrier"
         }
@@ -2178,7 +2181,10 @@ pub(crate) fn readable_coincidence(
             datum: PoisonedDatum::Coincidence,
             diag,
         }),
-        CoincidenceMeasure::Undecided(diag) => Ok(diag),
+        // No point inside either face known: the maximal-faces gate
+        // routes it before this ([`crate::merge_faces::ContinuationUnread::Inside`]),
+        // so here it quotes the boundary's in-band reading.
+        CoincidenceMeasure::Undecided(diag) | CoincidenceMeasure::Unread(diag) => Ok(diag),
     }
 }
 

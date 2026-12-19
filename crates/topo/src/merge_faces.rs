@@ -507,6 +507,18 @@ pub enum MergeCoplanarError {
         /// The face whose extent does not read.
         face: FaceKey,
     },
+    /// Two faces either side of a shared edge whose boundaries' points
+    /// read in band against each other's carriers, with no point known
+    /// inside either face: each is too thin, or degenerate, for the
+    /// placement door to place a point in it
+    /// ([`geom_brep::CoincidenceMeasure::Unread`]), so whether they lie on
+    /// one carrier is unread.
+    PairInsideUnknown {
+        /// The two faces, as the scan met them.
+        faces: [FaceKey; 2],
+        /// The boundary's in-band reading.
+        diag: Indeterminate,
+    },
     /// After absorbing a group, the survivor's loops admit no unique
     /// positively-wound outline, so the outer/ring roles cannot be
     /// assigned; refused rather than guessed. The intra-face `kemr`
@@ -962,6 +974,9 @@ impl MergeCoplanarError {
 pub(crate) enum ContinuationUnread {
     /// The carrier ladder's refusal of the pair.
     Carrier(CarrierEqError),
+    /// The pair's boundaries read in band and no point inside either face
+    /// is known.
+    Inside([FaceKey; 2], Indeterminate),
     /// The face whose consumed extent does not read, so the pair has
     /// no reach to settle its margins over.
     Extent(FaceKey),
@@ -974,6 +989,7 @@ impl ContinuationUnread {
         match self {
             Self::Carrier(error) => carrier_refusal(error),
             Self::Extent(face) => MergeCoplanarError::PairExtentUnread { face },
+            Self::Inside(faces, diag) => MergeCoplanarError::PairInsideUnknown { faces, diag },
         }
     }
 }
@@ -1377,6 +1393,18 @@ impl MergeCoplanarError {
                     Unsized::Defect.recourse(RefusedArm::SignCertain(None), at)
                 ))
                 .unwrap_or_default()
+            ),
+            Self::PairInsideUnknown {
+                faces: [a, b],
+                diag,
+            } => write!(
+                f,
+                "merge_coplanar_faces: no point is known inside face {a} or face {b}: their \
+                 boundaries read in band against each other's carriers ({}), and each face is too \
+                 thin, or degenerate, for a point to be placed inside it, so whether the two lie \
+                 on one carrier is unread. Recourse: give each face an area a point can be placed \
+                 in, or join the two into one face",
+                diag.payload()
             ),
             Self::MergedFaceRoleAmbiguous { face, verdict } => match verdict {
                 OutlineVerdict::SeveralPositive { loops } => write!(
@@ -2917,6 +2945,10 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         let [f1, f2] = faces;
         match crate::boolean::carrier_pair_decided(self, f1, self, f2, band) {
             Ok(Ok(verdict)) => Ok(Continuation::read(verdict)),
+            Ok(Err(CarrierEqError::Undecided {
+                coincidence: geom_brep::CoincidenceMeasure::Unread(diag),
+                ..
+            })) => Err(ContinuationUnread::Inside(faces, diag)),
             Ok(Err(error)) => Err(ContinuationUnread::Carrier(error)),
             Err(crate::boolean::PairUnread::OutsideInventory) => Ok(None),
             Err(crate::boolean::PairUnread::Extent(side)) => {

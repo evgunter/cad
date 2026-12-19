@@ -1087,6 +1087,55 @@ pub(crate) fn placement_unheld<T: geom_brep::ScalarLanes>(
     }
 }
 
+/// The predicate a candidate inside a plane face is decided on the
+/// face's plane under ([`inside_point`]).
+pub(crate) const CARRIER_PAIR_INSIDE_POINT: &str = "carrier_pair_inside_point";
+
+/// **A point of `face`'s carrier decided to lie in the face**: the one
+/// mint of [`geom_brep::InsidePoint`], beside the placement door's `In`
+/// arm. `q` is placed as [`face_placement`] places it (on a plane,
+/// decided on the plane under [`CARRIER_PAIR_INSIDE_POINT`] first), and
+/// only a placement decided `In` mints a point; the token records how it
+/// was placed and the margin that decided it where the placement read
+/// one. `None` for every other placement and for a refusal: nothing is
+/// known there.
+pub(crate) fn inside_point<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    q: Point3<T>,
+    band: Band,
+) -> Option<geom_brep::InsidePoint<T>> {
+    let plane = match body.proven_face(face).surface() {
+        Ok(&geom::Surface::Plane { frame, .. }) => Some(frame),
+        _ => None,
+    };
+    if let Some(frame) = plane {
+        let offset = Margin::of(geom::plane_offset(frame.origin(), frame.axis(), q));
+        if !matches!(
+            decide(CARRIER_PAIR_INSIDE_POINT, offset, band),
+            Ok(Sign::Zero)
+        ) {
+            return None;
+        }
+    }
+    let placed = |boundary: bool| match (plane.is_some(), boundary) {
+        (true, _) => geom_brep::Placed::PlaneTrim,
+        (false, true) => geom_brep::Placed::CurvedBoundary,
+        (false, false) => geom_brep::Placed::CurvedInterior,
+    };
+    match placement_unheld(body, face, q, band) {
+        Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), margin, _)) => {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "known-point: the placement door decided `q` in the face (`Trim(Some(In))`), on its plane first where it is a plane: what places it shows it lies there"
+            )]
+            let point = geom_brep::InsidePoint::placed(q, placed(margin.is_some()), margin);
+            Some(point)
+        }
+        Ok(_) | Err(_) => None,
+    }
+}
+
 /// Why [`face_placement`] placed nothing.
 #[derive(Clone, Debug)]
 pub(crate) enum PlacementError {

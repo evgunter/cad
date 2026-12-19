@@ -404,8 +404,13 @@ struct Held<T: ScalarLanes> {
 /// other's carrier over its own region by the All door over two
 /// carriers ([`all_points_between`]), and every face's every point
 /// decided Zero is one carrier, its orientation the two descriptions'
-/// ([`geom_brep::carrier_eq::carrier_orientation`]); otherwise the pair
-/// is in band and refused, quoting the first face's in-band reading.
+/// ([`geom_brep::carrier_eq::carrier_orientation`]); otherwise the
+/// points of each face's carrier decided to lie in the face are known on
+/// its region too ([`crate::face_reach::face_inside`], looked for only
+/// here), and one past the band is two carriers; otherwise the pair is
+/// refused, quoting the first face's in-band reading, and saying which:
+/// in band where a point inside a face was known, unread
+/// ([`CoincidenceMeasure::Unread`]) where none was.
 ///
 /// # Errors
 ///
@@ -512,9 +517,47 @@ pub(super) fn read<T: ScalarLanes>(
     let diag = in_band.unwrap_or_else(|| {
         unreachable!("a face decided past the band at every point has a point known past it")
     });
+    // The boundary's points leave the pair in band: the points of each
+    // face's carrier decided to lie in the face are known on it too
+    // ([`crate::face_reach::face_inside`]), looked for only here, and one
+    // past the band is two carriers.
+    let mut known_inside = false;
+    let mut inside = Vec::with_capacity(2);
+    for ((seat, side), seat_held) in [a, b].into_iter().zip(&sides).zip(&held) {
+        let mut faces = Vec::with_capacity(seat_held.faces.len());
+        for (&face, (on, reach)) in side.faces.iter().zip(&seat_held.faces) {
+            let points = crate::face_reach::face_inside(seat.body(), face, band);
+            let reach = match reach.with_inside(&points) {
+                Ok(held_too) => {
+                    known_inside |= !points.is_empty();
+                    Arc::new(held_too)
+                }
+                Err(_) => Arc::clone(reach),
+            };
+            faces.push((on.clone(), reach));
+        }
+        inside.push(Held {
+            blame: seat_held.blame,
+            faces,
+            against: seat_held.against.clone(),
+        });
+    }
+    let inside: [Held<T>; 2] = inside
+        .try_into()
+        .unwrap_or_else(|_| unreachable!("one held seat per seat of the pair"));
+    if let Some(two) = first_known(&inside, band) {
+        return Ok(Ok(PairVerdict::Two(two)));
+    }
+    // Refused, saying which: in band where a point inside a face was
+    // known and read in band, unread where no point inside either face
+    // is known.
+    let coincidence = match CoincidenceMeasure::not_zero(diag) {
+        CoincidenceMeasure::Undecided(diag) if !known_inside => CoincidenceMeasure::Unread(diag),
+        measure => measure,
+    };
     Ok(match orientation() {
         Ok(relation) => Err(CarrierEqError::Undecided {
-            coincidence: CoincidenceMeasure::not_zero(diag),
+            coincidence,
             relation,
         }),
         Err(refusal) => Err(refusal),

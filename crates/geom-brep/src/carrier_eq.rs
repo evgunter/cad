@@ -198,6 +198,11 @@ pub enum CoincidenceMeasure {
     /// A datum is not finite: poisoned input, which no move of the
     /// faces reads.
     Unreadable(Indeterminate),
+    /// No point the claim needs is known: the boundary's points read in
+    /// band and no point inside either face was decided to lie in it
+    /// (each face too thin, or degenerate, for the placement door to
+    /// place one). Quotes the boundary's in-band reading.
+    Unread(Indeterminate),
 }
 
 impl CoincidenceMeasure {
@@ -206,7 +211,7 @@ impl CoincidenceMeasure {
     #[must_use]
     pub const fn reported(self) -> Indeterminate {
         match self {
-            Self::Undecided(diag) | Self::Unreadable(diag) => diag,
+            Self::Undecided(diag) | Self::Unreadable(diag) | Self::Unread(diag) => diag,
         }
     }
 

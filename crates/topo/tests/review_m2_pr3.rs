@@ -980,6 +980,30 @@ fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
         ),
         "the self-loop's sign is undecided where it crosses the crease: {sign:?}"
     );
+    // Every point the boundary places on the seed face lies on the split
+    // face's plane too (the circle's ends and middle are on `y = 0`), and
+    // the self-crossing faces place no point inside them past the band,
+    // so the merge scan reads the pair at each of its three edges at the
+    // planes' orientation, which two square planes leave undecided: the
+    // invalid fixture's own refusal, beside the findings it is for.
+    let (merge, errors): (Vec<_>, Vec<_>) = errors
+        .into_iter()
+        .partition(|e| matches!(e, ValidationError::MergeUndecidedAtRest { .. }));
+    assert!(
+        merge.len() == 3
+            && merge.iter().all(|e| matches!(
+                e,
+                ValidationError::MergeUndecidedAtRest { refusal, .. }
+                    if matches!(
+                        **refusal,
+                        topo::MergeCoplanarError::Escalated {
+                            decision: topo::MergeDecision::Neighbours(geom_brep::PlaneRung::Orientation),
+                            ..
+                        }
+                    )
+            )),
+        "the self-loop's pair is refused at its orientation: {merge:?}"
+    );
     assert_eq!(
         Err::<(), _>(errors),
         Err(vec![

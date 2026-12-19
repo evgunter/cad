@@ -3,8 +3,8 @@
 # ci.yml's `lint` job runs every gate in this directory.
 #
 # THE RULE (`crates/geom-core/README.md`, "Float rounding", the consumed
-# extent): a point is known on a reach only where its construction places
-# it. A reader cannot make a `geom_brep::KnownPoint` (it is built only in
+# extent): a point is known on a reach only where what places it shows it
+# lies there. A reader cannot make a `geom_brep::KnownPoint` (it is built only in
 # `extent.rs`); what the type cannot hold is the geometry a caller hands
 # the constructors that place points. `clippy.toml` lists them in
 # `disallowed-methods`, so clippy reds a production call that carries no

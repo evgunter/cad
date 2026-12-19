@@ -3,12 +3,15 @@
 //! its cover's far distance ([`crate::cover::face_reach_from`]). The
 //! reaches along an axis and against a cone's axis are the cover's too
 //! ([`crate::cover::face_axial_range`], [`crate::cover::cone_face_reach`]).
-//! A face as the region a claim over it is read on is [`face_region`].
+//! A face as the region a claim over it is read on is [`face_region`],
+//! and the points of its carrier decided to lie in it, known on that
+//! region where a pair's boundaries leave it in band, are
+//! [`face_inside`].
 
 use std::sync::Arc;
 
 use geom_brep::Reach;
-use geom_core::{Band, Lever};
+use geom_core::{Band, Lever, Point3};
 
 use crate::body::Body;
 use crate::entity::{FaceKey, VertexKey};
@@ -87,6 +90,129 @@ pub(crate) fn face_region<T: geom_brep::ScalarLanes>(
     )]
     let region = Reach::of_face_region(cover, &vertices, &edges);
     Ok(region.ok().map(Arc::new))
+}
+
+/// **The points of `face`'s carrier decided to lie in the face**
+/// ([`crate::contain::inside_point`]), among its candidates
+/// ([`inside_candidates`]): the points a face's reach knows inside it
+/// beside its boundary's ([`Reach::with_inside`]). Read only where a
+/// pair's boundary points leave the pair in band. Empty where no
+/// candidate is decided in: a face too thin, or degenerate, for the
+/// placement door, or one whose carrier has no closed foot.
+///
+/// # Panics
+///
+/// Where `face` or a link of its boundary does not resolve: the face's
+/// region read them first ([`face_region`]).
+pub(crate) fn face_inside<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> Vec<geom_brep::InsidePoint<T>> {
+    let Ok(surface) = body.proven_face(face).surface() else {
+        return Vec::new();
+    };
+    inside_candidates(body, face, surface, band)
+        .into_iter()
+        .filter_map(|q| crate::contain::inside_point(body, face, q, band))
+        .collect()
+}
+
+/// **Where a point inside `face` is looked for**: the middle of its
+/// chart window, then a step across each boundary edge's middle into
+/// either side of it, each put on the carrier. The step is a quarter of
+/// the edge's chord, or of the chord to its middle where that is longer
+/// (an edge that closes). A plane's chart window is its boundary's
+/// window in the plane's frame; a curved face's is its bounded chart
+/// window ([`crate::cover::bounded_chart_window`]), none where that has
+/// none. A carrier with no closed foot ([`geom::Surface::foot`]) has no
+/// step either. Candidates only: the placement door decides each.
+fn inside_candidates<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Vec<Point3<T>> {
+    use crate::live::BoundaryMember;
+    let f = body.proven_face(face);
+    let edges: Vec<_> = f
+        .boundary()
+        .filter_map(|member| match member {
+            BoundaryMember::Edge { edge, .. } => {
+                edge.certified().map(|c| (c.carrier().clone(), c.params()))
+            }
+            BoundaryMember::Isolated { .. } => None,
+        })
+        .collect();
+    let mut out = Vec::new();
+    // The boundary's chart window: each channel the face's chart window
+    // reads (which holds a periodic channel's turn), else the box of its
+    // boundary points' chart coordinates (the plane's own frame on a
+    // plane).
+    let half = T::from_f64(0.5);
+    let mut uv: Option<(T, T, T, T)> = None;
+    let vertices = crate::boolean::carrier_pair::face_witnesses(body, face).unwrap_or_default();
+    let boundary =
+        vertices
+            .into_iter()
+            .chain(edges.iter().flat_map(|(c, (t0, t1))| {
+                [*t0, geom_core::mid_param(*t0, *t1), *t1].map(|t| c.eval(t))
+            }));
+    for p in boundary {
+        let at = match *surface {
+            geom::Surface::Plane { frame } => {
+                let d = p - frame.origin();
+                Some((d.dot(frame.u_ref()), d.dot(frame.v_ref())))
+            }
+            _ => surface
+                .chart_point(p, band)
+                .ok()
+                .map(|at| (at.uv.x, at.uv.y)),
+        };
+        let Some((a, b)) = at else { continue };
+        uv = Some(uv.map_or((a, a, b, b), |(a0, a1, b0, b1)| {
+            (a0.min(a), a1.max(a), b0.min(b), b1.max(b))
+        }));
+    }
+    let window = match surface {
+        geom::Surface::Plane { .. } => None,
+        _ => crate::cover::bounded_chart_window(
+            body,
+            face,
+            crate::cover::RowAllowance::decided_within(band.zero_width()),
+        ),
+    };
+    let middle = uv.map(|(a0, a1, b0, b1)| {
+        let mid = |w: Option<&geom::cover::ParamWindow<T>>, lo: T, hi: T| {
+            w.map_or((lo + hi) * half, |w| (w.lo + w.hi) * half)
+        };
+        let u = mid(window.as_ref().and_then(|w| w.u.as_ref()), a0, a1);
+        let v = mid(window.as_ref().and_then(|w| w.v.as_ref()), b0, b1);
+        surface.eval(u, v)
+    });
+    out.extend(middle);
+    for (c, (t0, t1)) in &edges {
+        let tm = geom_core::mid_param(*t0, *t1);
+        let m = c.eval(tm);
+        let normal = match *surface {
+            geom::Surface::Plane { frame } => Some(frame.axis()),
+            _ => surface
+                .chart_point(m, band)
+                .ok()
+                .map(|at| surface.normal(at.uv.x, at.uv.y)),
+        };
+        let Some(normal) = normal else { continue };
+        let Ok((across, _)) = normal.cross(c.deriv(tm)).checked_direction() else {
+            continue;
+        };
+        let chord = (c.eval(*t1) - c.eval(*t0)).norm();
+        let to_middle = (m - c.eval(*t0)).norm();
+        let step = chord.max(to_middle) * T::from_f64(0.25);
+        for side in [step, -step] {
+            out.extend(surface.foot(m + across * side));
+        }
+    }
+    out
 }
 
 /// [`face_extent`]'s refusal: `face` has no cover, and why.
