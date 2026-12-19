@@ -67103,7 +67103,9 @@ mod lens_reading_rows {
                 };
                 let read = plane_corner_alone(&walled, 11, [0, 1]);
                 let cut = cut_at_vertex(&read);
-                dump.push(format!("wall arriving {arriving} s {s:e}: cut {cut} {read:?}"));
+                dump.push(format!(
+                    "wall arriving {arriving} s {s:e}: cut {cut} {read:?}"
+                ));
                 if cut && s < 0.0 {
                     unsound.push(format!("wall arriving {arriving} s {s:e}"));
                 }
@@ -67125,7 +67127,10 @@ mod lens_reading_rows {
                     rim(
                         4,
                         [14, 15],
-                        (circle_from(c, from, radius, 1.0), (iv0(0.0), iv0(2.0 * half))),
+                        (
+                            circle_from(c, from, radius, 1.0),
+                            (iv0(0.0), iv0(2.0 * half)),
+                        ),
                         false,
                     ),
                 ],
@@ -67165,7 +67170,10 @@ mod lens_reading_rows {
                 ((-0.01, 0.05), (-0.01, 0.01)),
             );
             let read = plane_corner_alone(&piece, 11, [0, 2]);
-            dump.push(format!("far tied horn: cut {} {read:?}", cut_at_vertex(&read)));
+            dump.push(format!(
+                "far tied horn: cut {} {read:?}",
+                cut_at_vertex(&read)
+            ));
         }
         panic!("REVIEW PROBE unsound {unsound:?}\n{}", dump.join("\n"));
     }
