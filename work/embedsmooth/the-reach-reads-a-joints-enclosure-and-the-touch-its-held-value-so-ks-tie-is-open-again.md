@@ -112,3 +112,19 @@ continued past `10v1` to cover it; that has not been measured. The
 plane partner is presented (its curve read past `10v1`, run on in the
 turned and non-dyadic poses), and the torus carrier reads it zero and
 departing, but its arm reads no past curve.
+
+## 2026-12-18 — one case read at one value (SECTCONE, PR 9577)
+
+SECTCONE's `sectcone/mirrored-bar` lane met this tie on the mirrored
+bar (a torus band beside the meridian's convex vertex on its top
+parallel) and fixed it in `present_chart_in` for one case:
+`reaching_ranges` reads an edge that leaves a vertex, by key, of a line
+the cell lies outside of (the touch), onto that line's face side, from
+that line's bound on its face side, the touch's reading of that joint.
+It rests on the joint concession, as `run_on` does. With it, the
+notched half donut traced above embeds at `Interval` in every pose at
+the default ε and at 1e-6, and in every pose but the mirrored at 1e-12,
+and its row's pin is narrowed to that. A joint whose other line the
+cell does not lie outside of, or whose edge leaves the vertex into the
+cell, is read as before, from the joint's enclosure; the row stays open
+for those.

@@ -110,3 +110,18 @@ its ten `T ∪ P` / `T − P` bodies are embedded at the default ε and at
 
 Reproducer: `CAD_TOLERANCE_EPS=1e-12 TMP_B=1 TMP_SITE=1 TMP_BAR=1 <sweep all> --exact a_reflex_corner_on_a_cells_side::tmp_probe_interval_verdicts --nocapture`
 on `embedchart/band-extent-measure` (about 2 min, dev opt-level 1).
+
+**2026-12-18, SECTCONE (PR 9577): six coaxial-seam witnesses leave.**
+`topo::injective`'s `reaching_ranges` reads a near line's edge that
+leaves a vertex, by key, of a line the cell lies outside of, onto that
+line's face side, from that line's face-side bound. Measured at
+`Interval` and 1e-12 on the PR's head, the coaxial seam's `B − A` as
+built and on non-dyadic coordinates are now embedded, in each of the
+three sweeps (`π/4`, `0.7`, `0.9`); `seam_at_interval` is narrowed to
+the turned, moved-out and mirrored poses of both ops, 18 bodies, which
+still refuse `Uncertified { Departure }` (`4v3`/`5v1` across `14v1`,
+`3v1`/`8v5` across `13v1`). Which cell moved in the six was not traced.
+The other witnesses (the mirrored bar, the mirrored vertex on the box
+face and the mirrored notched half donut) still refuse at 1e-12. The
+notched half donut's other four poses, which refused at every ε at
+`Interval`, are now embedded at every ε.

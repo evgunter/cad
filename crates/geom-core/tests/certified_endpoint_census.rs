@@ -886,7 +886,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        427,
+        431,
         176,
         "Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
          c460cd0d68): 11 new reads are not yet dispositioned \
@@ -940,7 +940,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          spindle and `R` is decided clear of zero, so the origin box never arises) or a \
          spline chart's collapsed side at its held knot bound, asked `is_certified()`, as do \
          `within_touch`, `vacuous`, `present_line_corner` and `wall_past` of a placed line; \
-         `joints` and `run_on` read behind `forward`'s and `along`'s asks; `corner_cut` reads \
+         `joints` and `run_on` read behind `forward`'s and `along`'s asks, and so does \
+         `reaching_ranges` (4), its edges' ranges `along`'s and its stopping line one \
+         `placed_line` admits; `corner_cut` reads \
          only the lines `chart_corners` admits (a corner whose line does not certify is no \
          corner), both where it cuts and where `within` holds the other line in the cell; `move_side` moves a side to a clip's line `placed_line` admits or a corner's \
          line `rect_corners` asks; `continues`, \
