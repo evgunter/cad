@@ -187,7 +187,9 @@ pub enum RunReading {
     /// surface: the end rule's certificate.
     On,
     /// A point of the run decided past the band's zero of the surface,
-    /// either side.
+    /// either side; and a run with an end in the band's gap that its
+    /// pieces did not certify, read as not joined, which decides nothing
+    /// about the run ([`run_within_reading`]).
     Off,
     /// Neither: a point of the run read in the band's gap (with its
     /// diagnosis), or the run not certified within [`RUN_BUDGET`] pieces
@@ -457,7 +459,7 @@ pub fn run_within<T: Decide>(
 ///   on its pieces, as below: an uncertified run is
 ///   [`RunReading::Uncertified`], and the end rule refuses on it;
 /// - with an end in the band's gap, the run is read on its pieces too,
-///   and an uncertified run there reads as main read it, not joined
+///   and an uncertified run there reads as not joined
 ///   ([`RunReading::Off`]): what such an end is owed is the open half of
 ///   the issue named at that arm, which this reading leaves open.
 ///
@@ -482,7 +484,7 @@ pub fn run_within_reading<T: Decide>(
     // the run off, whatever its middles read. An end decided within the
     // zero reads the run three ways on its pieces. An end in the band's
     // gap decides nothing either way: the run is read on its pieces, and
-    // an uncertified run there reads as main read it, not joined (below).
+    // an uncertified run there reads as not joined (below).
     // What an end in the gap is owed is the open half of
     // `work/splice/an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out.md`,
     // and this reading leaves it open.
@@ -528,7 +530,7 @@ pub fn run_within_reading<T: Decide>(
         Ok(Some(stop)) => stop,
         Err(_) => RunReading::Uncertified(None),
     };
-    // An end in the gap: an uncertified run is main's reading, not joined.
+    // An end in the gap: an uncertified run reads as not joined.
     let reading = match reading {
         RunReading::Uncertified(_) if an_end_in_the_gap => RunReading::Off,
         other => other,

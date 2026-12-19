@@ -291,7 +291,10 @@ pub fn on_arc((t0, t1): (f64, f64), t: f64) -> bool {
 ///   from its parameter through the end to the true root it stands for is
 ///   within `eps`, wherever the parameter lies; it accounts for every true
 ///   root on the arc its run reaches so;
-/// - every true root on the arc is accounted for.
+/// - every true root on the arc is accounted for;
+/// - an end within `eps` whose stretch to the nearest true root (by
+///   angle, on the arc or off it) is within `eps` holds a meeting: C5's
+///   end rule owes it one.
 ///
 /// An off-arc parameter is accepted only on a meeting held at an end;
 /// where along the arc a root stands is not judged. `Err` names the first
@@ -359,10 +362,26 @@ pub fn settled_meetings(
             }
         }
     }
-    match met.iter().position(|m| !m) {
-        Some(k) => Err(format!("the true root {} on the arc is not met", on[k])),
-        None => Ok(()),
+    if let Some(k) = met.iter().position(|m| !m) {
+        return Err(format!("the true root {} on the arc is not met", on[k]));
     }
+    for (end, e) in [(SpanEnd::Start, t0), (SpanEnd::Stop, t1)] {
+        if truth.distance_at(e).abs() > eps {
+            continue;
+        }
+        let nearest = truth
+            .roots
+            .iter()
+            .map(|&r| geom_core::period::Period::angle().near(r, e))
+            .min_by(|a, b| (a - e).abs().total_cmp(&(b - e).abs()));
+        let owed = nearest.is_some_and(|r| within(e, r));
+        if owed && !meetings.iter().any(|m| m.on_span.end() == Some(end)) {
+            return Err(format!(
+                "the {end:?} stands on the surface joined to a root, and holds no meeting"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// **Whether a door's certified roots on the arc `(t0, t1)` hold the

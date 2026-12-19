@@ -1075,7 +1075,7 @@ pub struct Meeting<T: Real> {
     /// ([`OnSpan::End`], [`OnSpan::Joined`]) it is the root's parameter,
     /// not a point of the arc: a shallow crossing's root is placed only to
     /// its residual's rounding over its slope, and may stand off the arc
-    /// past the end it is held at (measured up to 6.2e6 ε of arc). What
+    /// past the end it is held at, by far more than `ε` of arc. What
     /// such a meeting states is the end and its run; a reader that wants
     /// a point of the arc reads the end's.
     pub place: Place<T>,
@@ -1479,8 +1479,12 @@ pub fn cross<T: crate::ScalarLanes>(
     let params = span.params();
     // The end rule's run, read on this surface: three ways on the conic
     // doors' walks (a root a run neither certified nor decided off joins
-    // is refused, [`place_by_runs`]), and on every other door's an
-    // uncertified run reads as not joined, as it always has there.
+    // is refused, [`place_by_runs`]); on every other door's methods an
+    // uncertified run reads as not joined. The pose reads first and
+    // places a touch three ways on every arm ([`super::pose`]'s
+    // `reaches`): on a line near-tangent to a cylinder, with an end within
+    // the band of the wall, it refuses there where this gate would not
+    // (`work/oneround/the-line-door-refuses-a-near-tangent-line-whose-end-stands-on-the-wall.md`).
     let three_ways = matches!(door, Door::ConicTorus | Door::ConicQuadric);
     let on = |run| match super::carrier_distance::run_reading(surface, span.carrier(), run, band) {
         RunReading::Uncertified(_) if !three_ways => RunReading::Off,
@@ -2145,10 +2149,8 @@ pub(super) fn place_past<T: Decide>(
                 let a = span.on_turn(t);
                 let (lo, hi) = (on_copy(lo, a) - reach, on_copy(hi, a) + reach);
                 let (lo, hi) = match why {
-                    PlaceWhy::Unjoined(_, run) => {
-                        // Ascending by `Unjoined`'s contract; read so again
-                        // here, the window being wrong otherwise.
-                        let (r0, r1) = super::ascending(run);
+                    PlaceWhy::Unjoined(_, (r0, r1)) => {
+                        // Ascending by `Unjoined`'s contract.
                         let by = on_copy(r0, a) - r0;
                         (lo.min(r0 + by - reach), hi.max(r1 + by + reach))
                     }
@@ -2356,7 +2358,7 @@ pub(super) fn place_by_runs<T: Decide>(
         .iter()
         .map(|&(_, run, _)| super::ascending(run))
         .reduce(|(a0, a1), (b0, b1)| (a0.min(b0), a1.max(b1)))
-        .unwrap_or_else(|| super::ascending((t, t)));
+        .expect("an uncertified run was read, or the place returned above");
     Err(PlaceWhy::Unjoined(diag, run))
 }
 

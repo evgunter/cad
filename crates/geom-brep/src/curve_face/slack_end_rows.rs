@@ -293,8 +293,8 @@ const MET_AT_AN_END: [usize; 2] = [39, 39];
 const REFUSED_AT_AN_END: [usize; 2] = [59, 59];
 
 /// The circles of the first row started 0.3 rad past the crossing, the
-/// start off the surface past the band: no meeting at the start. Main
-/// answers so too; the row pins that the slack's reading adds none.
+/// start off the surface past the band: no meeting at the start, the
+/// end decided off and its run not read.
 #[test]
 fn an_arc_starting_off_the_surface_past_a_crossing_meets_nothing_there() {
     for (major, minor) in [(1.0, 0.25), (100.0, 0.01)] {
@@ -320,20 +320,21 @@ fn an_arc_starting_off_the_surface_past_a_crossing_meets_nothing_there() {
 }
 
 /// **An arc whose end stands in the band's gap past a shallow crossing
-/// answers as main does** (`carrier_distance::run_within_reading`, the
+/// reads its run to that end as not joined**
+/// (`carrier_distance::run_within_reading`, the
 /// arm naming the open half of
 /// `work/splice/an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out.md`).
 /// The near-Villarceau circle on R 1 / r 0.25 and the ellipse on
 /// R 100 / r 0.01, every crossing, the arc starting 1e-2 to 1 m past it
 /// or stopping as far before it, where the exact oracle stands that end
 /// in the gap (ε 1e-9 to 1e-8). The end decides nothing, and an
-/// uncertified run to it reads as main read it, not joined: no meeting at
-/// that end, and no refusal over it, each answer holding the settled
-/// standard (`conic_oracle::settled_meetings`). What an end in the gap is
-/// owed is the issue's open question; this row pins main's answer, not
-/// an answer to it.
+/// uncertified run to it reads as not joined: no meeting at that end,
+/// and no refusal over it, each answer passing
+/// `conic_oracle::settled_meetings` (which owes no meeting to an end in
+/// the gap). What an end in the gap is owed is the issue's open question;
+/// this row pins that it is read as not joined, not an answer to it.
 #[test]
-fn an_arc_ending_in_the_bands_gap_answers_as_main_does() {
+fn an_arc_ending_in_the_bands_gap_reads_its_run_as_not_joined() {
     let cases = [
         (
             "the circle on R 1 / r 0.25",
@@ -464,9 +465,9 @@ fn a_run_whose_middle_is_in_the_gap_is_uncertified() {
 /// second root 1.57 rad along has a run to the same end whose middle
 /// stands just under Kε, in the gap, so whether that root joins the end
 /// turns on a run the band does not read, and the arc refuses over it,
-/// escalated, the end's meeting among what it found. Main answered these
-/// arcs, reading that run as not joined. Every arc answered holds the
-/// settled standard (`conic_oracle::settled_meetings`).
+/// escalated, the end's meeting among what it found: a two-valued reading
+/// of that run, as not joined, answered these arcs. Every arc answered
+/// passes `conic_oracle::settled_meetings`.
 #[test]
 fn a_far_roots_run_in_the_gap_beside_a_held_end_refuses() {
     let (carrier, surface) = (near_villarceau_ellipse(10.0, 1.0), torus(10.0, 1.0));

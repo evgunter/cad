@@ -66,6 +66,18 @@
 //! window or slack is read at the root, and nothing tests the crossing's
 //! steepness.
 //!
+//! # The session box
+//!
+//! The walk assumes the conic lies in the session box
+//! ([`geom_core::tolerance::SESSION_BOX_EXTENT`], DESIGN D4 ¶4): its
+//! admission floor is read at the box's scale (`32·u·D`), and inside the
+//! box one `f64` step of a root's parameter is under `ε` of arc. The box
+//! is checked where geometry enters, in topo (`points_in_session_box`,
+//! `validate`), not at these doors, which answer a conic past it too:
+//! there a root can stand past `ε`, one ulp of its parameter alone being
+//! more than `ε` of arc, and such answers are not held to the settled
+//! standard.
+//!
 //! # The fourth derivative over a cell
 //!
 //! The rates come from the amplitudes of two simple forms along the conic.

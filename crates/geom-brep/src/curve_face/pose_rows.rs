@@ -873,3 +873,45 @@ fn a_walls_own_rim_reads_on_within_the_reach_and_refuses_past_it() {
         "the wall stored 1e9 m back: {got:?}"
     );
 }
+
+/// **A line near-tangent to a wall, trimmed just short of the touch,
+/// refuses through the pose** (`pose`'s `reaches`, `cross::place_by_runs`):
+/// a unit wall, a line through `(1, 0, 0)` at a slope of 0.0175 off its
+/// axis (1°), touching the wall there; the span from 2.5 mm before the
+/// touch, where the line stands 0.99 ε off the wall, to 81 mm past it,
+/// at ε 1e-9. The touch is inside the span, and its run to the near end
+/// hugs the wall past what the run reader certifies within its budget,
+/// so whether the touch joins that end turns on a run the band does not
+/// read: the pose refuses on `Kappa`, on the run budget's meter. A
+/// two-valued reading of that run, as not joined, answered `Tangent`
+/// with the touch inside and no meeting at that end. What such an end is
+/// owed, found rather than refused, is
+/// `work/oneround/the-line-door-refuses-a-near-tangent-line-whose-end-stands-on-the-wall.md`.
+#[test]
+fn a_near_tangent_line_trimmed_beside_its_touch_refuses_through_the_pose() {
+    let slope = 0.0175_f64;
+    let c = line([1.0, 0.0, 0.0], [0.0, slope, (1.0 - slope * slope).sqrt()]);
+    // The line stands `s²t²/2r` off the wall `t` from the touch.
+    let k = slope * slope / 2.0;
+    let (before, after) = (
+        (0.99 * band().zero() / k).sqrt(),
+        (1e3 * band().zero() / k).sqrt(),
+    );
+    assert!((2.4e-3..2.6e-3).contains(&before) && (0.08..0.082).contains(&after));
+    let span = Span::new(&c, (-before, after));
+    let got = cross(&span, &wall(1.0), band());
+    match got {
+        Err(refusal) => assert!(
+            refusal.windows.iter().any(|w| matches!(
+                w.why,
+                CrossWhy::Pose(PoseRefusal::Meter {
+                    rung: PoseRung::Kappa,
+                    row: "curve_face_end_run_budget",
+                })
+            )),
+            "refused through the pose, on the run budget, got {:?}",
+            refusal.windows
+        ),
+        Ok(found) => panic!("refused, got {found:?}"),
+    }
+}

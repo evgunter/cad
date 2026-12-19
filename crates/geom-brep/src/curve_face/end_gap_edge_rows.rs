@@ -1,12 +1,13 @@
 //! **An end whose `f64` distance reads in the band's gap, though the
-//! exact oracle stands it within the zero, keeps main's meeting**
+//! exact oracle stands it within the zero, keeps the end's meeting**
 //! (`carrier_distance::run_within_reading`). 140 arcs on 63 poses,
 //! carriers grazing or winding beside a torus at ε 1e-8 to 1e-12, each
 //! arc starting or stopping a little past a crossing: the end stands
 //! within 0.31 % of ε inside the zero by the exact distance, and its
 //! `f64` distance reads up to a few percent past ε, in the gap, as a
-//! reading at that scale may. Main joins the run and answers the end's
-//! meeting. A reading that took such an end as decided off answered with
+//! reading at that scale may. The run's pieces certify it on the surface,
+//! and the end has its meeting. A reading that took such an end as
+//! decided off answered with
 //! no meeting for the crossing at all; an end in the gap decides nothing,
 //! and the run is read on its pieces.
 //!
@@ -394,45 +395,57 @@ static ARCS: [Arc; 140] = [
     (Conic::Circle { origin: [0x4072c07ae147ae14_u64, 0x0000000000000000_u64, 0x0000000000000000_u64], axis: [0x3f50624d4981517c_u64, 0x3feffffef3909326_u64, 0x0000000000000000_u64], u: [0x3fc91a53c442f6c6_u64, 0xbf29b48f1efce41f_u64, 0x3fef60eac3c58dfb_u64], a: 0x403e0000a7c5ac47_u64 }, Face::Torus { origin: [0x0000000000000000_u64, 0x0000000000000000_u64, 0x0000000000000000_u64], axis: [0x0000000000000000_u64, 0x0000000000000000_u64, 0x3ff0000000000000_u64], u: [0x3ff0000000000000_u64, 0x0000000000000000_u64, 0x8000000000000000_u64], big: 0x4072c00000000000_u64, small: 0x403e000000000000_u64 }, 0x3e112e0be826d695_u64, (0x401056fed4a703b1_u64, 0x401856fed4a703b1_u64), SpanEnd::Stop),
 ];
 
-/// The row (module docs).
-#[test]
-fn an_end_at_the_gaps_edge_inside_the_zero_keeps_mains_meeting() {
-    let mut reads_in_the_gap = 0usize;
-    for (k, (conic, face, eps, (t0, t1), end)) in ARCS.iter().enumerate() {
-        let (carrier, surface) = (conic.curve(), face.surface());
-        let eps = f64::from_bits(*eps);
-        let band = Band::new(eps, 10.0 * eps).unwrap();
-        let params = (f64::from_bits(*t0), f64::from_bits(*t1));
-        let at = if *end == SpanEnd::Start {
-            params.0
-        } else {
-            params.1
-        };
-        let exact = truth(&carrier, &surface);
-        let off = exact.distance_at(at).abs();
-        assert!(
-            off <= eps,
-            "arc {k}: the end stands within the zero, {off:e} m off"
-        );
-        let read = super::carrier_distance::distance(&surface, carrier.eval(at))
-            .unwrap()
-            .0;
-        if read.abs() > eps {
-            reads_in_the_gap += 1;
-        }
-        let found = match super::cross(&Span::new(&carrier, params), &surface, band) {
-            Ok(found) => found.meetings,
-            Err(refusal) => panic!("arc {k}: refused, {:?}", refusal.windows),
-        };
-        assert!(
-            found.iter().any(|m| m.on_span.end() == Some(*end)),
-            "arc {k}: the end's meeting, got {found:?}"
-        );
-        super::conic_oracle::settled_meetings(&found, &exact, params, eps)
-            .unwrap_or_else(|why| panic!("arc {k}: {why}"));
-    }
-    assert_eq!(
-        reads_in_the_gap, 140,
-        "ends whose f64 distance reads in the gap"
+/// One arc of [`ARCS`] read: the end's meeting, the answer passing
+/// `conic_oracle::settled_meetings`; whether the end's `f64` distance
+/// reads in the gap.
+fn reads_arc(k: usize) -> bool {
+    let (conic, face, eps, (t0, t1), end) = &ARCS[k];
+    let (carrier, surface) = (conic.curve(), face.surface());
+    let eps = f64::from_bits(*eps);
+    let band = Band::new(eps, 10.0 * eps).unwrap();
+    let params = (f64::from_bits(*t0), f64::from_bits(*t1));
+    let at = if *end == SpanEnd::Start {
+        params.0
+    } else {
+        params.1
+    };
+    let exact = truth(&carrier, &surface);
+    let off = exact.distance_at(at).abs();
+    assert!(
+        off <= eps,
+        "arc {k}: the end stands within the zero, {off:e} m off"
     );
+    let read = super::carrier_distance::distance(&surface, carrier.eval(at))
+        .unwrap()
+        .0;
+    let found = match super::cross(&Span::new(&carrier, params), &surface, band) {
+        Ok(found) => found.meetings,
+        Err(refusal) => panic!("arc {k}: refused, {:?}", refusal.windows),
+    };
+    assert!(
+        found.iter().any(|m| m.on_span.end() == Some(*end)),
+        "arc {k}: the end's meeting, got {found:?}"
+    );
+    super::conic_oracle::settled_meetings(&found, &exact, params, eps)
+        .unwrap_or_else(|why| panic!("arc {k}: {why}"));
+    read.abs() > eps
+}
+
+/// The row (module docs), over every arc: all 140 ends still read in the
+/// gap at `f64`.
+#[test]
+fn an_end_at_the_gaps_edge_inside_the_zero_keeps_its_meeting() {
+    let in_the_gap = (0..ARCS.len()).filter(|&k| reads_arc(k)).count();
+    assert_eq!(in_the_gap, 140, "ends whose f64 distance reads in the gap");
+}
+
+/// The row (module docs), over every tenth arc: the default set's reading
+/// of it, the whole row being in the slow set.
+#[test]
+fn every_tenth_end_at_the_gaps_edge_keeps_its_meeting() {
+    let in_the_gap = (0..ARCS.len())
+        .step_by(10)
+        .filter(|&k| reads_arc(k))
+        .count();
+    assert_eq!(in_the_gap, 14, "ends whose f64 distance reads in the gap");
 }
