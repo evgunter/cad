@@ -3462,3 +3462,12 @@ Times in this entry are clock readings where given. The first three items happen
   - **So:** SEAMSTART costs the vertex, INNER costs the cone legs and the two-poles face, and main's outward windows pass both.
   - **The lane runs** S (encl + SLACK2 + SHEETFIX, with neither INNER nor SEAMSTART) on the full list, and N (B's narrowed seam start).
   - **Round 20 to the designers** (`briefs/corner-r20.md` @ `d711e09b7`): what does INNER buy now that the sheets fix is in?
+- 17:21Z — **Corner round 20: both replies in** (`round-20/{A,B}.md` @ the fork branch).
+  - **Agreed:**
+    - INNER is needed for the cone top's one-ulp strip at 2π (28 of 30 legs refused without it, rounds 11–12), which SHEETFIX does not touch. Both predict S refuses those legs; if S holds every leg, S lands;
+    - SEAM3 has no meaning without a seam start;
+    - the two-poles pin reads "one turn wide".
+  - **Differ on the seam start's key:**
+    - B: only where the window would have been `full_turn()`;
+    - A: only where a line of the face holds a window end, three ways.
+  - **The lane builds both** (N and N′) beside S, reporting where each fires.
