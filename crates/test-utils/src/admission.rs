@@ -111,6 +111,7 @@ pub fn unit(rng: &mut Rng) -> V {
 
 /// The rest of a draw about its two points.
 fn about(rng: &mut Rng, (p, q): (V, V), lengths: [f64; 3]) -> Draw {
+    // period: fixture — a test oracle or fixture compiled for test support
     let phi = rng.range(0.0, core::f64::consts::TAU);
     Draw {
         p,
