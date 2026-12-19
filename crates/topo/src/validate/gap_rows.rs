@@ -23,7 +23,6 @@ fn read_apart(
     b_len: f64,
     band: Band,
 ) -> Option<([Point3<f64>; 4], bool)> {
-    use geom_core::{Bounds, Interval};
     let n = d.cross(unit(rng)).normalize();
     let a1 = a0 + d * len;
     let step = rng.range(-1.0, 1.0) * 10f64.powf(rng.range(-13.0, -7.0));
@@ -31,6 +30,15 @@ fn read_apart(
     let b0 = a1 + d * step + across;
     let turn = (d + n.cross(d) * rng.range(-1.0, 1.0)).normalize();
     let b1 = b0 + turn * b_len;
+    let points = [a0, a1, b0, b1];
+    judged(points, band).map(|sound| (points, sound))
+}
+
+/// `None` where [`gaps_apart`] does not read the segments `a0 a1` and
+/// `b0 b1` apart at the band; else whether the `Interval` enclosure of
+/// the real gap lies past the band's zero, as the reading claims.
+fn judged([a0, a1, b0, b1]: [Point3<f64>; 4], band: Band) -> Option<bool> {
+    use geom_core::{Bounds, Interval};
     let (ea, eb) = ((a1 - a0).normalize(), (b1 - b0).normalize());
     if !gaps_apart((ea, (a0, a1)), (eb, (b0, b1)), band) {
         return None;
@@ -48,7 +56,7 @@ fn read_apart(
         (t0.min(t1) - len).max(Interval::zero() - t0.max(t1))
     };
     let gap = real_gap((a0, a1), (b0, b1)).max(real_gap((b0, b1), (a0, a1)));
-    Some(([a0, a1, b0, b1], gap.lo() > band.zero()))
+    Some(gap.lo() > band.zero())
 }
 
 /// A unit direction drawn over the cube's directions.
@@ -129,15 +137,15 @@ fn a_gap_read_apart_is_a_real_gap_across_the_box() {
 /// 9 never reads one there.** [`read_apart`]'s segments up to `10⁶` m out
 /// and `3·10⁶` m long: there a projection's rounding, about `u` of the
 /// segment's length, passes the band, and the plain gap reads some
-/// pairs apart whose real gap is within `ε`. Every such pair has a point
-/// past the box, and a body holding one is refused at the finished-body
+/// pairs apart whose real gap is within `ε` (about one draw in ten
+/// thousand; [`a_gap_read_apart_past_the_box_can_be_no_real_gap`] is one).
+/// Every such pair has a point past the box, and a body holding one is refused at the finished-body
 /// gate, alone, before check 9 runs
 /// (`session_box::tests::a_body_past_the_session_box_is_refused_at_the_finished_body_gate`).
 #[test]
 fn past_the_box_a_gap_read_apart_may_be_no_real_gap() {
     let band = Band::new(1e-12, 1e-11).unwrap();
     let mut rng = test_utils::fuzz::start("check-9-gap-past-the-box");
-    let mut misread = 0usize;
     for _ in 0..test_utils::fuzz::scaled(20_000) {
         let far = 10f64.powf(rng.range(0.0, 6.0));
         let a0 = Point3::new(
@@ -153,15 +161,51 @@ fn past_the_box_a_gap_read_apart_may_be_no_real_gap() {
         if sound {
             continue;
         }
-        misread += 1;
         assert!(
             !in_box(&points),
             "a misread with every point in the box: {points:?} — {}",
             test_utils::fuzz::replay()
         );
     }
-    assert!(
-        misread > 0,
-        "no misread past the box: the plain gap holds there too, and this row's claim is stale"
+}
+
+/// **A gap read apart past the box that is no real gap**: a pair of
+/// [`past_the_box_a_gap_read_apart_may_be_no_real_gap`]'s draw, `a` from
+/// about the origin to `(48326, −32881, −31466)`, 66 km, and `b` on from
+/// its end: [`gaps_apart`] reads it apart at the fine band, and the real
+/// gap is within `ε`. Its far points are past the box, where the
+/// finished-body gate refuses the body first.
+#[test]
+fn a_gap_read_apart_past_the_box_can_be_no_real_gap() {
+    let band = Band::new(1e-12, 1e-11).unwrap();
+    let p =
+        |[x, y, z]: [u64; 3]| Point3::new(f64::from_bits(x), f64::from_bits(y), f64::from_bits(z));
+    let points = [
+        p([
+            0x403a_0ebf_2b98_23dc,
+            0x402d_aeea_f8ed_4250,
+            0xc037_0bb6_d5bd_ad72,
+        ]),
+        p([
+            0x40e7_98cb_5426_9028,
+            0xc0e0_0e21_0b75_4f10,
+            0xc0de_ba9c_0765_c5ff,
+        ]),
+        p([
+            0x40e7_98cb_5426_9028,
+            0xc0e0_0e21_0b75_4f11,
+            0xc0de_ba9c_0765_c5fe,
+        ]),
+        p([
+            0x40f6_87cf_a745_5e26,
+            0xc0d5_9078_fec3_0050,
+            0xc0f3_8785_3e01_2a1a,
+        ]),
+    ];
+    assert_eq!(
+        judged(points, band),
+        Some(false),
+        "read apart, the real gap within ε"
     );
+    assert!(!in_box(&points), "a point past the box");
 }

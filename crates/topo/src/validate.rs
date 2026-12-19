@@ -19628,10 +19628,12 @@ mod tests {
 
     /// **A segment whose end touches the middle of another, square to it,
     /// is never read apart by the gap**, at every length and scale in the
-    /// session box. [`t_junction`]'s pairs, `a1` an integer point up to
-    /// `2¹` … `2⁴⁰`, `t`, `s`, `k` up to `2¹⁰`, scaled down by a power of two
-    /// until every point is in the box and on by up to `2³⁰` more, so `a`
-    /// runs from a fraction of a nanometre to the box's face diagonal.
+    /// session box. [`t_junction`]'s pairs, `t`, `s`, `k` up to `2¹⁰`,
+    /// scaled down by a power of two until every point is in the box:
+    /// half with `a` centred on the origin, so it runs up to the box's
+    /// face diagonal, half with `a1` an integer point up to `2¹` … `2⁴⁰`
+    /// and scaled on by up to `2³⁰` more, down to a fraction of a
+    /// nanometre.
     /// Only the rounding of the projections, a few `u` of `a`'s length,
     /// can read the gap open, and in the box that rounding is under the
     /// admission floor, so it never reads the gap past the band.
@@ -19643,20 +19645,32 @@ mod tests {
             |rng: &mut test_utils::fuzz::Rng, bits: f64| rng.range(1.0, 2f64.powf(bits)).floor();
         let mut long = 0usize;
         for _ in 0..test_utils::fuzz::scaled(4000) {
-            let bits = rng.range(1.0, 40.0);
-            let (x, y) = (int(&mut rng, bits), int(&mut rng, bits));
             let (t, s, k) = (
                 int(&mut rng, 10.0),
                 int(&mut rng, 10.0),
                 int(&mut rng, 10.0),
             );
+            // Half the draws centre `a` on the origin, so scaled to the box
+            // it runs corner to corner; half put `a1` anywhere.
+            let across = rng.range(0.0, 1.0) < 0.5;
+            let (x, y) = if across {
+                ((k * t / 2.0).round(), (k * s / 2.0).round())
+            } else {
+                let bits = rng.range(1.0, 40.0);
+                (int(&mut rng, bits), int(&mut rng, bits))
+            };
             let widest = [x - k * t, y - k * s, x + s, y + t, x, y]
                 .iter()
                 .fold(0.0_f64, |w, c| w.max(c.abs()));
             let fit = (widest / geom_core::tolerance::SESSION_BOX_EXTENT)
                 .log2()
                 .ceil();
-            let scale = 2f64.powi(-(fit as i32) - (rng.range(0.0, 30.0) as i32));
+            let shift = if across {
+                0
+            } else {
+                rng.range(0.0, 30.0) as i32
+            };
+            let scale = 2f64.powi(-(fit as i32) - shift);
             let (points, apart) = t_junction((x, y), (t, s, k), scale, band);
             long += usize::from((points[1] - points[0]).norm() > 1500.0);
             assert!(
