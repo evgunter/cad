@@ -3192,3 +3192,14 @@ Times in this entry are clock readings where given. The first three items happen
   - **Ruled (i):** lower `measured_frame`'s keep threshold, so every stored frame is within a few u of its rotation. check_rigid's admission is unchanged, so nothing refuses.
     - The 32u bound lives only in `rigid_motion.rs`'s doc (#9006), not in ratified text.
     - Owed: the derivation, the re-pinned mint rows, a round-trip row that fails at the old threshold, the re-pins listed, the classes at three ε, and the d3 arms re-checked. Then a delta read. It merges after 9580.
+- 12:30Z **Reach-lengths fork, first reports** (on `analysis/design-fork/oneround-reach-lengths` @ `7a997699c24`).
+  - **Agreed:**
+    - the floor lands now with the refusal;
+    - N2 and N1 are re-formed (the anchor derived) in units after it;
+    - PR 9580 keeps main's charges (my brief's "every site bare" was wrong).
+  - **Differ:**
+    - N3's final state: held about the arc, or refused for good naming the admitting ε;
+    - the anchor: a point of the piece, or the point nearest the box's centre;
+    - whether N1 at the default ε is natural (A: float32 or 7-digit profiles), which decides whether Ev answers before landing;
+    - the ratified-text changes.
+  - Round 2 out at 12:29Z (`briefs/reach-lengths-r2.md` @ `28d62597784`).
