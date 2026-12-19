@@ -924,9 +924,9 @@ fn every_door_reads_a_carried_region_about_its_own_point() {
 fn a_shell_whose_regions_all_lie_near_its_point_reads_as_about_one_point_bit_for_bit() {
     let tol = Tol::witness();
     let stop = if tol.eps() == 1e-12 {
-        "T ∪ P: the walk's pad 9.60e-8, the one-point reading's 8.28e-9"
+        "T ∪ P: the walk's pad 1.20e-7, the one-point reading's 9.68e-9"
     } else {
-        "P ∪ T: the walk's pad 3.01e-5, the one-point reading's 1.40e-5"
+        "P ∪ T: the walk's pad 2.46e-5, the one-point reading's 1.68e-5"
     };
     test_utils::pinned_red::row(
         tol.eps(),
