@@ -3407,3 +3407,10 @@ Times in this entry are clock readings where given. The first three items happen
   - **B is back to the door now minus the apex,** with a new shape: a carrier's stored extent must lie in the session box scaled by R/D, which is the box itself at the least ε. B's reason is that a 5 km mirror cap and a 3 km road cylinder store points outside the box in the final state as agreed.
   - **Both are conditional on the same thing,** the scope of holding: under full scope, the box; without it, ε-following.
   - **Round 7 out** (`briefs/reach-lengths-r7.md` @ `43e24c8b271`). It takes the scope as Ev's question, and asks whether the scaled box is right under either scope, so that a door on it now would be kept.
+- 16:06Z — **Reach-lengths round 7: agreed** (`round-7/{A,B}.md`; record `draw.md` @ `7f789e0ec43`).
+  - **The door's criterion:** a carrier's stored extent (its stored points out to its radii; an arc-held carrier's anchor alone) lies in the session box scaled by R/D. At the least ε this is the box itself. It is right whichever way the scope of holding is decided.
+  - **The door lands with the floor**, minus the cone's apex, which is never asked. The tank builds throughout.
+  - **The refusal is a kernel limit.** It names a looser ε only as the last resort.
+  - **What reaches Ev:** this changes the approved Stored-lengths bullet's means and what refuses, so it goes to Ev on PR 9580 with the count corrected. The scope of holding (spheres, tori and large cylinders) is Ev's too, but it is asked when the arc unit is proposed (A Yes, B No).
+  - **What is awaited:** the floor lane's measurement over the in-box domain, read through the sites' functions. At 32 or under, the question goes as is. Over 32, the budget becomes part of the question.
+  - The designers are on hold, and the lane has been told the likely second pass.
