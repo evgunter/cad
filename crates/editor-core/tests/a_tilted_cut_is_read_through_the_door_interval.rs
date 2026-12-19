@@ -272,3 +272,176 @@ fn the_cut_certifies_whole_where_the_door_carries_it_to_the_subtract() {
         members_agree(&v, half);
     }
 }
+
+/// Reviewer instrument: each half's leaves in order, and the root leaf
+/// alone (a one-leaf drive), with the reason it is refused for.
+#[test]
+#[ignore = "reviewer instrument: prints the cut's root leaf and its leaves"]
+fn review_the_cuts_root_leaf_alone() {
+    for half in [0.025, 0.05, 0.1, 0.2, 0.4] {
+        for max_leaves in [1usize, 2, 64] {
+            let v = driven(half, max_leaves);
+            println!(
+                "ROOT ± {half} max_leaves {max_leaves}: certified {:?}",
+                v.certified().iter().map(|l| span(&l.box_)).collect::<Vec<_>>()
+            );
+            for l in v.refused() {
+                let r = format!("{:?}", l.reason);
+                println!(
+                    "ROOT ± {half} max_leaves {max_leaves}: refused {:?}: {}",
+                    span(&l.box_),
+                    &r[..r.len().min(400)]
+                );
+            }
+        }
+    }
+}
+
+/// Reviewer instrument: the cut evaluated once over its whole box at the
+/// symbolic interval, node by node: which node stops the leaf and on what.
+#[test]
+#[ignore = "reviewer instrument: prints where the cut's whole-box leaf stops"]
+fn review_where_the_cuts_whole_box_leaf_stops() {
+    use editor_core::analysis::ParamBox;
+    use editor_core::{CancelToken, EvalOptions, Evaluation, evaluate};
+    for half in [0.025, 0.05, 0.1] {
+        let doc = tilted_cut(0.5, half);
+        let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+        let opts = EvalOptions {
+            param_box: Some(std::sync::Arc::new(ParamBox::of(&analyzed))),
+            ..EvalOptions::default()
+        };
+        let dials = editor_core::drive::SymbolicDials::default();
+        let budget = geom_core::SymBudget {
+            max_terms: dials.max_terms,
+            max_degree: dials.max_degree,
+        };
+        let witness = certifying_vector(&doc, &crate::blocks::run(&doc)).key();
+        let lines = geom_core::sym::with_session(budget, || {
+            let ev: Evaluation<geom_core::Sym<geom_core::Interval>> =
+                evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
+            println!(
+                "BOX ± {half}: the whole-box leaf's certifying vector equals the witness's: {}",
+                certifying_vector(&doc, &ev).key() == witness
+            );
+            let (w, l) = (
+                certifying_vector(&doc, &crate::blocks::run(&doc)),
+                certifying_vector(&doc, &ev),
+            );
+            for (i, (a, b)) in w.rows.iter().zip(l.rows.iter()).enumerate() {
+                let (a, b) = (format!("{a:?}"), format!("{b:?}"));
+                if a != b {
+                    let (wa, wb): (Vec<String>, Vec<String>) = (
+                        w.rows[i].verdicts.iter().map(|v| format!("{v:?}")).collect(),
+                        l.rows[i].verdicts.iter().map(|v| format!("{v:?}")).collect(),
+                    );
+                    let first = wa.iter().zip(wb.iter()).position(|(x, y)| x != y);
+                    println!("BOX ± {half}: row {i}: witness {} verdicts, leaf {}, first difference at {first:?}", wa.len(), wb.len());
+                    if let Some(f) = first {
+                        for j in f.saturating_sub(3)..(f + 6).min(wa.len()).min(wb.len()) {
+                            println!("BOX ± {half}:   [{j}] witness {} | leaf {}", wa[j], wb[j]);
+                        }
+                    }
+                    let mut count = std::collections::BTreeMap::<String, i64>::new();
+                    for x in &wa { *count.entry(x.clone()).or_default() += 1; }
+                    for x in &wb { *count.entry(x.clone()).or_default() -= 1; }
+                    for (k, n) in count.iter().filter(|(_, n)| **n != 0) {
+                        println!("BOX ± {half}:   multiset witness-minus-leaf {n:+}: {k}");
+                    }
+                    println!("BOX ± {half}: row {i} differs: witness {} | leaf {}", &a[..a.len().min(600)], &b[..b.len().min(600)]);
+                }
+            }
+            ev.order
+                .iter()
+                .enumerate()
+                .map(|(i, id)| match ev.result(*id) {
+                    Some(NodeResult::Ok(v)) => {
+                        let e = format!("{:?}", v.escalations);
+                        format!("node {i}: ok, escalations {}", &e[..e.len().min(300)])
+                    }
+                    Some(NodeResult::Failed(e)) => {
+                        let k = format!("{:?}", e.kind);
+                        let x = format!("{:?}", e.escalations);
+                        format!(
+                            "node {i}: FAILED {} | escalations {}",
+                            &k[..k.len().min(500)],
+                            &x[..x.len().min(700)]
+                        )
+                    }
+                    Some(_) => format!("node {i}: other"),
+                    None => format!("node {i}: absent"),
+                })
+                .collect::<Vec<_>>()
+        })
+        .0;
+        for l in lines.iter().filter(|l| !l.ends_with("escalations EscalationLog { entries: [] }")) {
+            println!("BOX ± {half}: {l}");
+        }
+        println!("BOX ± {half}: {} nodes", lines.len());
+    }
+}
+
+/// **Reviewer row: the cut's ± 0.05 root leaf still parts at the
+/// subtract, behind an undecided check** (recorded as the head stands).
+/// Evaluated once over its whole box, every node builds; the subtract's
+/// row holds decisions of one face pair more than the witness's (more
+/// `bool_vertex_face_side` and `plane_eq_parallel` choices), which is the
+/// parting of 2026-12-13; and its `positive_volume_exact` check is
+/// undecided, which the drive reads first and bisects on. So the drive
+/// never compares this leaf with the witness, and the narrower leaves do
+/// not hold the extra pair. Red where the pair walk hands on the
+/// witness's pairs over this box (the parting gone), and where the volume
+/// check is decided over it (the parting back in the drive's verdict).
+#[test]
+fn review_the_cuts_root_leaf_still_parts_behind_an_undecided_volume_check() {
+    use editor_core::analysis::ParamBox;
+    use editor_core::{CancelToken, EvalOptions, Evaluation, evaluate};
+    let half = 0.05;
+    let doc = tilted_cut(0.5, half);
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let opts = EvalOptions {
+        param_box: Some(std::sync::Arc::new(ParamBox::of(&analyzed))),
+        ..EvalOptions::default()
+    };
+    let dials = editor_core::drive::SymbolicDials::default();
+    let budget = geom_core::SymBudget {
+        max_terms: dials.max_terms,
+        max_degree: dials.max_degree,
+    };
+    let witness = certifying_vector(&doc, &crate::blocks::run(&doc));
+    let (leaf, undecided) = geom_core::sym::with_session(budget, || {
+        let ev: Evaluation<geom_core::Sym<geom_core::Interval>> =
+            evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
+        let last = *ev.order.last().expect("the cut has nodes");
+        let undecided = match ev.result(last) {
+            Some(NodeResult::Ok(v)) => format!("{:?}", v.escalations),
+            _ => panic!("the subtract does not build over the whole box"),
+        };
+        (certifying_vector(&doc, &ev), undecided)
+    })
+    .0;
+    assert!(
+        undecided.contains("positive_volume_exact"),
+        "the subtract's undecided check: {undecided}"
+    );
+    let count = |row: &editor_core::drive::VerdictVector, name: &str| {
+        row.rows
+            .last()
+            .expect("a row")
+            .verdicts
+            .iter()
+            .filter(|v| format!("{v:?}").contains(name))
+            .count()
+    };
+    for name in ["bool_vertex_face_side", "plane_eq_parallel"] {
+        assert!(
+            count(&leaf, name) > count(&witness, name),
+            "{name}: the leaf's subtract decides {} against the witness's {}",
+            count(&leaf, name),
+            count(&witness, name)
+        );
+    }
+    // And the drive certifies the cut whole all the same, in three leaves.
+    let v = driven(half, 64);
+    assert_eq!((v.certified().len(), v.refused().len()), (3, 0));
+}
