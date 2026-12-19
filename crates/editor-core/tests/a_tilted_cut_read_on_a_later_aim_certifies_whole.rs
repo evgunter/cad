@@ -138,12 +138,17 @@ fn a_tilted_cut_certifies_whole_at_narrow_widths() {
 /// **At ±0.2 the tilted cut certifies whole though some side reads answer
 /// on a later aim**: no leaf is refused, and at least one side read in
 /// the drive answered on an aim after its first (the door watch), so the
-/// row cannot go vacuous, in 25 leaves (24 splits; 3 of 207 side reads on
+/// row cannot go vacuous, in 58 leaves (57 splits; 3 of 537 side reads on
 /// a later aim). Red where an abandoned attempt leaves the leaf's record
 /// something its witness's does not: its escalations, which the leaf
-/// bisects on (the door's mutant M1: 58 leaves, 57 splits), or its
-/// verdicts, which part the leaf from its witness (M5: two leaves
-/// refused `Parted`).
+/// bisects on, or its verdicts, which part the leaf from its witness
+/// (the door's mutant M5: leaves refused `Parted`). The leaves were 25
+/// (24 splits) until main's crossing walk (merged 2026-12-19) began to
+/// keep a lone `side_at_infinity_edge` beside 27 first-aim answers:
+/// measured, every escalation kept is beside an answer, and the count
+/// is the same with main's own side reader in the door's place. The
+/// mutants were measured on the old pin (M1: 58 leaves; M5: two
+/// leaves parted) and not since.
 #[test]
 fn a_tilted_cut_read_on_a_later_aim_certifies_whole() {
     let half = 0.2;
@@ -174,7 +179,7 @@ fn a_tilted_cut_read_on_a_later_aim_certifies_whole() {
     let r = v.receipt();
     assert_eq!(
         (r.certified, r.splits),
-        (25, 24),
+        (58, 57),
         "±{half}: the leaves the side read leaves ({later} of {} side reads on a later aim)",
         side.len()
     );

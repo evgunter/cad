@@ -964,7 +964,7 @@ failure-output = "immediate-final"
 # The tilted cut driven over its box at two half-widths, and at ±0.2,
 # where some side reads answer on a later aim (this box, opt 1, alone):
 #    3.30 s  editor-core::all a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_certifies_whole_at_narrow_widths
-#    6.82 s  editor-core::all a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_read_on_a_later_aim_certifies_whole
+#   21.0 s   editor-core::all a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_read_on_a_later_aim_certifies_whole
 # A boxed tilted cap read at six widths and three tilts, its members read
 # where the box answered on another aim (this box, opt 1, alone):
 #    0.35 s  topo side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side
