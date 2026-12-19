@@ -241,10 +241,11 @@ Dual tier, letter H; draw byte 86 → arm FO (record on `analysis/second-reviewe
 - `gate ok` on the fix pass's head `91c5a83874` (50222852409): red only on the filed main-red `offer_rows::every_withdrawn_tolerance_stays_withdrawn`.
 Seam: `topo` `boolean/{node,vtxfac,zip,join}.rs` and `chord_join.rs` (HONEJOIN; seam note on its log); PR 9559 added one block to `mint_nodes` in the same file, merged before this. (SECTCONE orchestrator)
 
-## 2026-12-18 — U3 (plane × cone on the section value): implementer, PR open
-Lane `sectcone/plane-cone-on-the-value`, item `the-plane-cone-conic-pairs-on-the-section-value` (now `review`).
+## 2026-12-19 — U3 (plane × cone on the section value): PR 9603 open
+Lane `sectcone/plane-cone-on-the-value`, item `the-plane-cone-conic-pairs-on-the-section-value` (`review`). The first implementer was cut off by a usage limit on 2026-12-18 before opening its PR; a second one resumed the lane, merged main (with PR 9560), and opened PR 9603.
 - Plane × cone is built on the value (`PlaneConePose`, `pair_section/plane_cone.rs`), held in the glue door's table, and ridden on the carried lane; the frame lane's plane × cone arms and the table's own plane × cone map are deleted (survey on the item). A plane through the apex is the apex's node with four rays; a site on a ray reads its own span (`CarriedComponent::within_span` on lines).
 - Kept off the value: an open conic's germs (the plane wall lane, refused at the frame read as before), `route_pose` and the offset door (their edge's reach), and the certificate (its own classifier).
 - Moved: sweep's 80° wrap-seam box now refuses `NodeUnbuilt { GermOnNode }` at the apex before the hyperbola (re-baselined).
-- Filed: `a-vertex-pair-at-a-plane-through-a-cones-apex-reads-a-germ-on-the-node` (P2), `the-certificate-reads-a-held-plane-cone-pair-on-its-own-classifier` (P3), GREEN `main-red-geom-breps-recourse-roster-misses-the-crossing-partner-consts` (P0).
+- Resume: walk-order rows on a cone's ellipse and circle, the carried rows placed on an oblique axis with the apex moved, the node's `above` pinned; a stale `topo` roster entry and three clippy errors fixed; the vtxfac node mutant re-run with the slow set (16 rows red; the earlier probe had no slow set).
+- Filed: `a-vertex-pair-at-a-plane-through-a-cones-apex-reads-a-germ-on-the-node` (P2), `the-certificate-reads-a-held-plane-cone-pair-on-its-own-classifier` (P3). A GREEN main-red on geom-brep's roster that the first implementer filed was withdrawn: main's roster lists the consts now.
 Seam: `topo` `boolean/{join,vtxfac,node}.rs` (HONEJOIN; note on its log). (SECTCONE implementer, U3)

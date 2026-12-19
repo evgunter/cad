@@ -8,6 +8,7 @@ priority: P1
 cost: H
 parent: conic-germ-pairs-rank-by-the-frames-turn-not-the-foot-parameter
 branch: sectcone/plane-cone-on-the-value
+pr: 9603
 ---
 
 
@@ -63,3 +64,26 @@ Every reader that kept plane × cone on the frame lane, and what it became:
   cone face's reach for the plane wall lane (an open conic's germs, and
   splitting), and `Turn`/the turn lane for plane × plane and two cones
   through one apex (U4).
+
+## Left out, and the rows (2026-12-19, PR 9603)
+
+Where the value stops on the pair: a parabola or hyperbola branch is
+listed with no carrier (`NoCarrier::Parabola` / `Hyperbola`), its carry
+refuses by name, and its germs ride the plane wall lane and refuse
+`GermSectionOpenConic` at the frame read
+(`shell/doors-that-read-the-plane-cone-section-do-not-carry-its-open-conic`).
+Filed here: `a-vertex-pair-at-a-plane-through-a-cones-apex-reads-a-germ-on-the-node`
+(P2, the 80° wrap-seam row's move) and
+`the-certificate-reads-a-held-plane-cone-pair-on-its-own-classifier`
+(P3). U4 (the turn lane's deletion, a foot ordering for germs along a
+conic edge) finds no plane × cone germ on the turn lane.
+
+Rows: the poses both ways and placed on an oblique axis with the apex
+moved (`geom-brep` `a_plane_against_a_cone_is_built_on_the_section_value`,
+the node's rays, senses and `above` among them); the carried lane in
+`topo` (`plane_cone_carried_rows`, also placed); the foot order and the
+split's walk order on a cone's ellipse and circle (`join_walk_order_rows`).
+The vertex pierce's plane-through-the-apex node is seen only by slow-set
+sweep rows (`a_cone_apex_on_a_plane_through_it`,
+`a_plane_through_a_cones_apex`, `a_cone_apex_meets_a_vertex`): its mutant
+turns 16 of them red.
