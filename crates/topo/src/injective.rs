@@ -4235,6 +4235,7 @@ fn turned_copies(r: Span, near: f64, periodic: bool) -> impl Iterator<Item = Spa
 /// each read where it may run ([`Span::cover`]): an edge whose end holds
 /// the cell's side reaches it.
 fn covered(want: (f64, f64), ranges: &[Span], periodic: bool) -> bool {
+    let want = (want.0 + few_ulps(want.0), want.1 - few_ulps(want.1));
     if want.0 >= want.1 {
         return true;
     }
@@ -5848,10 +5849,13 @@ fn vacuous(
         // the cell's side rather than certainly past it: a stored line, an
         // enclosure of one value, where it holds the side; a pose's line,
         // a hull of its edge's lift, only where every value of it does.
+        let (near, far) = (line.lo(), line.hi());
+        let (near, far) = if side.low() { (near, far) } else { (far, near) };
+        let x = if posed { far } else { near };
         let touches = if side.low() {
-            Enclosed::line(line, posed).at_or_before(hi, 1.0)
+            x <= hi + few_ulps(hi)
         } else {
-            Enclosed::line(line, posed).at_or_past(lo, 1.0)
+            x >= lo - few_ulps(lo)
         };
         let (held, axis) = (side.axis(), side.axis().other());
         let same = same_side(side, outside.iter().map(|&(s, _, e)| (s, e)));
