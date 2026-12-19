@@ -6313,6 +6313,38 @@ fn present_chart_in<'a>(
         let Some(ranges) = reaching_ranges(b, lines, &same, held, ei, &outside) else {
             return Err(Unpresented::Local(None));
         };
+        // REVIEW PROBE (review-9577-r1): log where the stop changes the
+        // reach's verdict.
+        if crate::REVIEW_MUTANT.load(core::sync::atomic::Ordering::Relaxed) == 7 {
+            let old = line_ranges(b, lines, &same, held, Some(ei));
+            let per = lines.periodic[along.index()];
+            let was = old
+                .as_ref()
+                .is_some_and(|r| meets(along.of((x, y)), r, per));
+            let now = meets(along.of((x, y)), &ranges, per);
+            if was != now
+                && crate::REVIEW_LOGGED.fetch_add(1, core::sync::atomic::Ordering::Relaxed) < 60
+            {
+                let show = |r: &[Interval]| -> Vec<(f64, f64)> {
+                    r.iter().map(|r| (r.lo(), r.hi())).collect()
+                };
+                let outs: Vec<(Side, f64, f64, usize)> = outside
+                    .iter()
+                    .map(|&(s, l, e)| (s, l.lo(), l.hi(), e))
+                    .collect();
+                eprintln!(
+                    "REVIEWFLIP posed {posed} cell {cell:?} rect {:?} line {side:?} [{:?}, {:?}] edge {ei} span {:?} inward {:?} was {was} now {now} old {:?} new {:?} outside {outs:?} few_ulps {:?}",
+                    (x, y),
+                    line.lo(),
+                    line.hi(),
+                    along.of((x, y)),
+                    inward(along.of((x, y))),
+                    old.as_deref().map(show),
+                    show(&ranges),
+                    few_ulps(along.of((x, y)).1),
+                );
+            }
+        }
         if !meets(along.of((x, y)), &ranges, lines.periodic[along.index()]) {
             continue;
         }
@@ -6322,7 +6354,14 @@ fn present_chart_in<'a>(
         }
     }
     if !inside && !outside.is_empty() {
-        return if vacuous(b, piece.surface, (x, y), &outside, &beside, posed) {
+        let vac = vacuous(b, piece.surface, (x, y), &outside, &beside, posed);
+        if crate::REVIEW_MUTANT.load(core::sync::atomic::Ordering::Relaxed) == 7
+            && crate::REVIEW_LOGGED.load(core::sync::atomic::Ordering::Relaxed) < 60
+            && crate::REVIEW_LOGGED.load(core::sync::atomic::Ordering::Relaxed) > 0
+        {
+            eprintln!("REVIEWVAC cell {cell:?} vacuous {vac}");
+        }
+        return if vac {
             Ok(Presentation::Vacuous)
         } else {
             Err(Unpresented::Local(None))

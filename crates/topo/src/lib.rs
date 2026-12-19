@@ -189,6 +189,9 @@ pub(crate) mod injective;
 /// `injective::reaching_ranges`; 0 is the head.
 #[doc(hidden)]
 pub static REVIEW_MUTANT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+/// REVIEW PROBE: how many flips were logged.
+#[doc(hidden)]
+pub static REVIEW_LOGGED: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 pub(crate) mod order_two;
 #[cfg(test)]
 mod polyhedron_by_euler_ops;

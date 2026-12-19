@@ -602,6 +602,33 @@ mod review_probe {
         super::the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex();
     }
     #[test]
+    fn log_bar() {
+        set(7);
+        super::the_bar_on_the_meridian_plane_at_interval();
+        panic!(
+            "PROBE LOG bar: {} flips",
+            topo::REVIEW_LOGGED.load(core::sync::atomic::Ordering::Relaxed)
+        );
+    }
+    #[test]
+    fn log_notched() {
+        set(7);
+        super::the_notched_half_donut_is_embedded_at_f64();
+        panic!(
+            "PROBE LOG notched: {} flips",
+            topo::REVIEW_LOGGED.load(core::sync::atomic::Ordering::Relaxed)
+        );
+    }
+    #[test]
+    fn log_seam() {
+        set(7);
+        super::the_coaxial_seam_at_interval();
+        panic!(
+            "PROBE LOG seam: {} flips",
+            topo::REVIEW_LOGGED.load(core::sync::atomic::Ordering::Relaxed)
+        );
+    }
+    #[test]
     fn m4_bar() {
         set(4);
         super::the_bar_on_the_meridian_plane_at_interval();
