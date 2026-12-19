@@ -39,7 +39,10 @@ fn table() -> Arc<DriveMemo> {
 /// the pad retries at the drive's default budget; at 64 terms its forms
 /// outgrow the budget. Below `3e4·ε` the read door certifies the pad
 /// whole at its root box; at `3e4·ε` the three-leaf drive splits into two
-/// leaves and retries 24 decisions (measured, the test profile).
+/// leaves and retries 24 decisions (measured, the test profile). So the
+/// pad sits at the first scale that splits, a threshold: a change that
+/// lets the door certify it whole at `3e4·ε` turns the premise below
+/// red (`leaves > 1`), and the scale is re-cut.
 fn retrying(scale: f64, tol: Tol) -> ProfileDoc {
     crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(scale * tol.eps(), tol).0
 }
@@ -47,20 +50,15 @@ fn retrying(scale: f64, tol: Tol) -> ProfileDoc {
 /// The term budget the retrying fixture's drives run at ([`retrying`]).
 const RETRY_TERMS: usize = 64;
 
-/// R2's filleted bracket past the box it certifies whole, so a drive
-/// splits it: its assertion (node 87) keys alike over boxes whose
-/// records differ in what they were built over.
-fn bracket(tol: Tol) -> ProfileDoc {
-    crate::m10_7_r2_probes_interval::bracket(1.0e4 * tol.eps(), tol).0
-}
-
-/// The bracket where an eight-leaf drive splits it, `1e4·ε`: with the
-/// normal form in lowest terms
+/// R2's filleted bracket at `1e4·ε`, past the box it certifies whole, so
+/// a drive splits it: its assertion (node 87) keys alike over boxes
+/// whose records differ in what they were built over. With the normal
+/// form in lowest terms
 /// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`), its line×line
 /// fillets recording their radials and the read door, the drive
-/// certifies it whole at its root box up to `3e3·ε` (measured: eight
-/// certified leaves at `1e4`, the test profile).
-fn bracket_split(tol: Tol) -> ProfileDoc {
+/// certifies it whole at its root box up to `3e3·ε` and in eight leaves
+/// at `1e4·ε` (measured, the test profile).
+fn bracket(tol: Tol) -> ProfileDoc {
     crate::m10_7_r2_probes_interval::bracket(1.0e4 * tol.eps(), tol).0
 }
 
@@ -811,7 +809,7 @@ fn every_held_entry_forced_into_a_duplicate_changes_nothing_a_reader_sees() {
         5.0e-3,
     );
     for (label, doc) in [
-        ("bracket", bracket_split(tol)),
+        ("bracket", bracket(tol)),
         ("registering", registering(tol)),
         ("notch", refusing().0),
         ("row", row),

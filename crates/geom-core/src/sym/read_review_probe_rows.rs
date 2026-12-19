@@ -196,7 +196,9 @@ struct Counts {
     members: u64,
     member_undefined_under_read: u64,
     /// Members whose point enclosure does not certify and whose `f64`
-    /// reading is a number: no evidence either way.
+    /// reading is a number: no evidence either way, so they are skipped,
+    /// counted, printed in the report and bounded at one in a thousand
+    /// members (35 of 1,516,974 the most over three seeds).
     member_unverified: u64,
     member_disjoint: u64,
     member_mid_outside: u64,
@@ -440,6 +442,10 @@ fn random_programs_hold_every_member() {
     assert_eq!(total.meet_empty, 0, "{total:?}");
     assert_eq!(total.door_wrong_sign, 0, "{total:?}");
     assert_eq!(total.member_undefined_under_read, 0, "{total:?}");
+    assert!(
+        total.member_unverified * 1000 <= total.members,
+        "members skipped unverified: {total:?}"
+    );
     assert_eq!(
         total.door_decided_invalid_with_undefined_member, 0,
         "{total:?}"
@@ -464,6 +470,10 @@ fn random_programs_with_hulls_hold_every_member() {
     assert_eq!(k.member_disjoint, 0, "{k:?}");
     assert_eq!(k.meet_empty, 0, "{k:?}");
     assert_eq!(k.door_wrong_sign, 0, "{k:?}");
+    assert!(
+        k.member_unverified * 1000 <= k.members,
+        "members skipped unverified: {k:?}"
+    );
 }
 
 fn first_order_of(m: S, domain: Domain) -> Option<Interval> {
