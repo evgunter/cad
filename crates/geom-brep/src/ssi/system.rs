@@ -1068,7 +1068,6 @@ mod tests {
     /// the certified enclosure `e`.
     fn fits(v: f64, e: geom_core::Interval, floor: f64) -> bool {
         use geom_core::Bounds;
-        use geom_core::interval::certification::Certification;
         e.is_certified() && (v - e.lo()).abs() <= floor && (v - e.hi()).abs() <= floor
     }
 

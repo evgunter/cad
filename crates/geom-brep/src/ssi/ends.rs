@@ -626,10 +626,10 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         node: usize,
         (inside, outside): ([f64; N], [f64; N]),
     ) -> Result<(), SsiError> {
-        let (_, at) = self
-            .exit
-            .entry(&inside, &outside)
-            .expect("the march ended on this chord entering a node's box");
+        // The march ended on this chord meeting a box, so it has an entry.
+        let Some((_, at)) = self.exit.entry(&inside, &outside) else {
+            unreachable!("the march ended on this chord entering a node's box")
+        };
         let x = super::march::newton_refine(self.sys, at, self.ctx.tol)
             .map_err(|unsettled| SsiError::StepRefinementFailed {
                 mode: StepperMode::Realized.name(),
