@@ -30819,7 +30819,7 @@ mod presentation_rows {
 
     /// One run of the whole-face search at a seed label; returns its
     /// report and its count of failures.
-    fn r2_whole_search(label: &str, cases: usize) -> (String, usize) {
+    fn r2_whole_search(label: &str, cases: usize, against: bool) -> (String, usize) {
         let k = band().escalate();
         let mut rng = test_utils::fuzz::pinned_sweep(label, 0x5eed_0000_0000_0001);
         let mut msgs: Vec<String> = Vec::new();
@@ -30880,12 +30880,18 @@ mod presentation_rows {
                     c0.1 + s * (x * phi.sin() + y * phi.cos()),
                 )
             };
-            let pts: Vec<(f64, f64)> = unit.iter().map(|&p| place(p)).collect();
+            let mut pts: Vec<(f64, f64)> = unit.iter().map(|&p| place(p)).collect();
+            if against {
+                pts.reverse();
+            }
             let ulp = 2.3e-16 * c0.0.abs().max(c0.1.abs()).max(1.0);
             if s * asp < 400.0 * ulp {
                 continue;
             }
-            let (plane, b) = polygon_face(&pts);
+            let (plane, mut b) = polygon_face(&pts);
+            if against {
+                b.sense = geom_brep::FaceSense::AGAINST;
+            }
             let keys: Vec<u64> = (1..).take(n).collect();
             let local = holding(&(0..n).collect::<Vec<_>>(), &keys);
             made += 1;
@@ -31107,8 +31113,10 @@ mod presentation_rows {
     /// shares; over convex, dented and nearly straight polygons.
     #[test]
     fn r2_probe_whole_face_search() {
-        let (report, bad) = r2_whole_search("r2_whole", test_utils::fuzz::scaled(20_000));
-        panic!("R2-REPORT search bad={bad}\n{report}");
+        let (report, bad) = r2_whole_search("r2_whole", test_utils::fuzz::scaled(20_000), false);
+        let (mirrored, worse) =
+            r2_whole_search("r2_whole_against", test_utils::fuzz::scaled(20_000), true);
+        panic!("R2-REPORT search bad={bad} mirrored bad={worse}\n{report}\nMIRRORED {mirrored}");
     }
 
     /// R2 probe: thin convex faces folded under a partner are not
