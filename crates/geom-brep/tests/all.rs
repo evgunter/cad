@@ -399,6 +399,8 @@ mod pcurve_spiric;
 mod r2_mesh7_door_probes;
 #[path = "span_reach_hunt.rs"]
 mod span_reach_hunt;
+#[path = "sphere_loop_junctions.rs"]
+mod sphere_loop_junctions;
 #[path = "tangent_gap_hull_reads_the_signed_separation.rs"]
 mod tangent_gap_hull_reads_the_signed_separation;
 #[path = "tangent_witness_reads_limb_2.rs"]
