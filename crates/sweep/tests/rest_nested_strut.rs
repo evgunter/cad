@@ -6,6 +6,11 @@
 //! filleted top corners, at the arcs' tangent joints. In the prism's
 //! corner the wedge pair's strut hangs at the tip of the notch pair's,
 //! and the fillets' tangency puts a germ on each joint's edge.
+//!
+//! **And the same prism on the same block with no notch**, asked of the
+//! embedding door: at each fillet's joint the prism's bottom, a horn, and
+//! the block's top, a two-line sector, lie on one plane and share the
+//! joint alone.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -193,28 +198,52 @@ impl Pose {
         Pose::Mirrored,
     ];
 
-    /// `b` in this pose, at rest: moved rigidly by the motion stated at
-    /// `f64`, or mirrored with its rows re-minted.
-    fn of<T: Scalar>(self, b: &AtRestBody<T>) -> AtRestBody<T> {
-        use sweep::test_support::finished;
-        let m = match self {
-            Pose::AsBuilt => return b.clone(),
-            Pose::Mirrored => {
-                let across = topo::Reflection::across(
-                    Point3::new(0.1, -0.2, 0.4).map(T::from_f64),
-                    Vec3::new(1.0, 2.0, 3.0).map(T::from_f64),
-                    tol(),
-                )
-                .unwrap();
-                return finished("mirrored", topo::mirror_body(b, &across).unwrap(), tol());
-            }
-            Pose::Turned => Affine3::rotation_about_axis(
+    /// The plane mirrored across: a point on it and its normal.
+    const MIRROR: ((f64, f64, f64), (f64, f64, f64)) = ((0.1, -0.2, 0.4), (1.0, 2.0, 3.0));
+
+    /// The rigid motion of this pose, stated at `f64`; `None` mirrored.
+    fn motion(self) -> Option<Affine3<f64>> {
+        match self {
+            Pose::AsBuilt => Some(Affine3::identity()),
+            Pose::Mirrored => None,
+            Pose::Turned => Some(Affine3::rotation_about_axis(
                 Point3::new(0.3, -0.2, 0.1),
                 Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
                 0.7,
-            ),
-            Pose::Out => Affine3::translation(Vec3::new(60.0, -80.0, 0.0)),
-            Pose::NonDyadic => Affine3::translation(Vec3::new(0.1, 0.2, 0.3)),
+            )),
+            Pose::Out => Some(Affine3::translation(Vec3::new(60.0, -80.0, 0.0))),
+            Pose::NonDyadic => Some(Affine3::translation(Vec3::new(0.1, 0.2, 0.3))),
+        }
+    }
+
+    /// Where the point `p` as built lies in this pose, at `f64`.
+    fn place(self, p: Point3<f64>) -> Point3<f64> {
+        match self.motion() {
+            Some(m) => m.transform_point(p),
+            None => {
+                let ((cx, cy, cz), (nx, ny, nz)) = Self::MIRROR;
+                let n = Vec3::new(nx, ny, nz).normalize();
+                p - n * (2.0 * (p - Point3::new(cx, cy, cz)).dot(n))
+            }
+        }
+    }
+
+    /// `b` in this pose, at rest: as it is, moved rigidly by
+    /// [`Pose::motion`], or mirrored with its rows re-minted.
+    fn of<T: Scalar>(self, b: &AtRestBody<T>) -> AtRestBody<T> {
+        use sweep::test_support::finished;
+        if let Pose::AsBuilt = self {
+            return b.clone();
+        }
+        let Some(m) = self.motion() else {
+            let ((cx, cy, cz), (nx, ny, nz)) = Self::MIRROR;
+            let across = topo::Reflection::across(
+                Point3::new(cx, cy, cz).map(T::from_f64),
+                Vec3::new(nx, ny, nz).map(T::from_f64),
+                tol(),
+            )
+            .unwrap();
+            return finished("mirrored", topo::mirror_body(b, &across).unwrap(), tol());
         };
         let rigid = geom_core::test_support::rigid(&m, tol()).map_scalar(T::from_f64);
         finished("moved", topo::transform_rigid(b, &rigid).unwrap(), tol())
@@ -270,10 +299,28 @@ fn verdict<T: Scalar>(what: &str, body: &Body<T>) -> Embedding {
     .verdict
 }
 
-/// What [`union`] built in `pose` at `T` came to: the door's verdict,
-/// or the boolean's refusal.
-fn cell<T: Scalar>(pose: Pose) -> Result<Embedding, topo::BooleanError> {
-    union::<T>(pose).map(|body| verdict(&format!("{pose:?}"), &body.into_body()))
+/// What [`union`] built in `pose` at `T` came to, pinned
+/// ([`Pinned::of`]), and the door's verdict or the boolean's refusal.
+fn cell<T: Scalar>(pose: Pose) -> (Option<Pinned>, String) {
+    let body = match union::<T>(pose) {
+        Ok(body) => body.into_body(),
+        Err(e) => {
+            let pin =
+                matches!(e, topo::BooleanError::Escalated { .. }).then_some(Pinned::Escalated);
+            return (pin, format!("{e:?}"));
+        }
+    };
+    let got = verdict(&format!("{pose:?}"), &body);
+    let at_joint = |v| {
+        body.vertex_points().any(|(k, p)| {
+            let p = Point3::new(p.x.lo(), p.y.lo(), p.z.lo());
+            k == v
+                && [-1.0, 1.0]
+                    .into_iter()
+                    .any(|x| (p - pose.place(Point3::new(x, 1.4, 1.0))).norm() < 1e-6)
+        })
+    };
+    (Pinned::of(&got, at_joint), format!("{got:?}"))
 }
 
 /// What a cell of `a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose`
@@ -281,8 +328,9 @@ fn cell<T: Scalar>(pose: Pose) -> Result<Embedding, topo::BooleanError> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Pinned {
     Embedded,
-    /// `Uncertified` by the departure at a vertex the pair shares.
-    AtVertex,
+    /// `Uncertified` by the departure at a fillet's joint, `(±1, 1.4, 1)`
+    /// in the pose.
+    AtJoint,
     /// `Uncertified` by the departure across an edge the pair shares.
     AcrossEdge,
     /// The boolean refuses, a predicate escalated.
@@ -290,21 +338,21 @@ enum Pinned {
 }
 
 impl Pinned {
-    fn of(got: &Result<Embedding, topo::BooleanError>) -> Option<Self> {
+    /// The door's verdict `got`, `at_joint` telling whether a vertex is
+    /// a fillet's joint.
+    fn of(got: &Embedding, at_joint: impl Fn(topo::VertexKey) -> bool) -> Option<Self> {
         use topo::clearance::{CertificateArm, EngineRefusal, SharedCell};
-        let uncertified = |shared: &SharedCell| match shared {
-            SharedCell::Vertex(_) => Some(Pinned::AtVertex),
-            SharedCell::Edge(_) => Some(Pinned::AcrossEdge),
-            _ => None,
-        };
         match got {
-            Ok(Embedding::Embedded) => Some(Pinned::Embedded),
-            Ok(Embedding::Refused(EngineRefusal::Uncertified {
+            Embedding::Embedded => Some(Pinned::Embedded),
+            Embedding::Refused(EngineRefusal::Uncertified {
                 shared,
                 arm: CertificateArm::Departure,
                 ..
-            })) => uncertified(shared),
-            Err(topo::BooleanError::Escalated { .. }) => Some(Pinned::Escalated),
+            }) => match shared {
+                SharedCell::Vertex(v) if at_joint(*v) => Some(Pinned::AtJoint),
+                SharedCell::Edge(_) => Some(Pinned::AcrossEdge),
+                _ => None,
+            },
             _ => None,
         }
     }
@@ -325,37 +373,37 @@ impl Pinned {
 ///
 /// Embedded through the door in the program's five poses at `f64`, and
 /// at `Interval` turned, on non-dyadic coordinates and mirrored. As
-/// built and a hundred units out at `Interval` the horn's line's far end
-/// rounds into the cell's reach, the line is read from both ends, and
-/// the cut, made only with no far corner, is not: the pair refuses
-/// `Uncertified` at the joint by the departure, pinned here
+/// built and a hundred units out at `Interval` the horn is read only in
+/// its face's root cell, which holds its line whole, so its line's far
+/// corner is in reach and the cut is not made: the pair refuses
+/// `Uncertified` at a joint by the departure, pinned here
 /// (`work/embedcorner/a-horns-line-read-from-both-ends-keeps-its-reach-past-a-vertex-alone.md`).
-/// At ε below 1e-9, at `Interval`, two cells more are pinned, neither
-/// this pair's: turned, the horn and a face across one of its edges
-/// refuse `Uncertified` across that edge
+/// The at-rest gate refuses the same pair at the same joint, by the
+/// same departure, inside the union itself (`ResultInvalid`), which
+/// this row reads as no pin. At ε 1e-12, at `Interval`, two cells more
+/// are pinned, neither this pair's: turned, the horn and a face across
+/// one of its edges refuse `Uncertified` across that edge
 /// (`work/embedcorner/a-turned-horn-and-a-face-across-its-edge-refuse-across-it-at-interval-at-1e-12.md`);
 /// mirrored, the union itself refuses `Escalated`, a containment
-/// predicate in band at that ε. Red on `8bb750d9d5` in every `f64` cell
-/// and every `Interval` cell pinned embedded, where the horn is read as
-/// its line's whole face side through the joint, which the sector
-/// overlaps.
+/// predicate in band at that ε
+/// (`work/embedcorner/a-mirrored-fillet-joint-union-escalates-a-containment-predicate-at-interval-at-1e-12.md`).
+/// Red on `8bb750d9d5` in every `f64` cell and every `Interval` cell
+/// pinned embedded, where the horn is read as its line's whole face
+/// side through the joint, which the sector overlaps.
 #[test]
 fn a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose() {
+    // The default ε, 1e-6 and 1e-9 take the first pins, 1e-12 the second.
     let fine = tol().eps() < 1e-9;
     for pose in Pose::ALL {
-        let got = cell::<f64>(pose);
-        assert_eq!(
-            Pinned::of(&got),
-            Some(Pinned::Embedded),
-            "f64, {pose:?}: {got:?}"
-        );
+        let (got, what) = cell::<f64>(pose);
+        assert_eq!(got, Some(Pinned::Embedded), "f64, {pose:?}: {what}");
         let want = match pose {
-            Pose::AsBuilt | Pose::Out => Pinned::AtVertex,
+            Pose::AsBuilt | Pose::Out => Pinned::AtJoint,
             Pose::Turned if fine => Pinned::AcrossEdge,
             Pose::Mirrored if fine => Pinned::Escalated,
             Pose::Turned | Pose::NonDyadic | Pose::Mirrored => Pinned::Embedded,
         };
-        let got = cell::<Interval>(pose);
-        assert_eq!(Pinned::of(&got), Some(want), "Interval, {pose:?}: {got:?}");
+        let (got, what) = cell::<Interval>(pose);
+        assert_eq!(got, Some(want), "Interval, {pose:?}: {what}");
     }
 }
