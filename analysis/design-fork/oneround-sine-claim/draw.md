@@ -66,3 +66,16 @@ Split:
 ## Round 4
 
 - Dispatched at 00:23Z by message: `briefs/sine-r4-to-{A,B,C}.md` @ `647b6f84f5f`. Five points, take or hold, the same for each but for the letter: `line_pairs` remedy; where it goes (U2a or an issue); the sliver; the clause (a candidate merged from B's and C's edits to A's round-2 text); the lever sentence (A's round-2 text) and whether its means goes in the text. Each followed by the other two round-3 replies, whole.
+- Round 4, all three delivered (messages queued 00:23:43Z C, 00:23:49Z B, 00:23:50Z A) (`round-4/{A,B,C}.md`, verbatim).
+  - A takes 1 (withdraws `R` and its mutant), 2 (U2a carries it; says the point is sequencing), 3 (in band, P3) and 4. A takes 5's sentence but holds the means out of the text: the README is present tense and the type does not exist yet.
+  - B takes 1 and 4, and moves on 2 (U2a carries it: a known silent wrong answer in code the unit edits) and on 5 (means in, as a marked "today" parenthetical). B holds 3 (in band).
+  - C takes 1, 3 and 4. C moves on 2 to B's round-3 view (an issue apart, above P3) and on 5 (means out: the type does not exist, so the parenthetical would be scaffolding).
+- **Reconciliation ends: all agree on every final state.**
+  - `line_pairs` is re-posed (an error-free cross product), no `R`.
+  - The sliver is in band, a P3 issue with the offset doors' unit.
+  - The clause and the lever sentence are as the round-4 brief's candidates read.
+  - No qualifier on PR 7948.
+  - The spline row lands the tube check; the budget length is filed apart.
+- **Two crossings remain, neither a design question. The orchestrator rules them.**
+  - (2) Where the re-posing goes is sequencing (A, and the final states match): U2a carries it (A, B), since U2a rewrites those lines and its pairing then rests on `d̂` alone. U1b and U2a were found never to have started (seeded with a mistyped sha, `ref_not_found`), so nothing is reopened. Both were re-dispatched at 00:25Z, U2a's brief gaining the re-posing (`oneround/briefs` @ `1fdd5df81a9`).
+  - (5) The means stays out of the text (A, C): the crate README is present tense only, and `Budget<T>` does not exist on the day the sentence lands. The unit that builds the type adds it.
