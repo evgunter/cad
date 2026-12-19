@@ -1,7 +1,7 @@
 //! **The offset door reads a far spline pair about its own point**
 //! (`topo::section_near`, `offset_derive`'s plane × wall and wall × wall
-//! sections): the pair moved by `d` along `y` and `z`, at ε `1.4e-12` at
-//! 300, 520, 700 and 900 m and at `2e-12` at 520, 700 and 900 m. Each
+//! sections): the pair moved by `d` along `y` and `z`, at the far rows'
+//! ε and distances (`ROWS`). Each
 //! section is read about the pair's own point and written back
 //! (`geom_brep::ImplicitSection::read_about`, `geom_brep::Section::branch_about`),
 //! so each derives. Read in world coordinates the wall × wall section

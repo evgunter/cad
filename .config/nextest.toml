@@ -28,15 +28,16 @@ fail-fast = false
 # turns into annotations and a step summary: a session reads the job log only
 # through its last 5000 lines, and one run prints ~14 000 PASS lines.
 failure-output = "immediate-final"
-# The far rows, read through each door that re-poses about the pair's own point, each at the ε it fixes (this box, opt 1, run ε 1e-9, the ci suite, the ten together):
+# The far rows, read through each door that re-poses about the pair's own point, each at the ε it fixes (this box, opt 1, run ε 1e-9, the ci suite, the seven-row tests and topo's two run together):
 #   32.1 s  geom-brep m5_pr7_ssi::the_seven_rows_read_whole_through_pair_section_certify_where_the_pair_is
 #   20.9 s  geom-brep m5_pr7_ssi::the_seven_in_box_rows_near_the_least_eps_certify_read_about_their_own_point
 #    7.7 s  geom-brep nurbs_nurbs_section::the_seven_rows_read_through_the_spline_pair_doors_certify_where_the_pair_is
 #   17.9 s  topo the_offset_door_reads_a_far_spline_pair_about_its_own_point::a_far_plane_and_wall_derive_their_section_about_their_own_point
 #    3.2 s  topo the_offset_door_reads_a_far_spline_pair_about_its_own_point::a_far_wall_pair_derives_its_section_about_its_own_point
-#   25.5 s  geom-brep m5_pr7_ssi::a_plane_grazing_a_far_wall_certifies_read_about_its_own_point
-#    8.8 s  geom-brep implicit_chart_section::a_far_plane_across_the_folded_strip_certifies_read_about_its_own_point
-#    3.9 s  geom-brep implicit_chart_section::a_far_planes_origin_is_re_posed_with_its_wall_at_every_door
+# The three newest, each alone at opt 1 (a release build, run among the edited files' rows, took 4.5 s, 1.3 s and 0.7 s):
+#   21.4 s  geom-brep m5_pr7_ssi::a_plane_grazing_a_far_wall_certifies_read_about_its_own_point
+#    6.8 s  geom-brep implicit_chart_section::a_far_plane_across_the_folded_strip_certifies_read_about_its_own_point
+#    3.4 s  geom-brep implicit_chart_section::a_far_planes_origin_is_re_posed_with_its_wall_at_every_door
 # The march's in-box rows that read a wall too large for its coordinates and a far quadric pair (same run):
 #   43.1 s  geom-brep m5_pr7_ssi::a_wall_too_large_for_its_coordinates_refuses_at_its_accounting
 #    0.5 s  geom-brep m5_pr7_ssi::a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget

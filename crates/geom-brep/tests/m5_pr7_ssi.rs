@@ -3110,14 +3110,14 @@ fn a_domain_no_operand_bounds_traces_where_the_states_lie() {
 
 /// **A plane × NURBS wall far from the origin certifies wherever it sits
 /// in the session box**: its door reads the pair about an anchor of their
-/// own ([`geom_brep::ssi`]'s `pose`), so at the admitted ε `1.4e-12` and
-/// `2e-12` the branch certifies at 20 to 900 m. At `1e8` m, far outside
+/// own ([`geom_brep::ssi`]'s `pose`), so at each admitted ε
+/// (`crate::shared::tol::ADMITTED_EPS`) the branch certifies at 20 to 900 m. At `1e8` m, far outside
 /// the box, the world cannot store a carrier within ε (its coordinates
 /// are 1.5e-8 m apart), and the carrier put on the world's grid fails
 /// limb 1 until the step budget stops refinement.
 #[test]
 fn a_far_plane_wall_pair_certifies_wherever_it_sits_in_the_box() {
-    for eps in [1.4e-12, 2.0e-12] {
+    for eps in crate::shared::tol::ADMITTED_EPS {
         let b = band_at(eps);
         for x in [20.0, 40.0, 60.0, 500.0, 520.0, 700.0, 900.0] {
             let (p, w) = far_plane_wall(x);
@@ -6438,7 +6438,8 @@ fn the_seven_rows_read_whole_through_pair_section_certify_where_the_pair_is() {
 /// **A plane grazing a far wall certifies, read about the pair's own
 /// point.** A plane tilted toward the wall's own normal, `(−0.3, 1, 0.1)`,
 /// through the wall's middle, with the pair moved by `(0, d, d)` at the
-/// admitted ε `1.4e-12` (900 m) and `2e-12` (990 m): re-posed, each
+/// least admitted ε at 900 m and twice it at 990 m
+/// (`crate::shared::tol::ADMITTED_EPS`): re-posed, each
 /// certifies one branch whose carrier lies on both moved surfaces within
 /// 2ε. Read in world coordinates these rows refuse `TubeNotOneArc`,
 /// undecided, after about 30 s: red under
@@ -6449,7 +6450,8 @@ fn a_plane_grazing_a_far_wall_certifies_read_about_its_own_point() {
     let n = n / n.norm();
     let a = Vec3::new(1.0, 0.0, 0.0);
     let u = (a - n * a.dot(n)) / (a - n * a.dot(n)).norm();
-    for (eps, d) in [(1.4e-12, 900.0), (2.0e-12, 990.0)] {
+    let [least, twice] = crate::shared::tol::ADMITTED_EPS;
+    for (eps, d) in [(least, 900.0), (twice, 990.0)] {
         let at = format!("ε {eps:e} at {d} m");
         let off = Vec3::new(0.0, d, d);
         let wall = wall_from_cols(certifiable_cols()).map_points(|p| p + off);

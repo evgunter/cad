@@ -390,8 +390,8 @@ fn pair_section_components(
 
 /// **A plane across the far folded strip certifies at every door, read
 /// about the pair's own point.** The plane `z = 0.35` across the strip,
-/// both moved by `(300.1, −520.7, 700.3)`, at the admitted ε 1.4e-12 and
-/// 2e-12: `plane_nurbs_ssi`, the section read whole and `pair_section`
+/// both moved by `(300.1, −520.7, 700.3)`, at each admitted ε
+/// (`crate::shared::tol::ADMITTED_EPS`): `plane_nurbs_ssi`, the section read whole and `pair_section`
 /// read whole each certify the two lines, and each branch lies on both
 /// moved surfaces. Read in world coordinates every door refuses its tube
 /// (`TubeNotOneArc`, or `pair_section`'s accounting short of it), after
@@ -403,8 +403,8 @@ fn a_far_plane_across_the_folded_strip_certifies_read_about_its_own_point() {
     let wall = strip().map_points(|q| q + o);
     let plane = level_plane(o, Point3::new(0.0, 0.0, 0.0) + o);
     let d = domain_about(o);
-    for eps in [1.4e-12, 2.0e-12] {
-        let band = geom_core::Band::new(eps, 10.0 * eps).unwrap();
+    for eps in crate::shared::tol::ADMITTED_EPS {
+        let band = geom_core::Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
         let what = format!("ε {eps:e}");
         let door = geom_brep::ssi::plane_nurbs_ssi(&plane, &wall, d, band)
             .unwrap_or_else(|e| panic!("{what}: plane_nurbs_ssi: {e:?}"));
@@ -495,4 +495,58 @@ fn whole_at(partner: &Surface<f64>, wall: &NurbsSurface<f64>, d: SsiDomain) -> S
     ImplicitSection::of(partner, wall, d, band())
         .and_then(|s| s.all())
         .unwrap_or_else(|e| panic!("the section read whole: {e:?}"))
+}
+
+/// **A far plane whose origin has a coordinate that is not finite is
+/// refused typed at every door, before it is read.** The plane `z = 0.35`
+/// across the far strip, its frame's origin with `x` or `y` replaced by
+/// NaN or infinity: the anchor reads that axis about zero and the strip's
+/// other axes about points of their own, nothing is subtracted on the
+/// poisoned axis, and each door refuses the operand
+/// (`SsiError::OperandNotFinite` from `plane_nurbs_ssi`, the section and
+/// the reading at a seed; a typed refusal from `pair_section`), where a
+/// re-posing that checked the poisoned axis would panic.
+#[test]
+fn a_far_plane_with_an_origin_coordinate_not_finite_is_refused_typed_at_every_door() {
+    let o = far();
+    let wall = strip().map_points(|q| q + o);
+    let d = domain_about(o);
+    let at = Point3::new(0.0, 0.0, 0.0) + o;
+    for (axis, bad) in [
+        (0, f64::NAN),
+        (1, f64::NAN),
+        (0, f64::INFINITY),
+        (1, f64::INFINITY),
+    ] {
+        let mut origin = at.to_array();
+        origin[axis] = bad;
+        let plane = level_plane(o, Point3::from_array(origin));
+        let what = format!("origin axis {axis} = {bad}");
+        let not_finite =
+            |r: &Result<_, SsiError>| matches!(r, Err(SsiError::OperandNotFinite { .. }));
+        let door = geom_brep::ssi::plane_nurbs_ssi(&plane, &wall, d, band());
+        assert!(not_finite(&door), "{what}: plane_nurbs_ssi: {door:?}");
+        let read = ImplicitSection::of(&plane, &wall, d, band()).and_then(|s| s.all());
+        assert!(
+            not_finite(&read),
+            "{what}: the section read whole: {read:?}"
+        );
+        let seed = Point3::new(1.0, 0.0, 0.35) + o;
+        let at_seed = ImplicitSection::read_about(
+            &plane,
+            (&wall, geom_brep::ChartedNurbs::mint),
+            d,
+            band(),
+            seed,
+        );
+        assert!(
+            matches!(
+                at_seed,
+                Err(SsiError::OperandNotFinite { .. }) | Ok(Err(SsiError::OperandNotFinite { .. }))
+            ),
+            "{what}: the reading at the seed: {at_seed:?}"
+        );
+        let pair = pair_section_components(&plane, &wall, d.center, band());
+        assert!(pair.is_err(), "{what}: pair_section refuses: {pair:?}");
+    }
 }

@@ -298,11 +298,14 @@ impl Anchor {
 
     /// `partner` read about the anchor: its frame's origin re-posed, its
     /// axes kept. The origin is one of the points the anchor was chosen
-    /// over ([`Self::of_net`]), so its subtraction is exact, and a
-    /// two-sum checks it: a door that chose its anchor without the
-    /// partner's origin is a kernel bug, and panics here. A NURBS or
-    /// approximating partner is a piece of its own and is never handed
-    /// here.
+    /// over ([`Self::of_net`]), so on every axis the anchor reads about a
+    /// point of its own its subtraction is exact, and a two-sum checks it:
+    /// a door that chose its anchor without the partner's origin is a
+    /// kernel bug, and panics here. An axis read about zero subtracts
+    /// nothing, so it is not checked: there a coordinate that is not
+    /// finite stays as it is, and its door refuses it
+    /// ([`Self::of`]). A NURBS or approximating partner is a piece of its
+    /// own and is never handed here.
     pub(crate) fn partner(self, partner: &Surface<f64>) -> Surface<f64> {
         let mut posed = partner.clone();
         if self.o == [0.0; 3] {
@@ -317,7 +320,10 @@ impl Anchor {
             | Surface::Spindle { frame, .. } => {
                 let origin = frame.origin();
                 assert!(
-                    (0..3).all(|axis| exact(origin.to_array()[axis], self.o[axis])),
+                    (0..3).all(|axis| {
+                        let o = self.o[axis];
+                        o == 0.0 || exact(origin.to_array()[axis], o)
+                    }),
                     "a partner's origin is re-posed exactly about its anchor: {:?} about {:?}",
                     origin.to_array(),
                     self.o

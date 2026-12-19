@@ -2772,12 +2772,12 @@ pub(crate) mod tests {
         }
     }
 
-    /// The context every row below marches in.
     /// The run's linear band, at the ε the run is set to.
     fn run_band() -> Band {
         Band::linear(geom_core::Tol::witness()).expect("the run's linear band")
     }
 
+    /// The context every row below marches in.
     pub(crate) fn unit_ctx(band: Band) -> MarchContext<3> {
         MarchContext::<3> {
             domain: [[-1.0, 1.0]; 3],
@@ -3125,15 +3125,16 @@ pub(crate) mod tests {
         );
     }
 
-    /// **The arm turns at K·ε.** Stalled at 9.5ε a state is undecided;
-    /// at 10.5ε (K = 10) it is sign-certain. Red under an arm that turns
-    /// anywhere short of 9.5ε (the reviews' `certain-past-5eps`,
-    /// `r-arm-1.9`). At the run's band.
+    /// **The arm turns at K·ε.** Stalled at 0.95·K·ε a state is
+    /// undecided; at 1.05·K·ε it is sign-certain, K the run's. Red under
+    /// an arm that turns anywhere short of 0.95·K·ε (the reviews'
+    /// `certain-past-5eps`, `r-arm-1.9`). At the run's band.
     #[test]
     fn the_refusals_arm_turns_at_k_eps() {
         let band = run_band();
         let e = band.zero();
-        for (r, certain) in [(9.5, false), (10.5, true)] {
+        let k = band.escalate() / e;
+        for (r, certain) in [(0.95 * k, false), (1.05 * k, true)] {
             let sys = Scripted::new(&[r * e, (r + 1.0) * e, (r + 2.0) * e]);
             let stopped = newton_refine(&sys, sys.start(), MarchTol::of(band)).unwrap_err();
             assert_eq!(stopped.certain(), certain, "{r} eps: {stopped:?}");
@@ -3186,10 +3187,10 @@ pub(crate) mod tests {
     /// **The slab bisection reads only a sign-certain stall as outside.**
     /// Bisecting from `x = 0` (settles) to `x = 1` over a cliff at
     /// `x = 0.3`, off every midpoint: the first midpoint, ½, lies past
-    /// the cliff, and a stall there at 20ε (past K·ε) is read as outside,
+    /// the cliff, and a stall there at 2K·ε (past K·ε) is read as outside,
     /// so the bracket's high end comes down and narrows onto the cliff,
-    /// and the end pushed lies within a bisection below it; a stall at 3ε
-    /// (within K·ε) is no fact either way, and the bisection refuses on
+    /// and the end pushed lies within a bisection below it; a stall halfway
+    /// from ε to K·ε is no fact either way, and the bisection refuses on
     /// it, pushing nothing. At the run's band. Red under the reviews'
     /// `slab-any-outside`, `r-slab-undecided-outside`,
     /// `r-slab-certain-refuses` and `r-slab-certain-inside`.
@@ -3198,6 +3199,7 @@ pub(crate) mod tests {
         const CLIFF: f64 = 0.3;
         let band = run_band();
         let e = band.zero();
+        let k = band.escalate() / e;
         let ctx = unit_ctx(band);
         let bisect = |past: f64| {
             let mut states = vec![[0.0, 0.0, 0.0]];
@@ -3212,7 +3214,7 @@ pub(crate) mod tests {
             );
             (r, states)
         };
-        let (r, states) = bisect(20.0 * e);
+        let (r, states) = bisect(2.0 * k * e);
         assert!(r.is_ok(), "a sign-certain stall is outside: {r:?}");
         assert_eq!(states.len(), 2, "the end is pushed: {states:?}");
         let x = states[1][0];
@@ -3221,7 +3223,7 @@ pub(crate) mod tests {
             x <= CLIFF && CLIFF - x <= step,
             "the bracket narrows onto the cliff: {x:e}"
         );
-        let (r, states) = bisect(3.0 * e);
+        let (r, states) = bisect(0.5 * (1.0 + k) * e);
         assert!(
             matches!(
                 r,

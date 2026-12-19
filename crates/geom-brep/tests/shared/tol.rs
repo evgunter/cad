@@ -56,18 +56,23 @@ pub(crate) fn eps() -> f64 {
     Tol::witness().get().eps
 }
 
-/// **The far rows**: an ε and the distance `d` a far pair is moved by
-/// along `y` and `z`, at the least ε a run admits and twice it: `1.4e-12`
-/// at 300, 520, 700 and 900 m, and `2e-12` at 520, 700 and 900 m. The
-/// suites here that read a far pair about its own point share them
-/// (`m5_pr7_ssi.rs`, `nurbs_nurbs_section.rs`); topo's offset door, in
-/// another crate, holds its own copy.
+/// **The admitted ε of the far rows**: the least ε a run admits and
+/// twice it, each with the run's K. The suites here that read a far pair
+/// about its own point at a fixed ε take it from here.
+pub(crate) const ADMITTED_EPS: [f64; 2] = [1.4e-12, 2.0e-12];
+
+/// **The far rows**: an ε of [`ADMITTED_EPS`] and the distance `d` a far
+/// pair is moved by along `y` and `z`: the least ε at 300, 520, 700 and
+/// 900 m, and twice it at 520, 700 and 900 m. The suites here that read a
+/// far pair about its own point share them (`m5_pr7_ssi.rs`,
+/// `nurbs_nurbs_section.rs`); topo's offset door, in another crate, holds
+/// its own copy.
 pub(crate) const FAR_ROWS: [(f64, f64); 7] = [
-    (1.4e-12, 300.0),
-    (1.4e-12, 520.0),
-    (1.4e-12, 700.0),
-    (1.4e-12, 900.0),
-    (2.0e-12, 520.0),
-    (2.0e-12, 700.0),
-    (2.0e-12, 900.0),
+    (ADMITTED_EPS[0], 300.0),
+    (ADMITTED_EPS[0], 520.0),
+    (ADMITTED_EPS[0], 700.0),
+    (ADMITTED_EPS[0], 900.0),
+    (ADMITTED_EPS[1], 520.0),
+    (ADMITTED_EPS[1], 700.0),
+    (ADMITTED_EPS[1], 900.0),
 ];
