@@ -351,6 +351,8 @@ mod resolve_upstream_scope;
 mod revalue_corpus;
 #[path = "review_gather_taker_census.rs"]
 mod review_gather_taker_census;
+#[path = "review_replay_switch_rows.rs"]
+mod review_replay_switch_rows;
 #[path = "rv_dm7_probes.rs"]
 mod rv_dm7_probes;
 #[path = "set_drawn_on_doors.rs"]
