@@ -3124,3 +3124,4 @@ Times in this entry are clock readings where given. The first three items happen
   - **The cause:** a carrier span's bound is evaluated at `p0 + û·s` on the rounded axis, so t(p1) lands 2δ·len past the stored point, where `len` lands δ·len past it.
   - **Ruled:** main's `len` goes back at census.rs:5078 and 3577, listed as kept uses (an evaluation parameter is an arc length). It is pinned with the probe, red with t(p1). A P3 issue is filed on the projection/evaluation split.
   - D1 (ii) was restated, since the lane had not seen it.
+- 11:31Z **PR 9604 merged to main** (`b0abcb38a7`; `gate ok` and closure green). The tour's wall-3 red that PR 9446 caused is fixed, and the tour issue is closed. The loop-stops lane is released. The least-ε tour walk still stops at lily wall 8, which predates 9446 (SPLICE's ground).

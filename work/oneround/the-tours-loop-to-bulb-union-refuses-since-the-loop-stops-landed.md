@@ -2,10 +2,11 @@
 id: the-tours-loop-to-bulb-union-refuses-since-the-loop-stops-landed
 kind: issue
 title: The tour's wall 3 (join the loop to the bulb) refuses SplineCrossingUnsettled since PR 9446 landed
-status: open
+status: closed
 opened: 2026-12-19
 priority: P0
 cost: M
+closed: 2026-12-19
 ---
 
 
@@ -45,3 +46,7 @@ reading (`end_state` on the door's `foot` first), and fixes it on a branch off m
 geometry a user writes naturally, so a new refusal here is not an acceptable
 refusing class under PR 8299's word).
 It also says why the filter skipped the walk.
+
+## Closed
+
+PR 9604 (`oneround/tour-fillet-stop`) merged to main on 2026-12-19 (`b0abcb38a7`), at head `55092f038c`. A spline end's sector is now read on every chart edge, nearest first, so a foot at the chart corner, one float inside, clears on its rim edge. The tour walk passes at 1e-12 (local, 1,707 s). At the least ε (1.37e-12) the bottle passes, and the walk then stops at lily wall 8, where the build before PR 9446 also stops; that stop is not this row's. The pinned row is `sector_rows::an_end_at_a_corner_of_the_chart_is_cleared_on_its_rim_edge` (mutant `sector-nearest-edge-only`). The skipped walk on PR 9446 is filed as `work/ciw/a-kernel-diff-the-tour-depends-on-skips-the-tour-walk.md`.
