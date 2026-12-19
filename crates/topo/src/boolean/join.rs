@@ -3525,7 +3525,7 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
         None => false,
         // A plane × cone pair the region's reading refused rides the
         // plane wall lane ([`held_off_the_value`]).
-        Some(Err(_)) => !held_off_the_value(sections, a, b),
+        Some(Err(_)) => true,
         Some(Ok(section)) => match section.pose() {
             P::CylinderSphere(_)
             | P::SphereTorus(_)
