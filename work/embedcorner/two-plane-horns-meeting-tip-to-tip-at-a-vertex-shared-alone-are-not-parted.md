@@ -39,6 +39,27 @@ The two lines are collinear and leave the vertex in opposite directions.
 The bar's side face `9v5` holds both lines and keeps a tie at `14v1`.
 Each face keeps two ties at each of the two vertices.
 
+## The body row and a second pair
+
+The row `a_bar_tangent_to_a_pipe_is_read_at_its_horns` (in
+`crates/sweep/tests/`) builds this union and pins it. Measured on
+2026-12-19 (hosted probe run 50510656942, `--profile ci`), at f64 and at
+Interval, in five poses (as built, two moves, a turn and a mirror):
+
+- The whole body refuses `Uncertified` `Departure` at a vertex, at this exit.
+- Of the 91 face pairs, 89 are `Embedded`. The two that refuse are both
+  tip-to-tip pairs of plane horns:
+  - `10v3 × 16v1` at `14v1`, the pair above;
+  - `14v1 × 15v1` at `18v1` (at `20v1` in the mirrored pose), the same
+    shape on the bar's other face.
+- Bar ∪ pipe (measured in the same run, not pinned) refuses the same two
+  pairs under its own keys: `1v1 × 11v3` at `11v1` (`12v1` mirrored), and
+  `2v1 × 8v3` at `9v1`.
+- All 40 pairs of a pipe face with a bar face are `Embedded`.
+
+The row asserts these counts. When this exit is fixed, the row's
+`refused == 2` and its whole-body assertion are what move.
+
 ## Cells at the depth floor
 
 - **At `14v1`:** both faces are presented. `10v3` is presented as
