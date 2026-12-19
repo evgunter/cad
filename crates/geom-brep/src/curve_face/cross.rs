@@ -1071,7 +1071,13 @@ pub fn own_place<T: Decide>(
 /// **One meeting of a span with a surface.**
 #[derive(Clone, Copy, Debug)]
 pub struct Meeting<T: Real> {
-    /// Where its root is on the carrier.
+    /// Where its root is on the carrier. For a meeting held at an end
+    /// ([`OnSpan::End`], [`OnSpan::Joined`]) it is the root's parameter,
+    /// not a point of the arc: a shallow crossing's root is placed only to
+    /// its residual's rounding over its slope, and may stand off the arc
+    /// past the end it is held at (measured up to 6.2e6 ε of arc). What
+    /// such a meeting states is the end and its run; a reader that wants
+    /// a point of the arc reads the end's.
     pub place: Place<T>,
     /// How the span reads it.
     pub on_span: OnSpan<T::Value>,
