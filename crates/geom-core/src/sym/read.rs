@@ -1238,18 +1238,19 @@ mod tests {
     }
 
     /// **A zero across a moved bracket is the new enclosure's alone**:
-    /// `x` made over `[-1e-12, 1]` holds the value `[-1e-12, 1]`; moved to
-    /// `[-1, 1e-12]`, its expression reads `[-1, 1e-12]`, and the meet
-    /// `[-1e-12, 1e-12]` lies in the zero band while the member `x = -1`
-    /// is `-1`. The door declines, and the value's answer (undecided)
-    /// stands. Over one bracket the same meet of two enclosures of one
-    /// real is a zero every member has, and stands
+    /// with `t` a thousandth of `ε`, `x` made over `[-t, 1]` holds the
+    /// value `[-t, 1]`; moved to `[-1, t]`, its expression reads `[-1, t]`,
+    /// and the meet `[-t, t]` lies in the zero band while the member
+    /// `x = -1` is `-1`. The door declines, and the value's answer
+    /// (undecided) stands. Over one bracket the same meet of two
+    /// enclosures of one real is a zero every member has, and stands
     /// (`a_zero_through_the_door_is_measured`).
     #[test]
     fn a_zero_across_a_moved_bracket_is_the_new_enclosures_alone() {
+        let t = Tol::witness().eps() / 1000.0;
         let ((value, read), _) = shipped(|| {
-            let x = param("x", -1e-12, 1.0);
-            let _moved = param("x", -1.0, 1e-12);
+            let x = param("x", -t, 1.0);
+            let _moved = param("x", -1.0, t);
             (x.own_number().sign_within(band()), x.sign_within(band()))
         });
         assert!(value.is_err(), "the value alone is undecided: {value:?}");

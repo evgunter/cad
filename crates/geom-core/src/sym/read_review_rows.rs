@@ -604,10 +604,12 @@ fn review_the_first_order_enclosure_is_second_order_narrow() {
 /// member has.** `read::meet`'s doc says an intersection of such a value
 /// with the new bracket's enclosure "that settles is the new enclosure's
 /// own sign". A measured ZERO is not: it takes one end from each.
-/// `2e-9·x` made over `[-5e-4, 1]` reads `[-1e-12, 2e-9]` (undecided);
-/// over `[-1e9, 0.25]` its expression reads `[-2, 5e-10]`; their meet
-/// `[-1e-12, 5e-10]` lies in the zero band, and the member `x = -1e9`
-/// is `-2`. Red on the delta head `674df77ea3` (the door answers `Zero`).
+/// At `ε = 1e-9`: `2e-9·x` made over `[-5e-4, 1]` reads
+/// `[-1e-12, 2e-9]` (undecided); over `[-1e9, 0.25]` its expression reads
+/// `[-2, 5e-10]`; their meet `[-1e-12, 5e-10]` lies in the zero band,
+/// and the member `x = -1e9` is `-2`. The coefficient is `2ε`, so the
+/// case is the same at every tolerance the suite runs. Red on the delta
+/// head `674df77ea3` (the door answers `Zero`).
 #[test]
 fn review_a_stale_value_is_not_read_to_a_zero_no_member_has() {
     let x_over = |lo: f64, hi: f64| -> S {
@@ -619,7 +621,7 @@ fn review_a_stale_value_is_not_read_to_a_zero_no_member_has() {
         )
     };
     let ((alone, read), _) = with_session_rules(budget(), SymRules::shipped(), || {
-        let m = S::from_f64(2.0e-9) * x_over(-5.0e-4, 1.0);
+        let m = S::from_f64(2.0 * Tol::witness().eps()) * x_over(-5.0e-4, 1.0);
         let _moved = x_over(-1.0e9, 0.25);
         (m.own_number().sign_within(band()), m.sign_within(band()))
     });
