@@ -315,3 +315,73 @@ fn a_minted_stride_encloses_its_end_at_interval() {
         }
     }
 }
+
+/// **A fillet's run in and a seam-retrimmed first side reach their ends
+/// as forms**: each records a held unit beside its own length along it,
+/// and on a rounded quadrilateral whose anchors and radius are
+/// parameters, `start + length·director − end` is proved zero in each
+/// component of every line with no rule. Red when that length is the
+/// chord's norm (a root beside the held unit).
+#[test]
+fn a_run_in_along_its_ray_reaches_its_end_as_a_form() {
+    let t = tol();
+    let h = t.eps() / 64.0;
+    let quarter = core::f64::consts::FRAC_PI_2;
+    let lines = in_session(SymRules::none(), || {
+        let p = |name: &str, c: f64| {
+            Lane::param(
+                ParamSymbol::new(test_utils::symbol_id(name)),
+                Interval::from_bounds(c - h, c + h),
+            )
+        };
+        let l = Lane::from_f64;
+        let r = p("r", 0.25);
+        let lp = Open
+            .at(Point2::new(p("ax", 0.1), l(-1.0)))
+            .angle(l(0.0), t)
+            .unwrap()
+            .fillet(r, t)
+            .unwrap()
+            .at(Point2::new(l(1.0), p("by", 0.1)), t)
+            .unwrap()
+            .angle(l(quarter), t)
+            .unwrap()
+            .fillet(r, t)
+            .unwrap()
+            .at(Point2::new(l(0.0), l(1.0)), t)
+            .unwrap()
+            .angle(l(2.0 * quarter), t)
+            .unwrap()
+            .fillet(r, t)
+            .unwrap()
+            .at(Point2::new(l(-1.0), l(0.0)), t)
+            .unwrap()
+            .angle(l(-quarter), t)
+            .unwrap()
+            .fillet(r, t)
+            .unwrap()
+            .to(Start, t)
+            .unwrap()
+            .loop_;
+        let (verts, segs) = (lp.vertices(), lp.segments());
+        let mut lines = 0;
+        for k in 0..verts.len() {
+            if let ConstructedSegment::Line { stride } = segs[k] {
+                lines += 1;
+                let miss = stride.end_from(verts[k]) - verts[(k + 1) % verts.len()];
+                for (axis, m) in [("x", miss.x), ("y", miss.y)] {
+                    assert!(
+                        m.expression().and_then(Expression::proves_zero).is_some(),
+                        "side {k}: start + length·director is the end in {axis} as a form: \
+                         {stride:?}"
+                    );
+                }
+            }
+        }
+        lines
+    });
+    assert_eq!(
+        lines, 4,
+        "four straight sides, the first retrimmed at the seam"
+    );
+}
