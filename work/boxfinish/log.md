@@ -4379,3 +4379,11 @@ The hosted slow set on PR 8459's head `674df77ea3` (run 50527594150) finished at
 A PR that edits that test file runs its whole slow set, so it would hold the gate over an hour against the 25-minute bar. I sent this to the fix pass as an addendum. It is to measure what the hour is and fit the per-PR cost to the bar without dropping the witness. If the cost is the zero-budget door's (A3), the measurement goes on the drive-policy design row.
 
 The PR body also names `enclosure_mints::every_variant_of_held_is_a_named_mint` as main's red. That row did not run in this slow set and passes on main and on the head, so the body is to be corrected.
+
+## 2026-12-19 22:06 UTC: the switch's review pair is out
+
+PR 9610 is frozen at `2b53c40b38`. Since `f30e38d5b7` it adds the Deref row (ruling 1) and no code. Hosted CI 50539267642 and closure 50539267599 are green; the slow set took about 61 minutes.
+
+The PR body now lists the readers of the dual body through `Deref` in three groups (topology; geometry on the value channel and tangent; certificate-kind fields, `Uncertified` by type at a dual) and the guards that hold, by type and by convention. Tier H, dual, as logged at the cut. Two reviewers were dispatched concurrently on the frozen head with brief `probe/briefs/review-replay-switch.md` @ `55972710b4`. The implementer holds.
+
+On the side, the implementer counted copy-outs once with a scratch counter, since reverted. Far brick ∪ needle at `Dual64` copies three times inside the union (two role reads and the result's finish), plus once per operand's own finish. The P2 role-read row says 6. So that row's figure may be stale or counted differently; it goes on that row with the fix pass.
