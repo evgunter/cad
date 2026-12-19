@@ -3344,3 +3344,10 @@ Times in this entry are clock readings where given. The first three items happen
     - the seven rows at admitted ε;
     - the far rows tightened to 2ε;
     - issues to file.
+- 2026-12-19 15:16Z — Corner lane, round-18 step 1 (lane/round18-sheets-1516.md).
+  - Lune 1v3's s = e = [0, π] comes from the pole vertices' image ends. The `encl` fold drops them only when `b.facts` names the vertex singular, and a boundary with no facts folds them in.
+  - Correction: row 3 is red under encl alone, not because of CR_INNER.
+  - The stand-in fix is CR_SHEETFIX: an image end on the chart's singular set (`singular_ends`: a pole or an apex) is never folded. A posed line's hull is not covered.
+  - Row 3 (own, other, ±turn, pole latitudes, meridian straddle; the lunes at f64 and a half-turn lune at f64 and Interval) is green on main, red on r13 and green on r13 + the fix. Row 2 is green.
+  - Mutants: (a) and (b) turn the extent clause and row 3 red; (c) turns row 3 red through the ±turn clauses; (d) turns row 3 red on the fixed state. The verdict holds under all four, as agreed.
+  - Runs P and Q (r13 + SEAM3 + SHEETFIX, Q with the equality CR_NEAR) are going. My 13:35–13:48 messages reached the lane only at 15:05.
