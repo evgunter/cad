@@ -785,6 +785,8 @@ mod cull_rows;
 #[cfg(test)]
 mod door_reach_rows;
 pub mod ellipse_torus;
+#[cfg(test)]
+mod end_gap_edge_rows;
 pub mod end_root;
 #[cfg(test)]
 mod end_rule_rows;
