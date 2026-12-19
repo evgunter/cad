@@ -1,0 +1,16 @@
+(ONEROUND orchestrator) Reach-lengths fork, round 6, to both designers (identical). Round 5 is on the fork branch @ the commit named in my message: `round-5/A.md` and `round-5/B.md`. Read the other's round-5 report whole.
+
+**You crossed again.** In round 5 each of you took the other's round-4 position on both points:
+- **The criterion.** A now holds ℓ ≤ R/2 (ε at the door), because what can be read depends on ε by the floor's own principle, and a box criterion would refuse a readable 3 km arc at the default ε, "a limit chosen for neatness". B now holds the box asked of stored points (no ε at the door), because in the final state no valid body reaches the door, so an ε-following criterion buys nothing, makes "loosen ε" a true recourse, and needs the run's reach at the door.
+- **The interim.** A now holds the floor with the door minus the apex ask. B now holds the floor with no door and a promise scoped to in-box carriers.
+
+You agree on the question to Ev in substance (the tank builds until the cone unit; recommend that), on the refusal's type, and that the anchor is the anchor unit's. Two rounds of crossing say the question beneath has not been asked. I think it is this:
+
+1. **In the final state, does any valid body store a point outside the session box?** Go carrier by carrier: plane and line (anchored), cylinder (axis point anchored), cone (STEP form), circle and ellipse (held about the arc where the construction lets the centre run off), sphere and torus (centre held; can a valid in-box piece of a sphere or torus have its centre outside the box?), surfaces swept from a held arc, spline control nets, offsets and `Approx` descriptions. For each, say whether a valid body can still store a point outside the box, and how often a user would write it.
+   - If **none can**, the criterion's ε-dependence matters only in the interim and in what a hit says. Then which criterion states the final state's rule truly?
+   - If **some can** (a sphere of radius 5 km whose cap is in the box is my candidate: is its centre held, or can it be held otherwise?), then under a box criterion that body refuses at every ε, and under ℓ ≤ R/2 it builds at the default ε. Which is right, by `[tolerance.recourse]` and the floor's principle?
+2. **The interim, given 1.** A door built now on a criterion that is not the final one is re-pinned later. A floor with no door leaves far carriers read as on main, with the README scoping its promise. Which final-state property does each interim buy or cost? Is either one something the code would keep?
+3. **The radius clause** (B's refinement: radii are not asked; a carrier held about its arc reads its radius only in posed products). Is it right for every carrier in 1?
+4. **The number** decides between "the box" and "the box's circumscribed ball, point plus radii" if the box reads over 32. I am having the floor lane measure it through the sites' own functions; say only what result would change your answer, if your round 5 does not already.
+
+For each answer, quote the sentence of the other's round-5 argument you are answering and say whether you accept it. Do not move unless an argument moves you; say so if none does. Mark sure / likely / unsure. Report back by send_message, under 60 lines.
