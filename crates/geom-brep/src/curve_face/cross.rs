@@ -16,6 +16,7 @@
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
+use super::carrier_distance::RunReading;
 use super::pose::{Formed, Pose, PoseRefusal, Touch};
 use super::{Door, Undecided, route};
 use crate::curve_pair::{MeetFault, Place as Standing, RootPlace, Span, SpanEnd};
@@ -1070,7 +1071,13 @@ pub fn own_place<T: Decide>(
 /// **One meeting of a span with a surface.**
 #[derive(Clone, Copy, Debug)]
 pub struct Meeting<T: Real> {
-    /// Where its root is on the carrier.
+    /// Where its root is on the carrier. For a meeting held at an end
+    /// ([`OnSpan::End`], [`OnSpan::Joined`]) it is the root's parameter,
+    /// not a point of the arc: a shallow crossing's root is placed only to
+    /// its residual's rounding over its slope, and may stand off the arc
+    /// past the end it is held at, by far more than `ε` of arc. What
+    /// such a meeting states is the end and its run; a reader that wants
+    /// a point of the arc reads the end's.
     pub place: Place<T>,
     /// How the span reads it.
     pub on_span: OnSpan<T::Value>,
@@ -1470,8 +1477,19 @@ pub fn cross<T: crate::ScalarLanes>(
         }],
     })?;
     let params = span.params();
-    // The end rule's run, read on this surface.
-    let on = |run| super::carrier_distance::run_on(surface, span.carrier(), run, band);
+    // The end rule's run, read on this surface: three ways on the conic
+    // doors' walks (a root a run neither certified nor decided off joins
+    // is refused, [`place_by_runs`]); on every other door's methods an
+    // uncertified run reads as not joined. The pose reads first and
+    // places a touch three ways on every arm ([`super::pose`]'s
+    // `reaches`): on a line near-tangent to a cylinder, with an end within
+    // the band of the wall, it refuses there where this gate would not
+    // (`work/oneround/the-line-door-refuses-a-near-tangent-line-whose-end-stands-on-the-wall.md`).
+    let three_ways = matches!(door, Door::ConicTorus | Door::ConicQuadric);
+    let on = |run| match super::carrier_distance::run_reading(surface, span.carrier(), run, band) {
+        RunReading::Uncertified(_) if !three_ways => RunReading::Off,
+        reading => reading,
+    };
     let fault = |readings| Walked::whole(params, MeetFault::Contradiction { readings });
     let desync = || Walked::whole(params, MeetFault::Desync);
     let walked = match pose {
@@ -1594,7 +1612,7 @@ fn line_patch_method<T: Decide>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     pose: Pose<T>,
-    on: &dyn Fn((T, T)) -> bool,
+    on: &dyn Fn((T, T)) -> RunReading,
     band: Band,
 ) -> Result<Crossings<T>, CrossRefusal<T>> {
     use super::line_patch::{PatchRefusal, read};
@@ -1831,6 +1849,15 @@ pub(super) enum PlaceWhy<T> {
     /// A located root past the span whose three readings by the end rule
     /// do not agree ([`place_past`]): the walk's own fault on its slack.
     Located(MeetFault),
+    /// A root whose place turns on a run to an end that is neither
+    /// certified on the surface nor decided off it
+    /// ([`RunReading::Uncertified`], [`place_by_runs`]): the run's reading
+    /// in the band's gap, or, with none, its certificate's budget spent.
+    /// The window reaches from the root over the run (its parameters,
+    /// ascending whichever side of its end the root lies on, on the copy
+    /// of the turn the root was read on) to that end; over every such run
+    /// where there are two.
+    Unjoined(Option<Indeterminate>, (T, T)),
 }
 
 /// Two roots apart past the band by their chord read level along the span.
@@ -1956,6 +1983,8 @@ impl<T: Decide> Placed<T> {
                     fault: match why {
                         PlaceWhy::End(diag) => MeetFault::Escalated(diag),
                         PlaceWhy::Located(fault) => fault,
+                        PlaceWhy::Unjoined(Some(diag), _) => MeetFault::Escalated(diag),
+                        PlaceWhy::Unjoined(None, _) => MeetFault::Unsettled(Unsettled::Exhausted),
                         PlaceWhy::Reach => MeetFault::Unsettled(Unsettled::Reach),
                         PlaceWhy::Apart(diag) => MeetFault::Touch(diag),
                         PlaceWhy::Together(_) => MeetFault::Unsettled(Unsettled::Tangency),
@@ -2003,7 +2032,7 @@ pub(super) fn place<T: Decide>(
     span: &Span<'_, T>,
     roots: &[T],
     reaches: &[Along<T>],
-    on: &dyn Fn((T, T)) -> bool,
+    on: &dyn Fn((T, T)) -> RunReading,
     band: Band,
 ) -> Placed<T> {
     place_past(span, (roots, reaches), &[], on, band)
@@ -2034,7 +2063,7 @@ pub(super) fn place_past<T: Decide>(
     span: &Span<'_, T>,
     (roots, reaches): (&[T], &[Along<T>]),
     past: &[PastEnd<T>],
-    on: &dyn Fn((T, T)) -> bool,
+    on: &dyn Fn((T, T)) -> RunReading,
     band: Band,
 ) -> Placed<T> {
     let carrier = span.carrier();
@@ -2051,7 +2080,7 @@ pub(super) fn place_past<T: Decide>(
     let mut joined: [Option<JoinedRun<T>>; 2] = [None, None];
     // A candidate's parameter on the copy of the root's naming `at`.
     let on_copy = |x: T, at: T| period.map_or(x, |p| p.near(x, at));
-    let read = |x: T| span.place_root(on_copy(x, mid), |_, run| on(run), band);
+    let read = |x: T| span.place_root(on_copy(x, mid), |_, run| on(run) == RunReading::On, band);
     let mut located = Vec::new();
     // Each located root's refusal, by the end it reaches.
     let mut beside: Vec<(SpanEnd, (T, T), MeetFault)> = Vec::new();
@@ -2084,13 +2113,10 @@ pub(super) fn place_past<T: Decide>(
                     }
                 }
             }
-            None => span
-                .place_root(t, |_, run| on(run), band)
-                .map_err(PlaceWhy::End)
-                .and_then(|at| match stated {
-                    Some(along) => every_candidates(span, (t, at), along, band),
-                    None => Ok(at),
-                }),
+            None => place_by_runs(span, t, on, band).and_then(|at| match stated {
+                Some(along) => every_candidates(span, (t, at), along, band),
+                None => Ok(at),
+            }),
         };
         // The parameters every candidate of the root lies in.
         let (lo, hi) = stated.map_or((t, t), Along::over);
@@ -2118,9 +2144,19 @@ pub(super) fn place_past<T: Decide>(
                 if matches!(why, PlaceWhy::End(_)) {
                     end_roots.push((refused.len(), index, t, carrier.eval(t)));
                 }
-                // Named on the turn from the start, as the end rule reads it.
+                // Named on the turn from the start, as the end rule reads it;
+                // an unjoined root's window reaches over its run to the end.
                 let a = span.on_turn(t);
-                refused.push(((on_copy(lo, a) - reach, on_copy(hi, a) + reach), why));
+                let (lo, hi) = (on_copy(lo, a) - reach, on_copy(hi, a) + reach);
+                let (lo, hi) = match why {
+                    PlaceWhy::Unjoined(_, (r0, r1)) => {
+                        // Ascending by `Unjoined`'s contract.
+                        let by = on_copy(r0, a) - r0;
+                        (lo.min(r0 + by - reach), hi.max(r1 + by + reach))
+                    }
+                    _ => (lo, hi),
+                };
+                refused.push(((lo, hi), why));
             }
         }
     }
@@ -2250,6 +2286,115 @@ pub(super) fn place_past<T: Decide>(
 
 /// A refusal's stretch of a located root, by the end it reaches.
 type EndWindow<T> = (SpanEnd, (T, T));
+
+/// **A root's place by the end rule, its runs read three ways**
+/// ([`Span::place_root`], [`RunReading`]): a run on the surface joins the
+/// root to its end, and one decided off does not. A run neither certified
+/// nor decided off is read both ways; where the two places agree, that is
+/// the place, and where they do not, the root's place turns on a run the
+/// band does not read, and it is refused over the run
+/// ([`PlaceWhy::Unjoined`]): C5's end rule owes an end a meeting or a
+/// refusal, never a meeting dropped for a certificate that ran out. A
+/// surface with no distance reads no run ([`RunReading::Unread`]), and its
+/// roots are placed by their chords, as ever.
+pub(super) fn place_by_runs<T: Decide>(
+    span: &Span<'_, T>,
+    t: T,
+    on: &dyn Fn((T, T)) -> RunReading,
+    band: Band,
+) -> Result<RootPlace<T>, PlaceWhy<T>> {
+    // The runs read neither on nor off, by the end each reaches: the
+    // first pass reads them as not joined and records them.
+    let uncertain = core::cell::RefCell::new(Vec::new());
+    let first = span.place_root(
+        t,
+        |end, run| match on(run) {
+            RunReading::On => true,
+            RunReading::Off | RunReading::Unread => false,
+            RunReading::Uncertified(diag) => {
+                uncertain.borrow_mut().push((end, run, diag));
+                false
+            }
+        },
+        band,
+    );
+    let uncertain = uncertain.into_inner();
+    let Some((&(_, first_run, _), others)) = uncertain.split_first() else {
+        return first.map_err(PlaceWhy::End);
+    };
+    // Every way the uncertified runs could read: each end's joined or not,
+    // one end at a time and both together. A run to an end not in `joins`
+    // reads as not joined; a run on or off reads as it is.
+    let place_joining = |joins: &[SpanEnd]| {
+        span.place_root(
+            t,
+            |end, run| match on(run) {
+                RunReading::On => true,
+                RunReading::Uncertified(_) => joins.contains(&end),
+                RunReading::Off | RunReading::Unread => false,
+            },
+            band,
+        )
+    };
+    let ends: Vec<SpanEnd> = [SpanEnd::Start, SpanEnd::Stop]
+        .into_iter()
+        .filter(|end| uncertain.iter().any(|&(e, ..)| e == *end))
+        .collect();
+    let mut readings = vec![place_joining(&ends)];
+    if ends.len() > 1 {
+        readings.extend(ends.iter().map(|&end| place_joining(&[end])));
+    }
+    let first_shape = PlaceShape::of(&first);
+    let agree = readings
+        .iter()
+        .all(|place| PlaceShape::of(place) == first_shape);
+    if first_shape.is_none() || agree {
+        return first.map_err(PlaceWhy::End);
+    }
+    // Refused over every uncertified run, each ascending whichever side of
+    // its end the root lies on ([`PlaceWhy::Unjoined`]'s contract).
+    let diag = uncertain.iter().find_map(|&(_, _, diag)| diag);
+    let run = others
+        .iter()
+        .map(|&(_, run, _)| super::ascending(run))
+        .fold(super::ascending(first_run), |(a0, a1), (b0, b1)| {
+            (a0.min(b0), a1.max(b1))
+        });
+    Err(PlaceWhy::Unjoined(diag, run))
+}
+
+/// **What a root's place says**, compared between readings of its runs
+/// ([`place_by_runs`]): joined to which ends, inside, past, or at an end
+/// by its chord; `None` where the place is undecided.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PlaceShape {
+    /// Joined by a run to the start, the stop, or both.
+    Joined { start: bool, stop: bool },
+    /// Inside the span.
+    Inside,
+    /// Past the span.
+    Past,
+    /// At an end by its chord.
+    End(SpanEnd),
+}
+
+impl PlaceShape {
+    fn of<T: Real>(place: &Result<RootPlace<T>, Indeterminate>) -> Option<Self> {
+        match place {
+            Ok(RootPlace::Joined(joins)) => {
+                let has = |end| joins.ends().any(|(e, _)| e == end);
+                Some(Self::Joined {
+                    start: has(SpanEnd::Start),
+                    stop: has(SpanEnd::Stop),
+                })
+            }
+            Ok(RootPlace::Inside) => Some(Self::Inside),
+            Ok(RootPlace::Past) => Some(Self::Past),
+            Ok(RootPlace::End(end)) => Some(Self::End(*end)),
+            Err(_) => None,
+        }
+    }
+}
 
 /// **A located root's place from its three readings** ([`place_past`]):
 /// the root's, and its slack's two ends' (`lo`, `hi`). The place where all

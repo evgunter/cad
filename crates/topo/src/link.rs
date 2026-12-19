@@ -8,8 +8,8 @@
 //! corner ([`Link::reads`]). A cone holds its rays in one of two
 //! pictures ([`picture`]), and its readers are written once over either:
 //! real points, each ray fixed by its point at its reach (a link of planar
-//! faces, the boolean's gathered cone), or directions read over extents
-//! ([`Dir`]: a link of tangent sectors, [`FaceSector::tangent`]). A link of
+//! faces), or directions read over extents ([`Dir`]: a link of tangent
+//! sectors, [`FaceSector::tangent`], and the boolean's gathered cone). A link of
 //! points is a cone whose wedges are its faces' real points, and it is
 //! read at their scale too:
 //! - [`Link::offset`]: a point's signed distance from the cone's
@@ -30,7 +30,8 @@
 //! gathered across the keys a touch ties to its point. The boolean
 //! gathers a cone of the other operand at a vertex the same way, off
 //! its partners' orbits and a face the vertex touches
-//! ([`Cone::gathered`]): a cone of tangent sectors, never a link.
+//! ([`Cone::gathered`]): a cone of directions, each bound read over its
+//! reach from the vertex at both bounds, never a link.
 //!
 //! **Every sign decided here is a signed distance in metres**: a point's
 //! from a plane or from a sphere's or cylinder's carrier, or a direction's
@@ -1187,12 +1188,15 @@ pub(crate) struct Cone<T: Real, R = Point3<T>> {
 /// **One face's corner at a point of a cone, as a fan of rays**: rays
 /// from `apex` in the plane through it of outward unit normal `outward`,
 /// in turn counterclockwise about the normal, each two consecutive under
-/// half a turn apart, each fixed by a point at its reach — what a
-/// [`Sector`] is built from by [`Cone::gathered`].
+/// half a turn apart, each a direction with the extent it is read over
+/// at both bounds ([`Dir`]): a bound's own, or for a line cone's
+/// opposite ray the extent of the ray it mirrors
+/// ([`crate::boolean::sectors::line_fans`]) — what a [`Sector`] is built
+/// from by [`Cone::gathered`].
 pub(crate) struct Fan<T: Real> {
     pub(crate) outward: Vec3<T>,
     pub(crate) apex: Point3<T>,
-    pub(crate) rays: Vec<Point3<T>>,
+    pub(crate) rays: Vec<Dir<T>>,
 }
 
 impl<T: Real> Fan<T> {
@@ -1202,9 +1206,23 @@ impl<T: Real> Fan<T> {
         Fan {
             outward: self.outward.map(v),
             apex: self.apex.map(v),
-            rays: self.rays.into_iter().map(|r| r.map(v)).collect(),
+            rays: self.rays.into_iter().map(Dir::without_tangent).collect(),
         }
     }
+}
+
+/// **A row's ray from `apex` to the point `q`**, a line edge's departure
+/// at its exact reach: how a row hand-states a gathered cone's ray or
+/// probe ([`Dir::row_line`]).
+#[cfg(test)]
+pub(crate) fn point_ray<T: Decide>(apex: Point3<T>, q: Point3<T>) -> Dir<T> {
+    Dir::row_line(apex, q - apex)
+}
+
+/// [`point_ray`] of each of `rays`.
+#[cfg(test)]
+pub(crate) fn point_rays<T: Decide>(apex: Point3<T>, rays: Vec<Point3<T>>) -> Vec<Dir<T>> {
+    rays.into_iter().map(|q| point_ray(apex, q)).collect()
 }
 
 /// **One solid's link at a touch point `p`**: every face of the solid
@@ -2258,14 +2276,19 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
     }
 }
 
-impl<T: Decide> Cone<T> {
+impl<T: Decide> Cone<T, Dir<T>> {
     /// **The cone of a solid at `p`, gathered across the keys the point
-    /// ties**: a sector for each face corner (`corners`), its first ray
-    /// and its last the sector's bounds, and for each face `p` lies
-    /// inside, by its outward unit normal (`inside`), its whole plane
-    /// about `p`, which no ray of a construction's own choosing bounds
-    /// or divides ([`Sector::wedges`]). Nothing is decided here: a corner on
-    /// another key of the point keeps its own apex, which the cone's
+    /// ties**, a cone of directions: a sector for each face corner
+    /// (`corners`), its first ray and its last the sector's bounds, and
+    /// for each face `p` lies inside, by its outward unit normal
+    /// (`inside`), its whole plane about `p`, which no ray of a
+    /// construction's own choosing bounds or divides ([`Sector::wedges`]).
+    /// Each ray is read over its extent at both bounds ([`Dir`]), so every
+    /// turn the cone reads between two directions is levered at the lesser
+    /// of their extents, a direction's side of a sector's plane at the
+    /// direction's own extent, and no reading at the extent of a ray it
+    /// does not compare. Nothing is decided here: a corner on another key
+    /// of the point keeps its own apex, which the cone's
     /// [`tie`](Cone::tie) measures. Such a cone closes by construction,
     /// so [`Cone::reads_tied`] does not hold it to close.
     pub(crate) fn gathered(
@@ -6444,7 +6467,7 @@ mod tests {
         let fan = |outward: Vec3<f64>, rays: Vec<Point3<f64>>| Fan {
             outward,
             apex: p,
-            rays,
+            rays: point_rays(p, rays),
         };
         let cone = Cone::gathered(
             p,
@@ -6457,7 +6480,7 @@ mod tests {
         )
         .expect("a cone");
         assert_eq!(
-            cone.reads_tied(Point3::new(1.0, 0.5, 0.5), &[], band())
+            cone.reads_tied(point_ray(p, Point3::new(1.0, 0.5, 0.5)), &[], band())
                 .ok(),
             Some(Material::Out),
             "the edge along the wall's line behind the vertex"
@@ -6481,7 +6504,7 @@ mod tests {
         let fan = |rays: Vec<Point3<f64>>| Fan {
             outward: v(0.0, 0.0, 1.0),
             apex: O,
-            rays,
+            rays: point_rays(O, rays),
         };
         let cone = Cone::gathered(
             O,
@@ -6494,18 +6517,20 @@ mod tests {
         .expect("a cone");
         let t = 1.2 * k_eps;
         assert_eq!(
-            cone.reads_tied(p(0.0, 0.0, t), &[], band).ok(),
+            cone.reads_tied(point_ray(O, p(0.0, 0.0, t)), &[], band)
+                .ok(),
             Some(Material::Out),
             "in front of the face at 1.2·Kε"
         );
         assert_eq!(
-            cone.reads_tied(p(0.0, 0.0, -t), &[], band).ok(),
+            cone.reads_tied(point_ray(O, p(0.0, 0.0, -t)), &[], band)
+                .ok(),
             Some(Material::In),
             "behind the face at 1.2·Kε"
         );
         assert!(
             matches!(
-                cone.reads_tied(p(0.0, 0.0, 0.5 * k_eps), &[], band),
+                cone.reads_tied(point_ray(O, p(0.0, 0.0, 0.5 * k_eps)), &[], band),
                 Err(Unread::Side { .. })
             ),
             "in band of the face at 0.5·Kε"
@@ -6524,7 +6549,7 @@ mod tests {
         let fan = |outward: Vec3<f64>, rays: Vec<Point3<f64>>| Fan {
             outward,
             apex: O,
-            rays,
+            rays: point_rays(O, rays),
         };
         let cone = Cone::gathered(
             O,
@@ -6544,7 +6569,11 @@ mod tests {
         let rd = metric::Reading::tied(band, cone.tie);
         let q = p(1.2 * band.escalate(), 0.0, 0.0);
         assert_eq!(
-            cone.winds((0, q), (1, p(0.0, 0.0, 0.1)), rd),
+            cone.winds(
+                (0, point_ray(O, q)),
+                (1, point_ray(O, p(0.0, 0.0, 0.1))),
+                rd
+            ),
             Some(0),
             "both in front of the other's plane, nothing between"
         );
@@ -6566,7 +6595,7 @@ mod tests {
         let fan = |outward: Vec3<f64>, rays: Vec<Point3<f64>>| Fan {
             outward,
             apex: O,
-            rays,
+            rays: point_rays(O, rays),
         };
         let cone = Cone::gathered(
             O,
@@ -6585,7 +6614,8 @@ mod tests {
         .expect("a cone");
         for t in [3.0, 10.0, 100.0] {
             assert_eq!(
-                cone.reads_tied(p(0.0, 0.0, -t * k_eps), &[], band).ok(),
+                cone.reads_tied(point_ray(O, p(0.0, 0.0, -t * k_eps)), &[], band)
+                    .ok(),
                 Some(Material::In),
                 "behind both halves at {t}·Kε"
             );
@@ -6616,7 +6646,7 @@ mod tests {
         let half = |rays: Vec<Point3<f64>>| Fan {
             outward: v(0.0, 0.0, 1.0),
             apex: O,
-            rays,
+            rays: point_rays(O, rays),
         };
         let cone = Cone::gathered(
             O,
@@ -6640,13 +6670,13 @@ mod tests {
                 ),
             ] {
                 assert_eq!(
-                    read(q, &given).ok(),
+                    read(point_ray(O, q), &given).ok(),
                     Some(want),
                     "at {h:e}, given {given:?}"
                 );
             }
             assert_eq!(
-                read(q, &[]).ok(),
+                read(point_ray(O, q), &[]).ok(),
                 Some(Material::On(0)),
                 "at {h:e}, given nothing"
             );
@@ -6654,18 +6684,18 @@ mod tests {
         // The half `q` lies in given in front, the other riding it.
         let q = p(-1.0, 0.3, 0.0);
         assert_eq!(
-            read(q, &[(0, Sign::Positive), (1, Sign::Zero)]).ok(),
+            read(point_ray(O, q), &[(0, Sign::Positive), (1, Sign::Zero)]).ok(),
             Some(Material::Out),
             "under the round's wall, beside its bottom"
         );
         let q = p(-1.0, 0.3, (band.zero() + band.escalate()) / 2.0);
         assert!(
             matches!(
-                read(q, &[(0, Sign::Negative)]),
+                read(point_ray(O, q), &[(0, Sign::Negative)]),
                 Err(Unread::ReferenceInBand)
             ),
             "in band, no reference: {:?}",
-            read(q, &[(0, Sign::Negative)])
+            read(point_ray(O, q), &[(0, Sign::Negative)])
         );
     }
 
@@ -6684,7 +6714,7 @@ mod tests {
         let half = |rays| Fan {
             outward: m,
             apex: O,
-            rays,
+            rays: point_rays(O, rays),
         };
         let cone = Cone::gathered(
             O,
@@ -6698,11 +6728,11 @@ mod tests {
         assert_eq!(cone.closes(rd), Some(true));
         let q = p(1.0, 0.0, 0.0);
         assert!(
-            cone.reads_given(q, &[], rd).is_err(),
+            cone.reads_given(point_ray(O, q), &[], rd).is_err(),
             "the cone's own reading is in band"
         );
         let got = cone.reads_given(
-            q,
+            point_ray(O, q),
             &[
                 (0, Sign::Negative),
                 (1, Sign::Negative),
@@ -6731,19 +6761,19 @@ mod tests {
                 Fan {
                     outward: v(0.0, 0.0, -1.0),
                     apex: O,
-                    rays: vec![p(0.0, -r, 0.0), p(-r, 0.0, 0.0), p(0.0, r, 0.0)],
+                    rays: point_rays(O, vec![p(0.0, -r, 0.0), p(-r, 0.0, 0.0), p(0.0, r, 0.0)]),
                 },
                 Fan {
                     outward: v(s, 0.0, 1.0).normalize(),
                     apex: O,
-                    rays: vec![p(0.0, r, 0.0), p(-r, 0.0, s * r), p(0.0, -r, 0.0)],
+                    rays: point_rays(O, vec![p(0.0, r, 0.0), p(-r, 0.0, s * r), p(0.0, -r, 0.0)]),
                 },
             ],
             Vec::new(),
         )
         .expect("a cone");
         let got = cone.reads_given(
-            p(-1.0, 0.3, 0.0),
+            point_ray(O, p(-1.0, 0.3, 0.0)),
             &[(0, Sign::Negative), (1, Sign::Positive)],
             Reading::tied(band, 0.9 * zero),
         );
@@ -6771,7 +6801,7 @@ mod tests {
         let fan = |outward, rays| Fan {
             outward,
             apex: O,
-            rays,
+            rays: point_rays(O, rays),
         };
         let corner = Cone::gathered(
             O,
@@ -6795,7 +6825,11 @@ mod tests {
         let edge = p(1.0, 0.0, 0.0);
         assert_eq!(
             corner
-                .reads_given(edge, &[(1, Sign::Negative), (2, Sign::Negative)], rd)
+                .reads_given(
+                    point_ray(O, edge),
+                    &[(1, Sign::Negative), (2, Sign::Negative)],
+                    rd
+                )
                 .ok(),
             Some(Material::In),
             "on the box's edge, given both faces behind"
@@ -6809,17 +6843,22 @@ mod tests {
         .expect("a cone");
         let both = p(1.0, 1.0, 0.0);
         assert_eq!(
-            disc.reads_given(both, &[(1, Sign::Negative)], rd).ok(),
+            disc.reads_given(point_ray(O, both), &[(1, Sign::Negative)], rd)
+                .ok(),
             Some(Material::On(0)),
             "the fan, given nothing, holds q"
         );
-        let got = disc.reads_given(both, &[(0, Sign::Positive), (1, Sign::Negative)], rd);
+        let got = disc.reads_given(
+            point_ray(O, both),
+            &[(0, Sign::Positive), (1, Sign::Negative)],
+            rd,
+        );
         assert!(
             matches!(got, Err(Unread::ReferenceInBand)),
             "both given: not read off either: {got:?}"
         );
         assert_eq!(
-            disc.reads_given(p(r, sm, 0.0), &[], rd).ok(),
+            disc.reads_given(point_ray(O, p(r, sm, 0.0)), &[], rd).ok(),
             Some(Material::Boundary),
             "on the fan's ray"
         );
@@ -6899,12 +6938,12 @@ mod tests {
                 Fan {
                     outward: v(0.0, 0.0, 1.0),
                     apex: O,
-                    rays: vec![p(0.0, r, 0.0), p(-r, 0.0, 0.0), p(0.0, -r, 0.0)],
+                    rays: point_rays(O, vec![p(0.0, r, 0.0), p(-r, 0.0, 0.0), p(0.0, -r, 0.0)]),
                 },
                 Fan {
                     outward: v(1.0, 0.0, 0.0),
                     apex: O,
-                    rays: vec![p(0.0, -r, 0.0), p(0.0, 0.0, -r), p(0.0, r, 0.0)],
+                    rays: point_rays(O, vec![p(0.0, -r, 0.0), p(0.0, 0.0, -r), p(0.0, r, 0.0)]),
                 },
             ],
             Vec::new(),
@@ -6912,7 +6951,7 @@ mod tests {
         .expect("a cone");
         let plain = Reading::plain(band);
         let read = |h: f64, given: Sign, rd: Reading<f64>| {
-            cone.reads_given(p(-1.0, 0.3, h), &[(0, given)], rd)
+            cone.reads_given(point_ray(O, p(-1.0, 0.3, h)), &[(0, given)], rd)
         };
         let contradicted = |got: Result<Material, Unread<f64>>| {
             matches!(
@@ -6924,7 +6963,8 @@ mod tests {
             )
         };
         assert_eq!(
-            cone.reads_given(p(-1.0, 0.3, 0.5), &[], plain).ok(),
+            cone.reads_given(point_ray(O, p(-1.0, 0.3, 0.5)), &[], plain)
+                .ok(),
             Some(Material::Out),
             "above the floor"
         );
@@ -6943,7 +6983,7 @@ mod tests {
         // crossing read on the given side, behind the floor in, on it on
         // the floor.
         let departed = |given: Sign| {
-            cone.reads_given_departed(p(-1.0, 0.3, 0.5), &[(0, given)], &[0], plain)
+            cone.reads_given_departed(point_ray(O, p(-1.0, 0.3, 0.5)), &[(0, given)], &[0], plain)
                 .ok()
         };
         assert_eq!(
@@ -6958,7 +6998,8 @@ mod tests {
         );
         let in_band = 0.3 * band.zero();
         assert_eq!(
-            cone.reads_given(p(-1.0, 0.3, in_band), &[], plain).ok(),
+            cone.reads_given(point_ray(O, p(-1.0, 0.3, in_band)), &[], plain)
+                .ok(),
             Some(Material::On(0)),
             "on the floor, to the band"
         );
@@ -6985,7 +7026,7 @@ mod tests {
             );
         }
         assert!(
-            cone.reads_given(p(-1.0, 0.3, slack_refused), &[], tied)
+            cone.reads_given(point_ray(O, p(-1.0, 0.3, slack_refused)), &[], tied)
                 .is_err(),
             "over the slack, ungiven: the floor's side is not read"
         );
@@ -7008,13 +7049,13 @@ mod tests {
         let half = |apex: Point3<f64>| Fan {
             outward: v(0.0, 0.0, 1.0),
             apex,
-            rays: vec![p(r, -0.1 * r, 0.0), p(r, 0.1 * r, 0.0)],
+            rays: point_rays(apex, vec![p(r, -0.1 * r, 0.0), p(r, 0.1 * r, 0.0)]),
         };
         let q = p(-0.5 * r, 0.0, 1.8 * k_eps);
         let untied = Cone::gathered(O, [half(O)], Vec::new()).expect("a cone");
         assert_eq!(
             untied
-                .reads_given(q, &[], metric::Reading::tied(band, 0.0))
+                .reads_given(point_ray(O, q), &[], metric::Reading::tied(band, 0.0))
                 .ok(),
             Some(Material::Out),
             "clear of the apex at the reference's reach"
@@ -7028,7 +7069,7 @@ mod tests {
             "q's side clears its plane over the tie"
         );
         assert!(
-            tied.reads_given(q, &[], rd).is_err(),
+            tied.reads_given(point_ray(O, q), &[], rd).is_err(),
             "the arc does not clear the apex over the tie"
         );
     }
@@ -7052,7 +7093,7 @@ mod tests {
         let fan = |outward: Vec3<f64>, rays: Vec<Point3<f64>>| Fan {
             outward,
             apex,
-            rays,
+            rays: point_rays(apex, rays),
         };
         let (x, y, z) = (ray(1.0, 0.0, 0.0), ray(0.0, 1.0, 0.0), ray(0.0, 0.0, 1.0));
         let cone = Cone::gathered(
@@ -7066,7 +7107,7 @@ mod tests {
         )
         .expect("a cone");
         let unread = cone
-            .reads_tied(Point3::new(0.5, 0.5, -1.6 * zero), &[], band)
+            .reads_tied(point_ray(p, Point3::new(0.5, 0.5, -1.6 * zero)), &[], band)
             .expect_err("in band of the corner's own floor");
         assert!(
             matches!(
@@ -7083,7 +7124,7 @@ mod tests {
             "a slack escalates nothing"
         );
         assert_eq!(
-            cone.reads_tied(Point3::new(0.5, 0.5, -4.0 * zero), &[], band)
+            cone.reads_tied(point_ray(p, Point3::new(0.5, 0.5, -4.0 * zero)), &[], band)
                 .ok(),
             Some(Material::Out),
             "clear of it"
@@ -7101,8 +7142,10 @@ mod tests {
     /// touch analysis (`census.rs`, from its banner to the backstop's
     /// header), and the boolean's side of the gathered cone, which
     /// builds a cone's rays and reads an own edge through it
-    /// (`boolean::sectors::fans`, the line cone's `boolean::sectors::line_fans`, `bound_side::BoundSupport::point`,
-    /// `boolean::vtxfac::cone_classes`), and holds:
+    /// (`boolean::sectors::fans`, the line cone's `boolean::sectors::line_fans`,
+    /// `boolean::vtxfac::cone_classes`, and `bound_side::BoundSupport::point`,
+    /// which places an own edge's far point for a partner's nappe), and
+    /// holds:
     /// - every `Margin` door and every `decide` call lies inside `mod
     ///   metric` (one `Margin::of`);
     /// - no reading of two normals is called (`gradient_alignment(`,
@@ -7793,7 +7836,7 @@ mod no_reference_rows {
                 Sign::Negative
             };
             for given in [vec![], vec![(0, side)]] {
-                let got = cone.reads_given(q, &given, Reading::plain(band));
+                let got = cone.reads_given(super::point_ray(o, q), &given, Reading::plain(band));
                 assert!(
                     matches!(got, Err(Unread::NoReference)),
                     "at {q:?}, given {given:?}: {got:?}"

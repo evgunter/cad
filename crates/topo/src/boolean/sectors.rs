@@ -3572,29 +3572,32 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
 
 /// **A vertex's sectors as the corners of a cone at its point**
 /// ([`crate::link::Fan`]): each orbit corner one fan about `apex`, its
-/// rays its bounds and any subdivision bisectors, each fixed at its
-/// reach ([`BoundSupport::point`]). [`build_sectors`] pushes a corner's pieces
-/// one after another, the end-sharing piece first, so the fan's rays
-/// run from the last piece's start to the first piece's end. Nothing is
-/// decided here: the subdivision is [`build_sectors`]'.
-pub(crate) fn fans<T: geom_core::Real>(
+/// rays its bounds and any subdivision bisectors, each a direction read
+/// over its extent at both bounds ([`crate::link::Dir::of_bound`]): an
+/// edge's reach from the vertex, a divider's as the walk drew it.
+/// [`build_sectors`] pushes a corner's pieces one after another, the
+/// end-sharing piece first, so the fan's rays run from the last piece's
+/// start to the first piece's end. Nothing is decided here: the
+/// subdivision is [`build_sectors`]'. `None` where a divider has no
+/// extent.
+pub(crate) fn fans<T: Decide>(
     sectors: &[BoolSector<T>],
     apex: Point3<T>,
-) -> Vec<crate::link::Fan<T>> {
+) -> Result<Vec<crate::link::Fan<T>>, crate::bound_side::NoReach> {
     corners(sectors)
         .map(|corner| {
             let mut rays = Vec::with_capacity(corner.len() + 1);
             for (k, s) in corner.iter().rev().enumerate() {
                 if k == 0 {
-                    rays.push(s.start_reach.point(apex, s.start));
+                    rays.push(crate::link::Dir::of_bound(s.start, s.start_reach)?);
                 }
-                rays.push(s.end_reach.point(apex, s.end));
+                rays.push(crate::link::Dir::of_bound(s.end, s.end_reach)?);
             }
-            crate::link::Fan {
+            Ok(crate::link::Fan {
                 outward: corner[0].tangent().vec(),
                 apex,
                 rays,
-            }
+            })
         })
         .collect()
 }
@@ -3617,23 +3620,30 @@ pub(crate) enum LineSheet {
 /// line's opposite ray, in the orbit's turn — the line first where it
 /// is the sector's start bound, last where it is its end. A sector the
 /// line runs inside is its plane's two halves, its start bound's and its
-/// end bound's, parted by the line at `line` and its opposite ray.
-/// Every ray is fixed at its own bound's reach, the opposite ray at the
-/// line's. Nothing is decided here: which bound lies along the line is
-/// the sheet's ([`LineSheet`]), and the orbit's turn is the sectors'
-/// order. Each wedge is under half a turn, as a [`crate::link::Sector`]'s
-/// readers take it, because each sector is ([`build_sectors`] subdivides
-/// a reflex corner at its bisector): its far bound lies strictly on one
-/// side of the line, so the line's ray and its opposite each part from
-/// it by less than half a turn.
-pub(crate) fn line_fans<T: geom_core::Real>(
+/// end bound's, parted by the line `line` and its opposite ray. Every
+/// ray is a direction read over its own bound's extent
+/// ([`crate::link::Dir::of_bound`]), the opposite ray over the extent of
+/// the ray it mirrors ([`crate::link::Dir::opposite`]). Nothing is
+/// decided here: which bound lies along the line is the sheet's
+/// ([`LineSheet`]), and the orbit's turn is the sectors' order. Each
+/// wedge is under half a turn, as a [`crate::link::Sector`]'s readers
+/// take it, because each sector is ([`build_sectors`] subdivides a reflex
+/// corner at its bisector): its far bound lies strictly on one side of
+/// the line, so the line's ray and its opposite each part from it by less
+/// than half a turn. The line is the other edge on the common line, a
+/// real ray read over its own reach as a probe is: a reading between it
+/// and a bound is levered at the lesser of the two, as every turn is, and
+/// it is no direction a construction draws inside the sector, so the
+/// wedge's far side along it does not enter. Refuses with why where a
+/// divider has no extent ([`crate::bound_side::NoReach`]).
+pub(crate) fn line_fans<T: Decide>(
     sectors: &[BoolSector<T>],
     sheets: &[LineSheet],
     apex: Point3<T>,
-    line: Point3<T>,
-) -> Vec<(usize, crate::link::Fan<T>)> {
-    let back = |l: Point3<T>| apex - (l - apex);
-    let fan = |s: &BoolSector<T>, rays: Vec<Point3<T>>| crate::link::Fan {
+    line: crate::link::Dir<T>,
+) -> Result<Vec<(usize, crate::link::Fan<T>)>, crate::bound_side::NoReach> {
+    use crate::link::Dir;
+    let fan = |s: &BoolSector<T>, rays: Vec<Dir<T>>| crate::link::Fan {
         outward: s.tangent().vec(),
         apex,
         rays,
@@ -3643,29 +3653,35 @@ pub(crate) fn line_fans<T: geom_core::Real>(
         match sheet {
             LineSheet::Start(i) => {
                 let s = &sectors[i];
-                let l = s.start_reach.point(apex, s.start);
-                out.push((i, fan(s, vec![l, s.end_reach.point(apex, s.end), back(l)])));
+                let l = Dir::of_bound(s.start, s.start_reach)?;
+                out.push((
+                    i,
+                    fan(s, vec![l, Dir::of_bound(s.end, s.end_reach)?, l.opposite()]),
+                ));
             }
             LineSheet::End(i) => {
                 let s = &sectors[i];
-                let l = s.end_reach.point(apex, s.end);
+                let l = Dir::of_bound(s.end, s.end_reach)?;
                 out.push((
                     i,
-                    fan(s, vec![back(l), s.start_reach.point(apex, s.start), l]),
+                    fan(
+                        s,
+                        vec![l.opposite(), Dir::of_bound(s.start, s.start_reach)?, l],
+                    ),
                 ));
             }
             LineSheet::Across(i) => {
                 let s = &sectors[i];
                 let (start, end) = (
-                    s.start_reach.point(apex, s.start),
-                    s.end_reach.point(apex, s.end),
+                    Dir::of_bound(s.start, s.start_reach)?,
+                    Dir::of_bound(s.end, s.end_reach)?,
                 );
-                out.push((i, fan(s, vec![back(line), start, line])));
-                out.push((i, fan(s, vec![line, end, back(line)])));
+                out.push((i, fan(s, vec![line.opposite(), start, line])));
+                out.push((i, fan(s, vec![line, end, line.opposite()])));
             }
         }
     }
-    out
+    Ok(out)
 }
 
 /// Each corner's first sector, in [`fans`]' order: its face, and that
@@ -3681,6 +3697,65 @@ fn corners<T: geom_core::Real>(
     sectors: &[BoolSector<T>],
 ) -> impl Iterator<Item = &[BoolSector<T>]> {
     sectors.chunk_by(|a, b| a.he == b.he)
+}
+
+#[cfg(test)]
+/// Bounds the Boolean's site rows hand-build, each leaving the origin.
+pub(super) mod bound_rows {
+    use super::BoundSupport;
+    use geom_core::{Point3, Vec3};
+
+    /// A line edge from the origin to `v`, of length `|v|`.
+    pub(in crate::boolean) fn chord_bound(v: Vec3<f64>) -> BoundSupport<f64> {
+        let o = Point3::new(0.0, 0.0, 0.0);
+        BoundSupport::Chord {
+            base: o,
+            far: o + v,
+        }
+    }
+
+    /// A curved edge's support at its extent from below `extent` and its
+    /// reach from the vertex `reach`, flat at the vertex.
+    pub(in crate::boolean) fn conic_bound(
+        extent: f64,
+        reach: geom_brep::LeverBounds<f64>,
+    ) -> BoundSupport<f64> {
+        BoundSupport::Conic {
+            extent: geom_core::test_support::fixture_lever(extent),
+            reach,
+            bend: geom_brep::ConicBend {
+                curvature: Vec3::new(0.0, 0.0, 0.0),
+                bounds: geom_brep::BendBounds::Unbounded,
+            },
+            arc: None,
+        }
+    }
+
+    /// The oblique rim from the end of its minor axis
+    /// (`star::departure::tests::a_curved_bound_is_levered_at_its_reach_from_the_vertex`):
+    /// its extent from below 20, its reach from the vertex between `below`
+    /// and `above` (√101 and its cover's 11), under the extent.
+    pub(in crate::boolean) fn rim_bound(below: f64, above: f64) -> BoundSupport<f64> {
+        let lever = geom_core::test_support::fixture_lever::<f64>;
+        conic_bound(
+            20.0,
+            geom_brep::LeverBounds::Between {
+                below: lever(below),
+                above: lever(above),
+            },
+        )
+    }
+
+    /// A circular arc of unit radius past half a turn, 4.43 rad, from its
+    /// start: its extent from below 1.6 (`geom_brep::edge_extent_inf`,
+    /// `max(chord, r(1 − cos(Δt/2)))`), its reach from the vertex the
+    /// diameter, 2, exact: over the extent.
+    pub(in crate::boolean) fn major_arc() -> BoundSupport<f64> {
+        conic_bound(
+            1.6,
+            geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(2.0)),
+        )
+    }
 }
 
 #[cfg(test)]
@@ -3815,6 +3890,7 @@ mod tests {
         let mut a = hand_sector((x, y), z, 1.0, 1, plane);
         a.start_reach = BoundSupport::Conic {
             extent: geom_core::test_support::fixture_lever(1.0),
+            reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0)),
             bend: ConicBend {
                 curvature: y,
                 bounds: geom_brep::BendBounds::Planar {
@@ -4758,6 +4834,7 @@ mod tests {
             tangent.normalize() * extent.length(),
             BoundSupport::Conic {
                 extent,
+                reach: geom_brep::LeverBounds::Exact(extent),
                 bend,
                 arc: crate::bound_side::ConicArc::on(&carrier, 0.0, span),
             },
@@ -5052,6 +5129,7 @@ mod tests {
                         let dir = tangent.normalize() * extent;
                         let reach = BoundSupport::Conic {
                             extent: extent_lever,
+                            reach: geom_brep::LeverBounds::Exact(extent_lever),
                             bend,
                             arc: crate::bound_side::ConicArc::on(&carrier, 0.0, span),
                         };
@@ -5146,6 +5224,7 @@ mod tests {
                 dir,
                 BoundSupport::Conic {
                     extent,
+                    reach: geom_brep::LeverBounds::Exact(extent),
                     bend,
                     arc: crate::bound_side::ConicArc::on(&carrier, 0.0, span)
                 },
@@ -5225,6 +5304,7 @@ mod tests {
             dir,
             BoundSupport::Conic {
                 extent: geom_core::test_support::fixture_lever(short),
+                reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(short)),
                 bend: loose,
                 arc: None,
             },
@@ -5237,6 +5317,7 @@ mod tests {
         assert!(conic_bend(&got), "a lift inside the band: {got:?}");
         let spiric = BoundSupport::Conic {
             extent,
+            reach: geom_brep::LeverBounds::Exact(extent),
             bend: ConicBend {
                 bounds: geom_brep::BendBounds::Unbounded,
                 ..bend
@@ -5398,7 +5479,13 @@ mod tests {
             ),
             (
                 "an uncertified bisector on a ball",
-                BoundSupport::Bisector { arm, bend: None },
+                BoundSupport::Bisector {
+                    arm,
+                    bend: None,
+                    reach: crate::bound_side::DividerReach::Over(geom_brep::LeverBounds::Exact(
+                        arm,
+                    )),
+                },
                 ball,
             ),
         ] {
@@ -5457,6 +5544,9 @@ mod tests {
         let section = face.bend.section(d, n.vec()).unwrap();
         let bisector = |rel: f64| BoundSupport::Bisector {
             arm: geom_core::test_support::fixture_lever(1.0),
+            reach: crate::bound_side::DividerReach::Over(geom_brep::LeverBounds::Exact(
+                geom_core::test_support::fixture_lever(1.0),
+            )),
             bend: Some(n.vec() * (section + rel)),
         };
         assert_eq!(
