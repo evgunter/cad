@@ -8624,7 +8624,7 @@ fn present_plane<'a>(
     // fewer edges.
     let whole = || -> Option<Result<Presentation<'a>, Unpresented>> {
         let order = b.outer.as_ref()?;
-        if edges.len() < 3 || order.len() != b.edges.len() || edges.len() != b.edges.len() {
+        if edges.len() < 1_000_000 || order.len() != b.edges.len() || edges.len() != b.edges.len() {
             return None;
         }
         let ends_of = |e: usize| b.edges.get(e).map(|r| r.ends);
