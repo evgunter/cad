@@ -3073,3 +3073,14 @@ Times in this entry are clock readings where given. The first three items happen
   - The `place_past` re-sort is gone; the lane checked that dropping the remaining sort reddens 3 rows. The `split_first` change is equivalent.
   - Accepted.
   - The SR row is committed locally on `oneround/conic-distance-walk-row` (`4f2bd9f7c69`, a child of the head). I push it as the PR's last commit once the hosted run on `188fa1b71e` is green, then merge 9591 and PR 9001. The lane is told to push nothing more.
+- 10:27Z **Corner lane, round 11 step 2** (`lane/round11-step2-seam-start-1015.md`, fork branch `243a5119ed`): **the seam-start window does not clear the cone top.** It still refuses 26 of 30 legs.
+  - The window now starts at the true seam (π, or −π in some poses), and the 1-ulp strip moves with it to the turn's outward end at 3π.
+  - On_side reads the seam ON both sides. The decisive "apart" is again the exact reach: edge 4's k = 1 copy starts at 3π.hi(), the strip's own high end.
+  - One mirrored leg that embedded before now refuses.
+  - The three ball guards pass.
+  - Step 3 (the hosted slow set and the eight bodies on the pushed state) is running; told it needs no hosted 2e-13.
+  - **Round 12 to both designers** (brief `briefs/corner-r12.md` @ `70a93fcb67`, the same for both). Three options to weigh for the reach at a turn's outward ulp:
+    - (a) the far end held as a count plus the stored value;
+    - (b) a reach-reader form, decided three ways across counts;
+    - (c) main's `inward` reach as a third named slack.
+  - The lane holds any build until a ruling.
