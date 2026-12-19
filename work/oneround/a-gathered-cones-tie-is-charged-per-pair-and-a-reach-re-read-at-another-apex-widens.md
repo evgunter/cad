@@ -2,11 +2,11 @@
 id: a-gathered-cones-tie-is-charged-per-pair-and-a-reach-re-read-at-another-apex-widens
 kind: unit
 title: A gathered cone's tie: the compared apices' distance as a per-pair slack, and a reach re-read at another apex widened by placed_at
-status: parked
+status: open
 opened: 2026-12-05
 priority: P1
 cost: M
-blocked_on: [the-booleans-cones-take-the-direction-picture]
+blocked_on: []
 ---
 
 
@@ -24,3 +24,5 @@ Cut from `the-booleans-cones-take-the-direction-picture` (part (c) of that unit'
 **A claim the Boolean unit's review must test:** "(b) without (c) is sound: twice the tie over-charges, never under." The reading that shows it: the margin's offset is at most the distance between the apices compared, which is at most twice the tie, so a slack of twice the tie covers it; and the arm's error from reading a reach at another apex is at most the tie times a unit quantity (`|n·u| ≤ 1`), within the same slack. Where either fails (an apex farther than the tie, a reach read at a point not on the cone's keys), the unit's soundness argument does not hold.
 
 **Acceptance.** Every decision of a gathered cone charges the distance between the apices it compares (not the cone's tie twice), every reach used at another apex is `placed_at` it, a row where the per-pair slack decides a reading twice the tie refused (and one where it must refuse), and the verdict differential against its base.
+
+Unparked 2026-12-19: the Boolean's cones are on the picture of directions (PR 9597 merged).

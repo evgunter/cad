@@ -3111,3 +3111,4 @@ Times in this entry are clock readings where given. The first three items happen
   - **D3:** putting `len` back survives the fast set at five of six sites; pin each.
   - **D4:** a sentence on the floor row's rounded axis.
   - Fix pass 2: brief `8d2d62e4e2`, sent to the lane. The reviewer holds for a possible short read on D1 and D3.
+- 11:14Z **PR 9591 merged** (`ab8d774cae`, on the SR row `4f2bd9f7c6`), then **PR 9001 merged** (`913914ee40`), then **PR 9597 merged** (`e579735040`, on its SR row `ab7af971e5`). The hosted reds on each head were main's alone: `enclosure_mints`, the tour's wall 3 (PR 9604 fixes it), and `offer_rows`. Both unit rows are closed. PR 9604's closure run is still going; its merge is next.
