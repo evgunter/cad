@@ -2968,3 +2968,5 @@ Times in this entry are clock readings where given. The first three items happen
   - D-1 to D-5 and the kind carried by value are all done as the delta read asked.
   - CI is red only on main's `enclosure_mints`, annotated on the PR with its splice issue.
   - Row closed. Lane `session_01EdpJs8UW6zYKQfHzqoUGJB` released.
+
+- **2026-12-19 01:13Z, a lint failure fixed.** Closing the sphere-cusp unit left its passenger, the pole fall-through row, riding a closed carrier, and I pushed 298a479acf2 with lint red (its output was piped to `tail` inside an `&&` chain, which hid the exit status). The passenger was fixed by PR 9018 (the pole meter, merged 2026-12-15), not 9032; closed with pr=9018. Lint is run unpiped from here on.
