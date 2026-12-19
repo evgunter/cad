@@ -2186,7 +2186,7 @@ fn a_line_line_fillets_radials_are_its_legs_directors_turned() {
     for (name, pts, r) in POLYGONS {
         let lp = filleted_polygon(pts, r, &|x, _| x).expect("the polygon builds");
         for (k, (legs, arc, radials)) in fillets(&lp).into_iter().enumerate() {
-            let sense = sense_of(&arc.map(Interval::from_f64));
+            let sense = sense_of(&arc.fixture_at(Interval::from_f64));
             senses.insert(format!("{name} {sense:?}"));
             assert_eq!(
                 radials.map(|r| bits(r.get())),

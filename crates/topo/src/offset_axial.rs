@@ -4546,7 +4546,7 @@ mod tests {
                 dir: {
                     let len = 1.16_f64.sqrt();
                     geom_core::UnitVec3::checked(Vec3::new(1.0 / len, 0.4 / len, 0.0))
-                        .map_scalar(&lift)
+                        .fixture_at(&lift)
                         .through_isometry(place.linear)
                         .0
                 },
@@ -4588,7 +4588,7 @@ mod tests {
             ),
             axis: geom::Line {
                 origin: p3(axis.origin),
-                dir: axis.dir.map_scalar(iv),
+                dir: axis.dir.fixture_at(iv),
             },
             angle: iv(angle),
         })

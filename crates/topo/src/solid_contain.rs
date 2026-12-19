@@ -6613,7 +6613,7 @@ mod spline_crossing_rows {
                 geom_core::UnitVec3::new(Vec3::new(lift(1.0), lift(0.0), lift(0.0)), "row", band)
                     .unwrap(),
             ),
-            &wall().map_scalar(geom_core::lift::Stated(&lift)),
+            &wall().fixture_at(geom_core::lift::Stated(&lift)),
             lift(5.0),
             band,
             FaceKey::default(),

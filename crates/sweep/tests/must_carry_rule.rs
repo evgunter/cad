@@ -1063,7 +1063,7 @@ fn probe_carrier(c: &Curve3<f64>) -> Curve3<geom_core::k_stats::Probe> {
     use geom_core::k_stats::Probe;
     match *c {
         Curve3::Line(geom::Line { origin, dir }) => {
-            Curve3::line(origin.map(Probe), dir.map_scalar(Probe))
+            Curve3::line(origin.map(Probe), dir.fixture_at(Probe))
         }
         _ => panic!("only the out-of-lane triple's carrier is lifted here"),
     }

@@ -13088,7 +13088,8 @@ fn one_stated_conic(e: &Curve3<f64>, o: &Curve3<f64>) -> bool {
     let (Some(a), Some(b)) = (e.conic(), o.conic()) else {
         return false;
     };
-    let lifted = |c: &Curve3<f64>| -> Curve3<Interval> { c.map_scalar(geom_core::lift::Embed) };
+    let lifted =
+        |c: &Curve3<f64>| -> Curve3<Interval> { geom_core::scalar_map::Included::included(c) };
     let (le, lo) = (lifted(e), lifted(o));
     a.restates(b)
         || (a.same_locus(b) == Some(true)
@@ -22262,7 +22263,7 @@ fn banded_on(mut on: On, banded: &[&Rim]) -> On {
 /// **Whether two line edges' stored directions are one line, as the
 /// body stores them**: a point-scalar body's two stated directions one
 /// or the other's negation, as numbers. Each is lifted as the enclosure
-/// of the unit vector nearest it ([`geom_core::UnitVec3::map_scalar`]),
+/// of the unit vector nearest it (`UnitVec3`'s walk),
 /// so the two lifts enclose one line's direction, or its negation, the
 /// one value each holds.
 fn stated_parallel(r: &Rim, s: &Rim) -> bool {
@@ -35548,7 +35549,7 @@ mod presentation_rows {
             vec![1.0; ctrl.len()],
         )
         .expect("the curve");
-        let carrier = Curve3::Nurbs(std::sync::Arc::new(net)).map_scalar(geom_core::lift::Embed);
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed);
         let mut b = quarter(other, extra);
         b.edges[0].arc = Some((carrier, (iv0(0.0), iv0(1.0))));
         let &(x, y) = ctrl.last().expect("an end");
@@ -36267,7 +36268,7 @@ mod presentation_rows {
             stated: Some(circle.clone()),
             key: edge(20),
             arc: Some((
-                circle.clone().map_scalar(geom_core::lift::Embed),
+                circle.clone().fixture_at(geom_core::lift::Embed),
                 (iv0(-0.5), iv0(0.0)),
             )),
             ends: [vertex(3), vertex(1)],
@@ -36280,7 +36281,7 @@ mod presentation_rows {
         };
         let mut b = quarter(arc, Vec::new());
         b.edges[0].arc = Some((
-            Curve3::Nurbs(std::sync::Arc::new(net)).map_scalar(geom_core::lift::Embed),
+            Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed),
             (iv0(0.0), iv0(1.0)),
         ));
         b.edges[0].stated = Some(circle);
@@ -36382,7 +36383,7 @@ mod presentation_rows {
             vec![1.0; 3],
         )
         .expect("a net");
-        let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
+        let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.fixture_at(at)));
         assert!(
             !row.extends_past_span(),
             "the row has no form past its span"
@@ -36528,7 +36529,7 @@ mod presentation_rows {
                 vec![1.0; 3],
             )
             .expect("a net");
-            let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
+            let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.fixture_at(at)));
             let curve = Rim {
                 stated: None,
                 key: edge(30),
@@ -36645,7 +36646,7 @@ mod presentation_rows {
                 vec![1.0; 3],
             )
             .expect("a net");
-            let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
+            let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.fixture_at(at)));
             Rim {
                 stated: None,
                 key: edge(key),
@@ -36726,7 +36727,7 @@ mod presentation_rows {
             vec![1.0; 5],
         )
         .expect("a net");
-        let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
+        let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.fixture_at(at)));
         let rim = |key: u64, ends: [VertexKey; 2], span: (f64, f64)| Rim {
             stated: None,
             key: edge(key),
@@ -39479,7 +39480,7 @@ mod presentation_rows {
             vec![1.0; ctrl.len()],
         )
         .expect("the curve");
-        let spline = Curve3::Nurbs(std::sync::Arc::new(net)).map_scalar(geom_core::lift::Embed);
+        let spline = Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed);
         let b = halves(true, 11, Some((spline, 1.0)));
         assert!(
             reads_curve(&s, &b.edges[1], band()),
@@ -48104,7 +48105,7 @@ mod presentation_rows {
                 vec![1.0; 4],
             )
             .expect("the curve")
-            .map_scalar(at)
+            .fixture_at(at)
         };
         let (sin, cos) = 30f64.to_radians().sin_cos();
         let meridian = [(1.0, 0.0), (1.2, 0.5), (0.6, 1.0), (0.0, 1.0)]
@@ -48164,7 +48165,7 @@ mod presentation_rows {
             Rim {
                 key: edge(k),
                 arc: Some((
-                    line.clone().map_scalar(geom_core::lift::Embed),
+                    line.clone().fixture_at(geom_core::lift::Embed),
                     (iv0(0.0), iv0(1.0)),
                 )),
                 stated: Some(line),
@@ -48428,7 +48429,7 @@ mod presentation_rows {
             let c = Curve3::Circle(geom::Circle::new(f, geom_core::Size::fixture(1.0)));
             Rim {
                 key: edge(1),
-                arc: Some((c.map_scalar(geom_core::lift::Embed), (iv0(0.0), iv0(1.0)))),
+                arc: Some((c.fixture_at(geom_core::lift::Embed), (iv0(0.0), iv0(1.0)))),
                 stated: stated.then_some(c),
                 ends: [vertex(1), vertex(2)],
                 uses: Vec::new(),
@@ -48484,7 +48485,7 @@ mod presentation_rows {
                     frame(o, u, -v, -w),
                     geom_core::Size::fixture(2.0),
                 ))
-                .map_scalar(geom_core::lift::Embed),
+                .fixture_at(geom_core::lift::Embed),
                 (iv0(0.0), iv0(1.0)),
             )),
             ..b.clone()
@@ -48580,7 +48581,7 @@ mod presentation_rows {
         Rim {
             key: edge(1),
             arc: Some((
-                c.map_scalar(geom_core::lift::Embed),
+                c.fixture_at(geom_core::lift::Embed),
                 (iv0(span.0), iv0(span.1)),
             )),
             stated: Some(c),
@@ -49390,7 +49391,7 @@ mod presentation_rows {
     /// A weight that is positive but not certified reaches the door as
     /// NaI, since the restriction refuses an uncertified coefficient. A
     /// zero or a negative weight, which [`geom::NurbsSurface::new`]
-    /// refuses but `map_scalar` carries, reaches it as itself over the
+    /// refuses but a walk carries, reaches it as itself over the
     /// whole span, where the restriction is the net. The guard is on the
     /// restricted weights, so a cell whose restricted weights are all
     /// positive reads the hull, which is sound there.
@@ -49406,7 +49407,7 @@ mod presentation_rows {
             let Surface::Nurbs(net) = arc_wall(iv0(middle)) else {
                 panic!("a spline wall")
             };
-            let mapped = net.map_scalar(|x| {
+            let mapped = net.fixture_at(|x| {
                 if x.lo() == middle && x.hi() == middle {
                     iv0(to)
                 } else {
@@ -57035,6 +57036,7 @@ mod presentation_rows {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rate_rows {
     use super::*;
+    use geom_core::scalar_map::Included as _;
 
     fn iv0(x: f64) -> Interval {
         Interval::from_bounds(x, x)
@@ -57203,7 +57205,7 @@ mod rate_rows {
                         // type lifts a stated `f64` direction.
                         let unit_a = geom_core::UnitVec3::stated(a * (1.0 / a.norm()))
                             .expect("unit to rounding")
-                            .map_scalar(Interval::from_f64);
+                            .included::<geom_core::Interval>();
                         let (_, member) = carriers(unit_a, o()).swap_remove(k);
                         let want = fd(&member, qm, vm);
                         assert!(
@@ -63376,8 +63378,8 @@ mod chart_curve_rows {
             radius: geom::Radius::fixture(1.0, Tol::witness()),
         };
         (
-            carrier.map_scalar(geom_core::lift::Embed),
-            surface.map_scalar(geom_core::lift::Embed),
+            carrier.fixture_at(geom_core::lift::Embed),
+            surface.fixture_at(geom_core::lift::Embed),
         )
     }
 
@@ -63465,7 +63467,7 @@ mod chart_curve_rows {
             vec![1.0; n],
         )
         .expect("a net");
-        let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
+        let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.fixture_at(at)));
         (row, net)
     }
 
@@ -63617,7 +63619,7 @@ mod chart_curve_rows {
         let plane = Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         }
-        .map_scalar(geom_core::lift::Embed);
+        .fixture_at(geom_core::lift::Embed);
         let (row, _) = general(&[(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (4.0, 0.0)]);
         let geom_brep::Pcurve::General(net) = row.clone() else {
             unreachable!("a general row")
@@ -63662,7 +63664,7 @@ mod chart_curve_rows {
             vec![1.0, w, 1.0, w, 1.0, w, 1.0, w, 1.0],
         )
         .expect("a ring");
-        Curve3::Nurbs(std::sync::Arc::new(net)).map_scalar(geom_core::lift::Embed)
+        Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed)
     }
 
     /// The torus of radii 2 and ½ about `±z`.
@@ -63675,7 +63677,7 @@ mod chart_curve_rows {
             ),
             ring: geom::RingTorus::fixture(2.0, 0.5, Tol::witness()),
         }
-        .map_scalar(geom_core::lift::Embed)
+        .fixture_at(geom_core::lift::Embed)
     }
 
     /// **A lap on is the row continued from its own end**, its sign the
@@ -65127,7 +65129,7 @@ mod lens_reading_rows {
             ),
             geom_core::Size::fixture(r),
         ))
-        .map_scalar(geom_core::lift::Embed)
+        .fixture_at(geom_core::lift::Embed)
     }
 
     /// The piece leaving the origin over `[−π/2, −π/2 + w]`, along `+x`,
@@ -65255,7 +65257,7 @@ mod lens_reading_rows {
             ),
             geom_core::Size::fixture(1.0),
         ))
-        .map_scalar(geom_core::lift::Embed);
+        .fixture_at(geom_core::lift::Embed);
         let e = LensEnd {
             t: runs[0],
             leaving: v3(1.0, 0.0, 0.0),
@@ -65346,7 +65348,7 @@ mod lens_reading_rows {
             ),
             geom_core::Size::fixture(r),
         ))
-        .map_scalar(geom_core::lift::Embed)
+        .fixture_at(geom_core::lift::Embed)
     }
 
     /// Tier 3's tie between the edges keyed `edges`, along `±x` (`ray`),

@@ -12227,7 +12227,7 @@ mod end_rule_rows {
             .collect();
         let net = geom::NurbsCurve3::new(knots, control, vec![1.0; 4]).unwrap();
         let carrier =
-            geom::Curve3::Nurbs(std::sync::Arc::new(net)).map_scalar(geom_core::lift::Stated(lift));
+            geom::Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Stated(lift));
         let geom::Curve3::Nurbs(net) = &carrier else {
             unreachable!("a spline maps to a spline")
         };

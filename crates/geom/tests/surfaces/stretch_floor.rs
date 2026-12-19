@@ -15,6 +15,7 @@
 test_utils::gated_to!["crates/geom/src/surfaces/", "crates/geom-core/src/spline/",];
 
 use geom::NurbsSurface;
+use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 
@@ -67,7 +68,7 @@ fn sampled_min(
     n: usize,
     f: impl Fn(Vec3<Interval>, Vec3<Interval>) -> Interval,
 ) -> f64 {
-    let si = s.map_scalar(<Interval as Real>::from_f64);
+    let si = s.included::<geom_core::Interval>();
     let (u0, u1) = s.knots_u_f64_interim().domain();
     let (v0, v1) = s.knots_v_f64_interim().domain();
     let mut least = f64::INFINITY;

@@ -202,7 +202,7 @@ fn every_family_and_traversal_images_exactly_and_certifies() {
 #[test]
 fn the_rows_certify_at_the_interval_scalar() {
     let lift = <Interval as Real>::from_f64;
-    let surface = torus().map_scalar(geom_core::lift::Stated(&lift));
+    let surface = torus().fixture_at(geom_core::lift::Stated(&lift));
     for (what, carrier) in poses() {
         let Ok(Pcurve::FocalSection(FocalImage {
             u0,
@@ -231,7 +231,7 @@ fn the_rows_certify_at_the_interval_scalar() {
             image,
             lift(0.3),
             lift(4.0),
-            &carrier.map_scalar(geom_core::lift::Stated(lift)),
+            &carrier.fixture_at(geom_core::lift::Stated(lift)),
             &surface,
             band(),
         )

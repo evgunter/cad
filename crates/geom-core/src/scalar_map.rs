@@ -1,11 +1,13 @@
-//! **A record's every scalar, carried to another scalar by one total
-//! map** (DUAL-DESIGN DL3's copy-out: a body at a dual is copied out as
-//! a body at its base scalar by the one map every stored record
-//! derives).
+//! **A record's projection: every scalar it holds read on its value
+//! channel by one total map** (DUAL-DESIGN DL3's copy-out: a body at a
+//! dual is copied out as a body at its base scalar by the one map every
+//! stored record derives).
 //!
-//! [`MapScalar<T>`] is a record at scalar `T` rebuilt at scalar `U`:
-//! every scalar it holds crossed by a sealed [`Lift`], every structure
-//! kept. It is total by the compiler, two ways:
+//! [`MapScalar<T>`] is a record at scalar `T` rebuilt at `T::Value`
+//! ([`MapScalar::projected`]): every scalar it holds read on its value
+//! channel, every structure kept. The target is fixed by the record's
+//! scalar and the map takes no argument, so no caller's closure crosses
+//! a record. It is total by the compiler, two ways:
 //!
 //! - **derived** (`#[derive(MapScalar)]`): every field is bound by
 //!   pattern and rebuilt; a field whose type names `T` goes through its
@@ -51,10 +53,8 @@
 //! struct Speed<T: Copy> {
 //!     bound: T,
 //! }
-//! let image = geom_core::scalar_map::mapped(
-//!     &Speed { bound: geom_core::Dual64::new(2.0, 1.0) },
-//!     &geom_core::lift::ValueChannel,
-//! );
+//! use geom_core::scalar_map::MapScalar;
+//! let image = Speed { bound: geom_core::Dual64::new(2.0, 1.0) }.projected();
 //! assert_eq!(image.bound, 2.0);
 //! ```
 //!
@@ -72,12 +72,30 @@
 //! ```
 //!
 //! ```compile_fail
-//! // A lifetime: a stored record borrows nothing. The borrowed field
-//! // would otherwise cross, so the refusal is all that is wrong.
+//! // A lifetime: a stored record borrows nothing. The borrowed field is
+//! // one that holds no scalar by its own impl here, so the refusal is
+//! // all that is wrong.
+//! #[derive(Clone)]
+//! struct Flag<'a>(&'a bool);
+//! impl geom_core::scalar_map::HoldsNoScalar for Flag<'_> {}
 //! #[derive(geom_core::MapScalar)]
 //! struct Held<'a, T: geom_core::Real> {
 //!     at: T,
-//!     flag: &'a bool,
+//!     flag: Flag<'a>,
+//! }
+//! ```
+//!
+//! and with the field at `'static` and no lifetime parameter, the same
+//! record derives:
+//!
+//! ```
+//! #[derive(Clone)]
+//! struct Flag<'a>(&'a bool);
+//! impl geom_core::scalar_map::HoldsNoScalar for Flag<'_> {}
+//! #[derive(geom_core::MapScalar)]
+//! struct Held<T: geom_core::Real> {
+//!     at: T,
+//!     flag: Flag<'static>,
 //! }
 //! ```
 //!
@@ -115,46 +133,273 @@
 //! `geom::Surface::shares_content_by`) keeps that sharing in its own map
 //! (`topo::copy_out`'s surface slots).
 //!
-//! The families that already crossed scalars by their own doors
-//! (`geom::Curve3::map_scalar`, `geom::Surface::map_scalar`, the NURBS
-//! nets', a chart row's image) are this map's leaves: their impls of
-//! [`MapScalar`] call those doors.
+//! The geometry families (`geom::Curve3`, `geom::Surface`, the NURBS
+//! nets, a chart row's image) write their impls by hand over the same
+//! walk; an approximating surface projects to the approximating surface
+//! its spec makes at the target (`geom::ApproxSurface`), which holds no
+//! certificate: a face's sits on its slot, earned at the target.
 //!
-//! **What it is at each lift**: the image means what the lift says.
-//!
-//! - **[`crate::lift::ValueChannel`]**: at `f64`, `Interval` and `Probe`
-//!   the identity on every scalar, a copy only of the structure. At a
-//!   dual it is the value channel, bit for bit (a dual of one slot or
-//!   many alike: each slot is tangent, none crosses). At `Sym` the image
-//!   is `Sym<T::Value>`, node for node.
-//! - **[`crate::lift::Embed`]**: an `f64` record embedded at another
-//!   scalar, each number its exact image there (a point enclosure, a
-//!   constant jet).
-//! - **[`crate::lift::Certified`]**: a record read as the enclosure of
-//!   its brackets, a sign decided on a bracket decided on the image.
-//! - **`Stated`** (test-support): the row's own map, answered for by
-//!   the row (`stored_numbers` records each number through it).
+//! **What the projection is at each scalar**: at `f64`, `Interval` and
+//! `Probe` the identity on every scalar, a copy only of the structure.
+//! At a dual it is the value channel, bit for bit (a dual of one slot or
+//! many alike: each slot is tangent, none crosses). At `Sym` the image
+//! is `Sym<T::Value>`, node for node.
 
 use std::sync::Arc;
 
 use crate::Real;
-use crate::lift::Lift;
+use crate::lift::{ValueChannel, Walk};
 
-/// **A record at scalar `T`, rebuilt at any scalar `U`** (the module
-/// docs). Derive it (`#[derive(MapScalar)]`) or write it with every
-/// field destructured by name.
+/// **A record at scalar `T`, and its projection to `T::Value`** (the
+/// module docs). Derive it (`#[derive(MapScalar)]`) or write it with
+/// every field destructured by name.
 ///
-/// The method's name is no inherent door's: a geometry type's own
-/// `map_scalar` may carry what this map drops (an approximating
-/// surface's certificate), and method syntax would pick it silently.
+/// The one door is [`MapScalar::projected`]: its target is `T::Value`,
+/// fixed by the record's scalar, and it takes no map.
 pub trait MapScalar<T: Real> {
     /// The record at scalar `U`.
     type At<U: Real>;
 
-    /// This record with every scalar crossed by `lift`, every structure
-    /// kept.
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U>;
+    /// The record walked by `walk`, every structure kept: the derive's
+    /// half, which [`MapScalar::projected`] and the named reads call. Its walk is sealed ([`Walk`]), so the
+    /// target is the walk's and no caller's closure reaches a record.
+    #[doc(hidden)]
+    fn walked<W: Walk<T>>(&self, walk: &W) -> Self::At<W::To>;
+
+    /// **This record at its scalar's value scalar**: a dual's value
+    /// channel bit for bit, every other scalar's record a copy (a `Sym`
+    /// node for node over its numeric channel's read).
+    fn projected(&self) -> Self::At<T::Value> {
+        self.walked(&ValueChannel)
+    }
 }
+
+/// **Stored `f64` geometry read at an enclosing scalar**: the
+/// inclusion, every number its point enclosure there
+/// ([`crate::lift::InclusionTarget`], whose one member is [`crate::Interval`]).
+/// Geometry only: a type opts in by naming itself (`impl Included for
+/// …`), and no record a body stores beside its geometry (an edge, a row,
+/// a certificate) does. Its target is the door's type parameter, sealed,
+/// and it takes no map.
+///
+/// **What keeps a certificate out is its map, not this trait.** The trait
+/// is open, so a crate can opt its own record in, but only a record with
+/// a map ([`MapScalar`]) can be included. No certificate type has one:
+/// each certifying crate pins its own (`geom_brep::PcurveCache`'s docs,
+/// `geom`'s `scalar_lift`). A derived record cannot hold one either
+/// ([`HoldsNoScalar`]: an `f64` field is a number and so not one). A
+/// record that states a certificate's bound as a field at its scalar
+/// `T`, and opts in, is that crate's own claim that the bound is
+/// geometry. It is not sealed because the inclusion's geometry spans
+/// `geom_core` and `geom`, and a seal one crate owns would need a second
+/// door for the other.
+///
+/// ```compile_fail,E0599
+/// use geom_core::scalar_map::Included;
+/// let enclosed = geom_core::Point3::new(
+///     geom_core::Interval::from_bounds(0.0, 1.0),
+///     geom_core::Interval::from_bounds(0.0, 1.0),
+///     geom_core::Interval::from_bounds(0.0, 1.0),
+/// );
+/// let _ = enclosed.included::<geom_core::Interval>();
+/// ```
+pub trait Included: MapScalar<f64> {
+    /// This geometry at `U`, every number its point enclosure.
+    fn included<U: crate::lift::InclusionTarget>(&self) -> Self::At<U> {
+        self.walked(&crate::lift::Inclusion::new())
+    }
+}
+
+impl Included for crate::Point3<f64> {}
+impl Included for crate::Vec3<f64> {}
+impl Included for crate::UnitVec3<f64> {}
+impl Included for crate::RigidMotion<f64> {}
+
+/// **A record read at a build scalar by a rule its name states**: its
+/// image is the same record at `f64` (a shadow a reader places on or
+/// compares) or at `Interval` (its brackets, which a lane reads and
+/// decides on at its own scalar). Not a crossing: no certificate rides
+/// it, and the image is not this record at another scalar of its own
+/// computation but a read of it, which no lane hands back as one.
+///
+/// **Opt-in, per record**, as [`Included`] is: geometry and the records
+/// a reader states over it name themselves (`impl Reads<T> for …`). No
+/// proof type (a searched root's proposal, a bisected or located root,
+/// a walk's bracket) and no record that carries a certificate does, so
+/// none is carried to another scalar by a read: only its own walk makes
+/// one. The `f64` shadows ([`Reads::point_values`],
+/// [`Reads::bracket_middles`], [`Reads::lower_ends`],
+/// [`Reads::certified_points`]) ask the record to be
+/// [`HoldsNoDirection`] too: a direction or a frame at an enclosure has
+/// no `f64` shadow (a unit vector's lower corner is not a unit vector).
+///
+/// ```compile_fail,E0599
+/// use geom_core::scalar_map::{Included, Reads};
+/// let d = geom_core::UnitVec3::<f64>::exact_x().included::<geom_core::Interval>();
+/// let _ = d.bracket_middles();
+/// ```
+///
+/// while the same direction's brackets are read:
+///
+/// ```
+/// use geom_core::Bounds;
+/// use geom_core::scalar_map::{Included, Reads};
+/// let d = geom_core::UnitVec3::<f64>::exact_x().included::<geom_core::Interval>();
+/// assert_eq!(d.read_brackets().get().x.lo(), 1.0);
+/// ```
+pub trait Reads<T: Real>: MapScalar<T> {
+    /// **Each number's point value, NaN where it has none**
+    /// ([`crate::SpanLocate::value_channel`]): a wide or poisoned value
+    /// takes every NaN-catching arm of the reader.
+    fn point_values(&self) -> Self::At<f64>
+    where
+        T: crate::SpanLocate,
+        Self: HoldsNoDirection,
+    {
+        self.walked(&crate::lift::PointValues::new())
+    }
+
+    /// **Each number's bracket's middle**, NaN at poison
+    /// ([`crate::param::bracket_mid`]): the `f64` shadow a walk orders by
+    /// and a rounding bound is read at.
+    fn bracket_middles(&self) -> Self::At<f64>
+    where
+        T: crate::SpanLocate,
+        Self: HoldsNoDirection,
+    {
+        self.walked(&crate::lift::Middles::new())
+    }
+
+    /// **Each number's bracket's lower end** ([`crate::Bounds::lo`]):
+    /// at a point scalar the record itself, at an enclosure its lower
+    /// corner, NaN at poison.
+    fn lower_ends(&self) -> Self::At<f64>
+    where
+        T: crate::Bounds,
+        Self: HoldsNoDirection,
+    {
+        self.walked(&crate::lift::LowerEnds::new())
+    }
+
+    /// **[`Reads::lower_ends`] at a point scalar, of any record**, a
+    /// direction's or a frame's included: between two scalars of one
+    /// witness kind a direction is carried as it is. `None` at an
+    /// enclosure ([`crate::Witness::Exact`]), where a direction or a frame
+    /// has no `f64` shadow: the refusal a caller would otherwise have to
+    /// guard by hand.
+    fn lower_ends_at_a_point(&self) -> Option<Self::At<f64>>
+    where
+        T: crate::Bounds,
+    {
+        (T::WITNESS == crate::Witness::Inexact).then(|| self.walked(&crate::lift::LowerEnds::new()))
+    }
+
+    /// **Each number's certified point, NaN where it has none** (a
+    /// widened, uncertified or poisoned value): a reader that refuses on
+    /// NaN refuses there.
+    fn certified_points(&self) -> Self::At<f64>
+    where
+        T: crate::CertifiedEnclosure,
+        Self: HoldsNoDirection,
+    {
+        let missing = core::cell::Cell::new(false);
+        self.walked(&crate::lift::CertifiedPoints::new(&missing))
+    }
+
+    /// **[`Reads::certified_points`] at a point scalar, of any record**,
+    /// as [`Reads::lower_ends_at_a_point`] is: `None` at an enclosure.
+    fn certified_points_at_a_point(&self) -> Option<Self::At<f64>>
+    where
+        T: crate::CertifiedEnclosure,
+    {
+        let missing = core::cell::Cell::new(false);
+        (T::WITNESS == crate::Witness::Inexact)
+            .then(|| self.walked(&crate::lift::CertifiedPoints::new(&missing)))
+    }
+
+    /// **[`Reads::certified_points`] where every number has one**, and
+    /// `None` otherwise.
+    fn certified_points_whole(&self) -> Option<Self::At<f64>>
+    where
+        T: crate::CertifiedEnclosure,
+        Self: HoldsNoDirection,
+    {
+        let missing = core::cell::Cell::new(false);
+        let read = self.walked(&crate::lift::CertifiedPoints::new(&missing));
+        (!missing.get()).then_some(read)
+    }
+
+    /// **Each number's bracket, read as an `Interval`**
+    /// ([`crate::CertifiedEnclosure::bracket_read`]): at `f64` this is
+    /// the inclusion ([`Included::included`]), at `Interval` the record
+    /// itself; at `Sym` and the probe the lanes' bracket read. Not a
+    /// crossing: a lane reads the image and decides at its own scalar.
+    fn read_brackets(&self) -> Self::At<crate::Interval>
+    where
+        T: crate::CertifiedEnclosure,
+    {
+        let uncertified = core::cell::Cell::new(false);
+        self.walked(&crate::lift::Brackets::new(&uncertified))
+    }
+
+    /// **[`Reads::read_brackets`] where every bracket certifies**, and
+    /// `None` otherwise.
+    fn read_brackets_whole(&self) -> Option<Self::At<crate::Interval>>
+    where
+        T: crate::CertifiedEnclosure,
+    {
+        let uncertified = core::cell::Cell::new(false);
+        let read = self.read_brackets_noting(&uncertified);
+        (!uncertified.get()).then_some(read)
+    }
+
+    /// **[`Reads::read_brackets`], noting in `uncertified` any bracket
+    /// that does not certify** (it is set, never cleared): one walk, for
+    /// a reader that takes the read either way and records the refusal.
+    fn read_brackets_noting(
+        &self,
+        uncertified: &core::cell::Cell<bool>,
+    ) -> Self::At<crate::Interval>
+    where
+        T: crate::CertifiedEnclosure,
+    {
+        self.walked(&crate::lift::Brackets::new(uncertified))
+    }
+}
+
+/// **A record with no direction and no frame in it**, so its `f64`
+/// shadow is the same record ([`Reads`]): a point, a vector, a number,
+/// and what holds only those. Opt-in beside [`Reads`].
+pub trait HoldsNoDirection {}
+
+/// A scalar is read as itself.
+impl<T: Real> Reads<T> for T {}
+impl<T: Real> HoldsNoDirection for T {}
+impl<T: Real, X: Reads<T>> Reads<T> for Option<X> {}
+impl<X: HoldsNoDirection> HoldsNoDirection for Option<X> {}
+impl<T: Real, X: Reads<T>> Reads<T> for Vec<X> {}
+impl<X: HoldsNoDirection> HoldsNoDirection for Vec<X> {}
+impl<T: Real, X: Reads<T>> Reads<T> for Arc<X> {}
+impl<X: HoldsNoDirection> HoldsNoDirection for Arc<X> {}
+impl<T: Real, X: Reads<T>, const N: usize> Reads<T> for [X; N] {}
+impl<X: HoldsNoDirection, const N: usize> HoldsNoDirection for [X; N] {}
+impl<T: Real, A: Reads<T>, B: Reads<T>> Reads<T> for (A, B) {}
+impl<A: HoldsNoDirection, B: HoldsNoDirection> HoldsNoDirection for (A, B) {}
+impl<T: Real, A: Reads<T>, B: Reads<T>, C: Reads<T>> Reads<T> for (A, B, C) {}
+impl<A: HoldsNoDirection, B: HoldsNoDirection, C: HoldsNoDirection> HoldsNoDirection for (A, B, C) {}
+/// Geometry: brackets for every one, shadows where it holds no direction.
+impl<T: Real> Reads<T> for crate::Point3<T> {}
+impl<T: Real> HoldsNoDirection for crate::Point3<T> {}
+impl<T: Real> Reads<T> for crate::Vec3<T> {}
+impl<T: Real> HoldsNoDirection for crate::Vec3<T> {}
+impl<T: Real> Reads<T> for crate::Point2<T> {}
+impl<T: Real> HoldsNoDirection for crate::Point2<T> {}
+impl<T: Real> Reads<T> for crate::Vec2<T> {}
+impl<T: Real> HoldsNoDirection for crate::Vec2<T> {}
+impl<T: Real> Reads<T> for crate::Arc2<T> {}
+impl<T: Real> HoldsNoDirection for crate::Arc2<T> {}
+impl<T: Real> Reads<T> for crate::UnitVec3<T> {}
+impl<T: Real> Reads<T> for crate::RigidMotion<T> {}
 
 /// **A type that holds no scalar and no proof**: a key, a flag, a count,
 /// a name. A field of a derived record whose type names no scalar must
@@ -206,7 +451,6 @@ holds_no_scalar!(
 impl<X: HoldsNoScalar> HoldsNoScalar for Option<X> {}
 impl<X: HoldsNoScalar> HoldsNoScalar for Vec<X> {}
 impl<X: HoldsNoScalar> HoldsNoScalar for Box<X> {}
-impl<X: HoldsNoScalar> HoldsNoScalar for &X {}
 impl<X: HoldsNoScalar> HoldsNoScalar for Arc<X> {}
 impl<X: HoldsNoScalar, const N: usize> HoldsNoScalar for [X; N] {}
 impl<A: HoldsNoScalar, B: HoldsNoScalar> HoldsNoScalar for (A, B) {}
@@ -214,22 +458,22 @@ impl<A: HoldsNoScalar, B: HoldsNoScalar> HoldsNoScalar for (A, B) {}
 /// A scalar is its own record: the lift's image.
 impl<T: Real> MapScalar<T> for T {
     type At<U: Real> = U;
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> U {
-        lift.of(*self)
+    fn walked<W: Walk<T>>(&self, walk: &W) -> W::To {
+        walk.of(*self)
     }
 }
 
 impl<T: Real, X: MapScalar<T>> MapScalar<T> for Option<X> {
     type At<U: Real> = Option<X::At<U>>;
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
-        self.as_ref().map(|x| x.crossed_to(lift))
+    fn walked<W: Walk<T>>(&self, walk: &W) -> Self::At<W::To> {
+        self.as_ref().map(|x| x.walked(walk))
     }
 }
 
 impl<T: Real, X: MapScalar<T>> MapScalar<T> for Vec<X> {
     type At<U: Real> = Vec<X::At<U>>;
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
-        self.iter().map(|x| x.crossed_to(lift)).collect()
+    fn walked<W: Walk<T>>(&self, walk: &W) -> Self::At<W::To> {
+        self.iter().map(|x| x.walked(walk)).collect()
     }
 }
 
@@ -240,54 +484,57 @@ impl<T: Real, X: MapScalar<T>> MapScalar<T> for Vec<X> {
 /// An `Arc`'s payload mapped into a new `Arc` (the module docs).
 impl<T: Real, X: MapScalar<T>> MapScalar<T> for Arc<X> {
     type At<U: Real> = Arc<X::At<U>>;
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
-        Arc::new((**self).crossed_to(lift))
+    fn walked<W: Walk<T>>(&self, walk: &W) -> Self::At<W::To> {
+        Arc::new((**self).walked(walk))
     }
 }
 
 impl<T: Real, X: MapScalar<T>, const N: usize> MapScalar<T> for [X; N] {
     type At<U: Real> = [X::At<U>; N];
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
-        core::array::from_fn(|i| self[i].crossed_to(lift))
+    fn walked<W: Walk<T>>(&self, walk: &W) -> Self::At<W::To> {
+        core::array::from_fn(|i| self[i].walked(walk))
     }
 }
 
 impl<T: Real, A: MapScalar<T>, B: MapScalar<T>> MapScalar<T> for (A, B) {
     type At<U: Real> = (A::At<U>, B::At<U>);
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
+    fn walked<W: Walk<T>>(&self, walk: &W) -> Self::At<W::To> {
         let (a, b) = self;
-        (a.crossed_to(lift), b.crossed_to(lift))
+        (a.walked(walk), b.walked(walk))
     }
 }
 
 impl<T: Real, A: MapScalar<T>, B: MapScalar<T>, C: MapScalar<T>> MapScalar<T> for (A, B, C) {
     type At<U: Real> = (A::At<U>, B::At<U>, C::At<U>);
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
+    fn walked<W: Walk<T>>(&self, walk: &W) -> Self::At<W::To> {
         let (a, b, c) = self;
-        (a.crossed_to(lift), b.crossed_to(lift), c.crossed_to(lift))
+        (a.walked(walk), b.walked(walk), c.walked(walk))
     }
 }
 
-/// A direction crosses by its own door ([`crate::UnitVec3::map_scalar`]),
+/// A direction crosses by its own door (`UnitVec3`'s walk),
 /// which says what it is between witness kinds.
 impl<T: Real> MapScalar<T> for crate::UnitVec3<T> {
     type At<U: Real> = crate::UnitVec3<U>;
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
-        (*self).map_scalar(|x| lift.of(x))
+    fn walked<W: Walk<T>>(&self, walk: &W) -> Self::At<W::To> {
+        (*self).walk_by(|x| walk.of(x))
     }
 }
 
-/// A placement crosses by its own door ([`crate::RigidMotion::map_scalar`]).
+/// A placement crosses by its own door (`RigidMotion`'s walk).
 impl<T: Real> MapScalar<T> for crate::RigidMotion<T> {
     type At<U: Real> = crate::RigidMotion<U>;
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
-        (*self).map_scalar(|x| lift.of(x))
+    fn walked<W: Walk<T>>(&self, walk: &W) -> Self::At<W::To> {
+        (*self).walk_by(|x| walk.of(x))
     }
 }
 
-/// `x` at `U` through `lift` ([`MapScalar::crossed_to`]).
-pub fn mapped<T: Real, U: Real, X: MapScalar<T>>(x: &X, lift: &dyn Lift<T, U>) -> X::At<U> {
-    x.crossed_to(lift)
+/// **Every number `x` holds, in its map's order**: a list, not a
+/// record, for a reader that keys or compares a record by its numbers.
+pub fn numbers<T: Real, X: MapScalar<T>>(x: &X) -> Vec<T> {
+    let seen = core::cell::RefCell::new(Vec::new());
+    let _ = x.walked(&crate::lift::Listing(&seen));
+    seen.into_inner()
 }
 
 /// **Every scalar `x` holds, in its map's order, each as its `Debug`**
@@ -296,13 +543,7 @@ pub fn mapped<T: Real, U: Real, X: MapScalar<T>>(x: &X, lift: &dyn Lift<T, U>) -
 /// that compares two records field by field.
 #[cfg(any(test, feature = "test-support"))]
 pub fn stored_numbers<T: Real, X: MapScalar<T>>(x: &X) -> Vec<String> {
-    let seen = core::cell::RefCell::new(Vec::new());
-    let record = crate::lift::Stated(|t: T| {
-        seen.borrow_mut().push(format!("{t:?}"));
-        t
-    });
-    let _ = x.crossed_to(&record);
-    seen.into_inner()
+    numbers(x).iter().map(|t| format!("{t:?}")).collect()
 }
 
 #[cfg(test)]
@@ -368,61 +609,51 @@ mod tests {
     /// parameter is. Red with a scalar crossed doubled.
     #[test]
     fn every_shape_the_derive_takes_maps() {
-        let lift = crate::lift::ValueChannel;
         let d = |v: f64| Dual64::new(v, 9.0);
-        let Pair(a, b) = super::mapped(&Pair(d(1.0), d(2.0)), &lift);
+        let Pair(a, b) = MapScalar::projected(&Pair(d(1.0), d(2.0)));
         assert_eq!((a, b), (1.0, 2.0), "a tuple struct");
         assert!(
-            matches!(super::mapped(&Shaped::<Dual64>::Unit, &lift), Shaped::Unit),
+            matches!(MapScalar::projected(&Shaped::<Dual64>::Unit), Shaped::Unit),
             "a unit variant"
         );
         assert!(
-            matches!(super::mapped(&Shaped::Tuple(d(3.0), 7), &lift), Shaped::Tuple(x, 7) if x == 3.0),
+            matches!(MapScalar::projected(&Shaped::Tuple(d(3.0), 7)), Shaped::Tuple(x, 7) if x == 3.0),
             "a tuple variant, its count cloned"
         );
-        let Shaped::Named { at, flag } = super::mapped(
-            &Shaped::Named {
-                at: Point3::new(d(4.0), d(5.0), d(6.0)),
-                flag: true,
-            },
-            &lift,
-        ) else {
+        let Shaped::Named { at, flag } = MapScalar::projected(&Shaped::Named {
+            at: Point3::new(d(4.0), d(5.0), d(6.0)),
+            flag: true,
+        }) else {
             panic!("a named variant maps to itself")
         };
         assert_eq!((at.x, at.z, flag), (4.0, 6.0, true), "a named variant");
         assert_eq!(
-            super::mapped(
-                &Rows {
-                    rows: [d(1.5), d(2.5)]
-                },
-                &lift
-            )
+            MapScalar::projected(&Rows {
+                rows: [d(1.5), d(2.5)]
+            })
             .rows,
             [1.5, 2.5],
             "a const generic"
         );
         assert_eq!(
-            super::mapped(&Bounded { at: d(8.0) }, &lift).at,
+            MapScalar::projected(&Bounded { at: d(8.0) }).at,
             8.0,
             "a where-clause"
         );
         assert_eq!(
-            super::mapped(&Named { at: d(0.5) }, &lift).at,
+            MapScalar::projected(&Named { at: d(0.5) }).at,
             0.5,
             "a named scalar"
         );
         assert_eq!(
-            super::mapped(&Defaulted { at: d(0.25) }, &lift).at,
+            MapScalar::projected(&Defaulted { at: d(0.25) }).at,
             0.25,
             "a defaulted scalar"
         );
-        let s = super::mapped(
-            &Shadowing {
-                by: d(1.0),
-                lift: d(2.0),
-            },
-            &lift,
-        );
+        let s = MapScalar::projected(&Shadowing {
+            by: d(1.0),
+            lift: d(2.0),
+        });
         assert_eq!(
             (s.by, s.lift),
             (1.0, 2.0),
@@ -447,8 +678,7 @@ mod tests {
             name: "kept",
             net: [Arc::clone(&net), net],
         };
-        let lift = crate::lift::Tangentless(|d: Dual64| d.without_tangent());
-        let image: Held<f64> = held.crossed_to(&lift);
+        let image: Held<f64> = held.projected();
         assert_eq!(image.at.x.to_bits(), 1.0f64.to_bits(), "a point's x");
         assert_eq!(
             image.at.y.to_bits(),

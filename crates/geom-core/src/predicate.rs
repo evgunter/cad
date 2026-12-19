@@ -461,6 +461,12 @@ pub struct Band {
     escalate: f64,
 }
 
+/// **A band crosses a record unchanged** ([`crate::scalar_map::HoldsNoScalar`]):
+/// its two thresholds are the run's tolerance, stated in `f64` whatever
+/// the record's scalar, and no proof: a reading taken at one scalar is
+/// read at its projection against the same band.
+impl crate::scalar_map::HoldsNoScalar for Band {}
+
 /// **A width the run's tolerance fixes**: a band's zero or its
 /// escalation ([`Band::zero_width`], [`Band::escalate_width`]), the
 /// run's ε ([`BandWidth::of_eps`]), or a combination of those with
@@ -939,7 +945,7 @@ impl Band {
 /// an entrance. [`Lever::max`] folds two reads into a read of their
 /// union; [`Lever::min`] keeps the shorter of two arms.
 #[repr(transparent)]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, crate::MapScalar)]
 pub struct Lever<T>(T);
 
 /// **A fixture's length as a lever arm**: a test's arm with no geometry
@@ -1023,14 +1029,6 @@ impl<T: crate::real::Real> Lever<T> {
     #[must_use]
     pub fn length(self) -> T {
         self.0
-    }
-
-    /// **This arm without its tangent**, for a reading taken on the
-    /// value channel ([`crate::real::Real::without_tangent`]): the same
-    /// arm, of the same source.
-    #[must_use]
-    pub fn without_tangent(self) -> Lever<T::Value> {
-        Lever(self.0.without_tangent())
     }
 
     /// **This arm on the `Interval` lane**, its length carried through
