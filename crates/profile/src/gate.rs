@@ -334,6 +334,10 @@ pub(crate) fn decide_reported<T: Decide>(
 }
 
 /// [`geom_core::k_stats::check_unlogged`] under `gate`'s name.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the crate's unlogged door under a gate's name; each caller names its ledger row"
+)]
 pub(crate) fn check_unlogged<T: Decide>(
     gate: Gate,
     margin: T,

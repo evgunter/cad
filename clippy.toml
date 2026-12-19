@@ -25,6 +25,20 @@ ignore-interior-mutability = ["editor_core::names::role::NameRef"]
 # attribute is the site's marker, and nothing counts the reads.
 # `scripts/gates/conic-centre-reads.sh` holds the wiring.
 disallowed-methods = [
+    # THE READER DOOR'S NAMED ITEMS (scripts/gates/reader-door-catches.sh):
+    # each production call takes a reading outside the record or holds a
+    # run as a value, so its site says why, in an
+    # `#[expect(clippy::disallowed_methods, reason = "reader door, <class>: <why>")]`.
+    # Classes: `home` (the funnel's or the ladder's own), `whole` (the run
+    # is spliced whole: nothing caught), `superseded` (a ladder's kept rung,
+    # work/boxfinish/a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node.md),
+    # `dropped` (a reading outside the log, its ledger row argued),
+    # `refusal`, `assertion`, or an open work/ row's id.
+    { path = "geom_core::k_stats::check_unlogged", reason = "a check whose outcome is NOT logged: say at the site why the census must not see it (its ledger row), and what is done with its Err" },
+    { path = "geom_core::k_stats::unlogged", reason = "readings whose outcomes are NOT logged: say at the site why the census must not see them (their ledger row)" },
+    { path = "geom_core::k_stats::detached", reason = "a run held as a value: say at the site whether its recording is spliced whole, superseded or dropped, and why" },
+    { path = "profile::gate::check_unlogged", reason = "the profile crate's unlogged door under a gate's name: say at the site why the census must not see it (its ledger row)" },
+    { path = "geom_core::k_stats::map_detached", reason = "runs held as values: say at the site whether their recordings are spliced whole, superseded or dropped, and why" },
     { path = "geom::Conic::frame", reason = "a conic's centre frame: read where the conic is through its readings (point_at, extent_along, cover_over, azimuth, axis, plane_basis, semi_diameters)" },
     # The centre form's transitional doors: a reader that states the conic
     # about its centre in its principal frame turns a parameter or a

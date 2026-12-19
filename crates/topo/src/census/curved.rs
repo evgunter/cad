@@ -87,6 +87,7 @@ pub(super) fn decided_as<T: Decide>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<Sign> {
+    // reader_door: refusal — the escalation is pushed as the census's finding
     geom_core::k_stats::decide(name, margin, band)
         .map_err(|cause| errors.push(ValidationError::CensusEscalated { cause }))
         .ok()

@@ -2091,6 +2091,10 @@ impl Sweep {
     /// [`k_stats::unlogged`]'s scope, so no caller has to keep one.
     // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
     // (its own ledger paragraph in real.rs); no bracket of T is branched on
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F41): the engine's undecided reading becomes the pair's sliver refusal"
+    )]
     pub fn run<T, W, F>(
         &self,
         wa: &Windows<'_, T>,
@@ -4007,6 +4011,10 @@ impl MinSeparation {
 /// FOR.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs); no bracket of T is branched on
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F41): the engine's undecided reading becomes the pair's sliver refusal"
+)]
 pub fn min_separation<T: geom_brep::ScalarLanes + CertifiedBounds>(
     a: &Side<'_, T>,
     b: &Side<'_, T>,

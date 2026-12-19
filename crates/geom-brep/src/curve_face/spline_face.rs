@@ -1033,6 +1033,7 @@ pub fn isolate<T: CertifiedBounds>(
             ));
         };
         if matches!(
+            // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
             decide(PAST_THE_BAND, Margin::of(norm(f)), band),
             Ok(Sign::Positive)
         ) {

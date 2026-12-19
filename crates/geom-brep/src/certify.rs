@@ -4960,6 +4960,10 @@ fn decide_residual<T: Decide>(
 /// [`CertCheck::TangentGap`]. Both readings run detached, so the log
 /// carries only the escalation the error carries; the naming reading
 /// never refuses, it only names.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the carriers' gradients orient the pairing's two sides; the run is spliced where it orients them, and a reading it left undecided stands aside for the one that does"
+)]
 fn gap_orientation<T: Decide>(
     surf1: &Surface<T>,
     surf2: &Surface<T>,
@@ -5035,6 +5039,10 @@ pub fn folded_parallelism<T: Real>(sin_theta: T, arm: geom_core::Lever<T>) -> Ma
 /// it only names, so it runs detached and its log is spliced as
 /// superseded whatever it reads; the caller supersedes the refusal it
 /// names where it names one.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a renaming read off the parallelism only names a margin the check already read; its run is superseded, never the outcome's cause"
+)]
 fn named_by_parallelism<T: Decide>(
     sin_theta: T,
     arm: geom_core::Lever<T>,
@@ -5993,6 +6001,10 @@ fn in_the_box<T: Decide>(
 // bounds: lane-split — 2026-10-25, the edge door split as a BOUND (PR 5689): the doors' shared
 // engine, which reads limb 2 for a net stated on an analytic chart (PR 6826)
 #[allow(clippy::too_many_arguments)] // one parameter per named quantity
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the second order is asked only where the first left a sliver; spliced where nothing refused, superseded where a refusal already stands on the first order"
+)]
 fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     minted: &MintedEdge<T>,
     start: Point3<T>,

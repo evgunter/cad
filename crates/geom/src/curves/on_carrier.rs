@@ -332,6 +332,10 @@ impl<T: Decide> Foot<'_, T> {
     /// middle, held to the carrier's domain, `On` where its gap decides
     /// zero (`curve_carrier_gap`). A gap that does not is no answer: its
     /// reading is superseded, since the walk's decides.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a foot settled from a midpoint, then its gap: both spliced where the gap answers on the carrier, superseded where a later restart answers"
+    )]
     fn restart(&self, mid: T, band: Band) -> Option<OnCarrier<T>>
     where
         T: StoresFoot,
@@ -1102,6 +1106,7 @@ impl<T: Decide> Curve3<T> {
     ) -> Result<(Clearance, Option<R>), CarrierRefusal> {
         let hi = crate::carrier_speed::speed_range(self).1;
         if !geom_core::is_finite_length(hi.get())
+            // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
             || geom_core::k_stats::prove("curve_carrier_speed", Margin::of(hi.get()))
                 != Ok(Sign::Positive)
         {
@@ -1131,6 +1136,7 @@ impl<T: Decide> Curve3<T> {
                     return PieceStep::Settled;
                 }
                 if matches!(
+                    // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
                     decide("curve_carrier_piece", Margin::of(p.reach), band),
                     Ok(Sign::Negative | Sign::Zero)
                 ) {
