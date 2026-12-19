@@ -327,6 +327,14 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
     }
     Some(match predicate {
         "bool_point_in_solid_plane" => "which side of a face's plane a point lies on",
+        // The face-pair door's claims (`carrier_pair::verdict`).
+        "carrier_pair_every_point" => "whether every point of a face lies on another face's carrier",
+        "carrier_pair_every_floor" => {
+            "whether every point of a face stands clear of another face's carrier"
+        }
+        "carrier_pair_some_point" => {
+            "whether a point known on a face stands clear of another face's carrier"
+        }
         // Tier 3's tied vertex, which every door's finish reads.
         "tied_vertex_ray" => "whether two edges leave a vertex along one direction",
         "tied_vertex_sense" => "whether two edges along one line leave a vertex the same way",

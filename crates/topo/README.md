@@ -2208,7 +2208,8 @@ reads no extent.
   outside the decided faces, else the first-written) and the other
   side's faces, in the operands' keys. It
   then reads each such pair again over the two decided faces and every
-  moved face (`carrier_pair::glue_extent`). Where that reading is in
+  moved face, each held against the other side's carrier over its own
+  region (`carrier_pair::carrier_pair_decided_over`). Where that reading is in
   band or Distinct the pair is not glued, and the stage that meets it
   refuses it with the coincidence decision's own lever; the census and
   the reading are taken again over the pairs that remain until none

@@ -395,16 +395,17 @@ struct Held<T: ScalarLanes> {
 
 /// **The face-pair reading**: each face read over has its region
 /// ([`crate::face_reach::face_region`]), or the pair is unread; two faces
-/// of two kinds are two carriers; otherwise each face read over (the two decided faces, and on a glue's
-/// moving side every face `over` names) is held against the other seat's
-/// carrier over its own region ([`crate::face_reach::face_region`]), by
-/// the All door over two carriers ([`all_points_between`]). Every face's
-/// every point decided Zero is one carrier, its orientation the two
-/// descriptions' ([`geom_brep::carrier_eq::carrier_orientation`]);
-/// otherwise a point known on a face, decided past the band from the
-/// other's carrier by the Some door ([`some_point_as`]), is two (the one
-/// first found); otherwise the pair is in band and refused,
-/// quoting the first face's in-band reading.
+/// of two kinds are two carriers. Otherwise each face read over (the two
+/// decided faces, and on a glue's moving side every face `over` names)
+/// is read against the other seat's carrier: a point known on a face,
+/// decided past the band by the Some door ([`some_point_as`]), is two
+/// carriers (the one first found, asked first, so no claim of every
+/// point is taken beside it); otherwise each face is held against the
+/// other's carrier over its own region by the All door over two
+/// carriers ([`all_points_between`]), and every face's every point
+/// decided Zero is one carrier, its orientation the two descriptions'
+/// ([`geom_brep::carrier_eq::carrier_orientation`]); otherwise the pair
+/// is in band and refused, quoting the first face's in-band reading.
 ///
 /// # Errors
 ///
@@ -448,6 +449,12 @@ pub(super) fn read<T: ScalarLanes>(
     // its kind.
     if ca.kind() != cb.kind() {
         return Ok(Ok(PairVerdict::TwoKinds));
+    }
+    // A point known past the band first: where one stands, no claim of
+    // every point is proved beside it, so none is taken, and no reading
+    // the verdict does not stand on reaches the decision log.
+    if let Some(two) = first_known(&held, band) {
+        return Ok(Ok(PairVerdict::Two(two)));
     }
     let mut in_band: Option<Indeterminate> = None;
     let mut every = true;
@@ -501,9 +508,6 @@ pub(super) fn read<T: ScalarLanes>(
             sides,
             margin,
         })));
-    }
-    if let Some(two) = first_known(&held, band) {
-        return Ok(Ok(PairVerdict::Two(two)));
     }
     let diag = in_band.unwrap_or_else(|| {
         unreachable!("a face decided past the band at every point has a point known past it")

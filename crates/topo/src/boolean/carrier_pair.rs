@@ -252,8 +252,9 @@ pub fn seated_pair_decided<T: geom_brep::ScalarLanes>(
 }
 
 /// **The glue's reading of a one-carrier pair**: [`carrier_pair_decided`]
-/// over the faces the verdict moves as well as the two it decides
-/// ([`glue_extent`]), so it is read once over everything it acts on
+/// over the faces the verdict moves as well as the two it decides, each
+/// held against the other side's carrier over its own region, so it is
+/// read once over everything it acts on
 /// (`[coincidence.door]`). `moved` is the moving side and its faces
 /// ([`super::glue::GlueCensus`]).
 ///

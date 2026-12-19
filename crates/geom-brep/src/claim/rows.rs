@@ -1033,6 +1033,15 @@ fn tilted_cylinders(at: f64, theta: f64, r: f64) -> (Surface<f64>, Surface<f64>)
     )
 }
 
+/// As [`tilted_cylinders`], the second turned about `y` instead, toward
+/// the strip, so a point of the strip moves across the wall, not along it.
+fn leaning_cylinders(at: f64, theta: f64, r: f64) -> (Surface<f64>, Surface<f64>) {
+    (
+        cylinder(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), 1.0),
+        cylinder(p(0.0, 0.0, at), Vec3::new(theta.sin(), 0.0, theta.cos()), r),
+    )
+}
+
 /// **The tilt door reads two cylinders at the middle of the window along
 /// the second's axis, and widens the datum by the tilt times the cover's
 /// far distance from there.** A strip 100 long of the unit cylinder,
@@ -1079,7 +1088,8 @@ fn a_tilt_is_read_at_the_middle_of_the_window_along_the_axis() {
 
 /// **A tilt read past the band at the strip's ends proves no claim about
 /// every point, and a far end is a known point past it.** The strip
-/// against the unit cylinder turned through its middle by `30·ε/50`: the
+/// against the unit cylinder turned about `y` through its middle by
+/// `30·ε/50`, toward the strip: the
 /// range straddles zero out to `30·ε`, so neither All claim holds, and
 /// the far vertex stands `30·ε` off. Red where the tilt bound is decided
 /// with its two ends swapped (the bounds then miss, refused).
@@ -1087,7 +1097,7 @@ fn a_tilt_is_read_at_the_middle_of_the_window_along_the_axis() {
 fn a_tilt_past_the_band_at_the_ends_proves_no_claim_about_every_point() {
     let eps = band().zero();
     let face = strip(100.0);
-    let (on, against) = tilted_cylinders(50.0, 30.0 * eps / 50.0, 1.0);
+    let (on, against) = leaning_cylinders(50.0, 30.0 * eps / 50.0, 1.0);
     let got = between(&face, &on, &against);
     assert!(
         matches!(got, Err(AllRefused::InBand(_))),
@@ -1102,15 +1112,15 @@ fn a_tilt_past_the_band_at_the_ends_proves_no_claim_about_every_point() {
 }
 
 /// **Radii that differ read as the datum, the tilt widening it.** The
-/// strip against a cylinder `20·ε` wider turned through its middle by
-/// `2·ε/50`: every point stands between `18·ε` and `22·ε` inside it, so
+/// strip against a cylinder `20·ε` wider turned about `y` through its
+/// middle by `2·ε/50`, toward the strip: every point stands between `18·ε` and `22·ε` inside it, so
 /// `AllNonzero` negative, its floor at most `18·ε`. Red where the tilt
 /// bound is decided with its two ends swapped.
 #[test]
 fn radii_that_differ_read_as_the_datum_widened_by_the_tilt() {
     let eps = band().zero();
     let face = strip(100.0);
-    let (on, against) = tilted_cylinders(50.0, 2.0 * eps / 50.0, 1.0 + 20.0 * eps);
+    let (on, against) = leaning_cylinders(50.0, 2.0 * eps / 50.0, 1.0 + 20.0 * eps);
     let got = between(&face, &on, &against);
     let Ok(All::Nonzero(c)) = got else {
         panic!("every point stands inside: {got:?}")
