@@ -720,7 +720,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          and of pieces cut and grown from those finite ends, against a Krawczyk image. Each \
          selects a face, a cut, an edge touched or a piece to read, read again by a test that \
          asks. `inside`'s 4 and `misses`' 4 compare a Krawczyk image with the box it was read \
-         over, and `meet_sides`' 4 and `same_sides`' 4 meet an image with the enclosure it \
+         over, and `meet_sides`' 4 and `stalled`'s 4 meet an image with the enclosure it \
          narrows and compare the two: each image only `image_with` or `Fold::krawczyk` makes, \
          which hand it over only certified, and each box a piece's sides or a plane box \
          `about_piece` built, which asks",

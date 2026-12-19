@@ -29,3 +29,18 @@ edge: EdgeKey(15v1), carrier: Spline })))` in ∪ and ∩. It passes at
 1e-9 and 1e-6. The same homing on a plane tilted against a torus's
 marched spline edge at 1e-12, so it is noted here rather than filed
 apart.
+
+## 2026-12-19: the (1, 0.6) torus at 45° meets it too (SECTTORUS, PR 9541)
+
+`sweep`'s `germ_plane_torus_frame::a_plane_at_45_degrees_to_the_axis_builds_every_op_to_its_volume`
+(slow set) at ε 1e-12, local, opt 1: the `(1, 0.6)` torus against the
+half-space past the plane through its centre with normal `(1, 1, 0)`
+marches and certifies its section (the one-arc walk passes; the stop is
+past the march), then every op in both member orders refuses
+`Join(BooleanJoin(RingHoming(Uncrossable { carrier: Spline, .. })))`.
+The section is two spiric loops round the tube on marched (`Spline`)
+edges. The donut at the same angle, through its centre, builds all six
+ops at 1e-12, valid to tier 3 and at their volumes, and both tori build
+all six at 1e-6 and at the default ε. That row and its off-centre
+sibling stand down on exactly this refusal on the `(1, 0.6)` torus below
+1e-10, by this row's name.

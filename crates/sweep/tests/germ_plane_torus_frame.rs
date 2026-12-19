@@ -458,10 +458,26 @@ fn a_plane_at_45_degrees_to_the_axis_builds_every_op_to_its_volume() {
 #[test]
 fn a_plane_at_45_degrees_off_the_centre_builds_every_op_to_its_volume() {
     for (pose, radii, o) in [
-        ("the donut through (0, 0.1, 0)", (2.0, 0.5), Point3::new(0.0, 0.1, 0.0)),
-        ("the donut through (0, 0.05, 0)", (2.0, 0.5), Point3::new(0.0, 0.05, 0.0)),
-        ("the donut through (0.05, 0, 0)", (2.0, 0.5), Point3::new(0.05, 0.0, 0.0)),
-        ("the (1, 0.6) torus through (0, 0.1, 0)", (1.0, 0.6), Point3::new(0.0, 0.1, 0.0)),
+        (
+            "the donut through (0, 0.1, 0)",
+            (2.0, 0.5),
+            Point3::new(0.0, 0.1, 0.0),
+        ),
+        (
+            "the donut through (0, 0.05, 0)",
+            (2.0, 0.5),
+            Point3::new(0.0, 0.05, 0.0),
+        ),
+        (
+            "the donut through (0.05, 0, 0)",
+            (2.0, 0.5),
+            Point3::new(0.05, 0.0, 0.0),
+        ),
+        (
+            "the (1, 0.6) torus through (0, 0.1, 0)",
+            (1.0, 0.6),
+            Point3::new(0.0, 0.1, 0.0),
+        ),
     ] {
         at_45_degrees(pose, radii, o, 1e-8);
     }

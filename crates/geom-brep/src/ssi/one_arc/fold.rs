@@ -32,7 +32,7 @@ use geom_core::{Bounds, CertifiedBounds, Interval};
 
 use super::super::enclose::{Box3, implicit_enclosure, implicit_gradient_enclosure};
 use super::super::section::sign;
-use super::{inside, meet_sides, misses, narrow, pt, same_sides, side, with_side};
+use super::{inside, meet_sides, misses, narrow, pt, side, stalled, with_side};
 
 /// How far the box of the plane a fold is read over reaches past the
 /// piece's image there ([`Fold::over`]) on each side, as a fraction of
@@ -340,7 +340,7 @@ impl Fold {
         let held = narrow(
             k,
             |q| meet_sides(q, self.krawczyk(s, q, &self.sectors(q)?)?),
-            same_sides,
+            stalled,
         );
         Some(Read::One(self.image(held)?))
     }

@@ -988,24 +988,29 @@ enum Region {
 }
 
 /// The most times [`narrow`] reads an operator again: a cap on a loop
-/// that ends sooner, where the meet stops shrinking. A choice.
+/// that ends sooner, where the meet stalls. A choice.
 pub(crate) const NARROWINGS: u32 = 64;
 
 /// **An isolated solution's enclosure `q`, narrowed**: met with its
 /// operator's image (`next` returns that meet, `None` where the image is
-/// refused or misses `q`) until the meet stops shrinking (`same`), at
-/// most [`NARROWINGS`] times. The image over a box holding the solution
-/// holds it too, so every meet does.
+/// refused or misses `q`) until the meet stalls (`stalled`, given the
+/// meet and the box it was read over), at most [`NARROWINGS`] times. The
+/// image over a box holding the solution holds it too, so every meet
+/// does.
 pub(crate) fn narrow<B: Copy>(
     q: B,
     mut next: impl FnMut(B) -> Option<B>,
-    same: impl Fn(B, B) -> bool,
+    stalled: impl Fn(B, B) -> bool,
 ) -> B {
     let mut q = q;
     for _ in 0..NARROWINGS {
-        match next(q) {
-            Some(n) if !same(n, q) => q = n,
-            _ => return q,
+        let Some(n) = next(q) else {
+            return q;
+        };
+        let done = stalled(n, q);
+        q = n;
+        if done {
+            return q;
         }
     }
     q
@@ -1021,9 +1026,12 @@ fn meet_sides(a: [Interval; 2], b: [Interval; 2]) -> Option<[Interval; 2]> {
     Some([side(a[0], b[0])?, side(a[1], b[1])?])
 }
 
-/// Whether two boxes of a plane have the same bounds.
-fn same_sides(a: [Interval; 2], b: [Interval; 2]) -> bool {
-    (0..2).all(|k| a[k].lo() == b[k].lo() && a[k].hi() == b[k].hi())
+/// Whether the meet `n` of a narrowing halves no side of the box `q` it
+/// was read over: the operator contracts a regular solution's box
+/// quadratically until the arithmetic's width, so past that it has
+/// stalled.
+fn stalled(n: [Interval; 2], q: [Interval; 2]) -> bool {
+    (0..2).all(|k| n[k].hi() - n[k].lo() >= 0.5 * (q[k].hi() - q[k].lo()))
 }
 
 /// Whether a Krawczyk image's side `k` lies strictly inside the side `s`
@@ -1318,7 +1326,7 @@ fn narrowed<T: CertifiedBounds>(
     let w = narrow(
         [side(root, i), side(root, j)],
         |w| meet_sides(w, image(s1, s2, on(w), (i, j)).map(|(a, b)| [a, b])?),
-        same_sides,
+        stalled,
     );
     on(w)
 }
@@ -2091,7 +2099,11 @@ mod tests {
     /// Each face of `r` walked as [`face_roots`] walks it, every walk run
     /// to its end: the faces whose walk stalled, and the isolations the
     /// six walks found.
-    fn face_walks(s1: &Surface<f64>, s2: &Surface<f64>, r: Box3) -> (Vec<(usize, bool)>, Vec<Isolated>) {
+    fn face_walks(
+        s1: &Surface<f64>,
+        s2: &Surface<f64>,
+        r: Box3,
+    ) -> (Vec<(usize, bool)>, Vec<Isolated>) {
         let (mut stalled, mut found, mut folds, mut pieces) =
             (Vec::new(), Vec::new(), Vec::new(), EXIT_PIECES);
         for k in 0..3 {
@@ -2124,7 +2136,11 @@ mod tests {
         let unit = bx((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
         assert_eq!(face_roots(&p1, &p2, unit).map(|v| v.len()), None);
         let (stalled, found) = face_walks(&p1, &p2, unit);
-        assert_eq!(stalled, [(0, true), (1, true), (2, true)], "the corner's faces stall");
+        assert_eq!(
+            stalled,
+            [(0, true), (1, true), (2, true)],
+            "the corner's faces stall"
+        );
         assert!(found.is_empty(), "nothing is isolated: {:?}", found.len());
     }
 
@@ -2140,7 +2156,11 @@ mod tests {
         let (p1, p2) = line(
             at,
             Vec3::new(0.946_553_718_310_116_3, 0.0, 0.606_163_589_833_764_5),
-            Vec3::new(-0.059_273_499_840_820_64, -1.263_398_239_286_863_2, 0.092_558_432_430_706_3),
+            Vec3::new(
+                -0.059_273_499_840_820_64,
+                -1.263_398_239_286_863_2,
+                0.092_558_432_430_706_3,
+            ),
         );
         let unit = bx((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
         assert_eq!(face_roots(&p1, &p2, unit).map(|v| v.len()), None);
@@ -2177,16 +2197,28 @@ mod tests {
     fn a_crossing_a_hair_off_a_box_edge_counts_once() {
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(
-                Point3::new(-0.918_897_270_504_959_8, -0.275_192_953_393_318_1, 0.468_744_340_132_535_6),
+                Point3::new(
+                    -0.918_897_270_504_959_8,
+                    -0.275_192_953_393_318_1,
+                    0.468_744_340_132_535_6,
+                ),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             radius: geom::Radius::fixture(0.607_750_161_987_758_4, geom_core::Tol::witness()),
         };
-        let at = Point3::new(-0.659_920_618_287_284_4, -0.692_523_433_252_447_1, 0.110_796_545_638_951_7);
+        let at = Point3::new(
+            -0.659_920_618_287_284_4,
+            -0.692_523_433_252_447_1,
+            0.110_796_545_638_951_7,
+        );
         let flat = plane(
             at,
-            Vec3::new(-0.904_632_948_245_442_2, -0.317_956_740_042_988_8, -0.283_800_529_263_063_2),
+            Vec3::new(
+                -0.904_632_948_245_442_2,
+                -0.317_956_740_042_988_8,
+                -0.283_800_529_263_063_2,
+            ),
         );
         let r = bx(
             (-0.659_920_618_288_284_4, -0.202_480_771_947_252_72),
@@ -2250,7 +2282,10 @@ mod tests {
             f.image(w).is_some_and(|x| x.y.hi() > 1.001),
             "FIXTURE: the fold reaches past the crossing"
         );
-        assert!(f.read((&p1, &p2), unit, w).is_none(), "a crossing off the box was read");
+        assert!(
+            f.read((&p1, &p2), unit, w).is_none(),
+            "a crossing off the box was read"
+        );
         let inside = bx((0.0, 1.0), (0.0, 1.25), (0.0, 1.0));
         assert!(
             matches!(f.read((&p1, &p2), inside, w), Some(fold::Read::One(_))),
@@ -2275,9 +2310,15 @@ mod tests {
         ];
         let f = fold::Fold::about(unit, &[(2, false), (0, true)], piece, grads)
             .expect("FIXTURE: the section crosses the edge simply");
-        let w = [Interval::from_bounds(-10.0, 10.0), Interval::from_bounds(-10.0, 10.0)];
+        let w = [
+            Interval::from_bounds(-10.0, 10.0),
+            Interval::from_bounds(-10.0, 10.0),
+        ];
         let on = bx((1.0, 1.0), (0.5, 0.5), (0.0, 0.0));
-        assert!(f.holds(unit, w, on), "the control: the edge's point is held");
+        assert!(
+            f.holds(unit, w, on),
+            "the control: the edge's point is held"
+        );
         let off = bx((0.5, 0.5), (0.0, 0.0), (0.5, 0.5));
         assert!(
             f.over(off).iter().all(|i| -10.0 < i.lo() && i.hi() < 10.0),
