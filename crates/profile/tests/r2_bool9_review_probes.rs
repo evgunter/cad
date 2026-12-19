@@ -77,7 +77,7 @@ fn loft_walk<T: Real>(lp: &ProfileLoop<f64>) -> ProfileLoop<T> {
         |(v, segment)| {
             let segment = match *segment {
                 Segment::Line => Segment::Line,
-                Segment::Arc(arc) => Segment::Arc(arc.map(T::from_f64)),
+                Segment::Arc(arc) => Segment::Arc(arc.fixture_at(T::from_f64)),
             };
             (v.map(T::from_f64), segment)
         },

@@ -325,8 +325,9 @@ impl<T: Real> ConstructedSegment<T> {
         }
     }
 
-    /// The same segment's value channel at `f64`: the carrier through
-    /// [`SpanLocate::value_channel`], each direction through the
+    /// The same segment's value channel at `f64`: the carrier by its
+    /// point values ([`geom_core::scalar_map::Reads::point_values`], each
+    /// number through [`SpanLocate::value_channel`]), each direction through the
     /// witness's own read down ([`UnitVec2::value_channel`]).
     #[must_use]
     pub fn value_channel(self) -> ConstructedSegment<f64>
@@ -338,7 +339,7 @@ impl<T: Real> ConstructedSegment<T> {
                 director: director.map(UnitVec2::value_channel),
             },
             Self::Arc { arc, radials } => ConstructedSegment::Arc {
-                arc: arc.map(SpanLocate::value_channel),
+                arc: geom_core::scalar_map::Reads::point_values(&arc),
                 radials: radials.map(|r| r.map(UnitVec2::value_channel)),
             },
         }
