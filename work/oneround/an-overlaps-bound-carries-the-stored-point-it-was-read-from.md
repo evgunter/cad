@@ -17,7 +17,7 @@ The PR keeps main's behaviour here and pins it; this item is the fix.
 ## The reading
 
 `crates/topo/src/census.rs:6302`, `bound_vertices`, which `ee_bound_backed`
-(`census.rs:6330`) calls for each bound of a collinear overlap, reads the bound `s`, a
+(`census.rs:6343`) calls for each bound of a collinear overlap, reads the bound `s`, a
 coordinate on `a`'s axis. `a`'s side reads `s` against `a`'s own far coordinate.
 `b`'s side rebuilds the point `q = a.p0 + û_a·s` and reads `b`'s coordinate as
 `b.line().param(q)`. Where the bound is `b`'s stored end, that end is then read twice: once
@@ -27,14 +27,22 @@ rebuild's rounding. At the least band this passes `ε` from a few hundred metres
 removed from the span ends (one stored point read as two coordinates), at a site that the
 PR's sweep missed.
 
+`b`'s side reads `q` as `b`'s line carrier's parameter (`Line::param`, which divides by
+`|û|²`) against `b`'s arc length, as main does. PR 9599 first read it against `t(b1)`, mixing
+the two families of `work/oneround/a-line-carriers-parameter-and-its-projection-coordinate-part-on-the-rounded-axis.md`.
+That form escalated more often, and at the least band past 2 km it also read 4 pairs in 200 000
+as a definite interior point with nothing pushed: an unbacked bound, so an `UnrecordedContact`
+for an overlap that may be recorded. Main's form read none in the same draws. PR 9599 keeps
+main's form.
+
 The reviewer's measurement (20 000 pairs per cell, `a` placed anywhere it fits in the box,
 `b` on `a`'s line from 5–40 % to 50–95 % of it, no keys; escalations, never a silent "no
 vertex"):
 
 | ε | 100–300 m | 300–1000 m | 1–2 km | 2–3.4 km |
 | --- | --- | --- | --- | --- |
-| `ε_min`, head | 1 | 1193 | 7900 | 12321 |
-| `ε_min`, main's form | 0 | 761 | 6896 | 12017 |
+| `ε_min`, `t(b1)` (PR 9599 before its third pass) | 1 | 1193 | 7900 | 12321 |
+| `ε_min`, main's form (kept) | 0 | 761 | 6896 | 12017 |
 | `10⁻¹²`, head | 0 | 0 | 4 | 149 |
 | `10⁻¹²`, main's form | 0 | 0 | 0 | 40 |
 
@@ -51,10 +59,10 @@ where it came from.
 
 ## Proposed shape
 
-- `End` (`census.rs:5996`) also carries the stored point it was read from, beside `at` and
+- `End` (`census.rs:5995`) also carries the stored point it was read from, beside `at` and
   `key`.
-- `projected_overlap` (`census.rs:6087`) returns the two bound `End`s, not their bare `at`s.
-- `collinear_overlap` (`census.rs:6025`) returns `Overlap { at: (T, T), points: (Point3, Point3) }`
+- `projected_overlap` (`census.rs:6086`) returns the two bound `End`s, not their bare `at`s.
+- `collinear_overlap` (`census.rs:6024`) returns `Overlap { at: (T, T), points: (Point3, Point3) }`
   in place of `(T, T)`, and `Meeting::Overlap` carries it.
 - `bound_vertices` takes the bound as `(s, P, whose)` and reads:
   - `a`'s coordinate as `s`;
@@ -64,14 +72,14 @@ where it came from.
 
 ## Reach
 
-- `Meeting::Overlap`'s five consumers: `census.rs:5199` (the collinear lane), 5245
-  (`ee_meeting`), 11917 (`Run::Lines`), 12681 and 25087.
+- `Meeting::Overlap`'s five consumers: `census.rs:5198` (the collinear lane), 5244
+  (`ee_meeting`), 11930 (`Run::Lines`), 12694 and 25141.
 - The callers of `collinear_overlap` and `parallel_overlap` that read only `.0`:
-  `collinear_overlaps` (2636), `line_holds_another_edge` (2670), 5352 and 12027.
+  `collinear_overlaps` (2635), `line_holds_another_edge` (2669), 5351 and 12040.
 - The rows that destructure the overlap.
 
 ## Possible verdict move
 
-`q` enters `declared.holds` (`census.rs:6342`), the face backing of a bound. Changing it from
+`q` enters `declared.holds` (`census.rs:6355`), the face backing of a bound. Changing it from
 the rebuilt point to the stored one can move a backing that sits at the band's edge. Measure
 it on the fast and slow sets before landing.

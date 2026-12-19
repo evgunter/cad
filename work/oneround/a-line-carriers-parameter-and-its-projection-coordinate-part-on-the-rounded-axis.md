@@ -20,15 +20,17 @@ The census reads where a point lies along a line edge in two ways.
 
 - **Projection family:** `t(p) = (p − p0)·û`, the coordinate ruling (b) makes every
   span end read. These sites read the far end as `t(p1)` (`EdgeGeo::far`,
-  `census.rs:375`): the span ends (`Span::far`), the collinear overlap and its bounds
-  (`bound_vertices`, `census.rs:6302`), and the overlap midpoint's clip.
+  `census.rs:378`): the span ends (`Span::far`), the collinear overlap and `a`'s side of its
+  bounds (`bound_vertices`, `census.rs:6302`), and the overlap midpoint's clip.
 - **Carrier family:** a `CarrierSpan` on the line carrier `Curve3::line(p0, û)`. These sites
   read the far end as the edge's arc length `len` (`Span::arc`, `EdgeGeo::len`):
-  `on_edge_interior_reading` (`census.rs:3582`), the boundary meetings' segment
-  (`census.rs:5087`), and the two end-cut lists that `order_cuts` compares against the
-  carrier's parameters (`census.rs:4629`, `4817`).
-- `edge_vertex_at` takes its far end from its caller's family (`census.rs:4017` passes
-  `len`, `bound_vertices` passes `t(·)`), so neither family is read against the other's end.
+  `on_edge_interior_reading` (`census.rs:3581`), the boundary meetings' segment
+  (`census.rs:5086`), the cell distance (`census.rs:1584`), `Span::extent`, the two end-cut
+  lists that `order_cuts` compares against the carrier's parameters (`census.rs:4628`,
+  `4816`), and `b`'s side of an overlap bound, read through `Line::param`.
+- `edge_vertex_at` takes its far end from its caller's family (`cut_vertex`, `census.rs:4016`, passes
+  `len`; `bound_vertices` passes `t(a1)` on `a`'s side and `len` on `b`'s), so neither family is
+  read against the other's end.
 
 On the rounded axis, `|û| = 1 + δ` with δ about a `u`, so the two families part. `t(p1)` is
 `len·(1 + δ)`, which is up to two ulps of the length off `len`. The carrier evaluates a
@@ -50,7 +52,7 @@ fixed seeds. Counts are pairs that escalate and read no cell:
 
 At `10⁻¹²`, `t(p1)` and `len` both read every pair, 100 of 100. The pinned row
 `census::two_carrier_records::end_coordinate_rows::a_line_carriers_span_ends_at_its_arc_length`
-(slow set) draws 400–850 m edges. With `len`, about one pair in 300 escalates at the end;
+(slow set) draws 400–850 m edges. With `len`, 0 to 4 pairs in 300 escalate at the end (mean 2 over five seeds);
 with `t(p1)` at either site, 2 to 12 in 100 do.
 
 The arc length is the end the carrier's readings agree with best. The foot parameter
@@ -70,7 +72,8 @@ span in the coordinate `t(·)`, or a census whose line readings never hand a pro
 coordinate to a carrier. Neither is weighed here. Until then, the two families sit at the
 sites above, and the row pins the carrier family's end.
 
-The cut lists' end (`census.rs:4629`, `4817`) is not pinned by a row of its own.
+The cut lists' end (`census.rs:4628`, `4816`) is not pinned by a row of its own; `cut_vertex`'s
+pairing with it is (`a_cut_at_an_edges_end_reads_its_vertex`).
 - A crossing at the edge's end reads as an end hit, so the end cut is never tied against a
   crossing.
 - A boundary vertex within `Kε` of the end escalates its own carrier gap first.
