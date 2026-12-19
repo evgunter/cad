@@ -188,10 +188,7 @@ fn a_face_holding_a_lone_vertex_has_no_reach_from_below_and_knows_it() {
     let at = body.resolve_vertex_point(lone, crate::live::Proven);
     let region = crate::face_reach::face_region(&body, top, band).unwrap();
     assert!(
-        region
-            .known()
-            .iter()
-            .any(|k| (k.point() - at).norm() <= 0.0),
+        region.known().iter().any(|k| k.point().equals_exactly(at)),
         "the region knows the lone vertex {at:?}"
     );
 }
@@ -235,7 +232,7 @@ fn null_scaffolding_refuses_the_boundary_door_and_places_no_point_on_the_region(
             before
                 .known()
                 .iter()
-                .any(|b| (b.point() - k.point()).norm() <= 0.0),
+                .any(|b| b.point().equals_exactly(k.point())),
             "{:?} is a point the face knew before the null edge",
             k.point()
         );

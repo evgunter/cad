@@ -66,6 +66,10 @@ pub(crate) fn face_region<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     band: Band,
 ) -> Result<Arc<Reach<T>>, FaceRegionUnread> {
+    // cover-reader: refuses — the cover bounds the All door's range of
+    // the stand-off over the face: a looser cover widens the range, which
+    // can only turn an every-point claim into an in-band refusal; the
+    // Some door reads the points known on the face, not the cover
     let cover = crate::cover::face_cover(body, face, band)
         .map_err(|why| FaceRegionUnread::Uncovered(UncoveredFace { face, why }))?;
     let view = body.proven_face(face);
