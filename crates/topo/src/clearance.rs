@@ -5255,14 +5255,6 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             if !injective::periodic(&charted, axis) || w.1 - w.0 < injective::TURN {
                 return w;
             }
-            // Round 19 (narrowed): only where the window is the canonical
-            // fallback turn; a turn window the walk already reads stays.
-            if std::env::var_os("CR_SEAMNARROW").is_some() && w != full_turn() {
-                if std::env::var_os("CR_SEAMWIN").is_some() {
-                    eprintln!("CRSEAMNARROW face {face:?} axis {axis:?} kept ({:e}, {:e})", w.0, w.1);
-                }
-                return w;
-            }
             let mut lines: Vec<(usize, f64, Vec<Interval>)> = Vec::new();
             for e in &boundary.edges {
                 let ats: Vec<Interval> = e.uses.iter().filter_map(|u| u.iso).filter(|i| i.held == axis && !i.full).map(|i| i.at).collect();
@@ -5274,6 +5266,29 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             }
             // A seam (an edge the face uses twice on the axis) first.
             lines.sort_by(|a, b| b.0.cmp(&a.0));
+            if std::env::var_os("CR_SEAMWIN").is_some() {
+                // Round 21: a face with no line at either window end but a
+                // line stored just inside main's outward end.
+                let all: Vec<Interval> = lines.iter().flat_map(|l| l.2.iter().copied()).collect();
+                let holds = all.iter().any(|at| (at.lo() <= w.0 && w.0 <= at.hi()) || (at.lo() <= w.1 && w.1 <= at.hi()));
+                if !holds {
+                    for at in &all {
+                        let lo_in = at.lo() > w.0 && at.lo() - w.0 < 1e-9;
+                        let hi_in = at.hi() < w.1 && w.1 - at.hi() < 1e-9;
+                        if lo_in || hi_in {
+                            eprintln!("CRNEARLINE face {face:?} axis {axis:?} window ({:e}, {:e}) line [{:e},{:e}] just inside {}", w.0, w.1, at.lo(), at.hi(), if lo_in { "start" } else { "end" });
+                        }
+                    }
+                }
+            }
+            // Round 19 (narrowed): only where the window is the canonical
+            // fallback turn; a turn window the walk already reads stays.
+            if std::env::var_os("CR_SEAMNARROW").is_some() && w != full_turn() {
+                if std::env::var_os("CR_SEAMWIN").is_some() {
+                    eprintln!("CRSEAMNARROW face {face:?} axis {axis:?} kept ({:e}, {:e})", w.0, w.1);
+                }
+                return w;
+            }
             if std::env::var_os("CR_SEAMA").is_some() {
                 // Round 20, A's key: main's start, INNER's end, unless a line of
                 // the face on this axis holds a window end; then the line's near
@@ -5809,7 +5824,11 @@ pub fn cr14_lune<T: Decide + CertifiedBounds>(
     cell: Option<((f64, f64), (f64, f64))>,
 ) -> Option<(Option<[Option<(f64, f64)>; 2]>, Option<String>)> {
     let stored = body.face(face)?.surface().ok()?;
-    let (_, boundary) = boundary_of(body, face)?;
+    let (_, mut boundary) = boundary_of(body, face)?;
+    if std::env::var_os("CR_ROW3FACTS").is_some() {
+        // Round 21: read row 3 as a verdict's boundary, with (empty) facts.
+        boundary.facts = Some(injective::Facts::default());
+    }
     let surface = certified_lift(|lift: Lift<'_, T>| stored.map_scalar(lift.sealed()))?;
     let band = Band::linear(geom_core::Tol::witness()).ok()?;
     injective::cr13::FACE.with(|c| *c.borrow_mut() = format!("{face:?}"));

@@ -42,3 +42,11 @@
 - r19 run R = encl SLACK2 INNER SEAM3(inert w/o SEAMSTART) SHEETFIX: vertex f64 passes; cone top 4 mirrored legs refuse (Departure)
   — the INNER window (0, 6.283185307179586) vs main (−5e-324, …587) / SEAMSTART (−π, π); pencil timed out at 600 s (P 578 s).
 - box corner / fat ring: not in round-9 shard-4 list (s4fail.filter) — skipped.
+
+## Round 21 (probe r14 branch)
+- N1 = CR_SEAMSTART+CR_SEAMNARROW+CR_SEAM3 with CR_INNER off globally (SEAM3's end is the inner bound of the seam's copy, so INNER applies only in a seam-started window).
+- N2 = CR_SEAMSTART+CR_SEAMA, CR_INNER off.
+- sheets (i) CR_SHEETI: facts None -> periodic axis Sheet::Unknown. (ii) CR_SHEETII: Boundary.posed (probe field, set by posed_boundary) -> end enclosure is at(bound). Hull-of-many ends: CR_SHEETFIX already drops singular ends, leaving the plain bound.
+- CR_ROW3FACTS: row 3 probe boundary gets Facts::default() (verdict-shaped).
+- CRNEARLINE print: no line at either window end but a line within 1e-9 inside.
+- min_separation: Bracket::pair never calls injective; sheets is reached only via present_chart/present_chart_in/stuck_in_both on the Bound question's certify arms. Answer: no.

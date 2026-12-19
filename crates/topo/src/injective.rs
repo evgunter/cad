@@ -768,6 +768,8 @@ pub(crate) struct Boundary {
     /// reaches no reading that asks one): a reading that asks then
     /// decides nothing.
     pub(crate) facts: Option<Facts>,
+    /// Probe (round 21): whether this boundary is a pose's.
+    pub(crate) posed: bool,
 }
 
 /// The empty boundary a row builds from: no edges, no extent, and the
@@ -786,6 +788,7 @@ impl Default for Boundary {
             corners: Vec::new(),
             outer: None,
             facts: None,
+            posed: false,
         }
     }
 }
@@ -5552,6 +5555,15 @@ fn sheets(
             on[axis.index()] = Sheet::Within(lo, hi);
             continue;
         }
+        if cr13::on("CR_SHEETI") && b.facts.is_none() {
+            // Round 21 (i): a boundary without facts reads its periodic
+            // axes as unknown, never a turn end as one copy.
+            if cr13::on("CR_SHEETPRINT") {
+                eprintln!("CRSHEETI axis={axis:?} no facts: Unknown");
+            }
+            on[axis.index()] = Sheet::Unknown;
+            continue;
+        }
         let (k0, k1) = (((clo - hi) / TURN).floor(), ((chi - lo) / TURN).ceil());
         if !(k0.is_finite() && k1.is_finite()) {
             return Err(Unpresented::Structural(Stuck::Face));
@@ -5577,6 +5589,10 @@ fn sheets(
                     }
                 }
                 let encl = |bound: f64, high: bool| -> Interval {
+                    if cr13::on("CR_SHEETII") && b.posed {
+                        // Round 21 (ii): a posed boundary's end is the plain bound.
+                        return at(bound);
+                    }
                     b.edges
                         .iter()
                         .flat_map(|e| e.uses.iter().map(move |u| (e, u)))
@@ -6945,6 +6961,7 @@ fn posed_boundary(
         corners: Vec::new(),
         outer: b.outer.clone(),
         facts: b.facts.clone(),
+        posed: true,
     }
 }
 
@@ -23710,6 +23727,7 @@ mod presentation_rows {
             extent: Some([(BETA, top), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -23887,6 +23905,7 @@ mod presentation_rows {
             extent: Some([extent, (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -23954,6 +23973,7 @@ mod presentation_rows {
             extent: Some([(0.0, TURN), (0.0, 0.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -23993,6 +24013,7 @@ mod presentation_rows {
             extent: Some([(0.0, TURN), v]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -24145,6 +24166,7 @@ mod presentation_rows {
             extent: Some(extent),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -24559,6 +24581,7 @@ mod presentation_rows {
                 extent: Some([(0.0, TURN), (rim_v, rim_v)]),
                 outer: None,
                 facts: None,
+                posed: false,
             }
             .with_runs();
             assert_eq!(
@@ -24590,6 +24613,7 @@ mod presentation_rows {
             extent: Some([(0.0, 2.0), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -24646,6 +24670,7 @@ mod presentation_rows {
             extent: Some([(1.0, 2.0), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         assert_eq!(
@@ -24683,6 +24708,7 @@ mod presentation_rows {
             extent: Some([(q, h), (0.0, 0.5)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         for v in [(0.2, 0.8), (0.5, 0.8), (1.0, 2.0)] {
@@ -24725,6 +24751,7 @@ mod presentation_rows {
             extent: Some([(1.0, 2.0), (-1.0, -0.5)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         let local = Local {
@@ -24808,6 +24835,7 @@ mod presentation_rows {
             extent: Some([(1.0, 2.0), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         for u in [(2.2, 2.8), (1.2, 1.8)] {
@@ -24922,6 +24950,7 @@ mod presentation_rows {
             extent: Some([(0.0, TURN), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
         .with_singular(&[vertex(9)]);
@@ -24950,6 +24979,7 @@ mod presentation_rows {
             extent: Some([(1.0, 2.0), (-1e-15, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         assert!(
@@ -24990,6 +25020,7 @@ mod presentation_rows {
             extent: Some([(0.0, TURN), (-1.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
         .with_singular(&[vertex(9)]);
@@ -25042,6 +25073,7 @@ mod presentation_rows {
                 extent: Some([(1.0, 2.0), (0.0, 0.0)]),
                 outer: None,
                 facts: None,
+                posed: false,
             }
             .with_runs();
             assert_eq!(
@@ -25075,6 +25107,7 @@ mod presentation_rows {
             extent: Some([(0.0, TURN), (0.5, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         assert_eq!(
@@ -25115,6 +25148,7 @@ mod presentation_rows {
             extent: Some([(0.0, TURN), (0.0, 0.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         assert_eq!(
@@ -25145,6 +25179,7 @@ mod presentation_rows {
             extent: Some([(0.0, 3.0), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -25202,6 +25237,7 @@ mod presentation_rows {
             extent: Some([(0.0, 3.0), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         assert_eq!(
@@ -25230,6 +25266,7 @@ mod presentation_rows {
             extent: Some([(-6.18, -0.05), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         assert_eq!(
@@ -25349,6 +25386,7 @@ mod presentation_rows {
             extent: Some([(1.0, 2.0), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -25639,6 +25677,7 @@ mod presentation_rows {
             extent: Some([(0.0, 2.0), (0.0, 2.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         for turn in [0.0, TURN] {
@@ -25773,6 +25812,7 @@ mod presentation_rows {
             extent: Some([(-0.5, 2.5), (-0.5, 1.5)]),
             outer: None,
             facts: None,
+            posed: false,
         };
         for turn in [0.0, TURN] {
             let (u, v) = turned(((0.5, 0.8), (0.52, 0.58)), turn);
@@ -25855,6 +25895,7 @@ mod presentation_rows {
             extent: Some([(0.2, 0.8), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -26011,6 +26052,7 @@ mod presentation_rows {
             extent: Some([(0.0, 1.0), (-0.5, 0.5)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         let v = (-0.05, 0.05);
@@ -26184,6 +26226,7 @@ mod presentation_rows {
             extent: Some([(0.2, 0.8), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         let cell = ((0.45, 0.6), (0.5, 0.6));
@@ -26232,6 +26275,7 @@ mod presentation_rows {
             extent: Some([(0.2, 0.8), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         let s = cylinder();
@@ -26372,6 +26416,7 @@ mod presentation_rows {
             extent: Some([(0.0, 1.0), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         assert_eq!(
@@ -26406,6 +26451,7 @@ mod presentation_rows {
             extent: Some([(0.0, TURN), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         for turn in [0.0, TURN] {
@@ -26620,6 +26666,7 @@ mod presentation_rows {
             extent: Some([(0.0, 1.0), (0.0, 0.5)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -26968,6 +27015,7 @@ mod presentation_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         let local = Local {
@@ -27045,6 +27093,7 @@ mod presentation_rows {
                 extent: None,
                 outer: None,
                 facts: None,
+                posed: false,
             }
             .with_runs()
         };
@@ -27160,6 +27209,7 @@ mod presentation_rows {
                 extent: None,
                 outer: None,
                 facts: None,
+                posed: false,
             }
             .with_runs()
             .with_vertex_runs(&[vertex(1)]),
@@ -27439,6 +27489,7 @@ mod presentation_rows {
                 extent: None,
                 outer: walk.then(|| vec![(0, false), (1, true), (2, false), (3, true)]),
                 facts: None,
+                posed: false,
             }
             .with_runs()
             .with_vertex_runs(&[vertex(1)]),
@@ -28001,6 +28052,7 @@ mod presentation_rows {
                     extent: None,
                     outer: None,
                     facts: None,
+                    posed: false,
                 }
                 .with_runs()
                 .with_class(edge(1), class),
@@ -30513,6 +30565,7 @@ mod presentation_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         (plane, b)
@@ -32077,6 +32130,7 @@ mod presentation_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
         .with_vertex_runs(&[vertex(1)])
@@ -32210,6 +32264,7 @@ mod presentation_rows {
             }),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
         .with_vertex_runs(&[vertex(1)])
@@ -32687,6 +32742,7 @@ mod presentation_rows {
                     }),
                     outer: None,
                     facts: None,
+                    posed: false,
                 }
                 .with_runs()
                 .with_vertex_runs(&[vertex(1)]);
@@ -33074,6 +33130,7 @@ mod presentation_rows {
             extent: Some([(0.0, 2.0), if above { (1.0, 2.0) } else { (0.0, 1.0) }]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
         .with_stated_runs(&[edge(20), edge(21)], 1.0)
@@ -33283,6 +33340,7 @@ mod presentation_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -33960,6 +34018,7 @@ mod presentation_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         let r = ask(&one, vec![0], Vec::new(), &[0], (1.0, 2.0), (-0.5, 0.5));
@@ -33986,6 +34045,7 @@ mod presentation_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         for near in [&[0][..], &[1][..]] {
@@ -34179,6 +34239,7 @@ mod presentation_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -35919,6 +35980,7 @@ mod presentation_rows {
             extent: Some([(0.0, 1.0), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         let s = cylinder();
@@ -36065,6 +36127,7 @@ mod presentation_rows {
                 extent: Some([(0.0, 1.0), (0.0, 1.0)]),
                 outer: None,
                 facts: None,
+                posed: false,
             }
             .with_runs();
             let local = Local {
@@ -36167,6 +36230,7 @@ mod presentation_rows {
                 extent: Some([(0.0, 1.0), (0.0, 1.0)]),
                 outer: None,
                 facts: None,
+                posed: false,
             };
             assert_eq!(
                 corner_lean(&s, &b, vertex(1), &first, &second, band()),
@@ -36239,6 +36303,7 @@ mod presentation_rows {
             extent: Some([(0.0, 1.0), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         };
         assert_eq!(
             corner_lean(&s, &b, vertex(1), &first, &second, band()),
@@ -37032,6 +37097,7 @@ mod presentation_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -37990,6 +38056,7 @@ mod presentation_rows {
                 loops: [None; 2],
                 outer: None,
                 facts: None,
+                posed: false,
             }
             .with_runs()
         };
@@ -38073,6 +38140,7 @@ mod presentation_rows {
                 extent: Some([(0.7, 1.3), (0.0, 1.0)]),
                 outer: None,
                 facts: None,
+                posed: false,
             }
             .with_runs()
         };
@@ -38486,6 +38554,7 @@ mod presentation_rows {
             extent: Some([(0.7, 1.3), (0.2, 0.8)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         let local = Local {
@@ -39026,6 +39095,7 @@ mod presentation_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -39508,6 +39578,7 @@ mod presentation_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -39632,6 +39703,7 @@ mod presentation_rows {
             extent: Some([(0.0, q), (0.0, q)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
         .with_vertex_runs(&[vertex(3)])
@@ -39760,6 +39832,7 @@ mod presentation_rows {
             extent,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
         .with_vertex_runs(&[vertex(tip)])
@@ -40280,6 +40353,7 @@ mod presentation_rows {
             extent: Some([(0.0, 1.0), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_singular(&[vertex(1)]);
         let read = |b: &Boundary, u: (f64, f64), local: Local| {
@@ -40575,6 +40649,7 @@ mod presentation_rows {
                 ]),
                 extent: Some([(0.0, TURN), (1.0, core::f64::consts::FRAC_PI_2)]),
                 facts: None,
+                posed: false,
             }
             .with_runs()
             .with_singular(&[vertex(3)])
@@ -40645,6 +40720,7 @@ mod presentation_rows {
             ]),
             extent: Some([(0.0, TURN), (1.0, core::f64::consts::FRAC_PI_2)]),
             facts: None,
+            posed: false,
         }
         .with_runs()
         .with_singular(&[vertex(3)]);
@@ -40991,6 +41067,7 @@ mod presentation_rows {
                 ]),
                 extent: Some([(1.0, 2.0), (lo, 1.0)]),
                 facts: None,
+                posed: false,
             }
             .with_runs()
             .with_singular(&[vertex(9)])
@@ -41256,6 +41333,7 @@ mod presentation_rows {
             extent: Some([(0.0, 1.0), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -41668,6 +41746,7 @@ mod presentation_rows {
             extent: Some([(-1.6, 1.1), (-0.5, 0.5)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         let local = Local {
@@ -43535,6 +43614,7 @@ mod presentation_rows {
                 extent: Some([(0.7, 1.3), (0.0, 1.0)]),
                 outer: None,
                 facts: None,
+                posed: false,
             }
             .with_runs();
             let s = cylinder();
@@ -43984,6 +44064,7 @@ mod presentation_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         by_ruling_holding(b, edges, holds, &[vertex(1)], cell)
@@ -44386,6 +44467,7 @@ mod presentation_rows {
             extent: Some([(-0.5, 2.5), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         let s = cylinder();
@@ -44564,6 +44646,7 @@ mod presentation_rows {
             extent: Some([(0.0, 2.0), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
         .with_vertex_runs(&[vertex(1)])
@@ -44918,6 +45001,7 @@ mod presentation_rows {
             extent: Some([(0.5, 1.5), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
         .with_vertex_runs(&[vertex(1)])
@@ -44957,6 +45041,7 @@ mod presentation_rows {
             extent: Some([(1.0, far), (0.2, 0.8)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
         .with_vertex_runs(&[vertex(1), vertex(6)]);
@@ -45190,6 +45275,7 @@ mod presentation_rows {
                 node_arc(12, [3, 1], k, (0.5, 1.0), false),
             ],
             facts: None,
+            posed: false,
             ..node_sector(10, Sector::Right, geom_brep::FaceSense::ALONG)
         }
         .with_runs();
@@ -45402,6 +45488,7 @@ mod presentation_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
         .with_vertex_runs(&[vertex(key)]);
@@ -45824,6 +45911,7 @@ mod presentation_rows {
             extent: Some([(0.0, 2.0), (-1.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -45981,6 +46069,7 @@ mod presentation_rows {
             extent: Some([(0.0, 2.6), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -46077,6 +46166,7 @@ mod presentation_rows {
                 extent: Some([(-1.6, 1.6), (-0.5, 0.5)]),
                 outer: None,
                 facts: None,
+                posed: false,
             }
             .with_runs();
             let s = cylinder();
@@ -46175,6 +46265,7 @@ mod presentation_rows {
             extent: Some([(-1.6, 2.6), (-1.5, 0.6)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         let s = cylinder();
@@ -46250,6 +46341,7 @@ mod presentation_rows {
             extent: Some([(-1.6, 2.6), (-1.5, 0.6)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         let s = cylinder();
@@ -46317,6 +46409,7 @@ mod presentation_rows {
             extent: Some([(-1.6, 7.0), (-1.5, 0.7)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -46622,6 +46715,7 @@ mod presentation_rows {
             extent: Some([(-0.5, 1.6), (-1.0, 0.3)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -46953,6 +47047,7 @@ mod presentation_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -47035,6 +47130,7 @@ mod presentation_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         let strip = (-0.148, 0.05);
@@ -47414,6 +47510,7 @@ mod presentation_rows {
                 extent: None,
                 outer: None,
                 facts: None,
+                posed: false,
             }
             .with_runs()
         };
@@ -49525,6 +49622,7 @@ mod presentation_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -51557,6 +51655,7 @@ mod presentation_rows {
                 extent: None,
                 outer: None,
                 facts: None,
+                posed: false,
             }
             .with_runs()
         }
@@ -51900,6 +51999,7 @@ mod presentation_rows {
                 extent: None,
                 outer: None,
                 facts: None,
+                posed: false,
             }
             .with_runs()
         };
@@ -52211,6 +52311,7 @@ mod presentation_rows {
             extent: Some([(0.5, 1.0), (-half, top)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         let local = Local {
@@ -52459,6 +52560,7 @@ mod presentation_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         b.vertices.insert(vertex(1), origin());
@@ -52525,6 +52627,7 @@ mod presentation_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         corner.edges[0].uses[0].plus = false;
@@ -52625,6 +52728,7 @@ mod presentation_rows {
             ]),
             extent: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -52852,6 +52956,7 @@ mod presentation_rows {
             ]),
             extent: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         const N: u32 = 6000;
@@ -53400,6 +53505,7 @@ mod presentation_rows {
             ]),
             extent: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         let s = floor();
@@ -54684,6 +54790,7 @@ mod presentation_rows {
             ]),
             extent: Some([(-1.6, 2.6), (-1.5, 0.6)]),
             facts: None,
+            posed: false,
         }
         .with_runs();
         let s = cylinder();
@@ -54989,6 +55096,7 @@ mod presentation_rows {
             extent: Some([(0.0, 1.5 * pi), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
         .with_singular(&[vertex(1)]);
@@ -55033,6 +55141,7 @@ mod presentation_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         let (lw, lc) = (
@@ -55156,6 +55265,7 @@ mod presentation_rows {
             extent: Some([(0.0, TURN), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
         .with_singular(&[vertex(1)]);
@@ -55271,6 +55381,7 @@ mod presentation_rows {
             ]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         c.edges[0].arc = line(apex, p0);
@@ -55313,6 +55424,7 @@ mod presentation_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         let lw = Local {
@@ -55408,6 +55520,7 @@ mod presentation_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
     }
 
@@ -55913,6 +56026,7 @@ mod presentation_rows {
             extent: Some([(0.0, 2.0), (0.0, 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
         .with_vertex_runs(&[vertex(1)])
@@ -56143,6 +56257,7 @@ mod presentation_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
         .with_vertex_runs(&[vertex(1)])
@@ -56359,6 +56474,7 @@ mod presentation_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
         .with_vertex_runs(&[vertex(1)]);
@@ -57244,6 +57360,7 @@ mod posed_rows {
             extent: Some([(e2, e1), (0.0, top.0)]),
             outer: Some(vec![(0, true), (1, true), (2, true)]),
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -57343,6 +57460,7 @@ mod posed_rows {
             loops: [None; 2],
             outer: Some((0..k).map(|i| (i, true)).collect()),
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -58002,6 +58120,7 @@ mod posed_rows {
             extent: None,
             outer: Some(vec![(0, true)]),
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -58175,6 +58294,7 @@ mod posed_rows {
             extent: Some([(-t_top, 0.0), (far, near)]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         (s, b)
@@ -58556,6 +58676,7 @@ mod posed_rows {
             extent: None,
             outer: Some(vec![(0, true)]),
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -58611,6 +58732,7 @@ mod posed_rows {
             extent: None,
             outer: Some(vec![(0, forward), (1, !forward)]),
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -58805,6 +58927,7 @@ mod posed_rows {
             extent: None,
             outer: Some(vec![(0, true), (1, t3 > t2), (2, false), (3, true)]),
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -58896,6 +59019,7 @@ mod posed_rows {
             extent: None,
             outer: Some(vec![(0, true), (1, true)]),
             facts: None,
+            posed: false,
         }
         .with_runs()
     }
@@ -59011,6 +59135,7 @@ mod posed_rows {
             extent: Some([(e2, e1 + 0.5), (low, low.abs())]),
             outer: None,
             facts: None,
+            posed: false,
         });
         let (s, cell) = (sphere(), ((1.29, 1.34), (-0.03, 0.03)));
         let (local, ball) = reach(&s, &b, cell);
@@ -59080,6 +59205,7 @@ mod posed_rows {
             extent: Some([(-ue, ue), (1.4, core::f64::consts::FRAC_PI_2)]),
             outer: None,
             facts: None,
+            posed: false,
         };
         (charted(b), ue)
     }
@@ -59348,6 +59474,7 @@ mod posed_rows {
             extent: Some([(phi - 1.0, phi + 1.0), (lat - 0.5, top)]),
             outer: None,
             facts: None,
+            posed: false,
         })
     }
 
@@ -59492,6 +59619,7 @@ mod posed_rows {
             extent: Some([(PI - 0.1, qu + 0.1), (qv - 0.1, a + 0.1)]),
             outer: None,
             facts: None,
+            posed: false,
         });
         for cell in [
             ((PI - 0.02, PI + 0.03), (-0.02, 0.03)),
@@ -59826,6 +59954,7 @@ mod margin_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
         .with_vertex_runs(&vertices.iter().map(|(k, _)| key(*k)).collect::<Vec<_>>())
@@ -59980,6 +60109,7 @@ mod margin_reach_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs()
         .with_vertex_runs(&vertices.iter().map(|(k, _)| key(*k)).collect::<Vec<_>>())
@@ -61894,6 +62024,7 @@ mod focal_rows {
             extent: Some([(corner.0, corner.0 + 1.5), (corner.1 - 0.2, corner.1 + 1.0)]),
             outer: None,
             facts: None,
+            posed: false,
         };
         (b, corner)
     }
@@ -62067,6 +62198,7 @@ mod focal_rows {
             ]),
             outer: None,
             facts: None,
+            posed: false,
         };
         let v = (corner.1 - 0.01, corner.1 + 0.005);
         assert_eq!(
@@ -62147,6 +62279,7 @@ mod focal_rows {
             ]),
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         // The plane of the rim, and its face: the rim's arc from the
@@ -62204,6 +62337,7 @@ mod focal_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
         }
         .with_runs();
         let s = cone();
@@ -62274,6 +62408,7 @@ mod focal_rows {
             extent: Some([(0.3, corner.0), (far.1, corner.1)]),
             outer: None,
             facts: None,
+            posed: false,
         };
         (b, corner)
     }
@@ -62340,6 +62475,7 @@ mod focal_rows {
             extent: Some([(start.0, far.0), (corner.1, far.1)]),
             outer: None,
             facts: None,
+            posed: false,
         };
         let u = (corner.0 - 0.01, corner.0 + 0.03);
         let read = on_wall(&b, &[0], true, u, (corner.1 - 0.03, corner.1 + 0.03));
@@ -62407,6 +62543,7 @@ mod focal_rows {
             extent: Some([(start.0 - 0.3, corner.0 + 0.1), (corner.1, corner.1 + 0.5)]),
             outer: None,
             facts: None,
+            posed: false,
         };
         let s = cone();
         let at = |v: (f64, f64)| {
@@ -64862,6 +64999,7 @@ mod lens_reading_rows {
             loops: [None; 2],
             closes: false,
             outer: None,
+            posed: false,
             facts: Some(Facts {
                 ties: kept,
                 ..Facts::default()
@@ -65091,6 +65229,7 @@ mod lens_reading_rows {
             loops: [None; 2],
             closes: false,
             outer: None,
+            posed: false,
             facts: Some(Facts {
                 ties: [
                     (key(11), vec![tie([1, 2], 1.0, 1.0)]),
@@ -65710,6 +65849,7 @@ mod crease_rows {
                 extent: None,
                 outer: None,
                 facts: None,
+                posed: false,
                 unmet: None,
                 closes: false,
                 loops: [None; 2],
@@ -65739,6 +65879,7 @@ mod crease_rows {
                 extent: None,
                 outer: None,
                 facts: None,
+                posed: false,
                 unmet: None,
                 closes: false,
                 loops: [None; 2],
@@ -65878,6 +66019,7 @@ mod crease_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
             unmet: None,
             closes: false,
             loops: [None; 2],
@@ -65992,6 +66134,7 @@ mod crease_rows {
             extent: None,
             outer: None,
             facts: None,
+            posed: false,
             unmet: None,
             closes: false,
             loops: [None; 2],
