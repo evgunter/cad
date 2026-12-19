@@ -3536,3 +3536,9 @@ Times in this entry are clock readings where given. The first three items happen
   - **So the two keys are not one rule.** N's key (every `full_turn()`) is the candidate.
   - **The lane is told** to confirm N2 on the 4 mirrored legs and the two-poles face only, then run N1's full list. My prediction: all green.
   - **Slip:** the note's commit carries the lane's session id in its Claude-Session trailer, not mine. It stays as is (no history rewrite).
+- 2026-12-19 18:47Z — **Ev answered PR 9013: yes** ("i think this is good; i don't have all the context but nothing seems concerning so i'm happy with it").
+- 18:49Z — **Recorded on PR 9013.**
+  - The fork-log row's second half (the decision; the match "all three"; first-report tokens; bytes 74 and 254, Fable = C, Opus = A and B) is at `70b1cf2144`.
+  - The answer is at the top of the body, and `[ev]` is off the title. It merges to main on green.
+  - **PR 9017** lands in its "yes" state, `19c101051c`: its lane (`session_01EdpJs4zVnnrpAb4d2d88KP`) merges main once 9013 lands, checks its docs against the sentence, and pushes once. I merge on green.
+- **PR 9607:** the main merge `d13de378e8` is cleared to push. The only conflict was the unit row: main's frontmatter, the fix pass's sentence.
