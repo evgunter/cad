@@ -3309,3 +3309,4 @@ Times in this entry are clock readings where given. The first three items happen
   - Taken: E1, `len` back at `distance` (census.rs:1588), and `Span::extent` at 413 either justified or moved. E2, a row for `edge_vertex_at(cut.s, e.len)` at 4020 or a named survivor.
   - Fix pass 3 went to the lane. I read the delta myself, and the PR merges after 9580.
   - Corrected my 11:31Z entry, which stated the lane's withdrawn mechanism as the cause.
+- 2026-12-19 13:52Z — PR 9607: R2's report is in (oneround/review-march-state-6242a908 @ 403784487c, review/PR-9607/report.md). APPROVE-WITH-FIXES, with 1 MAJOR (the four broken doc links, already held as 5c65112c6) and 5 MINORs. R1 is still out. Adjudication waits for both reports and the pre-note.
