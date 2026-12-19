@@ -344,12 +344,13 @@ fn embedded_in_every_pose<T: Scalar>(
     ops: Vec<(&str, AtRestBody<T>)>,
     pinned: impl Fn(&str, &str) -> Option<Kinds>,
 ) {
+    let mut survey = String::new();
     for (op, body) in &ops {
         for (pose, body) in poses(body) {
             let what = format!("{witness}, {op}, {pose}, at {scalar}");
             if std::env::var_os("NO_CR_SURVEY").is_none() {
                 let v = format!("{:?}", verdict(&what, &body));
-                eprintln!("CRV {what} => pinned {:?} => {}", pinned(op, pose), &v[..v.len().min(200)]);
+                survey += &format!("CRV {what} => pinned {:?} => {}\n", pinned(op, pose), &v[..v.len().min(200)]);
                 continue;
             }
             match pinned(op, pose) {
@@ -358,6 +359,7 @@ fn embedded_in_every_pose<T: Scalar>(
             }
         }
     }
+    assert!(survey.is_empty(), "survey\n{survey}");
 }
 
 /// **At `Interval` the ops `reflex` names refuse in the poses `posed`
