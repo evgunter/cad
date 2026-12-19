@@ -133,8 +133,9 @@ pub enum Provenance {
     /// copy gives an edge no parent but its record's however often it
     /// repeats the hop, and its hops cycle only where the records do.
     /// None of them is a list of mints: each is written in kill order,
-    /// which can put a child before its parent. Every reader chases them
-    /// through one walk, [`split_lineage_root`].
+    /// which can put a child before its parent. [`split_lineage_root`]
+    /// is the walk that chases the records and their copies to a root,
+    /// refusing exactly where they cycle.
     SplitEdge {
         /// The edge that was split (a surviving key: it becomes the
         /// first child).
@@ -605,7 +606,11 @@ mod lineage_walk_rows {
     /// **A lineage that comes back to a key refuses, carrying the start,
     /// wherever the cycle sits.** Cycles of every length from 1 (a key
     /// its own parent) to 40, entered after a tail of every length from 0
-    /// to 40, so the cycle is met both at the start and past it.
+    /// to 40, so the cycle is met both at the start and past it. Brent's
+    /// walk refuses within `2 (tail + cycle + 1) + cycle` reads of a
+    /// parent, so a walk that has read `4 (tail + cycle) + 8` without
+    /// refusing would never stop, and the row panics there instead of
+    /// hanging.
     #[test]
     fn a_cycle_refuses_wherever_it_sits() {
         let e = edges(81);
@@ -615,7 +620,20 @@ mod lineage_walk_rows {
                 let mut hops: BTreeMap<_, _> =
                     (0..tail + cycle - 1).map(|i| (e[i], e[i + 1])).collect();
                 hops.insert(e[tail + cycle - 1], e[tail]);
-                let (root, _) = walk(&hops, e[0], None);
+                let (cap, mut reads) = (4 * (tail + cycle) + 8, 0_usize);
+                let root = split_lineage_root(
+                    e[0],
+                    |k| {
+                        reads += 1;
+                        assert!(
+                            reads <= cap,
+                            "a cycle of {cycle} after a tail of {tail}: \
+                             {reads} parent reads and no refusal"
+                        );
+                        hops.get(&k).copied()
+                    },
+                    |_| false,
+                );
                 assert_eq!(
                     root,
                     Err(SplitLineageCycle { edge: e[0] }),

@@ -460,20 +460,11 @@ impl Through {
         // Each seam the union split off an edge lies along it; each
         // vertex it minted lies on every edge of the tool its own edges
         // are pieces of.
-        let tool_edge = |e: EdgeKey| -> Result<Option<EdgeKey>, BooleanError> {
-            let root = fused
-                .split_root(e, |k| edges.contains_key(&k))
-                .map_err(BooleanError::SplitLineage)?;
-            Ok(edges.get(&root).copied())
-        };
-        let mut seam_edges: BTreeMap<EdgeKey, EdgeKey> = BTreeMap::new();
-        for &e in &seams {
-            if let Some(parent) = fused.split_parent(e)
-                && let Some(t) = tool_edge(parent)?
-            {
-                seam_edges.insert(e, t);
-            }
-        }
+        let tool_edge = |e: EdgeKey| tool_edge_of(e, |k| fused.split_parent(k), &edges);
+        let seam_edges: BTreeMap<EdgeKey, EdgeKey> = seams
+            .iter()
+            .filter_map(|&e| Some((e, tool_edge(fused.split_parent(e)?)?)))
+            .collect();
         let first_held = |f: FaceKey| {
             held_by
                 .get(&f)
@@ -489,7 +480,7 @@ impl Through {
             .collect();
         let mut crossings: BTreeMap<VertexKey, Vec<EdgeKey>> = BTreeMap::new();
         for (e, edge) in fused.edges() {
-            let Some(t) = tool_edge(e)?.or_else(|| seam_edges.get(&e).copied()) else {
+            let Some(t) = tool_edge(e).or_else(|| seam_edges.get(&e).copied()) else {
                 continue;
             };
             let he = |h| fused.get_half_edge(h).map(|d| d.start);
@@ -1103,6 +1094,26 @@ fn last_holdings<T: AtRestPolicy>(material: &ToolMaterial<T>) -> &Holdings {
         .holdings
 }
 
+/// The tool's edge `e` is a piece of: `e`'s split lineage, read
+/// through `parent`, walked up to the first key `edges` maps to a tool
+/// edge, and that tool edge; `None` where the lineage reaches none. The
+/// walk passes seams and every other key with a record alike, however
+/// many.
+///
+/// # Panics
+///
+/// Where the lineage cycles: `parent` reads the material's own
+/// `SplitEdge` records, which never cycle (`Provenance::SplitEdge`).
+fn tool_edge_of(
+    e: EdgeKey,
+    parent: impl FnMut(EdgeKey) -> Option<EdgeKey>,
+    edges: &BTreeMap<EdgeKey, EdgeKey>,
+) -> Option<EdgeKey> {
+    let root = crate::split_lineage_root(e, parent, |k| edges.contains_key(&k))
+        .unwrap_or_else(|cycle| unreachable!("{cycle}: see `material::tool_edge_of`'s Panics"));
+    edges.get(&root).copied()
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -1320,6 +1331,47 @@ mod tests {
             vertex_at(&tool, [0.0, 0.0, 1.0]).unwrap(),
             "the plate's corner"
         );
+    }
+}
+
+#[cfg(test)]
+mod tool_edge_rows {
+    #![allow(clippy::unwrap_used)]
+
+    use std::collections::BTreeMap;
+
+    use slotmap::SlotMap;
+
+    use super::tool_edge_of;
+    use crate::entity::EdgeKey;
+
+    fn edges<const N: usize>() -> [EdgeKey; N] {
+        let mut arena = SlotMap::<EdgeKey, ()>::with_key();
+        [(); N].map(|()| arena.insert(()))
+    }
+
+    /// **A lineage through seams reaches its tool edge, however long.**
+    /// Seam `e` was split off seam `p`, which was split off `q`, an edge
+    /// the tool's `t` stands for; no other key has a record, so the
+    /// material's hops are empty and no count of them bounds the walk.
+    #[test]
+    fn a_seam_split_off_a_seam_reaches_the_tool_edge() {
+        let [e, p, q, t] = edges();
+        let parents = BTreeMap::from([(e, p), (p, q)]);
+        let edges = BTreeMap::from([(q, t)]);
+        let up = |k| parents.get(&k).copied();
+        assert_eq!(tool_edge_of(e, up, &edges), Some(t));
+        assert_eq!(tool_edge_of(p, up, &edges), Some(t));
+        assert_eq!(tool_edge_of(e, up, &BTreeMap::new()), None);
+    }
+
+    /// **A lineage that cycles panics**, naming the edge asked about.
+    #[test]
+    #[should_panic(expected = "cycles")]
+    fn a_cycling_lineage_panics() {
+        let [e, p, q, t] = edges();
+        let cycle = BTreeMap::from([(e, p), (p, e)]);
+        let _ = tool_edge_of(e, |k| cycle.get(&k).copied(), &BTreeMap::from([(q, t)]));
     }
 }
 

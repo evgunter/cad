@@ -397,10 +397,10 @@ impl<K: Ord + Clone> Obstacles<K> {
     ///
     /// # Panics
     ///
-    /// Where the lineage cycles, even where `stop` would end the walk at a
-    /// key it has seen before: `stop` sees each edge once. `split_from`
-    /// holds copies of the recorded booleans' `SplitEdge` records, and a
-    /// copy cycles only where the records do, which they never do
+    /// Where the lineage comes back to a key, before `stop` is asked of
+    /// it again: `stop` sees each edge once. `split_from` holds copies of
+    /// the recorded booleans' `SplitEdge` records, and a copy cycles only
+    /// where the records do, which they never do
     /// (`topo::Provenance::SplitEdge`).
     fn up_lineage<T: geom_core::Real>(
         &self,
@@ -408,19 +408,28 @@ impl<K: Ord + Clone> Obstacles<K> {
         e: EdgeKey,
         mut stop: impl FnMut(EdgeKey) -> bool,
     ) {
+        let cycled = || -> ! {
+            unreachable!(
+                "{}: see `borders::Obstacles::up_lineage`'s Panics",
+                topo::SplitLineageCycle { edge: e }
+            )
+        };
         let mut chain = BTreeSet::new();
         topo::split_lineage_root(
             e,
-            |e| match body.edge_provenance_of(e) {
+            |k| match body.edge_provenance_of(k) {
                 Some(Provenance::SplitEdge { edge }) => Some(*edge),
                 Some(_) => None,
-                None => self.split_from.get(&e).copied(),
+                None => self.split_from.get(&k).copied(),
             },
-            |e| chain.insert(e) && stop(e),
+            |k| {
+                if !chain.insert(k) {
+                    cycled();
+                }
+                stop(k)
+            },
         )
-        .unwrap_or_else(|cycle| {
-            unreachable!("{cycle}: see `borders::Obstacles::up_lineage`'s Panics")
-        });
+        .unwrap_or_else(|_| cycled());
     }
 
     /// **The rule on held faces**: each of `holders`, the faces of
