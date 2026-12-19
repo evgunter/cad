@@ -31,3 +31,7 @@ Split:
 - (4) `meeting_lines_hold`: under-proves today (B), or already conforms (A, C; C unchecked on `reach_from`).
 - (5) Ratified text: whether PR 7948's lever bullet must be scoped for budgets (C), or nothing in PR 7948 changes (A); B would optionally qualify one sentence.
 - (6) `cap_pair_corner` on a meridian arc: A says today's reading overstates by up to 2. B and C find no outcome change.
+
+## Round 2
+
+- Dispatched at 00:13Z by message: each designer reads its own brief on `oneround/briefs` @ `4b1122bc174` (`briefs/sine-r2-to-{A,B,C}.md`). The six questions are the same for each but for the letter, followed by the other two first reports, whole. They cover: the definite arm (A's strip against C's premise 2); `line_pairs`; the spline row; `meeting_lines_hold`'s Zero; PR 7948's lever bullet and the re-posing clause; `cap_pair_corner` on a meridian arc.
