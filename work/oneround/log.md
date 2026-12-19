@@ -3454,3 +3454,11 @@ Times in this entry are clock readings where given. The first three items happen
   - **Filed:** the STEP round trip is not bit-for-bit, since import always squares (94% on main too).
   - **Told to push.** A delta read follows, and the PR merges after 9580.
 - 17:08Z — **PR 9031 pushed at `aa4cccb8ac`** (ruling (i) and the body updated; the STEP round-trip issue filed). The merge ref failed (dirty against main: two conflicts, `projected.rs` and `mutants.rs`). Told to merge main now, in one push, so the delta read has a run. The delta read goes to the original reviewer (`session_01EdpJs6MDkVHcWvzqZrYFoj`) on the merged head.
+- 17:20Z — **The session moved to a new container.** Worktrees were re-made from the remote, and nothing unpushed was lost (all was pushed).
+- **Corner fork, round 19 run R** (lane note `lane/round19-R-1718.md` @ `4241a011d`). CR_SEAM3 sits inside the SEAMSTART block, so R is encl + SLACK2 + INNER + SHEETFIX.
+  - **Green:** the mirrored vertex without SEAMSTART.
+  - **Red:** the cone top's four mirrored legs (INNER's inner end lands on the mirrored cone's seam at 2π; main's outward window and P's seam start both pass), and the two-poles face (red from CR_INNER on, green on main).
+  - **The revolved-ball half-turn clause** is red on main's walk too: the lane's own restatement.
+  - **So:** SEAMSTART costs the vertex, INNER costs the cone legs and the two-poles face, and main's outward windows pass both.
+  - **The lane runs** S (encl + SLACK2 + SHEETFIX, with neither INNER nor SEAMSTART) on the full list, and N (B's narrowed seam start).
+  - **Round 20 to the designers** (`briefs/corner-r20.md` @ `d711e09b7`): what does INNER buy now that the sheets fix is in?
