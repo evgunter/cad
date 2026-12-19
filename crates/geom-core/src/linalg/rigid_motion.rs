@@ -336,29 +336,28 @@ const KEPT_GRAM_DEFECT: f64 = 9.0 * crate::UNIT_ROUNDOFF;
 /// less its identity term, read exactly ([`crate::exact::Expansion`])
 /// and rounded once. A non-finite entry is not within.
 ///
-/// The exact read is asked only where the plain `f64` entry cannot
-/// settle it: the plain sum of three products is within `γ₃·Σ|xᵢyᵢ|` of
-/// the exact one (`γ₃ = 3u/(1 − 3u)`), and the identity's subtraction
-/// adds at most a unit of the result. An entry farther than that bound
-/// from the threshold, either side, is decided by it; the exact
-/// expansion (a few allocations) is read for the rest.
+/// Each entry is first evaluated at [`Interval`](crate::Interval), whose
+/// enclosure holds the exact entry: an enclosure wholly within the
+/// threshold, or wholly past it on one side, decides the entry. Only an
+/// enclosure that straddles the threshold reads the exact expansion (a
+/// few allocations), so the decision is the exact read's on every input.
 fn exact_gram_within(cols: [[f64; 3]; 3]) -> bool {
+    use crate::Interval;
     use crate::exact::Expansion;
-    const U: f64 = crate::UNIT_ROUNDOFF;
+    // from_f64: concrete — a stored column's f64 entries (and the identity's 1), each exactly
+    let lift = Interval::from_f64;
     (0..3).all(|i| {
         (i..3).all(|j| {
             let (x, y) = (cols[i], cols[j]);
-            let plain = x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
-            let plain = if i == j { plain - 1.0 } else { plain };
-            let terms = (x[0] * y[0]).abs() + (x[1] * y[1]).abs() + (x[2] * y[2]).abs();
-            // γ₃ with room for the bound's own rounding, the
-            // subtraction's unit, and an absolute floor for underflow.
-            let reach = 3.01 * U * terms + 1.01 * U * plain.abs() + f64::MIN_POSITIVE;
-            if plain.abs() + reach <= KEPT_GRAM_DEFECT {
-                return true;
-            }
-            if plain.abs() - reach > KEPT_GRAM_DEFECT {
-                return false;
+            let sum = lift(x[0]) * lift(y[0]) + lift(x[1]) * lift(y[1]) + lift(x[2]) * lift(y[2]);
+            let entry = if i == j { sum - lift(1.0) } else { sum };
+            if let Some((lo, hi)) = entry.told_reading().ends() {
+                if lo >= -KEPT_GRAM_DEFECT && hi <= KEPT_GRAM_DEFECT {
+                    return true;
+                }
+                if lo > KEPT_GRAM_DEFECT || hi < -KEPT_GRAM_DEFECT {
+                    return false;
+                }
             }
             let mut e = Expansion::product(x[0], y[0]);
             e.add_expansion(&Expansion::product(x[1], y[1]));
@@ -6137,13 +6136,13 @@ mod mint_rows {
         }
     }
 
-    /// **The keep's plain filter decides as the exact read does**: on
+    /// **The keep's `Interval` read decides as the exact read does**: on
     /// columns jogged to straddle the keep threshold (entries 4 to 14 u
     /// off), `exact_gram_within` against every entry read exactly, with
-    /// no filter. The two agree on every draw, and some draws fall on each
-    /// side of the threshold and inside the filter's reach.
+    /// no `Interval` read first. The two agree on every draw, and some draws fall on each
+    /// side of the threshold.
     #[test]
-    fn the_keeps_plain_filter_decides_as_the_exact_read() {
+    fn the_keeps_interval_read_decides_as_the_exact_read() {
         use crate::exact::Expansion;
         let exact = |cols: [[f64; 3]; 3]| {
             (0..3).all(|i| {
@@ -6159,7 +6158,7 @@ mod mint_rows {
                 })
             })
         };
-        let mut rng = fuzz::start("rigid_motion::mint_rows::keep_filter");
+        let mut rng = fuzz::start("rigid_motion::mint_rows::keep_interval_read");
         let (mut kept, mut not) = (0usize, 0usize);
         for _ in 0..fuzz::scaled(20_000) {
             let d = &mut rng;
