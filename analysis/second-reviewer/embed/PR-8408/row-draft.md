@@ -49,6 +49,8 @@
   - Third (after delta round 2 and the addendum; `briefs/fix-near-run-3.md` @ `d0e5fcf56a` items 1 to 9, items 10 to 13 by message): 13 commits, `c2f49a52b0`..`9e7425bc19`, 15 files, +684 −348. Against main `cf50f8350f`: 58 files, +7,587 −118.
   - Merge of main `bf4bee2c0d`, during delta read 3: `c50ae8dec6`, then `b173afe47b` and `a91260640d` (1 file, +3 −1 after the merge). Against main: 58 files, +7,589 −118. `embed/near-run` is at `a91260640d`.
   - Closing commit (after delta read 3's adjudication): `517f9b717a` on `embed/near-run-pins`, 5 files, +125 −29. The whole ring's K·ε arms accept any refusal the edge allows; the cells bars say how they are refreshed; the spline row says what it blocks; two P3 rows are filed (the part reading's stall stop, main's turned notch's print-only skip). Against main `bf4bee2c0d`: 60 files, +7,685 −118.
+  - Second merge of main after the closing commit, made when work resumed after the usage limit: `4321b9f37a` (main `289bf39827`), committed 2026-12-19T19:24Z. Two files conflicted (`.config/nextest.toml`, `crates/geom-brep/src/lib.rs`), both resolved as the union of the two sides. Pushed to `embed/near-run` at 20:42Z. Against main: 60 files, +7,685 −118. Main had moved again by the push, so the PR conflicted and CI created no run.
+  - Third merge of main: `c3e36d6d14` (main `6629bfb3b6`), committed 20:44Z. Only `.config/nextest.toml` conflicted, resolved by keeping both sides' slow-set lines. Against main: 60 files, +7,685 −118; the file set against main equals the unit's (`bf4bee2c0d..517f9b717a`).
 - **Hosted CI on the final head** («TODO: final head»): «TODO: hosted CI result and run id on the final head».
 
 ## Quality of the review
@@ -70,7 +72,9 @@
   - Bilateral: the whole slit ring's cost at K·ε is the design at an undecidable edge (R1 NOTE, R2 item 13). Filed as a P3 row: the part reading has no stall stop.
   - TAKEN from one side, as one closing commit: R2 n1 (the K·ε arms accept any refusal the edge allows; R1 had confirmed the rounding reading, so the two agree on the fact and differ on what to pin); R1's notes on the cells bars (re-measure, never raise by hand) and on the spline row (say what it blocks: no-run-gate, PR 8537); R1's note on main's turned-notch print-only skip, filed and not fixed here. NOT TAKEN: R2's style note on the `Tally` alias.
   - Adjudication (unblinded, 12:5xZ). No tally candidate.
-- **Second merge addendum (`c50ae8dec6`, main `bf4bee2c0d`, head `a91260640d`; sent to both at 12:5xZ on 2026-12-17).** R1: «TODO: R1's verdict and MAJOR / MINOR / NOTE on the second addendum». R2: «TODO: R2's verdict and MAJOR / MINOR / NOTE on the second addendum». Adjudication: «TODO: adjudication of the second addendum».
+- **Second merge addendum (`c50ae8dec6`, main `bf4bee2c0d`, head `a91260640d`; sent to both at 12:5xZ on 2026-12-17).** R1: APPROVE, no findings; two combined-diff hunks, each keeping both sides; `FaceSense::ALONG` is the old `true`; 73 rows at 1e-9 and the census pass. R2: no report; its session hit the weekly usage limit at about 14:00Z with 74 rows passed and none red, and its third addendum covered this merge instead. Nothing to adjudicate.
+- **Third merge addendum (merges 1 and 2; brief `briefs/review-near-run-merge-addendum-3.md` @ `9a5e9549bc`, sent to both at 19:3xZ on 2026-12-19; R2 read both merges, R1 merge 2 only).** R1: APPROVE, no findings; main's exports kept beside the unit's; the merged file set against main is exactly the unit's; the hold sites and the verdict order (`Crossed`, `Violated`, held or lower refusal, `Holds`) unchanged on the merged tree; 54 of 54 rows at 1e-9. R2: APPROVE on both merges, no findings; no unit file differs from `517f9b717a`; the asks' call site and the hold match line for line; 50 of 50 rows at 1e-9 (three slow rows left out for time). Bilateral, same verdict. Nothing to adjudicate.
+- **Fourth merge addendum (merge 3 `c3e36d6d14`; brief `briefs/review-near-run-merge-addendum-4.md` @ `061b13d458`, sent to both at 21:0xZ).** Sent because main's `289bf39827..6629bfb3b6` moved `injective.rs` by +2,337 −240 (EMBEDCORNER's corner readings in the walk). R1: APPROVE, one NOTE. The slow-set names, compared as sets, drop nothing of main's but the unit's two renames. Main's rewrite of `present_plane` reaches one ask read, through `plane_part_corners`; by inspection it keeps the hull premise, and no row reaches the new arm, which the filed P2 plane-part row covers. 72 of 72 rows pass at 1e-9: the unit's 54, and main's 18 new `injective.rs` rows. R2: «TODO: R2's verdict and findings on the fourth addendum». Adjudication: «TODO: adjudication of the fourth addendum».
 - **The closing commit `517f9b717a` was read by the orchestrator only.** The analysis file says it is "folded into the merge addendum"; the addendum as sent names the head `a91260640d`, and the commit is on `embed/near-run-pins` alone.
 
 ## Time (wall-clock, as the harness, the reports and git report it)
@@ -96,10 +100,17 @@
 | delta read 3, R1 | 11:4xZ | 12:12Z | the report: about 30 m |
 | delta read 3, R2 | 11:4xZ | 12:46Z | the report: 11:44–12:46Z, about 1 h |
 | closing commit | not recorded | `517f9b717a` committed 12:59Z | not recorded |
-| second merge addendum, R1 | 12:5xZ | «TODO: R1's report time» | «TODO» |
-| second merge addendum, R2 | 12:5xZ | «TODO: R2's report time» | «TODO» |
+| second merge addendum, R1 | 12:5xZ | 13:24Z | about 30 m |
+| second merge addendum, R2 | 12:5xZ | cut by the usage limit, about 14:00Z | no report |
+| the usage limit (lane and R2) | 2026-12-17 about 14:00Z | work resumed 2026-12-19T18:33Z | about 52 h 30 m |
+| second merge of main | 18:33Z | `4321b9f37a` committed 19:24Z | about 51 m |
+| third merge addendum, R1 | 19:3xZ | 20:22Z | about 47 m (the report: about 45 m) |
+| third merge addendum, R2 | 19:3xZ | 20:45Z | about 1 h 10 m (the report: 19:36–20:46Z) |
+| third merge of main | after 20:42Z's push | `c3e36d6d14` committed 20:44Z | about 2 m between the push and the commit |
+| fourth merge addendum, R1 | 21:0xZ | 21:49Z | about 42 m (the report: about 75 m) |
+| fourth merge addendum, R2 | 21:0xZ | «TODO: R2's report time» | «TODO» |
 
-Dispatch to merge: from 2026-11-30 (time not recorded) to PR 8408's `merged_at`, «TODO: merged_at». Waits the agents did not cause, where known: the implementation phase includes a stop on the merged head (2026-12-05 19:44Z), a design fork answered by Ev (PR 8452, 2026-12-06) and the re-aim that followed; the first fix pass's hosted slow-set job died 4 of 4 times on a runner shutdown; R2's builds were killed for memory at three jobs in delta rounds 1 and 2, and R1's first build in delta read 3; the author's box failed the fast-set bars script (factor 0.61) in the third pass and re-timed rows alone. Not subtracted.
+Dispatch to merge: from 2026-11-30 (time not recorded) to PR 8408's `merged_at`, «TODO: merged_at». Waits the agents did not cause, where known: the implementation phase includes a stop on the merged head (2026-12-05 19:44Z), a design fork answered by Ev (PR 8452, 2026-12-06) and the re-aim that followed; the first fix pass's hosted slow-set job died 4 of 4 times on a runner shutdown; R2's builds were killed for memory at three jobs in delta rounds 1 and 2, and R1's first build in delta read 3; the author's box failed the fast-set bars script (factor 0.61) in the third pass and re-timed rows alone; the lane and R2 hit the weekly usage limit from about 2026-12-17 14:00Z to 2026-12-19 10:00Z, and work resumed at 18:33Z; main moved twice more while the merges were gated, so each push found the PR conflicting; the lane's container restarted during the third merge's gates. Not subtracted.
 
 ## Tokens (as the harness reports them; a later phase is its session total minus the earlier reading)
 
@@ -114,11 +125,13 @@ Dispatch to merge: from 2026-11-30 (time not recorded) to PR 8408's `merged_at`,
 | delta round 2, R2 | 142 | 40,751 | 45,039,841 | 580,491 | 14.47 |
 | first merge addendum and delta read 3, R1 | 77 | 24,975 | 22,682,802 | 1,072,496 | 22.70 |
 | first merge addendum and delta read 3, R2 | 91 | 21,232 | 31,397,368 | 1,249,472 | 16.70 |
-| second merge addendum, R1 | «TODO» | «TODO» | «TODO» | «TODO» | «TODO» |
-| second merge addendum, R2 | «TODO» | «TODO» | «TODO» | «TODO» | «TODO» |
+| second and third merge addenda, R1 | 56 | 13,572 | 18,177,061 | 614,409 | 14.01 |
+| second (cut) and third merge addenda, R2 | 69 | 13,671 | 26,229,447 | 690,758 | 11.05 |
+| fourth merge addendum, R1 | 28 | 8,032 | 9,481,444 | 19,487 | 2.53 |
+| fourth merge addendum, R2 | «TODO» | «TODO» | «TODO» | «TODO» | «TODO» |
 | blind coding | missing | | | | missing |
 
-The first merge addendum and delta read 3 are one reading per reviewer: the two turns are not separable from the session totals. The session totals at that reading: R1 461 / 232,371 / 88,482,216 / 2,407,987 / USD 64.47; R2 651 / 201,823 / 146,973,523 / 2,632,644 / USD 54.50. R2's delta-round figure was read at 19:2xZ, after its turn ended; its first reading at 18:5xZ still showed the first round's totals.
+The first merge addendum and delta read 3 are one reading per reviewer: the two turns are not separable from the session totals. The session totals at that reading: R1 461 / 232,371 / 88,482,216 / 2,407,987 / USD 64.47; R2 651 / 201,823 / 146,973,523 / 2,632,644 / USD 54.50. R2's delta-round figure was read at 19:2xZ, after its turn ended; its first reading at 18:5xZ still showed the first round's totals. The second and third merge addenda are likewise one reading per reviewer (R1 read at 2026-12-19 20:23Z, R2 at 21:06Z): R1 517 / 245,943 / 106,659,277 / 3,022,396 / USD 78.48; R2 720 / 215,494 / 173,202,970 / 3,323,402 / USD 65.55. The fourth addendum's R1 reading, at 21:49Z: 545 / 253,975 / 116,140,721 / 3,041,883 / USD 81.01.
 
 The implementer's sessions were not read at their phase boundaries, so no per-phase figure exists. No source records a reading of the first lane's session. The second lane's session, read once at «TODO: time of the implementer's token reading», showed «TODO: implementer's input, output, cache read, cache write and cost»; whether that is the session's whole usage since 2026-12-06 is «TODO: whether the reading is the session's whole usage».
 
@@ -128,9 +141,10 @@ The implementer's sessions were not read at their phase boundaries, so no per-ph
 - **The implementer is not the Opus that rule 2 assumes, for the whole unit.** A Fable 5.2 lane began it on 2026-11-30 under the retired protocol; an Opus 5.5 lane carried it from 2026-12-06 and made every fix pass. The code under review is the work of both models.
 - **The orchestrator's error.** The first brief and dispatch took the frozen head as `gate ok` on run 49155922231, made while the PR was a draft, in which every job is skipped. The first real gate on the head (run 49191041831, on readying) is red, as both reviewers' M1 says; checked from the check-runs at 02:15Z.
 - **Inputs that moved under the pair.** R1's first report cites its probe branch at `bf5fd32ad6`; its session summary says the scripts moved to `34afbb0e13` after the report. Before the delta round the lane replaced the PR body (the orchestrator changed only the footer's session link). In delta round 2 both reviewers found the body still describing `ec90ea2147` and read the brief's account instead.
-- **Main was merged into the branch twice during review**, each read as an addendum: `2910fc0200` (main `cf50f8350f`), read by both; `c50ae8dec6` (main `bf4bee2c0d`, head `a91260640d`), sent to both at 12:5xZ on 2026-12-17, results «TODO: second merge addendum results». Besides these, the first fix pass merged main four times and the second once.
+- **Main was merged into the branch four times during review**, each read as an addendum: `2910fc0200` (main `cf50f8350f`), read by both; `c50ae8dec6` (main `bf4bee2c0d`), read by R1 in the second addendum and by R2 in the third; `4321b9f37a` (main `289bf39827`), read by both in the third; `c3e36d6d14` (main `6629bfb3b6`), read by both in the fourth. Besides these, the first fix pass merged main four times and the second once.
+- **R2's second merge addendum never finished**: the weekly usage limit stopped its session, and the lane's, at about 2026-12-17 14:00Z. R2's third addendum covered the merge it had not read, so every merge was read by both.
 - **The third pass's items 10 to 13 went to the lane by message**, not in the committed brief.
 - **The closing commit was read by the orchestrator only**, not by the pair.
 - **The delta rounds, the addenda and delta read 3 were not blind-coded**; their correspondence above is the orchestrator's, unblinded.
-- **Source disagreements, recorded as found.** The second pass's commits: 24 lane commits and one merge in the analysis file, 22 and one in git. The first merge's conflicting files: eight in the analysis file, six in R1's addendum report. R1's first addendum: about 45 m by its report, under 20 m between dispatch (00:5xZ) and delivery (01:09Z). `6a9e37c9b1`: the analysis file and the EMBED log call it a merge of main (`933ef3af2c`); in git it is a single-parent commit two after that merge (`632985c35e`). R1's delta read 3: "three notes" in its opening line, four NOTEs in its findings.
+- **Source disagreements, recorded as found.** The second pass's commits: 24 lane commits and one merge in the analysis file, 22 and one in git. The first merge's conflicting files: eight in the analysis file, six in R1's addendum report. R1's first addendum: about 45 m by its report, under 20 m between dispatch (00:5xZ) and delivery (01:09Z). `6a9e37c9b1`: the analysis file and the EMBED log call it a merge of main (`933ef3af2c`); in git it is a single-parent commit two after that merge (`632985c35e`). R1's delta read 3: "three notes" in its opening line, four NOTEs in its findings. R1's fourth addendum: about 75 m by its report, about 42 m between dispatch (21:0xZ) and delivery (21:49Z).
 - Adjudication throughout was UNBLINDED.
