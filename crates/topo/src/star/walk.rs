@@ -734,4 +734,120 @@ mod tests {
         }
         assert!(cuts >= 4, "the rows cut at their datums' extrema: {cuts}");
     }
+
+    /// **A reflex corner's bisector is read at the lesser of its two
+    /// edges' reaches.** An L-shaped prism's reflex profile corner at
+    /// `(1, 1)` leaves along edges of lengths 3 and 2 in the top face; the
+    /// top face's corner there is turned past half a turn, so the walk
+    /// bisects it, and the bisector, which runs past half a turn from
+    /// each edge, reads no farther than the shorter of them, 2.
+    #[test]
+    fn a_reflex_corners_bisector_reads_its_shorter_edges_reach() {
+        let profile = [
+            (0.0, 0.0),
+            (4.0, 0.0),
+            (4.0, 1.0),
+            (1.0, 1.0),
+            (1.0, 3.0),
+            (0.0, 3.0),
+        ];
+        let prism = crate::test_support_fixtures::prism::<f64>(&profile, 0.5, Tol::witness());
+        let star = Star::walk(
+            &prism.body,
+            prism.top[3],
+            &SlitTips::of(&prism.body),
+            band(),
+        )
+        .unwrap();
+        let reaches: Vec<_> = star
+            .bounds
+            .iter()
+            .filter(|b| !b.real())
+            .map(|b| match b.support() {
+                crate::bound_side::BoundSupport::Bisector { reach, .. } => reach,
+                other => panic!("a divider stands on its bisector: {other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            reaches.len(),
+            1,
+            "the top face's reflex corner holds one bisector: {star:?}"
+        );
+        let Some(geom_brep::LeverBounds::Exact(l)) = reaches[0] else {
+            panic!("two chords' reach is exact: {reaches:?}")
+        };
+        assert!(
+            (l.length() - 2.0).abs() < 1e-12,
+            "the shorter edge's reach, 2: {l:?}"
+        );
+    }
+
+    /// **A cut inside a piece reads the segment joining its bounds' far
+    /// points.** A box's corner at the origin leaves along edges of lengths
+    /// 1, 3 and 2; refined against a tilted partner cone at the corner, each
+    /// cut lies strictly inside a face's quarter-turn and reaches as far as
+    /// its ray meets the chord between the two edges' far vertices, not
+    /// the lesser of the two edges' reaches.
+    #[test]
+    fn a_refine_cut_reaches_the_chord_between_its_bounds_far_points() {
+        let profile = [(0.0, 0.0), (1.0, 0.0), (1.0, 3.0), (0.0, 3.0)];
+        let prism = crate::test_support_fixtures::prism::<f64>(&profile, 2.0, Tol::witness());
+        let axis = Vec3::new(1.0, 2.0, 3.0).normalize();
+        let partner = ConeApex::stated(
+            Point3::origin(),
+            geom_core::UnitVec3::checked(axis),
+            0.3,
+            axis.cross(Vec3::unit_x()).normalize(),
+            geom_brep::FaceSense::ALONG,
+        );
+        let mut star = Star::walk(
+            &prism.body,
+            prism.bottom[0],
+            &SlitTips::of(&prism.body),
+            band(),
+        )
+        .unwrap();
+        assert!(
+            star.bounds.iter().all(Bound::real),
+            "a box's corners need no divider"
+        );
+        star.refine(&[Datum::Cone(partner)], band()).unwrap();
+        let far = |b: &Bound<f64>| match b.support() {
+            crate::bound_side::BoundSupport::Chord { base, far } => far - base,
+            other => panic!("a box's edge is a chord: {other:?}"),
+        };
+        let n = star.bounds.len();
+        let mut cuts = 0;
+        for j in (0..n).filter(|&j| !star.bounds[j].real()) {
+            let real = |i: &usize| star.bounds[*i].real();
+            let back = (1..n).map(|i| (j + n - i) % n).find(real).unwrap();
+            let next = (1..n).map(|i| (j + i) % n).find(real).unwrap();
+            let (s, e) = (far(&star.bounds[back]), far(&star.bounds[next]));
+            let d = star.bounds[j].dir.get();
+            let normal = s.cross(e);
+            let t = s.cross(e - s).dot(normal) / d.cross(e - s).dot(normal);
+            let crate::bound_side::BoundSupport::Bisector {
+                reach: Some(reach), ..
+            } = star.bounds[j].support()
+            else {
+                panic!("a cut stands on its reach: {:?}", star.bounds[j].support())
+            };
+            let shorter = s.norm().min(e.norm());
+            assert!(
+                (t - shorter).abs() > 1e-3,
+                "cut {j}: the chord's crossing is not the shorter edge's reach: {t}"
+            );
+            for l in [reach.below(), reach.above()] {
+                assert!(
+                    (l.length() - t).abs() < 1e-9 * t,
+                    "cut {j} reaches {t}: {reach:?}"
+                );
+            }
+            cuts += 1;
+        }
+        assert!(
+            cuts >= 1,
+            "the partner cone's extremum cuts a face: {star:?}"
+        );
+    }
 }

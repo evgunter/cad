@@ -137,3 +137,47 @@ fn a_turn_is_levered_at_the_lesser_of_its_two_arms() {
         drawn.arm()
     );
 }
+
+/// **A line cone's mirrored ray runs as far as the bound it mirrors, at
+/// both bounds**: the opposite of a curved line's ray, known from below
+/// and from above, is the reversed unit over the same bounds, so a line
+/// cone's half-plane reads its far ray where it reads the line.
+#[test]
+fn a_rays_opposite_runs_as_far_as_it_does_at_both_bounds() {
+    let reach = between(1.0, 2.5);
+    let ray = Dir::at(unit(0.3, -1.0, 0.2), reach);
+    let back = ray.opposite();
+    let arm = back.arm();
+    assert!(
+        arm.below().length() == 1.0 && arm.above().length() == 2.5,
+        "the same bounds from below and from above: {arm:?}"
+    );
+    assert!(
+        (back.unit().get() + ray.unit().get()).norm() < 1e-15,
+        "the reversed unit: {back:?}"
+    );
+}
+
+/// **A line edge's bound holds its far vertex**: the gathered cone's
+/// readings of a direction drawn among line bounds read the segment
+/// joining their far points, so a chord's bound keeps the far vertex and
+/// is read at the chord's exact length.
+#[test]
+fn a_chords_bound_holds_its_far_vertex() {
+    use geom_core::Point3;
+    let (base, far) = (Point3::new(1.0, 2.0, 0.0), Point3::new(1.0, 5.0, 4.0));
+    let bound = Dir::of_bound(
+        (far - base).normalize(),
+        crate::bound_side::BoundSupport::Chord { base, far },
+    )
+    .expect("a chord has a reach");
+    assert!(
+        bound.far().is_some_and(|f| f.equals_exactly(far)),
+        "the far vertex held: {bound:?}"
+    );
+    assert!(
+        matches!(bound.arm(), LeverBounds::Exact(l) if (l.length() - 5.0).abs() < 1e-12),
+        "the chord's length, 5: {:?}",
+        bound.arm()
+    );
+}

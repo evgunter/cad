@@ -194,6 +194,15 @@ mod tests {
                 (d.support().lever().length() - 20.0).abs() < 1e-9,
                 "the seam still reads the diameter, 20"
             );
+            let BoundSupport::Conic { reach, .. } = d.support() else {
+                panic!("a curved edge stands on its conic: {:?}", d.support())
+            };
+            assert!(
+                reach.below().length() == b.below().length()
+                    && reach.above().length() == b.above().length(),
+                "the gathered cone reads the reach from the vertex at both bounds, \
+                 not the seam's diameter: {reach:?}"
+            );
         }
         let arm = CornerArm::of(own.reach(), next.reach());
         let band = Band::new(1e-9, 1.5e-9).unwrap();
