@@ -62,3 +62,7 @@ Split:
     - (4) The lever sentence: A takes B's round-2 text; B and C take A's round-2 text.
     - (5) Whether U2a carries the re-posing and its row (C) or it is filed as an issue apart (B).
   - People moved, so rule 5 runs a fourth round.
+
+## Round 4
+
+- Dispatched at 00:23Z by message: `briefs/sine-r4-to-{A,B,C}.md` @ `647b6f84f5f`. Five points, take or hold, the same for each but for the letter: `line_pairs` remedy; where it goes (U2a or an issue); the sliver; the clause (a candidate merged from B's and C's edits to A's round-2 text); the lever sentence (A's round-2 text) and whether its means goes in the text. Each followed by the other two round-3 replies, whole.
