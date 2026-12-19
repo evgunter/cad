@@ -184,9 +184,9 @@ fn every_op_far_off_and_turned_keeps_its_pads_at_home() {
 #[test]
 fn one_solid_in_two_face_orders_carries_nearly_one_pad() {
     let tol = Tol::witness();
-    let (bar_bound, turned_bound, turned_pin) = match tol.eps() {
-        1e-6 | 1e-9 => (1.1, 3.8, 3.2e-5),
-        1e-12 => (1.1, 3.8, 1.02e-7),
+    let (bar_bound, turned_bound, turned_pin) = match test_utils::eps_row(tol.eps()).as_str() {
+        "1e-6" | "1e-9" => (1.1, 3.8, 3.2e-5),
+        "least" => (1.1, 3.8, 1.02e-7),
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
@@ -345,9 +345,9 @@ pub(crate) fn two_tori_on_a_bar() -> topo::Body<f64> {
 #[test]
 fn a_shells_pad_reads_alike_whichever_quadrature_face_it_stores_first() {
     let tol = Tol::witness();
-    let (pin, turned, turned_pin) = match tol.eps() {
-        1e-6 | 1e-9 => (4.52e-6, 3.8, 3.2e-5),
-        1e-12 => (4.52e-6, 2.2, 2.6e-7),
+    let (pin, turned, turned_pin) = match test_utils::eps_row(tol.eps()).as_str() {
+        "1e-6" | "1e-9" => (4.52e-6, 3.8, 3.2e-5),
+        "least" => (4.52e-6, 2.2, 2.6e-7),
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
@@ -464,8 +464,8 @@ fn a_torus_midway_on_the_top_face() -> topo::Body<f64> {
 #[test]
 fn a_shell_joined_along_a_long_face_reads_alike_whichever_face_it_stores_first() {
     let tol = Tol::witness();
-    let (r1, r2) = match tol.eps() {
-        1e-6 | 1e-9 | 1e-12 => (8.20e-6, 8.21e-6),
+    let (r1, r2) = match test_utils::eps_row(tol.eps()).as_str() {
+        "1e-6" | "1e-9" | "least" => (8.20e-6, 8.21e-6),
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
@@ -526,9 +526,9 @@ fn a_torus_astride_the_end_edge_and_one_far_on_top() -> topo::Body<f64> {
 #[test]
 fn a_shell_whose_tori_meet_along_circles_keeps_each_torus_a_region() {
     let tol = Tol::witness();
-    let (apart, widest) = match tol.eps() {
-        1e-6 | 1e-9 => (2.52, 8.55e-5),
-        1e-12 => (10.5, 1.01e-5),
+    let (apart, widest) = match test_utils::eps_row(tol.eps()).as_str() {
+        "1e-6" | "1e-9" => (2.52, 8.55e-5),
+        "least" => (10.5, 1.01e-5),
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
@@ -917,14 +917,14 @@ fn every_door_reads_a_carried_region_about_its_own_point() {
 /// Pinned red at 1e-9 and 1e-12 since PR 7884: `mass_properties` reads
 /// the pinned resolution over the whole surface, and the one-point reading
 /// still runs each face to it, so the two stop at different rounds and
-/// their bits differ (at 1e-9 on `P ∪ T`, at 1e-12 on `T ∪ P`). At 1e-6
+/// their bits differ (on `P ∪ T` at 1e-9 and at the least ε). At 1e-6
 /// both meet it where they start, and the row runs as written
 /// (`work/measuredoor/the-one-point-reading-runs-each-face-to-its-resolution-where-mass-properties-reads-the-whole-surface-since-pr-7884.md`).
 #[test]
 fn a_shell_whose_regions_all_lie_near_its_point_reads_as_about_one_point_bit_for_bit() {
     let tol = Tol::witness();
     let stop = if tol.eps() == test_utils::least_eps() {
-        "T ∪ P: the walk's pad 9.60e-8, the one-point reading's 8.28e-9"
+        "P ∪ T: the walk's pad 2.83e-8, the one-point reading's 1.97e-8"
     } else {
         "P ∪ T: the walk's pad 3.01e-5, the one-point reading's 1.40e-5"
     };
@@ -997,7 +997,7 @@ fn a_region_near_its_shells_point_is_read_about_it_bit_for_bit() {
         &[
             "assertion `left == right` failed",
             if Tol::witness().eps() == test_utils::least_eps() {
-                "the walk's pad 1.57e-7, the one-point reading's 5.96e-9"
+                "the walk's pad 1.57e-7, the one-point reading's 7.84e-8"
             } else {
                 "the walk's pad 4.25e-6, the one-point reading's 4.21e-6"
             },

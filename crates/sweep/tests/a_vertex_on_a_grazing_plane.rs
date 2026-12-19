@@ -143,8 +143,8 @@ fn the_split_reads_a_grazing_vertex_against_its_section() {
     // ψ 3° split at `+0.9ε` refuses, the straddle of
     // `work/green/main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`.
     let eps = tol().eps();
-    let (stops_at, what, says): (&[f64], &str, &[&str]) = match eps {
-        1e-12 | 1e-9 | 1e-6 => (
+    let (stops_at, what, says): (&[f64], &str, &[&str]) = match test_utils::eps_row(eps).as_str() {
+        "least" | "1e-9" | "1e-6" => (
             &[test_utils::least_eps(), 1e-9, 1e-6],
             "the ψ 3° straddle",
             &["φ 0.9 ψ 3° δ +0.900ε: refused: 2 section ends found no partner"],
@@ -517,7 +517,7 @@ fn a_far_stated_planes_in_band_reading_refuses_on_its_section() {
     let (e, k) = (tol().eps(), tol().k());
     let witnesses: &[(f64, f64)] = if (e - 1e-9).abs() < 1e-24 {
         &[(1e-5, 175.0), (1e-5, 270.0)]
-    } else if (e - 1e-12).abs() < 1e-27 {
+    } else if e == test_utils::least_eps() {
         &[(3e-5, 1.0), (3e-4, 30.0)]
     } else {
         &[]

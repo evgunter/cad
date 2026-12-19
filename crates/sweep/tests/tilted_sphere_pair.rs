@@ -713,7 +713,10 @@ fn the_section_nearest_a_pole_splits_at_the_poles_joint() {
         let c = Vec3::new(2.0, 2.0, 0.5);
         let s = 0.7 + 1e-5_f64;
         let lean = Vec3::new(1.4 * (1.0 - s * s).sqrt(), 1.4 * s, 0.0);
-        let got = format!("{:?}", run(BooleanOp::Union, &ball(1.0, c), &ball(1.0, c + lean)));
+        let got = format!(
+            "{:?}",
+            run(BooleanOp::Union, &ball(1.0, c), &ball(1.0, c + lean))
+        );
         assert!(
             got.contains("AzimuthPeriod"),
             "δ 1e-5 at the least ε: pinned to refuse on the azimuth period, got {got}"

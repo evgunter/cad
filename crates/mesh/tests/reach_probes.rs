@@ -2047,7 +2047,11 @@ fn assert_ops(
 /// The ε rows the suite runs a pose at: the default, `10⁻⁶` and the
 /// least ε ([`test_utils::least_eps`]).
 fn eps_rows() -> [f64; 3] {
-    [geom_core::tolerance::DEFAULT_EPS, 1e-6, test_utils::least_eps()]
+    [
+        geom_core::tolerance::DEFAULT_EPS,
+        1e-6,
+        test_utils::least_eps(),
+    ]
 }
 
 /// The boolean's refusal of a pose at this run's ε, by variant name,

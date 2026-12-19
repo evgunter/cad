@@ -36,27 +36,27 @@ use crate::common::differential::nt_prisms;
 fn poses() -> [(f64, &'static str, usize, f64, f64); 21] {
     let l = test_utils::least_eps();
     [
-    (1e-9, "Ltop", 0, 5.0, 1e-9),       // surface
-    (1e-9, "w345", 2, 10.0, 1e-9),      // surface
-    (1e-9, "asym", 2, 14.0, -1e-9),     // surface
-    (1e-9, "Ltop", 2, 0.0, -1e-9),      // chart
-    (1e-9, "Lmirror", 2, 4.0, 1e-9),    // chart
-    (1e-9, "Ltop", 0, 12.0, 1e-9),      // rechart
-    (1e-9, "convex", 1, 0.0, 1e-9),     // rechart
-    (1e-6, "w345", 2, 1.0, 1e-6),       // surface
-    (1e-6, "w60", 2, 6.0, 1e-6),        // surface
-    (1e-6, "w345", 2, 13.0, -1e-6),     // surface
-    (1e-6, "Ltop", 2, 1.0, 1e-6),       // chart
-    (1e-6, "vee300", 2, 0.0, 1e-6),     // chart
-    (1e-6, "Ltop", 0, 12.0, -1e-6),     // rechart
-    (1e-6, "convex", 1, 1.0, 1e-6),     // rechart
-    (l, "w345", 2, 13.0, l),    // surface
-    (l, "w345", 2, 13.0, -l),   // surface
-    (l, "Ltop", 2, 0.0, l),     // chart
-    (l, "notch307", 2, 0.0, l), // chart
-    (l, "Ltop", 0, 12.0, l),    // rechart
-    (l, "convex", 1, 0.0, l),   // rechart
-    (l, "asym", 2, 4.0, -l),    // rechart
+        (1e-9, "Ltop", 0, 5.0, 1e-9),    // surface
+        (1e-9, "w345", 2, 10.0, 1e-9),   // surface
+        (1e-9, "asym", 2, 14.0, -1e-9),  // surface
+        (1e-9, "Ltop", 2, 0.0, -1e-9),   // chart
+        (1e-9, "Lmirror", 2, 4.0, 1e-9), // chart
+        (1e-9, "Ltop", 0, 12.0, 1e-9),   // rechart
+        (1e-9, "convex", 1, 0.0, 1e-9),  // rechart
+        (1e-6, "w345", 2, 1.0, 1e-6),    // surface
+        (1e-6, "w60", 2, 6.0, 1e-6),     // surface
+        (1e-6, "w345", 2, 13.0, -1e-6),  // surface
+        (1e-6, "Ltop", 2, 1.0, 1e-6),    // chart
+        (1e-6, "vee300", 2, 0.0, 1e-6),  // chart
+        (1e-6, "Ltop", 0, 12.0, -1e-6),  // rechart
+        (1e-6, "convex", 1, 1.0, 1e-6),  // rechart
+        (l, "w345", 2, 13.0, l),         // surface
+        (l, "w345", 2, 13.0, -l),        // surface
+        (l, "Ltop", 2, 0.0, l),          // chart
+        (l, "notch307", 2, 0.0, l),      // chart
+        (l, "Ltop", 0, 12.0, l),         // rechart
+        (l, "convex", 1, 0.0, l),        // rechart
+        (l, "asym", 2, 4.0, -l),         // rechart
     ]
 }
 

@@ -152,18 +152,18 @@ const GERM_WITNESSES: [(&str, usize, f64, f64); 5] = [
     ("Lbot", 0, 12.0, -1e-6),
 ];
 
-/// `(ε, prism, edge, sixteenths, tilt, built)`: poses whose crossing is
+/// `(row, prism, edge, sixteenths, tilt, built)`: poses whose crossing is
 /// recorded on a flanker or twin `pair_search` never paired, or on the
 /// reference's other twin, with how many of the six runs build at that
 /// ε row. A germ left off its record refuses them, and one recorded
 /// with codes read off another pair ships them wrong.
-const EDGE_WITNESSES: [(f64, &str, usize, f64, f64, usize); 4] = [
-    (1e-12, "w345", 1, 12.0, 1e-7, 6),
-    (1e-12, "w345", 1, 12.0, 1e-8, 6),
+const EDGE_WITNESSES: [(&str, &str, usize, f64, f64, usize); 4] = [
+    ("least", "w345", 1, 12.0, 1e-7, 6),
+    ("least", "w345", 1, 12.0, 1e-8, 6),
     // The rest refuse typed: `pc ∪` `RechartUnvouched` at both, and the
     // `cp` runs at `d = 1e-7` an escalated carrier pair.
-    (1e-6, "w345", 1, 11.7, 1e-7, 2),
-    (1e-6, "w345", 1, 11.7, -1e-7, 5),
+    ("1e-6", "w345", 1, 11.7, 1e-7, 2),
+    ("1e-6", "w345", 1, 11.7, -1e-7, 5),
 ];
 
 /// The census's poses whose section edge across the prism's bottom or
@@ -609,10 +609,12 @@ fn the_edge_and_twin_witnesses_build() {
     let tol = Tol::witness();
     let row: Vec<_> = EDGE_WITNESSES
         .iter()
-        .filter(|w| (tol.eps() - w.0).abs() <= w.0 * 1e-9)
+        .filter(|w| w.0 == test_utils::eps_row(tol.eps()))
         .collect();
     if row.is_empty() {
-        println!("SKIPPED at this ε: the edge and twin witnesses are poses of ε = 1e-6 and 1e-12");
+        println!(
+            "SKIPPED at this ε: the edge and twin witnesses are poses of ε = 1e-6 and the least"
+        );
         return;
     }
     for &&(_, name, edge, a, d, want) in &row {

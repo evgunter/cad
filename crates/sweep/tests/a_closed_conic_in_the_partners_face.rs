@@ -1645,7 +1645,7 @@ fn united_at_the_run(row: &str, r: Result<BooleanResult<f64>, BooleanError>, wan
 /// the reading as a run here (`coincident_run` admits arcs of at most a
 /// half-turn).
 ///
-/// The unions by ε (default, 1e-6, 1e-12), `A ∪ B` then `B ∪ A`.
+/// The unions by ε (default, 1e-6, the least), `A ∪ B` then `B ∪ A`.
 #[test]
 fn short_arcs_at_a_crescents_tip() {
     use Tip::{Built, Meeting, Pierce, Sectors, Unprofiled};
@@ -1670,7 +1670,7 @@ fn short_arcs_at_a_crescents_tip() {
             "both, s = 1e-4",
             tip(1e-4),
             tip(3e-4),
-            [[Unprofiled; 2], [Built; 2], [Pierce; 2]],
+            [[Unprofiled; 2], [Built; 2], [Built; 2]],
         ),
         (
             "no vertex at the tip",
@@ -1682,13 +1682,13 @@ fn short_arcs_at_a_crescents_tip() {
             "no vertex at the tip, s = 1e-4",
             span(1e-4),
             span(3e-4),
-            [[Unprofiled; 2], [Built; 2], [Pierce; 2]],
+            [[Unprofiled; 2], [Built; 2], [Built; 2]],
         ),
         (
             "the boss's spans the tip",
             span(1e-5),
             tip(3e-5),
-            [[Built; 2], [Unprofiled; 2], [Pierce; 2]],
+            [[Built; 2], [Unprofiled; 2], [Unprofiled; 2]],
         ),
         (
             "the hole's spans the tip",
@@ -1718,12 +1718,12 @@ fn short_arcs_at_a_crescents_tip() {
             "the hole's only",
             [0.0, p, f64::NAN, f64::NAN],
             tip(3e-5),
-            [[Meeting; 2], [Unprofiled; 2], [Pierce; 2]],
+            [[Meeting; 2], [Unprofiled; 2], [Unprofiled; 2]],
         ),
     ];
-    let row_at = match tol().eps() {
-        1e-6 => 1,
-        1e-12 => 2,
+    let row_at = match test_utils::eps_row(tol().eps()).as_str() {
+        "1e-6" => 1,
+        "least" => 2,
         _ => 0,
     };
     let (vb, vh) = (0.09 * PI, 2.0 - 0.005 * PI);

@@ -1055,7 +1055,8 @@ fn a_correct_image_far_out_certifies_or_ends_in_its_lever() {
     // the lever's half of this row reads nothing at any ε a run admits;
     // the count is pinned so a reading that comes into band says so.
     assert_eq!(
-        levers, 0,
+        levers,
+        0,
         "a correct image far out came into band at ε {:e}: read its lever's half again",
         band().zero()
     );

@@ -567,7 +567,10 @@ mod tests {
     /// this row while the ending table still reads `Negative`.
     #[test]
     fn a_straight_corner_offers_to_tighten_and_a_spike_does_not() {
-        if test_utils::the_offer_stands_down(geom_core::Tol::witness().eps(), "a_straight_corner_offers_to_tighten_and_a_spike_does_not") {
+        if test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "a_straight_corner_offers_to_tighten_and_a_spike_does_not",
+        ) {
             return;
         }
         // Arm just past the escalation band, so `sin θ` and `cos θ` at

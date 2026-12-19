@@ -60,7 +60,10 @@ fn pose(deg: f64, k: f64, tilt: f64, spin: f64, tol: Tol) -> (topo::SplitPlane<f
 /// its crossing angle inside the band. Neither is a broken invariant.
 #[test]
 fn a_needle_cone_cut_in_band_of_its_apex_refuses_with_its_lever() {
-    if test_utils::the_offer_stands_down(geom_core::Tol::witness().eps(), "a_needle_cone_cut_in_band_of_its_apex_refuses_with_its_lever") {
+    if test_utils::the_offer_stands_down(
+        geom_core::Tol::witness().eps(),
+        "a_needle_cone_cut_in_band_of_its_apex_refuses_with_its_lever",
+    ) {
         return;
     }
     let tol = Tol::witness();

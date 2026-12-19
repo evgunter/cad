@@ -681,7 +681,10 @@ fn a_decided_zero_chain_arm_ends_as_its_in_band_sibling_does() {
 /// the dihedral's sine levered by the arm, "wedge opening", in metres.
 #[test]
 fn the_convexity_sign_offer_names_the_wedge_opening() {
-    if test_utils::the_offer_stands_down(geom_core::Tol::witness().eps(), "the_convexity_sign_offer_names_the_wedge_opening") {
+    if test_utils::the_offer_stands_down(
+        geom_core::Tol::witness().eps(),
+        "the_convexity_sign_offer_names_the_wedge_opening",
+    ) {
         return;
     }
     let b = Band::linear(Tol::witness()).expect("the run's band forms");
@@ -708,7 +711,10 @@ fn the_convexity_sign_offer_names_the_wedge_opening() {
 /// tolerance decides positive.
 #[test]
 fn the_material_side_offer_names_the_margin_it_carries() {
-    if test_utils::the_offer_stands_down(geom_core::Tol::witness().eps(), "the_material_side_offer_names_the_margin_it_carries") {
+    if test_utils::the_offer_stands_down(
+        geom_core::Tol::witness().eps(),
+        "the_material_side_offer_names_the_margin_it_carries",
+    ) {
         return;
     }
     let b = Band::linear(Tol::witness()).expect("the run's band forms");
@@ -756,7 +762,10 @@ fn nothing_in_src_is_invisible_to_the_reader() {
 /// (`boolean::refusal_routes`).
 #[test]
 fn the_split_param_escalation_reads_whole_through_the_blend_door() {
-    if test_utils::the_offer_stands_down(geom_core::Tol::witness().eps(), "the_split_param_escalation_reads_whole_through_the_blend_door") {
+    if test_utils::the_offer_stands_down(
+        geom_core::Tol::witness().eps(),
+        "the_split_param_escalation_reads_whole_through_the_blend_door",
+    ) {
         return;
     }
     use test_utils::refusal::{recourse_markers, stage_prefixes, subjectless_escalations};

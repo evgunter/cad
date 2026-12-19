@@ -437,7 +437,8 @@ fn the_steinmetz_pose_builds_at_the_certified_scalar() {
         Ok(topo::BooleanResult::Body(out)) => assert_union(&out, "the Steinmetz pose"),
         other => panic!("the Steinmetz pose builds, got {other:?}"),
     }
-    let narrowest = geom_core::Band::linear(tol).expect("a linear band").zero() <= test_utils::least_eps();
+    let narrowest =
+        geom_core::Band::linear(tol).expect("a linear band").zero() <= test_utils::least_eps();
     match union(&repose(&a), &repose(&b)) {
         Ok(topo::BooleanResult::Body(out)) => {
             assert!(

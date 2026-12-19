@@ -476,7 +476,10 @@ fn an_in_band_schedule_arm_takes_the_next_member() {
 /// residual, in its lever alone.
 #[test]
 fn each_walk_site_tags_its_decision() {
-    if test_utils::the_offer_stands_down(geom_core::Tol::witness().eps(), "each_walk_site_tags_its_decision") {
+    if test_utils::the_offer_stands_down(
+        geom_core::Tol::witness().eps(),
+        "each_walk_site_tags_its_decision",
+    ) {
         return;
     }
     use geom_brep::recourse::Reading;

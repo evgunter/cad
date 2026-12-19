@@ -1200,7 +1200,10 @@ mod tests {
             }
         };
         let got = in_session_box(&slender, band);
-        assert!(past_reach_alone(&got), "the slender wall at the origin: {got:?}");
+        assert!(
+            past_reach_alone(&got),
+            "the slender wall at the origin: {got:?}"
+        );
         let still =
             geom_core::RigidMotion::translation(geom_core::Vec3::new(0.0, 0.0, 0.0)).unwrap();
         let got = in_session_box_at(&slender, &still, band);
@@ -1209,7 +1212,10 @@ mod tests {
             Err(crate::MoveError::NotFinished(nf)) => Err(nf.as_slice().to_vec()),
             Err(other) => panic!("placed where it stands: {other:?}"),
         };
-        assert!(past_reach_alone(&findings), "placed where it stands: {got:?}");
+        assert!(
+            past_reach_alone(&findings),
+            "placed where it stands: {got:?}"
+        );
         let (unit, _) = seamless_cone_band(0.5, 1.5, tol);
         for dz in [-1000.2, -1000.4] {
             let at =

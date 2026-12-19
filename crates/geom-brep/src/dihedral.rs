@@ -2761,7 +2761,10 @@ mod tests {
     /// `near_tangent_planes_escalate`).
     #[test]
     fn an_in_band_arm_escalates_as_the_arm() {
-        if test_utils::the_offer_stands_down(geom_core::Tol::witness().eps(), "an_in_band_arm_escalates_as_the_arm") {
+        if test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "an_in_band_arm_escalates_as_the_arm",
+        ) {
             return;
         }
         let b = band();
@@ -2791,7 +2794,10 @@ mod tests {
     /// apex) is, whichever margin it quotes.
     #[test]
     fn the_arm_is_collapsed_only_where_its_own_gate_decided_it() {
-        if test_utils::the_offer_stands_down(geom_core::Tol::witness().eps(), "the_arm_is_collapsed_only_where_its_own_gate_decided_it") {
+        if test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "the_arm_is_collapsed_only_where_its_own_gate_decided_it",
+        ) {
             return;
         }
         let b = band();
@@ -3063,7 +3069,10 @@ mod tests {
     /// its offer it classifies transverse.
     #[test]
     fn a_wedge_in_the_zero_band_at_the_arms_tolerance_leaves_the_arm_binding() {
-        if test_utils::the_offer_stands_down(geom_core::Tol::witness().eps(), "a_wedge_in_the_zero_band_at_the_arms_tolerance_leaves_the_arm_binding") {
+        if test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "a_wedge_in_the_zero_band_at_the_arms_tolerance_leaves_the_arm_binding",
+        ) {
             return;
         }
         let b = band();

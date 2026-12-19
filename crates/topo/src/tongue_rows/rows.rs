@@ -669,7 +669,11 @@ fn a_face_through_its_neighbour_past_their_edge_is_told_it_crosses() {
             ("f64", 1e-9, census(27, [0; 4])),
             ("Interval", 1e-9, census(27, [0; 4])),
             ("f64", test_utils::least_eps(), census(27, [0; 4])),
-            ("Interval", test_utils::least_eps(), census(21, [0, 0, 3, 3])),
+            (
+                "Interval",
+                test_utils::least_eps(),
+                census(21, [0, 0, 3, 3]),
+            ),
         ],
     );
 }
@@ -756,7 +760,11 @@ fn a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded() {
             ("f64", 1e-9, census(72, [0; 4])),
             ("Interval", 1e-9, census(72, [0; 4])),
             ("f64", test_utils::least_eps(), census(72, [0; 4])),
-            ("Interval", test_utils::least_eps(), census(56, [0, 0, 8, 8])),
+            (
+                "Interval",
+                test_utils::least_eps(),
+                census(56, [0, 0, 8, 8]),
+            ),
         ],
     );
 }
@@ -831,7 +839,11 @@ fn a_dip_through_a_neighbour_past_their_edge_is_told_it_crosses() {
             ("f64", 1e-9, census(24, [0; 4])),
             ("Interval", 1e-9, census(24, [0; 4])),
             ("f64", test_utils::least_eps(), census(24, [0; 4])),
-            ("Interval", test_utils::least_eps(), census(18, [0, 0, 6, 0])),
+            (
+                "Interval",
+                test_utils::least_eps(),
+                census(18, [0, 0, 6, 0]),
+            ),
         ],
     );
 }

@@ -370,9 +370,24 @@ const EPS_ROWS: [(&str, &str, &str, Disposition); 42] = [
         "file",
         Refused(POLE_SIBLING_CIRCLE_UNREAD),
     ),
-    (POLEFRUSTUM, "1e-9", "file", Refused(POLE_TWIN_CIRCLE_UNREAD)),
-    (POLEFRUSTUM, "1e-6", "file", Refused(POLE_TWIN_CIRCLE_UNREAD)),
-    (POLEFRUSTUM, "least", "file", Refused(POLE_TWIN_CIRCLE_UNREAD)),
+    (
+        POLEFRUSTUM,
+        "1e-9",
+        "file",
+        Refused(POLE_TWIN_CIRCLE_UNREAD),
+    ),
+    (
+        POLEFRUSTUM,
+        "1e-6",
+        "file",
+        Refused(POLE_TWIN_CIRCLE_UNREAD),
+    ),
+    (
+        POLEFRUSTUM,
+        "least",
+        "file",
+        Refused(POLE_TWIN_CIRCLE_UNREAD),
+    ),
     // -- tests/fixtures/wrap-tip-review/hole_grazing_the_pole.step -----
     // The AMBIENT sweep only, at the file's own ε_in. The hole passes
     // 1e-6 m from the north pole, so the pole's wrap edge is 1e-6 m long:

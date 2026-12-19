@@ -82,7 +82,10 @@ fn ball_at_tol(r: f64, centre: Vec3<f64>, tol: Tol) -> AtRestBody<f64> {
 ///   which builds.
 #[test]
 fn a_nested_ball_near_tangency_offers_a_tolerance_only_short_of_it() {
-    if test_utils::the_offer_stands_down(geom_core::Tol::witness().eps(), "a_nested_ball_near_tangency_offers_a_tolerance_only_short_of_it") {
+    if test_utils::the_offer_stands_down(
+        geom_core::Tol::witness().eps(),
+        "a_nested_ball_near_tangency_offers_a_tolerance_only_short_of_it",
+    ) {
         return;
     }
     let tol = Tol::witness();

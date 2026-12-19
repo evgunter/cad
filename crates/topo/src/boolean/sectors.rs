@@ -4068,7 +4068,10 @@ mod tests {
     /// and ends in its lever and the tolerance the gap gives.
     #[test]
     fn a_direction_on_a_sector_bound_escalates_with_no_declaration_read() {
-        if test_utils::the_offer_stands_down(geom_core::Tol::witness().eps(), "a_direction_on_a_sector_bound_escalates_with_no_declaration_read") {
+        if test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "a_direction_on_a_sector_bound_escalates_with_no_declaration_read",
+        ) {
             return;
         }
         let b = band();
@@ -5496,7 +5499,10 @@ mod tests {
     /// declaration.
     #[test]
     fn a_tangent_pair_side_escalates_as_the_side_it_reads() {
-        if test_utils::the_offer_stands_down(geom_core::Tol::witness().eps(), "a_tangent_pair_side_escalates_as_the_side_it_reads") {
+        if test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "a_tangent_pair_side_escalates_as_the_side_it_reads",
+        ) {
             return;
         }
         let b = band();
@@ -5569,7 +5575,10 @@ mod tests {
     /// declaration is read ahead of.
     #[test]
     fn a_lever_arm_gate_escalates_as_its_own_decision() {
-        if test_utils::the_offer_stands_down(geom_core::Tol::witness().eps(), "a_lever_arm_gate_escalates_as_its_own_decision") {
+        if test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "a_lever_arm_gate_escalates_as_its_own_decision",
+        ) {
             return;
         }
         use super::super::{Coincide, LeverArm};

@@ -8463,8 +8463,7 @@ mod tests {
             })
             .collect();
         assert_eq!(
-            measured,
-            pinned,
+            measured, pinned,
             "the iso mint's arithmetic moved. The mint is \
              `(v0 − slope·t0) + slope·t`, written that way ON PURPOSE — \
              re-expressing it is what D2 forbids, and restating these \

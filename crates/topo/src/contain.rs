@@ -1804,7 +1804,10 @@ mod tests {
     /// decision with its margin, and ends in the valued tighten.
     #[test]
     fn contfp_tags_a_point_in_band_of_an_edge_as_the_boundary_question() {
-        if test_utils::the_offer_stands_down(geom_core::Tol::witness().eps(), "contfp_tags_a_point_in_band_of_an_edge_as_the_boundary_question") {
+        if test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "contfp_tags_a_point_in_band_of_an_edge_as_the_boundary_question",
+        ) {
             return;
         }
         use geom_brep::recourse::Reading;
