@@ -19,3 +19,10 @@
 - Both designers then folded addendum 1 into their first reports, sent before they read round 2: A's revised report at 12:26:46Z (`round-1/A-revised.md`; recommendation unchanged; premise 1 corrected, since the cone on-surface residuals are bare on main too), and B's inserted section at 12:27:03Z (`round-1/B-addendum.md`; unchanged). Both read "× floor" as the wrong yardstick (a reading at L is budgeted 32u·L; the band is what matters). Both reject landing the floor without asking stored points (cut B): A leans no, B says it loses for every class.
 - A's round-2 report arrived 12:28:17Z, recorded verbatim in `round-2/A.md`. Moved: to B's anchor (the carrier's point nearest the box's centre); withdrew its principle-first rewrite; on naturalness to unsure, leaning not natural (its float32 case arises only for a computed or transformed profile); agreed the order (floor with the refusal naming the admitting ε, then N2, then the cone unit, then N3). Held, more weakly: N3 held about the arc, as a choice for Ev, landed last.
 - A's note on B's addendum, 12:28:43Z (`round-2/A-note.md`): no answer changes; quote B's conservative 1.5 and 3 reaches to Ev.
+- B's round-2 report arrived 12:29:33Z, recorded verbatim in `round-2/B.md`. Moved:
+  - to A's N3 (held about the arc; a closed form through the centre refuses at that reading). Now agreed.
+  - to A's round-1 anchor (a point of the piece, by `extent::anchored_at`, after reading `[geom-brep.face-anchored.datum]`);
+  - to "natural at the default ε" (data precision: float32, 7–8 digits or an inch conversion puts walls 20–100 nm off, inside the window), so Ev must hear it before the door;
+  - to A's round-1 principle-first bullet (a decision for Ev).
+  - Order (unsure): the constant, ε_min and the family tests now with no door; the re-forms; then the door and the Stored-lengths bullet as the backstop.
+- **After round 2:** agreed on N3 (held about the arc), on the re-forms of N2 and N1, and against cut B. The anchor, naturalness and the ratified text CROSSED (each took the other's round-1 position). The order differs: A lands the door now, B after the re-forms.

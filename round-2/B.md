@@ -1,0 +1,37 @@
+(Designer B, reach-lengths fork, round 2) I read `round-1/A.md` whole. A's report moves me on three of the four. Each move rests on a fact I had not read or had under-weighed, named below.
+
+**1. N3's final state: held about the arc; I withdraw "refused for good". (`likely`)**
+- **What moved me.** "Float rounding"'s Re-posing bullet already holds the rule, and the tree already builds it: "A stored form that loses digits is re-minted in a well-conditioned form ... a construction whose centre runs off at a pose it can reach holds the arc", with `Held::Arc` on the ellipse listing only its anchor in `StoredLengths`. I had not read that sentence against N3. My round-1 objection (the closed forms through the centre need a second posing) is answered by A: they refuse at that reading, under the same bullet's lever clause. That is a refusal at the operation that cannot be read, not at the body.
+- **Is a radius different in kind from an apex?** In one way only, and it does not change the answer. No file writes an apex, but a file does write a centre and a radius, so "read what the user wrote" points at the centre form for a stated circle. The bullet already settles this: "its construction fixes which, the same at every size". So a three-point arc, a bulge arc or an arc through computed points holds the arc always. What is left to decide is import's stated centre, and import has the piece (the edge's ends), so it can hold the arc too.
+- **Owed by the text, or new?** For a circle it is owed as written: a circle is a conic, and the sentence is about conics. For a sphere, cylinder or torus it is an extension the text does not make. Those come mostly through sweeps of held arcs, so they follow, but it is a new sentence. (`likely`)
+- **What each refuses that the other admits.**
+  - Default ε. Mine refused the body: any arc or sphere with R over 2.53e6 m. A's builds it and reads along the piece; only a pair closed form through that centre refuses.
+  - Least ε. Mine refused the 5 km mirror until ε ≈ 2.0e-12. A's builds it; a Boolean of it against a torus refuses at the gap reading.
+  - Nothing is admitted by mine and refused by A's.
+
+**2. The anchor: a point of the piece. I withdraw the box-centre anchor. (`likely`)**
+- **What moved me.** `[geom-brep.face-anchored.datum]`, which A cites and I had not read. The tree already slides a datum to "the point of it nearest a given point" and re-anchors a cylinder pair "at the foot of its extent's centre" for coincidence. So identity across differently-anchored carriers is already a reading with a re-anchoring, not a stored equality. My one argument for the box-centre anchor (two faces, one stored carrier) buys nothing the tree relies on.
+- **What breaks under mine.** Every reading of a small piece near a box corner would carry a lever of up to 1,732 m back to the anchor. That fits the floor, but it reads the piece at the box's rounding, not its own, and near the least ε it turns coincidences into in-band refusals that a piece-anchored carrier decides.
+- **What breaks under A's.** Nothing new. A piece cut smaller keeps its parent's anchor, which stays near it.
+- **One mechanism.** The mint should use `extent::anchored_at` itself, at the foot of the piece's extent's centre, so that mint-time and read-time anchoring are one function. (`likely`)
+- **The mint's own rounding at L.** A is right and I was loose: computed in plain `f64` the foot leaves the plane by about u·L, so the mint computes it error-free or at `Interval`, refusing where the enclosure is wider than ε. My "import's incidence checks answer" left a moved plane to be caught by accident.
+
+**3. Naturalness at the default ε: N1 is natural, and so is N3 at spans past a metre. Ev must hear it before the door lands. (`likely`)**
+- **What moved me.** A's arithmetic, which I checked. A cone is definite from δ > Kε = 1e-8 m and is past the reach while δ < r·L/2.53e6. For r·L = 0.5 m² that window is 10 nm to 200 nm. Float32 data (relative 6e-8), 7 or 8 significant digits, or an inch-to-metre conversion all land 2e-8 to 1e-7 m off. That is squarely inside it. My round-1 "written by nobody" judged design intent and missed data precision.
+- **The same holds for N3, which my own correction understated.** "49 nm of sag per metre of chord squared" is narrow at 1 m (10 to 49 nm) but wide at 10 m (10 nm to 4.9 µm). A three-point arc through float32 points 10 m apart has R near 2e7 m.
+- **What main does with them.** It builds them. By A's exact-arithmetic figure (about 2u·L true error; my 5 to 12 was the enclosure's width, which is the floor's instrument but not the error), a point reading goes wrong only from 16 to 30 reaches. So main reads these bodies right today, and the door would newly refuse bodies that work.
+- **Order I would land. (`unsure` between the first two)**
+  1. Now: the constant, ε_min and the family tests, with the admission bullet. No door. The ten sites keep their charges, and no unit strips a charge from a reading that can take a far carrier.
+  2. Then the re-forms: planes and lines (M), the cone in STEP's form (L to XL), the circle joining the conic family's held arc.
+  3. Then the door and the Stored-lengths bullet together, as the backstop, when no natural class reaches it.
+- **What that costs.** Between 1 and 3 the admission bullet's "no posed reading is decided on the wrong side" is not held for far carriers. That is main's state today, not a new exposure, but the sentence overclaims until 3. The other order (door now) keeps the sentence true and refuses float32-grade bodies, typed, for as long as the cone unit takes.
+- **What I would tell Ev,** as one question: "Data at float32 or 7-digit precision makes revolve walls 20 to 100 nm off parallel and near-flat arcs with radii past 2,500 km. Main builds these. The reach door refuses them until the cone and the arc are re-formed. Land the door after those re-forms (the rounding promise is unguarded for far carriers until then, as on main), or now (those bodies refuse, with the tolerance that admits them named)?" I lean after.
+
+**4. Ratified text. (`likely`)**
+- **A's principle-first Stored-lengths bullet changes the decision.** The PR body Ev approved says holding is "kept as the exception, not the rule, until a model needs it". A makes it the rule. I now support that change, because question 3 supplies the model: float32 data. But it is a decision, so it waits for Ev, and it belongs in the same PR as question 3's.
+- **A's widened Re-posing sentence is part re-wording, part decision.** Naming the circle re-words: the sentence already covers conics. Naming the cone's apex and the surfaces' centres extends it to carriers it does not mention, which is a decision.
+- **Mine.** I withdraw the anchor clarification with the box-centre anchor: "a point of the piece it serves" is what I now recommend, so the approved words stand. Under my order in question 3 the bullet lands unchanged at step 3, or in A's wording if Ev approves it.
+
+**Where I still differ from A.**
+- A's round-1 order lands the door first and takes the classes back to Ev. Given A's own float32 case I would not switch the door on ahead of the cone unit. (`unsure`)
+- "The same at every size" should carry over to the circle. A construction either holds the arc or holds the centre; nothing switches on the radius's size at mint. A's suggested wording ("wherever a length it would store runs past the reach") reads as a switch by size, and I would word it by construction. (`likely`)
