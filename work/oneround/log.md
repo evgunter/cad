@@ -3609,3 +3609,8 @@ Times in this entry are clock readings where given. The first three items happen
     - topo's unit rows re-pinned with reasons;
     - the strip key filed;
     - then the full list, the eight bodies at four ε, and the hosted slow set.
+- 20:39Z — **Corner landing `c898bda383`:** the seam start is now one named function, `clearance::seam_start`. Its doc states the principle, with the `full_turn()` key as the current means.
+  - **The two reads hold** (lane note `land-reads-2039.md`):
+    - (a) no reader counts across a window. `placed` gives one copy per cell; `covered` and `meets_core` are unions; the only counts are `joints()`' `alone` filter and `present_plane`'s per-vertex count, both by key, not by copy;
+    - (b) `sheets` takes two copies, refuses Local and splits, and never picks one. A second copy met only inside its end's enclosure is not counted, which is the sheet concession the module doc states.
+  - **Running:** the eight bodies at default, 1e-6, 1e-12 and 2e-13 locally, and the hosted slow set (probe run 50536987959, one ε per dispatch). Rows 2 and 3, topo's unit rows and the strip issue follow.
