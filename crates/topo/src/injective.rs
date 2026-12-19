@@ -3843,6 +3843,13 @@ pub(crate) fn corner_cut(
         };
         lo - few_ulps(lo) <= at.lo() && at.hi() <= hi + few_ulps(hi)
     };
+    // REVIEW PROBE (review-9577-r1): 9 and 10 switch the corner cut off.
+    if matches!(
+        crate::REVIEW_MUTANT.load(core::sync::atomic::Ordering::Relaxed),
+        9 | 10
+    ) {
+        return None;
+    }
     let (lo, hi) = axis.of(cell);
     let middle = geom::mid_param(lo, hi);
     chart_corners(b)
@@ -5778,7 +5785,7 @@ fn reaching_ranges(
         for r in edge_ranges(b, &[ei], held)? {
             let (mut lo, mut hi) = (r.lo(), r.hi());
             for &(side, line, oi) in outside.iter().filter(|&&(s, ..)| s.axis() != held) {
-                if m == 1 {
+                if m == 1 || m == 9 {
                     continue;
                 }
                 let (Some([(low, _), (high, _)]), Some(o)) = (ends, b.edges.get(oi)) else {

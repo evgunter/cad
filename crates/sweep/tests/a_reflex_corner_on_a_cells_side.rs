@@ -629,6 +629,39 @@ mod review_probe {
         );
     }
     #[test]
+    fn m6_bar() {
+        set(6);
+        super::the_bar_on_the_meridian_plane_at_interval();
+    }
+    #[test]
+    fn m6_notched() {
+        set(6);
+        super::the_notched_half_donut_is_embedded_at_f64();
+    }
+    #[test]
+    fn m6_seam() {
+        set(6);
+        super::the_coaxial_seam_at_interval();
+    }
+    #[test]
+    fn m6_seam_off_grid() {
+        set(6);
+        super::the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex();
+    }
+    /// Main's reach with the corner cut off: the PR's trace says the
+    /// mirrored bar then embeds.
+    #[test]
+    fn m9_bar_main_reach_no_corner_cut() {
+        set(9);
+        super::the_bar_on_the_meridian_plane_at_interval();
+    }
+    /// The head's reach with the corner cut off.
+    #[test]
+    fn m10_bar_head_reach_no_corner_cut() {
+        set(10);
+        super::the_bar_on_the_meridian_plane_at_interval();
+    }
+    #[test]
     fn m4_bar() {
         set(4);
         super::the_bar_on_the_meridian_plane_at_interval();
