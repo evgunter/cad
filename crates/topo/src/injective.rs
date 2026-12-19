@@ -8647,7 +8647,7 @@ fn present_plane<'a>(
             }
             thin |= !leans
                 .iter()
-                .any(|&l| positive(l * Interval::from_f64(0.5), SELF_INTERSECTION_SPAN));
+                .any(|&l| positive(l, SELF_INTERSECTION_SPAN));
         }
         if !thin {
             return None;
