@@ -941,8 +941,8 @@ fn the_in_band_wedge_is_in_band_at_the_glue_door() {
         )
     };
     let glue_margin = match read(2e-9, design_band()) {
-        Ok(Err(geom_brep::CarrierEqError::Escalated { diag, .. })) => {
-            geom_core::test_support::upper(diag.margin)
+        Ok(Err(refusal @ geom_brep::CarrierEqError::Undecided { .. })) => {
+            geom_core::test_support::upper(refusal.reported().margin)
         }
         other => panic!("in band at 2e-9: {other:?}"),
     };

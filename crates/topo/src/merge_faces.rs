@@ -3925,8 +3925,9 @@ mod tests {
     /// door's entry gate refuses each of these tears first
     /// (`the_entry_gate_refuses_every_tear_the_adjacency_scan_reads`).
     /// The first row is the control: the intact pair, two keys of one
-    /// plane, reads one plane, so each torn row pins its tear and not the
-    /// fixture.
+    /// plane description, reads without a panic (two carriers, each face
+    /// lying off the plane its record describes, as the door reads a pair
+    /// where it lies), so each torn row pins its tear and not the fixture.
     #[test]
     fn a_torn_adjacency_lookup_panics_naming_its_key() {
         let tol = Tol::witness();
@@ -3987,7 +3988,7 @@ mod tests {
                 );
             }));
             match (want, panicked) {
-                (None, None) => assert_eq!(got, Some(Ok(true)), "tearing {what}"),
+                (None, None) => assert_eq!(got, Some(Ok(false)), "tearing {what}"),
                 (Some(want), Some(message)) => {
                     assert!(message.contains(&want), "tearing {what}: {message}");
                 }
@@ -5113,29 +5114,41 @@ mod tests {
     }
 
     /// **Two records continue on the face-pair door's aligned verdict
-    /// alone.** Two adjacent faces of the declared planar cube, each its
-    /// own record of one plane description, facing one way: they
-    /// continue on the door's one-carrier verdict, read over both faces.
-    /// The same pair with one sense turned is one carrier opposed, a
-    /// slit, and does not continue.
+    /// alone.** The split ringed top's two halves, each given its own
+    /// record of the plane they lie on, facing one way: they continue on
+    /// the door's one-carrier verdict, read over both faces. The same
+    /// pair with one sense turned is one carrier opposed, a slit, and
+    /// does not continue.
     #[test]
     fn two_records_continue_on_the_doors_aligned_verdict_alone() {
         let tol = Tol::witness();
         let band = Band::linear(tol).expect("the witness tolerance forms a band");
-        let (mut body, _) = declared_planar_cube(tol);
-        let (_, hp, hm) = body
-            .adjacent_pairs()
-            .next()
-            .expect("an edge between two faces");
-        let faces = [hp.face, hm.face];
+        let mut body = split_ringed_top(tol);
+        let halves: Vec<FaceKey> = body
+            .faces()
+            .map(|(k, _)| k)
+            .filter(|&k| {
+                body.faces()
+                    .filter(|(_, f)| f.surface == body.faces[k].surface)
+                    .count()
+                    == 2
+            })
+            .collect();
+        let faces: [FaceKey; 2] = halves.try_into().expect("the two halves share a key");
+        for f in faces {
+            body.set_face_surface(
+                f,
+                crate::euler::FaceSurface::New {
+                    surface: flat_plane_at(1.0),
+                    sense: geom_brep::FaceSense::ALONG,
+                },
+            )
+            .expect("a live face takes a surface");
+        }
         let read = |body: &Body<f64>| {
             body.pair_continues(faces, faces.map(|f| body.proven_face(f).record()), band)
                 .expect("the pair reads")
         };
-        for f in faces {
-            body.set_face_sense(f, geom_brep::FaceSense::ALONG)
-                .expect("a live face");
-        }
         let continued = read(&body).expect("one plane facing one way continues");
         let verdict = continued
             .verdict()

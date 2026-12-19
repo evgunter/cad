@@ -21,7 +21,10 @@ the same pairs.
 ## The scenes
 
 - **A tilt across y** (`crates/topo/src/boolean/glued_pair_rows.rs`,
-  `a_fold_step_glues_a_pair_its_door_reads_in_band_today`):
+  `a_fold_step_glues_a_pair_its_door_reads_in_band_today`, now
+  `a_fold_step_glues_a_pair_its_door_reads_one_carrier`: since the
+  face-pair door holds each face against the other's carrier over its
+  own cover, it reads this pair one carrier):
   - Three blocks in a row along x: A at `x ∈ [-10, 1]` and J at
     `[1, 2]`, both topped flat at `z = 1`, and K at `[2, 3]`, whose top
     falls `s = 0.4·ε` across y.

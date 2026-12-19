@@ -83,7 +83,7 @@ fn a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat()
             band,
         );
         assert!(
-            matches!(door, Ok(Ok(PairVerdict::Apart(_)))),
+            matches!(door, Ok(Ok(PairVerdict::Two(_)))),
             "{label}: over the two faces the door reads them apart: {door:?}"
         );
         // Today's outcome of a pose with an answer (module docs).

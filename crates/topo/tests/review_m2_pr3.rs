@@ -574,7 +574,9 @@ fn describe_every_edge_in(body: &mut Body<f64>, chart: topo::SurfaceKey) {
 }
 
 /// SURVIVES: an isolated in-band (3·eps) dihedral at rest is reported
-/// as SliverDihedral and nothing else; the coplanar-shared-key variant
+/// as SliverDihedral, and by the merge, whose face-pair door reads the
+/// two faces where they lie (along the segment, in both planes) as one
+/// carrier (MergeableFacesAtRest), and nothing else; the coplanar-shared-key variant
 /// is definitely Smooth and tier-3 clean (the legal π wedge).
 #[test]
 fn survives_sliver_dihedral_isolated_at_rest() {
@@ -617,7 +619,7 @@ fn survives_sliver_dihedral_isolated_at_rest() {
     assert!(
         errs.iter().all(|e| matches!(
             e,
-            ValidationError::SliverDihedral { .. } | ValidationError::MergeUndecidedAtRest { .. }
+            ValidationError::SliverDihedral { .. } | ValidationError::MergeableFacesAtRest { .. }
         )),
         "only sliver reports expected, the dihedral's and the merge's: {errs:?}"
     );

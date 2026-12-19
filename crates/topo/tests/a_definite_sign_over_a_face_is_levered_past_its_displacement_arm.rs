@@ -10,17 +10,19 @@
 //! displacement from above, so a Zero levered at it is sound; it does not
 //! bound it from below, so the definite sign levered at it is not.
 //!
-//! These rows pin what the doors return today on a strip 100 along its
-//! hinge and 1 deep, so the repair turns them red and flips them: every
-//! pose here has an answer the door does not give.
+//! These rows pin what the doors return on a strip 100 along its hinge
+//! and 1 deep. The split's row pins a refusal of a pose that has an
+//! answer, so its repair turns it red and flips it; the boolean's door
+//! reads each face's every point against the other's carrier over the
+//! face's own region, and answers.
 
 #![allow(clippy::expect_used, clippy::panic)]
 
 use geom_core::{Band, Point3, Tol, Vec3};
+use topo::AtRestBody;
 use topo::boolean::{PairVerdict, carrier_pair_decided};
 use topo::splitting::{SplitError, SplitPart, SplitReduceError, split};
 use topo::test_support::{face_facing, finished, mapped_cube, prism, split_plane};
-use topo::{AtRestBody, BooleanDecision, BooleanError, Coincide, DeclarationRead};
 
 /// How far the slab's side is bent in at its middle vertex. The same
 /// bent slab stands in three files, each a row on a different door:
@@ -114,12 +116,14 @@ fn a_strip_within_the_band_of_the_plane_over_its_whole_top_refuses_the_split() {
 
 /// **The boolean.** A tool 80 × 0.6 rests on the strip's top, its bottom
 /// turned `k·ε` per unit about the strip's side, so the two faces stand
-/// within `0.5ε` of each other over both. Level, the face-pair door reads
-/// one carrier, opposed, and the ops answer. Turned `0.5ε` per unit the
-/// door reads the pair APART, the tilt levered over the ball of both
-/// faces (`25ε`), and every op refuses at the corner.
+/// within `0.5ε` of each other over both. Level and turned `±0.5ε` per
+/// unit alike, the face-pair door reads one carrier, opposed (every point
+/// of each face within the band of the other's plane, over its own
+/// region), and union, in both orders, and subtract answer. Red where
+/// the door reads the pair apart on the tilt levered over the ball of
+/// both faces (`25ε`).
 #[test]
-fn a_tool_within_the_band_of_a_strip_over_both_faces_reads_apart_at_the_door() {
+fn a_tool_within_the_band_of_a_strip_over_both_faces_is_one_carrier_at_the_door() {
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("the witness band");
     let strip = slab(100.0, 1.0, tol);
@@ -143,38 +147,19 @@ fn a_tool_within_the_band_of_a_strip_over_both_faces_reads_apart_at_the_door() {
             face_facing(&tool, -1.0),
             band,
         );
-        let ops = [
+        assert!(
+            matches!(&door, Ok(Ok(PairVerdict::One(verdict))) if !verdict.aligned()),
+            "{k}·ε per unit: one carrier, opposed: {door:?}"
+        );
+        for (op, out) in [
             ("strip ∪ tool", topo::union(&strip, &tool, tol)),
             ("tool ∪ strip", topo::union(&tool, &strip, tol)),
             ("strip ∖ tool", topo::subtract(&strip, &tool, tol)),
-        ];
-        if k == 0.0 {
+            ("tool ∖ strip", topo::subtract(&tool, &strip, tol)),
+        ] {
             assert!(
-                matches!(&door, Ok(Ok(PairVerdict::One(verdict))) if !verdict.aligned()),
-                "level: one carrier, opposed: {door:?}"
-            );
-            for (op, out) in ops {
-                assert!(out.is_ok(), "level, {op}: answers: {:?}", out.err());
-            }
-            continue;
-        }
-        assert!(
-            matches!(door, Ok(Ok(PairVerdict::Apart(_)))),
-            "{k}·ε per unit, within 0.5ε over both faces: the door reads apart: {door:?}"
-        );
-        for (op, out) in ops {
-            assert!(
-                matches!(
-                    &out,
-                    Err(BooleanError::Escalated {
-                        decision: BooleanDecision::Coincidence(
-                            Coincide::CornerBound,
-                            DeclarationRead::Moot
-                        ),
-                        ..
-                    })
-                ),
-                "{k}·ε per unit, {op}: refuses at the corner: {:?}",
+                out.is_ok(),
+                "{k}·ε per unit, {op}: answers: {:?}",
                 out.err()
             );
         }

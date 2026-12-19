@@ -84,8 +84,9 @@ use geom_brep::CarrierEqError;
 /// The carrier ladder reports that honestly as `SameOriented`, a
 /// legitimate and exercised answer at the classification/merge site
 /// (flush walls); only a claim of contact rules it out. Two carriers
-/// ([`RestRow::TwoCarriers`]) carry the datum decided apart where one
-/// was; a sense is a bit, and two kinds decide no datum.
+/// ([`RestRow::TwoCarriers`]) carry the reading of the point known on a
+/// face that stands past the band from the other's carrier, where one
+/// was read; a sense is a bit, and two kinds decide no point.
 ///
 /// # Errors
 ///
@@ -122,7 +123,16 @@ pub fn rest_pair_verdict<T: geom_brep::ScalarLanes>(
             Ok(RestVerdict::Rest(verdict.margin()))
         }
         Ok(PairVerdict::One(_)) => ruled(RestRow::SensesAligned, None),
-        Ok(PairVerdict::Apart(decided)) => ruled(RestRow::TwoCarriers, Some(decided)),
+        Ok(PairVerdict::Two(parted)) => ruled(
+            RestRow::TwoCarriers,
+            Some(Decided {
+                sign: match parted.side() {
+                    Some(geom_core::NonzeroSign::Negative) => Sign::Negative,
+                    Some(geom_core::NonzeroSign::Positive) | None => Sign::Positive,
+                },
+                margin: parted.margin(),
+            }),
+        ),
         Ok(PairVerdict::TwoKinds) => ruled(RestRow::TwoCarriers, None),
         Err(CarrierEqError::Escalated { diag, .. }) => Err(ContactRefusal::Escalated { diag }),
         Err(CarrierEqError::Undecided { coincidence, .. }) => Err(ContactRefusal::Escalated {

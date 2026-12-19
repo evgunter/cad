@@ -26,7 +26,7 @@
 
 #![allow(clippy::expect_used, clippy::panic)]
 
-use geom_brep::{CarrierEqError, PlaneRung};
+use geom_brep::CarrierEqError;
 use geom_core::test_support::upper;
 use geom_core::{Band, SizedPass, Tol};
 use topo::test_support::{face_facing, finished, wedge_on_a_block_top};
@@ -63,13 +63,7 @@ fn a_wedge_tilted_in_band_over_a_block_top_refuses_every_op_on_its_bounds_margin
         // The door reads the pair in band and glues nothing; the corner
         // refuses on its own reading, never on the door's.
         assert!(
-            matches!(
-                glue,
-                Ok(Err(CarrierEqError::Escalated {
-                    rung: PlaneRung::Parallel,
-                    ..
-                }))
-            ),
+            matches!(glue, Ok(Err(CarrierEqError::Undecided { .. }))),
             "{label}: the glue door reads the pair's tilt in band: {glue:?}"
         );
         let bounds = theta.abs() * phi.sin();

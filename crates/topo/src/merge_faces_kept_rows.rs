@@ -245,8 +245,8 @@ pub(crate) fn wall_beside_a_leaning_neighbour(tol: Tol) -> (Body<f64>, FaceKey, 
 
 /// **An in-band lean between neighbours refuses at the merge's own
 /// scan.** The leaning neighbour's dihedral with the absorbed face is in
-/// band, so the merge's ladder reads the pair neither one plane nor two
-/// and refuses it as the neighbours' parallelism, before any face is
+/// band, so the face-pair door reads the pair neither one plane nor two
+/// and the merge refuses it as the neighbours' coincidence, before any face is
 /// absorbed and so before the kept face's boundary is described — and
 /// speaks of no seam.
 #[test]
@@ -261,9 +261,7 @@ fn an_in_band_lean_between_neighbours_refuses_at_the_scan() {
         matches!(
             refusal,
             crate::merge_faces::MergeCoplanarError::Escalated {
-                decision: crate::merge_faces::MergeDecision::Neighbours(
-                    geom_brep::PlaneRung::Parallel
-                ),
+                decision: crate::merge_faces::MergeDecision::NeighbourCoincidence,
                 ..
             }
         ),

@@ -292,21 +292,22 @@ fn a_fold_given_two_zeros_whose_ends_stand_in_band_keeps_the_record_that_holds_a
     );
 }
 
-/// **A fold step glues a pair its face-pair door reads in band.** Three
-/// blocks in a row along x: the first long (`x ∈ [-10, 1]`) and the
-/// second unit, both topped flat at `z = 1`; the third unit, its top
+/// **A fold step glues a pair its face-pair door reads one carrier.**
+/// Three blocks in a row along x: the first long (`x ∈ [-10, 1]`) and
+/// the second unit, both topped flat at `z = 1`; the third unit, its top
 /// falling `s = 0.4·ε` across y (`z = 1 − s·y`), so every corner of every
 /// top stands within `s` of every other top's plane, and no vertex reads
 /// off a face. The first two tops are one plane exactly; the second and
-/// third glue on a Zero over their small ball. The accumulation's merged
-/// top against the third top, read by the face-pair door itself, is in
-/// band: the tilt levered over their long ball. The step builds: the
-/// judgement only proposes the pair, and the step's class reading holds
-/// the third top's cells within `s` of the record they land on
-/// (`[verdicts.closeness]`, read at the cells, not levered over a ball).
-/// Red where the step refuses a class its kept record holds.
+/// third glue on a Zero over their small ball. The face-pair door holds
+/// the accumulation's merged top against the third top's plane over the
+/// merged top's own cover, and the third top against the merged top's,
+/// each within `s`: one carrier, where a tilt levered over their long
+/// ball read it in band. The step builds, and the step's class reading
+/// holds the third top's cells within `s` of the record they land on
+/// (`[verdicts.closeness]`). Red where the step refuses a class its kept
+/// record holds.
 #[test]
-fn a_fold_step_glues_a_pair_its_door_reads_in_band_today() {
+fn a_fold_step_glues_a_pair_its_door_reads_one_carrier() {
     let s = 0.4 * band().zero();
     let block = |x0: f64, x1: f64, fall: f64| {
         let profile = [(x0, 0.0), (x1, 0.0), (x1, 1.0), (x0, 1.0)];
@@ -371,8 +372,8 @@ fn a_fold_step_glues_a_pair_its_door_reads_in_band_today() {
     let pairwise =
         super::carrier_pair::carrier_pair_decided(acc, acc_tops[0], &blocks[2], k_tops[0], band());
     assert!(
-        matches!(pairwise, Ok(Err(_))),
-        "the pairwise door refuses the merged top against the third top: {pairwise:?}"
+        matches!(pairwise, Ok(Ok(super::PairVerdict::One(_)))),
+        "the pairwise door reads the merged top and the third top one carrier: {pairwise:?}"
     );
     assert!(
         matches!(run.end, crate::NaryEnd::Built),
@@ -703,13 +704,12 @@ fn a_tangency_along_a_line_glues_with_both_cover_directions() {
 /// other records): the first-written side's record is kept, and the
 /// glue moves the prism's decided face with its same-record neighbour.
 /// Each pair's verdict is read over the brick's face on its seat and
-/// both wall faces on the prism's, and holds as its region the ball over
-/// all three it consumed, wider than the first pair's two faces. Red
-/// where the glue uses a verdict read over the decided faces alone (the
-/// one-record act's own check on that is
+/// both wall faces on the prism's, and holds a claim for each of the
+/// three it consumed. Red where the glue uses a verdict read over the
+/// decided faces alone (the one-record act's own check on that is
 /// [`the_act_takes_no_verdict_read_over_fewer_faces_than_it_moves`]),
-/// records the moved faces on the kept seat too, or holds the decided
-/// pair's ball as a re-read verdict's region.
+/// records the moved faces on the kept seat too, or holds no claim for a
+/// moved face.
 #[test]
 fn a_glued_verdict_is_read_over_every_face_its_glue_moves() {
     let (brick, face, wall, [w1, w2]) = brick_against_a_wall_on_one_record();
@@ -719,7 +719,6 @@ fn a_glued_verdict_is_read_over_every_face_its_glue_moves() {
         .into_owned();
     let decided = decls.one_carrier_faces();
     let mut read = Vec::new();
-    let mut wider = false;
     for pair in decls.pairs.iter().filter(|p| p.a == face) {
         let Some(super::Glued::OneCarrier { verdict, .. }) = pair.decided() else {
             panic!("the door glued {pair:?} one carrier");
@@ -738,38 +737,18 @@ fn a_glued_verdict_is_read_over_every_face_its_glue_moves() {
             [vec![face], vec![w1, w2]],
             "{pair:?}: the verdict is read over the brick's face and both wall faces"
         );
-        let consumed = super::carrier_pair::glue_extent(
-            &brick,
-            face,
-            b,
-            pair.b,
-            (super::Operand::B, &census.moved),
-            band(),
-        )
-        .unwrap()
-        .reach;
-        let decided_pair = super::carrier_pair::pair_extent(&brick, face, b, pair.b, band())
-            .unwrap()
-            .reach;
-        let region = verdict.region();
-        assert!(
-            region.center().equals_exactly(consumed.center())
-                && region.radius().to_bits() == consumed.radius().to_bits(),
-            "{pair:?}: the region held is the ball over the three faces read, {consumed:?}: \
-             {region:?}"
+        let held = verdict.claims();
+        assert_eq!(
+            [held[0].len(), held[1].len()],
+            [1, 2],
+            "{pair:?}: a claim for the brick's face and one for each wall face it moves"
         );
-        wider |= decided_pair.radius() < consumed.radius();
         read.push((pair.a, pair.b));
     }
     assert_eq!(
         read,
         vec![(face, w1), (face, w2)],
         "the brick's face is glued to both wall faces"
-    );
-    assert!(
-        wider,
-        "the ball over the three faces is wider than a decided pair's (the brick's face and the \
-         first wall face)"
     );
 }
 

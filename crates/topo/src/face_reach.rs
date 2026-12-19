@@ -3,7 +3,11 @@
 //! its cover's far distance ([`crate::cover::face_reach_from`]). The
 //! reaches along an axis and against a cone's axis are the cover's too
 //! ([`crate::cover::face_axial_range`], [`crate::cover::cone_face_reach`]).
+//! A face as the region a claim over it is read on is [`face_region`].
 
+use std::sync::Arc;
+
+use geom_brep::Reach;
 use geom_core::{Band, Lever};
 
 use crate::body::Body;
@@ -36,6 +40,53 @@ pub(crate) fn face_extent<T: geom_brep::ScalarLanes>(
     // cover-reader: two-sided — a face's reach from a vertex levers the split's coplanarity and sense residuals: Zero grants parallel to the split plane and nonzero a side, so an under-claim decides Zero wrongly (the docs' named risk) and an over-claim decides a side for a face the true extent holds in band
     crate::cover::face_reach_from(body, face, body.resolve_vertex_point(vertex, Proven), band)
         .map_err(|why| UncoveredFace { face, why })
+}
+
+/// **A face as its region** ([`Reach::Region`]): its cover
+/// ([`crate::cover::face_cover`]) with every point its boundary places
+/// on it, each boundary vertex and each boundary edge's carrier at its
+/// span's ends and middle, in its body's frame. The region the claims
+/// over the face read ([`geom_brep::claim`]).
+///
+/// # Errors
+///
+/// [`UncoveredFace`] where the face has no cover; `None` inside it where
+/// a point the boundary places is not a finite number, so no point of it
+/// is known.
+///
+/// # Panics
+///
+/// Where `face` or a link of its boundary does not resolve: the face's
+/// cover reads them first ([`crate::cover::face_cover`]).
+pub(crate) fn face_region<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> Result<Option<Arc<Reach<T>>>, UncoveredFace> {
+    use crate::live::BoundaryMember;
+    // cover-reader: two-sided — a face's cover is the region the claims over the face are proved on: the All door decides every point's stand-off Zero or past the band off the cover's range, so a looser cover leaves Zero sooner and a floor nearer zero, refusing more, and never proves a claim the face does not hold
+    let cover =
+        crate::cover::face_cover(body, face, band).map_err(|why| UncoveredFace { face, why })?;
+    let vertices = crate::boolean::carrier_pair::face_witnesses(body, face)
+        .unwrap_or_else(|| unreachable!("{face:?}'s cover read, so it resolves"));
+    let f = body
+        .face(face)
+        .unwrap_or_else(|| unreachable!("{face:?}'s cover read, so it resolves"));
+    let edges: Vec<_> = f
+        .boundary()
+        .filter_map(|member| match member {
+            BoundaryMember::Edge { edge, .. } => {
+                edge.certified().map(|c| (c.carrier(), c.params()))
+            }
+            BoundaryMember::Isolated { .. } => None,
+        })
+        .collect();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "known-point: the face's own boundary vertices and its boundary edges' certified carriers over their own spans, the geometry the face's region is bounded by"
+    )]
+    let region = Reach::of_face_region(cover, &vertices, &edges);
+    Ok(region.ok().map(Arc::new))
 }
 
 /// [`face_extent`]'s refusal: `face` has no cover, and why.

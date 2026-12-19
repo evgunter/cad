@@ -92,24 +92,34 @@ pub enum CarrierRelation {
 }
 
 /// **What the ladder decided of two carriers**, with the reading it
-/// decided on: one carrier on the margin that decided it, apart on the
-/// datum decided past the band, or two kinds, which no datum decides.
+/// decided on: the carriers' identity holds on the margin that decided
+/// it, they differ on the datum decided past the band, or they are two
+/// kinds, which no datum decides. A verdict on the carriers' data, not
+/// on any face of them: what a pair of faces holds is the face-pair
+/// door's (`topo::boolean::PairVerdict`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CarrierVerdict {
-    /// One carrier: the decided orientation
+    /// The identity holds: the decided orientation
     /// ([`CarrierRelation::SameOriented`] or
     /// [`CarrierRelation::SameOpposite`], never `Distinct`), and the margin
     /// that decided it: every datum's Zero, with the displacement's bound
     /// where the face-pair door read it.
-    One {
+    Holds {
         /// The decided orientation.
         relation: CarrierRelation,
         /// The margin that decided the coincidence.
         margin: MarginDiag,
     },
-    /// Two carriers of one kind: the reading of the datum decided past
-    /// the band.
-    Apart(Decided),
+    /// Two carriers of one kind differ: the reading of the datum decided
+    /// past the band, and the reading of the displacement's upper bound
+    /// over the extent (each kind's sum, a torus pair's ring bound): how
+    /// far apart the carriers stand there at most.
+    Differs {
+        /// The datum decided past the band.
+        by: Decided,
+        /// The displacement's upper bound, as read.
+        upper: MarginDiag,
+    },
     /// Two carriers of two kinds: a plane is not a cylinder at any
     /// radius, so no datum is read.
     TwoKinds,
@@ -120,8 +130,8 @@ impl CarrierVerdict {
     #[must_use]
     pub const fn relation(self) -> CarrierRelation {
         match self {
-            Self::One { relation, .. } => relation,
-            Self::Apart(_) | Self::TwoKinds => CarrierRelation::Distinct,
+            Self::Holds { relation, .. } => relation,
+            Self::Differs { .. } | Self::TwoKinds => CarrierRelation::Distinct,
         }
     }
 
@@ -129,8 +139,8 @@ impl CarrierVerdict {
     #[must_use]
     pub const fn one(self) -> Option<(CarrierRelation, MarginDiag)> {
         match self {
-            Self::One { relation, margin } => Some((relation, margin)),
-            Self::Apart(_) | Self::TwoKinds => None,
+            Self::Holds { relation, margin } => Some((relation, margin)),
+            Self::Differs { .. } | Self::TwoKinds => None,
         }
     }
 }
@@ -453,7 +463,10 @@ impl PairDoorReading {
     pub(crate) const fn verdict(self) -> CarrierVerdict {
         match self {
             Self::Verdict(verdict) => verdict,
-            Self::RingApart { by, .. } => CarrierVerdict::Apart(by),
+            Self::RingApart { by, upper, .. } => CarrierVerdict::Differs {
+                by,
+                upper: upper.margin,
+            },
         }
     }
 }
@@ -480,7 +493,12 @@ fn ladder_reading<T: Decide>(
                 radius: r2,
                 outward: w2,
             },
-        ) => data_rungs(&sphere_data(*p1, *r1, *p2, *r2), *w1 == *w2, band),
+        ) => data_rungs(
+            &sphere_data(*p1, *r1, *p2, *r2),
+            *w1 == *w2,
+            || upper_read(&c1, &c2, extent.reach, band),
+            band,
+        ),
         (
             CarrierDesc::Cylinder {
                 origin: p1,
@@ -497,6 +515,7 @@ fn ladder_reading<T: Decide>(
         ) => data_rungs(
             &cylinder_data((*p1, a1.get(), *r1), (*p2, a2.get(), *r2), arm),
             *w1 == *w2,
+            || upper_read(&c1, &c2, extent.reach, band),
             band,
         ),
         (
@@ -525,7 +544,7 @@ fn ladder_reading<T: Decide>(
             return match crate::tori_coincide(torus((*p1, *a1, *r1)), torus((*p2, *a2, *r2)), band)
             {
                 crate::TorusCoincidence::One(margin) => {
-                    Ok(PairDoorReading::Verdict(CarrierVerdict::One {
+                    Ok(PairDoorReading::Verdict(CarrierVerdict::Holds {
                         relation: same,
                         margin,
                     }))
@@ -558,6 +577,7 @@ fn ladder_reading<T: Decide>(
         ) => data_rungs(
             &cone_data((*p1, a1.get(), *t1), (*p2, a2.get(), *t2), arm),
             *w1 == *w2,
+            || upper_read(&c1, &c2, extent.reach, band),
             band,
         ),
         // Different kinds: definitely different carriers. A plane is
@@ -617,7 +637,7 @@ pub fn pair_door_reading_over<T: Decide>(
     band: Band,
 ) -> Result<PairDoorReading, CarrierEqError> {
     match ladder_reading(c1, c2, extent, band)? {
-        PairDoorReading::Verdict(CarrierVerdict::One { relation, margin }) => {
+        PairDoorReading::Verdict(CarrierVerdict::Holds { relation, margin }) => {
             let over_faces = match (c1, c2) {
                 (CarrierDesc::Plane(p1), CarrierDesc::Plane(p2)) => {
                     faces.sup(&PlaneGap::of(p1, p2, relation))
@@ -630,13 +650,49 @@ pub fn pair_door_reading_over<T: Decide>(
                     relation,
                 },
             )?;
-            Ok(PairDoorReading::Verdict(CarrierVerdict::One {
+            Ok(PairDoorReading::Verdict(CarrierVerdict::Holds {
                 relation,
                 margin,
             }))
         }
         reading => Ok(reading),
     }
+}
+
+/// **The orientation two descriptions of one kind make**, as the ladder
+/// labels a coincidence: two planes' normals' cosine decided a side,
+/// levered at `arm` ([`crate::plane_eq::orientation`]); every curved
+/// kind's material-side bits, equal or not. `None` for two kinds.
+///
+/// # Errors
+///
+/// [`CarrierEqError::Escalated`] on [`PlaneRung::Orientation`], where two
+/// planes' cosine is in the band at `arm`.
+pub fn carrier_orientation<T: Decide>(
+    c1: &CarrierDesc<T>,
+    c2: &CarrierDesc<T>,
+    arm: geom_core::Lever<T>,
+    band: Band,
+) -> Option<Result<CarrierRelation, CarrierEqError>> {
+    let same = |w1: bool, w2: bool| {
+        Ok(if w1 == w2 {
+            CarrierRelation::SameOriented
+        } else {
+            CarrierRelation::SameOpposite
+        })
+    };
+    Some(match (c1, c2) {
+        (CarrierDesc::Plane(p1), CarrierDesc::Plane(p2)) => {
+            crate::plane_eq::orientation(p1.normal.dot(p2.normal), arm, band)
+        }
+        (CarrierDesc::Sphere { outward: w1, .. }, CarrierDesc::Sphere { outward: w2, .. })
+        | (CarrierDesc::Cylinder { outward: w1, .. }, CarrierDesc::Cylinder { outward: w2, .. })
+        | (CarrierDesc::Torus { outward: w1, .. }, CarrierDesc::Torus { outward: w2, .. })
+        | (CarrierDesc::Cone { outward: w1, .. }, CarrierDesc::Cone { outward: w2, .. }) => {
+            same(*w1, *w2)
+        }
+        _ => return None,
+    })
 }
 
 /// A margin the ladder reads, by its predicate's name.
@@ -1094,6 +1150,25 @@ pub fn displacement_over<T: Decide>(
     }
 }
 
+/// **The displacement's upper bound over `reach`, as read** under its
+/// kind's row ([`reading`]): the bound a verdict that the carriers differ
+/// holds beside the datum that decided it. Read, not decided: past the
+/// band, in it or Zero, its margin is what it read.
+pub(crate) fn upper_read<T: Decide>(
+    c1: &CarrierDesc<T>,
+    c2: &CarrierDesc<T>,
+    reach: crate::ExtentBall<T>,
+    band: Band,
+) -> MarginDiag {
+    let Some(((row, _), upper)) = reading(c1, c2, reach) else {
+        unreachable!("a pair of one kind the data rungs read has a displacement bound")
+    };
+    match decide_reported(row, Margin::of(upper), band) {
+        Ok(read) => read.margin,
+        Err(read) => read.margin,
+    }
+}
+
 /// [`reading`]'s plane arm: the pair's offset plus the normals' sine
 /// levered at the ball's radius.
 pub(crate) fn plane_pair_bound<T: Decide>(
@@ -1113,6 +1188,7 @@ pub(crate) fn plane_pair_bound<T: Decide>(
 fn data_rungs<T: Decide>(
     margins: &[Datum<T>],
     aligned: bool,
+    upper: impl FnOnce() -> MarginDiag,
     band: Band,
 ) -> Result<CarrierVerdict, CarrierEqError> {
     let same = if aligned {
@@ -1121,8 +1197,11 @@ fn data_rungs<T: Decide>(
         CarrierRelation::SameOpposite
     };
     match geom_core::ladder::read_identity(margins.iter().copied(), band) {
-        IdentityLadder::Apart { decided, .. } => Ok(CarrierVerdict::Apart(decided)),
-        IdentityLadder::Zero(Some(margin)) => Ok(CarrierVerdict::One {
+        IdentityLadder::Apart { decided, .. } => Ok(CarrierVerdict::Differs {
+            by: decided,
+            upper: upper(),
+        }),
+        IdentityLadder::Zero(Some(margin)) => Ok(CarrierVerdict::Holds {
             relation: same,
             margin,
         }),
@@ -1338,7 +1417,7 @@ mod tests {
             assert!(
                 matches!(
                     read(&other),
-                    Ok(CarrierVerdict::One {
+                    Ok(CarrierVerdict::Holds {
                         relation: CarrierRelation::SameOriented,
                         ..
                     })
@@ -1357,10 +1436,13 @@ mod tests {
         assert!(
             matches!(
                 read(&tilted),
-                Ok(CarrierVerdict::Apart(Decided {
-                    sign: Sign::Positive,
+                Ok(CarrierVerdict::Differs {
+                    by: Decided {
+                        sign: Sign::Positive,
+                        ..
+                    },
                     ..
-                }))
+                })
             ),
             "tilted, on the tilt's reading: {:?}",
             read(&tilted)
@@ -1391,7 +1473,7 @@ mod tests {
         let a = sphere([0.0, 0.0, 0.0], 2.0, true);
         let b = sphere([0.6 * e, 0.0, 0.0], 2.0 + 0.6 * e, true);
         match carrier_eq_reading(&a, &b, &ConsumedExtent::arm(1.0), band()) {
-            Ok(CarrierVerdict::One {
+            Ok(CarrierVerdict::Holds {
                 relation: CarrierRelation::SameOriented,
                 margin,
             }) => {
@@ -1449,7 +1531,7 @@ mod tests {
             ],
         );
         match pair_door_reading_over(&a, &b, &extent, &faces, band()) {
-            Ok(PairDoorReading::Verdict(CarrierVerdict::One {
+            Ok(PairDoorReading::Verdict(CarrierVerdict::Holds {
                 relation: CarrierRelation::SameOriented,
                 ..
             })) => {}

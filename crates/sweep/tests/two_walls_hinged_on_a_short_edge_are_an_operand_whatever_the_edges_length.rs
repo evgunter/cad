@@ -69,7 +69,7 @@ fn two_walls_hinged_on_a_short_edge_are_an_operand_whatever_the_edges_length() {
             for &g in &faces[i + 1..] {
                 let door = carrier_pair_decided(&slab, f, &slab, g, band);
                 assert!(
-                    matches!(door, Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds))),
+                    matches!(door, Ok(Ok(PairVerdict::Two(_) | PairVerdict::TwoKinds))),
                     "{label}: the face-pair door reads {f:?} and {g:?} apart: {door:?}"
                 );
             }

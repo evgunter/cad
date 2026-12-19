@@ -38,13 +38,13 @@ fn verdict_of(a: &Body<f64>, fa: FaceKey, b: &Body<f64>, fb: FaceKey) -> SameCar
 
 /// **The key check.** The door's verdict on the lower's top and the
 /// upper's bottom holds the two records and the two faces it was read
-/// over, and the region read is the ball of the two faces; it is a use
+/// over, and each face's claim over its own region; it is a use
 /// on those two faces, in the order read, and on nothing else: not on
 /// another face of the first seat's body, nor of the second's alone, not
 /// with its seats swapped, and not on the same face once it wears another
 /// record, even one whose description is the same plane. Red where the
-/// check ignores the record or the second seat, or the verdict holds
-/// another region than the one read.
+/// check ignores the record or the second seat, or a claim held is over
+/// another region than its own face's.
 #[test]
 fn a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear() {
     let (mut lower, top, upper, bottom) = stacked();
@@ -64,15 +64,17 @@ fn a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear() {
         [vec![top], vec![bottom]],
         "the verdict holds the two faces read over"
     );
-    let ball = crate::boolean::carrier_pair::pair_extent(&lower, top, &upper, bottom, band())
-        .unwrap()
-        .reach;
-    let region = verdict.region();
-    assert!(
-        region.center().equals_exactly(ball.center())
-            && region.radius().to_bits() == ball.radius().to_bits(),
-        "the region held is the ball of the two faces read over: {region:?} against {ball:?}"
-    );
+    let held = verdict.claims();
+    for (claims, body, face) in [(held[0], &lower, top), (held[1], &upper, bottom)] {
+        assert_eq!(claims.len(), 1, "{face:?}: one claim, its own face's");
+        let known = claims[0].reach().known();
+        for vertex in crate::boolean::carrier_pair::face_witnesses(body, face).unwrap() {
+            assert!(
+                known.iter().any(|k| k.point().equals_exactly(vertex)),
+                "{face:?}: the claim is over the face's own region, which knows {vertex:?}"
+            );
+        }
+    }
     assert!(!verdict.aligned(), "the two faces rest on each other");
     let used = verdict.used_on((&lower, top), (&upper, bottom));
     assert!(
@@ -389,7 +391,7 @@ fn every_one_the_door_reads_holds_every_sampled_face_point_in_band() {
                     near += 1;
                 }
             }
-            Ok(Ok(PairVerdict::Apart(_))) => {
+            Ok(Ok(PairVerdict::Two(_))) => {
                 apart += 1;
                 if sup <= e {
                     apart_in_band += 1;
@@ -477,16 +479,18 @@ fn a_disc_rim_off_the_other_plane_is_not_one_at_the_door() {
 }
 
 /// **The glue's moved faces, off the decided pair, as the door reads
-/// them**: a small cube's bottom (`fb`, at `z = c`, `c = −0.65ε`) on a
-/// small cube's top (`fa`, tilted `θ` about an axis through the pair, so
-/// the two carriers part by `θ·w`, `w` the distance along `u` from the
-/// pair), and, moved with `fb`, a face of a drum about the origin, where
-/// `w ≈ 5.66`, so the carriers part by `1.3ε` there. Opposed, so the
-/// gap's sign `s` is `−1`.
+/// them**: a small cube's bottom (`fb`, at `z = 0`) on a small cube's
+/// top (`fa`, tilted `θ` about an axis through the pair, so the two
+/// carriers part by `θ·w`, `w` the distance along `u` from the pair),
+/// and, moved with `fb`, a face of a drum about the origin, where
+/// `w ≈ 5.66`, so the carriers part by `1.3ε` there. The drum's bottom
+/// cap lies on `fb`'s plane, as a face the glue moves with `fb` does
+/// (it wears `fb`'s record); its wall does not, and stands for a moved
+/// face off the decided face's carrier. Opposed.
 fn glued_beside_a_drum() -> (Body<f64>, FaceKey, Body<f64>, FaceKey, FaceKey, FaceKey) {
     use crate::test_support_fixtures::{FaceGeometry, cube_into, prism_ops, seamless_drum};
     let e = band().zero();
-    let c = -0.65 * e;
+    let c = 0.0;
     let (px, py) = (4.0, 4.0);
     let theta = 1.3 * e / (px * core::f64::consts::SQRT_2);
     let w = |x: f64, y: f64| -((x - px) + (y - py)) / core::f64::consts::SQRT_2;
@@ -543,12 +547,11 @@ fn glue_read(
 }
 
 /// **A face the glue moves is read where it lies.** The drum's planar
-/// bottom cap moves with `fb`: the carriers part by `1.3ε` under it, so
-/// the door does not read the pair One, though over `fa` and `fb` alone
-/// they part by `0.03ε`. The cap stands `0.65ε` above `fb`'s plane, so a
-/// gap whose second normal is left unturned (`s = +1` on the opposed
-/// pair) reads `2c + 1.3ε ≈ 0` there. Mutants: the moved faces left
-/// unread, and the opposed pair's normal left unturned, each read One.
+/// bottom cap moves with `fb`, on `fb`'s plane: `fa`'s carrier stands
+/// `1.3ε` off it, so no claim of every point of the cap on `fa`'s
+/// carrier is proved, none of its points stands past the band, and the
+/// door reads the pair in band, though over `fa` and `fb` alone they
+/// part by `0.03ε`. Mutant: the moved faces left unread reads One.
 #[test]
 fn a_moved_planar_face_off_the_pair_is_read_with_its_gap() {
     let (a, fa, b, fb, cap, _) = glued_beside_a_drum();
@@ -565,15 +568,19 @@ fn a_moved_planar_face_off_the_pair_is_read_with_its_gap() {
     );
 }
 
-/// **A curved face the glue moves is read over its cover.** The drum's
-/// wall moves with `fb`: the carriers part by `1.3ε` across it, so the
-/// door does not read the pair One. Mutants: the moved faces left
-/// unread, and a curved moved face read as no gap, each read One.
+/// **A curved face the glue moves is read where it lies.** The drum's
+/// wall moves with `fb`, off `fa`'s plane by up to the drum's height:
+/// a known point of the wall stands past the band, so the door reads
+/// two carriers, holding that point. Mutant: the moved faces left
+/// unread reads One.
 #[test]
 fn a_moved_curved_face_off_the_pair_is_read_over_its_cover() {
     let (a, fa, b, fb, _, wall) = glued_beside_a_drum();
     match glue_read((&a, fa), (&b, fb), wall) {
-        Ok(Err(geom_brep::CarrierEqError::Undecided { .. })) => {}
-        other => panic!("the wall moves where the carriers part by 1.3ε: {other:?}"),
+        Ok(Ok(PairVerdict::Two(parted))) => assert!(
+            parted.point().point().z > 0.5,
+            "the point is the wall's, up its height: {parted:?}"
+        ),
+        other => panic!("the wall stands off fa's plane: {other:?}"),
     }
 }

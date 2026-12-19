@@ -17,6 +17,11 @@
 //!   [`AllNonzero`] where the floor stands past the band, the in-band
 //!   refusal otherwise. It is handed a reach, a carrier, its rows' names
 //!   and the band, and no length, lever, cover, tilt or margin;
+//! - **the All door over two carriers** ([`all_points_between`]): the
+//!   same, for a reach on one carrier held against another, the range
+//!   the cover's own met with the [`Tilt`] the door mints from the two
+//!   carriers: what the datum reads at the site the extent derives,
+//!   widened by the tilt times the cover's far distance from that site;
 //! - **the Some door** ([`some_point_as`]): one point known on the reach
 //!   ([`KnownPoint`]) read as its stand-off, a [`SomeNonzero`] where that
 //!   is past the band;
@@ -45,7 +50,7 @@
 //! use geom_brep::KnownPoint;
 //! fn forged(point: KnownPoint<f64>, against: geom::Surface<f64>) -> SomeNonzero<f64> {
 //!     let band = geom_core::Band::rounding();
-//!     SomeNonzero { point, against, band, side: None, floor: 1.0 }
+//!     SomeNonzero { point, against, band, side: None, floor: 1.0, margin: unimplemented!() }
 //! }
 //! ```
 //!
@@ -84,7 +89,7 @@ use std::sync::Arc;
 use geom::Surface;
 use geom::cover::Cover;
 use geom_core::k_stats::{decide_across_ends, decide_reported};
-use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Real, Sign};
+use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Sign};
 
 use crate::extent::{KnownPoint, Reach, same_point};
 
@@ -101,6 +106,163 @@ fn at_least<T: Decide>(x: T, y: T) -> bool {
 /// `[lo, hi]` holds `[a, b]`, ends included.
 fn within<T: Decide>((lo, hi): (T, T), (a, b): (T, T)) -> bool {
     at_least(a, lo) && at_least(hi, b)
+}
+
+/// **A tilt between two carriers over a reach** (`crates/geom-core/README.md`,
+/// "Float rounding", the consumed-extent bullet, the coarser of its two
+/// bounds): what the datum reads at the site the extent derives, and the
+/// rate the stand-off moves at away from it, so that every point of the
+/// first carrier within the reach's cover stands off the second within
+/// `datum ± (width + rate · far)`, `far` the cover's far distance from
+/// the site. Minted only by [`Tilt::between`], from the two carriers and
+/// the reach; no caller hands a datum, a site or a rate.
+///
+/// The site, per pair of kinds: two spheres' and two tori's at the second
+/// carrier's centre, two cones' at the second's apex (each a point the
+/// carrier's form fixes); two cylinders' at the middle of the reach's
+/// window along the second's axis ([`Reach::foot_on`]). Two planes have
+/// none: the cover's own range of a plane's stand-off is exact on a
+/// polygon's hull, and is the bound.
+#[derive(Clone, Copy, Debug)]
+pub struct Tilt<T: Real> {
+    /// The signed stand-off the datum reads: the radii's difference
+    /// (spheres, cylinders), zero (cones, tori).
+    datum: T,
+    /// The length the datum reads at the site that widens it either way:
+    /// the centres' separation, the second axis's distance from the
+    /// first at the site, the apexes' separation, the tori's displacement.
+    width: T,
+    /// The rate the stand-off moves at per unit of distance from the
+    /// site: the axes' tilt (and the half-angles' difference, for cones);
+    /// zero where the datum holds at every point.
+    rate: T,
+    /// The points the far distance is read from: the site, and the
+    /// point of the first carrier's form that answers it (its foot on the
+    /// first axis, the first apex); the farther of the two is read.
+    from: [Point3<T>; 2],
+}
+
+impl<T: Decide> Tilt<T> {
+    /// **The tilt door**: the datum `on` reads against `against` at the
+    /// site `reach` derives for them, and its rate. `None` for two kinds,
+    /// two planes (above), or a kind the ladder holds no data for.
+    #[must_use]
+    pub fn between(on: &Surface<T>, against: &Surface<T>, reach: &Reach<T>) -> Option<Self> {
+        let line = |frame: &geom::Frame<T>| geom::Line {
+            origin: frame.origin(),
+            dir: frame.axis_unit(),
+        };
+        let zero = T::zero();
+        Some(match (on, against) {
+            (
+                Surface::Sphere {
+                    frame: f1,
+                    radius: r1,
+                },
+                Surface::Sphere {
+                    frame: f2,
+                    radius: r2,
+                },
+            ) => Self {
+                datum: r1.get() - r2.get(),
+                width: (f1.origin() - f2.origin()).norm(),
+                rate: zero,
+                from: [f2.origin(); 2],
+            },
+            (
+                Surface::Cylinder {
+                    frame: f1,
+                    radius: r1,
+                },
+                Surface::Cylinder {
+                    frame: f2,
+                    radius: r2,
+                },
+            ) => {
+                let (first, second) = (line(f1), line(f2));
+                let site = reach.foot_on(second);
+                let foot = first.foot(site);
+                Self {
+                    datum: r1.get() - r2.get(),
+                    width: (site - foot).norm(),
+                    rate: crate::line_tilt(f1.axis_unit().get(), f2.axis_unit().get()),
+                    from: [site, foot],
+                }
+            }
+            (
+                Surface::Cone {
+                    frame: f1,
+                    half_angle: t1,
+                },
+                Surface::Cone {
+                    frame: f2,
+                    half_angle: t2,
+                },
+            ) => Self {
+                datum: zero,
+                width: (f1.origin() - f2.origin()).norm(),
+                rate: crate::line_tilt(f1.axis_unit().get(), f2.axis_unit().get())
+                    + (t1.get() - t2.get()).abs(),
+                from: [f2.origin(), f1.origin()],
+            },
+            (
+                Surface::Torus {
+                    frame: f1,
+                    ring: r1,
+                },
+                Surface::Torus {
+                    frame: f2,
+                    ring: r2,
+                },
+            ) => {
+                let data = |frame: &geom::Frame<T>, ring: &geom::RingTorus<T>| crate::TorusData {
+                    center: frame.origin(),
+                    axis: frame.axis_unit(),
+                    ring: *ring,
+                };
+                Self {
+                    datum: zero,
+                    width: crate::TorusDisplacement::of(data(f1, r1), data(f2, r2)).upper,
+                    rate: zero,
+                    from: [f2.origin(); 2],
+                }
+            }
+            _ => return None,
+        })
+    }
+}
+
+impl<T: Real> Tilt<T> {
+    /// The signed stand-off the datum reads at the site.
+    #[must_use]
+    pub fn datum(&self) -> T {
+        self.datum
+    }
+
+    /// The site the datum is read at.
+    #[must_use]
+    pub fn site(&self) -> Point3<T> {
+        self.from[0]
+    }
+
+    /// The rate the stand-off moves at per unit of distance from the site.
+    #[must_use]
+    pub fn rate(&self) -> T {
+        self.rate
+    }
+
+    /// **The range the tilt bounds the stand-off to over `cover`**:
+    /// `datum ± (width + rate · far)`, `far` the cover's far distance from
+    /// the farther of the site and its answering point.
+    fn range_over(&self, cover: &Cover<T>) -> (T, T) {
+        let far = self
+            .from
+            .iter()
+            .map(|&p| cover.distance_range(&geom::cover::Site::Point(p)).1)
+            .fold(T::zero(), |m, d| m.max(d));
+        let half = self.width + self.rate * far;
+        (self.datum - half, self.datum + half)
+    }
 }
 
 /// **Every point's stand-off is Zero over the reach**: proved by the
@@ -134,8 +296,8 @@ pub struct AllNonzero<T: Real> {
 
 /// **A point known on a reach stands past the band**: holds the point,
 /// the carrier and band it was read against, its side (none where the
-/// read is a bound from below, [`Surface::distance_floor`]), and a bound
-/// from below on its distance.
+/// read is a bound from below, [`Surface::distance_floor`]), a bound
+/// from below on its distance, and the margin it stood past the band at.
 #[derive(Clone, Debug)]
 pub struct SomeNonzero<T: Real> {
     point: KnownPoint<T>,
@@ -143,6 +305,7 @@ pub struct SomeNonzero<T: Real> {
     band: Band,
     side: Option<NonzeroSign>,
     floor: T,
+    margin: MarginDiag,
 }
 
 /// **What the All door proved**.
@@ -164,8 +327,14 @@ pub enum AllRefused {
     /// The reach holds no cover: a ball, or a length a caller measured.
     NoRegion,
     /// The carrier's stand-off has no range from a cover
-    /// ([`Cover::stand_off_range`]: a spindle sheet, a spline).
+    /// ([`Cover::stand_off_range`]: a spindle sheet, a spline), and no
+    /// tilt bounds it.
     NoBound,
+    /// The cover's own range and the tilt's bound do not meet: each is a
+    /// bound on every point's stand-off, so one of them is wrong, and
+    /// neither is decided. Holds the gap between them, decided at the
+    /// band: past it, or in it.
+    Disjoint(Result<MarginDiag, Indeterminate>),
 }
 
 /// **Why the Some door made no claim**.
@@ -204,7 +373,71 @@ pub fn all_points_as<T: Decide>(
 ) -> Result<All<T>, AllRefused> {
     let cover = reach.region().ok_or(AllRefused::NoRegion)?.held();
     let range = cover.stand_off_range(against).ok_or(AllRefused::NoBound)?;
-    let decided = decide_across_ends(names, range, band).map_err(AllRefused::InBand)?;
+    decided_over(reach, against, range, names, band)
+}
+
+/// The row the cover's own range and a tilt's bound are read meeting on
+/// ([`all_points_between`]).
+const BOUNDS_MEET: &str = "claim_bounds_meet";
+
+/// **The All door over two carriers**: [`all_points_as`] for a reach on
+/// `on`, held against `against`, its range the cover's own met with the
+/// tilt's ([`Tilt::between`]); either alone where the other reads none.
+/// Two that meet are decided over their common part. Two that miss by a
+/// gap the band decides Zero are decided over their hull; two that miss
+/// by more are refused ([`AllRefused::Disjoint`]).
+///
+/// # Errors
+///
+/// [`AllRefused`]: a reach with no cover, neither bound, two bounds that
+/// do not meet, or a range in the band.
+pub fn all_points_between<T: Decide>(
+    reach: &Arc<Reach<T>>,
+    on: &Surface<T>,
+    against: &Surface<T>,
+    names: [&'static str; 2],
+    band: Band,
+) -> Result<All<T>, AllRefused> {
+    let cover = reach.region().ok_or(AllRefused::NoRegion)?.held();
+    let own = cover.stand_off_range(against);
+    let tilted = Tilt::between(on, against, reach).map(|tilt| tilt.range_over(cover));
+    let range = match (own, tilted) {
+        (Some(own), Some(tilted)) => met(own, tilted, band)?,
+        (Some(range), None) | (None, Some(range)) => range,
+        (None, None) => return Err(AllRefused::NoBound),
+    };
+    decided_over(reach, against, range, names, band)
+}
+
+/// Two bounds on one range, met: their common part where they meet; where
+/// they miss by a gap the band decides Zero, their hull.
+fn met<T: Decide>(
+    (lo1, hi1): (T, T),
+    (lo2, hi2): (T, T),
+    band: Band,
+) -> Result<(T, T), AllRefused> {
+    let (lo, hi) = (lo1.max(lo2), hi1.min(hi2));
+    if at_least(hi, lo) {
+        return Ok((lo, hi));
+    }
+    let gap = decide_reported(BOUNDS_MEET, Margin::of(lo - hi), band);
+    match gap {
+        Ok(d) if d.sign == Sign::Zero => Ok((lo1.min(lo2), hi1.max(hi2))),
+        gap => Err(AllRefused::Disjoint(gap.map(|d| d.margin))),
+    }
+}
+
+/// The All door's decision over `range`, a bound on every point's
+/// stand-off from `against` over `reach`.
+fn decided_over<T: Decide>(
+    reach: &Arc<Reach<T>>,
+    against: &Surface<T>,
+    range: (T, T),
+    names: [&'static str; 2],
+    band: Band,
+) -> Result<All<T>, AllRefused> {
+    let decided = decide_across_ends(names, (readable(range.0), readable(range.1)), band)
+        .map_err(AllRefused::InBand)?;
     let (reach, against) = (Arc::clone(reach), against.clone());
     let (side, (near, margin)) = match (decided.sign, decided.floor) {
         (Sign::Positive, Some(floor)) => (NonzeroSign::Positive, floor),
@@ -228,6 +461,18 @@ pub fn all_points_as<T: Decide>(
         floor: near.abs(),
         margin,
     }))
+}
+
+/// **A stand-off as a claim door reads it**: itself where it is
+/// finite, else its residual `x − x`, which is poison
+/// ([`geom_core::ladder::decided`]'s rule), so a datum at ±∞ is refused
+/// as a limit rather than read as a maximally definite answer.
+fn readable<T: Real>(x: T) -> T {
+    if geom_core::is_finite_length(x) {
+        x
+    } else {
+        x - x
+    }
 }
 
 /// Whether `part`'s own range of the stand-off from `against` lies in
@@ -329,6 +574,7 @@ impl<T: Real> AllNonzero<T> {
             band: self.band,
             side: Some(self.side),
             floor: self.floor,
+            margin: self.margin,
         })
     }
 }
@@ -373,6 +619,12 @@ impl<T: Real> SomeNonzero<T> {
     #[must_use]
     pub fn floor(&self) -> T {
         self.floor
+    }
+
+    /// The margin the point's stand-off stood past the band at.
+    #[must_use]
+    pub fn margin(&self) -> MarginDiag {
+        self.margin
     }
 
     /// **Whether the claim stands over `reach`**: it lists the point.
@@ -420,7 +672,8 @@ pub fn some_point_as<T: Decide>(
             false,
         ),
     };
-    let decided = decide_reported(name, Margin::of(value), band).map_err(SomeRefused::InBand)?;
+    let decided =
+        decide_reported(name, Margin::of(readable(value)), band).map_err(SomeRefused::InBand)?;
     let side = match (decided.sign, signed) {
         (Sign::Zero, true) => return Err(SomeRefused::Zero(decided.margin)),
         (Sign::Zero, false) => return Err(SomeRefused::NothingShown(decided.margin)),
@@ -433,6 +686,7 @@ pub fn some_point_as<T: Decide>(
         band,
         side: signed.then_some(side),
         floor: value.abs(),
+        margin: decided.margin,
     })
 }
 

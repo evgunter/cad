@@ -1707,7 +1707,10 @@ mod gate_reads_carried_records {
                 );
                 assert_eq!(
                     (escalation.decision, escalation.cause.predicate),
-                    (crate::CensusDecision::Touch, Some("plane_eq_offset")),
+                    (
+                        crate::CensusDecision::Touch,
+                        Some("carrier_pair_every_point")
+                    ),
                     "the decision and predicate: {err:?}"
                 );
                 let text =

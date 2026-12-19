@@ -140,7 +140,7 @@ pub(crate) fn plane_ladder<T: Decide>(
                 sign: Sign::Positive,
                 ..
             },
-        ) => return Ok(CarrierVerdict::Apart(tilt)),
+        ) => return Ok(differs(tilt, p1, p2, extent, band)),
         Ok(Decided {
             sign: Sign::Zero,
             margin,
@@ -164,20 +164,7 @@ pub(crate) fn plane_ladder<T: Decide>(
     // dimensionless, and the length band wants the displacement the
     // orientation flip induces at the arm (rim-dimensional audit,
     // class (c); |cos| ≈ 1 here so the margin is ≈ ±arm, decisive).
-    let sign_margin = Margin::levered(pair.cos, arm);
-    // The orientation this decision makes definite is the relation the
-    // offset's Zero glues under, and enters no margin. A zero has no
-    // side to read, so it is the gate's rejection.
-    let side = decide_nonzero("plane_eq_orient", sign_margin, band).map_err(|diag| {
-        CarrierEqError::Escalated {
-            rung: PlaneRung::Orientation,
-            diag,
-        }
-    })?;
-    let relation = match side {
-        NonzeroSign::Positive => CarrierRelation::SameOriented,
-        NonzeroSign::Negative => CarrierRelation::SameOpposite,
-    };
+    let relation = orientation(pair.cos, arm, band)?;
     let offset_margin = Margin::of(pair.offset);
     match CoincidenceMeasure::decide("plane_eq_offset", offset_margin, band) {
         Ok(
@@ -185,7 +172,7 @@ pub(crate) fn plane_ladder<T: Decide>(
                 sign: Sign::Positive,
                 ..
             },
-        ) => Ok(CarrierVerdict::Apart(offset)),
+        ) => Ok(differs(offset, p1, p2, extent, band)),
         Ok(Decided {
             sign: Sign::Negative,
             ..
@@ -194,7 +181,7 @@ pub(crate) fn plane_ladder<T: Decide>(
         Ok(Decided {
             sign: Sign::Zero,
             margin,
-        }) => Ok(CarrierVerdict::One {
+        }) => Ok(CarrierVerdict::Holds {
             relation,
             margin: margin.jointly(parallel),
         }),
@@ -202,6 +189,49 @@ pub(crate) fn plane_ladder<T: Decide>(
             coincidence,
             relation,
         }),
+    }
+}
+
+/// **The orientation two planes' normals make**, their cosine `cos`
+/// levered at `arm` and decided a side (`plane_eq_orient`): the relation
+/// a coincidence of the two holds, which enters no margin. A zero has no
+/// side to read, so it is the gate's rejection.
+pub(crate) fn orientation<T: Decide>(
+    cos: T,
+    arm: geom_core::Lever<T>,
+    band: Band,
+) -> Result<CarrierRelation, CarrierEqError> {
+    let side =
+        decide_nonzero("plane_eq_orient", Margin::levered(cos, arm), band).map_err(|diag| {
+            CarrierEqError::Escalated {
+                rung: PlaneRung::Orientation,
+                diag,
+            }
+        })?;
+    Ok(match side {
+        NonzeroSign::Positive => CarrierRelation::SameOriented,
+        NonzeroSign::Negative => CarrierRelation::SameOpposite,
+    })
+}
+
+/// The two planes differ on `by`, beside the displacement's upper bound
+/// over the extent, as read ([`crate::carrier_eq::upper_read`]).
+fn differs<T: Decide>(
+    by: Decided,
+    p1: &PlaneDesc<T>,
+    p2: &PlaneDesc<T>,
+    extent: &ConsumedExtent<T>,
+    band: Band,
+) -> CarrierVerdict {
+    use crate::carrier_eq::CarrierDesc;
+    CarrierVerdict::Differs {
+        by,
+        upper: crate::carrier_eq::upper_read(
+            &CarrierDesc::Plane(*p1),
+            &CarrierDesc::Plane(*p2),
+            extent.reach,
+            band,
+        ),
     }
 }
 
@@ -865,20 +895,26 @@ mod tests {
         let tilted = plane([0.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
         assert_eq!(
             read(tilted),
-            Ok(CarrierVerdict::Apart(Decided {
-                sign: Sign::Positive,
-                margin: MarginDiag::value(1.0),
-            })),
-            "the tilt parts them"
+            Ok(CarrierVerdict::Differs {
+                by: Decided {
+                    sign: Sign::Positive,
+                    margin: MarginDiag::value(1.0),
+                },
+                upper: MarginDiag::value(1.0),
+            }),
+            "the tilt parts them, the displacement over the unit ball at most 1"
         );
         let offset = plane([0.0, 0.0, 4.0], [0.0, 0.0, 1.0]);
         assert_eq!(
             read(offset),
-            Ok(CarrierVerdict::Apart(Decided {
-                sign: Sign::Positive,
-                margin: MarginDiag::value(4.0),
-            })),
-            "the offset parts them"
+            Ok(CarrierVerdict::Differs {
+                by: Decided {
+                    sign: Sign::Positive,
+                    margin: MarginDiag::value(4.0),
+                },
+                upper: MarginDiag::value(4.0),
+            }),
+            "the offset parts them, by 4 at most"
         );
         // Opposite-oriented offset plane is also distinct.
         let offset_flip = plane([0.0, 0.0, 4.0], [0.0, 0.0, -1.0]);

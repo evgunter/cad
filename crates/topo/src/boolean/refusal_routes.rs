@@ -3091,7 +3091,7 @@ pub(in crate::boolean) mod tests {
         assert_the_gate_refuses_poison(
             &body,
             PoisonedDatum::Coincidence,
-            "plane_eq_offset",
+            "carrier_pair_every_point",
             "the coincidence of two faces of the first operand is measured on a datum that is \
              not finite",
         );
@@ -3114,7 +3114,7 @@ pub(in crate::boolean) mod tests {
         assert_the_gate_refuses_poison(
             &body,
             PoisonedDatum::Normal,
-            "plane_eq_parallel",
+            "plane_eq_orient",
             "two faces of the first operand are compared on a plane normal that is not finite",
         );
     }
@@ -3123,10 +3123,12 @@ pub(in crate::boolean) mod tests {
     /// its own lever, on a real raise** (F7): a brick's top face split
     /// along its diagonal, one half re-described on a plane bent about
     /// that diagonal by an angle whose sine over the diagonal lands in
-    /// the ambiguity band. The gate's parallelism rung escalates, and
-    /// the refusal names the gate's decision and lever with the
-    /// tolerance its margin gives, not the declare menu, which no
-    /// declaration between two faces of one operand could settle.
+    /// the ambiguity band. The face-pair door proves no claim that every
+    /// point of a half lies on the other's plane, and no known point
+    /// stands past the band, so the gate refuses the pair as coplanar
+    /// neighbours, its text ending in the merge and the tolerance its
+    /// margin gives, not the declare menu, which no declaration between
+    /// two faces of one operand could settle.
     #[test]
     fn the_maximal_faces_gate_ends_near_flat_neighbours_in_its_own_lever() {
         let b = band();
@@ -3148,23 +3150,22 @@ pub(in crate::boolean) mod tests {
             geom_core::Tol::witness(),
         )
         .expect_err("the bent neighbours are too flat to call");
-        let BooleanError::Escalated { decision, diag } = err else {
-            panic!("the gate escalates: {err:?}");
+        let BooleanError::CoplanarNeighbours {
+            offset: refused, ..
+        } = err
+        else {
+            panic!("the gate's own refusal: {err:?}");
         };
-        assert_eq!(decision, BooleanDecision::Neighbours(PlaneRung::Parallel));
-        let text =
-            BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
+        let text = err.render(geom_brep::recourse::Reading::Build);
         let problems = short_of_the_guard(&text, &[]);
         assert!(problems.is_empty(), "{problems:?}: {text}");
         assert!(
-            text.starts_with(NEIGHBOURS)
-                && text.contains(NEIGHBOUR_ENDING)
-                && !text.contains("declare"),
+            text.contains(NEIGHBOUR_ENDING) && !text.contains("declare"),
             "{text}"
         );
         assert_eq!(
             offered_below(&text),
-            offer_at(Some(point_margin(&diag))),
+            offer_at(Some(point_margin(&refused))),
             "{text}"
         );
     }
@@ -3291,11 +3292,11 @@ pub(in crate::boolean) mod tests {
     /// faces** (F7): a disc on a block's top, its circle split into arcs
     /// of 270° and 90°, the disc bent about its diameter along `x` by an
     /// angle whose sweep reads just past the zero band over the circle's
-    /// diameter. The pair is read over the ball enclosing the disc and
-    /// the top, wider still, so the gate reads the bend in band and
-    /// refuses it as its own escalation, where the arc's chord or
-    /// sagitta (1.71 r) would read it zero and call the two faces one
-    /// plane.
+    /// diameter. Each face is held against the other's plane over its
+    /// own cover: the top, wider than the disc, reads the bend in band,
+    /// so the gate refuses the pair as coplanar neighbours, where the
+    /// arc's chord or sagitta (1.71 r) would read it zero and call the
+    /// two faces one plane.
     #[test]
     fn the_maximal_faces_gate_reads_an_arc_past_a_half_turn_at_its_diameter() {
         let (b, tol) = (band(), Tol::witness());
@@ -3335,14 +3336,8 @@ pub(in crate::boolean) mod tests {
         )
         .expect_err("a bend in band refuses");
         assert!(
-            matches!(
-                err,
-                BooleanError::Escalated {
-                    decision: BooleanDecision::Neighbours(PlaneRung::Parallel),
-                    ..
-                }
-            ),
-            "the bend reads in band over the arc's diameter: {err:?}"
+            matches!(err, BooleanError::CoplanarNeighbours { .. }),
+            "the bend reads in band over the top: {err:?}"
         );
     }
 

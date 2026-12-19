@@ -10079,7 +10079,7 @@ pub fn rim_door(
             // outside the carrier inventory (`glue::decided_glue`).
             if !matches!(
                 carrier_pair::carrier_pair_decided(a, fa, b, fb, band),
-                Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds))
+                Ok(Ok(PairVerdict::Two(_) | PairVerdict::TwoKinds))
                     | Err(PairUnread::OutsideInventory)
             ) {
                 continue;
@@ -12546,7 +12546,7 @@ mod tests {
         let Err(BooleanError::PoisonedCarrierDatum { diag, .. }) = &poisoned else {
             panic!("the reading is the poisoned datum: {coincidence:?}");
         };
-        assert_eq!(diag.predicate, Some("plane_eq_offset"), "{diag:?}");
+        assert_eq!(diag.predicate, Some("carrier_pair_every_point"), "{diag:?}");
         let text = poisoned
             .expect_err("the poisoned datum")
             .render(geom_brep::recourse::Reading::Build);

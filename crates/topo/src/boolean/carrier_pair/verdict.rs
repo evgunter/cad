@@ -7,16 +7,13 @@
 //! lumped with the other's material. So it is decided over every face it
 //! is read over (the two decided faces, and on a glue's moving side the
 //! faces the glue moves), never over the arm of a corner where they
-//! meet: two planes' displacement over those faces themselves, read on
-//! their boundaries, and every other kind's over a ball enclosing them,
-//! built here from their covers, which levers every kind's angular data.
-//!
-//! The ball is read from above. The one-carrier verdict is a Zero, sound
-//! over the faces read at that lever. The same reading's `Apart` is a
-//! definite sign at that lever, which is not shown sound: two faces long
-//! along the axis a tilt turns about read apart with every point of each
-//! within the band of the other
-//! (`work/oneround/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
+//! meet: each face's every point's stand-off from the other seat's
+//! carrier, decided Zero over the face's own region
+//! ([`geom_brep::claim::AllZero`]). Two carriers are a known point of a
+//! face standing past the band from the other's
+//! ([`geom_brep::claim::SomeNonzero`]); where neither is proved the pair
+//! is in band and refused
+//! (`crates/geom-core/README.md`, "Float rounding", the consumed extent).
 //!
 //! This module holds the verdict, that reading, the verdict's use and
 //! what the glue records of a pair glued one carrier
@@ -26,37 +23,40 @@
 
 use std::collections::BTreeSet;
 
-use geom_brep::carrier_eq::PairDoorReading;
-use geom_brep::plane_gap::FacesReach;
-use geom_brep::{CarrierEqError, CarrierRelation, CarrierVerdict, ExtentBall, ScalarLanes};
-use geom_core::{Band, Decided, MarginDiag};
+use std::sync::Arc;
 
-use super::{PairExtent, PairUnread, glue_extent, seated_carriers, seated_extent};
+use geom_brep::claim::{All, AllRefused, AllZero, SomeNonzero, all_points_between, some_point_as};
+use geom_brep::{
+    CarrierEqError, CarrierRelation, CoincidenceMeasure, PairSide, Reach, ScalarLanes,
+};
+use geom_core::{Band, Indeterminate, MarginDiag};
+
+use super::{PairUnread, seated_carriers};
 use crate::Seat;
 use crate::SurfaceKey;
 use crate::body::Body;
 use crate::entity::FaceKey;
 
-/// **Two faces on one carrier over the region read**: the pair's
-/// displacement bound decided Zero over every face it was read over (two
-/// planes' gap over those faces' own region, every other kind's bound
-/// over a ball enclosing them), with the orientation their senses make,
-/// and what it is a verdict about.
+/// **Two faces on one carrier over the region read**: every point of
+/// each face read stands within the band of the other seat's carrier,
+/// each proved over the face's own region ([`AllZero`]), with the
+/// orientation their senses make, and what it is a verdict about.
 ///
 /// It holds, for each of the two seats read (in the order read), the
-/// surface record the seat's decided face wore and the faces read over
-/// on that seat: the decided face, and on a glue's moving side every
-/// face the glue moves. It holds the region read, as read, and the
-/// margin that decided it. This is the two-seat reading the face-pair
-/// door takes today; a reading of one moved face against a kept record
-/// with no face of its own read is not one this type is minted for.
+/// surface record the seat's decided face wore, the faces read over on
+/// that seat (the decided face, and on a glue's moving side every face
+/// the glue moves), and for each of those faces its claim against the
+/// other seat's carrier, in the seat's own body's frame. It holds the
+/// margin that decided it, every claim's far row jointly. This is the
+/// two-seat reading the face-pair door takes today; a reading of one
+/// moved face against a kept record with no face of its own read is not
+/// one this type is minted for.
 ///
 /// At each scalar the door reads at ([`ScalarLanes`]): at `f64` the
-/// region is the ball as rounded and the margin the value read; at
-/// `Interval` the region is an enclosure of that ball; at `Dual` and
-/// `Sym` the region carries channels no reader of a verdict reads, and
-/// the verdict is of the primal value; at the metering `Probe` it is the
-/// `f64` verdict, its readings metered.
+/// claims are the values read; at `Interval` their ranges enclose every
+/// pose; at `Dual` and `Sym` they carry channels no reader of a verdict
+/// reads, and the verdict is of the primal value; at the metering
+/// `Probe` it is the `f64` verdict, its readings metered.
 ///
 /// Only the face-pair door makes one
 /// ([`carrier_pair_decided`](super::carrier_pair_decided),
@@ -68,7 +68,6 @@ use crate::entity::FaceKey;
 /// let _ = topo::boolean::SameCarrier::<f64> {
 ///     aligned: true,
 ///     sides: unimplemented!(),
-///     region: unimplemented!(),
 ///     margin: unimplemented!(),
 /// };
 /// ```
@@ -86,17 +85,18 @@ use crate::entity::FaceKey;
 #[derive(Clone, Debug)]
 pub struct SameCarrier<T: ScalarLanes> {
     aligned: bool,
-    sides: [ReadSide; 2],
-    region: ExtentBall<T>,
+    sides: [ReadSide<T>; 2],
     margin: MarginDiag,
 }
 
-/// One seat of a reading: the record its decided face wore and the
-/// faces read over on it, in its body's keys.
+/// One seat of a reading: the record its decided face wore, the faces
+/// read over on it, in its body's keys, and each face's claim against
+/// the other seat's carrier, in the faces' order.
 #[derive(Clone, Debug)]
-struct ReadSide {
+struct ReadSide<T: ScalarLanes> {
     record: SurfaceKey,
     faces: BTreeSet<FaceKey>,
+    held: Vec<AllZero<T>>,
 }
 
 impl<T: ScalarLanes> SameCarrier<T> {
@@ -124,13 +124,12 @@ impl<T: ScalarLanes> SameCarrier<T> {
         self.margin
     }
 
-    /// The ball enclosing every face the verdict was read over, in the
-    /// reading's frame: the arm the ladder levered its angular data at,
-    /// and the region a curved pair's bound was read over. Two planes'
-    /// coincidence was read over the faces themselves.
+    /// **Each seat's claims**: for every face read over on the seat, in
+    /// key order, every point's stand-off from the other seat's carrier
+    /// decided Zero over the face's region, in the seat's body's frame.
     #[must_use]
-    pub const fn region(&self) -> ExtentBall<T> {
-        self.region
+    pub fn claims(&self) -> [&[AllZero<T>]; 2] {
+        [&self.sides[0].held, &self.sides[1].held]
     }
 
     /// The surface record each seat's decided face wore when read, each
@@ -164,7 +163,7 @@ impl<T: ScalarLanes> SameCarrier<T> {
         (a, fa): (&Body<T>, FaceKey),
         (b, fb): (&Body<T>, FaceKey),
     ) -> Option<CarrierUse> {
-        let read = |body: &Body<T>, face: FaceKey, side: &ReadSide| {
+        let read = |body: &Body<T>, face: FaceKey, side: &ReadSide<T>| {
             side.faces.contains(&face)
                 && body
                     .get_face(face)
@@ -332,26 +331,25 @@ impl CarrierUse {
 /// ([`carrier_pair_decided`](super::carrier_pair_decided)).
 #[derive(Clone, Debug)]
 pub enum PairVerdict<T: ScalarLanes> {
-    /// One carrier over both faces: the verdict, which holds the margin
-    /// that decided it.
+    /// One carrier over both faces: the verdict, which holds each face's
+    /// claim and the margin that decided it.
     One(SameCarrier<T>),
-    /// Two carriers of one kind read apart at the ball's lever, with that
-    /// reading. A definite sign, not shown of the two faces (module
-    /// docs).
-    Apart(Decided),
+    /// Two carriers of one kind: a point known on one of the faces
+    /// stands past the band from the other's carrier, in that face's
+    /// body's frame.
+    Two(SomeNonzero<T>),
     /// Two carriers of two kinds, which no reading compares.
     TwoKinds,
 }
 
 impl<T: ScalarLanes> PairVerdict<T> {
     /// The relation, as the carrier ladder spells it: `Distinct` for
-    /// two carriers, which for [`Self::Apart`] is that reading and no
-    /// more (module docs).
+    /// two carriers.
     #[must_use]
     pub const fn relation(&self) -> CarrierRelation {
         match self {
             Self::One(verdict) => verdict.relation(),
-            Self::Apart(_) | Self::TwoKinds => CarrierRelation::Distinct,
+            Self::Two(_) | Self::TwoKinds => CarrierRelation::Distinct,
         }
     }
 
@@ -360,36 +358,64 @@ impl<T: ScalarLanes> PairVerdict<T> {
     pub fn one(self) -> Option<SameCarrier<T>> {
         match self {
             Self::One(verdict) => Some(verdict),
-            Self::Apart(_) | Self::TwoKinds => None,
+            Self::Two(_) | Self::TwoKinds => None,
         }
     }
 }
 
 /// The region a pair's verdict is read over, beside the two faces.
 pub(super) enum Over<'a> {
-    /// The two faces alone ([`seated_extent`]).
+    /// The two faces alone.
     Pair,
     /// The two faces and every face the verdict moves, on the moving
-    /// side ([`glue_extent`]).
+    /// side.
     Moved(
         crate::boolean::Operand,
         &'a std::collections::BTreeSet<FaceKey>,
     ),
 }
 
-/// **The face-pair reading**: the carrier ladder on the two faces'
-/// descriptions, each read from its seat, over one ball enclosing both
-/// faces (and the faces `over` names), built from their covers, two
-/// planes' displacement read over those faces themselves
-/// ([`geom_brep::carrier_eq::pair_door_reading_over`]; a face no
-/// boundary or cover reads leaves the pair on the ball); two torus faces the
-/// ring reads apart are apart only where a point of one witnesses it
-/// ([`super::torus_pair_witnessed`]).
+/// The rows each face's every point's stand-off from the other seat's
+/// carrier is decided under ([`all_points_between`]): its far row and its
+/// floor.
+pub(super) const PAIR_EVERY_POINT: [&str; 2] =
+    ["carrier_pair_every_point", "carrier_pair_every_floor"];
+
+/// The row a point known on a face is decided past the band from the
+/// other seat's carrier under ([`some_point_as`]).
+const PAIR_SOME_POINT: &str = "carrier_pair_some_point";
+
+/// One seat as the door reads it: its blame, its faces' own surfaces and
+/// regions, and the other seat's carrier in its body's frame.
+struct Held<T: ScalarLanes> {
+    blame: PairSide,
+    faces: Vec<(geom::Surface<T>, Arc<Reach<T>>)>,
+    against: geom::Surface<T>,
+}
+
+/// **The face-pair reading**: each face read over has its region
+/// ([`crate::face_reach::face_region`]), or the pair is unread; two faces
+/// of two kinds are two carriers; otherwise each face read over (the two decided faces, and on a glue's
+/// moving side every face `over` names) is held against the other seat's
+/// carrier over its own region ([`crate::face_reach::face_region`]), by
+/// the All door over two carriers ([`all_points_between`]). Every face's
+/// every point decided Zero is one carrier, its orientation the two
+/// descriptions' ([`geom_brep::carrier_eq::carrier_orientation`]);
+/// otherwise a point known on a face, decided past the band from the
+/// other's carrier by the Some door ([`some_point_as`]), is two (the one
+/// first found); otherwise the pair is in band and refused,
+/// quoting the first face's in-band reading.
 ///
 /// # Errors
 ///
 /// [`PairUnread`], as [`carrier_pair_relation`](super::carrier_pair_relation);
-/// the ladder's own refusals ride inside the `Ok`.
+/// the door's own refusals ride inside the `Ok`.
+///
+/// # Panics
+///
+/// Where a face's cover range and its tilt bound miss by more than a
+/// band ([`AllRefused::Disjoint`]): each bounds every point of the face,
+/// so one of the two is wrong.
 pub(super) fn read<T: ScalarLanes>(
     (a, fa): (Seat<'_, T>, FaceKey),
     (b, fb): (Seat<'_, T>, FaceKey),
@@ -403,59 +429,160 @@ pub(super) fn read<T: ScalarLanes>(
         ReadSide {
             record: record(a, fa),
             faces: [fa].into(),
+            held: Vec::new(),
         },
         ReadSide {
             record: record(b, fb),
             faces: [fb].into(),
+            held: Vec::new(),
         },
     ];
     if let Over::Moved(side, moved) = *over {
         sides[side.index()].faces.extend(moved.iter().copied());
     }
-    let extent: PairExtent<T> = match *over {
-        Over::Pair => seated_extent((a, fa), (b, fb), band),
-        Over::Moved(side, moved) => glue_extent(a.body(), fa, b.body(), fb, (side, moved), band),
+    let held = [
+        held((a, PairSide::First, &sides[0].faces), (b, fb), band)?,
+        held((b, PairSide::Second, &sides[1].faces), (a, fa), band)?,
+    ];
+    // Read after the regions, so a face with none is unread whatever
+    // its kind.
+    if ca.kind() != cb.kind() {
+        return Ok(Ok(PairVerdict::TwoKinds));
     }
-    .map_err(PairUnread::Extent)?;
-    // Every face read over, as the pieces of its region, each in its
-    // seat's frame; where one face does not read, none is read, and two
-    // planes are read over the ball.
-    let faces = [(a, &sides[0]), (b, &sides[1])]
-        .into_iter()
-        .try_fold(FacesReach::none(), |mut reach, (seat, side)| {
-            let mut pieces = Vec::new();
-            for &f in &side.faces {
-                pieces.extend(super::face_pieces(seat.body(), f, band)?);
+    let mut in_band: Option<Indeterminate> = None;
+    let mut every = true;
+    for (side, seat) in sides.iter_mut().zip(&held) {
+        for (on, reach) in &seat.faces {
+            match all_points_between(reach, on, &seat.against, PAIR_EVERY_POINT, band) {
+                Ok(All::Zero(claim)) => side.held.push(claim),
+                Ok(All::Nonzero(_)) => every = false,
+                Err(AllRefused::InBand(diag)) => {
+                    every = false;
+                    in_band.get_or_insert(diag);
+                }
+                Err(AllRefused::Disjoint(gap)) => unreachable!(
+                    "a face's cover range and its tilt bound against the other seat's carrier miss \
+                     by {gap:?}: each bounds every point of the face"
+                ),
+                Err(AllRefused::NoRegion | AllRefused::NoBound) => {
+                    return Err(PairUnread::Extent(seat.blame));
+                }
             }
-            reach.seat(seat.motion().copied(), pieces);
-            Some(reach)
-        })
-        .unwrap_or_else(FacesReach::none);
-    let door =
-        geom_brep::carrier_eq::pair_door_reading_over(&ca, &cb, &extent.consumed(), &faces, band);
-    let ladder = match door {
-        Ok(PairDoorReading::RingApart {
-            relation, upper, ..
-        }) => super::torus_pair_witnessed((a, fa, &ca), (b, fb, &cb), (relation, upper), band),
-        Ok(PairDoorReading::Verdict(verdict)) => Ok(verdict),
-        Err(refusal) => Err(refusal),
+        }
+    }
+    // Two planes' cosine is levered at the first face's reach: within the
+    // band of one plane, |cos| is all but one at any arm.
+    let orientation = || {
+        let arm = held[0].faces.first().map_or_else(
+            || unreachable!("each seat reads its decided face"),
+            |(_, reach)| reach.ball().lever(),
+        );
+        geom_brep::carrier_eq::carrier_orientation(&ca, &cb, arm, band)
+            .unwrap_or_else(|| unreachable!("two descriptions of one kind"))
     };
-    Ok(ladder.map(|verdict| match verdict {
-        CarrierVerdict::One { relation, margin } => PairVerdict::One(SameCarrier {
+    if every {
+        let relation = match orientation() {
+            Ok(relation) => relation,
+            Err(refusal) => return Ok(Err(refusal)),
+        };
+        let margin = sides
+            .iter()
+            .flat_map(|side| side.held.iter().map(AllZero::margin))
+            .reduce(MarginDiag::jointly)
+            .unwrap_or_else(|| unreachable!("each seat holds its decided face's claim"));
+        return Ok(Ok(PairVerdict::One(SameCarrier {
             aligned: match relation {
                 CarrierRelation::SameOriented => true,
                 CarrierRelation::SameOpposite => false,
                 CarrierRelation::Distinct => {
-                    unreachable!("the ladder's one-carrier verdict holds an orientation")
+                    unreachable!("an orientation of one carrier is never Distinct")
                 }
             },
             sides,
-            region: extent.reach,
             margin,
+        })));
+    }
+    if let Some(two) = first_known(&held, band) {
+        return Ok(Ok(PairVerdict::Two(two)));
+    }
+    let diag = in_band.unwrap_or_else(|| {
+        unreachable!("a face decided past the band at every point has a point known past it")
+    });
+    Ok(match orientation() {
+        Ok(relation) => Err(CarrierEqError::Undecided {
+            coincidence: CoincidenceMeasure::not_zero(diag),
+            relation,
         }),
-        CarrierVerdict::Apart(decided) => PairVerdict::Apart(decided),
-        CarrierVerdict::TwoKinds => PairVerdict::TwoKinds,
-    }))
+        Err(refusal) => Err(refusal),
+    })
+}
+
+/// **One seat as the door holds it**: each of `faces`, its own surface
+/// and its region, and the other seat's carrier (`other`'s face `fo`)
+/// read into this seat's body's frame through the two seats' relative
+/// motion, so each face is read where it stands.
+///
+/// # Errors
+///
+/// [`PairUnread::Extent`] blaming this seat where a face has no region,
+/// and blaming the other where its carrier does not read into this frame.
+fn held<T: ScalarLanes>(
+    (seat, blame, faces): (Seat<'_, T>, PairSide, &BTreeSet<FaceKey>),
+    (other, fo): (Seat<'_, T>, FaceKey),
+    band: Band,
+) -> Result<Held<T>, PairUnread> {
+    let other_blame = match blame {
+        PairSide::First => PairSide::Second,
+        PairSide::Second => PairSide::First,
+    };
+    let into = seat
+        .relative(&other)
+        .map_err(|_| PairUnread::Extent(other_blame))?;
+    let surface = other
+        .body()
+        .proven_face(fo)
+        .surface()
+        .map_err(|_| PairUnread::OutsideInventory)?;
+    let against = Seat::from_motion(other.body(), into)
+        .surface(surface)
+        .ok_or(PairUnread::Extent(other_blame))?;
+    let faces = faces
+        .iter()
+        .map(|&f| {
+            let on = seat
+                .body()
+                .proven_face(f)
+                .surface()
+                .map_err(|_| PairUnread::Extent(blame))?
+                .clone();
+            let reach = crate::face_reach::face_region(seat.body(), f, band)
+                .ok()
+                .flatten()
+                .ok_or(PairUnread::Extent(blame))?;
+            Ok((on, reach))
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(Held {
+        blame,
+        faces,
+        against,
+    })
+}
+
+/// **A point known on a face read, past the band from the other seat's
+/// carrier** ([`some_point_as`]): the first, seat by seat, face by face
+/// in key order, point by point as the region lists them; `None` where
+/// no known point of any face stands past it.
+fn first_known<T: ScalarLanes>(held: &[Held<T>; 2], band: Band) -> Option<SomeNonzero<T>> {
+    held.iter()
+        .flat_map(|seat| {
+            seat.faces.iter().flat_map(move |(_, reach)| {
+                reach.known().iter().filter_map(move |&point| {
+                    some_point_as(reach, point, &seat.against, PAIR_SOME_POINT, band).ok()
+                })
+            })
+        })
+        .next()
 }
 
 #[cfg(test)]
