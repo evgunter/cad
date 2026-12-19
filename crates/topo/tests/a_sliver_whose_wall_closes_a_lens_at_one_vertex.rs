@@ -14,9 +14,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Band, CertifiedBounds, Point3, RigidMotion, Tol, UnitVec3, Vec3};
-use topo::clearance::{
-    Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell, embedded,
-};
+use topo::clearance::{Budgets, CertificateArm, Embedding, EngineRefusal, SharedCell, embedded};
 use topo::{AtRestPolicy, Body, FaceKey, FinishedBody as _, Reflection};
 
 const RADIUS: f64 = 0.53;
@@ -158,8 +156,8 @@ fn verdict<T: AtRestPolicy + CertifiedBounds>(body: &Body<T>, faces: [FaceKey; 2
         faces.to_vec(),
         Band::linear(tol()).unwrap(),
         Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 1 << 16,
+            ..Budgets::MIN_SEPARATION
         },
     )
     .verdict
