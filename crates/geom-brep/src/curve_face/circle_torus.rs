@@ -10,96 +10,31 @@
 //! `h = q·â` are FIRST harmonics in `θ` (with `e(θ) = û cos θ +
 //! v̂ sin θ`, the cross term `2ρ(C₀ − c)·e(θ)` is the only
 //! `θ`-dependence of `S`, since `|e(θ)| = 1`), so `F` is a
-//! trigonometric polynomial of degree TWO, and the shared half-angle
-//! ladder ([`crate::half_angle::half_angle_roots_past`]) solves it — Bézout's
-//! eight for a conic against a quartic surface loses four to the
-//! circular points at infinity, through which both the circle and the
-//! (bicircular) torus pass. At most four crossings per turn. `F` is read
-//! from the torus's one home along a conic, the polynomial along it
-//! ([`crate::ConicTorusForm`], of degree four on an ellipse); on a
-//! circle its part past degree two is the frame's rounding, bounded and
-//! charged to the noise ([`crate::ConicTorusForm::degree_two`]).
+//! trigonometric polynomial of degree TWO — Bézout's eight for a conic
+//! against a quartic surface loses four to the circular points at
+//! infinity, through which both the circle and the (bicircular) torus
+//! pass. At most four crossings per turn; on an ellipse `F` is of degree
+//! four.
 //!
 //! The door's rows are the special poses' (`curve_face_pose_torus_*`,
 //! the parallel arm's `curve_face_pose_contour_residual`,
 //! `_contour_side`, `_plane_height` and `_root_slack`, and
-//! `curve_face_pose_meridian`, below), then the ladder's:
-//! `circle_torus_pole`, `_pole_conditioning`, `_noise` and the
-//! quartic's `circle_torus_*`. An in-band classifying sign
-//! is [`DoorRefusal::Escalated`](super::circle_roots::DoorRefusal::Escalated); an in-band coaxial
-//! tilt or offset only routes the pose (`circle_torus_roots`, the door rows' reader,
-//! "Errors"). The ladder's answer is the certified subdivision's
-//! (`circle_torus_sub_*`), each root metered for its slack
-//! (`circle_torus_sub_root_slack`, "The root slack" below).
+//! `curve_face_pose_meridian`, below), then the walk's
+//! (`circle_torus_sub_*`). An in-band classifying sign is
+//! [`DoorRefusal::Escalated`](super::circle_roots::DoorRefusal::Escalated);
+//! an in-band coaxial tilt or offset only routes the pose
+//! (`circle_torus_roots`, the door rows' reader, "Errors").
 //!
-//! # The harmonics' noise, and the jet
+//! # The walk
 //!
-//! `F`'s coefficients are sums of terms as large as
-//! `(|C₀ − c|² + ρ²)²` — `ρ⁴` for a large circle — which cancel to the
-//! small values `F` takes where the carrier passes the tube.
-//! `F = 2r·res·Q` with `Q ≥ R² − r²` on a ring torus, so the floor on
-//! `|F|` per metre of residual is `2r(R² − r²)`. The door reads the ring
-//! the torus holds ([`geom::RingTorus`]). The coefficients' rounding is
-//! a residual error past the band once
-//! `ρ⁴ ≳ 10ε·r·R²/(u·SHORT_CHAIN_ULPS)`: from `ρ ≈ 50` at the default
-//! band against a torus `R = 1, r = 0.25`.
-//!
-//! So the subdivision does not read its Taylor terms from the
-//! coefficients. The jet ([`crate::conic_torus_jet`]) reads `F`, `F′`,
-//! `F″` and `F‴` at the carrier point, by the chain rule through `|q|²`
-//! and `q·â`, each coordinate of `q` and `q·â` a polynomial of degree one
-//! read at the point: every term is at the point's own scale
-//! (`|q| ≤ R + 2r` near the tube, one power of the carrier's speed per
-//! derivative). Each is formed as the stored point's offset from `c`
-//! plus the placement's `U·κ + V·σ`, the torus's offset first, so it
-//! rounds at its own scale rather than the stored point's `|C₀|`.
-//! Nothing is truncated: Taylor's remainder takes one global bound on
-//! `|F⁗|`, the degree-two part's `Σ k⁴Aₖ` with its noise charged and the
-//! rest's at `4⁴`, rounded only relative to the amplitudes it bounds.
-//! What the walk's decisions carry then grows like `u·ρ`, not `u·ρ⁴`.
-//! The noise still meters the ladder, which reads the degree-two part
-//! and only escalates ([`super::circle_roots`], "The half-angle ladder,
-//! and the subdivision that answers").
-//!
-//! What remains is the residual read at the point in [`geom::Conic`]'s
-//! own order, which the walk's piece ends and the root slack take: it
-//! rounds at `u·|C|`. At `ρ = 1000` a crossing as shallow as a `1.6e-8` m
-//! dip is placed that over its slope from the truth, past the default
-//! band, and its root slack refuses
-//! (`no_wrong_certified_answer_across_circle_radii`), as a graze of a
-//! torus at the box's edge does
-//! (`a_graze_in_a_far_frame_is_answered_truly_or_not_at_all`). The jet's
-//! own charge is pinned on thin tori inside the box
-//! (`a_thin_torus_is_answered_truly_or_not_at_all_inside_the_box`).
-//!
-//! # The lever
-//!
-//! The ladder's lever is the length its roots spread over in
-//! `τ = 2ρ·t`: the smaller of the carrier's own `2ρ` and the torus's
-//! extent `R + r`. A circle smaller than the torus has its roots spread
-//! over its own size (the torus's extent there made the margins scale
-//! like `ρ¹⁰/(R + r)¹¹`, and small generic circles escalated), and one
-//! larger than the torus meets it only where it passes through the
-//! torus's extent. The biquadratic arm's accuracy is metered by the same
-//! lever, and taking the smaller length keeps its dropped term within
-//! the band on the spread the roots actually have.
-//!
-//! # The root slack
-//!
-//! The subdivision bisects a root on the `f64` residual and checks that
-//! it reads ON the torus. At a shallow crossing `F`'s slope along the
-//! carrier is small, so the residual's rounding moves its sign change
-//! along the arc by that rounding over the slope, far past the band while
-//! the point still reads on the surface. Each certified root therefore
-//! carries its slack (`circle_torus_sub_root_slack`,
-//! [`crate::half_angle::RootSlack`]): `F` at the root, read in its
-//! factored form `((ρ − R)² + h² − r²)·((ρ + R)² + h² − r²)` with a
-//! running bound on its rounding ([`crate::conic_torus_implicit`]),
-//! bounds the true `|F|` there, so the true root lies within that over
-//! `F`'s least slope near it; at the top speed `ρ` that is an arc length,
-//! and a root whose arc the band does not read as zero is refused. The
-//! reading is `F` itself, so no ceiling on `|F|` per metre of residual
-//! enters.
+//! A carrier the pose leaves isolated is walked on its distance from the
+//! torus ([`crate::conic_distance`], through
+//! [`super::ellipse_torus`]'s `torus_walk`): the walk steps the torus's
+//! quartic `F` read at the conic's point from that distance, of degree
+//! two on a circle, its fourth derivative bounded by its harmonics, a
+//! cell that may reach the torus's axis decided on its value, and a root
+//! admitted on its monotone piece with no test of its steepness. Its
+//! signs and its bisection read the torus's residual at the point.
 //!
 //! # The special poses
 //!
@@ -133,9 +68,9 @@
 //!   [`Roots::On`](crate::roots::Roots::On), in band an escalation, and a definite
 //!   deviation takes the ladder. The reduction records an
 //!   `On` arc only under `reduce::lying_on`'s certificates.
-//! - **A Villarceau circle** also has `F ≡ 0` and no rung: the ladder
-//!   answers it `Unsettled`, so no arm records it as lying on the
-//!   carrier. The reduction still reads an `Unsettled` window through
+//! - **A Villarceau circle** also has `F ≡ 0` and no rung: the walk
+//!   refuses it, every cut reading on the surface, so no arm records it
+//!   as lying on the carrier. The reduction still reads an `Unsettled` window through
 //!   the face reading (`face_reading::window_off_face`), which can place
 //!   every touch off the face.
 //! - **A tangency** — the carrier grazing the tube, a double root — is a
@@ -229,9 +164,9 @@ pub(super) fn torus_wrapper<T: crate::ScalarLanes>(
 /// **The conic × torus method**: the roots of an isolated conic from
 /// what its pose computed. A circle parallel to the axis, its extremes
 /// placed: the contours it crosses, in closed form ([`parallel_roots`]);
-/// otherwise the half-angle walk on the residual's harmonics, of degree
+/// otherwise the walk on the conic's distance from the torus, of degree
 /// two on a circle and four on an ellipse, read past what it refuses
-/// ([`crate::half_angle::certified_subdivision_past`]).
+/// ([`crate::conic_distance`], module docs, "The walk").
 ///
 /// # Errors
 ///

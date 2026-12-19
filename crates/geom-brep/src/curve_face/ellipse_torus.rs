@@ -1,49 +1,22 @@
 //! **The ellipse × torus root door**: the certified crossings of an
-//! ELLIPSE carrier with a torus. Like the conic × quadric door
-//! ([`super::conic_quadric`]) it
-//! owns no root machinery: it reads the
-//! residual's polynomial along the conic from its one home and hands it
-//! to the shared
-//! certified subdivision ([`super::circle_roots`]), whose answer it gives.
+//! ELLIPSE carrier with a torus. It owns no root machinery: the walk on
+//! the conic's distance from the surface answers ([`crate::conic_distance`],
+//! [`torus_walk`]), whose answer it gives.
 //!
 //! # Against a torus, the residual is of degree four
 //!
 //! The torus's implicit `F = (S + R² − r²)² − 4R²(S − h²)` has
 //! `S = |C − c|²` of degree two along an ellipse (on a circle its second
 //! harmonic vanishes) and `h = (C − c)·â` of degree one, so `F` is a
-//! polynomial of degree FOUR along the conic, formed by the polynomial's
-//! products about the point the conic stores — an octic in the tangent
-//! half-angle, up to eight crossings per turn
-//! ([`crate::ConicTorusForm`]). No half-angle ladder runs: its
-//! octic has no certified solver, and the quartic ladder's only part in
-//! the degree-2 doors is its escalations. The shared certified
-//! subdivision answers alone ([`crate::half_angle::certified_subdivision`],
-//! at degree four), under the `ellipse_torus_sub_*` rows, with the
-//! circle × torus door's metering: `F` and its derivatives read at the
-//! carrier point with the bound that holds there
-//! ([`crate::conic_torus_jet`]), `|F⁗|` bounded by the form over the turn,
-//! read in residual metres through the floor
-//! `2r(R² − r²)` on `|F|` per metre of residual. Its answers are
-//! `Certified` or `Miss`, or a refusal: an [`Unsettled`](crate::roots::Unsettled) limit,
-//! or an escalation where a sign the walk reads is in the band's gap (at
-//! an enclosure scalar, the residual's sign at a root's bisection under
-//! `ellipse_torus_sub_side`, its enclosure wider than the zero band).
-//!
-//! **Every root's slack is charged from the computation's own running
-//! bound** (`ellipse_torus_root_slack`): the residual at the root,
-//! evaluated with a first-order bound on its rounding
-//! ([`crate::conic_torus_residual`]), plus its own magnitude, over
-//! the residual's least slope near the root — `F`'s least slope over the
-//! smaller of the carrier's and the surface's ceilings on `|F|` per
-//! metre of residual — at the carrier's top speed, must be definitely
-//! inside the band ([`crate::half_angle::RootSlack`]). A shallow
-//! crossing whose root the representation cannot place refuses
-//! [`Unsettled::Meter`](crate::roots::Unsettled::Meter) there.
-//!
-//! A piece is read CLEAR in residual metres through the surface's
-//! ceiling `2r((2R + 2r)² + 3r²)`, capped at `r/2` — the bound
-//! `|res| ≥ min(r/2, |F| / f_surface)` holds everywhere — so a carrier
-//! within the band of the torus never reads clear.
+//! trigonometric polynomial of degree FOUR along the conic, up to eight
+//! crossings per turn. No half-angle ladder runs: its octic has no
+//! certified solver. The walk steps `F` read at the conic's point from
+//! its distance, its fourth derivative bounded by its harmonics, under
+//! the `ellipse_torus_sub_*` rows (the circle's under `circle_torus_sub_*`);
+//! a root is admitted on its monotone piece with no test of its
+//! steepness. Its answers are `Certified` or `Miss`, or a refusal: an
+//! [`Unsettled`](crate::roots::Unsettled) limit, or an escalation where a
+//! sign the walk reads is in the band's gap.
 
 use geom_core::{Band, Decide};
 
