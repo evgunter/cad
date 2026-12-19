@@ -2,10 +2,12 @@
 id: tier3-never-checks-a-planar-loop-is-simple
 kind: issue
 title: tier 3 never checks a planar loop is simple - a section face whose loop runs through its own vertex passes every tier
-status: open
+status: closed
 opened: 2026-10-01
+closed: 2026-12-19
 priority: P1
 cost: M
+branch: restfront/planar-loop-simple
 ---
 
 
@@ -44,3 +46,40 @@ middle of the first ellipse edge. The split defect is fixed
 
 Related: the curved-surface half of the same statement is
 `validate-tier3-curved-boundary-containment`.
+
+## Closed
+
+Check 9 has a simple-loop arm (`crates/topo/src/loop_simple.rs`, called
+by `validate`'s `loop_self_contact_errors` from check 9's face loop on
+every planar face): every two distinct edges of one loop whose padded
+boxes meet are read through the kernel's curve-pair meeting reader
+(`geom_brep::curve_pair::meet`), each span named at its vertices'
+points. A meeting at an end of each whose vertices share a point key is
+the loop's corner, or a pinch the corner arm reads; any other meeting
+refuses `ValidationError::LoopMeetsItself { face, loop, edges }`, and a
+reading in band or one the reader cannot finish refuses
+`LoopSelfContactUndecided { .., why: SelfContactUnread }` (escalated,
+or unread). An edge walked both ways is read once; a shared run from an
+end the two edges share is the coincidence tier 3 hands on; one from no
+shared end refuses.
+
+Pinned by `tier3_tests::check_9_refuses_a_planar_loop_that_meets_itself`
+(a bowtie touching at a vertex inside an edge, two lines crossing, and
+the plane × cone section's shape by hand: a loop through its own vertex
+in the middle of a circle arc and of an ellipse arc; each with a simple
+twin that passes) and `tier3_tests::check_9_escalates_a_loop_contact_in_band`
+(the vertex moved a band's width off the line and the ellipse arc).
+
+Rows restated, where tier 3 now refuses a loop within the band of
+itself before the clearance door is asked: `narrow_faces_rows` (the dip
+to its base), `share_nothing_rows` (the in-band slit ring), the tongue's
+far-corner rows, check 9's two corner-crossing rows (their walks cross
+themselves away from the pinch, now refused there too) and the
+osculating pinch (the arm escalates or passes; the corner arm's words
+are unchanged). Disabled red: `holdings_rows::a_face_parted_after_a_substitution_holds_the_tile_only_where_it_lies`,
+whose union leaves a cap loop through its own vertex
+(`work/cleavetail/a-union-leaves-an-edge-unsplit-under-a-vertex-the-other-operand-touches-it-at.md`).
+
+Residue: a loop's `Spiric`, NURBS and periodic edges
+(`work/restfront/check-9-simple-loop-arm-skips-spiric-nurbs-and-periodic-edges.md`),
+and faces off the plane (`validate-tier3-curved-boundary-containment`).

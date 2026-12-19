@@ -135,8 +135,8 @@ pub(crate) fn loop_self_contact<T: geom::StoresFoot + geom_core::Bounds>(
         .collect();
     let tree = bvh::Bvh::build(&boxes);
     let mut undecided = None;
-    for (k, edge_box) in boxes.iter().enumerate() {
-        let mut others = tree.overlapping(LOOP_EDGE_PAIRS, edge_box);
+    for (k, own) in boxes.iter().enumerate() {
+        let mut others = tree.overlapping(LOOP_EDGE_PAIRS, own);
         others.sort_unstable();
         for m in others.into_iter().filter(|&m| m < k) {
             let (a, b) = (&reads[m], &reads[k]);
