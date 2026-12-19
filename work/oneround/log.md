@@ -3614,3 +3614,10 @@ Times in this entry are clock readings where given. The first three items happen
     - (a) no reader counts across a window. `placed` gives one copy per cell; `covered` and `meets_core` are unions; the only counts are `joints()`' `alone` filter and `present_plane`'s per-vertex count, both by key, not by copy;
     - (b) `sheets` takes two copies, refuses Local and splits, and never picks one. A second copy met only inside its end's enclosure is not counted, which is the sheet concession the module doc states.
   - **Running:** the eight bodies at default, 1e-6, 1e-12 and 2e-13 locally, and the hosted slow set (probe run 50536987959, one ε per dispatch). Rows 2 and 3, topo's unit rows and the strip issue follow.
+- 21:31Z — **Corner landing: the eight bodies are run** (lane report; landing now `18bda48d40`, which restates the reflex-corner pins and changes no code).
+  - **Results** (eight.filter, 13 tests, both scalars, every pose):
+    - default: 11 pass, 2 red; 1e-6: 11 pass, 2 red; 1e-12: 8 pass, 5 red; 2e-13: 5 pass, 8 red.
+  - **Every red at default, 1e-6 and 1e-12 is an Interval refusal that now embeds**, not a regression. The bodies: the bar on the meridian plane, the notched half donut, the vertex on the face, and the coaxial seam (plain and swept 0.7 and 0.9).
+  - **The 2e-13 reds are main's,** test for test: the bar, the vertex P − T, the wedge, the tee, and the rod and stub mirrored.
+  - **One pin stays,** the notched donut mirrored at ε < 1e-12 (plane/torus, Departure). Every other pin is now `None`, and the env-gated helpers are gone.
+  - **Owed by the lane** (re-sent): rows 2 and 3 with their mutants; topo's unit rows re-pinned; the strip key filed. Also the work rows the old pin docs cited, each with whether the landing falsifies it, left for me to close. The hosted slow set (run 50536987959) is about 70 minutes in.
