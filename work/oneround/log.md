@@ -3105,3 +3105,9 @@ Times in this entry are clock readings where given. The first three items happen
   - **Checks:** new row `sector_rows::an_end_at_a_corner_of_the_chart_is_cleared_on_its_rim_edge` with mutant `sector-nearest-edge-only`. The tour walk passes at 1e-12 locally (1,707 s). At the least ε (1.37e-12, from 9580's branch) the bottle passes, and both this branch and the build before 9446 stop at lily 8, so that stop predates 9446.
   - **Why the walk was skipped:** the demo jobs key only on `^demos/`. Filed in the PR as `work/ciw/a-kernel-diff-the-tour-depends-on-skips-the-tour-walk.md`.
   - **My read: accepted.** One citation is to be fixed (the row doc names the old, unlanded issue path; it should name SPLICE's main-red file). Merge on closure green; then I close the tour issue.
+- 11:06Z **PR 9599 delta read: APPROVE-WITH-FIXES** (`oneround/review-span-projection-5d6cc33c` @ `d5b186222a`). All of fix pass 1 holds under execution: M1, M2 (profile is main's bit for bit), the m1/m2 mutants red by name, m4, the single moved verdict, and the pin row red with `len` back.
+  - **D1 (MAJOR, main's too):** `ee_bound_backed` (census.rs:6308) reads b's stored end through a point rebuilt on a's axis. It is the M3 class at a site the (b) sweep missed: up to 12,321 escalations per 20,000 at ε_min past 2 km, and 149 at 1e-12. Ruled: fix it here by (b), pin it, and correct the body's "every reading" sentence.
+  - **D2:** the pin row's 1e-12 leg cannot fail; redraw it past 2048 m.
+  - **D3:** putting `len` back survives the fast set at five of six sites; pin each.
+  - **D4:** a sentence on the floor row's rounded axis.
+  - Fix pass 2: brief `8d2d62e4e2`, sent to the lane. The reviewer holds for a possible short read on D1 and D3.
