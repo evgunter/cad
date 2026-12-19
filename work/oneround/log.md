@@ -3670,3 +3670,6 @@ Times in this entry are clock readings where given. The first three items happen
     - both reads' NITs;
     - the worst Gram re-measured over every mint path.
   - Delta read 6 follows. The miss was mine (a pass read by me alone); it is why pass 4 went to the reviewer.
+- 22:46Z — **PR 9607: R2's confirming read: APPROVE** (`oneround/review-march-state-6242a908` @ `0693ff571f`, `review/PR-9607/confirm-report.md`). No MAJOR, no MINOR.
+  - All seven claims are confirmed by runs. Each fixture's 2e-12 case is red alone; the partner row is red at the new assert under each switch; 14 mutants × 261 rows × 3 ε give the same kill pattern.
+  - **Three NITs:** a doc line that moved, and two rows that hard-code K = 10 rather than take the run's K. They're held for after R1's read. The 9607 run on `70def9a087` is green except main's cone-section fuzz row.
