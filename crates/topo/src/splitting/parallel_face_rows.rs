@@ -429,3 +429,69 @@ fn a_plane_face_is_in_the_plane_only_where_its_arcs_are() {
         "3Kε: clear at both crests: {bulged:?}"
     );
 }
+
+/// **A curved wall oblique at its reach, but known nowhere past the
+/// band, refuses.** A unit-cylinder wall 100 tall over an azimuth of
+/// `w = 0.3·√ε`, so that its arcs bow `w²/2 ≈ 0.045·ε` off their
+/// chords; a plane through the corner at `(u, v) = (0, 0)` holding the
+/// ruling there, turned `0.2·ε` about it off the wall's tangent plane.
+/// The wall's normal at the corner, levered at its reach (about 100), is
+/// apart from the plane's by `20·ε`, but every point known on the wall
+/// (its corners, and its edges' ends and middles) stands within about
+/// `0.05·ε` of the plane: nothing shows the wall clear on either side,
+/// and the door refuses where a clear reading would be a side read off
+/// the tilt alone.
+///
+/// Red where an oblique normal at the reach reads clear with no point
+/// known past the band.
+#[test]
+fn a_curved_wall_oblique_at_its_reach_but_known_only_in_band_refuses() {
+    use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let eps = band.zero();
+    let w = 0.3 * eps.sqrt();
+    let mut body = Body::new();
+    let face = cyl_wall_sheet(
+        &mut body,
+        CylFrame::canonical(1.0),
+        (0.0, w),
+        (0.0, 100.0),
+        tol,
+    );
+    let vertex = body
+        .vertices()
+        .map(|(k, _)| k)
+        .find(|&k| {
+            let p = body.resolve_vertex_point(k, crate::live::Proven);
+            (p - Point3::new(1.0, 0.0, 0.0)).norm() < 1e-12
+        })
+        .expect("the wall has a corner at (u, v) = (0, 0)");
+    let star = Star::walk(&body, vertex, &SlitTips::default(), band).unwrap();
+    let k = star
+        .sectors
+        .iter()
+        .position(|s| s.face == face)
+        .expect("the corner's star holds the wall");
+    let StarFace::Tangent(outward) = star.sectors[k].at else {
+        panic!("a cylinder wall has a tangent plane at its corner")
+    };
+    let SectorReach::Tangent(reach) = SectorReach::of(&body, &star, k, band).unwrap() else {
+        panic!("a cylinder wall has a tangent plane at its corner")
+    };
+    let across = outward.vec().cross(Vec3::unit_z()).normalize();
+    for c in [0.2, -0.2] {
+        for s in [1.0, -1.0] {
+            let plane = crate::test_support_fixtures::split_plane(
+                Point3::new(1.0, 0.0, 0.0),
+                (outward.vec() + across * (c * eps)) * s,
+                tol,
+            );
+            let got = face_alignment(&reach, &plane, band);
+            assert!(
+                got.is_err(),
+                "turned {c}·ε, normal {s}: no point of the wall is known past the band: {got:?}"
+            );
+        }
+    }
+}
