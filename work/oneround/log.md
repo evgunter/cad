@@ -3265,3 +3265,7 @@ Times in this entry are clock readings where given. The first three items happen
   - This is B's round-13 risk, realised.
   - Round 15 went to both designers (briefs/corner-r15.md, 196ae6cf2f5). The questions: is the fix in the build (cut at the near bound and drop the line's strip) or in the rule; what certifies the dropped strip; is the window end placed right; and what to build next, with which legs.
   - The lane holds CR_NEAR and goes on with the round-14 pin work.
+- 2026-12-19 13:34Z — Corner fork round 15: A's reply is filed (round-15/A.md, 2028c1946db). A says the near end is right but the build applies it only half-way.
+  - The stuck sides are window ends, not cuts the walk made. A proposes CR_WINLINE: a window end at a boundary line on a non-periodic axis goes at the line's inner bound. A also proposes CR_NEARCUT, a cut at the near bound that drops the line's strip; on this leg it may be a no-op.
+  - The legs to run are the full set plus shard 4's former unsound bodies.
+  I asked the lane for the print A wants first: where the window ends come from, and the stored enclosures of the apex line and the box edge. B's reply is still owed.
