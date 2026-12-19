@@ -14327,12 +14327,31 @@ fn present_plane_corner<'a>(
             second.as_ref().map(|f| f.vertex),
         );
     }
+    let past = |h: &ChartCurve, span| {
+        wall_past(
+            &h.in_frame(p, lin),
+            span,
+            [false; 2],
+            (x, y),
+            if vertex_first { Side::XLo } else { Side::XHi },
+            at(vx),
+        )
+    };
+    if c.on == OnShared::Alone {
+        eprintln!(
+            "HFC face {:?} v {:?} walls past {} second past {:?}",
+            piece.face,
+            c.vertex,
+            walls_read(piece, &beside, band, past),
+            second.as_ref().map(|f| past(&f.path, f.span)),
+        );
+    }
     let x = match c.on {
         OnShared::Alone
             if x.0 < vx
                 && vx < x.1
-                && beside.is_empty()
-                && second.is_none()
+                && walls_read(piece, &beside, band, past)
+                && second.as_ref().is_none_or(|f| past(&f.path, f.span))
                 && End::of(o, c.vertex).is_some_and(|end| {
                     leaves_line(
                         c.vertex,
