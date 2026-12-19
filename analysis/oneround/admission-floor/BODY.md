@@ -318,6 +318,23 @@ the same tolerance.
     refuses at entity #170, not at edge #217). Main `02e8b146d` fails it
     identically when run locally. Filed:
     `work/green/main-red-tier-gate-tail-turbine-refuses-at-an-unprojected-spline-end.md`.
+**Run 50468450071, head `e9944423f`** (main merged again).
+- Green: python, tools, mesh meter, corrupt input, sym instrument,
+  demos (tour + wild), viewer, step fixtures, interval.
+- lint: red at the doc gate's rustdoc pass. A doc link in this PR's
+  `test_utils::pinned_red` named `crate::least_eps`, which is both a
+  function and a module. Fixed in `db00225b3`: it links the function.
+- test (app): `refusal_concision_at_rest` rendered the reach refusal in
+  78 words, over 75, after `c6b9defa8` named the excess. Fixed in
+  `db00225b3`: "longer by X m than the run's rounding reach of R m",
+  74 words.
+- test (kernel), steps 1–12 and 17–19 green. Steps 13 and 15 hold only
+  main's `enclosure_mints` (at every ε) and the N1 kink row at the
+  default ε. The d2 rows pass.
+- demos (tour walk at the least ε): main's wall 3, as above.
+- slow set: 8 reds of 668, the same eight main's rows as run
+  50454838302's.
+
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
