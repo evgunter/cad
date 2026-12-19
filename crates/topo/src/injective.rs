@@ -15784,8 +15784,8 @@ fn horn_graph(
     let (Some(e), Some(o)) = (b.edges.get(th.corner.read), b.edges.get(th.corner.other)) else {
         return false;
     };
-    let ([uo], Some((line, (t0, t1)))) =
-        (o.uses.as_slice(), o.arc.as_ref().filter(|_| line_edge(o)))
+    let (Some(uo), Some((line, (t0, t1)))) =
+        (o.uses.first(), o.arc.as_ref().filter(|_| line_edge(o)))
     else {
         return false;
     };
