@@ -66888,16 +66888,17 @@ mod lens_reading_rows {
         };
         let read = plane_corner_alone(&walled, 11, [0, 1]);
         assert!(kept_past_vertex(&read), "a wall beside: {read:?}");
-        // `E` from `V` to `V′ = (0.04, 0)`, `O` from `V` to `T` at heading
-        // 60°, `O′` from `V′` to `Q`, over `x = 0` at `y = 0.006`, and the
-        // line from `Q` to `T`, out of `R`'s reach.
-        let (q, t) = ((-1.0, 0.156), (0.5, 0.75_f64.sqrt()));
+        // `E` from `V` to `V′ = (0.04, 0)`, `O` from `V` to `T`
+        // ([`sixty_degrees`]), `O′` from `V′` to `Q`, over `x = 0` at
+        // `y = 0.006`, and the line from `Q` to `T`, out of `R`'s reach.
+        let (o, t) = sixty_degrees();
+        let q = (-1.0, 0.156);
         let crossed = plane_piece(
             vec![
                 rim(1, [11, 12], segment((0.0, 0.0), (0.04, 0.0)), true),
                 rim(2, [12, 13], segment((0.04, 0.0), q), true),
                 rim(3, [13, 14], segment(q, t), true),
-                rim(4, [11, 14], segment((0.0, 0.0), t), false),
+                rim(4, [11, 14], o, false),
             ],
             &[(11, (0.0, 0.0)), (12, (0.04, 0.0)), (13, q), (14, t)],
             Vec::new(),
@@ -66905,6 +66906,23 @@ mod lens_reading_rows {
         );
         let read = plane_corner_alone(&crossed, 11, [0, 3]);
         assert!(kept_past_vertex(&read), "O′ over V's line in R: {read:?}");
+    }
+
+    /// The circle of radius 1 leaving `V` at the origin at heading 60°,
+    /// bending away from `+x`, over its first half radian, and its far end
+    /// `T`: an `O` that leaves `V` forward along `E`'s line, `E` along `+x`.
+    fn sixty_degrees() -> ((Curve3<Interval>, (Interval, Interval)), (f64, f64)) {
+        let centre = (-0.75_f64.sqrt(), 0.5);
+        let (c, s) = (0.5_f64.cos(), 0.5_f64.sin());
+        let w = (-centre.0, -centre.1);
+        let far = (centre.0 + w.0 * c - w.1 * s, centre.1 + w.0 * s + w.1 * c);
+        (
+            (
+                circle_from(centre, (0.0, 0.0), 1.0, 1.0),
+                (iv0(0.0), iv0(0.5)),
+            ),
+            far,
+        )
     }
 
     /// A plane horn on a short line, read in the cell that holds its face
@@ -66948,8 +66966,9 @@ mod lens_reading_rows {
     /// face whole ([`far_horn_piece`]), the line leaving `V` and arriving
     /// at it; a triangle on a short line, its curve leaving `V` forward at
     /// heading 60° and bending toward `E`, `O′` the line from `V′` up to
-    /// where they meet; and a 60° wedge with a hole's arc crossing `R`
-    /// past `V`. Each is the quadrant at `V`, and every sampled point of
+    /// where they meet; and a face whose curve leaves `V` at heading 60°,
+    /// bending away from `E`, with a hole's arc crossing `R` past `V`.
+    /// Each is the quadrant at `V`, and every sampled point of
     /// its face lies in it. Red if a far corner in reach or a wall beside
     /// keeps the reach past `V` wherever it lies, or either is decided off
     /// the wrong side of `V`'s line.
@@ -67011,17 +67030,18 @@ mod lens_reading_rows {
             off <= 1e-12,
             "the triangle: a face point off the quadrant by {off:e}"
         );
-        // `E` from `V` along `+x`, `O` from `V` at heading 60°, and the
-        // hole's arc about `c`, from its top round its left and bottom to
-        // its right, in `R` past `V` and above `E`, its ends out of reach.
+        // `E` from `V` along `+x`, `O` from `V` to `T` ([`sixty_degrees`]),
+        // and the hole's arc about `c`, from its top round its left and
+        // bottom to its right, in `R` past `V` and above `E`, its ends out
+        // of reach.
         let (c, radius, turn) = ((0.065, 0.03), 0.027, 1.5 * core::f64::consts::PI);
-        let t = (0.5, 0.75_f64.sqrt());
+        let (o, t) = sixty_degrees();
         let (top, right) = ((c.0, c.1 + radius), (c.0 + radius, c.1));
         let holed = plane_piece(
             vec![
                 rim(1, [11, 12], segment((0.0, 0.0), (1.0, 0.0)), true),
                 rim(2, [12, 13], segment((1.0, 0.0), t), true),
-                rim(3, [11, 13], segment((0.0, 0.0), t), false),
+                rim(3, [11, 13], o, false),
                 rim(
                     4,
                     [14, 15],
@@ -67045,9 +67065,10 @@ mod lens_reading_rows {
             "the wedge with a wall beside: {read:?}"
         );
         let r = plane_corner_on(&holed, 11, [0, 2], OnShared::Alone).unwrap();
+        // Above `E`, outside `O`'s circle and outside the hole's.
         let inside = |(x, y): (f64, f64)| {
             y > 0.0
-                && y < 0.75_f64.sqrt() * 2.0 * x
+                && (x + 0.75_f64.sqrt()).powi(2) + (y - 0.5).powi(2) > 1.0
                 && (x - c.0).powi(2) + (y - c.1).powi(2) > radius * radius
         };
         let off = outside_by(&holed, &r, inside);
