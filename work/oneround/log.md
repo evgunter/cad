@@ -3373,3 +3373,12 @@ Times in this entry are clock readings where given. The first three items happen
   - the kink row;
   - the docs and the stand-downs.
   - **Item 9 comes back first:** base against head for the frusta, the half-reach arc, the least-ε "kernel defect" frusta and the Earth arc.
+- 15:59Z — **PR 9580 hosted run on 1050bbf5a (interim, from the lane):** everything is done except the slow set. In test (kernel), two sweep rows fail the fast-set timing gate (0.277 s and 0.250 s): their files were edited by the least-ε re-pins, though the rows were not. They go to the slow set in fix pass 1. Otherwise only main's `enclosure_mints`.
+- **Reach-lengths round 4: A is in** (`round-4/A.md` @ `952d3a8d25b`). A moves off round 3 on facts 1 and 2:
+  - the floor lands without the door, with its promise scoped to the domain the family test draws over (stored points in the box, radii up to D);
+  - then the anchor, cone and arc units;
+  - the door lands last, as a box criterion (every stored point in the box, every radius at most D), with no ε in it;
+  - the refusal is typed as a kernel limit, which is the exception `[tolerance.recourse]` already allows;
+  - it reopens the anchor question: a motion moves a box-centre anchor;
+  - it is Ev's question, and A leans "after".
+- **Fix pass 1 amended:** the door-specific items (3, 4, the door half of 5, and 7) are deferred until the fork settles, and the timing-gate move is added. B is awaited.
