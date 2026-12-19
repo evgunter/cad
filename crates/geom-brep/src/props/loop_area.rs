@@ -147,8 +147,22 @@ fn arc_vector_area<T: SpanLocate>(
     axis: Vec3<T>,
     rate: T,
 ) -> Vec3<T> {
+    arc_vector_area_to(e, e.p1(), ref_point, axis, rate)
+}
+
+/// [`arc_vector_area`] with the arc's end point given as `p1`: the
+/// chord from the arc's start to `p1` and the segment of its stored span.
+/// A reader that reads a whole turn's end one turn back, where it is the
+/// arc's start, has its chord here ([`super::curved`]'s cylinder).
+pub(super) fn arc_vector_area_to<T: SpanLocate>(
+    e: &LoopEdge<T>,
+    p1: Point3<T>,
+    ref_point: Point3<T>,
+    axis: Vec3<T>,
+    rate: T,
+) -> Vec3<T> {
     let p0 = e.p0();
-    (p0 - ref_point).cross(e.p1() - p0) + arc_segment_term(axis, rate, e.t1 - e.t0)
+    (p0 - ref_point).cross(p1 - p0) + arc_segment_term(axis, rate, e.t1 - e.t0)
 }
 
 /// **The bulge of an arc over its chord**: `Δ − sin Δ` for the signed
