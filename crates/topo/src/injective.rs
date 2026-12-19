@@ -14262,11 +14262,7 @@ fn present_plane_corner<'a>(
                 c.vertex,
                 x
             );
-            if vertex_first {
-                (vx, x.1)
-            } else {
-                (x.0, vx)
-            }
+            if vertex_first { (vx, x.1) } else { (x.0, vx) }
         }
         _ => x,
     };
