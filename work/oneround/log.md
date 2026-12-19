@@ -3441,3 +3441,8 @@ Times in this entry are clock readings where given. The first three items happen
     - B narrows the seam start to the canonical-fallback window only, keeping a window the walk already chose. B's premise is that without it the cone top's four mirrored legs refuse.
   - **B's correction:** the CR_SHEETFIX stand-in does not cover a posed line's hull. Before landing, the real form is built, or row 3 gets a posed-line clause.
   - **The lane runs both comparisons** (P minus SEAMSTART, and the narrowed seam start), the posed-boundaries read, the restated pin and the face-keyed mutants.
+- 16:33Z — **PR 9580 hosted slow set on 1050bbf5a (run 50499233117): 14/670 red, so `gate ok` is red.**
+  - **Eight are main's.**
+  - **Six are this PR's count pins:** `chord_join::torus_ring_rows` ×3 (the K record), and `revalue_corpus` cut_cylinder (2615 against 2613, mode in-step → apart), boss_union (2700 against 2697) and plate_param (checks paired 7682 → 3627, with a flip).
+  - **Sent to the lane as fix item 13:** explain each before re-pinning.
+  - **Commented on the PR** (7870640240).
