@@ -4554,3 +4554,271 @@ fn a_refused_recite_leaves_a_finished_body_its_records() {
     assert_eq!(refused, Err("no"));
     assert_eq!(kiss.records(), &held, "the refusal changed nothing");
 }
+
+/// A sheet on the `z = 0` plane: two faces whose loops run around
+/// `outline`, each planed through its corners, and its edges, edge `i`
+/// running from `outline[i]` to the next corner.
+fn outline_sheet(outline: &[Point3<f64>], tol: Tol) -> (Body<f64>, Vec<crate::EdgeKey>) {
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(outline[0], geom_brep::FaceSense::ALONG).unwrap();
+    let mut prev = body
+        .mev_line(
+            MevSite::Lone {
+                r#loop: seed.r#loop,
+            },
+            outline[1],
+            tol,
+        )
+        .unwrap();
+    let first = prev;
+    let mut edges = vec![prev.edge];
+    let mut corners = vec![seed.vertex, prev.vertex];
+    for &p in &outline[2..] {
+        prev = body
+            .mev_line(
+                MevSite::Fan {
+                    he1: prev.he_minus,
+                    he2: prev.he_minus,
+                },
+                p,
+                tol,
+            )
+            .unwrap();
+        edges.push(prev.edge);
+        corners.push(prev.vertex);
+    }
+    let close = body
+        .find_half_edge(
+            seed.face,
+            corners[corners.len() - 1],
+            corners[corners.len() - 2],
+        )
+        .unwrap();
+    let closing = body
+        .mef_chord(
+            MefSite::Chords {
+                he1: close,
+                he2: first.he_plus,
+            },
+            tol,
+        )
+        .unwrap();
+    edges.push(closing.edge);
+    crate::test_support_fixtures::plane_every_face(&mut body, tol);
+    (body, edges)
+}
+
+/// [`outline_sheet`] over `outline`, its first edge re-minted on
+/// `carrier` over `(0, π)`, described in the chart of its face's plane.
+fn arc_sheet(
+    outline: &[Point3<f64>],
+    carrier: geom::Curve3<f64>,
+    tol: Tol,
+) -> (Body<f64>, Vec<crate::EdgeKey>) {
+    let (mut body, edges) = outline_sheet(outline, tol);
+    let he = body.get_edge(edges[0]).unwrap().he_plus;
+    let face = body
+        .get_loop(body.get_half_edge(he).unwrap().parent_loop)
+        .unwrap()
+        .face;
+    let chart = body.get_face(face).unwrap().surface;
+    body.set_edge_curve(
+        edges[0],
+        EdgeCurveSpec {
+            description: geom_brep::EdgeDescriptionSpec::chart(chart),
+            carrier,
+            param_start: 0.0,
+            param_end: core::f64::consts::PI,
+        },
+        tol,
+    )
+    .unwrap();
+    (body, edges)
+}
+
+/// Check 9's words on `body`, its simple-loop arm's alone.
+fn loop_words(body: &Body<f64>, tol: Tol) -> Vec<ValidationError> {
+    let (errors, _) =
+        crate::validate::tier3_local_checks(body, tol, Some(crate::props::QuadLane::certified()));
+    errors
+        .into_iter()
+        .filter(|e| {
+            matches!(
+                e,
+                ValidationError::LoopMeetsItself { .. }
+                    | ValidationError::LoopSelfContactUndecided { .. }
+            )
+        })
+        .collect()
+}
+
+/// Asserts that check 9 refuses each face of `body` once, typed, naming
+/// that face, its loop and two edges of it, `edge` one of them and the
+/// other one of `others`.
+#[track_caller]
+fn assert_meets_itself(
+    label: &str,
+    body: &Body<f64>,
+    tol: Tol,
+    edge: crate::EdgeKey,
+    others: &[crate::EdgeKey],
+) {
+    let words = loop_words(body, tol);
+    assert_eq!(words.len(), 2, "{label}: one refusal per face: {words:?}");
+    for word in &words {
+        let ValidationError::LoopMeetsItself {
+            face,
+            r#loop,
+            edges,
+        } = *word
+        else {
+            panic!("{label}: a definite LoopMeetsItself: {word:?}");
+        };
+        assert_eq!(
+            body.get_loop(r#loop).unwrap().face,
+            face,
+            "{label}: the loop is the face's"
+        );
+        let other = if edges[0] == edge { edges[1] } else { edges[0] };
+        assert!(
+            edges.contains(&edge) && others.contains(&other),
+            "{label}: the two edges named are {edge:?} and one of {others:?}: {edges:?}"
+        );
+    }
+}
+
+/// **Tier 3 refuses a planar loop that meets itself, on a line, a
+/// circle and an ellipse** (check 9's simple-loop arm,
+/// `crate::loop_simple`): each sheet's loop passes through one of its own
+/// vertices inside its first edge, the shape the plane × cone section
+/// carried (its loop ran through its own vertex in the middle of an
+/// ellipse edge), so each face refuses `LoopMeetsItself` naming the
+/// first edge and an edge ending at that vertex. Two straight edges
+/// crossing at no vertex refuse alike. The same outlines with that
+/// vertex moved clear of the first edge pass. Red where tier 3 reads no
+/// loop of a face against itself.
+#[test]
+fn check_9_refuses_a_planar_loop_that_meets_itself() {
+    let tol = Tol::witness();
+    let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
+    // A bowtie whose two lobes touch at (2, 0), inside its first edge.
+    let (body, e) = outline_sheet(
+        &[
+            p(0.0, 0.0),
+            p(4.0, 0.0),
+            p(4.0, 3.0),
+            p(2.0, 0.0),
+            p(0.0, 3.0),
+        ],
+        tol,
+    );
+    assert_meets_itself("line, vertex on edge", &body, tol, e[0], &[e[2], e[3]]);
+    let (body, _) = outline_sheet(
+        &[
+            p(0.0, 0.0),
+            p(4.0, 0.0),
+            p(4.0, 3.0),
+            p(2.0, 1.0),
+            p(0.0, 3.0),
+        ],
+        tol,
+    );
+    assert_eq!(
+        loop_words(&body, tol),
+        vec![],
+        "the notched pentagon is simple"
+    );
+    // Two lobes wound opposite ways, of unequal areas, crossing at
+    // (0.8, 0.8).
+    let (body, e) = outline_sheet(&[p(0.0, 0.0), p(4.0, 4.0), p(4.0, 0.0), p(0.0, 1.0)], tol);
+    assert_meets_itself("line, edge across edge", &body, tol, e[0], &[e[2]]);
+
+    // Two lunes between an upper half-conic and two chords, touching at
+    // the conic's top, inside the arc.
+    let pi_2 = core::f64::consts::FRAC_PI_2;
+    for (label, a, b) in [("circle", 1.0, 1.0), ("ellipse", 2.0, 1.0)] {
+        let carrier = if a == b {
+            geom::Curve3::circle(
+                p(0.0, 0.0),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(a),
+                Vec3::unit_x(),
+            )
+        } else {
+            geom::Curve3::ellipse(
+                p(0.0, 0.0),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
+                Vec3::unit_x(),
+            )
+            .unwrap()
+        };
+        assert!(
+            (carrier.eval(pi_2) - p(0.0, b)).norm() < 1e-12,
+            "{label}: the arc's top"
+        );
+        let (body, e) = arc_sheet(&[p(a, 0.0), p(-a, 0.0), p(0.0, b)], carrier.clone(), tol);
+        assert_meets_itself(label, &body, tol, e[0], &[e[1], e[2]]);
+        let (body, _) = arc_sheet(&[p(a, 0.0), p(-a, 0.0), p(0.0, 0.5 * b)], carrier, tol);
+        assert_eq!(
+            loop_words(&body, tol),
+            vec![],
+            "{label}: the notched cap is simple"
+        );
+    }
+}
+
+/// **A loop's vertex within the band of its own edge escalates**: the
+/// bowtie's touching vertex, and the conic lunes' top, moved off the
+/// first edge by a gap between the band's zero and its escalation
+/// width, refuse `LoopSelfContactUndecided` on each face, escalated,
+/// naming the first edge; neither definite reading may be rounded to.
+#[test]
+fn check_9_escalates_a_loop_contact_in_band() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let gap = 0.5 * (band.zero() + band.escalate());
+    let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
+    let (line, e) = outline_sheet(
+        &[
+            p(0.0, 0.0),
+            p(4.0, 0.0),
+            p(4.0, 3.0),
+            p(2.0, gap),
+            p(0.0, 3.0),
+        ],
+        tol,
+    );
+    let line_first = e[0];
+    let carrier = geom::Curve3::ellipse(
+        p(0.0, 0.0),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(2.0),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    )
+    .unwrap();
+    let (conic, e) = arc_sheet(
+        &[p(2.0, 0.0), p(-2.0, 0.0), p(0.0, 1.0 - gap)],
+        carrier,
+        tol,
+    );
+    for (label, body, first) in [("line", &line, line_first), ("ellipse", &conic, e[0])] {
+        let words = loop_words(body, tol);
+        assert_eq!(words.len(), 2, "{label}: one refusal per face: {words:?}");
+        for word in &words {
+            assert!(
+                matches!(
+                    word,
+                    ValidationError::LoopSelfContactUndecided {
+                        edges,
+                        why: crate::SelfContactUnread::Escalated(_),
+                        ..
+                    } if edges.contains(&first)
+                ),
+                "{label}: escalated on the first edge: {word:?}"
+            );
+        }
+    }
+}
