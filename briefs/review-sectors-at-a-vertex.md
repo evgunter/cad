@@ -1,6 +1,6 @@
 # EMBEDCORNER: review of sectors-at-a-vertex (PR 9515), first review of a sequential DUAL unit (letter M)
 
-**What you review:** PR 9515, `embedcorner/sectors-at-a-vertex`, frozen head `c0e6f717e0` (base main).
+**What you review:** PR 9515, `embedcorner/sectors-at-a-vertex`, head `a9ec510863` (base main; the unit froze at `c0e6f717e0`, and the two commits since are merges of main only).
 Row: `work/embedcorner/two-plane-faces-at-a-vertex-alone-a-corner-sector-against-a-side-through-it-are-parted-by-no-separator.md`.
 Implementer brief: `briefs/sectors-at-a-vertex.md`. Common terms: `briefs/review-duet-common.md`.
 

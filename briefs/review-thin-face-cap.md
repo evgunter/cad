@@ -1,6 +1,6 @@
 # EMBEDCORNER: review of thin-face-cap (PR 9513), first review of a sequential DUAL unit (letter M)
 
-**What you review:** PR 9513, `embedcorner/thin-face-cap`, frozen head `086cd13d24` (base main).
+**What you review:** PR 9513, `embedcorner/thin-face-cap`, head `ce13e117f9` (base main; the unit froze at `086cd13d24`, and the two commits since are merges of main only).
 Row: `work/embedcorner/a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget.md`.
 Implementer brief: `briefs/thin-face-cap.md`. Common terms: `briefs/review-duet-common.md`.
 History: read `briefs/review-strip-middle.md` (the earlier strip arm's review) and
