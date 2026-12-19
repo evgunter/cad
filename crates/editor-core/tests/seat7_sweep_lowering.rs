@@ -234,9 +234,12 @@ fn both_sweeps_evaluate_in_one_document() {
 /// `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`;
 /// `kitchen_sink`'s earlier pin was blessed without that move, on
 /// `work/formwords/kitchen-sinks-pin-from-7938-was-blessed-without-8072s-move-and-is-pinned-unjudged.md`.
-/// All three moved again at PR 9108, on
-/// `work/boxfinish/the-seat-digests-of-four-documents-moved-at-9108-and-are-pinned-unjudged.md`,
-/// and `cut_cylinder` once more at PR 9159, on
+/// All three moved again at PR 9108, judged right: it renamed the type of an
+/// edge's `turn` from `CertifiedTurn` to `SpanTurn`, a type name
+/// `fixture::digest::canonical` keeps, and no stored value or cell
+/// moved, on
+/// `work/boxfinish/the-seat-digests-of-four-documents-moved-at-9108-and-are-pinned-unjudged.md`.
+/// `cut_cylinder` moved once more at PR 9159, on
 /// `work/conic/cut-cylinders-seat-digest-moved-again-at-9159-and-is-pinned-unjudged.md`,
 /// and at PR 9006, on
 /// `work/oneround/the-seat-digests-of-die-chamfer-and-cut-cylinder-moved-at-9006-and-are-pinned-unjudged.md`.
