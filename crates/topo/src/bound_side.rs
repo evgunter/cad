@@ -153,11 +153,9 @@ impl<T: geom_core::Real> DividerReach<T> {
             Self::Without(why) => Err(why),
         }
     }
-
 }
 
 impl<T: geom_core::Real> BoundSupport<T> {
-
     /// The circle of the edge behind the bound, where the bound is a
     /// circular arc's departure; `None` for any other bound.
     pub(crate) fn circle(self) -> Option<geom::Circle<T>> {
@@ -308,8 +306,7 @@ pub(crate) enum FaceBend<T: geom_core::Real> {
     Fitted,
 }
 
-impl<T: geom_core::Real> FaceBend<T> {
-}
+impl<T: geom_core::Real> FaceBend<T> {}
 
 impl<T: Decide> FaceBend<T> {
     /// How a face on `surface` with `Face::sense` `sense` bends at its
@@ -429,7 +426,6 @@ enum ArcConic<T: geom_core::Real> {
 }
 
 impl<T: geom_core::Real> ConicArc<T> {
-
     /// The circle the arc walks; `None` for an ellipse's.
     pub(crate) fn circle(&self) -> Option<geom::Circle<T>> {
         match self.conic {

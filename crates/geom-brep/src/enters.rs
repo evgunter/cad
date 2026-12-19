@@ -269,7 +269,6 @@ impl<T: Real> OutwardNormal<T> {
     pub fn vec(self) -> Vec3<T> {
         self.0
     }
-
 }
 
 /// A **reference normal**: a normal that DEFINES an Above/Below

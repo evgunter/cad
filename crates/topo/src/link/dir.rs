@@ -228,8 +228,7 @@ impl<T: Decide> Dir<T> {
     }
 }
 
-impl<T: Real> Dir<T> {
-}
+impl<T: Real> Dir<T> {}
 
 impl<T: Decide> Dir<T> {
     /// **This direction's side of the plane through the cone's point of

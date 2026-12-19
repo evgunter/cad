@@ -37,8 +37,8 @@
 //! at the bound from above for every sign, and in that this door takes
 //! only readings of that shape.
 
-use geom_core::{Band, Decide, Decided, Indeterminate, Lever, Margin, Real, Sign, SizedPass};
 use geom_core::scalar_map::MapScalar as _;
+use geom_core::{Band, Decide, Decided, Indeterminate, Lever, Margin, Real, Sign, SizedPass};
 
 /// **Reads a reach's bound from above** for [`ReachBounds::lazy`]: the
 /// farthest of what holds the faces, or `None` where nothing does.
@@ -170,7 +170,10 @@ impl<'r, T: Real> TangentFree<'r, T> {
     pub fn bounds(&self) -> ReachBounds<'_, T::Value> {
         ReachBounds {
             points: self.reach.points.projected(),
-            cap: self.reach.cap.map(|x| geom_core::scalar_map::MapScalar::projected(&x)),
+            cap: self
+                .reach
+                .cap
+                .map(|x| geom_core::scalar_map::MapScalar::projected(&x)),
             above: match self.reach.above {
                 Above::Exact => Above::Exact,
                 Above::Lazy(_) => Above::Lazy(self),
@@ -183,7 +186,9 @@ impl<'r, T: Real> TangentFree<'r, T> {
 impl<T: Real> ReadAbove<T::Value> for TangentFree<'_, T> {
     fn above(&self) -> Option<Lever<T::Value>> {
         match self.reach.above {
-            Above::Lazy(read) => read.above().map(|x| geom_core::scalar_map::MapScalar::projected(&x)),
+            Above::Lazy(read) => read
+                .above()
+                .map(|x| geom_core::scalar_map::MapScalar::projected(&x)),
             Above::Exact | Above::Missing => None,
         }
     }

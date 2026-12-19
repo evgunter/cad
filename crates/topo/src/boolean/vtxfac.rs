@@ -309,10 +309,7 @@ impl<V: Decide> PierceDatum<V> {
         reach: super::sectors::BoundSupport<T>,
         rd: crate::link::metric::Reading<V>,
     ) -> Result<SideCode, BooleanError> {
-        let (dir, reach) = (
-            dir.map(geom_core::Real::without_tangent),
-            reach.projected(),
-        );
+        let (dir, reach) = (dir.map(geom_core::Real::without_tangent), reach.projected());
         let lever = self.lever.within(reach.lever().length());
         super::sectors::pierce_side(dir, reach, self.normal, self.bend, lever, rd)
             .map(|(code, _)| code)
@@ -359,10 +356,7 @@ impl<V: Decide> PierceDatum<V> {
         rd: crate::link::metric::Reading<V>,
         unparted: Unparted,
     ) -> Option<Sign> {
-        let (dir, reach) = (
-            dir.map(geom_core::Real::without_tangent),
-            reach.projected(),
-        );
+        let (dir, reach) = (dir.map(geom_core::Real::without_tangent), reach.projected());
         let lever = self.lever.within(reach.lever().length());
         super::sectors::given_side(
             dir,
@@ -588,7 +582,9 @@ pub(crate) fn cone_classes<T: Decide>(
     let v = geom_core::Real::without_tangent;
     let cone = crate::link::Cone::gathered(
         p.map(v),
-        corners.into_iter().map(|x| geom_core::scalar_map::MapScalar::projected(&x)),
+        corners
+            .into_iter()
+            .map(|x| geom_core::scalar_map::MapScalar::projected(&x)),
         touched.map(|(_, normal, _)| normal.vec()),
     )
     .map_err(|_| invariant("a vertex's partners and touched face hold no face at its point"))?;
@@ -926,13 +922,14 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 .ok_or(BooleanError::ClassificationInvariant {
                     what: "a pierce has no sector",
                 })?;
-            let arm = T::chart_arm(chart, p_value, reach.projected().length()).map_err(
-                |cause| BooleanError::PierceLeverUnread {
-                    operand: pierced_op,
-                    face: contact.face,
-                    cause,
-                },
-            )?;
+            let arm =
+                T::chart_arm(chart, p_value, reach.projected().length()).map_err(|cause| {
+                    BooleanError::PierceLeverUnread {
+                        operand: pierced_op,
+                        face: contact.face,
+                        cause,
+                    }
+                })?;
             PierceLever::Within(arm)
         }
     };
@@ -1446,8 +1443,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         // read above, and that arc's ray (C5: a germ leaving a node is
         // minted from its arc end).
         let (dir, branch) = if let Some(node) = apex_nodes[t] {
-            let (branch, ray) =
-                super::node::apex_arc(node, dir.dir, s.arm.projected(), band)?;
+            let (branch, ray) = super::node::apex_arc(node, dir.dir, s.arm.projected(), band)?;
             (Leaned::upright(ray), branch)
         } else {
             let branch = germ_branch(

@@ -80,11 +80,11 @@
 //! reading. The faces' senses play no part.
 
 use geom_brep::LeverBounds;
-use geom_core::scalar_map::MapScalar as _;
 #[cfg(test)]
 use geom_brep::enters_material;
 use geom_brep::{EntersMaterial, OutwardNormal, PlaneDesc};
 use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
+use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Decided, Lever, Margin, Point3, Sign, Vec3};
 
 use super::refusal_routes::{BOUNDS_PARALLEL, Parallelism};
@@ -3287,11 +3287,7 @@ fn charged_read<T: Decide>(
     let read = bound_read(
         dir.map(geom_core::Real::without_tangent),
         reach,
-        FaceDatum::of_face(
-            normal.projected(),
-            other.bend.projected(),
-            lever,
-        ),
+        FaceDatum::of_face(normal.projected(), other.bend.projected(), lever),
         rd,
     )?;
     charge_tie(

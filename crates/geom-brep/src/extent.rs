@@ -1069,7 +1069,6 @@ pub enum LeverBounds<T> {
 }
 
 impl<T: Real> LeverBounds<T> {
-
     /// The bound at `side`.
     pub fn at(self, side: LeverSide) -> Lever<T> {
         match side {
@@ -1616,8 +1615,7 @@ pub struct Spread<T> {
     exact: bool,
 }
 
-impl<T: Real> Spread<T> {
-}
+impl<T: Real> Spread<T> {}
 
 impl<T: geom_core::Decide> Spread<T> {
     /// One ray of weight 1 reaching `reach`.

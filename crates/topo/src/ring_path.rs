@@ -830,7 +830,9 @@ impl<T: geom_brep::ScalarLanes> CarrierPath<T> {
                 let splines: Option<Vec<_>> = arcs
                     .iter()
                     .map(|arc| match arc {
-                        LoopArc::Spline(arc) => Some(geom_core::scalar_map::MapScalar::projected(arc)),
+                        LoopArc::Spline(arc) => {
+                            Some(geom_core::scalar_map::MapScalar::projected(arc))
+                        }
                         _ => None,
                     })
                     .collect();

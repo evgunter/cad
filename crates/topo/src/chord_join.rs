@@ -141,13 +141,13 @@ use crate::geometry::SurfaceKey;
 use crate::live::Proven;
 use crate::loop_side;
 use crate::null::CurveGeom;
-use geom_core::scalar_map::MapScalar as _;
 #[cfg(test)]
 use crate::ring_path::path_parity;
 use crate::ring_path::{Carrier, CarrierPath, LoopArc, LoopSplit, PathRefusal, Quadric, SplineArc};
 use crate::unresolved::Unresolved;
 use crate::validate::decide;
 use geom_core::Tol;
+use geom_core::scalar_map::MapScalar as _;
 
 /// Why a curved face's crossings could not be paired along the face's
 /// section (`splitting::join`'s conic and ruling pairings): the
@@ -2279,10 +2279,7 @@ fn arc_leaving_as<T: Decide>(
         Datum::Germ => (CHORD_LEAVE_GERM, Margin::levered(along, conic_lever)),
         Datum::Section => (
             CHORD_LEAVE_SECTION,
-            Margin::levered(
-                along,
-                geom_brep::curvature_lever_arm(wall, p1).projected(),
-            ),
+            Margin::levered(along, geom_brep::curvature_lever_arm(wall, p1).projected()),
         ),
     };
     match decide(name, margin, band).map_err(escalated)? {

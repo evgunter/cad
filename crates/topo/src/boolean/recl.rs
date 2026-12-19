@@ -1710,7 +1710,8 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         // Read on the value channel, where a held face's datum is.
         let cone = crate::link::Cone::gathered(
             points[1 - slot].map(geom_core::Real::without_tangent),
-            fans.into_iter().map(|x| geom_core::scalar_map::MapScalar::projected(&x)),
+            fans.into_iter()
+                .map(|x| geom_core::scalar_map::MapScalar::projected(&x)),
             holding[slot].map(|face| face.datum.normal.vec()),
         )
         .map_err(|_| BooleanError::ClassificationInvariant {

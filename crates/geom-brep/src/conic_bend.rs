@@ -101,8 +101,7 @@ pub fn curvature_vector<T: Real>(deriv: Vec3<T>, deriv2: Vec3<T>) -> Vec3<T> {
     (deriv2 - t * deriv2.dot(t)) / deriv.norm_squared()
 }
 
-impl<T: Real> ConicBend<T> {
-}
+impl<T: Real> ConicBend<T> {}
 
 impl<T: Decide> ConicBend<T> {
     /// The bend of the conic `carrier` where an edge leaves it: `deriv`

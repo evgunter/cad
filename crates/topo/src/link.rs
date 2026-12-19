@@ -1191,8 +1191,7 @@ pub(crate) struct Fan<T: Real> {
     pub(crate) rays: Vec<Dir<T>>,
 }
 
-impl<T: Real> Fan<T> {
-}
+impl<T: Real> Fan<T> {}
 
 /// **A row's ray from `apex` to the point `q`**, a line edge's departure
 /// at its exact reach: how a row hand-states a gathered cone's ray or
@@ -4650,8 +4649,7 @@ enum Axis<T: Real> {
     Line(geom::Line<T>),
 }
 
-impl<T: Real> Round<T> {
-}
+impl<T: Real> Round<T> {}
 
 impl<T: Decide> Round<T> {
     /// The material of a face on `surface` with `Face::sense` `sense`;
