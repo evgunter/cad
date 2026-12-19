@@ -3183,3 +3183,12 @@ Times in this entry are clock readings where given. The first three items happen
   - A `session_01EdpJs8Mh5Ps8UQnXKv1suj`, B `session_01EdpJs8jjtbSjdJdQ7YipZY`, dispatched 12:18Z with the problem only (briefs `reach-lengths-to-{A,B}.md` @ `c142aac9ec0`).
   - The floor lane holds; it was asked, read only, whether cut B leaves any bare reading past the band.
 - **PR 9031:** sent the family's figures and asked for a scope (which deleted charges sit on a read-back, (i) a tighter mint bound, or (ii) the charge kept) before ruling under its own "the composed-frame charge stays" clause.
+- 12:30Z **PR 9031, the composed-frame question: ruled (i), in this PR.**
+  - **The lane's scope (read only).** The deleted charges on a round trip through the chart frame are check 4's periodic incidence, `focal_section_envelope`, `projected_envelope`, `plane_along_envelope` and `edge_nurbs::free_residual`. Each takes about 46 u·D at check_rigid's admitted defect, over the floor. `circle_sphere_harmonic` is one-way and fits.
+  - **Mint worsts:**
+    - squaring mints 1.7–2.6u; Rodrigues turns 7u; products 8–9u;
+    - chains 23u; check_rigid admissions up to 27u.
+  - **The options:** (ii) brings back a measure or a static charge; (iii) adds a squared twin for check 4 only.
+  - **Ruled (i):** lower `measured_frame`'s keep threshold, so every stored frame is within a few u of its rotation. check_rigid's admission is unchanged, so nothing refuses.
+    - The 32u bound lives only in `rigid_motion.rs`'s doc (#9006), not in ratified text.
+    - Owed: the derivation, the re-pinned mint rows, a round-trip row that fails at the old threshold, the re-pins listed, the classes at three ε, and the d3 arms re-checked. Then a delta read. It merges after 9580.
