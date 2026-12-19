@@ -45,7 +45,10 @@ fn vector<T: Real>(v: V) -> Vec3<T> {
 /// ([`geom_brep::implicit_gradient`]) at the root.
 fn sphere_reach<T: Decide>(d: &Draw) -> Vec<T> {
     let [l0, l1, _] = d.lengths;
-    let (a, b) = (Vec3::new(d.a[0], d.a[1], d.a[2]), Vec3::new(d.b[0], d.b[1], d.b[2]));
+    let (a, b) = (
+        Vec3::new(d.a[0], d.a[1], d.a[2]),
+        Vec3::new(d.b[0], d.b[1], d.b[2]),
+    );
     let p = point::<f64>(d.p);
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(p - b * l1, b, b.orthonormal_basis().0),
@@ -96,8 +99,22 @@ fn the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal() {
     // (`reach_margin`, `bare-rounding: re-pose`).
     let held = |d: &Draw| reads(d).into_iter().skip(2).collect::<Vec<_>>();
     let printed = |d: &Draw| reads(d).into_iter().take(2).collect::<Vec<_>>();
-    family(&f, "ray_reach clearance, terms", Held::ToTheBudget, lengths, |rng, l| at_corners(&f, rng, l), held);
-    family(&f, "ray_reach incidence, rise", Held::Printed, lengths, |rng, l| at_corners(&f, rng, l), printed);
+    family(
+        &f,
+        "ray_reach clearance, terms",
+        Held::ToTheBudget,
+        lengths,
+        |rng, l| at_corners(&f, rng, l),
+        held,
+    );
+    family(
+        &f,
+        "ray_reach incidence, rise",
+        Held::Printed,
+        lengths,
+        |rng, l| at_corners(&f, rng, l),
+        printed,
+    );
     let r = rounding_reach(test_utils::least_eps(), DEFAULT_K);
     family(
         &f,

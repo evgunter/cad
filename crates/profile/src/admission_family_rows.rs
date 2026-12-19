@@ -15,7 +15,9 @@ use geom_core::tolerance::{
     ADMISSION_FLOOR, DEFAULT_K, SESSION_BOX_DIAGONAL, SESSION_BOX_EXTENT, rounding_reach,
 };
 use geom_core::{Band, Bounds, Decide, Interval, Point2, Tol, UNIT_ROUNDOFF};
-use test_utils::admission::{Draw, Floor, Held, Reading, at_corners, family, one, within_the_reach};
+use test_utils::admission::{
+    Draw, Floor, Held, Reading, at_corners, family, one, within_the_reach,
+};
 
 use crate::Segment;
 use crate::seg::{build_constructed_seg, circle_foot_miss};

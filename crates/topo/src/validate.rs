@@ -5244,7 +5244,11 @@ impl ValidationError {
             Self::PastRoundingReach { past, edge, .. } => write!(
                 f,
                 "{} cannot be read: {past}. {}",
-                if edge.is_some() { "an edge of a face" } else { "a face" },
+                if edge.is_some() {
+                    "an edge of a face"
+                } else {
+                    "a face"
+                },
                 geom_brep::session_box::STORED_REACH_RECOURSE
             ),
             Self::SessionBoxUncovered { cause, .. } => {

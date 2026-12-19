@@ -54,6 +54,8 @@
 //! `Dual<f64>`, `Interval`, and `Dual<Interval>`.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+#[cfg(test)]
+mod admission_family_rows;
 pub mod carrier_eq;
 mod carrier_net;
 pub mod carrier_pose;
@@ -74,8 +76,6 @@ pub mod edge_crossing;
 pub mod edge_nurbs;
 pub mod edge_wedge;
 pub mod enters;
-#[cfg(test)]
-mod admission_family_rows;
 #[cfg(test)]
 mod exact_dyadic;
 #[cfg(any(test, feature = "test-support"))]

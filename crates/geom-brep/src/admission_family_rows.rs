@@ -52,7 +52,10 @@ fn vector<T: Real>(v: V) -> Vec3<T> {
 }
 
 /// The readings `f` gives at `f64` and at `Interval`, paired.
-fn both(f: impl Fn(&Draw) -> Vec<f64>, g: impl Fn(&Draw) -> Vec<Interval>) -> impl Fn(&Draw) -> Vec<Reading> {
+fn both(
+    f: impl Fn(&Draw) -> Vec<f64>,
+    g: impl Fn(&Draw) -> Vec<Interval>,
+) -> impl Fn(&Draw) -> Vec<Reading> {
     move |d| {
         f(d).into_iter()
             .zip(g(d))
@@ -98,7 +101,14 @@ fn print(
     reads: impl Fn(&Draw) -> Vec<Reading>,
 ) {
     let f = floor();
-    family(&f, label, Held::Printed, &lengths, |rng, l| at_corners(&f, rng, l), &reads);
+    family(
+        &f,
+        label,
+        Held::Printed,
+        &lengths,
+        |rng, l| at_corners(&f, rng, l),
+        &reads,
+    );
     let r = reach();
     family(
         &f,
@@ -213,13 +223,22 @@ fn ruled_cylinders(d: &Draw) -> Vec<Reading> {
     );
     let region = crate::ExtentBall::fixture(Point3::origin(), SESSION_BOX_DIAGONAL);
     let region_i = crate::ExtentBall::fixture(Point3::origin(), iv(SESSION_BOX_DIAGONAL));
-    let ruled = crate::pair_section::CylinderCylinderPose::decide(&a, &b, &crate::Reach::Ball(region), band)
-        .and_then(Result::ok)
-        .and_then(|p| p.ruled());
-    let ruled_i =
-        crate::pair_section::CylinderCylinderPose::decide(&ai, &bi, &crate::Reach::Ball(region_i), band)
-            .and_then(Result::ok)
-            .and_then(|p| p.ruled());
+    let ruled = crate::pair_section::CylinderCylinderPose::decide(
+        &a,
+        &b,
+        &crate::Reach::Ball(region),
+        band,
+    )
+    .and_then(Result::ok)
+    .and_then(|p| p.ruled());
+    let ruled_i = crate::pair_section::CylinderCylinderPose::decide(
+        &ai,
+        &bi,
+        &crate::Reach::Ball(region_i),
+        band,
+    )
+    .and_then(Result::ok)
+    .and_then(|p| p.ruled());
     let (Some(f), Some(i)) = (ruled, ruled_i) else {
         return Vec::new();
     };
@@ -259,8 +278,16 @@ fn ruled_cylinders(d: &Draw) -> Vec<Reading> {
 #[test]
 fn every_family_holds_its_reading_within_the_floor_at_the_diagonal() {
     let tilt = one(1e-3, 2e2);
-    read("sphere_torus_gap", ring, both(sphere_torus::<f64>, sphere_torus::<Interval>));
-    read("coaxial_tube", ring, both(coaxial_tube::<f64>, coaxial_tube::<Interval>));
+    read(
+        "sphere_torus_gap",
+        ring,
+        both(sphere_torus::<f64>, sphere_torus::<Interval>),
+    );
+    read(
+        "coaxial_tube",
+        ring,
+        both(coaxial_tube::<f64>, coaxial_tube::<Interval>),
+    );
     read(
         "cone_apex_torus",
         ring,
@@ -295,7 +322,11 @@ fn every_family_holds_its_reading_within_the_floor_at_the_diagonal() {
     // The ruled pose's gap, discriminant and slope are printed, not
     // held: their site keeps its charges (`ruling.rs`, `bare-rounding:
     // re-pose`), so its readings are not yet the rule's.
-    print("ruled_cylinders", |rng| [tilt(rng), tilt(rng), 0.0], ruled_cylinders);
+    print(
+        "ruled_cylinders",
+        |rng| [tilt(rng), tilt(rng), 0.0],
+        ruled_cylinders,
+    );
 }
 
 /// **Each site reads its exact pose**: at integer poses whose readings
@@ -329,15 +360,30 @@ fn each_site_reads_its_exact_pose() {
         // point (2 from the level 3); at ρ = 2, h = 5, 13 from the far one
         // (10 from the level 3).
         let (big_r, r, radius) = (at::<T>(10.0), at::<T>(2.0), at::<T>(1.0));
-        exact("critical_gaps near", critical_gaps(big_r, r, radius, (at(13.0), at(4.0))).0, 2.0);
-        exact("critical_gaps far", critical_gaps(big_r, r, radius, (at(2.0), at(5.0))).1, 10.0);
-        exact("off_the_tube", off_the_tube(big_r, r, (at(13.0), at(4.0))), 3.0);
+        exact(
+            "critical_gaps near",
+            critical_gaps(big_r, r, radius, (at(13.0), at(4.0))).0,
+            2.0,
+        );
+        exact(
+            "critical_gaps far",
+            critical_gaps(big_r, r, radius, (at(2.0), at(5.0))).1,
+            10.0,
+        );
+        exact(
+            "off_the_tube",
+            off_the_tube(big_r, r, (at(13.0), at(4.0))),
+            3.0,
+        );
         // A coaxial sphere of radius 2, 4 along the axis of a torus R = 3,
         // r = 1: `d = 5`, the cut `min(5 + 1 − 2, 2 − |5 − 1|) = −2`.
         let (d, cut) = coaxial_tube_cut(at::<T>(3.0), at(1.0), at(2.0), at(4.0));
         exact("coaxial_tube_cut d", d, 5.0);
         exact("coaxial_tube_cut cut", cut, -2.0);
-        let (p, o) = (Point3::new(at::<T>(5.0), at(12.0), at(4.0)), Point3::new(at::<T>(0.0), at(0.0), at(0.0)));
+        let (p, o) = (
+            Point3::new(at::<T>(5.0), at(12.0), at(4.0)),
+            Point3::new(at::<T>(0.0), at(0.0), at(0.0)),
+        );
         let z = Vec3::new(at::<T>(0.0), at(0.0), at(1.0));
         let (_, rho, h) = off_the_core(p, o, z);
         exact("off_the_core rho", rho, 13.0);

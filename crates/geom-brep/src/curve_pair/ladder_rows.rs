@@ -1694,7 +1694,17 @@ fn the_ladders_in_box_slice_reads_every_pose_rightly() {
                                     )),
                                     Err(fault) => {
                                         let key = named(&fault).map(|row_of| {
-                                            (row.as_str(), door, target, fat, s, gamma, shift, lane, row_of)
+                                            (
+                                                row.as_str(),
+                                                door,
+                                                target,
+                                                fat,
+                                                s,
+                                                gamma,
+                                                shift,
+                                                lane,
+                                                row_of,
+                                            )
                                         });
                                         match key.and_then(|k| REFUSING.iter().find(|l| l.0 == k)) {
                                             Some(l) => met.push(l.0),

@@ -153,6 +153,8 @@ mod lane_seal {
     impl<T: geom_core::Certifies + crate::AtRestPolicy> Sealed for crate::ShellDoor<T> {}
 }
 
+#[cfg(test)]
+mod admission_family_rows;
 pub mod attach;
 pub mod body;
 pub mod boolean;
@@ -182,8 +184,6 @@ pub mod entity;
 pub mod euler;
 pub mod euler_kill;
 pub mod euler_ring;
-#[cfg(test)]
-mod admission_family_rows;
 #[cfg(test)]
 pub(crate) mod euler_theorem;
 pub(crate) mod face_boundary;

@@ -1205,10 +1205,7 @@ fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies() {
         geom_core::Tol::witness().eps(),
         &[test_utils::least_eps()],
         "the moved curved fitted cap",
-        &[
-            ", d = 0.05: the cap's fit stopped at",
-            "on (45, 48)",
-        ],
+        &[", d = 0.05: the cap's fit stopped at", "on (45, 48)"],
         a_moved_curved_fitted_cap_builds_where_its_fit_certifies_row,
     );
 }
