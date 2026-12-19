@@ -623,7 +623,10 @@ fn review_a_stale_value_is_not_read_to_a_zero_no_member_has() {
         let _moved = x_over(-1.0e9, 0.25);
         (m.own_number().sign_within(band()), m.sign_within(band()))
     });
-    assert!(alone.is_err(), "the stale value alone is undecided: {alone:?}");
+    assert!(
+        alone.is_err(),
+        "the stale value alone is undecided: {alone:?}"
+    );
     assert!(
         !matches!(read, Ok(d) if d.sign == Sign::Zero),
         "the door reads Zero where the member x = -1e9 is -2: {read:?}"

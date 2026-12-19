@@ -74,7 +74,7 @@
 
 use super::{IdMap, SESSION, Session, SymId, SymNode, SymOp, indet_param, plain_form, signed};
 use crate::interval::Interval;
-use crate::predicate::{Band, Decide, Decided, Indeterminate};
+use crate::predicate::{Band, Decide, Decided, Indeterminate, Sign};
 use crate::real::{Bounds, Real};
 use std::sync::Arc;
 
@@ -131,14 +131,20 @@ pub(super) struct Memo {
     held: IdMap<Option<Arc<Affine>>>,
     checked: IdMap<Option<Arc<Affine>>>,
     counts: ReadCounts,
+    /// Whether a bracket this session held was moved: a value made
+    /// before the move encloses its real over the old bracket, so a
+    /// meet with it may take one end from each box ([`meet`]).
+    moved: bool,
 }
 
 impl Memo {
-    /// What a moved bracket leaves: the counts, and nothing read over
-    /// the old bracket.
-    pub(super) fn forget(&mut self) {
+    /// What a recorded or moved bracket leaves: the counts, whether a
+    /// bracket was ever moved (`moved`, a bracket recorded where one
+    /// was), and nothing read over the old brackets.
+    pub(super) fn forget(&mut self, moved: bool) {
         *self = Self {
             counts: self.counts,
+            moved: self.moved || moved,
             ..Self::default()
         };
     }
@@ -273,8 +279,7 @@ fn read_in(
             sess.reads.counts.declined += 1;
             return None;
         };
-        // read-door: door — the intersection with the first-order enclosure
-        if let Ok(decided) = x.sign_within(band) {
+        if let Some(decided) = settled(sess, x, e, band) {
             sess.reads.counts.decided += 1;
             return Some(Ok(decided));
         }
@@ -288,8 +293,7 @@ fn read_in(
             sess.reads.counts.declined += 1;
             return None;
         };
-        // read-door: door — the intersection with the normal form's enclosure
-        if let Ok(decided) = x.sign_within(band) {
+        if let Some(decided) = settled(sess, x, e, band) {
             sess.reads.counts.decided += 1;
             sess.reads.counts.by_form += 1;
             return Some(Ok(decided));
@@ -301,9 +305,36 @@ fn read_in(
         sess.reads.counts.declined += 1;
         return None;
     }
-    sess.reads.counts.unsettled += 1;
     // read-door: door — the intersection's own reading, unsettled
-    at.map(|x| x.sign_within(band))
+    match at.map(|x| x.sign_within(band)) {
+        // Only a zero `settled` refused reads as settled here: the door
+        // declines it, and the value's answer stands.
+        Some(Ok(_)) => {
+            sess.reads.counts.declined += 1;
+            None
+        }
+        unsettled => {
+            sess.reads.counts.unsettled += 1;
+            unsettled
+        }
+    }
+}
+
+/// **The meet `x` of the value and a method's enclosure `e`, where it
+/// settles and the door may answer so.** A definite sign stands
+/// whichever boxes the two enclose over: the value alone read no sign,
+/// so the meet's end past the band is `e`'s, and every member reads it
+/// over `e`'s box. A `Zero` takes one end from each, which is sound only
+/// where both enclose one real over one box; after a bracket the
+/// session held was moved (a value made over the old bracket, its
+/// expression read over the new one) a `Zero` stands only where `e`
+/// alone reads it.
+fn settled(sess: &Session, x: Interval, e: Interval, band: Band) -> Option<Decided> {
+    // read-door: door — the intersection with a method's enclosure
+    let decided = x.sign_within(band).ok()?;
+    // read-door: door — a zero across a moved bracket, on the method alone
+    let alone = || matches!(e.sign_within(band), Ok(d) if d.sign == Sign::Zero);
+    (decided.sign != Sign::Zero || !sess.reads.moved || alone()).then_some(decided)
 }
 
 /// **`a ∩ b`**, the door's one intersection: of the value's enclosure
@@ -313,12 +344,14 @@ fn read_in(
 /// Two enclosures of one real over one box cannot miss. They can over
 /// two boxes: a value made before its bracket moved ([`Sym::param_over`]
 /// twice in one session) encloses its real over the first bracket, and
-/// its expression is read over the second. That value is read only
-/// where it straddles zero (a definite one is never re-asked), so an
-/// intersection that settles is the new enclosure's own sign, and where
-/// the two miss the door declines: the value's answer stands. Not
-/// `Interval::meet_readings`, whose two readings are of one real by
-/// contract and whose miss is a defect it asserts.
+/// its expression is read over the second. Where the two miss the door
+/// declines: the value's answer stands. Where they meet, the value is
+/// read only because it read no sign (a definite one is never re-asked),
+/// so a definite sign of the meet is the new enclosure's own; a `Zero`
+/// takes one end from each and is not, so after a moved bracket the
+/// door answers `Zero` only where the new enclosure alone reads it
+/// ([`settled`]). Not `Interval::meet_readings`, whose two readings are
+/// of one real by contract and whose miss is a defect it asserts.
 ///
 /// [`Sym::param_over`]: super::Sym::param_over
 fn meet(a: Interval, b: Interval) -> Option<Interval> {
@@ -1202,6 +1235,28 @@ mod tests {
         });
         assert_eq!(out.map(|d| d.sign), Ok(Sign::Positive));
         assert_eq!((counts.decided, counts.by_form), (1, 1), "{counts:?}");
+    }
+
+    /// **A zero across a moved bracket is the new enclosure's alone**:
+    /// `x` made over `[-1e-12, 1]` holds the value `[-1e-12, 1]`; moved to
+    /// `[-1, 1e-12]`, its expression reads `[-1, 1e-12]`, and the meet
+    /// `[-1e-12, 1e-12]` lies in the zero band while the member `x = -1`
+    /// is `-1`. The door declines, and the value's answer (undecided)
+    /// stands. Over one bracket the same meet of two enclosures of one
+    /// real is a zero every member has, and stands
+    /// (`a_zero_through_the_door_is_measured`).
+    #[test]
+    fn a_zero_across_a_moved_bracket_is_the_new_enclosures_alone() {
+        let ((value, read), _) = shipped(|| {
+            let x = param("x", -1e-12, 1.0);
+            let _moved = param("x", -1.0, 1e-12);
+            (x.own_number().sign_within(band()), x.sign_within(band()))
+        });
+        assert!(value.is_err(), "the value alone is undecided: {value:?}");
+        assert!(
+            read.is_err(),
+            "no member reads zero over the new bracket: {read:?}"
+        );
     }
 
     /// **The door's cost, in counts** (the guard a regression turns red):

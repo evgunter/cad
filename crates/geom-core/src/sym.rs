@@ -5268,9 +5268,10 @@ impl<T> Sym<T> {
     pub fn param_over(symbol: ParamSymbol, value: T, lo: f64, hi: f64) -> Self {
         SESSION.with(|s| {
             if let Some(sess) = s.borrow_mut().as_mut() {
-                if sess.params.insert(indet_param(symbol.0), (lo, hi)) != Some((lo, hi)) {
+                let before = sess.params.insert(indet_param(symbol.0), (lo, hi));
+                if before != Some((lo, hi)) {
                     sess.points.clear();
-                    sess.reads.forget();
+                    sess.reads.forget(before.is_some());
                 }
                 if !sess.outer.is_empty() {
                     // One scope holds at most one environment (a part's

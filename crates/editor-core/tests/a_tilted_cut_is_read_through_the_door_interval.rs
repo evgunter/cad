@@ -299,11 +299,18 @@ fn review_what_the_cuts_first_leaves_are_refused_for() {
                 .expect("the cut's nominal builds");
                 eprintln!(
                     "± {half} max_leaves {max_leaves} door {door}: certified {:?}",
-                    v.certified().iter().map(|l| span(&l.box_)).collect::<Vec<_>>()
+                    v.certified()
+                        .iter()
+                        .map(|l| span(&l.box_))
+                        .collect::<Vec<_>>()
                 );
                 for l in v.refused() {
                     let r = format!("{:?}", l.reason);
-                    eprintln!("    refused {:?}: {}", span(&l.box_), &r[..r.len().min(700)]);
+                    eprintln!(
+                        "    refused {:?}: {}",
+                        span(&l.box_),
+                        &r[..r.len().min(700)]
+                    );
                 }
             }
         }
@@ -360,7 +367,10 @@ fn review_the_cuts_root_leaf_alone() {
             let v = driven(half, max_leaves);
             println!(
                 "ROOT ± {half} max_leaves {max_leaves}: certified {:?}",
-                v.certified().iter().map(|l| span(&l.box_)).collect::<Vec<_>>()
+                v.certified()
+                    .iter()
+                    .map(|l| span(&l.box_))
+                    .collect::<Vec<_>>()
             );
             for l in v.refused() {
                 let r = format!("{:?}", l.reason);
@@ -451,7 +461,10 @@ fn review_where_the_cuts_whole_box_leaf_stops() {
                 .collect::<Vec<_>>()
         })
         .0;
-        for l in lines.iter().filter(|l| !l.ends_with("escalations EscalationLog { entries: [] }")) {
+        for l in lines
+            .iter()
+            .filter(|l| !l.ends_with("escalations EscalationLog { entries: [] }"))
+        {
             println!("BOX ± {half}: {l}");
         }
         println!("BOX ± {half}: {} nodes", lines.len());
