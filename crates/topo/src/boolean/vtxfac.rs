@@ -112,6 +112,7 @@ use crate::null::NewVertexSide;
 use crate::star::CutEnd;
 use crate::validate::decide;
 use geom_core::Tol;
+use geom_core::scalar_map::MapScalar as _;
 
 /// **Each vertex that pierces a face and pairs with a vertex too**, with
 /// its first pair, and **each vertex that pierces a declared wall**: the
@@ -310,7 +311,7 @@ impl<V: Decide> PierceDatum<V> {
     ) -> Result<SideCode, BooleanError> {
         let (dir, reach) = (
             dir.map(geom_core::Real::without_tangent),
-            reach.without_tangent(),
+            reach.projected(),
         );
         let lever = self.lever.within(reach.lever().length());
         super::sectors::pierce_side(dir, reach, self.normal, self.bend, lever, rd)
@@ -360,7 +361,7 @@ impl<V: Decide> PierceDatum<V> {
     ) -> Option<Sign> {
         let (dir, reach) = (
             dir.map(geom_core::Real::without_tangent),
-            reach.without_tangent(),
+            reach.projected(),
         );
         let lever = self.lever.within(reach.lever().length());
         super::sectors::given_side(
@@ -450,7 +451,7 @@ pub(super) fn partner_side<T: Decide>(
         .sectors
         .iter()
         .flat_map(|s| [(s.start, s.start_reach), (s.end, s.end_reach)]);
-    let read = |(dir, reach)| match datum.side(dir, reach, rd.without_tangent()) {
+    let read = |(dir, reach)| match datum.side(dir, reach, rd.projected()) {
         Ok(code) => Rung::Answers(Ok(code)),
         Err(e) => Rung::refused(e, BooleanError::refusal, Err),
     };
@@ -587,7 +588,7 @@ pub(crate) fn cone_classes<T: Decide>(
     let v = geom_core::Real::without_tangent;
     let cone = crate::link::Cone::gathered(
         p.map(v),
-        corners.into_iter().map(crate::link::Fan::without_tangent),
+        corners.into_iter().map(|x| geom_core::scalar_map::MapScalar::projected(&x)),
         touched.map(|(_, normal, _)| normal.vec()),
     )
     .map_err(|_| invariant("a vertex's partners and touched face hold no face at its point"))?;
@@ -596,9 +597,9 @@ pub(crate) fn cone_classes<T: Decide>(
     let mut rows = Vec::with_capacity(bounds.len());
     for (he, dir, reach) in bounds {
         let mut given = Vec::with_capacity(faces.len());
-        let (dir, reach) = (dir.map(v), reach.without_tangent());
+        let (dir, reach) = (dir.map(v), reach.projected());
         for (k, s) in heads.iter().enumerate() {
-            let datum = s.datum().without_tangent();
+            let datum = s.datum().projected();
             let side = super::sectors::given_side(dir, reach, datum, rd, Unparted::Nothing);
             given.extend(side.map(|side| (k, side)));
         }
@@ -833,7 +834,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     let at_point = crate::face_normal::face_outward_normal_at(pierced_body, contact.face, p, band);
     let n_analytic = at_point.as_ref().ok().copied().flatten();
     let n_pierced = match at_point {
-        Ok(Some(n)) => n.without_tangent(),
+        Ok(Some(n)) => n.projected(),
         // A spline face, read at the chart point the sweep placed the
         // pierce at (`chart`); one it placed at none refuses C5's
         // typed refusal, naming the kind. The placement certifies no
@@ -925,7 +926,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 .ok_or(BooleanError::ClassificationInvariant {
                     what: "a pierce has no sector",
                 })?;
-            let arm = T::chart_arm(chart, p_value, reach.without_tangent().length()).map_err(
+            let arm = T::chart_arm(chart, p_value, reach.projected().length()).map_err(
                 |cause| BooleanError::PierceLeverUnread {
                     operand: pierced_op,
                     face: contact.face,
@@ -999,7 +1000,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         // is sector `k`'s end and sector `k − 1`'s start.
         let datum = match on_wall[k].or(on_wall[(k + n - 1) % n]) {
             Some(plane) => PierceDatum {
-                normal: plane.without_tangent(),
+                normal: plane.projected(),
                 bend: super::sectors::FaceBend::Plane,
                 lever: PierceLever::Everywhere(super::sectors::NO_CURVATURE()),
             },
@@ -1024,7 +1025,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             },
             _ => None,
         };
-        let end_reach = s.end_reach.without_tangent();
+        let end_reach = s.end_reach.projected();
         let first = pierce_side(
             s.end.map(geom_core::Real::without_tangent),
             end_reach,
@@ -1172,16 +1173,16 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             let lump = super::sectors::tangent_lump(
                 &s_sector.value_view(),
                 &s_pierced.value_view(),
-                reach.without_tangent(),
+                reach.projected(),
                 n_pierced,
-                s.tangent().without_tangent(),
+                s.tangent().projected(),
                 p_value,
                 op,
                 piercing,
                 s.face,
                 s.reached_bounds()
-                    .map(|(dir, l)| (dir.map(v), l.without_tangent())),
-                s.arm.without_tangent(),
+                    .map(|(dir, l)| (dir.map(v), l.projected())),
+                s.arm.projected(),
                 declared
                     .tangent_locus(piercing, s.face, pierced_op, contact.face)
                     .map(|c| geom_core::scalar_map::MapScalar::projected(&c)),
@@ -1402,7 +1403,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             Operand::B => ((contact.face, s.face), (pierced, own)),
         };
         let dir = match on_wall[t] {
-            Some(plane) => pierce_germ_dir(s, plane.without_tangent().vec(), out, band)?,
+            Some(plane) => pierce_germ_dir(s, plane.projected().vec(), out, band)?,
             None => {
                 // A tangent sector's germ runs along its bound on the
                 // tangency locus, where its plane and the pierced face's
@@ -1446,7 +1447,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         // minted from its arc end).
         let (dir, branch) = if let Some(node) = apex_nodes[t] {
             let (branch, ray) =
-                super::node::apex_arc(node, dir.dir, s.arm.without_tangent(), band)?;
+                super::node::apex_arc(node, dir.dir, s.arm.projected(), band)?;
             (Leaned::upright(ray), branch)
         } else {
             let branch = germ_branch(
@@ -1542,8 +1543,8 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             let [t0, t1] = run.cut_sectors(n);
             (
                 [
-                    (s.1, sectors[t0].arm.without_tangent()),
-                    (e.1, sectors[t1].arm.without_tangent()),
+                    (s.1, sectors[t0].arm.projected()),
+                    (e.1, sectors[t1].arm.projected()),
                 ],
                 [bend_of(t0, s.1.dir), bend_of(t1, e.1.dir)],
             )
@@ -2424,7 +2425,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
     let planned = |edge: crate::entity::EdgeKey, (s, e): (Germ<T>, Germ<T>)| PlannedRun {
         edge,
         germs: (s, e),
-        order: [(s.1, arm.without_tangent()), (e.1, arm.without_tangent())],
+        order: [(s.1, arm.projected()), (e.1, arm.projected())],
         bends: [None, None],
     };
     // The ring orders its germs on the value channel, where they are.
@@ -4258,10 +4259,10 @@ pub(super) fn pierce_germ_dir<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<Leaned<T::Value>, BooleanError> {
     let line = crate::star::germ_line(
-        s.tangent().without_tangent().vec(),
+        s.tangent().projected().vec(),
         pierced_normal,
         out,
-        s.span().without_tangent(),
+        s.span().projected(),
         band,
     )
     .map_err(|fault| match fault {

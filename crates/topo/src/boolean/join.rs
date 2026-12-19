@@ -180,6 +180,7 @@ use crate::null::NullFacePair;
 use crate::validate::decide;
 use geom_core::Tol;
 use geom_core::ladder::{Climb, FreeOf, Rung, Undecided, argmin_decided, climb_agreeing};
+use geom_core::scalar_map::MapScalar as _;
 
 /// The K funnel name of a germ plane's normal-length decision: the
 /// boolean reads a plane carrier's normal into the section lanes, and
@@ -2179,7 +2180,7 @@ fn turn_of<T: geom_core::Real>(axis: geom::Line<T>, p: geom_core::Point3<T>, v: 
 /// same way.
 fn turned_past<T: geom_core::Real>(from: Turn<T>, p: geom_core::Point3<T>) -> Margin<T::Value> {
     let (frame, site) = (
-        from.frame().without_tangent(),
+        from.frame().projected(),
         from.site().map(Real::without_tangent),
     );
     Margin::levered_inv(
@@ -2198,7 +2199,7 @@ fn turned_past<T: geom_core::Real>(from: Turn<T>, p: geom_core::Point3<T>) -> Ma
 /// cancelling with [`turn_of`]'s.
 fn off_conic_slack<T: geom_core::Real>(from: Turn<T>, band: Band) -> T::Value {
     let (axis, site) = (
-        from.frame().without_tangent(),
+        from.frame().projected(),
         from.site().map(Real::without_tangent),
     );
     let cot = from.tangent().dot(site - axis.origin).abs() * axis.dir.get().norm()
@@ -2295,7 +2296,7 @@ fn rotational_sense<T: Decide>(
     band: Band,
 ) -> Result<Sense, BooleanError> {
     // Decided on the value channel, where the germ's direction is.
-    let frame = frame.without_tangent();
+    let frame = frame.projected();
     let malformed = |diag| BooleanError::Escalated {
         decision: BooleanDecision::SelfCheck(SelfCheck::ArcFacing),
         diag,
@@ -3545,7 +3546,7 @@ pub(super) fn line_of<T: Decide>(
             for (k, d) in lines.dirs.iter().enumerate() {
                 let d = d.get().map(Real::without_tangent);
                 let sine = dir.cross(d).norm() / (dir.norm() * d.norm());
-                let margin = Margin::levered(sine, lines.lever.without_tangent());
+                let margin = Margin::levered(sine, lines.lever.projected());
                 along[k] = decide("bool_germ_apex_heading", margin, band)
                     .map(|s| s == Sign::Zero)
                     .map_err(join_escalate)?;
@@ -4287,7 +4288,7 @@ fn carried_foot<T: crate::props::AtRestPolicy>(
         }
         let tangent = foot.tangent.map(Real::without_tangent);
         let cos = germ.dir.dot(tangent) / tangent.norm();
-        let heading = Margin::levered(cos, section.lever().without_tangent());
+        let heading = Margin::levered(cos, section.lever().projected());
         match decide("bool_join_foot_heading", heading, band) {
             Ok(Sign::Positive) => Ok(GermFoot { foot, up: true }),
             Ok(Sign::Negative) => Ok(GermFoot { foot, up: false }),

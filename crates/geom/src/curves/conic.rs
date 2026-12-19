@@ -1309,15 +1309,16 @@ impl<T: Real> Circle<T> {
     }
 
     /// **This circle at another scalar, where the sealed `lift` has an
-    /// image for its radius** ([`TryLift`]): `None` where it has none.
+    /// image for its radius** ([`TryLift`]) and `frame` one for its
+    /// placement: `None` where either has none.
     pub(crate) fn try_walk_by<U: Real>(
         &self,
-        frame: impl FnOnce(&Frame<T>) -> Frame<U>,
+        frame: impl FnOnce(&Frame<T>) -> Option<Frame<U>>,
         lift: &impl TryLift<T, U>,
     ) -> Option<Circle<U>> {
         Some(Circle {
             radius: self.radius.try_lifted(lift)?,
-            at: frame(&self.at),
+            at: frame(&self.at)?,
         })
     }
 
@@ -1863,11 +1864,11 @@ impl<T: Real> Ellipse<T> {
     }
 
     /// **This ellipse at another scalar, where the sealed `lift` has an
-    /// image for its semi-axes and an anchor's phase** ([`TryLift`]):
-    /// `None` where it has none.
+    /// image for its semi-axes and an anchor's phase** ([`TryLift`]) and
+    /// `frame` one for its placement: `None` where either has none.
     pub(crate) fn try_walk_by<U: Real>(
         &self,
-        frame: impl FnOnce(&Frame<T>) -> Frame<U>,
+        frame: impl FnOnce(&Frame<T>) -> Option<Frame<U>>,
         lift: &impl TryLift<T, U>,
     ) -> Option<Ellipse<U>> {
         let held = match self.held {
@@ -1880,7 +1881,7 @@ impl<T: Real> Ellipse<T> {
             held,
             semi_u: self.semi_u.try_lifted(lift)?,
             semi_v: self.semi_v.try_lifted(lift)?,
-            at: frame(&self.at),
+            at: frame(&self.at)?,
         })
     }
 

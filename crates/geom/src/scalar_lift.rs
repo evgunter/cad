@@ -384,14 +384,12 @@ impl<T: geom_core::Bounds> Curve3<T> {
                 origin: l.origin.lower_ends_at_a_point()?,
                 dir: l.dir.lower_ends_at_a_point()?,
             })),
-            Curve3::Circle(c) => {
-                let at = c.frame().lower_ends_at_a_point()?;
-                Some(Curve3::Circle(c.try_walk_by(|_| at, &sizes)?))
-            }
-            Curve3::Ellipse(e) => {
-                let at = e.frame().lower_ends_at_a_point()?;
-                Some(Curve3::Ellipse(e.try_walk_by(|_| at, &sizes)?))
-            }
+            Curve3::Circle(c) => Some(Curve3::Circle(
+                c.try_walk_by(Reads::lower_ends_at_a_point, &sizes)?,
+            )),
+            Curve3::Ellipse(e) => Some(Curve3::Ellipse(
+                e.try_walk_by(Reads::lower_ends_at_a_point, &sizes)?,
+            )),
             Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => None,
         }
     }

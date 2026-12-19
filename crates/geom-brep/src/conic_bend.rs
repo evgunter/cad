@@ -16,7 +16,7 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Vec3};
 /// **How a conic edge bends off its departure tangent** at the vertex
 /// it leaves: what [`conic_bend_side`] reads one order down where the
 /// tangent lies in a plane.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct ConicBend<T: Real> {
     /// The carrier's curvature vector at the vertex: its second
     /// derivative's part normal to the tangent, per arc length squared.
@@ -26,7 +26,7 @@ pub struct ConicBend<T: Real> {
 }
 
 /// The bounds a conic's curvature keeps everywhere on its carrier.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub enum BendBounds<T: Real> {
     /// A circle or an ellipse: a plane curve whose curvature is at
     /// least `least`, positive, and whose points all lie within `reach`
@@ -102,31 +102,6 @@ pub fn curvature_vector<T: Real>(deriv: Vec3<T>, deriv2: Vec3<T>) -> Vec3<T> {
 }
 
 impl<T: Real> ConicBend<T> {
-    /// This bend on the value channel ([`Real::without_tangent`] of every
-    /// number it holds), for a side decided against a face read there.
-    #[must_use]
-    pub fn without_tangent(self) -> ConicBend<T::Value> {
-        let v = Real::without_tangent;
-        ConicBend {
-            curvature: self.curvature.map(v),
-            bounds: match self.bounds {
-                BendBounds::Planar {
-                    least,
-                    reach,
-                    rise,
-                    arc,
-                    lifts_to,
-                } => BendBounds::Planar {
-                    least: v(least),
-                    reach: v(reach),
-                    rise: v(rise),
-                    arc: v(arc),
-                    lifts_to: v(lifts_to),
-                },
-                BendBounds::Unbounded => BendBounds::Unbounded,
-            },
-        }
-    }
 }
 
 impl<T: Decide> ConicBend<T> {

@@ -264,7 +264,7 @@ pub fn surface_anchored_at<T: Real>(
 
 /// A closed ball `|x − center| ≤ radius` enclosing a consumed region
 /// (module docs).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct ExtentBall<T: Real> {
     center: Point3<T>,
     radius: T,
@@ -276,16 +276,6 @@ impl<T: Real> ExtentBall<T> {
     #[must_use]
     fn new(center: Point3<T>, radius: T) -> Self {
         Self { center, radius }
-    }
-
-    /// This ball on the value channel ([`Real::without_tangent`] of its
-    /// centre and radius), for a reading that decides there.
-    #[must_use]
-    pub fn without_tangent(self) -> ExtentBall<T::Value> {
-        ExtentBall {
-            center: self.center.map(Real::without_tangent),
-            radius: self.radius.without_tangent(),
-        }
     }
 
     /// **A ball no geometry is named for**: `radius` about `center`, a
@@ -1065,7 +1055,7 @@ pub fn box_reach<T: Real>((lo, hi): (Point3<T>, Point3<T>)) -> T {
 /// in-band reading Positive, so neither bound alone answers for it.
 /// Where they disagree the reading is the bounds' straddle of the band
 /// (`geom_core::k_stats::straddle`), refused as an in-band reading is.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub enum LeverBounds<T> {
     /// The length itself: one reading answers for it.
     Exact(Lever<T>),
@@ -1079,18 +1069,6 @@ pub enum LeverBounds<T> {
 }
 
 impl<T: Real> LeverBounds<T> {
-    /// These bounds on the value channel
-    /// ([`geom_core::Real::without_tangent`] of each).
-    #[must_use]
-    pub fn without_tangent(self) -> LeverBounds<T::Value> {
-        match self {
-            Self::Exact(x) => LeverBounds::Exact(x.without_tangent()),
-            Self::Between { below, above } => LeverBounds::Between {
-                below: below.without_tangent(),
-                above: above.without_tangent(),
-            },
-        }
-    }
 
     /// The bound at `side`.
     pub fn at(self, side: LeverSide) -> Lever<T> {
@@ -1631,7 +1609,7 @@ impl<T: Real> Bounded for Spread<T> {
 /// positive weights' reaches from below and the negative ones' from
 /// above, least (`least`, its bound from above) the other way round.
 /// Exact where every reach is.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct Spread<T> {
     most: T,
     least: T,
@@ -1639,16 +1617,6 @@ pub struct Spread<T> {
 }
 
 impl<T: Real> Spread<T> {
-    /// This sum on the value channel
-    /// ([`geom_core::Real::without_tangent`] of each bound).
-    #[must_use]
-    pub fn without_tangent(self) -> Spread<T::Value> {
-        Spread {
-            most: self.most.without_tangent(),
-            least: self.least.without_tangent(),
-            exact: self.exact,
-        }
-    }
 }
 
 impl<T: geom_core::Decide> Spread<T> {

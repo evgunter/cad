@@ -6,6 +6,8 @@
 //! or a frame has its brackets read, and an `f64` shadow only at a point
 //! scalar.
 
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
+
 use geom_core::scalar_map::{Included, Reads};
 use geom_core::{Bounds, Interval, Point3, UnitVec3, Vec3};
 

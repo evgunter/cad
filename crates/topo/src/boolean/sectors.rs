@@ -80,6 +80,7 @@
 //! reading. The faces' senses play no part.
 
 use geom_brep::LeverBounds;
+use geom_core::scalar_map::MapScalar as _;
 #[cfg(test)]
 use geom_brep::enters_material;
 use geom_brep::{EntersMaterial, OutwardNormal, PlaneDesc};
@@ -3127,7 +3128,7 @@ fn cut_ray<T: Decide>(
         .is_ok_and(|read| read.sign == Sign::Zero);
     if !within_band {
         // The charge is read on the value channel, where its lever is.
-        let arm = arm.without_tangent();
+        let arm = arm.projected();
         let charge = arm.length() / charge_lever(other, arm.length())?;
         let off = k_stats::decide_reported(
             "bool_cut_on_ray",
@@ -3281,14 +3282,14 @@ fn charged_read<T: Decide>(
     rd: Reading<T::Value>,
 ) -> Result<BoundRead, BooleanError> {
     let band = rd.band;
-    let reach = reach.without_tangent();
+    let reach = reach.projected();
     let lever = charge_lever(other, reach.lever().length())?;
     let read = bound_read(
         dir.map(geom_core::Real::without_tangent),
         reach,
         FaceDatum::of_face(
-            normal.without_tangent(),
-            other.bend.without_tangent(),
+            normal.projected(),
+            other.bend.projected(),
             lever,
         ),
         rd,
@@ -3370,7 +3371,7 @@ pub(super) fn departure_side<T: geom_brep::ScalarLanes>(
     let face = other.carried.as_deref().and_then(|c| c.face.as_ref());
     match (edge, face, other.at_vertex) {
         (Some(edge), Some(surface), StarFace::Tangent(normal)) => {
-            departure_code(edge, surface, normal.without_tangent(), band)
+            departure_code(edge, surface, normal.projected(), band)
         }
         _ => Ok(None),
     }

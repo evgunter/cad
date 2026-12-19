@@ -58,7 +58,7 @@ use crate::link::metric::{self, Departure, Distance, Reading, Refusal};
 /// What stands behind a sector bound, which decides how its side of a
 /// face is read ([`read`]). A bound is its edge's departure from the
 /// base vertex: a line's chord, a curved edge's tangent there.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub(crate) enum BoundSupport<T: geom_core::Real> {
     /// A line edge: its far vertex, read in metres off the base vertex.
     Chord {
@@ -113,7 +113,7 @@ pub(crate) enum BoundSupport<T: geom_core::Real> {
 
 /// **The extent a cone of directions reads a divider over**, from below
 /// and from above, or why the divider has none.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub(crate) enum DividerReach<T: geom_core::Real> {
     /// The extent, from below and from above.
     Over(geom_brep::LeverBounds<T>),
@@ -131,6 +131,9 @@ pub(crate) enum NoReach {
     /// bound from both sides (`star::walk::Star::cut_reach`).
     CutWithoutFarSide,
 }
+
+/// A reason names no number and no proof.
+impl geom_core::scalar_map::HoldsNoScalar for NoReach {}
 
 impl NoReach {
     /// What a reader that met it as an invariant says.
@@ -151,48 +154,9 @@ impl<T: geom_core::Real> DividerReach<T> {
         }
     }
 
-    /// This reach on the value channel.
-    pub(crate) fn without_tangent(self) -> DividerReach<T::Value> {
-        match self {
-            Self::Over(reach) => DividerReach::Over(reach.without_tangent()),
-            Self::Without(why) => DividerReach::Without(why),
-        }
-    }
 }
 
 impl<T: geom_core::Real> BoundSupport<T> {
-    /// This bound on the value channel
-    /// ([`geom_core::Real::without_tangent`] of every number it holds),
-    /// for a side decided against a face read there.
-    pub(crate) fn without_tangent(self) -> BoundSupport<T::Value> {
-        let v = geom_core::Real::without_tangent;
-        match self {
-            Self::Chord { base, far } => BoundSupport::Chord {
-                base: base.map(v),
-                far: far.map(v),
-            },
-            #[cfg(test)]
-            Self::Extent(l) => BoundSupport::Extent(l.without_tangent()),
-            #[cfg(not(test))]
-            Self::Extent(_) => unreachable!("a probe bound is built by test rows alone"),
-            Self::Conic {
-                extent,
-                reach,
-                bend,
-                arc,
-            } => BoundSupport::Conic {
-                extent: extent.without_tangent(),
-                reach: reach.without_tangent(),
-                bend: bend.without_tangent(),
-                arc: arc.map(ConicArc::without_tangent),
-            },
-            Self::Bisector { arm, bend, reach } => BoundSupport::Bisector {
-                arm: arm.without_tangent(),
-                bend: bend.map(|b| b.map(v)),
-                reach: reach.without_tangent(),
-            },
-        }
-    }
 
     /// The circle of the edge behind the bound, where the bound is a
     /// circular arc's departure; `None` for any other bound.
@@ -319,7 +283,7 @@ impl FaceShape {
 
 /// **How a face bends at the vertex**, as a bound tied with its tangent
 /// plane is read against it one order down ([`Tie::descend`]).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub(crate) enum FaceBend<T: geom_core::Real> {
     /// A plane: it does not bend.
     Plane,
@@ -345,30 +309,6 @@ pub(crate) enum FaceBend<T: geom_core::Real> {
 }
 
 impl<T: geom_core::Real> FaceBend<T> {
-    /// This bend on the value channel
-    /// ([`geom_core::Real::without_tangent`] of every number it holds).
-    pub(crate) fn without_tangent(self) -> FaceBend<T::Value> {
-        let v = geom_core::Real::without_tangent;
-        match self {
-            Self::Plane => FaceBend::Plane,
-            Self::Implicit {
-                gradient,
-                hessian,
-                radius,
-                round,
-            } => FaceBend::Implicit {
-                gradient: gradient.map(v),
-                hessian: Mat3 {
-                    c0: hessian.c0.map(v),
-                    c1: hessian.c1.map(v),
-                    c2: hessian.c2.map(v),
-                },
-                radius: v(radius),
-                round: round.map(crate::link::Round::without_tangent),
-            },
-            Self::Fitted => FaceBend::Fitted,
-        }
-    }
 }
 
 impl<T: Decide> FaceBend<T> {
@@ -489,10 +429,6 @@ enum ArcConic<T: geom_core::Real> {
 }
 
 impl<T: geom_core::Real> ConicArc<T> {
-    /// This arc on the value channel: its projection.
-    fn without_tangent(self) -> ConicArc<T::Value> {
-        geom_core::scalar_map::MapScalar::projected(&self)
-    }
 
     /// The circle the arc walks; `None` for an ellipse's.
     pub(crate) fn circle(&self) -> Option<geom::Circle<T>> {
@@ -546,7 +482,7 @@ impl<T: Decide> ConicArc<T> {
 /// normal naming its sides, how it bends, and the lever its curvature
 /// is charged at (`None`: a splitting plane, which has no curvature and
 /// takes no charge).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub(crate) struct FaceDatum<T: geom_core::Real> {
     /// The normal: against it is [`Side::Below`] (into a face's
     /// material), along it [`Side::Above`].
@@ -567,15 +503,6 @@ impl<T: geom_core::Real> FaceDatum<T> {
             reference: ReferenceNormal::of_face_outward(normal),
             bend,
             lever: Some(lever),
-        }
-    }
-
-    /// This datum on the value channel.
-    pub(crate) fn without_tangent(self) -> FaceDatum<T::Value> {
-        FaceDatum {
-            reference: self.reference.without_tangent(),
-            bend: self.bend.without_tangent(),
-            lever: self.lever.map(geom_core::Real::without_tangent),
         }
     }
 
