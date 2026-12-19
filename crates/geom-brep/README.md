@@ -298,8 +298,9 @@ moved across onto the side, lands on its stretch at a point the
 boundary pass reads within ε of the plane. So the arc
 spans the carrier (chart edges walked in runs of one sign or monotone;
 ℝ³ faces by Krawczyk, on the face or, at an edge or corner of the box,
-on the boundary folded across it, so a simple crossing is counted once
-wherever on the boundary it falls and a touch never is). A
+on the boundary folded across it, so a simple crossing is counted at
+most once wherever on the boundary it falls, a touch never, and a
+crossing none of these reads settles refuses the count). A
 rung whose chain is a graph but not one arc gives way to a narrower one. A
 chart chain may end at a node of the section (C5). Its radius is then read
 box by box, narrowing in proportion to the box's distance from the

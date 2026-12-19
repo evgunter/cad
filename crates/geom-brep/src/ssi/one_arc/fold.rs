@@ -5,15 +5,16 @@
 //! Near an edge or a corner `c`, `∂R` is the cone of the faces meeting
 //! there, and each edge of the cone runs along an axis, `dₖ` pointing
 //! into `R`. The fold charts the cone over a plane: each edge's ray is
-//! `ωₖ = G·dₖ`, `G` the pair's two gradients read at the middle of the
-//! piece the fold is built about, and on the sector between two rays in
-//! turn `p(a·ωₖ + b·ωₖ₊₁) = c + a·dₖ + b·dₖ₊₁` (`a, b ≥ 0`). Where the
-//! rays turn one way round the plane, `p` is a piecewise-linear
+//! `ωₖ = G·dₖ`, `G` the midpoints of the pair's two gradient enclosures
+//! over the piece the fold is built about, and on the sector between two
+//! rays in turn `p(a·ωₖ + b·ωₖ₊₁) = c + a·dₖ + b·dₖ₊₁` (`a, b ≥ 0`). Any
+//! fixed `G` makes a chart; this one is near the pair's gradients there.
+//! Where the rays turn one way round the plane, `p` is a piecewise-linear
 //! homeomorphism onto the cone, linear on each sector, with
-//! `G·(p(w) − c) = w`. They turn one way exactly where `t = ∇f₁ × ∇f₂` at
-//! that middle meets the outward normal of every face of the cone with
-//! one sign: the section there passes between inside `R` and outside it
-//! across the edge or corner. A touch or a clip builds no fold.
+//! `G·(p(w) − c) = w`. They turn one way exactly where `t = g₁ × g₂`, of
+//! `G`'s rows, meets the outward normal of every face of the cone with
+//! one sign. Where they do not, `p` is not one-to-one and no fold is
+//! built.
 //!
 //! **The test** is Krawczyk's for `F∘p` over a box `W` of the plane:
 //! `K = m − Y·F(p(m)) + hull over sectors of (I − Y·Jₖ)·(W − m)`, `Jₖ` the
@@ -22,9 +23,9 @@
 //! derivative a convex combination of the sectors' `Jₖ`, so that term
 //! lies in the hull. `K` strictly inside `W` proves exactly one solution
 //! in `p(W)` and every such combination regular; `K` missing `W` proves
-//! none. A regular combination at the solution makes `t` meet the normal
-//! of every face there with one sign, so the solution is a simple
-//! crossing of `∂R`, wherever on the cone it lies.
+//! none. A regular combination at the solution makes `∇f₁ × ∇f₂` there
+//! meet the normal of every face there with one sign, so the solution is
+//! a simple crossing of `∂R`, wherever on the cone it lies.
 
 use geom::Surface;
 use geom_core::{Bounds, CertifiedBounds, Interval};
@@ -33,10 +34,10 @@ use super::super::enclose::{Box3, implicit_enclosure, implicit_gradient_enclosur
 use super::super::section::sign;
 use super::{inside, meet_sides, misses, narrow, pt, same_sides, side, with_side};
 
-/// How far a fold's box reaches past the piece it is built about, on
-/// each side, as a fraction of its width: a solution on the piece's own
-/// side, which the piece's image in the plane may hold on its boundary,
-/// lies strictly inside. A choice.
+/// How far the box of the plane a fold is read over reaches past the
+/// piece's image there ([`Fold::over`]) on each side, as a fraction of
+/// that image's width: every point of the piece, its sides and corners
+/// included, then maps strictly inside the box. A choice.
 const REACH: f64 = 0.125;
 
 /// A unit step along one axis: the axis, and `±1`.
@@ -47,7 +48,8 @@ type Step = (usize, f64);
 pub(crate) struct Fold {
     /// The edge's or corner's point.
     c: [f64; 3],
-    /// The pair's gradients at the piece's middle, a row each.
+    /// The midpoints of the pair's gradient enclosures over the piece,
+    /// a row each.
     g: [[f64; 3]; 2],
     /// The cone's edges in turn round the plane: each ray `ω` and the
     /// step `d` along the edge it maps onto.
@@ -316,8 +318,7 @@ impl Fold {
     /// neither, or the fold's image of `w` leaves `r`'s faces.
     ///
     /// - One where the Krawczyk image lies strictly inside `w`; its
-    ///   enclosure is then narrowed by reading the image again over the
-    ///   image, which holds the solution.
+    ///   enclosure is then narrowed by the image ([`narrow`]).
     /// - None where the image misses `w`.
     pub(crate) fn read<T: CertifiedBounds>(
         &self,

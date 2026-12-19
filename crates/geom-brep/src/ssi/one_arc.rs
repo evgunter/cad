@@ -19,14 +19,18 @@
 //! points. It cannot end inside `R`, where the zero set continues by the
 //! implicit function theorem, and it cannot close up. A boundary holding
 //! exactly two solutions, each a simple crossing of `∂R`, therefore holds
-//! the ends of exactly one piece. A simple crossing is counted once
-//! wherever on `∂R` it falls: inside a face or a side, on an ℝ³ box's
-//! edge or corner, at a chart window's corner, or on a cut of the walk's
-//! own. A tangential touch of `∂R` is never counted as a crossing. On a
-//! window's side it fails the monotone test; at a window's corner, whose
-//! outer signs then agree, the joint rule refuses it; on an ℝ³ box's
-//! face, edge or corner Krawczyk cannot isolate it, on a face or on the
-//! fold across the edge or corner ([`fold`]).
+//! the ends of exactly one piece. A simple crossing is counted at most
+//! once, and each place on `∂R` it may fall has a read that counts it:
+//! inside a face or a side, on an ℝ³ box's edge or corner, at a chart
+//! window's corner, or on a cut of the walk's own. Where no read settles
+//! it the walk refuses rather than miscounts; on an ℝ³ box that is
+//! chiefly a crossing a hair off an edge or corner it does not cross,
+//! nearer to it than the last depth's pieces part them. A tangential
+//! touch of `∂R` is never counted as a crossing. On a window's side it
+//! fails the monotone test; at a window's corner, whose outer signs then
+//! agree, the joint rule refuses it; on an ℝ³ box's face, edge or corner
+//! Krawczyk cannot isolate it, on a face or on the fold across the edge
+//! or corner ([`fold`]).
 //!
 //! **The side arm.** Along a side of the wall's domain that lies on the
 //! plane within ε no boundary zero is simple, and no count is read. There
@@ -63,11 +67,12 @@
 //! - ℝ³ faces ([`face_roots`]): each face is cut into pieces, each
 //!   isolated by the Krawczyk operator of the pair restricted to it; a
 //!   piece against an edge or corner of the box, by the operator on the
-//!   boundary folded across it ([`fold`]), which holds a solution on the
-//!   edge or corner strictly inside; a piece at the last depth, once more
+//!   boundary folded across it ([`fold`]), whose box reaches past the
+//!   piece and holds a solution on the edge or corner strictly inside,
+//!   at a cut along the edge too; a piece at the last depth, once more
 //!   grown across its cuts, which holds a solution on a cut strictly
-//!   inside. A solution two regions isolate is counted once
-//!   ([`distinct`]).
+//!   inside the face. A solution two regions isolate is counted once,
+//!   or the walk refuses ([`distinct`]).
 //!
 //! Both cut at [`EXIT_CUT`] and stop at [`EXIT_DEPTH`] cuts or
 //! [`EXIT_PIECES`] pieces. A walk that stops there proves nothing, and
@@ -103,7 +108,9 @@ pub(crate) const EXIT_DEPTH: u32 = 40;
 /// cover's own halvings put the coordinates a fixture or a pose most
 /// often makes exact. A solution on a cut lies on both pieces' sides,
 /// which neither isolates; a chart walk reads it at the joint of two
-/// runs, and the ℝ³ walk over a piece grown across the cut.
+/// runs, and the ℝ³ walk over a piece grown across the cut, or on an
+/// edge of its box on the fold reaching past the piece. The ℝ⁴ walk
+/// ([`super::four`]) reads it on neither piece, and stops.
 pub(crate) const EXIT_CUT: f64 = 0.5 - 1.0 / 128.0;
 
 /// How wide across an edge the strip is that an edge piece's derivative
