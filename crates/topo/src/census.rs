@@ -22744,9 +22744,11 @@ mod edge_pairs_as_segments {
                 let (b0, b1) = (a0 + unit * s, a0 + unit * (3.0 * s));
                 let mut errors = Vec::new();
                 let read = collinear_overlap(&ea, &segment((b0, b1)), band(AT_1E9), &mut errors);
-                let Some(Some(((lo, _), _))) = read else {
-                    panic!("{out} m out, {s} m along: {read:?} {errors:?}");
-                };
+                assert!(
+                    matches!(read, Some(Some(_))),
+                    "{out} m out, {s} m along: {read:?} {errors:?}"
+                );
+                let lo = read.and_then(|r| r).map_or(f64::NAN, |((lo, _), _)| lo);
                 let real = (iv(b0) - iv(a0)).dot(iu);
                 assert!(
                     real.lo() <= lo && lo <= real.hi(),
@@ -22756,6 +22758,9 @@ mod edge_pairs_as_segments {
         }
     }
 
+    /// What [`collinear_overlap`] reads of a pair.
+    type Overlap = Option<Option<((f64, f64), MarginDiag)>>;
+
     /// Two collinear spans meeting at one stored coordinate, `a` running
     /// `len` from `a0` and `b` on from `a`'s end, with no point keys: a
     /// touch in ℝ. The census's reading of the pair, and its order of
@@ -22764,10 +22769,7 @@ mod edge_pairs_as_segments {
         rng: &mut test_utils::fuzz::Rng,
         len: f64,
         band: Band,
-    ) -> Option<(
-        Option<Option<((f64, f64), MarginDiag)>>,
-        Option<core::cmp::Ordering>,
-    )> {
+    ) -> Option<(Overlap, Option<core::cmp::Ordering>)> {
         let in_box = |p: Point3<f64>| [p.x, p.y, p.z].iter().all(|c| c.abs() <= 1e3);
         let a0 = Point3::new(
             rng.range(-1e3, 1e3),
