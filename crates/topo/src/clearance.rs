@@ -4986,6 +4986,35 @@ fn measured_allowance<T: geom_core::Certifies>(
     crate::cover::RowAllowance::measured(envelope)
 }
 
+/// **A face's window on a periodic axis, started at its seam**: no
+/// window end lies inside a line's enclosure, so the strip between a line
+/// and its copy a turn on is read once.
+///
+/// The current means of that principle is this key: where the window
+/// `w` on `axis` is the canonical turn ([`full_turn`]) and the face has a
+/// seam on the axis (an edge it uses twice, a line of the axis whose
+/// first use certifies), the window runs from the seam's near bound,
+/// `b` of its enclosure `[a, b]`, to the near bound of its copy a turn
+/// on, the low end of `a` moved a turn ([`injective::turned`]). Every
+/// other window, and a canonical turn on a face with no seam, is `w`,
+/// its far end outward.
+fn seam_start(surface: &Surface<Interval>, boundary: &Boundary, axis: Axis, w: (f64, f64)) -> (f64, f64) {
+    if !injective::periodic(surface, axis) || w != full_turn() {
+        return w;
+    }
+    let seam = boundary.edges.iter().find_map(|e| {
+        let ats: Vec<Interval> = e
+            .uses
+            .iter()
+            .filter_map(|u| u.iso)
+            .filter(|i| i.held == axis && !i.full)
+            .map(|i| i.at)
+            .collect();
+        (ats.len() == 2 && ats[0].is_certified()).then(|| ats[0])
+    });
+    seam.map_or(w, |at| (at.hi(), injective::turned(Interval::from_bounds(at.lo(), at.lo()), 1.0).lo()))
+}
+
 /// **Which carriers are admitted, and the argument for each window.**
 ///
 /// A window must be a SUPERSET of the face's region in carrier
@@ -5208,35 +5237,11 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     if !(u.0.is_finite() && u.1.is_finite() && v.0.is_finite() && v.1.is_finite()) {
         return unsupported("a face whose carrier window is not a finite rectangle");
     }
-    // **A whole-turn window starts at the face's seam.** Where the window
-    // on a periodic axis is the canonical turn ([`full_turn`]) and the face
-    // has a seam on that axis (an edge it uses twice, a line of the axis),
-    // the window runs from the seam's near bound, `b` of its enclosure
-    // `[a, b]`, to the near bound of its copy a turn on, `(a + τ)`'s low
-    // end: no window end lies inside the seam's enclosure, and the strip
-    // between the two copies is read once. Every other window, and a
-    // canonical turn on a face with no seam, keeps its far end outward.
-    // The canonical turn is the key today, its current means.
-    let seam_start = |w: (f64, f64), axis: Axis| -> (f64, f64) {
-        if !matches!(region, Region::Trimmed)
-            || !injective::periodic(&charted, axis)
-            || w != full_turn()
-        {
-            return w;
-        }
-        let seam = boundary.edges.iter().find_map(|e| {
-            let ats: Vec<Interval> = e
-                .uses
-                .iter()
-                .filter_map(|u| u.iso)
-                .filter(|i| i.held == axis && !i.full)
-                .map(|i| i.at)
-                .collect();
-            (ats.len() == 2 && ats[0].is_certified()).then(|| ats[0])
-        });
-        seam.map_or(w, |at| (at.hi(), injective::turned(Interval::from_bounds(at.lo(), at.lo()), 1.0).lo()))
+    let (u, v) = if matches!(region, Region::Trimmed) {
+        (seam_start(&charted, &boundary, Axis::U, u), seam_start(&charted, &boundary, Axis::V, v))
+    } else {
+        (u, v)
     };
-    let (u, v) = (seam_start(u, Axis::U), seam_start(v, Axis::V));
     // Read through a motion, the window's carrier is the stored one
     // mapped into the question's frame, then lifted; its rectangle is the
     // stored one's, a rigid motion keeping every chart parameter.
