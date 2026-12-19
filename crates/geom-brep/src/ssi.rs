@@ -2489,8 +2489,8 @@ fn step_budget_end(bound: StepBound) -> End<'static> {
 /// fall ([`ResidualTrend::Stalled`], what `stopped_falling` reads): that
 /// reading, and the tolerance alone.
 const STEP_BUDGET_STALL_RECOURSE: &str = concat!(
-    "Recourse: loosen the tolerance; over the last two rounds the refused residual stayed ",
-    "undecided in the band, or its bound did not fall, when the step budget stopped refinement, ",
+    "Recourse: loosen the tolerance; over two rounds the refused residual stayed in band or its ",
+    "bound never fell when the step budget stopped refinement, ",
     geom_core::kernel_limit_last_resort!()
 );
 
@@ -5260,9 +5260,9 @@ mod ending_tests {
             (
                 &budget,
                 format!(
-                    "Recourse: loosen the tolerance; over the last two rounds the refused \
-                     residual stayed undecided in the band, or its bound did not fall, when \
-                     the step budget stopped refinement, {KERNEL_LIMIT_LAST_RESORT}"
+                    "Recourse: loosen the tolerance; over two rounds the refused residual \
+                     stayed in band or its bound never fell when the step budget stopped \
+                     refinement, {KERNEL_LIMIT_LAST_RESORT}"
                 ),
             ),
             (&size, super::STEP_BUDGET_CURVATURE_RECOURSE.to_owned()),

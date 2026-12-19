@@ -5066,7 +5066,7 @@ fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
         "the march's samples: {rounds:?}"
     );
     assert!(
-        shown.contains("over the last two rounds the refused residual stayed undecided")
+        shown.contains("over two rounds the refused residual stayed in band")
             && !shown.contains("floor"),
         "the stall named, no cause claimed: {shown}"
     );
@@ -5109,8 +5109,8 @@ fn refinement_whose_margin_does_not_fall_meets_the_wall_typed() {
     );
     assert!(
         shown.contains(
-            "over the last two rounds the refused residual stayed undecided in the band, or its \
-             bound did not fall, when the step budget stopped refinement"
+            "over two rounds the refused residual stayed in band or its bound never fell when \
+             the step budget stopped refinement"
         ),
         "the ending names the stall: {shown}"
     );
