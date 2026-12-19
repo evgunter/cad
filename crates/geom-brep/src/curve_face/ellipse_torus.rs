@@ -1269,21 +1269,20 @@ mod torus_rows {
                     let exact = p
                         .mul(&p)
                         .sub(&Q::of(4.0).mul(&rr).mul(&sq.sub(&hq.mul(&hq))));
-                    for (what, got) in [("form", form.f.value_at(t))] {
-                        let off = Q::of(got.value).sub(&exact).abs();
-                        assert!(
-                            off.le(&Q::of(got.error)),
-                            "a {a:e}, {what} at {t:e}: off by {:e} past its bound {:e}",
-                            off.ratio(&Q::of(1.0)),
-                            got.error
-                        );
-                        assert!(
-                            off.ratio(&Q::of(floor)) <= 2e-13 && got.error / floor <= 1e-11,
-                            "a {a:e}, {what} at {t:e}: off by {:e} m, bound {:e} m",
-                            off.ratio(&Q::of(floor)),
-                            got.error / floor
-                        );
-                    }
+                    let (what, got) = ("form", form.f.value_at(t));
+                    let off = Q::of(got.value).sub(&exact).abs();
+                    assert!(
+                        off.le(&Q::of(got.error)),
+                        "a {a:e}, {what} at {t:e}: off by {:e} past its bound {:e}",
+                        off.ratio(&Q::of(1.0)),
+                        got.error
+                    );
+                    assert!(
+                        off.ratio(&Q::of(floor)) <= 2e-13 && got.error / floor <= 1e-11,
+                        "a {a:e}, {what} at {t:e}: off by {:e} m, bound {:e} m",
+                        off.ratio(&Q::of(floor)),
+                        got.error / floor
+                    );
                 }
             }
         }
