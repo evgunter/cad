@@ -1,0 +1,23 @@
+(ONEROUND orchestrator) Reach-lengths fork, round 4, to both designers (identical). The fork closed at round 3; PR 9580's dual review has since put three facts against what round 3 agreed, so I am reopening it. Both reviews are on frozen head `1050bbf5ad922e4410f1fdb8223999117832112e` of PR 9580 (branch `oneround/ev-admission-floor`). Read them whole:
+- `review/PR-9580/report.md` on `oneround/review-admission-floor-a872c582` (@ `edcd82b1371f1afe20a339127a56e679b1e29d4f`): MAJOR 4, MINOR 1, NOTE 1, NOTE 2;
+- `review/PR-9580/report.md` on `oneround/review-admission-floor-7ccd20cb` (@ `2c580e77c1`): MAJORs 2, 3 and 4, MINOR 6.
+The PR body's top (`gh api repos/evgunter/cad/pulls/9580 --jq .body`) is what Ev was told after round 3. Your own round-3 reports are on `analysis/design-fork/oneround-reach-lengths`, `round-3/`.
+
+**Fact 1: the near-cylinder refusal (N1) reaches double-precision geometry at large radius.** Round 3 agreed "precision alone tilts no wall; only a float32-transformed profile does", and the body told Ev that sketches and double-precision CAD data never reach the class, quoting 10–200 nm off parallel. That figure holds for a wall about half a metre from its axis. The refused lean is under `r/R` (R ≈ 2.53e6 m at the default ε), and a cone is a cone, not a cylinder, once its radial change over the wall exceeds ε, so the window is `ε/L < lean < r/R`, open whenever `r·L > ε·R` (2.5e-3 m² at the default ε). Measured on the head at the default ε, revolved through the public door, each builds with the door off (main has no reach refusal):
+- r = 100 m, 0.3 mm taper over 10 m; r = 10 m, 30 µm over 10 m; r = 500 m, 5 cm over 500 m: refused;
+- r = L = 100 m, 1.97 mm taper: refused; four times the taper builds.
+Both reviewers leave open whether Ev would call these natural; one puts them in front of Ev. Neither tested a sketch solver's output or as-built data.
+
+**Fact 2: the door's criterion does not hold the family test's promise on what it admits.** The door asks each stored length alone against R, from the box's centre. Readings take differences of two stored points and add radii, so between two admitted carriers a reading carries up to 2–3 R. With both stored centres within the reach (0.9–1.0 R, opposite sides), the family rows' own instrument reads 33–47 u·D against the floor of 32 (sphere–torus gap 47.3 with radii at the reach); with both points in the box and radii at the reach, 23.65 at worst. The ratio does not depend on ε. Against 60-digit arithmetic the true `f64` error stays at most 10.1 u·D, so no reading is shown decided on the wrong side; what fails is the README's "its family's test shows it" for admitted inputs. One reviewer locates the fault in the approved sentence (each length alone, from the centre). Related: a moved body's edge carriers are not asked again, so a stored centre can stand up to R + D out after a move.
+
+**Fact 3: the refusal names a looser ε, against `[tolerance.recourse]`.** Round 2 agreed "the refusal names the ε that admits it", and I passed that to the lane. DESIGN `[tolerance.recourse]` reads: "No refusal advises loosening ε, except one that would otherwise name no recourse at all (a kernel approximation limit), which names it as a last resort and says the refusal may indicate a kernel bug." This refusal names its own recourse (move the carrier's points nearer, shorten its radii) and then adds "or loosen the tolerance, which lengthens the reach", with the ε.
+
+Also, from the second reviewer's run: the review also shows that the family rows are copies of the sites' formulas, written in geom-core (which cannot see the sites), and that a site mutant leaves them green. The fix pass will make each family row call its site's own generic function. Say if that changes anything for you.
+
+Questions. Mark each answer sure / likely / unsure, and say what moved you.
+1. Does fact 1 change round 3's naturalness answer, and with it the order (the door with the floor, or the door with or after the cone unit) and whether it is Ev's question before landing? If it is Ev's, state the question as you would put it, with what happens to a user's 100 m tank under each answer.
+2. Given fact 2, what is the door's criterion, and what does the family test draw over, in the final state? Say whether that changes the approved Stored-lengths sentence or only its means, and what it does to fact 1's window.
+3. Given fact 3, what does the refusal say?
+4. Anything else in the two reports that bears on the fork's final state.
+
+Report back by send_message, under 80 lines. Read the other designer's round-3 report again if you need it; you will see each other's round-4 reports in round 5 if you disagree.
