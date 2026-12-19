@@ -188,7 +188,7 @@ pub(crate) mod injective;
 /// REVIEW PROBE (review-9577-r1): a runtime mutant switch read by
 /// `injective::reaching_ranges`; 0 is the head.
 #[doc(hidden)]
-pub static REVIEW_MUTANT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+pub static REVIEW_MUTANT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(1);
 /// REVIEW PROBE: how many flips were logged.
 #[doc(hidden)]
 pub static REVIEW_LOGGED: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
