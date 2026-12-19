@@ -468,6 +468,47 @@ pub fn plane<T: geom_core::Decide>(corners: &[Point3<T>], tol: Tol) -> Surface<T
 /// The K funnel name a fixture's split-plane normal is decided under.
 const FIXTURE_SPLIT_NORMAL: &str = "fixture_split_normal";
 
+/// **`mef` of a self-loop at `site` on the unit circle stated from `at`**,
+/// the site's one vertex's point ([`unit_circle_from`]), on the parent's
+/// surface: a circular face whose edge has a carrier.
+///
+/// # Panics
+///
+/// Where the `mef` refuses: a fixture's circle certifies.
+// pcurve-posture: Maintains — `mef` with a stated circle, already sorted above; it attaches no
+// pcurve of its own
+// tier1: survives — a test-support fixture builder: one `mef`, which asserts
+pub fn mef_unit_circle(
+    body: &mut Body<f64>,
+    site: crate::euler::MefSite,
+    at: Point3<f64>,
+    tol: Tol,
+) -> crate::euler::MefCreated {
+    body.mef(
+        site,
+        unit_circle_from(at),
+        crate::euler::FaceSurface::Inherit,
+        tol,
+    )
+    .expect("a fixture's stated circle certifies")
+}
+
+/// **The unit circle about `p + x̂` in the plane through `p` normal to
+/// `ẑ`, as a closed edge from `p` round to it**: a whole turn of a
+/// stated circle, for a fixture that wants a closed edge at `p` whose
+/// geometry it names. The circle runs `p`, `p + x̂ − ŷ`, `p + 2x̂`,
+/// `p + x̂ + ŷ` at quarter turns.
+pub fn unit_circle_from<T: geom_core::Decide>(p: Point3<T>) -> geom_brep::EdgeCurveSpec<T> {
+    let centre = p + geom_core::Vec3::unit_x();
+    let circle = geom::Circle::new(
+        geom::Frame::of_motion(&geom_core::RigidMotion::half_turn_z().with_origin(centre)),
+        geom_core::Size::one(),
+    );
+    let turn = circle.period().length();
+    geom_brep::EdgeCurveSpec::arc_of_circle(geom::Curve3::Circle(circle), T::zero(), turn)
+        .unwrap_or_else(|| unreachable!("a circle carrier states an arc"))
+}
+
 /// **A split plane through `origin` with normal direction `normal`**,
 /// the length decided and divided out by [`geom_core::UnitVec3::new`]
 /// at `tol`'s band.

@@ -1042,7 +1042,7 @@ fn a_thin_lemons_lune_and_half_take_no_row() {
         &[1e-12],
         "a thin lemon's lune and half",
         &[
-            "the lune, R -0.99999, r 1: an Euler operation refused: edge EdgeKey(3v1)",
+            "the lune, R -0.99999, r 1: an Euler operation refused: edge 3v1's description does not certify",
             "limb 2 (control-hull sup-norm bound) bounds the carrier's distance from \
              the spindle by 1.350767731087229e-12 m",
         ],

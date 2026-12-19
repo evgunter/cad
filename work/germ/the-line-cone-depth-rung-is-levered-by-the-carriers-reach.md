@@ -45,3 +45,14 @@ over its line's run inside the ball holding the face. The rung now reads
 the quadratic about the line's closest approach to the apex with `disc`
 held to the shift's rounding (`Centred::charged`); `R` is still the
 largest of the three reaches, so the near-apex refusal zone is unmoved.
+
+## 2026-12-18: names PR 9015 changed
+
+PR 9015 (`oneround/line-foot`) deletes `line_quadric::About`: every line
+× wall, sphere and cone quadratic is read about the line's closest
+approach (`Moved::nearest`), the edge door's wall and sphere included,
+where they read the line's start. The wall's and the sphere's charges
+(`Centred::charged`, `disc_bound`, the root slack, `over_root_slope`)
+are deleted; the cone's is `line_quadric::ConeCharge` (`charged`,
+`disc_bound`, `slack_at`), as on main. Read the citations above in those
+terms.

@@ -1230,7 +1230,7 @@ fn site_cell<T: Decide>(
             let e = body
                 .edge(k)
                 .ok_or(desync("a site edge no longer resolves"))?;
-            if e.curve().null_scaffold().is_some() {
+            if e.curve().has_no_carrier() {
                 continue;
             }
             for h in [e.record().he_plus, e.record().he_minus] {

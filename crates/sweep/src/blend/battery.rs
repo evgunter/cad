@@ -4068,7 +4068,7 @@ const _: () = assert!(
 ///
 /// The lone-vertex and uncertified-carrier arms are unreachable through
 /// the blend doors: tier 2 (check 1, check 4), which both doors run at
-/// every scalar, refuses every `Empty` loop and `NullScaffold` curve.
+/// every scalar, refuses every `Empty` loop and carrier-less curve.
 /// They stand for direct [`run_battery`] callers, which read a raw body.
 fn screened_loop<T: Decide>(
     body: &Body<T>,

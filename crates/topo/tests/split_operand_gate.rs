@@ -206,14 +206,14 @@ fn a_reduced_body_does_not_finish_at_a_dual_on_its_null_edges() {
     assert!(
         errors
             .iter()
-            .all(|e| matches!(e, ValidationError::NullEdgeAtRest { .. })),
+            .all(|e| matches!(e, ValidationError::NoCarrierAtRest { .. })),
         "tier 2's findings are the null edges, got {errors:?}"
     );
 }
 
 /// **The public neighbourhood read refuses a null edge by name**: over
 /// the reduction's scratch body, an ON vertex the reduction minted a
-/// null edge at reads [`SplitReduceError::NullEdgeAtVertex`], naming the
+/// null edge at reads [`SplitReduceError::NoCarrierAtVertex`], naming the
 /// vertex and one of the reduction's null edges.
 #[test]
 fn the_neighbourhood_read_names_a_null_edge_at_its_vertex() {
@@ -226,7 +226,7 @@ fn the_neighbourhood_read_names_a_null_edge_at_its_vertex() {
         .expect("the reduction mints null edges");
     let band = geom_core::Band::linear(tol).unwrap();
     match classify_neighborhood(&red.body, &red.plane, &red.sides, record.at_vertex, band) {
-        Err(SplitReduceError::NullEdgeAtVertex { vertex, edge }) => {
+        Err(SplitReduceError::NoCarrierAtVertex { vertex, edge }) => {
             assert_eq!(
                 vertex, record.at_vertex,
                 "the refusal names the vertex asked about"
@@ -236,7 +236,7 @@ fn the_neighbourhood_read_names_a_null_edge_at_its_vertex() {
                 "the refusal names one of the reduction's null edges, got {edge:?}"
             );
         }
-        other => panic!("want NullEdgeAtVertex, got {:?}", other.map(|_| ())),
+        other => panic!("want NoCarrierAtVertex, got {:?}", other.map(|_| ())),
     }
 }
 
