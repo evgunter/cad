@@ -3382,3 +3382,14 @@ Times in this entry are clock readings where given. The first three items happen
   - it reopens the anchor question: a motion moves a box-centre anchor;
   - it is Ev's question, and A leans "after".
 - **Fix pass 1 amended:** the door-specific items (3, 4, the door half of 5, and 7) are deferred until the fork settles, and the timing-gate move is added. B is awaited.
+- 16:00Z — **Reach-lengths round 4: B is in** (`round-4/B.md` @ `49d3967ac11`).
+  - **Agreed with A:**
+    - N1 reaches tank-size double-precision frusta;
+    - the body's figure must be corrected before Ev;
+    - whether cones are asked before the cone unit is Ev's question, and both lean that the tank builds;
+    - the refusal is a kernel limit, with a looser ε named only as the last resort (B withdraws its round-1 addition).
+  - **Differ on the door's criterion:**
+    - A: every stored point in the box and every radius at most D, with no ε;
+    - B: ℓ = a stored point's distance plus its radii, admitted iff ℓ ≤ R/2, the test admitting through the door's own predicate.
+  - **Differ on the interim:** A lands no door; B lands the door without the apex ask.
+  - Round 5 out (`briefs/reach-lengths-r5.md` @ `b0ac4f4bf38`): whether what the door admits should depend on ε, the interim's natural refusals, the number to measure, and whether the anchor is this fork's question.
