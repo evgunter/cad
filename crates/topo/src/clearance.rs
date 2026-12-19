@@ -5255,6 +5255,14 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             if !injective::periodic(&charted, axis) || w.1 - w.0 < injective::TURN {
                 return w;
             }
+            // Round 19 (narrowed): only where the window is the canonical
+            // fallback turn; a turn window the walk already reads stays.
+            if std::env::var_os("CR_SEAMNARROW").is_some() && w != full_turn() {
+                if std::env::var_os("CR_SEAMWIN").is_some() {
+                    eprintln!("CRSEAMNARROW face {face:?} axis {axis:?} kept ({:e}, {:e})", w.0, w.1);
+                }
+                return w;
+            }
             let mut lines: Vec<(usize, f64, Vec<Interval>)> = Vec::new();
             for e in &boundary.edges {
                 let ats: Vec<Interval> = e.uses.iter().filter_map(|u| u.iso).filter(|i| i.held == axis && !i.full).map(|i| i.at).collect();

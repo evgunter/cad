@@ -3109,10 +3109,22 @@ fn a_ball_face_reaching_both_poles_keeps_the_whole_turn() {
     for (face, u, v) in windows.rects() {
         if kind(&lune, face) == "sphere" {
             balls += 1;
+            if std::env::var_os("CR_POLES_RESTATED").is_some() {
+                // Round 19: the window on u is one turn wide, wherever it starts:
+                // its width's enclosure meets the turn's.
+                let width = Interval::from_f64(u.1) - Interval::from_f64(u.0);
+                let turn = Interval::from_bounds(TAU, TAU.next_up());
+                eprintln!("CRPOLES width [{:e}, {:e}] turn [{:e}, {:e}]", width.lo(), width.hi(), turn.lo(), turn.hi());
+                assert!(
+                    width.lo() <= turn.hi() && turn.lo() <= width.hi(),
+                    "the ball face's window is one turn wide: {u:?}"
+                );
+            } else {
             assert!(
                 u.1 - u.0 >= TAU,
                 "the ball face keeps the whole turn: {u:?}"
             );
+            }
             assert!(
                 v.0 < -core::f64::consts::FRAC_PI_2 && v.1 > core::f64::consts::FRAC_PI_2,
                 "the ball face's v ends past both poles: {v:?}"

@@ -4980,6 +4980,22 @@ fn face_extent(
 ) -> Result<Extent, Unpresented> {
     let r = face_extent_raw(surface, b, band);
     let mutv = if cr13::BYPASS.with(|c| c.get()) { None } else { std::env::var("CR_MUT14").ok() };
+    // Round 19: guard mutants keyed by face: CR_MUTF=<FaceKey(..)>, CR_MUTF_MODE=halfwidth|empty,
+    // on each periodic axis the face is bounded on.
+    let r = match (r, std::env::var("CR_MUTF").ok(), std::env::var("CR_MUTF_MODE").ok()) {
+        (Ok(Extent::Known(mut e)), Some(f), Some(m)) if !cr13::BYPASS.with(|c| c.get()) && cr13::FACE.with(|c| *c.borrow() == f) => {
+            for axis in [Axis::U, Axis::V] {
+                if !periodic(surface, axis) { continue; }
+                if let Some((lo, hi)) = e[axis.index()] {
+                    let w = hi - lo;
+                    e[axis.index()] = Some(if m == "halfwidth" { (lo + 0.5 * w, hi + 0.5 * w) } else { (lo, lo) });
+                    if cr13::on("CR_MUTPRINT") { eprintln!("CRMUTF {m} fired {f} axis {axis:?} ({lo:e},{hi:e})"); }
+                }
+            }
+            Ok(Extent::Known(e))
+        }
+        (r, _, _) => r,
+    };
     let r = match (r, mutv.as_deref()) {
         (Ok(Extent::Known(mut e)), Some(m @ ("half" | "empty"))) => {
             let lo0: f64 = std::env::var("CR_MUT14_LO").ok().and_then(|x| x.parse().ok()).unwrap_or(0.0);
