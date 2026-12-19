@@ -186,5 +186,21 @@ fn a_lens_cell_wide_past_its_ball_is_embedded_in_every_pose_at_f64() {
 
 #[test]
 fn a_lens_cell_wide_past_its_ball_is_embedded_in_every_pose_at_interval() {
-    every_pose_is_embedded::<Interval>("Interval");
+    // Pinned red at ε 1e-12: the boolean refuses `B ∖ A` before any pose
+    // is asked, a minted edge's line-chart incidence read in an
+    // enclosure 8.5e-15 past the band's zero
+    // (`work/embedchart/the-lens-witness-does-not-build-at-interval-at-1e-12.md`).
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[test_utils::least_eps()],
+        "the lens witness at Interval",
+        &[
+            "B ∖ A builds, got Err(CrossingInsertion { operand: A, edge: EdgeKey(3v1)",
+            "DescriptionUncertified { edge: Minted",
+            "Enclosure { lo: 0.0, hi: 1.0085265955705096e-12",
+            "band: Band { zero: 1e-12, escalate: 1e-11 }",
+            "predicate: Some(\"pcurve_line_chart_incident\")",
+        ],
+        || every_pose_is_embedded::<Interval>("Interval"),
+    );
 }

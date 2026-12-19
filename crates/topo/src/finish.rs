@@ -2961,6 +2961,10 @@ pub(crate) mod standing_tests {
             "a face pending its description, scaffolding no finished body holds",
         ),
         ("PendingSurface", "a face pending its description"),
+        (
+            "VolumeUncomputable/BaseUncopied/RowOnPendingFace",
+            "a dual's copy refused on a face pending its description",
+        ),
         ("PlaceholderChart", "a face pending its description"),
         (
             "SessionBoxUncovered(not described)",
