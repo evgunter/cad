@@ -3137,3 +3137,8 @@ Times in this entry are clock readings where given. The first three items happen
   - **Moves:** the 10⁴ m sphere × strip at 1e-12 refuses on both sides with a new reason (about 20 s debug, against an instant refusal on base). Improvements: the S wall 1 km out at 1e-12, the 3e6 m threaded cylinder, and the plane × cubic wall to 900 m at 1e-12. The seven in-box rows certify in about 0.5 s each through every re-posed door.
   - Five mutants, all red. Two off-grid certify paths were fixed (`ends::on_grid`).
   - **Ruled go:** the PR opens after the final suites. Dual review (H, a concurrent pair) on its frozen head.
+- 12:05Z **Corner fork, round-12 measurement** (filed as `lane/round12-inner-1200.md` @ `f5de5bf3241`).
+  - **Seam start + inner end:** the cone top is clean (30/30) and the ball guards pass. Red: the revolved-ball pin (0 splits on exact half turns) and `a_nodes_corners_hold` at Interval.
+  - **Inner end alone:** 4 mirrored cone-top refusals. Nodes, the rod and the pole are clean; the pin fails the same way.
+  - **Wedge–collar at Interval:** the side read takes a ~37-ulp stored line's far end, where main takes its near end.
+  - Round 13 sent to designers A and B (`briefs/corner-r13.md` @ `9c7a89ddb13`). The lane holds.
