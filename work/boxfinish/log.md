@@ -4361,3 +4361,13 @@ The replay-finish switch reported PR 9610 ready at `f30e38d5b7`:
 It derefs the pair to the dual body, where my answer to its opening note (16:44Z) ruled no `Deref` and named accessors. That ruling is not followed and the report does not list it as a deviation, so the unit's row records a silent deviation. Two more rulings are unreported: the blind-spot counts per crate, and the sort's copies per Boolean.
 
 I sent it back to remove the `Deref`, add `dual()` and list its readers, and report the two counts, before the review pair is drawn. Dispatching a pair on a head whose central type is about to change would spend both reads on the wrong signature.
+
+## 2026-12-19 20:57 UTC: correction: the switch's rulings were delivered late, not ignored
+
+My answer to the switch's opening note was queued 16:44Z and reached the implementer about 19:52Z, after its report was written. The "silent deviation" in the entry above is withdrawn; the unit's row records a late delivery.
+
+On `Deref`: it is a supertrait of `FinishedBody` and `LeafBody` at every scalar. 121 lines in 30 files read a `T::Finished`/`T::Leaf` through it, so the pair cannot drop it alone. Ruled (a):
+- `Deref` stays in this unit.
+- The PR body lists the readers by what they read off the dual body, with the type guards (`kept_verdict` `None` at the pair; census, flush, records and recite through `base()`; no certifying bound admits a dual).
+- A P2 row carries taking `Deref` off the traits, with named `dual()`/`body()` and each door saying which it reads.
+- The review pair falsifies the guard.
