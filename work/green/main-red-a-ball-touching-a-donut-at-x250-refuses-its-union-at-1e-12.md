@@ -47,3 +47,5 @@ the rod's is pinned, so that the rod's pin is read again.
 ## Closed
 
 Held and filed (PR 8085, GREEN U27). The row is `test_utils::pinned_red::row` at 1e-12 and runs as written at the default ε and 1e-6. The stop has moved since this row was filed. On main `d21a7a0eb7` (probe run 47049820759) a touch at ×250 escalates `Coincidence(TangentLocus, Moot)` at `st_critical_gap`, not FallbackExtentUnsupported, and the pin holds that. The fix is ORBIT's `work/orbit/the-off-face-touches-at-x250-escalate-a-tangent-locus-ahead-of-the-rods-pins-at-1e-12.md` (P2, beside its rod row). It names TANG's PR 7987 as the likely mover and keeps the rod pins' re-read as owed.
+
+**The rod's pin is lifted (NEARPOINT, PR 9506, 2026-12-18).** `ROD_FRAME_COST` is gone: with the rim centre read across the axis, the ×250 rod finishes at ε 1e-12 (run locally with the ball skipped). The outer pin at `st_critical_gap` still stops the row first, so no live row witnesses the rod's finish.

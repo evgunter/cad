@@ -88,7 +88,7 @@ pub(super) fn carrier_gate<T: geom_brep::ScalarLanes>(
                     }
                 }
             },
-            CurveGeom::NullScaffold(_) => unreachable!(
+            CurveGeom::NoCarrier(_) => unreachable!(
                 "{edge_key:?} is a null edge, and every door reaching here holds its body tier-2 \
                  clean, which refuses a null edge at rest"
             ),
@@ -438,7 +438,7 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
         // is a link, and a miss panics (`live::OPERATORS_KEEP_LINKS`).
         let curve = match body.proven_edge(edge_key).curve() {
             CurveGeom::Certified(c) => c.clone(),
-            CurveGeom::NullScaffold(_) => unreachable!(
+            CurveGeom::NoCarrier(_) => unreachable!(
                 "{edge_key:?} is a null edge, and every door reaching here holds its body tier-2 \
                  clean, which refuses a null edge at rest"
             ),

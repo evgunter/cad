@@ -9134,12 +9134,11 @@ fn embedding_of<T: Scalar + geom_core::Certifies>(body: &Body<T>) -> topo::clear
 }
 
 /// `body` moved by each of `poses` in turn and finished, or `None` where
-/// a move leaves a body the finish refuses only for one of two named
-/// reads of a thousand-metre placement at the tightest band, which it
-/// then says, loudly: the wall's volume at `props_cylinder_circle_off_axis`
-/// (`work/nearpoint/a-cylinder-wall-near-the-session-boxs-corner-does-not-finish-at-the-tightest-eps.md`),
-/// and, turned there too, its edges' and pcurves' incidence at
-/// `pcurve_line_chart_incident` and `pcurve_cylinder_chart_incident`
+/// a move leaves a body the finish refuses only for its edges' and
+/// pcurves' incidence at `pcurve_line_chart_incident` and
+/// `pcurve_cylinder_chart_incident`, a turned body's read of a
+/// thousand-metre placement at the tightest band, which it then says,
+/// loudly
 /// (`work/onehome/a-body-moved-by-a-boxed-turn-refuses-its-edges-and-pcurves-at-first-order-in-the-box.md`).
 /// Any other refusal fails the row.
 fn posed<T: Scalar>(
@@ -9169,7 +9168,6 @@ fn posed<T: Scalar>(
                     kind && !named.is_empty()
                         && named.iter().all(|p| {
                             [
-                                "props_cylinder_circle_off_axis",
                                 "pcurve_line_chart_incident",
                                 "pcurve_cylinder_chart_incident",
                             ]

@@ -1206,10 +1206,12 @@ mod scope_walks {
         let edge = body.get_half_edge(he).unwrap().edge;
         let (below_end, above_end) = body.edge_vertices(edge).unwrap();
         let curve = body.get_edge(edge).unwrap().curve;
-        body.curves[curve] = crate::null::CurveGeom::NullScaffold(crate::null::NullEdge {
-            below_end,
-            above_end,
-        });
+        body.curves[curve] = crate::null::CurveGeom::NoCarrier(crate::null::NoCarrier::Null(
+            crate::null::NullEdge {
+                below_end,
+                above_end,
+            },
+        ));
         let moves = moves_of(&body, first, 0.1);
         let got =
             offset_planes_together(&mut body.clone(), &moves, Band::linear(tol).unwrap(), tol);

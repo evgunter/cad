@@ -79,8 +79,8 @@ pub(super) fn section_frame<T: Real>(plane: geom::Frame<T>, side: PlaneSide) -> 
 /// On a loop of one corner whose edge is not a whole section conic,
 /// which is a kernel bug. That edge is a self-loop chord, and
 /// [`crate::chord_join`] mints one only as the whole conic or as a lone
-/// site's placeholder; the join refuses a loop of placeholders alone
-/// (`DegenerateSection`) before any frame is read.
+/// site's self-loop with no carrier; the join refuses a loop of those
+/// alone (`DegenerateSection`) before any frame is read.
 pub(super) fn chord_u_ref<T: Decide>(
     body: &Body<T>,
     l: LoopKey,
@@ -121,15 +121,15 @@ fn chord_direction<T: Real>(body: &Body<T>, l: LoopKey, points: &[Point3<T>]) ->
     let Some(principal) = whole_conic_principal(body, first) else {
         unreachable!(
             "section loop {l:?} has one corner and no whole section conic: the join refuses a \
-             loop of lone-site placeholders before it is charted"
+             loop of lone-site self-loops with no carrier before it is charted"
         )
     };
     principal
 }
 
 /// The principal direction (`u_ref`) of the section conic the cycle at
-/// `first` is, when that cycle is one edge on a section conic that is no
-/// placeholder ([`crate::chord_join::lone_site_placeholder`]).
+/// `first` is, when that cycle is one edge on a section conic (an edge
+/// with no carrier has none).
 fn whole_conic_principal<T: Real>(
     body: &Body<T>,
     first: crate::entity::HalfEdgeKey,
@@ -138,8 +138,7 @@ fn whole_conic_principal<T: Real>(
     let curve = body
         .linked_edge(he.edge, crate::entity::EntityId::HalfEdge(first), "edge")
         .certified()?;
-    let end = body.half_edge_end(first)?;
-    if he.next != first || crate::chord_join::lone_site_placeholder(he.start, end, curve) {
+    if he.next != first {
         return None;
     }
     curve.carrier().conic().map(|k| k.plane_basis().0)

@@ -355,14 +355,15 @@ impl<T: Real> Body<T> {
     }
 
     /// Inserts a null-edge scaffolding entry
-    /// ([`CurveGeom::NullScaffold`] — see [`crate::null`]), returning
+    /// ([`CurveGeom::NoCarrier`] — see [`crate::null`]), returning
     /// its key.
     ///
     /// Crate-internal raw insertion: no validity promises (the attribute
     /// vertices may dangle — scaffolding coherence is the minting op's
     /// contract).
     pub(crate) fn add_null_curve(&mut self, attr: NullEdge) -> CurveKey {
-        self.curves.insert(CurveGeom::NullScaffold(attr))
+        self.curves
+            .insert(CurveGeom::NoCarrier(crate::null::NoCarrier::Null(attr)))
     }
 
     /// Inserts a surface slot, returning its key.
@@ -773,18 +774,14 @@ impl<T: Real> Body<T> {
     /// `None` (body untouched) if a vertex or `onto` does not resolve.
     ///
     /// The sibling of [`Body::move_vertices`], the one door that moves
-    /// vertices: this one changes which key a vertex sits on, never
-    /// where. No coordinate is read or written, so the premise that the
-    /// vertices already sit at `onto`'s point is the caller's. Its one
-    /// production caller, the boolean's `zip::share_points`, holds it by records
-    /// over keys no mint of its own made one (each operand's, made in
-    /// its own arena, or two of one operand's apart within the band):
-    /// the keys the seam correspondence ties, whose pairs the zips'
-    /// scaffolding certifies coincident before any rebind, and the keys
-    /// its result's vertex-vertex records tie, each pair's gap decided
-    /// Zero there first (`boolean::ops::record_classes`). A vertex an op
-    /// mints on a point its body already holds lands on that key as it
-    /// is made ([`Body::split_edge_onto`]), and needs no rebind.
+    /// vertices: this one changes which key a vertex sits on, and reads
+    /// and writes no coordinate. Its one production caller is the move
+    /// ([`Body::join_vertices_onto`]), which decides each vertex's
+    /// distance to `onto`'s point in the band and certifies every edge
+    /// ending at it there first. A vertex an op mints on a point its
+    /// body already holds lands on that key as it is made
+    /// ([`Body::split_edge_onto`], [`Body::mev_copy`](crate::construction::Construct::mev_copy)), and needs no
+    /// rebind.
     pub(crate) fn share_point(&mut self, vertices: &[VertexKey], onto: PointKey) -> Option<()> {
         self.points.get(onto)?;
         let old: Vec<PointKey> = vertices
@@ -1180,8 +1177,8 @@ impl<T: Real> Body<T> {
     /// # Errors
     ///
     /// [`BadArgument::Stale`] (role `"edge"`) when `edge` does not
-    /// resolve; [`EulerOpError::NullScaffoldCurve`] when it is a null
-    /// edge, which has no carrier by type ([`CurveGeom::NullScaffold`]).
+    /// resolve; [`EulerOpError::NoCarrierCurve`] when it is a null
+    /// edge, which has no carrier by type ([`CurveGeom::NoCarrier`]).
     ///
     /// # Panics
     ///
@@ -1204,7 +1201,7 @@ impl<T: Real> Body<T> {
         let view = self
             .edge(edge)
             .ok_or_else(|| from.miss(EntityId::Edge(edge)))?;
-        view.certified().ok_or(EulerOpError::NullScaffoldCurve {
+        view.certified().ok_or(EulerOpError::NoCarrierCurve {
             curve: view.record().curve,
         })
     }
@@ -2042,7 +2039,7 @@ mod tests {
 
     /// **The stored-curve read borrows the arena's carrier and answers
     /// each way of having none as itself**: a null edge is
-    /// `NullScaffoldCurve` naming its curve row, a stale key the
+    /// `NoCarrierCurve` naming its curve row, a stale key the
     /// caller's `Stale` edge under the role it was asked as.
     #[test]
     fn the_stored_curve_read_borrows_and_types_each_miss() {
@@ -2069,7 +2066,7 @@ mod tests {
         let curve = body.get_edge(null_edge).unwrap().curve;
         assert_eq!(
             body.stored_curve(null_edge).unwrap_err(),
-            EulerOpError::NullScaffoldCurve { curve },
+            EulerOpError::NoCarrierCurve { curve },
             "a null edge"
         );
         let stale = |role| {
