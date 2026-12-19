@@ -32,3 +32,13 @@ pair's `base()`), so a read on a finished operand copies nothing; a
 read on a body in construction (the Boolean's own working body) still
 copies, once per walk. Whether the containment reader can take the pair
 without a second door at every scalar is this unit's to weigh.
+
+## A count at the switch's head (2026-12-19, not pinned)
+
+Measured once at PR 9610's head with a scratch counter on
+`copy_out::copied_out` (reverted, not in the tree): `far brick ∪ needle`
+at `Dual64`, both operands finished first, copies out 3 times inside
+`topo::union`, 2 in its role reads and 1 at the result's finish, and
+once more at each operand's own finish. The row's figure of 6 per
+Boolean, 5 of the same operand, was not reproduced; whether it is stale
+or was counted over a different path is for whoever takes this row.
