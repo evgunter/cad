@@ -64198,12 +64198,7 @@ mod lens_reading_rows {
         }));
         let piece = Piece {
             local,
-            ..plane_piece(
-                edges,
-                &[(11, (0.0, 0.0)), (12, far), (13, dl)],
-                ties,
-                cell,
-            )
+            ..plane_piece(edges, &[(11, (0.0, 0.0)), (12, far), (13, dl)], ties, cell)
         };
         match present_plane(&piece, &[1], &vertices, band()) {
             Ok(Presentation::Of(q)) => Ok(q.zero),
@@ -64227,7 +64222,10 @@ mod lens_reading_rows {
                 c.along.stops.len(),
                 c.t
             ),
-            Ok(z) => format!("Ok({})", format!("{z:?}").chars().take(60).collect::<String>()),
+            Ok(z) => format!(
+                "Ok({})",
+                format!("{z:?}").chars().take(60).collect::<String>()
+            ),
             Err(e) => format!("Err({e:?})"),
         }
     }
@@ -64293,7 +64291,13 @@ mod lens_reading_rows {
             let m = a.abs();
             for (what, cell) in [
                 ("tenth", ((-m / 100.0, m / 10.0), (-m / 100.0, m / 100.0))),
-                ("past", ((-m, 4.0 * m), (-m * m * 20.0 - m / 100.0, m * m * 20.0 + m / 100.0))),
+                (
+                    "past",
+                    (
+                        (-m, 4.0 * m),
+                        (-m * m * 20.0 - m / 100.0, m * m * 20.0 + m / 100.0),
+                    ),
+                ),
                 ("atV", ((-0.01, 0.05), (-0.01, 0.01))),
             ] {
                 for parting in [1.0, 0.0] {
@@ -64318,10 +64322,21 @@ mod lens_reading_rows {
         let phi: f64 = 0.2;
         let f = (0.5 * phi.sin(), 0.5 * (1.0 - phi.cos()));
         let mut out = String::new();
-        for (q, what) in [((1.0, 0.1), "O' below the arc continued"), ((1.0, 0.5), "O' above")] {
+        for (q, what) in [
+            ((1.0, 0.1), "O' below the arc continued"),
+            ((1.0, 0.5), "O' above"),
+        ] {
             for (cell, verts, cw) in [
-                (((-0.01, 0.15), (-0.01, 0.03)), vec![key(11), key(12)], "V and F"),
-                (((-0.01, 0.15), (-0.01, 0.03)), vec![key(11)], "V and F, V shared"),
+                (
+                    ((-0.01, 0.15), (-0.01, 0.03)),
+                    vec![key(11), key(12)],
+                    "V and F",
+                ),
+                (
+                    ((-0.01, 0.15), (-0.01, 0.03)),
+                    vec![key(11)],
+                    "V and F, V shared",
+                ),
                 (((-0.01, 0.4), (-0.01, 0.1)), vec![key(11), key(12)], "wide"),
                 (((0.05, 0.15), (-0.005, 0.03)), vec![key(12)], "F alone"),
             ] {
@@ -64353,7 +64368,11 @@ mod lens_reading_rows {
                     Ok(_) => Err(None),
                     Err(e) => Err(Some(e)),
                 };
-                out.push_str(&format!("{what}; {cw}: alone {} {}\n", r2_alone(&read), r2_short(&read)));
+                out.push_str(&format!(
+                    "{what}; {cw}: alone {} {}\n",
+                    r2_alone(&read),
+                    r2_short(&read)
+                ));
             }
         }
         panic!("R2 FAR\n{out}");
