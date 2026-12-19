@@ -27,3 +27,4 @@
 
 - Round 2 dispatched at 01:18Z to both by send_message (brief `oneround/briefs` @ `194cbd5016d`, `briefs/face-known-point-r2-to-{A,B}.md`, each holding the other's round-1 report verbatim): five points (the means, the sentence, the refusal's two causes, provenance into geom-brep, the class).
 - Round 2, B delivered (message queued 01:21:43Z) (`round-2/B.md`, verbatim).
+- Round 2, A delivered (message queued 01:39:11Z) (`round-2/A.md`, verbatim).
