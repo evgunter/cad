@@ -67,11 +67,11 @@ impl<T: Decide> Dir<T> {
     /// points); a curved edge's tangent at its reach from the vertex, from
     /// below and from above; a divider over the extent the walk drew it
     /// in (`star::walk::Divider`). Refuses with why for a divider that has
-    /// none ([`crate::bound_side::Unreached`]).
+    /// none ([`crate::bound_side::NoReach`]).
     pub(crate) fn of_bound(
         dir: Vec3<T>,
         support: crate::bound_side::BoundSupport<T>,
-    ) -> Result<Self, crate::bound_side::Unreached> {
+    ) -> Result<Self, crate::bound_side::NoReach> {
         use crate::bound_side::BoundSupport;
         Ok(match support {
             BoundSupport::Chord { base, far } => Self {

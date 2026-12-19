@@ -202,7 +202,7 @@ fn a_chords_bound_holds_its_far_vertex() {
 /// 1 and 2.5; a divider with no reach refuses with why.
 #[test]
 fn a_curved_bound_and_a_divider_are_read_over_their_reach_at_both_bounds() {
-    use crate::bound_side::{BoundSupport, DividerReach, Unreached};
+    use crate::bound_side::{BoundSupport, DividerReach, NoReach};
     let reads = |d: Dir<f64>, below: f64, above: f64, what: &str| {
         let arm = d.arm();
         assert!(
@@ -240,14 +240,12 @@ fn a_curved_bound_and_a_divider_are_read_over_their_reach_at_both_bounds() {
         2.5,
         "a divider",
     );
-    for why in [Unreached::ApexRuling, Unreached::CutWithoutFarSide] {
-        assert_eq!(
-            Dir::of_bound(
-                Vec3::new(1.0, 0.0, 0.0),
-                divider(DividerReach::Unreached(why))
-            )
-            .map(|_| ()),
-            Err(why),
+    for why in [NoReach::ApexRuling, NoReach::CutWithoutFarSide] {
+        assert!(
+            matches!(
+                Dir::of_bound(Vec3::new(1.0, 0.0, 0.0), divider(DividerReach::Without(why))),
+                Err(got) if got == why
+            ),
             "a divider with no reach refuses with why"
         );
     }

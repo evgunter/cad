@@ -1177,14 +1177,12 @@ pub struct EdgeReach<T: Real> {
 }
 
 impl<T: Real> EdgeReach<T> {
-    /// **The reach's bounds as a length, for a reading that is neither a
-    /// corner's arm nor a wedge side** ([`crate::sector_shape::CornerArm`]
-    /// and the wedge doors place a reach; this one does not), the one way
-    /// out of an unplaced reach as a length (a [`PlacedReach`] has none):
-    /// one edge's own reach, or the lesser of two edges' where a reading
-    /// compares the two (a corner's divider in the Boolean's cone of
-    /// directions). A reader that builds a corner's arm here instead of
-    /// through `CornerArm` is a seam, and names itself as one
+    /// **The reach's bounds as a length**, for a reading that takes the
+    /// reach unplaced: the one way out of an unplaced reach as a length (a
+    /// [`PlacedReach`] has none). A corner's arm and a wedge side read a
+    /// reach placed at their point ([`crate::sector_shape::CornerArm`] and
+    /// the wedge doors) and do not come through here; a reader that builds
+    /// one here instead is a seam, and names itself as one
     /// (`work/oneround/the-bound-side-reading-takes-the-departure-record.md`).
     #[must_use]
     pub fn outside_the_arm(self) -> LeverBounds<T> {

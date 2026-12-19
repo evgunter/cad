@@ -186,7 +186,8 @@ mod tests {
             let b = d.reach().outside_the_arm();
             let far = 101_f64.sqrt();
             assert!(
-                (b.below().length() - far).abs() < 1e-9
+                b.below().length() <= far
+                    && far - b.below().length() < 1e-9
                     && (far..11.5).contains(&b.above().length()),
                 "the reach from the minor axis's end is √101: {b:?}"
             );
@@ -198,7 +199,8 @@ mod tests {
                 panic!("a curved edge stands on its conic: {:?}", d.support())
             };
             assert!(
-                (reach.below().length() - far).abs() < 1e-9
+                reach.below().length() <= far
+                    && far - reach.below().length() < 1e-9
                     && (far..11.5).contains(&reach.above().length()),
                 "the gathered cone reads the reach from the vertex at both bounds, \
                  not the seam's diameter: {reach:?}"

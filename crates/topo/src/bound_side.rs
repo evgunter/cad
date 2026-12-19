@@ -118,12 +118,12 @@ pub(crate) enum DividerReach<T: geom_core::Real> {
     /// The extent, from below and from above.
     Over(geom_brep::LeverBounds<T>),
     /// No extent, and why.
-    Unreached(Unreached),
+    Without(NoReach),
 }
 
 /// **Why a divider has no extent in a cone of directions.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Unreached {
+pub(crate) enum NoReach {
     /// A ruling at a cone's apex: it bounds only the apex's own
     /// sectors, rulings of one nappe, which no cone of directions holds.
     ApexRuling,
@@ -132,7 +132,7 @@ pub(crate) enum Unreached {
     CutWithoutFarSide,
 }
 
-impl Unreached {
+impl NoReach {
     /// What a reader that met it as an invariant says.
     pub(crate) fn what(self) -> &'static str {
         match self {
@@ -144,10 +144,10 @@ impl Unreached {
 
 impl<T: geom_core::Real> DividerReach<T> {
     /// The extent, or why there is none.
-    pub(crate) fn over(self) -> Result<geom_brep::LeverBounds<T>, Unreached> {
+    pub(crate) fn over(self) -> Result<geom_brep::LeverBounds<T>, NoReach> {
         match self {
             Self::Over(reach) => Ok(reach),
-            Self::Unreached(why) => Err(why),
+            Self::Without(why) => Err(why),
         }
     }
 
@@ -155,7 +155,7 @@ impl<T: geom_core::Real> DividerReach<T> {
     pub(crate) fn without_tangent(self) -> DividerReach<T::Value> {
         match self {
             Self::Over(reach) => DividerReach::Over(reach.without_tangent()),
-            Self::Unreached(why) => DividerReach::Unreached(why),
+            Self::Without(why) => DividerReach::Without(why),
         }
     }
 }

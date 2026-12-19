@@ -3583,7 +3583,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
 pub(crate) fn fans<T: Decide>(
     sectors: &[BoolSector<T>],
     apex: Point3<T>,
-) -> Result<Vec<crate::link::Fan<T>>, crate::bound_side::Unreached> {
+) -> Result<Vec<crate::link::Fan<T>>, crate::bound_side::NoReach> {
     corners(sectors)
         .map(|corner| {
             let mut rays = Vec::with_capacity(corner.len() + 1);
@@ -3635,13 +3635,13 @@ pub(crate) enum LineSheet {
 /// and a bound is levered at the lesser of the two, as every turn is, and
 /// it is no direction a construction draws inside the sector, so the
 /// wedge's far side along it does not enter. Refuses with why where a
-/// divider has no extent ([`crate::bound_side::Unreached`]).
+/// divider has no extent ([`crate::bound_side::NoReach`]).
 pub(crate) fn line_fans<T: Decide>(
     sectors: &[BoolSector<T>],
     sheets: &[LineSheet],
     apex: Point3<T>,
     line: crate::link::Dir<T>,
-) -> Result<Vec<(usize, crate::link::Fan<T>)>, crate::bound_side::Unreached> {
+) -> Result<Vec<(usize, crate::link::Fan<T>)>, crate::bound_side::NoReach> {
     use crate::link::Dir;
     let fan = |s: &BoolSector<T>, rays: Vec<Dir<T>>| crate::link::Fan {
         outward: s.tangent().vec(),
@@ -3697,6 +3697,62 @@ fn corners<T: geom_core::Real>(
     sectors: &[BoolSector<T>],
 ) -> impl Iterator<Item = &[BoolSector<T>]> {
     sectors.chunk_by(|a, b| a.he == b.he)
+}
+
+#[cfg(test)]
+/// Bounds the Boolean's site rows hand-build, each leaving the origin.
+pub(crate) mod bound_rows {
+    use super::BoundSupport;
+    use geom_core::{Point3, Vec3};
+
+    /// A line edge from the origin to `v`, of length `|v|`.
+    pub(crate) fn chord(v: Vec3<f64>) -> BoundSupport<f64> {
+        let o = Point3::new(0.0, 0.0, 0.0);
+        BoundSupport::Chord {
+            base: o,
+            far: o + v,
+        }
+    }
+
+    /// A curved edge's support at its extent from below `extent` and its
+    /// reach from the vertex `reach`, flat at the vertex.
+    pub(crate) fn conic(extent: f64, reach: geom_brep::LeverBounds<f64>) -> BoundSupport<f64> {
+        BoundSupport::Conic {
+            extent: geom_core::test_support::fixture_lever(extent),
+            reach,
+            bend: geom_brep::ConicBend {
+                curvature: Vec3::new(0.0, 0.0, 0.0),
+                bounds: geom_brep::BendBounds::Unbounded,
+            },
+            arc: None,
+        }
+    }
+
+    /// The oblique rim from the end of its minor axis
+    /// (`star::departure::tests::a_curved_bound_is_levered_at_its_reach_from_the_vertex`):
+    /// its extent from below 20, its reach from the vertex between `below`
+    /// and `above` (√101 and its cover's 11), under the extent.
+    pub(crate) fn rim(below: f64, above: f64) -> BoundSupport<f64> {
+        let lever = geom_core::test_support::fixture_lever::<f64>;
+        conic(
+            20.0,
+            geom_brep::LeverBounds::Between {
+                below: lever(below),
+                above: lever(above),
+            },
+        )
+    }
+
+    /// A circular arc of unit radius past half a turn, 4.43 rad, from its
+    /// start: its extent from below 1.6 (`geom_brep::edge_extent_inf`,
+    /// `max(chord, r(1 − cos(Δt/2)))`), its reach from the vertex the
+    /// diameter, 2, exact: over the extent.
+    pub(crate) fn major_arc() -> BoundSupport<f64> {
+        conic(
+            1.6,
+            geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(2.0)),
+        )
+    }
 }
 
 #[cfg(test)]

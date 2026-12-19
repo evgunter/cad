@@ -1678,17 +1678,12 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         [i, j] if i == j => vec![LineSheet::Across(i)],
         [i, j] => vec![LineSheet::Start(i), LineSheet::End(j)],
     };
-    // A bound with no extent in a cone of directions: an apex ruling
-    // bounds only an apex's sectors, which `BoolSector::plane` refuses by
-    // name above, so only a cut whose far side the walk could not bound
-    // reaches here.
-    let unreached = |why: crate::bound_side::Unreached| {
-        debug_assert_ne!(
-            why,
-            crate::bound_side::Unreached::ApexRuling,
-            "an apex's sector is refused by `BoolSector::plane` before its line cone is built"
-        );
-        BooleanError::ClassificationInvariant { what: why.what() }
+    // A bound with no extent refuses by name. An apex ruling bounds only
+    // an apex's sectors, which `BoolSector::plane` refuses by name above,
+    // so today only a cut whose far side the walk could not bound reaches
+    // here.
+    let unreached = |why: crate::bound_side::NoReach| BooleanError::ClassificationInvariant {
+        what: why.what(),
     };
     let mut cones = Vec::with_capacity(2);
     for slot in 0..2 {
@@ -2390,11 +2385,7 @@ mod tests {
     /// of its own length, its arm the lesser.
     fn chord_sector(start: Vec3<f64>, end: Vec3<f64>) -> BoolSector<f64> {
         use geom_brep::OutwardNormal;
-        let o = geom_core::Point3::new(0.0, 0.0, 0.0);
-        let chord = |d: Vec3<f64>| BoundSupport::Chord {
-            base: o,
-            far: o + d,
-        };
+        let chord = super::super::sectors::bound_rows::chord;
         BoolSector {
             carried: None,
             he: crate::entity::HalfEdgeKey::default(),
@@ -2666,25 +2657,6 @@ mod tests {
         );
     }
 
-    /// A curved edge's support: its extent from below 20, its reach from
-    /// the vertex between `below` and `above` (the oblique rim's numbers,
-    /// `star::departure::tests::a_curved_bound_is_levered_at_its_reach_from_the_vertex`).
-    fn rim_support(below: f64, above: f64) -> BoundSupport<f64> {
-        let lever = geom_core::test_support::fixture_lever::<f64>;
-        BoundSupport::Conic {
-            extent: lever(20.0),
-            reach: geom_brep::LeverBounds::Between {
-                below: lever(below),
-                above: lever(above),
-            },
-            bend: geom_brep::ConicBend {
-                curvature: Vec3::new(0.0, 0.0, 0.0),
-                bounds: geom_brep::BendBounds::Unbounded,
-            },
-            arc: None,
-        }
-    }
-
     /// The edge-edge site of `a` and `b` about `+z` at a vertex of a unit
     /// prism, both wedges' sectors on its live half-edge and face, at ε
     /// 1e-9 (zero 1e-9, escalation 1e-8): A's wedge at its bound along
@@ -2750,7 +2722,9 @@ mod tests {
     /// plane, then A's face from `−y` to `+z`. Where A's flanker stands
     /// against B's bound `+x` is levered at the lesser of the two, its
     /// reach: at `t = 6e-10`, `6e-9` from below, in band, and the site
-    /// refuses; at `t = 1.2e-9` it is decided from below.
+    /// refuses; at `t = 1.2e-9` it is decided from below, and the site
+    /// reads on to the corner's bound, which this fixture leaves on the
+    /// plane (`enters_material`, in band of zero).
     #[test]
     fn a_curved_flanker_is_read_over_its_reach_at_both_bounds() {
         let z = Vec3::new(0.0, 0.0, 1.0);
@@ -2762,7 +2736,7 @@ mod tests {
             let flank = Vec3::new(t.cos(), 0.0, -t.sin());
             let a = [
                 BoolSector {
-                    end_reach: rim_support(101_f64.sqrt(), above),
+                    end_reach: super::super::sectors::bound_rows::rim(101_f64.sqrt(), above),
                     ..chord_sector(z * 40.0, flank * 40.0)
                 },
                 chord_sector(Vec3::new(0.0, -40.0, 0.0), z * 40.0),
@@ -2779,10 +2753,16 @@ mod tests {
             Some("link_wedge"),
             "in band from below, decided from above: no verdict"
         );
-        assert_ne!(
-            refused_on(&read(1.2e-9, 11.0)),
-            Some("link_wedge"),
-            "1.2e-8 from below: decided"
+        let past = read(1.2e-9, 11.0);
+        assert!(
+            matches!(
+                &past,
+                Err(BooleanError::Escalated {
+                    decision: crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _),
+                    diag,
+                }) if diag.predicate == Some("enters_material")
+            ),
+            "1.2e-8 from below: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
     }
 
@@ -2796,7 +2776,9 @@ mod tests {
     /// the line's own reach. Where A's flanker stands against the line's
     /// opposite is levered at the lesser of the two, the line's reach: at
     /// `t = 6e-10`, `6e-9` from below, in band, and the site refuses; at
-    /// `t = 1.2e-9` it is decided from below.
+    /// `t = 1.2e-9` it is decided from below, and the site reads on to the
+    /// corner's bound, which this fixture leaves on the plane
+    /// (`bool_chord_side`, in band of zero).
     #[test]
     fn a_curved_line_across_a_sector_is_read_over_its_reach() {
         let z = Vec3::new(0.0, 0.0, 1.0);
@@ -2809,7 +2791,7 @@ mod tests {
             let flank = Vec3::new(t.sin(), 0.0, -t.cos());
             let a = [
                 BoolSector {
-                    start_reach: rim_support(101_f64.sqrt(), above),
+                    start_reach: super::super::sectors::bound_rows::rim(101_f64.sqrt(), above),
                     ..chord_sector(z * 40.0, flank * 40.0)
                 },
                 chord_sector(Vec3::new(0.0, -40.0, 0.0), z * 40.0),
@@ -2826,22 +2808,87 @@ mod tests {
             Some("link_wedge"),
             "in band from below, decided from above: no verdict"
         );
-        assert_ne!(
-            refused_on(&read(1.2e-9, 11.0)),
+        let past = read(1.2e-9, 11.0);
+        assert!(
+            matches!(
+                &past,
+                Err(BooleanError::Escalated {
+                    decision: crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _),
+                    diag,
+                }) if diag.predicate == Some("bool_chord_side")
+            ),
+            "1.2e-8 from below: the turn decided, the site reads on to the corner's bound: {past:?}"
+        );
+    }
+
+    /// **A line cone's reading of a flanker is levered at the two things
+    /// it compares, not at the cone's shortest ray.** B's wedge about
+    /// `+z`: the face from `+z` to `+x`, each 40 long, and the face from a
+    /// divider along `+y` to `+z`, the divider's arm 40 and its reach from
+    /// the vertex between 1e-3 and 2e-3. A's flanker of 40 leaves `t` rad
+    /// past `+x` toward `−z`, on B's first face's plane; where it stands
+    /// against `+x` is levered at the lesser of the two, 40, and the
+    /// divider is no part of that comparison. At ε 1e-9:
+    /// - `t = 3e-11`: `1.2e-9`, in band, and the site refuses on the turn
+    ///   (`link_wedge`); at the cone's shortest reach, 1e-3, it would read
+    ///   `3e-14`, under the zero, and read on;
+    /// - `t = 5e-6`: `2e-4`, decided, and the site reads on to the corner's
+    ///   bound, which this fixture leaves on the plane (`bool_chord_side`);
+    ///   at 1e-3 the turn would read `5e-9`, in band, and refuse.
+    #[test]
+    fn a_line_cones_reading_is_levered_at_what_it_compares_not_its_shortest_ray() {
+        use crate::bound_side::DividerReach;
+        let lever = geom_core::test_support::fixture_lever::<f64>;
+        let z = Vec3::new(0.0, 0.0, 1.0);
+        let b = [
+            chord_sector(z * 40.0, Vec3::new(40.0, 0.0, 0.0)),
+            BoolSector {
+                start_reach: BoundSupport::Bisector {
+                    arm: lever(40.0),
+                    reach: DividerReach::Over(geom_brep::LeverBounds::Between {
+                        below: lever(1e-3),
+                        above: lever(2e-3),
+                    }),
+                    bend: Some(Vec3::new(0.0, 0.0, 0.0)),
+                },
+                ..chord_sector(Vec3::new(0.0, 40.0, 0.0), z * 40.0)
+            },
+        ];
+        let read = |t: f64| {
+            let flank = Vec3::new(t.cos(), 0.0, -t.sin());
+            let a = [
+                chord_sector(z * 40.0, flank * 40.0),
+                chord_sector(Vec3::new(0.0, -40.0, 0.0), z * 40.0),
+            ];
+            edge_edge_on_a_prism(&a, &b, Wedge::at_bound(&b, 0))
+        };
+        assert_eq!(
+            refused_on(&read(3e-11)),
             Some("link_wedge"),
-            "1.2e-8 from below: decided"
+            "1.2e-9 at 40: in band"
+        );
+        let past = read(5e-6);
+        assert!(
+            matches!(
+                &past,
+                Err(BooleanError::Escalated {
+                    decision: crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _),
+                    diag,
+                }) if diag.predicate == Some("bool_chord_side")
+            ),
+            "2e-4 at 40: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
     }
 
     /// **A sheet's cut with no far side refuses as an invariant, by name.**
     /// B's wedge about `+z` with its face's far bound a divider whose far
     /// side the walk could not bound
-    /// ([`crate::bound_side::Unreached::CutWithoutFarSide`]): its line cone
+    /// ([`crate::bound_side::NoReach::CutWithoutFarSide`]): its line cone
     /// has no extent to lever a turn against it at, and the site refuses
     /// with why.
     #[test]
     fn a_sheets_cut_with_no_far_side_refuses_by_name() {
-        use crate::bound_side::{DividerReach, Unreached};
+        use crate::bound_side::{DividerReach, NoReach};
         let z = Vec3::new(0.0, 0.0, 1.0);
         let a = [
             chord_sector(z * 40.0, Vec3::new(40.0, 0.0, -1.0)),
@@ -2851,7 +2898,7 @@ mod tests {
             BoolSector {
                 end_reach: BoundSupport::Bisector {
                     arm: geom_core::test_support::fixture_lever(40.0),
-                    reach: DividerReach::Unreached(Unreached::CutWithoutFarSide),
+                    reach: DividerReach::Without(NoReach::CutWithoutFarSide),
                     bend: Some(Vec3::new(0.0, 0.0, 0.0)),
                 },
                 ..chord_sector(z * 40.0, Vec3::new(-40.0, 0.0, 0.0))

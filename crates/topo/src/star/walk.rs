@@ -9,7 +9,7 @@ use geom_brep::sector_shape::{
 use geom_core::{Band, Decide, Indeterminate, Lever, Real, UnitVec3, Vec3};
 
 use crate::body::Body;
-use crate::bound_side::{BoundSupport, DividerReach, FaceBend, Unreached};
+use crate::bound_side::{BoundSupport, DividerReach, FaceBend, NoReach};
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::live::Proven;
 
@@ -64,10 +64,10 @@ pub(crate) struct Divider<T: Real> {
     /// under half a turn included (decided straight, it is read as a
     /// half-turn's); a cut strictly inside a piece of a tangent plane at
     /// the piece's far side along it, the segment joining its two bounds'
-    /// far points ([`geom_brep::Spread::far_side`]). Unreached at a cone's
+    /// far points ([`geom_brep::Spread::far_side`]). Without one at a cone's
     /// apex, whose rulings no cone of directions holds, and for a cut
     /// whose far side the walk cannot bound
-    /// ([`crate::bound_side::Unreached`]).
+    /// ([`crate::bound_side::NoReach`]).
     reach: DividerReach<T>,
 }
 
@@ -114,10 +114,10 @@ impl<T: Real> Bound<T> {
     /// The extent the bound is read over in a cone of directions, from
     /// below and from above: an edge's reach from the vertex, a divider's
     /// ([`Divider::reach`]), or why it has none.
-    fn reach(&self) -> DividerReach<T> {
+    fn reach(&self) -> Result<geom_brep::LeverBounds<T>, NoReach> {
         match self.leaves {
-            Leaves::Edge(departure) => DividerReach::Over(departure.reach().outside_the_arm()),
-            Leaves::Divider(d) => d.reach,
+            Leaves::Edge(departure) => Ok(departure.reach().outside_the_arm()),
+            Leaves::Divider(d) => d.reach.over(),
         }
     }
 }
@@ -335,7 +335,7 @@ impl<T: Decide> Orbit<T> {
             let dir = UnitVec3::squared(dir);
             let reach = match n {
                 Some(_) => DividerReach::Over(turned),
-                None => DividerReach::Unreached(Unreached::ApexRuling),
+                None => DividerReach::Without(NoReach::ApexRuling),
             };
             bounds.push(Bound {
                 he,
@@ -470,7 +470,7 @@ impl<T: Decide> Star<T> {
             let he = self.bounds[k].he;
             let reach = match n {
                 Some(n) => self.cut_reach(k, dir, n),
-                None => DividerReach::Unreached(Unreached::ApexRuling),
+                None => DividerReach::Without(NoReach::ApexRuling),
             };
             self.bounds.insert(
                 k + 1,
@@ -493,26 +493,30 @@ impl<T: Decide> Star<T> {
     /// decided `dir` inside
     /// ([`tangent_extrema_inside`]), and it reads the segment joining the
     /// two bounds' far points ([`geom_brep::Spread::far_side`]).
-    /// [`Unreached::CutWithoutFarSide`] where a bound has no extent, a
-    /// weight is of no one sign or the far side has none. It is the
-    /// arithmetic of [`crate::link::Dir::drawn`] (the cone's
-    /// `Picture::cut`), which the walk, below the cone, does not call;
+    /// Without a reach where a bound has none, for that bound's reason,
+    /// and [`NoReach::CutWithoutFarSide`] where a weight is of no one sign
+    /// or the far side has none. It is the arithmetic of
+    /// [`crate::link::Dir::drawn`] (the cone's `Picture::cut`), which the
+    /// walk, below the cone, does not call;
     /// `star::walk::tests::a_curved_corners_divider_and_cuts_read_both_bounds_of_its_reach`
     /// holds the two together.
     fn cut_reach(&self, k: usize, dir: Vec3<T>, n: Vec3<T>) -> DividerReach<T> {
         let (end, start) = (self.bounds[k], *self.start(k));
         let (e, s) = (end.dir.get(), start.dir.get());
         let (we, ws) = (s.cross(dir).dot(n), dir.cross(e).dot(n));
-        let far = || {
-            let spread = geom_brep::Spread::of_reach(end.reach().over().ok()?)
+        let far = |re, rs| {
+            geom_brep::Spread::of_reach(re)
                 .weighted(we)?
-                .plus(geom_brep::Spread::of_reach(start.reach().over().ok()?).weighted(ws)?);
-            spread.far_side((e * we + s * ws).norm())
+                .plus(geom_brep::Spread::of_reach(rs).weighted(ws)?)
+                .far_side((e * we + s * ws).norm())
         };
-        far().map_or(
-            DividerReach::Unreached(Unreached::CutWithoutFarSide),
-            DividerReach::Over,
-        )
+        match (end.reach(), start.reach()) {
+            (Err(why), _) | (_, Err(why)) => DividerReach::Without(why),
+            (Ok(re), Ok(rs)) => far(re, rs).map_or(
+                DividerReach::Without(NoReach::CutWithoutFarSide),
+                DividerReach::Over,
+            ),
+        }
     }
 
     /// The first extremum of `datum`'s side strictly inside sector `k`,
@@ -638,7 +642,7 @@ mod tests {
                 matches!(
                     b.support(),
                     crate::bound_side::BoundSupport::Bisector {
-                        reach: DividerReach::Unreached(Unreached::ApexRuling),
+                        reach: DividerReach::Without(NoReach::ApexRuling),
                         ..
                     }
                 ),
@@ -861,7 +865,7 @@ mod tests {
             dividers >= 2,
             "the wall's and the cap's corners are straight: {walked:?}"
         );
-        let reach_of = |b: &Bound<f64>| b.reach().over().expect("every bound here has a reach");
+        let reach_of = |b: &Bound<f64>| b.reach().expect("every bound here has a reach");
         let mut cuts = 0;
         let at = body.resolve_vertex_point(vertex, Proven);
         for n in [
