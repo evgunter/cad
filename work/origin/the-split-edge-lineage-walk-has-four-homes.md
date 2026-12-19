@@ -117,7 +117,11 @@ The homes, now calls to it:
   `BooleanError::SplitLineage` as before.
 - editor-core `names::borders::Obstacles::up_lineage`: the walk over
   the body's records, falling back to `split_from`; panics on a cycle,
-  as before.
+  as before. Its `stop` is a memo across walks, so it still asks it
+  only of keys this walk has not passed: Brent may revisit a key before
+  it refuses, and a memo would end the cycling walk there
+  (`borders::tests::a_lineage_cycle_panics_under_a_stop_at_seen_keys`;
+  `split_lineage_root`'s doc states the requirement).
 - editor-core `names::emit_topo::chase_edge_until` (behind
   `chase_edge_to_table`): the walk over the body's records, falling
   back to the kills' hops (`KilledSplits`). A cycle through the hops

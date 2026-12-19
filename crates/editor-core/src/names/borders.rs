@@ -397,15 +397,18 @@ impl<K: Ord + Clone> Obstacles<K> {
     ///
     /// # Panics
     ///
-    /// Where the lineage cycles. `split_from` holds copies of the recorded
-    /// booleans' `SplitEdge` records, and a copy cycles only where the
-    /// records do, which they never do (`topo::Provenance::SplitEdge`).
+    /// Where the lineage cycles, even where `stop` would end the walk at a
+    /// key it has seen before: `stop` sees each edge once. `split_from`
+    /// holds copies of the recorded booleans' `SplitEdge` records, and a
+    /// copy cycles only where the records do, which they never do
+    /// (`topo::Provenance::SplitEdge`).
     fn up_lineage<T: geom_core::Real>(
         &self,
         body: &Body<T>,
         e: EdgeKey,
-        stop: impl FnMut(EdgeKey) -> bool,
+        mut stop: impl FnMut(EdgeKey) -> bool,
     ) {
+        let mut chain = BTreeSet::new();
         topo::split_lineage_root(
             e,
             |e| match body.edge_provenance_of(e) {
@@ -413,7 +416,7 @@ impl<K: Ord + Clone> Obstacles<K> {
                 Some(_) => None,
                 None => self.split_from.get(&e).copied(),
             },
-            stop,
+            |e| chain.insert(e) && stop(e),
         )
         .unwrap_or_else(|cycle| {
             unreachable!("{cycle}: see `borders::Obstacles::up_lineage`'s Panics")
@@ -674,7 +677,7 @@ mod tests {
     /// A stop that ends the walk at a key an earlier walk saw does not
     /// end a walk that comes back to its own key: the cycle panics.
     #[test]
-    #[should_panic(expected = "so its rows cycle")]
+    #[should_panic(expected = "its SplitEdge records never reach a root")]
     fn a_lineage_cycle_panics_under_a_stop_at_seen_keys() {
         let [e1, e2]: [EdgeKey; 2] =
             [1, 2].map(|i| slotmap::KeyData::from_ffi((1 << 32) | i).into());

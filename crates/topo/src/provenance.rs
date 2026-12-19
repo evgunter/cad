@@ -282,7 +282,10 @@ impl std::error::Error for SplitLineageCycle {}
 /// `parent` reads: Brent's cycle detection keeps one earlier key and
 /// compares each step against it, so the walk needs no bound and no
 /// memory of the chain. On a lineage that cycles, `stop` may be asked
-/// of a key more than once before the walk refuses.
+/// of a key more than once before the walk refuses, so a `stop` that
+/// answers by keys it saw on earlier walks (a memo) must answer false
+/// to a key it has already been asked on this one, or it can end a
+/// cycling walk at that key instead of letting it refuse.
 ///
 /// # Errors
 ///
