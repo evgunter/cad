@@ -7,7 +7,7 @@ opened: 2026-12-15
 priority: P1
 cost: M
 closed: 2026-12-19
-pr: PRNUM
+pr: 9608
 branch: boxfinish/seat-digests-9108
 ---
 
