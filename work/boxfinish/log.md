@@ -4313,3 +4313,11 @@ I read the diff myself (orchestrator's-read tier). Hosted run 49199949950 is gre
 ## 2026-12-19 17:10 UTC: line-pair's delta read out
 
 PR 9083's merge of main is in (head `c03d65762e`). Main's fillet-radials (PR 9119) emits a director for the run into a fillet. The author settled that coupling with a third option of its own: `LineFrom::Along(u)`, where the run records the held unit beside its own length along it. The pair principle holds, so I'm accepting it for now, and the delta read is asked to falsify it. The delta read (`probe/briefs/review-line-pair-delta.md` @ `530394ab3d`) went to both reviewers as one identical message. It covers the 18-item fix list, the ARGUED items (8, 10, parts of 17), the re-cut pins, fresh instances, and run 50511577356 at step level. The implementer holds.
+
+## 2026-12-19 18:29 UTC: two-doors' fix list
+
+Both reviews of PR 9104 (head `48c54bb062`) are in, and one fix list went to the implementer (`probe/briefs/fix-two-doors.md` @ `264fe6050e`). It has two MAJORs:
+- The blanket `Reads` impl carries proof types (`Proposal`, `Along`, `Bisected`, `Located`) across scalars. The reads become opt-in.
+- The merge left two public `Encloses` traits in geom-core, and that turned main's roster census row red. The hosted slow set never ran it, because it picks a slow row only by an edited test file and not by the sources the row reads. A GREEN row is asked for that class.
+
+The `without_tangent` blind spot, which the implementer named, is ruled under item 6: fifteen hand views remain, not eight. They are carried by the derive where it fits, and the rest are named with reasons.
