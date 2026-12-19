@@ -3323,3 +3323,6 @@ Times in this entry are clock readings where given. The first three items happen
     - SR byte 199 → FF.
     - R1 session_01EdpJs6BZL619rydFm71cWQ and R2 session_01EdpJs7zX7QbPqSQJvK4Fqv, both Fable 5.2, at 14:34Z.
     - Brief: review-admission-floor.md @ 9fd7ec8adf5. Record: analysis/second-reviewer/oneround-admission-floor.
+- 2026-12-19 14:39Z — PR 9599: hosted run 50497556919 on 8e9ac9056.
+  - The only red beyond main's two is the window-oracle fuzz row at seed 0xe0e43996cfec8fb9. That seed fails identically on main eb7d6574d, and the class is already filed (`the-window-oracle-fuzz-row-is-red-on-main-at-seed-e23df1835f11f0ba`).
+  - The PR is held for 9580.
