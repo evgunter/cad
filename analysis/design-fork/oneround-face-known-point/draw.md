@@ -10,4 +10,18 @@
 - Models as dispatched, each its own cloud session at main `04a3f9b35bb` (`create_session`, 2026-12-19 01:00Z; both connected with no init error at 01:00:45Z):
   - A = `claude-opus-5-5`, `session_01EdpJs5LZXxgvRaFoHdKSQG`;
   - B = `claude-fable-5-2`, `session_01EdpJs52t9qawLPn6RFMnd4`.
-- Round 1, A delivered (message queued 01:08:15Z) (`round-1/A.md`, verbatim). B pending.
+- Round 1, A delivered (message queued 01:08:15Z) (`round-1/A.md`, verbatim); B delivered (message queued 01:17:13Z) (`round-1/B.md`, verbatim). Both recorded before any reconciliation.
+
+## First reports (before reconciliation)
+
+| | A | B |
+|---|---|---|
+| Recommendation | R: a known point inside the face, added to the reach; door, claims, merge scan unchanged | R: a point decided `In` the face is known on it; door unchanged |
+| Confidence | likely | likely |
+| Current means | per boundary edge: from the edge's middle, the chart segment square to its pcurve into the face, to its first decided crossing with the loops; the segment's middle, confirmed by winding | candidates at the middle of the face's chart window and a step across each edge's middle; known where `topo::contain::face_placement` decides `In`; carried as a token only a decided `In` mints (or the decision's margins) |
+| README sentence | add "or a point of a face's carrier that the face's loops are decided to hold" | add "a point of a face's carrier that the face's boundary is decided to enclose"; also sharpen "never where a caller computes it" (Ev's call) |
+| Second change | none | the refusal names which: a number in the band, or no point known inside the face (`NotKnown` vs `InBand`) |
+| Rejected | carriers differ (main), wedge, keep without refusing, `AllNonzero` sub-region, tessellation | carriers differ (main), shared edge, keep without refusing, existence with no point; a known inner patch is the general form, not built |
+| Measured | nothing (arithmetic) | the bicylinder's lune centres read `In` on their own lune at `Tol::witness()`, stand-off 1 |
+| Off the question | `merge_faces`' `OutsideInventory` arm never refuses at check 12; the lens belongs in the class; the self-loop fixture is invalid | `Reach::of_face_region` takes vertices as bare caller points under a reason string |
+
