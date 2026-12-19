@@ -14,9 +14,9 @@
 //! value lists there, one per end, each riding its arc's component; the
 //! arcs then join like any others, on the carried lane.
 //!
-//! It also holds the readers of a cone's apex on a curved face of the
-//! other operand, which the vertex pierce calls (`vtxfac`), not this
-//! pass: the node the pair's carried section reads the apex at
+//! It also holds the readers of a cone's apex on a face of the other
+//! operand, curved or a plane through it, which the vertex pierce calls
+//! (`vtxfac`), not this pass: the node the pair's carried section reads the apex at
 //! ([`apex_node`]), and the arc a germ leaving the apex rides
 //! ([`apex_arc`]). There the apex is a vertex of the cone, so the
 //! pierce mints the germs, each from the node's arc end it leaves along.
@@ -282,13 +282,13 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
             super::sectors::germ_along(mints.root(operand, e))
         })
     };
-    let trace = |(fa, fb), (la, lb), at, dir| {
+    let trace = |(fa, fb), (la, lb), at| {
         super::join::germ_branch(
             sections,
             (a_operand, fa),
             (b_operand, fb),
             (root(Operand::A, la), root(Operand::B, lb)),
-            (at, dir),
+            at,
             band,
         )
     };
@@ -829,12 +829,13 @@ pub(super) fn bisector_datum<T: Decide>(
 }
 
 /// A face pair, operand `A`'s face first: each face with its body.
-type FacePair<'b, T> = (
+pub(super) type FacePair<'b, T> = (
     (&'b Body<T>, crate::entity::FaceKey),
     (&'b Body<T>, crate::entity::FaceKey),
 );
 
-/// **The node a cone's apex on a curved face of the other operand is**
+/// **The node a cone's apex on a face of the other operand is** (a curved
+/// face, or a plane cutting the cone in two generators through the apex)
 /// in a face pair's carried section: the section and the node's index,
 /// where the section reads the apex at one of its nodes (C5: the apex is
 /// a node where the cone's quadratic form on the partner's tangent plane
@@ -887,9 +888,8 @@ pub(super) fn apex_node<'s, T: Decide + crate::props::AtRestPolicy>(
 
 /// **The arc a germ leaving a cone's apex along `dir` rides**, and the
 /// ray it leaves along, where the apex is node `n` of `section`
-/// ([`apex_node`]), a face pair's carried section on a curved face of
-/// the other operand (C5: a germ leaving a node is minted from its arc
-/// end). The node's null lines are the two rulings in the partner's
+/// ([`apex_node`]), a face pair's carried section on a face of the other
+/// operand (C5: a germ leaving a node is minted from its arc end). The node's null lines are the two rulings in the partner's
 /// tangent plane, and each of its four rays is the end of one listed
 /// arc (both nappes: the ball the section is read over holds the apex).
 /// `dir` is the pierce's own reading of the ruling in its sector

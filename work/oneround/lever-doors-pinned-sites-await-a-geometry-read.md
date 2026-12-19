@@ -136,3 +136,7 @@ Left as they were:
 ## 2026-12-05: `cover::face_reach_below`'s lone vertex (moved from `second_order::reach`)
 
 The link's departure unit (PR 8333) moved one `ExtentBall::point` site, it did not add one: the census tangent sector's arm was read in `link::second_order::reach` (`ExtentBall::point(apex + d).lever_from(apex)`, a point formed from a departure), and is now read in `cover::face_reach_below` off the face's boundary, whose one point-door site is a lone vertex's distance from the pivot. The pin cites its origin (`ExtentBall::point 1 crates/topo/src/cover.rs # from crates/topo/src/link/second_order.rs`); the unit's total of the door's sites is 4 on the base and 4 with it. The site now reads a stored vertex of the face, the body's own geometry, not a point the call site computed. What would take it and its like off the point door is a vertex's extent read by entity (the body and the vertex key), not built there. Its row: `cover::face_reach_below_rows::a_cone_caps_apex_held_lone_is_its_far_point` (a cone cap's apex held as a lone loop is the face's far point, `√1.01` where the circle alone gives `0.2`).
+
+- 2026-12-18 (`sectcone/plane-cone-on-the-value`): `boolean::join::frame_reading`
+  and `boolean::join::surface_pair_reach` are deleted with the plane × cone
+  frame lane; the Boolean reads that pair over the operation's region ball.

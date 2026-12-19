@@ -34,3 +34,5 @@ The draw is pinned as a deterministic row beside the fix, and the fuzz
 passes on its seed.
 
 
+
+- 2026-12-18 (`sectcone/plane-cone-on-the-value`, a local `test-fast.sh -p geom-brep` run): a second seed, `CAD_FUZZ_SEED=0x07ee7c200dbf83e0`, fails the same assertion on a level section: `draw 338: α 1.563020534071616e0, far 2.3067859049481433e2, h 4.155163883744107e-1, τ 0e0` (widest `1.96e-15`). The branch does not touch `pcurve_cache` or the cone section's form.

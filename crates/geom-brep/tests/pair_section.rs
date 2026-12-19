@@ -478,8 +478,7 @@ fn a_seated_loop_has_no_start() {
 
 /// **Every pair the value does not build names its door**, by variant,
 /// with the side each operand stands on in both orders: two planes
-/// (`PlanePlane`), a plane against a cone (`PlaneCone`), a sphere on a
-/// cone's axis
+/// (`PlanePlane`), a sphere on a cone's axis
 /// (`ConeSphereCoaxial`), a torus on it (`ConeTorusCoaxial`) and two
 /// cones through one apex (`Unclassified`). `serves` answers the kind
 /// level. A value that names another door, or a side that does not follow
@@ -502,9 +501,6 @@ fn every_other_pair_is_read_elsewhere() {
     };
     let k = cone(Point3::new(0.0, 0.0, -3.0), z, 0.5);
     let through = cone(Point3::new(0.0, 0.0, -3.0), Vec3::new(1.0, 0.0, 0.0), 0.4);
-    let lifted_plane = Surface::Plane {
-        frame: frame(Point3::new(0.0, 0.0, 1.0), Vec3::new(0.3, 0.0, 1.0)),
-    };
     let ball = Surface::Sphere {
         frame: frame(Point3::new(0.0, 0.0, 1.0), z),
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
@@ -518,15 +514,9 @@ fn every_other_pair_is_read_elsewhere() {
         8.0,
     ));
     type Named = fn(&ClosedDoor) -> bool;
-    let rows: [(&str, &Surface<f64>, &Surface<f64>, Named); 9] = [
+    let rows: [(&str, &Surface<f64>, &Surface<f64>, Named); 7] = [
         ("two planes", &plane, &plane, |d| {
             matches!(d, ClosedDoor::PlanePlane)
-        }),
-        ("plane, cone", &lifted_plane, &k, |d| {
-            matches!(d, ClosedDoor::PlaneCone { plane: First })
-        }),
-        ("cone, plane", &k, &lifted_plane, |d| {
-            matches!(d, ClosedDoor::PlaneCone { plane: Second })
         }),
         ("cone, sphere", &k, &ball, |d| {
             matches!(d, ClosedDoor::ConeSphereCoaxial { cone: First })
@@ -562,10 +552,7 @@ fn every_other_pair_is_read_elsewhere() {
     for (what, a, b, named) in rows {
         let served = !matches!(
             (a.kind(), b.kind()),
-            (
-                geom::SurfaceKind::Plane,
-                geom::SurfaceKind::Plane | geom::SurfaceKind::Cone
-            ) | (geom::SurfaceKind::Cone, geom::SurfaceKind::Plane)
+            (geom::SurfaceKind::Plane, geom::SurfaceKind::Plane)
         );
         assert_eq!(
             geom_brep::pair_section::serves(a.kind(), b.kind()),
@@ -576,6 +563,72 @@ fn every_other_pair_is_read_elsewhere() {
             Ok(SectionRead::Elsewhere(door)) => assert!(named(&door), "{what}: got {door:?}"),
             other => panic!("{what}: read elsewhere, got {other:?}"),
         }
+    }
+}
+
+/// **Two declared-equal walls whose axes meet at a sliver of an angle
+/// are the bisector ellipses' two loops.** Unit walls about `y` and
+/// about `y` turned by `φ` about `z` through the origin, `φ` four
+/// band-widths clear of parallel at their radius: the table reads the
+/// axes as meeting and constructs the bisector ellipses, the one across
+/// both axes with semi-axes `1/cos(φ/2)` and `1`, an `O(φ²)` difference
+/// far inside the band. Both loops turn about the axes' meeting point,
+/// each about its own bisector plane's normal. At a `φ` in the band the
+/// pose's own row escalates (`cc_axes_parallel`). Read on the section
+/// value's pose across a region of the walls' radius
+/// (`geom_brep::CylinderCylinderPose::bisector_planes`).
+#[test]
+fn declared_equal_walls_meeting_at_a_sliver_are_the_bisector_loops() {
+    let b = band();
+    let wall = |phi: f64| geom::Surface::Cylinder {
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(-phi.sin(), phi.cos(), 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+    };
+    let phi = (4.0 * b.escalate()).asin();
+    let (a, c) = (wall(0.0), wall(phi));
+    // `â₁ ± â₂` in closed form: `a₁ − a₂` would read its `y` off
+    // `1 − cos φ`, to `u/φ²`.
+    let (sh, ch) = (phi / 2.0).sin_cos();
+    let (across, along) = (Vec3::new(-sh, ch, 0.0), Vec3::new(ch, sh, 0.0));
+    // The operation's region for two such walls two long about the
+    // origin: the ball about their boxes' overlap, `[−1, 1]³`, radius
+    // `√3`, which levers the tilt by `√3` (four band-widths at the radius
+    // read about seven across it, still definite; the in-band tilt below
+    // reads `0.95·escalate`, still in band).
+    let region = geom_brep::Reach::Ball(geom_brep::ExtentBall::of_box(
+        Point3::new(-1.0, -1.0, -1.0),
+        Point3::new(1.0, 1.0, 1.0),
+    ));
+    let pose = |x: &geom::Surface<f64>, y: &geom::Surface<f64>| {
+        geom_brep::CylinderCylinderPose::decide(x, y, &region, b).expect("two cylinders")
+    };
+    for (label, x, y) in [("a, b", &a, &c), ("b, a", &c, &a)] {
+        let (center, normals) = pose(x, y)
+            .unwrap_or_else(|e| panic!("{label}: a decided pose, got {e:?}"))
+            .bisector_planes()
+            .unwrap_or_else(|| panic!("{label}: the bisector pose"));
+        assert!(
+            (center - Point3::origin()).norm() < 1e-15,
+            "{label}: centre {center:?}"
+        );
+        assert!(
+            normals.iter().any(|m| m.cross(across).norm() < 1e-12)
+                && normals.iter().any(|m| m.cross(along).norm() < 1e-12),
+            "{label}: the bisector planes' normals, got {normals:?}"
+        );
+    }
+    let c = wall(((b.zero() + b.escalate()) / 2.0).asin());
+    for (label, x, y) in [("a, b", &a, &c), ("b, a", &c, &a)] {
+        let got = pose(x, y);
+        assert!(
+            matches!(&got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some("cc_axes_parallel")),
+            "{label} in band: got {:?}",
+            got.map(|p| p.stance())
+        );
     }
 }
 

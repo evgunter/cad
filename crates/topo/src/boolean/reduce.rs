@@ -481,7 +481,7 @@ pub(crate) fn index(k: usize) -> u32 {
 /// makes it live) and `Cone` (the certified line × cone quadratic and
 /// circle × cone roots, the apex-closed containment, the section
 /// certificate's cone rows, the sector and pierce normals, and the
-/// plane × cone germ frame and join). Pair-level refusals fire at the
+/// plane × cone section value the join carries). Pair-level refusals fire at the
 /// sites that EXERCISE an arm (the sweep's crossing lanes, the join's
 /// section table), citing the C5 routing: a cone against a conic the
 /// inventory excludes, or a partner with no frame, refuses there.

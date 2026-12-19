@@ -46,7 +46,7 @@ crates/sweep/src/blend/open/end_face.rs 2
 crates/sweep/src/blend/reach.rs 1
 crates/sweep/src/blend/surgery.rs 6
 crates/sweep/src/lib.rs 1
-crates/topo/src/boolean/join.rs 2
+crates/topo/src/boolean/join.rs 1
 crates/topo/src/boolean/ops.rs 1
 crates/topo/src/census/depth_gap.rs 1
 crates/topo/src/chart_iso.rs 1

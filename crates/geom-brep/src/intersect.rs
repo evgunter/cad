@@ -504,8 +504,11 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
 /// admit what it cannot classify. `note` is then the guard's own text,
 /// or this function's statement where the arm's refusal carries none.
 ///
-/// Plane×cylinder, plane×sphere and sphere×sphere read their closed
-/// forms, which classify every pose they do not escalate; cylinder×sphere
+/// Plane×cylinder, plane×sphere, sphere×sphere and plane×cone read
+/// their closed forms, which classify every pose they do not escalate:
+/// plane×cone at `reach` levered from the apex, not over the section
+/// value's ball, which overstates an edge's reach (the value serves the
+/// Boolean, which reads over its operation's region); cylinder×sphere
 /// and sphere×torus read their decided poses. Plane×NURBS with
 /// plane×Approx over its fit, and NURBS×NURBS with every Approx pairing
 /// over its fits, serve every pose: their section is read whole through
@@ -586,8 +589,10 @@ pub fn route_pose<T: Decide>(
         (Sphere, Plane) => plane_sphere_section(b, a, band).map(drop),
         (Sphere, Sphere) => sphere_sphere_section(a, b, band).map(drop),
         (Plane, Torus) | (Torus, Plane) => torus_pose(crate::PlaneTorusPose::decide(a, b, band)),
-        (Plane, Plane | Cone)
-        | (Cone, Plane | Cylinder | Cone | Sphere | Torus | Nurbs | Approx | Spindle)
+        (Plane, Cone) => plane_cone_section(a, b, reach, band).map(drop),
+        (Cone, Plane) => plane_cone_section(b, a, reach, band).map(drop),
+        (Plane, Plane)
+        | (Cone, Cylinder | Cone | Sphere | Torus | Nurbs | Approx | Spindle)
         | (Cylinder | Sphere | Torus | Nurbs | Approx, Cone)
         | (Cylinder, Torus)
         | (Torus, Cylinder | Torus)
@@ -2762,6 +2767,37 @@ pub fn plane_cone_section<T: Decide>(
     reach: &Reach<T>,
     band: Band,
 ) -> Result<PlaneConeSection<T>, SectionError> {
+    plane_cone_section_read(plane, cone, reach, band).map(|(section, _)| section)
+}
+
+/// **The rows [`plane_cone_section`] decided `Zero` that its section
+/// stands on**, each with the margin it was decided on: the apex on the
+/// plane (`pn_apex_on_plane`), where the section is the apex lane's (the
+/// line pair, the tangent generator or the apex point), and the plane
+/// through the apex tangent to the cone (`pn_apex_section`), where it is
+/// the tangent generator.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct PlaneConeRows {
+    /// `pn_apex_on_plane` decided `Zero`, the apex lane taken.
+    pub(crate) apex: Option<MarginDiag>,
+    /// `pn_apex_section` decided `Zero`: the tangent generator.
+    pub(crate) tangent: Option<MarginDiag>,
+}
+
+/// [`plane_cone_section`], with the rows it decided `Zero` that its
+/// section stands on ([`PlaneConeRows`]): one reading, the same
+/// decisions in the same order.
+///
+/// # Errors
+///
+/// As [`plane_cone_section`].
+#[allow(clippy::too_many_lines)] // the one classification, read in order
+pub(crate) fn plane_cone_section_read<T: Decide>(
+    plane: &impl SectionPlane<T>,
+    cone: &Surface<T>,
+    reach: &Reach<T>,
+    band: Band,
+) -> Result<(PlaneConeSection<T>, PlaneConeRows), SectionError> {
     let Some(site) = plane.site() else {
         return Err(SectionError::WrongLane {
             expected: "plane×cone",
@@ -2846,9 +2882,9 @@ pub fn plane_cone_section<T: Decide>(
     let discr = sin_a * s - cos_a * c.abs();
 
     let apex_gap = site.offset(apex);
-    if decide("pn_apex_on_plane", Margin::of(apex_gap), band).map_err(SectionError::Escalated)?
-        == Sign::Zero
-    {
+    let on_plane = decide_reported("pn_apex_on_plane", Margin::of(apex_gap), band)
+        .map_err(SectionError::Escalated)?;
+    if on_plane.sign == Sign::Zero {
         // Apex lane: generators g(u) = a·cosα + radial(u)·sinα with
         // g·n = 0 ⇔ cos(u − φ) = −cosα·c / (sinα·s). The datum is
         // the discriminant levered at the extent: how far the plane
@@ -2860,7 +2896,7 @@ pub fn plane_cone_section<T: Decide>(
         // stand inside the zero band, the line pair only where the
         // plane dips in by more than the band past its offset, and
         // the apex point only where it clears by as much.
-        let verdict = decide_across(
+        let (verdict, section_margin) = decide_across_reported(
             ["pn_apex_section", "pn_apex_section_floor"],
             Margin::levered(discr, extent).value(),
             apex_gap,
@@ -2891,8 +2927,12 @@ pub fn plane_cone_section<T: Decide>(
         if decide_magnitude(name, bound, band).map_err(SectionError::ApexStandOff)?
             == Magnitude::Zero
         {
+            let rows = PlaneConeRows {
+                apex: Some(on_plane.margin),
+                tangent: (verdict == Sign::Zero).then_some(section_margin),
+            };
             if verdict == Sign::Negative {
-                return Ok(PlaneConeSection::ApexPoint(apex));
+                return Ok((PlaneConeSection::ApexPoint(apex), rows));
             }
             let fan = ApexFan {
                 a,
@@ -2903,34 +2943,40 @@ pub fn plane_cone_section<T: Decide>(
             };
             let phi = fan.azimuth(n);
             let gen_at = |u: T| -> Curve3<T> { Curve3::line(apex, fan.ruling(u)) };
-            return Ok(if verdict == Sign::Zero {
-                // A graze's one root is the extremum of g·n over the
-                // azimuth: φ where the normal leans down the axis
-                // (c < 0), φ + π where it leans up. The residue's
-                // quotient sits up to the band off ∓1 here, and its acos
-                // √(2·band) off the extremum. `c` is definite on this
-                // arm: D Zero puts |c| at tan α·s, and the aperture
-                // guard decided sin α.
-                let half_turn = T::pi() * T::from_f64(0.5);
-                // copysign-mint: asked — the plane × cone graze: the one generator lies a quarter
-                // turn either side of the normal's azimuth by the sign of c, which the apex-reach
-                // decision has made definite on this arm
-                PlaneConeSection::ApexTangentLine(gen_at(phi + half_turn.copysign(c) + half_turn))
-            } else {
-                // Clamped acos argument (outward-rounding can push
-                // it a hair past ±1 at the tangency boundary —
-                // min/max are Real lattice ops, evaluation-legal).
-                let delta = ((T::zero() - cos_a * c) / (sin_a * s))
-                    .min(T::one())
-                    .max(T::zero() - T::one())
-                    .acos();
-                PlaneConeSection::ApexLinePair {
-                    l1: gen_at(phi + delta),
-                    l2: gen_at(phi - delta),
-                }
-            });
+            return Ok((
+                if verdict == Sign::Zero {
+                    // A graze's one root is the extremum of g·n over the
+                    // azimuth: φ where the normal leans down the axis
+                    // (c < 0), φ + π where it leans up. The residue's
+                    // quotient sits up to the band off ∓1 here, and its acos
+                    // √(2·band) off the extremum. `c` is definite on this
+                    // arm: D Zero puts |c| at tan α·s, and the aperture
+                    // guard decided sin α.
+                    let half_turn = T::pi() * T::from_f64(0.5);
+                    // copysign-mint: asked — the plane × cone graze: the one generator lies a quarter
+                    // turn either side of the normal's azimuth by the sign of c, which the apex-reach
+                    // decision has made definite on this arm
+                    PlaneConeSection::ApexTangentLine(gen_at(
+                        phi + half_turn.copysign(c) + half_turn,
+                    ))
+                } else {
+                    // Clamped acos argument (outward-rounding can push
+                    // it a hair past ±1 at the tangency boundary —
+                    // min/max are Real lattice ops, evaluation-legal).
+                    let delta = ((T::zero() - cos_a * c) / (sin_a * s))
+                        .min(T::one())
+                        .max(T::zero() - T::one())
+                        .acos();
+                    PlaneConeSection::ApexLinePair {
+                        l1: gen_at(phi + delta),
+                        l2: gen_at(phi - delta),
+                    }
+                },
+                rows,
+            ));
         }
     }
+    let rows = PlaneConeRows::default();
     // The section of a plane off the apex, or of one whose section
     // starts or reaches past the band from it (steps 2a–2c): the
     // axis-normal circle, else the conic the tilt makes. A Zero here
@@ -2973,12 +3019,13 @@ pub fn plane_cone_section<T: Decide>(
         // here puts `s·arm ≤` the band with `arm ≥ extent`, so
         // `D·extent ≤ sin α·s·extent` is under the band: the two cannot
         // both hold. A zero radius is a size refusal like any other.
-        true => Ok(PlaneConeSection::AxisNormalCircle(Curve3::Circle(
-            geom::Circle::new(
+        true => Ok((
+            PlaneConeSection::AxisNormalCircle(Curve3::Circle(geom::Circle::new(
                 carrier_frame.with_origin(apex + a * t),
                 section_size(rim_r, "axis-normal circle's radius")?,
-            ),
-        ))),
+            ))),
+            rows,
+        )),
         false => {
             let tilt = ConeTilt::new(c, s, (sin_a, cos_a), discr);
             match decide("pn_conic_type", Margin::levered(discr, extent), band)
@@ -3026,10 +3073,10 @@ pub fn plane_cone_section<T: Decide>(
                             section_size(minor, "tilted ellipse's minor semi-axis")?,
                         ),
                     )?;
-                    Ok(PlaneConeSection::TiltedEllipse(e))
+                    Ok((PlaneConeSection::TiltedEllipse(e), rows))
                 }
-                verdict @ (Sign::Zero | Sign::Positive) => {
-                    Ok(PlaneConeSection::OpenConic(OpenConicSection::new(
+                verdict @ (Sign::Zero | Sign::Positive) => Ok((
+                    PlaneConeSection::OpenConic(OpenConicSection::new(
                         if verdict == Sign::Zero {
                             OpenConic::Parabola
                         } else {
@@ -3039,8 +3086,9 @@ pub fn plane_cone_section<T: Decide>(
                         apex,
                         tilt,
                         tilted_section_major(n, s_vec),
-                    )))
-                }
+                    )),
+                    rows,
+                )),
             }
         }
     }

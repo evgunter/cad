@@ -268,9 +268,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("walk_slot_d", &UNIT_TEST),
     ("rh_straddle", &UNIT_TEST),
     ("t", &UNIT_TEST),
-    // `boolean::join`'s unit row that builds an ellipse frame's
-    // escalation by hand, under the curve door's own name.
-    ("ellipse_frame", &UNIT_TEST),
     // `offset_axial`'s unit row does the same for a spiric's frame.
     ("spiric_frame", &UNIT_TEST),
 ];
@@ -641,10 +638,6 @@ const INDIRECT: &[(&str, &str)] = &[
         NOT_A_NAME,
     ),
     (
-        "boolean/cone_frame_rows.rs: declared_equal_walls_meeting_at_a_sliver_are_the_bisector_loops: x",
-        NOT_A_NAME,
-    ),
-    (
         "boolean/contact_verify.rs: a_rim_the_pose_reads_tangent_can_still_escalate_along_the_rim: &first",
         NOT_A_NAME,
     ),
@@ -655,7 +648,6 @@ const INDIRECT: &[(&str, &str)] = &[
     // `geom_brep`'s pose doors (`ConeTorusPose::decide`,
     // `ConeRuledPose::decide*`) take the two surfaces first, not a name.
     ("boolean/join.rs: conic_section_frame_at: sa", NOT_A_NAME),
-    ("boolean/join.rs: line_of: name", CLOSURE_FORWARDS),
     (
         "boolean/join.rs: travel: [name, \"bool_join_arc_clear\"]",
         PAIRED,

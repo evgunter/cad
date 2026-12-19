@@ -116,6 +116,7 @@ pub mod cones;
 pub mod conic_pairs;
 pub mod cylinders;
 pub mod gap;
+pub mod plane_cone;
 pub mod plane_torus;
 pub(crate) mod ruling;
 pub mod spline_implicit;
@@ -131,6 +132,7 @@ pub use cones::{ConeDecision, ConeRead, ConeRuledPose, ConeStance};
 pub use conic_pairs::{PlaneCylinderPose, PlaneSpherePose, SphereSpherePose};
 pub use cylinders::{CcDecision, CcNode, CcStance, CylinderCylinderPose, RegionPlacement};
 pub use gap::Gap;
+pub use plane_cone::PlaneConePose;
 pub use plane_torus::{
     PlaneTorusMeridian, PlaneTorusPose, PtCut, PtPinch, PtStance, plane_torus_closed_form,
 };
@@ -1053,6 +1055,12 @@ pub enum NoCarrier {
     /// A cone's apex touches the other surface, the cone's form definite
     /// on its tangent plane there: an isolated point of the section.
     ApexTouch,
+    /// A plane cuts a cone parallel to a generator, in a parabola, which
+    /// no curve kind holds (C1).
+    Parabola,
+    /// A plane cuts both nappes of a cone, in a hyperbola, which no curve
+    /// kind holds (C1).
+    Hyperbola,
 }
 
 impl NoCarrier {
@@ -1092,6 +1100,32 @@ impl NoCarrier {
                 "a cone's apex touches the other surface at one point, an isolated point of the \
                  section, and no carrier is minted for it"
             }
+            Self::Parabola => {
+                "a plane cuts a cone in a parabola, which no curve kind holds, and no carrier is \
+                 minted for it"
+            }
+            Self::Hyperbola => {
+                "a plane cuts a cone in a hyperbola, which no curve kind holds, and no carrier is \
+                 minted for it"
+            }
+        }
+    }
+
+    /// **The open conic a plane × cone component is**, where it is one
+    /// ([`Self::Parabola`], [`Self::Hyperbola`]).
+    #[must_use]
+    pub const fn open_conic(self) -> Option<crate::OpenConic> {
+        match self {
+            Self::Parabola => Some(crate::OpenConic::Parabola),
+            Self::Hyperbola => Some(crate::OpenConic::Hyperbola),
+            Self::Tangent
+            | Self::Pinch
+            | Self::Touch
+            | Self::WallRegion
+            | Self::RowRegion
+            | Self::ChartLoop
+            | Self::SplinePairWhole
+            | Self::ApexTouch => None,
         }
     }
 
@@ -1101,8 +1135,8 @@ impl NoCarrier {
     /// only to part.
     /// A loop on a chart and a spline pair's section are components the
     /// kernel does not carry yet, and a section leaving a wall at its
-    /// corner or along a handed-in row is one it mints no carrier for
-    /// yet.
+    /// corner or along a handed-in row, or a plane × cone parabola or
+    /// hyperbola, is one it mints no carrier for yet.
     #[must_use]
     pub const fn recourse(self) -> &'static str {
         match self {
@@ -1113,9 +1147,12 @@ impl NoCarrier {
             // which is not carried (`ChartLoop`), so parting is the one
             // way through.
             Self::Touch => geom_core::move_recourse!("so the surfaces clearly part"),
-            Self::WallRegion | Self::RowRegion | Self::ChartLoop | Self::SplinePairWhole => {
-                geom_core::NOT_YET_ENDING
-            }
+            Self::WallRegion
+            | Self::RowRegion
+            | Self::ChartLoop
+            | Self::SplinePairWhole
+            | Self::Parabola
+            | Self::Hyperbola => geom_core::NOT_YET_ENDING,
         }
     }
 }
@@ -1284,6 +1321,8 @@ pub enum PairPose<T: Real> {
     SphereSphere(SphereSpherePose<T>),
     /// Plane × cylinder.
     PlaneCylinder(PlaneCylinderPose<T>),
+    /// Plane × cone.
+    PlaneCone(PlaneConePose<T>),
 }
 
 impl<T: Real> PairPose<T> {
@@ -1304,7 +1343,8 @@ impl<T: Real> PairPose<T> {
             | Self::SplinePair(_)
             | Self::PlaneSphere(_)
             | Self::SphereSphere(_)
-            | Self::PlaneCylinder(_) => None,
+            | Self::PlaneCylinder(_)
+            | Self::PlaneCone(_) => None,
         }
     }
 }
@@ -1346,6 +1386,7 @@ impl<T: Decide> PairPose<T> {
             Self::PlaneSphere(p) => p.operands(),
             Self::SphereSphere(p) => p.operands(),
             Self::PlaneCylinder(p) => p.operands(),
+            Self::PlaneCone(p) => p.operands(),
         }
     }
 
@@ -1380,6 +1421,7 @@ impl<T: Decide> PairPose<T> {
             Self::PlaneSphere(p) => p.ball(),
             Self::SphereSphere(p) => p.ball(),
             Self::PlaneCylinder(p) => p.region(),
+            Self::PlaneCone(p) => p.region(),
         }
     }
 
@@ -1402,7 +1444,8 @@ impl<T: Decide> PairPose<T> {
             | Self::SplinePair(_)
             | Self::PlaneSphere(_)
             | Self::SphereSphere(_)
-            | Self::PlaneCylinder(_) => false,
+            | Self::PlaneCylinder(_)
+            | Self::PlaneCone(_) => false,
         }
     }
 }
@@ -1629,7 +1672,13 @@ pub fn pair_section<T: Decide>(
                 .map(SectionRead::Built)
         }
         Arm::PlanePlane => Ok(SectionRead::Elsewhere(ClosedDoor::PlanePlane)),
-        Arm::PlaneCone(plane) => Ok(SectionRead::Elsewhere(ClosedDoor::PlaneCone { plane })),
+        Arm::PlaneCone => {
+            let region = region_of("plane×cone")?;
+            match PlaneConePose::decide(a, b, region, band) {
+                Some(pose) => plane_cone::plane_cone(pose?, band).map(SectionRead::Built),
+                None => wrong("a plane and a cone"),
+            }
+        }
         Arm::Unlaned(which) => Ok(SectionRead::Elsewhere(ClosedDoor::Unclassified {
             which,
             why: route(ka, kb).note,
@@ -1666,9 +1715,7 @@ enum Arm {
     SplinePair,
     /// Two planes, the value's door elsewhere ([`ClosedDoor::PlanePlane`]).
     PlanePlane,
-    /// A plane and a cone, the plane on the side named
-    /// ([`ClosedDoor::PlaneCone`]).
-    PlaneCone(PairSide),
+    PlaneCone,
     /// A pair no section lane reads, named ([`ClosedDoor::Unclassified`]).
     Unlaned(&'static str),
 }
@@ -1694,8 +1741,7 @@ fn arm(ka: SurfaceKind, kb: SurfaceKind) -> Arm {
         | (Nurbs | Approx, Plane | Cylinder | Sphere | Torus) => Arm::SplineImplicit,
         (Nurbs | Approx, Nurbs | Approx) => Arm::SplinePair,
         (Plane, Plane) => Arm::PlanePlane,
-        (Plane, Cone) => Arm::PlaneCone(PairSide::First),
-        (Cone, Plane) => Arm::PlaneCone(PairSide::Second),
+        (Plane, Cone) | (Cone, Plane) => Arm::PlaneCone,
         (Cone, Nurbs | Approx) | (Nurbs | Approx, Cone) => Arm::Unlaned("cone×spline"),
         (Spindle, Plane | Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx)
         | (Plane | Cylinder | Cone | Sphere | Torus | Nurbs | Approx, Spindle) => {
@@ -1747,21 +1793,17 @@ pub fn serves(a: SurfaceKind, b: SurfaceKind) -> bool {
         | Arm::PlaneSphere
         | Arm::SphereSphere
         | Arm::PlaneCylinder
+        | Arm::PlaneCone
         | Arm::ConeRuled
         | Arm::ConeSphere => true,
-        Arm::SplineImplicit
-        | Arm::SplinePair
-        | Arm::PlanePlane
-        | Arm::PlaneCone(_)
-        | Arm::Unlaned(_) => false,
+        Arm::SplineImplicit | Arm::SplinePair | Arm::PlanePlane | Arm::Unlaned(_) => false,
     }
 }
 
 /// **Whether the section of kinds `a` and `b` is read across the region
 /// its reader hands**, read off the one dispatch ([`arm`]): a pair with no
 /// bounded side, a plane, cylinder or cone against another (the value's
-/// two cylinders, plane and cylinder and cone pairs, and the plane × cone
-/// door, [`ClosedDoor::PlaneCone`]). A pair with a sphere or a torus side
+/// two cylinders, plane and cylinder, plane and cone, and cone pairs). A pair with a sphere or a torus side
 /// is read over that side's own ball, plane × plane over its line, and a
 /// spline pair over its knot rectangle, none of them across the region.
 #[must_use]
@@ -1769,10 +1811,9 @@ pub fn reads_region(a: SurfaceKind, b: SurfaceKind) -> bool {
     match arm(a, b) {
         // Kept by hand beside the dispatch it mirrors: the arms that ask
         // `region_of` in `pair_section` (cylinder×cylinder, a cone against
-        // a cylinder or a cone, plane×cylinder) and the plane × cone door,
-        // which reads `DoorReach::region` (`ClosedDoor::read`). An arm that
+        // a cylinder or a cone, plane×cylinder, plane×cone). An arm that
         // starts or stops reading the region changes its row here.
-        Arm::CylinderCylinder | Arm::ConeRuled | Arm::PlaneCylinder | Arm::PlaneCone(_) => true,
+        Arm::CylinderCylinder | Arm::ConeRuled | Arm::PlaneCylinder | Arm::PlaneCone => true,
         Arm::CylinderSphere
         | Arm::SphereTorus
         | Arm::CylinderTorus
@@ -2990,7 +3031,10 @@ fn march_over_the_ball(
             )));
         }
         // Every component is a closed form, so none asks the march.
-        PairPose::PlaneSphere(_) | PairPose::SphereSphere(_) | PairPose::PlaneCylinder(_) => {
+        PairPose::PlaneSphere(_)
+        | PairPose::SphereSphere(_)
+        | PairPose::PlaneCylinder(_)
+        | PairPose::PlaneCone(_) => {
             return Err(CarryError::Desync(
                 "a conic pair's march asked past its closed forms",
             ));
@@ -4304,7 +4348,9 @@ impl<T: Decide> CarriedComponent<T> {
 
     /// **Whether the foot parameter `t` lies within the span**, where
     /// that is a question: on an open arc of a circle or an ellipse,
-    /// whose carrier runs on past the span's ends round the whole conic.
+    /// whose carrier runs on past the span's ends round the whole conic,
+    /// and on an open component on a line, whose carrier runs on past
+    /// both ends (read at each end as below, [`clear_of`]).
     /// `t` is read in the turn the span starts, and decided under its
     /// last end by its gap from that end in metres
     /// ([`Span::end_gap`](crate::curve_pair::Span::end_gap), at the inf of
@@ -4343,6 +4389,17 @@ impl<T: Decide> CarriedComponent<T> {
     /// inside by its own gap, outside by its reach
     /// (`section_site_in_span_past_straddle`).
     fn within_span(&self, t: T, along: f64, band: Band) -> Result<Option<T>, SiteRefusal> {
+        use crate::curve_pair::{Span, SpanEnd};
+        // An open component on a line, read against both ends: a ray
+        // from a node (plane × cone's apex) shares its line with the ray
+        // leaving the node the other way, so the line alone does not
+        // say which a site is on.
+        if matches!(self.carrier, Curve3::Line(_)) && !self.closed() {
+            let span = Span::new(&self.carrier, self.span);
+            let clear = clear_of(&span, t, SpanEnd::Start, along, band)?
+                && clear_of(&span, t, SpanEnd::Stop, along, band)?;
+            return Ok(clear.then_some(t));
+        }
         // An open conic component, read in its carrier's own period.
         let (Some(_), Some(turn), false) =
             (self.carrier.conic(), self.carrier.period(), self.closed())
@@ -4355,9 +4412,9 @@ impl<T: Decide> CarriedComponent<T> {
             ));
         }
         let t = turn.at_or_above(t, self.span.0);
-        use crate::curve_pair::{GapMeter, Span, SpanEnd};
-        use geom_core::k_stats::{decide_nonzero, decide_nonzero_reported, straddle};
-        use geom_core::{Decided, NonzeroSign, Sign};
+        use crate::curve_pair::GapMeter;
+        use geom_core::NonzeroSign;
+        use geom_core::k_stats::{decide_nonzero_reported, straddle};
         // The gap to the last end, metered over the gap itself
         // (`Span::end_gap`). Each acted-on side is read under the meter
         // that makes it sound: inside, and past by more than twice the
@@ -4368,13 +4425,6 @@ impl<T: Decide> CarriedComponent<T> {
             0.0
         } else {
             along
-        };
-        let decided = |(sign, margin): (NonzeroSign, _)| Decided {
-            sign: match sign {
-                NonzeroSign::Positive => Sign::Positive,
-                NonzeroSign::Negative => Sign::Negative,
-            },
-            margin,
         };
         if along > 0.0 {
             let within = |by: f64| span.end_gap(t, SpanEnd::Start, GapMeter::Clear).less(by);
@@ -4387,40 +4437,13 @@ impl<T: Decide> CarriedComponent<T> {
                     .map_err(SiteRefusal::Escalated)?;
                 return Err(SiteRefusal::Escalated(straddle(
                     SITE_PAST_SPAN_STRADDLE,
-                    decided(past_start),
-                    decided(own),
+                    decided_of(past_start),
+                    decided_of(own),
                     band,
                 )));
             }
         }
-        let inside = span.end_gap(t, SpanEnd::Stop, GapMeter::Clear).less(along);
-        match decide_nonzero(SITE_IN_SPAN, inside, band) {
-            Ok(NonzeroSign::Positive) => return Ok(Some(t)),
-            Ok(NonzeroSign::Negative) => {}
-            Err(diag) => return Err(SiteRefusal::Escalated(diag)),
-        }
-        let reach = 2.0 * band.zero() + along;
-        let past = |meter| span.end_gap(t, SpanEnd::Stop, meter).less(-reach);
-        let far = decide_nonzero_reported(SITE_PAST_SPAN, past(GapMeter::Clear), band)
-            .map_err(SiteRefusal::Escalated)?;
-        if far.0 == NonzeroSign::Negative {
-            return Ok(None);
-        }
-        let near = decide_nonzero_reported(SITE_PAST_SPAN_NEAR, past(GapMeter::Within), band)
-            .map_err(SiteRefusal::Escalated)?;
-        match near.0 {
-            NonzeroSign::Positive => Err(SiteRefusal::Desync(
-                "a witness read past the span reads inside it nearer by twice the zero",
-            )),
-            // Past by more than the reach at the sup, nearer at the inf:
-            // the carrier's speed over the gap leaves the site undecided.
-            NonzeroSign::Negative => Err(SiteRefusal::Escalated(straddle(
-                SITE_PAST_SPAN_STRADDLE,
-                decided(near),
-                decided(far),
-                band,
-            ))),
-        }
+        Ok(clear_of(&span, t, SpanEnd::Stop, along, band)?.then_some(t))
     }
 
     /// **This component's end at the node `n`** ([`ArcPlace::AtEnd`]),
@@ -4622,15 +4645,15 @@ pub enum SiteReading<T: Real> {
     OnArc(SiteFoot<T>),
 }
 
-/// **A pick of one branch of a face pair's section**: which loop,
-/// component or line a site rides. It selects and holds no geometry:
-/// the branch itself is a [`CarriedComponent`], or the loop or line the
-/// reader's own reading of the pair returns.
+/// **A pick of one branch of a face pair's section**: which loop or
+/// component a site rides. It selects and holds no geometry: the branch
+/// itself is a [`CarriedComponent`], or the loop the reader's own
+/// reading of the pair returns.
 ///
 /// It is decided once, at the site, and every reader of that site
 /// selects by the value rather than deciding again. So a reader selects
 /// with the reading the pick was made with: the same carried section,
-/// the same margin, or the same list of lines.
+/// or the same margin.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SectionPick {
     /// Nothing to choose: the section is one loop, loops that one frame
@@ -4642,11 +4665,6 @@ pub enum SectionPick {
     /// node, which is on several, the arc whose end the site was read
     /// from.
     Component(usize),
-    /// Of a section that is two lines through one point (a plane
-    /// through a cone's apex): the line with this index, `0` or `1`,
-    /// in the order the pair's reading lists its two lines. The site
-    /// lies on that line, or at the common point runs along it.
-    Line(usize),
 }
 
 /// **One end of a component's span**: its first parameter or its last
@@ -4713,6 +4731,66 @@ const SITE_PAST_SPAN_NEAR: &str = "section_site_in_span_past_near";
 /// The witness past by more than the reach at the sup and by less at the
 /// inf: the two bounds of one undecided overshoot.
 const SITE_PAST_SPAN_STRADDLE: &str = "section_site_in_span_past_straddle";
+
+/// `sign` as a [`Decided`]'s sign, with its margin.
+fn decided_of(
+    (sign, margin): (geom_core::NonzeroSign, geom_core::MarginDiag),
+) -> geom_core::Decided {
+    geom_core::Decided {
+        sign: match sign {
+            geom_core::NonzeroSign::Positive => Sign::Positive,
+            geom_core::NonzeroSign::Negative => Sign::Negative,
+        },
+        margin,
+    }
+}
+
+/// **Whether the witness `t` stands clear inside `span` from its `end`**
+/// ([`CarriedComponent::within_span`]): `true` where its gap from the end,
+/// widened by the foot's reach `along`, is decided inside
+/// (`section_site_in_span`); `false` where it stands past the end by more
+/// than twice the zero and `along` (`section_site_in_span_past`). Past by
+/// less is a desync (`section_site_in_span_past_near`), and the two
+/// meters disagreeing escalates on both bounds.
+fn clear_of<T: Decide>(
+    span: &crate::curve_pair::Span<'_, T>,
+    t: T,
+    end: crate::curve_pair::SpanEnd,
+    along: f64,
+    band: Band,
+) -> Result<bool, SiteRefusal> {
+    use crate::curve_pair::GapMeter;
+    use geom_core::NonzeroSign;
+    use geom_core::k_stats::{decide_nonzero, decide_nonzero_reported, straddle};
+    let inside = span.end_gap(t, end, GapMeter::Clear).less(along);
+    match decide_nonzero(SITE_IN_SPAN, inside, band) {
+        Ok(NonzeroSign::Positive) => return Ok(true),
+        Ok(NonzeroSign::Negative) => {}
+        Err(diag) => return Err(SiteRefusal::Escalated(diag)),
+    }
+    let reach = 2.0 * band.zero() + along;
+    let past = |meter| span.end_gap(t, end, meter).less(-reach);
+    let far = decide_nonzero_reported(SITE_PAST_SPAN, past(GapMeter::Clear), band)
+        .map_err(SiteRefusal::Escalated)?;
+    if far.0 == NonzeroSign::Negative {
+        return Ok(false);
+    }
+    let near = decide_nonzero_reported(SITE_PAST_SPAN_NEAR, past(GapMeter::Within), band)
+        .map_err(SiteRefusal::Escalated)?;
+    match near.0 {
+        NonzeroSign::Positive => Err(SiteRefusal::Desync(
+            "a witness read past the span reads inside it nearer by twice the zero",
+        )),
+        // Past by more than the reach at the sup, nearer at the inf:
+        // the carrier's speed over the gap leaves the site undecided.
+        NonzeroSign::Negative => Err(SiteRefusal::Escalated(straddle(
+            SITE_PAST_SPAN_STRADDLE,
+            decided_of(near),
+            decided_of(far),
+            band,
+        ))),
+    }
+}
 
 /// **The node `p` stands at**, among `nodes`, the first test of every
 /// reading of a site (C5): `p`'s distance from each node against the

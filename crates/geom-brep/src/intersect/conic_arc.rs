@@ -325,6 +325,19 @@ impl<T: Real> OpenConicSection<T> {
         self.conic
     }
 
+    /// **Each branch's vertex**, a point of the section on it: the near
+    /// branch's, then, on a hyperbola, the far one's. Each is the
+    /// branch's frame origin ([`ConicBranch`]), on the plane by its
+    /// construction and on the cone to the closed form's rounding.
+    #[must_use]
+    pub fn vertices(&self) -> Vec<Point3<T>> {
+        let mut out = vec![self.near().frame.origin()];
+        if self.conic == OpenConic::Hyperbola {
+            out.push(self.far().frame.origin());
+        }
+        out
+    }
+
     /// The branch about the near vertex: the parabola's only one, and
     /// the hyperbola's branch that stays finite as the plane tilts to
     /// a generator.

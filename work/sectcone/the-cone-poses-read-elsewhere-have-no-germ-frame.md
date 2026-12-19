@@ -58,3 +58,9 @@ over the frame's region), a second spelling of which poses are elsewhere.
 A frame built here should dispatch on the door (`ClosedDoor::read`'s
 `ClosedSection` names the circles about the common axis), not re-decide the
 poses.
+
+- 2026-12-18 (`sectcone/plane-cone-on-the-value`): `pk_germ_frame` is
+  deleted; plane × cone rides the carried lane, its axis-normal circle a
+  closed component of the value. The shared-axis frame this item names as
+  its model now lives only in `PlaneConePose`'s components, not in a frame
+  arm, so a fix here reads these poses on the value as plane × cone does.

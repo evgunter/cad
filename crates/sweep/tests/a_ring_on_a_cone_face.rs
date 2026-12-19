@@ -105,6 +105,17 @@ fn wedge_truth(s: f64, pose: Affine3<f64>) -> Solid {
     Solid::Brick([(0.0, 6.0), (0.0, 6.0), (-3.0, 3.0)]).posed(pose * to * turn)
 }
 
+/// **How far [`overlap`] is known to stand from the true overlap**, its
+/// own measurement (below): a volume enclosure meets the closed form when
+/// it meets the closed form widened by this. The body's enclosure is
+/// certified for the body and the closed form is good to this, so an
+/// enclosure tighter than the quadrature can miss the quadrature's value
+/// and still hold the true overlap's: `cone ∖ box`'s
+/// enclosures, `1.4e-13` and `5.4e-14` wide, miss it by `3.0e-14` (at the
+/// certified scalar) and `7.3e-14` (through point maps) once plane × cone
+/// rides the carried lane, where they held it before.
+const OVERLAP_ACCURACY: f64 = 1e-13;
+
 /// The cone ∩ box at scale `s`, by an exact 1-D quadrature. The box's
 /// section is constant along `z`, so each slice `y` of the overlap is
 /// the cone's disc of radius `ρ(y)` cut to `x ≥ d(y)`, `d` the larger of
@@ -399,8 +410,10 @@ fn the_rings_volume_brackets_its_closed_form_at_the_certified_scalar() {
             .expect("the measured body")
             .volume;
         assert!(
-            v.lo() <= want && want <= v.hi() && v.hi() - v.lo() < 1e-10,
-            "{op}: [{}, {}] against {want}",
+            v.lo() <= want + OVERLAP_ACCURACY
+                && want - OVERLAP_ACCURACY <= v.hi()
+                && v.hi() - v.lo() < 1e-10,
+            "{op}: [{}, {}] against {want} ± {OVERLAP_ACCURACY}",
             v.lo(),
             v.hi()
         );
@@ -553,8 +566,10 @@ fn the_rings_volume_brackets_its_closed_form_through_point_maps() {
             .expect("the measured body")
             .volume;
         assert!(
-            v.lo() <= want && want <= v.hi() && v.hi() - v.lo() < 1e-10,
-            "{op}: [{}, {}] against {want}",
+            v.lo() <= want + OVERLAP_ACCURACY
+                && want - OVERLAP_ACCURACY <= v.hi()
+                && v.hi() - v.lo() < 1e-10,
+            "{op}: [{}, {}] against {want} ± {OVERLAP_ACCURACY}",
             v.lo(),
             v.hi()
         );

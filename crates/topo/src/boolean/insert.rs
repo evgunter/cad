@@ -591,21 +591,32 @@ pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
             ),
         })
         .collect::<Result<Vec<_>, BooleanError>>()?;
-    // Each germ's branch, decided once, at the A site.
+    // Each germ's branch, decided once, at the A site. At a cone's apex
+    // on a plane through it that cuts the cone in two generators, the
+    // apex is the node of the pair's section (C5): a germ leaving it
+    // rides the arc the node lists along its direction, as the pierce at
+    // the apex reads it (`vtxfac`, `node::apex_arc`), since the site, the
+    // node, names no arc.
     let site = a_body.resolve_vertex_point(contact.a, Proven);
     let branches = survivors
         .iter()
         .zip(&loci)
         .zip(&dirs)
         .map(|((r, &l), dir)| {
-            super::join::germ_branch(
-                &declared.sections,
-                (a_body, a_sectors[r.a].face),
-                (b_body, b_sectors[r.b].face),
-                l,
-                (site, dir.dir.map(geom_core::Real::without_tangent)),
-                band,
-            )
+            let pair = ((a_body, a_sectors[r.a].face), (b_body, b_sectors[r.b].face));
+            if super::vtxfac::apex_line_pair(&declared.sections, pair)
+                && let Some(node) = super::node::apex_node(&declared.sections, pair, site, band)?
+            {
+                let arm = a_sectors[r.a].arm.min(b_sectors[r.b].arm);
+                return super::node::apex_arc(
+                    node,
+                    dir.dir.map(geom_core::Real::without_tangent),
+                    arm.without_tangent(),
+                    band,
+                )
+                .map(|(branch, _)| branch);
+            }
+            super::join::germ_branch(&declared.sections, pair.0, pair.1, l, site, band)
         })
         .collect::<Result<Vec<_>, BooleanError>>()?;
     // Each survivor's cut in each solid's walk. A germ along an edge of
