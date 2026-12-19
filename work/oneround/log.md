@@ -3171,3 +3171,15 @@ Times in this entry are clock readings where given. The first three items happen
     - Brief: `briefs/review-march-state.md` @ `0a7272fb5dc`.
     - R1 `session_01EdpJs67M51FoEiUei8xDaH`; R2 `session_01EdpJs7oz71m9snVKnnMyxC`.
     - The lane is frozen.
+- 12:25Z **PR 9580 (floor): the lane's scope is in** (wip `6b34e2a64`, nothing pushed to the PR).
+  - **N1/N2 re-anchoring:**
+    - planes and lines: M, the origin moved at the mint (before pcurves);
+    - a cone held as (axis point at the piece, radius, slope), STEP's own form: L–XL (about 1,500 apex lines in about 200 files).
+    - The lane proposes two units stacked under the floor, or cut B: the floor lands asking only geometric lengths, and stored points stay unasked until re-anchoring lands.
+  - **N3:** one suite row. It refuses natural geometry at the least ε (a 5 km mirror) **and at the default ε** (a 1 m arc with a 50 nm sag, R = 2.5e6 m). A local form is XL and does not serve the closed forms that read the centre.
+  - **The composed frame:** the one-way chain fits (10.64 u·D). The read-back through transposes has a frame term of up to 92 u·D at `check_rigid`'s admitted defect.
+- **The approved Stored-lengths bullet refuses natural geometry, and Ev's approval named this class to be counted first, so it goes to Ev on PR 9580 as a design fork.**
+  - The draw is on `analysis/design-fork/oneround-reach-lengths` @ `eff06047e8d`: bytes 226 and 124, two designers.
+  - A `session_01EdpJs8Mh5Ps8UQnXKv1suj`, B `session_01EdpJs8jjtbSjdJdQ7YipZY`, dispatched 12:18Z with the problem only (briefs `reach-lengths-to-{A,B}.md` @ `c142aac9ec0`).
+  - The floor lane holds; it was asked, read only, whether cut B leaves any bare reading past the band.
+- **PR 9031:** sent the family's figures and asked for a scope (which deleted charges sit on a read-back, (i) a tighter mint bound, or (ii) the charge kept) before ruling under its own "the composed-frame charge stays" clause.
