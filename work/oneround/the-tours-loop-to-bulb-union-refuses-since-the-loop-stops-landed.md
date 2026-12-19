@@ -1,7 +1,7 @@
 ---
-id: the-tours-partial-revolve-fillet-refuses-since-the-loop-stops-landed
+id: the-tours-loop-to-bulb-union-refuses-since-the-loop-stops-landed
 kind: issue
-title: The tour's wall-2 fillet on a partial revolve refuses UnsupportedChain since PR 9446 landed
+title: The tour's wall 3 (join the loop to the bulb) refuses SplineCrossingUnsettled since PR 9446 landed
 status: open
 opened: 2026-12-19
 priority: P0
@@ -11,12 +11,18 @@ cost: M
 
 **Main is red** in `demos/tour`'s scene walk at ε 1e-12
 (`eps_regression::tour_runs_green_at_eps_1e_12`) and at the least ε
-(`tour_runs_green_at_the_least_eps`). Wall 2, "fillet the neck→flare corner
-on a partial revolve (open rim) at the radius the band authors for that
-wall", now refuses typed:
-`BlendRefusal { verb: Fillet, error: UnsupportedChain { edge: EdgeKey(20v1), detail: "an open chain link is not plane–plane, ruled, or a band of revolution b…" } }`
-(`demos/tour/tests/eps_regression.rs:84`, `demos/tour/src/walls.rs:85`). At the least ε, wall 3 (the annular mate)
-also refuses with a different refusal from the one it pins (`SplineCrossingUnsettled … why: Floor`).
+(`tour_runs_green_at_the_least_eps`). Wall 3, "join the loop to the bulb
+(annular mate)", a union, now refuses
+`SplineCrossingUnsettled { operand: A, edge: EdgeKey(14v1), face: FaceKey(3v3), face_of: B, why: Floor }`
+in place of the `GermFrameUnsupported` it pins, and the walk panics at
+`demos/tour/src/walls.rs:85` ("the wall MOVED"). The refusal comes from the
+spline-face crossing reader, whose end seeds go through
+`spline_face::end_state`, which PR 9446 moved onto the door's `foot`.
+
+Wall 2's line in the log ("REFUSED TYPED … UnsupportedChain") is the
+refusal wall 2 pins, the same before and after PR 9446; this file first
+named it as the failure by mistake (corrected 2026-12-19 by the loop-stops
+lane's reading of the hosted jobs 155680121193 and 155681505290).
 
 **Bisected locally** (release `ci-tour` profile, the hosted command):
 - `origin/main` @ `02e8b146d2` refuses after 252 s;
@@ -34,8 +40,8 @@ as `skipped` (head `5144893c08`), so the change merged without the walk
 running. Why the change filter skipped them for a diff into geom,
 geom-brep and topo is the second half of this issue.
 
-**Owed:** the loop-stops lane finds which stop changed the band-of-revolution
-reading on that chain link, and fixes it on a branch off main (the tour authors this fillet as
+**Owed:** the loop-stops lane finds which stop moved wall 3's crossing
+reading (`end_state` on the door's `foot` first), and fixes it on a branch off main (the tour authors this union as
 geometry a user writes naturally, so a new refusal here is not an acceptable
 refusing class under PR 8299's word).
 It also says why the filter skipped the walk.
