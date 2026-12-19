@@ -3544,3 +3544,5 @@ Times in this entry are clock readings where given. The first three items happen
 - **PR 9607:** the main merge `d13de378e8` is cleared to push. The only conflict was the unit row: main's frontmatter, the fix pass's sentence.
 - 18:50Z — **PR 9596 MERGED** into `oneround/ev-definite-sign` as `a147c6195c`, every check on `5e9180878d` green or skipped. U1b is told to merge it and build. Unsubscribed from 9596.
 - 18:59Z — **PR 9013 MERGED** to main as `d988c5f38b` (gate ok, lint, closure green on `70b1cf2144`). The 9017 lane is told to merge it into the yes state and push once. Unsubscribed from 9013; subscribed to 9017.
+- 19:27Z — **PR 9607, run 50525785039 on `d13de378e8`** (fix pass 1 plus main): the one red job is the slow set, on main's window-oracle fuzz row at 1e-12 (seed `0x3e820e6363860226`, a new seed for the two open items). `gate ok` is red only through it. Everything else is green. Commented once (7873308835).
+  - PR 7948's head `a147c6195c` (with 9596) is all green.
