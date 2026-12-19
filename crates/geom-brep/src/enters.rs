@@ -482,7 +482,7 @@ pub struct ParallelNormal<T: Real> {
     margin: MarginDiag,
 }
 
-/// The verdict of [`ParallelNormal::sense`]: [`EntersMaterial`] for a
+/// The verdict of [`parallel_sense`]: [`EntersMaterial`] for a
 /// direction parallel to the face's normal, which is never `Tangent`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ParallelSense {
@@ -582,7 +582,7 @@ pub fn parallel_sense<T: Decide>(
 }
 
 /// **The F3 sense margin**, the core [`enters_material`] and
-/// [`ParallelNormal::sense`] share: `dir`'s unit component along the
+/// [`parallel_sense`] share: `dir`'s unit component along the
 /// outward normal, levered at `arm` once the arm is decided positive
 /// (`"enters_material_arm"`).
 fn sense_margin<T: Decide>(
