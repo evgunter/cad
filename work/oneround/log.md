@@ -3546,3 +3546,9 @@ Times in this entry are clock readings where given. The first three items happen
 - 18:59Z — **PR 9013 MERGED** to main as `d988c5f38b` (gate ok, lint, closure green on `70b1cf2144`). The 9017 lane is told to merge it into the yes state and push once. Unsubscribed from 9013; subscribed to 9017.
 - 19:27Z — **PR 9607, run 50525785039 on `d13de378e8`** (fix pass 1 plus main): the one red job is the slow set, on main's window-oracle fuzz row at 1e-12 (seed `0x3e820e6363860226`, a new seed for the two open items). `gate ok` is red only through it. Everything else is green. Commented once (7873308835).
   - PR 7948's head `a147c6195c` (with 9596) is all green.
+- 19:29Z — **Corner fork: round 21's key legs are in** (`lane/round21-N1N2-keylegs-1928.md` @ `be663389a8`; probe `f36df00c3`). INNER is off everywhere except inside a seam start, and both cheap `sheets` parts are on.
+  - **N1 (N's key): every key leg green,** as predicted: rows 2 and 3, the two-poles pin (main's window, 6.283185307179587), the revolved ball, the vertex, the nodes, the three ball guards, and the cone top 30/30. Its seam start fired only on the cone's u windows.
+  - **N2 (A's key):** the cone top refuses 28 of 30 (Departure), as main's windows do. The key fires only where a line holds a window end exactly (the two-poles face, the f64 lune).
+  - **The cause:** ends stored at TAU's f64 sit one ulp inside main's outward end, so no line holds the end and A's key misses them.
+  - **`min_separation` does not reach `sheets`:** it is reached only through the Bound question's certify arms.
+  - The full lists for both keys are running.
