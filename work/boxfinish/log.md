@@ -4349,3 +4349,15 @@ Both delta reads of PR 8459 (`674df77ea3`) are APPROVE-WITH-FIXES. I ruled on th
 - **C1:** keep the normal form on refuted margins.
 
 The must-fix is `read::meet` answering `Zero` from a stale value across a moved bracket.
+
+## 2026-12-19 20:56 UTC: the switch's report, sent back before review
+
+The replay-finish switch reported PR 9610 ready at `f30e38d5b7`:
+- hosted gate green;
+- node-for-node, 0 nodes part over the 35 corpus documents and 4 refusing ones;
+- the split, inside-out and far bricks refuse at both duals as at their bases;
+- a dual build costs 1.17 plain builds at one slot.
+
+It derefs the pair to the dual body, where my answer to its opening note (16:44Z) ruled no `Deref` and named accessors. That ruling is not followed and the report does not list it as a deviation, so the unit's row records a silent deviation. Two more rulings are unreported: the blind-spot counts per crate, and the sort's copies per Boolean.
+
+I sent it back to remove the `Deref`, add `dual()` and list its readers, and report the two counts, before the review pair is drawn. Dispatching a pair on a head whose central type is about to change would spend both reads on the wrong signature.
