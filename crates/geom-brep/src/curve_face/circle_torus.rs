@@ -1567,9 +1567,9 @@ mod tests {
     /// executed): `ρ = 100` dipping 9.8e-8 m into the tube at `θ = 0`.
     /// `F`'s coefficients are `~ρ⁴`, so its `f64` rounding is about
     /// `ρ⁴·u` — a residual noise near 1e-7 m, above the dip — and the
-    /// unmetered door certified `Miss`. Read at the point (module docs,
-    /// "The harmonics' noise, and the jet"), the walk answers the dip's
-    /// two roots or refuses, on both lanes.
+    /// unmetered door certified `Miss`. The walk reads the conic's distance
+    /// at the point (module docs, "The walk"; `crate::conic_distance`), and
+    /// answers the dip's two roots or refuses, on both lanes.
     #[test]
     fn a_large_circles_dip_below_its_own_noise_is_not_certified_away() {
         let pose = Pose {
@@ -1767,9 +1767,8 @@ mod tests {
     /// circles grazing the tube with an extremum depth of
     /// ±{1.6e-8, 1e-7, 1e-6, 1e-5} m, at radii 10 to 1000 m
     /// ([`graze_answers`]). The walk reads its Taylor terms at the point
-    /// (module docs, "The harmonics' noise, and the jet"):
-    /// through the harmonics' `ρ⁴` noise it refused every pose from
-    /// `ρ = 30`. A root is admitted on its monotone piece with no test of
+    /// (module docs, "The walk"): read through the harmonics' `ρ⁴` noise,
+    /// an earlier walk refused every pose from `ρ = 30`. A root is admitted on its monotone piece with no test of
     /// its steepness (`crate::conic_distance`), so the shallowest dip at
     /// `ρ = 1000`, which a root-slack meter refused, is answered too.
     #[test]
@@ -1895,13 +1894,13 @@ mod tests {
         turn.min(core::f64::consts::TAU - turn) <= half
     }
 
-    /// **The jet is read at the torus's offset, and charged**: on every
-    /// [`JET_CHARGE_POSES`] row the door's answer is the truth, each root
-    /// within `ε` of arc of one, or a refusal — and the far thin torus's
-    /// miss is answered. Formed at the frame's coordinates, the jet's
-    /// point charged `u·|C|` and that miss refused `Tangency`. With the
-    /// jet's charge cut to `0.07×` or less, the last row is a certified
-    /// miss; at `0.1×` none of the box's thin grazes found one.
+    /// **A thin torus inside the box is answered truly or not at all**: on
+    /// every [`JET_CHARGE_POSES`] row the door's answer is the truth, each
+    /// root within `ε` of arc of one, or a refusal — and the far thin
+    /// torus's miss is answered. The poses were built against a walk that
+    /// charged its jet's rounding (a charge at the frame's coordinates
+    /// refused that miss `Tangency`); the walk now reads the conic's
+    /// distance at the point and charges nothing (`crate::conic_distance`).
     #[test]
     fn a_thin_torus_is_answered_truly_or_not_at_all_inside_the_box() {
         for (label, v, truth) in JET_CHARGE_POSES {

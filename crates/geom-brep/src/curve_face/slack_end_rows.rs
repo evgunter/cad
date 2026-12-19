@@ -8,8 +8,8 @@
 //! from the root to that end is decided on the surface, the end is owed
 //! that meeting (C5's end rule, [`crate::curve_pair::Span::place_root`]).
 //!
-//! The band is stated: the walk's slack refusal is the pose's at this
-//! band, not at every session ε.
+//! The band is stated: what the end rule reads of a run, on, off or
+//! neither, is read at this band, not at every session ε.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 

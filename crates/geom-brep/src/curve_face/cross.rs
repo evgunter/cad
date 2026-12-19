@@ -1471,7 +1471,6 @@ pub fn cross<T: crate::ScalarLanes>(
         }],
     })?;
     let params = span.params();
-    // The end rule's run, read on this surface.
     // The end rule's run, read on this surface: three ways on the conic
     // doors' walks (a root a run neither certified nor decided off joins
     // is refused, [`place_by_runs`]), and on every other door's an
