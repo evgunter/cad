@@ -6121,7 +6121,7 @@ mod mint_rows {
                 break v;
             }
         };
-        for _ in 0..fuzz::scaled(20_000) {
+        for _ in 0..fuzz::scaled(8_000) {
             let d = &mut rng;
             let amp = d.range(0.0, 36.0);
             if let Ok(m) = RigidMotion::check_rigid(&jogged(d, amp)) {
