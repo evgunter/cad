@@ -65218,15 +65218,17 @@ mod lens_reading_rows {
     /// **A line tilted toward the arc within the band is left to its
     /// first-order sign** ([`graph_read`]'s horn arm asks [`leaving`]
     /// first): [`horn_on_a_ray`]'s sliver, its line turned `tilt` toward
-    /// the arc, the tie kept. In a cell a tenth of the tilt wide at `V`
-    /// the line stands above the arc beside `V`, [`leaving`] decides it
+    /// the arc (`ε` and a hundredth of it, at every `ε`), the tie kept.
+    /// In a cell a tenth of the tilt wide at `V` the line stands above
+    /// the arc beside `V`, [`leaving`] decides it
     /// reflex at first order, and it is not read, though the tie still
     /// holds there within its conceded terms; in a cell four tilts long,
     /// where no rate is decided, the tie reads it. Red if the tie is read
     /// against a decided first-order sign.
     #[test]
     fn a_line_tilted_toward_its_arc_is_left_to_its_first_order_sign() {
-        for tilt in [1e-9_f64, 1e-12] {
+        let eps = geom_core::Tol::witness().eps();
+        for tilt in [eps, eps / 100.0] {
             for theta in [0.0, 0.8] {
                 let tenth = ((-tilt / 100.0, tilt / 10.0), (-tilt / 100.0, tilt / 100.0));
                 let read = horn_on_a_ray(theta, 1.0, true, false, 1.0, tilt, tenth, true);
