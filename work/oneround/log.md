@@ -2911,3 +2911,37 @@ Times in this entry are clock readings where given. The first three items happen
   - PR 7948's lever sentence is scoped for budgets, with a type as its means;
   - the spline row is recast as a tube check, not dispatched as written.
   Open: `line_pairs` (one designer finds a rounding floor |d| > √(4u/K) that `SomeNonzero` does not reach at 1e-12; it bears on U2a); the spline budget length; the `meeting_lines_hold` sliver; the wordings. Round 3 sent (@ 1e6bb5cb510).
+
+## 2026-12-19 00:30Z — the sine-claim fork agreed, `[ev]` PR 9594; U1b and U2a re-dispatched (never started)
+
+- **Sine-claim fork (the definite-sign scoping's §5 Q2), reconciliation ended agreed after round 4.** Rounds 3 and 4 and the rulings are on `analysis/design-fork/oneround-sine-claim` (`draw.md`).
+  - The agreed recommendation:
+    - A pose's arm is owed what its reader acts on it as: a claim where read as geometry, the divisor's budget where it only divides.
+    - A quotient's budget is read from below; it is no arm of a width and proves nothing about a point.
+    - No qualifier on PR 7948's quantifier sentence.
+  - Two crossings were not design questions, and I ruled them:
+    - Where `line_pairs`' re-posing goes is sequencing: U2a carries it (A, B).
+    - The `Budget<T>` means stays out of the text (A, C): the README is present tense and the type does not exist.
+  - Opened `[ev]` PR 9594 into `oneround/ev-definite-sign` (the clause uses PR 7948's claims), with the fork-log row's recommendation half.
+- **What follows from the fork.**
+  - **`line_pairs`** (into U2a's brief, `oneround/briefs` @ `1fdd5df81a9`): `d = n_face × n_plane` computed error-free, with its marker, plus one row.
+    - The crossings are stored ON vertices, up to ε off each plane. The `f64` `d̂` turns by about u/|d|, so decided gaps flip below |d| ≈ 7e-9, whatever ε is.
+    - Two designers' probes: about half of 3,000 flip at |d| ≤ 1e-9 on `f64`, none compensated.
+    - Today's `|d|·spread` read passes the same faces: a silent wrong pairing on main.
+    - The re-posing rests on the ratified bullet, so it does not wait on PR 9594.
+  - **Filed:** `the-offset-doors-pose-words-claim-more-than-their-arms-prove` (P3, with U5's offset half):
+    - `meeting_lines_hold`'s sliver;
+    - `solve_planar_corner`'s escalation on the first in-band triple, and its "share a line or a plane";
+    - `CornerVerdict::Graze`'s Display;
+    - `analytic_root`'s closed form against its Newton path.
+  - **Filed:** `a-spline-samples-budget-is-a-length-across-the-edge` (P3, beside README Open item 1).
+  - **Recast:** `spline-lanes-lever-their-per-sample-reads-at-the-spans-diameter` now lands the tube check only. It is dispatchable once Ev answers PR 9594.
+- **U1b and U2a never started.**
+  - What happened: I created both sessions (23:08Z) with a `source_revision` whose tail I typed instead of pasting (`c7a0fd77a3349e7c…` for `c7a0fd77a3326733…`). Both failed at init with `ref_not_found` and sat PENDING for 77 minutes, unnoticed until a `get_session` at 00:24Z.
+  - Re-dispatched at 00:25Z at the full sha: U1b `session_01EdpJs5JDdy7X3HUV3iyoWy`, U2a `session_01EdpJs83XwLCqUH7oRU3Ynh` (both Opus 5.5). The dead sessions `session_01EdpJs5CdJCDKSNTdXSjU6c` and `session_01EdpJs6k8tg6muquHXiYNDY` hold nothing.
+  - **Class:** a seeded session's init failure reaches its creator by no channel. After every `create_session`, read `get_session`'s `last_init_error` within a minute, and take a `source_revision` from `git rev-parse` output, never typed.
+- **Corner-readings lane** (`session_01EdpJs4ErhtGg8Hzpz7jSe8`): round 5 alone embeds the cut rod at all 16 op × pose.
+  - The line cut, in either form, fixes the notched T−P mirrored and the coaxial seam B−A but costs the cut rod's turned and mirrored departures (`Uncertified{7v3, 8v3, Edge 7v3}`).
+  - No variant separates the two without a width test.
+  - Told to go: commit round 5 without the cut, fix topo's fixtures and the extent rows, re-run the eight bodies at four ε, keep the cut as a scratch patch on -wip, push once, report the table. No PR push until I answer.
+  - The corner designers get it with A's round 7.
