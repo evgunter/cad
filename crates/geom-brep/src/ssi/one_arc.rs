@@ -133,15 +133,17 @@ pub(crate) enum Shortfall {
     /// domains at once, each within the end box: its root may sit on
     /// their shared edge or corner, which no face's walk isolates.
     EndOnSides(u32),
-    /// The chain ends at a node, a cone's apex on the partner, whose
-    /// reading claims no cube about the carrier's end there
-    /// (`super::certify`'s `apex_ends`): at the chain's `end` (`0` its
-    /// start), no cube up to `half` across half.
+    /// The chain ends at a node, a cone's apex on the partner or a
+    /// crossing tangency, whose reading claims no cube about the
+    /// carrier's end there (`super::certify`'s `cube_ends`): at the
+    /// chain's `end` (`0` its start), no cube up to `half` across half.
     NodeUnclaimed {
         /// Which end of the chain.
         end: u32,
         /// The widest cube's half-width, in metres.
         half: f64,
+        /// The node the end is at.
+        node: super::certify::CubeNode,
     },
 }
 
@@ -1179,9 +1181,9 @@ pub(crate) enum ChainEnd {
     At(Box3, usize),
     /// A node's (C2's node end): the chain's box at that end is the
     /// node's cube, whose claim is the node's own reading, read before
-    /// the chain is (`super::certify`'s `apex_ends`): the node, a cone's
-    /// apex, is the cube's only tangency of the pair, within the band of
-    /// the carrier's end. What it waives there is bounded by the cube:
+    /// the chain is (`super::certify`'s `cube_ends`): the node, a cone's
+    /// apex or a crossing tangency, is the cube's only tangency of the
+    /// pair, within the band of the carrier's end. What it waives there is bounded by the cube:
     /// the transverse enclosure and the count of its boundary solutions
     /// are not read, the node's arcs meeting in it.
     Node,

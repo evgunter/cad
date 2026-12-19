@@ -35,20 +35,27 @@
 //!       [ S_u·S_v + S_uv·r   |S_v|² + S_vv·r  ]
 //!   ```
 //!
-//!   solved by the explicit 2×2 inverse (fixed order, no pivoting), at
-//!   most [`PROJECT_MAX_ITERS`] steps, each clamped to the knot
-//!   domain rectangle (clamped-v1 surfaces; periodic wraparound is a
-//!   designed absence until the periodic form exists).
-//! - **Acceptance**, exactly the Book's three conditions as named
-//!   constants: *point coincidence* `|r| ≤`
-//!   [`PROJECT_EPS_POINT`]; *cosine*, **both** directions
-//!   `|S_u·r| ≤ ε₂·|S_u|·|r|` **and** `|S_v·r| ≤ ε₂·|S_v|·|r|` with
-//!   ε₂ = [`PROJECT_EPS_COSINE`]; *stagnation*
-//!   `|Δu·S_u + Δv·S_v| ≤` [`PROJECT_EPS_POINT`] (this is how a
-//!   domain-edge foot converges: the clamp pins the parameters and the
-//!   step dies).
-//! - **Non-convergence** is the typed [`SurfaceProjectionInconclusive`]
-//!   refusal — never a best-effort answer.
+//!   solved by the explicit 2×2 inverse (fixed order, no pivoting). A
+//!   coordinate on an edge of the domain rectangle where the distance
+//!   falls out of the domain (`−f` points out) is held there, and the
+//!   step is taken on the free coordinate alone (the active-set step,
+//!   `u ← u − f/J₁₁` or `v ← v − g/J₂₂`); at a corner where both are
+//!   held, the step is zero; any step is clamped to the rectangle. Clamped-v1 surfaces; periodic wraparound is a
+//!   designed absence until the periodic form exists.
+//! - **The residual** is formed locally, on the net translated by
+//!   `−P` (`crate::projection_policy`, "The residual is formed
+//!   locally").
+//! - **Stops** (`crate::projection_policy`, "Where Newton stops"): an
+//!   exact zero step, a repeated iterate, the budget, or a degenerate
+//!   step. None of them is a foot.
+//! - **What it hands back**: a [`SurfaceProjectionRun`] naming the
+//!   stop and carrying the best iterate, the held one whose larger
+//!   along-surface residual is least, with its distance and the
+//!   residual along each parameter, `S_u·r/|S_u|` and `S_v·r/|S_v|`
+//!   ([`crate::Along`]), at the consumer's scalar: both free in the
+//!   interior, the one along the edge free at an edge (the other then
+//!   says whether the distance rises moving off it), neither at a
+//!   corner.
 //!
 //! # Honesty, in two parameters
 //!
@@ -60,15 +67,38 @@
 //! control points, where the cosine test meets a trivially-zero
 //! residual) each read a distance no smaller than the true one.
 
-use geom_core::{Bounds, CertifiedBounds, Point3, Readable, Real};
+use geom_core::{Bounds, CertifiedBounds, Point3, Real};
 
 use crate::projection_policy::{
-    PROJECT_EPS_COSINE, PROJECT_EPS_POINT, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, mid,
+    Along, Held, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, ProjectionStop, mid, mutant,
 };
 use crate::surfaces::NurbsSurface;
 
-/// A converged surface foot point with its certified distance (C2.1;
-/// the module docs' honesty section).
+/// The residual along a partial `d`: `d·r/|d|`, or `d·r` itself where
+/// the partial vanishes (a collapsed row), where the distance's
+/// gradient along it is that product, exactly zero.
+fn along<T: CertifiedBounds>(d: geom_core::Vec3<T>, r: geom_core::Vec3<T>) -> T {
+    let speed = d.norm();
+    if mid(speed) == 0.0 {
+        d.dot(r)
+    } else {
+        d.dot(r) / speed
+    }
+}
+
+/// [`along`] at `f64`, from the product and the speed.
+fn ratio(product: f64, speed: f64) -> f64 {
+    if speed == 0.0 {
+        product
+    } else {
+        product / speed
+    }
+}
+
+/// **A surface run's best iterate** (module docs): its parameters, the
+/// surface's point there, and its residuals at the consumer's scalar. It
+/// is no foot until a reader has read its along-surface residuals at a
+/// band (`geom_brep::stopped_foot`).
 ///
 /// **At `T = Dual` every `T`-valued field here carries a partial
 /// derivative rather than a total one — issue #874.** `u` and `v` are
@@ -76,71 +106,43 @@ use crate::surfaces::NurbsSurface;
 /// is differentiated at fixed `(u*, v*)` and is short by the two
 /// `∂/∂u × du*/dp` and `∂/∂v × dv*/dp` terms a frozen parameter cannot
 /// produce — `S_u`, `S_v` for `foot`; `S_u·r/|r|` and `S_v·r/|r|` for
-/// `distance`.
-///
-/// **The iteration bounds `distance`'s dropped terms on ONE of the three
-/// exits** — the *cosine* one, where its coefficients
-/// are the acceptance quantities in both directions and the dropped terms
-/// are at most `ε₂·|S_u|·|du*/dp|` and `ε₂·|S_v|·|dv*/dp|`. The
-/// *coincidence* exit holds no orthogonality condition, and *stagnation*
-/// fires at any foot whose step dies rather than only at a domain edge.
-/// Every VALUE channel is the plain-`T` run's bit-identically (D9); only
-/// the tangents are at stake; `geom/tests/dual_foot_tangent.rs` pins it.
-/// The curve half's type carries the same analysis in one parameter.
+/// `distance`, which are `|S_u|·r_u/|r|` and `|S_v|·r_v/|r|` with
+/// `r_u`, `r_v` the along-surface residuals this type carries. The run
+/// bounds nothing; where a reader has read them within its band, the
+/// dropped terms are at most `|S_u|·ε/|r|·|du*/dp|` and
+/// `|S_v|·ε/|r|·|dv*/dp|` there. Every VALUE channel is the plain-`T`
+/// run's bit-identically (D9); only the tangents are at stake;
+/// `geom/tests/dual_foot_tangent.rs` pins it. The curve half's type
+/// carries the same analysis in one parameter.
 #[derive(Clone, Copy, Debug)]
 pub struct SurfaceProjection<T: Real> {
-    /// The foot parameter `u*` (inside the u knot domain) — **`f64`
+    /// The iterate's `u` (inside the u knot domain) — **`f64`
     /// structure**: a selected parameter, not a certified quantity.
     pub u: f64,
-    /// The foot parameter `v*` (inside the v knot domain) — `f64`
-    /// structure, same reason.
+    /// The iterate's `v` (inside the v knot domain) — `f64` structure,
+    /// same reason.
     pub v: f64,
-    /// The surface point `S(u*, v*)`, evaluated at the consumer's
-    /// scalar.
+    /// The surface point `S(u, v)`, evaluated at the consumer's scalar.
     pub foot: Point3<T>,
-    /// `|S(u*,v*) − P|` in meters — the nearness residual, at `T`.
+    /// `|S(u, v) − P|` in meters, formed locally, at `T`.
     pub distance: T,
+    /// The residual along `u` and along `v` there ([`Along`]), in
+    /// meters, at `T`.
+    pub along: [Along<T>; 2],
+}
+
+/// **A surface projection run** (module docs): why it stopped, its
+/// steps, and its best iterate, `None` where it held none (a NaN point
+/// or seed, a poisoned net).
+#[derive(Clone, Copy, Debug)]
+pub struct SurfaceProjectionRun<T: Real> {
+    /// What stopped the run.
+    pub stop: ProjectionStop,
     /// Newton steps consumed (diagnostic structure).
     pub iterations: usize,
+    /// The best iterate, at the consumer's scalar.
+    pub best: Option<SurfaceProjection<T>>,
 }
-
-/// The typed non-convergence refusal: Newton spent its fixed budget
-/// without meeting any acceptance condition (or hit a singular
-/// Jacobian / poisoned arithmetic). Carries the last state honestly —
-/// nothing here can be mistaken for a foot point.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SurfaceProjectionInconclusive {
-    /// Newton steps consumed.
-    pub iterations: usize,
-    /// The last `u` iterate.
-    pub last_u: f64,
-    /// The last `v` iterate.
-    pub last_v: f64,
-    /// `|S_u·r|` there (NaN when arithmetic poisoned).
-    pub last_orthogonality_u: f64,
-    /// `|S_v·r|` there (NaN when arithmetic poisoned).
-    pub last_orthogonality_v: f64,
-    /// `|S − P|` there (NaN when arithmetic poisoned).
-    pub last_distance: f64,
-}
-
-impl core::fmt::Display for SurfaceProjectionInconclusive {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(
-            f,
-            "surface projection inconclusive after {} iterations at \
-             (u, v) = ({}, {}) (orthogonality {}/{}, distance {})",
-            self.iterations,
-            Readable(self.last_u),
-            Readable(self.last_v),
-            Readable(self.last_orthogonality_u),
-            Readable(self.last_orthogonality_v),
-            Readable(self.last_distance)
-        )
-    }
-}
-
-impl core::error::Error for SurfaceProjectionInconclusive {}
 
 /// The seeding sweep is not a certification door and keeps the sole
 /// bracket bound — `crate::projection_policy`'s `# Scalars` for why.
@@ -196,125 +198,157 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
     /// Projects `p` onto the surface: the fixed seeding sweep (module
     /// docs) followed by [`Self::project_from_seed`]. Deterministic
     /// bit-for-bit per D9.
-    ///
-    /// # Errors
-    ///
-    /// [`SurfaceProjectionInconclusive`] when Newton's fixed budget
-    /// expires without meeting an acceptance condition (a NaN input
-    /// point lands here too — poison converges nowhere).
-    pub fn project(
-        &self,
-        p: Point3<T>,
-    ) -> Result<SurfaceProjection<T>, SurfaceProjectionInconclusive> {
+    #[must_use]
+    pub fn project(&self, p: Point3<T>) -> SurfaceProjectionRun<T> {
         let (u, v) = self.project_seed(p);
         self.project_from_seed(p, u, v)
     }
 
     /// Newton on the two orthogonality conditions from an explicit seed
-    /// — the raw entry behind [`Self::project`] (module docs: iteration
-    /// policy, acceptance conditions, clamping, honesty). A bad seed
-    /// converges to whatever stationary point it converges to; the
-    /// carried distance stays honest, which is the point.
-    ///
-    /// # Errors
-    ///
-    /// [`SurfaceProjectionInconclusive`] on budget expiry or a
-    /// degenerate/poisoned Newton system.
+    /// — the raw entry behind [`Self::project`] (module docs). A bad
+    /// seed ends wherever it ends; the run's best iterate carries its
+    /// residuals, which is the point.
+    #[must_use]
     pub fn project_from_seed(
         &self,
         p: Point3<T>,
         seed_u: f64,
         seed_v: f64,
-    ) -> Result<SurfaceProjection<T>, SurfaceProjectionInconclusive> {
-        let (ulo, uhi) = self.knots_u_f64_interim().domain();
-        let (vlo, vhi) = self.knots_v_f64_interim().domain();
+    ) -> SurfaceProjectionRun<T> {
+        // The net translated by −P, so the residual is formed locally
+        // (module docs).
+        let (local, from) = if mutant("world-residual") {
+            (self.clone(), p)
+        } else {
+            (
+                self.map_points(|q| Point3::origin() + (q - p)),
+                Point3::origin(),
+            )
+        };
+        let du_dom = self.knots_u_f64_interim().domain();
+        let dv_dom = self.knots_v_f64_interim().domain();
+        let (ulo, uhi) = du_dom;
+        let (vlo, vhi) = dv_dom;
+        // +1 where a coordinate at `at` sits on the high end, −1 on the
+        // low end, 0 inside: the outward direction of a step there.
+        let outward = |at: f64, (lo, hi): (f64, f64)| {
+            if at == hi {
+                1.0
+            } else if at == lo {
+                -1.0
+            } else {
+                0.0
+            }
+        };
         let mut u = seed_u.clamp(ulo, uhi);
         let mut v = seed_v.clamp(vlo, vhi);
         let mut iterations = 0usize;
-        let mut last_fu = f64::NAN;
-        let mut last_fv = f64::NAN;
-        let mut last_dist = f64::NAN;
-        while iterations < PROJECT_MAX_ITERS {
-            // A NaN seed has no window: the projection is inconclusive.
-            let Some(win) = self.window_at(u, v) else {
-                break;
+        let mut held = Held::new();
+        let stop = loop {
+            if iterations == PROJECT_MAX_ITERS {
+                break ProjectionStop::Budget;
+            }
+            // A NaN seed has no window.
+            let Some(win) = local.window_at(u, v) else {
+                break ProjectionStop::Degenerate;
             };
             // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — project_from_seed:
-            //   Newton's iterate or the stagnation foot, the foot project returns
+            //   Newton's iterate, the best one project returns
             let j = win.ders_in_span(T::from_computed(u), T::from_computed(v));
-            let r = j.point - p;
+            let r = j.point - from;
             // The iteration reads structure through the brackets; the
-            // T-valued jet above is what the accepted payload is built
-            // from (module docs: f64 structure, T payload).
-            let dist = mid(r.norm());
+            // T-valued jet is what the best iterate is built from
+            // (module docs: f64 structure, T payload).
             let fu = mid(j.du.dot(r));
             let fv = mid(j.dv.dot(r));
-            last_fu = fu;
-            last_fv = fv;
-            last_dist = dist;
-            let speed_u = mid(j.du.norm());
-            let speed_v = mid(j.dv.norm());
-            // Acceptance: coincidence, then the two cosines together.
-            if dist <= PROJECT_EPS_POINT
-                || (fu.abs() <= PROJECT_EPS_COSINE * speed_u * dist
-                    && fv.abs() <= PROJECT_EPS_COSINE * speed_v * dist)
-            {
-                return Ok(SurfaceProjection {
-                    u,
-                    v,
-                    foot: j.point,
-                    distance: r.norm(),
-                    iterations,
-                });
-            }
+            let off_u = Along::at(u, du_dom, ratio(fu, mid(j.du.norm()))).off();
+            let off_v = Along::at(v, dv_dom, ratio(fv, mid(j.dv.norm()))).off();
+            held.hold(
+                (u, v),
+                if off_u.is_nan() || off_v.is_nan() {
+                    f64::NAN
+                } else {
+                    off_u.max(off_v)
+                },
+                mid(r.norm()),
+            );
             // The 2×2 Newton system, explicit inverse, fixed order.
             let a = mid(j.du.dot(j.du)) + mid(j.duu.dot(r));
             let b = mid(j.du.dot(j.dv)) + mid(j.duv.dot(r));
             let d = mid(j.dv.dot(j.dv)) + mid(j.dvv.dot(r));
             let det = a * d - b.powi(2);
-            let step_u = -(d * fu - b * fv) / det;
-            let step_v = -(a * fv - b * fu) / det;
+            let mut step_u = -(d * fu - b * fv) / det;
+            let mut step_v = -(a * fv - b * fu) / det;
+            // The active set: a coordinate on an edge where the distance
+            // falls out of the domain (its descent, `−f`, points out) is
+            // held there, and the other takes its own step (module docs).
+            let (out_u, out_v) = (outward(u, du_dom), outward(v, dv_dom));
+            let held_at =
+                |f: f64, out: f64| out != 0.0 && -f * out > 0.0 && !mutant("clamped-edge-step");
+            match (held_at(fu, out_u), held_at(fv, out_v)) {
+                (false, false) => {}
+                (true, false) => {
+                    step_u = 0.0;
+                    step_v = -fv / d;
+                }
+                (false, true) => {
+                    step_u = -fu / a;
+                    step_v = 0.0;
+                }
+                (true, true) => {
+                    step_u = 0.0;
+                    step_v = 0.0;
+                }
+            }
             if !step_u.is_finite() || !step_v.is_finite() {
-                break;
+                break ProjectionStop::Degenerate;
             }
             let un = (u + step_u).clamp(ulo, uhi);
             let vn = (v + step_v).clamp(vlo, vhi);
             iterations += 1;
-            // Acceptance: parameter stagnation, measured in meters
-            // through the chart (domain-edge feet land here). The step is
-            // a length decided against a tolerance, so it is read at
-            // `f64` on the speeds' brackets, as the curve's is.
-            let moved = (j.du.map(mid) * (un - u) + j.dv.map(mid) * (vn - v)).norm();
-            if moved <= PROJECT_EPS_POINT {
-                let Some(win) = self.window_at(un, vn) else {
-                    break;
-                };
-                // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — project_from_seed:
-                //   Newton's iterate or the stagnation foot, the foot project returns
-                let jn = win.ders_in_span(T::from_computed(un), T::from_computed(vn));
-                let r = jn.point - p;
-                let dist = r.norm();
-                if !mid(dist).is_nan() {
-                    return Ok(SurfaceProjection {
-                        u: un,
-                        v: vn,
-                        foot: jn.point,
-                        distance: dist,
-                        iterations,
-                    });
-                }
-                break;
+            if un == u && vn == v && !mutant("no-zero-stop") {
+                break ProjectionStop::Zero;
+            }
+            if held.visited((un, vn)) {
+                break ProjectionStop::Repeat;
             }
             u = un;
             v = vn;
-        }
-        Err(SurfaceProjectionInconclusive {
+        };
+        SurfaceProjectionRun {
+            stop,
             iterations,
-            last_u: u,
-            last_v: v,
-            last_orthogonality_u: last_fu.abs(),
-            last_orthogonality_v: last_fv.abs(),
-            last_distance: last_dist,
+            best: held
+                .least()
+                .and_then(|at| self.iterate_at(&local, from, (du_dom, dv_dom), at)),
+        }
+    }
+
+    /// The iterate `(u, v)` at the consumer's scalar: the surface's
+    /// point, the distance and the along-surface residuals, both formed
+    /// on `local` (this net translated by the query point's negative);
+    /// `None` where the iterate has no window.
+    fn iterate_at(
+        &self,
+        local: &Self,
+        from: Point3<T>,
+        (du_dom, dv_dom): ((f64, f64), (f64, f64)),
+        (u, v): (f64, f64),
+    ) -> Option<SurfaceProjection<T>> {
+        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — iterate_at:
+        //   an iterate a run held, the best one it returns
+        let (tu, tv) = (T::from_computed(u), T::from_computed(v));
+        let j = local.window_at(u, v)?.ders_in_span(tu, tv);
+        let r = j.point - from;
+        Some(SurfaceProjection {
+            u,
+            v,
+            foot: self.window_at(u, v)?.eval_in_span(tu, tv),
+            distance: r.norm(),
+            along: [
+                Along::at(u, du_dom, along(j.du, r)),
+                Along::at(v, dv_dom, along(j.dv, r)),
+            ],
         })
     }
 }

@@ -75,6 +75,10 @@ impl EdgeClass {
 pub struct TiedVertex<T: geom_core::Real> {
     pub(crate) sides: [HalfEdgeKey; 2],
     pub(crate) edges: [EdgeKey; 2],
+    /// Whether each side leaves the vertex at its edge's start (it is
+    /// the edge's positive half), else at its end: which end of a closed
+    /// edge the side is.
+    pub(crate) from_start: [bool; 2],
     pub(crate) ray: geom_core::Vec3<T>,
     pub(crate) kappa_rel: T,
     pub(crate) parting: geom_core::Vec3<T>,
@@ -107,6 +111,13 @@ impl<T: geom_core::Real> TiedVertex<T> {
     #[must_use]
     pub fn edges(&self) -> [EdgeKey; 2] {
         self.edges
+    }
+
+    /// Whether each of [`Self::sides`] leaves the vertex at its edge's
+    /// start, in their order.
+    #[must_use]
+    pub fn from_start(&self) -> [bool; 2] {
+        self.from_start
     }
 
     /// The first side's unit direction out of the vertex.

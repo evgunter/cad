@@ -587,7 +587,7 @@ pub fn witness_pair(
 ) -> Option<&pncad::analysis::PairOfPoints> {
     use pncad::analysis::ClearanceOutcome as O;
     match answer {
-        O::Within(pair) | O::Violated(pair) => Some(pair),
+        O::Within(evidence) | O::Violated(evidence) => evidence.pair(),
         O::Holds
         | O::Exceeded
         | O::Crosses(_)
@@ -629,6 +629,7 @@ impl Cleared {
     /// 2.1 mm apart lies within it" — or that every pair clears the
     /// upper bound. `None` where the state is the whole answer.
     pub fn detail(&self, notation: Notation) -> Option<String> {
+        use pncad::analysis::ClearanceEvidence as E;
         use pncad::analysis::ClearanceOutcome as O;
         let apart = |distance: f64| {
             Computed {
@@ -638,13 +639,16 @@ impl Cleared {
             .spelled(notation)
         };
         match &self.answer {
-            Certified::Answered(O::Violated(pair)) => {
+            Certified::Answered(O::Violated(E::Pair(pair))) => {
                 Some(format!("a violating pair {} apart", apart(pair.distance)))
             }
-            Certified::Answered(O::Within(pair)) => Some(format!(
+            Certified::Answered(O::Within(E::Pair(pair))) => Some(format!(
                 "a pair {} apart lies within it",
                 apart(pair.distance)
             )),
+            Certified::Answered(O::Violated(E::Buried(_)) | O::Within(E::Buried(_))) => {
+                Some("the two share material, 0 apart".to_owned())
+            }
             Certified::Answered(O::Exceeded) => {
                 Some("every pair is farther apart than the upper bound".to_owned())
             }

@@ -2940,8 +2940,13 @@ pub(crate) const COVERAGE_CELLS: usize = 1 << 18;
 /// cells, the more the narrower the tube. A measurement: a cone pair's
 /// two arcs through its apex at ε `1e-12` (cone axis `(1, 1, 1)`, a
 /// sphere through the apex tilted near the critical, `8 426` and `12 189`
-/// boxes) close within 34 cells a box and run past `COVERAGE_CELLS`.
-pub(crate) const COVERAGE_CELLS_PER_BOX: usize = 128;
+/// boxes) close within 34 cells a box and run past `COVERAGE_CELLS`; a
+/// cone's crossing tangency whose lines close on the generator, and a
+/// narrow cone pair's crossing moved off the frames, at ε `1e-12`, run
+/// past 128 a box beside the crossing and close within 1 024 (hosted
+/// probe, run 50225216657: the first row `728` s in debug, a row that
+/// never ran past 128 no slower than at 128).
+pub(crate) const COVERAGE_CELLS_PER_BOX: usize = 1024;
 
 /// **The ruling angle's coverage of a pair with a ruled cylinder or cone**, a
 /// second reading of the count the sweep closed exhaustiveness on (C3):

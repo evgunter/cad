@@ -14,6 +14,11 @@ use geom_core::{Interval, Tol};
 
 use super::*;
 
+/// A tangent plane's reach stated exactly, for a row.
+fn ex<T: Decide>(l: f64) -> geom_brep::LeverBounds<T> {
+    geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::from_f64(l)))
+}
+
 fn band() -> Band {
     Band::linear(Tol::witness()).expect("the witness tolerance is a band")
 }
@@ -78,8 +83,8 @@ fn corner<T: Decide>(
         bend: v(-0.5, 0.0, 0.0),
     };
     let fan = TangentFan::Corner {
-        d0,
-        d1,
+        d0: Dir::row(d0),
+        d1: Dir::row(d1),
         bounds: ends.map(bend),
         spur: false,
     };
@@ -163,7 +168,7 @@ fn whole<T: Decide>(p: Point3<T>, m: Vec3<T>) -> TangentPiece<T> {
 /// `surface` holding `p` inside it.
 fn whole_on<T: Decide>(p: Point3<T>, surface: geom::Surface<T>, m: Vec3<T>) -> TangentPiece<T> {
     let fan = TangentFan::Inside {
-        reach: T::from_f64(2.0),
+        reach: ex(2.0),
         frame: [v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)],
     };
     FaceSector::tangent(surface, geom_brep::FaceSense::ALONG, m, p, fan, band())
@@ -171,7 +176,7 @@ fn whole_on<T: Decide>(p: Point3<T>, surface: geom::Surface<T>, m: Vec3<T>) -> T
 }
 
 fn read<T: Decide>(p: Point3<T>, pieces: Vec<TangentPiece<T>>) -> TouchVerdict {
-    rest::one_material(&Link::of_tangent(p, pieces).expect("a link"), band())
+    rest::one_material_tangent(&Link::of_tangent(p, pieces).expect("a link"), band())
 }
 
 /// **A lens is the void or the sliver its sheets bend to.** Where the
@@ -354,8 +359,8 @@ fn a_lens_the_bends_do_not_decide_is_not_read<T: Decide>() {
         let own = edges(2);
         let along = |surface, sense, m: Vec3<T>, dir: f64, edge| {
             let fan = TangentFan::Edge {
-                along: v(0.0, dir, 0.0),
-                reach: T::from_f64(2.0),
+                along: UnitVec3::squared(v(0.0, dir, 0.0)),
+                reach: ex(2.0),
                 edge: Bound {
                     edge,
                     line: true,
@@ -480,8 +485,8 @@ fn flat<T: Decide>(
         bend: Vec3::zero(),
     };
     let fan = TangentFan::Corner {
-        d0,
-        d1,
+        d0: Dir::row(d0),
+        d1: Dir::row(d1),
         bounds: ends.map(line),
         spur: false,
     };
@@ -597,8 +602,8 @@ fn a_dihedral_along_two_edges_on_one_line_is_no_lens<T: Decide>() {
             radius: geom::Radius::fixture_at(1.0, geom_core::Tol::witness()),
         };
         let fan = TangentFan::Corner {
-            d0: -x,
-            d1: x,
+            d0: Dir::row(-x),
+            d1: Dir::row(x),
             bounds: [line(k[1]), line(k[0])],
             spur: false,
         };
@@ -662,8 +667,8 @@ fn thorn<T: Decide>(
             frame: geom::Frame::new(p, m, m.cross(v(1.0, 0.3, 0.7)).normalize()),
         };
         let fan = TangentFan::Corner {
-            d0: d,
-            d1: d,
+            d0: Dir::row(d),
+            d1: Dir::row(d),
             bounds: ends,
             spur: false,
         };
@@ -917,8 +922,8 @@ fn corner_along<T: Decide>(
     bounds: [Bound<T>; 2],
 ) -> TangentPiece<T> {
     let fan = TangentFan::Corner {
-        d0,
-        d1,
+        d0: Dir::row(d0),
+        d1: Dir::row(d1),
         bounds,
         spur: false,
     };
@@ -1342,7 +1347,7 @@ fn a_lune_the_bends_do_not_decide_is_not_read<T: Decide>() {
             radius: geom::Radius::fixture_at(3.0, geom_core::Tol::witness()),
         };
         let fan = TangentFan::Inside {
-            reach: T::from_f64(2.0),
+            reach: ex(2.0),
             frame: [v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)],
         };
         let mut crowded = lune(p, [1.0, 2.0], 1.0, true, one);

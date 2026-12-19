@@ -47,7 +47,7 @@ const SPIRIC_MIN_NODES: usize = 4;
 /// typed mid-surgery error.
 fn certified_curve(edge: EdgeView<'_, f64>) -> Result<&EdgeCurve<f64>, StepExportError> {
     edge.certified()
-        .ok_or(StepExportError::NullScaffoldEdge { edge: edge.key() })
+        .ok_or(StepExportError::NoCarrierEdge { edge: edge.key() })
 }
 
 /// The Part 21 emitter: id allocation and record accumulation.

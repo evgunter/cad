@@ -434,11 +434,11 @@ fn a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices() {
 
 /// **A cylinder wall resting on the apex refuses by name**: the rod of
 /// radius `ρ` along `z`, its wall's lowest ruling through the apex, the
-/// cone wholly below it, either cone and either rod. The pierce at the
-/// apex reads the pierced face's plane, and a curved face's section of
-/// the cone there curves off the ruling its tangent plane cuts, which
-/// nothing reads: `CurvedBooleanUnsupported` on the cylinder, before the
-/// extent fallback refuses the pose unnamed.
+/// cone wholly below it, either cone and either rod. The wall's tangent
+/// plane at the apex meets the cone there alone, so the pair's section
+/// lists the apex as a touch, no node, and no arc leaves it for the
+/// pierce's germs to ride: `CurvedBooleanUnsupported` on the cylinder,
+/// before the extent fallback refuses the pose unnamed.
 #[test]
 fn a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall() {
     for alpha in [30.0, 45.0] {

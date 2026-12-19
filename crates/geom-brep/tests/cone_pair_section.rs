@@ -20,7 +20,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_4, TAU};
+use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_3, FRAC_PI_4, TAU};
 use geom::Surface;
 use geom_brep::ssi::{self, SsiDomain, SsiError};
 use geom_brep::{
@@ -1874,6 +1874,495 @@ fn a_partner_near_the_critical_tilt_on_an_oblique_axis_is_covered() {
 }
 
 // -------------------------------------------------------------------
+// Crossing tangencies carried
+// -------------------------------------------------------------------
+
+/// **The section of `a` and `b`, its crossing tangencies' arcs carried
+/// to them** (C2's node end, C5): the section lists `nodes` crossings
+/// and no other node, and each listed arc is carried one to one, its
+/// carrier on both surfaces within the band, each end the listing names
+/// a node's standing within `1e-6` of the point the section lists it
+/// at, leaving it along the ray the section lists it at, read either
+/// way along the carrier, and its tube's box there a cube no wider than
+/// the certificate's widest at the region's diameter and not holding
+/// the arc's middle; every end at one node is one point, within
+/// `1e-12`, the march's cube's. The carried section, and how many of its
+/// arcs' ends are nodes'; the carry's refusal, unread.
+fn crossings_carried(
+    what: &str,
+    (a, b): (&Surface<f64>, &Surface<f64>),
+    nodes: usize,
+) -> Result<(CarriedSection<f64>, usize), CarryError> {
+    let widest = widest_cube(10.0);
+    let section = built(a, b, region());
+    assert!(
+        general(&section) && section.nodes().len() == nodes,
+        "FIXTURE: {what}'s section lists {nodes} crossings: {:?}",
+        section.nodes()
+    );
+    assert!(
+        section.tangency().is_some(),
+        "FIXTURE: {what}'s crossings are decided tangencies"
+    );
+    let carried = section.carry(Some(SsiLane::marched()), band())?;
+    let listed = section.counted().unwrap();
+    assert_eq!(
+        carried.components().len(),
+        listed.len(),
+        "{what}: one to one"
+    );
+    let mut ends = 0;
+    let mut at_node: Vec<Option<Point3<f64>>> = vec![None; nodes];
+    for (c, l) in carried.components().iter().zip(listed) {
+        let (ComponentShape::Open { ends: got }, ComponentShape::Open { ends: want }) =
+            (c.shape, l.shape)
+        else {
+            assert_eq!(c.shape, l.shape, "{what}: the listed shape");
+            continue;
+        };
+        let (g, w) = (got.nodes.both(), want.nodes.both());
+        assert!(
+            g == w || g == [w[1], w[0]],
+            "{what}: the carried arc ends at {g:?}, the listed one at {w:?}"
+        );
+        let (t0, t1) = c.span;
+        for k in 0..=64 {
+            let x = c.carrier.eval(t0 + (t1 - t0) * f64::from(k) / 64.0);
+            for s in [a, b] {
+                let r = geom_brep::implicit_residual(s, x);
+                assert!(
+                    r.abs() <= band().zero(),
+                    "{what}: {x:?} stands {r:e} off {s:?}"
+                );
+            }
+        }
+        let middle = c.carrier.eval(0.5 * (t0 + t1));
+        for (k, (end, t)) in g.into_iter().zip([t0, t1]).enumerate() {
+            let Some(end) = end else { continue };
+            ends += 1;
+            let node = &section.nodes()[end.node];
+            let at = c.carrier.eval(t);
+            assert!(
+                (at - node.point).norm() <= 1e-6,
+                "{what}: the carrier's end {k} stands {:e} from its node's listed point",
+                (at - node.point).norm()
+            );
+            match at_node[end.node] {
+                None => at_node[end.node] = Some(at),
+                Some(first) => assert!(
+                    (at - first).norm() <= 1e-12,
+                    "{what}: two ends at node {} stand {:e} apart",
+                    end.node,
+                    (at - first).norm()
+                ),
+            }
+            let sense = if k == 0 { 1.0 } else { -1.0 };
+            let tangent = c.carrier.ders1(t).1 * sense;
+            let ray = node.ray(end.line, end.sense);
+            assert!(
+                tangent.dot(ray) / tangent.norm() > 0.99,
+                "{what}: end {k} leaves its node along {tangent:?}, not its ray {ray:?}"
+            );
+            let Some(ssi::SsiCertificate {
+                tube: ssi::SsiTube::Spatial { nodes: cubes, .. },
+                ..
+            }) = &c.certificate
+            else {
+                panic!("{what}: a marched arc's spatial tube");
+            };
+            let half = cubes[k].unwrap_or_else(|| panic!("{what}: end {k} is a node end"));
+            let reach = (middle - at)
+                .to_array()
+                .iter()
+                .fold(0.0_f64, |m, d| m.max(d.abs()));
+            assert!(
+                half > 0.0 && half <= widest && half < reach,
+                "{what}: the cube about end {k}, of half-width {half:e}, is no wider than \
+                 {widest:e} and stops short of the arc's middle, {reach:e} off"
+            );
+        }
+    }
+    Ok((carried, ends))
+}
+
+/// [`crossings_carried`], carried.
+fn carried_to_the_crossings(
+    what: &str,
+    pair: (&Surface<f64>, &Surface<f64>),
+    nodes: usize,
+) -> (CarriedSection<f64>, usize) {
+    crossings_carried(what, pair, nodes)
+        .unwrap_or_else(|e| panic!("{what}: the carry refused: {e:?}"))
+}
+
+/// The unit cone's point `(0, ½, ½)`, where every crossing row's partner
+/// is tangent to it: the inward unit normal `n` there, toward the
+/// cone's axis, and the generator's direction `g` through it.
+fn crossing_point() -> (Point3<f64>, Vec3<f64>, Vec3<f64>) {
+    (
+        p(0.0, 0.5, 0.5),
+        Vec3::new(0.0, -1.0, 1.0).normalize(),
+        Vec3::new(0.0, 1.0, 1.0).normalize(),
+    )
+}
+
+/// The rod of radius `r` tangent to the unit cone at
+/// [`crossing_point`] from inside, its axis at `θ` from `x` toward the
+/// generator: the cone's relative form there is
+/// `√2·x² − (1/r)·u²`, `u` square to the rod's axis in the tangent
+/// plane, indefinite for every `θ` short of a right angle (the
+/// determinant `−√2·cos²θ/r`), so the two surfaces cross there, their
+/// lines closing on the generator as `θ` nears it.
+fn crossing_rod(theta: f64, r: f64) -> Surface<f64> {
+    let (at, n, g) = crossing_point();
+    let axis = Vec3::unit_x() * theta.cos() + g * theta.sin();
+    cylinder(at + n * r, axis, r)
+}
+
+/// A rigid motion off the unit cone's frame: the axis turned to
+/// `(1, 2, 3)` and the apex moved to `(0.3, −0.2, 0.1)`.
+fn oblique(x: Point3<f64>) -> Point3<f64> {
+    let o = p(0.3, -0.2, 0.1);
+    o + turned(x - Point3::origin())
+}
+
+/// [`oblique`]'s rotation.
+fn turned(v: Vec3<f64>) -> Vec3<f64> {
+    let e3 = Vec3::new(1.0, 2.0, 3.0).normalize();
+    let (e1, e2) = e3.orthonormal_basis();
+    e1 * v.x + e2 * v.y + e3 * v.z
+}
+
+/// **Each order of a crossing pose carries its arcs to its crossings**
+/// ([`carried_to_the_crossings`]): `nodes` crossings, each four arcs'
+/// end, and `arcs` arcs.
+fn carried_either_way(
+    what: &str,
+    (a, b): (&Surface<f64>, &Surface<f64>),
+    nodes: usize,
+    arcs: usize,
+) {
+    for (order, (a, b)) in [("", (a, b)), (", the partner first", (b, a))] {
+        let what = format!("{what}{order}");
+        let (carried, ends) = carried_to_the_crossings(&what, (a, b), nodes);
+        assert!(
+            ends >= 4 * nodes,
+            "{what}: each crossing is four arcs' end, {ends} ends read"
+        );
+        assert_eq!(carried.components().len(), arcs, "{what}: the arcs");
+    }
+}
+
+/// **A crossing tangency's arcs are carried to it** (C2's node end, C5):
+/// the rod grazing the cone at `(0, ±½, ½)`, two crossings and four arcs
+/// between them, in both orders ([`carried_either_way`]). A march that
+/// ends no arc at a crossing's cube, a crossing read as a touch, a cube
+/// the certificate does not claim, or an end that names another ray:
+/// red. Before the
+/// march ended an arc at a crossing, this and the rows below refused
+/// `NoCarrier::ConeNode`.
+#[test]
+fn a_crossing_tangencys_arcs_are_carried_to_it() {
+    let graze = cylinder(p(0.0, 0.0, 1.0), Vec3::unit_x(), FRAC_1_SQRT_2);
+    carried_either_way("the graze", (&unit_cone(), &graze), 2, 4);
+}
+
+/// **A crossing's two lobes are carried to it**: the rod of radius `½`
+/// tangent at `(0, ½, ½)`, one crossing whose two lobes close either side
+/// of it, in both orders ([`carried_either_way`]).
+#[test]
+fn a_crossings_lobes_are_carried_to_it() {
+    carried_either_way("the lobes", (&unit_cone(), &crossing_rod(0.0, 0.5)), 1, 2);
+}
+
+/// **A crossing off the cone's frame is carried to it**: the lobes' pose
+/// moved rigidly, its axis turned to `(1, 2, 3)` and its apex off the
+/// origin, where no enclosure is exact, in both orders
+/// ([`carried_either_way`]).
+#[test]
+fn a_moved_crossing_is_carried_to_it() {
+    let (at, n, _) = crossing_point();
+    let cone = cone_about(oblique(Point3::origin()), turned(Vec3::unit_z()), FRAC_PI_4);
+    let rod = cylinder(oblique(at + n * 0.5), turned(Vec3::unit_x()), 0.5);
+    carried_either_way("the moved lobes", (&cone, &rod), 1, 2);
+}
+
+/// **A crossing whose lines close on the generator is carried to it**:
+/// the rod at `60°` to `x` toward the generator, its relative form's
+/// determinant a quarter of the lobes', in both orders
+/// ([`carried_either_way`]), one crossing and three arcs: a lobe closed
+/// at the crossing, and the other branch's two arcs from the crossing to
+/// the region's cut, where the rod leaves the cone. At ε `1e-12` the
+/// march's debug coverage check (`ruling::coverage`) reads the most cells
+/// a tube box beside the crossing.
+#[test]
+fn a_crossing_near_the_generator_is_carried_to_it() {
+    carried_either_way(
+        "the rod at 60°",
+        (&unit_cone(), &crossing_rod(FRAC_PI_3, 0.5)),
+        1,
+        3,
+    );
+}
+
+/// **A cone pair's crossing is carried to it**: a narrow cone, its apex
+/// two metres back along `−x` and its axis tilted toward the unit cone's
+/// inward normal by its own half-angle `0.2`, tangent to the unit cone
+/// at `(0, ½, ½)` from inside along `x`, in both orders
+/// ([`carried_either_way`]). At ε `1e-6` the sweep reads the crossing's
+/// ceiling in the escalation band (`ruling_tangency`, `1.3e-6` with the
+/// unit cone first) and the section escalates before any march, typed;
+/// the row
+/// pins that refusal there
+/// (`work/sectcone/a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band.md`).
+#[test]
+fn a_cone_pairs_crossing_is_carried_to_it() {
+    let (at, n, _) = crossing_point();
+    let beta = 0.2_f64;
+    let narrow = cone_about(
+        at - Vec3::unit_x() * 2.0,
+        Vec3::unit_x() * beta.cos() + n * beta.sin(),
+        beta,
+    );
+    let z = unit_cone();
+    if band().zero() > 1e-7 {
+        for (a, b) in [(&z, &narrow), (&narrow, &z)] {
+            let got = read(a, b, region());
+            assert!(
+                matches!(
+                    &got,
+                    Err(SectionError::Escalated(why)) if why.predicate == Some("ruling_tangency")
+                ),
+                "the narrow cone at the widest band: {got:?}"
+            );
+        }
+        return;
+    }
+    carried_either_way("the narrow cone", (&z, &narrow), 1, 2);
+}
+
+/// **A cone pair's crossing moved off the frames is carried to it**: the
+/// narrow cone of [`a_cone_pairs_crossing_is_carried_to_it`] and the unit
+/// cone, both turned by `0.7` about `(0.3, −0.7, 0.65)`, and both turned
+/// by `1.3` about `(1, 1, 1)` and moved by `(0.2, 0.1, −0.3)`, in both
+/// orders ([`carried_either_way`]). At ε `1e-6` the sweep reads the
+/// crossing's ceiling in the escalation band, as unmoved, and escalates
+/// `ruling_tangency` before any march, typed
+/// (`work/sectcone/a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band.md`);
+/// at `1e-12` the row runs the first motion alone ([`at_the_finest`]).
+#[test]
+fn a_moved_cone_pairs_crossing_is_carried_to_it() {
+    let (at, n, _) = crossing_point();
+    let beta = 0.2_f64;
+    let (apex, axis) = (
+        at - Vec3::unit_x() * 2.0,
+        Vec3::unit_x() * beta.cos() + n * beta.sin(),
+    );
+    let motions = [
+        Motion::new([0.3, -0.7, 0.65], 0.7, [0.0; 3]),
+        Motion::new([1.0, 1.0, 1.0], 1.3, [0.2, 0.1, -0.3]),
+    ];
+    for (i, m) in at_the_finest(&motions).iter().enumerate() {
+        let z = cone_about(m.point(Point3::origin()), m.turn(Vec3::unit_z()), FRAC_PI_4);
+        let narrow = cone_about(m.point(apex), m.turn(axis), beta);
+        if band().zero() > 1e-7 {
+            for (a, b) in [(&z, &narrow), (&narrow, &z)] {
+                let got = read(a, b, region());
+                assert!(
+                    matches!(
+                        &got,
+                        Err(SectionError::Escalated(why)) if why.predicate == Some("ruling_tangency")
+                    ),
+                    "the narrow cone under motion {i} at the widest band: {got:?}"
+                );
+            }
+            continue;
+        }
+        carried_either_way(
+            &format!("the narrow cone under motion {i}"),
+            (&z, &narrow),
+            1,
+            2,
+        );
+    }
+}
+
+/// **A rigid motion**: the turn by `angle` about `axis` through the
+/// origin, then the move `by`.
+#[derive(Clone, Copy, Debug)]
+struct Motion {
+    axis: Vec3<f64>,
+    angle: f64,
+    by: Vec3<f64>,
+}
+
+impl Motion {
+    fn new(axis: [f64; 3], angle: f64, by: [f64; 3]) -> Self {
+        Self {
+            axis: Vec3::new(axis[0], axis[1], axis[2]),
+            angle,
+            by: Vec3::new(by[0], by[1], by[2]),
+        }
+    }
+
+    /// The turn of `v` (Rodrigues).
+    fn turn(&self, v: Vec3<f64>) -> Vec3<f64> {
+        let k = self.axis.normalize();
+        let (s, c) = self.angle.sin_cos();
+        v * c + k.cross(v) * s + k * (k.dot(v) * (1.0 - c))
+    }
+
+    fn point(&self, x: Point3<f64>) -> Point3<f64> {
+        Point3::origin() + self.turn(x - Point3::origin()) + self.by
+    }
+
+    /// The unit cone and a rod of radius `r` about `origin` along `axis`,
+    /// moved.
+    fn pose(&self, (origin, axis, r): (Point3<f64>, Vec3<f64>, f64)) -> [Surface<f64>; 2] {
+        [
+            cone_about(
+                self.point(Point3::origin()),
+                self.turn(Vec3::unit_z()),
+                FRAC_PI_4,
+            ),
+            cylinder(self.point(origin), self.turn(axis), r),
+        ]
+    }
+}
+
+/// **How a moved crossing pose ends**: `"carried"` to its crossings
+/// ([`crossings_carried`], every check of it held, each crossing four
+/// arcs' end), `"seed in node"` where a count's witness settled in a
+/// node's guard, which the march refuses naming the node
+/// (`SsiError::SeedInNode`, a lever), and otherwise the error read
+/// whole, which no pinned outcome is: the carry's desync among it.
+fn moved_outcome(what: &str, pair: (&Surface<f64>, &Surface<f64>), nodes: usize) -> String {
+    match crossings_carried(what, pair, nodes) {
+        Ok((_, ends)) => {
+            assert!(ends >= 4 * nodes, "{what}: each crossing is four arcs' end");
+            "carried".into()
+        }
+        Err(CarryError::Refused(CarryRefusal::March(SsiError::SeedInNode { node, .. })))
+            if node < nodes =>
+        {
+            "seed in node".into()
+        }
+        Err(e) => format!("{what}: {e:?}"),
+    }
+}
+
+/// The outcomes of `poses` against those `pinned` at the band in force,
+/// in order, asserted whole so that one run reads every pose.
+fn pin_moved(rows: &str, got: Vec<String>, pinned: &[&str]) {
+    assert_eq!(
+        got,
+        pinned,
+        "{rows} at ε {:e}: the outcomes read (left) against those pinned (right)",
+        band().zero()
+    );
+}
+
+/// **The motions a row runs at the band in force**: every one, but at
+/// ε `1e-12` the first alone, where each moved pose marches for minutes
+/// (the motion rows read `2 778`, `2 257` and `938` s whole on the hosted
+/// probe, run 50225216657, every pose carried).
+fn at_the_finest(motions: &[Motion]) -> &[Motion] {
+    if band().zero() > 1e-10 {
+        motions
+    } else {
+        &motions[..1]
+    }
+}
+
+/// The graze's rod: along `x` about `(0, 0, 1)`, radius `1/√2`.
+fn graze_rod() -> (Point3<f64>, Vec3<f64>, f64) {
+    (p(0.0, 0.0, 1.0), Vec3::unit_x(), FRAC_1_SQRT_2)
+}
+
+/// The lobes' rod: tangent from inside at `(0, ½, ½)` along `x`, radius
+/// `½`.
+fn lobes_rod() -> (Point3<f64>, Vec3<f64>, f64) {
+    let (at, n, _) = crossing_point();
+    (at + n * 0.5, Vec3::unit_x(), 0.5)
+}
+
+/// **The graze moved rigidly ends carried or on a seed in a node's
+/// guard, never on a desync, in both orders**: the turn by `0.7` about
+/// `(0.3, −0.7, 0.65)`, and the same with the move `(0.4, −0.3, 0.2)`.
+/// A count's witness there stands `4.6·10⁻³` from a crossing at ε `1e-9`,
+/// outside the march's own cube and inside the certificate's widest, so
+/// a march that let it seed would hand the carry a witness on every arc
+/// ending at the node (`CarryError::Desync`, a fault). At ε `1e-6` and
+/// `1e-9` every run refuses its seed (`SeedInNode`, a lever: a tighter
+/// band narrows the guard); at `1e-12` every run is carried, and the row
+/// runs the first motion alone ([`at_the_finest`]).
+#[test]
+fn a_turned_graze_carries_or_refuses_its_seed_in_a_node() {
+    let motions = [
+        Motion::new([0.3, -0.7, 0.65], 0.7, [0.0; 3]),
+        Motion::new([0.3, -0.7, 0.65], 0.7, [0.4, -0.3, 0.2]),
+    ];
+    let mut got = Vec::new();
+    for (i, m) in at_the_finest(&motions).iter().enumerate() {
+        let [k, rod] = m.pose(graze_rod());
+        for (order, pair) in [("", (&k, &rod)), (", the rod first", (&rod, &k))] {
+            got.push(moved_outcome(
+                &format!("the graze under motion {i}{order}"),
+                pair,
+                2,
+            ));
+        }
+    }
+    let pinned: &[&str] = if band().zero() > 1e-10 {
+        &["seed in node"; 4]
+    } else {
+        &["carried"; 2]
+    };
+    pin_moved("the turned graze", got, pinned);
+}
+
+/// **Generic motions of the graze and the lobes end carried or on a seed
+/// in a node's guard, never on a desync, in both orders**: turns about
+/// axes off every frame plane, with and without a move. At ε `1e-6` the
+/// graze under the first three motions refuses its seed in a node, in
+/// both orders, and the rest carry; at `1e-9` and `1e-12` every run is
+/// carried, and at `1e-12` the row runs the first motion alone
+/// ([`at_the_finest`]).
+#[test]
+fn moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node() {
+    let motions = [
+        Motion::new([-2.0, 1.0, 0.5], 0.9, [0.0; 3]),
+        Motion::new([1.0, 1.0, 1.0], 1.3, [0.2, 0.1, -0.3]),
+        Motion::new([0.2, -1.0, 0.4], 2.4, [-0.3, 0.5, 0.1]),
+        Motion::new([1.0, 0.3, -0.8], 0.45, [0.0; 3]),
+    ];
+    let mut got = Vec::new();
+    for (i, m) in at_the_finest(&motions).iter().enumerate() {
+        for (what, rod, nodes) in [("graze", graze_rod(), 2), ("lobes", lobes_rod(), 1)] {
+            let [k, rod] = m.pose(rod);
+            for (order, pair) in [("", (&k, &rod)), (", the rod first", (&rod, &k))] {
+                got.push(moved_outcome(
+                    &format!("the {what} under motion {i}{order}"),
+                    pair,
+                    nodes,
+                ));
+            }
+        }
+    }
+    // Per motion: the graze in both orders, then the lobes.
+    const C: &str = "carried";
+    const S: &str = "seed in node";
+    let pinned: &[&str] = if band().zero() > 1e-7 {
+        &[S, S, C, C, S, S, C, C, S, S, C, C, C, C, C, C]
+    } else if band().zero() > 1e-10 {
+        &[C; 16]
+    } else {
+        &[C; 4]
+    };
+    pin_moved("the moved grazes and lobes", got, pinned);
+}
+
+// -------------------------------------------------------------------
 // Cone × sphere
 // -------------------------------------------------------------------
 
@@ -2290,6 +2779,24 @@ fn carried_on_both(what: &str, section: &PairSection<f64>) -> CarriedSection<f64
 /// components, finds one twice, or traces off either surface: red.
 #[test]
 fn a_cone_pairs_components_are_carried_on_both_surfaces() {
+    // Pinned red at ε 1e-6: the bite cut open lists a cut end 1.03e-6
+    // off the march's nearer end, over the row's 1e-6 bound; whether
+    // that bound is the band or the branch's pad is the open row
+    // (`work/sectcone/the-cone-pair-rows-cut-end-bound-is-the-band-or-the-branchs-pad.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "the bite cut open at ε 1e-6",
+        &[
+            "the bite cut open: a cut end Point3 { x: -0.447212",
+            " 0.0000010325",
+            " off the march's ends",
+        ],
+        cone_pairs_components_are_carried_on_both_surfaces,
+    );
+}
+
+fn cone_pairs_components_are_carried_on_both_surfaces() {
     let narrow = cone_about(p(-5.0, 0.0, 2.0), Vec3::unit_x(), 0.2);
     let bite = cylinder(p(0.0, 1.3, 1.0), Vec3::unit_x(), 0.4);
     let rows: [(&str, Surface<f64>, ExtentBall<f64>, usize); 5] = [

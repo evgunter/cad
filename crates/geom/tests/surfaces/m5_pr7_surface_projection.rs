@@ -13,7 +13,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::num::NonZeroUsize;
-use geom::{NurbsSurface, PROJECT_EPS_POINT};
+use geom::NurbsSurface;
 use geom_core::Point3;
 use geom_core::spline::KnotVector;
 
@@ -79,7 +79,7 @@ fn interior_foot_converges_with_honest_residuals() {
     let s = bump_patch();
     // A point straight above the crown of the bump.
     let p = Point3::new(0.5, 0.5, 3.0);
-    let pr = s.project(p).unwrap();
+    let pr = s.project(p).best.unwrap();
     // The nearest point is the crown itself.
     assert!((pr.u - 0.5).abs() < 1e-6, "u = {}", pr.u);
     assert!((pr.v - 0.5).abs() < 1e-6, "v = {}", pr.v);
@@ -103,7 +103,7 @@ fn projection_residual_matches_a_recomputation_from_the_reported_foot() {
     let s = bump_patch();
     for &(px, py, pz) in &[(0.2, 0.7, 1.0), (0.9, 0.1, -0.5), (0.45, 0.55, 0.2)] {
         let p = Point3::new(px, py, pz);
-        let pr = s.project(p).unwrap();
+        let pr = s.project(p).best.unwrap();
         let j = s.ders(pr.u, pr.v);
         let r = j.point - p;
         assert!((pr.foot - j.point).norm() < 1e-15, "{pr:?}");
@@ -118,10 +118,10 @@ fn a_wrong_sheet_seed_is_visible_in_the_distance_not_the_orthogonality() {
     let s = cylinder_patch();
     // Off-axis inside the cylinder: near wall at 0.8, far wall at 1.2.
     let p = Point3::new(0.2, 0.0, 0.5);
-    let good = s.project(p).unwrap();
+    let good = s.project(p).best.unwrap();
     assert!((good.distance - 0.8).abs() < 1e-9, "near wall: {good:?}");
     // Seed on the FAR wall (u = 0.5 is the θ = π quarter-point).
-    let bad = s.project_from_seed(p, 0.5, 0.5).unwrap();
+    let bad = s.project_from_seed(p, 0.5, 0.5).best.unwrap();
     assert!(
         (bad.distance - 1.2).abs() < 1e-9,
         "the planted seed did not stay on the far wall: {bad:?}"
@@ -145,8 +145,8 @@ fn a_domain_edge_foot_clamps_to_the_edge_with_its_honest_distance() {
     // Far off the u = 0 edge: the true nearest point is on the
     // boundary, where the gradient does not vanish.
     let p = Point3::new(-4.0, 0.5, 0.0);
-    let pr = s.project(p).unwrap();
-    assert!(pr.u <= PROJECT_EPS_POINT, "clamped to u = 0: {pr:?}");
+    let pr = s.project(p).best.unwrap();
+    assert!(pr.u <= 0.0, "clamped to u = 0: {pr:?}");
     // The bump vanishes on the boundary ring, so the u = 0 edge is the
     // segment x = z = 0 with y = v, and the exact foot is (0, 0.5, 0).
     assert!((pr.distance - 4.0).abs() < 1e-9, "{pr:?}");
@@ -157,11 +157,9 @@ fn a_domain_edge_foot_clamps_to_the_edge_with_its_honest_distance() {
 fn poison_input_refuses_typed_and_never_panics() {
     let s = bump_patch();
     let bad = s.project(Point3::new(f64::NAN, 0.0, 0.0));
-    let e = bad.expect_err("NaN converges nowhere");
-    assert!(e.last_distance.is_nan() || e.iterations > 0);
-    // The Display carries the diagnosis without pretending to a foot.
-    let msg = format!("{e}");
-    assert!(msg.contains("surface projection inconclusive"), "{msg}");
+    assert!(bad.best.is_none(), "poison holds no best iterate: {bad:?}");
+    // The stop carries the diagnosis without pretending to a foot.
+    assert_eq!(bad.stop, geom::ProjectionStop::Degenerate, "{bad:?}");
 }
 
 #[test]
@@ -172,8 +170,8 @@ fn seeding_is_bit_deterministic() {
     let b = s.project_seed(p);
     assert_eq!(a.0.to_bits(), b.0.to_bits());
     assert_eq!(a.1.to_bits(), b.1.to_bits());
-    let pa = s.project(p).unwrap();
-    let pb = s.project(p).unwrap();
+    let pa = s.project(p).best.unwrap();
+    let pb = s.project(p).best.unwrap();
     assert_eq!(pa.u.to_bits(), pb.u.to_bits());
     assert_eq!(pa.distance.to_bits(), pb.distance.to_bits());
 }
@@ -186,7 +184,7 @@ fn seeding_is_bit_deterministic() {
 /// shared helper: `crate::projection_policy::mid` is `x + ½(x − x)`, the
 /// identity on every finite `x` and **NaN at ±∞**, and that
 /// non-totality is *load-bearing at every caller* — it is what turns an
-/// overflowed residual into the typed refusal instead of a converged
+/// overflowed residual into a run that holds no iterate instead of a
 /// foot at infinite distance. `mid` has exactly two callers, this half
 /// and the curve half, and each now has a row. Making `mid` total at
 /// ±∞ turns **both** red; before this row it turned one red and changed
@@ -227,25 +225,19 @@ fn an_overflowing_residual_refuses_rather_than_reporting_an_infinite_foot() {
     let d = s.eval(0.0, 0.0) - p;
     assert!(d.dot(d).is_infinite(), "the fixture must overflow");
 
-    match s.project(p) {
-        Err(e) => {
-            assert!(
-                e.last_distance.is_nan()
-                    && e.last_orthogonality_u.is_nan()
-                    && e.last_orthogonality_v.is_nan(),
-                "the refusal carries the poisoned state honestly: {e:?}"
-            );
-        }
-        Ok(pr) => panic!("an overflowed residual was reported as a foot point: {pr:?}"),
-    }
+    let run = s.project(p);
+    assert!(
+        run.best.is_none(),
+        "an overflowed residual holds no best iterate: {run:?}"
+    );
 }
 
 /// The foot is a function of the query point only through the selected
 /// parameters, which a numerical search produced: at `Sym<f64>`, with
 /// the query point's `z` a parameter, the foot and its distance carry
 /// them as unknowns and so re-value to no claim at all, never to the
-/// foot of the stale parameters. The crown query takes the cosine exit
-/// and the one off the `u = 0` edge the stagnation exit.
+/// foot of the stale parameters. The crown query is an interior run and
+/// the one off the `u = 0` edge a clamped one.
 ///
 /// The carrier is built inside the session: `revalue` answers `None`
 /// for a node the session never interned, so a carrier built outside it
@@ -273,7 +265,7 @@ fn selected_parameters_enter_the_foot_as_unknowns() {
                 S::from_f64(y),
                 S::from_f64(z) + S::param(lift, 0.0),
             );
-            let pr = s.project(p).unwrap();
+            let pr = s.project(p).best.unwrap();
             let at = |_: ParamSymbol| Some(0.25);
             (
                 revalue(s.eval(S::from_f64(0.5), S::from_f64(0.5)).z.node(), &at),
@@ -304,8 +296,8 @@ fn opaques(profile: &geom_core::sym::profile::SymProfile) -> u64 {
 /// payload carries them; each still enters `T` as its own unknown, which
 /// the session profile counts at the session's end. The sweep mints one
 /// per `u` row and one per sample; each Newton pass mints two for its
-/// jet, and an accepted foot two more. The stagnation step is a length
-/// decided at `f64` and mints none.
+/// jet, one pass a step, and the best iterate two more where it is read
+/// at the end. The step is a length decided at `f64` and mints none.
 #[test]
 fn the_sweep_and_the_newton_jets_mint_their_unknowns() {
     use geom::PROJECT_SEEDS_PER_SPAN;
@@ -331,21 +323,50 @@ fn the_sweep_and_the_newton_jets_mint_their_unknowns() {
         n + n * n,
         "the bump is one window: one unknown per u row and one per sample"
     );
-    for (label, q) in [
-        ("crown foot", (0.5, 0.5, 2.0)),
-        ("clamped edge", (-4.0, 0.5, 0.0)),
+    for (label, q, passes_past_steps) in [
+        ("crown foot", (0.5, 0.5, 2.0), 1),
+        ("clamped edge", (-4.0, 0.5, 0.0), 1),
     ] {
         start_profile();
         let (iterations, _) = with_session(budget, || {
             let s = bump_patch().map_scalar(S::from_f64);
-            s.project(point(q)).unwrap().iterations
+            s.project(point(q)).iterations
         });
         let atoms = opaques(&take_profile());
         assert!(iterations > 0, "{label}: the fixture takes a Newton step");
         assert_eq!(
             atoms,
-            n + n * n + 2 * iterations as u64 + 2,
-            "{label}: the sweep's samples, every pass's jet, and the accepted foot are unknowns"
+            n + n * n + 2 * (iterations as u64 + passes_past_steps),
+            "{label}: the sweep's samples and every pass's jet are unknowns"
         );
+    }
+}
+
+/// **A point on a surface a kilometre out ends at its foot.** The bump
+/// moved to `(1000, −1000, 500)`, projected from points of its own at
+/// nine places. The residual is formed locally, so the run reads the
+/// patch's own rounding and not the coordinates': every run ends on its
+/// own progress well inside its budget, at an iterate within 1e-12 m of
+/// its point whose along-surface residuals are as small. Red against
+/// the residual formed in world coordinates, where these runs wander for
+/// the whole budget.
+#[test]
+fn a_point_on_a_far_surface_ends_at_its_own_foot() {
+    use geom::ProjectionStop;
+    let near = bump_patch();
+    let far = near.map_points(|p| Point3::new(p.x + 1000.0, p.y - 1000.0, p.z + 500.0));
+    for (u, v) in
+        (1..=3).flat_map(|i| (1..=3).map(move |j| (0.25 * f64::from(i), 0.25 * f64::from(j))))
+    {
+        let p = far.eval(u, v);
+        let run = far.project(p);
+        assert!(run.stop != ProjectionStop::Budget, "({u}, {v}): {run:?}");
+        let best = run
+            .best
+            .expect("a run from a point of the patch holds an iterate");
+        assert!(best.distance <= 1e-12, "({u}, {v}): {run:?}");
+        for along in best.along {
+            assert!(along.value().abs() <= 1e-12, "({u}, {v}): {run:?}");
+        }
     }
 }
