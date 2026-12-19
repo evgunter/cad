@@ -118,6 +118,13 @@ face": "Its cycles are simple and disjoint") and this row's acceptance
     (`curve_pair_pose_one_curve` on two arcs of one circle at the
     kernel limit).
 
+**A pin the arm retires.** `sweep`
+`a_profile_swept_along_a_chain_is_one_body::a_chain_whose_legs_meet_refuses_at_its_finish`
+was pinned red (`work/lathe/self-overlapping-spines-build-and-validate.md`)
+because the self-overlapping sweep finished. With the arm it refuses
+`NotFinished`, so the pin reports that it passed. Every option below
+keeps that refusal if the loop crosses itself rather than touches.
+
 **Options** (not chosen here):
 1. **Tier 3 refuses only what no record can back.** That is two edges'
    interiors crossing (the face overlapping itself), and perhaps a
