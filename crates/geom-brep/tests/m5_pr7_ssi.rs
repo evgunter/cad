@@ -3110,44 +3110,48 @@ fn a_domain_no_operand_bounds_traces_where_the_states_lie() {
 
 /// **A plane × NURBS wall far from the origin certifies wherever it sits
 /// in the session box**: its door reads the pair about an anchor of their
-/// own ([`geom_brep::ssi`]'s `pose`), so at ε = `1e-12` the branch
-/// certifies at 20 to 900 m. At `1e8` m, far outside the box, the world
-/// cannot store a carrier within ε (its coordinates are 1.5e-8 m apart),
-/// and the carrier put on the world's grid fails limb 1 until the step
-/// budget stops refinement.
+/// own ([`geom_brep::ssi`]'s `pose`), so at the admitted ε `1.4e-12` and
+/// `2e-12` the branch certifies at 20 to 900 m. At `1e8` m, far outside
+/// the box, the world cannot store a carrier within ε (its coordinates
+/// are 1.5e-8 m apart), and the carrier put on the world's grid fails
+/// limb 1 until the step budget stops refinement.
 #[test]
 fn a_far_plane_wall_pair_certifies_wherever_it_sits_in_the_box() {
-    let b = band_at(1.0e-12);
-    for x in [20.0, 40.0, 60.0, 500.0, 520.0, 700.0, 900.0] {
-        let (p, w) = far_plane_wall(x);
-        match ssi::plane_nurbs_ssi(&p, &w, wall_domain(), b) {
-            Ok(o) => assert_eq!(o.branches.len(), 1, "at {x} m"),
-            Err(e) => panic!("at {x} m: expected the branch certified, got {e:?}"),
+    for eps in [1.4e-12, 2.0e-12] {
+        let b = band_at(eps);
+        for x in [20.0, 40.0, 60.0, 500.0, 520.0, 700.0, 900.0] {
+            let (p, w) = far_plane_wall(x);
+            match ssi::plane_nurbs_ssi(&p, &w, wall_domain(), b) {
+                Ok(o) => assert_eq!(o.branches.len(), 1, "ε {eps:e} at {x} m"),
+                Err(e) => panic!("ε {eps:e} at {x} m: expected the branch certified, got {e:?}"),
+            }
         }
-    }
-    let (p, w) = far_plane_wall(1.0e8);
-    match ssi::plane_nurbs_ssi(&p, &w, wall_domain(), b) {
-        Err(SsiError::RefinementExhausted { .. }) => {}
-        other => panic!("at 1e8 m: expected refinement exhausted, got {other:?}"),
+        let (p, w) = far_plane_wall(1.0e8);
+        match ssi::plane_nurbs_ssi(&p, &w, wall_domain(), b) {
+            Err(SsiError::RefinementExhausted { .. }) => {}
+            other => panic!("ε {eps:e} at 1e8 m: expected refinement exhausted, got {other:?}"),
+        }
     }
 }
 
 /// **A wall far larger than the session box refuses at its accounting.**
 /// A wall near the origin scaled to a thousand times the session box
 /// (1e6 m, at every ε): its exhaustiveness accounting refuses rather than
-/// truncate. Which way depends on ε: at 1e-9 and 1e-6 the subdivision
-/// runs past its cell budget; at 1e-12 the accounting floor, ε over the
-/// chart's speed of 1.1e6 m per chart unit, is below the chart's
-/// resolution, and the floor refuses before a cell is cut.
+/// truncate. Which way depends on ε: up to 1e-10 the accounting floor,
+/// ε over the chart's speed of 1.1e6 m per chart unit, is below the
+/// chart's resolution, and the floor refuses before a cell is cut; from
+/// 1e-9 the subdivision runs past its cell budget. Between the two either
+/// refusal is the accounting's.
 #[test]
 fn a_wall_too_large_for_its_coordinates_refuses_at_its_accounting() {
     use geom_brep::FloorKind;
     let m = 1.0e3 * geom_core::tolerance::SESSION_BOX_EXTENT;
     let wide = wall_from_cols(certifiable_cols().map(|(u, v)| (u * m, v * m)));
+    let e = eps();
     match ssi::plane_nurbs_ssi(&cutting_plane(), &wide, wall_domain(), band()) {
-        Err(SsiError::CellBudget { .. }) => {}
-        Err(SsiError::FloorUnresolvable(r)) if r.floor == FloorKind::Accounting => {}
-        other => panic!("wide {m:e}: expected the accounting's refusal, got {other:?}"),
+        Err(SsiError::CellBudget { .. }) if e > 1.0e-10 => {}
+        Err(SsiError::FloorUnresolvable(r)) if r.floor == FloorKind::Accounting && e < 1.0e-9 => {}
+        other => panic!("wide {m:e} at ε {e:e}: expected the accounting's refusal, got {other:?}"),
     }
 }
 
@@ -6354,20 +6358,15 @@ fn on_the_moved_pair(carrier: &Curve3<f64>, span: (f64, f64), d: f64, eps: f64, 
 }
 
 /// The seven in-box rows: the plane × cubic wall pair moved by `d` along
-/// `y` and `z`, at ε `1.4e-12` at 300, 520, 700 and 900 m and at `2e-12`
-/// at 520, 700 and 900 m, the least ε a run admits and twice it. Read in
-/// world coordinates both plane × wall doors certify these rows too: the
-/// pair is read about its own point at every door for uniformity, not for
-/// a refusal measured at an admitted ε.
-const SEVEN_ROWS: [(f64, f64); 7] = [
-    (1.4e-12, 300.0),
-    (1.4e-12, 520.0),
-    (1.4e-12, 700.0),
-    (1.4e-12, 900.0),
-    (2.0e-12, 520.0),
-    (2.0e-12, 700.0),
-    (2.0e-12, 900.0),
-];
+/// `y` and `z`, at the far rows' ε and distances
+/// (`crate::shared::tol::FAR_ROWS`). Read in world coordinates both
+/// plane × wall doors certify these seven too; the hazard the plane ×
+/// wall re-posing answers is measured on other poses at the same ε: a
+/// plane grazing the wall, tilted toward its normal
+/// ([`a_plane_grazing_a_far_wall_certifies_read_about_its_own_point`]),
+/// and a plane across the far folded strip (`implicit_chart_section.rs`),
+/// each of which refuses its tube when read in world coordinates.
+const SEVEN_ROWS: [(f64, f64); 7] = crate::shared::tol::FAR_ROWS;
 
 /// **The seven in-box rows certify, read about a point of their own**
 /// ([`SEVEN_ROWS`]). Its door reads the pair about an anchor of their own,
@@ -6433,5 +6432,47 @@ fn the_seven_rows_read_whole_through_pair_section_certify_where_the_pair_is() {
             eps,
             &format!("ε {eps:e} at {d} m"),
         );
+    }
+}
+
+/// **A plane grazing a far wall certifies, read about the pair's own
+/// point.** A plane tilted toward the wall's own normal, `(−0.3, 1, 0.1)`,
+/// through the wall's middle, with the pair moved by `(0, d, d)` at the
+/// admitted ε `1.4e-12` (900 m) and `2e-12` (990 m): re-posed, each
+/// certifies one branch whose carrier lies on both moved surfaces within
+/// 2ε. Read in world coordinates these rows refuse `TubeNotOneArc`,
+/// undecided, after about 30 s: red under
+/// `SSI_MARCH_MUTANT=world-coordinates`.
+#[test]
+fn a_plane_grazing_a_far_wall_certifies_read_about_its_own_point() {
+    let n = Vec3::new(-0.3, 1.0, 0.1);
+    let n = n / n.norm();
+    let a = Vec3::new(1.0, 0.0, 0.0);
+    let u = (a - n * a.dot(n)) / (a - n * a.dot(n)).norm();
+    for (eps, d) in [(1.4e-12, 900.0), (2.0e-12, 990.0)] {
+        let at = format!("ε {eps:e} at {d} m");
+        let off = Vec3::new(0.0, d, d);
+        let wall = wall_from_cols(certifiable_cols()).map_points(|p| p + off);
+        let mid = Surface::Nurbs(std::sync::Arc::new(wall.clone())).eval(0.5, 0.5);
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(mid, n, u),
+        };
+        let dom = SsiDomain {
+            center: mid,
+            ..wall_domain()
+        };
+        let out = ssi::plane_nurbs_ssi(&plane, &wall, dom, band_at(eps))
+            .unwrap_or_else(|e| panic!("{at}: expected certified, got {e:?}"));
+        assert_eq!(out.branches.len(), 1, "{at}");
+        let b = &out.branches[0];
+        for t in [0.1, 0.5, 0.9] {
+            let q = b.carrier.eval(b.params.0 + (b.params.1 - b.params.0) * t);
+            let on_plane = geom_brep::implicit_residual(&plane, q).abs();
+            let on_wall = wall.project(q).best.expect("the foot").distance;
+            assert!(
+                on_plane <= 2.0 * eps && on_wall <= 2.0 * eps,
+                "{at}: {on_plane:e} m off the plane, {on_wall:e} m off the wall"
+            );
+        }
     }
 }

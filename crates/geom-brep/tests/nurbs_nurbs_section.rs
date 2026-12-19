@@ -473,9 +473,9 @@ fn a_millimetre_loop_is_read_within_a_few_thousand_cells() {
 }
 
 /// **The seven rows read through the spline pair's doors certify where
-/// the pair is.** The two patches moved by `d` along `y` and `z`, at ε
-/// `1.4e-12` at 300, 520, 700 and 900 m and at `2e-12` at 520, 700 and 900
-/// m. [`Section::branch_about`] and `pair_section`'s spline-pair arm
+/// the pair is.** The two patches moved by `d` along `y` and `z`, at the
+/// far rows' ε and distances (`crate::shared::tol::FAR_ROWS`).
+/// [`Section::branch_about`] and `pair_section`'s spline-pair arm
 /// each read the pair about its own point and write back exactly: the
 /// branch through the crease's middle lies on the moved closed form, and
 /// the section's one arc has a witness there within its pad. Read in
@@ -489,16 +489,7 @@ fn the_seven_rows_read_through_the_spline_pair_doors_certify_where_the_pair_is()
     use geom_core::Vec3;
     use std::sync::Arc;
     let moved = |s: &NurbsSurface<f64>, d: f64| s.map_points(|p| p + Vec3::new(0.0, d, d));
-    let rows = [
-        (1.4e-12, 300.0),
-        (1.4e-12, 520.0),
-        (1.4e-12, 700.0),
-        (1.4e-12, 900.0),
-        (2.0e-12, 520.0),
-        (2.0e-12, 700.0),
-        (2.0e-12, 900.0),
-    ];
-    for (e, d) in rows {
+    for (e, d) in crate::shared::tol::FAR_ROWS {
         let band = geom_core::Band::new(e, e * band().escalate() / band().zero()).unwrap();
         let shift = Vec3::new(0.0, d, d);
         let off = |p: Point3<f64>| p.distance(crease(p.y - d) + shift);

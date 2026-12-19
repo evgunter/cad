@@ -6,9 +6,14 @@
 //! (`geom_brep::ImplicitSection::read_about`, `geom_brep::Section::branch_about`),
 //! so each derives. Read in world coordinates the wall × wall section
 //! refuses from 520 m at `1.4e-12` (`TubeNotOneArc`, undecided), red under
-//! `SSI_MARCH_MUTANT=world-coordinates`; the plane × wall section derives
-//! in world coordinates too at these ε, and is read about its own point
-//! for uniformity.
+//! `SSI_MARCH_MUTANT=world-coordinates`. The plane × wall section derives
+//! in world coordinates too at these rows; the hazard its re-posing
+//! answers is measured on other poses at the same ε, in geom-brep's rows:
+//! a plane grazing a far wall, tilted toward the wall's normal, and a
+//! plane across the far folded strip refuse their tubes when read in
+//! world coordinates. These rows are geom-brep's far rows
+//! (`tests/shared/tol.rs`, `FAR_ROWS`), copied here: a test of another
+//! crate cannot reach that module.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_core::spline::KnotVector;

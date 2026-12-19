@@ -297,8 +297,12 @@ impl Anchor {
     }
 
     /// `partner` read about the anchor: its frame's origin re-posed, its
-    /// axes kept. A NURBS or approximating partner is a piece of its own
-    /// and is never handed here.
+    /// axes kept. The origin is one of the points the anchor was chosen
+    /// over ([`Self::of_net`]), so its subtraction is exact, and a
+    /// two-sum checks it: a door that chose its anchor without the
+    /// partner's origin is a kernel bug, and panics here. A NURBS or
+    /// approximating partner is a piece of its own and is never handed
+    /// here.
     pub(crate) fn partner(self, partner: &Surface<f64>) -> Surface<f64> {
         let mut posed = partner.clone();
         if self.o == [0.0; 3] {
@@ -311,7 +315,14 @@ impl Anchor {
             | Surface::Cone { frame, .. }
             | Surface::Torus { frame, .. }
             | Surface::Spindle { frame, .. } => {
-                *frame = frame.with_origin(self.about(frame.origin()));
+                let origin = frame.origin();
+                assert!(
+                    (0..3).all(|axis| exact(origin.to_array()[axis], self.o[axis])),
+                    "a partner's origin is re-posed exactly about its anchor: {:?} about {:?}",
+                    origin.to_array(),
+                    self.o
+                );
+                *frame = frame.with_origin(self.about(origin));
             }
             Surface::Nurbs(_) | Surface::Approx(_) => {
                 unreachable!("an implicit partner has a frame")

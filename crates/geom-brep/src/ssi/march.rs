@@ -2773,6 +2773,11 @@ pub(crate) mod tests {
     }
 
     /// The context every row below marches in.
+    /// The run's linear band, at the ε the run is set to.
+    fn run_band() -> Band {
+        Band::linear(geom_core::Tol::witness()).expect("the run's linear band")
+    }
+
     pub(crate) fn unit_ctx(band: Band) -> MarchContext<3> {
         MarchContext::<3> {
             domain: [[-1.0, 1.0]; 3],
@@ -3099,19 +3104,19 @@ pub(crate) mod tests {
         );
     }
 
-    /// **The keep stands at ε, not past it.** Iterates read 3ε, 1.2ε,
-    /// 2ε, 3ε: the lowest, 1.2ε, is past ε and not kept, and reads
+    /// **The keep stands at ε, not past it.** Iterates read 3ε, 1.05ε,
+    /// 2ε, 3ε: the lowest, 1.05ε, is past ε and not kept, and reads
     /// undecided (within K·ε); the same script through 0.95ε is kept.
-    /// Red under a keep at any multiple of ε above 1.2 (the reviews'
-    /// `keep-2eps`, `r-keep-1.5`).
+    /// Red under a keep at any multiple of ε above 1.05 (the reviews'
+    /// `keep-2eps`, `r-keep-1.5`, `keep-1.1eps`). At the run's band.
     #[test]
     fn a_state_just_past_eps_is_not_kept() {
-        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let band = run_band();
         let e = band.zero();
-        let sys = Scripted::new(&[3.0 * e, -1.2 * e, 2.0 * e, -3.0 * e]);
+        let sys = Scripted::new(&[3.0 * e, -1.05 * e, 2.0 * e, -3.0 * e]);
         let stopped = newton_refine(&sys, sys.start(), MarchTol::of(band))
-            .expect_err("1.2 eps is past the tolerance");
-        assert!(near(stopped.residual, 1.2 * e), "{stopped:?}");
+            .expect_err("1.05 eps is past the tolerance");
+        assert!(near(stopped.residual, 1.05 * e), "{stopped:?}");
         assert!(!stopped.certain(), "within K eps: {stopped:?}");
         let sys = Scripted::new(&[3.0 * e, -0.95 * e, 2.0 * e, -3.0 * e]);
         assert!(
@@ -3123,10 +3128,10 @@ pub(crate) mod tests {
     /// **The arm turns at K·ε.** Stalled at 9.5ε a state is undecided;
     /// at 10.5ε (K = 10) it is sign-certain. Red under an arm that turns
     /// anywhere short of 9.5ε (the reviews' `certain-past-5eps`,
-    /// `r-arm-1.9`).
+    /// `r-arm-1.9`). At the run's band.
     #[test]
     fn the_refusals_arm_turns_at_k_eps() {
-        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let band = run_band();
         let e = band.zero();
         for (r, certain) in [(9.5, false), (10.5, true)] {
             let sys = Scripted::new(&[r * e, (r + 1.0) * e, (r + 2.0) * e]);
@@ -3180,20 +3185,23 @@ pub(crate) mod tests {
 
     /// **The slab bisection reads only a sign-certain stall as outside.**
     /// Bisecting from `x = 0` (settles) to `x = 1` over a cliff at
-    /// `x = ½`: past the cliff a stall at 20ε (past K·ε) is read as
-    /// outside, so the bracket narrows onto the cliff and the end pushed
-    /// lies within a bisection of it; a stall at 3ε (within K·ε) is no
-    /// fact either way, and the bisection refuses on it, pushing nothing.
-    /// Red under the reviews' `slab-any-outside`,
-    /// `r-slab-undecided-outside` and `r-slab-certain-refuses`.
+    /// `x = 0.3`, off every midpoint: the first midpoint, ½, lies past
+    /// the cliff, and a stall there at 20ε (past K·ε) is read as outside,
+    /// so the bracket's high end comes down and narrows onto the cliff,
+    /// and the end pushed lies within a bisection below it; a stall at 3ε
+    /// (within K·ε) is no fact either way, and the bisection refuses on
+    /// it, pushing nothing. At the run's band. Red under the reviews'
+    /// `slab-any-outside`, `r-slab-undecided-outside`,
+    /// `r-slab-certain-refuses` and `r-slab-certain-inside`.
     #[test]
     fn the_slab_bisection_narrows_on_a_certain_stall_and_refuses_an_undecided_one() {
-        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        const CLIFF: f64 = 0.3;
+        let band = run_band();
         let e = band.zero();
         let ctx = unit_ctx(band);
         let bisect = |past: f64| {
             let mut states = vec![[0.0, 0.0, 0.0]];
-            let sys = Cliff { at: 0.5, past };
+            let sys = Cliff { at: CLIFF, past };
             let r = push_boundary(
                 &sys,
                 &mut states,
@@ -3210,7 +3218,7 @@ pub(crate) mod tests {
         let x = states[1][0];
         let step = 0.5_f64.powi(i32::try_from(SSI_SLAB_BISECTIONS).unwrap());
         assert!(
-            x <= 0.5 && 0.5 - x <= step,
+            x <= CLIFF && CLIFF - x <= step,
             "the bracket narrows onto the cliff: {x:e}"
         );
         let (r, states) = bisect(3.0 * e);
