@@ -272,19 +272,38 @@ fn a_span_through_a_cones_apex_is_through() {
 /// span's length. A line tangent to a unit wall at a slope `s` off its
 /// axis has `κ = s²/r`, its sagitta over the wall's radius `s²r/2`: at
 /// `s = 1e-4` that is `5e-9`, in the gap, and it escalates over the
-/// whole run and over `0.6` about the touch alike (levered by the run of
-/// `6`, it would read definite); at `s = 1e-3` it is a definite touch
-/// over both. A conic against a plane is never so: past the parallel
-/// gate its sagitta over its diameter is its whole swing `2R`, past `Kε`.
+/// whole run (levered by the run of `6`, it would read definite); at
+/// `s = 1e-3` it is a definite touch over both. Over `0.6` about the
+/// touch at `s = 1e-4` the touch is inside the span and its runs to both
+/// ends hug the wall past what the run reader certifies within its
+/// budget: whether it joins either end turns on those runs, and the pose
+/// refuses there first, on `Kappa`, on the run budget's meter
+/// (`cross::place_by_runs`). A conic against a plane is never so: past
+/// the parallel gate its sagitta over its diameter is its whole swing
+/// `2R`, past `Kε`.
 #[test]
 fn a_higher_order_contact_escalates_on_kappa() {
     for (slope, touches) in [(1e-4_f64, false), (1e-3, true)] {
         let c = line([1.0, 0.0, 0.0], [0.0, slope, (1.0 - slope * slope).sqrt()]);
-        for span in [whole(&c), Span::new(&c, (-0.3, 0.3))] {
+        for (span, ended) in [(whole(&c), false), (Span::new(&c, (-0.3, 0.3)), true)] {
             let got = pose(&span, &wall(1.0), band());
             let label = format!("slope {slope} over {:?}", span.params());
             if touches {
                 assert!(matches!(got, Ok(Pose::Tangent(_))), "{label}: {got:?}");
+            } else if ended {
+                assert!(
+                    matches!(
+                        got,
+                        Err(super::Undecided {
+                            why: PoseRefusal::Meter {
+                                rung: PoseRung::Kappa,
+                                row: "curve_face_end_run_budget",
+                            },
+                            ..
+                        })
+                    ),
+                    "{label}: {got:?}"
+                );
             } else {
                 assert!(
                     matches!(
@@ -646,7 +665,13 @@ fn a_circle_grazing_a_tubes_top_across_its_centre_circle_refuses() {
 fn a_pair_the_band_cannot_part_is_one_window() {
     let l = line([0.0; 3], [1.0, 0.0, 0.0]);
     let span = Span::new(&l, (0.0, 1.0));
-    let placed = super::cross::place(&span, &[0.5, 0.5 + 1e-12], &[], &|_| false, band());
+    let placed = super::cross::place(
+        &span,
+        &[0.5, 0.5 + 1e-12],
+        &[],
+        &|_| super::carrier_distance::RunReading::Off,
+        band(),
+    );
     assert!(
         placed.meetings.is_empty() && placed.refused.len() == 1,
         "{:?} {:?}",
@@ -847,4 +872,46 @@ fn a_walls_own_rim_reads_on_within_the_reach_and_refuses_past_it() {
         ),
         "the wall stored 1e9 m back: {got:?}"
     );
+}
+
+/// **A line near-tangent to a wall, trimmed just short of the touch,
+/// refuses through the pose** (`pose`'s `reaches`, `cross::place_by_runs`):
+/// a unit wall, a line through `(1, 0, 0)` at a slope of 0.0175 off its
+/// axis (1°), touching the wall there; the span from 2.5 mm before the
+/// touch, where the line stands 0.99 ε off the wall, to 81 mm past it,
+/// at ε 1e-9. The touch is inside the span, and its run to the near end
+/// hugs the wall past what the run reader certifies within its budget,
+/// so whether the touch joins that end turns on a run the band does not
+/// read: the pose refuses on `Kappa`, on the run budget's meter. A
+/// two-valued reading of that run, as not joined, answered `Tangent`
+/// with the touch inside and no meeting at that end. What such an end is
+/// owed, found rather than refused, is
+/// `work/oneround/the-line-door-refuses-a-near-tangent-line-whose-end-stands-on-the-wall.md`.
+#[test]
+fn a_near_tangent_line_trimmed_beside_its_touch_refuses_through_the_pose() {
+    let slope = 0.0175_f64;
+    let c = line([1.0, 0.0, 0.0], [0.0, slope, (1.0 - slope * slope).sqrt()]);
+    // The line stands `s²t²/2r` off the wall `t` from the touch.
+    let k = slope * slope / 2.0;
+    let (before, after) = (
+        (0.99 * band().zero() / k).sqrt(),
+        (1e3 * band().zero() / k).sqrt(),
+    );
+    assert!((2.4e-3..2.6e-3).contains(&before) && (0.08..0.082).contains(&after));
+    let span = Span::new(&c, (-before, after));
+    let got = cross(&span, &wall(1.0), band());
+    match got {
+        Err(refusal) => assert!(
+            refusal.windows.iter().any(|w| matches!(
+                w.why,
+                CrossWhy::Pose(PoseRefusal::Meter {
+                    rung: PoseRung::Kappa,
+                    row: "curve_face_end_run_budget",
+                })
+            )),
+            "refused through the pose, on the run budget, got {:?}",
+            refusal.windows
+        ),
+        Ok(found) => panic!("refused, got {found:?}"),
+    }
 }

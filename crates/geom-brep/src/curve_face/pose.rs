@@ -137,9 +137,8 @@ pub(super) enum Formed<T: Real> {
         far: super::circle_torus::Band3,
         near: super::circle_torus::Band3,
     },
-    /// A conic against a torus on the general walk, `Lies` excluded, and
-    /// the ring's floor on `|F|` per metre.
-    TorusWalk { floor: T },
+    /// A conic against a torus on the general walk, `Lies` excluded.
+    TorusWalk,
     /// A spiric across a plane not parallel to its own: the line where
     /// the two planes meet, a unit direction from its point nearest the
     /// spiric's foot ([`super::spiric_plane`]), `across`, the unit in
@@ -356,9 +355,10 @@ pub fn pose<T: ScalarLanes>(
 }
 
 /// The end rule's run, read on the arm's surface ([`reaches`]): whether
-/// the carrier over these parameters is everywhere decided on it
-/// ([`super::carrier_distance::run_on`]).
-pub(super) type OnRun<'a, T> = &'a dyn Fn((T, T)) -> bool;
+/// the carrier over these parameters is everywhere decided on it, a point
+/// of it decided off it, or neither
+/// ([`super::carrier_distance::run_reading`]).
+pub(super) type OnRun<'a, T> = &'a dyn Fn((T, T)) -> super::carrier_distance::RunReading;
 
 // ------------------------------------------------------------- the cull
 
@@ -837,7 +837,9 @@ fn graze_window<T: Decide>(
 /// # Errors
 ///
 /// [`PoseRung::Kappa`] in band: the root's place against an end, or the
-/// overlap, in the gap or in the zero band.
+/// overlap, in the gap or in the zero band, or the place turning on a run
+/// read in the gap; its meter ([`super::carrier_distance::END_RUN_BUDGET`])
+/// where it turns on a run not certified within its budget.
 fn reaches<T: Decide>(
     span: &Span<'_, T>,
     on: OnRun<'_, T>,
@@ -846,8 +848,20 @@ fn reaches<T: Decide>(
 ) -> Result<Result<Reaching<T>, Pose<T>>, PoseRefusal> {
     let in_band = PoseRefusal::in_band(PoseRung::Kappa);
     let reach = graze_reach(&g, band);
-    let place = span.place_root(g.at, |_, run| on(run), band);
-    if matches!(place.map_err(&in_band)?, crate::curve_pair::RootPlace::Past) {
+    // The end rule, its runs read three ways (`super::cross::place_by_runs`):
+    // a root whose place turns on a run the band neither certifies nor
+    // decides off refuses, as one whose chord to an end is in the gap.
+    let place = super::cross::place_by_runs(span, g.at, on, band).map_err(|why| match why {
+        super::cross::PlaceWhy::End(diag) | super::cross::PlaceWhy::Unjoined(Some(diag), _) => {
+            in_band(diag)
+        }
+        super::cross::PlaceWhy::Unjoined(None, _) => PoseRefusal::Meter {
+            rung: PoseRung::Kappa,
+            row: super::carrier_distance::END_RUN_BUDGET,
+        },
+        _ => PoseRefusal::Fault("the end rule placed a root by a reading it does not make"),
+    })?;
+    if matches!(place, crate::curve_pair::RootPlace::Past) {
         // The reach's overlap with the span, `h + r − |at − m|` where it
         // is partial (`m`, `h` the span's middle and half-length): largest
         // at the copy of the reach nearest the middle, which is where a
@@ -926,7 +940,7 @@ fn plane<T: ScalarLanes>(
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
     let on: OnRun<'_, T> =
-        &|run| super::carrier_distance::run_on(surface, span.carrier(), run, band);
+        &|run| super::carrier_distance::run_reading(surface, span.carrier(), run, band);
     let geom::Surface::Plane { frame, .. } = *surface else {
         return Err(
             PoseRefusal::Fault("the plane arm was handed a surface that is not a plane").into(),
@@ -1322,7 +1336,7 @@ fn line<T: ScalarLanes>(
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
     let on: OnRun<'_, T> =
-        &|run| super::carrier_distance::run_on(surface, span.carrier(), run, band);
+        &|run| super::carrier_distance::run_reading(surface, span.carrier(), run, band);
     let &geom::Curve3::Line(line) = span.carrier() else {
         return Err(
             PoseRefusal::Fault("the line arm was handed a carrier that is not a line").into(),
@@ -1951,7 +1965,7 @@ fn conic_quadric<T: ScalarLanes>(
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
     let on: OnRun<'_, T> =
-        &|run| super::carrier_distance::run_on(surface, span.carrier(), run, band);
+        &|run| super::carrier_distance::run_reading(surface, span.carrier(), run, band);
     use super::conic_quadric as door;
     let carrier = span.carrier();
     let conic = carrier.conic().ok_or(PoseRefusal::Fault(door::DESYNC))?;
@@ -2031,7 +2045,7 @@ pub(crate) fn quadric_harmonics<T: Decide>(
             }
         }
         _ => {
-            let ladder = door::quadric_ladder(conic, surface, span.params())?;
+            let ladder = door::quadric_ladder(conic, surface)?;
             QuadricHarmonics::Lane {
                 h: ladder.h,
                 cone: None,
@@ -2099,7 +2113,7 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
             Some(lane_noise(&h))
         }
         (_, geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. }) => {
-            let ladder = door::quadric_ladder(&conic, surface, span.params())?;
+            let ladder = door::quadric_ladder(&conic, surface)?;
             Some(lane_noise(&ladder.h))
         }
         _ => None,
@@ -2496,10 +2510,8 @@ fn conic_torus<T: ScalarLanes>(
     if culled(span, conic, surface, band) {
         return Ok(Pose::Apart);
     }
-    let floor = crate::ring_floor(ring);
     let walk = || -> Result<Pose<T>, PoseRefusal> {
-        Ok(unless_lies(span, surface, band)?
-            .unwrap_or(Pose::Isolated(Form(Formed::TorusWalk { floor }))))
+        Ok(unless_lies(span, surface, band)?.unwrap_or(Pose::Isolated(Form(Formed::TorusWalk))))
     };
     let &geom::Curve3::Circle(circle) = span.carrier() else {
         return walk();

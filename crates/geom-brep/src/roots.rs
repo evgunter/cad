@@ -260,6 +260,9 @@ pub enum RootFault {
     /// `N`. A sign change on a piece read clear, the residual and its
     /// harmonics disagreeing by more than the noise the walk charges.
     ImpossibleCount,
+    /// A walk that charges its jet's rounding (a root-slack meter, a
+    /// touch reader) was handed a jet read with no claim about it.
+    UnchargedJet,
 }
 
 impl RootFault {
@@ -269,6 +272,9 @@ impl RootFault {
         match self {
             Self::ImpossibleCount => {
                 "a root finder located a count of roots its residual cannot have"
+            }
+            Self::UnchargedJet => {
+                "a root finder that charges its jet's rounding was handed a jet with no claim on it"
             }
         }
     }

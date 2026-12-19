@@ -85,7 +85,7 @@ fn read<T: crate::ScalarLanes + crate::curve_face::StoresCrossing>(
     let span = Span::new(&carrier, (T::zero(), T::from_f64(stop)));
     let walked = super::method(&span, surface, band());
     let reaches = walked.reaches();
-    let on = |_| false;
+    let on = |_| super::super::carrier_distance::RunReading::Off;
     let every = place(&span, &walked.roots, &reaches, &on, band());
     let at = |placed: &crate::curve_face::cross::Placed<T>| {
         placed.meetings.first().map(|m| match m.1 {
@@ -349,7 +349,7 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
     }
     .map_scalar(geom_core::lift::Stated(&point));
     let unit_span = (point(0.0), point(1.0));
-    let on = |_: (Interval, Interval)| false;
+    let on = |_: (Interval, Interval)| super::super::carrier_distance::RunReading::Off;
 
     // Roots apart.
     let carrier = lifted(&segment(3, Point3::origin(), Point3::new(1.0, 0.0, 0.0)));

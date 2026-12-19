@@ -769,6 +769,8 @@ pub mod composite;
 pub mod stretch;
 // The conic rows' shared test oracles (test builds, and `topo`'s through
 // `test-support`).
+#[cfg(test)]
+mod bracket_rows;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 #[allow(
@@ -783,6 +785,8 @@ mod cull_rows;
 #[cfg(test)]
 mod door_reach_rows;
 pub mod ellipse_torus;
+#[cfg(test)]
+mod end_gap_edge_rows;
 pub mod end_root;
 #[cfg(test)]
 mod end_rule_rows;

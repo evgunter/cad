@@ -2346,8 +2346,11 @@ fn coplanar_ellipses<T: Decide>(
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let jet = |theta: T| level.jet_at(theta).map(geom_core::Rounded::exact);
     let local = Local {
-        at: &jet,
-        fourth: level.fourth(),
+        at: crate::half_angle::LocalJet::Charged(&jet),
+        fourth: crate::half_angle::Fourth::Everywhere {
+            bound: level.fourth(),
+            per_metre: None,
+        },
         degree: 2,
     };
     let residual = |theta: T| geom::level_clearance(kb.level_at(ka.point_at(theta)), small);

@@ -53,3 +53,14 @@ the band's gap in `τ`, while the crossing is 2e-8 m deep, past the band
 in metres. The row now admits that escalation beside the slack's
 refusal it expected (the roots there are unplaceable either way).
 
+
+**Narrowed (2026-12-11, ONEROUND's `oneround/conic-distance-walk`).** The
+ladder leaves the circle × torus door (`circle_torus::circle_walk`,
+deleted by that unit; the walk is now `circle_torus::torus_method`'s) and
+the sphere's and the wall's walk arm (`conic_quadric_method` off a cone):
+both walk the conic's distance from the surface through the certified
+subdivision alone (`geom_brep::conic_distance::walk`), so their
+escalations no longer come from the ladder. The cone's ladder
+(`conic_quadric::cone_ladder`) is what this row still covers; Ev's
+answer on `[ev]` PR 9001 left the cone's doors charged, for a later
+unit.
