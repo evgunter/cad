@@ -28,15 +28,18 @@ fail-fast = false
 # turns into annotations and a step summary: a session reads the job log only
 # through its last 5000 lines, and one run prints ~14 000 PASS lines.
 failure-output = "immediate-final"
-# The seven far poses read through each door that re-poses about the pair's own point (this box, opt 1, ε 1e-9, the ci suite):
-#   79.4 s  geom-brep m5_pr7_ssi::the_seven_rows_read_whole_through_pair_section_certify_where_the_pair_is
-#   25.3 s  geom-brep m5_pr7_ssi::the_seven_in_box_rows_near_the_least_eps_certify_read_about_their_own_point
-#    8.8 s  geom-brep nurbs_nurbs_section::the_seven_rows_read_through_the_spline_pair_doors_certify_where_the_pair_is
-#   22.5 s  topo the_offset_door_reads_a_far_spline_pair_about_its_own_point::a_far_plane_and_wall_derive_their_section_about_their_own_point
-#    4.0 s  topo the_offset_door_reads_a_far_spline_pair_about_its_own_point::a_far_wall_pair_derives_its_section_about_its_own_point
+# The far rows, read through each door that re-poses about the pair's own point, each at the ε it fixes (this box, opt 1, run ε 1e-9, the ci suite, the ten together):
+#   32.1 s  geom-brep m5_pr7_ssi::the_seven_rows_read_whole_through_pair_section_certify_where_the_pair_is
+#   20.9 s  geom-brep m5_pr7_ssi::the_seven_in_box_rows_near_the_least_eps_certify_read_about_their_own_point
+#    7.7 s  geom-brep nurbs_nurbs_section::the_seven_rows_read_through_the_spline_pair_doors_certify_where_the_pair_is
+#   17.9 s  topo the_offset_door_reads_a_far_spline_pair_about_its_own_point::a_far_plane_and_wall_derive_their_section_about_their_own_point
+#    3.2 s  topo the_offset_door_reads_a_far_spline_pair_about_its_own_point::a_far_wall_pair_derives_its_section_about_its_own_point
+#   25.5 s  geom-brep m5_pr7_ssi::a_plane_grazing_a_far_wall_certifies_read_about_its_own_point
+#    8.8 s  geom-brep implicit_chart_section::a_far_plane_across_the_folded_strip_certifies_read_about_its_own_point
+#    3.9 s  geom-brep implicit_chart_section::a_far_planes_origin_is_re_posed_with_its_wall_at_every_door
 # The march's in-box rows that read a wall too large for its coordinates and a far quadric pair (same run):
-#   39.9 s  geom-brep m5_pr7_ssi::a_wall_too_large_for_its_coordinates_refuses_at_its_accounting
-#    0.4 s  geom-brep m5_pr7_ssi::a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget
+#   43.1 s  geom-brep m5_pr7_ssi::a_wall_too_large_for_its_coordinates_refuses_at_its_accounting
+#    0.5 s  geom-brep m5_pr7_ssi::a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget
 # The revolved notch in five poses at the door, three pairs and the whole, and with its rim inside the band (this box, opt 1, ε 1e-9, each alone):
 #    1.3 s  topo revolved_notch_bodies::at_f64::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose
 #    2.1 s  topo revolved_notch_bodies::at_interval::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose
@@ -1960,7 +1963,7 @@ not (
   (binary_id(sweep::all) & test(=m5_s11_concave_sense::a_curved_path_swept_body_faces_out_along_the_whole_turn)) |
   (binary_id(sweep::all) & test(=a_pyramid_apex_touching_a_spline_wall::every_op_builds_with_the_apex_record_citing_its_foot)) |
   (binary_id(sweep::all) & test(=band_turn_overrun_fillet::the_needles_fillet_is_embedded_wherever_it_builds)) |
-  (binary_id(geom-brep::all) & (test(=m5_pr7_ssi::the_seven_rows_read_whole_through_pair_section_certify_where_the_pair_is) | test(=nurbs_nurbs_section::the_seven_rows_read_through_the_spline_pair_doors_certify_where_the_pair_is) | test(=m5_pr7_ssi::the_seven_in_box_rows_near_the_least_eps_certify_read_about_their_own_point) | test(=m5_pr7_ssi::a_wall_too_large_for_its_coordinates_refuses_at_its_accounting) | test(=m5_pr7_ssi::a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget))) |
+  (binary_id(geom-brep::all) & (test(=m5_pr7_ssi::the_seven_rows_read_whole_through_pair_section_certify_where_the_pair_is) | test(=nurbs_nurbs_section::the_seven_rows_read_through_the_spline_pair_doors_certify_where_the_pair_is) | test(=m5_pr7_ssi::the_seven_in_box_rows_near_the_least_eps_certify_read_about_their_own_point) | test(=m5_pr7_ssi::a_wall_too_large_for_its_coordinates_refuses_at_its_accounting) | test(=m5_pr7_ssi::a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget) | test(=m5_pr7_ssi::a_plane_grazing_a_far_wall_certifies_read_about_its_own_point) | test(=implicit_chart_section::a_far_plane_across_the_folded_strip_certifies_read_about_its_own_point) | test(=implicit_chart_section::a_far_planes_origin_is_re_posed_with_its_wall_at_every_door))) |
   (binary_id(topo::all) & (test(=the_offset_door_reads_a_far_spline_pair_about_its_own_point::a_far_plane_and_wall_derive_their_section_about_their_own_point) | test(=the_offset_door_reads_a_far_spline_pair_about_its_own_point::a_far_wall_pair_derives_its_section_about_its_own_point)))
 )
 """
