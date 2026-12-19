@@ -704,8 +704,8 @@ fn read_probe(partners: &[Vec<BoolSector<f64>>], far: [f64; 3], band: Band) -> R
 /// sectors about where it stands, and the face the vertex touches
 /// where it touches one (`touched`: its outward normal and the side the
 /// edge was read on against it), as the boolean reads the edge
-/// ([`cone_classes`]) and as its cone reads the edge's point at its
-/// reach ([`BoundSupport::point`]).
+/// ([`cone_classes`]) and as its cone reads the edge, a direction over
+/// its reach from the vertex ([`crate::link::Dir::of_bound`]).
 fn read_edge(
     partners: &[(Vec<BoolSector<f64>>, Point3<f64>)],
     probe: BoolSector<f64>,
@@ -713,9 +713,9 @@ fn read_edge(
     band: Band,
 ) -> Read {
     let o = Point3::new(0.0, 0.0, 0.0);
-    let corners = partners
-        .iter()
-        .flat_map(|(s, at)| crate::boolean::sectors::fans(s, *at));
+    let corners = partners.iter().flat_map(|(s, at)| {
+        crate::boolean::sectors::fans(s, *at).expect("every ray has an extent")
+    });
     let gathered = Cone::gathered(o, corners, touched.map(|(n, _)| n)).expect("a cone of faces");
     let given: Vec<_> = touched
         .map(|(_, class)| {
@@ -726,7 +726,11 @@ fn read_edge(
         })
         .into_iter()
         .collect();
-    let cone = gathered.reads_tied(probe.end_reach.point(o, probe.end), &given, band);
+    let cone = gathered.reads_tied(
+        crate::link::Dir::of_bound(probe.end, probe.end_reach).expect("an edge has an extent"),
+        &given,
+        band,
+    );
     let key = |n: u64| VertexKey::from(slotmap::KeyData::from_ffi((1 << 32) | n));
     let partners: Vec<Partner<f64>> = partners
         .iter()
@@ -1469,7 +1473,7 @@ enum Bounds {
 }
 
 /// A curved edge's bend, which the cone does not read: its departure
-/// tangent at its extent is its ray ([`BoundSupport::point`]).
+/// tangent over its reach is its ray ([`crate::link::Dir::of_bound`]).
 fn flat_bend() -> geom_brep::ConicBend<f64> {
     geom_brep::ConicBend {
         curvature: Vec3::new(0.0, 0.0, 0.0),
@@ -1489,6 +1493,7 @@ fn reach_of(f: [f64; 3], bound: Option<Bounds>) -> (Vec3<f64>, BoundSupport<f64>
         },
         Some(Bounds::Conic) => BoundSupport::Conic {
             extent: geom_core::test_support::fixture_lever(v.norm()),
+            reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(v.norm())),
             bend: flat_bend(),
             arc: None,
         },
@@ -1499,8 +1504,11 @@ fn reach_of(f: [f64; 3], bound: Option<Bounds>) -> (Vec3<f64>, BoundSupport<f64>
 
 /// The point a reach fixes, as the oracle reads it: a line edge's far
 /// point, and any other bound's direction out to its length, spelled
-/// here apart from the reader's [`BoundSupport::point`] (the same `f64`
-/// operations, so the same numbers where that reading is right).
+/// here apart from the reader's [`crate::link::Dir::of_bound`]. Every
+/// curved bound the fuzz draws states its reach as its extent
+/// ([`reach_of`]), so the two agree; a reach apart from its extent is
+/// read by the sites' own rows (`vtxfac`'s, `recl`'s and the walk's
+/// curved rows).
 fn fixed(dir: Vec3<f64>, reach: BoundSupport<f64>) -> [f64; 3] {
     let x = match reach {
         BoundSupport::Chord { far, .. } => far,
@@ -2486,12 +2494,16 @@ fn check_touched(what: &str, band: Band, rng: &mut Rng, family: &mut Family) -> 
         let against = side(-h).plane_side();
         let cone = Cone::gathered(
             o,
-            crate::boolean::sectors::fans(&sectors, o),
+            crate::boolean::sectors::fans(&sectors, o).expect("every ray has an extent"),
             Some(Vec3::new(n[0], n[1], n[2])),
         )
         .expect("a cone of faces");
         let disc = cone.inside(0).expect("the touched disc");
-        match cone.reads_tied(Point3::from_array(far), &[(disc, against)], band) {
+        match cone.reads_tied(
+            crate::link::point_ray(o, Point3::from_array(far)),
+            &[(disc, against)],
+            band,
+        ) {
             Err(why) if why.contradicted() => {}
             got => contradicted.push(format!(
                 "{label}: a side given against the cone's decided one reads {got:?}"
@@ -2925,9 +2937,17 @@ fn fans_under_half_turns(fans: &[(usize, Fan<f64>)]) -> bool {
     fans.iter().all(|(_, f)| {
         let n = qv([f.outward.x, f.outward.y, f.outward.z]);
         let ap = qv([f.apex.x, f.apex.y, f.apex.z]);
-        let rel = |r: &Point3<f64>| {
-            let x = qv([r.x, r.y, r.z]);
-            [x[0].sub(&ap[0]), x[1].sub(&ap[1]), x[2].sub(&ap[2])]
+        // A ray's far vertex where it is a line edge's, else its direction
+        // (a line's opposite ray), whose turn is the same.
+        let rel = |r: &crate::link::Dir<f64>| match r.far() {
+            Some(r) => {
+                let x = qv([r.x, r.y, r.z]);
+                [x[0].sub(&ap[0]), x[1].sub(&ap[1]), x[2].sub(&ap[2])]
+            }
+            None => {
+                let u = r.unit().get();
+                qv([u.x, u.y, u.z])
+            }
         };
         f.rays
             .windows(2)
@@ -3012,8 +3032,9 @@ fn a_line_cone_never_contradicts_the_exact_oracle() {
                 &m.secs,
                 &m.sheets,
                 apex,
-                apex + Vec3::from_array(m.l),
-            );
+                crate::link::point_ray(apex, apex + Vec3::from_array(m.l)),
+            )
+            .expect("every ray has an extent");
             let what = format!(
                 "ε {eps:e}, line cone {c} ({:?}, flanks {})",
                 m.plane, m.flanks
@@ -3049,7 +3070,11 @@ fn a_line_cone_never_contradicts_the_exact_oracle() {
                     .into_iter()
                     .collect();
                 counts.read += 1;
-                let got = match cone.reads_tied(Point3::from_array(far), &given, band) {
+                let got = match cone.reads_tied(
+                    crate::link::point_ray(o, Point3::from_array(far)),
+                    &given,
+                    band,
+                ) {
                     Ok(got) => got,
                     Err(unread) => {
                         counts.unread += 1;
@@ -3179,7 +3204,8 @@ fn a_given_side_never_contradicts_the_exact_oracle() {
                     continue;
                 };
                 let drawn = sectors_from_ring(&ring, rng.below(2) == 0);
-                let fans = crate::boolean::sectors::fans(&bool_sectors(&drawn), apex);
+                let fans = crate::boolean::sectors::fans(&bool_sectors(&drawn), apex)
+                    .expect("every ray has an extent");
                 let Ok(cone) = Cone::gathered(o, fans, Vec::new()) else {
                     continue;
                 };
@@ -3193,8 +3219,9 @@ fn a_given_side_never_contradicts_the_exact_oracle() {
                     &m.secs,
                     &m.sheets,
                     apex,
-                    apex + Vec3::from_array(m.l),
-                );
+                    crate::link::point_ray(apex, apex + Vec3::from_array(m.l)),
+                )
+                .expect("every ray has an extent");
                 let Ok(cone) = Cone::gathered(
                     o,
                     fans.into_iter().map(|(_, f)| f),
@@ -3262,7 +3289,7 @@ fn a_given_side_never_contradicts_the_exact_oracle() {
             let flip = least_flip(&others, far);
             let in_band = truth == SideCode::On || flip <= band.zero();
             let on_band = in_band || flip <= band.zero() + slack;
-            let q = Point3::from_array(far);
+            let q = crate::link::point_ray(o, Point3::from_array(far));
             read += 1;
             if cone.reads_tied(q, &[], band).is_err() {
                 unread_bare += 1;
@@ -3381,8 +3408,9 @@ fn a_curved_bound_tied_with_a_sheet_reads_its_bend_against_the_exact_oracle() {
                 &m.secs,
                 &m.sheets,
                 apex,
-                apex + Vec3::from_array(m.l),
-            );
+                crate::link::point_ray(apex, apex + Vec3::from_array(m.l)),
+            )
+            .expect("every ray has an extent");
             let Ok(cone) = Cone::gathered(
                 o,
                 fans.into_iter().map(|(_, f)| f),
@@ -3434,6 +3462,7 @@ fn a_curved_bound_tied_with_a_sheet_reads_its_bend_against_the_exact_oracle() {
             let tangent = circle.deriv(0.0);
             let reach = BoundSupport::Conic {
                 extent,
+                reach: geom_brep::LeverBounds::Exact(extent),
                 bend: geom_brep::ConicBend::of(&circle, tangent, circle.deriv2(0.0), span),
                 arc: crate::bound_side::ConicArc::on(&circle, 0.0, span),
             };
@@ -3507,7 +3536,11 @@ fn a_curved_bound_tied_with_a_sheet_reads_its_bend_against_the_exact_oracle() {
             let leaving = [0, 1, 2].map(|i| qa[i] + side * off * n[i]);
             let truth = oracle.class(leaving, &mut rng);
             let what = format!("{what}, sector {k}, κ {kappa:.3e}, tie {tie_len:.3e}, at {qa:?}");
-            let got = match cone.reads_tied(q, &sides, band) {
+            let got = match cone.reads_tied(
+                crate::link::Dir::of_bound(dir, reach).expect("an edge has an extent"),
+                &sides,
+                band,
+            ) {
                 Ok(got) => got,
                 Err(why) => {
                     if why.contradicted() {
@@ -3583,7 +3616,7 @@ fn a_curved_bound_tied_with_a_sheet_reads_its_bend_against_the_exact_oracle() {
                 Fan {
                     outward: Vec3::from_array(n),
                     apex,
-                    rays: rays(a, b).to_vec(),
+                    rays: crate::link::point_rays(apex, rays(a, b).to_vec()),
                 }
             });
             let Ok(cone) = Cone::gathered(o, fans, Vec::new()) else {
@@ -3603,7 +3636,11 @@ fn a_curved_bound_tied_with_a_sheet_reads_its_bend_against_the_exact_oracle() {
             let what = format!(
                 "ε {eps:e}, one plane {c} ({k} sectors), tie {tie_len:.3e}, at {far:?}, given {side:?}"
             );
-            match cone.reads_tied(Point3::from_array(far), &given, band) {
+            match cone.reads_tied(
+                crate::link::point_ray(o, Point3::from_array(far)),
+                &given,
+                band,
+            ) {
                 Ok(got) => {
                     let truth = if side == Sign::Negative {
                         Material::In
