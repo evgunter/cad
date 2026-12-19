@@ -9,32 +9,59 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Point2, Tol};
+use geom_core::{Affine3, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use sweep::test_support::{extruded, sketch_at};
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
 use topo::{AtRestBody, Body, BooleanBody, BooleanResult};
 
 fn tol() -> Tol {
     Tol::witness()
 }
 
+/// The scalars a body is built at.
+trait Scalar:
+    Decide
+    + Bounds
+    + CertifiedBounds
+    + topo::CertifiedPolicy
+    + topo::AtRestPolicy<Finished = topo::AtRestBody<Self>>
+{
+}
+impl<
+    T: Decide
+        + Bounds
+        + CertifiedBounds
+        + topo::CertifiedPolicy
+        + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+> Scalar for T
+{
+}
+
 /// tan(π/8): a quarter-circle's bulge.
 const Q: f64 = 0.414_213_562_373_095_03;
 
-/// The prism over `pts` (`(x, y, bulge)`) over z ∈ [z0, z0 + 1].
-fn prism(pts: &[(f64, f64, f64)], z0: f64) -> AtRestBody<f64> {
+/// The prism over `pts` (`(x, y, bulge)`) over z ∈ [z0, z0 + 1], as
+/// built.
+fn prism<T: Scalar>(pts: &[(f64, f64, f64)], z0: f64) -> AtRestBody<T> {
+    posed_prism(pts, z0, Pose::AsBuilt)
+}
+
+/// [`prism`] in `pose`.
+fn posed_prism<T: Scalar>(pts: &[(f64, f64, f64)], z0: f64, pose: Pose) -> AtRestBody<T> {
+    let at = T::from_f64;
     let chain = pts
         .iter()
-        .map(|&(x, y, b)| (Point2::new(x, y), b))
+        .map(|&(x, y, b)| (Point2::new(at(x), at(y)), at(b)))
         .collect();
-    let body: Body<f64> = extruded(sketch_at(z0), vec![bulge_loop(chain)], 1.0, tol());
-    sweep::test_support::finished("an operand", body, tol())
+    let body: Body<T> = extruded(sketch_at(at(z0)), vec![bulge_loop(chain)], at(1.0), tol());
+    pose.of(&sweep::test_support::finished("an operand", body, tol()))
 }
 
 /// The pinch: the block, notched from 60° to 120° up to y = 1.5 with
 /// its top corners filleted at radius 0.1, and the wedge from 75° to
 /// 105° in the notch, folded into one body holding its records.
-fn pinch() -> BooleanBody<f64> {
+fn pinch<T: Scalar>() -> BooleanBody<T> {
     let mx = 1.5 / 60f64.to_radians().tan();
     let block = prism(
         &[
@@ -65,9 +92,14 @@ fn pinch() -> BooleanBody<f64> {
 /// from there to the fillets' joints (1, 1.4) and (−1, 1.4), up the
 /// lines x = ±1 past the arcs, and across at the height where it meets
 /// each arc at 45°.
-fn resting() -> AtRestBody<f64> {
+fn resting<T: Scalar>() -> AtRestBody<T> {
+    posed_resting(Pose::AsBuilt)
+}
+
+/// [`resting`], built in `pose`.
+fn posed_resting<T: Scalar>(pose: Pose) -> AtRestBody<T> {
     let y = 1.5 - 0.1 * (1.0 - core::f64::consts::FRAC_1_SQRT_2);
-    prism(
+    posed_prism(
         &[
             (0.0, 0.0, 0.0),
             (1.0, 1.4, 0.0),
@@ -76,6 +108,7 @@ fn resting() -> AtRestBody<f64> {
             (-1.0, 1.4, 0.0),
         ],
         1.0,
+        pose,
     )
 }
 
@@ -85,9 +118,9 @@ fn resting() -> AtRestBody<f64> {
 /// pinch's top. It passes tiers 2, 3 and 3′.
 #[test]
 fn a_pinch_apex_meeting_one_vertex_builds_in_either_order() {
-    let pinch = pinch();
+    let pinch = pinch::<f64>();
     let pinch = pinch.body;
-    let top = resting();
+    let top = resting::<f64>();
     let vol = |b: &AtRestBody<f64>| {
         topo::test_support::pinned_volume("the measured body", b, tol()).volume
     };
@@ -132,5 +165,197 @@ fn a_pinch_apex_meeting_one_vertex_builds_in_either_order() {
             Ok(()),
             "pinch first: {pinch_first}: tier 3′"
         );
+    }
+}
+
+/// The program's five poses.
+#[derive(Clone, Copy, Debug)]
+enum Pose {
+    AsBuilt,
+    /// Turned 0.7 rad about the axis `(2, 3, 6)/7` through a point off
+    /// every face.
+    Turned,
+    /// A hundred units out.
+    Out,
+    /// On non-dyadic coordinates.
+    NonDyadic,
+    /// Mirrored across the plane through `(0.1, −0.2, 0.4)` normal to
+    /// `(1, 2, 3)`.
+    Mirrored,
+}
+
+impl Pose {
+    const ALL: [Pose; 5] = [
+        Pose::AsBuilt,
+        Pose::Turned,
+        Pose::Out,
+        Pose::NonDyadic,
+        Pose::Mirrored,
+    ];
+
+    /// `b` in this pose, at rest: moved rigidly by the motion stated at
+    /// `f64`, or mirrored with its rows re-minted.
+    fn of<T: Scalar>(self, b: &AtRestBody<T>) -> AtRestBody<T> {
+        use sweep::test_support::finished;
+        let m = match self {
+            Pose::AsBuilt => return b.clone(),
+            Pose::Mirrored => {
+                let across = topo::Reflection::across(
+                    Point3::new(0.1, -0.2, 0.4).map(T::from_f64),
+                    Vec3::new(1.0, 2.0, 3.0).map(T::from_f64),
+                    tol(),
+                )
+                .unwrap();
+                return finished("mirrored", topo::mirror_body(b, &across).unwrap(), tol());
+            }
+            Pose::Turned => Affine3::rotation_about_axis(
+                Point3::new(0.3, -0.2, 0.1),
+                Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+                0.7,
+            ),
+            Pose::Out => Affine3::translation(Vec3::new(60.0, -80.0, 0.0)),
+            Pose::NonDyadic => Affine3::translation(Vec3::new(0.1, 0.2, 0.3)),
+        };
+        let rigid = geom_core::test_support::rigid(&m, tol()).map_scalar(T::from_f64);
+        finished("moved", topo::transform_rigid(b, &rigid).unwrap(), tol())
+    }
+}
+
+/// The block of [`pinch`] with no notch: `[−1, 1] × [−1, 1.5]`, its top
+/// corners filleted at radius 0.1, built in `pose`.
+fn filleted_block<T: Scalar>(pose: Pose) -> AtRestBody<T> {
+    posed_prism(
+        &[
+            (-1.0, -1.0, 0.0),
+            (1.0, -1.0, 0.0),
+            (1.0, 1.4, Q),
+            (0.9, 1.5, 0.0),
+            (-0.9, 1.5, Q),
+            (-1.0, 1.4, 0.0),
+        ],
+        0.0,
+        pose,
+    )
+}
+
+/// The union of [`filleted_block`] and [`resting`], the block first,
+/// each operand built in `pose`; the boolean's refusal where it refuses.
+fn union<T: Scalar>(pose: Pose) -> Result<AtRestBody<T>, topo::BooleanError> {
+    match topo::boolean_op_with(
+        topo::BooleanOp::Union,
+        &filleted_block::<T>(pose),
+        &posed_resting::<T>(pose),
+        topo::SweepStrategy::Realized,
+        tol(),
+    )? {
+        BooleanResult::Body(bb) => Ok(bb.body),
+        _ => panic!("{pose:?}: the union is a body"),
+    }
+}
+
+/// The door's verdict on every face of `body`, at the document door's
+/// budgets.
+fn verdict<T: Scalar>(what: &str, body: &Body<T>) -> Embedding {
+    let of = topo::geometric(body, tol())
+        .unwrap_or_else(|findings| panic!("{what}: tier 3 passes it: {findings:?}"));
+    topo::clearance::embedded(
+        &of,
+        body.faces().map(|(k, _)| k).collect(),
+        geom_core::Band::linear(tol()).unwrap(),
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 1 << 16,
+        },
+    )
+    .verdict
+}
+
+/// What [`union`] built in `pose` at `T` came to: the door's verdict,
+/// or the boolean's refusal.
+fn cell<T: Scalar>(pose: Pose) -> Result<Embedding, topo::BooleanError> {
+    union::<T>(pose).map(|body| verdict(&format!("{pose:?}"), &body.into_body()))
+}
+
+/// What a cell of `a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose`
+/// is pinned at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Pinned {
+    Embedded,
+    /// `Uncertified` by the departure at a vertex the pair shares.
+    AtVertex,
+    /// `Uncertified` by the departure across an edge the pair shares.
+    AcrossEdge,
+    /// The boolean refuses, a predicate escalated.
+    Escalated,
+}
+
+impl Pinned {
+    fn of(got: &Result<Embedding, topo::BooleanError>) -> Option<Self> {
+        use topo::clearance::{CertificateArm, EngineRefusal, SharedCell};
+        let uncertified = |shared: &SharedCell| match shared {
+            SharedCell::Vertex(_) => Some(Pinned::AtVertex),
+            SharedCell::Edge(_) => Some(Pinned::AcrossEdge),
+            _ => None,
+        };
+        match got {
+            Ok(Embedding::Embedded) => Some(Pinned::Embedded),
+            Ok(Embedding::Refused(EngineRefusal::Uncertified {
+                shared,
+                arm: CertificateArm::Departure,
+                ..
+            })) => uncertified(shared),
+            Err(topo::BooleanError::Escalated { .. }) => Some(Pinned::Escalated),
+            _ => None,
+        }
+    }
+}
+
+/// **Two coplanar faces meeting at a fillet's joint, a vertex alone, are
+/// parted** (EMBEDCORNER `sectors-at-a-vertex`, the shape of
+/// `a_pinch_apex_meeting_one_vertex_builds_in_either_order` at its
+/// joints, on a block with no notch). The prism of [`resting`] stands on
+/// [`filleted_block`]'s top, its corner at the origin and its edges to
+/// the fillets' joints `(±1, 1.4, 1)`. At each joint the prism's bottom
+/// between the line `x = ±1` and the fillet's arc, a horn, and the
+/// block's top between that line and the prism's edge from the origin, a
+/// two-line sector, lie on one plane `z = 1` and share the joint and no
+/// edge. The horn leaves the joint forward along its line, so it is read
+/// as its quadrant at the joint, which the sector's pieces lie off, and
+/// the wedges' plane parts them.
+///
+/// Embedded through the door in the program's five poses at `f64`, and
+/// at `Interval` turned, on non-dyadic coordinates and mirrored. As
+/// built and a hundred units out at `Interval` the horn's line's far end
+/// rounds into the cell's reach, the line is read from both ends, and
+/// the cut, made only with no far corner, is not: the pair refuses
+/// `Uncertified` at the joint by the departure, pinned here
+/// (`work/embedcorner/a-horns-line-read-from-both-ends-keeps-its-reach-past-a-vertex-alone.md`).
+/// At ε below 1e-9, at `Interval`, two cells more are pinned, neither
+/// this pair's: turned, the horn and a face across one of its edges
+/// refuse `Uncertified` across that edge
+/// (`work/embedcorner/a-turned-horn-and-a-face-across-its-edge-refuse-across-it-at-interval-at-1e-12.md`);
+/// mirrored, the union itself refuses `Escalated`, a containment
+/// predicate in band at that ε. Red on `8bb750d9d5` in every `f64` cell
+/// and every `Interval` cell pinned embedded, where the horn is read as
+/// its line's whole face side through the joint, which the sector
+/// overlaps.
+#[test]
+fn a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose() {
+    let fine = tol().eps() < 1e-9;
+    for pose in Pose::ALL {
+        let got = cell::<f64>(pose);
+        assert_eq!(
+            Pinned::of(&got),
+            Some(Pinned::Embedded),
+            "f64, {pose:?}: {got:?}"
+        );
+        let want = match pose {
+            Pose::AsBuilt | Pose::Out => Pinned::AtVertex,
+            Pose::Turned if fine => Pinned::AcrossEdge,
+            Pose::Mirrored if fine => Pinned::Escalated,
+            Pose::Turned | Pose::NonDyadic | Pose::Mirrored => Pinned::Embedded,
+        };
+        let got = cell::<Interval>(pose);
+        assert_eq!(Pinned::of(&got), Some(want), "Interval, {pose:?}: {got:?}");
     }
 }
