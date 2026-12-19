@@ -36,6 +36,9 @@ Windows measured:
   (`fillet_run_fit.rs`'s `arc_extension_at_the_tip(0.3, 1 − kε)`) for
   k ≈ 10–14 at the default row. The predicate varies by row and by k
   (`line_span` at 1e-9 and 1e-6, `carrier_line_circle` at 1e-12).
+  Since the fillet's straight leg runs along its authored direction
+  (`oneround/fillet-centre`), k = 14 validates at 1e-9; the pin holds
+  it at 1e-6 and 1e-12.
 - **Already on main** for authored runs: a line × arc corner, an arc ×
   line corner (`la2`), the lens's arc × arc (`lens2`), and the
   straight-tip extension at k 15–20.
