@@ -3253,23 +3253,23 @@ Times in this entry are clock readings where given. The first three items happen
   - A's unit row on `sheets`;
   - mutants, each on main and on round 13: a half-turn shift (the verdict must go red too, which tests whether the root certificate reads extents across copies), an empty extent, and dropping the turn-copy search;
   - one line on whether the wedge's inverted pieces are the same issue as the cone-top spin.
-- 2026-12-19 13:27Z — PR 9599 (U9): fix pass 2 is in at head 7f1724af4.
+- 2026-12-19 13:25Z — PR 9599 (U9): fix pass 2 is in at head 7f1724af4.
   - D1(ii): the move into `bound_vertices`, now pinned by a row.
   - Carrier family: `len` restored at the four sites, plus a slow row allowing at most 5 escalating pairs in 300; `t(p1)` reads red on 7 of 7 seeds.
   - D2, D3, D4, D6 and Q5 fixed.
   - Two issues filed: an overlap's bound carries its stored point (P2, M); a line carrier's parameter and its projection coordinate part on the rounded axis (P3, M). The lane withdrew its earlier explanation of why `t(p1)` fails; the second issue leaves the cause open.
   - CI: every red is main's.
   The delta read went to the original reviewer (`session_01EdpJs6UGuo8S43xPJVhDga`): re-run the threshold row's mutant on seeds the lane did not pick, and judge whether the cut lists' end owes a row. The PR merges after 9580.
-- 2026-12-19 13:31Z — Corner fork: the lane bisected and traced the stuck turned cone-top leg (lane/round13-stuck-leg-1325.md, 0632b068d0f).
+- 2026-12-19 13:26Z — Corner fork: the lane bisected and traced the stuck turned cone-top leg (lane/round13-stuck-leg-1325.md, 0632b068d0f).
   - The cause is CR_NEAR alone. With it, a line a few ulps inside a window-end side reads as not on the side, so the pair bisects toward the line forever while also splitting along u. The fold blows up level by level and runs to the 65,536 budget. There is no loop.
   - This is B's round-13 risk, realised.
   - Round 15 went to both designers (briefs/corner-r15.md, 196ae6cf2f5). The questions: is the fix in the build (cut at the near bound and drop the line's strip) or in the rule; what certifies the dropped strip; is the window end placed right; and what to build next, with which legs.
   - The lane holds CR_NEAR and goes on with the round-14 pin work.
-- 2026-12-19 13:34Z — Corner fork round 15: A's reply is filed (round-15/A.md, 2028c1946db). A says the near end is right but the build applies it only half-way.
+- 2026-12-19 13:27Z — Corner fork round 15: A's reply is filed (round-15/A.md, 2028c1946db). A says the near end is right but the build applies it only half-way.
   - The stuck sides are window ends, not cuts the walk made. A proposes CR_WINLINE: a window end at a boundary line on a non-periodic axis goes at the line's inner bound. A also proposes CR_NEARCUT, a cut at the near bound that drops the line's strip; on this leg it may be a no-op.
   - The legs to run are the full set plus shard 4's former unsound bodies.
   I asked the lane for the print A wants first: where the window ends come from, and the stored enclosures of the apex line and the box edge. B's reply is still owed.
-- 2026-12-19 13:40Z — Corner fork round 15: B's reply is filed (round-15/B.md, d057b624674).
+- 2026-12-19 13:28Z — Corner fork round 15: B's reply is filed (round-15/B.md, d057b624674).
   - Agreed with A: the window end at a line of the face goes at the line's near bound on non-periodic axes, and the strip is conceded.
   - Differences:
     - A keeps CR_NEAR and adds CR_NEARCUT; B withdraws CR_NEAR and builds no cut.
@@ -3277,19 +3277,25 @@ Times in this entry are clock readings where given. The first three items happen
     - Each adds legs.
   - Round 16 (briefs/corner-r16.md, 23eaf9ac7e5) proposes one build: the window-end change plus B's seam correction, run with and without CR_NEAR, with no cut, over the union of both designers' legs.
   - I asked the lane for B's print as well: how the apex line reads under r12 without CR_NEAR.
-- 2026-12-19 13:44Z — Corner fork round 16 agreed (round-16/{A,B}.md, e87a8f67560). A withdraws CR_NEARCUT, calling it the line cut under another name, and accepts B's seam correction, `[a,b]` → b to (a+τ).lo().
+- 2026-12-19 13:30Z — Corner fork round 16 agreed (round-16/{A,B}.md, e87a8f67560). A withdraws CR_NEARCUT, calling it the line cut under another name, and accepts B's seam correction, `[a,b]` → b to (a+τ).lo().
   - Both designers say the pole-cornered pin samples the rounding, not the face: restate it if it goes red within the enclosures, and stop and bring it to Ev only if it lies outside them.
   - The lane's build spec is briefs/corner-r16-build.md (ea2103dca04): CR_WINLINE plus CR_SEAM3 on r13, run with and without CR_NEAR, no cut, over the union of the legs. The prints come first.
-- 2026-12-19 13:50Z — Corner fork: the lane's round-14 pin results are filed (lane/round14-pin-1334.md, 17c48b9af95).
+- 2026-12-19 13:35Z — Corner fork: the lane's round-14 pin results are filed (lane/round14-pin-1334.md, 17c48b9af95).
   - `face_extent` is a half turn on both lunes. The r13 root certificate is `one_sphere`, which reads no extents.
   - Row 2 is green on both. Row 3 (`sheets`) is green on main and RED on r13: CR_INNER lets a pole-wide end into the end fold, so the own-half cell reads Missed. This is invisible today.
   - Under the half-turn and empty-extent mutants the verdict still holds, on main as well as r13. The turn-copy mutant needs row 3's ±turn clauses to be killed.
   - The wedge's inverted pieces are not the spin.
   - Round 17 went to both designers (briefs/corner-r17.md, d4f3e94efef): is the verdict under the mutants a soundness finding (main's, to be filed) or correct; what fixes the INNER sheets defect; and the final form of rows 2 and 3.
   - The lane proceeds with the prints and the round-16 build, with row 3 added to the legs.
-- 2026-12-19 13:58Z — Corner fork round 17 agreed (round-17/{A,B}.md, b04da6c5dcf).
+- 2026-12-19 13:37Z — Corner fork round 17 agreed (round-17/{A,B}.md, b04da6c5dcf).
   - (i) The verdict holding under the extent mutants is correct, so "the verdict goes red" comes off the mutant list. The extent clause and row 3 are the pins.
   - Row 3's red on r13 is the unsound direction. Its cause is the prototype's `sheets` end stand-in, which hulls a pole's image end into the extent end. The fix: a hull of many is never read as an end enclosure.
   - The fix goes in BEFORE any round-16 result counts. Pole and apex legs taken under r12 or r13 get re-run.
   - The lane order changed (briefs/corner-r17-lane.md, 18abf1d3fdb): fix `sheets`, gate on row 3 (±turn, pole, straddle clauses, f64 and Interval, mutants a–d), then the round-16 build.
   - Filed issue `a-face-presented-in-no-cell-of-its-window-passes-silently`: main's walk trusts the extent, and the designers propose a fail-loud refusal, the ball-guard extent-trust check and a same-sphere overlap coverage check.
+- 2026-12-19 13:46Z — Corner fork: the lane's round-15 prints are filed (lane/round15-prints-1344.md, 7f1d73f9a4c). They overturn round 15's premise.
+  - Neither stuck window end is at a line. The cone's v.hi is a slant rounding, and the apex sits only in `singular_lines`. The box's u.lo is a projection, and the box faces hold no iso lines.
+  - The cause is CR_NEAR's `on_side`: `within_touch(…, (0,∞))` reads a U line a quarter turn outside the cell as on its side. That loses the depth-4 `certify_pair_in` certificates, and the walk falls into the strip.
+  - Round 18 went to both designers (briefs/corner-r18.md, 457c8806cdb): does CR_NEAR go out entirely; does CR_WINLINE still belong; should `singular_lines` count as a line a window can end on.
+  - The lane's order (fix `sheets` → row 3 gate → round-16 build) stands.
+  - Also corrected the times of my 13:25–13:37 log entries to their commit times; I had written them as guesses.
