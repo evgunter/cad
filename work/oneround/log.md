@@ -3084,3 +3084,11 @@ Times in this entry are clock readings where given. The first three items happen
     - (b) a reach-reader form, decided three ways across counts;
     - (c) main's `inward` reach as a third named slack.
   - The lane holds any build until a ruling.
+- 10:40Z **PR 9597 fix pass 2 is in** (head `0be097f20d`), and I read it.
+  - The arc past half a turn is stated with counts and pinned (`vtxfac::an_arc_past_half_a_turn_is_read_over_its_reach_past_its_extent`).
+  - An edge-edge short-divider row is added; recl's rows assert their leg.
+  - The debug asserts are gone, and debug and release refuse alike by name.
+  - `cut_reach` passes the cause through; `NoReach`/`Without`; shared fixtures.
+  - F3 and M7 are killed at three ε.
+  - The slow `cone_fuzz` seed red also fails on base `ce93c607b`; it belongs to SPLITDOOR's open row.
+  - Accepted. The SR row is committed locally (`oneround/boolean-cones-row`, a child of the head). I push it as the PR's last commit and merge once CI 50475544366 is green.
