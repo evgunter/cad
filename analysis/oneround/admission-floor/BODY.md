@@ -458,6 +458,15 @@ measured again at 1.37e-12:
 - `verbs_cylsph_opening::a_ball_scraping_the_wall_refuses_at_the_section_pass`:
   at the least ε the oval builds, on main (`eb7d6574d`, run at 1.37e-12)
   as here, so the row asserts that it builds there.
+- Main's rows added since the last merge and keyed to 1e-12 are keyed by
+  row and measured at 1.37e-12: profile `common::grid_a_half_turn` and
+  `fillet_radius_at_anchor`'s grid counts (main's 1e-12 values hold at
+  the least ε); `fillet_centre`'s four 1e-12-only rows; `fillet_run_fit`'s
+  arc-tip row (it validates at the least ε, so it is pinned at 1e-6
+  alone); `fillet_stored_tangency`'s count (46 at the least ε, main's 47
+  at 1e-12) and `GOLDEN_LEAST`; sweep `a_lens_cell_wide_past_its_ball`'s
+  pinned red (at the least ε the same predicate on keyed edge 7v1,
+  enclosure to 2.66e-12).
 - `mesh` `chords::the_schedule_is_the_same_whichever_side_asks_first`
   asks at δ 1e-4 at the least ε (1e-5 elsewhere) and `expect`s where it
   returned bare; `asm4_split_inline`'s 2.0 is only at the least ε (0.5
@@ -580,7 +589,17 @@ Section 2 above is rewritten for this pass. In addition:
     where the lever passes the reach);
   - `mate/value.rs`'s lever refusal (`LeverRefusal::PastRoundingReach`);
   - `replace_face.rs`'s spline foot, posed against the run's reach
-    (`geom::one_foot`).
+    (`geom::one_foot`);
+  - profile's `fillet_half_turn` (new on main since the last merge):
+    the two legs' roundings, `2·arm/|u₁ + u₂|`, against the run's reach.
+    At the least ε it refuses below a chord of about 0.58 where main at
+    1e-12 refused below about 0.39. Four profile rows meet it at the least
+    ε and are pinned to the typed `NearHalfTurn` there:
+    `path_differential`'s `line_by_arc_carrier_fillet_matches_loopbuilder_fillet_corner`
+    and `the_advance_gate_discards_the_root_at_the_incoming_anchor` (chord
+    0.425; they stand down), `path_property::the_new_arc_carrier_gates_decide_outside_the_band`
+    (its other assertions stand), and `fillet_centre::the_coincident_carrier_recourse_is_followed_to_a_build`
+    (the halving chain ends near a half turn).
   Their own rows pass at the default ε, 1e-6 and the least ε on this
   head (the topo, geom-core and editor-core runs below); the least turn's
   `least_turn_conditioning` decisions fell by 28 in the differential

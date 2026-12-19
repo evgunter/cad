@@ -477,7 +477,7 @@ fn corpus() -> Vec<(String, ConstructedLoop<f64>)> {
     let expected = match test_utils::eps_row(tol().eps()).as_str() {
         "1e-9" => Some(47),
         "1e-6" => Some(45),
-        "least" => Some(47),
+        "least" => Some(46),
         _ => None,
     };
     if let Some(expected) = expected {
@@ -705,8 +705,9 @@ const GOLDEN_DEFAULT: u64 = 0x7155_177e_8c0d_e3e3;
 /// r=0.05` validates: its legs stand ≈ 1.5Kε apart across the carriers'
 /// shallow crossing, which their ends settle.
 const GOLDEN_1E6: u64 = 0xf115_70df_c209_1fd3;
-/// The same at the least ε (`.config/least-eps`).
-const GOLDEN_LEAST: u64 = 0x5940_b204_3705_8e15;
+/// The same at the least ε (`.config/least-eps`), over its 46 loops (main
+/// built 47 at 1e-12, on a reach about 1.5 times this run's).
+const GOLDEN_LEAST: u64 = 0x2d14_d7a0_71fd_11fa;
 
 /// **The transition, bracketed.** Every other row here reads a turn a
 /// long way from the crossing; this one reads both sides of it at the
