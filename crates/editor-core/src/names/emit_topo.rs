@@ -5,8 +5,6 @@
 //! fragment (with N2 qualifiers), seam, section, or merged. Nothing
 //! is matched; unresolvable descent is a typed error.
 
-use core::convert::Infallible;
-use core::ops::ControlFlow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom_core::k_stats::decide;
@@ -16,7 +14,6 @@ use topo::{Body, EdgeKey, FaceKey, Provenance, VertexKey};
 
 use super::borders::Obstacles;
 use super::canonical;
-use super::chase;
 use super::defer::{TieRows, Upstream, mint_candidates, put, upstream_name};
 use super::discriminate::{CHORD_ON_RIM, ON_MEMBER_EDGE, band};
 use super::emit::{
@@ -62,33 +59,30 @@ struct HalfNames {
 }
 
 /// Chases an edge through `SplitEdge` birth records
-/// (`Body::split_root`), STOPPING at the first key the operand's table
-/// names: the table is the identity boundary — records deeper than the
-/// operand's own entities belong to earlier ops (a union's rim fragment
-/// must not chase past its own union-level name into its grand-parent).
+/// (`topo::split_lineage_root`), STOPPING at the first key the operand's
+/// table names: the table is the identity boundary — records deeper than
+/// the operand's own entities belong to earlier ops (a union's rim
+/// fragment must not chase past its own union-level name into its
+/// grand-parent).
 ///
-/// Where the lineage stops at a key the table does not name and a kill
-/// took ([`KilledSplits`]), the walk steps to that key's parent and goes
-/// on: the boolean's kills drop birth records, and `killed` holds the
-/// hops they dropped.
-///
-/// # Errors
-///
-/// [`NamingError::SplitLineage`], carrying the edge, where
-/// `Body::split_root` refuses a cycling lineage.
+/// Where a key carries no split record (none, or a record of another
+/// kind) and a kill took it ([`KilledSplits`]), the walk steps to that
+/// key's parent and goes on: the boolean's kills drop birth records,
+/// and `killed` holds the hops they dropped.
 ///
 /// # Panics
 ///
-/// Where the kills' hops cycle ([`chase::to_root`]). `killed` copies
-/// `SplitEdge` records, and a copy cycles only where the records do
-/// (`topo::Provenance::SplitEdge`); the boolean that wrote them is the
-/// only source of the rows this emitter reads.
+/// Where the lineage cycles through the records or the kills' hops.
+/// The records point only to older keys, and `killed` copies records
+/// the boolean dropped, so the walk cycles only where the records do,
+/// which they never do (`topo::Provenance::SplitEdge`); the boolean that
+/// wrote them is the only source of the rows this emitter reads.
 fn chase_edge_to_table<T: Decide>(
     body: &Body<T>,
     table: &NameTable,
     killed: &BTreeMap<EdgeKey, EdgeKey>,
     e: EdgeKey,
-) -> Result<EdgeKey, NamingError> {
+) -> EdgeKey {
     chase_edge_until(
         body,
         killed,
@@ -108,19 +102,13 @@ fn chase_edge_until<T: geom_core::Real>(
     killed: &BTreeMap<EdgeKey, EdgeKey>,
     stop: impl Fn(EdgeKey) -> bool,
     e: EdgeKey,
-) -> Result<EdgeKey, NamingError> {
-    chase::to_root(
+) -> EdgeKey {
+    topo::split_lineage_root(
         e,
-        killed.len(),
-        "see `emit_topo::chase_edge_to_table`'s Panics",
-        |k| {
-            let k = body.split_root(k, &stop)?;
-            Ok(match killed.get(&k) {
-                Some(&up) if !stop(k) => ControlFlow::Continue(up),
-                _ => ControlFlow::Break(k),
-            })
-        },
+        |k| body.split_parent(k).or_else(|| killed.get(&k).copied()),
+        stop,
     )
+    .unwrap_or_else(|cycle| unreachable!("{cycle}: see `emit_topo::chase_edge_to_table`'s Panics"))
 }
 
 /// **The split hops a boolean's kills took out of the provenance**:
@@ -210,9 +198,9 @@ fn chase_split_edge_to_table<T: Decide>(
 ///
 /// # Panics
 ///
-/// Where the lineage cycles ([`chase::to_root`]): the halves' records
-/// are restrictions of one body's records, and `lineage` copies records
-/// its joins killed, so the walk cycles only where the records do
+/// Where the lineage cycles: the halves' records are restrictions of one
+/// body's records, and `lineage` copies records its joins killed, so the
+/// walk cycles only where the records do, which they never do
 /// (`topo::Provenance::SplitEdge`).
 fn chase_split_lineage<T: Decide>(
     sides: &[Side<'_, T>],
@@ -220,30 +208,23 @@ fn chase_split_lineage<T: Decide>(
     lineage: &BTreeMap<EdgeKey, EdgeKey>,
     e: EdgeKey,
 ) -> EdgeKey {
-    let bound: usize = sides.iter().map(|s| s.body.edges().count()).sum::<usize>() + lineage.len();
-    let Ok(root) = chase::to_root::<_, Infallible>(
+    topo::split_lineage_root(
         e,
-        bound,
-        "see `emit_topo::chase_split_lineage`'s Panics",
         |k| {
-            if table.name_of(&ent(0, EntityKey::Edge(k))).is_some() {
-                return Ok(ControlFlow::Break(k));
-            }
             let mut held = sides.iter().filter_map(|s| s.body.edge_provenance_of(k));
             let record = held.next();
             debug_assert!(
                 held.all(|other| Some(other) == record),
                 "split halves disagree on edge {k:?}'s birth record"
             );
-            Ok(match (record, lineage.get(&k)) {
-                (Some(Provenance::SplitEdge { edge }), _) | (None, Some(edge)) => {
-                    ControlFlow::Continue(*edge)
-                }
-                _ => ControlFlow::Break(k),
-            })
+            match (record, lineage.get(&k)) {
+                (Some(Provenance::SplitEdge { edge }), _) | (None, Some(edge)) => Some(*edge),
+                _ => None,
+            }
         },
-    );
-    root
+        |k| table.name_of(&ent(0, EntityKey::Edge(k))).is_some(),
+    )
+    .unwrap_or_else(|cycle| unreachable!("{cycle}: see `emit_topo::chase_split_lineage`'s Panics"))
 }
 
 /// Names both sides of a split (spec D2's split vocabulary + N2), each
@@ -2460,7 +2441,7 @@ fn name_boolean_edges<T: Decide>(
             .get(&root)
             .copied()
             .ok_or(bug("a grafted edge's split lineage left the graft rows"))?;
-        chase_edge_to_table(b.body, b.table, &killed.graft_b, kb)
+        Ok(chase_edge_to_table(b.body, b.table, &killed.graft_b, kb))
     };
     let mut groups: BTreeMap<OpSide<EdgeKey>, Vec<EdgeKey>> = BTreeMap::new();
     for (e, _) in body.edges() {
@@ -2475,7 +2456,7 @@ fn name_boolean_edges<T: Decide>(
         let (side, space) = operand_key(naming, inv_edges, e);
         let (op, k) = side.of(a, b);
         let root_key = match space {
-            KeySpace::Arena => chase_edge_to_table(body, op.table, &killed.arena, k)?,
+            KeySpace::Arena => chase_edge_to_table(body, op.table, &killed.arena, k),
             KeySpace::Graft => chase_b(e)?,
         };
         let root = side.with(root_key);
@@ -5904,12 +5885,12 @@ mod tests {
         let killed = KilledSplits::of(&naming);
         let none = std::collections::BTreeMap::new();
         assert_eq!(
-            chase_edge_to_table(&body, &table, &none, e2).unwrap(),
+            chase_edge_to_table(&body, &table, &none, e2),
             e1,
             "without the discard rows the walk stops at the killed piece"
         );
         assert_eq!(
-            chase_edge_to_table(&body, &table, &killed.arena, e2).unwrap(),
+            chase_edge_to_table(&body, &table, &killed.arena, e2),
             e0,
             "the discard rows carry the walk to the named lateral"
         );
@@ -5917,6 +5898,33 @@ mod tests {
             killed.graft_b.is_empty(),
             "an A row in an A-clone result is in arena keys"
         );
+    }
+
+    /// **A lineage that cycles through the kills' hops panics.** Two
+    /// edges of a cube carry no split record, so the walk reads each
+    /// one's parent from the hand-built hops, which name each other.
+    #[test]
+    #[should_panic(expected = "cycles")]
+    fn a_lineage_cycling_through_the_kills_hops_panics() {
+        let body = unit_cube().body.clone().into_body();
+        let mut edges = body.edges().map(|(k, _)| k);
+        let (x, y) = (edges.next().unwrap(), edges.next().unwrap());
+        let killed = std::collections::BTreeMap::from([(x, y), (y, x)]);
+        let _ = chase_edge_to_table(&body, &NameTable::default(), &killed, x);
+    }
+
+    /// **A split's lineage that cycles through its joins' copies
+    /// panics.** With no halves to hold a record, every hop is read
+    /// from the hand-built `joined_lineage`, whose two keys name each
+    /// other.
+    #[test]
+    #[should_panic(expected = "cycles")]
+    fn a_split_lineage_cycling_through_the_joined_copies_panics() {
+        let body = unit_cube().body.clone().into_body();
+        let mut edges = body.edges().map(|(k, _)| k);
+        let (x, y) = (edges.next().unwrap(), edges.next().unwrap());
+        let lineage = std::collections::BTreeMap::from([(x, y), (y, x)]);
+        let _ = chase_split_lineage::<f64>(&[], &NameTable::default(), &lineage, x);
     }
 
     /// **A B-lane lineage that leaves the graft rows refuses.** A
@@ -6841,8 +6849,7 @@ mod split_edge_lineage {
                     s.half
                 );
                 let within =
-                    chase_edge_to_table(s.body, table, &std::collections::BTreeMap::new(), e)
-                        .expect("acyclic");
+                    chase_edge_to_table(s.body, table, &std::collections::BTreeMap::new(), e);
                 if !named(within) {
                     lost_within_its_half += 1;
                 }
