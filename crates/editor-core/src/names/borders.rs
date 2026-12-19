@@ -52,13 +52,10 @@
 //! lost held, as the boolean's holdings read it (`topo::Holdings::lost`),
 //! so an obstacle of a face is part of that face's own lost region.
 
-use core::convert::Infallible;
-use core::ops::ControlFlow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use topo::{Body, Cell, EdgeKey, FaceKey, Provenance, VertexKey};
 
-use super::chase;
 use super::emit::{NamingError, edge_ends, face_half_edges};
 use super::least_root::LeastRoot;
 
@@ -400,37 +397,27 @@ impl<K: Ord + Clone> Obstacles<K> {
     ///
     /// # Panics
     ///
-    /// Where the lineage cycles ([`chase::to_root`]), even where `stop`
-    /// would end the walk at a key it has seen before: `stop` sees each
-    /// edge once. `split_from` holds copies of the recorded booleans'
-    /// `SplitEdge` records, and a copy cycles only where the records do
-    /// (`topo::Provenance::SplitEdge`).
+    /// Where the lineage cycles. `split_from` holds copies of the recorded
+    /// booleans' `SplitEdge` records, and a copy cycles only where the
+    /// records do, which they never do (`topo::Provenance::SplitEdge`).
     fn up_lineage<T: geom_core::Real>(
         &self,
         body: &Body<T>,
         e: EdgeKey,
-        mut stop: impl FnMut(EdgeKey) -> bool,
+        stop: impl FnMut(EdgeKey) -> bool,
     ) {
-        let bound = body.edges().count() + self.split_from.len();
-        let mut chain = BTreeSet::new();
-        let Ok(_) = chase::to_root::<_, Infallible>(
+        topo::split_lineage_root(
             e,
-            bound,
-            "see `borders::Obstacles::up_lineage`'s Panics",
-            |e| {
-                if chain.insert(e) && stop(e) {
-                    return Ok(ControlFlow::Break(e));
-                }
-                Ok(match body.edge_provenance_of(e) {
-                    Some(Provenance::SplitEdge { edge }) => ControlFlow::Continue(*edge),
-                    Some(_) => ControlFlow::Break(e),
-                    None => match self.split_from.get(&e) {
-                        Some(&up) => ControlFlow::Continue(up),
-                        None => ControlFlow::Break(e),
-                    },
-                })
+            |e| match body.edge_provenance_of(e) {
+                Some(Provenance::SplitEdge { edge }) => Some(*edge),
+                Some(_) => None,
+                None => self.split_from.get(&e).copied(),
             },
-        );
+            stop,
+        )
+        .unwrap_or_else(|cycle| {
+            unreachable!("{cycle}: see `borders::Obstacles::up_lineage`'s Panics")
+        });
     }
 
     /// **The rule on held faces**: each of `holders`, the faces of

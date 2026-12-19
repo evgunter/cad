@@ -117,21 +117,24 @@ pub enum Provenance {
     /// PR 1): the new interior vertex, the new (second-child) edge, and
     /// both its half-edges.
     ///
-    /// **A copy of these records is as sound as the records.** Three
-    /// naming tables copy them out of a body before a kill drops them:
-    /// a split's `SplitNaming::joined_lineage`, and a Boolean's
-    /// `BooleanNaming::killed_lineage` and
-    /// `DiscardRow::boundary_chains`. A body holds one record per edge,
+    /// **The records never cycle.** Each is written as its edge's key
+    /// is minted and names an edge that exists already, so each hop
+    /// goes to an edge minted earlier; a graft forwards them through a
+    /// one-to-one map of keys, which maps a chain onto a chain.
+    ///
+    /// **A copy of these records is as sound as the records.** Naming
+    /// tables copy them out of a body before a kill drops them: a
+    /// split's `SplitNaming::joined_lineage`, and a Boolean's
+    /// `BooleanNaming::killed_lineage`, `BooleanNaming::carved_lineage`
+    /// and `DiscardRow::boundary_chains`. A body holds one record per edge,
     /// written when the key is minted (here, or by a graft forwarding
     /// one) and never rewritten, and an arena never hands a key out
     /// twice; so every copied hop is the one record its edge held, a
     /// copy gives an edge no parent but its record's however often it
     /// repeats the hop, and its hops cycle only where the records do.
     /// None of them is a list of mints: each is written in kill order,
-    /// which can put a child before its parent. Whether the records can
-    /// be checked where they are written, and the walk that reads them
-    /// and the copies given one home, is
-    /// `work/origin/the-split-edge-lineage-walk-has-four-homes.md`.
+    /// which can put a child before its parent. Every reader chases them
+    /// through one walk, [`split_lineage_root`].
     SplitEdge {
         /// The edge that was split (a surviving key: it becomes the
         /// first child).
@@ -242,10 +245,10 @@ impl Provenance {
 }
 
 /// A split lineage that never reaches a root: chasing `SplitEdge`
-/// birth records parent to parent revisited an edge. A lineage is a
-/// chain of strictly older edges, so this is a corrupt provenance
-/// record — a kernel bug surfaced typed, never a silently chosen
-/// root.
+/// birth records (or their copies) parent to parent revisited an edge.
+/// A lineage is a chain of strictly older edges, so this is a corrupt
+/// provenance record — a kernel bug surfaced typed, never a silently
+/// chosen root.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SplitLineageCycle {
     /// The edge whose lineage cycles.
@@ -264,19 +267,73 @@ impl core::fmt::Display for SplitLineageCycle {
 
 impl std::error::Error for SplitLineageCycle {}
 
+/// **The split lineage walk**: `edge`, then the edge `parent` says it
+/// was split from, and so on, until `stop` holds of a key or `parent`
+/// names none. That key is the root. `stop` is asked of every key the
+/// walk reaches, `edge` first, the root included, so a caller that
+/// wants the chain collects it there.
+///
+/// `parent` is where the records are read: one body's
+/// ([`Body::split_root`]), or a body's falling back to a naming table's
+/// copies of the records a kill dropped (`Provenance::SplitEdge` says
+/// why a copy is as sound as the records).
+///
+/// A walk that comes back to a key it has passed refuses, whatever
+/// `parent` reads: Brent's cycle detection keeps one earlier key and
+/// compares each step against it, so the walk needs no bound and no
+/// memory of the chain. On a lineage that cycles, `stop` may be asked
+/// of a key more than once before the walk refuses.
+///
+/// # Errors
+///
+/// [`SplitLineageCycle`], carrying `edge`, where the lineage cycles.
+///
+/// [`Body::split_root`]: crate::Body::split_root
+pub fn split_lineage_root(
+    edge: crate::entity::EdgeKey,
+    mut parent: impl FnMut(crate::entity::EdgeKey) -> Option<crate::entity::EdgeKey>,
+    mut stop: impl FnMut(crate::entity::EdgeKey) -> bool,
+) -> Result<crate::entity::EdgeKey, SplitLineageCycle> {
+    let (mut at, mut mark) = (edge, edge);
+    let (mut lap, mut since_mark) = (1_usize, 0_usize);
+    loop {
+        if stop(at) {
+            return Ok(at);
+        }
+        let Some(up) = parent(at) else {
+            return Ok(at);
+        };
+        if up == mark {
+            return Err(SplitLineageCycle { edge });
+        }
+        since_mark += 1;
+        if since_mark == lap {
+            (mark, lap, since_mark) = (up, lap.saturating_mul(2), 0);
+        }
+        at = up;
+    }
+}
+
 impl<T: geom_core::Real> crate::Body<T> {
-    /// The root of `edge`'s split lineage: its `SplitEdge` birth
-    /// records chased parent to parent until `stop` says the caller's
-    /// identity boundary is reached (a name table's first named key,
-    /// for the names lane) or the edge carries no split record — that
-    /// edge is the root. `split_edge` keeps the parent's key for the
-    /// first child and records the parent on the second, so every
-    /// piece of one original edge reaches one root, and a body's loop
-    /// flattening mints each edge's carrier identity from it.
-    ///
-    /// Bounded by the body's edge count: a walk that has not ended
-    /// after every edge could have been visited once has revisited
-    /// one, and returns [`SplitLineageCycle`] rather than a root.
+    /// The edge `edge` was split from: its `SplitEdge` birth record's
+    /// parent, `None` for an edge with any other record or none.
+    #[must_use]
+    pub fn split_parent(&self, edge: crate::entity::EdgeKey) -> Option<crate::entity::EdgeKey> {
+        match self.edge_provenance_of(edge) {
+            Some(Provenance::SplitEdge { edge: parent }) => Some(*parent),
+            _ => None,
+        }
+    }
+
+    /// The root of `edge`'s split lineage in this body
+    /// ([`split_lineage_root`] over [`Self::split_parent`]): its
+    /// `SplitEdge` birth records chased parent to parent until `stop`
+    /// says the caller's identity boundary is reached (a name table's
+    /// first named key, for the names lane) or the edge carries no split
+    /// record — that edge is the root. `split_edge` keeps the parent's
+    /// key for the first child and records the parent on the second, so
+    /// every piece of one original edge reaches one root, and a body's
+    /// loop flattening mints each edge's carrier identity from it.
     ///
     /// # Errors
     ///
@@ -284,19 +341,9 @@ impl<T: geom_core::Real> crate::Body<T> {
     pub fn split_root(
         &self,
         edge: crate::entity::EdgeKey,
-        mut stop: impl FnMut(crate::entity::EdgeKey) -> bool,
+        stop: impl FnMut(crate::entity::EdgeKey) -> bool,
     ) -> Result<crate::entity::EdgeKey, SplitLineageCycle> {
-        let mut root = edge;
-        for _ in 0..=self.edges.len() {
-            if stop(root) {
-                return Ok(root);
-            }
-            match self.edge_provenance_of(root) {
-                Some(Provenance::SplitEdge { edge: parent }) => root = *parent,
-                _ => return Ok(root),
-            }
-        }
-        Err(SplitLineageCycle { edge })
+        split_lineage_root(edge, |k| self.split_parent(k), stop)
     }
 }
 
@@ -487,6 +534,91 @@ mod forwarding_rows {
                 p,
                 "{p:?}: the identity forwarding changes nothing"
             );
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod lineage_walk_rows {
+    use std::collections::BTreeMap;
+
+    use slotmap::SlotMap;
+
+    use super::{SplitLineageCycle, split_lineage_root};
+    use crate::entity::EdgeKey;
+
+    fn edges(n: usize) -> Vec<EdgeKey> {
+        let mut arena = SlotMap::<EdgeKey, ()>::with_key();
+        (0..n).map(|_| arena.insert(())).collect()
+    }
+
+    /// The walk over `hops` (child → parent) from `start`, with the keys
+    /// `stop` was asked of, in order.
+    fn walk(
+        hops: &BTreeMap<EdgeKey, EdgeKey>,
+        start: EdgeKey,
+        stop_at: Option<EdgeKey>,
+    ) -> (Result<EdgeKey, SplitLineageCycle>, Vec<EdgeKey>) {
+        let mut asked = Vec::new();
+        let root = split_lineage_root(
+            start,
+            |k| hops.get(&k).copied(),
+            |k| {
+                asked.push(k);
+                stop_at == Some(k)
+            },
+        );
+        (root, asked)
+    }
+
+    /// **An acyclic lineage ends at its root, and `stop` sees each key
+    /// once, in walk order.** A chain of every length from 1 to 70 hops
+    /// (past several of Brent's laps, whose marks move at powers of
+    /// two), walked to its end and stopped one short of it.
+    #[test]
+    fn a_chain_reaches_its_root_and_stop_sees_it_in_order() {
+        let e = edges(71);
+        for len in 1..e.len() {
+            let hops: BTreeMap<_, _> = (0..len).map(|i| (e[i + 1], e[i])).collect();
+            let (root, asked) = walk(&hops, e[len], None);
+            assert_eq!(root, Ok(e[0]), "{len} hops: the chain's end");
+            let chain: Vec<_> = e[..=len].iter().rev().copied().collect();
+            assert_eq!(
+                asked, chain,
+                "{len} hops: stop sees the chain once, start first"
+            );
+            let (root, asked) = walk(&hops, e[len], Some(e[1]));
+            assert_eq!(root, Ok(e[1]), "{len} hops: stop ends the walk at its key");
+            assert_eq!(asked, chain[..len], "{len} hops: nothing past the stop");
+        }
+        assert_eq!(
+            walk(&BTreeMap::new(), e[0], None),
+            (Ok(e[0]), vec![e[0]]),
+            "a key with no parent is its own root"
+        );
+    }
+
+    /// **A lineage that comes back to a key refuses, carrying the start,
+    /// wherever the cycle sits.** Cycles of every length from 1 (a key
+    /// its own parent) to 40, entered after a tail of every length from 0
+    /// to 40, so the cycle is met both at the start and past it.
+    #[test]
+    fn a_cycle_refuses_wherever_it_sits() {
+        let e = edges(81);
+        for cycle in 1..=40 {
+            for tail in 0..=40 {
+                // e[0] → … → e[tail] → … → e[tail + cycle - 1] → e[tail].
+                let mut hops: BTreeMap<_, _> =
+                    (0..tail + cycle - 1).map(|i| (e[i], e[i + 1])).collect();
+                hops.insert(e[tail + cycle - 1], e[tail]);
+                let (root, _) = walk(&hops, e[0], None);
+                assert_eq!(
+                    root,
+                    Err(SplitLineageCycle { edge: e[0] }),
+                    "a cycle of {cycle} after a tail of {tail}"
+                );
+            }
         }
     }
 }

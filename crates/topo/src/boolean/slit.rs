@@ -1318,17 +1318,9 @@ pub(super) fn split_reaches(
     edge: EdgeKey,
     set: &BTreeSet<EdgeKey>,
 ) -> bool {
-    let mut at = edge;
-    for _ in 0..=parents.len() {
-        if set.contains(&at) {
-            return true;
-        }
-        match parents.get(&at) {
-            Some(&parent) => at = parent,
-            None => return false,
-        }
-    }
-    unreachable!("the split records of {edge:?} cycle: each names an edge split earlier")
+    let root = crate::split_lineage_root(edge, |k| parents.get(&k).copied(), |k| set.contains(&k))
+        .unwrap_or_else(|cycle| unreachable!("{cycle}: each record names an edge split before it"));
+    set.contains(&root)
 }
 
 /// `seeds`, with every edge `parents` (child → parent) records whose split

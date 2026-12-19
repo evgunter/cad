@@ -26,7 +26,6 @@ use crate::body::Body;
 use crate::coincidence::{Backing, RowCell};
 use crate::entity::{EdgeKey, FaceKey, VertexKey};
 use crate::props::AtRestPolicy;
-use crate::provenance::Provenance;
 use slotmap::Key;
 
 /// **The material of a cut's tool, as one body**: each fused group's
@@ -454,33 +453,27 @@ impl Through {
             if seams.contains(&e) || edges.contains_key(&e) {
                 continue;
             }
-            if let Some(&Provenance::SplitEdge { edge: parent }) = fused.edge_provenance_of(e) {
+            if let Some(parent) = fused.split_parent(e) {
                 hops.insert(e, edges.get(&parent).copied().unwrap_or(parent));
             }
         }
         // Each seam the union split off an edge lies along it; each
         // vertex it minted lies on every edge of the tool its own edges
         // are pieces of.
-        let tool_edge = |e: EdgeKey| -> Option<EdgeKey> {
-            let mut at = e;
-            for _ in 0..=hops.len() {
-                if let Some(&t) = edges.get(&at) {
-                    return Some(t);
-                }
-                at = match fused.edge_provenance_of(at) {
-                    Some(&Provenance::SplitEdge { edge: parent }) => parent,
-                    _ => hops.get(&at).copied()?,
-                };
-            }
-            None
+        let tool_edge = |e: EdgeKey| -> Result<Option<EdgeKey>, BooleanError> {
+            let root = fused
+                .split_root(e, |k| edges.contains_key(&k))
+                .map_err(BooleanError::SplitLineage)?;
+            Ok(edges.get(&root).copied())
         };
-        let seam_edges: BTreeMap<EdgeKey, EdgeKey> = seams
-            .iter()
-            .filter_map(|&e| match fused.edge_provenance_of(e) {
-                Some(&Provenance::SplitEdge { edge: parent }) => Some((e, tool_edge(parent)?)),
-                _ => None,
-            })
-            .collect();
+        let mut seam_edges: BTreeMap<EdgeKey, EdgeKey> = BTreeMap::new();
+        for &e in &seams {
+            if let Some(parent) = fused.split_parent(e)
+                && let Some(t) = tool_edge(parent)?
+            {
+                seam_edges.insert(e, t);
+            }
+        }
         let first_held = |f: FaceKey| {
             held_by
                 .get(&f)
@@ -494,10 +487,11 @@ impl Through {
                 Some((e, [first_held(x)?, first_held(y)?]))
             })
             .collect();
-        let on_tool = |e: EdgeKey| tool_edge(e).or_else(|| seam_edges.get(&e).copied());
         let mut crossings: BTreeMap<VertexKey, Vec<EdgeKey>> = BTreeMap::new();
         for (e, edge) in fused.edges() {
-            let Some(t) = on_tool(e) else { continue };
+            let Some(t) = tool_edge(e)?.or_else(|| seam_edges.get(&e).copied()) else {
+                continue;
+            };
             let he = |h| fused.get_half_edge(h).map(|d| d.start);
             for v in [he(edge.he_plus), he(edge.he_minus)].into_iter().flatten() {
                 if !vertices.contains_key(&v) {
@@ -797,10 +791,13 @@ impl Through {
                 Images::of(Cell::Face(at), alone)
             }
             Cell::Edge(e) => {
-                let mut at = e;
-                while let Some(&up) = self.hops.get(&at) {
-                    at = up;
-                }
+                let at = crate::split_lineage_root(e, |k| self.hops.get(&k).copied(), |_| false)
+                    .unwrap_or_else(|cycle| {
+                        unreachable!(
+                            "{cycle}: the read-back's hops are the material's SplitEdge \
+                             records, which never cycle (`Provenance::SplitEdge`)"
+                        )
+                    });
                 if let Some(&[x, y]) = self.seam_faces.get(&at) {
                     return Some(Images {
                         row: (Cell::Face(x), Some(Cell::Face(y)), Vec::new()),

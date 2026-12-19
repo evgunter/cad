@@ -5,8 +5,6 @@
 //! fragment (with N2 qualifiers), seam, section, or merged. Nothing
 //! is matched; unresolvable descent is a typed error.
 
-use core::convert::Infallible;
-use core::ops::ControlFlow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom_core::k_stats::decide;
@@ -16,7 +14,6 @@ use topo::{Body, EdgeKey, FaceKey, Provenance, VertexKey};
 
 use super::borders::Obstacles;
 use super::canonical;
-use super::chase;
 use super::defer::{TieRows, Upstream, mint_candidates, put, upstream_name};
 use super::discriminate::{CHORD_ON_RIM, ON_MEMBER_EDGE, band};
 use super::emit::{
@@ -62,27 +59,20 @@ struct HalfNames {
 }
 
 /// Chases an edge through `SplitEdge` birth records
-/// (`Body::split_root`), STOPPING at the first key the operand's table
-/// names: the table is the identity boundary — records deeper than the
-/// operand's own entities belong to earlier ops (a union's rim fragment
-/// must not chase past its own union-level name into its grand-parent).
+/// (`topo::split_lineage_root`), STOPPING at the first key the operand's
+/// table names: the table is the identity boundary — records deeper than
+/// the operand's own entities belong to earlier ops (a union's rim
+/// fragment must not chase past its own union-level name into its
+/// grand-parent).
 ///
-/// Where the lineage stops at a key the table does not name and a kill
-/// took ([`KilledSplits`]), the walk steps to that key's parent and goes
-/// on: the boolean's kills drop birth records, and `killed` holds the
-/// hops they dropped.
+/// Where a key has no record and a kill took it ([`KilledSplits`]), the
+/// walk steps to that key's parent and goes on: the boolean's kills drop
+/// birth records, and `killed` holds the hops they dropped.
 ///
 /// # Errors
 ///
-/// [`NamingError::SplitLineage`], carrying the edge, where
-/// `Body::split_root` refuses a cycling lineage.
-///
-/// # Panics
-///
-/// Where the kills' hops cycle ([`chase::to_root`]). `killed` copies
-/// `SplitEdge` records, and a copy cycles only where the records do
-/// (`topo::Provenance::SplitEdge`); the boolean that wrote them is the
-/// only source of the rows this emitter reads.
+/// [`NamingError::SplitLineage`], carrying the edge, where its lineage
+/// cycles through the records or the kills' hops.
 fn chase_edge_to_table<T: Decide>(
     body: &Body<T>,
     table: &NameTable,
@@ -100,7 +90,7 @@ fn chase_edge_to_table<T: Decide>(
 /// [`chase_edge_to_table`]'s walk, stopping at the first key `stop`
 /// holds of instead of the first a table names.
 ///
-/// # Panics
+/// # Errors
 ///
 /// As [`chase_edge_to_table`].
 fn chase_edge_until<T: geom_core::Real>(
@@ -109,18 +99,11 @@ fn chase_edge_until<T: geom_core::Real>(
     stop: impl Fn(EdgeKey) -> bool,
     e: EdgeKey,
 ) -> Result<EdgeKey, NamingError> {
-    chase::to_root(
+    Ok(topo::split_lineage_root(
         e,
-        killed.len(),
-        "see `emit_topo::chase_edge_to_table`'s Panics",
-        |k| {
-            let k = body.split_root(k, &stop)?;
-            Ok(match killed.get(&k) {
-                Some(&up) if !stop(k) => ControlFlow::Continue(up),
-                _ => ControlFlow::Break(k),
-            })
-        },
-    )
+        |k| body.split_parent(k).or_else(|| killed.get(&k).copied()),
+        stop,
+    )?)
 }
 
 /// **The split hops a boolean's kills took out of the provenance**:
@@ -210,9 +193,9 @@ fn chase_split_edge_to_table<T: Decide>(
 ///
 /// # Panics
 ///
-/// Where the lineage cycles ([`chase::to_root`]): the halves' records
-/// are restrictions of one body's records, and `lineage` copies records
-/// its joins killed, so the walk cycles only where the records do
+/// Where the lineage cycles: the halves' records are restrictions of one
+/// body's records, and `lineage` copies records its joins killed, so the
+/// walk cycles only where the records do, which they never do
 /// (`topo::Provenance::SplitEdge`).
 fn chase_split_lineage<T: Decide>(
     sides: &[Side<'_, T>],
@@ -220,30 +203,23 @@ fn chase_split_lineage<T: Decide>(
     lineage: &BTreeMap<EdgeKey, EdgeKey>,
     e: EdgeKey,
 ) -> EdgeKey {
-    let bound: usize = sides.iter().map(|s| s.body.edges().count()).sum::<usize>() + lineage.len();
-    let Ok(root) = chase::to_root::<_, Infallible>(
+    topo::split_lineage_root(
         e,
-        bound,
-        "see `emit_topo::chase_split_lineage`'s Panics",
         |k| {
-            if table.name_of(&ent(0, EntityKey::Edge(k))).is_some() {
-                return Ok(ControlFlow::Break(k));
-            }
             let mut held = sides.iter().filter_map(|s| s.body.edge_provenance_of(k));
             let record = held.next();
             debug_assert!(
                 held.all(|other| Some(other) == record),
                 "split halves disagree on edge {k:?}'s birth record"
             );
-            Ok(match (record, lineage.get(&k)) {
-                (Some(Provenance::SplitEdge { edge }), _) | (None, Some(edge)) => {
-                    ControlFlow::Continue(*edge)
-                }
-                _ => ControlFlow::Break(k),
-            })
+            match (record, lineage.get(&k)) {
+                (Some(Provenance::SplitEdge { edge }), _) | (None, Some(edge)) => Some(*edge),
+                _ => None,
+            }
         },
-    );
-    root
+        |k| table.name_of(&ent(0, EntityKey::Edge(k))).is_some(),
+    )
+    .unwrap_or_else(|cycle| unreachable!("{cycle}: see `emit_topo::chase_split_lineage`'s Panics"))
 }
 
 /// Names both sides of a split (spec D2's split vocabulary + N2), each
