@@ -33,7 +33,7 @@ use geom::{
     Along, Projection2, Projection3, ProjectionRun2, ProjectionRun3, ProjectionStop,
     SurfaceProjection, SurfaceProjectionRun,
 };
-use geom_core::{Band, Decide, Margin, Real, Sign};
+use geom_core::{Band, Decide, Margin, Sign};
 
 /// A run's best iterate as the door reads it: its distance and its
 /// residual along each parameter.
@@ -58,7 +58,7 @@ pub trait Run {
 
 macro_rules! curve_iterate {
     ($Projection:ident, $Run:ident) => {
-        impl<T: Real + Decide> Iterate for $Projection<T> {
+        impl<T: Decide> Iterate for $Projection<T> {
             type Scalar = T;
             fn distance(&self) -> &T {
                 &self.distance
@@ -67,7 +67,7 @@ macro_rules! curve_iterate {
                 core::slice::from_ref(&self.along)
             }
         }
-        impl<T: Real + Decide> Run for $Run<T> {
+        impl<T: Decide> Run for $Run<T> {
             type Iterate = $Projection<T>;
             fn stop(&self) -> ProjectionStop {
                 self.stop
@@ -81,7 +81,7 @@ macro_rules! curve_iterate {
 curve_iterate!(Projection2, ProjectionRun2);
 curve_iterate!(Projection3, ProjectionRun3);
 
-impl<T: Real + Decide> Iterate for SurfaceProjection<T> {
+impl<T: Decide> Iterate for SurfaceProjection<T> {
     type Scalar = T;
     fn distance(&self) -> &T {
         &self.distance
@@ -91,7 +91,7 @@ impl<T: Real + Decide> Iterate for SurfaceProjection<T> {
     }
 }
 
-impl<T: Real + Decide> Run for SurfaceProjectionRun<T> {
+impl<T: Decide> Run for SurfaceProjectionRun<T> {
     type Iterate = SurfaceProjection<T>;
     fn stop(&self) -> ProjectionStop {
         self.stop
@@ -150,15 +150,12 @@ pub(crate) fn stopped_within<T: Decide>(row: &'static str, distance: T, band: Ba
 /// decides zero, which bounds every residual along it (`|r_tan| ≤ |r|`,
 /// whatever a vanishing speed makes of the quotient), or else every
 /// along-residual reads as a foot's.
-fn stationary<I: Iterate>(iterate: &I, band: Band, row: &'static str) -> bool
-where
-    I::Scalar: Clone,
-{
-    stopped_within(row, iterate.distance().clone(), band)
+fn stationary<I: Iterate>(iterate: &I, band: Band, row: &'static str) -> bool {
+    stopped_within(row, *iterate.distance(), band)
         || iterate.along().iter().all(|along| match along {
-            Along::Free(r) => reads(row, r.clone(), band, &[Sign::Zero]),
+            Along::Free(r) => reads(row, *r, band, &[Sign::Zero]),
             Along::Edge(_) if geom::projection_mutant("edge-unsigned") => true,
-            Along::Edge(fall) => reads(row, fall.clone(), band, &[Sign::Zero, Sign::Negative]),
+            Along::Edge(fall) => reads(row, *fall, band, &[Sign::Zero, Sign::Negative]),
         })
 }
 
@@ -172,7 +169,6 @@ where
 pub fn foot<R: Run>(run: R, band: Band, row: &'static str) -> Result<Foot<R::Iterate>, R>
 where
     R::Iterate: Clone,
-    <R::Iterate as Iterate>::Scalar: Clone,
 {
     let repeat = run.stop() == ProjectionStop::Repeat && geom::projection_mutant("repeat-settles");
     match run.best() {
@@ -191,12 +187,10 @@ where
 pub fn foot_on<R: Run>(run: R, band: Band, row: &'static str) -> Result<FootOn<R::Iterate>, R>
 where
     R::Iterate: Clone,
-    <R::Iterate as Iterate>::Scalar: Clone,
 {
     match run.best() {
         Some(best)
-            if stationary(best, band, row)
-                && stopped_within(row, best.distance().clone(), band) =>
+            if stationary(best, band, row) && stopped_within(row, *best.distance(), band) =>
         {
             Ok(FootOn(best.clone()))
         }
@@ -207,11 +201,8 @@ where
 /// `run`'s best iterate's distance as the `f64` a refusal reports
 /// (diagnostic: NaN where the run held no iterate, or where the scalar
 /// is wider than a point).
-pub fn best_distance<R: Run>(run: &R) -> f64
-where
-    <R::Iterate as Iterate>::Scalar: Clone,
-{
+pub fn best_distance<R: Run>(run: &R) -> f64 {
     run.best().map_or(f64::NAN, |best| {
-        geom_core::spline::SpanLocate::value_channel(best.distance().clone())
+        geom_core::spline::SpanLocate::value_channel(*best.distance())
     })
 }

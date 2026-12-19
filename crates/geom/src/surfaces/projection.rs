@@ -320,7 +320,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             iterations,
             best: held
                 .least()
-                .and_then(|at| self.iterate_at(&local, from, at)),
+                .and_then(|at| self.iterate_at(&local, from, (du_dom, dv_dom), at)),
         }
     }
 
@@ -332,6 +332,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         &self,
         local: &Self,
         from: Point3<T>,
+        (du_dom, dv_dom): ((f64, f64), (f64, f64)),
         (u, v): (f64, f64),
     ) -> Option<SurfaceProjection<T>> {
         // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — iterate_at:
@@ -339,8 +340,6 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         let (tu, tv) = (T::from_computed(u), T::from_computed(v));
         let j = local.window_at(u, v)?.ders_in_span(tu, tv);
         let r = j.point - from;
-        let du_dom = self.knots_u_f64_interim().domain();
-        let dv_dom = self.knots_v_f64_interim().domain();
         Some(SurfaceProjection {
             u,
             v,

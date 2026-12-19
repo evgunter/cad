@@ -3,6 +3,8 @@
 //! projector and its reading door are pinned to, each red under a named
 //! `PROJECT_MUTANT` site (`geom::PROJECT_MUTANT_SITES`).
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use geom::{NurbsCurve3, NurbsSurface, ProjectionStop};
 use geom_brep::stopped_foot::{foot, foot_on};
 use geom_core::spline::KnotVector;

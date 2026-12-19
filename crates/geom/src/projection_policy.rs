@@ -282,9 +282,7 @@ impl Along<f64> {
         match self {
             Self::Free(t) => t.abs(),
             Self::Edge(t) => {
-                if t > 0.0 {
-                    t
-                } else if t.is_nan() {
+                if t > 0.0 || t.is_nan() {
                     t
                 } else {
                     0.0
