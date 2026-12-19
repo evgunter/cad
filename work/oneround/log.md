@@ -3523,3 +3523,9 @@ Times in this entry are clock readings where given. The first three items happen
     - (b) is unchanged: `Reach::of_face_region` hulls the cover with every known point (`extent.rs:2170`).
     - (a) holds, behind a gate, at the same strength as today's bare-point vertices.
   - Both are now in Decision 2's setting. `[ev]` stays on the title.
+- 2026-12-19 18:42Z — **Ev answered PR 9596: yes to all three** ("ok great, all your recommendations sound good!").
+- 18:43Z — **Recorded on PR 9596.**
+  - The fork-log row's second half (Ev's decision, the match "both", the mapping byte 52 with A = Opus and B = Fable) is at `5e9180878d` on `oneround/ev-face-known-point`.
+  - The answer is at the top of the body, and `[ev]` is off the title.
+  - It merges into `oneround/ev-definite-sign` once its checks are done.
+  - **U1b** (`session_01EdpJs5JDdy7X3HUV3iyoWy`) is released to build the design once that merge lands. It sends its plan and site list before its first push.
