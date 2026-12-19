@@ -20581,6 +20581,192 @@ mod two_carrier_records {
         );
     }
 
+    /// **One stored point reads one coordinate at each end site.** A
+    /// square prism of side 1.6–2.3 km turned at random and placed where
+    /// it fits in the session box, its top face at `z = 0` of the turned
+    /// frame, and a line edge in that face from near one corner to the
+    /// opposite corner's stored point, 1.3–3.2 km long, at the least band.
+    /// Each row asks one site to read the edge's far end as `t(p1)`, the
+    /// coordinate every reading of a point on the edge uses; a site that
+    /// read the far end as the edge's length would part from it by up to
+    /// two ulps, which passes `ε` at the least band past 512 m.
+    mod end_coordinate_rows {
+        use super::*;
+
+        /// The least band, `ε_min` and `10·ε_min`.
+        fn least() -> Band {
+            let eps = std::env::var("D3_EPS").ok().and_then(|v| v.parse().ok()).unwrap_or(geom_core::tolerance::EPS_MIN);
+            Band::new(eps, 10.0 * eps).unwrap()
+        }
+
+        /// One draw: the body, its top face, the corner point the edge
+        /// ends on, and the edge (keyed on the body's first edge, with no
+        /// point keys). `None` where the prism does not fit the box.
+        fn turned_square(
+            rng: &mut test_utils::fuzz::Rng,
+        ) -> Option<(Body<f64>, FaceKey, EdgeGeo<f64>)> {
+            let unit = |rng: &mut test_utils::fuzz::Rng| {
+                Vec3::new(
+                    rng.range(-1.0, 1.0),
+                    rng.range(-1.0, 1.0),
+                    rng.range(-1.0, 1.0),
+                )
+                .normalize()
+            };
+            let u = unit(rng);
+            let w = unit(rng);
+            let v = (w - u * u.dot(w)).normalize();
+            let n = u.cross(v);
+            let c = Point3::new(
+                rng.range(-100.0, 100.0),
+                rng.range(-100.0, 100.0),
+                rng.range(-100.0, 100.0),
+            );
+            let h = rng.range(800.0, 1150.0);
+            let map = move |x: f64, y: f64, z: f64| c + u * x + v * y + n * z;
+            let extent = geom_core::tolerance::SESSION_BOX_EXTENT;
+            let corners = [(-h, -h), (h, -h), (h, h), (-h, h)];
+            let fits = corners
+                .iter()
+                .flat_map(|&(x, y)| [map(x, y, -1.0), map(x, y, 0.0)])
+                .all(|p| [p.x, p.y, p.z].iter().all(|q| q.abs() <= extent));
+            if !fits {
+                return None;
+            }
+            let mut body = Body::<f64>::new();
+            {
+                use crate::test_support_fixtures::{
+                    FaceGeometry, describe_as_intersections, prism_ops,
+                };
+                prism_ops(
+                    &mut body,
+                    &corners,
+                    (-1.0, 0.0),
+                    map,
+                    FaceGeometry::Certified,
+                    Tol::witness(),
+                );
+                describe_as_intersections(&mut body, Tol::witness());
+            }
+            let geo = snapshot(&body);
+            let corner = map(h, h, 0.0);
+            let top = geo
+                .faces
+                .iter()
+                .find(|f| {
+                    f.loops[0].iter().any(|k| geo.vmap[k].same_bits(corner))
+                        && f.loops[0].iter().all(|k| !geo.vmap[k].same_bits(map(h, h, -1.0)))
+                })
+                .expect("the top face")
+                .key;
+            let start = map(-h * rng.range(0.1, 0.9), -h * rng.range(0.1, 0.9), 0.0);
+            let any = &geo.edges[0];
+            let e = EdgeGeo {
+                p0: start,
+                p1: corner,
+                points: [None; 2],
+                dir: geom_core::UnitVec3::squared(corner - start),
+                len: (corner - start).norm(),
+                ..*any
+            };
+            Some((body, top, e))
+        }
+
+        /// Each draw's `(body, top face, edge)`, `n` of them.
+        fn draws(name: &str, n: usize) -> Vec<(Body<f64>, FaceKey, EdgeGeo<f64>)> {
+            let mut rng = test_utils::fuzz::start(name);
+            let mut out = Vec::new();
+            while out.len() < test_utils::fuzz::scaled(n) {
+                out.extend(turned_square(&mut rng));
+            }
+            out
+        }
+
+        /// `n` line edges, each from `a0` anywhere in the box to `a1`
+        /// 600 m to 3.4 km off along a drawn direction, both in the box,
+        /// keyed on one small body's first edge with no point keys.
+        fn long_edges(name: &str, n: usize) -> Vec<EdgeGeo<f64>> {
+            let body = crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), Tol::witness());
+            let geo = snapshot(&body);
+            let any = &geo.edges[0];
+            let mut rng = test_utils::fuzz::start(name);
+            let mut out = Vec::new();
+            while out.len() < test_utils::fuzz::scaled(n) {
+                let d = Vec3::new(
+                    rng.range(-1.0, 1.0),
+                    rng.range(-1.0, 1.0),
+                    rng.range(-1.0, 1.0),
+                )
+                .normalize();
+                let a0 = Point3::new(
+                    rng.range(-1e3, 1e3),
+                    rng.range(-1e3, 1e3),
+                    rng.range(-1e3, 1e3),
+                );
+                let a1 = a0 + d * rng.range(600.0, 3400.0);
+                if [a1.x, a1.y, a1.z].iter().any(|c| c.abs() > 1e3) {
+                    continue;
+                }
+                out.push(EdgeGeo {
+                    p0: a0,
+                    p1: a1,
+                    points: [None; 2],
+                    dir: geom_core::UnitVec3::squared(a1 - a0),
+                    len: (a1 - a0).norm(),
+                    ..*any
+                });
+            }
+            out
+        }
+
+        #[test]
+        fn d3_probe_vertex_at() {
+            let mut bad = 0;
+            for e in long_edges("d3-vertex", 2000) {
+                let mut errors = Vec::new();
+                let v = edge_vertex_at(&e, e.span().far, least(), &mut errors);
+                if v != Some(e.v1) || !errors.is_empty() {
+                    bad += 1;
+                }
+            }
+            assert_eq!(bad, 0);
+        }
+
+        #[test]
+        fn d3_probe_midpoint() {
+            let mut bad = 0;
+            for e in long_edges("d3-mid", 2000) {
+                let back = EdgeGeo { p0: e.p1, p1: e.p0, dir: geom_core::UnitVec3::squared(e.p0 - e.p1), ..e };
+                let m = ee_overlap_midpoint(&e, &back);
+                let want = e.p0 + e.dir.get() * geom::mid_param(0.0, e.far());
+                if !m.same_bits(want) {
+                    bad += 1;
+                }
+            }
+            assert_eq!(bad, 0);
+        }
+
+        #[test]
+        fn d3_probe_cells() {
+            let mut tally = std::collections::BTreeMap::<String, usize>::new();
+            for (body, top, e) in draws("d3-cells", 100) {
+                let geo = snapshot(&body);
+                let f = planar_face(&geo, top).unwrap();
+                let mut errors = Vec::new();
+                let cells = ef_overlap_cells(&body, &e, f, &geo, least(), &mut errors);
+                *tally.entry(format!("cells={}", cells.len())).or_default() += 1;
+                for er in &errors {
+                    let k = match er {
+                        ValidationError::CensusEscalated { cause } => format!("{:?}", cause.predicate),
+                        other => format!("{other:?}").chars().take(40).collect(),
+                    };
+                    *tally.entry(k).or_default() += 1;
+                }
+            }
+            eprintln!("TALLY {tally:?}");
+        }
+    }
+
     /// **How the tangent line is read through a plate's top face**
     /// (`boolean::line_through_both_faces`): a prism plate with top face
     /// z = 1 and outline `outline`, a cylinder sheet (axis x through
@@ -22823,7 +23009,9 @@ mod edge_pairs_as_segments {
     /// placed anywhere they fit in the session box, `a` from 300 m to
     /// 3.4 km long in four bins split at the binades 512, 1024 and 2048 m,
     /// `b` running on from `a`'s end up to a fiftieth of that, at
-    /// [`geom_core::tolerance::EPS_MIN`] and at `10⁻¹²`: every pair reads no
+    /// [`geom_core::tolerance::EPS_MIN`] and at `10⁻¹²`, with 10 000 more
+    /// at `10⁻¹²` in each of 2048–2600 m and 2600–3400 m, where the class
+    /// lived at that band at tens per 100 000: every pair reads no
     /// overlap with nothing pushed, and `a`'s end against `b`'s start reads
     /// `Equal`. `a`'s end is read as its projection from `a`'s start, as
     /// `b`'s start is, so the one stored point reads one coordinate. Red
@@ -22834,16 +23022,22 @@ mod edge_pairs_as_segments {
     #[test]
     fn spans_touching_at_one_coordinate_read_a_touch() {
         let mut rng = test_utils::fuzz::start("census-touch-at-one-coordinate");
-        for eps in [geom_core::tolerance::EPS_MIN, 1e-12] {
+        let bins = [
+            (300.0, 512.0),
+            (512.0, 1024.0),
+            (1024.0, 2048.0),
+            (2048.0, 3400.0),
+        ];
+        let legs = bins
+            .iter()
+            .map(|&bin| (geom_core::tolerance::EPS_MIN, bin, 250))
+            .chain(bins.iter().map(|&bin| (1e-12, bin, 250)))
+            .chain([(1e-12, (2048.0, 2600.0), 10_000), (1e-12, (2600.0, 3400.0), 10_000)]);
+        for (eps, (lo, hi), draws) in legs {
             let band = Band::new(eps, 10.0 * eps).unwrap();
-            for (lo, hi) in [
-                (300.0, 512.0),
-                (512.0, 1024.0),
-                (1024.0, 2048.0),
-                (2048.0, 3400.0),
-            ] {
+            {
                 let mut drawn = 0;
-                while drawn < test_utils::fuzz::scaled(250) {
+                while drawn < test_utils::fuzz::scaled(draws) {
                     let len = rng.range(lo, hi);
                     let b_len = len * rng.range(0.001, 0.02);
                     let Some((read, order)) = touch_at_one_coordinate(&mut rng, (len, b_len), band)
