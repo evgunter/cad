@@ -3065,3 +3065,11 @@ Times in this entry are clock readings where given. The first three items happen
   - Hosted run 50472346527: only main's reds (`enclosure_mints`, `offer_rows`).
   - A 1e-6 seed red, `composite::window_rows::random_near_passes_…`, also fails on main `0f447bee6`. The lane filed it under sectarms.
   - **Delta read dispatched** to `session_01EdpJs6UGuo8S43xPJVhDga`, brief `span-projection-delta-1.md` @ `43b0760538`. It covers M3's re-ruling and a mutant that puts `len` back for a's far end. 9599 still merges after 9580.
+- 10:20Z **PR 9591 fix pass 3 is in** (head `188fa1b71e`, main merged), and I read it.
+  - E1 is named at `cross.rs`, pinned by a default-set row (`pose_rows::a_near_tangent_line_trimmed_beside_its_touch_refuses_through_the_pose`) and filed P1 (`the-line-door-refuses-a-near-tangent-line-whose-end-stands-on-the-wall`).
+  - E2 has a default-set gap-edge row.
+  - `settled_meetings` owes a meeting to an end that is within ε of the surface and within ε of a true root.
+  - The box is stated in the module doc, and the counts are in the body.
+  - The `place_past` re-sort is gone; the lane checked that dropping the remaining sort reddens 3 rows. The `split_first` change is equivalent.
+  - Accepted.
+  - The SR row is committed locally on `oneround/conic-distance-walk-row` (`4f2bd9f7c69`, a child of the head). I push it as the PR's last commit once the hosted run on `188fa1b71e` is green, then merge 9591 and PR 9001. The lane is told to push nothing more.
