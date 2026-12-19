@@ -720,11 +720,13 @@ fn tangent_at(ys: f64, lean: f64) -> (Pair, Curve3<f64>, [Pcurve<f64>; 2]) {
     (Pair::of(floor, upright), line, images)
 }
 
-/// **A crossing angle that vanishes between the samples or at an end
-/// refuses.** The upright meets the floor along `x = 1` and leans
-/// `(y − y*)²` toward it, so the walls are tangent at `y*` alone: between
-/// the transversality samples (`y* = 0.19`), at either end, or on a sample
-/// (`y* = ½`); with `lean = 0` the upright folds back over the floor and
+/// **A crossing angle that vanishes between the samples refuses; one
+/// that vanishes at an end is read one order down there.** The upright
+/// meets the floor along `x = 1` and leans `(y − y*)²` toward it, so the
+/// walls are tangent at `y*` alone: between the transversality samples
+/// (`y* = 0.19`), on a sample (`y* = ½`), or at either end, where the
+/// sine closes at its second order and the row, an open cell (C7),
+/// certifies as one crossing; with `lean = 0` the upright folds back over the floor and
 /// its ruling at `y*` is a second branch crossing the rim. The cover of
 /// the row reads every one: where its least margin is definitely zero it
 /// refuses `NotTransverse`, where a piece cannot be read zero-free it
@@ -734,13 +736,7 @@ fn tangent_at(ys: f64, lean: f64) -> (Pair, Curve3<f64>, [Pcurve<f64>; 2]) {
 /// a sample on the tangency refuses there first.
 #[test]
 fn a_shared_row_whose_walls_touch_off_its_samples_refuses() {
-    for (ys, lean, escalates) in [
-        (0.19, 0.0, true),
-        (0.19, 2.0, true),
-        (0.0, 0.0, true),
-        (1.0, 0.0, true),
-        (0.5, 0.0, false),
-    ] {
+    for (ys, lean, escalates) in [(0.19, 0.0, true), (0.19, 2.0, true), (0.5, 0.0, false)] {
         let (pair, line, images) = tangent_at(ys, lean);
         let got = pair.certify(shared(&pair, images), &line, (0.0, 1.0));
         let read = match got {
@@ -756,6 +752,14 @@ fn a_shared_row_whose_walls_touch_off_its_samples_refuses() {
             read,
             Some(escalates),
             "y* = {ys}, lean {lean}: walls touching on the row refuse their crossing: {got:?}"
+        );
+    }
+    for ys in [0.0, 1.0] {
+        let (pair, line, images) = tangent_at(ys, 0.0);
+        let got = pair.certify(shared(&pair, images), &line, (0.0, 1.0));
+        assert!(
+            got.is_ok(),
+            "y* = {ys}: the end read one order down: {got:?}"
         );
     }
 }
@@ -939,16 +943,18 @@ fn swapping_at(ys: f64, s: f64) -> (Pair, Curve3<f64>, [Pcurve<f64>; 2]) {
 }
 
 /// **A crossing that vanishes where a one-ulp nudge would skip is still
-/// read** (the PR 5959 re-review's row). Walls tangent at the row's start,
-/// at its end, and at a halving join (`y* = 3/16`, no sample), with both
-/// charts' row coordinate on `[s, s + 1]`: the same geometry as at `s = 0`
-/// (where every case refuses), but one ulp of the chart coordinate is now
-/// `s·2⁻⁵²`, wide enough that the margin one ulp inside an end clears the
-/// band. `s` is the least power of two whose ulp is `1000 ε`.
+/// read** (the PR 5959 re-review's row). Walls tangent at a halving join
+/// (`y* = 3/16`, no sample), with both charts' row coordinate on
+/// `[s, s + 1]`: the same geometry as at `s = 0`, where it refuses, but
+/// one ulp of the chart coordinate is now `s·2⁻⁵²`, wide enough that the
+/// margin one ulp inside an end clears the band. `s` is the least power
+/// of two whose ulp is `1000 ε`. (Tangent at the row's start or end, the
+/// sine closes there and is read one order down, C7:
+/// [`a_shared_row_reads_one_verdict_wherever_its_charts_sit`].)
 #[test]
 fn rr_a_tangency_the_ulp_nudge_skips_refuses() {
     let s = 2f64.powi(52 + (1000.0 * eps()).log2().ceil() as i32);
-    for ys in [0.0, 1.0, 0.1875] {
+    for ys in [0.1875] {
         let at_zero = {
             let (pair, line, images) = swapping_at(ys, 0.0);
             pair.certify(shared(&pair, images), &line, (0.0, 1.0))
@@ -968,8 +974,8 @@ fn rr_a_tangency_the_ulp_nudge_skips_refuses() {
 /// the least power of two whose ulp is `1000 ε`: tangent inside the row,
 /// at a halving join (`y* = 3/16`) or between joins (`y* = 0.3`), the
 /// walls swap sides and the cover reads the turn, definitely; tangent at
-/// an end, the crossing's lower bound reaches the band with no sign change
-/// to read, and escalates; tangent off the row (`y* = −1`, `y* = 2`), the
+/// an end, the crossing's sine closes there and is read one order down
+/// (C7), so the row certifies as one crossing; tangent off the row (`y* = −1`, `y* = 2`), the
 /// walls cross along all of it and the row certifies.
 #[test]
 fn a_shared_row_reads_one_verdict_wherever_its_charts_sit() {
@@ -978,8 +984,8 @@ fn a_shared_row_reads_one_verdict_wherever_its_charts_sit() {
         for (ys, want) in [
             (0.1875, "ContactTurns"),
             (0.3, "ContactTurns"),
-            (0.0, "Escalated"),
-            (1.0, "Escalated"),
+            (0.0, "Ok"),
+            (1.0, "Ok"),
             (-1.0, "Ok"),
             (2.0, "Ok"),
         ] {
@@ -1391,10 +1397,13 @@ fn rr2_a_tangency_on_a_crease_refuses() {
 }
 
 /// RR2: tangent just past an end of the row (by δ), the walls swapping
-/// sides off the row: the closest crossing on the row is δ-shallow; at
-/// δ inside the band the row must not certify clear.
+/// sides off the row: the closest crossing on the row is δ-shallow. The
+/// row is an open cell (C7): its end is read one order down, where the
+/// sine's value is conceded within the band and its first order decides
+/// the crossing's sign, so the row certifies as one crossing, as it does
+/// with the tangency on the end itself.
 #[test]
-fn rr2_a_tangency_a_hair_past_an_end_does_not_certify_clear() {
+fn rr2_a_tangency_a_hair_past_an_end_is_read_one_order_down() {
     let far = 2f64.powi(52 + (1000.0 * eps()).log2().ceil() as i32);
     let mut bad = Vec::new();
     for s in [0.0, far] {
@@ -1403,7 +1412,7 @@ fn rr2_a_tangency_a_hair_past_an_end_does_not_certify_clear() {
             let got = pair.certify(shared(&pair, images), &line, (s, s + 1.0));
             let v = verdict(&got);
             eprintln!("past end ys={ys} s={s}: {v}");
-            if v == "Ok" {
+            if v != "Ok" {
                 bad.push((ys, s));
             }
         }
