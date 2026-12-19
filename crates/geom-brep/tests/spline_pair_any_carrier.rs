@@ -522,7 +522,7 @@ fn a_carrier_two_epsilon_off_the_wall_between_samples_escalates_at_limb_two() {
     };
     let wall = bumped_wall(2.0 * eps());
     for (name, carrier) in [("line", line.clone()), ("spline", twin(&line, (0.0, 1.0)))] {
-        let (got, frame) = geom_core::k_stats::detached(|| {
+        let (got, frame) = geom_core::scope::detached(|| {
             plane_nurbs_limbs(
                 &carrier,
                 (0.0, 1.0),

@@ -188,17 +188,27 @@ impl CarryRefusal {
     }
 }
 
+/// The pair as a sentence names it.
+impl core::fmt::Display for ContactPairError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::OneCell(cell) => write!(f, "both cells are {cell}"),
+            Self::Incident([a, b]) => write!(f, "{a} bounds {b}"),
+        }
+    }
+}
+
 impl core::fmt::Display for CarryRefusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Unmapped { record, cell } => write!(
                 f,
-                "record {record}'s cell {cell:?} has no image the result holds, and the op \
+                "record {record}'s cell {cell} has no image the result holds, and the op \
                  states no removal of it"
             ),
             Self::Pair { record, error } => write!(
                 f,
-                "every pair of record {record}'s images is structure, not a touch ({error:?})"
+                "every pair of record {record}'s images is structure, not a touch ({error})"
             ),
             Self::Parted { record } => write!(
                 f,
@@ -207,7 +217,8 @@ impl core::fmt::Display for CarryRefusal {
             ),
             Self::Unread { record, cells } => write!(
                 f,
-                "whether record {record}'s touch is on {cells:?} could not be read"
+                "whether record {record}'s touch is on {cells} could not be read",
+                cells = geom_core::prose::List(cells)
             ),
             Self::Stale { record } => write!(
                 f,
@@ -217,7 +228,8 @@ impl core::fmt::Display for CarryRefusal {
             Self::MintedMeeting { record, cells } => write!(
                 f,
                 "two cells the op minted on record {record}'s cells meet at a point, \
-                 {cells:?}, and the op cannot back the meeting"
+                 {cells}, and the op cannot back the meeting",
+                cells = geom_core::prose::List(cells)
             ),
         }
     }

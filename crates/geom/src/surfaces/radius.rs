@@ -304,8 +304,8 @@ impl<T: Real> Radius<T> {
 mod tests {
     use super::{NotARadius, Radius, RadiusNotPositive};
     use crate::rows::RadiusMint;
-    use geom_core::k_stats::Bracket;
     use geom_core::lift::{Certified, CertifiedPoint, Embed, Stated};
+    use geom_core::scope::Bracket;
     use geom_core::{Band, Bounds, Dual64, Interval, Real, Sign, SizeRefusal, SizeRole, Tol};
 
     fn band() -> Band {

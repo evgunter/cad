@@ -1503,7 +1503,6 @@ fn the_refusal_carries_the_kernels_verdicts() {
     let msg = e.render();
     for want in [
         "shared at-rest validation gate",
-        "NegativeVolume",
         "a solid encloses negative volume, so it is inside-out",
     ] {
         assert!(msg.contains(want), "the message must name {want:?}: {msg}");

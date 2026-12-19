@@ -81,7 +81,7 @@ fn vol(body: &Body<f64>) -> f64 {
 }
 
 fn sense_of(body: &Body<f64>, f: FaceKey) -> bool {
-    body.get_face(f).unwrap().sense
+    body.get_face(f).unwrap().sense.same_sense()
 }
 
 /// The wall senses of one swept loop, in the constructor's own segment
@@ -364,7 +364,11 @@ fn washer_wedge_partial_revolve_mints_the_same_wall_senses() {
     let wall_set: Vec<FaceKey> = t.walls()[0].iter().flatten().copied().collect();
     for (fk, f) in t.body.faces() {
         if !wall_set.contains(&fk) {
-            assert!(f.sense, "wedge caps are Newell-outward: sense true");
+            assert_eq!(
+                f.sense,
+                geom_brep::FaceSense::ALONG,
+                "wedge caps are Newell-outward: sense true"
+            );
         }
     }
     // Doors (plane + cylinder, quarter-period trims): probes at the

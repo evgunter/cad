@@ -1641,7 +1641,7 @@ mod tests {
         Carrier::Plane {
             origin,
             normal: geom::stated_direction(outward),
-            outward: OutwardNormal::from_chart(outward, true),
+            outward: OutwardNormal::from_chart(outward, geom_brep::FaceSense::ALONG),
             reach: 10.0,
         }
     }

@@ -734,7 +734,7 @@ fn saddle_slab(theta: f64, d: f64) -> AtRestBody<f64> {
 
 /// `work`'s result, and the signs `vertex_section_sine` decided in it.
 fn sine_verdicts<R>(work: impl FnOnce() -> R) -> (R, Vec<geom_core::Sign>) {
-    let bracket = geom_core::k_stats::Bracket::open();
+    let bracket = geom_core::scope::Bracket::open();
     let r = work();
     let recorded = bracket.finish();
     let signs = recorded

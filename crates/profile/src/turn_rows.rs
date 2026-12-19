@@ -224,7 +224,7 @@ fn the_arc_sweep_range_agrees_with_the_old_product() {
 /// turn accepted).
 #[test]
 fn each_reading_of_the_range_check_has_its_own_row() {
-    use geom_core::k_stats::Bracket;
+    use geom_core::scope::Bracket;
     let band = band();
     let arc = |sweep| Arc2 {
         centre: Point2::new(0.0, 0.0),

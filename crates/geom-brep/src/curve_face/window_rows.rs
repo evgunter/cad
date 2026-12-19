@@ -526,7 +526,7 @@ fn a_refused_root_slack_is_a_window_over_the_slack() {
         .unwrap_or_else(|r| panic!("the walk read past its refusals: {r:?}"));
     assert!(got.roots.is_empty(), "no root certified: {:?}", got.roots);
     assert_eq!(got.refused.len(), 2, "two windows: {:?}", got.refused);
-    for (want, &((lo, hi), _)) in [-FRAC_PI_3, FRAC_PI_3].iter().zip(&got.refused) {
+    for (want, &((lo, hi), _, _)) in [-FRAC_PI_3, FRAC_PI_3].iter().zip(&got.refused) {
         assert!(
             lo <= *want - 1e-6 && *want + 1e-6 <= hi,
             "the window {:?} holds {want} and its slack",

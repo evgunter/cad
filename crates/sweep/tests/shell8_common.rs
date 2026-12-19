@@ -94,7 +94,7 @@ pub(crate) fn deep_dump(body: &Body<f64>, solid: SolidKey) -> Vec<String> {
         }
         out.push(format!(
             "face sense={} rings={} surface={:?}",
-            d.sense,
+            d.sense.same_sense(),
             d.rings.len(),
             body.face_surface(f)
         ));

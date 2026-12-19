@@ -39,9 +39,10 @@
 //! below are its evidence. `.0` unwraps the vector where an arm's
 //! arithmetic needs it.
 
-use geom_core::k_stats::{decide, unlogged};
+use geom_core::k_stats::decide;
 use geom_core::period::Period;
 use geom_core::predicate::Band;
+use geom_core::scope::unlogged;
 use geom_core::{Decide, Margin, Real, Sign, Vec3};
 
 use crate::Frame;

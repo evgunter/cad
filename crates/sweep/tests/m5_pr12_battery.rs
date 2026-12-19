@@ -120,7 +120,7 @@ fn the_battery_passes_on_a_box_at_a_fitting_radius() {
         assert_eq!(link.arm, BlendArm::PlanePlaneCylinder);
         assert_eq!(link.convexity, Convexity::Convex);
         assert!(
-            blend_sense(link.convexity),
+            blend_sense(link.convexity) == geom_brep::FaceSense::ALONG,
             "a convex blend mints sense = true"
         );
         assert_eq!(
@@ -367,7 +367,7 @@ fn the_pip_rims_ring_is_minted_from_predicate_3s_decision() {
             meets: sweep::blend::Meet::edges(edges.clone()),
             size: geom_core::Size::fixture(r),
         };
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         let got = run_battery(&req, band());
         let trail = bracket.finish();
         let decided = |name: &str| {

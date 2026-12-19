@@ -63,6 +63,7 @@ fn an_approximated_cap_read_through_its_motion_sweeps_as_the_moved_cap() {
             budgets: Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 200_000,
+                max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
             },
         };
         let run = |body: &Body<f64>, face: FaceKey, at: Option<&RigidMotion<f64>>| {

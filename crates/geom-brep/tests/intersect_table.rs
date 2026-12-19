@@ -2300,7 +2300,7 @@ fn a_spiric_holds_its_toruss_ring_and_the_section_decides_none() {
     let off = Surface::Plane {
         frame: geom::Frame::new(Point3::new(1.1, 2.0, 3.0), Vec3::unit_x(), Vec3::unit_y()),
     };
-    let log = geom_core::k_stats::Bracket::open();
+    let log = geom_core::scope::Bracket::open();
     let s = plane_torus_section(&off, &tor, fixture_lever(1.0), band()).expect("the spiric arm");
     let recorded = log.finish();
     let PlaneTorusSection::SpiricOvals { s1, s2 } = s else {

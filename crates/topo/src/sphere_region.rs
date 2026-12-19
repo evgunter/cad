@@ -183,7 +183,7 @@ pub(crate) struct SphereFaceRegion<T: geom_core::Real> {
     radius: T,
     /// The face's sense bit: `false` points its outward normal at the
     /// centre.
-    sense: bool,
+    sense: geom_brep::FaceSense,
     edges: Vec<Arc<T>>,
 }
 
@@ -254,7 +254,7 @@ impl<T: Decide> SphereFaceRegion<T> {
     /// # Panics
     ///
     /// Where `charted` is not a sphere: the caller reads the record first.
-    fn on(charted: Charted<T>, sense: bool, edges: Vec<Arc<T>>) -> Self {
+    fn on(charted: Charted<T>, sense: geom_brep::FaceSense, edges: Vec<Arc<T>>) -> Self {
         let &geom::Surface::Sphere { frame, radius, .. } = charted.surface() else {
             unreachable!("a sphere region is built on a sphere record")
         };
@@ -614,7 +614,7 @@ mod tests {
     fn carved_on(on: Charted<f64>, forward: bool) -> SphereFaceRegion<f64> {
         SphereFaceRegion::on(
             on,
-            true,
+            geom_brep::FaceSense::ALONG,
             vec![RegionEdge {
                 edge: EdgeKey::from(KeyData::from_ffi(1)),
                 r#loop: LoopKey::default(),
@@ -756,7 +756,7 @@ mod tests {
         };
         SphereFaceRegion::on(
             fixture_sphere(Point3::origin(), 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             vec![
                 meridian(0.0, true, 1),
                 meridian(core::f64::consts::FRAC_PI_2, false, 2),
@@ -808,7 +808,7 @@ mod tests {
     }
 
     /// A unit-sphere face of `sense` bounded by `edges`.
-    fn face(sense: bool, edges: Vec<RegionEdge<f64>>) -> SphereFaceRegion<f64> {
+    fn face(sense: geom_brep::FaceSense, edges: Vec<RegionEdge<f64>>) -> SphereFaceRegion<f64> {
         SphereFaceRegion::on(fixture_sphere(Point3::origin(), 1.0), sense, edges)
     }
 
@@ -837,12 +837,12 @@ mod tests {
             let zone = |hi: f64, lo: f64, u: Vec3<f64>, n: usize| {
                 let mut e = rim(hi, x, 1, f(false), 1);
                 e.extend(rim(lo, u, n, f(true), 10));
-                face(sense, e)
+                face(geom_brep::FaceSense::of_same_sense(sense), e)
             };
             let ringed = |rim_at: f64, pole: Vec3<f64>, ring: f64| {
                 let mut e = rim(rim_at, x, 1, f(true), 1);
                 e.push(circle_arc(pole, ring, z, (0.0, TAU), f(false), 20));
-                face(sense, e)
+                face(geom_brep::FaceSense::of_same_sense(sense), e)
             };
             let mut push = |what: &str, r| shapes.push((format!("sense {sense}: {what}"), r));
             push("zone, seams opposite", zone(0.6, 1.2, mx, 1));
@@ -865,10 +865,19 @@ mod tests {
                 "hemisphere ringed beside its great rim",
                 ringed(FRAC_PI_2, pole_at(1.4, 0.3), 0.1),
             );
-            push("tiny cap", face(sense, rim(1e-4, x, 1, f(true), 1)));
+            push(
+                "tiny cap",
+                face(
+                    geom_brep::FaceSense::of_same_sense(sense),
+                    rim(1e-4, x, 1, f(true), 1),
+                ),
+            );
             push(
                 "all but a tiny cap",
-                face(sense, rim(1e-4, x, 1, f(false), 1)),
+                face(
+                    geom_brep::FaceSense::of_same_sense(sense),
+                    rim(1e-4, x, 1, f(false), 1),
+                ),
             );
         }
         for (what, region) in shapes {
@@ -916,7 +925,7 @@ mod tests {
         let spline = geom::NurbsCurve3::new(knots, control, weights).unwrap();
         SphereFaceRegion::on(
             fixture_sphere(Point3::origin(), 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             vec![RegionEdge {
                 edge: EdgeKey::from(KeyData::from_ffi(1)),
                 r#loop: LoopKey::default(),
@@ -1318,7 +1327,9 @@ mod tests {
         };
         let mut body = Body::<f64>::new();
         let (r1, upper) = rim(z1);
-        let seed = body.mvfs(Point3::new(r1, 0.0, z1), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(r1, 0.0, z1), geom_brep::FaceSense::ALONG)
+            .unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
@@ -1326,7 +1337,7 @@ mod tests {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1497,7 +1508,7 @@ mod tests {
         );
         SphereFaceRegion::on(
             fixture_sphere(Point3::new(lift(0.0), lift(0.0), lift(0.0)), lift(1.0)),
-            true,
+            geom_brep::FaceSense::ALONG,
             vec![
                 edge(meridian(pi), (1.0, pi), true, 1),
                 edge(parallel, (0.0, pi / 2.0), true, 2),
@@ -1606,7 +1617,7 @@ mod tests {
                 );
                 SphereFaceRegion::on(
                     fixture_sphere(Point3::new(lift(0.0), lift(0.0), lift(0.0)), lift(1.0)),
-                    true,
+                    geom_brep::FaceSense::ALONG,
                     edges,
                 )
             };
@@ -1704,7 +1715,7 @@ mod tests {
             region::mark_slits(&mut edges);
             let region = SphereFaceRegion::on(
                 fixture_sphere(Point3::new(lift(0.0), lift(0.0), lift(0.0)), lift(1.0)),
-                true,
+                geom_brep::FaceSense::ALONG,
                 edges,
             );
             let pi = core::f64::consts::PI;
@@ -1791,7 +1802,14 @@ mod tests {
         turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
     ) -> (SphereFaceRegion<T>, faces::Shape) {
         let shape = faces::lune(1.0, w_deg.to_radians(), core::f64::consts::FRAC_PI_2, false);
-        let region = faces::build::<T>(&shape.specs, 0.0, SLIM_CENTRE, SLIM_RADIUS, true, turn);
+        let region = faces::build::<T>(
+            &shape.specs,
+            0.0,
+            SLIM_CENTRE,
+            SLIM_RADIUS,
+            geom_brep::FaceSense::ALONG,
+            turn,
+        );
         (region, shape)
     }
 
@@ -1881,8 +1899,14 @@ mod tests {
             let (mut settled, mut agreed) = (0, 0);
             for shape in &shapes {
                 for sense in [true, false] {
-                    let region =
-                        faces::build::<T>(&shape.specs, 0.0, SLIM_CENTRE, SLIM_RADIUS, sense, turn);
+                    let region = faces::build::<T>(
+                        &shape.specs,
+                        0.0,
+                        SLIM_CENTRE,
+                        SLIM_RADIUS,
+                        geom_brep::FaceSense::of_same_sense(sense),
+                        turn,
+                    );
                     for &q in &queries {
                         let (inside, d) = (shape.truth)(q);
                         if d * SLIM_RADIUS <= 20.0 * band.escalate() {
@@ -1974,7 +1998,7 @@ mod tests {
             beta: f64,
             c: V,
             r: f64,
-            sense: bool,
+            sense: geom_brep::FaceSense,
             turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
         ) -> SphereFaceRegion<T> {
             let l = T::from_f64;
@@ -2169,7 +2193,7 @@ mod tests {
         let arc = crate::region::fixture_spline_of_arc(&rim);
         let region = SphereFaceRegion::on(
             fixture_sphere(Point3::origin(), 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             vec![arc.clone()],
         );
         let pole = Point3::new(0.0, 0.0, 1.0);

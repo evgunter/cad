@@ -8,7 +8,7 @@ priority: P1
 cost: H
 design: true
 parent: a-cone-with-its-apex-against-its-copy-refuses-normal-at-cone-apex
-blocked_on: [the-r3-march-ends-no-branch-at-a-cone-node]
+blocked_on: [the-join-reads-no-cone-apex-node-that-the-carry-marches]
 ---
 
 
@@ -81,3 +81,6 @@ Retiring `apex_section_ruling` touches both of its callers, the pierce and the s
 
 ## Re-parked (2026-11-25, SECTCONE)
 `cone-germ-pairs-against-a-curved-face-have-no-section-frame` closed with PR 7735: general-pose cone pairs now ride their carried section. A section through the apex is a noded one, though, and the carry still refuses `Unminted(ConeNode)`, so the table holds a refusal and the join never reaches the node. What gates this row now is the march's node exit, `the-r3-march-ends-no-branch-at-a-cone-node` (P1, SECTCONE).
+
+## Re-parked (2026-12-17, SECTCONE)
+PR 9527 closed `the-r3-march-ends-no-branch-at-a-cone-node`: the carry now marches and certifies a cone pair's arcs at its apex node (within `a-narrow-oblique-cone-against-a-wall-exhausts-its-node-grades-at-the-widest-band`). The join still never reaches the node: its node pass reads cylinder walls only, and a ball through a cone body's apex refuses first at the seam meridian's curved pierce. That is now `the-join-reads-no-cone-apex-node-that-the-carry-marches` (P1, SECTCONE), which gates this row.

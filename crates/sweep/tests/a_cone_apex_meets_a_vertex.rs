@@ -652,6 +652,7 @@ fn the_body_two_tipped_cones_share_is_refused_within_a_few_splits() {
         Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 65_536,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     );
     assert!(

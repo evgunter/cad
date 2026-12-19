@@ -100,9 +100,8 @@
 #    compound form is an unmarked site there like anywhere else. bvh
 #    writes a bracket bound at exactly ONE site today and it is the SOLE
 #    form (`bvh/src/aabb.rs`'s `from_points`) — the form this gate must
-#    NOT fire on, watched instead by geom-core/tests/bounds_census.rs's
-#    roster. The first bvh site writing the compound one owes a
-#    `driver` marker, and until then the red is what puts the
+#    NOT fire on, watched instead by `sole-bounds.sh`'s markers. The
+#    first bvh site writing the compound one owes a `driver` marker, and until then the red is what puts the
 #    amendment's driver-code scope in front of whoever writes it. A
 #    crate-wide exemption would exempt sites that do not exist yet.
 #

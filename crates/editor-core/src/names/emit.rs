@@ -312,8 +312,7 @@ pub enum NamingError {
         vertex: VertexKey,
         /// The partner, `unread.partner`: the other operand's vertex, in
         /// that operand's clone keys. A field of its own so the sentence
-        /// renders it as one (`pncad-py`'s prose census decides a
-        /// rendered binding only at a variant's own field).
+        /// renders it as one.
         partner: VertexKey,
         /// The boolean's record: the operand vertex whose edges went
         /// unclassed, the partner it met and why that read nothing.
@@ -719,15 +718,16 @@ impl crate::spoken::Say for NamingError {
         match self {
             // The role path rides along here, alone among the crate's
             // name renderings: a duplicate mint is a kernel bug report,
-            // and its reader replays the mint from the path's structure.
+            // and its reader replays the mint from the path's structure,
+            // spelled as the document file spells it.
             Self::Duplicate { name } => say!(
                 f,
                 format_args!("{EMISSION_FRAMING}: "),
                 by.name(name),
                 format_args!(
-                    " (role path {:?}) was minted twice — names \
-                 alias silently only over the kernel's dead body",
-                    name.path
+                    " (role path {}) was minted twice — names alias silently only over the \
+                     kernel's dead body",
+                    spelled_path(&name.path)
                 )
             ),
             // A held name that IS the offered one is a list that
@@ -811,18 +811,18 @@ impl crate::spoken::Say for NamingError {
             // one: what this refusal reports is the absence of a rule,
             // and the vertex is where a rule would be applied.
             Self::UnsupportedSeamVertex { vertex, shape } => {
-                write!(f, "{UNRULED_FRAMING}: seam vertex {vertex:?} {shape}")
+                write!(f, "{UNRULED_FRAMING}: seam vertex {vertex} {shape}")
             }
             Self::UnsupportedCrossingSenses { vertex, shape } => write!(
                 f,
-                "{UNRULED_FRAMING}: crossing vertex {vertex:?} {shape}, so no rule reads its \
+                "{UNRULED_FRAMING}: crossing vertex {vertex} {shape}, so no rule reads its \
                  sense"
             ),
             Self::UnsupportedSeamSides { edge, shape } => {
-                write!(f, "{UNRULED_FRAMING}: edge {edge:?} {shape}")
+                write!(f, "{UNRULED_FRAMING}: edge {edge} {shape}")
             }
             Self::UnsupportedJoin { edge, shape } => {
-                write!(f, "{UNRULED_FRAMING}: joined edge {edge:?} {shape}")
+                write!(f, "{UNRULED_FRAMING}: joined edge {edge} {shape}")
             }
             Self::UnsupportedUnionName { name, shape } => {
                 say!(
@@ -833,15 +833,15 @@ impl crate::spoken::Say for NamingError {
                 )
             }
             Self::WayInZeroBand { edge, shape } => {
-                write!(f, "{LIMIT_FRAMING}: edge {edge:?} {shape}")
+                write!(f, "{LIMIT_FRAMING}: edge {edge} {shape}")
             }
             Self::JoinedPieceOffRoot { edge } => write!(
                 f,
-                "{LIMIT_FRAMING}: a split's joined piece {edge:?} lies off an operand edge its \
+                "{LIMIT_FRAMING}: a split's joined piece {edge} lies off an operand edge its \
                  cover holds"
             ),
             Self::BandVerdictsDisagree { vertex, shape } => {
-                write!(f, "{LIMIT_FRAMING}: vertex {vertex:?} {shape}")
+                write!(f, "{LIMIT_FRAMING}: vertex {vertex} {shape}")
             }
             // The node rides in the sentence, not only in the payload:
             // the two keys are an OPERAND body's, so a reader handed
@@ -853,7 +853,7 @@ impl crate::spoken::Say for NamingError {
                 found,
             } => say!(
                 f,
-                format_args!("{UNRULED_FRAMING}: faces {face:?} and {other:?} of operand "),
+                format_args!("{UNRULED_FRAMING}: faces {face} and {other} of operand "),
                 by.node(*node),
                 format_args!(
                     "'s body \
@@ -864,7 +864,7 @@ impl crate::spoken::Say for NamingError {
             Self::ChordOffRim { edge, node, face } => say!(
                 f,
                 format_args!(
-                    "{UNRULED_FRAMING}: seam chord {edge:?} lies between two pieces of face {face:?} \
+                    "{UNRULED_FRAMING}: seam chord {edge} lies between two pieces of face {face} \
                  of operand "
                 ),
                 by.node(*node),
@@ -874,7 +874,7 @@ impl crate::spoken::Say for NamingError {
             Self::SeamVertexPartners { vertex, candidates } => say!(
                 f,
                 format_args!(
-                    "{UNRULED_FRAMING}: seam vertex {vertex:?} coincides, in the boolean's \
+                    "{UNRULED_FRAMING}: seam vertex {vertex} coincides, in the boolean's \
                      contact records, with {} differently named vertices of the other operand (",
                     candidates.len()
                 ),
@@ -888,13 +888,13 @@ impl crate::spoken::Say for NamingError {
             ),
             Self::ClosedCarrierUnread { edge, carrier } => write!(
                 f,
-                "{UNRULED_FRAMING}: joined edge {edge:?} is closed on its {} carrier, which has \
+                "{UNRULED_FRAMING}: joined edge {edge} is closed on its {} carrier, which has \
                  no period to read the operand edges it lies along over",
                 carrier.name()
             ),
             Self::CarrierUnplaced { edge, carrier } => write!(
                 f,
-                "{UNRULED_FRAMING}: edge {edge:?} runs on a {} carrier, which gives no \
+                "{UNRULED_FRAMING}: edge {edge} runs on a {} carrier, which gives no \
                  parameter for a point, so whether the edge holds a point it is read against \
                  cannot be said",
                 carrier.name()
@@ -905,8 +905,8 @@ impl crate::spoken::Say for NamingError {
                 unread,
             } => write!(
                 f,
-                "{LIMIT_FRAMING}: operand {}'s vertex {vertex:?} meets the other operand's \
-                 vertex {partner:?}, and some edge of it reads within the tolerance of the \
+                "{LIMIT_FRAMING}: operand {}'s vertex {vertex} meets the other operand's \
+                 vertex {partner}, and some edge of it reads within the tolerance of the \
                  partner's faces, so no edge there is classed and the crossing has no senses to \
                  name it by",
                 match unread.operand {
@@ -970,6 +970,27 @@ pub(crate) enum Category {
     /// A verdict the band cannot give on a result that may be sound;
     /// each variant names its own lever ([`NamingError::lever`]).
     Limit,
+}
+
+/// A role path as a bug report reads it: its serialized spelling with
+/// each object's braces written as parentheses and its quotes dropped,
+/// `[(Cap: End)]` (the binding refuses a brace).
+fn spelled_path(path: &super::role::RolePath) -> String {
+    serde_json::to_string(path).map_or_else(
+        |_| "that does not serialize".to_owned(),
+        |json| {
+            json.chars()
+                .filter(|c| *c != '"')
+                .map(|c| match c {
+                    '{' => "(".to_owned(),
+                    '}' => ")".to_owned(),
+                    ':' => ": ".to_owned(),
+                    ',' => ", ".to_owned(),
+                    c => c.to_string(),
+                })
+                .collect()
+        },
+    )
 }
 
 impl Category {
@@ -1999,7 +2020,10 @@ mod display_tests {
         let mut body = topo::Body::<f64>::new();
         let mut mint = |x: f64| {
             let born = body
-                .mvfs(geom_core::Point3::new(x, 0.0, 0.0), true)
+                .mvfs(
+                    geom_core::Point3::new(x, 0.0, 0.0),
+                    geom_brep::FaceSense::ALONG,
+                )
                 .expect("mvfs births a solid, shell, face and lone vertex");
             body.mev_line(
                 topo::construction::MevSite::Lone {
@@ -2023,9 +2047,12 @@ mod display_tests {
     fn two_faces() -> (FaceKey, FaceKey) {
         let mut body = topo::Body::<f64>::new();
         let mut mint = |x: f64| {
-            body.mvfs(geom_core::Point3::new(x, 0.0, 0.0), true)
-                .expect("mvfs births a solid, shell, face and lone vertex")
-                .face
+            body.mvfs(
+                geom_core::Point3::new(x, 0.0, 0.0),
+                geom_brep::FaceSense::ALONG,
+            )
+            .expect("mvfs births a solid, shell, face and lone vertex")
+            .face
         };
         let (a, b) = (mint(0.0), mint(10.0));
         assert_ne!(a, b, "two DISTINCT keys, or the rows below prove nothing");
@@ -2036,9 +2063,12 @@ mod display_tests {
     fn two_vertices() -> (VertexKey, VertexKey) {
         let mut body = topo::Body::<f64>::new();
         let mut mint = |x: f64| {
-            body.mvfs(geom_core::Point3::new(x, 0.0, 0.0), true)
-                .expect("mvfs births a solid, shell, face and lone vertex")
-                .vertex
+            body.mvfs(
+                geom_core::Point3::new(x, 0.0, 0.0),
+                geom_brep::FaceSense::ALONG,
+            )
+            .expect("mvfs births a solid, shell, face and lone vertex")
+            .vertex
         };
         let (a, b) = (mint(0.0), mint(10.0));
         assert_ne!(a, b, "two DISTINCT keys, or the rows below prove nothing");
@@ -2061,17 +2091,17 @@ mod display_tests {
 
         let sa = carried(a);
         assert!(
-            sa.contains(&format!("{a:?}")),
+            sa.contains(&format!("{a}")),
             "the cycling edge is the only locator this failure has: {sa}"
         );
         let sb = carried(b);
-        assert!(sb.contains(&format!("{b:?}")), "{sb}");
+        assert!(sb.contains(&format!("{b}")), "{sb}");
         assert_ne!(
             sa, sb,
             "a refusal that reads the same for two edges has no locator"
         );
         assert!(
-            !sa.contains(&format!("{b:?}")),
+            !sa.contains(&format!("{b}")),
             "the refusal names the edge it caught, not another: {sa}"
         );
 
@@ -2113,7 +2143,7 @@ mod display_tests {
         // Locators the rows below sample by value, so a refusal that
         // renders a constant where its subject belongs fails here.
         let vtx = two_vertices().0;
-        let vtx_shown = format!("{vtx:?}");
+        let vtx_shown = format!("{vtx}");
         // Two DIFFERENTLY named partners, as the refusal's premise has
         // them: the same cap vertex of two different operands' sweeps.
         let partner = |node| StableName {
@@ -2133,9 +2163,9 @@ mod display_tests {
             pair.0, pair.1,
             "the pair row proves nothing on one key twice"
         );
-        let (face0, face1) = (format!("{:?}", pair.0), format!("{:?}", pair.1));
+        let (face0, face1) = (pair.0.to_string(), pair.1.to_string());
         let edges = two_edges();
-        let (edge0, edge1) = (format!("{:?}", edges.0), format!("{:?}", edges.1));
+        let (edge0, edge1) = (edges.0.to_string(), edges.1.to_string());
         let rows: Vec<(NamingError, Vec<&str>)> = vec![
             (
                 NamingError::Duplicate {
@@ -2662,7 +2692,7 @@ mod display_tests {
             .to_string()
         };
         let (sa, sb) = (carried(a), carried(b));
-        assert!(sa.contains(&format!("{a:?}")), "no locator: {sa}");
+        assert!(sa.contains(&format!("{a}")), "no locator: {sa}");
         assert_ne!(
             sa, sb,
             "a refusal that reads the same for two vertices has no locator"
@@ -3056,7 +3086,10 @@ mod conventional_vertex_tests {
     fn self_loop() -> (Body<f64>, VertexKey) {
         let mut body = Body::<f64>::new();
         let born = body
-            .mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(
+                geom_core::Point3::new(0.0, 0.0, 0.0),
+                geom_brep::FaceSense::ALONG,
+            )
             .expect("mvfs births a solid, shell, face and lone vertex");
         body.mef_chord(
             topo::construction::MefSite::Lone {
@@ -3140,7 +3173,10 @@ mod conventional_vertex_tests {
         let mut vertices = [VertexKey::default(); 2];
         for (i, at) in [0.0, 5.0].into_iter().enumerate() {
             let born = body
-                .mvfs(geom_core::Point3::new(at, 0.0, 0.0), true)
+                .mvfs(
+                    geom_core::Point3::new(at, 0.0, 0.0),
+                    geom_brep::FaceSense::ALONG,
+                )
                 .expect("mvfs births a solid, shell, face and lone vertex");
             body.mef_chord(
                 topo::construction::MefSite::Lone {
@@ -3266,7 +3302,10 @@ mod conventional_vertex_tests {
     fn a_tie_of_a_conventional_and_an_ordinary_vertex_narrows_to_the_ordinary() {
         let (mut body, cv) = self_loop();
         let born = body
-            .mvfs(geom_core::Point3::new(5.0, 0.0, 0.0), true)
+            .mvfs(
+                geom_core::Point3::new(5.0, 0.0, 0.0),
+                geom_brep::FaceSense::ALONG,
+            )
             .expect("mvfs births a solid, shell, face and lone vertex");
         body.mev_line(
             topo::construction::MevSite::Lone {
@@ -3342,7 +3381,10 @@ mod conventional_vertex_tests {
     fn an_open_edges_vertices_are_not_refused() {
         let mut body = Body::<f64>::new();
         let born = body
-            .mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(
+                geom_core::Point3::new(0.0, 0.0, 0.0),
+                geom_brep::FaceSense::ALONG,
+            )
             .expect("mvfs births a solid, shell, face and lone vertex");
         body.mev_line(
             topo::construction::MevSite::Lone {

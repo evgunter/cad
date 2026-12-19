@@ -97,6 +97,7 @@ use topo::{Body, FaceKey};
 
 use crate::boundary::loop_half_edges;
 use crate::chords::ChordPass;
+use crate::sizing::Eps;
 use crate::tessellate::{Lane, Patch, PatchVertex};
 use crate::types::TessellateError;
 
@@ -809,10 +810,11 @@ pub(crate) struct EdgeInputs {
 pub(crate) struct FaceInputs {
     pub(crate) lane: Lane,
     pub(crate) chordal: f64,
-    pub(crate) eps: f64,
+    /// The run's ε band's bits ([`Eps::digest`]): folded, never compared.
+    pub(crate) eps: u64,
     pub(crate) k: f64,
     pub(crate) surface: Surface<f64>,
-    pub(crate) sense: bool,
+    pub(crate) sense: geom_brep::FaceSense,
     /// Outer loop first, then rings in face order; each in walk order. A
     /// lone-vertex ring is a loop with no edges.
     pub(crate) loops: Vec<Vec<EdgeInputs>>,
@@ -918,7 +920,9 @@ impl FaceInputs {
         Ok(Self {
             lane,
             chordal,
-            eps: ambient.eps,
+            // eps-read: digest — the band's bits in the memo key, so a
+            // tolerance change misses every memoised face
+            eps: Eps::at(tol).digest(),
             k: ambient.k,
             surface: surface.clone(),
             sense: face.sense(),
@@ -973,7 +977,7 @@ impl FaceInputs {
             Lane::Trimmed => 2,
         });
         w.f64(self.chordal);
-        w.f64(self.eps);
+        w.u64(self.eps);
         w.f64(self.k);
         let trimmed = self.lane == Lane::Trimmed;
         // The dispatch reads the surface's kind on every lane; the chart
@@ -985,7 +989,7 @@ impl FaceInputs {
         // The chart lane reads the sense for its polygon's orientation
         // check (`trimmed::trim_orientation`) and its outward normal.
         if trimmed {
-            w.bool(self.sense);
+            w.bool(self.sense.same_sense());
         }
         // The identity relabeling over the whole face's sequence.
         let mut label: HashMap<u32, u32> = HashMap::new();
@@ -1489,7 +1493,7 @@ mod tests {
         FaceInputs {
             lane,
             chordal: 0.05,
-            eps: 1e-9,
+            eps: Eps::exactly(1e-9).digest(),
             k: 10.0,
             surface: Surface::Cylinder {
                 frame: geom::Frame::new(
@@ -1499,7 +1503,7 @@ mod tests {
                 ),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             loops: vec![vec![edge(1.0, [10, 11, 12]), edge(2.0, [12, 13, 10])]],
             division: None,
         }
@@ -1630,7 +1634,7 @@ mod tests {
 
     const ROWS: &[Row] = &[
         ("δ", |f| f.chordal *= 2.0, [true, true]),
-        ("ε", |f| f.eps *= 2.0, [true, true]),
+        ("ε", |f| f.eps = Eps::exactly(2e-9).digest(), [true, true]),
         ("k", |f| f.k += 1.0, [true, true]),
         (
             "the surface's kind",

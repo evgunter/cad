@@ -1409,7 +1409,7 @@ fn a_certificate_minted_for_another_span_is_certified_again() {
     )
     .expect("the row certifies over its own span");
     let certified = geom_brep::ChartImage::Certified(cache);
-    let (same, read) = geom_core::k_stats::detached(|| {
+    let (same, read) = geom_core::scope::detached(|| {
         geom_brep::certify_side_row(&wall, &certified, (&carrier, span), band())
     });
     assert!(
@@ -1421,7 +1421,7 @@ fn a_certificate_minted_for_another_span_is_certified_again() {
         0,
         "over its own span the certificate is taken, and nothing is decided again"
     );
-    let (other, read) = geom_core::k_stats::detached(|| {
+    let (other, read) = geom_core::scope::detached(|| {
         geom_brep::certify_side_row(&wall, &certified, (&carrier, (0.3, TURN + 0.5)), band())
     });
     assert!(

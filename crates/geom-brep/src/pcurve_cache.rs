@@ -177,8 +177,9 @@ use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
-use geom_core::k_stats::{Replayable, decide, run_replayable};
+use geom_core::k_stats::decide;
 use geom_core::predicate::{Band, BandError};
+use geom_core::scope::{Replayable, run_replayable};
 use geom_core::spline::compose::CanonicalSurface;
 use geom_core::spline::{Built, KnotVector, SpanLocate, SplineError};
 use geom_core::{
@@ -3090,14 +3091,17 @@ impl PcurveCertifyError {
             ),
             Self::ChannelKindMismatch { chart } => write!(
                 f,
-                "pcurve certification: the image's channels are not the {chart:?} chart's \
+                "pcurve certification: the image's channels are not the {} chart's \
                  — an angle is stored where the chart's coordinate has no period, or the \
-                 other way round"
+                 other way round",
+                chart.word()
             ),
             Self::WindingMismatch { stored, derived } => write!(
                 f,
-                "pcurve certification: the row winds {stored:?} times, and its carrier \
-                 winds {derived:?} times on this chart"
+                "pcurve certification: the row winds {} times, and its carrier winds {} \
+                 times on this chart",
+                Windings(stored),
+                Windings(derived)
             ),
             Self::SectorRefused { piece, channel } => write!(
                 f,
@@ -3128,6 +3132,17 @@ impl PcurveCertifyError {
 
 /// The payload alone: the ending is read at the door that reports the
 /// refusal ([`PcurveCertifyError::render`]).
+/// A pair of per-channel winding counts as a sentence reads them,
+/// `(1, unwound)`: a channel with no count reads `unwound`.
+struct Windings<'a>(&'a [Option<i32>; 2]);
+
+impl core::fmt::Display for Windings<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let one = |w: Option<i32>| w.map_or_else(|| "unwound".to_owned(), |n| n.to_string());
+        write!(f, "({}, {})", one(self.0[0]), one(self.0[1]))
+    }
+}
+
 impl core::fmt::Display for PcurveCertifyError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         self.write_payload(f)
@@ -5646,6 +5661,7 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         | E::FootPointInconclusive { .. }
         | E::TubeLadderEmpty { .. }
         | E::TubeProbeSilent { .. }
+        | E::NodeGradesExhausted { .. }
         | E::ChartSpeed(_)
         | E::TubeDegenerate(_)
         | E::TubeNotOneArc { .. }
@@ -5662,6 +5678,7 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         | E::StepUnusable { .. }
         | E::SeedRefinementFailed { .. }
         | E::SeedOffDomain { .. }
+        | E::SeedInNode { .. }
         | E::StepRefinementFailed { .. }
         | E::SelfCrossingLocus { .. }
         | E::Fit(_)
@@ -6483,6 +6500,109 @@ impl<T: Real> PcurveCache<T> {
             ran: None,
         })?;
         Ok(kept)
+    }
+}
+
+impl<T: Real> Channel<T> {
+    /// Whether `other` is this channel: one kind, every scalar by `same`.
+    fn same_by(self, other: Self, same: impl Fn(T, T) -> bool) -> bool {
+        match (self, other) {
+            (
+                Self::Angle { phase, winding },
+                Self::Angle {
+                    phase: p,
+                    winding: w,
+                },
+            ) => winding == w && same(phase, p),
+            (
+                Self::Free { c, a, b, l },
+                Self::Free {
+                    c: c2,
+                    a: a2,
+                    b: b2,
+                    l: l2,
+                },
+            ) => same(c, c2) && same(a, a2) && same(b, b2) && same(l, l2),
+            (Self::Angle { .. } | Self::Free { .. } | Self::Along(_), _) => false,
+        }
+    }
+}
+
+impl<T: CertifiedEnclosure> PcurveCache<T> {
+    /// **Whether `other` is this row**: one image, its every scalar, its
+    /// parameter range and its certificate each by [`Real::same_value`].
+    /// A spiric, focal or projected image is never read as another's
+    /// (`false`). The support a row holds is its carrier and chart, which
+    /// a reader comparing rows compares where it reads them.
+    #[must_use]
+    pub fn same_as(&self, other: &Self) -> bool {
+        let same = T::same_value;
+        let image = match (&self.pcurve, &other.pcurve) {
+            (Pcurve::Harmonic { u, v }, Pcurve::Harmonic { u: u2, v: v2 }) => {
+                u.same_by(*u2, same) && v.same_by(*v2, same)
+            }
+            (Pcurve::Fitted(a), Pcurve::Fitted(b)) | (Pcurve::General(a), Pcurve::General(b)) => {
+                a.same_values(b, same)
+            }
+            (
+                Pcurve::IsoLine { line, at0, rate },
+                Pcurve::IsoLine {
+                    line: l,
+                    at0: a,
+                    rate: r,
+                },
+            ) => {
+                line.axis == l.axis
+                    && same(line.value, l.value)
+                    && same(*at0, *a)
+                    && same(*rate, *r)
+            }
+            (
+                Pcurve::IsoArc {
+                    line,
+                    g0,
+                    gd,
+                    t0,
+                    angle,
+                    breaks,
+                    ends,
+                },
+                Pcurve::IsoArc {
+                    line: l,
+                    g0: g,
+                    gd: d,
+                    t0: t,
+                    angle: an,
+                    breaks: b,
+                    ends: e,
+                },
+            ) => {
+                line.axis == l.axis
+                    && same(line.value, l.value)
+                    && same(*g0, *g)
+                    && same(*gd, *d)
+                    && same(*t0, *t)
+                    && same(*angle, *an)
+                    && breaks == b
+                    && ends.len() == e.len()
+                    && ends.iter().zip(e.iter()).all(|(&x, &y)| same(x, y))
+            }
+            (
+                Pcurve::Harmonic { .. }
+                | Pcurve::Fitted(_)
+                | Pcurve::General(_)
+                | Pcurve::IsoLine { .. }
+                | Pcurve::IsoArc { .. }
+                | Pcurve::Spiric { .. }
+                | Pcurve::FocalSection(_)
+                | Pcurve::Projected(_),
+                _,
+            ) => false,
+        };
+        image
+            && same(self.param_start, other.param_start)
+            && same(self.param_end, other.param_end)
+            && self.certificate().same_as(other.certificate())
     }
 }
 
@@ -8405,6 +8525,10 @@ fn chart_in_frame<T: Real>(surface: &Surface<T>, frame: geom::Frame<T>) -> Surfa
 /// the axis is. The reference is the coordinate axis least along the
 /// surface's, read on the axis's value channel (a selection of a basis,
 /// no decision), its part normal to the axis formed in the scalar.
+// sole-bounds: selection — limb 2's twin frame takes its reference direction as the coordinate axis
+// least along the surface's axis, compared on the axis's bracket midpoints: a selection of a basis,
+// no decision, and the frame it builds reads only the chart's canonical form, so which axis is
+// chosen moves the frame's rounding, never what the chart is
 pub(crate) fn limb2_twin<T: geom_core::Bounds>(surface: &Surface<T>) -> Surface<T> {
     let Some(stated) = surface.frame() else {
         unreachable!("limb2_twin: a spline chart has no frame")
@@ -10791,7 +10915,7 @@ pub(crate) fn fitted_refusal_without_lane<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> PcurveCertifyError {
-    let defects = geom_core::k_stats::unlogged("F47", || {
+    let defects = geom_core::scope::unlogged("F47", || {
         fitted_defects(image, span, carrier, surface, band)
     });
     match defects {
@@ -20064,7 +20188,7 @@ mod row_support_rows {
             &surface,
             band(),
             true,
-            geom_core::k_stats::Replayable::default(),
+            geom_core::scope::Replayable::default(),
         )
         .unwrap();
         assert!(

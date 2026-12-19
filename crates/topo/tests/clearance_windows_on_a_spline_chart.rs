@@ -64,7 +64,9 @@ fn lamina_in<T: AtRestPolicy>(
     };
     let pt =
         |(x, y, z): (f64, f64, f64)| Point3::new(T::from_f64(x), T::from_f64(y), T::from_f64(z));
-    let seed = body.mvfs(pt(at(corners[0])), true).unwrap();
+    let seed = body
+        .mvfs(pt(at(corners[0])), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let span = |w: f64| KnotVector::clamped(vec![0.0, 0.0, w, w], 1).unwrap();
     let net = NurbsSurface::new(
         Knots::from(span(width)).lift(Real::from_f64),
@@ -80,7 +82,7 @@ fn lamina_in<T: AtRestPolicy>(
         seed.face,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(net)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -222,7 +224,7 @@ fn a_cap_with_holes_on_a_patch_is_admitted() {
         top,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(patch)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -237,6 +239,7 @@ fn budgets() -> Budgets {
     Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 1 << 16,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     }
 }
 
@@ -272,6 +275,7 @@ fn the_separation_of_two_trimmed_spline_faces_reads_their_faces_alone() {
         Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 1 << 9,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     )
     .unwrap();

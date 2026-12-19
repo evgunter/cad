@@ -18,7 +18,7 @@ use editor_core::{
 use fixture::{insert, len, step};
 use geom_core::Sign;
 use geom_core::Tol;
-use geom_core::k_stats::{Role, Verdict};
+use geom_core::scope::{Role, Verdict};
 
 fn run(doc: &editor_core::ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evaluation<f64> {
     evaluate::<f64>(

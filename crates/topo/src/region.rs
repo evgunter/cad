@@ -299,9 +299,11 @@ pub(crate) type Landing<T> = (
 /// leg's parametrisation starts at the point
 /// ([`geom_brep::curve_pair::on_surface::SurfaceCurve::starting_at`]), and
 /// a ruling, whose origin is its locus, at the coordinates. The boundary
-/// pre-pass reads the point ([`QueryFoot::read`]): off the chart's singular
-/// readings, the foot read in closed form on no chart; on them, the
-/// chart's own point.
+/// pre-pass reads the point. A query point's foot is read off it
+/// ([`QueryFoot::read`]): off the chart's singular readings, the foot
+/// read in closed form on no chart; on them, the chart's own point. A
+/// station of the chart is its own foot ([`QueryFoot::of_chart`]): its
+/// coordinates and their evaluation.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct QueryFoot<T: geom_core::Real> {
     uv: Point2<T>,
@@ -344,8 +346,11 @@ impl<T: Decide> QueryFoot<T> {
         )
     }
 
-    /// The point at chart coordinates `uv` on `surface`: a corner a door
-    /// sets from two feet's coordinates.
+    /// The point at chart coordinates `uv` on `surface`, `eval(uv)`: a
+    /// corner a door sets from two feet's coordinates, a singular reading's
+    /// chart point ([`Self::read`]), or a station of the chart read at its
+    /// own coordinates
+    /// ([`crate::torus_region::TorusFaceRegion::contains_at_chart`]).
     pub(crate) fn of_chart(surface: &geom::Surface<T>, uv: Point2<T>) -> Self {
         Self {
             uv,

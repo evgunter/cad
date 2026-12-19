@@ -52,6 +52,7 @@ fn injective<T: Scalar>(body: &Body<T>, faces: Vec<FaceKey>, budget: usize) -> B
         budgets: Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: budget,
+            max_decisions: pncad::topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     };
     sweep.run(&windows, &windows, true, |_| {

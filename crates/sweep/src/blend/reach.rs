@@ -95,7 +95,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 use geom::cover::{BoxAxes, Cover};
 use geom::{Curve3, Frame, Nearest, Surface};
-use geom_core::k_stats::TestSite;
+use geom_core::scope::TestSite;
 use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, RigidMotion, Sign, Size, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, VertexKey};
 
@@ -139,23 +139,32 @@ pub(in crate::blend) const EDGE_SAMPLES: u32 = 9;
 /// A reading that is never reported is not classified, so the threshold
 /// is no logged decision. Every outcome steers what is decided next, so
 /// each is marked under its caller's `site`
-/// ([`geom_core::k_stats::mark_outcome`]): two runs whose
+/// ([`geom_core::scope::mark_outcome`]): two runs whose
 /// readings answered differently part there, and the first-turn reading
 /// names no flip read off other cells or other witnesses. Marking every
 /// call, the classifiers included, is the safe side of the trade: an
 /// unmarked outcome that steers is an unlogged branch the first turn
 /// cannot see, and a marked one that turned out not to steer costs only
 /// a step on the path.
+// sole-bounds: selection — whether a three-way witness is certain, by `escalate`. It selects only
+// between a reading that counts as inside, crossing or a refusal of the request and one that falls
+// back to a bound. A point it does not certify leaves the request refused as a bound, never built
+// and never read inside, and the margins it does report are classified at the funnel
 pub(in crate::blend) fn sure<T: Bounds>(site: TestSite, x: T, band: Band) -> bool {
-    geom_core::k_stats::mark_outcome(site, x.lo() >= band.escalate())
+    geom_core::scope::mark_outcome(site, x.lo() >= band.escalate())
 }
 
 /// **Whether a reading is certainly below `-escalate`**: [`sure`]'s other
 /// side, strict, for a depth certainly inside by the band (a face's
 /// boundary vertex inside a band's material, whose clearance is then
 /// read). Marked as [`sure`] is.
+// sole-bounds: selection — `sure`'s other side, whether a depth is certainly below `-escalate`. Its
+// one reader, `screened`, takes it to choose which support vertices' depths it hands to
+// `face_clearance_margin`, and that door, not this read, decides whether the request refuses,
+// classifying the margin at the funnel. A vertex it does not certify is not read as a feature, the
+// branch the f64 lane takes at the same value channel
 fn sure_below<T: Bounds>(site: TestSite, x: T, band: Band) -> bool {
-    geom_core::k_stats::mark_outcome(site, x.hi() < -band.escalate())
+    geom_core::scope::mark_outcome(site, x.hi() < -band.escalate())
 }
 
 /// **Whether a cell, a sheet rectangle or an edge piece is too fine to
@@ -163,7 +172,7 @@ fn sure_below<T: Bounds>(site: TestSite, x: T, band: Band) -> bool {
 /// at most the band's threshold. It stops a subdivision, so which
 /// readings follow, and is marked as [`sure`] is.
 fn fine(site: TestSite, width: f64, band: Band) -> bool {
-    geom_core::k_stats::mark_outcome(site, width <= band.escalate())
+    geom_core::scope::mark_outcome(site, width <= band.escalate())
 }
 
 /// Where [`sure`], [`sure_below`] and [`fine`] are asked in the reach,
@@ -237,7 +246,7 @@ const METERED: TestSite = TestSite::new(
     "a metered face bound reads surely clear",
 );
 /// The reach's face-box query ([`topo::FaceBoxes::meeting`]).
-const STRIP_FACES: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const STRIP_FACES: geom_core::scope::QuerySite = geom_core::scope::QuerySite::new(
     "blend_reach_strip_faces",
     "the faces whose boxes meet a strip's reach",
 );
@@ -1732,6 +1741,9 @@ fn circular_reach<T: Decide + Bounds>(
 /// largest component is positive. Coaxial bands share it, so the bounds of one are functions
 /// of the other's sheet too ([`Stretch::sheet`]); a frame that differs in
 /// a bit only loses that sharing.
+// sole-bounds: selection — picks the sign of a band's axis (its largest component positive) and the
+// axis point nearest the origin, so coaxial bands share one sheet frame. Either sign is a valid
+// frame, the construction is the same on both, and nothing decided reads which was taken
 fn canonical_axis<T: Bounds>(axis: geom::Line<T>) -> geom::Line<T> {
     let geom::Line { origin: p, dir } = axis;
     let a = UnitVec3::squared(dir.get());
@@ -2237,6 +2249,10 @@ fn mixed_corner_reach<T: Decide + Bounds>(
 
 /// `n·τ` where the plane normal to `n` certainly crosses the line along
 /// `τ`, its bracket clear of zero; `None` where it may run along it.
+// sole-bounds: selection — `n·τ` is kept only where its bracket's magnitude clears zero, so the
+// plane certainly crosses the line; `None` otherwise. The classification is the value channel's at
+// a dual, and the answer it selects is constant on the open set where the product is nonzero; the
+// product itself is returned in the scalar
 fn crossing<T: Bounds>(n: Vec3<T>, tau: Vec3<T>) -> Option<T> {
     let along = n.dot(tau);
     (along.abs().lo() > 0.0).then_some(along)
@@ -2253,6 +2269,12 @@ struct Least<T: Real> {
     spent: usize,
 }
 
+// sole-bounds: selection — the blend reach meter's cell driver. The read decides whether a cell is
+// clear, which selects whether it is halved and which of two lower bounds it gives the face: the
+// larger, when the face's own surface or a bound of the reach clears the cell, and the reach's
+// bound alone otherwise, which is the smaller. Every contribution is a lower bound of the face's
+// clearance over the face points the cell can hold, so the selection moves tightness and cost,
+// never what the least bound encloses, and the funnel decides that least bound
 impl<T: Bounds> Least<T> {
     fn new() -> Self {
         Self {
@@ -2344,6 +2366,10 @@ fn halves(lo: [f64; 3], hi: [f64; 3]) -> [([f64; 3], [f64; 3]); 2] {
 /// the face there, the box holding the face. `None` when a cell is
 /// neither off the surface nor inside before it can usefully be halved
 /// or the face's [`CELL_BUDGET`] is spent, or for a poison box.
+// sole-bounds: selection — the reach's inside reading of a face, a cell walk through `sure`. Each
+// read selects whether a cell is off the surface, inside the core or halved, and any cell not
+// certified ends the walk uncertified, so the face reads as a bound. Only a walk whose every cell
+// is certain reads inside, and its depth is classified at the funnel
 fn inside_bound<T: Bounds>(
     core: &[Bound<T>],
     surface: &Surface<T>,
@@ -2571,8 +2597,16 @@ fn certify<K: Ord, T: Real>(all: &mut BTreeMap<K, T>, k: K, deep: T) {
 /// pieces' depths: the shallowest piece is halved while its radius
 /// exceeds an eighth of its depth, each half reading the lesser of its
 /// own bound and its parent's, both of which hold over it.
+// sole-bounds: selection — the reach's inside reading of an edge, a walk over parameter pieces
+// through `sure`, as `inside_bound` walks a face's cells. Each read selects whether a piece is
+// inside the core or halved, and any piece not certified ends the walk uncertified, so the face the
+// edge bounds reads as a bound. Only a walk whose every piece is certain reads inside, and the
+// depth it reports is one term of `prism_inside`'s reading, which `sure` decides and the funnel
+// classifies. The tightening that follows reads each certified piece's upper end only to choose
+// which piece to halve and when to stop, a cost choice: every piece it leaves holds a bound that
+// already certified it
 fn curve_in_core<T: Bounds>(
-    speed: T,
+    speed: &dyn Fn(T, T) -> T,
     eval: &dyn Fn(T) -> Point3<T>,
     (t0, t1): (T, T),
     core: &[Bound<T>],
@@ -2585,7 +2619,7 @@ fn curve_in_core<T: Bounds>(
     // A piece's greatest core bound over its box, and the box's radius.
     let read = |a: T, b: T| {
         let m = eval((a + b) * half);
-        let r = Bounds::hi(speed * (b - a).abs() * half);
+        let r = Bounds::hi(speed(a, b) * (b - a).abs() * half);
         let cell = Cell::<T>::new(
             [m.x, m.y, m.z].map(|x| Bounds::lo(x) - r),
             [m.x, m.y, m.z].map(|x| Bounds::hi(x) + r),
@@ -2624,7 +2658,7 @@ fn curve_in_core<T: Bounds>(
         // of its size: either stops the refinement, so which readings
         // follow, and both are marked.
         if fine(EDGE_SETTLED_FINE, r, band)
-            || geom_core::k_stats::mark_outcome(SETTLED, 8.0 * r <= -Bounds::hi(inner))
+            || geom_core::scope::mark_outcome(SETTLED, 8.0 * r <= -Bounds::hi(inner))
         {
             break;
         }
@@ -2952,6 +2986,11 @@ fn named(e: &BlendError) -> Option<EntityId> {
 
 /// Whether `(margin, refusal)` takes the place of `held`: its margin's
 /// upper end on the `better` side, or equal and naming a lesser entity.
+// sole-bounds: selection — whether a reading takes the place of the one `Unclear` holds for its
+// rank: the upper end of its margin on the better side, or equal and naming a lesser entity. It
+// only chooses which already-classified refusal of one rank the request reports; whether the
+// request refuses, and as what, is fixed before it runs, so it inherits `impl<T: Bounds>
+// Unclear<T>`'s disposition and no other
 fn displaces<T: Bounds>(
     held: Option<&(T, BlendError)>,
     margin: T,
@@ -2970,6 +3009,10 @@ fn displaces<T: Bounds>(
     }
 }
 
+// sole-bounds: selection — the request's three-way verdict. Its reads only choose which of several
+// readings of one rank is named (the least bound, the shallowest inside). The rank, crossing over
+// bound over inside, is fixed by which method recorded each reading, and every margin it names was
+// classified at the funnel
 impl<T: Bounds> Unclear<T> {
     /// Nothing read yet.
     pub(crate) const fn new() -> Self {
@@ -3367,8 +3410,9 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 // exact triangle certifies it for its cap.
                 let convex = caps.iter().all(|r| r.on == RingOn::Cap { convex: true });
                 let depth_in = |core: &[Bound<T>], c: &Curve3<T>, span| {
-                    let speed = geom::carrier_speed::speed_range(c).1.get();
-                    curve_in_core(speed, &|t| c.eval(t), span, core, band)
+                    // Each piece at its own speed, not the carrier's.
+                    let speed = |a, b| geom::carrier_speed::speed_between(c, a, b).1.get();
+                    curve_in_core(&speed, &|t| c.eval(t), span, core, band)
                 };
                 let in_core = |c: &Curve3<T>, span| depth_in(&reach.core, c, span);
                 let by_boundary = match &surface {
@@ -3543,11 +3587,15 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
 
 /// Whether two reaches are read in one and the same meridian sheet, so
 /// that the bounds of one are functions of the other's sheet.
+// sole-bounds: selection — `same_frame` over two reaches' frames; the same disposition
 fn same_sheet<T: Bounds>(a: &Stretch<T>, b: &Stretch<T>) -> bool {
     matches!((a.sheet, b.sheet), (Some(x), Some(y)) if same_frame(x, y))
 }
 
 /// Whether two sheet frames are one and the same, bit for bit.
+// sole-bounds: selection — bit-equality of two sheet frames, which selects whether one band's sheet
+// bounds may be read on the other's sheet rectangles. Unequal bits only drop a clearing term — the
+// cell is then read in space — so the selection moves cost, never what a margin encloses
 fn same_frame<T: Bounds>(x: geom::Line<T>, y: geom::Line<T>) -> bool {
     let bits = |geom::Line { origin: o, dir: a }: geom::Line<T>| {
         [o.x, o.y, o.z, a.get().x, a.get().y, a.get().z]
@@ -4724,7 +4772,7 @@ mod tests {
         let tau = core::f64::consts::TAU;
         assert_eq!(
             super::curve_in_core(
-                1.0,
+                &|_, _| 1.0,
                 &|t| circle.eval(t),
                 (0.0, tau),
                 &core(1.0 - 1e-3),
@@ -4733,8 +4781,14 @@ mod tests {
             None,
             "a circle a hair out of the core at its seam is not certified"
         );
-        let deep = super::curve_in_core(1.0, &|t| circle.eval(t), (0.0, tau), &core(1.5), band())
-            .expect("a circle half a unit inside the core certifies");
+        let deep = super::curve_in_core(
+            &|_, _| 1.0,
+            &|t| circle.eval(t),
+            (0.0, tau),
+            &core(1.5),
+            band(),
+        )
+        .expect("a circle half a unit inside the core certifies");
         assert!(
             (0.4..=0.5).contains(&deep),
             "the reading {deep} is a lower bound within a fifth of the true 0.5"

@@ -66,7 +66,7 @@ use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 pub fn curved_face<T: Decide>(
     surface: &Surface<T>,
     outer: &[LoopEdge<T>],
-    sense: bool,
+    sense: crate::FaceSense,
     band: Band,
 ) -> Result<FaceContribution<T>, PropsError> {
     curved_face_loops(surface, &[outer], sense, band)
@@ -1979,7 +1979,7 @@ fn chart_area_side<T: Decide>(area: T, length: T, band: Band) -> Result<Material
 pub fn curved_face_loops<T: Decide>(
     surface: &Surface<T>,
     loops: &[&[LoopEdge<T>]],
-    sense: bool,
+    sense: crate::FaceSense,
     band: Band,
 ) -> Result<FaceContribution<T>, PropsError> {
     curved_face_holding(surface, loops, &[], sense, band)
@@ -1997,7 +1997,7 @@ pub fn curved_face_holding<T: Decide>(
     surface: &Surface<T>,
     loops: &[&[LoopEdge<T>]],
     held: &[Point3<T>],
-    sense: bool,
+    sense: crate::FaceSense,
     band: Band,
 ) -> Result<FaceContribution<T>, PropsError> {
     // The empty rule's one dispatch: no loop bounds area.
@@ -2056,7 +2056,7 @@ pub fn curved_face_holding<T: Decide>(
         Surface::Spindle { frame, sheet, .. } => {
             let (major_radius, minor_radius) = sheet.radii();
             let (center, axis) = (frame.origin(), frame.axis_unit());
-            let side = if sense {
+            let side = if sense.same_sense() {
                 ApexSide::Left
             } else {
                 ApexSide::Right
@@ -2102,7 +2102,7 @@ pub fn curved_face_holding<T: Decide>(
 /// has no closed form here.
 pub fn whole_surface<T: Decide>(
     surface: &Surface<T>,
-    sense: bool,
+    sense: crate::FaceSense,
 ) -> Result<FaceContribution<T>, PropsError> {
     let pi = T::pi();
     let (enclosed, area) = match closed_surface(surface)? {
@@ -2146,7 +2146,7 @@ pub fn whole_surface<T: Decide>(
         None => return Err(PropsError::DegenerateFace),
     };
     Ok(FaceContribution {
-        flux: if sense { enclosed } else { -enclosed },
+        flux: sense.signed(enclosed),
         area,
     })
 }
@@ -4125,7 +4125,7 @@ fn sphere_face<T: Decide>(
     axis: Vec3<T>,
     loops: &[&[LoopEdge<T>]],
     held: &[Point3<T>],
-    sense: bool,
+    sense: crate::FaceSense,
     band: Band,
 ) -> Result<FaceContribution<T>, PropsError> {
     let gauss = sphere_loops(center, radius, arm, loops, band)?;
@@ -4136,7 +4136,7 @@ fn sphere_face<T: Decide>(
     };
     if let MaterialSign::Encoded(side) =
         side_of_sphere_loops(center, radius, arm, axis, &gauss, held, band)?
-        && (side == Sign::Positive) != sense
+        && (side == Sign::Positive) != sense.same_sense()
     {
         // A holed face's side is its area's sign, which no pole enters.
         return Err(if rings.is_empty() {
@@ -4147,23 +4147,23 @@ fn sphere_face<T: Decide>(
     }
     // The face lies left of its loops under the OUTWARD normal, which
     // is the chart normal's left exactly when the bit is set.
-    let region = solid_angle(center, outer, sense);
+    let region = solid_angle(center, outer, sense.same_sense());
     require_solid_angle_as(
         "props_sphere_loop_area",
-        region.min(solid_angle(center, outer, !sense)),
+        region.min(solid_angle(center, outer, !sense.same_sense())),
         arm,
         band,
     )?;
     let mut solid = region;
     for ring in rings {
-        let hole = solid_angle(center, ring, !sense);
+        let hole = solid_angle(center, ring, !sense.same_sense());
         require_solid_angle_as("props_sphere_hole_area", hole, arm, band)?;
         solid = solid - hole;
     }
     let area = radius.powi(2) * solid;
     let va = gauss.iter().fold(Vec3::zero(), |va, g| va + g.vector_area);
     let radial = radius * area;
-    let radial = if sense { radial } else { -radial };
+    let radial = sense.signed(radial);
     Ok(FaceContribution {
         flux: radial + (center - Point3::origin()).dot(va),
         area,

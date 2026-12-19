@@ -1541,7 +1541,7 @@ mod tests {
     use crate::drive::Turn;
     use crate::resolve::{RunStatus, VerdictFlip};
     use geom_core::Sign;
-    use geom_core::k_stats::Role;
+    use geom_core::scope::Role;
     use std::collections::BTreeMap;
 
     fn node(n: u64) -> RecipeNodeId {

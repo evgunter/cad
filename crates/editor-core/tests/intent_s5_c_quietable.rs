@@ -528,7 +528,7 @@ fn a_tilted_press_fit_is_quiet_and_its_axes_are_decided_in_band() {
                 AssertionRelation::AtMost,
                 -0.001,
             );
-            let bracket = geom_core::k_stats::Bracket::open();
+            let bracket = geom_core::scope::Bracket::open();
             let [finding] = findings(&doc)
                 .try_into()
                 .unwrap_or_else(|f: Vec<_>| panic!("{pose_name} {why}: one finding: {f:?}"));

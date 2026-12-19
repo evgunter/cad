@@ -56,3 +56,13 @@ Re-taken on PR 7543 at its delta2 pass (`Over` on the height's own extremes, roo
 - The wall ladder's one `a` = 1e3 reading lies on a section `analytic_edge_limbs` refuses at that pose (above).
 
 So no body through a public door reaches any of them.
+
+## The point walk's per-piece speed answers 48 listed poses (2026-12-16)
+
+`Curve3::point_walk` now levers each piece at its own speed, not the whole carrier's (`work/embedgate/a-carriers-point-walk-levers-every-piece-at-the-whole-carriers-top-speed.md`). After that change, 48 of `arc_held_rows`' `REFUSING` entries answer, and they are off the list. Each was on `curve_pair_pose_basin` (`TIP`). They are the thin ellipses at `a` = 1e6 and 1e9, 0.3 m and 5 m, at `f64` and `Interval`, under "circle across" and "piercing line", at each of 1e-6, 1e-9 and 1e-12. All eleven rows are green at all three ε.
+
+A further 31 entries answer and are off the list as well. All are on `curve_pair_pose_basin` (`TIP`), in the slow-set rows `two_arc_held_ellipses_through_one_point_meet` and `two_thin_far_arc_held_ellipses_across_planes_meet`, which the default filter skips:
+- "two across planes" (`a` = 1e6) and "two across planes, slow" (`a` = 1e9), at 1e-6, 1e-9 and 1e-12;
+- "two in one plane", at 1e-6.
+
+They answer in each of six repeated runs at 1e-9, so this is not a flip between runs. All thirteen `arc_held_rows` pass at all three ε with the slow set included.

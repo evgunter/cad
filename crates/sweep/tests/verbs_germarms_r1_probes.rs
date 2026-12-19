@@ -116,7 +116,7 @@ fn r1_a_first_order_exits_verdict_on_a_hole_wall_is_contradicted_at_its_own_arm(
     let p = Point3::new(r, 0.0, 0.0);
     // A hole: the solid is everything OUTSIDE the cylinder, so the
     // face's outward normal points toward the axis.
-    let n = OutwardNormal::from_chart(Vec3::new(-1.0, 0.0, 0.0), true);
+    let n = OutwardNormal::from_chart(Vec3::new(-1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG);
     let d = Vec3::new(-eps, 1.0, 0.0).normalize();
     assert_eq!(
         enters_material(d, n, geom_core::test_support::fixture_lever(arm), band()).unwrap(),

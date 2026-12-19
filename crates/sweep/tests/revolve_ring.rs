@@ -140,7 +140,7 @@ fn hollow_torus_runs_no_crossing_machinery() {
     // The construction alone is bracketed: the door's finish reads the
     // shells' roles through the shared side reader, whose predicates
     // are the Boolean's.
-    let bracket = geom_core::k_stats::Bracket::open();
+    let bracket = geom_core::scope::Bracket::open();
     sweep::test_support::revolve_construction(&vp, axis_y(), Revolution::Full, tol).unwrap();
     let verdicts = bracket.finish().verdicts;
     let t = revolve(&vp, axis_y(), Revolution::Full, tol).unwrap();

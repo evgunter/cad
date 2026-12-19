@@ -1061,17 +1061,13 @@ fn meeting_lines_hold<T: geom_brep::ScalarLanes>(
         else {
             continue;
         };
-        let out = if body.proven_face(face).record().sense {
-            T::one()
-        } else {
-            -T::one()
-        };
+        let out = body.proven_face(face).record().sense.signed(T::one());
         caps.push((face, c, (m0, c0), (m, cn), moves, out));
     }
     // Each plane's support, read where a pair's cut first asks for it,
     // with its decision's recording; and the planes the pair being read
     // asked of.
-    let mut support: Vec<Option<(bool, geom_core::k_stats::Detached)>> =
+    let mut support: Vec<Option<(bool, geom_core::scope::Detached)>> =
         caps.iter().map(|_| None).collect();
     let mut asked: Vec<usize> = Vec::new();
     let outcome = meeting_pairs(
@@ -1092,9 +1088,9 @@ fn meeting_lines_hold<T: geom_brep::ScalarLanes>(
     for (k, read) in support.into_iter().enumerate() {
         if let Some((_, log)) = read {
             if outcome.is_err() && asked.contains(&k) {
-                geom_core::k_stats::splice(log);
+                geom_core::scope::splice(log);
             } else {
-                geom_core::k_stats::splice_superseded(log);
+                geom_core::scope::splice_superseded(log);
             }
         }
     }
@@ -1128,7 +1124,7 @@ fn meeting_pairs<T: geom_brep::ScalarLanes>(
     frame: &Frame<T>,
     band: Band,
     (support, asked): (
-        &mut [Option<(bool, geom_core::k_stats::Detached)>],
+        &mut [Option<(bool, geom_core::scope::Detached)>],
         &mut Vec<usize>,
     ),
 ) -> Result<(), ReplaceFaceError<T>> {
@@ -1167,7 +1163,7 @@ fn meeting_pairs<T: geom_brep::ScalarLanes>(
                 }
                 asked.push(k);
                 let (supports, _) = support[k].get_or_insert_with(|| {
-                    geom_core::k_stats::detached(|| {
+                    geom_core::scope::detached(|| {
                         supports_scope(body, scope.faces_in_scope(), (m0 * out, c0 * out), band)
                     })
                 });
@@ -5161,7 +5157,10 @@ mod frame_extent_rows {
         for face in rest {
             body.set_face_surface(
                 face,
-                crate::construction::FaceSurface::Shared { key, sense: true },
+                crate::construction::FaceSurface::Shared {
+                    key,
+                    sense: geom_brep::FaceSense::ALONG,
+                },
             )
             .unwrap();
         }
@@ -5170,12 +5169,12 @@ mod frame_extent_rows {
             Surface::Sphere { frame, radius } => frame.origin() + Vec3::unit_z() * radius.get(),
             _ => unreachable!("the second solid is a sphere"),
         };
-        let seed = body.mvfs(top, true).unwrap();
+        let seed = body.mvfs(top, geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             crate::construction::FaceSurface::New {
                 surface: sphere,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

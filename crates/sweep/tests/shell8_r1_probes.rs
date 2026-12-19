@@ -213,7 +213,7 @@ fn r1_a_scope_of_two_of_three_solids() {
 /// break the sum.
 #[test]
 fn r1_the_roles_read_is_per_hollow_solid() {
-    use geom_core::k_stats::Bracket;
+    use geom_core::scope::Bracket;
     let count = |what: &str, body: &Body<f64>| -> usize {
         let bracket = Bracket::open();
         topo::shell(&finished("the operand", body.clone(), tol()), 0.02, tol())

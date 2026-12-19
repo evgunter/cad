@@ -597,7 +597,7 @@ pub(crate) struct SiteFace<T: Real> {
     pub(crate) surface: SurfaceSlot<T>,
     /// The face's sense after the surgery: the side of its loops the
     /// joints on its chart's singular set are decided on.
-    pub(crate) sense: bool,
+    pub(crate) sense: geom_brep::FaceSense,
     /// Whether a door moves a loop or run onto this face whose rows do
     /// not stand on it: stated in another chart, or missing
     /// ([`crate::Body::drop_rows`]). Such a loop is a rewired loop like
@@ -1025,7 +1025,7 @@ pub(crate) fn site_rows<T: Decide>(
                 (Some(cache), SiteHalf::Existing(he)) => {
                     debug_assert!(
                         !matches!(
-                            geom_core::k_stats::detached(|| {
+                            geom_core::scope::detached(|| {
                                 let (carrier, ..) = traversal(SiteHalf::Existing(he));
                                 row_interval(body, he, cache, &carrier, band)
                             })

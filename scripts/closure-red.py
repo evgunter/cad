@@ -2,12 +2,17 @@
 """What a red `closure.yml` run does about its PR, called from that run's
 `report` job.
 
-    scripts/closure-red.py --pr N --run-url URL --failures FILE [--other-red] [--dry-run]
+    scripts/closure-red.py --pr N --run-url URL --failures FILE [--other-red | --unfinished] [--dry-run]
 
 closure.yml tests the part of a PR's dependent closure the gate does not, so
 its red is not the gate's. It is said on the PR whenever it happens, and once
 the PR has merged it is a red on main:
 
+- **the job did not finish and no test failed** (`--unfinished`: its runner
+  was lost, or the run was cancelled or timed out, so no step reported what
+  else went red): the run says nothing about the PR. The comment says to
+  re-run it, and nothing is filed, merged or not. An unfinished run with
+  failing rows is judged by those rows, as below.
 - **every failing test is named by an open `work/` item** (`unit`, `issue` or
   `ruling`, not closed): a known main red. The comment names the items, and
   nothing is filed.
@@ -77,6 +82,18 @@ def verdict(root: str, failing: list[tuple[str, str]], other_red: bool) -> tuple
     return (not other_red) and bool(failing) and all(named.values()), named
 
 
+def case(merged: bool, failing: list, slow: list, other_red: bool, unfinished: bool) -> str:
+    """Which case a red run is: `unfinished` and `open` (not merged) and
+    `slow_only` file nothing; `judge` files unless `verdict` calls it known."""
+    if unfinished and not failing:
+        return "unfinished"
+    if not merged:
+        return "open"
+    if slow and not failing and not other_red:
+        return "slow_only"
+    return "judge"
+
+
 def item_text(pr: int, run_url: str, failing: list[tuple[str, str]], other_red: bool) -> str:
     lines = [
         f"`closure.yml` went red on PR {pr} after it merged ({run_url}). That",
@@ -96,13 +113,17 @@ def item_text(pr: int, run_url: str, failing: list[tuple[str, str]], other_red: 
     return "\n".join(lines)
 
 
-def comment_text(pr: int, run_url: str, merged: bool, filing: bool, slow_only: bool,
+def comment_text(pr: int, run_url: str, kind: str, filing: bool,
                  named: dict[str, list[str]], item: str | None) -> str:
     head = f"`closure.yml` is red on this PR: {run_url}"
-    if not merged:
+    if kind == "unfinished":
+        return (f"`closure.yml` did not finish on this PR: {run_url}\n\nIts runner was lost, or the run was "
+                "cancelled or timed out, before any test failed, so the run says nothing about this PR and "
+                "nothing is filed. Re-run it to get a reading.\n")
+    if kind == "open":
         return (f"{head}\n\nIt tests the crates that depend on the ones this PR touches, outside `gate ok`. "
                 "Read it before merging: a red this change caused is the PR's to fix.\n")
-    if slow_only:
+    if kind == "slow_only":
         return f"{head}\n\nThe only rows are fast-set tests over the 1 s bar; the drift check owns those, so nothing is filed.\n"
     if not filing:
         listed = "\n".join(f"- `{t}`: {', '.join(f'`{p}`' for p in ps)}" for t, ps in named.items())
@@ -145,7 +166,10 @@ def main() -> int:
     ap.add_argument("--pr", type=int)
     ap.add_argument("--run-url")
     ap.add_argument("--failures")
-    ap.add_argument("--other-red", action="store_true", help="a step other than the test run is red")
+    finish = ap.add_mutually_exclusive_group()
+    finish.add_argument("--other-red", action="store_true", help="a step other than the test run is red")
+    finish.add_argument("--unfinished", action="store_true",
+                        help="the job did not finish, so whether another step is red is unknown")
     ap.add_argument("--dry-run", action="store_true", help="say what would be done; write nothing")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
@@ -159,9 +183,9 @@ def main() -> int:
     merged = sh("gh", "api", f"repos/{repo}/pulls/{a.pr}", "--jq", ".merged").strip() == "true"
     text = open(a.failures, encoding="utf-8").read() if os.path.exists(a.failures) else ""
     failing, slow = rows(text)
-    slow_only = bool(slow) and not failing and not a.other_red
+    kind = case(merged, failing, slow, a.other_red, a.unfinished)
     known, named, filing, item = False, {}, False, None
-    if merged and not slow_only:
+    if kind == "judge":
         sh("git", "fetch", "-q", "origin", "main", cwd=root)
         sh("git", "checkout", "-q", "--detach", "origin/main", cwd=root)
         known, named = verdict(root, failing, a.other_red)
@@ -170,7 +194,7 @@ def main() -> int:
     if filing:
         item = f"work/{PROGRAM}/{item_id}.md"
     # The comment goes first, so a filing that fails still leaves the red said.
-    comment = comment_text(a.pr, a.run_url, merged, filing, slow_only, named, item)
+    comment = comment_text(a.pr, a.run_url, kind, filing, named, item)
     if a.dry_run:
         print(f"closure-red: would comment on PR {a.pr}:\n{comment}")
     else:
@@ -225,10 +249,24 @@ def selftest() -> None:
         known, _ = verdict(root, [], False)
         assert not known, "a red with no named test is never known"
     assert "A step other than the test run is red" in item_text(7, "https://run", [], False)
-    assert "Read it before merging" in comment_text(7, "u", False, False, False, {}, None)
+    assert "Read it before merging" in comment_text(7, "u", "open", False, {}, None)
+
+    for merged in (False, True):
+        assert case(merged, [], [], False, True) == "unfinished", f"an unfinished run with no FAIL row files nothing (merged={merged})"
+        assert case(merged, [], slow, False, True) == "unfinished", "a SLOW row does not make an unfinished run judged"
+    assert case(True, failing, [], False, True) == "judge", "an unfinished run with FAIL rows is judged by them"
+    assert case(False, failing, [], False, True) == "open", "an unfinished open PR with FAIL rows is told before it merges"
+    assert case(True, [], slow, False, False) == "slow_only", slow
+    assert case(True, [], slow, True, False) == "judge", "another red step beside SLOW rows is judged"
+    assert case(True, [], [], True, False) == "judge", "a merged red with no rows is judged"
+    unfinished = comment_text(7, "https://run", "unfinished", False, {}, None)
+    assert "did not finish" in unfinished and "Re-run it" in unfinished and "https://run" in unfinished, unfinished
+    assert "filed as" not in unfinished and "is red on this PR" not in unfinished, unfinished
     print("closure-red selftest OK: FAIL and SLOW rows read once each; known only when no other step is red "
           "and every failing test's whole path is named by an open unit, issue or ruling; a red with no "
-          "named test, or another red step, is filed; an open PR is told before it merges")
+          "named test, or another red step, is filed; an open PR is told before it merges; an unfinished "
+          "run with no failing test files nothing and asks for a re-run, and one with failing tests is "
+          "judged by them")
 
 
 if __name__ == "__main__":

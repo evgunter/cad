@@ -150,7 +150,7 @@
 //! curved wall (below) and the corner solves' own refusals, which are
 //! the offset doors'.
 //!
-//! **The curved residue: closed where the gate asks, open at `f64`.**
+//! **The curved residue, closed by the cavity's question.**
 //! A curved thin neck — two facing cylinder or spline walls closer than
 //! `2t`, or a void dilated through a curved wall — moves to a
 //! self-intersecting cavity that no per-face margin and no planar read
@@ -167,9 +167,10 @@
 //! engine cannot certify refuses [`ShellError::CavityUncertified`]. The
 //! planar gates above run first, as the closed-form refusal.
 //!
-//! The shell asks it at `Interval` and `Sym` over it. At `f64`, `Probe`
-//! and `Sym<f64>` it does not yet ([`CavityGate`]), and there **a curved
-//! crossing shells silently wrong**.
+//! The shell asks it at every scalar that shells: `f64`, `Probe`,
+//! `Interval` and `Sym` over either. The door answers at each, and asked
+//! at `f64` it refuses no valid shell the suite builds
+//! (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
 //!
 //! **Where the loud cases actually refuse.** A wall past a curved
 //! face's own reach refuses at the offset door's realized-radius floor,
@@ -514,8 +515,7 @@ pub enum ShellError<T: Real> {
         /// The wall thickness the shell was asked for.
         thickness: T,
     },
-    /// **The cavity crosses itself.** Where the shell asks
-    /// ([`CavityGate`]), the moved clone is asked E7's self-intersection
+    /// **The cavity crosses itself.** The moved clone is asked E7's self-intersection
     /// question over each operand solid's faces before it is inserted
     /// ([`cavity_embedded`]), and two points of one solid's faces that
     /// are not one point of its boundary were found coincident: somewhere
@@ -709,8 +709,9 @@ impl<T: Real> ShellError<T> {
                 refusal: ThicknessRefusal::Band(_),
             } => write!(
                 f,
-                "the wall thickness ({thickness:?} m) is not certifiably positive. Recourse: \
-                 supply a positive thickness"
+                "the wall thickness ({thickness}) is not certifiably positive. Recourse: \
+                 supply a positive thickness",
+                thickness = geom_core::prose::computed(thickness, geom_core::Dimension::Length)
             ),
             Self::Thickness {
                 refusal: ThicknessRefusal::Size(refusal),
@@ -734,14 +735,16 @@ impl<T: Real> ShellError<T> {
             ),
             Self::Partition { shell, error } => write!(
                 f,
-                "the thin solid around void {shell:?} could not be partitioned out: {}",
+                "the thin solid around void {shell} could not be partitioned out: {}",
                 read_at(error, at)
             ),
             Self::WallClearance { gap, needed, .. } => write!(
                 f,
-                "two faces face each other across {gap:?} m of material and the two walls \
-                 need {needed:?} m, so the cavity would self-intersect. Recourse: \
-                 {THINNER_WALL}"
+                "two faces face each other across {gap} of material and the two walls \
+                 need {needed}, so the cavity would self-intersect. Recourse: \
+                 {THINNER_WALL}",
+                gap = geom_core::prose::computed(gap, geom_core::Dimension::Length),
+                needed = geom_core::prose::computed(needed, geom_core::Dimension::Length)
             ),
             Self::OffsetsCross { .. } => write!(
                 f,
@@ -819,7 +822,7 @@ impl<T: Real> ShellError<T> {
             Self::Rim { face, error } => {
                 write!(
                     f,
-                    "the rim surgery on face {face:?} refused: {}",
+                    "the rim surgery on face {face} refused: {}",
                     read_at(error, at)
                 )
             }
@@ -982,10 +985,10 @@ impl<T: Real> AsShelled<'_, T> {
         match self.0 {
             R::ReanchorCollapse { offset, .. } => write!(
                 f,
-                "a wall {:?} m thick reaches or passes the far end of an edge beside the face, \
+                "a wall {} thick reaches or passes the far end of an edge beside the face, \
                  which would leave that edge no length. Recourse: use a wall thinner than that \
                  edge is long",
-                offset.abs()
+                geom_core::prose::computed(&offset.abs(), geom_core::Dimension::Length)
             ),
             R::ApexWindow { .. } => write!(
                 f,
@@ -997,18 +1000,21 @@ impl<T: Real> AsShelled<'_, T> {
                 ..
             } => write!(
                 f,
-                "a wall this thick leaves the {} face a radius of {realized:?} m, at or below \
+                "a wall this thick leaves the {} face a radius of {realized}, at or below \
                  zero. Recourse: use a wall thinner than the face's radius",
-                kind.adjective()
+                kind.adjective(),
+                realized = geom_core::prose::computed(realized, geom_core::Dimension::Length)
             ),
             R::Offset {
                 error: O::TorusRing { realized_minor },
                 ..
             } => write!(
                 f,
-                "a wall this thick grows the toroidal face's tube radius to {realized_minor:?} \
-                 m, as large as its ring radius, so the face would cross itself. Recourse: \
-                 {THINNER_WALL}"
+                "a wall this thick grows the toroidal face's tube radius to {realized_minor}, \
+                 as large as its ring radius, so the face would cross itself. Recourse: \
+                 {THINNER_WALL}",
+                realized_minor =
+                    geom_core::prose::computed(realized_minor, geom_core::Dimension::Length)
             ),
             R::Fit {
                 error: fit @ F::Meter(error),
@@ -2465,8 +2471,13 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             T::region_lane(),
         )
         .map_err(|refusal| ShellError::Carry { refusal })?;
-    let body = T::finish(crate::Built::of(out_body).recording(carried), tol)
-        .map_err(|findings| ShellError::NotValid { findings })?;
+    let body = T::finish(
+        crate::Built::of(out_body)
+            .recording(carried)
+            .built_from([operand]),
+        tol,
+    )
+    .map_err(|findings| ShellError::NotValid { findings })?;
     Ok(Shelled { body, naming })
 }
 
@@ -4465,7 +4476,7 @@ pub(crate) fn rechart_rekeyed<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     (face, r#loop): (FaceKey, crate::entity::LoopKey),
     (dead, live): (crate::geometry::SurfaceKey, crate::geometry::SurfaceKey),
-    sense: bool,
+    sense: geom_brep::FaceSense,
     tol: Tol,
 ) -> Result<(), EulerOpError> {
     let descriptions = loop_rekeyed(body, r#loop, dead, live);
@@ -4490,8 +4501,7 @@ pub(crate) fn rechart_rekeyed<T: Decide + crate::props::AtRestPolicy>(
 /// unusable on curved walls because a shelled tube's concentric walls
 /// overlap boxes by construction, so a curved gate of that shape would
 /// refuse the verb's own acceptance fixtures; [`cavity_embedded`] reads
-/// the curved pairs on the moved clone instead, where [`CavityGate`]
-/// says it asks (module docs).
+/// the curved pairs on the moved clone instead (module docs).
 ///
 /// **Conservative in the #571 direction.** Footprint overlap is tested
 /// on projected bounding boxes of each face's whole boundary, arcs
@@ -4598,21 +4608,14 @@ fn wall_clearance<T: Decide>(
     Ok(())
 }
 
-/// **The cell-pair budget of ONE solid's cavity self-intersection
-/// question** ([`cavity_embedded`]), the document door's default for its
-/// whole-body question (`editor_core::clearance::DEFAULT_MAX_CELL_PAIRS`).
-/// It applies per solid, so an `N`-solid operand may spend `N` times it.
-/// A recorded run dial: exhausting it refuses typed and never answers.
-const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
-
 /// **The cavity is embedded**: the verdict door
 /// ([`crate::clearance::embedded`]) asked of the moved clone once per
 /// operand solid, over that solid's faces — every one against every one
 /// and itself — before the void door grafts it. A verified crossing
 /// refuses [`ShellError::CavityCrosses`] with its witness, and a refusal
 /// of the question [`ShellError::CavityUncertified`]; the gate never
-/// passes a cavity it did not certify. It asks where [`CavityGate::at`]
-/// says it does.
+/// passes a cavity it did not certify. It asks at every scalar that
+/// shells.
 ///
 /// **A face is never read against another solid's.** The shell of an
 /// assembly is each piece's shell (`shell(p ⊔ q)` is
@@ -4634,21 +4637,21 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
     tol: Tol,
     band: Band,
 ) -> Result<(), ShellError<T>> {
-    use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
-    match CavityGate::at::<T>() {
-        CavityGate::Asks => {}
-        CavityGate::WaitsOnTheEngineRows => return Ok(()),
-    }
+    use crate::clearance::{Asked, Embedding, GATE_BUDGETS, embedded_at_rest};
     let geometric = crate::geometric(cavity, tol).map_err(|findings| ShellError::NotValid {
         findings: crate::NotFinished::new(findings),
     })?;
-    let budgets = Budgets {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-        max_cell_pairs: CAVITY_MAX_CELL_PAIRS,
-    };
     for &solid in solids {
         scope.re_scope(cavity, &[solid]);
-        match embedded(&geometric, scope.faces_in_scope(), band, budgets).verdict {
+        match embedded_at_rest(
+            &geometric,
+            scope.faces_in_scope(),
+            Asked::Every,
+            band,
+            GATE_BUDGETS,
+        )
+        .verdict
+        {
             Embedding::Embedded => {}
             Embedding::Crosses(crossing) => {
                 let (face, other) = crossing.faces();
@@ -4664,33 +4667,6 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
         }
     }
     Ok(())
-}
-
-/// **Whether the shell asks its cavity the verdict door at a scalar.**
-///
-/// The door answers at every scalar with certification rights, but the
-/// shell asks it only where the clearance measure answers
-/// ([`crate::AtRestPolicy::clearance_lane`]: `Interval` and `Sym` over
-/// it). At `f64`, `Probe` and `Sym<f64>` the engine cannot yet certify
-/// 32 valid shells the suite builds (spheres, domes and tori out of
-/// pairs, departure-floor refusals), so asking there would refuse them.
-/// The switch waits on those engine rows:
-/// `work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`.
-enum CavityGate {
-    /// The cavity is asked.
-    Asks,
-    /// The cavity is not asked, and a curved crossing shells silently
-    /// wrong (module docs).
-    WaitsOnTheEngineRows,
-}
-
-impl CavityGate {
-    fn at<T: Decide + crate::props::AtRestPolicy>() -> Self {
-        match T::clearance_lane() {
-            Some(_) => Self::Asks,
-            None => Self::WaitsOnTheEngineRows,
-        }
-    }
 }
 
 /// One planar face reduced to what the clearance gate reads: its
@@ -5148,7 +5124,9 @@ enum EdgeArc<T: Real> {
 /// parameter, so it is the carrier's `(t₀, t₁)` reversed on a minus
 /// half-edge. A piece holds its arc, and so the region between the arc
 /// and its chord, in a ball about the window's midpoint point, radius a
-/// bound on the carrier's speed times the window's half-width. It also
+/// bound on the carrier's speed over that window alone
+/// ([`geom::carrier_speed::speed_between`], never the whole carrier's)
+/// times the window's half-width. It also
 /// lies in its cover's ball ([`geom::cover::Cover::ball`], a spline's
 /// control net's, a spiric's period's), which is the smaller for a
 /// strongly rational or tightly knotted net, so a piece is read in the
@@ -5157,8 +5135,6 @@ enum EdgeArc<T: Real> {
 #[derive(Clone)]
 struct ArcPiece<T: Real> {
     carrier: geom::Curve3<T>,
-    /// The carrier's speed bound, metres per unit of its parameter.
-    speed: geom_core::SupSpeed<T>,
     /// For a spline, the ball holding its whole control net.
     hull: Option<(geom_core::Point3<T>, T)>,
     /// From the start vertex's parameter to the end vertex's.
@@ -5166,19 +5142,17 @@ struct ArcPiece<T: Real> {
 }
 
 impl<T: Decide> ArcPiece<T> {
-    /// The piece that is `carrier` over `(t0, t1)`, read at `speed` and
-    /// inside `hull` when there is one, run forward along a plus
-    /// half-edge and backward along a minus one.
+    /// The piece that is `carrier` over `(t0, t1)`, read inside `hull`
+    /// when there is one, run forward along a plus half-edge and backward
+    /// along a minus one.
     fn along(
         carrier: &geom::Curve3<T>,
-        speed: geom_core::SupSpeed<T>,
         hull: Option<(geom_core::Point3<T>, T)>,
         (t0, t1): (T, T),
         plus: bool,
     ) -> Self {
         Self {
             carrier: carrier.clone(),
-            speed,
             hull,
             window: if plus { (t0, t1) } else { (t1, t0) },
         }
@@ -5188,7 +5162,8 @@ impl<T: Decide> ArcPiece<T> {
     fn ball(&self) -> (geom_core::Point3<T>, T) {
         let (t0, t1) = self.window;
         let centre = self.carrier.mid_point(t0, t1);
-        let radius = geom_core::bisect::reach(self.speed, (t0, t1));
+        let speed = geom::carrier_speed::speed_between(&self.carrier, t0, t1).1;
+        let radius = geom_core::bisect::reach(speed, (t0, t1));
         let Some((hull_centre, hull_radius)) = self.hull else {
             return (centre, radius);
         };
@@ -5493,7 +5468,6 @@ fn moved_walls<T: Decide>(
                             | geom::Curve3::Nurbs(_)
                             | geom::Curve3::Periodic(_) => EdgeArc::Arc(ArcPiece::along(
                                 curve.carrier(),
-                                geom::carrier_speed::speed_range(curve.carrier()).1,
                                 cover
                                     .as_ref()
                                     .and_then(|c| c.as_ref().ok())
@@ -5590,7 +5564,7 @@ fn boxes_apart<T: Decide>(a: &MovedWall<T>, b: &MovedWall<T>, band: Band) -> boo
 /// read out of its walk.
 #[track_caller]
 fn inward<T: Real>(body: &Body<T>, face: FaceKey, thickness: T) -> T {
-    if proven(&body.faces, face, EntityId::Face).sense {
+    if (proven(&body.faces, face, EntityId::Face).sense).same_sense() {
         -thickness
     } else {
         thickness
@@ -6360,7 +6334,6 @@ mod tests {
                     end,
                     curve: EdgeArc::Arc(ArcPiece::along(
                         carrier,
-                        geom::carrier_speed::speed_range(carrier).1,
                         carrier
                             .cover_over(geom::cover::ParamWindow::new(params.0, params.1))
                             .ok()
@@ -6447,7 +6420,7 @@ mod tests {
             .cover_over(geom::cover::ParamWindow::new(0.0, 1.0))
             .ok()
             .map(|c| c.ball());
-        let piece = ArcPiece::along(&carrier, speed, hull, (0.0, 1.0), true);
+        let piece = ArcPiece::along(&carrier, hull, (0.0, 1.0), true);
         let (centre, radius) = piece.ball();
         assert!(
             speed.get() * 0.5 > 50.0,

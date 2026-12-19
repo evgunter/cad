@@ -126,7 +126,7 @@ fn role_read_is_the_aimed_ray() {
     // Finished before the bracket opens, so it holds the classification's
     // reads alone.
     let body = voided();
-    let bracket = geom_core::k_stats::Bracket::open();
+    let bracket = geom_core::scope::Bracket::open();
     let classes = classify_shells(&body, Tol::witness()).unwrap();
     let read: Vec<&str> = bracket
         .finish()

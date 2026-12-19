@@ -635,7 +635,7 @@ mod rows {
                 geom_core::UnitVec3::exact_y(),
                 h,
                 Vec3::new(1.0, 0.0, 0.0),
-                sense,
+                geom_brep::FaceSense::of_same_sense(sense),
             );
             let unit = geom_core::test_support::fixture_lever(1.0);
             let sector = BoolSector {
@@ -693,7 +693,7 @@ mod rows {
             geom_core::UnitVec3::checked(down * -1.0),
             half,
             side,
-            true,
+            geom_brep::FaceSense::ALONG,
         );
         let arm = geom_core::test_support::fixture_lever(arm);
         BoolSector {

@@ -650,7 +650,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use geom_core::Interval;
-    use geom_core::k_stats::Bracket;
+    use geom_core::scope::Bracket;
 
     use super::{SPAN_WEIGHT_MAX, halvings_to_settle};
 

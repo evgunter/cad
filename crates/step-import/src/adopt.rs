@@ -142,7 +142,8 @@ fn designate_faces(
             })?
             .outer;
         if outer != lk {
-            body.mfkrh_plug(lk, true).map_err(op_err)?;
+            body.mfkrh_plug(lk, geom_brep::FaceSense::ALONG)
+                .map_err(op_err)?;
         }
     }
     // Re-mint outer faces in FILE order (fixed-point discipline): the
@@ -175,7 +176,8 @@ fn designate_faces(
                 what: "internal: no parking face for the face-order re-mint",
             })?;
             body.kfmrh(park, f_cur).map_err(op_err)?;
-            body.mfkrh_plug(lk, true).map_err(op_err)?;
+            body.mfkrh_plug(lk, geom_brep::FaceSense::ALONG)
+                .map_err(op_err)?;
         }
     }
     // Designate: each file face's rings become rings of its outer's
@@ -275,11 +277,11 @@ fn attach_surfaces(
         let surface = match attached.get(&spec.record) {
             Some(&key) => FaceSurface::Shared {
                 key,
-                sense: spec.sense,
+                sense: geom_brep::FaceSense::of_same_sense(spec.sense),
             },
             None => FaceSurface::New {
                 surface: solid.surfaces[&spec.record].surface.clone(),
-                sense: spec.sense,
+                sense: geom_brep::FaceSense::of_same_sense(spec.sense),
             },
         };
         let key = body.set_face_surface(fk, surface).map_err(op_err)?;

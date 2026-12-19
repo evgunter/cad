@@ -182,6 +182,8 @@ pub const PROJECT_EPS_COSINE: f64 = 1e-12;
 /// dispositions are issue #874. **Not an as-of-date claim** —
 /// `geom/tests/dual_foot_tangent.rs` pins the reported tangents and goes
 /// red the day #874 moves them.
+// sole-bounds: selection — the freeze site itself, and the home of the locally-constant condition
+// DL5(b) turns on (#874)
 pub(crate) fn mid<T: Bounds>(v: T) -> f64 {
     geom_core::bracket_mid((v.lo(), v.hi()))
 }

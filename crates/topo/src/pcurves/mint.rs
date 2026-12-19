@@ -239,18 +239,18 @@ impl PcurveMintError {
             ),
             Self::NoCarrier { half_edge } => write!(
                 f,
-                "the edge of half-edge {half_edge:?} is null scaffolding with no carrier yet, \
+                "the edge of half-edge {half_edge} is null scaffolding with no carrier yet, \
                  so it has no chart image. Recourse: describe the edge \
                  (`Body::set_edge_curve`), then ask again"
             ),
             Self::Certify { half_edge, error } => write!(
                 f,
-                "the pcurve of half-edge {half_edge:?} failed certification: {}",
+                "the pcurve of half-edge {half_edge} failed certification: {}",
                 geom_brep::recourse::read_at(error, at)
             ),
             Self::LoopDiscontinuity { half_edge } => write!(
                 f,
-                "the pcurve of half-edge {half_edge:?} does not meet its predecessor's in \
+                "the pcurve of half-edge {half_edge} does not meet its predecessor's in \
                  its face's chart. \
                  Recourse: drop the face's rows if it was edited after they were stored, \
                  for the finish to derive them again; if that derivation refuses too, repair \
@@ -258,7 +258,7 @@ impl PcurveMintError {
             ),
             Self::LoopNotClosed { face } => write!(
                 f,
-                "the pcurves of a loop of face {face:?} do not close in its chart (the \
+                "the pcurves of a loop of face {face} do not close in its chart (the \
                  azimuth advance is neither zero nor one full period). Recourse: drop the \
                  loop's rows after any surgery, for the finish to derive them again; if that \
                  derivation refuses too, repair the loop"
@@ -269,14 +269,14 @@ impl PcurveMintError {
                 half_edge,
             } => write!(
                 f,
-                "loop {lp:?} of face {face:?} passes so near a sphere pole or cone apex at \
-                 half-edge {half_edge:?} that its azimuth period is decided with less room than \
+                "loop {lp} of face {face} passes so near a sphere pole or cone apex at \
+                 half-edge {half_edge} that its azimuth period is decided with less room than \
                  the joint bound, so its winding is not read; there is nothing in the body to \
                  repair. {JOINT_WITHOUT_ROOM_RECOURSE}"
             ),
             Self::MissingCache { half_edge } => write!(
                 f,
-                "half-edge {half_edge:?} carries no pcurve although its face's chart mints \
+                "half-edge {half_edge} carries no pcurve although its face's chart mints \
                  them: the body changed after its rows were completed. Recourse: finish the \
                  body, which completes its rows, and report the op that returned it"
             ),
@@ -289,28 +289,27 @@ impl PcurveMintError {
             ),
             Self::RowInterval { half_edge } => write!(
                 f,
-                "the pcurve of half-edge {half_edge:?} is stated over a carrier interval that \
+                "the pcurve of half-edge {half_edge} is stated over a carrier interval that \
                  is not its edge's: the body changed after minting. Recourse: re-mint the \
                  body, and report the op that returned it"
             ),
-            Self::Escalated { half_edge, cause } => write!(
-                f,
-                "the pcurve at half-edge {half_edge:?} escalated: {cause}"
-            ),
+            Self::Escalated { half_edge, cause } => {
+                write!(f, "the pcurve at half-edge {half_edge} escalated: {cause}")
+            }
             Self::NetStretchUndecided { half_edge, cause } => write!(
                 f,
-                "the joint into half-edge {half_edge:?} lies on a spline net closed in v whose \
+                "the joint into half-edge {half_edge} lies on a spline net closed in v whose \
                  v sections are too close to collapsing to decide its v periods: {cause}"
             ),
             Self::SingularTurn { half_edge, miss } => write!(
                 f,
-                "the joint into half-edge {half_edge:?} lies on its face's pole or apex, and \
+                "the joint into half-edge {half_edge} lies on its face's pole or apex, and \
                  {miss}, so the face's side of the point is not decided. {SINGULAR_TURN_RECOURSE}"
             ),
             Self::Band(e) => write!(f, "{e}"),
             Self::PlaceholderChart { face } => write!(
                 f,
-                "face {face:?}: {}, so nothing on it can be metred. {PLACEHOLDER_RECOURSE}",
+                "face {face}: {}, so nothing on it can be metred. {PLACEHOLDER_RECOURSE}",
                 geom_brep::PENDING_SURFACE
             ),
         }

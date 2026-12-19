@@ -504,7 +504,20 @@ the table.
   `Line` and `Circle` edges; where an edge is an `Ellipse`, `Spiric` or
   NURBS carrier that crossing passes (a vertex standing on a vertex is
   still seen; why the nesting arm does not answer a crossing itself:
-  `validate::ring_nesting`'s doc).
+  `validate::ring_side`'s doc).
+
+  **Two rings are read against each other the same way**: on every
+  pair of rings of a planar face the contact arms clear, each ring's
+  vertices are read against the other's region by the same instrument,
+  and a vertex of one inside the other is refused
+  (`ValidationError::RingInsideRing`, naming both rings and the
+  vertex), since the face covers neither hole; a pair neither reading
+  decides, where a query refused, is
+  `ValidationError::RingPairNestingUndecided`. A lone-vertex ring is
+  read as its one vertex: on another ring, inside it, or on another
+  lone vertex's point, it is refused. A ring that is one whole-turn
+  circle on one vertex is a loop the walk refuses, so a ring whose box
+  meets it is undecided unless a vertex places the pair.
 
   **Why nothing caught it, and the transferable lesson.** Not "the rim
   lift never had a consumer": `offd2_r1_probes::probe_opened_vessel_cup`
