@@ -2924,7 +2924,8 @@ enum Zero {
     /// sides are two clips', or the cell's own where the vertex's lines
     /// touch them and no clip off those sides holds it ([`rect_corners`]),
     /// or a plane's line corner's, the vertex shared alone at the end of
-    /// its reach along the line ([`present_plane_corner`]).
+    /// its reach along the line, or with that reach cut at the vertex
+    /// ([`present_plane_corner`]).
     Point(Side, Side, VertexKey),
     /// One side through a vertex, the only cell the pair shares in
     /// reach: the one clip of a chart presentation the vertex lies on
@@ -14077,6 +14078,20 @@ fn present_line_corner<'a>(
 /// corner of `R` ([`Zero::Point`]) or a point inside its side
 /// ([`Zero::Through`]: the face's points on the side are the line
 /// edge's); and nothing where nothing is shared ([`OnShared::Nothing`]).
+///
+/// **At a vertex shared alone inside `R`'s reach along the line**, `R` is
+/// cut at the vertex where nothing in reach bounds the face but `E` and
+/// `O` (no wall beside, no far corner) and `O` strictly moves away from
+/// the vertex along the line wherever it is in `R` ([`leaves_line`] on
+/// the line's axis, `O`'s start conceded within the band as above). Then
+/// `R` past the vertex, away from `E`, holds no boundary: `E` is on its
+/// own side of the vertex and `O` is decided off it. That part meets
+/// `R`'s part below the line, which lies outside the face, so it lies
+/// outside too, and the face's part of the cell is in the quadrant at
+/// the vertex, whose corner is the zero ([`Zero::Point`]). A horn, whose
+/// curve leaves along `E`'s own ray, is the case that needs it: read
+/// through the vertex, its region holds a coplanar sector beside it past
+/// the vertex, which no plane through the line parts.
 fn present_plane_corner<'a>(
     piece: &Piece<'a>,
     c: Corner,
@@ -14268,6 +14283,42 @@ fn present_plane_corner<'a>(
     if !walls_read(piece, &beside, band, above) {
         return Err(local_none(line!()));
     }
+    // At a vertex shared alone inside `R`'s reach along the line, `R`
+    // past the vertex, away from `E`, is cut off where nothing but `E` and
+    // `O` is in reach and `O` strictly moves away from the vertex along
+    // the line's axis within `R` ([`leaves_line`] on that axis): then
+    // that part holds no boundary, meets the part below the line, and so
+    // lies outside the face, and the vertex is a corner of what is left.
+    let x = match c.on {
+        OnShared::Alone
+            if x.0 < vx
+                && vx < x.1
+                && beside.is_empty()
+                && second.is_none()
+                && End::of(o, c.vertex).is_some_and(|end| {
+                    leaves_line(
+                        c.vertex,
+                        &reach,
+                        false,
+                        &h,
+                        (span.0.lo(), span.1.hi()),
+                        end,
+                        (Axis::U, if vertex_first { 1.0 } else { -1.0 }),
+                        None,
+                        [at(vx), at(0.0)],
+                        band,
+                    )
+                    .is_ok()
+                }) =>
+        {
+            if vertex_first {
+                (vx, x.1)
+            } else {
+                (x.0, vx)
+            }
+        }
+        _ => x,
+    };
     // The face's points on `y = 0` in `R` are the line's edge's, so the
     // zero is what of it the pair shares: the whole side; the vertex, a
     // corner of `R` or a point of its side; or nothing.
@@ -64421,11 +64472,12 @@ mod lens_reading_rows {
     /// decided. [`plane_horn`]'s cell through [`present_plane`], the whole
     /// dispatch: the quadrant refuses the horn `Local`, the line reads it
     /// from the tie. Tied toward the face, at a vertex shared alone, it is
-    /// the line's side through `V`; with nothing shared, the same region
-    /// with no zero. Tied away, or with no tie kept, nothing reads it at
-    /// either share. Red if the tie is read at only one share, if the zero
-    /// names the line's side off a shared line, or if a horn the tie does
-    /// not decide is read.
+    /// the line's face side cut at `V`, which the horn leaves forward along
+    /// the line, `V` its corner; with nothing shared, the line's face side
+    /// whole, with no zero. Tied away, or with no tie kept, nothing reads it
+    /// at either share. Red if the tie is read at only one share, if the
+    /// zero names the line's side off a shared line, or if a horn the tie
+    /// does not decide is read.
     #[test]
     fn a_horn_off_a_shared_line_is_read_from_its_tie_its_zero_named_by_the_share() {
         use super::margin_rows::key;
@@ -64439,20 +64491,20 @@ mod lens_reading_rows {
                 ..horn_piece([1, 2], 1.0, parting)
             };
             match present_plane(&piece, &[], near, band()) {
-                Ok(Presentation::Of(q)) => Ok((q.y.0, q.zero)),
+                Ok(Presentation::Of(q)) => Ok(((q.x.0, q.y.0), q.zero)),
                 Ok(_) => Err(None),
                 Err(e) => Err(Some(e)),
             }
         };
         let alone = read(1.0, &[key(11)]);
         assert!(
-            matches!(&alone, Ok((y, Zero::Through(Side::YLo, a, v)))
-                if *y == 0.0 && a.edges == [key(1)] && *v == key(11)),
-            "tied toward the face, the vertex shared alone: the line's side through V: {alone:?}"
+            matches!(&alone, Ok(((x, y), Zero::Point(Side::XLo, Side::YLo, v)))
+                if *x == 0.0 && *y == 0.0 && *v == key(11)),
+            "tied toward the face, the vertex shared alone: the quadrant at V: {alone:?}"
         );
         let nothing = read(1.0, &[]);
         assert!(
-            matches!(&nothing, Ok((y, Zero::None)) if *y == 0.0),
+            matches!(&nothing, Ok(((x, y), Zero::None)) if *x < 0.0 && *y == 0.0),
             "tied toward the face, nothing shared: the line's face side, no zero: {nothing:?}"
         );
         for (parting, what) in [(-1.0, "tied away"), (0.0, "no tie kept")] {
