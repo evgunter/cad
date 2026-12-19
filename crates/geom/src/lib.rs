@@ -186,7 +186,7 @@ pub use curves::{
     EllipseInvalid, FIT_REMOVAL_BUDGET, FitError, FitOutcome, Foot, Line, LinePair, MajorFrame,
     Nearest, NurbsCurve2, NurbsCurve3, OnCarrier, PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, ParamSide,
     PeriodicError, PeriodicNurbs3, PeriodicViewError, PieceRead, PieceStep, PieceWalkRefusal,
-    Position, Projection2, Projection3, ProjectionInconclusive, Ray, RefitSkip, SeamSide,
+    Position, Projection2, Projection3, ProjectionRun2, ProjectionRun3, Ray, RefitSkip, SeamSide,
     SpiricInvalid, SpiricRegime, SpiricWindow, arc_past, compose_chain, conic_period, crest_roots,
     ellipse_level_clearance, jet_product, level_clearance, spiric_curvature_sup, spiric_f_range,
     spiric_period, spiric_period_rate_bounds, spiric_radial, spiric_rate_bounds, spiric_regime,
@@ -199,17 +199,17 @@ pub use periodic::periodic_window_may_hold;
 pub use rows::{RING_ROW, RadiusMint, RadiusSite, SpiricReader, SpiricRegimeSites};
 pub use stored_lengths::{StoredLength, StoredLengths};
 // The §6.1 policy module is interior — its body is the argument for
-// these four values, not API — but the values themselves are the
+// these values, not API — but the values themselves are the
 // public names both halves' callers have always used.
-pub use projection_policy::{
-    PROJECT_EPS_COSINE, PROJECT_EPS_POINT, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN,
-};
+pub use projection_policy::{Along, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, ProjectionStop};
+#[doc(hidden)]
+pub use projection_policy::{MUTANT_SITES as PROJECT_MUTANT_SITES, mutant as projection_mutant};
 pub use surfaces::{
     AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, HalfAngle, HalfAngleRefusal,
     NotARadius, NotARing, NotARingTorus, NotASheet, NurbsSurface, OffsetCertificate,
     OffsetClassification, Radius, RadiusNotPositive, RadiusRefusal, RingTorus, RunSide, SheetApex,
     SheetSide, SpanBeside, SpindleEnd, SpindleMiss, SpindleSheet, SpineMiss, SpineRegular, Surface,
     SurfaceData, SurfaceDatum, SurfaceDescription, SurfaceJet, SurfaceJet3, SurfaceKind,
-    SurfacePairing, SurfaceProjection, SurfaceProjectionInconclusive, SurfaceSpec, SurfaceWindow,
+    SurfacePairing, SurfaceProjection, SurfaceProjectionRun, SurfaceSpec, SurfaceWindow,
     meridian_side, sheet_apex, sheet_distance,
 };

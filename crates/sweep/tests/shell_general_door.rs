@@ -220,7 +220,10 @@ fn a_curved_spline_cap_moves_with_its_sides_where_its_certificates_hold_row() {
         let height = if p.z > 0.5 {
             // The fit stands within ε of the offset surface, and the
             // corner within ε of the fit.
-            let foot = bump.project(p).expect("the corner projects onto the cap");
+            let foot = bump
+                .project(p)
+                .best
+                .expect("the corner projects onto the cap");
             (foot.distance - T).abs() - eps
         } else {
             (p.z - T).abs()

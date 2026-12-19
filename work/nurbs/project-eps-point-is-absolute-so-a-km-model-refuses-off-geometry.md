@@ -66,3 +66,31 @@ is this one.
 - So the refusal is the stop criterion's, not a miss. A residual
   already decided Zero against the band at that distance needs no
   orthogonality.
+
+## 2026-12-15 — deleted by ONEROUND's `oneround/loop-stops`
+
+`PROJECT_EPS_POINT` is gone with both of its exits (coincidence and
+stagnation). A projection settles on the cosine or where an iterate
+repeats, and otherwise stops short at its budget, naming the stop
+(`geom::ProjectionStop`) and carrying its best iterate
+(`NurbsSurface::stopped_at`, `NurbsCurve3::stopped_at`). Each consumer
+reads that at its band, listed in the unit's PR. The sectarms foot rows
+record what moved (a kilometre-scale sphere × strip and plane × bump now
+certify where they refused). The m8_4 seam fixture scaled to 1024 m in
+this row was not re-run. Left open for KNOT to close.
+
+## 2026-12-18 — the review's design round (ONEROUND `oneround/loop-stops`, PR 9446)
+
+The state the 2026-12-15 section described changed after the review: a
+repeat no longer settles and the cosine test is gone. The projectors now
+form the residual locally (on the control net translated by `−P`), hold
+no tolerance, stop on their own progress (a zero step, a repeat, the
+budget, a degenerate step) and hand back their best iterate with its
+distance and the residual along the curve or surface; one reading door,
+`geom_brep::stopped_foot`, reads that at the caller's band. Local forming
+is what carries the kilometre poses now: on the head the guard row
+(`implicit_chart_section::a_sphere_cuts_the_strip_a_kilometre_out_in_the_same_two_arcs`)
+and the frontier row
+(`plane_nurbs_readings::the_plane_reads_the_kilometre_poses_through_its_foots_own_stop`,
+1000 to 4000 m) pass, and the sphere-and-strip seed a micron off the
+strip reads a branch at 300 and 1000 m. Left open for its program.
