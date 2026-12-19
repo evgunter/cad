@@ -4,11 +4,12 @@ Send ONE report back, under 100 lines, verdict first (APPROVE · APPROVE-WITH-FI
 
 ## What to read
 - **The author's own commits:** `git log --first-parent --no-merges 2214484da1..674df77ea3`. These are:
+  - the cost instrument and trace before the fix pass (`09d2dbc32b`, `669ab1f15c`, `0590abd80b`);
   - the fix pass, `bcda967778`, `0592c41208`, `c1b6232488`;
   - then `8a231feb01`, `48e3c57e1f`, `413532daaa`, and today's `41f76c0f8f`.
 
   Read also the diff of the unit's files between the two heads.
-- **The merges in the range:** your two review branches (`ca02fc3bde`, `2c31e0efc8`), and main at `6c4ddf3b89`, `18120bec5c`, and today's `96128b7f23` (main `eb7d6574d6`) and `674df77ea3` (main `8239a710bd`). For a merge M, what it wrote beyond the automatic merge is `t=$(git merge-tree --write-tree M^1 M^2 | head -1); git diff $t M`. Read that for each main merge, today's two above all: an approved delta does not cover code a merge re-wrote. The author's account of today's is in the PR body under "On main of 2026-12-19".
+- **The merges in the range:** your two review branches (`ca02fc3bde`, `2c31e0efc8`), and main at `714a7ce2df`, `4e116bc07e`, `6c4ddf3b89`, `18120bec5c`, and today's `96128b7f23` (main `eb7d6574d6`) and `674df77ea3` (main `8239a710bd`). For a merge M, what it wrote beyond the automatic merge is `t=$(git merge-tree --write-tree M^1 M^2 | head -1); git diff $t M`. Read that for each main merge, today's two above all: an approved delta does not cover code a merge re-wrote. The author's account of today's is in the PR body under "On main of 2026-12-19".
 - **The PR body as it now stands**, rewritten in place. Its section "The fix list, answered" is the author's account of each item of the one fix list both your reports fed: A1-A3, B and C1-C8, by the ids it uses.
 
 ## What I ask
