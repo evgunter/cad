@@ -65174,10 +65174,13 @@ mod lens_reading_rows {
         matches!(read, Ok(Zero::Curve(_, c)) if c.along.edges == [key(2)] && c.run.is_none())
     }
 
+    /// A cell's `(s, w)` ranges in the ray's frame.
+    type HornCell = ((f64, f64), (f64, f64));
+
     /// The cells [`horn_on_a_ray`]'s rows read, in the ray's frame: one
     /// holding `V`, and one beside it holding both edges with `V` out of
     /// reach (its `w` turned with the bend).
-    const HORN_CELLS: [(&str, ((f64, f64), (f64, f64)), bool); 2] = [
+    const HORN_CELLS: [(&str, HornCell, bool); 2] = [
         ("holding V", ((-0.01, 0.05), (-0.01, 0.01)), true),
         ("beside V", ((0.02, 0.03), (-0.002, 0.002)), false),
     ];
