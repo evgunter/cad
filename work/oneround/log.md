@@ -3092,3 +3092,9 @@ Times in this entry are clock readings where given. The first three items happen
   - F3 and M7 are killed at three ε.
   - The slow `cone_fuzz` seed red also fails on base `ce93c607b`; it belongs to SPLITDOOR's open row.
   - Accepted. The SR row is committed locally (`oneround/boolean-cones-row`, a child of the head). I push it as the PR's last commit and merge once CI 50475544366 is green.
+- 10:37Z **Corner fork, round 12 in** (`round-12/A.md`, `round-12/B.md` on the fork branch). **Both place the fault in the window's far end:** an outward-rounded float leaves a 1-ulp strip inside the seam copy's own enclosure.
+  - A: (a′), the far end at the seam edge's other stored use, gated on "holds".
+  - B, measured on `86914329a`: end a whole-turn window at the turn's INNER bound (`turns(1).lo()`). That alone takes the cone top from 28 refusals to 4, all mirrored legs. B also found that restoring main's reach, main's zero-width guard, or both does not clear the cone top, so (c) is not enough.
+  - Both reject (b). On the cone top the two ends are the same number.
+  - One pin moves: `a_revolved_ball_holds_only_after_it_splits` holds with no split (the verdict is unchanged).
+  - **One measurement to the corner lane:** the seam start plus the inner far end, behind a new env gate. Then: the cone top's 30 legs, the three ball guards, the revolved ball (does its pin assert the verdict or the work?), the cut rod, `a_nodes_corners_hold`, the pole window, and a per-leg print of whether A's end equals B's. If clean, the hosted slow set and the eight bodies at four ε.
