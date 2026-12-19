@@ -44,8 +44,8 @@ pub enum ChartWindowError {
 impl core::fmt::Display for ChartWindowError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::Stale(face) => write!(f, "the face key {face:?} does not resolve"),
-            Self::PendingFace(face) => write!(f, "face {face:?} has no surface yet"),
+            Self::Stale(face) => write!(f, "the face key {face} does not resolve"),
+            Self::PendingFace(face) => write!(f, "face {face} has no surface yet"),
             Self::Escalated(cause) => {
                 write!(f, "the face's outer loop's lift escalated: {cause}")
             }
@@ -60,7 +60,7 @@ impl core::fmt::Display for ChartWindowError {
             ),
             Self::NotClosed(face) => write!(
                 f,
-                "the outer loop of face {face:?} does not close in its chart: its joints \
+                "the outer loop of face {face} does not close in its chart: its joints \
                  compose to a winding no loop has"
             ),
         }

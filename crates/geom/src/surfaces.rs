@@ -80,7 +80,7 @@ pub use approx::{
 };
 pub use half_angle::{HalfAngle, HalfAngleRefusal};
 pub use nurbs::{NurbsSurface, RunSide, SpanBeside, SurfaceJet, SurfaceJet3, SurfaceWindow};
-pub use projection::{SurfaceProjection, SurfaceProjectionInconclusive};
+pub use projection::{SurfaceProjection, SurfaceProjectionRun};
 pub use radius::{NotARadius, Radius, RadiusNotPositive, RadiusRefusal};
 pub use ring::{NotARing, NotARingTorus, RingTorus};
 pub use sheet::{NotASheet, SheetSide, SpindleEnd, SpindleMiss, SpindleSheet};

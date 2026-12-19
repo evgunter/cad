@@ -47,7 +47,7 @@ const SPIRIC_MIN_NODES: usize = 4;
 /// typed mid-surgery error.
 fn certified_curve(edge: EdgeView<'_, f64>) -> Result<&EdgeCurve<f64>, StepExportError> {
     edge.certified()
-        .ok_or(StepExportError::NullScaffoldEdge { edge: edge.key() })
+        .ok_or(StepExportError::NoCarrierEdge { edge: edge.key() })
 }
 
 /// The Part 21 emitter: id allocation and record accumulation.
@@ -752,7 +752,11 @@ impl<'a> Writer<'a> {
         let surface_key = face.surface;
         // The S10 orientation bit, emitted as `same_sense` (fn docs:
         // the two are the same predicate), turned over on a void's face.
-        let same_sense = if face.sense != reversed { ".T." } else { ".F." };
+        let same_sense = if face.sense.same_sense() != reversed {
+            ".T."
+        } else {
+            ".F."
+        };
         let surface = self
             .body
             .face_surface(face_key)

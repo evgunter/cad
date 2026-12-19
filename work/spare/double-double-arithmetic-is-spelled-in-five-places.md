@@ -93,3 +93,43 @@ inside `geom_core::exact` itself (its private `Dd`) and new ones in
 `geom-brep` (`pcurve_cache/spline_incidence/rows.rs`,
 `ssi/residual.rs`, `ssi/compensated.rs`) and `geom`
 (`cover/tests.rs`, `cover/tests/held_arc_sweep.rs`).
+
+## The walk's 16-value sum is read at `f64` (ONEROUND, 2026-12-18)
+
+Section 2 of PR 9001 settled after rounds 15 and 16: the walk's
+fourth-derivative bound on a torus, `Σ k⁴·|Aₖ|` over the amplitudes of
+`F = G(G + 4Rρ)` interpolated from 16 point values round the turn, is
+summed at `f64` (`crates/geom-brep/src/conic_distance.rs`,
+`ConicDistance::step_fourth`), so the walk keeps no double-double read.
+That makes it a use of this row's type rather than a sixth copy: the
+sum is the one place the walk would take a shared double-double type if
+one existed. On the batteries the double-double and the `f64` sums gave
+the same verdict and the same roots on every row (2,982 and 3,426
+carriers, 0 differing).
+
+**The caveat, an ellipse against a nearly closed ring, measured
+(2026-12-18).** There the 16 values of `F` run to about `(2R)⁴` while
+the amplitudes of its third and fourth harmonics can be far smaller,
+and the `f64` transform rounds each amplitude by about `u·max|F|`,
+either side, times `k⁴` (up to 256) in the sum, so the bound can read
+below the true `Σ k⁴·|Aₖ|`. Measured against the true sum
+(`conic_oracle::exact::Truth::step_fourth`, every value and sum in
+double-double) on every torus walk of the batteries v2 and v3 and a
+family aimed at the case (nearly round ellipses, `a/b − 1` from 1e-2 to
+1e-6, winding, along and tilted on the rings R 10 / r 9.9999, 100 /
+99.9, 300 / 299.99 and 495 / 494.99), at ε 1e-8, 1e-9, 1e-12 and
+1.37e-12: the `f64` sum reads at worst 1.8e-7 below the true one
+(relative) and 2.1e-4 off either way. In the units each verdict is
+decided in (the remainder it feeds, at each cell's width, near the
+decision's threshold) that is at most 3.8e-4 of the old admission floor
+`16·u·box` and 5.5e-5 of `32·u·D`; no clear, monotone or bisection
+verdict and no answer changes with the true sum in its place. The
+near-gap families are walls, whose walk reads no sum. A review's 672
+further poses, read in a coarser measure (the remainder at the walk's
+widest cell over its least ceiling, whatever the margin), found the
+worst at 2.79e-2 of `32·u·D` (an arc-held ellipse against R 0.05 /
+r 0.01 at (800, −600, 450)), still under the floor.
+`conic_distance`'s `the_sixteen_value_sum_fits_under_the_admission_floor`
+pins the worst poses of both, at a tenth of the floor. The sum stays a use of this row's type, not a
+need: a shared double-double type would make it exact, and nothing
+measured asks for that.

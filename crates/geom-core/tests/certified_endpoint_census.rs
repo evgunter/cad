@@ -787,11 +787,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ("crates/geom/src/azimuth.rs", 3, 3, ""),
     (
         "crates/geom/src/curves/nurbs.rs",
-        3,
-        3,
-        "`restricted` asks only of its hull weight (`h[3]`). Its two knot clip ends are safe \
-         whatever the ask: they select a span and are re-admitted, clamped to the span's own \
-         knots, by the blossom door (`admit`), which refuses one outside it",
+        2,
+        0,
+        "the 2 are `restricted`'s knot clip ends, safe whatever the ask: they select a span and \
+         are re-admitted, clamped to the span's own knots, by the blossom door (`admit`), which \
+         refuses one outside it. Its hull weight (`h[3]`) is asked through \
+         `certainly_positive`, which reads no endpoint here",
     ),
     ("crates/geom/src/curves/second_derivative.rs", 1, 1, ""),
     (
@@ -885,7 +886,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        425,
+        427,
         176,
         "Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
          c460cd0d68): 11 new reads are not yet dispositioned \
@@ -926,7 +927,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          read only where its three coordinates certify). A corner at a shared vertex is \
          decided on the plane through it, and under the graph off its root \
          (`corner_value`, its root read at V's outer end parameter held to the piece: 2 \
-         parameter reads, as the run's end is, class 2), by `is_zero`, whose `decide` \
+         parameter reads, as the run's end is, class 2; across a run's junction also off the \
+         next edge's root, read at that edge's outer end parameter held to its reach, \
+         `graph_run`: 2 more, class 2), by `is_zero`, whose `decide` \
          refuses a value that does not certify; the decision itself reads no \
          endpoint. The others are \
          safe at their sites by four classes. \

@@ -1,7 +1,7 @@
 ---
 id: a-double-double-sin-cos-and-dot
 kind: issue
-title: Dd has no sin/cos or three-vector dot, so four test oracles keep a private Taylor sin_cos and six a private [Dd; 3] dot
+title: Dd has no sin/cos or three-vector dot, so five test oracles keep a private Taylor sin_cos and six a private [Dd; 3] dot
 status: open
 opened: 2026-12-17
 priority: P4
@@ -15,12 +15,13 @@ cost: M
 sine or cosine and no three-vector dot. Each oracle that needs one keeps
 a private copy over `Dd`.
 
-Private Taylor `sin_cos`, four copies:
+Private Taylor `sin_cos`, five copies:
 
 - `crates/geom-brep/src/curve_face/conic_oracle/cone_cut.rs` `sin_cos`
 - `crates/sweep/examples/conic_past_band_probe.rs` `sin_cos`
 - `crates/geom/src/cover/tests/held_arc_sweep.rs` `sin_cos`
 - `crates/geom/src/cover/tests.rs` `stored_arc`'s `sin`
+- `crates/geom-brep/src/curve_face/conic_oracle/exact.rs` `sin_cos`, reduced by the nearest `π/8` and undone by `sixteenth` (it arrived from main in the merge of 2026-12-19)
 
 Private `[Dd; 3]` dot, six copies:
 

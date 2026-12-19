@@ -1056,8 +1056,9 @@ pub enum SelfCheck {
     RingWinding,
     /// Which way a one-vertex seam edge runs against its partner
     /// (`bool_zip_one_vertex_sense`, `zip::one_vertex_sense`): the two
-    /// halves leave one point along one conic, so a tangent too short
-    /// to read is a degenerate seam.
+    /// halves leave one point along one closed curve, or one arc between
+    /// two rays of a node, so a tangent or a span too short to read, or
+    /// a reading in band, is a degenerate seam.
     SeamSense,
 }
 
@@ -3322,7 +3323,7 @@ pub(in crate::boolean) mod tests {
                         along,
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -3402,7 +3403,7 @@ pub(in crate::boolean) mod tests {
             half.face,
             crate::euler::FaceSurface::New {
                 surface: plane(p0, along, diagonal),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("a face takes a plane through its diagonal");

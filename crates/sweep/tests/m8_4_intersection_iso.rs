@@ -171,7 +171,7 @@ fn intrinsic_seam_at(
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the exactly-planar wall restates as a plane");
@@ -443,7 +443,7 @@ fn rechart(body: &mut Body<f64>, old: topo::SurfaceKey, new: Surface<f64>) -> to
         fk,
         FaceSurface::New {
             surface: new,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the wall takes its restated chart")
@@ -1193,7 +1193,7 @@ fn an_exact_image_certifies_no_worse_than_its_interpolant() {
             .collect();
         let feet: Vec<_> = ts
             .iter()
-            .map(|&t| wall.project_from_seed(carrier.eval(t), u1, t).unwrap())
+            .map(|&t| wall.project_from_seed(carrier.eval(t), u1, t).best.unwrap())
             .collect();
         let mut knots = vec![t0];
         knots.extend(&ts);

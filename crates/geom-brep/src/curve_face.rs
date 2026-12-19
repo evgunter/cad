@@ -762,6 +762,8 @@ pub use cross::{
 pub use pose::{Form, Pose, PoseRefusal, PoseRung, Singular, Touch};
 pub use store::{Candidates, StoreRefusal, Stored, StoresCrossing};
 
+#[cfg(test)]
+mod bracket_rows;
 pub mod carrier_distance;
 pub mod circle_roots;
 pub mod circle_torus;
@@ -783,6 +785,8 @@ mod cull_rows;
 #[cfg(test)]
 mod door_reach_rows;
 pub mod ellipse_torus;
+#[cfg(test)]
+mod end_gap_edge_rows;
 pub mod end_root;
 #[cfg(test)]
 mod end_rule_rows;
@@ -799,6 +803,8 @@ mod pose_rows;
 mod review_rows;
 #[cfg(test)]
 mod rows;
+#[cfg(test)]
+mod slack_end_rows;
 pub mod spiric_plane;
 pub mod spline_face;
 mod store;

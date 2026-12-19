@@ -709,8 +709,9 @@ impl<T: Real> ShellError<T> {
                 refusal: ThicknessRefusal::Band(_),
             } => write!(
                 f,
-                "the wall thickness ({thickness:?} m) is not certifiably positive. Recourse: \
-                 supply a positive thickness"
+                "the wall thickness ({thickness}) is not certifiably positive. Recourse: \
+                 supply a positive thickness",
+                thickness = geom_core::prose::computed(thickness, geom_core::Dimension::Length)
             ),
             Self::Thickness {
                 refusal: ThicknessRefusal::Size(refusal),
@@ -734,14 +735,16 @@ impl<T: Real> ShellError<T> {
             ),
             Self::Partition { shell, error } => write!(
                 f,
-                "the thin solid around void {shell:?} could not be partitioned out: {}",
+                "the thin solid around void {shell} could not be partitioned out: {}",
                 read_at(error, at)
             ),
             Self::WallClearance { gap, needed, .. } => write!(
                 f,
-                "two faces face each other across {gap:?} m of material and the two walls \
-                 need {needed:?} m, so the cavity would self-intersect. Recourse: \
-                 {THINNER_WALL}"
+                "two faces face each other across {gap} of material and the two walls \
+                 need {needed}, so the cavity would self-intersect. Recourse: \
+                 {THINNER_WALL}",
+                gap = geom_core::prose::computed(gap, geom_core::Dimension::Length),
+                needed = geom_core::prose::computed(needed, geom_core::Dimension::Length)
             ),
             Self::OffsetsCross { .. } => write!(
                 f,
@@ -819,7 +822,7 @@ impl<T: Real> ShellError<T> {
             Self::Rim { face, error } => {
                 write!(
                     f,
-                    "the rim surgery on face {face:?} refused: {}",
+                    "the rim surgery on face {face} refused: {}",
                     read_at(error, at)
                 )
             }
@@ -902,6 +905,11 @@ fn cavity_refusal_said(
             arm.name()
         )
         .into(),
+        R::OpensWithinBand { .. } => {
+            "two walls meet at a corner where they open within the ambiguity band of each \
+             other, and the certificate cannot part them there"
+                .into()
+        }
         R::CollapsedChart { .. } => "a wall's chart collapses a side to a point".into(),
         R::TurnContradicted { .. } => {
             "two walls leave an edge they share the other way than the validity check read \
@@ -912,6 +920,11 @@ fn cavity_refusal_said(
         R::BoxDependent { .. } => {
             "an upper bound's pair was confirmed at one point only, which the cavity's \
              question never asks"
+                .into()
+        }
+        R::MaterialUnread { .. } => {
+            "a part of one side was not read against the other's material, which the \
+             cavity's question never asks"
                 .into()
         }
     }
@@ -932,14 +945,16 @@ fn cavity_refusal_ending(
         | R::BracketBudget { .. }
         | R::Budget { .. }
         | R::WitnessUnverified { .. } => format!("Recourse: {WALL_OR_GEOMETRY}").into(),
-        R::Unsupported { .. } | R::Uncertified { .. } | R::CollapsedChart { .. } => {
-            NOT_YET_ENDING.into()
-        }
+        R::Unsupported { .. }
+        | R::Uncertified { .. }
+        | R::OpensWithinBand { .. }
+        | R::CollapsedChart { .. } => NOT_YET_ENDING.into(),
         // The cavity asks the strict question, which has no upper bound
         // to prove, so a pointwise-only proof is the engine's defect.
         R::PoisonEnclosure { .. }
         | R::EmptyScope { .. }
         | R::BoxDependent { .. }
+        | R::MaterialUnread { .. }
         | R::TurnContradicted { .. } => KERNEL_DEFECT_ENDING.into(),
     }
 }
@@ -982,10 +997,10 @@ impl<T: Real> AsShelled<'_, T> {
         match self.0 {
             R::ReanchorCollapse { offset, .. } => write!(
                 f,
-                "a wall {:?} m thick reaches or passes the far end of an edge beside the face, \
+                "a wall {} thick reaches or passes the far end of an edge beside the face, \
                  which would leave that edge no length. Recourse: use a wall thinner than that \
                  edge is long",
-                offset.abs()
+                geom_core::prose::computed(&offset.abs(), geom_core::Dimension::Length)
             ),
             R::ApexWindow { .. } => write!(
                 f,
@@ -997,18 +1012,21 @@ impl<T: Real> AsShelled<'_, T> {
                 ..
             } => write!(
                 f,
-                "a wall this thick leaves the {} face a radius of {realized:?} m, at or below \
+                "a wall this thick leaves the {} face a radius of {realized}, at or below \
                  zero. Recourse: use a wall thinner than the face's radius",
-                kind.adjective()
+                kind.adjective(),
+                realized = geom_core::prose::computed(realized, geom_core::Dimension::Length)
             ),
             R::Offset {
                 error: O::TorusRing { realized_minor },
                 ..
             } => write!(
                 f,
-                "a wall this thick grows the toroidal face's tube radius to {realized_minor:?} \
-                 m, as large as its ring radius, so the face would cross itself. Recourse: \
-                 {THINNER_WALL}"
+                "a wall this thick grows the toroidal face's tube radius to {realized_minor}, \
+                 as large as its ring radius, so the face would cross itself. Recourse: \
+                 {THINNER_WALL}",
+                realized_minor =
+                    geom_core::prose::computed(realized_minor, geom_core::Dimension::Length)
             ),
             R::Fit {
                 error: fit @ F::Meter(error),
@@ -4465,7 +4483,7 @@ pub(crate) fn rechart_rekeyed<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     (face, r#loop): (FaceKey, crate::entity::LoopKey),
     (dead, live): (crate::geometry::SurfaceKey, crate::geometry::SurfaceKey),
-    sense: bool,
+    sense: geom_brep::FaceSense,
     tol: Tol,
 ) -> Result<(), EulerOpError> {
     let descriptions = loop_rekeyed(body, r#loop, dead, live);
@@ -5590,7 +5608,7 @@ fn boxes_apart<T: Decide>(a: &MovedWall<T>, b: &MovedWall<T>, band: Band) -> boo
 /// read out of its walk.
 #[track_caller]
 fn inward<T: Real>(body: &Body<T>, face: FaceKey, thickness: T) -> T {
-    if proven(&body.faces, face, EntityId::Face).sense {
+    if (proven(&body.faces, face, EntityId::Face).sense).same_sense() {
         -thickness
     } else {
         thickness

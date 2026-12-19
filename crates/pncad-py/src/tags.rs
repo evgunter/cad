@@ -369,10 +369,11 @@ pub fn mass_props_error_tag(err: &pncad::topo::MassPropsError) -> &'static str {
     use pncad::topo::MassPropsError as M;
     match err {
         M::Band { .. } => "band",
+        M::BaseUncopied { .. } => "base_uncopied",
         M::Face { .. } => "face",
         M::RingOnCurvedFace { .. } => "ring_on_curved_face",
         M::Corrupt { .. } => "corrupt",
-        M::NullScaffoldEdge { .. } => "null_scaffold_edge",
+        M::NoCarrierEdge { .. } => "no_carrier_edge",
         M::PendingFace { .. } => "pending_face",
         M::NoOutline(_) => "no_outline",
         M::ResolutionFinerThanEps { .. } => "resolution_finer_than_eps",
@@ -1742,7 +1743,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
 /// arm of [`NodeErrorKind::Transform`].
 pub fn transform_error_tag(err: &TransformError) -> &'static str {
     match err {
-        TransformError::NullScaffold { .. } => "null_scaffold",
+        TransformError::NoCarrier { .. } => "no_carrier",
         TransformError::Corrupt { .. } => "corrupt",
         TransformError::Unrestated { .. } => "unrestated",
     }
@@ -3437,6 +3438,8 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::RingOutsideOuter { .. } => "ring_outside_outer",
         ValidationError::RingMeetsRing { .. } => "ring_meets_ring",
         ValidationError::RingPairContactEscalated { .. } => "ring_pair_contact_escalated",
+        ValidationError::RingInsideRing { .. } => "ring_inside_ring",
+        ValidationError::RingPairNestingUndecided { .. } => "ring_pair_nesting_undecided",
         ValidationError::PinchCornerCrossed { .. } => "pinch_corner_crossed",
         ValidationError::PinchCornerEscalated { .. } => "pinch_corner_escalated",
         ValidationError::TiedVertexUnread { .. } => "tied_vertex_unread",
@@ -3505,11 +3508,11 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::ScaffoldingEmptyLoop { .. } => "scaffolding_empty_loop",
         ValidationError::ScaffoldingStrutVertex { .. } => "scaffolding_strut_vertex",
         ValidationError::ShellDisconnected { .. } => "shell_disconnected",
-        ValidationError::NullScaffoldShared { .. } => "null_scaffold_shared",
+        ValidationError::NoCarrierShared { .. } => "no_carrier_shared",
         ValidationError::LeakedNullFaceRecord { .. } => "leaked_null_face_record",
         ValidationError::StaleNullFaceLoop { .. } => "stale_null_face_loop",
         ValidationError::StaleNullFaceOwnership { .. } => "stale_null_face_ownership",
-        ValidationError::NullEdgeAtRest { .. } => "null_edge_at_rest",
+        ValidationError::NoCarrierAtRest { .. } => "no_carrier_at_rest",
         ValidationError::NullFaceAtRest { .. } => "null_face_at_rest",
     }
 }

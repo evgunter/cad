@@ -409,37 +409,34 @@ impl ContainError {
                 f,
                 concat!(
                     "contfp: ",
-                    geom_core::undecided!(
-                        "whether the point lies in loop {:?} of the face",
-                        payload
-                    )
+                    geom_core::undecided!("whether the point lies in loop {} of the face", payload)
                 ),
                 lp,
                 crate::ray_walk::NoRaySettled
             ),
             Self::StaleFace(face) => {
-                write!(f, "contfp: face {face:?} does not resolve in this body")
+                write!(f, "contfp: face {face} does not resolve in this body")
             }
             Self::EmptyLoop(lp) => write!(
                 f,
-                "contfp: loop {lp:?} of the face is a lone vertex, which bounds no region \
+                "contfp: loop {lp} of the face is a lone vertex, which bounds no region \
                  to place a point against"
             ),
             Self::LoopUnreadable(lp) => write!(
                 f,
-                "contfp: the in-plane walk could not read loop {lp:?} of the face"
+                "contfp: the in-plane walk could not read loop {lp} of the face"
             ),
             Self::Curved(e) => write!(f, "contfp: {}", geom_brep::recourse::read_at(e, at)),
             Self::Uncrossable(u) => write!(
                 f,
-                "contfp: loop {:?} of the face cannot be read at edge {:?}: {u}. Recourse: {}",
+                "contfp: loop {} of the face cannot be read at edge {}: {u}. Recourse: {}",
                 u.r#loop,
                 u.edge,
                 crate::meeting::CONIC_OUTLINE_RECOURSE
             ),
             Self::ArcEndClearOfCorners(gaps) => write!(
                 f,
-                "contfp: the point lies at an end of arc {:?} clear of its corners: {gaps}. \
+                "contfp: the point lies at an end of arc {} clear of its corners: {gaps}. \
                  Recourse: {}",
                 gaps.edge,
                 placement_lever(Some(ContainDecision::ArcEnd))
@@ -1589,7 +1586,12 @@ mod tests {
         let alpha = 30.0_f64.to_radians();
         let (mut body, face) = cone_wall(alpha, 0.0, 1.0, 0.5, 1.0);
         let band = Band::linear(Tol::witness()).unwrap();
-        crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, Tol::witness());
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            face,
+            geom_brep::FaceSense::ALONG,
+            Tol::witness(),
+        );
         let at = |u: f64, z: f64, off: f64| {
             let rho = z.abs() * alpha.tan() + off;
             Point3::new(rho * u.cos(), rho * u.sin(), z)

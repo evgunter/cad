@@ -185,6 +185,7 @@ fn roots_and_turns(p: &[Dd]) -> (Vec<Dd>, Vec<Dd>) {
 }
 
 /// The surfaces the oracle reads, each from its stored anchor.
+#[derive(Clone, Copy, Debug)]
 enum Form {
     Sphere {
         r: Dd,
@@ -222,6 +223,138 @@ pub struct Truth {
     /// band, which agrees with `d` only to first order. A pose is outside
     /// a band `K·ε` deep when this is at least `K·ε`.
     pub residual_depth: f64,
+    /// The carrier as the oracle reads it, `w + A·cos θ + B·sin θ` from
+    /// the surface's anchor, and the surface ([`Truth::distance_at`]).
+    along: (V3, V3, V3),
+    form: Form,
+}
+
+impl Truth {
+    /// The true signed distance from the surface of the carrier's point
+    /// at the parameter `theta` (the cone's residual
+    /// `ρ cos α − |h| sin α`), read in double-double from `theta` as
+    /// stored: `cos θ` and `sin θ` by [`sin_cos`].
+    pub fn distance_at(&self, theta: f64) -> f64 {
+        let (w, big_a, big_b) = self.along;
+        let (sin, cos) = sin_cos(theta);
+        let p: V3 = core::array::from_fn(|i| w[i] + big_a[i] * cos + big_b[i] * sin);
+        signed(self.form, p).0.hi()
+    }
+
+    /// **The torus's quartic's true `Σ k⁴·|Aₖ|`** over its harmonics up
+    /// to `degree` along the carrier, `F = (|p|² + R² − r²)² −
+    /// 4R²(|p|² − h²)`: each amplitude interpolated from `F` at the
+    /// sixteen angles `j·π/8`, every value and sum in double-double and
+    /// each angle's sine and cosine exact ([`sixteenth`]), so it is the
+    /// true function's to about `1e-30` relative (the walk's own reading
+    /// is `crate::conic_distance`'s `step_fourth`, at `f64`).
+    ///
+    /// # Panics
+    ///
+    /// Off a torus.
+    #[allow(clippy::panic)]
+    pub fn step_fourth(&self, degree: u8) -> f64 {
+        let Form::Torus { axis, big, small } = self.form else {
+            panic!("the quartic is a torus's")
+        };
+        let (w, big_a, big_b) = self.along;
+        let lift = big * big - small * small;
+        let values: Vec<Dd> = (0..16)
+            .map(|j| {
+                let (sin, cos) = sixteenth(j);
+                let p: V3 = core::array::from_fn(|i| w[i] + big_a[i] * cos + big_b[i] * sin);
+                let s = dot(p, p);
+                let h = dot(p, axis);
+                let first = s + lift;
+                first * first - big * big * Dd::of(4.0) * (s - h * h)
+            })
+            .collect();
+        (1..=usize::from(degree))
+            .map(|k| {
+                let (c, s) =
+                    values
+                        .iter()
+                        .enumerate()
+                        .fold((Dd::ZERO, Dd::ZERO), |(c, s), (j, &f)| {
+                            let (sin, cos) = sixteenth(k * j);
+                            (c + f * cos, s + f * sin)
+                        });
+                let amplitude = root(c * c + s * s) * Dd::of(2.0 / 16.0);
+                amplitude * Dd::of(k.pow(4) as f64)
+            })
+            .fold(Dd::ZERO, |acc, x| acc + x)
+            .hi()
+    }
+}
+
+/// `(sin, cos)` of `j·π/8`, in double-double from the half-angle values
+/// of the sixteenth turn.
+fn sixteenth(j: usize) -> (Dd, Dd) {
+    let half = Dd::of(0.5);
+    let r2 = root(Dd::of(2.0));
+    let c1 = root(Dd::of(2.0) + r2) * half;
+    let s1 = root(Dd::of(2.0) - r2) * half;
+    let c2 = r2 * half;
+    let j = j % 16;
+    let (c, s) = match j % 4 {
+        0 => (Dd::of(1.0), Dd::ZERO),
+        1 => (c1, s1),
+        2 => (c2, c2),
+        _ => (s1, c1),
+    };
+    match j / 4 {
+        0 => (s, c),
+        1 => (c, -s),
+        2 => (-s, -c),
+        _ => (-c, s),
+    }
+}
+
+/// `(sin θ, cos θ)` in double-double: `θ` reduced by the nearest
+/// multiple of `π/8`, the remainder's Taylor series, and the reduction
+/// undone by the sixteenth turn's exact half-angle values.
+fn sin_cos(theta: f64) -> (Dd, Dd) {
+    const PI8: (f64, f64) = (core::f64::consts::FRAC_PI_8, 1.530_808_498_934_191_5e-17);
+    let k = (theta / PI8.0).round();
+    let t = Dd::of(theta) - Dd::of(k) * (Dd::of(PI8.0) + Dd::of(PI8.1));
+    let t2 = t * t;
+    let (mut sn, mut cs) = (t, Dd::of(1.0));
+    let (mut term_s, mut term_c) = (t, Dd::of(1.0));
+    for n in 1..12 {
+        let n = f64::from(n);
+        term_s = -(term_s * t2 / Dd::of((2.0 * n) * (2.0 * n + 1.0)));
+        term_c = -(term_c * t2 / Dd::of((2.0 * n - 1.0) * (2.0 * n)));
+        sn = sn + term_s;
+        cs = cs + term_c;
+    }
+    let (sk, ck) = sixteenth((k as i64).rem_euclid(16) as usize);
+    (sk * cs + ck * sn, ck * cs - sk * sn)
+}
+
+/// The signed distance of the offset `p` from the surface's anchor, and
+/// the radius its linearized residual divides by.
+fn signed(form: Form, p: V3) -> (Dd, Dd) {
+    let s = dot(p, p);
+    match form {
+        Form::Sphere { r } => (root(s) - r, r),
+        Form::Wall { axis, r } => {
+            let h = dot(p, axis);
+            (root(s - h * h) - r, r)
+        }
+        Form::Torus { axis, big, small } => {
+            let h = dot(p, axis);
+            let rho = root(s - h * h) - big;
+            (root(rho * rho + h * h) - small, small)
+        }
+        Form::Cone { axis, cos, sin } => {
+            let h = dot(p, axis);
+            let rho = root(s - h * h);
+            let up = if h.hi() < 0.0 { -h } else { h };
+            // The residual `ρ cos α − |h| sin α` is the distance off
+            // the apex's neighbourhood, and the band reads it as is.
+            (rho * cos - up * sin, Dd::of(1e300))
+        }
+    }
 }
 
 /// The true crossings of `carrier`, a circle or an ellipse, with `surface`,
@@ -393,27 +526,7 @@ pub fn truth(carrier: &geom::Curve3<f64>, surface: &geom::Surface<f64>) -> Truth
     let distance = |q: &[Poly; 3], t: Dd| {
         let den = Dd::of(1.0) + t * t;
         let p: V3 = core::array::from_fn(|i| p_eval(&q[i], t) / den);
-        let s = dot(p, p);
-        let (d, r) = match form {
-            Form::Sphere { r } => (root(s) - r, r),
-            Form::Wall { axis, r } => {
-                let h = dot(p, axis);
-                (root(s - h * h) - r, r)
-            }
-            Form::Torus { axis, big, small } => {
-                let h = dot(p, axis);
-                let rho = root(s - h * h) - big;
-                (root(rho * rho + h * h) - small, small)
-            }
-            Form::Cone { axis, cos, sin } => {
-                let h = dot(p, axis);
-                let rho = root(s - h * h);
-                let up = if h.hi() < 0.0 { -h } else { h };
-                // The residual `ρ cos α − |h| sin α` is the distance off
-                // the apex's neighbourhood, and the band reads it as is.
-                (rho * cos - up * sin, Dd::of(1e300))
-            }
-        };
+        let (d, r) = signed(form, p);
         (d.hi(), (d + d * d / (r * Dd::of(2.0))).hi())
     };
     // `dX/dθ ∝ X̃′(1 + t²) − 2j·t·X̃` for `X = X̃/(1 + t²)ʲ`.
@@ -488,5 +601,7 @@ pub fn truth(carrier: &geom::Curve3<f64>, surface: &geom::Surface<f64>) -> Truth
         roots,
         depth,
         residual_depth,
+        along: (w, big_a, big_b),
+        form,
     }
 }

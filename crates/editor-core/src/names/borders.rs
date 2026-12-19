@@ -52,13 +52,10 @@
 //! lost held, as the boolean's holdings read it (`topo::Holdings::lost`),
 //! so an obstacle of a face is part of that face's own lost region.
 
-use core::convert::Infallible;
-use core::ops::ControlFlow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use topo::{Body, Cell, EdgeKey, FaceKey, Provenance, VertexKey};
 
-use super::chase;
 use super::emit::{NamingError, edge_ends, face_half_edges};
 use super::least_root::LeastRoot;
 
@@ -214,8 +211,8 @@ impl<K: Ord + Clone> Obstacles<K> {
             self.joined_from.entry(j.kept).or_default().push(j.gone);
         }
         for (k, _) in body.edges() {
-            if let Some(Provenance::SplitEdge { edge }) = body.edge_provenance_of(k) {
-                note_split(&mut self.split_from, k, *edge);
+            if let Some(edge) = body.split_parent(k) {
+                note_split(&mut self.split_from, k, edge);
             }
         }
         // An edge this step split and its output stage (merge or join)
@@ -400,10 +397,10 @@ impl<K: Ord + Clone> Obstacles<K> {
     ///
     /// # Panics
     ///
-    /// Where the lineage cycles ([`chase::to_root`]), even where `stop`
-    /// would end the walk at a key it has seen before: `stop` sees each
-    /// edge once. `split_from` holds copies of the recorded booleans'
-    /// `SplitEdge` records, and a copy cycles only where the records do
+    /// Where the lineage comes back to a key, before `stop` is asked of
+    /// it again: `stop` sees each edge once. `split_from` holds copies of
+    /// the recorded booleans' `SplitEdge` records, and a copy cycles only
+    /// where the records do, which they never do
     /// (`topo::Provenance::SplitEdge`).
     fn up_lineage<T: geom_core::Real>(
         &self,
@@ -411,26 +408,28 @@ impl<K: Ord + Clone> Obstacles<K> {
         e: EdgeKey,
         mut stop: impl FnMut(EdgeKey) -> bool,
     ) {
-        let bound = body.edges().count() + self.split_from.len();
+        let cycled = || -> ! {
+            unreachable!(
+                "{}: see `borders::Obstacles::up_lineage`'s Panics",
+                topo::SplitLineageCycle { edge: e }
+            )
+        };
         let mut chain = BTreeSet::new();
-        let Ok(_) = chase::to_root::<_, Infallible>(
+        topo::split_lineage_root(
             e,
-            bound,
-            "see `borders::Obstacles::up_lineage`'s Panics",
-            |e| {
-                if chain.insert(e) && stop(e) {
-                    return Ok(ControlFlow::Break(e));
-                }
-                Ok(match body.edge_provenance_of(e) {
-                    Some(Provenance::SplitEdge { edge }) => ControlFlow::Continue(*edge),
-                    Some(_) => ControlFlow::Break(e),
-                    None => match self.split_from.get(&e) {
-                        Some(&up) => ControlFlow::Continue(up),
-                        None => ControlFlow::Break(e),
-                    },
-                })
+            |k| match body.edge_provenance_of(k) {
+                Some(Provenance::SplitEdge { edge }) => Some(*edge),
+                Some(_) => None,
+                None => self.split_from.get(&k).copied(),
             },
-        );
+            |k| {
+                if !chain.insert(k) {
+                    cycled();
+                }
+                stop(k)
+            },
+        )
+        .unwrap_or_else(|_| cycled());
     }
 
     /// **The rule on held faces**: each of `holders`, the faces of
@@ -687,7 +686,7 @@ mod tests {
     /// A stop that ends the walk at a key an earlier walk saw does not
     /// end a walk that comes back to its own key: the cycle panics.
     #[test]
-    #[should_panic(expected = "so its rows cycle")]
+    #[should_panic(expected = "its SplitEdge records never reach a root")]
     fn a_lineage_cycle_panics_under_a_stop_at_seen_keys() {
         let [e1, e2]: [EdgeKey; 2] =
             [1, 2].map(|i| slotmap::KeyData::from_ffi((1 << 32) | i).into());

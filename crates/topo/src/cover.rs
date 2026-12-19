@@ -118,9 +118,9 @@ impl core::fmt::Display for FaceUncovered {
         }
         for unknown in &self.boundary {
             match unknown {
-                BoundaryUnknown::Edge(ek, why) => write!(f, " and its edge {ek:?}: {why}")?,
+                BoundaryUnknown::Edge(ek, why) => write!(f, " and its edge {ek}: {why}")?,
                 BoundaryUnknown::Vertex(v) => {
-                    write!(f, " and its lone vertex {v:?} is not a finite point")?;
+                    write!(f, " and its lone vertex {v} is not a finite point")?;
                 }
             }
         }
@@ -729,7 +729,40 @@ pub(crate) fn boundary_reach_below<T: Decide>(
     face: FaceKey,
     pivot: Point3<T>,
 ) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
-    reach_below(body, face, pivot, false)
+    reach_below(body, face, pivot, Boundary::Edges)
+}
+
+/// **How far `face` reaches from `pivot`, from below**: over every point
+/// of its boundary, [`boundary_reach_below`] with a lone vertex read as
+/// the point of the face it is, its distance from `pivot`, rather than
+/// refused. A lone vertex can be the face's far point (a cone face's apex
+/// held as a lone loop), and passing it over would leave the bound below
+/// the truth by as much. A face whose boundary holds no edge is its whole
+/// carrier, so on a closed carrier it reads the carrier's farthest point
+/// from `pivot` ([`carrier_far_point`]: a sphere's, a torus's), however
+/// near the touch its lone vertices stand; on any other kind, its lone
+/// vertices. The lesser bound of a tangent half or whole plane's arm
+/// (`census::tangent_sectors`).
+///
+/// # Errors
+///
+/// As [`boundary_reach_below`], but for a lone vertex.
+pub(crate) fn face_reach_below<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    pivot: Point3<T>,
+) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
+    let view = body.face(face).ok_or(BoundaryReachUnread::StaleFace)?;
+    let edgeless = !view
+        .boundary()
+        .any(|member| matches!(member, BoundaryMember::Edge { .. }));
+    if edgeless
+        && let Ok(surface) = view.surface()
+        && let Some(far) = carrier_far_point(surface, pivot)
+    {
+        return Ok(point_reach(far, pivot));
+    }
+    reach_below(body, face, pivot, Boundary::EdgesAndLoneVertices)
 }
 
 /// [`boundary_reach_below`] of a face read mid-operation, whose boundary
@@ -747,28 +780,81 @@ pub(crate) fn boundary_reach_below_past_scaffolding<T: Decide>(
     face: FaceKey,
     pivot: Point3<T>,
 ) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
-    reach_below(body, face, pivot, true)
+    reach_below(body, face, pivot, Boundary::EdgesPastScaffolding)
 }
 
 /// The fold both boundary reaches make, null scaffolding passed over
 /// where `past_scaffolding`.
+/// Which points of a face's boundary [`reach_below`] folds over.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Boundary {
+    /// Its edges; a lone vertex or a null edge refuses.
+    Edges,
+    /// Its edges, a null edge passed over (it holds no point of the face).
+    EdgesPastScaffolding,
+    /// Its edges and its lone vertices, each a point of the face.
+    EdgesAndLoneVertices,
+}
+
 fn reach_below<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     pivot: Point3<T>,
-    past_scaffolding: bool,
+    over: Boundary,
 ) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
     let view = body.face(face).ok_or(BoundaryReachUnread::StaleFace)?;
     let mut reaches = view.boundary().filter_map(|member| match member {
+        BoundaryMember::Isolated { point, .. } if over == Boundary::EdgesAndLoneVertices => {
+            Some(Ok(point_reach(point, pivot)))
+        }
         BoundaryMember::Isolated { .. } => Some(Err(BoundaryReachUnread::LoneVertex)),
         BoundaryMember::Edge { edge, .. } => match edge_reach_bounds(body, edge, pivot) {
             Some(reach) => Some(Ok(reach.below())),
-            None if past_scaffolding => None,
+            None if over == Boundary::EdgesPastScaffolding => None,
             None => Some(Err(BoundaryReachUnread::Uncertified)),
         },
     });
     let first = reaches.next().ok_or(BoundaryReachUnread::NoEdge)??;
     reaches.try_fold(first, |far, reach| Ok(far.max(reach?)))
+}
+
+/// **How far a point of a face stands from `pivot`**: a lone vertex, or a
+/// closed carrier's farthest point ([`face_reach_below`]); the one place
+/// a face's reach from below is read off a point.
+fn point_reach<T: Decide>(point: Point3<T>, pivot: Point3<T>) -> geom_core::Lever<T> {
+    // census-origin: crates/topo/src/link/second_order.rs (`second_order::reach`'s
+    // point door, now a point of the face read as the point it is).
+    geom_brep::ExtentBall::point(point).lever_from(pivot)
+}
+
+/// **A closed carrier's farthest point from `pivot`**, every point of a
+/// face whose boundary holds no edge being a point of the face: a
+/// sphere's across its centre, `c + (c − p)·r/|c − p|`; a torus's on the
+/// tube circle across the axis from the pivot, out along the line from
+/// the pivot through that circle's point, the far side of the tube. A
+/// tighter construction of the region than the cover's ball, written in
+/// the cover's arm. `None` for every other kind (a spindle sheet, an open
+/// carrier, a spline), and where the pivot stands at the centre or on the
+/// axis, which no point of the face can (a structure decision).
+fn carrier_far_point<T: Decide>(surface: &Surface<T>, pivot: Point3<T>) -> Option<Point3<T>> {
+    let out_from = |c: Point3<T>, r: T| {
+        let d = c - pivot;
+        geom_core::structure_nonzero(d.norm_squared()).then(|| c + d * (r / d.norm()))
+    };
+    match surface {
+        Surface::Sphere { frame, radius } => out_from(frame.origin(), radius.get()),
+        Surface::Torus { frame, ring } => {
+            let axis = frame.axis_unit().get();
+            let d = pivot - frame.origin();
+            let radial = d - axis * d.dot(axis);
+            if !geom_core::structure_nonzero(radial.norm_squared()) {
+                return None;
+            }
+            let across = frame.origin() - radial * (ring.major_radius() / radial.norm());
+            out_from(across, ring.minor_radius())
+        }
+        _ => None,
+    }
 }
 
 /// Why a face's boundary gave no reach from below
@@ -785,6 +871,19 @@ pub enum BoundaryReachUnread {
     Uncertified,
     /// The face's boundary holds no edge.
     NoEdge,
+}
+
+impl core::fmt::Display for BoundaryReachUnread {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::StaleFace => "the face does not resolve",
+            Self::LoneVertex => "a loop of the face is a lone vertex",
+            Self::Uncertified => {
+                "a boundary edge is construction scaffolding, with no certified curve"
+            }
+            Self::NoEdge => "the face's boundary holds no edge",
+        })
+    }
 }
 
 /// **How far `face` reaches from `at` along `axis`**: bounds `(lo, hi)`
@@ -1150,10 +1249,10 @@ fn sphere_window_read<T: geom_brep::ScalarLanes>(
     let ((outer, _), held) = match crate::props::image_with_tips(body, &area.outer().cycle()) {
         Ok(((outer, _), _)) if outer.is_empty() => return None,
         Ok(image) => image,
-        Err(LoopEdgesError::NullScaffoldEdge { .. }) => return None,
+        Err(LoopEdgesError::NoCarrierEdge { .. }) => return None,
         Err(refusal @ LoopEdgesError::Corrupt { .. }) => torn_outer_loop(body, f, refusal),
     };
-    let side = if f.sense() {
+    let side = if f.sense().same_sense() {
         Sign::Positive
     } else {
         Sign::Negative
@@ -1735,17 +1834,11 @@ fn widened<T: Real>((lo, hi): (T, T), slack: T) -> Option<(T, T)> {
 ///
 /// `allowance` is in metres and `radius` a length, so the guard is a
 /// comparison of lengths and reads no angle.
+///
+/// Its one spelling is [`geom_brep::chord_slack()`], which the face–face
+/// shared run reads too (its windows' allowance), so the two cannot drift.
 pub(crate) fn chord_slack<T: Real>(allowance: T, radius: T) -> Option<T> {
-    // **The comparison, in the terms [`Real`] has.** There is no
-    // ordering on a generic scalar here — an interval scalar cannot
-    // answer `<=` — so the guard is spelled through the totality
-    // policy the module already builds [`geom_core::poison`] with:
-    // `√(radius/2 − allowance)` is poison exactly when the allowance
-    // exceeds the bound, and at a bracketed scalar it is poison as
-    // soon as it MIGHT, which refuses in the direction that costs the
-    // whole turn rather than a wrong window.
-    let exceeded = (radius * T::from_f64(0.5) - allowance).sqrt().is_poison();
-    (!exceeded).then(|| T::from_f64(core::f64::consts::PI) * allowance / radius)
+    geom_brep::chord_slack(allowance, radius)
 }
 
 /// **The face's loops, as [`WindowLoop`]s**, read a loop at a time
@@ -1862,13 +1955,169 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
         .iter()
         .zip(ends.iter().cycle().skip(1))
         .fold(T::zero(), |acc, (p, q)| acc + (p.x * q.y - q.x * p.y));
-    let along_sense = if body.proven_face(face).sense() {
+    let along_sense = if body.proven_face(face).sense().same_sense() {
         twice
     } else {
         T::zero() - twice
     };
     along_sense.structure_positive().then_some(loops)
 }
+
+/// **A face's boundary in its chart, as its first exit from a locus
+/// reads it** (`geom_brep::FaceRun::of_chart`), across the locus in
+/// `across_u` (`u` across, `v` along: a cylinder's ruling) or not (`v`
+/// across, `u` along: a parallel of a surface of revolution). Every
+/// step's image is boxed over its span (`geom_brep::Pcurve::chart_box`,
+/// conservative) on the loops' stored lift, so a channel that crosses the
+/// seam is unwrapped; `of_chart` reads a seam's two sides as one place of
+/// the turn the sheet runs on across. It does not ask the loops to be
+/// iso-lines, so a cut piece and an elliptical rim read too.
+///
+/// Where the face stands along the locus is its boundary's hull there
+/// (`geom_brep::AlongDomain::Hull`) for a cylinder's face, which its
+/// boundary bounds along its axis, and for a face that is its one loop's
+/// bounded side ([`bounded_side_loops`]); otherwise, a face whose loops
+/// wind or one that may be its loop's complement, anywhere round the
+/// turn. Material lies to the left of a step seen from the face's normal,
+/// so under the face's sense it lies toward increasing `v` from a step
+/// travelling toward increasing `u`, and toward decreasing `u` from one
+/// travelling toward increasing `v`.
+///
+/// Each step's two ends, and each piece's, are read at the image's own
+/// end points, the places along the locus the curve between them stands
+/// over (the run's cover reads these, never the box along). Each step is
+/// also boxed in [`PIECES`] equal pieces of its span, which
+/// say where along the locus it crosses it, and `locus_runs` are the
+/// locus's runs along it, each by its two ends, where it has ends
+/// (`geom_brep::FaceRun::of_chart` reads a step meeting the locus only
+/// at a run's end away from that end).
+///
+/// `None` where a boundary step has no chart image to box, or the face
+/// has no step.
+///
+/// This is not [`bounded_chart_window`]: that window is a superset of the
+/// face's whole chart region, which the cover's cells are read inside and
+/// which refuses on any face it cannot show to be its loop's bounded
+/// side; this reads how far the face runs from one locus before it first
+/// crosses its boundary, which reads every face, the side it holds read
+/// from its own steps.
+pub(crate) fn chart_boundary<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    across_u: bool,
+    (along_tol, locus_runs): (T, Vec<(T, T)>),
+) -> Option<geom_brep::ChartBoundary<T>> {
+    let view = body.proven_face(face);
+    let loops = face_window_steps(body, face);
+    // Each step's edge, named by its place among the face's edges: in the
+    // order `face_window_steps` reads the loops' members.
+    let mut names: Vec<EdgeKey> = Vec::new();
+    let edges: Vec<Vec<usize>> = view
+        .boundary_by_loop()
+        .map(|(_, members, _)| {
+            members
+                .into_iter()
+                .filter_map(|member| match member {
+                    BoundaryMember::Edge { half, .. } => Some(half.edge),
+                    BoundaryMember::Isolated { .. } => None,
+                })
+                .map(|e| {
+                    names.iter().position(|&n| n == e).unwrap_or_else(|| {
+                        names.push(e);
+                        names.len() - 1
+                    })
+                })
+                .collect()
+        })
+        .collect();
+    let mut read = Vec::with_capacity(loops.len());
+    let mut winds = false;
+    // Both read the loops' edge members in one order, so each loop's
+    // steps and edges are one list: a mismatch is a defect, not a step to
+    // drop.
+    assert!(
+        loops.len() == edges.len()
+            && loops
+                .iter()
+                .zip(&edges)
+                .all(|(lp, e)| lp.steps.len() == e.len()),
+        "{}'s window steps and its edges are read off one list of members",
+        EntityId::Face(face)
+    );
+    for (lp, edges) in loops.iter().zip(&edges) {
+        let mut steps = Vec::with_capacity(lp.steps.len());
+        for (step, &edge) in lp.steps.iter().zip(edges) {
+            let ((t0, t1), image, forward) = step.as_ref()?;
+            let b = image.chart_box(*t0, *t1);
+            let (u, v) = ((b.u_min, b.u_max), (b.v_min, b.v_max));
+            // A place's coordinate along the locus, and a span's two ends'
+            // places in the loop's order: the image's own end points.
+            let along_of = |p: geom_core::Point2<T>| if across_u { p.y } else { p.x };
+            let ends = |(s0, s1): (T, T)| {
+                geom_brep::loop_ends(
+                    (along_of(image.eval(s0)), along_of(image.eval(s1))),
+                    *forward,
+                )
+            };
+            let (across, along_box) = if across_u { (u, v) } else { (v, u) };
+            // The step's pieces, where along the locus it crosses it.
+            let pieces = (0..PIECES)
+                .map(|i| {
+                    // The span's own ends at its first and last cut, so the
+                    // pieces' ends meet the step's.
+                    let at = |k: u32| match k {
+                        0 => *t0,
+                        PIECES => *t1,
+                        _ => *t0 + (*t1 - *t0) * T::integer(k) / T::integer(PIECES),
+                    };
+                    let b = image.chart_box(at(i), at(i + 1));
+                    let (u, v) = ((b.u_min, b.u_max), (b.v_min, b.v_max));
+                    let (across, along) = if across_u { (u, v) } else { (v, u) };
+                    geom_brep::ChartPiece {
+                        across,
+                        along,
+                        ends: ends((at(i), at(i + 1))),
+                    }
+                })
+                .collect();
+            steps.push(geom_brep::ChartStep {
+                across,
+                along: along_box,
+                ends: ends((*t0, *t1)),
+                pieces,
+                edge: Some(edge),
+            });
+        }
+        winds |= !lp.closes;
+        read.push(steps);
+    }
+    if read.iter().all(Vec::is_empty) {
+        return None;
+    }
+    let surface = view.surface().ok()?;
+    let sense = view.sense();
+    let along = if across_u || (!winds && bounded_side_loops(body, face).is_some()) {
+        geom_brep::AlongDomain::Hull
+    } else {
+        geom_brep::AlongDomain::Turn
+    };
+    Some(geom_brep::ChartBoundary {
+        loops: read,
+        across_periodic: across_u || surface.kind() == geom::SurfaceKind::Torus,
+        along,
+        along_tol,
+        left_is_plus: if across_u {
+            (!sense).same_sense()
+        } else {
+            sense.same_sense()
+        },
+        locus_runs,
+    })
+}
+
+/// How many equal pieces [`chart_boundary`] cuts each step into, to read
+/// where along the locus it crosses it.
+const PIECES: u32 = 16;
 
 /// **A periodic face's chart window** ([`periodic_chart_window`]) on
 /// the channels its carrier reads ([`ChartChannels::of`]), read only
@@ -2686,10 +2935,18 @@ pub(crate) mod face_support_rows {
     /// A face on `surface` whose one loop is a lone vertex at `(1, 0, 0)`.
     pub(crate) fn lone_vertex_face(surface: Surface<f64>) -> (Body<f64>, FaceKey) {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(1.0, 0.0, 0.0), true).unwrap();
-        let key = body.add_surface(surface);
-        body.set_face_surface(seed.face, FaceSurface::Shared { key, sense: true })
+        let seed = body
+            .mvfs(Point3::new(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .unwrap();
+        let key = body.add_surface(surface);
+        body.set_face_surface(
+            seed.face,
+            FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
+        )
+        .unwrap();
         (body, seed.face)
     }
 
@@ -2791,6 +3048,44 @@ pub(crate) mod face_support_rows {
             (across - (major + minor)).abs() < 1e-12,
             "across the face the support is {across}, not the outer equator's {}",
             major + minor
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod face_reach_below_rows {
+    use crate::euler::MevSite;
+    use geom_core::{Point3, Tol};
+
+    /// **A lone vertex is a point of its face, read as one.** A cone of
+    /// height 1 and base radius 0.1 (half-angle `atan 0.1`), its cap
+    /// bounded by the base circle ([`crate::test_support_fixtures::cone_cap`]),
+    /// its apex held as a lone vertex (a ruling from the circle to the
+    /// apex, killed into a ring). Read from a point of the base circle, the
+    /// face's far point is the apex, `√1.01 ≈ 1.005` off; the circle's far
+    /// point is `0.2` off. The reach from below is the apex's distance. Red
+    /// under the mutant that passes a lone vertex over, which returns `0.2`
+    /// (sound, five times low, and an arm that straddles where the face's
+    /// reach decides).
+    #[test]
+    fn a_cone_caps_apex_held_lone_is_its_far_point() {
+        let tol = Tol::witness();
+        let (mut body, face) = crate::test_support_fixtures::cone_cap(0.1_f64.atan(), 1.0, tol);
+        let he = body.proven_face(face).half_edges()[0];
+        let strut = body
+            .mev_line(MevSite::Fan { he1: he, he2: he }, Point3::origin(), tol)
+            .expect("a ruling from the circle to the apex");
+        body.kemr(strut.he_plus, strut.he_minus)
+            .expect("the ruling killed into a ring at the apex");
+        let pivot = Point3::new(0.1, 0.0, 1.0);
+        let below = super::face_reach_below(&body, face, pivot)
+            .expect("a reach from below")
+            .length();
+        let apex = 1.01_f64.sqrt();
+        assert!(
+            (below - apex).abs() < 1e-9,
+            "the reach from below is the apex's distance {apex}, not the circle's 0.2: {below}"
         );
     }
 }

@@ -118,18 +118,20 @@ impl<V: Decide<Value = V>> SplineWall<V> {
         geom_brep::interior_iso_u(net, at).ok().map(Arc::new)
     }
 
-    /// The chart parameters of `p`'s foot on the wall; `None` where the
-    /// projection settles on none, as from a point with no one value.
+    /// The chart parameters of the projection run's best iterate for `p`,
+    /// whatever stopped the run; `None` where it holds no iterate, as
+    /// from a point with no one value. [`Self::paths`] reads it against
+    /// `p` at the band before anything is built on it.
     fn foot(&self, p: Point3<V>) -> Option<(f64, f64)> {
         let p = Point3::new(
             p.x.value_channel(),
             p.y.value_channel(),
             p.z.value_channel(),
         );
-        self.shadow.project(p).ok().map(|foot| (foot.u, foot.v))
+        self.shadow.project(p).best.map(|foot| (foot.u, foot.v))
     }
 
-    /// Whether the projection settles on a foot for `p`, which is not
+    /// Whether the projection run for `p` holds an iterate, which is not
     /// read against `p` here (a path to `p` reads it, [`Self::paths`]).
     pub(crate) fn has_foot(&self, p: Point3<V>) -> bool {
         self.foot(p).is_some()
@@ -244,7 +246,11 @@ impl<V: Decide<Value = V>> WallPath<V> {
     /// The path's arrival, its arm, and the left normal of a chord that
     /// travels along `travel` where the path arrives, on a face of sense
     /// `sense`: the face's outward normal there crossed with `travel`.
-    pub(super) fn arriving(&self, sense: bool, travel: Vec3<V>) -> (Vec3<V>, Vec3<V>, Lever<V>) {
+    pub(super) fn arriving(
+        &self,
+        sense: geom_brep::FaceSense,
+        travel: Vec3<V>,
+    ) -> (Vec3<V>, Vec3<V>, Lever<V>) {
         let outward = geom_brep::OutwardNormal::from_chart(self.normal, sense).vec();
         (self.arrival, outward.cross(travel), self.reach)
     }

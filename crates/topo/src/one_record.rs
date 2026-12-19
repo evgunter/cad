@@ -108,7 +108,7 @@ impl OneRecord {
 /// turns its material side to its chart's normal: they face one way
 /// where the materials agree and the senses do, or where neither does.
 /// The one spelling every act's token takes. Reads no value.
-pub(crate) fn charts_agree(materials_agree: bool, [a, b]: [bool; 2]) -> bool {
+pub(crate) fn charts_agree(materials_agree: bool, [a, b]: [geom_brep::FaceSense; 2]) -> bool {
     materials_agree == (a == b)
 }
 
@@ -310,7 +310,7 @@ impl core::fmt::Display for ClassUnheld {
         write!(
             f,
             "faces the act would leave on one record (each link read one carrier, or a \
-             record declared it one) are no one record: {claim}: {cell} {against}, read against the record of face {kept:?}: {blame}. {}",
+             record declared it one) are no one record: {claim}: {cell} {against}, read against the record of face {kept}: {blame}. {}",
             geom_core::lever_recourse(lever, None)
         )
     }
@@ -1196,7 +1196,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
                 Wearer {
                     record: record.surface,
                     face: f,
-                    facing: record.sense,
+                    facing: record.sense.same_sense(),
                     moves: moved_closure(self, &[f]),
                 }
             })
@@ -1311,7 +1311,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
                 None => class.push(Wearer {
                     record: record.surface,
                     face: f,
-                    facing: record.sense,
+                    facing: record.sense.same_sense(),
                     moves: moved_closure(self, &on),
                 }),
             }
