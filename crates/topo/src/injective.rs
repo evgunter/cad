@@ -65115,8 +65115,10 @@ mod lens_reading_rows {
     /// its end; tier 3's tie at `V` kept between them, its sides leaving
     /// from the ends `from_start` names, and crossed to the question by
     /// [`Facts::of`]. The tie's ends as the question holds them, and the
-    /// horn read by [`present_plane_corner`] from `E` ([`plane_corner`]).
-    fn kept_horn(from_start: [bool; 2]) -> ([End; 2], Result<((f64, f64), bool), Unpresented>) {
+    /// horn read by [`present_plane_corner`] from `E` ([`plane_corner`]):
+    /// whether its presentation is the line's face side, the line its
+    /// zero.
+    fn kept_horn(from_start: [bool; 2]) -> ([End; 2], Result<bool, Unpresented>) {
         use super::margin_rows::key;
         let far = (0.5 * 1.0_f64.sin(), 0.5 * (1.0 - 1.0_f64.cos()));
         let edges = vec![
@@ -65155,7 +65157,8 @@ mod lens_reading_rows {
             .get(&key(11))
             .map_or([End::Start; 2], |t| t[0].ends);
         let piece = plane_piece_of(edges, &vertices, facts, ((-0.01, 0.05), (-0.01, 0.01)));
-        (ends, plane_corner(&piece, 11, [0, 1]))
+        let read = plane_corner(&piece, 11, [0, 1]).map(|((y, _), zero)| y == 0.0 && zero);
+        (ends, read)
     }
 
     /// **A tie is read at the ends tier 3 kept it at** ([`Facts::of`],
@@ -65173,9 +65176,10 @@ mod lens_reading_rows {
     fn a_tie_is_read_at_the_ends_tier_3_kept_it_at() {
         let (ends, read) = kept_horn([true, false]);
         assert_eq!(ends, [End::Start, End::Finish], "the ends crossed");
-        assert!(
-            matches!(read, Ok(((y, _), true)) if y == 0.0),
-            "kept at the line's start and the curve's end: read: {read:?}"
+        assert_eq!(
+            read,
+            Ok(true),
+            "kept at the line's start and the curve's end: read"
         );
         let (ends, read) = kept_horn([false, true]);
         assert_eq!(ends, [End::Finish, End::Start], "the ends crossed");
