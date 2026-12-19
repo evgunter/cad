@@ -729,12 +729,13 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   carrier, each read as its cover), never from a length a caller
   vouches for. `ExtentBall` is its ball payload. A reach holds its
   region as a cover, and the points known on it, and no carrier. A
-  point is known on it only where its construction places it (a
-  vertex, a point of an edge's carrier inside its span, or a point of
-  the whole carrier of a face with no boundary), never where a caller
-  computes it. Where a verdict reads its datum is
-  derived from the extent, never chosen: a datum fixed by a carrier's
-  form (an apex, a centre) is read there, and a datum free along an
+  point is known on it only where what places it shows it lies there
+  (a vertex, a point of an edge's carrier inside its span, a point of
+  the whole carrier of a face with no boundary, or a point of a face's
+  carrier decided to lie in the face), never on a caller's word.
+  Where a verdict reads its datum is derived from the extent, never
+  chosen: a datum fixed by a carrier's form (an apex, a centre) is read
+  there, and a datum free along an
   axis is read at the middle of the extent's window along it. A verdict
   over the extent is a claim about a function on it, a point's
   stand-off: its distance from the other carrier, the plane, surface or
@@ -759,7 +760,9 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   neither a bound from below over the cover nor a known point's
   stand-off proves none of them. At one point the claims are the band's
   Zero and definite sign. Where none of the claims a verdict acts on is
-  proved, the reading is in band and is refused as one.
+  proved, the reading is refused, and its refusal says which: in band
+  where a number it read lies in the band, unread where no point it
+  needs is known.
   A tilt moves a
   point by the tilt times its distance from the line it turns about,
   which passes through the site the datum is read at, and only the
