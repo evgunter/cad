@@ -340,7 +340,8 @@ const KEPT_GRAM_DEFECT: f64 = 9.0 * crate::UNIT_ROUNDOFF;
 /// enclosure holds the exact entry: an enclosure wholly within the
 /// threshold, or wholly past it on one side, decides the entry. Only an
 /// enclosure that straddles the threshold reads the exact expansion (a
-/// few allocations), so the decision is the exact read's on every input.
+/// few allocations), compared with the threshold by sign, so every
+/// decision is an enclosure's or exact.
 fn exact_gram_within(cols: [[f64; 3]; 3]) -> bool {
     use crate::Interval;
     use crate::exact::Expansion;
@@ -365,7 +366,15 @@ fn exact_gram_within(cols: [[f64; 3]; 3]) -> bool {
             if i == j {
                 e.add(-1.0);
             }
-            e.components().iter().sum::<f64>().abs() <= KEPT_GRAM_DEFECT
+            // `|e| ≤ 9u` read by sign, with no rounding: `e − 9u ≤ 0` and
+            // `e + 9u ≥ 0`, each an expansion whose last component carries
+            // its sign (none: zero).
+            let sign = |shift: f64| {
+                let mut d = e.clone();
+                d.add(shift);
+                d.components().last().copied().unwrap_or(0.0)
+            };
+            e.is_finite() && sign(-KEPT_GRAM_DEFECT) <= 0.0 && sign(KEPT_GRAM_DEFECT) >= 0.0
         })
     })
 }
@@ -388,7 +397,9 @@ fn keeps_its_bits<T: Real>(u: Vec3<T>, v: Vec3<T>, w: Vec3<T>) -> bool {
         det.value.told_reading().ends(),
         det.error.told_reading().ends(),
     ) {
-        (Some((lo, hi)), Some((charge, _))) => lo.abs().max(hi.abs()) <= charge,
+        (Some((lo, hi)), Some((charge, _))) => {
+            charge.is_finite() && lo.abs().max(hi.abs()) <= charge
+        }
         _ => false,
     };
     det_within && exact_gram_within([u, v, w].map(|c| [point(c.x), point(c.y), point(c.z)]))
@@ -6138,45 +6149,92 @@ mod mint_rows {
 
     /// **The keep's `Interval` read decides as the exact read does**: on
     /// columns jogged to straddle the keep threshold (entries 4 to 14 u
-    /// off), `exact_gram_within` against every entry read exactly, with
-    /// no `Interval` read first. The two agree on every draw, and some draws fall on each
-    /// side of the threshold.
+    /// off), `exact_gram_within` against every entry read exactly and
+    /// compared by sign, with no `Interval` read first. The two agree on
+    /// every draw. Some draws fall on each side of the threshold, some
+    /// are decided by the enclosures alone, and some reach an entry whose
+    /// enclosure straddles 9 u, which is read exactly.
     #[test]
     fn the_keeps_interval_read_decides_as_the_exact_read() {
+        use crate::Interval;
         use crate::exact::Expansion;
-        let exact = |cols: [[f64; 3]; 3]| {
-            (0..3).all(|i| {
-                (i..3).all(|j| {
-                    let (x, y) = (cols[i], cols[j]);
-                    let mut e = Expansion::product(x[0], y[0]);
-                    e.add_expansion(&Expansion::product(x[1], y[1]));
-                    e.add_expansion(&Expansion::product(x[2], y[2]));
-                    if i == j {
-                        e.add(-1.0);
-                    }
-                    e.components().iter().sum::<f64>().abs() <= super::KEPT_GRAM_DEFECT
-                })
-            })
+        let k = super::KEPT_GRAM_DEFECT;
+        let pairs = [(0, 0), (0, 1), (0, 2), (1, 1), (1, 2), (2, 2)];
+        let exact_entry = |cols: [[f64; 3]; 3], (i, j): (usize, usize)| {
+            let (x, y) = (cols[i], cols[j]);
+            let mut e = Expansion::product(x[0], y[0]);
+            e.add_expansion(&Expansion::product(x[1], y[1]));
+            e.add_expansion(&Expansion::product(x[2], y[2]));
+            if i == j {
+                e.add(-1.0);
+            }
+            let sign = |shift: f64| {
+                let mut d = e.clone();
+                d.add(shift);
+                d.components().last().copied().unwrap_or(0.0)
+            };
+            sign(-k) <= 0.0 && sign(k) >= 0.0
+        };
+        // Whether the entry's enclosure straddles the threshold, so
+        // `exact_gram_within` reads it exactly.
+        let straddles = |cols: [[f64; 3]; 3], (i, j): (usize, usize)| {
+            let (x, y) = (cols[i], cols[j]);
+            let lift = Interval::from_f64;
+            let sum = lift(x[0]) * lift(y[0]) + lift(x[1]) * lift(y[1]) + lift(x[2]) * lift(y[2]);
+            let entry = if i == j { sum - lift(1.0) } else { sum };
+            let (lo, hi) = entry.told_reading().ends().unwrap();
+            !(lo >= -k && hi <= k) && !(lo > k || hi < -k)
         };
         let mut rng = fuzz::start("rigid_motion::mint_rows::keep_interval_read");
-        let (mut kept, mut not) = (0usize, 0usize);
+        let (mut kept, mut not, mut by_enclosure, mut by_exact) = (0usize, 0usize, 0usize, 0usize);
         for _ in 0..fuzz::scaled(20_000) {
             let d = &mut rng;
             let amp = d.range(4.0, 14.0);
             let l = jogged(d, amp).linear;
             let cols = [l.c0, l.c1, l.c2].map(|c| [c.x, c.y, c.z]);
             let got = super::exact_gram_within(cols);
-            assert_eq!(got, exact(cols), "jogged {amp:.2}u: {cols:?}");
+            let want = pairs.iter().all(|&p| exact_entry(cols, p));
+            assert_eq!(got, want, "jogged {amp:.2}u: {cols:?}");
             if got {
                 kept += 1;
             } else {
                 not += 1;
             }
+            // The entries `exact_gram_within` reads, in its order, up to
+            // the first not within.
+            let read = pairs
+                .iter()
+                .position(|&p| !exact_entry(cols, p))
+                .map_or(&pairs[..], |n| &pairs[..=n]);
+            if read.iter().any(|&p| straddles(cols, p)) {
+                by_exact += 1;
+            } else {
+                by_enclosure += 1;
+            }
         }
         assert!(
-            kept > 0 && not > 0,
-            "kept {kept}, not {not}: the draws miss a side"
+            kept > 0 && not > 0 && by_enclosure > 0 && by_exact > 0,
+            "kept {kept}, not {not}, decided by the enclosures {by_enclosure}, \
+             read exactly {by_exact}: the draws miss a side or a branch"
         );
+    }
+
+    /// **The keep's exact read decides at the threshold itself**: an
+    /// off-diagonal Gram entry of `9u + 2⁻¹¹⁰` is past the keep and one
+    /// of `9u − 2⁻¹¹⁰` is within it. Both straddle every enclosure, and
+    /// both round to `9u` as one `f64`, so only the comparison by sign
+    /// tells them apart.
+    #[test]
+    fn the_keeps_exact_read_tells_an_entry_a_hair_past_nine_units() {
+        let k = super::KEPT_GRAM_DEFECT;
+        let hair = 2.0_f64.powi(-110);
+        let cols = |t: f64| [[1.0, t, 0.0], [k, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        assert!(!super::exact_gram_within(cols(hair)), "9u + 2⁻¹¹⁰ is kept");
+        assert!(
+            super::exact_gram_within(cols(-hair)),
+            "9u − 2⁻¹¹⁰ is not kept"
+        );
+        assert!(super::exact_gram_within(cols(0.0)), "9u is not kept");
     }
 
     /// **Each mint that crosses two axes at `f64` keeps a frame whose raw
