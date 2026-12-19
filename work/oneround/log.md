@@ -3310,3 +3310,8 @@ Times in this entry are clock readings where given. The first three items happen
   - Fix pass 3 went to the lane. I read the delta myself, and the PR merges after 9580.
   - Corrected my 11:31Z entry, which stated the lane's withdrawn mechanism as the cause.
 - 2026-12-19 13:52Z — PR 9607: R2's report is in (oneround/review-march-state-6242a908 @ 403784487c, review/PR-9607/report.md). APPROVE-WITH-FIXES, with 1 MAJOR (the four broken doc links, already held as 5c65112c6) and 5 MINORs. R1 is still out. Adjudication waits for both reports and the pre-note.
+- 2026-12-19 14:15Z — PR 9599 fix pass 3 at 8e9ac9056, read by me and accepted.
+  - E1: `distance` and `Span::extent` move to the carrier `arc`, and `Span::at` is removed.
+  - E2: `cut_vertex` plus the row `a_cut_at_an_edges_end_reads_its_vertex`, red with `e.far()` on 3 of 3 seeds.
+  - The lane also found that pass 2's b side (`Line::param` vs `eb.far()`) read 4 in 200 000 as a false `UnrecordedContact` at ε_min, km scale. It is restored to main's `eb.len`, which reads 0, so the change moves no row.
+  - The PR holds for 9580 and the hosted CI on this head.
