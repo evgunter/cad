@@ -172,10 +172,18 @@ fn verdict<T: AtRestPolicy + CertifiedBounds>(body: &Body<T>, faces: [FaceKey; 2
 /// vertex they share alone, is refused there at once
 /// (`work/embedcorner/a-closed-curve-touching-a-face-at-a-vertex-shared-alone-is-read-by-no-corner.md`).
 ///
-/// Neither crescent pair is red without the lens reading: in each the
-/// other face is read at the vertex, and the pair is parted with the
-/// crescent unread there. The reading is pinned by `injective`'s
-/// `lens_reading_rows`; this row holds the body's verdicts it reaches.
+/// What it holds is the body's own: that the split builds the sliver of
+/// one vertex, two edges and three faces in every pose but the two named,
+/// and the door's three verdicts on it. It does not hold the crescent's
+/// lens reading, which neither crescent pair needs: in each the other
+/// face is read at the vertex and the pair is parted with the crescent
+/// unread there. The reading is pinned by `injective`'s
+/// `lens_reading_rows`.
+///
+/// With the at-rest gate in the split, the split refuses the sliver as
+/// built, at both scalars: its result is not at rest, the cap against the
+/// section refused at their vertex as this row's third verdict is
+/// (`work/embedcorner/the-gated-split-of-a-sliver-refuses-on-its-cap-and-section-tangent-at-their-one-vertex.md`).
 fn reads_it_in_every_pose<T: AtRestPolicy + CertifiedBounds>(scalar: &str, interval: bool) {
     for p in every_pose::<T>(scalar) {
         let Some(body) = sliver(&p, interval) else {

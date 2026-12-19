@@ -24,10 +24,18 @@ each face lists six ties at `5v3`, two of them between one pair of edges,
 one at each of a closed edge's two ends.
 
 The first tie need not be the one the pieces' presentations are on.
-`on_its_tie` then refuses the curve side, so the reading fails safe:
-`tied_apart` answers `false` and the pair is parted by another arm or
-refused. No row is known red on it; it is a completeness gap, not a
-soundness one.
+`on_its_tie` is not what catches that: it compares the curve side's edge
+with the tie's edges (or their conic) only, so for the shape that names
+two ties between one pair of edges, one at each end of a closed edge, it
+answers alike for both. What the pair is decided on is `tied_parted`'s
+own reading of the two sides' jets, the tie choosing only the plane `ψ`,
+the arm and the sign `toward` it checks the bend against; by its argument
+a sign read off the wrong tie only refuses a pair whose sides part the
+other way. For two loops smooth at the vertex the two ties' parting and
+arm are the same at both ends anyway. That is the first review's reading
+of PR 9520 (`review/lens-one-vertex.md`, NOTE 2), not pinned by a row. No
+row is known red on it; it is a completeness gap, as far as it was read,
+not a soundness one.
 
 **What is owed.** Pick the tie the presentations are read at (the corner's
 or curve's end, as `LensVertex::tied` does with its `at` ends), or try
