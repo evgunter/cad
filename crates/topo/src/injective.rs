@@ -67015,8 +67015,13 @@ mod lens_reading_rows {
             u: (0.0, 0.05),
             ..horn
         };
-        let r = plane_corner_on(&walled, 11, [0, 1], OnShared::Alone)
-            .unwrap_or_else(|e| panic!("the walled horn is presented: {e:?}"));
+        let read = plane_corner_on(&walled, 11, [0, 1], OnShared::Alone);
+        assert!(
+            read.is_ok(),
+            "the walled horn is presented: {:?}",
+            read.as_ref().err()
+        );
+        let r = read.unwrap();
         assert!(
             matches!(r.zero, Zero::Point(..)),
             "the walled horn: V the zero"
