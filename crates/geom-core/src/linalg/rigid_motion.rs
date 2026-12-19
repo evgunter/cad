@@ -321,7 +321,7 @@ const MINT_UNITS: u32 = 4;
 /// within it keeps its bits; past it, it is squared about its `w`. The
 /// determinant's margin, which only tells a rotation from a reflection,
 /// keeps its rounding charge.
-const KEPT_GRAM_DEFECT: f64 = crate::UNIT_ROUNDOFF;
+const KEPT_GRAM_DEFECT: f64 = 11.0 * crate::UNIT_ROUNDOFF;
 
 /// **A motion that cannot be non-rigid.** An origin and a right-handed
 /// orthonormal triple; the only spellings are the mints the
@@ -951,8 +951,29 @@ impl<T: Real> RigidMotion<T> {
                     // The six Gram margins at the keep threshold, the
                     // determinant's at its charge (module docs, "The mint
                     // invariant").
-                    let keep = if check == DET_PLUS_ONE { charge } else { KEPT_GRAM_DEFECT };
-                    squared |= defect > keep;
+                    if check == DET_PLUS_ONE {
+                        squared |= defect > charge;
+                    }
+                }
+            }
+        }
+        if matches!(T::WITNESS, crate::Witness::Inexact) && !squared {
+            let point = |x: T| x.told_reading().ends().map_or(f64::NAN, |(lo, _)| lo);
+            let cols = [u, v, w].map(|c| [point(c.x), point(c.y), point(c.z)]);
+            'gram: for i in 0..3 {
+                for j in i..3 {
+                    let (x, y) = (cols[i], cols[j]);
+                    let mut e = crate::exact::Expansion::product(x[0], y[0]);
+                    e.add_expansion(&crate::exact::Expansion::product(x[1], y[1]));
+                    e.add_expansion(&crate::exact::Expansion::product(x[2], y[2]));
+                    if i == j {
+                        e.add(-1.0);
+                    }
+                    let g: f64 = e.components().iter().sum();
+                    if !(g.abs() <= 9.0 * crate::UNIT_ROUNDOFF) {
+                        squared = true;
+                        break 'gram;
+                    }
                 }
             }
         }
@@ -5910,4 +5931,5 @@ mod mint_rows {
         }
     }
 }
+
 
