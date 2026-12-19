@@ -438,7 +438,7 @@ impl SplineImplicitPose<f64> {
     /// the net and the partner's frame origin, the pass carried; `None`
     /// where that anchor is the world's own, and the pose is read as it
     /// stands. Every reading of a classification runs on it, and its
-    /// section is written back ([`PairSection::written_back`]).
+    /// section is written back (`PairSection::written_back`).
     fn posed(&self) -> Option<Self> {
         let anchor = Anchor::of_net(&[&self.net], self.partner.frame().map(|f| f.origin()));
         if anchor.is_world() {
@@ -780,7 +780,11 @@ pub(super) fn section(
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
     match pose.posed() {
-        Some(posed) => Ok(section_read(posed, band)?.written_back(pose)),
+        Some(posed) => {
+            let grid = posed.grid;
+            Ok(section_read(posed, band)?
+                .written_back(PairPose::SplineImplicit(Box::new(pose)), grid))
+        }
         None => section_read(pose, band),
     }
 }
@@ -1091,7 +1095,8 @@ pub(super) fn whole(
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
     match pose.posed() {
-        Some(posed) => Ok(whole_read(&posed, band)?.written_back(pose.clone())),
+        Some(posed) => Ok(whole_read(&posed, band)?
+            .written_back(PairPose::SplineImplicit(Box::new(pose.clone())), posed.grid)),
         None => whole_read(pose, band),
     }
 }

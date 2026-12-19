@@ -2167,21 +2167,25 @@ impl From<geom::CarrierRefusal> for SiteRefusal {
 }
 
 impl PairSection<f64> {
-    /// **A section read about its pose's anchor, written back to `world`**
+    /// **A section read about `grid`, written back to `world`**
     /// (`ssi::pose`, the write-back rule), the pose it was asked of: every
     /// point it holds (each component's witness, cut ends, carrier, cell
     /// and run boxes, each node's point) put on the world's grid about the
     /// anchor before it was certified, and moved back here exactly, and
     /// the carried witnesses read on the world carriers. Its directions,
     /// distances, chart data, verdicts and counts a translation leaves
-    /// alone; its lever is the world pose's. The pass the reading ran is
-    /// carried on `world`, its key the re-posed reading's, which the
-    /// whole reading runs on again.
-    pub(super) fn written_back(self, mut world: SplineImplicitPose<f64>) -> Self {
-        let PairPose::SplineImplicit(posed) = self.pose else {
-            unreachable!("only a spline × implicit pose is read about an anchor")
+    /// alone; its lever is the world pose's. A spline × implicit pose's
+    /// pass is carried on `world`, its key the re-posed reading's, which
+    /// the whole reading runs on again.
+    pub(super) fn written_back(self, world: PairPose<f64>, grid: crate::ssi::pose::Anchor) -> Self {
+        let world = match (world, &self.pose) {
+            (PairPose::SplineImplicit(mut w), PairPose::SplineImplicit(posed)) => {
+                w.pass = posed.pass.clone();
+                PairPose::SplineImplicit(w)
+            }
+            (w @ PairPose::SplinePair(_), PairPose::SplinePair(_)) => w,
+            _ => unreachable!("a spline pose is written back to its own kind"),
         };
-        let grid = posed.grid();
         let point = |p: Point3<f64>| grid.written_back(p);
         let corner = |c: [f64; 3]| point(Point3::from_array(c)).to_array();
         let carried = |c: CarriedComponent<f64>| {
@@ -2229,10 +2233,9 @@ impl PairSection<f64> {
             }
             c @ (Components::Marched | Components::Reaching(_)) => c,
         };
-        world.pass = posed.pass.clone();
         Self {
             lever: world.ball().lever(),
-            pose: PairPose::SplineImplicit(Box::new(world)),
+            pose: world,
             components,
             nodes: self
                 .nodes

@@ -117,20 +117,15 @@ impl Box3 {
     }
 
     /// **The box's centre, and how far every point of it may stand from
-    /// that centre**, in metres: its half-widths summed, each rounded up,
-    /// which bounds the half-diagonal. A spline witness's point and pad
-    /// (`pair_section`'s plane × spline bracket, the pair lane's branch
-    /// witness). `None` where a side is not certified (a refused
-    /// enclosure can carry point ends, which would read a near-zero
-    /// reach) or the reach is not finite.
-    pub(crate) fn centre_and_reach(self) -> Option<(Point3<f64>, f64)> {
-        self.centre_and_reach_on(super::pose::Anchor::WORLD)
-    }
-
-    /// [`Self::centre_and_reach`] for a box read about `grid`: the centre
-    /// put on the world's grid about it first ([`super::pose::Anchor::snapped`],
-    /// the write-back rule), and the reach read from that point. `None`
-    /// also where the centre lies outside the anchor's reach.
+    /// that centre**, in metres: the centre put on the world's grid about
+    /// `grid` ([`super::pose::Anchor::snapped`], the write-back rule; the
+    /// world's own anchor moves nothing), and its distances to the box's
+    /// ends along each axis summed, each rounded up, which bounds the
+    /// half-diagonal. A spline witness's point and pad (`pair_section`'s
+    /// plane × spline bracket, the pair lane's branch witness). `None`
+    /// where a side is not certified (a refused enclosure can carry point
+    /// ends, which would read a near-zero reach), the centre lies outside
+    /// the anchor's reach, or the reach is not finite.
     pub(crate) fn centre_and_reach_on(
         self,
         grid: super::pose::Anchor,

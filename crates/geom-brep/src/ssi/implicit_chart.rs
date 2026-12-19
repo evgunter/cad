@@ -68,6 +68,18 @@ pub enum SectionReading<'s> {
     Region(&'s SsiBoundaryContact),
 }
 
+/// **What [`ImplicitSection::read_about`] reads at a seed**: the
+/// section there, owned, [`SectionReading`]'s two answers.
+#[derive(Clone, Debug)]
+pub enum SectionAt {
+    /// The certified branch whose tube holds the settled seed, in world
+    /// coordinates.
+    Branch(Box<SsiBranch>),
+    /// The `Side` or `Corner` region the boundary pass reported that
+    /// holds the settled seed.
+    Region(SsiBoundaryContact),
+}
+
 /// **A region the boundary pass reported, beside its row**
 /// ([`ImplicitSection::region_rows`]).
 #[derive(Clone, Debug)]
@@ -457,6 +469,62 @@ impl<'a> ImplicitSection<'a> {
         }
         let i = self.banked.through(&self.lane.ends(), x, &pass.crossings)?;
         Ok(SectionReading::Branch(&self.banked.branches[i]))
+    }
+
+    /// **The section of `partner` and `wall` at `seed`, read about the
+    /// pair's own point** (`pose`): where the anchor of the wall's net
+    /// and the partner's frame origin is not the world's, both are
+    /// re-posed exactly about it, the wall's chart minted afresh from its
+    /// re-posed net, the section read there at the re-posed seed
+    /// ([`ImplicitSection::branch_at`]), and a branch written back
+    /// exactly; otherwise the section of the pair as it stands, the
+    /// wall's chart had from `chart` ([`ImplicitSection::of_charted`]).
+    /// A region is a chart's, which a translation leaves alone. The seed
+    /// only chooses the branch, so its re-posing need not be exact. The
+    /// inner result is the reading's: [`ImplicitSection::branch_at`]'s
+    /// refusal.
+    ///
+    /// # Errors
+    ///
+    /// [`ImplicitSection::of_charted`]'s.
+    pub fn read_about<'s>(
+        partner: &'s Surface<f64>,
+        (wall, chart): (
+            &'s NurbsSurface<f64>,
+            impl FnOnce(&'s NurbsSurface<f64>) -> Result<ChartedNurbs<'s, f64>, SsiError>,
+        ),
+        domain: SsiDomain,
+        band: Band,
+        seed: Point3<f64>,
+    ) -> Result<Result<SectionAt, SsiError>, SsiError> {
+        let owned = |r: SectionReading<'_>| match r {
+            SectionReading::Branch(b) => SectionAt::Branch(Box::new(b.clone())),
+            SectionReading::Region(c) => SectionAt::Region(*c),
+        };
+        let anchor = super::pose::Anchor::of_net(&[wall], partner.frame().map(|f| f.origin()));
+        if anchor.is_world() {
+            let mut section = ImplicitSection::of_charted(partner, (wall, chart), domain, band)?;
+            return Ok(section.branch_at(seed).map(owned));
+        }
+        let (posed_partner, posed_wall) = (anchor.partner(partner), anchor.wall(wall));
+        let domain = SsiDomain {
+            center: anchor.about(domain.center),
+            ..domain
+        };
+        let mut section = ImplicitSection::of_charted(
+            &posed_partner,
+            (&posed_wall, ChartedNurbs::mint),
+            domain,
+            band,
+        )?
+        .on_grid(anchor);
+        Ok(section
+            .branch_at(anchor.about(seed))
+            .map(owned)
+            .map(|at| match at {
+                SectionAt::Branch(b) => SectionAt::Branch(Box::new(anchor.branch_written_back(*b))),
+                region @ SectionAt::Region(_) => region,
+            }))
     }
 
     /// **Each region the boundary pass reported, beside its row** (C2,

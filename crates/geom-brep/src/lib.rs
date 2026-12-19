@@ -336,12 +336,12 @@ pub use ssi::{
     BandVerdict, BoundaryChart, BoundaryPoint, BoundarySection, ChartAxis, ChartCorner, ChartEnd,
     ChartSide, ChartSpeedRefusal, ChartedNurbs, DomainField, ExhaustLane, Exhaustiveness,
     ExhaustivenessRefusal, FloorFault, FloorKind, FloorRefusal, ImplicitSection, SSI_FIT_DEGREE,
-    SSI_FLOOR, SSI_MAX_STEPS, Section, SectionReading, SectionRoot, SettleStop, SsiBoundaryContact,
-    SsiBranch, SsiCertificate, SsiDecision, SsiDomain, SsiError, SsiLimb, SsiOperand, SsiOutcome,
-    SsiTube, StepFault, StepperMode, TangentPair, TorusPair, TraceDecision, TubeDegeneracy,
-    Unsettled, boundary_section, certify_rung3, cone_torus_ssi, cylinder_sphere_ssi,
-    cylinder_torus_ssi, idealized_trace_r3, march_cone_torus, march_cylinder_torus,
-    march_torus_torus, plane_nurbs_ssi, sphere_torus_ssi, torus_torus_ssi,
+    SSI_FLOOR, SSI_MAX_STEPS, Section, SectionAt, SectionReading, SectionRoot, SettleStop,
+    SsiBoundaryContact, SsiBranch, SsiCertificate, SsiDecision, SsiDomain, SsiError, SsiLimb,
+    SsiOperand, SsiOutcome, SsiTube, StepFault, StepperMode, TangentPair, TorusPair, TraceDecision,
+    TubeDegeneracy, Unsettled, boundary_section, certify_rung3, cone_torus_ssi,
+    cylinder_sphere_ssi, cylinder_torus_ssi, idealized_trace_r3, march_cone_torus,
+    march_cylinder_torus, march_torus_torus, plane_nurbs_ssi, sphere_torus_ssi, torus_torus_ssi,
     trace_plane_nurbs_uncertified,
 };
 #[cfg(any(test, feature = "test-support"))]

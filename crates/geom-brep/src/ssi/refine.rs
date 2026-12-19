@@ -356,7 +356,7 @@ where
         // tangency refuses the fit. The refusal where none settles is a
         // census of every gap, so each is counted beside the ladder.
         let (mut halves_in_band, mut unsettled, mut off_domain) = (0usize, 0usize, 0usize);
-        let mut reading: Option<BandVerdict> = None;
+        let mut reading: Option<Box<BandVerdict>> = None;
         let round = climb(Answering::First, &gaps, |&i| {
             match halve(sys, &states[i], &states[i + 1], ctx, band) {
                 Halving::Settled(mid) => Rung::Answers(Ok((i, mid))),
@@ -429,13 +429,13 @@ where
 
 /// A gap's reading kept for [`SsiError::MarchShortOfFit`]: the first
 /// undecided one, else the first read.
-fn read_gap(kept: &mut Option<BandVerdict>, read: &BandVerdict) {
+fn read_gap(kept: &mut Option<Box<BandVerdict>>, read: &BandVerdict) {
     let undecided = |v: &BandVerdict| matches!(v, BandVerdict::Undecided(_));
     if kept
-        .as_ref()
+        .as_deref()
         .is_none_or(|k| !undecided(k) && undecided(read))
     {
-        *kept = Some(read.clone());
+        *kept = Some(Box::new(read.clone()));
     }
 }
 

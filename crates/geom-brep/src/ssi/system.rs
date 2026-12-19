@@ -409,6 +409,10 @@ pub(crate) struct ParametricPairR4<'a> {
     /// reads is read on these; only [`LocalSystem::point`] reads chart
     /// `a` in the world, whose point the march emits.
     posed: [NurbsSurface<f64>; 2],
+    /// The anchor its door read the pair about, whose world grid each
+    /// fitted carrier is put on ([`SectionSystem::grid`]); the world's
+    /// own for a pair its door read as it stands.
+    pub grid: super::pose::Anchor,
 }
 
 impl<'a> ParametricPairR4<'a> {
@@ -419,6 +423,7 @@ impl<'a> ParametricPairR4<'a> {
         Self {
             a,
             posed: [anchor.wall(na), anchor.wall(nb)],
+            grid: super::pose::Anchor::WORLD,
         }
     }
 
@@ -542,6 +547,10 @@ impl SectionSystem<3, 4> for ParametricPairR4<'_> {
 
     fn seed_outside_tube(&self, x: [f64; 4]) -> SsiError {
         SsiError::SeedOutsideTube { state: x }
+    }
+
+    fn grid(&self) -> super::pose::Anchor {
+        self.grid
     }
 }
 

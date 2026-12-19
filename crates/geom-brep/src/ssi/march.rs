@@ -270,8 +270,9 @@ pub struct Unsettled {
     pub residual: f64,
     /// What ended it.
     pub stop: SettleStop,
-    /// The residual read on the run's band (`ssi_settle_residual`).
-    pub verdict: BandVerdict,
+    /// The residual read on the run's band (`ssi_settle_residual`),
+    /// boxed so an ending that carries it stays small.
+    pub verdict: Box<BandVerdict>,
 }
 
 impl Unsettled {
@@ -280,7 +281,10 @@ impl Unsettled {
     /// reads only this.
     #[must_use]
     pub fn certain(&self) -> bool {
-        matches!(self.verdict, BandVerdict::Refused(Refused::Negative { .. }))
+        matches!(
+            *self.verdict,
+            BandVerdict::Refused(Refused::Negative { .. })
+        )
     }
 
     /// The refused arm the residual stands on.
@@ -367,7 +371,7 @@ impl MarchTol {
         Unsettled {
             residual,
             stop,
-            verdict,
+            verdict: Box::new(verdict),
         }
     }
 
@@ -3049,7 +3053,7 @@ pub(crate) mod tests {
         assert_eq!(in_band.stop, SettleStop::Stall, "{in_band:?}");
         assert!(near(in_band.residual, 3.0 * e), "{in_band:?}");
         assert!(
-            matches!(in_band.verdict, BandVerdict::Undecided(_)) && !in_band.certain(),
+            matches!(*in_band.verdict, BandVerdict::Undecided(_)) && !in_band.certain(),
             "within K eps: undecided, {in_band:?}"
         );
         let sys = Scripted::new(&[20.0 * e, 30.0 * e, 40.0 * e]);

@@ -35,9 +35,16 @@
 //! back through this module, and the snap is where a point the anchor
 //! cannot hold is refused (a fit's, [`super::ends::CARRIER_OFF_GRID`]).
 //!
-//! The march's residuals read their operands re-posed
-//! ([`super::system::ImplicitChartR2`], [`super::system::ParametricPairR4`]);
-//! the points a march emits stay the world operands' own.
+//! **The doors that read about an anchor.** `plane_nurbs_ssi`;
+//! `pair_section`'s spline × implicit arm (its classification past the
+//! plane's hull and door, and its whole reading) and its spline-pair
+//! arm; and the readings at a seed that topo's offset derivation takes,
+//! [`super::ImplicitSection::read_about`] and
+//! [`super::Section::branch_about`]. Each re-poses its operands about the
+//! anchor of its pieces and writes its results back here. A march read
+//! on world operands still reads its residuals about the pair's own point
+//! ([`super::system::ImplicitChartR2`], [`super::system::ParametricPairR4`]),
+//! and the points it emits stay the world operands' own.
 
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_core::exact::two_sum;
@@ -232,32 +239,33 @@ impl Anchor {
         }
     }
 
-    /// **An outcome read about the anchor, written back**: each carrier
-    /// by [`Self::carrier_written_back`], and its witness read on the
-    /// world carrier. Everything else an outcome holds is a chart's, a
-    /// count or a distance, which a translation leaves alone.
-    pub(crate) fn outcome_written_back(self, outcome: super::SsiOutcome) -> super::SsiOutcome {
+    /// **A branch read about the anchor, written back**: its carrier by
+    /// [`Self::curve_written_back`], and its witness read on the world
+    /// carrier. Everything else a branch holds is a chart's or a
+    /// distance, which a translation leaves alone.
+    pub(crate) fn branch_written_back(self, b: super::SsiBranch) -> super::SsiBranch {
         if self.is_world() {
-            return outcome;
+            return b;
         }
-        let branches = outcome
-            .branches
-            .into_iter()
-            .map(|b| {
-                let Curve3::Nurbs(net) = &b.carrier else {
-                    unreachable!("a chart lane's carrier is a clamped spline")
-                };
-                let carrier = Curve3::Nurbs(std::sync::Arc::new(self.carrier_written_back(net)));
-                let witness = carrier.mid_point(b.params.0, b.params.1);
-                super::SsiBranch {
-                    carrier,
-                    witness,
-                    ..b
-                }
-            })
-            .collect();
+        let carrier = self.curve_written_back(&b.carrier);
+        let witness = carrier.mid_point(b.params.0, b.params.1);
+        super::SsiBranch {
+            carrier,
+            witness,
+            ..b
+        }
+    }
+
+    /// **An outcome read about the anchor, written back**: each branch by
+    /// [`Self::branch_written_back`]. Its regions are a chart's, which a
+    /// translation leaves alone.
+    pub(crate) fn outcome_written_back(self, outcome: super::SsiOutcome) -> super::SsiOutcome {
         super::SsiOutcome {
-            branches,
+            branches: outcome
+                .branches
+                .into_iter()
+                .map(|b| self.branch_written_back(b))
+                .collect(),
             ..outcome
         }
     }
@@ -355,13 +363,18 @@ mod tests {
     /// and its write-back is a kernel bug.
     #[test]
     fn a_point_on_the_grid_writes_back_exactly() {
-        let a = Anchor { o: [0.0, 900.0, 0.0] };
+        let a = Anchor {
+            o: [0.0, 900.0, 0.0],
+        };
         let p = Point3::new(0.1, 0.123_456_789_012_345_6, -0.3);
         let q = a.snapped(p).expect("within the anchor's reach");
         let w = a.written_back(q);
         assert_eq!(w.to_array(), [0.1, 900.0 + 0.123_456_789_012_345_6, -0.3]);
         assert_eq!((w - a.offset()).to_array(), q.to_array(), "exact both ways");
-        assert!(a.snapped(Point3::new(0.0, 1e20, 0.0)).is_none(), "past its reach");
+        assert!(
+            a.snapped(Point3::new(0.0, 1e20, 0.0)).is_none(),
+            "past its reach"
+        );
     }
 
     /// The unsnapped point of [`a_point_on_the_grid_writes_back_exactly`]
@@ -369,7 +382,9 @@ mod tests {
     #[test]
     #[should_panic(expected = "written back exactly")]
     fn a_write_back_that_rounds_panics() {
-        let a = Anchor { o: [0.0, 900.0, 0.0] };
+        let a = Anchor {
+            o: [0.0, 900.0, 0.0],
+        };
         let _ = a.written_back(Point3::new(0.0, 0.123_456_789_012_345_6, 0.0));
     }
 
@@ -377,7 +392,9 @@ mod tests {
     /// box, and its corners write back exactly.
     #[test]
     fn a_snapped_box_holds_its_box_and_writes_back_exactly() {
-        let a = Anchor { o: [700.0, 0.0, 0.0] };
+        let a = Anchor {
+            o: [700.0, 0.0, 0.0],
+        };
         let i = |lo: f64, hi: f64| Interval::from_bounds(lo, hi);
         let b = Box3 {
             x: i(0.100_000_000_000_001, 0.100_000_000_000_002),
@@ -386,7 +403,10 @@ mod tests {
         };
         let s = a.snapped_box(b).expect("within the anchor's reach");
         for (bx, sx) in [(b.x, s.x), (b.y, s.y), (b.z, s.z)] {
-            assert!(sx.lo() <= bx.lo() && bx.hi() <= sx.hi(), "{sx:?} holds {bx:?}");
+            assert!(
+                sx.lo() <= bx.lo() && bx.hi() <= sx.hi(),
+                "{sx:?} holds {bx:?}"
+            );
         }
         for c in [s.x.lo(), s.x.hi()] {
             let (w, e) = two_sum(c, 700.0);
@@ -404,7 +424,11 @@ mod tests {
         let points = [Point3::new(-0.4, 900.0, 2.0), Point3::new(0.6, 900.3, 3.5)];
         let a = Anchor::of(points);
         let o = a.offset().to_array();
-        assert_eq!((o[0], o[2]), (0.0, 0.0), "x straddles zero, z spans 2 to 3.5");
+        assert_eq!(
+            (o[0], o[2]),
+            (0.0, 0.0),
+            "x straddles zero, z spans 2 to 3.5"
+        );
         if !super::super::march::mutant("world-coordinates") {
             assert_eq!(o[1], 900.0, "y is read about its own point");
         }

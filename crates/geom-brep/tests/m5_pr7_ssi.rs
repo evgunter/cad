@@ -6373,3 +6373,68 @@ fn the_seven_in_box_rows_near_the_least_eps_certify_read_about_their_own_point()
         );
     }
 }
+
+/// The seven rows' ε and placements ([`the_seven_in_box_rows_near_the_least_eps_certify_read_about_their_own_point`]).
+const SEVEN_ROWS: [(f64, f64); 7] = [
+    (2.0e-13, 300.0),
+    (2.0e-13, 520.0),
+    (2.0e-13, 700.0),
+    (2.0e-13, 900.0),
+    (4.0e-13, 520.0),
+    (4.0e-13, 700.0),
+    (4.0e-13, 900.0),
+];
+
+/// **The seven rows read whole through `pair_section`'s spline ×
+/// implicit door certify, written back where the pair is.** The door
+/// reads the pose about the pair's own point (its classification, the
+/// boundary pass, the sweep, the whole reading and each arc's cells) and
+/// writes the section back exactly: each row lists one carried open arc,
+/// its carrier's middle the unmoved pair's moved by `(0, d, d)`. Read in
+/// world coordinates the certificate refuses the far rows after 15 to
+/// 60 s. Red under `SSI_MARCH_MUTANT=world-coordinates`.
+#[test]
+fn the_seven_rows_read_whole_through_pair_section_certify_where_the_pair_is() {
+    use geom_brep::{ClassCarrier, Components, ExtentBall, SectionRead, SsiLane};
+    let carried_mid = |eps: f64, d: f64| -> Point3<f64> {
+        let (p, w) = moved_plane_wall(d);
+        let s = Surface::Nurbs(std::sync::Arc::new(w));
+        let ball = ExtentBall::fixture(Point3::new(0.5, d + 0.15, 0.4 + d), 2.0);
+        let band = band_at(eps);
+        let read = geom_brep::pair_section(&p, &s, Some(ball), Some(SsiLane::marched()), band)
+            .unwrap_or_else(|e| panic!("ε {eps:e} at {d} m: the pair is classified, got {e:?}"));
+        let SectionRead::Built(section) = read else {
+            panic!("ε {eps:e} at {d} m: the spline × implicit arm builds the section")
+        };
+        let whole = section
+            .read_whole(Some(SsiLane::marched()), band)
+            .unwrap_or_else(|e| panic!("ε {eps:e} at {d} m: read whole, got {e:?}"));
+        let Components::Counted(listed) = whole.components() else {
+            panic!("ε {eps:e} at {d} m: the whole reading lists its components")
+        };
+        assert_eq!(listed.len(), 1, "ε {eps:e} at {d} m: one arc");
+        let ClassCarrier::Fitted(fitted) = &listed[0].carrier else {
+            panic!(
+                "ε {eps:e} at {d} m: the arc is fitted: {:?}",
+                listed[0].carrier
+            )
+        };
+        let carried = fitted
+            .as_ref()
+            .as_ref()
+            .unwrap_or_else(|e| panic!("ε {eps:e} at {d} m: the arc is carried, got {e:?}"));
+        carried
+            .carrier
+            .eval(0.5 * (carried.span.0 + carried.span.1))
+    };
+    for (eps, d) in SEVEN_ROWS {
+        let at_home = carried_mid(eps, 0.0);
+        let mid = carried_mid(eps, d);
+        let moved = at_home + Vec3::new(0.0, d, d);
+        assert!(
+            mid.distance(moved) < 1e-9,
+            "ε {eps:e} at {d} m: the carrier is the unmoved one moved by (0, d, d): {mid:?} \
+             against {moved:?}"
+        );
+    }
+}

@@ -471,3 +471,74 @@ fn a_millimetre_loop_is_read_within_a_few_thousand_cells() {
         whole.exhaustiveness.examined
     );
 }
+
+/// **The seven rows read through the spline pair's doors certify where
+/// the pair is.** The two patches moved by `d` along `y` and `z`, at ε
+/// `2e-13` at 300, 520, 700 and 900 m and at `4e-13` at 520, 700 and 900
+/// m. [`Section::branch_about`] and `pair_section`'s spline-pair arm
+/// each read the pair about its own point and write back exactly: the
+/// branch through the crease's middle lies on the moved closed form, and
+/// the section's one arc has a witness there within its pad. Read in
+/// world coordinates the certificate refuses each far row (the one-arc
+/// ladder). Red under `SSI_MARCH_MUTANT=world-coordinates`.
+#[test]
+fn the_seven_rows_read_through_the_spline_pair_doors_certify_where_the_pair_is() {
+    use geom::Surface;
+    use geom_brep::{ChartedNurbs, Components, SectionRead, SsiLane};
+    use geom_core::Vec3;
+    use std::sync::Arc;
+    let moved = |s: &NurbsSurface<f64>, d: f64| s.map_points(|p| p + Vec3::new(0.0, d, d));
+    let rows = [
+        (2.0e-13, 300.0),
+        (2.0e-13, 520.0),
+        (2.0e-13, 700.0),
+        (2.0e-13, 900.0),
+        (4.0e-13, 520.0),
+        (4.0e-13, 700.0),
+        (4.0e-13, 900.0),
+    ];
+    for (e, d) in rows {
+        let band = geom_core::Band::new(e, e * band().escalate() / band().zero()).unwrap();
+        let shift = Vec3::new(0.0, d, d);
+        let off = |p: Point3<f64>| p.distance(crease(p.y - d) + shift);
+        let (s1, s2) = (moved(&saddle(), d), moved(&upright(), d));
+        let dom = SsiDomain {
+            center: Point3::new(0.5, 0.5 + d, 0.5 + d),
+            ..domain()
+        };
+        let branch = Section::branch_about(
+            (&s1, ChartedNurbs::mint),
+            (&s2, ChartedNurbs::mint),
+            dom,
+            band,
+            crease(0.5) + shift,
+        )
+        .unwrap_or_else(|err| panic!("ε {e:e} at {d} m: the section, got {err:?}"))
+        .unwrap_or_else(|err| panic!("ε {e:e} at {d} m: the branch, got {err:?}"));
+        let at = branch
+            .carrier
+            .eval(0.5 * (branch.params.0 + branch.params.1));
+        assert!(
+            off(at) <= 2.0 * e,
+            "ε {e:e} at {d} m: the branch is {:e} m off the moved crease",
+            off(at)
+        );
+        let (a, b) = (Surface::Nurbs(Arc::new(s1)), Surface::Nurbs(Arc::new(s2)));
+        let Ok(SectionRead::Built(section)) =
+            geom_brep::pair_section(&a, &b, None, Some(SsiLane::marched()), band)
+        else {
+            panic!("ε {e:e} at {d} m: the spline-pair arm builds the section")
+        };
+        let Components::Counted(listed) = section.components() else {
+            panic!("ε {e:e} at {d} m: the spline pair lists its components")
+        };
+        assert_eq!(listed.len(), 1, "ε {e:e} at {d} m: one arc");
+        let witness = listed[0].witness.expect("the arc has a witness");
+        assert!(
+            off(witness) <= listed[0].pad + 2.0 * e,
+            "ε {e:e} at {d} m: the witness is {:e} m off the moved crease, its pad {:e}",
+            off(witness),
+            listed[0].pad
+        );
+    }
+}

@@ -400,6 +400,65 @@ impl<'a> Section<'a> {
     }
 }
 
+impl Section<'_> {
+    /// The section with each fitted carrier put on the world's grid about
+    /// `anchor`, the point its door read the pair about (`pose`, the
+    /// write-back rule).
+    pub(crate) fn on_grid(mut self, anchor: super::pose::Anchor) -> Self {
+        self.lane.sys.grid = anchor;
+        self
+    }
+
+    /// **The branch through `seed` of `s1` and `s2`, read about the
+    /// pair's own point** (`pose`): where the anchor of the two nets is
+    /// not the world's, the nets are re-posed exactly about it, each chart
+    /// minted afresh from its re-posed net, the section read there at the
+    /// re-posed seed ([`Section::branch_at`]), and the branch written back
+    /// exactly; otherwise the section of the nets as they stand, its
+    /// charts had from `chart_1` and `chart_2` ([`Section::of_charted`]).
+    /// The seed only chooses the branch, so its re-posing need not be
+    /// exact. The inner result is the reading's: [`Section::branch_at`]'s
+    /// refusal.
+    ///
+    /// # Errors
+    ///
+    /// [`Section::of_charted`]'s.
+    pub fn branch_about<'s>(
+        (s1, chart_1): (
+            &'s NurbsSurface<f64>,
+            impl FnOnce(&'s NurbsSurface<f64>) -> Result<ChartedNurbs<'s, f64>, SsiError>,
+        ),
+        (s2, chart_2): (
+            &'s NurbsSurface<f64>,
+            impl FnOnce(&'s NurbsSurface<f64>) -> Result<ChartedNurbs<'s, f64>, SsiError>,
+        ),
+        domain: SsiDomain,
+        band: Band,
+        seed: Point3<f64>,
+    ) -> Result<Result<SsiBranch, SsiError>, SsiError> {
+        let anchor = super::pose::Anchor::of_net(&[s1, s2], None);
+        if anchor.is_world() {
+            let mut section = Section::of_charted((s1, chart_1), (s2, chart_2), domain, band)?;
+            return Ok(section.branch_at(seed).cloned());
+        }
+        let (p1, p2) = (anchor.wall(s1), anchor.wall(s2));
+        let domain = SsiDomain {
+            center: anchor.about(domain.center),
+            ..domain
+        };
+        let mut section = Section::of_charted(
+            (&p1, ChartedNurbs::mint),
+            (&p2, ChartedNurbs::mint),
+            domain,
+            band,
+        )?
+        .on_grid(anchor);
+        Ok(section
+            .branch_at(anchor.about(seed))
+            .map(|b| anchor.branch_written_back(b.clone())))
+    }
+}
+
 impl<'a> PairLane<'a> {
     /// The pair's boxes.
     fn boxes(&self) -> PairBoxes<'a, f64> {
@@ -873,13 +932,15 @@ const WITNESS_HALVINGS: u32 = 48;
 /// through the fitted middle state, inside the limb-3 tube box that
 /// holds it, and that enclosure's half-widths summed. Limb 3 proves the
 /// section in the box one arc, the branch's, so the root is a point of
-/// the branch, its image on the first wall in the enclosure. The slice
+/// the branch, its image on the first wall in the enclosure, its centre
+/// put on the world's grid about `grid` ([`Box3::centre_and_reach_on`]). The slice
 /// is held at each coordinate in turn and halved about the middle state
 /// from the box's own extent until one isolates a root. `None` where the
 /// certificate is not a two-chart tube or no slice isolates one.
 pub(crate) fn branch_witness(
     (a, b): (&NurbsSurface<f64>, &NurbsSurface<f64>),
     branch: &SsiBranch,
+    grid: super::pose::Anchor,
 ) -> Option<(Point3<f64>, f64)> {
     let (Some(pa), Some(pb), super::SsiTube::TwoChart { pad_a, pad_b, .. }) =
         (&branch.pcurve_a, &branch.pcurve_b, branch.certificate.tube)
@@ -911,7 +972,7 @@ pub(crate) fn branch_witness(
             let [(u0, u1), (v0, v1), ..] = root.0;
             let s = super::enclose::NurbsBoxes::new(a)
                 .rect_box(super::enclose::UvWindow::new(u0, u1, v0, v1)?);
-            return s.centre_and_reach();
+            return s.centre_and_reach_on(grid);
         }
         half = half.map(|h| 0.5 * h);
     }
@@ -1018,7 +1079,9 @@ mod tests {
             y: Interval::from_bounds(-2.0, -2.0 + 4e-9),
             z: Interval::from_bounds(0.5, 0.5 + 1e-9),
         };
-        let (q, pad) = s.centre_and_reach().expect("a finite enclosure");
+        let (q, pad) = s
+            .centre_and_reach_on(super::super::pose::Anchor::WORLD)
+            .expect("a finite enclosure");
         let corners = [s.x.lo(), s.x.hi()].into_iter().flat_map(|x| {
             [s.y.lo(), s.y.hi()]
                 .into_iter()

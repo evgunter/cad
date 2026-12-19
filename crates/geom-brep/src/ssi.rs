@@ -150,7 +150,7 @@ pub use exhaust::{
     SSI_FLOOR, SSI_MAX_CELLS, SSI_SEED_FLOOR,
 };
 pub(crate) use four::{RowCrossing, RowUnreadable, row_crossing, row_piece};
-pub use implicit_chart::{ImplicitSection, SectionReading};
+pub use implicit_chart::{ImplicitSection, SectionAt, SectionReading};
 pub(crate) use implicit_chart::{PassKey, RegionRow};
 pub use march::{
     BranchEnd, BranchTip, NODE_CUBE_REACH, SSI_IDEALIZED_STEP, SSI_NEWTON_ITERS, SSI_NEWTON_TOL,
@@ -782,8 +782,9 @@ pub enum SsiError {
         /// The reading the march stopped at: the first gap read
         /// undecided (half its chord in the band, or a midpoint whose
         /// settle stopped within K·ε), else the first gap read; `None`
-        /// where every gap settled outside the wall.
-        reading: Option<BandVerdict>,
+        /// where every gap settled outside the wall. Boxed, so the ending
+        /// stays small.
+        reading: Option<Box<BandVerdict>>,
     },
     /// The certificate refused a fitted carrier where it could say
     /// where, and refinement by certification could not answer it: no
@@ -1767,7 +1768,7 @@ impl SsiError {
                 ..
             } => End::Unsized(
                 Unsized::Fit,
-                stopped(match reading {
+                stopped(match reading.as_deref() {
                     Some(v @ BandVerdict::Undecided(_)) => v.arm(),
                     Some(v) if *off_domain == 0 => v.arm(),
                     _ => RefusedArm::Straddle,
