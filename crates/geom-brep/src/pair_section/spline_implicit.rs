@@ -131,6 +131,7 @@ use crate::intersect::SectionError;
 use crate::ssi::boundary::BoundaryPass;
 use crate::ssi::enclose::{Box3, NurbsBoxes, UvWindow};
 use crate::ssi::exhaust::UvRect;
+use crate::ssi::pose::Anchor;
 use crate::ssi::residual::ImplicitForm;
 use crate::ssi::{
     BranchEnd, BranchTip, RegionRow, SsiBoundaryContact, SsiBranch, SsiDomain, SsiTube,
@@ -158,7 +159,11 @@ pub struct SplineImplicitPose<T: Real> {
     partner_first: bool,
     /// The boundary pass the classification ran (stage 2), carried to
     /// the whole reading so it runs once.
-    pass: Option<std::sync::Arc<(crate::ssi::PassKey, BoundaryPass<[f64; 2]>)>>,
+    pub(super) pass: Option<std::sync::Arc<(crate::ssi::PassKey, BoundaryPass<[f64; 2]>)>>,
+    /// The anchor the pose is read about (`ssi::pose`): the world's own
+    /// for a pose as the section was asked of, and the pair's own point
+    /// for the pose a reading runs on ([`SplineImplicitPose::posed`]).
+    grid: Anchor,
 }
 
 impl<T: Real> SplineImplicitPose<T> {
@@ -189,6 +194,7 @@ impl<T: Real> SplineImplicitPose<T> {
             net: wall.spline_chart()?.clone(),
             partner_first,
             pass: None,
+            grid: Anchor::WORLD,
         })
     }
 
@@ -427,6 +433,33 @@ impl<T: Decide> SplineImplicitPose<T> {
 }
 
 impl SplineImplicitPose<f64> {
+    /// **The pose read about a point of its own** (`ssi::pose`): the
+    /// wall's net and the partner re-posed exactly about the anchor of
+    /// the net and the partner's frame origin, the pass carried; `None`
+    /// where that anchor is the world's own, and the pose is read as it
+    /// stands. Every reading of a classification runs on it, and its
+    /// section is written back ([`PairSection::written_back`]).
+    fn posed(&self) -> Option<Self> {
+        let anchor = Anchor::of_net(&[&self.net], self.partner.frame().map(|f| f.origin()));
+        if anchor.is_world() {
+            return None;
+        }
+        let net = anchor.wall(&self.net);
+        Some(Self {
+            partner: anchor.partner(&self.partner),
+            wall: Surface::Nurbs(std::sync::Arc::new(net.clone())),
+            net,
+            partner_first: self.partner_first,
+            pass: self.pass.clone(),
+            grid: anchor,
+        })
+    }
+
+    /// The anchor the pose is read about.
+    pub(super) fn grid(&self) -> Anchor {
+        self.grid
+    }
+
     /// **The plane read at its pivot** (module docs): the same
     /// carrier, its origin moved to the foot on it of the wall's ball's
     /// centre (as an angular datum is read at its pivot, `section_cert`'s
@@ -501,7 +534,8 @@ impl Pivot {
     ) -> Result<(crate::ImplicitSection<'a>, Band), SectionError> {
         let read_band = self.band(band)?;
         let reading = crate::ImplicitSection::of(&self.plane, pose.net(), pose.domain(), read_band)
-            .map_err(super::whole_reading_refused)?;
+            .map_err(super::whole_reading_refused)?
+            .on_grid(pose.grid);
         Ok((reading.lifted(self.lift), read_band))
     }
 
@@ -566,7 +600,7 @@ impl Bracketed<'_> {
 /// pcurve, or no bracket fits its window: a component with no witness.
 fn witness(
     b: &SsiBranch,
-    net: &NurbsSurface<f64>,
+    (net, grid): (&NurbsSurface<f64>, Anchor),
     partner: Bracketed<'_>,
 ) -> Option<(Point3<f64>, f64)> {
     let (
@@ -588,7 +622,7 @@ fn witness(
         .into_iter()
         .find(|w| !w.node && w.ends.0 <= mid && mid <= w.ends.1)?;
     let at = pcurve.eval(mid);
-    bracket(net, partner, (at.x, at.y), window.rect)
+    bracket((net, grid), partner, (at.x, at.y), window.rect)
 }
 
 /// The most doublings [`bracket`] takes. It is not what ends a search:
@@ -610,7 +644,8 @@ const BRACKET_SEED: i32 = -32;
 const _: () = assert!(BRACKET_SEED.unsigned_abs() < BRACKET_DOUBLINGS);
 
 /// **The wall's point at `at`, bracketed on the section inside `window`**:
-/// `q`, an enclosure's centre of `S(at)`, and a metre bound on its
+/// `q`, an enclosure's centre of `S(at)` put on the world's grid about
+/// `grid` ([`Box3::centre_and_reach_on`]), and a metre bound on its
 /// distance from a point of the section on the wall, or `None`.
 ///
 /// The segment through `at` along the plane height's chart gradient
@@ -630,7 +665,7 @@ const _: () = assert!(BRACKET_SEED.unsigned_abs() < BRACKET_DOUBLINGS);
 /// that leaves the window or the wall's rectangle, or a gradient that
 /// is not a direction, is no bracket.
 fn bracket(
-    net: &NurbsSurface<f64>,
+    (net, grid): (&NurbsSurface<f64>, Anchor),
     partner: Bracketed<'_>,
     at: (f64, f64),
     window: UvRect,
@@ -691,7 +726,7 @@ fn bracket(
     )?;
     let reach = (-low).max(high).max(0.0)
         * (du.abs() * boxes.speed_sup(span, true) + dv.abs() * boxes.speed_sup(span, false));
-    let (q, half) = at_box(at)?.centre_and_reach()?;
+    let (q, half) = at_box(at)?.centre_and_reach_on(grid)?;
     let pad = (reach + half).next_up();
     pad.is_finite().then_some((q, pad))
 }
@@ -741,6 +776,18 @@ pub(super) fn classified<T: Decide>(
 /// [`SectionError::Escalated`] at a critical point in band; and
 /// [`curved::section`]'s.
 pub(super) fn section(
+    pose: SplineImplicitPose<f64>,
+    band: Band,
+) -> Result<PairSection<f64>, SectionError> {
+    match pose.posed() {
+        Some(posed) => Ok(section_read(posed, band)?.written_back(pose)),
+        None => section_read(pose, band),
+    }
+}
+
+/// [`section`] on the pose as it is read: about its anchor, or the
+/// world's own.
+fn section_read(
     mut pose: SplineImplicitPose<f64>,
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
@@ -788,7 +835,7 @@ pub(super) fn section(
             return never_empty_in_band(section, declined);
         }
         sweep::Sweep::Enclosing { decided } => {
-            let (out, listing) = read_listing(reading, &decided)?;
+            let (out, listing) = read_listing(reading, pose.grid, &decided)?;
             let partner = Bracketed {
                 surface: &pivot.plane,
                 form: &form,
@@ -798,14 +845,14 @@ pub(super) fn section(
         sweep::Sweep::LoopFree(decided) => decided,
     };
     if crosses(&decided, reach) {
-        let (out, listing) = read_listing(reading, &decided)?;
+        let (out, listing) = read_listing(reading, pose.grid, &decided)?;
         let partner = Bracketed {
             surface: &pivot.plane,
             form: &form,
         };
         return listed(pose, partner, out, Some(&listing.of(&decided)), band);
     }
-    let witnesses = witnesses(reading.boxes(), &decided);
+    let witnesses = witnesses(reading.boxes(), pose.grid, &decided);
     drop(reading);
     pose.pass = Some(pass);
     Ok(loop_free(pose, reach, &decided, &witnesses))
@@ -821,9 +868,10 @@ pub(super) fn section(
 /// [`read_crossing`]'s.
 pub(super) fn read_listing(
     reading: crate::ImplicitSection<'_>,
+    grid: Anchor,
     decided: &[sweep::Critical],
 ) -> Result<(Whole, Witnesses), SectionError> {
-    let witnesses = Witnesses(witnesses(reading.boxes(), decided));
+    let witnesses = Witnesses(witnesses(reading.boxes(), grid, decided));
     let whole = Whole::read(reading, |r| read_crossing(r, decided))?;
     Ok((whole, witnesses))
 }
@@ -959,9 +1007,11 @@ pub(super) struct Listing<'d> {
 }
 
 /// Each decided critical point's witness, the wall's point at its box's
-/// enclosure's centre, and that enclosure's reach, its pad.
+/// enclosure's centre put on the world's grid about `grid`, and that
+/// enclosure's reach from it, its pad ([`Box3::centre_and_reach_on`]).
 pub(super) fn witnesses(
     boxes: &crate::ssi::enclose::NurbsBoxes<'_, f64>,
+    grid: Anchor,
     decided: &[sweep::Critical],
 ) -> Vec<Option<(Point3<f64>, f64)>> {
     decided
@@ -969,7 +1019,7 @@ pub(super) fn witnesses(
         .map(|c| {
             c.cell
                 .window()
-                .and_then(|w| boxes.rect_box(w).centre_and_reach())
+                .and_then(|w| boxes.rect_box(w).centre_and_reach_on(grid))
         })
         .collect()
 }
@@ -1037,6 +1087,18 @@ pub(super) fn loop_free(
 /// rectangle, which the chart lanes' readings never march; a curved
 /// partner's is [`curved::whole`]'s.
 pub(super) fn whole(
+    pose: &SplineImplicitPose<f64>,
+    band: Band,
+) -> Result<PairSection<f64>, SectionError> {
+    match pose.posed() {
+        Some(posed) => Ok(whole_read(&posed, band)?.written_back(pose.clone())),
+        None => whole_read(pose, band),
+    }
+}
+
+/// [`whole`] on the pose as it is read: about its anchor, or the
+/// world's own.
+fn whole_read(
     pose: &SplineImplicitPose<f64>,
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
@@ -1165,7 +1227,16 @@ fn listed(
             ..ComponentEnds::default()
         },
     };
-    let frames: Vec<&sweep::NodeFrame> = decided.iter().filter_map(|c| c.node.as_ref()).collect();
+    // Each node placed on the world's grid about the pose's anchor before
+    // its width is read (`ssi::pose`, the write-back rule).
+    let frames: Vec<sweep::NodeFrame> = decided
+        .iter()
+        .filter_map(|c| c.node)
+        .map(|f| f.on_grid(pose.grid))
+        .collect::<Option<_>>()
+        .ok_or(SectionError::Pinched {
+            predicate: sweep::NODE_BOX,
+        })?;
     if frames
         .iter()
         .any(|f| f.width.is_nan() || f.width > band.zero())
@@ -1278,16 +1349,20 @@ fn listed(
     let mut arcs: Vec<cells::Listed<'_>> = read
         .iter()
         .map(|(b, _, minted)| match minted {
-            Ok(ends) => {
-                cells::Listed::arc(cells::Enclosure::first(b, pose.net(), partner, *ends, band))
-            }
+            Ok(ends) => cells::Listed::arc(cells::Enclosure::first_on(
+                b,
+                (pose.net(), pose.grid),
+                partner,
+                *ends,
+                band,
+            )),
             Err(why) => cells::Listed::Bare(*why),
         })
         .collect();
     let meets = cells::apart(&mut arcs, band);
     let mut components = Vec::with_capacity(read.len() + unread.len());
     for (((b, shape, _), arc), meet) in read.iter().zip(arcs).zip(meets) {
-        let witness = witness(b, pose.net(), partner);
+        let witness = witness(b, (pose.net(), pose.grid), partner);
         let carrier = match (arc, meet) {
             (cells::Listed::Bare(why), _) => ClassCarrier::Unminted(why),
             (cells::Listed::Arc(Ok(_)), Some(refusal)) => {
@@ -1500,6 +1575,7 @@ mod tests {
 
     use super::{Bracketed, bracket};
     use crate::ssi::exhaust::UvRect;
+    use crate::ssi::pose::Anchor;
     use crate::ssi::residual::ImplicitForm;
 
     /// **A crossing section pinches on the tube's failure to read an arc,
@@ -1649,7 +1725,7 @@ mod tests {
     fn the_brackets_reach_is_the_segments_over_its_own_box() {
         let dz = 1e-6;
         let (q, pad) = bracket(
-            &stretched_ramp(),
+            (&stretched_ramp(), Anchor::WORLD),
             on(&plane(below(dz))),
             (0.25, 0.5),
             everywhere(),
@@ -1688,7 +1764,7 @@ mod tests {
     fn the_brackets_speed_is_the_segments_not_the_points() {
         let at = Point3::new(0.0, 0.0, 0.08);
         let (_, pad) = bracket(
-            &quickening_ramp(),
+            (&quickening_ramp(), Anchor::WORLD),
             on(&plane((at, Vec3::new(0.0, 0.0, 1.0)))),
             (0.3, 0.5),
             everywhere(),
@@ -1712,8 +1788,13 @@ mod tests {
             (Point3::new(0.0, 0.0, 0.07), Vec3::new(0.0, 0.0, 1.0)),
             -0.01,
         );
-        let (_, pad) = bracket(&quickening_ramp(), on(&foot), (0.3, 0.5), everywhere())
-            .expect("the plane crosses the wall beside the point");
+        let (_, pad) = bracket(
+            (&quickening_ramp(), Anchor::WORLD),
+            on(&foot),
+            (0.3, 0.5),
+            everywhere(),
+        )
+        .expect("the plane crosses the wall beside the point");
         let off = 0.07 * 1.25_f64.sqrt();
         assert!(
             off <= pad && pad <= 1.25 * off,
@@ -1733,7 +1814,7 @@ mod tests {
         };
         assert!(
             bracket(
-                &stretched_ramp(),
+                (&stretched_ramp(), Anchor::WORLD),
                 on(&plane(below(1e-6))),
                 (0.25, 0.5),
                 hair
@@ -1763,7 +1844,7 @@ mod tests {
     fn a_wall_point_on_the_partner_at_the_origin_is_bracketed() {
         let through = (Point3::origin(), Vec3::new(0.0, 0.0, 1.0));
         let (q, pad) = bracket(
-            &centred_ramp(),
+            (&centred_ramp(), Anchor::WORLD),
             on(&plane(through)),
             (0.5, 0.5),
             everywhere(),
@@ -1799,6 +1880,14 @@ mod tests {
     #[test]
     fn a_height_of_one_sign_is_no_bracket() {
         let above = (Point3::new(0.5, 0.5, 1e-3), Vec3::new(0.0, 0.0, 1.0));
-        assert!(bracket(&dome(), on(&plane(above)), (0.45, 0.5), everywhere()).is_none());
+        assert!(
+            bracket(
+                (&dome(), Anchor::WORLD),
+                on(&plane(above)),
+                (0.45, 0.5),
+                everywhere()
+            )
+            .is_none()
+        );
     }
 }

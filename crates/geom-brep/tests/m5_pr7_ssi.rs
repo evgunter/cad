@@ -92,8 +92,7 @@ use geom_brep::ssi::BranchEnd;
 use geom_brep::ssi::{
     self, ChartAxis, ChartCorner, ChartEnd, ChartSide, ChartSpeedRefusal, RefineStop, RefusedRound,
     ResidualTrend, RoundMargin, SSI_FLOOR, SSI_MAX_CELLS, SSI_MAX_STEPS, SSI_SEED_FLOOR,
-    SSI_TUBE_RADIUS, SsiBoundaryContact, SsiDomain, SsiError,
-    SsiLimb, SsiOperand, SsiTube,
+    SSI_TUBE_RADIUS, SsiBoundaryContact, SsiDomain, SsiError, SsiLimb, SsiOperand, SsiTube,
 };
 use geom_core::spline::KnotVector;
 use geom_core::test_support::fixture_lever;
@@ -3040,7 +3039,10 @@ fn a_far_quadric_pair_certifies_where_its_coordinates_resolve_the_march() {
 fn a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget() {
     let b = band_at(1.0e-9);
     let (c, s, d) = far_cylinder_sphere(1.0e8);
-    let d = SsiDomain { floor_scale: SsiDomain::floor_scale_for(1.0e-7, b), ..d };
+    let d = SsiDomain {
+        floor_scale: SsiDomain::floor_scale_for(1.0e-7, b),
+        ..d
+    };
     match ssi::cylinder_sphere_ssi(&c, &s, d, b) {
         Err(SsiError::StepBudget { .. }) => {}
         other => panic!("expected the step budget's refusal, got {other:?}"),
@@ -3094,8 +3096,17 @@ fn a_domain_no_operand_bounds_traces_where_the_states_lie() {
             Vec3::new(1.0, 0.0, 0.0),
         ),
     };
-    let d = SsiDomain { half_extent: 3.0e6, ..slab() };
-    let r = ssi::idealized_trace_r3(&threaded_cylinder(), &plane, Point3::new(0.11, 0.0, 0.5), d, b);
+    let d = SsiDomain {
+        half_extent: 3.0e6,
+        ..slab()
+    };
+    let r = ssi::idealized_trace_r3(
+        &threaded_cylinder(),
+        &plane,
+        Point3::new(0.11, 0.0, 0.5),
+        d,
+        b,
+    );
     assert!(r.is_ok(), "the trace certifies: {r:?}");
 }
 
@@ -6308,13 +6319,18 @@ fn the_uncertified_door_refines_until_limbs_1_and_2_pass() {
 
 /// The plane × cubic wall pair moved by `d` along `y` and `z`.
 fn moved_plane_wall(d: f64) -> (Surface<f64>, NurbsSurface<f64>) {
-    let wall = wall_from_cols(certifiable_cols()).map_points(|p| Point3::new(p.x, p.y + d, p.z + d));
+    let wall =
+        wall_from_cols(certifiable_cols()).map_points(|p| Point3::new(p.x, p.y + d, p.z + d));
     let Surface::Plane { frame } = cutting_plane() else {
         unreachable!("the cutting plane is a plane")
     };
     let o = frame.origin();
     let plane = Surface::Plane {
-        frame: geom::Frame::new(Point3::new(o.x, o.y + d, o.z + d), frame.axis(), frame.u_ref()),
+        frame: geom::Frame::new(
+            Point3::new(o.x, o.y + d, o.z + d),
+            frame.axis(),
+            frame.u_ref(),
+        ),
     };
     (plane, wall)
 }
@@ -6342,7 +6358,10 @@ fn the_seven_in_box_rows_near_the_least_eps_certify_read_about_their_own_point()
     ];
     for (eps, d) in rows {
         let (p, w) = moved_plane_wall(d);
-        let dom = SsiDomain { center: Point3::new(0.5, d, 0.4 + d), ..wall_domain() };
+        let dom = SsiDomain {
+            center: Point3::new(0.5, d, 0.4 + d),
+            ..wall_domain()
+        };
         let out = ssi::plane_nurbs_ssi(&p, &w, dom, band_at(eps))
             .unwrap_or_else(|e| panic!("ε {eps:e} at {d} m: expected certified, got {e:?}"));
         assert_eq!(out.branches.len(), 1, "ε {eps:e} at {d} m");

@@ -116,6 +116,49 @@ pub(in crate::pair_section) struct NodeFrame {
     /// The widest coordinate of `S(b)`, in metres: the node is placed
     /// within the band where this is within its zero ([`NODE_BOX`]).
     pub width: f64,
+    /// `S(b)`, enclosed: the box the node lies in, `point` its middle.
+    pub image: crate::ssi::enclose::Box3,
+}
+
+impl NodeFrame {
+    /// **The frame placed on the world's grid about `grid`** (`ssi::pose`,
+    /// the write-back rule): its box widened outward to the grid
+    /// ([`crate::ssi::pose::Anchor::snapped_box`]), its point that box's
+    /// middle on the grid, which the box still holds, and its width the
+    /// box's; `None` where the box lies outside the anchor's reach. The
+    /// world's own anchor moves nothing.
+    pub(in crate::pair_section) fn on_grid(self, grid: crate::ssi::pose::Anchor) -> Option<Self> {
+        if grid.is_world() {
+            return Some(self);
+        }
+        let image = grid.snapped_box(self.image)?;
+        let point = grid.snapped(geom_core::Point3::new(
+            mid(image.x),
+            mid(image.y),
+            mid(image.z),
+        ))?;
+        Some(Self {
+            point,
+            width: width_of(image),
+            image,
+            ..self
+        })
+    }
+}
+
+/// The widest side of `image`, in metres; NaN (which `listed` refuses,
+/// `NODE_BOX`) unless every side certifies: the rational net's point
+/// divides by its weight sum.
+fn width_of(image: crate::ssi::enclose::Box3) -> f64 {
+    let coords = [image.x, image.y, image.z];
+    if coords.iter().all(|i| i.is_certified()) {
+        coords
+            .map(|i| i.hi() - i.lo())
+            .into_iter()
+            .fold(0.0, f64::max)
+    } else {
+        f64::NAN
+    }
 }
 
 impl PartialEq for NodeFrame {
@@ -128,6 +171,7 @@ impl PartialEq for NodeFrame {
                 lines: [l0, l1],
                 wall_above,
                 width,
+                image,
             } = *f;
             (
                 [
@@ -135,6 +179,7 @@ impl PartialEq for NodeFrame {
                     l1.x, l1.y, l1.z, width,
                 ]
                 .map(f64::to_bits),
+                [image.x, image.y, image.z].map(Interval::repr_bits),
                 wall_above,
             )
         };
@@ -354,22 +399,12 @@ fn node_frame(
     let along = sign(phi.gradient(phi.framed(box3)).dot(n))?;
     let point = geom_core::Point3::new(mid(jet.point.x), mid(jet.point.y), mid(jet.point.z));
     let f64_unit = |w: Vec3<Interval>| Vec3::new(mid(w.x), mid(w.y), mid(w.z)).normalize();
-    // NaN (which `listed` refuses, `NODE_BOX`) unless every coordinate of
-    // `S(b)` certifies: the rational net's point divides by its weight sum.
-    let coords = [jet.point.x, jet.point.y, jet.point.z];
-    let width = if coords.iter().all(|i| i.is_certified()) {
-        coords
-            .map(|i| i.hi() - i.lo())
-            .into_iter()
-            .fold(0.0, f64::max)
-    } else {
-        f64::NAN
-    };
     Some(NodeFrame {
         point,
         normal: f64_unit(n),
         lines: [f64_unit(unit[first]), f64_unit(unit[second])],
         wall_above: sector == along,
-        width,
+        width: width_of(box3),
+        image: box3,
     })
 }

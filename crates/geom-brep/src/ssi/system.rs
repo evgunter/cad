@@ -375,7 +375,6 @@ impl Chart<'_> {
             Self::Nurbs(n) => n.eval(u, v),
         }
     }
-
 }
 
 /// `d²/ds² G(u + s·a, v + s·b)` — the pure second-order chain term
@@ -718,12 +717,7 @@ mod tests {
             "the healthy chart's curvature: {kappa:e}"
         );
         assert!(
-            poisoned
-                .ders3(0.5, 0.5)
-                .jet
-                .duu
-                .norm()
-                .is_nan(),
+            poisoned.ders3(0.5, 0.5).jet.duu.norm().is_nan(),
             "FIXTURE: an underflowing weight poisons the second derivative"
         );
         for sys in [
@@ -795,7 +789,7 @@ mod tests {
                     "FIXTURE: the flat wall's parameter lines bend at ({u}, {v})"
                 );
                 let kappa = ParametricPairR4::new(Chart::Nurbs(&flat), Chart::Nurbs(&flat))
-                .max_curvature(&x);
+                    .max_curvature(&x);
                 assert_eq!(kappa, 0.0, "the flat wall at ({u}, {v}): {kappa:e}");
                 for (k, cylinder) in cylinders.iter().enumerate() {
                     let jet = cylinder.ders3(u, v).jet;
@@ -1061,7 +1055,10 @@ mod tests {
     /// The admission floor at the session box's diagonal: 32 unit
     /// roundoffs of `D = 2√3·box` (PR 9580's budget, `[ev]`, decided).
     fn diagonal_floor() -> f64 {
-        32.0 * (f64::EPSILON / 2.0) * 2.0 * 3.0_f64.sqrt() * geom_core::tolerance::SESSION_BOX_EXTENT
+        32.0 * (f64::EPSILON / 2.0)
+            * 2.0
+            * 3.0_f64.sqrt()
+            * geom_core::tolerance::SESSION_BOX_EXTENT
     }
 
     /// Whether the `f64` value `v` stands within `floor` of both ends of
@@ -1092,8 +1089,14 @@ mod tests {
         let n = Vec3::new(1.0, 2.0, 2.0) / 3.0;
         let u = Vec3::new(2.0, -1.0, 0.0) / 5.0_f64.sqrt();
         for (far, near) in [
-            (Point3::new(b - 1.0, b - 1.0, b - 1.0), Point3::new(-b, -b, -b)),
-            (Point3::new(900.0, 700.0, 520.0), Point3::new(900.5, 700.25, 520.75)),
+            (
+                Point3::new(b - 1.0, b - 1.0, b - 1.0),
+                Point3::new(-b, -b, -b),
+            ),
+            (
+                Point3::new(900.0, 700.0, 520.0),
+                Point3::new(900.5, 700.25, 520.75),
+            ),
         ] {
             let wall = placed_wall(far, 1.0);
             let plane = Surface::Plane {
@@ -1108,8 +1111,15 @@ mod tests {
             );
             for x in states {
                 let v = sys.residual(&x)[0];
-                let e = geom::plane_offset(oi, ni, wi.eval(Interval::point(x[0]), Interval::point(x[1])));
-                assert!(fits(v, e, floor), "1×2 at {far:?}, {x:?}: {v:e} against {e:?}, floor {floor:e}");
+                let e = geom::plane_offset(
+                    oi,
+                    ni,
+                    wi.eval(Interval::point(x[0]), Interval::point(x[1])),
+                );
+                assert!(
+                    fits(v, e, floor),
+                    "1×2 at {far:?}, {x:?}: {v:e} against {e:?}, floor {floor:e}"
+                );
             }
             let other = placed_wall(near, 1.3);
             let pair = ParametricPairR4::new(Chart::Nurbs(&wall), Chart::Nurbs(&other));
@@ -1121,7 +1131,12 @@ mod tests {
                 let pb = oi.eval(Interval::point(x[2]), Interval::point(x[3]));
                 let e = (pa - pb).to_array();
                 for k in 0..3 {
-                    assert!(fits(v[k], e[k], floor), "ℝ⁴ at {far:?}, {x:?}, axis {k}: {:e} against {:?}", v[k], e[k]);
+                    assert!(
+                        fits(v[k], e[k], floor),
+                        "ℝ⁴ at {far:?}, {x:?}, axis {k}: {:e} against {:?}",
+                        v[k],
+                        e[k]
+                    );
                 }
             }
         }

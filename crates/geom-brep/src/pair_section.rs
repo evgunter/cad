@@ -2166,6 +2166,87 @@ impl From<geom::CarrierRefusal> for SiteRefusal {
     }
 }
 
+impl PairSection<f64> {
+    /// **A section read about its pose's anchor, written back to `world`**
+    /// (`ssi::pose`, the write-back rule), the pose it was asked of: every
+    /// point it holds (each component's witness, cut ends, carrier, cell
+    /// and run boxes, each node's point) put on the world's grid about the
+    /// anchor before it was certified, and moved back here exactly, and
+    /// the carried witnesses read on the world carriers. Its directions,
+    /// distances, chart data, verdicts and counts a translation leaves
+    /// alone; its lever is the world pose's. The pass the reading ran is
+    /// carried on `world`, its key the re-posed reading's, which the
+    /// whole reading runs on again.
+    pub(super) fn written_back(self, mut world: SplineImplicitPose<f64>) -> Self {
+        let PairPose::SplineImplicit(posed) = self.pose else {
+            unreachable!("only a spline × implicit pose is read about an anchor")
+        };
+        let grid = posed.grid();
+        let point = |p: Point3<f64>| grid.written_back(p);
+        let corner = |c: [f64; 3]| point(Point3::from_array(c)).to_array();
+        let carried = |c: CarriedComponent<f64>| {
+            let carrier = grid.curve_written_back(&c.carrier);
+            let witness = carrier.mid_point(c.span.0, c.span.1);
+            CarriedComponent {
+                carrier,
+                witness,
+                boxes: c
+                    .boxes
+                    .into_iter()
+                    .map(|b| PadBox {
+                        lo: corner(b.lo),
+                        hi: corner(b.hi),
+                        ..b
+                    })
+                    .collect(),
+                runs: c
+                    .runs
+                    .into_iter()
+                    .map(|r| TubeRun {
+                        lo: corner(r.lo),
+                        hi: corner(r.hi),
+                        ..r
+                    })
+                    .collect(),
+                ..c
+            }
+        };
+        let component = |c: SectionComponent<f64>| SectionComponent {
+            witness: c.witness.map(point),
+            cut_ends: c.cut_ends.map(|e| e.map(point)),
+            carrier: match c.carrier {
+                ClassCarrier::Fitted(f) => ClassCarrier::Fitted(Box::new((*f).map(carried))),
+                c @ (ClassCarrier::General | ClassCarrier::Unminted(_)) => c,
+                ClassCarrier::Closed(_) | ClassCarrier::Span { .. } | ClassCarrier::Tangent(_) => {
+                    unreachable!("a spline × implicit section lists no closed form")
+                }
+            },
+            ..c
+        };
+        let components = match self.components {
+            Components::Counted(listed) => {
+                Components::Counted(listed.into_iter().map(component).collect())
+            }
+            c @ (Components::Marched | Components::Reaching(_)) => c,
+        };
+        world.pass = posed.pass.clone();
+        Self {
+            lever: world.ball().lever(),
+            pose: PairPose::SplineImplicit(Box::new(world)),
+            components,
+            nodes: self
+                .nodes
+                .into_iter()
+                .map(|n| SectionNode {
+                    point: point(n.point),
+                    ..n
+                })
+                .collect(),
+            ..self
+        }
+    }
+}
+
 impl<T: Decide> PairSection<T> {
     /// The pose the arm decided.
     pub fn pose(&self) -> &PairPose<T> {
@@ -3718,6 +3799,9 @@ pub enum LoopTubeRefusal {
     /// A box or carrier point is not certified (its decoration below
     /// `Def`).
     Uncertified,
+    /// A box lies outside the reach of the anchor its door read the pair
+    /// about (`ssi::pose`), so it cannot be put on the world's grid.
+    OffAnchor,
 }
 
 impl LoopTubeRefusal {
@@ -3728,6 +3812,9 @@ impl LoopTubeRefusal {
             Self::Empty => "its box chain is empty",
             Self::NotFinite => "a box or carrier point of it is not finite",
             Self::Uncertified => "a box or carrier point of it is not certified",
+            Self::OffAnchor => {
+                "a box of it lies outside the reach of the point its door read the pair about"
+            }
         }
     }
 
@@ -3744,6 +3831,11 @@ impl LoopTubeRefusal {
             // positive weights; no path to an uncertified one is known, and
             // no row reaches it.
             Self::Uncertified => geom_core::KERNEL_DEFECT_ENDING,
+            // The wall lies in its net's hull, which the anchor holds
+            // with half its distance to spare (`ssi::pose`); a cell's
+            // enclosure past that is no reading of the wall, and no row
+            // reaches it.
+            Self::OffAnchor => geom_core::KERNEL_DEFECT_ENDING,
         }
     }
 

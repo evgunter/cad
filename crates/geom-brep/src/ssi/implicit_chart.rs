@@ -455,9 +455,7 @@ impl<'a> ImplicitSection<'a> {
         if let Some(i) = pass.regions.iter().position(|r| r.holds_state(&x)) {
             return Ok(SectionReading::Region(&pass.contacts[i]));
         }
-        let i = self
-            .banked
-            .through(&self.lane.ends(), x, &pass.crossings)?;
+        let i = self.banked.through(&self.lane.ends(), x, &pass.crossings)?;
         Ok(SectionReading::Branch(&self.banked.branches[i]))
     }
 

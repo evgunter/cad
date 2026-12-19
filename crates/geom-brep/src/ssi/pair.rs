@@ -86,8 +86,8 @@ use super::handle::{Banked, foot, passed};
 use super::march::{MarchContext, MarchTol, SSI_NEWTON_TOL, Settle, SettleStop};
 use super::system::{Chart, LocalSystem, ParametricPairR4};
 use super::{
-    ChartAxis, ChartedNurbs, PairBoundaryCause, SSI_MAX_STEPS, SSI_NEWTON_ITERS,
-    SsiBranch, SsiDomain, SsiError, SsiOutcome, finite_net,
+    ChartAxis, ChartedNurbs, PairBoundaryCause, SSI_MAX_STEPS, SSI_NEWTON_ITERS, SsiBranch,
+    SsiDomain, SsiError, SsiOutcome, finite_net,
 };
 use crate::Pcurve;
 use geom_core::linalg::svd::Svd;

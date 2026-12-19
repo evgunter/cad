@@ -124,13 +124,24 @@ impl Box3 {
     /// enclosure can carry point ends, which would read a near-zero
     /// reach) or the reach is not finite.
     pub(crate) fn centre_and_reach(self) -> Option<(Point3<f64>, f64)> {
+        self.centre_and_reach_on(super::pose::Anchor::WORLD)
+    }
+
+    /// [`Self::centre_and_reach`] for a box read about `grid`: the centre
+    /// put on the world's grid about it first ([`super::pose::Anchor::snapped`],
+    /// the write-back rule), and the reach read from that point. `None`
+    /// also where the centre lies outside the anchor's reach.
+    pub(crate) fn centre_and_reach_on(
+        self,
+        grid: super::pose::Anchor,
+    ) -> Option<(Point3<f64>, f64)> {
         if !self.is_certified() {
             return None;
         }
         let centre = |x: Interval| geom::mid_param(x.lo(), x.hi());
-        let q = Point3::new(centre(self.x), centre(self.y), centre(self.z));
-        let half = |x: Interval| (x.hi() - centre(x)).max(centre(x) - x.lo()).next_up();
-        let reach = (half(self.x) + half(self.y) + half(self.z)).next_up();
+        let q = grid.snapped(Point3::new(centre(self.x), centre(self.y), centre(self.z)))?;
+        let half = |x: Interval, c: f64| (x.hi() - c).max(c - x.lo()).next_up();
+        let reach = (half(self.x, q.x) + half(self.y, q.y) + half(self.z, q.z)).next_up();
         reach.is_finite().then_some((q, reach))
     }
 

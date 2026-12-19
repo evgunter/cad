@@ -47,8 +47,8 @@ use geom_core::spline::{RingRefinement, restrict_segment};
 use geom_core::{Band, Decide, Indeterminate, Interval, Margin, Sign, SupSpeed, Vec3};
 
 use super::SsiError;
-use super::march::SettleStop;
 use super::exhaust::{ParamSpan, SweepFloor, isolate_section};
+use super::march::SettleStop;
 use super::residual::ImplicitForm;
 use crate::dihedral::decide_reported;
 use crate::recourse::{Refused, RefusedArm};

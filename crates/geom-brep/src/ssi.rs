@@ -117,7 +117,7 @@ pub mod march;
 pub(crate) mod node;
 pub(crate) mod one_arc;
 pub(crate) mod pair;
-mod pose;
+pub(crate) mod pose;
 mod refine;
 pub(crate) mod residual;
 pub mod section;
@@ -1740,12 +1740,16 @@ impl SsiError {
             // The section certified a sign change in the bracket, so a
             // root is there; one that will not settle is the settling's
             // limit.
-            Self::EndNotOnLocus { unsettled, .. } => End::Unsized(Unsized::Fit, stopped(unsettled.arm())),
+            Self::EndNotOnLocus { unsettled, .. } => {
+                End::Unsized(Unsized::Fit, stopped(unsettled.arm()))
+            }
             // The march is untrusted: a march that loses its branch is the
             // march's limit, whatever it matched. Which crossing a march
             // reaches is the march's choice, no value a band reads, so it
             // never certainly lies on the refused side.
-            Self::CrossingUnmatched { .. } => End::Unsized(Unsized::Fit, stopped(RefusedArm::Straddle)),
+            Self::CrossingUnmatched { .. } => {
+                End::Unsized(Unsized::Fit, stopped(RefusedArm::Straddle))
+            }
             Self::ShortBranchUncertified {
                 verdict,
                 bounded_by,
@@ -4424,58 +4428,25 @@ fn plane_nurbs_ssi_within(
     // world's grid about the anchor, and the outcome written back.
     let anchor = pose::Anchor::of_net(&[wall], plane.frame().map(|f| f.origin()));
     if anchor.is_world() {
-        return ImplicitSection::within(plane, (wall, ChartedNurbs::mint), domain, band, max_steps)?
-            .all();
+        return ImplicitSection::within(
+            plane,
+            (wall, ChartedNurbs::mint),
+            domain,
+            band,
+            max_steps,
+        )?
+        .all();
     }
     let (plane, wall) = (anchor.partner(plane), anchor.wall(wall));
     let domain = SsiDomain {
         center: anchor.about(domain.center),
         ..domain
     };
-    let outcome = ImplicitSection::within(&plane, (&wall, ChartedNurbs::mint), domain, band, max_steps)?
-        .on_grid(anchor)
-        .all()?;
-    written_back(outcome, anchor)
-}
-
-/// **An outcome read about `anchor`, written back to the world**: each
-/// carrier, fitted on the world's grid about the anchor
-/// ([`system::SectionSystem::grid`]), moved back exactly, and its witness
-/// read on it. Everything else an outcome holds is a chart's, a count or
-/// a distance, which a translation leaves alone.
-fn written_back(outcome: SsiOutcome, anchor: pose::Anchor) -> Result<SsiOutcome, SsiError> {
-    let branches = outcome
-        .branches
-        .into_iter()
-        .map(|b| {
-            let Curve3::Nurbs(net) = &b.carrier else {
-                unreachable!("a chart lane's carrier is a clamped spline")
-            };
-            let off = core::cell::Cell::new(false);
-            let world = net.map_points(|c| {
-                anchor.on_grid(c).map_or_else(
-                    || {
-                        off.set(true);
-                        c
-                    },
-                    |(_, w)| w,
-                )
-            });
-            if off.get() {
-                return Err(SsiError::UnsupportedCertificate {
-                    what: ends::CARRIER_OFF_GRID,
-                });
-            }
-            let carrier = Curve3::Nurbs(std::sync::Arc::new(world));
-            let witness = carrier.mid_point(b.params.0, b.params.1);
-            Ok(SsiBranch {
-                carrier,
-                witness,
-                ..b
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(SsiOutcome { branches, ..outcome })
+    let outcome =
+        ImplicitSection::within(&plane, (&wall, ChartedNurbs::mint), domain, band, max_steps)?
+            .on_grid(anchor)
+            .all()?;
+    Ok(anchor.outcome_written_back(outcome))
 }
 
 /// What the plane × NURBS doors take.
@@ -5448,11 +5419,7 @@ mod ending_tests {
                 KERNEL_DEFECT_ENDING,
                 KERNEL_OR_FILE_DEFECT_ENDING,
             ),
-            (
-                "fit, chord",
-                KERNEL_LIMIT_RECOURSE,
-                KERNEL_LIMIT_RECOURSE,
-            ),
+            ("fit, chord", KERNEL_LIMIT_RECOURSE, KERNEL_LIMIT_RECOURSE),
             (
                 "fit, tolerance",
                 KERNEL_DEFECT_ENDING,
@@ -5651,9 +5618,8 @@ mod ending_tests {
     fn roster() -> Vec<(&'static str, SsiError)> {
         use super::{
             ChartAxis, ChartSpeedRefusal, DomainField, ExhaustLane, ExhaustivenessRefusal,
-            FloorFault, FloorKind, FloorRefusal, OperandDatum, RefineStop,
-            SSI_MAX_CELLS, SSI_MAX_STEPS, StepBound, StepCap, StepFault,
-            TubeDegeneracy,
+            FloorFault, FloorKind, FloorRefusal, OperandDatum, RefineStop, SSI_MAX_CELLS,
+            SSI_MAX_STEPS, StepBound, StepCap, StepFault, TubeDegeneracy,
         };
         use crate::ssi::BandVerdict;
         let zero = Refused::Zero(Classified {
@@ -5662,10 +5628,12 @@ mod ending_tests {
         });
         let in_band = cause(MarginDiag::value(5e-9));
         let stalled = || {
-            super::march::MarchTol::of(band()).unsettled(3.0 * band().zero(), super::SettleStop::Stall)
+            super::march::MarchTol::of(band())
+                .unsettled(3.0 * band().zero(), super::SettleStop::Stall)
         };
         let missed = || {
-            super::march::MarchTol::of(band()).unsettled(20.0 * band().zero(), super::SettleStop::Cap)
+            super::march::MarchTol::of(band())
+                .unsettled(20.0 * band().zero(), super::SettleStop::Cap)
         };
         let inconclusive = |lane| {
             SsiError::ExhaustivenessInconclusive(ExhaustivenessRefusal {

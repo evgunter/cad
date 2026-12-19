@@ -6,21 +6,45 @@
 //! whatever the wall's own size. Read about an anchor `o` of the piece's
 //! own, the same stored numbers lose nothing: each coordinate `c` of the
 //! piece is `c − o`, and per axis `o` is chosen so that every such
-//! subtraction is exact (Sterbenz: `o/2 ≤ c ≤ 2o` for `o > 0`), which a
-//! two-sum then checks of every number re-posed. An axis on which the
-//! piece reaches within twice its extent of zero, or a subtraction
-//! rounds, is read about zero: there the coordinates are already nearly
-//! as fine as the piece. Translation moves no chart parameter, no derivative and no
-//! distance, so a reading about `o` is the world reading, exactly, of the
-//! same stored geometry.
+//! subtraction is exact (Sterbenz: `o/2 ≤ c ≤ 2o` for `o > 0`).
+//! Translation moves no chart parameter, no derivative and no distance,
+//! so a reading about `o` is the world reading, exactly, of the same
+//! stored geometry.
+//!
+//! **Where an axis is read about zero.** Per axis the anchor is the
+//! piece's coordinate nearest zero when every coordinate lies on one side
+//! of zero within half again of it; otherwise that axis is read about
+//! zero. That happens when the piece straddles zero on the axis, or its
+//! extent `w` along it is more than half its least magnitude `m`; then
+//! every coordinate is below `m + w < 3w`, so its spacing is already of
+//! the piece's own size, and there is nothing to gain. Read about zero,
+//! `c − 0` is `c` itself: nothing is subtracted, the reading is the world
+//! reading of the stored numbers, and no allowance is added for it. A
+//! partner's frame origin is one of the piece's points (its frame is
+//! re-posed with it), so a partner whose origin stands far from the wall
+//! on an axis reads that axis about zero too.
+//!
+//! **The write-back rule.** A door's results are put on the world grid
+//! about its anchor before they are certified, and written back exactly;
+//! a write-back that is not exact is a kernel bug and panics. A result
+//! point `c` read about `o` is first replaced by `fl(c + o) − o`
+//! ([`Anchor::snapped`]), the point about the anchor whose world point is
+//! stored exactly, and the certificate is read on that point; the world
+//! point is then `c + o`, which [`Anchor::written_back`] checks by a
+//! two-sum. Every door that reads about an anchor writes its results
+//! back through this module, and the snap is where a point the anchor
+//! cannot hold is refused (a fit's, [`super::ends::CARRIER_OFF_GRID`]).
 //!
 //! The march's residuals read their operands re-posed
 //! ([`super::system::ImplicitChartR2`], [`super::system::ParametricPairR4`]);
 //! the points a march emits stay the world operands' own.
 
-use geom::{NurbsSurface, Surface};
+use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_core::exact::two_sum;
-use geom_core::{Point3, Vec3};
+use geom_core::interval::Interval;
+use geom_core::{Bounds, Point3, Vec3};
+
+use super::enclose::Box3;
 
 /// **An anchor**: the point a piece is read about (module docs).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -36,9 +60,12 @@ fn exact(c: f64, o: f64) -> bool {
 
 impl Anchor {
     /// **The anchor of a piece whose coordinates are `points`**: per axis
-    /// the coordinate nearest zero, where every coordinate lies within
-    /// half again of it on one side of zero and each subtraction is
-    /// exact; zero otherwise. Red under the `world-coordinates` mutant,
+    /// the coordinate nearest zero, where every coordinate is finite and
+    /// lies within half again of it on one side of zero; zero otherwise
+    /// (module docs). Each subtraction is then exact by Sterbenz, and a
+    /// two-sum checks it: one that rounds is a kernel bug and panics. A
+    /// piece with a coordinate that is not finite is read about zero and
+    /// refused by its door. Red under the `world-coordinates` mutant,
     /// which reads every piece about zero.
     pub(crate) fn of(points: impl IntoIterator<Item = Point3<f64>> + Clone) -> Self {
         if super::march::mutant("world-coordinates") {
@@ -60,7 +87,11 @@ impl Anchor {
             } else {
                 0.0
             };
-            if near != 0.0 && coords().all(|c| exact(c, near)) {
+            if near != 0.0 && coords().all(f64::is_finite) {
+                assert!(
+                    coords().all(|c| exact(c, near)),
+                    "a coordinate within half again of {near:e} is re-posed exactly (Sterbenz)"
+                );
                 *slot = near;
             }
         }
@@ -81,13 +112,12 @@ impl Anchor {
     pub(crate) const WORLD: Self = Self { o: [0.0; 3] };
 
     /// **`p`, a point read about the anchor, put on the world's grid**:
-    /// the point about the anchor whose world point is stored exactly,
-    /// `fl(p + o) − o`, and that world point; `None` where either step
-    /// rounds (a point outside the anchor's reach, `o/2` to `2o`).
-    pub(crate) fn on_grid(self, p: Point3<f64>) -> Option<(Point3<f64>, Point3<f64>)> {
+    /// `fl(p + o) − o`, the point about the anchor whose world point is
+    /// stored exactly (the write-back rule, module docs); `None` where a
+    /// step rounds, a point outside the anchor's reach (`o/2` to `2o`).
+    pub(crate) fn snapped(self, p: Point3<f64>) -> Option<Point3<f64>> {
         let mut here = [0.0; 3];
-        let mut world = [0.0; 3];
-        for (axis, (h, w)) in here.iter_mut().zip(world.iter_mut()).enumerate() {
+        for (axis, h) in here.iter_mut().enumerate() {
             let (c, o) = (p.to_array()[axis], self.o[axis]);
             let up = c + o;
             let back = up - o;
@@ -95,9 +125,141 @@ impl Anchor {
             if !(up.is_finite() && s == up && e == 0.0) {
                 return None;
             }
-            (*h, *w) = (back, up);
+            *h = back;
         }
-        Some((Point3::from_array(here), Point3::from_array(world)))
+        Some(Point3::from_array(here))
+    }
+
+    /// **`b`, an enclosure read about the anchor, put on the world's grid
+    /// outward**: per axis the least interval about the anchor holding
+    /// `b` whose ends' world points are stored exactly, so the enclosure
+    /// still holds what `b` held and its corners' write-back
+    /// ([`Self::written_back`]) is exact; `None` where an end lies
+    /// outside the anchor's reach. An axis that does not certify decides
+    /// nothing and is kept as it is. The world's own anchor moves nothing.
+    pub(crate) fn snapped_box(self, b: Box3) -> Option<Box3> {
+        if self.is_world() {
+            return Some(b);
+        }
+        let axis = |x: Interval, o: f64| -> Option<Interval> {
+            if !x.is_certified() {
+                return Some(x);
+            }
+            // `lo + o` rounded down and `hi + o` rounded up, by the
+            // two-sum's residual, each then moved back exactly.
+            let end = |c: f64, down: bool| -> Option<f64> {
+                let (s, e) = two_sum(c, o);
+                let up = match (down, e) {
+                    (true, e) if e < 0.0 => s.next_down(),
+                    (false, e) if e > 0.0 => s.next_up(),
+                    _ => s,
+                };
+                let back = up - o;
+                let (t, r) = two_sum(back, o);
+                (up.is_finite() && t == up && r == 0.0).then_some(back)
+            };
+            Some(Interval::from_bounds(
+                end(x.lo(), true)?,
+                end(x.hi(), false)?,
+            ))
+        };
+        Some(Box3 {
+            x: axis(b.x, self.o[0])?,
+            y: axis(b.y, self.o[1])?,
+            z: axis(b.z, self.o[2])?,
+        })
+    }
+
+    /// `carrier`, a net read about the anchor, with each control point
+    /// [`Self::snapped`]: its knots and weights kept; `None` where a
+    /// control point lies outside the anchor's reach. The world's own
+    /// anchor snaps nothing.
+    pub(crate) fn carrier_snapped(self, carrier: &NurbsCurve3<f64>) -> Option<NurbsCurve3<f64>> {
+        if self.is_world() {
+            return Some(carrier.clone());
+        }
+        let off = core::cell::Cell::new(false);
+        let snapped = carrier.map_points(|c| {
+            self.snapped(c).unwrap_or_else(|| {
+                off.set(true);
+                c
+            })
+        });
+        (!off.get()).then_some(snapped)
+    }
+
+    /// **`p`, a point on the world's grid about the anchor
+    /// ([`Self::snapped`]), written back**: `p + o`, exact. A point not on
+    /// the grid was certified where it cannot be stored, which is a kernel
+    /// bug, and panics.
+    pub(crate) fn written_back(self, p: Point3<f64>) -> Point3<f64> {
+        let mut world = [0.0; 3];
+        for (axis, w) in world.iter_mut().enumerate() {
+            let (c, o) = (p.to_array()[axis], self.o[axis]);
+            let (s, e) = two_sum(c, o);
+            assert!(
+                s.is_finite() && e == 0.0,
+                "a result read about {o:e} is written back exactly: {c:e} + {o:e} rounds by {e:e}"
+            );
+            *w = s;
+        }
+        Point3::from_array(world)
+    }
+
+    /// `carrier`, a net on the world's grid about the anchor, written
+    /// back: each control point by [`Self::written_back`], its knots and
+    /// weights kept (a translation is affine, and the net is stored
+    /// Euclidean).
+    pub(crate) fn carrier_written_back(self, carrier: &NurbsCurve3<f64>) -> NurbsCurve3<f64> {
+        carrier.map_points(|c| self.written_back(c))
+    }
+
+    /// **`curve`, a carrier on the world's grid about the anchor, written
+    /// back**: a spline's control points each by [`Self::written_back`],
+    /// its knots and weights kept. A re-posed door's carriers are its
+    /// fitted splines and its wall's rows; a closed form is never one.
+    pub(crate) fn curve_written_back(self, curve: &Curve3<f64>) -> Curve3<f64> {
+        match curve {
+            Curve3::Nurbs(net) => {
+                Curve3::Nurbs(std::sync::Arc::new(self.carrier_written_back(net)))
+            }
+            Curve3::Periodic(p) => {
+                Curve3::Periodic(std::sync::Arc::new(p.map_points(|c| self.written_back(c))))
+            }
+            Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
+                unreachable!("a re-posed door's carrier is a spline")
+            }
+        }
+    }
+
+    /// **An outcome read about the anchor, written back**: each carrier
+    /// by [`Self::carrier_written_back`], and its witness read on the
+    /// world carrier. Everything else an outcome holds is a chart's, a
+    /// count or a distance, which a translation leaves alone.
+    pub(crate) fn outcome_written_back(self, outcome: super::SsiOutcome) -> super::SsiOutcome {
+        if self.is_world() {
+            return outcome;
+        }
+        let branches = outcome
+            .branches
+            .into_iter()
+            .map(|b| {
+                let Curve3::Nurbs(net) = &b.carrier else {
+                    unreachable!("a chart lane's carrier is a clamped spline")
+                };
+                let carrier = Curve3::Nurbs(std::sync::Arc::new(self.carrier_written_back(net)));
+                let witness = carrier.mid_point(b.params.0, b.params.1);
+                super::SsiBranch {
+                    carrier,
+                    witness,
+                    ..b
+                }
+            })
+            .collect();
+        super::SsiOutcome {
+            branches,
+            ..outcome
+        }
     }
 
     /// Whether this anchor is the world's own, zero on every axis.
@@ -170,7 +332,11 @@ mod tests {
         ];
         let a = Anchor::of(points);
         if super::super::march::mutant("world-coordinates") {
-            assert_eq!(a.offset().to_array(), [0.0; 3], "the mutant reads about zero");
+            assert_eq!(
+                a.offset().to_array(),
+                [0.0; 3],
+                "the mutant reads about zero"
+            );
             return;
         }
         assert_eq!(a.offset().to_array(), [0.0, 900.0, 0.0]);
@@ -180,5 +346,78 @@ mod tests {
         }
         let neg = Anchor::of([Point3::new(-700.5, 0.0, 0.0), Point3::new(-700.0, 0.0, 0.0)]);
         assert_eq!(neg.offset().x, -700.0, "the coordinate nearest zero");
+    }
+
+    /// **A point put on the grid writes back exactly; one that is not
+    /// panics.** About an anchor 900 m out, a point read about it is
+    /// snapped to `fl(c + o) − o`, whose write-back is exact and is the
+    /// world point that snap stored; the unsnapped point's sum rounds,
+    /// and its write-back is a kernel bug.
+    #[test]
+    fn a_point_on_the_grid_writes_back_exactly() {
+        let a = Anchor { o: [0.0, 900.0, 0.0] };
+        let p = Point3::new(0.1, 0.123_456_789_012_345_6, -0.3);
+        let q = a.snapped(p).expect("within the anchor's reach");
+        let w = a.written_back(q);
+        assert_eq!(w.to_array(), [0.1, 900.0 + 0.123_456_789_012_345_6, -0.3]);
+        assert_eq!((w - a.offset()).to_array(), q.to_array(), "exact both ways");
+        assert!(a.snapped(Point3::new(0.0, 1e20, 0.0)).is_none(), "past its reach");
+    }
+
+    /// The unsnapped point of [`a_point_on_the_grid_writes_back_exactly`]
+    /// panics on its write-back.
+    #[test]
+    #[should_panic(expected = "written back exactly")]
+    fn a_write_back_that_rounds_panics() {
+        let a = Anchor { o: [0.0, 900.0, 0.0] };
+        let _ = a.written_back(Point3::new(0.0, 0.123_456_789_012_345_6, 0.0));
+    }
+
+    /// **An enclosure is snapped outward**: the snapped box holds the
+    /// box, and its corners write back exactly.
+    #[test]
+    fn a_snapped_box_holds_its_box_and_writes_back_exactly() {
+        let a = Anchor { o: [700.0, 0.0, 0.0] };
+        let i = |lo: f64, hi: f64| Interval::from_bounds(lo, hi);
+        let b = Box3 {
+            x: i(0.100_000_000_000_001, 0.100_000_000_000_002),
+            y: i(-1.0, 1.0),
+            z: i(0.5, 0.5),
+        };
+        let s = a.snapped_box(b).expect("within the anchor's reach");
+        for (bx, sx) in [(b.x, s.x), (b.y, s.y), (b.z, s.z)] {
+            assert!(sx.lo() <= bx.lo() && bx.hi() <= sx.hi(), "{sx:?} holds {bx:?}");
+        }
+        for c in [s.x.lo(), s.x.hi()] {
+            let (w, e) = two_sum(c, 700.0);
+            assert_eq!(e, 0.0, "{c:e} writes back exactly to {w:e}");
+        }
+    }
+
+    /// **An axis read about zero moves nothing** (module docs): a piece
+    /// that straddles zero along `x`, or whose extent along `z` passes
+    /// half its least magnitude, reads those axes about zero; there `c −
+    /// 0` is `c`, its snap is itself, and its write-back is itself, bit
+    /// for bit, so the reading is the world reading of the stored numbers.
+    #[test]
+    fn an_axis_read_about_zero_moves_nothing() {
+        let points = [Point3::new(-0.4, 900.0, 2.0), Point3::new(0.6, 900.3, 3.5)];
+        let a = Anchor::of(points);
+        let o = a.offset().to_array();
+        assert_eq!((o[0], o[2]), (0.0, 0.0), "x straddles zero, z spans 2 to 3.5");
+        if !super::super::march::mutant("world-coordinates") {
+            assert_eq!(o[1], 900.0, "y is read about its own point");
+        }
+        for p in points {
+            let (about, snapped) = (a.about(p), a.snapped(a.about(p)).expect("on the grid"));
+            for (axis, &oa) in o.iter().enumerate() {
+                if oa == 0.0 {
+                    let bits = |q: Point3<f64>| q.to_array()[axis].to_bits();
+                    assert_eq!(bits(about), bits(p));
+                    assert_eq!(bits(snapped), bits(p));
+                    assert_eq!(bits(a.written_back(snapped)), bits(p));
+                }
+            }
+        }
     }
 }

@@ -146,8 +146,8 @@
 //!   The slab is the caller's box, not geometry
 //!   (`work/ssiedge/ssi-r3-slab-is-not-geometry.md`).
 
-use geom_core::linalg::svd::Svd;
 use geom_core::k_stats::Magnitude;
+use geom_core::linalg::svd::Svd;
 use geom_core::{Band, Margin, Point3, Real, Sign, Vec3};
 
 use crate::dihedral::{decide, decide_magnitude_reported, decide_positive};
@@ -353,20 +353,17 @@ impl MarchTol {
         } else {
             residual
         };
-        let verdict = match decide_magnitude_reported(
-            "ssi_settle_residual",
-            Margin::of(read),
-            self.band,
-        ) {
-            Ok((Magnitude::Zero, margin)) => BandVerdict::Refused(Refused::Zero(Classified {
-                margin,
-                band: self.band,
-            })),
-            Ok((Magnitude::Positive, margin)) => {
-                BandVerdict::Refused(Refused::Negative { margin })
-            }
-            Err(cause) => BandVerdict::Undecided(cause),
-        };
+        let verdict =
+            match decide_magnitude_reported("ssi_settle_residual", Margin::of(read), self.band) {
+                Ok((Magnitude::Zero, margin)) => BandVerdict::Refused(Refused::Zero(Classified {
+                    margin,
+                    band: self.band,
+                })),
+                Ok((Magnitude::Positive, margin)) => {
+                    BandVerdict::Refused(Refused::Negative { margin })
+                }
+                Err(cause) => BandVerdict::Undecided(cause),
+            };
         Unsettled {
             residual,
             stop,
@@ -407,7 +404,6 @@ impl MarchTol {
     pub(crate) fn meters(self) -> f64 {
         self.meters
     }
-
 }
 
 /// Fixed Newton-refinement cap per settle (D9: never data-dependent).
@@ -1540,12 +1536,11 @@ where
     S: LocalSystem<M, N> + TransversalityData<N>,
     E: Exit<M, N, S>,
 {
-    let seeded = newton_refine(sys, seed, ctx.tol).map_err(|unsettled| {
-        SsiError::SeedRefinementFailed {
+    let seeded =
+        newton_refine(sys, seed, ctx.tol).map_err(|unsettled| SsiError::SeedRefinementFailed {
             mode: mode.name(),
             unsettled,
-        }
-    })?;
+        })?;
     let mut x = seeded.state;
     let mut x_residual = seeded.residual;
     exit.seed(sys, &x, &ctx, mode, band)?;
@@ -3004,9 +2999,16 @@ pub(crate) mod tests {
         let sys = Scripted::new(&[3.0 * e, -0.5 * e, 2.0 * e, -3.0 * e]);
         let kept = newton_refine(&sys, sys.start(), MarchTol::of(band))
             .expect("the lowest iterate, half of eps, is kept");
-        assert!(near(kept.residual, 0.5 * e), "the lowest residual: {kept:?}");
+        assert!(
+            near(kept.residual, 0.5 * e),
+            "the lowest residual: {kept:?}"
+        );
         assert!(near(kept.state[1], -0.5 * e), "the lowest state: {kept:?}");
-        assert_eq!(kept.stop, SettleStop::Stall, "two rounds without improvement");
+        assert_eq!(
+            kept.stop,
+            SettleStop::Stall,
+            "two rounds without improvement"
+        );
         assert_eq!(sys.at.get(), 3, "the stall ends it after three corrections");
     }
 
@@ -3026,7 +3028,10 @@ pub(crate) mod tests {
         let stopped = newton_refine(&sys, sys.start(), MarchTol::of(band)).unwrap_err();
         assert_eq!(stopped.stop, SettleStop::Cap, "{stopped:?}");
         assert_eq!(sys.at.get(), SSI_NEWTON_ITERS);
-        assert!(near(stopped.residual, falling[SSI_NEWTON_ITERS]), "{stopped:?}");
+        assert!(
+            near(stopped.residual, falling[SSI_NEWTON_ITERS]),
+            "{stopped:?}"
+        );
     }
 
     /// **A state not kept is read on the band by the value it stopped

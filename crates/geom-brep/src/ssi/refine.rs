@@ -431,7 +431,10 @@ where
 /// undecided one, else the first read.
 fn read_gap(kept: &mut Option<BandVerdict>, read: &BandVerdict) {
     let undecided = |v: &BandVerdict| matches!(v, BandVerdict::Undecided(_));
-    if kept.as_ref().is_none_or(|k| !undecided(k) && undecided(read)) {
+    if kept
+        .as_ref()
+        .is_none_or(|k| !undecided(k) && undecided(read))
+    {
         *kept = Some(read.clone());
     }
 }
