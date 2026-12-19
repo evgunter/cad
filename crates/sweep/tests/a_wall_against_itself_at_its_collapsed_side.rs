@@ -203,7 +203,7 @@ fn a_pinned_corners_wall_refuses_at_its_collapsed_side_at_f64() {
 fn a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval() {
     test_utils::pinned_red::row(
         tol().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "a pinned corner's wall at Interval",
         &[
             "a pinned corner, turned about a generic axis:",

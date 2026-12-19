@@ -44,10 +44,12 @@
 //! extent, which only this module's own decisions read. Every datum they
 //! read lies in the face's stage-1 region, so a verdict among them is
 //! sound wherever that region's reach is within the run's rounding reach
-//! (`Tolerance::rounding_reach`, at least the box). A face whose carrier
-//! datum stands farther (a cone's apex past the rounding reach, which is
-//! 5 km at ε = 1e-12) is read past the premise; that residue is
-//! `work/oneround/the-session-boxs-undecided-margins-admit.md`'s.
+//! (`Tolerance::rounding_reach`, at least the box's diagonal). A face
+//! whose carrier stores a length past the rounding reach (a cone's apex,
+//! which is 3.5 km out at the least ε) is refused by name
+//! ([`faces_past_reach`]; the geom-core README, "Stored lengths"), unless
+//! the carrier is held about a point of its piece. The rest of the
+//! residue is `work/oneround/the-session-boxs-undecided-margins-admit.md`'s.
 
 use geom::Surface;
 use geom::cover::{BoxAxes, Cover};
@@ -549,7 +551,9 @@ fn points_only<T: Decide>(body: &Body<T>, place: impl Fn(Point3<T>) -> Point3<T>
 pub(crate) use geom_brep::session_box::{SESSION_BOX_POINT, SESSION_BOX_REACH};
 
 /// **`session_box_reach`**: whether `body` lies in the session box
-/// ([`reach_of`] unmoved, then [`past_its_carriers`]). Only a definitely
+/// ([`reach_of`] unmoved, then [`past_its_carriers`]), and then whether
+/// its faces' carriers store a length past the rounding reach
+/// ([`faces_past_reach`]). Only a definitely
 /// negative margin refuses: geometry within the band of the box's edge
 /// is in it.
 ///
@@ -558,16 +562,20 @@ pub(crate) use geom_brep::session_box::{SESSION_BOX_POINT, SESSION_BOX_REACH};
 /// [`ValidationError::OutsideSessionBox`], naming each face of the box
 /// a point on the body is definitely past and its margin there, or a
 /// limit: [`ValidationError::SessionBoxUnshown`], naming each face the
-/// cover is definitely past, or [`ValidationError::SessionBoxUncovered`].
+/// cover is definitely past, or [`ValidationError::SessionBoxUncovered`];
+/// for a body in the box, [`ValidationError::PastRoundingReach`] naming
+/// each face whose carrier stores a length past the reach.
 pub(crate) fn in_session_box<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
 ) -> Result<(), Vec<ValidationError>> {
     let reads = unmoved_reads(body, edge_cover_where);
-    if within(&reads.cover, band) {
-        return Ok(());
+    if !within(&reads.cover, band) {
+        past_its_carriers(body, reads.points, band)?;
     }
-    past_its_carriers(body, reads.points, band)
+    let past = faces_past_reach(body, |_| Ok::<_, core::convert::Infallible>(None), band)
+        .unwrap_or_else(|never| match never {});
+    if past.is_empty() { Ok(()) } else { Err(past) }
 }
 
 /// **`session_box_reach` of `body` where it stands under `motion`**:
@@ -585,14 +593,55 @@ pub(crate) fn in_session_box_at<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<(), crate::MoveError> {
     let reads = reads_at(body, motion).map_err(crate::MoveError::Map)?;
-    if within(&reads.cover, band) {
-        return Ok(());
+    if !within(&reads.cover, band) {
+        let image = crate::transform::map_isometry(body, &crate::Isometry::Proper(*motion))
+            .map_err(crate::MoveError::Map)?
+            .body;
+        past_its_carriers(&image, reads.points, band)
+            .map_err(|findings| crate::MoveError::NotFinished(crate::NotFinished::new(findings)))?;
     }
-    let image = crate::transform::map_isometry(body, &crate::Isometry::Proper(*motion))
-        .map_err(crate::MoveError::Map)?
-        .body;
-    past_its_carriers(&image, reads.points, band)
-        .map_err(|findings| crate::MoveError::NotFinished(crate::NotFinished::new(findings)))
+    let past = faces_past_reach(
+        body,
+        |surface| crate::transform::surface_at(motion, surface).map(Some),
+        band,
+    )
+    .map_err(crate::MoveError::Map)?;
+    if past.is_empty() {
+        Ok(())
+    } else {
+        Err(crate::MoveError::NotFinished(crate::NotFinished::new(past)))
+    }
+}
+
+/// **Each face whose carrier, where `surface_of` places it, stores a
+/// length past the run's rounding reach**
+/// ([`geom_brep::session_box::stored_past_reach`]; the geom-core README,
+/// "Stored lengths"), asked once the box holds the body's region: a body
+/// past the box has the box's finding. An edge's carrier is asked at its
+/// certification, after its own box.
+///
+/// # Errors
+///
+/// A carrier `surface_of` does not place.
+fn faces_past_reach<T: geom_brep::ScalarLanes, E>(
+    body: &Body<T>,
+    surface_of: impl Fn(&Surface<T>) -> Result<Option<Surface<T>>, E>,
+    band: Band,
+) -> Result<Vec<ValidationError>, E> {
+    let mut past = Vec::new();
+    for (face, _) in body.faces() {
+        let Ok(stored) = body.proven_face(face).surface() else {
+            continue;
+        };
+        let moved = surface_of(stored)?;
+        let surface = moved.as_ref().unwrap_or(stored);
+        if let Some(reach) =
+            geom_brep::session_box::stored_past_reach(surface.stored_lengths(), band)
+        {
+            past.push(ValidationError::PastRoundingReach { face, past: reach });
+        }
+    }
+    Ok(past)
 }
 
 /// Whether a cover's reach decides its region in the box: anything but a
@@ -1122,7 +1171,11 @@ mod tests {
     /// frustum wall). A wall of radius 1 m tapered 1 mm over 10 m, at the
     /// origin, has its apex 10 km off; a band of the unit cone, its apex
     /// 0.2 m and 0.4 m past the box, every rim point inside it. Both are in
-    /// the box, at the gate's ask and through a motion. *Breaks if* a face
+    /// the box, at the gate's ask and through a motion (at the least ε the
+    /// slender wall's apex is past the rounding reach, and pinned to that
+    /// refusal alone until the cone unit, which holds a cone about a point
+    /// of its piece with its apex derived, turns it back to building: the
+    /// floor unit's count, class N1). *Breaks if* a face
     /// with two winding loops on one nappe is read as holding its apex
     /// (then the slender wall refuses as a limit 9 km past the box).
     #[test]
@@ -1131,16 +1184,39 @@ mod tests {
         let tol = Tol::witness();
         let band = geom_core::Band::linear(tol).unwrap();
         let (slender, _) = seamless_cone_band_on((-1.0e4, 1.0e-4), 0.0, 10.0, tol);
-        assert_eq!(
-            in_session_box(&slender, band),
-            Ok(()),
-            "the slender wall at the origin"
+        // The box admits the slender wall. Its cone stores its apex 10 km
+        // off, which is within the rounding reach at every ε but the
+        // least (the reach there is about 3.5 km): there the reach
+        // refuses the apex by name, and nothing of the box's.
+        let past_reach_alone = |got: &Result<(), Vec<ValidationError>>| match got {
+            Ok(()) => tol.rounding_reach() >= 1.0e4,
+            Err(found) => {
+                tol.rounding_reach() < 1.0e4
+                    && found.iter().all(|e| {
+                        matches!(
+                            e,
+                            ValidationError::PastRoundingReach { past, .. }
+                                if past.what == geom::StoredLength::Apex
+                        )
+                    })
+            }
+        };
+        let got = in_session_box(&slender, band);
+        assert!(
+            past_reach_alone(&got),
+            "the slender wall at the origin: {got:?}"
         );
         let still =
             geom_core::RigidMotion::translation(geom_core::Vec3::new(0.0, 0.0, 0.0)).unwrap();
+        let got = in_session_box_at(&slender, &still, band);
+        let findings = match &got {
+            Ok(()) => Ok(()),
+            Err(crate::MoveError::NotFinished(nf)) => Err(nf.as_slice().to_vec()),
+            Err(other) => panic!("placed where it stands: {other:?}"),
+        };
         assert!(
-            in_session_box_at(&slender, &still, band).is_ok(),
-            "placed where it stands"
+            past_reach_alone(&findings),
+            "placed where it stands: {got:?}"
         );
         let (unit, _) = seamless_cone_band(0.5, 1.5, tol);
         for dz in [-1000.2, -1000.4] {

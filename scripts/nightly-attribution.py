@@ -142,8 +142,13 @@ def read_junit_dir(base: Path, leg_budget_s: float) -> dict[str, dict[str, Case]
 
 
 def eps_env(row: str) -> str | None:
-    """The CAD_TOLERANCE_EPS value a row ran at (its artifact spells it), None for default."""
-    return None if row == "default" else row
+    """The CAD_TOLERANCE_EPS value a row ran at, None for default: its artifact
+    spells it, but for `least`, the value `.config/least-eps` names."""
+    if row == "default":
+        return None
+    if row == "least":
+        return (Path(__file__).resolve().parent.parent / ".config" / "least-eps").read_text().strip()
+    return row
 
 
 # ---- GitHub ---------------------------------------------------------------
@@ -813,7 +818,8 @@ def selftest() -> int:
     assert target_args("topo") == ["-p", "topo", "--lib"]
     assert target_args("sweep::all") == ["-p", "sweep", "--test", "all"]
     assert target_args("pncad::bin/pncad") == ["-p", "pncad", "--bin", "pncad"]
-    assert eps_env("default") is None and eps_env("1e-12") == "1e-12"
+    assert eps_env("default") is None and eps_env("1e-6") == "1e-6"
+    assert float(eps_env("least")) > 0, "the least row reads .config/least-eps"
 
     # Monotone, red from commit 11 of 16: pass at 10 and fail at 11, each re-run.
     by, run = _bisect({"a::all x": 11})

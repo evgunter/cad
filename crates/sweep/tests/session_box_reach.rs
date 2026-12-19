@@ -60,7 +60,7 @@ fn bar_cut_torus(tol: Tol) -> Option<topo::Body<f64>> {
     let cut = test_utils::kernel_limit::pinned(
         topo::intersect(&torus, &bar, tol),
         tol.eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the in-box cut",
     )?;
     Some(
@@ -133,7 +133,9 @@ fn line_and_arc_edges_in_the_box_read_their_exact_reach() {
     assert!(topo::validate_geometric(&brick, tol).is_ok());
     match quarter_arc_cylinder((0.0, 0.0), 1010.0) {
         Err(e) if box_refusal(&e) => {}
-        Err(e) if tol.eps() <= 1e-12 && test_utils::kernel_limit::is_kernel_limit(&e) => {}
+        Err(e)
+            if tol.eps() <= test_utils::least_eps()
+                && test_utils::kernel_limit::is_kernel_limit(&e) => {}
         other => panic!("the 1010 m cylinder is past the box: {other:?}"),
     }
 }
@@ -962,4 +964,57 @@ fn a_full_revolved_cone_with_its_rim_on_the_boxs_face_builds() {
     let body = got.unwrap_or_else(|e| panic!("the cone builds: {e:?}"));
     topo::validate_geometric(&body, Tol::witness())
         .unwrap_or_else(|e| panic!("the cone is tier-3 valid: {e:?}"));
+}
+
+/// **A frustum whose cone stores its apex past the rounding reach is
+/// refused by name; one whose apex is within it builds** (the geom-core
+/// README, "Stored lengths"). The frustum, revolved about `y`, runs from
+/// radius 1 at `y = 0` to radius `1 + δ` at `y = 1`, so its cone's apex
+/// stands `1 ÷ δ` below the origin while every point of the body lies
+/// within 2 m of it. Read at the run's own reach: twice the reach is
+/// refused at the session box's gate, half of it builds and passes the
+/// finished-body gate. Where the step `δ` at twice the reach lies within
+/// the band, the wall is a cylinder and the row stands down.
+#[test]
+fn a_frustum_whose_apex_stands_past_the_rounding_reach_is_refused_by_name() {
+    let tol = Tol::witness();
+    let reach = tol.rounding_reach();
+    // Where the reach is long (at ε 1e-6, about 2.5e9 m), the wall's
+    // radial step `1 ÷ (2·reach)` lies within the band, the revolve
+    // stores a cylinder, and there is no apex to ask.
+    if 0.5 / reach <= tol.k() * tol.eps() {
+        test_utils::vacuity::stood_down(
+            "a reach whose frustum's step lies in the band",
+            "the wall is stored as a cylinder, with no apex",
+        );
+        return;
+    }
+    let frustum = |apex: f64| {
+        let delta = 1.0 / apex;
+        sweep::test_support::try_revolved_about_y_at(
+            vec![
+                (Point2::new(0.0, 0.0), 0.0),
+                (Point2::new(1.0, 0.0), 0.0),
+                (Point2::new(1.0 + delta, 1.0), 0.0),
+                (Point2::new(0.0, 1.0), 0.0),
+            ],
+            Revolution::Full,
+            tol,
+        )
+    };
+    let refused = frustum(2.0 * reach)
+        .map(|_| ())
+        .expect_err("an apex past the reach is refused");
+    let words = refused.render(geom_brep::recourse::Reading::Build);
+    assert!(
+        words.contains("a cone's apex")
+            && words.contains("rounding reach")
+            && words.contains("admitted from eps = "),
+        "the refusal names the apex and the reach: {words}"
+    );
+    let built = frustum(0.5 * reach).expect("an apex within the reach builds");
+    assert!(
+        topo::validate_geometric(&built, tol).is_ok(),
+        "the frustum within the reach passes the finished-body gate"
+    );
 }

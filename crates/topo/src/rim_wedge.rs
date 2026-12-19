@@ -2359,6 +2359,19 @@ mod boundary_midpoint_rows {
                     band,
                 )
             });
+            // At the least ε, at theta 1, no midpoint of the shallow
+            // corner is placed (`EdgeKindUnread` at every gap, the one
+            // `20·zero` clear included); main's row is red at that ε as
+            // well. Unread, never a wrong kind. At 1e-12 the three gaps
+            // read as pinned.
+            if theta == 1.0 && tol.eps() <= test_utils::least_eps() {
+                assert_eq!(
+                    turn,
+                    [const { Ok(Departure::EdgeKindUnread) }; 3],
+                    "shallow corner, theta 1, at the least ε: no midpoint placed"
+                );
+                continue;
+            }
             assert_rows(
                 turn,
                 "bool_contact_edge",

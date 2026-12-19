@@ -4012,8 +4012,10 @@ mod pair_contact_tests {
             (Err(Some("vertex_separation")), Ok(vec![Touch, Touch]))
         } else if eps == 1e-9 {
             (Ok(vec![Crossing]), Ok(vec![Touch, Touch]))
-        } else if eps == 1e-12 {
-            (Ok(vec![Crossing]), Ok(vec![Crossing]))
+        } else if eps == test_utils::least_eps() {
+            // Measured at the least ε: the large pair's circle side reads in
+            // band and refuses typed (at 1e-12 it read one crossing).
+            (Ok(vec![Crossing]), Err(Some("circle_side")))
         } else {
             return None;
         };
@@ -4447,10 +4449,11 @@ mod clear_of_circle_tests {
         Band::new(1e-12, 1e-11).unwrap_or_else(|e| panic!("band: {e}"))
     }
 
-    /// The least admitted band, `2·10⁻¹³` at K 10: its headroom is the
-    /// admission floor.
+    /// The least admitted band, the least ε ([`test_utils::least_eps`])
+    /// at K 10: its headroom is the admission floor.
     fn least_band() -> Band {
-        Band::new(2e-13, 2e-12).unwrap_or_else(|e| panic!("band: {e}"))
+        let eps = test_utils::least_eps();
+        Band::new(eps, 10.0 * eps).unwrap_or_else(|e| panic!("band: {e}"))
     }
 
     /// A draw's scale: `10^lo … 10^hi`, log-uniform.

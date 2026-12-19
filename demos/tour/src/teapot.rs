@@ -1134,13 +1134,13 @@ pub fn gallery_document(tol: Tol) -> Doc<ProfileProgram> {
 }
 
 /// **Where the spout joins the pot**, as measured: at ε 1e-6 and 1e-9,
-/// and not at 1e-12. The one home of that fact: the walls' pins, the
+/// and not at the least ε (`.config/least-eps`), the only row below 1e-9. The one home of that fact: the walls' pins, the
 /// scene and the gallery document read it, and [`wall3_probe`] holds
 /// both halves on every pass. The gallery's document is written before
 /// anything evaluates, so it reads the measurement rather than the
 /// outcome.
 pub fn spout_joins(tol: Tol) -> bool {
-    tol.eps() != 1e-12
+    tol.eps() >= 1e-9
 }
 
 /// **The pair wall 3 meets on, as evaluated**: the belly's sphere
@@ -1863,14 +1863,14 @@ fn wall3_probe(what: &str, ev: &Evaluation<f64>, union: RecipeNodeId, tol: Tol) 
             what,
             join_outcome(ev, union),
             |e| wall3_pinned(e, tol),
-            "measure the joined pot's mesh at ε = 1e-12 as at 1e-6 and 1e-9, and pin \
+            "measure the joined pot's mesh at the least ε as at 1e-6 and 1e-9, and pin \
              its stop or ship it",
         );
         return;
     }
     assert!(
         eps == 1e-9 || eps == 1e-6,
-        "wall 3 was measured at ε = 1e-6, 1e-9 and 1e-12, not at {eps:e}"
+        "wall 3 was measured at ε = 1e-6, 1e-9 and the least ε, not at {eps:e}"
     );
     if let Err(e) = join_outcome(ev, union) {
         panic!(

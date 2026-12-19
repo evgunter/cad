@@ -511,7 +511,7 @@ fn every_leaf_reports_one_column_under_every_schedule_and_both_dials() {
     // (`work/boxfinish/the-memo-race-rows-slab-drive-freezes-nothing-since-7631.md`).
     test_utils::pinned_red::row(
         eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the race row",
         &[VACUOUS_ON_MAIN],
         every_leaf_reports_one_column_under_every_schedule_and_both_dials_row,

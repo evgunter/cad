@@ -573,7 +573,7 @@ fn refuses_by_its_order(
     turned: bool,
 ) -> bool {
     use topo::BooleanError::{CurvedPierceEscalated, CurvedPierceUnsupported};
-    let fine = tol().eps() <= 1e-12;
+    let fine = tol().eps() <= test_utils::least_eps();
     match (op.starts_with('A'), got) {
         (true, Err(CurvedPierceEscalated { .. }))
         | (false, Err(CurvedPierceUnsupported { .. })) => true,

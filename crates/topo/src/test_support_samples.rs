@@ -675,6 +675,7 @@ fn certify_errors() -> Vec<CertifyError> {
         CertifyError::SessionBoxUnshown {
             margin: geom_core::MarginDiag::value(-75.0),
         },
+        CertifyError::PastRoundingReach { past: past_reach() },
         // An edge with no cover, one per cause class: a limit (an
         // unbounded locus), a stored-data fault, and an end that is not
         // a finite point.
@@ -1832,6 +1833,13 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         },
     ));
     s.push((
+        "PastRoundingReach".into(),
+        ValidationError::PastRoundingReach {
+            face: crate::entity::FaceKey::default(),
+            past: past_reach(),
+        },
+    ));
+    s.push((
         "SessionBoxUnshown".into(),
         ValidationError::SessionBoxUnshown {
             walls: past_walls(&[(1, -75.0), (4, -3.0)]),
@@ -2672,6 +2680,21 @@ fn session_box_uncovered_causes() -> Vec<(
             C::NoLoop(K::Plane),
         ),
     ]
+}
+
+/// A stored length past the reach: a cone's apex 1e7 m out against the
+/// default run's reach.
+fn past_reach() -> geom_brep::session_box::PastReach {
+    let reach = geom_core::Tolerance::with_eps(geom_core::tolerance::DEFAULT_EPS).rounding_reach();
+    geom_brep::session_box::PastReach {
+        what: geom::StoredLength::Apex,
+        margin: geom_core::MarginDiag::value(reach - 1e7),
+        reach,
+        admitted_from: geom_core::tolerance::eps_admitting_length(
+            1e7,
+            geom_core::tolerance::DEFAULT_K,
+        ),
+    }
 }
 
 #[cfg(test)]

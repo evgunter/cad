@@ -2361,11 +2361,13 @@ impl ValidationError {
             // box's finding, read at its first door: whether the edge
             // stands in the box is no fact of the shape up to isometry.
             Self::OutsideSessionBox { .. }
+            | Self::PastRoundingReach { .. }
             | Self::SessionBoxUnshown { .. }
             | Self::SessionBoxUncovered { .. }
             | Self::EdgeCertification {
                 error:
                     geom_brep::CertifyError::OutsideSessionBox { .. }
+                    | geom_brep::CertifyError::PastRoundingReach { .. }
                     | geom_brep::CertifyError::SessionBoxUnshown { .. }
                     | geom_brep::CertifyError::SessionBoxUncovered { .. },
                 ..
@@ -2637,6 +2639,7 @@ mod tests {
             let is_boxed = matches!(
                 error,
                 C::OutsideSessionBox { .. }
+                    | C::PastRoundingReach { .. }
                     | C::SessionBoxUnshown { .. }
                     | C::SessionBoxUncovered { .. }
             );
@@ -2649,7 +2652,7 @@ mod tests {
             assert_eq!(finding.family(), want, "{label}");
             assert_eq!(finding.family().up_to_isometry(), !is_boxed, "{label}");
         }
-        assert_eq!(boxed, 5, "the samples hold each box refusal and cause");
+        assert_eq!(boxed, 6, "the samples hold each box refusal and cause");
     }
 
     /// **Only the session box is asked again of a moved body**.
@@ -2949,6 +2952,10 @@ pub(crate) mod standing_tests {
     const DEFINITE_WITH_A_LEVER: &[(&str, &str)] = &[
         ("Band", "a band the run's tolerance cannot form"),
         ("OutsideSessionBox", "a body past the session box"),
+        (
+            "PastRoundingReach",
+            "a carrier storing a length past the run's rounding reach",
+        ),
         (
             "PendingFace",
             "a face pending its description, scaffolding no finished body holds",

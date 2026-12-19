@@ -1258,6 +1258,17 @@ fn over_anchor<T: Real>(amp: T, k: T, cross: T) -> T {
 }
 
 impl<T: Real> Circle<T> {
+    /// **The lengths this circle stores** ([`crate::StoredLengths`]): its
+    /// centre's distance from the box's centre and its radius.
+    #[must_use]
+    pub fn stored_lengths(&self) -> crate::StoredLengths<T> {
+        use crate::StoredLength::{Centre, Radius};
+        crate::StoredLengths::of(&[
+            (Centre, crate::stored_lengths::from_centre(self.at.origin())),
+            (Radius, self.radius.get()),
+        ])
+    }
+
     /// The circle of `radius` placed by `frame`.
     #[must_use]
     pub fn new(frame: Frame<T>, radius: Size<T>) -> Self {
@@ -1810,6 +1821,24 @@ impl<T: Real> Ellipse<T> {
     #[must_use]
     pub fn frame(&self) -> Frame<T> {
         Conic::frame(self)
+    }
+
+    /// **The lengths this ellipse stores** ([`crate::StoredLengths`]):
+    /// held at its centre, the centre's distance from the box's centre
+    /// and its semi-axes; held on its arc, its anchor's distance alone,
+    /// its semi-axes read about the anchor.
+    #[must_use]
+    pub fn stored_lengths(&self) -> crate::StoredLengths<T> {
+        use crate::StoredLength::{Anchor, Centre, SemiAxis};
+        let at = crate::stored_lengths::from_centre(self.at.origin());
+        match self.held {
+            Held::Centre => crate::StoredLengths::of(&[
+                (Centre, at),
+                (SemiAxis, self.semi_u.get()),
+                (SemiAxis, self.semi_v.get()),
+            ]),
+            Held::Arc { .. } => crate::StoredLengths::of(&[(Anchor, at)]),
+        }
     }
 
     /// The centre as a datum ([`Conic::centre`]).

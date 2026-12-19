@@ -59,7 +59,7 @@ fn a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form() {
     let ball = finished("the ball", ball_poled_z(R, Vec3::new(0.0, 0.0, 2.0), t), t);
     let kept = match topo::subtract(&cylinder, &ball, t) {
         Ok(BooleanResult::Body(b)) => b,
-        Err(e) if t.eps() == 1e-12 && stops_in_the_join(&e) => {
+        Err(e) if t.eps() == test_utils::least_eps() && stops_in_the_join(&e) => {
             println!(
                 "ε = 1e-12: the cut stops in the join, a section chord's at-rest image \
                  escalating (work/sectarms/a-curved-partners-arc-is-imaged-at-rest-no-finer-\

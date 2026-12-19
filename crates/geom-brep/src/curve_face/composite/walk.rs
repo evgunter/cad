@@ -1055,23 +1055,26 @@ fn root_lever<T: Decide>(
 
 /// **The slope verdict's lever** ([`one_signed`]), as a length: the
 /// magnitude the slope row's rounding scales with over the slope's least
-/// coefficient, read against the run's admission
-/// (`geom_core::tolerance::ADMISSION_FLOOR`, sixteen units of rounding at
-/// the box). The slope row `N′D − ND′` is formed from the numerator's
-/// rows, whose coefficients each stand within a few units of rounding of
-/// the terms they are summed from (`PieceRows::terms`, `M`); the
-/// derivative's `n·(c[i+1] − c[i])` carries that `2n` times, and the
-/// product with `D` by `D`'s greatest coefficient. So the row's rounding
-/// scales with `2n · M · max|D|`, and the verdict is read only where
-/// sixteen units of it stay under the slope's least coefficient `m`:
-/// `ADMISSION_FLOOR · 2n · M · max|D| ÷ m` within the box ([`posed`]).
-/// The lever does not read ε: no band enters a sign.
+/// coefficient, read against the run's admission (the posed reading's
+/// rounding budget, `geom_core::tolerance::ADMISSION_FLOOR` per metre of
+/// the box's diagonal, read at the box). The slope row `N′D − ND′` is
+/// formed from the numerator's rows, whose coefficients each stand within
+/// a few units of rounding of the terms they are summed from
+/// (`PieceRows::terms`, `M`); the derivative's `n·(c[i+1] − c[i])`
+/// carries that `2n` times, and the product with `D` by `D`'s greatest
+/// coefficient. So the row's rounding scales with `2n · M · max|D|`, and
+/// the verdict is read only where the budget's units of it stay under
+/// the slope's least coefficient `m`: the lever
+/// `(ADMISSION_FLOOR ÷ diagonal) · box · 2n · M · max|D| ÷ m` within the
+/// box ([`posed`]). The lever does not read ε: no band enters a sign.
 fn slope_lever<T: Decide>(piece: &Piece<T>, slope: &[T]) -> T {
     let least = slope.iter().map(|v| v.abs()).fold(slope[0].abs(), T::min);
     let most = piece.den.iter().map(|v| v.abs()).fold(T::zero(), T::max);
     let n = T::integer(piece.num.len().saturating_sub(1));
-    T::lit(geom_core::lit!(geom_core::tolerance::ADMISSION_FLOOR))
-        * T::integer(2_usize)
+    T::lit(geom_core::lit!(
+        geom_core::tolerance::ADMISSION_FLOOR / geom_core::tolerance::SESSION_BOX_DIAGONAL
+            * geom_core::tolerance::SESSION_BOX_EXTENT
+    )) * T::integer(2_usize)
         * n
         * piece.terms
         * most

@@ -720,7 +720,7 @@ fn anchor_fits(res: &Built) -> Vec<CornerRefusal<f64>> {
 
 /// This run's ε row, by name.
 fn row() -> String {
-    format!("{:e}", tol().eps())
+    test_utils::eps_row(tol().eps())
 }
 
 /// Pins a grid's typed-back levers that another gate refuses, at the
@@ -875,13 +875,13 @@ fn a_pairs_radius_lever_is_its_largest_corner_bound() {
 /// Grid A's counts per ε row.
 /// Grid A's typed-back `(X, S)` that another gate refuses, per ε row.
 const GRID_A_TYPED: &[(&str, (usize, usize))] =
-    &[("1e-9", (0, 0)), ("1e-6", (4, 3)), ("1e-12", (0, 0))];
+    &[("1e-9", (0, 0)), ("1e-6", (4, 3)), ("least", (0, 0))];
 
 /// Counts per ε row.
 const GRID_A_ROWS: &[(&str, (usize, usize, usize))] = &[
     ("1e-9", (3_185, 2_923, 262)),
     ("1e-6", (3_179, 2_917, 262)),
-    ("1e-12", (3_185, 2_923, 262)),
+    ("least", (3_185, 2_923, 262)),
 ];
 
 #[test]
@@ -927,13 +927,13 @@ fn line_arc_bounds_are_the_anchor_fit_boundary() {
 /// The line×arc grid's counts per ε row.
 /// The line×arc grid's typed-back `(X, S)` another gate refuses.
 const LINE_ARC_TYPED: &[(&str, (usize, usize))] =
-    &[("1e-9", (0, 0)), ("1e-6", (0, 0)), ("1e-12", (0, 0))];
+    &[("1e-9", (0, 0)), ("1e-6", (0, 0)), ("least", (0, 0))];
 
 /// Counts per ε row.
 const LINE_ARC_ROWS: &[(&str, (usize, usize, usize))] = &[
     ("1e-9", (246, 246, 0)),
     ("1e-6", (246, 246, 0)),
-    ("1e-12", (246, 246, 0)),
+    ("least", (246, 246, 0)),
 ];
 
 #[test]
@@ -975,13 +975,13 @@ fn line_line_bounds_are_the_anchor_fit_boundary() {
 /// The straight×straight grid's typed-back `(X, S)` another gate
 /// refuses.
 const LINE_LINE_TYPED: &[(&str, (usize, usize))] =
-    &[("1e-9", (0, 0)), ("1e-6", (0, 0)), ("1e-12", (0, 0))];
+    &[("1e-9", (0, 0)), ("1e-6", (0, 0)), ("least", (0, 0))];
 
 /// Counts per ε row.
 const LINE_LINE_ROWS: &[(&str, (usize, usize, usize))] = &[
     ("1e-9", (642, 642, 0)),
     ("1e-6", (642, 642, 0)),
-    ("1e-12", (642, 642, 0)),
+    ("least", (642, 642, 0)),
 ];
 
 /// **Authoring 3608**, the census's widest miss: r = 0.4 refuses at

@@ -2916,12 +2916,12 @@ fn judge_near_parabola(
 }
 
 /// The `f64` envelope's own rounding, in `u` of the arc's scale, that a
-/// row forgives it under a truth floor: the admission rule's short chain
-/// ([`SHORT_CHAIN_ULPS`]), the one statement about rounding (geom-core's
-/// README, "Float rounding"). The lemma is computed as if exact, and the
-/// draws read it `0 u` under the floor, so this guards a regression of
-/// the cancelling kind (that form reads about `1,100 u` under) and
-/// forgives no more than the run's admission already does.
+/// row forgives it under a truth floor: a short chain's count
+/// ([`SHORT_CHAIN_ULPS`]), half the posed reading's rounding budget
+/// (geom-core's README, "Float rounding"). The lemma is computed as if
+/// exact, and the draws read it `0 u` under the floor, so this guards a
+/// regression of the cancelling kind (that form reads about `1,100 u`
+/// under) and forgives no more than the run's admission already does.
 const ROUNDING_ULPS: f64 = SHORT_CHAIN_ULPS;
 
 /// A near-parabolic case's stored doubles, as bits, for a named row.

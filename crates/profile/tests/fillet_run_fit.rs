@@ -307,7 +307,7 @@ fn a_run_just_past_the_band_builds_and_then_escalates_a_span() {
         let what = format!("{before:?} d = 1.05Kε");
         test_utils::pinned_red::row(
             eps(),
-            &test_utils::pinned_red::EVERY_ROW,
+            &test_utils::pinned_red::every_row(),
             &what,
             &[
                 &format!("{what}: the loop validates, got Escalated"),
@@ -322,7 +322,7 @@ fn a_run_just_past_the_band_builds_and_then_escalates_a_span() {
     let what = "the arc-tip extension at rf = 1 − 14ε";
     test_utils::pinned_red::row(
         eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         what,
         &[
             &format!("{what}: the loop validates, got Escalated"),

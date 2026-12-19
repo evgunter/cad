@@ -439,7 +439,7 @@ fn pinned_rod_row(what: &str, sites: usize, refusing: &[(String, u8)], row: fn()
     let says: Vec<&str> = says.iter().map(String::as_str).collect();
     test_utils::pinned_red::row(
         tol().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         what,
         &says,
         row,

@@ -149,7 +149,7 @@ fn a_point_replay_states_the_witnesss_vector_on_curved_documents() {
     // (`work/embed/the-cups-witness-and-point-replay-vectors-part-since-7974.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the point replay's parity",
         &["vectors part on [\"cup\"]"],
         a_point_replay_states_the_witnesss_vector_on_curved_documents_row,

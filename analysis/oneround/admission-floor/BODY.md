@@ -1,0 +1,383 @@
+# The admission floor is a distance budget at the box diagonal
+
+Builds the text Ev approved on this PR (2026-12-18): the geom-core README's
+"Float rounding" section and its "Stored lengths" bullet. Unit:
+`work/oneround/the-admission-floor-is-a-distance-budget-at-the-box-diagonal.md`.
+
+## 1. The constant
+
+- `ADMISSION_FLOOR = ROUNDING_BUDGET_UNITS · u · SESSION_BOX_DIAGONAL`,
+  that is 32·u·D with D = 2√3·box, about 1.23e-11 m
+  (`crates/geom-core/src/tolerance.rs`). The doc states the principle
+  first: a posed reading between in-box points stays within the budget of
+  its longest length. 32 is marked as the current means.
+- `EPS_MIN = ADMISSION_FLOOR/(K − 1)`, about 1.37e-12 m at K = 10.
+  `eps_min(k)` takes the larger of that and `COORDINATE_FLOOR = u·box`,
+  which binds past K ≈ 112.
+- `rounding_reach = D·(K − 1)·ε / ADMISSION_FLOOR`. That is about
+  2.53e6 m at the default ε and about 3.47e3 m at the least ε. Main's
+  reach was 6.9× longer.
+- Re-read readers: every reader of `ADMISSION_FLOOR`, `eps_min`,
+  `rounding_reach` and `SHORT_CHAIN_ULPS` was reworded against the new
+  text. `SHORT_CHAIN_ULPS` keeps main's value: the ten charged sites keep
+  main's charge, which is not this unit's. `walk.rs`'s `slope_lever`
+  reads the floor per metre of the diagonal at the box: 32·u·box where
+  main read 16·u·box. Its lever doubles, so a spline slope's sign is read
+  on half main's room. On the suites `spline_composite_posed` reads
+  10018 Positive and 624 Negative on both trees, at both ε.
+
+## 2. The family tests
+
+`crates/geom-core/tests/admission_families.rs` has one row per family.
+Each row reads the site's own generic formula at `f64` and at `Interval`,
+on two points at opposite box corners. It holds the `f64` value within
+the floor of both ends of the enclosure.
+
+Measured worst case per family, in u·D, at 200 draws (the budget is 32):
+
+| family | worst |
+|---|---|
+| sphere–torus gap | 18.92 |
+| ruled cylinders | 9.46 |
+| cone–sphere | 16.55 |
+| cone apex–torus | 18.92 |
+| coaxial tube | 13.01 |
+| circle–torus meridian | 18.92 |
+| segment–circle | 7.09 |
+| plane incidence | 17.74 |
+
+Every family fits at 32. The ray×torus quartic of `solid_contain` has no
+family here; it is filed as
+`work/oneround/the-ray-torus-quartic-readings-have-no-admission-family.md`.
+
+## 3. The reach refusal
+
+- `geom::StoredLengths` is the lengths a carrier stores
+  (`crates/geom/src/stored_lengths.rs`): a radius, a semi-axis, an
+  offset, or a stored centre's, apex's or axis point's distance from the
+  box's centre. It comes from `Surface::stored_lengths` and
+  `Curve3::stored_lengths`. A carrier held about a point of its piece
+  stores that point alone (an arc-held ellipse stores its anchor).
+- `geom_brep::session_box::stored_past_reach` asks each finite length
+  against the rounding reach through the one decision
+  `session_box_stored_reach`. A length past the reach returns
+  `PastReach { what, margin, reach }`.
+  - The reach is `geom_core::tolerance::rounding_reach` at the band's
+    (ε, K). At the run's band that is the run's reach.
+  - The door holds a band, not the run's `Tol`. Its 106 `certify`
+    callers carry no `Tol`, and the `witness-not-ambient` gate refuses
+    `Tol::witness()` in library code.
+  - The reach is a bound to decide against, so it enters as the
+    margin's f64 allowance (DL5.2): `Margin::of(-length).less(-reach)`.
+    It never becomes a `T`.
+- The doors ask the box first and the reach only after it, so a body
+  past the box keeps the box's refusal:
+  - `certify` check 0 gives `CertifyError::PastRoundingReach`;
+  - topo `in_session_box` / `in_session_box_at` give
+    `ValidationError::PastRoundingReach`, which pncad-py tags as
+    `past_rounding_reach`.
+- Rows (`crates/geom-brep/src/session_box.rs`,
+  `crates/sweep/tests/session_box_reach.rs`):
+  - one per carrier kind, past and inside the reach;
+  - held about a centre, and held about a point of the piece;
+  - a revolved frustum whose apex stands at twice the reach (refused) and
+    at half of it (built).
+
+## 4. The count
+
+(a) **Runs admitted today below the new ε_min.** Main's ε_min at K = 10
+is about 2.0e-13; the new one is 1.37e-12. Main admits every run between
+the two, and the doors now refuse them. On the suites, batteries and
+demos those runs are the 1e-12 rows and jobs: every CI, nightly and
+probe job at 1e-12, and every row that read 1e-12 as its tightest band.
+All of them moved to the least ε (section 5). No other run at an ε in
+that interval was found. Separately, 83 sites in 46 files build bands
+below the floor directly through `Band::new`, past the doors. They are
+rows, not runs, so they are filed rather than moved here:
+`work/oneround/rows-construct-bands-below-the-admission-floor-directly.md`.
+
+(b) **Carriers past the reach**, on the suites, batteries and demos,
+base against head. Main has no reach refusal, so every hit is new. The
+classes, each with its smallest body:
+
+- **N1, a cone apex past the reach.** A revolve wall nearly parallel to
+  its axis stores an apex far away. Smallest body: the
+  `revolve_axis_gaps` kink row at the default ε (apex about 4e6 m, reach
+  2.53e6 m). At the least ε, the seamless frustum rows join it.
+- **N2, a plane origin anchored far.** The tier3 slab rows anchor the
+  plane at 5 km; at the least ε the reach is 3.47 km.
+- **N3, an arc or circle centre past the reach.** The far-arc join row,
+  where the centre stands kilometres from the box's centre.
+
+At the default ε only N1's kink row is refused. At the least ε, 47
+door hits fall in these three classes. The classes went to the
+orchestrator for Ev's ruling on natural geometry; until it comes, the
+kink row stays red (it is the one red at the default ε that is not on
+main). The least-ε rows that hit N1–N3 now assert the typed refusal and
+stand down.
+
+## What newly refuses
+
+The reach refusal lands for every class (the orchestrator's ruling,
+cut A, after two designers). The reach is about `ε · 2.53e15` m at K =
+10. Each class begins where a stored length passes it. The refusal
+names the ε that would admit the carrier ("admitted from eps = …"), as
+a tolerance below the floor names ε_min.
+
+- **N1, a cone's apex.** A wall leaning `s·ε` off parallel stores an
+  apex about `0.6/(s·ε)` m out.
+  - Rows, pinned to the refusal: `revolve_axis_gaps::a_kink_in_a_pocket_has_the_outer_loops_reading`
+    (the 150ε kink at the default ε; both kinks at the least ε; none at
+    1e-6) and `session_box::tests::a_seamless_frustum_band_does_not_hold_its_apex`
+    (the slender wall at the least ε).
+  - At the default ε it begins for a wall half a metre off its axis
+    leaning under about 2e-7 rad (0.2 µm over a metre).
+  - Naturalness: precision alone tilts no wall; only a profile
+    transformed in float32, or at 6–8 digits, lands 10–200 nm off.
+  - The cone unit (STEP's form, apex derived) turns these rows back.
+- **N2, a plane's origin.** A plane's stored origin past the reach.
+  - Rows, pinned: the three tier-3 slab rows anchored at 5 km, at the
+    least ε, where the reach is 3.47 km (`tier3_tests`'
+    `far_anchor_past_reach`).
+  - An origin inside the box never refuses at an admitted ε: the reach
+    at the least ε is the diagonal. One outside refuses where it passes
+    the reach: 5 km out, below ε ≈ 2e-12.
+  - Naturalness: a representation, not geometry; double-precision CAD
+    data does not place origins that far.
+  - The anchor unit (origin held at the carrier's point nearest the
+    box's centre) turns them back.
+- **N3, a radius or centre.** A circle, sphere, cylinder or torus whose
+  radius (or centre) passes the reach.
+  - No live row refuses; the far-arc join row was re-posed inside the
+    reach.
+  - It begins at R past 3.47 km at the least ε, past 2,530 km at the
+    default, past 2.5e6 km at 1e-6.
+  - Naturalness: the arcs are past 2,530 km radius at the default ε;
+    optics-scale radii (5 km mirrors) refuse only at tolerances below
+    about 2e-12.
+  - The arc unit (a circle held as a conic) is Ev's scope call when it
+    is proposed.
+
+## 5. The least ε in CI
+
+The least ε is **1.37e-12**, about ε_min at K = 10, the tightest
+tolerance the doors admit. It is named once, in `.config/least-eps`.
+Rust reads it through `test_utils::least_eps()`; the workflows
+(`ci.yml`, `nightly.yml`, `probe.yml`) and `scripts/ci-filter.py` read
+the file. Rows and goldens key it as `least`, not by its digits, so the
+next change of floor moves one file.
+
+Every 1e-12 row and job moved to it. Goldens and pins that moved:
+
+- `m10_6_accounting_1e-12.txt` became `m10_6_accounting_least.txt`,
+  re-blessed. `perf12_census_1e-12.txt` became
+  `perf12_census_least.txt`, unchanged.
+- `m10_6_certifying_keys.txt` was re-blessed: it gains
+  `session_box_stored_reach`.
+- Decision-count pins gain the new decision's records: EXTRUDE_LOG
+  905→929, INSTANCE_LOG 1→7, asm2a 1→7 (direct_total 1012→1036), drive
+  482→517, m10_8 520→544, finish boxed 5→6, and the nested-part log
+  `1 + 2·(INSTANCE_LOG − 1)`.
+- Least-ε pins: asm2b's digest; `fillet_stored_tangency`'s count 28→27
+  and `GOLDEN_LEAST`; the chord schedule's pin at δ 1e-5; the tilted
+  sphere pair's pinned-red order; `arc_held_rows`'s `REFUSING` table,
+  rekeyed by band, with 61 least poses refusing for the reason the same
+  pose gives at the other bands; the far-walls pins; the tongue
+  censuses; `tier_gate`'s ambient cells. Main gives the same values at
+  1.37e-12 for the moves that check against main; offers differ,
+  because below ε_min they are withheld (D4 ¶4).
+- Rows keyed on an ambient ε of exactly 1e-12 would have stood down at
+  every row once no job runs 1e-12. They are rekeyed by row
+  (`test_utils::eps_row`) and run at the least ε:
+  `section_end_poses` (its pose tables, and the section-end pins
+  re-measured: one map-residual pose, one junction pose, two poses that
+  now build); `role_battery_tests`; `a_cylinder_split_just_off_its_rim_vertex`;
+  `crossing_equal_rods`; `near_tangent_pierce_poses`'s witnesses;
+  `section_cert_axis_pose_rows`; `shallow_arc_extrude_grid_interval`
+  (its census at the least ε, (29, 18, 13, 0), pinned red against main's);
+  `a_closed_conic_in_the_partners_face`'s crescent unions (four cells
+  moved: two Pierce→Built, two Pierce→Unprofiled); `far_thin_disc_sign`;
+  `a_spiric_cut_far_off_and_turned_reads_as_at_home` (four rows; two
+  pinned-red texts re-measured); `a_vertex_on_a_grazing_plane`;
+  `chart_incidence` (the zero band is left at 2^13 m rather than 2^12);
+  and `msolve14_run_scalar`'s corpus digest (`0x484a_484c_d969_fd0c`).
+- Pins moved by the new decision or by rows that had kept a 1e-12
+  default:
+  - `revalue_corpus`: plate_param before its parting, (3345, 7542) →
+    (3445, 7682) (compared, checks); boss_union (2626, 4084) → (2697,
+    4173); cut_cylinder's pinned red, 2569 → 2613 compared. The
+    per-row floors' 1e-12 field became `at_least`, keyed to
+    `least_eps()` and measured there: plate 2128 moved (floor 2127),
+    boss 1721 (floor 1720). Before, it panicked at any ε other than 1e-12.
+  - `thin_far_rows`: answered 928 → 920 of 1024. The row's own ε
+    moved 1e-12 → 1e-11 in an earlier commit of this PR.
+  - `review_m5_pr7b_ssi`'s multicell wall certifies at the least ε too.
+    Its `certifies_here` set reads `least_eps()` where it read 1e-12.
+  - `a_far_arcs_lens_reads_its_own_width` ran only at 1e-12. Its
+    lenses validate only on that ε's roundings: scaled to the least ε,
+    lenses 0, 1 and 3 refuse (lens 0 refuses on main's tree too). It is
+    pinned red at the least ε and filed:
+    `work/green/a-far-arcs-lenses-validate-only-at-1e-12s-rounding.md`.
+  - `decide_6_read_cost_interval` is `#[ignore]` evidence with
+    measured columns at 1e-6, 1e-9 and 1e-12. It is left as it is, so at
+    the least ε it panics "a measured ε row".
+- Rows the reach now refuses at some row:
+  - The `session_box_reach` frustum row stands down at 1e-6, where the
+    wall is stored as a cylinder.
+  - tess-meter's `r1_mesh5_reach` probe gains an in-reach cone. Its
+    1e-7 wall's apex is 1e7 m out, past the reach.
+- pncad-py's `test_validate` child ran at a committed ε of 1e-12. It
+  now runs at `.config/least-eps`, with its resolution derived from that ε.
+- The fast-set bar: four sweep rows the head puts over 0.25 s on the
+  hosted runner (0.26–0.29 s) join `.config/nextest.toml`'s slow set.
+- geom-core's own `test_support::at_the_frame_cost_band` reads
+  `.config/least-eps` directly. A test-utils edge from geom-core would
+  put test-utils in the python seed set, which `ci-filter.py
+  --selftest` forbids.
+- Offer rows stand down at the least ε through
+  `test_utils::the_offer_stands_down`, because every in-band offer
+  there is withheld.
+
+## Mutants
+
+Script: `analysis/oneround/admission-floor/mutants.py`. Each mutant was
+built and its test run; each is red.
+
+| mutant | red in |
+|---|---|
+| the floor back at 16·u·box | `the_floor_is_the_rounding_budget…`, `every_family_holds…` |
+| the reach door refuses nothing | `every_carrier_kinds_stored_lengths_are_asked_against_the_reach` |
+| an arc-held carrier asked its far lengths | `a_carrier_held_about_a_point_of_its_piece_is_asked_that_point_alone` |
+| a family reading charged with a slack | `every_family_holds…` |
+
+## Per-decision differential against main
+
+The meter (`analysis/oneround/verdict-use/apply-meter.py`) ran on main
+`55017e23b` and on this head. It covered topo, sweep, editor-core and
+step-import under the ci profile, at the default ε and at 1.37e-12. Main
+admits 1.37e-12 (its ε_min is 2.0e-13), so the least-ε columns compare
+the same tolerance.
+
+| | main | head |
+|---|---|---|
+| default ε: decisions | 208 497 468 | 210 608 886 |
+| default ε: Indeterminate | 2 469 040 | 2 469 079 |
+| least ε: decisions | 217 633 929 | 220 003 730 |
+| least ε: Indeterminate | 4 329 329 | 4 335 911 |
+
+- **The new decision**, `session_box_stored_reach`, is 2 134 984 Positive
+  and 2 Negative at the default ε, and 2 114 991 Positive and 45 Negative
+  at the least ε. Each Negative is a refusal: the N1–N3 classes of
+  section 4.
+- **Verdicts moved on tests green on both trees.** At the default ε the
+  net Indeterminate change is +45:
+  - +88 `link_wedge` in `datum_carriage::a_mirror_split_and_measure_near_a_datums_origin_are_levered_about_it`;
+  - −44 `curve_carrier_piece*` over three `face_chart_and_signed_depth`
+    rows;
+  - +1 `least_turn_conditioning`.
+
+  At the least ε the net is −210:
+  - −220 `curve_carrier_piece*` in the same rows;
+  - +28 in `datum_carriage`;
+  - +8 `enters_material` and +4 `split_sector_coplanar` in the
+    apex-ruling rows;
+  - −28 `least_turn_conditioning`.
+
+  Each traces to a fixture, not to a reading:
+  - `datum_carriage` and `face_chart_and_signed_depth` place their bodies
+    at the band's meeting height, `√(K·ε·rounding_reach/2)`, which moves
+    with the reach (`face_chart_and_signed_depth.rs:752`), so the input
+    moved, not the verdict on it.
+  - The apex-ruling rows stood down at 1.37e-12 on main and run at the
+    least ε here.
+  - `least_turn_conditioning` reads the least-turn row whose tilts are
+    capped at 0.05 rad (`mate/value.rs`).
+- **The rest of the count difference** is coverage, not verdicts:
+  - rows that refuse at the reach now stop earlier;
+  - rows keyed to the least ε run here and stood down on main;
+  - 28 tests fail on main at 1.37e-12 (rows it pins at 1e-12), so their
+    decisions are cut short there.
+- **Failures in these runs.** Head at the default ε: `revolve_axis_gaps`
+  (N1, refused at the reach, awaiting the ruling). At both ε:
+  `review_copy_out_1::three_dual_interval_bodies_copy_out_to_their_interval_builds`,
+  a stack overflow that main shows too. It passes at CI's
+  `RUST_MIN_STACK=8388608`, so it is local only. In the full ci-profile
+  runs, `enclosure_mints` is red on main and filed
+  (`work/splice/held-gained-located-and-the-named-mints-test-was-not-told.md`).
+
+## Hosted run
+
+**Run 50441565163, head `20ff6a4ca`.** Every red here was fixed in
+`6f6995510` except main's own:
+- lint: the ci-filter selftest. geom-core's optional test-utils edge was
+  removed.
+- tools: the tess-meter probe gets an in-reach cone.
+- python: the `test_validate` child at ε 1e-12.
+- kernel: the frustum row at 1e-6; the kink (N1, awaiting the ruling);
+  four fast-set rows over the bar, moved to the slow set.
+- `enclosure_mints` is main's red.
+- slow set: 12 reds.
+  - Mine: revalue ×3 and `thin_far_rows`, re-pinned.
+  - Main's: `offer_rows::every_withdrawn_tolerance_stays_withdrawn`,
+    plus seven rows red in main's nightly 50394791717 (default shards):
+    `raw_door_census`, `a_pierce_held_in_a_curved_face`,
+    `a_plane_through_a_cones_apex` ×3, `bisector_nodes`, `square_search`.
+
+**Run 50454838302, head `6f6995510`.**
+- Green: python (1085 tests), tools, test (app), demos (tour + wild),
+  mesh meter, corrupt input, sym instrument, interval, viewer, step
+  fixtures, closure.
+- lint: red at `python lint (ruff)`, E741 in this PR's
+  `mutants.py`. Fixed in `0c6b4a09e`.
+- test (kernel), steps 1–12 green.
+  - Step 13 (default ε): `enclosure_mints` (main's, filed) and the kink
+    row (N1). The kink's message read as if 1.47e6 m were the length,
+    when it is the length less the reach: the apex is about 4.0e6 m out,
+    past 2.533e6 m. The message now names the excess as that
+    (`c6b9defa8`).
+  - Step 15 (1e-6, least): `enclosure_mints` at both ε, and at the
+    least ε `certify::tests::d2_the_mint_arithmetic_is_pinned_in_bits`
+    and `d2_iso_move_is_unbounded_in_the_anchor_offset`. Those two are
+    this PR's: the door reads the reach at the band it is handed, and
+    the d2 fixture certifies under its own band (zero 1e-9 at every ε),
+    while the rows predicted the refusal from the run's reach. Fixed in
+    `366ef26eb`; green at default, 1e-6 and least.
+  - Steps 17–19 green.
+- demos (tour walk at the least ε): the bottle's wall 3 moved to
+  `SplineCrossingUnsettled { why: Floor }`. This is main's: main
+  `02e8b146d` alone moves it the same way at its own 1e-12 row
+  (built and run locally), and so does `20ff6a4ca`, which was green
+  here, once merged with that main. Main holds it as
+  `work/splice/main-red-klein-wall-3-refuses-spline-crossing-unsettled-floor-at-1e-12.md`
+  (the orchestrator bisected it to PR 9446).
+- slow set: 8 reds of 668. The four rows this PR re-pinned (revalue ×3,
+  `thin_far_rows`) pass. None of the eight is this PR's:
+  - `offer_rows::every_withdrawn_tolerance_stays_withdrawn`, filed in green;
+  - `a_plane_through_a_cones_apex` ×3, `a_pierce_held_in_a_curved_face`,
+    `bisector_nodes` and `square_search`, all red in main's nightly
+    50394791717;
+  - `tier_gate::every_corpus_import_passes_the_shared_gate` (TAIL_TURBINE
+    refuses at entity #170, not at edge #217). Main `02e8b146d` fails it
+    identically when run locally. Filed:
+    `work/green/main-red-tier-gate-tail-turbine-refuses-at-an-unprojected-spline-end.md`.
+**Run 50468450071, head `e9944423f`** (main merged again).
+- Green: python, tools, mesh meter, corrupt input, sym instrument,
+  demos (tour + wild), viewer, step fixtures, interval.
+- lint: red at the doc gate's rustdoc pass. A doc link in this PR's
+  `test_utils::pinned_red` named `crate::least_eps`, which is both a
+  function and a module. Fixed in `db00225b3`: it links the function.
+- test (app): `refusal_concision_at_rest` rendered the reach refusal in
+  78 words, over 75, after `c6b9defa8` named the excess. Fixed in
+  `db00225b3`: "longer by X m than the run's rounding reach of R m",
+  74 words.
+- test (kernel), steps 1–12 and 17–19 green. Steps 13 and 15 hold only
+  main's `enclosure_mints` (at every ε) and the N1 kink row at the
+  default ε. The d2 rows pass.
+- demos (tour walk at the least ε): main's wall 3, as above.
+- slow set: 8 reds of 668, the same eight main's rows as run
+  50454838302's.
+
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01EdpJs4u2dbk4DiZ5NB1vpa

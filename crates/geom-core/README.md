@@ -637,29 +637,50 @@ DESIGN `[simple.conditioned]`: every computation is posed well-conditioned
 where its result is decided, and at `f64` is then computed as if exact.
 This section is where that rule's parts live.
 
-- **The run's admission rule** (`Tolerance`). The *admission floor*
-  (`ADMISSION_FLOOR`, `SHORT_CHAIN_ULPS · u · box`) is the rounding of a
-  short, division-free chain of operations on in-box coordinates: a
-  fixed count of unit roundoffs times the session box. The *headroom* is
+- **The run's admission rule** (`Tolerance`). A *posed reading* is a
+  straight run of sums, differences, products and square roots of
+  lengths and of pure numbers no larger than one, dividing by nothing
+  that can vanish. Its `f64` value is held to stand within the run's
+  *rounding budget* of its exact value: a distance in proportion to the
+  reading's longest length, today 32 unit roundoffs of it. The
+  *admission floor* (`ADMISSION_FLOOR`, today `32 · u · D`) is that
+  budget at the session box's diagonal `D` (`2√3` times the box), the
+  farthest two in-box points stand apart. The *headroom* is
   `(K − 1)·ε`, the room between "the same point" (within ε) and
   "definitely apart" (beyond Kε). A run is admitted only where ε is at
   least ε_min(K), the larger of the admission floor over K's headroom,
   `ADMISSION_FLOOR / (K − 1)`, and a coordinate's spacing at the box
   edge, `u · box`. The check is a comparison against a constant, so the
   least admissible ε follows from K, and K < 2 is allowed at the price
-  of a larger least ε. This is the one
-  statement about rounding, and no site charges it.
+  of a larger least ε. The rule holds a reading against the numbers it
+  reads: no posed reading is decided on the wrong side of the band. It
+  does not hold that a coincidence is decided: where ε is under a
+  reading's rounding at the geometry's own size, a coincidence can read
+  in the band, and is refused. A reading is inside the rule by its form,
+  and its family's test shows it, today by reading the same generic
+  formula at `Interval` on inputs a diagonal apart and holding the `f64`
+  value within the floor of both ends of the enclosure. A reading
+  outside the rule is re-posed. This is the one statement about
+  rounding, and no site charges it.
+- **Stored lengths.** The run's *rounding reach*,
+  `R = D · (K − 1)·ε / ADMISSION_FLOOR`, is the admission rule read as
+  a length: the longest length whose posed readings' rounding fits the
+  headroom, so a run is admitted exactly where `R` is at least `D`.
+  Where the session box is asked of a piece, every length its carrier
+  stores (a radius; a stored point's distance from the box's centre,
+  whether a centre, an apex or a point of an axis) is asked against the
+  reach. A carrier storing a longer one is refused, typed as past the
+  run's reach, unless it is held about a point of the piece it serves.
 - **Re-posing, never charging.** A quantity a formula would divide by
   that can vanish (a sine, a radius, a determinant) is a pose decided
   first (coaxial, parallel, tangent), and the formula divides only on
   the pose's definite arm. Where what is decided is singular at that
   pose and no re-posing removes it (the least turn's pole), the pose's
   band also reaches as far as the quotient's lever passes the run's
-  *rounding reach*, `R = box · (K − 1)·ε / ADMISSION_FLOOR`: the
-  admission rule read as a length, the longest lever over which a short
-  chain's rounding still fits the headroom (a run is admitted exactly
-  where `R` is at least the box). `R` is read through one `Tolerance`
-  door, never a site's own constant. A crossing's root's place along its
+  rounding reach `R` (the stored-lengths bullet above), the longest
+  lever over which a posed reading's rounding still fits the headroom.
+  `R` is read through one `Tolerance` door, never a site's own
+  constant. A crossing's root's place along its
   curve, searched or closed form, is a quotient of this kind, its
   residual over its crossing's sine, but a re-posing removes it: what is
   decided from that place is asked with none of that crossing's sine in

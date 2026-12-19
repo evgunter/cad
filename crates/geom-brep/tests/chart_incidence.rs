@@ -1748,10 +1748,10 @@ fn a_corner_and_an_edge_on_a_tilted_plane_far_from_its_anchor_are_read_on_it() {
             ),
         ]
     };
-    let k0 = match e {
-        1e-9 => Some(22),
-        1e-12 => Some(12),
-        1e-6 => Some(31),
+    let k0 = match test_utils::eps_row(e).as_str() {
+        "1e-9" => Some(22),
+        "least" => Some(13),
+        "1e-6" => Some(31),
         _ => None,
     };
     let mut first_in_band = [None; 2];

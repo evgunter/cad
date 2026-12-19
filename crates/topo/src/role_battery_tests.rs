@@ -521,8 +521,8 @@ fn a_duals_poisoned_sign_refuses_as_poisoned() {
 #[test]
 fn the_certificate_is_open_where_the_sum_decides() {
     let tol = Tol::witness();
-    if (tol.eps() - 1e-12).abs() > 1e-18 {
-        test_utils::vacuity::stood_down("eps is not 1e-12", "the tilted needle drum");
+    if tol.eps() != test_utils::least_eps() {
+        test_utils::vacuity::stood_down("eps is not the least", "the tilted needle drum");
         return;
     }
     let band = Band::linear(tol).unwrap();

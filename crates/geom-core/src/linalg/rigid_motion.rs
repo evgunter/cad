@@ -1909,10 +1909,11 @@ impl RigidMotion<f64> {
     /// magnitudes it subtracts: `|c|² + 1` for a norm, `|cᵢ|² + |cⱼ|²`
     /// for an orthogonality, the mean squared norm cubed plus one for the
     /// determinant) is the margin of a rigid map stored in floating
-    /// point. That is the admission floor's own statement
-    /// ([`crate::tolerance::ADMISSION_FLOOR`]): a dimensionless defect
-    /// `δ` displaces a point at the box's edge by about `δ·S`, and the
-    /// floor budgets `16u·S` of rounding on in-box coordinates. Beyond
+    /// point. It fits inside the admission floor
+    /// ([`crate::tolerance::ADMISSION_FLOOR`]): each margin's term bound
+    /// is about 2, so a defect `δ` of at most `32u` displaces an in-box
+    /// point, no farther than half the box's diagonal from its centre, by
+    /// at most `16u·D`, half the floor's `32u·D`. Beyond
     /// it the map is not rigid: no band is asked, nothing is levered and
     /// nothing is re-minted. Then the translation's finiteness. The door
     /// decides nothing and logs no row.

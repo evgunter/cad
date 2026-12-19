@@ -474,6 +474,16 @@ pub enum CertifyError {
         /// The box's extent less the points' reach, metres (negative).
         margin: MarginDiag,
     },
+    /// **The edge's carrier stores a length past the run's rounding
+    /// reach** (`session_box_stored_reach`; the geom-core README, "Stored
+    /// lengths"): a radius, or a stored point's distance from the box's
+    /// centre, longer than any reading at this tolerance holds within its
+    /// headroom, on a carrier not held about a point of the edge. Asked
+    /// first ([`crate::session_box::edge_in_box`]).
+    PastRoundingReach {
+        /// The length, the reach less it, and the run's reach.
+        past: crate::session_box::PastReach,
+    },
     /// **The edge's cover reaches definitely past the session box**
     /// (`session_box_reach`) and no point known to lie on it does: a
     /// limit (`[failure.taxonomy]` row 2), not a finding that the edge
@@ -958,6 +968,7 @@ impl core::fmt::Display for CertifyError {
                 margin.readable_below_zero(),
                 geom_core::tolerance::SESSION_BOX_EXTENT
             ),
+            Self::PastRoundingReach { past } => write!(f, "the edge cannot be read: {past}"),
             Self::SessionBoxUnshown { margin } => write!(
                 f,
                 "the kernel's bound on the edge reaches {} m past the {:e} m session box, and no \
@@ -1296,6 +1307,7 @@ impl CertifyError {
             Self::AnalyticRung3(refusal) => return Some(refusal.decided()),
             Self::Row { refusal, .. } => refusal.decision()?,
             Self::OutsideSessionBox { .. }
+            | Self::PastRoundingReach { .. }
             | Self::SessionBoxUnshown { .. }
             | Self::SessionBoxUncovered { .. }
             | Self::UnresolvedSurface { .. }
@@ -1360,6 +1372,12 @@ impl CertifyError {
             Self::SessionBoxUnshown { .. } => Some(f(crate::recourse::End::Text(
                 crate::session_box::SESSION_BOX_RECOURSE.into(),
                 Ok(geom_core::ladder::Refusal::Limit),
+            ))),
+            // Past the reach is definite: the geometry or the tolerance
+            // moves.
+            Self::PastRoundingReach { .. } => Some(f(crate::recourse::End::Text(
+                crate::session_box::STORED_REACH_RECOURSE.into(),
+                Err(geom_core::ladder::Aborts),
             ))),
             // A stored-data fault reads the door's defect culprit, a
             // build's the kernel (D4 ¶1 (iv)), even for a non-finite end:
@@ -5966,7 +5984,9 @@ impl<T: Real> ReadSpec<T> {
 }
 
 /// **Check 0**: the session box of `spec`'s carrier over its stated span
-/// with its two ends ([`crate::session_box::edge_in_box`]).
+/// with its two ends ([`crate::session_box::edge_in_box`]), then the
+/// lengths the carrier stores against the run's rounding reach
+/// ([`crate::session_box::stored_past_reach`]).
 fn in_the_box<T: Decide>(
     spec: &EdgeCurveSpec<T>,
     ends: (Point3<T>, Point3<T>),
@@ -5983,7 +6003,11 @@ fn in_the_box<T: Decide>(
         BoxRefusal::Point { margin } => CertifyError::OutsideSessionBox { margin },
         BoxRefusal::Unshown { margin } => CertifyError::SessionBoxUnshown { margin },
         BoxRefusal::Uncovered(why) => CertifyError::SessionBoxUncovered { why: why.cause() },
-    })
+    })?;
+    if let Some(past) = crate::session_box::stored_past_reach(spec.carrier.stored_lengths(), band) {
+        return Err(CertifyError::PastRoundingReach { past });
+    }
+    Ok(())
 }
 
 /// The certification engine (check sequence documented on
@@ -8193,6 +8217,13 @@ mod tests {
     /// drift the residual IS `|dz|`, linear in the mint's error, and
     /// any re-association shows at full strength.
     fn d2_iso_delta(anchor: f64) -> (i64, ChartCurve<f64>) {
+        d2_iso_certified(anchor).expect("the nurbs iso certifies")
+    }
+
+    /// [`d2_iso_delta`], or the certification's refusal: an anchor past
+    /// the run's rounding reach stores its line's origin past it, and
+    /// check 0 refuses it (the geom-core README, "Stored lengths").
+    fn d2_iso_certified(anchor: f64) -> Result<(i64, ChartCurve<f64>), CertifyError> {
         // Fixture "nurbs-iso": an iso curve of a described NURBS
         // wall over an interval that does NOT start at zero.
         //
@@ -8253,8 +8284,7 @@ mod tests {
             crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             d2_band(2.5e-10),
             NurbsLane::certified(),
-        )
-        .expect("the nurbs iso certifies");
+        )?;
         let iso_chart = iso_cert
             .description()
             .chart()
@@ -8272,7 +8302,26 @@ mod tests {
         );
         let iso_delta = ulps(iso_cert.max_residual, iso_legacy);
 
-        (iso_delta, iso_chart)
+        Ok((iso_delta, iso_chart))
+    }
+
+    /// Whether `anchor` stores the iso fixture's line origin past the
+    /// rounding reach of the band it is certified under (`d2_band`'s,
+    /// whose zero is 1e-9 at every run ε, so 2.53e6 m), where its
+    /// certification refuses at check 0. Pins the refusal for such an
+    /// anchor.
+    fn d2_past_the_reach(anchor: f64) -> bool {
+        let band = d2_band(2.5e-10);
+        let reach = geom_core::tolerance::rounding_reach(band.zero(), band.k());
+        let past = anchor > 0.5 * reach;
+        if past {
+            let got = d2_iso_certified(anchor).map(|_| ());
+            assert!(
+                matches!(got, Err(CertifyError::PastRoundingReach { .. })),
+                "anchor {anchor:e} past the reach: {got:?}"
+            );
+        }
+        past
     }
 
     /// The iso fixture's minted chart image at a given anchor — the
@@ -8425,7 +8474,15 @@ mod tests {
                 0x3fd5_5555_5555_5145,
             ),
         ];
-        let measured: Vec<(f64, u64, u64)> = PINNED
+        // An anchor past its band's rounding reach refuses at check 0 and
+        // mints nothing. The band is the row's own at every run ε, so
+        // each anchor pinned here is inside it and mints at every ε.
+        let pinned: Vec<(f64, u64, u64)> = PINNED
+            .iter()
+            .copied()
+            .filter(|&(anchor, _, _)| !d2_past_the_reach(anchor))
+            .collect();
+        let measured: Vec<(f64, u64, u64)> = pinned
             .iter()
             .map(|&(anchor, _, _)| {
                 let (chart, _) = d2_iso_chart(anchor);
@@ -8436,8 +8493,7 @@ mod tests {
             })
             .collect();
         assert_eq!(
-            measured,
-            PINNED.to_vec(),
+            measured, pinned,
             "the iso mint's arithmetic moved. The mint is \
              `(v0 − slope·t0) + slope·t`, written that way ON PURPOSE — \
              re-expressing it is what D2 forbids, and restating these \
@@ -8447,11 +8503,15 @@ mod tests {
 
     #[test]
     fn d2_iso_move_is_unbounded_in_the_anchor_offset() {
-        let measured: Vec<(f64, i64)> = D2_ANCHOR_SWEEP
+        let pinned: Vec<(f64, i64)> = D2_ANCHOR_SWEEP
+            .iter()
+            .copied()
+            .filter(|&(t0, _)| !d2_past_the_reach(t0))
+            .collect();
+        let measured: Vec<(f64, i64)> = pinned
             .iter()
             .map(|&(t0, _)| (t0, d2_iso_delta(t0).0))
             .collect();
-        let pinned: Vec<(f64, i64)> = D2_ANCHOR_SWEEP.to_vec();
         assert_eq!(
             measured, pinned,
             "the anchor-offset sweep moved: measured (t0, iso ULP) = {measured:?}, \

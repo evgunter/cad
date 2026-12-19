@@ -50,7 +50,7 @@ fn stops_past_the_join(refusal: &BooleanError, t: Tol) -> bool {
                 check: geom_brep::CertCheck::PlaneNurbsHullValue,
                 ..
             },
-        ) => t.eps() == 1e-12,
+        ) => t.eps() == test_utils::least_eps(),
         Some(_) => false,
         None => !matches!(
             refusal,
@@ -222,7 +222,7 @@ fn a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest() {
         ] {
             let what = format!("{what}: {op}");
             let run = run(x, y, t);
-            if t.eps() == 1e-12 {
+            if t.eps() == test_utils::least_eps() {
                 let refusal = run.expect_err("the chord stops at its certificate");
                 assert!(
                     chord_certificate(&refusal).is_some() && stops_past_the_join(&refusal, t),

@@ -238,7 +238,8 @@ fn held(
 ) -> Option<String> {
     let j = judged_within(r, Some(want), tol, PAD_CEILING);
     let midpoint = j.volume.is_some_and(|v| (v - want).abs() <= MIDPOINT);
-    let tight = tol.eps() > 1e-12 || j.pad.is_some_and(|pad| pad <= VOLUME_PAD_BUDGET);
+    let tight =
+        tol.eps() > test_utils::least_eps() || j.pad.is_some_and(|pad| pad <= VOLUME_PAD_BUDGET);
     (!(j.verdict == Verdict::Sound && midpoint && tight)).then(|| format!("{what} | {}", j.line))
 }
 

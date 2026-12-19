@@ -6,7 +6,8 @@ name: probe
 # concurrent jobs:
 #
 #   gh workflow run probe.yml --ref <branch> -f package=topo \
-#     -f filter='test(=some::test)' -f eps=1e-12 [-f slow=true] [-f features=..]
+#     -f filter='test(=some::test)' -f eps=least [-f slow=true] [-f features=..]
+#   (`least` is the least ε the rows run at, `.config/least-eps`)
 #
 # `filter` is a nextest filter expression; `slow` adds the slow set (the `ci`
 # profile's default filter leaves it out). A re-dispatch on the same ref
@@ -33,7 +34,7 @@ on:
         required: false
         type: choice
         default: default
-        options: [default, 1e-6, 1e-9, 1e-12]
+        options: [default, 1e-6, 1e-9, least]
       slow:
         description: "include the slow set (--ignore-default-filter)"
         required: false
@@ -133,6 +134,7 @@ jobs:
         run: |
           mapfile -t args < "$RUNNER_TEMP/probe-args"
           mapfile -t run < "$RUNNER_TEMP/probe-run-args"
+          if [ "$EPS" = least ]; then EPS="$(cat .config/least-eps)"; fi
           if [ "$EPS" != default ]; then export CAD_TOLERANCE_EPS="$EPS"; fi
           echo "CAD_TOLERANCE_EPS=${CAD_TOLERANCE_EPS:-default}"
           rc=0

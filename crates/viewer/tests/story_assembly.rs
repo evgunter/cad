@@ -209,7 +209,7 @@ fn the_windmill_story() {
     // (`work/graph/the-windmill-story-reads-a-space-row-as-a-fault.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the windmill story",
         &["kind: Some(\"Space\")", "status: NoResult", "right: Ok"],
         the_windmill_story_row,
