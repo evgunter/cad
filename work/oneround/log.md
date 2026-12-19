@@ -3142,3 +3142,13 @@ Times in this entry are clock readings where given. The first three items happen
   - **Inner end alone:** 4 mirrored cone-top refusals. Nodes, the rod and the pole are clean; the pin fails the same way.
   - **Wedge–collar at Interval:** the side read takes a ~37-ulp stored line's far end, where main takes its near end.
   - Round 13 sent to designers A and B (`briefs/corner-r13.md` @ `9c7a89ddb13`). The lane holds.
+- 12:10Z **Corner fork, round 13: the designers agree** (`round-13/A.md` @ `e902d3f4057`, `round-13/B.md` @ `22952958fe6`).
+  - **The rule:** a cell beside a line ends at the line's near bound.
+  - **So:**
+    - the seam start only at an edge used twice, at the seam's near bound (no fallback, else 0);
+    - the inner end;
+    - near-end side readers, exact (main's formulas with few_ulps at 0);
+    - the revolved-ball pin restated, with a mutant.
+  - **Lands as:** the readers, main's two slacks named, and no line cut. Rows filed for the line cut D, the turn as a count, one value per line, and removing the two slacks.
+  - If nodes or the 4 mirrored cone legs stay red, neither form lands.
+  - Lane build sent (`briefs/corner-r13-lane.md` @ `d100954fcbc`). The designers hold.
