@@ -1568,7 +1568,10 @@ pub(crate) fn settle<T: SolveScalar, A: ValueAt>(
                 .map_err(|why| refuse(v.value, why))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    if chart.span(slides.iter().map(|v| &v.coord), &heads).is_none() {
+    if chart
+        .span(slides.iter().map(|v| &v.coord), &heads)
+        .is_none()
+    {
         let why = if slides
             .iter()
             .any(|v| matches!(v.coord, Coord::SlideAlong(_)))
