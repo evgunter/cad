@@ -3651,3 +3651,7 @@ Times in this entry are clock readings where given. The first three items happen
 - 22:25Z — **PR 9031: the slow-set rerun on `d8d40f9a7d` is in:** 108/114 pass.
   - The 6 reds are main's: three m10_bulge rows, the wide_barred_wall digests, and square_wall at seed 0xf38ac4d8b5eb642c, replayed on main.
   - square_wall's fuzzer is filed on germ (`the-square-wall-fuzzer-finds-a-strip-crossing-at-a-tubes-top-read-tangent`).
+- 22:31Z — **Check-in.** No new comment from Ev on 9594, 9588, 9580, 9599, 9607, 9031 or 7948 since 20:30Z.
+  - The floor lane and U1b each ran out of their session's disk and freed it (28 GB and 24 GB), and are re-running: the floor lane its ε chain, U1b the workspace suite.
+  - **9607's run 50545158255:** its one slow-set red so far is main's cone-section fuzz row, filed in green/ (`main-red-a-cone-sections-form-leaves-its-bound-at-a-wide-cones-far-level-section`).
+  - Re-armed for 00:30Z.
