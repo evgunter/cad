@@ -3162,3 +3162,12 @@ Times in this entry are clock readings where given. The first three items happen
   - **The lane reports no N1–N3 ruling,** but I sent it at 20:21Z and 21:44Z yesterday; likely lost to a compaction. Re-sent in substance:
     - N1 and N2: (b), the carrier held about a point of its piece. Scope it first (readers, placement, cut), then build it in this unit or one stacked under it.
     - N3: the count first (rows, the smallest natural body, the ε where it begins, what a local form takes), then perhaps to Ev.
+- 12:17Z **U15 opened PR 9607** (`oneround/march-state` @ `fcb77e866`). It merges after PR 9580.
+  - Its local runs:
+    - the workspace ci suite: 19,408 of 19,410 pass, and the 2 that fail are main's;
+    - gates and clippy clean; the edited files' 279 slow rows green; the python suite 1,085 OK;
+    - mutants 1–5 red at three ε.
+  - **Dual review (H, a concurrent pair) dispatched at 12:15Z on the frozen head,** with the SR draw recorded on `analysis/second-reviewer/oneround-march-state` @ `6e53fc5979b`.
+    - Brief: `briefs/review-march-state.md` @ `0a7272fb5dc`.
+    - R1 `session_01EdpJs67M51FoEiUei8xDaH`; R2 `session_01EdpJs7oz71m9snVKnnMyxC`.
+    - The lane is frozen.
