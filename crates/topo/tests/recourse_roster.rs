@@ -317,6 +317,9 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SINGULAR_TURN"),
     // Whether a cover holds a face's stored vertex (`cover::holds_points`).
     NameCarrier::Const("COVER_HOLDS_POINT"),
+    // Whether a point looked for inside a plane face lies on the face's
+    // plane (`contain::inside_point`).
+    NameCarrier::Const("CARRIER_PAIR_INSIDE_POINT"),
     // The forwarders a `FORWARDS` line names, declared so their callers'
     // names are read (`roster_violations` holds each line to one).
     NameCarrier::Call("advance_as"),
