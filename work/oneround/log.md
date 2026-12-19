@@ -3126,3 +3126,9 @@ Times in this entry are clock readings where given. The first three items happen
   - D1 (ii) was restated, since the lane had not seen it.
 - 11:31Z **PR 9604 merged to main** (`b0abcb38a7`; `gate ok` and closure green). The tour's wall-3 red that PR 9446 caused is fixed, and the tour issue is closed. The loop-stops lane is released. The least-ε tour walk still stops at lily wall 8, which predates 9446 (SPLICE's ground).
 - 11:36Z The inherited tour-red comments on 7948 and 9580 (7863360214, 7863360350) now note PR 9604's fix. **Tracker PR 9606 merged** (`4cedefceb2`) on the lint of the merged tree: the walk, cones, U2a and tour rows closed, and two rows unparked.
+- 11:38Z U9: the census mixes two parameter families, and the per-family split is ruled.
+  - **Projection** (Span ends, the overlap, `ee_bound_backed`, the midpoint clip): t(·).
+  - **Carrier** (census 3577 and 5078, and the end cuts at 4620 and 4808, which `order_cuts` compares against carrier parameters): main's `len`.
+  - **`edge_vertex_at`** takes its caller's family end as an argument.
+  - The cut rows pin carrier consistency. The (iii) issue carries the split as the real fix.
+  - The D1 ruling was sent a third time, with a request to confirm.
