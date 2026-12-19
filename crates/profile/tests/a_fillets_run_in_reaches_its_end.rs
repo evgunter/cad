@@ -89,7 +89,11 @@ fn chain<T: ArcCarrierScalar>(
     }
 }
 
-fn lines<T: Real>(lp: &ConstructedLoop<T>) -> Vec<(usize, Point2<T>, Point2<T>, Point2<T>)> {
+/// A line's index, its start and end vertices, and its stride's end
+/// from its start.
+type LineEnds<T> = (usize, Point2<T>, Point2<T>, Point2<T>);
+
+fn lines<T: Real>(lp: &ConstructedLoop<T>) -> Vec<LineEnds<T>> {
     let (v, s) = (lp.vertices(), lp.segments());
     let n = v.len();
     (0..n)

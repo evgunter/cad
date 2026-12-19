@@ -1912,9 +1912,10 @@ pub enum PathError<T: Real> {
     /// record to disagree with.
     Structure(crate::structure::StructureRefusal),
     /// Elaborator backstop (PATHS-DESIGN §5): a leg reached emission
-    /// without the bindings the surface guarantees. Expected
-    /// unreachable from the typed surface; reaching it is a design
-    /// finding, not a silent fix.
+    /// without the bindings the surface guarantees, or a stored line's
+    /// stride misses its own segment's end when the door reads it back
+    /// (`seg::read_back_line`). Expected unreachable from the typed
+    /// surface; reaching it is a design finding, not a silent fix.
     UnderdeterminedLeg {
         /// The elaboration site.
         site: &'static str,
@@ -3242,19 +3243,25 @@ struct Vertex<T: Real> {
 }
 
 /// **How the chain reached a vertex**: by the pen, an authored point or
-/// a leg's end, where the next stated leg is measured from; or by a
+/// a leg's end, where the next stated leg is measured from; by a
 /// fillet's trim, a tangent point a resolution or a seam retrim left
-/// the head on, which no verb measured from.
+/// the head on, which no verb measured from; or along the leg leaving
+/// it, a tangent point the line×line fillet built as the corner moved
+/// along that leg's held director (`t₂ = corner + d̂₂·s`), on the leg's
+/// ray by its algebra.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Reached {
     Pen,
     Trim,
+    Along,
 }
 
 impl Reached {
     /// How the vertex a piece in `role` ends on is reached: a fillet's
     /// run in and its arc end on tangent points; every other piece on
-    /// the pen.
+    /// the pen. (A run in's end is never read: its arc leaves it. It is
+    /// a trim all the same.) The line×line fillet's arc end is then
+    /// marked [`Reached::Along`] by the fillet that built it.
     fn by(role: PieceRole) -> Self {
         match role {
             PieceRole::RunIn | PieceRole::Arc => Self::Trim,
@@ -3357,14 +3364,18 @@ impl<T: Real> Emitted<T> {
 mod held {
     use super::{LineFrom, PathError, Reached, Vertex, seg};
     use crate::Stride;
-    use geom_core::{Decide, Point2, Real};
+    use geom_core::{Decide, Point2, Real, UnitVec2};
 
     /// **The stride of the line leaving a head, as the chain stores it**:
-    /// made only by [`HeadStride::of`], which keeps a stride a verb
-    /// measured from the pen only where the head was reached by the pen,
-    /// and mints every other line's from its own chord. So a stored
-    /// line's stride is its own segment's, whatever order the verbs that
-    /// resolved a fillet ran in.
+    /// made only by [`HeadStride::of`]. It keeps a stride a verb
+    /// measured from the pen only where the head was reached by the pen.
+    /// Where the line lies along a held unit from the head by its
+    /// construction (a fillet's run in along its ray, handed as
+    /// [`LineFrom::Along`]; a side leaving a vertex reached
+    /// [`Reached::Along`]), it records that unit beside the line's chord
+    /// read along it. Every other line's stride is minted from its own
+    /// chord. So a stored line's stride is its own segment's, whatever
+    /// order the verbs that resolved a fillet ran in.
     #[derive(Clone, Copy, Debug)]
     pub(super) struct HeadStride<T: Real>(Stride<T>);
 
@@ -3372,6 +3383,14 @@ mod held {
         /// The stride.
         pub(super) fn get(self) -> Stride<T> {
             self.0
+        }
+
+        /// A stride held beside whatever segment a test puts it: the
+        /// shape [`HeadStride::of`] makes unwritable, for the row that
+        /// holds the door's read-back of it.
+        #[cfg(test)]
+        pub(super) fn forged(stride: Stride<T>) -> Self {
+            Self(stride)
         }
     }
 
@@ -3388,14 +3407,19 @@ mod held {
             line: LineFrom<T>,
             to: Point2<T>,
         ) -> Result<Self, PathError<T>> {
+            // A unit the line lies along from the head: its length is the
+            // line's chord read along it, so the pair is minted here,
+            // beside its segment.
+            let along = |unit: UnitVec2<T>| Self(Stride::new(unit, unit.get().dot(to - head.at)));
             Ok(match (line, head.reached) {
                 (LineFrom::Held(held), _) => held,
                 (LineFrom::Pen(stride), Reached::Pen) => Self(stride),
-                // The unit is the line's own, whatever reached the head:
-                // its length is the line's chord read along it, so the
-                // pair is minted here, beside its segment.
-                (LineFrom::Along(unit), _) => Self(Stride::new(unit, unit.get().dot(to - head.at))),
-                (LineFrom::Pen(_) | LineFrom::Chord, _) => Self(
+                // The fillet hands the run's unit: the run lies along it
+                // from whatever head it leaves, so `Reached` is not asked.
+                (LineFrom::Along(unit), _) => along(unit),
+                // The head was moved along this side's director.
+                (LineFrom::Pen(stride), Reached::Along) => along(stride.director()),
+                (LineFrom::Pen(_), Reached::Trim) | (LineFrom::Chord, _) => Self(
                     seg::mint_stride(to - head.at)
                         .map_err(|unsigned| PathError::escalated(unsigned.source))?,
                 ),
@@ -3736,17 +3760,21 @@ impl<T: Decide> Core<T> {
     ) -> Result<(), PathError<T>> {
         let kind = emitted.kind();
         let from = self.head()?;
-        let leaving = match emitted.leg() {
-            Drawn::Line(line) => Leaving::Line(self.head_stride(line, to)?),
-            Drawn::Arc(built) => Leaving::Arc(built),
+        /// The segment being set: a line or an arc, never unset.
+        enum Set<T: Real> {
+            Line(held::HeadStride<T>),
+            Arc(BuiltArc<T>),
+        }
+        let set = match emitted.leg() {
+            Drawn::Line(line) => Set::Line(self.head_stride(line, to)?),
+            Drawn::Arc(built) => Set::Arc(built),
         };
         if let Some(pending) = self.junction.take() {
-            let leaving_arm = match leaving {
-                Leaving::Line(held) => held.get().length(),
-                Leaving::Arc(built) => {
+            let leaving_arm = match set {
+                Set::Line(held) => held.get().length(),
+                Set::Arc(built) => {
                     leg_arm(carrier_of(Some(built)), (to - from).norm_squared().sqrt())
                 }
-                Leaving::Unset => return Err(disagrees("a junction read off a segment not set")),
             };
             junction_check(&pending.inc, pending.dep, leaving_arm, false, pending.tol)?;
             self.junctions
@@ -3758,7 +3786,10 @@ impl<T: Decide> Core<T> {
         self.bound_run_out = None;
         match self.verts.last_mut() {
             Some(v) => {
-                v.leaving = leaving;
+                v.leaving = match set {
+                    Set::Line(held) => Leaving::Line(held),
+                    Set::Arc(built) => Leaving::Arc(built),
+                };
             }
             None => {
                 return Err(PathError::UnderdeterminedLeg {
@@ -3854,6 +3885,15 @@ impl<T: Decide> Core<T> {
         Ok(())
     }
 
+    /// Marks the head as reached along the leg that will leave it
+    /// ([`Reached::Along`]): the line×line fillet's `t₂`, the corner moved
+    /// along the arrival's held director.
+    fn reached_along(&mut self) {
+        if let Some(head) = self.verts.last_mut() {
+            head.reached = Reached::Along;
+        }
+    }
+
     /// **The next piece the schedule names for this step is not drawn**
     /// at these values: a run whose fit is `Zero`, or a side a fillet
     /// arc fills whole. `role` is checked as [`Core::fill`]'s is.
@@ -3886,9 +3926,9 @@ impl<T: Decide> Core<T> {
     }
 
     /// **Retrims the first piece's start to `to`**, a seam fillet's arc
-    /// end, doing the retrim the schedule settles at this step, and
-    /// constructs the seam joint there.
-    fn retrim_first(&mut self, to: Point2<T>) -> Result<(), PathError<T>> {
+    /// end reached as `reached`, doing the retrim the schedule settles at
+    /// this step, and constructs the seam joint there.
+    fn retrim_first(&mut self, to: Point2<T>, reached: Reached) -> Result<(), PathError<T>> {
         self.take_due(Due::Retrim)?;
         let first = self
             .verts
@@ -3897,16 +3937,15 @@ impl<T: Decide> Core<T> {
                 site: "seam fillet on an empty chain",
             })?;
         first.at = to;
-        first.reached = Reached::Trim;
-        // A stored side whose start moved along it (the seam fillet's
-        // tangent point is the corner moved along the first side's held
-        // director): its director stays, and its length is read again
-        // along it from the moved start.
+        first.reached = reached;
+        // A stored side whose start moved: its stride is taken again from
+        // the moved start as the pen's would be from a head so reached
+        // (along its director where the line×line fillet moved the start
+        // along it, from its chord otherwise).
         if let Leaving::Line(held) = first.leaving {
             let end = self.verts.get(1).map_or(to, |v| v.at);
-            let along = LineFrom::Along(held.get().director());
-            self.verts[0].leaving =
-                Leaving::Line(held::HeadStride::of(&self.verts[0], along, end)?);
+            let pen = LineFrom::Pen(held.get());
+            self.verts[0].leaving = Leaving::Line(held::HeadStride::of(&self.verts[0], pen, end)?);
         }
         self.tangent.push(0);
         Ok(())
@@ -5272,7 +5311,9 @@ impl<T: Decide> Core<T> {
                     PieceRole::Arc,
                 )?;
                 debug_assert_eq!(leaving, self.verts.len() - 1, "{PAIRED}");
-                self.retrim_first(trims.t2)?;
+                // The tangent point on the straight side is a projection
+                // off the centre: on the side's line only to a decision.
+                self.retrim_first(trims.t2, Reached::Trim)?;
             }
             ArrivalKind::Continues => {
                 self.emit_fillet_arc(&trims, true, bound_at)?;
@@ -5503,11 +5544,14 @@ impl<T: Decide> Core<T> {
         let leaving = self.record_fillet_arc(pending.radius, bound_at)?;
         if kind == ArrivalKind::Seam {
             self.set_leaving(Emitted::ArcLeg(Drawn::Arc(built)), trims.t2, PieceRole::Arc)?;
-            self.retrim_first(trims.t2)?;
+            // `t₂` is the corner moved along the first side's director.
+            self.retrim_first(trims.t2, Reached::Along)?;
             debug_assert_eq!(leaving, self.verts.len() - 1, "{PAIRED}");
         } else {
             self.push(trims.t2, Emitted::ArcLeg(Drawn::Arc(built)), PieceRole::Arc)?;
             debug_assert_eq!(leaving, self.verts.len() - 2, "{PAIRED}");
+            // `t₂` is the corner moved along the arrival's director.
+            self.reached_along();
             // The outgoing joint is declared only when something
             // tangent actually follows it (see [`ArrivalKind`]): a
             // continuing arrival always rides the arrival ray, and a
@@ -7311,6 +7355,131 @@ mod tests {
                 "the seam's first-leg arm is the stated length's node"
             );
         });
+    }
+
+    /// **The door reads each stored line's stride back against its end**
+    /// (`Core::checked`, `seg::read_back_line`): a triangle whose first
+    /// side is handed a stride a millimetre long refuses at its close,
+    /// naming the miss, and the same triangle untouched builds. No
+    /// public input stores a stride beside another segment's end
+    /// (`held::HeadStride::of`), so the row forges one. Red with the
+    /// read-back reading nothing, or with the door not calling it.
+    #[test]
+    fn the_door_refuses_a_stored_line_whose_stride_misses_its_end() {
+        let tol = Tol::witness();
+        let draw = |forge: bool| {
+            let mut path = Open
+                .at(Point2::new(0.0, 0.0))
+                .toward(1.0, 0.0, tol)
+                .unwrap()
+                .line(2.0, tol)
+                .unwrap();
+            if forge {
+                let long = Stride::new(UnitVec2::exact_x(), 2.0 + 1.0e-3);
+                path.core.verts[0].leaving = Leaving::Line(held::HeadStride::forged(long));
+            }
+            path.line_to(Point2::new(1.0, 1.5), tol)
+                .unwrap()
+                .line_to(Start, tol)
+        };
+        assert!(draw(false).is_ok(), "the untouched triangle builds");
+        let refused = draw(true).map(|_| ()).unwrap_err();
+        assert!(
+            matches!(
+                refused,
+                PathError::UnderdeterminedLeg {
+                    site: "a stored line whose stride misses its own segment's end"
+                }
+            ),
+            "the forged stride is refused at the read-back: {refused:?}"
+        );
+    }
+
+    /// **A side leaving a line×line fillet's far tangent point records
+    /// its own director** (`Reached::Along`, `HeadStride::of`): that
+    /// point is the corner moved along the side's held director, so the
+    /// side records that unit, bit for bit the one its verb stated,
+    /// beside its chord read along it. The same for a first side the
+    /// seam's fillet retrimmed. Both directions are off the axes, where
+    /// the chord's quotient differs from the stated unit in its last
+    /// bits. Red with the mark not set, with the seam retrim reaching its
+    /// side as a trim, or with a side so reached minted from its chord.
+    #[test]
+    fn a_side_leaving_a_line_line_fillets_tangent_point_records_its_director() {
+        let tol = Tol::witness();
+        let bits = |u: UnitVec2<f64>| [u.get().x.to_bits(), u.get().y.to_bits()];
+        let director = |lp: &ConstructedLoop<f64>, k: usize| match lp.segments()[k] {
+            crate::ConstructedSegment::Line { stride } => stride.director(),
+            other @ crate::ConstructedSegment::Arc { .. } => {
+                panic!("segment {k} is a line: {other:?}")
+            }
+        };
+        let (a0, a1) = (0.3_f64, 2.1_f64);
+        type ConstructedLoop<T> = crate::ConstructedLoop<T>;
+        // A ray at `a0` meeting, at the corner two units out, an arrival
+        // at `a1` anchored one unit past it, a fillet between: the third
+        // segment leaves the fillet's far point.
+        let anchor = Point2::new(2.0 * a0.cos() + a1.cos(), 2.0 * a0.sin() + a1.sin());
+        let turned = Open
+            .at(Point2::new(0.0, 0.0))
+            .angle(a0, tol)
+            .unwrap()
+            .fillet(0.25, tol)
+            .unwrap()
+            .at(anchor, tol)
+            .unwrap()
+            .angle(a1, tol)
+            .unwrap()
+            .line(0.5, tol)
+            .unwrap()
+            .line_to(Start, tol)
+            .unwrap()
+            .loop_;
+        assert!(
+            matches!(turned.segments()[1], crate::ConstructedSegment::Arc { .. }),
+            "premise: the fillet is segment 1: {:?}",
+            turned.segments()
+        );
+        assert_eq!(
+            bits(director(&turned, 2)),
+            bits(UnitVec2::of_angle(a1)),
+            "the side leaving the fillet records the unit its verb stated"
+        );
+        // A triangle whose last ray meets its first side's line at the
+        // origin, one unit behind the entry, closed by a fillet at the
+        // seam: its first side, at `a0`, starts at the fillet's far point
+        // once retrimmed.
+        let entry = Point2::new(a0.cos(), a0.sin());
+        let p2 = Point2::new(
+            3.0 * a0.cos() + 1.5 * a1.cos(),
+            3.0 * a0.sin() + 1.5 * a1.sin(),
+        );
+        let home = (-p2.y).atan2(-p2.x);
+        let seamed = Open
+            .at(entry)
+            .angle(a0, tol)
+            .unwrap()
+            .line(2.0, tol)
+            .unwrap()
+            .line_to(p2, tol)
+            .unwrap()
+            .angle(home, tol)
+            .unwrap()
+            .fillet(0.25, tol)
+            .unwrap()
+            .to(Start, tol)
+            .unwrap()
+            .loop_;
+        assert!(
+            (seamed.vertices()[0] - entry).norm() > 1.0e-3,
+            "premise: the first vertex was retrimmed: {:?}",
+            seamed.vertices()
+        );
+        assert_eq!(
+            bits(director(&seamed, 0)),
+            bits(UnitVec2::of_angle(a0)),
+            "the retrimmed first side records the unit its verb stated"
+        );
     }
 
     /// **A tangent arc whose target lies on its departure ray is a line,

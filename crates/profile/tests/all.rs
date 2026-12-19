@@ -57,10 +57,10 @@ mod common;
 mod a_boxed_rectangle_validates;
 #[path = "a_far_arcs_lens_reads_its_own_width.rs"]
 mod a_far_arcs_lens_reads_its_own_width;
-#[path = "a_lifted_direction_encloses_a_unit.rs"]
-mod a_lifted_direction_encloses_a_unit;
 #[path = "a_fillets_run_in_reaches_its_end.rs"]
 mod a_fillets_run_in_reaches_its_end;
+#[path = "a_lifted_direction_encloses_a_unit.rs"]
+mod a_lifted_direction_encloses_a_unit;
 #[path = "a_line_records_its_stride.rs"]
 mod a_line_records_its_stride;
 #[path = "a_radius_is_decided_before_it_is_read.rs"]

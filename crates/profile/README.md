@@ -606,11 +606,17 @@ Moved from DESIGN `[topology]` on 2026-10-17, verbatim. Bracketed ids (`[topolog
   reading of the other component; the chord over its length
   otherwise). A line's stride reaches the chain only as its head holds
   it: a side a verb measured from the pen keeps that stride where its
-  segment starts at the pen, and a segment that starts at a fillet's
-  tangent point (the head a resolution or a seam retrim leaves) has its
-  stride minted from its own chord; so a hop a fillet trimmed records
-  its trimmed chord's stride while its junction checks read the hop's
-  director, two directions that agree over the reals. A table carries
+  segment starts at the pen. Where the construction puts a line's both
+  ends on a held unit's ray by its algebra, the line records that unit
+  beside its chord read along it: a line×line fillet's run in along its
+  incoming ray, from the ray's origin or a head trailing it on that
+  carrier, and a side or hop leaving that fillet's far tangent point
+  (the corner moved along the side's director), the first side
+  retrimmed at a seam among them. A segment that starts at any other
+  tangent point (the projection an arc-carrier or mixed fillet builds)
+  has its stride minted from its own chord; so a hop such a fillet
+  trimmed records its trimmed chord's stride while its junction checks
+  read the hop's director, two directions that agree over the reals. A table carries
   none, and has its minted the same way, once at validate. Each
   direction is a `geom_core::UnitVec2`, a unit by the maker that made
   it. A door that needs a direction or a line's extent reads it here,

@@ -266,4 +266,7 @@ Of the closing tests, the width-box slab
 and the driven-leaf rows are on the tree. The third
 (`a_tables_director_is_stored_as_a_walls_normal_at_its_own_length`) is
 unrepresentable since a director became a `UnitVec2` and a table
-records none. `sym_9`'s receipt (1510 → 1490) is accounted in its pin.
+records none. `sym_9`'s receipt moved 1510 → 1490 with this unit on
+12-13; on main's tree at `eb7d6574d6` the unit moves neither it (1566)
+nor the bracket's leaf, and both pins were re-taken at main's reading,
+recorded under `main-red-sym-9-the-ladders-receipt-reads-symbolic-1492-against-its-pin-1436`.

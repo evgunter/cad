@@ -9,13 +9,17 @@ use geom_core::{Point2, Real, UnitVec2};
 
 /// **A line's director and its signed length, minted together.**
 ///
-/// Minted at one site per kind of side (`seg::mint_stride` from a
-/// chord, and a verb that states a side by direction and length), so
-/// `start + length·director` is the end as a formula
-/// ([`Stride::end_from`]): along an axis proved as an expression, the
-/// exact axis with the other component signed by the axis's literal
-/// sense; otherwise the chord's unit and norm from one read
-/// ([`UnitVec2::chord`]); a stated side, what it was given.
+/// Minted at one site per kind of side, so `start + length·director`
+/// is the end as a formula ([`Stride::end_from`]):
+/// - from a chord (`seg::mint_stride`): along an axis proved as an
+///   expression, the exact axis with the other component signed by the
+///   axis's literal sense; otherwise the chord's unit and norm from one
+///   read ([`UnitVec2::chord`]);
+/// - a side a verb states by direction and length: what it was given;
+/// - a line its construction puts along a held unit (`path`'s
+///   `HeadStride::of`: a fillet's run in along its ray, a side leaving
+///   the tangent point a line×line fillet moved along the side's
+///   director): that unit, beside the chord read along it.
 ///
 /// Read per scalar:
 /// - at `f64`, and at `Probe` (an `f64` that records its decisions),
@@ -25,7 +29,12 @@ use geom_core::{Point2, Real, UnitVec2};
 ///   so `end_from` encloses the end;
 /// - at `Sym` each is the form its mint wrote, and `end_from` is the
 ///   end as a form, proved zero with no rule along an axis, on the
-///   chord's quotient and for a stated side;
+///   chord's quotient and for a stated side. For a held unit `u` beside
+///   `u·(to − from)` it is a form only where `to − from` is `u` times a
+///   scalar as a form and `u·u` folds to one: proved with no rule for
+///   the runs in and the seam-retrimmed side of a line×line rounded
+///   quadrilateral (`a_stored_line_reaches_its_end`), and claimed no
+///   wider;
 /// - at `Dual` each carries its value and its tangent through the
 ///   mint's formula.
 ///
@@ -37,7 +46,8 @@ use geom_core::{Point2, Real, UnitVec2};
 /// set one stride's director beside another's length
 /// (`s1.part(0.0).continued(s2)`). This type does not hold a stride to
 /// its segment: the chain that stores a constructed line does (its head
-/// keeps only a stride its own segment starts from), validation mints a
+/// keeps a stride its own segment starts from, or reads one off its own
+/// chord), validation mints a
 /// table's, and the door that built a chain reads each stride back
 /// against its segment's end. A [`crate::ValidatedSegment`]'s fields are
 /// public and its kind is `Copy`, so a caller can also write a validated
