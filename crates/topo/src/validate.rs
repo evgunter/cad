@@ -2118,6 +2118,34 @@ pub enum ValidationError {
         /// The predicate-layer escalation.
         source: Indeterminate,
     },
+    /// **Tier 3, check 9 — a loop meets itself.** Two edges of one loop
+    /// of a planar face meet somewhere other than an end they share: an
+    /// edge's interior against another edge or against a vertex of the
+    /// loop, or two of its vertices at one place on two point keys. A
+    /// face's cycles are simple, so such a loop bounds no single region
+    /// ([`crate::loop_simple`]).
+    LoopMeetsItself {
+        /// The face.
+        face: FaceKey,
+        /// The loop.
+        r#loop: LoopKey,
+        /// The two edges, in the loop's cycle order.
+        edges: [EdgeKey; 2],
+    },
+    /// **Tier 3, check 9 — a loop meets itself, undecided.** Whether two
+    /// edges of one loop of a planar face meet away from an end they
+    /// share could not be decided ([`crate::SelfContactUnread`]).
+    /// Reported rather than rounded to "apart".
+    LoopSelfContactUndecided {
+        /// The face.
+        face: FaceKey,
+        /// The loop.
+        r#loop: LoopKey,
+        /// The two edges, in the loop's cycle order.
+        edges: [EdgeKey; 2],
+        /// Why the reading did not decide.
+        why: crate::SelfContactUnread,
+    },
     /// **Tier 3, a tied vertex undecided** (`docs/DESIGN.md`
     /// `[topology.tiers]`): two edges leave `vertex` along one ray, one
     /// face's corner or two faces' sides, and their curvatures are not
@@ -5646,6 +5674,30 @@ impl ValidationError {
                 ),
                 at_rest(pinch_corner_end(&source.margin))
             ),
+            Self::LoopMeetsItself { .. } => write!(
+                f,
+                "a face's boundary meets itself away from a corner, where two of its edges \
+                 touch or cross, so the face encloses no single region. {DEFECT}"
+            ),
+            Self::LoopSelfContactUndecided { why, .. } => match why {
+                crate::SelfContactUnread::Escalated(source) => write!(
+                    f,
+                    concat!(
+                        geom_core::undecided!(
+                            "whether a face's boundary meets itself away from its corners"
+                        ),
+                        ". {}"
+                    ),
+                    at_rest(pinch_corner_end(&source.margin))
+                ),
+                crate::SelfContactUnread::Unread(why) => write!(
+                    f,
+                    "whether a face's boundary meets itself away from its corners could not \
+                     be decided: {}. {}",
+                    meeting_words(*why),
+                    why.recourse().render()
+                ),
+            },
             Self::TiedVertexUnread { cause, .. } => match cause {
                 crate::TieRefused::InBand(_) => write!(
                     f,
@@ -6205,6 +6257,12 @@ impl ValidationError {
             Self::PinchCornerEscalated { source, .. } => {
                 pinch_corner_end(&source.margin).standing(rest)
             }
+            Self::LoopSelfContactUndecided { why, .. } => match why {
+                crate::SelfContactUnread::Escalated(source) => {
+                    pinch_corner_end(&source.margin).standing(rest)
+                }
+                crate::SelfContactUnread::Unread(why) => Ok(why.recourse().standing()),
+            },
             Self::CensusEscalated { cause } => census_escalated_words(cause).1.standing(rest),
             Self::MergeUndecidedAtRest { refusal, .. } => match &**refusal {
                 Merge::Escalated { diag, .. } => Ok(Refusal::Margin(*diag)),
@@ -6300,6 +6358,7 @@ impl ValidationError {
             | Self::RingMeetsRing { .. }
             | Self::RingInsideRing { .. }
             | Self::PinchCornerCrossed { .. }
+            | Self::LoopMeetsItself { .. }
             | Self::ShellWinding { .. }
             | Self::SolidOuterShells { .. }
             | Self::UnrecordedContact { .. }
@@ -9853,6 +9912,29 @@ pub(crate) fn tier3_local_checks_marked<
     for (face_key, face) in body.faces.iter() {
         let plane = plane_gate(body, face.surface);
         let normal = plane.map(|p| p.axis());
+        if plane.is_some() {
+            for &lk in core::iter::once(&face.outer).chain(&face.rings) {
+                errors.extend(crate::loop_simple::loop_self_contact(body, lk, band).map(
+                    |found| match found {
+                        crate::loop_simple::SelfContact::Meets(edges) => {
+                            ValidationError::LoopMeetsItself {
+                                face: face_key,
+                                r#loop: lk,
+                                edges,
+                            }
+                        }
+                        crate::loop_simple::SelfContact::Undecided(edges, why) => {
+                            ValidationError::LoopSelfContactUndecided {
+                                face: face_key,
+                                r#loop: lk,
+                                edges,
+                                why,
+                            }
+                        }
+                    },
+                ));
+            }
+        }
         for &ring in &face.rings {
             match ring_outer_contact_about_as(body, face.outer, ring, normal, band) {
                 RingOuterVerdict::Disjoint => {

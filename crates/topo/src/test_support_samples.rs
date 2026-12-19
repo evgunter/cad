@@ -1738,6 +1738,11 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         },
         ValidationError::EssentialCyclesUnpaired { face, essential: 1 },
         ValidationError::PinchCornerCrossed { face, vertex, edge },
+        ValidationError::LoopMeetsItself {
+            face,
+            r#loop: loop_,
+            edges: [edge, edge],
+        },
         ValidationError::CensusLaneUnsupported { subject: pair },
         ValidationError::InstanceInterference {
             outer: solid,
@@ -1905,6 +1910,15 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                     face,
                     vertex,
                     source: cause,
+                },
+            ),
+            (
+                "LoopSelfContactUndecided",
+                ValidationError::LoopSelfContactUndecided {
+                    face,
+                    r#loop: loop_,
+                    edges: [edge, edge],
+                    why: crate::SelfContactUnread::Escalated(cause),
                 },
             ),
             (
@@ -2270,7 +2284,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             CensusUnsupportedCause::CurvedEdge(why),
         ));
     }
-    for why in [
+    let unread: Vec<geom_brep::curve_pair::MeetUnread> = [
         MeetFault::Unsettled(geom_brep::roots::Unsettled::Exhausted),
         MeetFault::Unsettled(geom_brep::roots::Unsettled::AtApex),
         MeetFault::Unsettled(geom_brep::roots::Unsettled::Crease),
@@ -2282,7 +2296,8 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     ]
     .into_iter()
     .filter_map(geom_brep::curve_pair::MeetUnread::of)
-    {
+    .collect();
+    for &why in &unread {
         causes.push((
             format!("CensusUnsupported/Meeting/{why:?}"),
             CensusUnsupportedCause::Meeting(why),
@@ -2301,6 +2316,17 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             }
         };
         s.push((l, ValidationError::CensusUnsupported { subject, cause }));
+    }
+    for &why in &unread {
+        s.push((
+            format!("LoopSelfContactUndecided/{why:?}"),
+            ValidationError::LoopSelfContactUndecided {
+                face,
+                r#loop: crate::LoopKey::default(),
+                edges: [crate::entity::EdgeKey::default(); 2],
+                why: crate::SelfContactUnread::Unread(why),
+            },
+        ));
     }
     // Every `what` the backstop raises, on the pair kind its arm raises
     // it on (`Undecided` is their one source).
