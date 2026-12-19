@@ -8,6 +8,7 @@
 #![allow(clippy::expect_used, clippy::panic, clippy::print_stderr)]
 
 use geom_core::{Band, Point3, Tol};
+use topo::construction::Construct;
 use topo::boolean::carrier_pair_relation;
 use topo::test_support::{CylFrame, cyl_wall_sheet, face_facing, finished, mapped_cube};
 

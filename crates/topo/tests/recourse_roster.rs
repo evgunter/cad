@@ -455,8 +455,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SPLINE_TRIM_ARM"),
     NameCarrier::Const("SPLINE_TRIM_CLEAR"),
     NameCarrier::Const("SPLIT_GATE_BOX_SIDE"),
-    NameCarrier::Const("TORUS_WITNESS"),
-    NameCarrier::Const("TORUS_WITNESS_STRADDLE"),
     NameCarrier::Const("TRACE_CROSSING_SENSE"),
     NameCarrier::Const("TRACE_PLANE_LEAD"),
     NameCarrier::Const("TRACE_PLANE_MISSES"),
