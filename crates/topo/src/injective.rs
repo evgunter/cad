@@ -9930,7 +9930,7 @@ fn through_of(
         // at both ends by [`lens_graph`].
         let join = c.on == OnShared::Alone && !c.lens && c.read == c.other;
         let lens = c.lens && c.on == OnShared::Read && c.read != c.other && !crate::lov_mut(6);
-        if !((join || lens) && !stops && whole_turn(t0, t1)) {
+        if !((join || lens) && !stops && (whole_turn(t0, t1) || (lens && crate::lov_mut(20)))) {
             return Err(Unpresented::Local(None));
         }
         let half = CONIC_HALF_SPAN;
@@ -12254,6 +12254,9 @@ fn closed_beside(
         return None;
     }
     if crate::lov_mut(2) {
+        return None;
+    }
+    if crate::lov_mut(19) && !line_edge(rl) {
         return None;
     }
     if (near_edges.contains(&c) && !crate::lov_mut(12)) || !near_edges.contains(&l) {
