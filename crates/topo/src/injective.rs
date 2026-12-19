@@ -66898,7 +66898,7 @@ mod lens_reading_rows {
                 rim(1, [11, 12], segment((0.0, 0.0), (0.04, 0.0)), true),
                 rim(2, [12, 13], segment((0.04, 0.0), q), true),
                 rim(3, [13, 14], segment(q, t), true),
-                rim(4, [11, 14], o, false),
+                rim(4, [11, 14], (o, (iv0(0.0), iv0(0.5))), false),
             ],
             &[(11, (0.0, 0.0)), (12, (0.04, 0.0)), (13, q), (14, t)],
             Vec::new(),
@@ -66909,20 +66909,15 @@ mod lens_reading_rows {
     }
 
     /// The circle of radius 1 leaving `V` at the origin at heading 60°,
-    /// bending away from `+x`, over its first half radian, and its far end
-    /// `T`: an `O` that leaves `V` forward along `E`'s line, `E` along `+x`.
-    fn sixty_degrees() -> ((Curve3<Interval>, (Interval, Interval)), (f64, f64)) {
+    /// bending away from `+x`, and its point `T` half a radian on: over
+    /// that span an `O` that leaves `V` forward along `E`'s line, `E` along
+    /// `+x`.
+    fn sixty_degrees() -> (Curve3<Interval>, (f64, f64)) {
         let centre = (-0.75_f64.sqrt(), 0.5);
         let (c, s) = (0.5_f64.cos(), 0.5_f64.sin());
         let w = (-centre.0, -centre.1);
         let far = (centre.0 + w.0 * c - w.1 * s, centre.1 + w.0 * s + w.1 * c);
-        (
-            (
-                circle_from(centre, (0.0, 0.0), 1.0, 1.0),
-                (iv0(0.0), iv0(0.5)),
-            ),
-            far,
-        )
+        (circle_from(centre, (0.0, 0.0), 1.0, 1.0), far)
     }
 
     /// A plane horn on a short line, read in the cell that holds its face
@@ -67041,7 +67036,7 @@ mod lens_reading_rows {
             vec![
                 rim(1, [11, 12], segment((0.0, 0.0), (1.0, 0.0)), true),
                 rim(2, [12, 13], segment((1.0, 0.0), t), true),
-                rim(3, [11, 13], o, false),
+                rim(3, [11, 13], (o, (iv0(0.0), iv0(0.5))), false),
                 rim(
                     4,
                     [14, 15],
