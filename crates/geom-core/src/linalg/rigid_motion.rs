@@ -3318,8 +3318,8 @@ mod tests {
     /// For the Gram–Schmidt and exact mints the hand spelling is
     /// `from_cols(u, v, u × v)`: the frame's `w` IS that cross
     /// product, evaluated once at the mint. For the aim mints it is
-    /// `from_cols(x, aim × x, aim)` — the arithmetic the retired
-    /// aiming frame constructor spelled — where `w` is the aim
+    /// `from_cols(x, aim × x normalized, aim)` — the arithmetic the retired
+    /// aiming frame constructor spelled, its `v` normalized — where `w` is the aim
     /// VERBATIM and `u × v` is a rounding away from it, which is the
     /// reason this row carries both corpora rather than recomputing
     /// `u × v` for all of them.
@@ -3339,10 +3339,11 @@ mod tests {
             let f =
                 RigidMotion::from_axis_and_reference(o, axis_raw, ref_raw, SITE, band()).unwrap();
             // The seam's arithmetic is `mint_rows`' to hold; here the
-            // placement is the stored seam, the aim and their cross.
+            // placement is the stored seam, the aim and their cross,
+            // normalized (the squaring stores `v` so).
             let (aim, x) = (axis_raw.normalize(), f.u().get());
-            let hand =
-                Affine3::from_parts(Mat3::from_cols(x, aim.cross(x), aim), o - Point3::origin());
+            let v = UnitVec3::squared(aim.cross(x)).get();
+            let hand = Affine3::from_parts(Mat3::from_cols(x, v, aim), o - Point3::origin());
             assert_eq!(bits12(&f.to_affine()), bits12(&hand), "from_axis at {o:?}");
         }
     }
