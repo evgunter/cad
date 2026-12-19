@@ -2,7 +2,7 @@
 id: a-face-against-the-split-plane-is-in-plane-allzero-or-clear-somenonzero
 kind: unit
 title: A face against the split plane is in-plane by an AllZero or clear by a SomeNonzero
-status: review
+status: closed
 opened: 2026-12-18
 priority: P1
 cost: M
@@ -66,3 +66,7 @@ eight poses); `join::ruling_pairs` (PR 9031 edits it).
 
 
 **Tier:** single FULL review on Fable (M: one consumer family on the doors already built, but it moves split decisions).
+
+## Closed
+
+Landed in `oneround/ev-definite-sign` by PR 9598 (merged 2026-12-19 as `9abdc7aab4`), after a single FULL review (APPROVE-WITH-FIXES, one MAJOR test gap), one fix pass, a delta read (APPROVE) and a prose push for its four NOTEs. Filed from it: `a-points-stand-off-read-by-the-vertex-classifier-and-by-the-plane-range-disagree-at-the-band-edge`.
