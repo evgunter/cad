@@ -127,7 +127,7 @@ impl StoredRows {
 
 /// **Whether a null edge holds a loop open**: one of `halves`, the
 /// loop's half-edges, is a half of a null edge
-/// ([`crate::null::CurveGeom::NullScaffold`]), scaffolding with no carrier, so the
+/// ([`crate::null::CurveGeom::NoCarrier`]), scaffolding with no carrier, so the
 /// loop cannot be walked. The site mint's one reading of it
 /// ([`StoredRows::open_loops`], [`site_rows`]).
 ///
@@ -145,7 +145,7 @@ pub(super) fn held_open<T: Decide>(
 ) -> bool {
     let mut open = false;
     for he in halves {
-        open |= edge_record(body, he).curve().null_scaffold().is_some();
+        open |= edge_record(body, he).curve().has_no_carrier();
     }
     open
 }

@@ -2,11 +2,13 @@
 id: a-lens-closed-at-one-named-vertex-is-read-by-no-corner
 kind: issue
 title: A lens whose two tangent edges' ends the gate's point-key naming makes one vertex, each edge a loop closed on it, is read by no corner on either face, so the pair refuses Departure at once
-status: open
+status: review
 opened: 2026-12-15
 priority: P0
 cost: M
 refs: [a-concave-crease-between-a-cylinder-and-a-plane-beside-a-seams-vertex-refuses-departure, the-embedding-question-reads-two-vertices-on-one-point-key-as-one, a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner]
+branch: embedcorner/lens-one-vertex
+pr: 9520
 ---
 
 

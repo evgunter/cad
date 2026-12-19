@@ -15,3 +15,13 @@ The survey (lane `secttorus/c5-survey`, Opus 5.5, read-only, main `8bb750d9d5`) 
 Banding, logged: the seam touches went to TANG at P1, not here at P0. A donut on a table is everyday, as the ball on a brick was, and that row was P1; the stop is TANG's reduction, where the ball's siblings live. The off-seam touches are P2, as the ball's seam-meridian touch is.
 
 **Dispatched:** `a-plane-tilted-45-degrees-against-a-torus-refuses-its-march-at-limb-three`, lane `secttorus/tilt-45-march` (Opus 5.5), measure-first. **Tier: single, FULL** (Fable 5.2): the cause is in a certified walk's margin and is not traced, so believing a fix takes more than reading it. Letter H. The raising file (`ssi/certify.rs`) is SSIARITH's and SSIEDGE's ground; the lane runs `work.py territory` and says in its PR how the fix sits there. (SECTTORUS orchestrator)
+
+## 2026-12-17 — the 45° march: cause measured, a design question weighed, not put to Ev
+
+The lane `secttorus/tilt-45-march` stopped before any change, as briefed, at a fork: the section crosses a cover box's boundary exactly on a box edge (the hull-plus-uniform-pad boxes put the edge on the plane when |a| = |b|), and the ℝ³ one-arc walk isolates roots only strictly inside a face piece. Measurements are in the row's "Where it is raised".
+
+Weighed by two designers on the protocol's dispatch (bytes 219, 136: two designers; mapping on `analysis/design-fork/a-crossing-on-a-box-edge`). Both, blind, reached one final state: the walk counts every simple crossing of the box boundary once wherever it falls, the cover unchanged; every cover-side answer rejected. **Not put to Ev, unilaterally:** one answer, no ratified principle changes (the README's "ℝ³ faces by Krawczyk" is a means clause, re-worded with the code, per CLAUDE.md "a detail is the current means"). So no `[ev]` PR and no fork-log row (rule 1 counts only forks that go to Ev). Alternative considered: putting it to Ev anyway as a fork; rejected because nothing in it is a preference of Ev's and the P0 would wait on it.
+
+Filed for SSIARITH: `the-four-dim-one-arc-walk-cannot-count-a-simple-crossing-on-a-box-edge` (P2, M), the ℝ⁴ walk's same blind spot (`EndOnSides`), by reading.
+
+**Re-dispatched:** the same row, lane `secttorus/tilt-45-march` (Opus 5.5), to build the agreed rule in the ℝ³ walk. Tier: single FULL (Fable 5.2), unchanged. Ground: SSIARITH's and SSIEDGE's (`ssi/one_arc.rs`), both `ready`.
