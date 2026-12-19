@@ -3557,3 +3557,10 @@ Times in this entry are clock readings where given. The first three items happen
   - **MINOR 2 (demonstrated):** the slab row's cliff sits at the first midpoint, so its "narrows" half cannot fail. Mutant `r-slab-certain-inside` survives; R2's row with the cliff at 0.3 kills it.
   - **NOTEs:** the node-width figure is half the worst case; the plane × wall killer row runs at 1e-12, below the floor; stale timings and the unit-row sentence.
   - R1 is still out.
+- 19:53Z — **PR 9017: run 50529821558 on `f5a9258d0c` is all green** (main with 9013, the yes state). I pushed the unit row's closing record as `dba095a39e`. Its run (the full suite again: the change filter reads the whole PR's diff) is in flight, and I merge on green.
+- 20:01Z — **Corner fork: round 21's full lists are in** (`lane/round21-full-2000.md` @ `4d80fe9c39`; probe `18661a0b27`).
+  - **N1 is green on every leg,** key legs and the full r18 list. The one red is the lane's own restated revolved-ball clause, which is red on main too; main's clause is green.
+  - **N2** matches N1 except the cone top, which refuses 28 of 30.
+  - **By both designers' round-21 conditions, N1 lands.** A: land N if its full list passes. B: if N′ refuses a leg N holds, N lands with its key as the current means, and A's key is filed with that leg as its counterexample.
+  - **One thing to settle first:** whether a face with a line in the strip read twice (`[lo, hi − τ]`) is ever left without a seam start under N1. Asked of the lane as a read-only table, to go to the designers.
+  - **In parallel**, the lane builds the landing state as real code on `oneround/corner-readings-land` (no env gates) and shows it matches N1 on the key legs.
