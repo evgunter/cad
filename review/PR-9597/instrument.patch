@@ -1,0 +1,266 @@
+diff --git a/crates/topo/src/boolean/recl.rs b/crates/topo/src/boolean/recl.rs
+index 902f00501..3288a6cd6 100644
+--- a/crates/topo/src/boolean/recl.rs
++++ b/crates/topo/src/boolean/recl.rs
+@@ -1695,6 +1695,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
+             what: "a line cone's ray has no extent",
+         };
+         let line = crate::link::Dir::of_bound(axis, axis_reach).ok_or_else(no_extent)?;
++        let line = if crate::rv("a14") { crate::link::Dir::carried_to(line.unit(), geom_brep::LeverBounds::Exact(line.arm().above())) } else { line };
+         let (mut from, fans): (Vec<Sheet<T>>, Vec<_>) =
+             super::sectors::line_fans(secs_of(slot), &sheets, at, line)
+                 .ok_or_else(no_extent)?
+@@ -1892,6 +1893,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
+         .ok_or(BooleanError::ClassificationInvariant {
+             what: "a flanker's bound has no extent",
+         })?;
++        let at = if crate::rv("a10") { crate::link::Dir::carried_to(at.unit(), geom_brep::LeverBounds::Exact(at.arm().above())) } else { at };
+         match cone.reads_tied_departed(at, &given, &departed, band) {
+             Ok(Material::In) => Ok(true),
+             Ok(Material::Out) => Ok(false),
+diff --git a/crates/topo/src/boolean/vtxfac.rs b/crates/topo/src/boolean/vtxfac.rs
+index d2d5ab4fa..42b8a733d 100644
+--- a/crates/topo/src/boolean/vtxfac.rs
++++ b/crates/topo/src/boolean/vtxfac.rs
+@@ -566,6 +566,34 @@ pub(crate) fn cone_classes<T: Decide>(
+         .into_iter()
+         .flatten()
+         .collect();
++    let mut rv_least: Option<geom_brep::LeverBounds<T>> = None;
++    let corners: Vec<crate::link::Fan<T>> = if crate::rv("b0") {
++        for f in &corners {
++            for r in &f.rays {
++                rv_least = Some(rv_least.map_or(r.arm(), |l| l.min(r.arm())));
++            }
++        }
++        for &(_, dir, reach) in &bounds {
++            if let Some(q) = crate::link::Dir::of_bound(dir, reach) {
++                rv_least = Some(rv_least.map_or(q.arm(), |l| l.min(q.arm())));
++            }
++        }
++        corners
++            .into_iter()
++            .map(|f| crate::link::Fan {
++                outward: f.outward,
++                apex: f.apex,
++                rays: f
++                    .rays
++                    .into_iter()
++                    .map(|r| crate::link::Dir::carried_to(r.unit(), rv_least.unwrap()))
++                    .collect(),
++            })
++            .collect()
++    } else {
++        corners
++    };
++    let rv_least = rv_least.map(geom_brep::LeverBounds::without_tangent);
+     // Each partner corner's first sector, in the cone's order.
+     let heads: Vec<&BoolSector<T>> = partners
+         .iter()
+@@ -608,6 +636,8 @@ pub(crate) fn cone_classes<T: Decide>(
+         }
+         let q = crate::link::Dir::of_bound(dir, reach)
+             .ok_or(invariant("a vertex's edge reads as a divider"))?;
++        let q = if let Some(l) = rv_least { crate::link::Dir::carried_to(q.unit(), l) } else { q };
++        let q = if crate::rv("a9") { crate::link::Dir::carried_to(q.unit(), geom_brep::LeverBounds::Exact(q.arm().above())) } else { q };
+         let class = match cone.reads_tied(q, &given, band) {
+             Ok(crate::link::Material::In) => SideCode::In,
+             Ok(crate::link::Material::Out) => SideCode::Out,
+@@ -5184,6 +5214,88 @@ mod tests {
+         );
+     }
+ 
++    /// REVIEW PROBE: a partner whose bound is curved, extent from below 20
++    /// (the old lever) and reach from the vertex in [10.05, 11].
++    #[test]
++    fn rv_probe_curved_partner_bound_short_of_its_extent() {
++        use super::super::sectors::BoundSupport;
++        let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
++        eprintln!("band zero {:e} escalate {:e}", band.zero(), band.escalate());
++        let key = |n: u64| slotmap::KeyData::from_ffi((1 << 32) | n);
++        let o = Point3::new(0.0, 0.0, 0.0);
++        let lever = geom_core::test_support::fixture_lever::<f64>;
++        let conic = || BoundSupport::Conic {
++            extent: lever(20.0),
++            reach: geom_brep::LeverBounds::Between {
++                below: lever(101_f64.sqrt()),
++                above: lever(11.0),
++            },
++            bend: geom_brep::ConicBend {
++                curvature: Vec3::new(0.0, 0.0, 0.0),
++                bounds: geom_brep::BendBounds::Unbounded,
++            },
++            arc: None,
++        };
++        let chord = |v: Vec3<f64>| BoundSupport::Chord { base: o, far: o + v };
++        let x = Vec3::new(-1.0, 0.0, 0.0);
++        let y = Vec3::new(0.0, -1.0, 0.0);
++        let z = Vec3::new(0.0, 0.0, -1.0);
++        let face = |n: u64, start: Vec3<f64>, sr: BoundSupport<f64>, end: Vec3<f64>, er: BoundSupport<f64>| BoolSector {
++            carried: None,
++            he: HalfEdgeKey::from(key(n)),
++            start,
++            end,
++            start_reach: sr,
++            end_reach: er,
++            face: crate::entity::FaceKey::from(key(100 + n)),
++            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
++                start.cross(end),
++                geom_brep::FaceSense::ALONG,
++            )),
++            arm: lever(1.0),
++            bend: crate::bound_side::FaceBend::Plane,
++        };
++        // The negative octant, its edge along -y curved (tangent -y).
++        let partner = || Partner {
++            vertex: VertexKey::from(key(50)),
++            at: o,
++            sectors: vec![
++                face(10, y, conic(), z, chord(z)),
++                face(11, z, chord(z), x, chord(x)),
++                face(12, x, chord(x), y, conic()),
++            ],
++        };
++        for len in [1.0, 100.0] {
++            for t in std::env::var("RV_T").unwrap_or("1e-10".into()).split(',').map(|x| x.parse::<f64>().unwrap()) {
++                for (name, d) in [("beside+x", Vec3::new(t, -1.0, 0.0)), ("beside+x+z", Vec3::new(t, -1.0, t)), ("inside-x", Vec3::new(-t, -1.0, 0.0))] {
++                    let d = d * len;
++                    let own = [BoolSector {
++                        carried: None,
++                        he: HalfEdgeKey::from(key(1)),
++                        start: Vec3::new(1.0, 0.0, 0.0),
++                        end: d.normalize(),
++                        start_reach: chord(Vec3::new(1.0, 0.0, 0.0)),
++                        end_reach: chord(d),
++                        face: crate::entity::FaceKey::from(key(900)),
++                        at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
++                            Vec3::new(0.0, 0.0, -1.0),
++                            geom_brep::FaceSense::ALONG,
++                        )),
++                        arm: lever(1.0),
++                        bend: crate::bound_side::FaceBend::Plane,
++                    }];
++                    let got = cone_classes(o, &own, &[own[0].he], (Operand::B, &[partner()]), None, band);
++                    let got = match got {
++                        Ok(Ok(v)) => format!("{:?}", v[0].1),
++                        Ok(Err(e)) => format!("InBand({:?})", e.predicate),
++                        Err(e) => format!("Err({e:?})"),
++                    };
++                    eprintln!("RVP len {len} t {t:e} {name}: {got}");
++                }
++            }
++        }
++    }
++
+     /// **The two cubes: an edge of one cube leaving 1e-3 rad off a long
+     /// edge of the other, whose corner also holds an edge of 1e-6**, at
+     /// ε 1e-9. Two unit cubes touch at a corner, the origin. The partner
+@@ -5229,7 +5341,7 @@ mod tests {
+                 start.normalize().cross(end.normalize()),
+                 geom_brep::FaceSense::ALONG,
+             )),
+-            arm: geom_core::test_support::fixture_lever(1e-6_f64.min(start.norm().min(end.norm()))),
++            arm: geom_core::test_support::fixture_lever(if crate::rv("arm1") { start.norm().min(end.norm()) } else { 1e-6_f64.min(start.norm().min(end.norm())) }),
+             bend: crate::bound_side::FaceBend::Plane,
+         };
+         let partner = Partner {
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index d7ff60d6e..a34cb0dc2 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -143,6 +143,17 @@ mod lane_seal {
+     impl<T: geom_core::Certifies + crate::AtRestPolicy> Sealed for crate::ShellDoor<T> {}
+ }
+ 
++pub(crate) fn rv(m: &str) -> bool {
++    std::env::var("RV_MUT").map(|v| v.split(',').any(|x| x == m)).unwrap_or(false)
++}
++pub(crate) fn rv_log(line: String) {
++    if let Ok(path) = std::env::var("RV_LOG") {
++        use std::io::Write;
++        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
++            let _ = writeln!(f, "{line}");
++        }
++    }
++}
+ pub mod attach;
+ pub mod body;
+ pub mod boolean;
+diff --git a/crates/topo/src/link/dir.rs b/crates/topo/src/link/dir.rs
+index 24088fde9..fe31a6ad8 100644
+--- a/crates/topo/src/link/dir.rs
++++ b/crates/topo/src/link/dir.rs
+@@ -79,8 +79,20 @@ impl<T: Decide> Dir<T> {
+                     geom_brep::LeverBounds::Exact(support.lever()),
+                 )
+             },
+-            BoundSupport::Conic { reach, .. } => Self::one(UnitVec3::squared(dir), reach),
+-            BoundSupport::Bisector { reach, .. } => Self::one(UnitVec3::squared(dir), reach?),
++            BoundSupport::Conic { reach, extent, .. } => {
++                crate::rv_log(format!("conic|{:?}|{:?}|{:?}", extent.length(), reach.below().length(), reach.above().length()));
++                let reach = if crate::rv("a1") { geom_brep::LeverBounds::Exact(extent) } else if crate::rv("a2") { geom_brep::LeverBounds::Exact(reach.above()) } else { reach };
++                Self::one(UnitVec3::squared(dir), reach)
++            }
++            BoundSupport::Bisector { reach, arm, .. } => {
++                match reach {
++                    Some(r) => crate::rv_log(format!("bisector|{:?}|{:?}|{:?}", arm.length(), r.below().length(), r.above().length())),
++                    None => crate::rv_log("bisector|none".to_string()),
++                }
++                let reach = reach?;
++                let reach = if crate::rv("a3") { geom_brep::LeverBounds::Exact(arm) } else if crate::rv("a4") { geom_brep::LeverBounds::Exact(reach.above()) } else { reach };
++                Self::one(UnitVec3::squared(dir), reach)
++            }
+             BoundSupport::Extent(l) => {
+                 Self::one(UnitVec3::squared(dir), geom_brep::LeverBounds::Exact(l))
+             }
+@@ -92,6 +104,7 @@ impl<T: Decide> Dir<T> {
+     /// line's own bound and the one turned half a turn from it, which runs
+     /// as far as the bound it mirrors (`boolean::sectors::line_fans`).
+     pub(crate) fn opposite(self) -> Self {
++        if crate::rv("a5") { return Self::one(self.unit(), self.extent); }
+         Self::one(self.unit().reversed(), self.extent)
+     }
+ 
+diff --git a/crates/topo/src/star/walk.rs b/crates/topo/src/star/walk.rs
+index 7e95dad0e..852f3cc59 100644
+--- a/crates/topo/src/star/walk.rs
++++ b/crates/topo/src/star/walk.rs
+@@ -117,7 +117,7 @@ impl<T: Real> Bound<T> {
+     /// ([`Divider::reach`]).
+     fn reach(&self) -> Option<geom_brep::LeverBounds<T>> {
+         match self.leaves {
+-            Leaves::Edge(departure) => Some(departure.reach().outside_the_arm()),
++            Leaves::Edge(departure) => Some(if crate::rv("a12") { geom_brep::LeverBounds::Exact(departure.reach().outside_the_arm().below()) } else { departure.reach().outside_the_arm() }),
+             Leaves::Divider(d) => d.reach,
+         }
+     }
+@@ -327,10 +327,10 @@ impl<T: Decide> Orbit<T> {
+         // straight corner's bisector, a whole turn's quarters) and read at
+         // the lesser of its two edges' reaches; at an apex they are
+         // rulings, which no cone of directions holds.
+-        let turned = own
++        let turned = if crate::rv("a6") { own.reach().outside_the_arm() } else { own
+             .reach()
+             .outside_the_arm()
+-            .min(next.reach().outside_the_arm());
++            .min(next.reach().outside_the_arm()) };
+         let mut divide = |dir: Vec3<T>, n: Option<Vec3<T>>, at| {
+             let dir = UnitVec3::squared(dir);
+             let reach = n.map(|_| turned);
+@@ -492,10 +492,13 @@ impl<T: Decide> Star<T> {
+         let (end, start) = (self.bounds[k], *self.start(k));
+         let (e, s) = (end.dir.get(), start.dir.get());
+         let (we, ws) = (s.cross(dir).dot(n), dir.cross(e).dot(n));
++        let (we2, ws2) = if crate::rv("a7") { (ws, we) } else { (we, ws) };
+         let spread = geom_brep::Spread::of_reach(end.reach()?)
+-            .weighted(we)?
+-            .plus(geom_brep::Spread::of_reach(start.reach()?).weighted(ws)?);
+-        spread.far_side((e * we + s * ws).norm())
++            .weighted(we2)?
++            .plus(geom_brep::Spread::of_reach(start.reach()?).weighted(ws2)?);
++        let got = spread.far_side((e * we + s * ws).norm());
++        if crate::rv("a8") { return got.map(|r| geom_brep::LeverBounds::Exact(r.below())); }
++        got
+     }
+ 
+     /// The first extremum of `datum`'s side strictly inside sector `k`,
