@@ -3511,3 +3511,15 @@ Times in this entry are clock readings where given. The first three items happen
 - 18:34Z — **PR 9607: delta read 1** dispatched to R1 (`session_01EdpJs67M51FoEiUei8xDaH`) and R2 (`session_01EdpJs7oz71m9snVKnnMyxC`) on the frozen `b948bdfd16`, one brief (`march-state-delta-1.md` @ `4685301883`).
   - Ev has made no new comment on the watched PRs since 17:40Z.
   - The 9580 lane is on item 3's mutant batch, and the corner lane is on its N/N′ runs.
+- 2026-12-19 18:35Z — **Ev on PR 9596, Decision 2:** "can you find any info on why it was stated that way in the first place? … i have a vague memory of there being a reason that there were some things that were only allowed by construction".
+- 18:39Z — **Answered on 9596, and the body corrected: my provenance claim was wrong.**
+  - The body called the known-point list agent text from PR 9004 (`15870ad8ee`), approved with PR 7948 as a whole and never Ev's ruling.
+  - In fact that commit is change 2 of PR 8239 (`oneround/ev-claim-types`), which asked Ev outright: "a reach holds its known points, and only its own construction places them". Ev approved it on 2026-12-06: "not sure that it won't need to be revisited later".
+  - I traced the sentence by its commit and stopped at the first PR that commit reached, without asking which PR asked Ev. Next time, read the PR body that carried the commit.
+  - **The reasons,** from the claim-types fork's reports:
+    - (a) no caller vouches for a point;
+    - (b) a point stays with the reach that placed it, so `AllNonzero::at` needs no containment test (none exists, and a float test fails by an ulp).
+  - **How Decision 1 stands:**
+    - (b) is unchanged: `Reach::of_face_region` hulls the cover with every known point (`extent.rs:2170`).
+    - (a) holds, behind a gate, at the same strength as today's bare-point vertices.
+  - Both are now in Decision 2's setting. `[ev]` stays on the title.
