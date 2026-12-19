@@ -327,6 +327,24 @@ use crate::clearance::{CertificateArm, EngineRefusal, SharedCell, Which};
 use crate::entity::{EdgeKey, FaceKey, VertexKey};
 use crate::validate::decide;
 
+thread_local! { static TRACE_ON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+
+/// MEASUREMENT ONLY: whether `face` is named in `CC_TRACE`.
+pub(crate) fn cc_traced(face: FaceKey) -> bool {
+    std::env::var("CC_TRACE").is_ok_and(|v| v.split(',').any(|f| f == format!("{face:?}")))
+}
+
+fn cct_pres(p: &Result<Presentation<'_>, Unpresented>) -> String {
+    let one = |q: &Presented<'_>| format!("[map {:?} x {:?} y {:?} zero {:?} corner {}]", q.map, q.x, q.y, q.zero, q.corner);
+    match p {
+        Ok(Presentation::Vacuous) => "Vacuous".into(),
+        Ok(Presentation::Of(q)) => format!("Of{}", one(q)),
+        Ok(Presentation::Pair(a, b)) => format!("Pair{}{}", one(a), one(b)),
+        Ok(Presentation::Sectors(v)) => format!("Sectors{}", v.iter().map(|q| one(q)).collect::<String>()),
+        Err(e) => format!("Err({e:?})"),
+    }
+}
+
 /// The funnel site of a presented face's side that lies on the shared
 /// cell: the separator over that side, metres. `Zero` is "the side lies
 /// on the separator at the run's tolerance"; anything else fails the
@@ -3397,6 +3415,7 @@ enum Stuck {
 
 impl Stuck {
     fn at(v: VertexKey) -> Self {
+        if TRACE_ON.with(|t| t.get()) { eprintln!("CCT  Stuck::at {v:?} from {}", std::backtrace::Backtrace::force_capture().to_string().lines().filter(|l| l.contains("injective.rs")).take(8).collect::<Vec<_>>().join(" | ")); }
         Self::Vertices(vec![v])
     }
 
@@ -7895,6 +7914,31 @@ fn partial_zero(
 /// edge's line, in a corner's frame on what the pair shares. A wider
 /// face is split as before.
 fn present_plane<'a>(
+    piece: &Piece<'a>,
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+) -> Result<Presentation<'a>, Unpresented> {
+    let traced = cc_traced(piece.face);
+    let was = TRACE_ON.with(|t| t.replace(traced));
+    let got = present_plane_untraced(piece, near_edges, near_vertices, band);
+    TRACE_ON.with(|t| t.set(was));
+    thread_local! { static DUMPED: std::cell::RefCell<BTreeSet<String>> = const { std::cell::RefCell::new(BTreeSet::new()) }; }
+    if traced && DUMPED.with(|d| d.borrow_mut().insert(format!("{:?}", piece.face))) {
+        eprintln!("CCT boundary {:?} surface {:?} orientation {:?} outer {:?} facts {:?}", piece.face, piece.surface, piece.boundary.orientation(), piece.boundary.outer, piece.boundary.facts.as_ref().map(|f| format!("{:?}", f.ties)));
+        for e in &piece.boundary.edges {
+            eprintln!("CCT   rim {:?} ends {:?} plus {:?} arc {:?}", e.key, e.ends, e.uses.iter().map(|u| u.plus).collect::<Vec<_>>(), e.arc);
+        }
+        eprintln!("CCT   vertices {:?}", piece.boundary.vertices);
+    }
+    if traced {
+        let keys = |is: &[usize]| is.iter().filter_map(|&i| piece.boundary.edges.get(i).map(|e| e.key)).collect::<Vec<_>>();
+        eprintln!("CCT present_plane {:?} u {:?} v {:?} local edges {:?} vertices {:?} near edges {:?} vertices {:?} -> {}", piece.face, piece.u, piece.v, keys(&piece.local.edges), piece.local.vertices, keys(near_edges), near_vertices, cct_pres(&got));
+    }
+    got
+}
+
+fn present_plane_untraced<'a>(
     piece: &Piece<'a>,
     near_edges: &[usize],
     near_vertices: &[VertexKey],
@@ -14356,6 +14400,19 @@ fn present_plane_corner<'a>(
     h: ChartCurve,
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
+    let got = present_plane_corner_untraced(piece, c, h, band);
+    if TRACE_ON.with(|t| t.get()) {
+        eprintln!("CCT  plane_corner {:?} {c:?} read {:?} other {:?} -> {}", piece.face, piece.boundary.edges.get(c.read).map(|e| (e.key, e.ends, e.uses.iter().map(|u| u.plus).collect::<Vec<_>>())), piece.boundary.edges.get(c.other).map(|e| (e.key, e.ends, e.uses.iter().map(|u| u.plus).collect::<Vec<_>>(), e.arc.as_ref().map(|a| a.1))), cct_pres(&got));
+    }
+    got
+}
+
+fn present_plane_corner_untraced<'a>(
+    piece: &Piece<'a>,
+    c: Corner,
+    h: ChartCurve,
+    band: Band,
+) -> Result<Presentation<'a>, Unpresented> {
     let b = piece.boundary;
     let surface = piece.surface;
     let (Some(e), Some(o)) = (b.edges.get(c.read), b.edges.get(c.other)) else {
@@ -14552,6 +14609,9 @@ fn present_plane_corner<'a>(
         return Err(Unpresented::Local(None));
     }
     // The cut at a vertex shared alone, guards (1) to (3) of the doc.
+    if TRACE_ON.with(|t| t.get()) {
+        eprintln!("CCT   cut: x {x:?} vx {vx} beside {} second {} leaves_u {:?} horn {:?}", beside.len(), second.is_some(), leaves((Axis::U, if vertex_first { 1.0 } else { -1.0 }), None).map(|_| ()), horn(o, &h, c.vertex, vx).map(|r| r.map(|_| ())));
+    }
     let x = match c.on {
         OnShared::Alone
             if x.0 < vx
@@ -19881,6 +19941,9 @@ fn departure(
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
     let got = first_order(x, y, near, band, two, faces);
+    if cc_traced(x.face) && cc_traced(y.face) {
+        eprintln!("CCT departure {:?} u {:?} v {:?} x {:?} u {:?} v {:?} near {:?} -> {:?}", x.face, x.u, x.v, y.face, y.u, y.v, near, got);
+    }
     if !matches!(got, Outcome::Split { .. }) {
         return got;
     }

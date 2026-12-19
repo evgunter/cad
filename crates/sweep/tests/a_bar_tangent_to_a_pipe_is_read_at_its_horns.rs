@@ -206,3 +206,34 @@ fn a_bar_tangent_to_a_pipe_is_read_at_its_horns_at_f64() {
 fn a_bar_tangent_to_a_pipe_is_read_at_its_horns_at_interval() {
     read_at_its_horns::<Interval>("Interval");
 }
+
+/// MEASUREMENT ONLY: the two tip-to-tip pairs as built at `f64`, traced.
+#[test]
+fn cct_trace_tip_to_tip_pairs() {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let budgets = || Budgets {
+        max_cell_pairs: 1 << 16,
+        ..Budgets::MIN_SEPARATION
+    };
+    let body = union::<f64>().into_body();
+    let of = topo::geometric(&body, tol()).unwrap();
+    let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
+    for &f in &faces {
+        eprintln!("CCT face {f:?} plane {}", plane(&body, f));
+    }
+    let named: Vec<String> = std::env::var("CCT_PAIRS")
+        .unwrap_or_else(|_| "10v3:16v1,14v1:15v1".into())
+        .split(',')
+        .map(String::from)
+        .collect();
+    for pair in named {
+        let (a, b) = pair.split_once(':').unwrap();
+        let key = |s: &str| *faces.iter().find(|f| format!("{f:?}") == s).unwrap();
+        let (a, b) = (key(a), key(b));
+        // SAFETY: one test per process under nextest.
+        unsafe { std::env::set_var("CC_TRACE", format!("{a:?},{b:?}")) };
+        let got = topo::clearance::embedded(&of, vec![a, b], band, budgets()).verdict;
+        eprintln!("CCT verdict {a:?} x {b:?}: {got:?}");
+    }
+    panic!("CCT: the trace above is the measurement");
+}
