@@ -45,3 +45,4 @@
   - N1–N4: N1 (the concessions list) and N3 (the `lap` binding) sent to the lane.
   - R1 notes the frozen head was 4de44b4752b; fed0546f94 is a main merge on it, so the delta base is unchanged.
   - Report verbatim: `PR-graph-at-join/R1-delta.md`.
+- **Merged** 2026-12-20T23:22:48Z, merge commit `7f1103df18`. The row (`docs/second-reviewer-log/rows/PR-9679.md`, `336d1739e1`) was the PR's last commit, on green `gate ok`.
