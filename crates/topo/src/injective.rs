@@ -16615,12 +16615,38 @@ impl<'c> Pieces<'c> {
     /// A member's image on `axis`: its piece's image moved by its laps
     /// ([`ChartCurve::on_lap`]).
     fn on(&self, axis: Axis, &((_, i), laps): &(Node, i64)) -> Interval {
+        self.lap_note("on", laps);
         self.chart.on_lap(axis, self.t[i], laps)
+    }
+
+    /// REVIEW PROBE: a member a lap on, read; and whether the pieces are
+    /// cut over a span that is not the chart's (`LAPREVIEW_LOG`).
+    fn lap_note(&self, what: &str, laps: i64) {
+        if laps == 0 {
+            return;
+        }
+        let Some(path) = std::env::var_os("LAPREVIEW_LOG") else {
+            return;
+        };
+        let (s0, s1) = self.chart.span;
+        let off = (self.width - (s1 - s0)).abs() > 1e-9 * (1.0 + self.width.abs());
+        use std::io::Write as _;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = writeln!(
+                f,
+                "LAPREAD {what} laps {laps} through_span {off} extends {} width {} chart_span {} test {:?}",
+                self.chart.extends_past_span(),
+                self.width,
+                s1 - s0,
+                std::thread::current().name()
+            );
+        }
     }
 
     /// A member's advance along the column axis ([`advance`]), read on
     /// its piece and lap ([`ChartCurve::rate_lap`]).
     fn advance(&self, &((_, i), laps): &(Node, i64)) -> Option<Sign> {
+        self.lap_note("advance", laps);
         column_advance(self.chart.rate_lap(self.column, self.t[i], laps))
     }
 }
