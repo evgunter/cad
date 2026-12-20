@@ -21,3 +21,9 @@ Found by the review of PR 9642 (`placement-decides-at-the-trims-certified-error-
 - For Sym and Probe: a reading of the bound that records nothing to drop, since the bound is the band's zero, a constant.
 
 Either must keep the bound a fact about this edge and this face, not a value assumed.
+
+## A third case: faces with a chart singularity (2026-12-20)
+
+The fix pass also places every face whose carrier has a chart singularity at the verdict band, whatever its trims carry. This covers spheres, tori and spindles, and any carrier `chart_singularity::singular_points` names: a cone's apex, a spline's collapsed side. The site is `placement_band` in `crates/topo/src/cell_region.rs`, pinned by `a_face_with_a_chart_singularity_is_placed_at_the_band`.
+
+This is conservative and safe, but it narrows the mend's reach again. R2's delta check of the fix noted it, and it is in the same family as the two cases above. A mend would read the trim's error away from the singular set and keep the band only in cells that hold a singular point.
