@@ -4815,3 +4815,14 @@ Three E rows wait, each on something else:
 - `a-box-scalars-take-of-a-joins-leaf-drops-its-census-rows` retires with `delete-the-box-scalar-sweep-leaf-switch`. That row is P1 M, blocked on the plate-volume row, which rides PR 9653.
 - `no-interval-fixture-exercises-a-leaf-that-does-not-finish-at-its-take` has a premise PR 7852 moved, onto the pair's sweep leaf, which the same switch decides.
 - `the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point` waits on Ev's Q1 on PR 9653.
+
+## 2026-12-20 22:10 — PR 9691 merged
+
+PR 9691 (the certifying at-rest arms' bodies, one home each) merged as `3e7c44c96d`, on the orchestrator's read (the tier logged at 21:20). The lane's head `953ddb2a8d` was green at every step; the merge added one more commit, the row closure, which touches only `work/`. In the PR:
+- `props.rs` `mod certifying` holds the finish, the `⊔`'s gate, the census and the flush. Each of the four arms calls it.
+- `finish.rs` `mod held_leaf` holds the `f64`/`Probe` held leaf, the `⊔`'s held leaf and their taker. Those were copied too, though the row did not list them.
+- The `Sym` arm's reason is said once, on the impl.
+- The `Interval` and `Sym` capability lanes stay two spellings. A trait default cannot hold them, and a macro reads worse; the body says why.
+- The `engine-leaves` count for `props.rs` rises 24 → 25: `certifying::census` names `ContactRecords`. It is cited to the open onecopy row.
+- The lane filed P3 E `the-certifying-arms-copy-their-capability-lanes-and-spline-chart-meetings`.
+The session is archived.
