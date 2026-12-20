@@ -41816,6 +41816,7 @@ mod presentation_rows {
             vertices: vec![vertex(3)],
         };
         let piece = |(u, v)| Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: s,
             whole: false,
