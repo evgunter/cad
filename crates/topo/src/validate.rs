@@ -8784,7 +8784,8 @@ fn end_pins<T: geom_core::Real>(
             Ok(<T as geom_core::CertifiedEnclosure>::held(self.0).ends())
         }
     }
-    Ok(T::certified(Pins(certificate))?)
+    let pins = T::certified(Pins(certificate))?;
+    Ok(pins)
 }
 
 /// **Tier 3's check 3 on one face**: the vertex's point read on the face's
