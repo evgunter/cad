@@ -306,8 +306,12 @@ fn wedge_of<T: crate::props::AtRestPolicy>(
     }
     let verdict = crate::edge_wedge(body, edge, band).ok_or(None)?;
     match verdict {
-        geom_brep::WedgeVerdict::Crease { .. } => Ok((LoopJointKind::Corner, JointRead::Fold(verdict))),
-        geom_brep::WedgeVerdict::Seam { .. } => Ok((LoopJointKind::Tangent, JointRead::Fold(verdict))),
+        geom_brep::WedgeVerdict::Crease { .. } => {
+            Ok((LoopJointKind::Corner, JointRead::Fold(verdict)))
+        }
+        geom_brep::WedgeVerdict::Seam { .. } => {
+            Ok((LoopJointKind::Tangent, JointRead::Fold(verdict)))
+        }
         geom_brep::WedgeVerdict::End { .. }
         | geom_brep::WedgeVerdict::Lamina
         | geom_brep::WedgeVerdict::Mixed(_)
