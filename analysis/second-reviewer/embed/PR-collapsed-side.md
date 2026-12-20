@@ -41,3 +41,8 @@
   - 33 findings: 19 bilateral, 9 A-only, 5 B-only. **Tally A 0, B 0**, that is R1 0 and R2 0.
   - Unilateral MINORs: A 1 (the loft-door crossing), B 0. The coder notes that coding the loft-door finding as bilateral, as the pre-note does, gives 20 / 8 / 5 with the same tally.
   - One factual disagreement: whether the "determinant dropped" and "turn dropped" mutants are equivalent (A) or a test gap (B). The fix pass's item 2.1 settles it.
+- Fix pass delivered 2026-12-20T16:21Z at `afb445ec6c`. The head is `2eba1df1cb`, the orchestrator's doc-link fix on top. Verbatim in `PR-collapsed-side/fix-pass-report.md`.
+  - R1's turn-only proof was checked and taken: Gale–Nikaido, the determinant and D·c are dropped.
+  - The growth step and `turn` are pinned. All 5 mutants go red.
+  - Certified hulls on R1's probes: P5 325 → 999, P2 1,983 → 2,976.
+- Delta check: R1, on `e989e91be6..2eba1df1cb`.
