@@ -4724,3 +4724,12 @@ The delta read of PR 9641 (frozen `bae0796c50`) is APPROVE, with 0 MAJOR and 2 M
 - the duplicate GREEN thin-slabs row is folded into EMBED's;
 - the adopt row's `64·ε` is counted.
 I merge on my own read once `gate ok` is green; the reviewer is archived.
+
+## 2026-12-20 17:58 — PR 9657 review adjudicated
+
+The single review of PR 9657 (frozen `902b6f8efb`) is APPROVE-WITH-FIXES, with 0 MAJOR and 3 MINOR. The invariant is sound: 3.3M form-level member checks and an exact rational check of the rounding found nothing. But the change does lose settled reads. An on/off differential over 268,758 asks found 15 gained and 14 lost (DEMONSTRATED), which contradicts the body's "never settled → unsettled". Decided without Ev, inside the unit's own decision: keep the meet of the two sound remainder bands (`c ± r` and `mid(v) ± alt` share the `k`s), which is never wider than either. The reviewer's probe of the meet lost 0 and gained 13. Fix list `probe/briefs/fix-form-remainder-bound.md` @ `e318333aa5` also asks for:
+- deterministic rows for the soundness mutants, since `mid` rounded inward is seen by no deterministic row;
+- doc fixes, including the `vm.is_finite()` exception;
+- the stale silhouette GREEN row dropped;
+- the census GREEN row folded into main's.
+Class (noted, not new): the census GREEN row is the fourth row of one family, each holding a count main has since passed.
