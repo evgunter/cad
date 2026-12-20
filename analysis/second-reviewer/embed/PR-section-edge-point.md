@@ -10,3 +10,4 @@
 - R1 (Fable): `session_018u3gVJh4SiemEHLv6yjhHK`, configured `claude-fable-5-2`, dispatched 2026-12-20T10:13:51Z.
 - R2 (Fable, arm FF, a separate agent): `session_018u3gVEzW5KeBSRUY3cZE1u`, configured `claude-fable-5-2`, dispatched 2026-12-20T10:13:54Z.
 - The two were dispatched concurrently on the same frozen head.
+- R1 report delivered 2026-12-20T11:41:07Z: NOT-MERGEABLE-AS-IS, 1 MAJOR (demonstrated), 5 MINOR, 3 NOTE. Kept verbatim in `lap-fix-R1-report.md` until R2 delivers.
