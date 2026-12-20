@@ -1903,7 +1903,14 @@ fn skin_strips<T: SpanLocate>(
     })
 }
 
-/// **The loft door's pinned corners, written as one point**: where
+/// **Every corner written as one point, and the loft door's pinned
+/// corners held across sections**: in every section, strip `j − 1` of a
+/// loop ends on the point strip `j` starts on (its stored vertex, placed),
+/// so the two walls that meet at a corner are skinned through one column
+/// and hold one junction row bit for bit at every v-degree. An arc's own
+/// end is its evaluation ([`segment_curve`]), within the rotation's
+/// rounding of that vertex, so the two would otherwise differ by ulps.
+/// Where
 /// `pinned(l, j, s)`, corner `j` of loop `l` (the start of strip `j`'s
 /// curves and the end of strip `j − 1`'s) holds in section `s + 1` the
 /// point it holds in section `s`, slab after slab, so a run of pinned
@@ -1935,6 +1942,11 @@ fn pin_strips<T: SpanLocate>(
         let k = lp.first().map_or(0, Vec::len);
         for j in 0..n {
             let prev = (j + n - 1) % n;
+            for section in 0..k {
+                let point = lp[j][section].control()[0];
+                let last = lp[prev][section].control().len() - 1;
+                lp[prev][section] = with_point(&lp[prev][section], last, point)?;
+            }
             for s in 0..k.saturating_sub(1) {
                 if !pinned(l, j, s) {
                     continue;
