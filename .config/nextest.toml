@@ -1517,6 +1517,10 @@ failure-output = "immediate-final"
 # and pair by pair (hosted probe, the pairs' sum over the poses, opt 1):
 #   27 s    sweep::all a_bar_tangent_to_a_pipe_is_read_at_its_horns::a_bar_tangent_to_a_pipe_is_read_at_its_horns_at_f64
 #   25 s    sweep::all a_bar_tangent_to_a_pipe_is_read_at_its_horns::a_bar_tangent_to_a_pipe_is_read_at_its_horns_at_interval
+# A loft's arc junctions read as one row of both walls, at v-degree 2
+# through three sections (hosted, alone, the fastest of three):
+#    0.56 s  sweep::all a_lofts_arc_junction_is_one_row_of_both_walls::a_lens_lofts_with_its_tips_creased
+#    0.30 s  sweep::all a_lofts_arc_junction_is_one_row_of_both_walls::a_circle_of_arcs_lofts_with_its_junctions_tangent
 # The lap rows of PR 9647's fix pass (local, gate env, opt 1, alone):
 #   37.5 s  topo injective::lap_review_rows::a_second_lap_crossing_the_first_is_two_runs
 #    4.7 s  topo injective::lap_review_rows::a_run_read_as_one_graph_is_monotone_over_its_parameters
@@ -2114,7 +2118,8 @@ not (
   (binary_id(sweep::all) & test(=rest_nested_strut::a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose)) |
   (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose)) |
   (binary_id(editor-core::all) & (test(=a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_certifies_whole_at_narrow_widths) | test(=a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_read_on_a_later_aim_certifies_whole))) |
-  (binary_id(topo) & (test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::review_a_box_answering_on_another_aim_holds_its_witness_record) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_tilted_moving_caps_turn_holds_its_members)))
+  (binary_id(topo) & (test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::review_a_box_answering_on_another_aim_holds_its_witness_record) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_tilted_moving_caps_turn_holds_its_members))) |
+  (binary_id(sweep::all) & (test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_circle_of_arcs_lofts_with_its_junctions_tangent) | test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_lens_lofts_with_its_tips_creased)))
 )
 """
 

@@ -2,7 +2,7 @@
 id: an-analytic-pairs-stations-stand-for-the-whole-edge-with-no-span-argument
 kind: issue
 title: Beside analytic faces alone the stations' agreement stands for the whole edge, its class, sign and tangency, with no argument over the spans between them
-status: parked
+status: dispatched
 opened: 2026-12-15
 priority: P1
 cost: M

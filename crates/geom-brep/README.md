@@ -24,12 +24,12 @@ escalated typed refusal, never a raw comparison.
 | Decisions | Lives in |
 |---|---|
 | C1 locus ladder | `crates/geom/src/curves.rs` (`Curve3`: Line, Circle, Ellipse, Spiric, Nurbs); `crates/geom-brep/src/intersect.rs` (`Rung`); `crates/geom-brep/src/intersect/conic_arc.rs` (the plane×cone parabola and hyperbola arcs) |
-| C2, C3 SSI and its certificate | `crates/geom-brep/src/ssi.rs` + `ssi/{march,certify,exhaust,enclose,jet,system,boundary,section,ends,pair,four}.rs`; `crates/geom-brep/src/intersect/section_bounds.rs` (the bounds a classified pair's section states, which retire the tube); `crates/geom-brep/src/row_contact.rs` (a shared row's contact class on analytic charts); `crates/geom-brep/src/within_band.rs` (the within-band reader limbs 1 and 2 read, and `ScalarLanes`, the per-scalar trait a scalar reaches it through) |
+| C2, C3 SSI and its certificate | `crates/geom-brep/src/ssi.rs` + `ssi/{march,certify,exhaust,enclose,jet,system,boundary,section,ends,pair,four}.rs`; `crates/geom-brep/src/intersect/section_bounds.rs` (the bounds a classified pair's section states, which retire the tube); `crates/geom-brep/src/row_contact.rs` (a shared row's contact class, read by C7's contact reader); `crates/geom-brep/src/within_band.rs` (the within-band reader limbs 1 and 2 read, and `ScalarLanes`, the per-scalar trait a scalar reaches it through) |
 | C4 pcurves | `crates/geom-brep/src/pcurve_cache.rs` (value, certificate), `pcurve.rs` (conic constructors), `crates/topo/src/pcurves.rs` and `pcurves/` (storage, minting, branch walk); description form in `description.rs` |
 | C5 dispatch table | `crates/geom-brep/src/intersect.rs` (`route`, the section functions); for curve pairs `crates/geom-brep/src/curve_pair.rs` (`method`, `meet`) and `curve_pair/{span,pose,polish,walk,on_surface}.rs`; for a curve against a face `crates/geom-brep/src/curve_face.rs` (`route`, `boundary`, `pose`, `cross`), `curve_face/{pose,cross}.rs`, and its doors `curve_face/{plane_crossing,line_quadric,conic_quadric,circle_torus,ellipse_torus,circle_roots,spiric_plane,composite,spline_face}.rs` |
 | C6 structure certified for every member, values in the scalar, generic certification | `crates/geom-core/src/spline/`, `crates/geom/src/curves/fit.rs` |
 | The carrier ladder (CONTACT-DESIGN C4's `Rest` table) | `crates/geom-brep/src/carrier_eq.rs` (`carrier_eq`, `CarrierDesc`, the kind-generalized ladder and the face-pair door's reading), `plane_eq.rs` (`oriented_plane_eq`, its planar arm); the face-pair door that reads it over two faces is `crates/topo/src/boolean/carrier_pair.rs` |
-| C7 tangency | `crates/geom-brep/src/tangent.rs`, `enters.rs`, `conic_bend.rs` (a conic edge's side of a plane one order down), `locus.rs` (the closed-form tangent locus, the `Tangent` witness lane); marks in `crates/topo/src/validate.rs` (`ContactMark`) |
+| C7 tangency | `crates/geom-brep/src/tangent.rs`, `contact.rs` (the contact reader: an edge's class over the whole edge), `edge_wedge.rs` (the turn bound, `WedgeWalk::covers`), `enters.rs`, `conic_bend.rs` (a conic edge's side of a plane one order down), `locus.rs` (the closed-form tangent locus, the `Tangent` witness lane); marks in `crates/topo/src/validate.rs` (`ContactMark`) |
 | C8 fillets | `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
 | C9 certification arithmetic | `crates/geom-core/src/interval/certification.rs` (the certification doors), `interval.rs`, `spline/hull.rs`, `spline/compose/{tensor,patch}.rs`; the importers in `scripts/gates/certification-doors.sh` |
 | C10 BVH | `crates/bvh` |
@@ -79,11 +79,13 @@ bound read per surface. It picks its curve by construction rather than
 by measurement, so it owes no transversality margin; what its
 certificate does measure is decided with a margin, as everything the
 kernel measures is. A shared row also reads its contact class over the
-whole row, never at sampled feet alone (C7's contact reader; today's
-means for two analytic walls is `row_contact`). Two walls, spline or
-analytic, must cross along all of it or touch along all of it, as a
-blend's section between two bands does; a row that does neither
-refuses, and so does a row that reaches its chart's singular point (a
+whole row, never at sampled feet alone (today's means: C7's contact
+reader, through `row_contact`). Two walls must cross along all of it,
+or touch along all of it where the reader reads a touch: two analytic
+walls, or two spline walls whose charts hold the same net along the
+row, as a blend's section between two bands does (a touching row whose
+two charts hold different nets is not read, and refuses); a row that
+does neither refuses, and so does a row that reaches its chart's singular point (a
 cone's apex). A spline wall's row on an implicit partner (a side of the
 wall's domain within ε of the partner's surface, such as a lofted
 wall's rim on a plane face) is the edge as it stands: exact on the
@@ -1984,16 +1986,26 @@ geometry and never by the class the stations read:
   cone's ruling and a spindle's meridian), is a trigonometric polynomial of known degree in the carrier's
   angle, decided over the edge on the half-angle ladder, which also
   gives a mixed edge its exact bracket;
-- an edge that is a row of both faces' spline charts:
-  `det(B′, D₊, D₋)`, `B` the row and `D` each chart's derivative across
-  it, is a B-spline whose control coefficients bound it;
+- an edge that is a row of both faces' spline charts, the two charts
+  holding the same net along it: `det(B′, D₊, D₋)`, `B` the row and `D`
+  each chart's derivative across it, is a B-spline whose control
+  coefficients bound it;
+- a spline wall's row against a plane: the row is decided within the
+  band of the plane over each knot span (its distance's control
+  coefficients against the plane, `contact_row_on_plane`), so the
+  plane holds its points within the band; the plane's normal is one vector everywhere,
+  so `(N × n)·B′`, `N` the wall's chart normal along the row, is the
+  sine at those points, a B-spline bounded as the row of two charts is
+  (`contact::plane_cover`);
 - a crease anywhere else: the turn bound (each face's normal turns
   across a span by at most its largest principal curvature times the
   length of its points' path, `NurbsLane::window_normal_turn` and
   `CellResolution::LADDER` on a spline chart, the least principal
-  radius along the carrier on an analytic face; the carrier's tangent
-  by its curvature bound times its length), bisecting a span it does
-  not carry (`WedgeWalk::covers`).
+  radius along the carrier on an analytic face, a cone's by how far its
+  azimuth turns; the carrier's tangent by its curvature bound times its
+  length), bisecting a span it does not carry (`WedgeWalk::covers`); on
+  a shared row whose two charts hold different nets, the crossing
+  reading over the row's cover (`ssi::row_crossing`).
 
 Curved
 contact census is CONTACT-DESIGN's, at `crates/topo/README.md`.
