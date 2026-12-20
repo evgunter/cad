@@ -2,11 +2,13 @@
 id: a-faces-loop-reads-each-joint-off-the-body
 kind: unit
 title: A planar face's loop reads each joint off the body, a corner or a tangent from the edge between its two walls, at every lane (FACELOOP U1)
-status: open
+status: closed
 opened: 2026-11-22
+closed: 2026-12-20
 priority: P1
 cost: M
 parent: a-faces-loop-or-closed-trace-cannot-become-a-profile-loop
+branch: faceloop/joint-off-the-body
 ---
 
 
@@ -149,3 +151,83 @@ None closes. It is the "first check for a spec" of
 **Single (FULL)**, difficulty **M**: a read at three lanes whose
 correctness turns on what is margin-free, which a reviewer must check
 against the tests' lanes, not take on reading.
+
+## Closed
+
+Landed on `faceloop/joint-off-the-body`: `topo::face_loop_joints`
+(`crates/topo/src/loop_joints.rs`), generic at `T: AtRestPolicy` as
+`topo::edge_wedge` is. For each cycle loop of a face (the outer loop,
+then each ring) it answers each vertex's joint: the arriving and
+leaving loop edges, the third edge from the vertex's orbit
+(`Body::vertex_orbit_linked`), the kind (`LoopJointKind::Corner` or
+`Tangent`) and where it was read (`JointRead`). The reads go in the
+row's order: one surface record on both sides (`edge_wedge`'s
+`one_surface_seam`, through a new `one_surface_seam_of`); the stored
+description (`Intersection` a corner, `TangentIntersection` a
+tangency); the fold, through `verdict_of` at `Role::Check` (a new
+`edge_wedge_class` beside `edge_wedge`, which hands back the class
+alone, so the read copies no composition). Refusals
+(`LoopJointRefusal`), each naming the vertex and the edges: `Slit`,
+`Valence`, `Undecided` (the fold's class neither a decided crease nor
+a seam), `Unread`, `NoFace`. Nothing calls the read; U2 is its caller.
+
+**First check, measured.** Both pass, so plan question 4 does not
+block:
+
+1. The pipe's two half-cylinder walls are ONE surface record: each rim
+   joint reads by identity, no margin, at `f64`, `Interval`,
+   `Sym<Interval>` over the box of `R`, `r`, `d` and the replay.
+2. The extruded stadium's lateral edges at its drawn tangent joints
+   store `TangentIntersection`, so the sweep does record a drawn smooth
+   joint on the edge it mints. The fold reads them `Seam` at every lane
+   too.
+
+The filleted box's wall-to-blend edges store `TangentIntersection`
+(the box's eight top joints read tangent, stored, at `f64`, `Interval`
+and the replay). The box's vertical edges store `Intersection`.
+
+**"Interval over a box".** Plain `Interval` binds no span of width
+since ERROR-DESIGN E1 (`analysis.rs`'s `SpanRefusal`), so the rows read
+`Interval` at the point and `Sym<Interval>` over the analyzed box, the
+lane the bore pin reads over. The filleted box refuses over a box of
+width at its fillet, before any read: filed as
+`work/boxfinish/a-filleted-boxs-contact-edge-escalates-its-tangent-hull-over-a-box-of-width.md`.
+
+**A stored tangency that is an end.** `TangentIntersection` is stored
+for a seam and for an end alike (`WedgeWalk::description`). An end is
+a cusp of the loop, which the lattice declares as `Cusp`, not a
+tangent joint. The read takes the store's tangency and refuses
+(`Undecided`) only where the fold decides an end or a lamina. No
+fixture holds such an edge; U2 decides whether a cusp joint is lowered
+or refused.
+
+**The `Sym` replay and laundered constants.** The row's
+`scripts/gates/from-f64-sites.tsv` no longer exists: owed sites are
+`// from_f64: owed(…)` markers in the source
+(`scripts/gates/from-f64-allowlist.sh`). Checked by reading, not
+measured: no marked site lies on the extrude's planar cap or lateral
+edges. On the fillet's path the one marked site is the blend door's
+retry after a refusal (`sweep::blend::build`'s `shown_at_the_door`),
+which a fillet that builds does not take. The fold's one marked site
+(`WedgeWalk::around_circle`) is the rim walk, not `along_edge`. The
+identity and stored reads read no value at all.
+
+**Tests.** `crates/topo/src/loop_joints.rs`'s tests: a scaffolded
+cube's corners off the fold at `f64` and `Interval`, a strut at a
+corner (`Slit` on its face, `Valence` 4 on the two others), a
+pillow's valence 2, a corner `4ε` off straight (`Undecided`, `InBand`),
+a stale face. `crates/editor-core/tests/a_faces_loop_reads_each_joint_off_the_body.rs`:
+the box's top, the pipe's end cap, the stadium and the filleted box's
+top at the lanes above. Three of those rows are in the slow set
+(`.config/nextest.toml`).
+
+**Sweep** (the shape: a profile joint written off a body's loop by
+its two edges' directions). Hits, all not this unit's: no site lowers
+a body's loop to profile steps today (`ProgramStep` is built from a
+body nowhere in `editor-core/src`, which has no carrier `deriv` read at
+all; `trace.rs` and `viewer/src/sketch.rs` interpret authored steps).
+`topo::tied_vertex`, `boolean/arcs.rs` and `boolean/reduce.rs` read
+edge tangents at a vertex (`walk_tangents`) to decide geometry, not a
+profile joint. The blind spot is a lowering spelled without those
+names, which only U2 will add.
+

@@ -2,12 +2,12 @@
 id: a-profile-on-a-face-holds-that-faces-outline-or-a-hole
 kind: unit
 title: A profile drawn on a face holds that face's outline, or the hole through a named edge, lowered at each evaluation and its pieces named by source edge (FACELOOP U2)
-status: parked
+status: open
 opened: 2026-11-22
 priority: P1
 cost: H
+design: true
 parent: a-faces-loop-or-closed-trace-cannot-become-a-profile-loop
-blocked_on: [a-faces-loop-reads-each-joint-off-the-body]
 ---
 
 
@@ -185,3 +185,9 @@ refuses.
 **Dual**, difficulty **H**: a persisted form and a persisted name
 variant (names are forever), and a lowering read at three lanes whose
 joints must never be re-decided.
+
+- 2026-12-20 — U1 closed on `faceloop/joint-off-the-body`
+  (`topo::face_loop_joints`; its `## Closed` has the first check's
+  measurements), so this row is no longer parked on it. The plan's open
+  questions 1–3 are still open on it, hence `design: true`.
+

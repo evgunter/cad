@@ -184,6 +184,25 @@ pub(crate) fn edge_wedge_at<T: crate::props::AtRestPolicy>(
     ))
 }
 
+/// [`edge_wedge`]'s class ([`geom_brep::WedgeClass`]), for a reader that
+/// routes on the class alone (a loop's joint,
+/// [`crate::face_loop_joints`]): its sign and end recorded as checks.
+pub(crate) fn edge_wedge_class<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    band: Band,
+) -> Option<geom_brep::WedgeClass> {
+    let read = walk_of(body, edge, band)?;
+    let reach_read = crate::edge_wedge_reach(body, edge, band)?;
+    Some(geom_brep::WedgeClass::from(verdict_of(
+        body,
+        &read,
+        reach_read.bounds(),
+        band,
+        geom_core::k_stats::Role::Check,
+    )))
+}
+
 /// **What an edge's wedge demands it store**
 /// ([`geom_brep::WedgeWalk::description`]): its [`edge_wedge`] over its
 /// two faces' surface records, read off the walk the verdict was read

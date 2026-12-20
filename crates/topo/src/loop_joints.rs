@@ -12,8 +12,10 @@
 //! by identity (`edge_wedge`'s `one_surface_seam`); the third edge's
 //! stored description, a transverse `Intersection` (a crease) or a
 //! `TangentIntersection` (a tangency); and only then the whole-edge
-//! fold ([`crate::edge_wedge`]), whose verdict must be a decided crease
-//! or seam.
+//! fold ([`crate::edge_wedge`]), whose class must be a decided crease
+//! or seam. A stored tangency is a seam or an end, and an end is a cusp
+//! of the loop, no tangent joint: where the fold decides one, the read
+//! refuses.
 
 use geom_core::Band;
 
@@ -41,7 +43,7 @@ pub enum JointRead {
     Stored,
     /// The whole-edge fold decided it ([`crate::edge_wedge`]), on a
     /// margin.
-    Fold(geom_brep::WedgeVerdict),
+    Fold(geom_brep::WedgeClass),
 }
 
 /// **One joint of a face's loop** ([`face_loop_joints`]).
@@ -106,9 +108,10 @@ pub enum LoopJointRefusal {
         /// How many edges meet there.
         valence: usize,
     },
-    /// The edge between the walls states neither a crease nor a
-    /// tangency, and the fold's verdict on it is neither a decided
-    /// crease nor a seam.
+    /// The fold's class of the edge between the walls is neither a
+    /// decided crease nor a seam, where that edge states neither a
+    /// crease nor a tangency; or it is an end, where the edge states a
+    /// tangency: a cusp of the loop, no tangent joint.
     Undecided {
         /// The vertex.
         vertex: VertexKey,
@@ -118,8 +121,8 @@ pub enum LoopJointRefusal {
         leaving: EdgeKey,
         /// The edge between their walls.
         between: EdgeKey,
-        /// The fold's verdict.
-        verdict: geom_brep::WedgeVerdict,
+        /// The fold's class.
+        class: geom_brep::WedgeClass,
     },
     /// The edge between the walls has no wedge to read: it carries no
     /// certified curve, or a face beside it has no surface yet.
@@ -159,11 +162,11 @@ impl core::fmt::Display for LoopJointRefusal {
                 arriving,
                 leaving,
                 between,
-                verdict,
+                class,
             } => write!(
                 f,
                 "{vertex}, where {arriving} meets {leaving}: the edge between their walls, \
-                 {between}, reads {verdict:?}, neither a decided crease nor a seam"
+                 {between}, reads {class:?}, neither a decided crease nor a seam"
             ),
             Self::Unread {
                 vertex,
@@ -256,13 +259,13 @@ fn joint<T: crate::props::AtRestPolicy>(
         });
     };
     let between = crate::live::proven(&body.half_edges, third, crate::EntityId::HalfEdge).edge;
-    let (kind, read) = wedge_of(body, between, band).map_err(|verdict| match verdict {
-        Some(verdict) => LoopJointRefusal::Undecided {
+    let (kind, read) = wedge_of(body, between, band).map_err(|class| match class {
+        Some(class) => LoopJointRefusal::Undecided {
             vertex,
             arriving: arriving_edge,
             leaving: leaving_edge,
             between,
-            verdict,
+            class,
         },
         None => LoopJointRefusal::Unread {
             vertex,
@@ -282,49 +285,30 @@ fn joint<T: crate::props::AtRestPolicy>(
 }
 
 /// The joint an edge between two walls makes (module docs): `Err` with
-/// the fold's verdict where it is neither a decided crease nor a seam,
-/// with `None` where the edge has no wedge to read.
+/// the fold's class where it is no joint, with `None` where the edge has
+/// no wedge to read.
 fn wedge_of<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
     band: Band,
-) -> Result<(LoopJointKind, JointRead), Option<geom_brep::WedgeVerdict>> {
+) -> Result<(LoopJointKind, JointRead), Option<geom_brep::WedgeClass>> {
+    use geom_brep::{EdgeDescription as D, WedgeClass as C};
     if crate::edge_wedge::one_surface_seam_of(body, edge).is_some() {
         return Ok((LoopJointKind::Tangent, JointRead::OneSurface));
     }
     let curve = body.edge(edge).and_then(|e| e.certified()).ok_or(None)?;
-    match curve.description() {
-        geom_brep::EdgeDescription::Intersection { .. } => {
-            return Ok((LoopJointKind::Corner, JointRead::Stored));
-        }
-        geom_brep::EdgeDescription::TangentIntersection { .. } => {
-            // A stored tangency is a seam or an end; an end is a cusp of
-            // the loop, no tangent joint, so a fold that decides one
-            // refuses. Any other verdict leaves the store's word.
-            return match crate::edge_wedge(body, edge, band) {
-                Some(
-                    verdict @ (geom_brep::WedgeVerdict::End { .. }
-                    | geom_brep::WedgeVerdict::Lamina),
-                ) => Err(Some(verdict)),
-                _ => Ok((LoopJointKind::Tangent, JointRead::Stored)),
-            };
-        }
-        geom_brep::EdgeDescription::OnPair { .. }
-        | geom_brep::EdgeDescription::Chart(_)
-        | geom_brep::EdgeDescription::Scaffold(_) => {}
-    }
-    let verdict = crate::edge_wedge(body, edge, band).ok_or(None)?;
-    match verdict {
-        geom_brep::WedgeVerdict::Crease { .. } => {
-            Ok((LoopJointKind::Corner, JointRead::Fold(verdict)))
-        }
-        geom_brep::WedgeVerdict::Seam { .. } => {
-            Ok((LoopJointKind::Tangent, JointRead::Fold(verdict)))
-        }
-        geom_brep::WedgeVerdict::End { .. }
-        | geom_brep::WedgeVerdict::Lamina
-        | geom_brep::WedgeVerdict::Mixed(_)
-        | geom_brep::WedgeVerdict::InBand(_) => Err(Some(verdict)),
+    let stored = match curve.description() {
+        D::Intersection { .. } => return Ok((LoopJointKind::Corner, JointRead::Stored)),
+        D::TangentIntersection { .. } => true,
+        D::OnPair { .. } | D::Chart(_) | D::Scaffold(_) => false,
+    };
+    let class = crate::edge_wedge::edge_wedge_class(body, edge, band).ok_or(None)?;
+    match (stored, class) {
+        (true, C::End { .. } | C::Lamina) => Err(Some(class)),
+        (true, _) => Ok((LoopJointKind::Tangent, JointRead::Stored)),
+        (false, C::Crease) => Ok((LoopJointKind::Corner, JointRead::Fold(class))),
+        (false, C::Seam { .. }) => Ok((LoopJointKind::Tangent, JointRead::Fold(class))),
+        (false, C::End { .. } | C::Lamina | C::Mixed(_) | C::InBand(_)) => Err(Some(class)),
     }
 }
 
@@ -357,11 +341,9 @@ mod tests {
             assert_eq!(joints.len(), 4, "{face}: four joints");
             for joint in joints {
                 assert_eq!(joint.kind, LoopJointKind::Corner, "{face}: {joint:?}");
-                assert!(
-                    matches!(
-                        joint.read,
-                        JointRead::Fold(geom_brep::WedgeVerdict::Crease { .. })
-                    ),
+                assert_eq!(
+                    joint.read,
+                    JointRead::Fold(geom_brep::WedgeClass::Crease),
                     "{face}: {joint:?}"
                 );
                 let (a, b) = body.edge_vertices(joint.between).unwrap();
@@ -468,13 +450,11 @@ mod tests {
             tol,
         );
         match face_loop_joints(&body, ops.seed.face, band()) {
-            Err(LoopJointRefusal::Undecided {
-                between, verdict, ..
-            }) => {
+            Err(LoopJointRefusal::Undecided { between, class, .. }) => {
                 assert_eq!(between, ops.struts[1].edge, "the strut at the flat corner");
                 assert!(
-                    matches!(verdict, geom_brep::WedgeVerdict::InBand(_)),
-                    "{verdict:?}"
+                    matches!(class, geom_brep::WedgeClass::InBand(_)),
+                    "{class:?}"
                 );
             }
             other => panic!("the flat corner refuses: {other:?}"),
