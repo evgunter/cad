@@ -124,28 +124,23 @@ fn at_place<T: Real<Value = T>>(x: f64) -> T {
 }
 
 macro_rules! value_views {
-    (@lift $f:ident) => { |s| $f.of(s) };
-    (@lift $f:ident sealed) => { &$f };
-    ($($family:ident: $($ty:ident)::+ $(, $sealed:ident)?;)*) => {$(
-        /// The family `Real::view` maps this type through.
+    ($($family:ident: $($ty:ident)::+;)*) => {$(
+        /// The family `Real::view` reads this type through.
         struct $family;
 
         impl geom_core::OverScalar for $family {
             type At<S: Real> = $($ty)::+<S>;
 
-            fn map<S: Real, U: Real>(
-                x: &$($ty)::+<S>,
-                f: impl geom_core::lift::Lift<S, U>,
-            ) -> $($ty)::+<U> {
-                x.map_scalar(value_views!(@lift f $($sealed)?))
+            fn projected<S: Real>(x: &$($ty)::+<S>) -> $($ty)::+<S::Value> {
+                geom_core::scalar_map::MapScalar::projected(x)
             }
         }
 
         impl<T: Real> $($ty)::+<T> {
-            /// This geometry without its tangent ([`Real::without_tangent`]
-            /// of every scalar it holds): itself, borrowed, where the
-            /// scalar carries none, and a copy at a dual. Places are
-            /// evaluated on it.
+            /// This geometry without its tangent: itself, borrowed, where
+            /// the scalar carries none, and its projection at a dual
+            /// ([`geom_core::scalar_map::MapScalar::projected`]). Places
+            /// are evaluated on it.
             #[must_use]
             pub fn value_view(&self) -> geom_core::ValueView<'_, $($ty)::+<T::Value>> {
                 T::view::<$family>(self)
@@ -155,8 +150,8 @@ macro_rules! value_views {
 }
 
 value_views! {
-    CurveValues: crate::curves::Curve3, sealed;
-    SurfaceValues: crate::surfaces::Surface, sealed;
+    CurveValues: crate::curves::Curve3;
+    SurfaceValues: crate::surfaces::Surface;
     NurbsCurve2Values: crate::curves::NurbsCurve2;
     NurbsCurve3Values: crate::curves::NurbsCurve3;
     NurbsSurfaceValues: crate::surfaces::NurbsSurface;

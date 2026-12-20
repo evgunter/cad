@@ -19,7 +19,7 @@ use super::*;
 /// a line edge's far vertex, which one reader takes (`rest::on_carrier`);
 /// every reading of it is decided at both bounds of its reaches together
 /// ([`metric::settle_at_sides`]).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub(crate) struct Dir<T: Real> {
     /// `Σ wᵢ·ûᵢ`.
     v: Vec3<T>,
@@ -228,17 +228,7 @@ impl<T: Decide> Dir<T> {
     }
 }
 
-impl<T: Real> Dir<T> {
-    /// This direction on the value channel.
-    pub(crate) fn without_tangent(self) -> Dir<T::Value> {
-        Dir {
-            v: self.v.map(Real::without_tangent),
-            spread: self.spread.without_tangent(),
-            extent: self.extent.without_tangent(),
-            far: self.far.map(|f| f.map(Real::without_tangent)),
-        }
-    }
-}
+impl<T: Real> Dir<T> {}
 
 impl<T: Decide> Dir<T> {
     /// **This direction's side of the plane through the cone's point of

@@ -16,7 +16,7 @@ Opened by splitting BOXFINISH (its log, 2026-12-20). The read door (PR 8459) has
 
 - `a-values-validity-and-a-selections-arm-are-not-read-through-the-door` (M): validity and a selection's arm through the door, each with its own row, as the sign is.
 - `a-validity-check-an-arm-choice-and-an-off-log-check-stop-at-the-values-non-answer` (M).
-- `bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand` (H): the bracket unit. Two parked BOXFINISH rows wait on it (`tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it`, `an-incidence-certificate-lifts-an-edges-residual-to-plain-interval-over-a-box`).
+- `bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand` (H): the bracket unit. Two parked rows here wait on it (`tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it`, `an-incidence-certificate-lifts-an-edges-residual-to-plain-interval-over-a-box`).
 - `sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression` (M).
 
 ### P2
@@ -33,4 +33,4 @@ Opened by splitting BOXFINISH (its log, 2026-12-20). The read door (PR 8459) has
 
 ## Beside this track
 
-The lanes' lift to plain `Interval` (`tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it` and the rows cut from it or decided with it) stays on BOXFINISH while PR 9104 edits that row; it is this track's to claim once 9104 lands.
+The lanes' lift to plain `Interval` (`tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it` and the rows cut from it or decided with it) moved here from BOXFINISH on 2026-12-20, after PR 9104 landed.

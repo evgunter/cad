@@ -151,16 +151,16 @@ struct Fixture<T: geom_core::Real> {
 fn fixture<T: Certifies>(off: f64) -> Fixture<T> {
     let lift = |x: f64| T::from_f64(x);
     Fixture {
-        carrier: ruling(off).map_scalar(geom_core::lift::Stated(lift)),
-        plane: plane().map_scalar(geom_core::lift::Stated(lift)),
-        wall: Surface::Nurbs(Arc::new(wall().map_scalar(lift))),
-        diagonal_plane: diagonal_plane().map_scalar(geom_core::lift::Stated(lift)),
+        carrier: ruling(off).fixture_at(geom_core::lift::Stated(lift)),
+        plane: plane().fixture_at(geom_core::lift::Stated(lift)),
+        wall: Surface::Nurbs(Arc::new(wall().fixture_at(lift))),
+        diagonal_plane: diagonal_plane().fixture_at(geom_core::lift::Stated(lift)),
         pair: {
             let (a, b, carrier) = pair_charts(off);
             (
-                a.map_scalar(lift),
-                b.map_scalar(lift),
-                carrier.map_scalar(geom_core::lift::Stated(lift)),
+                a.fixture_at(lift),
+                b.fixture_at(lift),
+                carrier.fixture_at(geom_core::lift::Stated(lift)),
             )
         },
     }

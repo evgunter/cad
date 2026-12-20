@@ -68,7 +68,7 @@ impl Pose {
             frame,
             geom_core::Size::fixture(self.radius),
         ))
-        .map_scalar(geom_core::lift::Stated(T::from_f64))
+        .fixture_at(geom_core::lift::Stated(T::from_f64))
     }
 
     fn torus<T: Real>(&self) -> geom::Surface<T> {
@@ -76,7 +76,7 @@ impl Pose {
         let frame = geom::Frame::admitted(p3(self.t_center), axis, axis.orthonormal_basis().0)
             .unwrap_or_else(|| panic!("a pose's torus frame is rigid within rounding"));
         geom::Surface::Torus {
-            frame: frame.map_scalar(T::from_f64),
+            frame: frame.fixture_at(T::from_f64),
             ring: geom::RingTorus::fixture_at(self.big, self.small, geom_core::Tol::witness()),
         }
     }
