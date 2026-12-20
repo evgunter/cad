@@ -8920,8 +8920,8 @@ mod normal_fault_rows {
 /// the cross-solid backstop, whose sentence for either row of
 /// [`TouchUnread::NormalFault`] is the kernel's
 /// (`TouchUnread::backstop_sentence`). [`wedge`], which the Boolean also
-/// reads on a result whose operands may hold such a torus (at a dual,
-/// tier 2 alone), carries the row instead, and its touch sentences render
+/// reads on a result whose operands may hold such a torus, carries the
+/// row instead, and its touch sentences render
 /// an invalid input through the convention's own clause and lever
 /// (`TouchUnread::sentence`).
 fn at_rest_fault(why: &crate::face_normal::NormalAtError) -> bool {

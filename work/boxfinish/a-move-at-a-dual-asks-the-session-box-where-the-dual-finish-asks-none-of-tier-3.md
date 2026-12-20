@@ -28,8 +28,9 @@ a dual's finished body is the base's beside the dual body
 (`topo::OverBase`), and its move is the base's own move of its base
 body (which carries the base's verdict and asks the session box as a
 base-scalar move does), with the dual body mapped beside it and nothing
-asked of it (`over_base::moved_dual`). A brick at z = 1e30 no longer
-builds at a dual at all (the dual's edge door refuses its edges outside
-the session box), so the far brick is reached by a move: moved there at
-`Dual64` and `Dual<Interval>` it refuses as its base's move does,
-finding for finding (`topo` `over_base::rows::a_far_brick_reached_by_a_move_refuses_as_its_base`).
+asked of it. A placement and a graft at a dual ask the box of the base
+too, by type (`FinishedBody::asked_at`, `placed_image`). The edge door
+refuses a brick built at z = 1e30 at every scalar, so the far brick is
+reached by a move: moved there at `Dual64` and `Dual<Interval>` it
+refuses as its base's move does, finding for finding (`topo`
+`over_base::rows::a_far_brick_reached_by_a_move_refuses_as_its_base`).

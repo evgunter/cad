@@ -168,12 +168,9 @@ fn carried_far<T: Decide + AtRestPolicy>() -> Body<T> {
 /// two findings are pinned as they stand, and the pin flips the day a
 /// dual's finish words this as its base does.
 ///
-/// So the base gate's own box check, run from a dual's finish, is red
-/// under no row: every body handed a finish here, its edges past the box,
-/// stops at the copy's edge door first. A body whose faces reach past the
-/// box while its edges do not (a sphere cap bulging past a face of the
-/// box, its rim inside) would reach it; no fixture at every scalar builds
-/// one.
+/// A body past the box with every edge inside it reaches the base gate's
+/// own box check instead: `over_base_delta_rows`' cone cap, its apex
+/// alone past the wall.
 #[test]
 fn a_far_body_at_a_duals_finish_refuses_by_its_copys_edge_door() {
     use crate::finish::FindingFamily;

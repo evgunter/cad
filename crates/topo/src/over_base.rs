@@ -539,11 +539,12 @@ where
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod rows {
-    //! **A dual's finish refuses where its base's refuses, finding for
-    //! finding**: on bodies the base's gate refuses and a tier-2 finish
-    //! would admit (a split rim, an inside-out brick, a brick outside the
-    //! session box), and on an edge the dual's edge door builds and the
-    //! base's door refuses at its checks 3 to 6.
+    //! **A dual's finish refuses where its base's refuses**: finding for
+    //! finding where the base's gate runs (a split rim, an inside-out
+    //! brick, a brick moved past the session box), and as one of the
+    //! base's findings where the copy stops first (an edge the dual's edge
+    //! door builds and the base's door refuses at its checks 3 to 6); and a
+    //! placement and a graft at a dual ask the session box of the base.
 
     use geom_core::{Decide, Dual64, DualInterval, Interval, Point3, Tol};
 
@@ -781,10 +782,13 @@ mod rows {
         (asked, grafted)
     }
 
-    /// **A placement and a graft at a dual ask the session box of the
-    /// base**, finding for finding the base's own asks. Red with a dual's
-    /// ask switched off (`OverBase::asked_at` or `placed_image` asking
-    /// nothing): the dual then places the brick 2 km off.
+    /// **A placement and a graft at a dual refuse past the session box as
+    /// the base's own asks do**, finding for finding. Red with a dual's ask
+    /// switched off (`OverBase::asked_at` or `placed_image` asking
+    /// nothing): the dual then places the brick 2 km off. It does not tell
+    /// the base's ask from one asked of the dual body, which decides alike
+    /// on the value channel; that the ask is the base's is held by type
+    /// (the module docs).
     #[test]
     fn a_placement_and_a_graft_at_a_dual_ask_the_box_of_the_base() {
         assert_eq!(placed_far::<Dual64>(), placed_far::<f64>(), "Dual64");

@@ -409,9 +409,10 @@ fn crossing_body_at<T: geom_core::Decide + geom_core::Bounds + topo::AtRestPolic
 /// outer shells under one solid, crossing, refuse at the finish
 /// (`SolidOuterShells`), at `f64` and at a dual, whose finish is the
 /// base's gate over the body copied out, so no verb is handed one. The
-/// sort's own refusal of such a body (`PieceSortError::Crossing`,
-/// `Overlapping`) is reached by no verb at any scalar; `pieces.rs`'s rows
-/// hold it at the sort.
+/// sort's own refusals are held elsewhere: `PieceSortError::Overlapping`
+/// by a document's split of an overlapping assembly
+/// (`editor-core` `ops_over_an_overlapping_assemble`), and both it and
+/// `Crossing` at the sort by `pieces.rs`'s rows.
 #[test]
 fn a_body_whose_pieces_cannot_be_read_does_not_finish() {
     refused_as_two_outer_shells("the crossing body", &crossing_body());

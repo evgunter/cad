@@ -543,10 +543,11 @@ fn own_document_builds_at_dual64_with_f64_value_channel() {
     let tol = Tol::witness();
     let p_f = product_recorded(&doc, &ev_f, tol);
     let p_d = product_recorded(&doc, &ev_d, tol);
-    // The two arms agree exactly: a dual's gate is its base's, run on
-    // the aggregate copied out, so where the `f64` gate refuses (this
-    // document at tight ε, where `props_quad_converged` escalates on the
-    // arc-walled split) the dual's refuses alike (DUAL-DESIGN DL3).
+    // The two arms' products agree exactly, whatever each answers: a
+    // dual's gate is its base's, run on the aggregate copied out
+    // (DUAL-DESIGN DL3). At the rows' ε both gather, so this compares two
+    // products and no gate refusal; a refusal at the gate is compared
+    // node for node by `a_dual_builds_gate_refuses_where_its_record_does`.
     assert_eq!(
         format!("{:?}", p_f.as_ref().map(drop)),
         format!("{:?}", p_d.as_ref().map(drop)),

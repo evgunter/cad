@@ -463,29 +463,42 @@ leaf types are `topo::OverBase`: the base scalar's finished body or
 leaf, with the dual body beside it. `finish`, `finish_assembled`,
 `leaf` and `take` copy out (`topo::copy_out`) and run the base's own; at
 an `Interval` base the copy is the base's leaf and its taker finishes.
-The census and the flush read the base. A move is the base's move,
-asking nothing of the dual body. A refused copy reads as the base
-validator's own finding for the record it stopped on
-(`CopyOutError::finding`). `Replay` is a box scalar's leaf only.
+The census, the flush, the records and the move are the base's; the
+session box a placement or a graft asks is asked of the base, by type
+(`FinishedBody::asked_at` and `placed_image`, no default; the pub door
+`session_box_at` bounded on a scalar with no tangent; the edge door's
+box read on the value). A refused copy reads as the base validator's
+finding for the record it stopped on, one of the findings the base's
+gate names of that defect (`CopyOutError::finding`). `Replay` is a box
+scalar's leaf only.
 
-- The three bodies refuse at `Dual64` and `Dual<Interval>` as at their
-  base, finding for finding (`topo` `over_base::rows`); the far brick
-  no longer builds at a dual (the dual's edge door refuses it outside
-  the session box), so it is reached by a move.
+- The split rim and the inside-out brick refuse at `Dual64` and
+  `Dual<Interval>` as at their base, finding for finding. The edge door
+  refuses a brick built at z = 1e30 at every scalar, so the far brick
+  is reached by a move, which refuses as the base's move does (`topo`
+  `over_base::rows`). A body past the box with its edges inside (a cone
+  cap's apex) reaches the base gate's box check at a dual's finish
+  (`over_base_delta_rows`).
 - An edge the base's door refuses at checks 3 to 6 refuses at the dual's
   finish; `a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six`
   closed with it, and the riding move row too.
 - Node for node, over the corpus and four refusing documents, a dual
-  build bound to no record stands where its plain build stands
-  (`editor-core` `a_dual_builds_gate_refuses_where_its_record_does`).
+  build bound to no record stands where its plain build stands, its
+  refusals compared whole (`editor-core`
+  `a_dual_builds_gate_refuses_where_its_record_does`); the finish gate's
+  checks are held at `topo` on raw bodies, one row per check a mutant
+  of the dual finish skips.
 - Finishes: a dual build runs every finish its plain build runs, at an
-  `f64` and an `Interval` base; one more at a `⊔` over finished
-  arrivals, filed as
-  `a-duals-gather-derives-the-verdicts-its-finished-arrivals-hold`.
+  `f64` and an `Interval` base, but for two pinned exceptions, filed:
+  `a-duals-gather-derives-the-verdicts-its-finished-arrivals-hold` and
+  `a-dual-build-of-a-traced-profile-runs-a-whole-nominal-build-inside-itself`.
 - Not done here, filed:
   `a-duals-role-read-copies-its-operand-out-though-the-operands-finish-holds-the-base`
-  (the piece sort's copy per read).
-- Cost at one slot, corpus, test profile, one thread: a dual build is
-  1.17 plain builds. The request unit
-  (`a-sensitivity-request-is-one-gated-build-and-the-record-goes`) is
-  next.
+  (the piece sort's copy per read) and
+  `a-finished-body-hands-its-dual-body-to-every-reader-through-deref`.
+- Cost at one slot, over the corpus: the ratio of totals read 1.17 to
+  1.26 plain builds over boxes and loads (per document 0.79 to 1.83);
+  the tour's stack-ups are not measured
+  (`the-tours-stackup-cost-at-the-switch-is-not-measured`). The request
+  unit (`a-sensitivity-request-is-one-gated-build-and-the-record-goes`)
+  is next.

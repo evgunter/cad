@@ -11,11 +11,15 @@
 //! past the session box, read by a `⊔`, a `∪` and a `⊖`. The session box
 //! is asked there of the base, by type (`topo::FinishedBody::asked_at`,
 //! `placed_image`): with a dual's ask switched off, these documents build
-//! at `Dual64` and the row parts. No document a door builds reaches a
+//! at `Dual64` and the row parts. It cannot tell the base's ask from one
+//! asked of the dual body, which decides alike on the value channel; the
+//! type holds that. No document a door builds reaches a
 //! `NotFinished` at `f64` (a door's finish refusing its own result is a
 //! kernel defect, and every door refuses its input first), so the finish
 //! gate's own checks are held at `topo` by `over_base::rows` and its
-//! review rows, finding for finding, on bodies built raw.
+//! review and delta rows, on bodies built raw: finding for finding where
+//! the base's gate runs, one of the base's findings where the copy stops
+//! first.
 //!
 //! The record still binds a production dual run; this row is the
 //! comparison that binding makes possible. A slow-set row.
@@ -162,9 +166,11 @@ fn a_dual_builds_gate_refuses_where_its_record_does_node_for_node() {
 /// bodies, the copy-out and the base's finish of the copy run again
 /// alone, for their share. That half copies and gates every node's body,
 /// where the build gates each at its own finish, so its shares are a
-/// ceiling. A measurement, not a gate: timing on a shared runner moves
-/// with its load, so no bar on it could hold; the figure the unit reports
-/// is re-taken with, at the dev profile and one rayon thread,
+/// ceiling. A measurement, not a gate: the ratio of totals has read 1.17
+/// to 1.26 over boxes and loads, and per document 0.79 to 1.83 beside a
+/// compile, so a bar at the undertaking (1.1 to 1.5 plain builds) would
+/// hold only on a quiet runner, and the gate's runners are shared. It is
+/// re-taken, and reported, at each unit that moves it:
 ///
 /// `RAYON_NUM_THREADS=1 cargo nextest run -p editor-core --all-features
 /// --run-ignored only -E 'test(the_cost_of_a_dual_build)' --no-capture`
