@@ -7,11 +7,7 @@ closed: 2026-12-20
 opened: 2026-12-06
 priority: P1
 cost: M
-<<<<<<< HEAD
-design: true
-=======
 parent: a-spline-faces-material-side-is-read-by-no-sense-gate
->>>>>>> origin/main
 ---
 
 

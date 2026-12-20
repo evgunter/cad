@@ -2,13 +2,6 @@
 id: a-walls-aim-hangs-from-its-moving-edge-so-its-ray-reads-a-box-a-tenth-as-wide
 kind: issue
 title: A wall's aim hangs a fixed step under its moving top edge, so its ray reads only a box a tenth of the height wide
-<<<<<<< HEAD
-status: dispatched
-opened: 2026-11-15
-priority: P1
-cost: M
-branch: boxfinish/form-remainder-bound
-=======
 status: closed
 opened: 2026-11-15
 priority: P1
@@ -17,7 +10,6 @@ closed: 2026-12-20
 branch: boxfinish/form-remainder-bound
 refs: [a-walls-ray-stops-at-the-top-caps-turn-past-three-tenths, the-read-doors-exact-method-reads-the-plain-form-where-a-selects-atoms-have-no-enclosure]
 pr: 9657
->>>>>>> origin/main
 ---
 
 
