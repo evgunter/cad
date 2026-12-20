@@ -1136,3 +1136,43 @@ fn a_brick_turned_within_eps_of_a_rims_seam_corners_refuses_at_the_edges_end() {
         );
     }
 }
+
+/// **One wall's flipped bit turns its four creases, each a legal wedge
+/// still, and no other edge's.** The measurement check 4's comment
+/// rests on (`validate.rs`, the wedge arm): on the honest cavity every
+/// edge of wall 1 reads a concave crease; with wall 1's bit flipped each
+/// reads a convex one, both definite, and every other edge of the body
+/// reads as before. So the wedge arm has nothing to refuse, and the
+/// flipped wall is check 6's alone to name.
+#[test]
+fn one_walls_flipped_bit_turns_its_four_creases_and_no_other_edge() {
+    let t = tol();
+    let band = Band::linear(t).expect("the run's band");
+    let (around, prism) = prism_in_a_brick();
+    let Ok(BooleanResult::Body(cavity)) = topo::subtract(&around, &prism, t) else {
+        panic!("brick ∖ prism builds");
+    };
+    let cavity = cavity.body.clone();
+    let keys: Vec<topo::FaceKey> = spline_walls(&cavity).iter().map(|&(k, _)| k).collect();
+    let (wrong, _) = flipped(&cavity, &keys, 0b0010);
+    let convexity = |body: &topo::Body<f64>, edge| match topo::edge_wedge(body, edge, band) {
+        Some(geom_brep::WedgeVerdict::Crease { convexity, .. }) => Some(convexity),
+        _ => None,
+    };
+    let turned: Vec<_> = cavity
+        .edges()
+        .map(|(edge, _)| (convexity(&cavity, edge), convexity(&wrong, edge)))
+        .filter(|(honest, flipped)| honest != flipped)
+        .collect();
+    assert_eq!(
+        turned,
+        vec![
+            (
+                Some(geom_brep::Convexity::Concave),
+                Some(geom_brep::Convexity::Convex)
+            );
+            4
+        ],
+        "wall 1's four edges, concave honest and convex flipped"
+    );
+}

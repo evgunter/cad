@@ -1487,6 +1487,10 @@ fn window_arms<T: Decide<Value = T>>(
 }
 
 #[cfg(test)]
+#[path = "spline_trim_area_rows.rs"]
+mod area_rows;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod refine_rows {
     use core::num::NonZeroUsize;
