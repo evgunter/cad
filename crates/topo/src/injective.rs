@@ -2210,15 +2210,32 @@ impl<'c> CarrierLaps<'c> {
         self.parts(t)?.into_iter().map(read).reduce(join)
     }
 
-    /// The carrier over `t`, enclosed ([`arc_enclosure`] on each part).
+    /// The carrier over `t`, enclosed ([`arc_enclosure`] on each part,
+    /// its closed form on a part with no extent: a lap boundary the range
+    /// only touches, which the net door does not read).
     fn enclosure(&self, t: (f64, f64)) -> Option<Point3<Interval>> {
-        self.over(t, |p| arc_enclosure(self.c, p), point_hull)
+        let read = |p: (f64, f64)| {
+            if p.0 < p.1 {
+                arc_enclosure(self.c, p)
+            } else {
+                self.c.eval(iv(p))
+            }
+        };
+        self.over(t, read, point_hull)
     }
 
-    /// The carrier's derivative over `t`, enclosed ([`arc_deriv`] on each
-    /// part): a lap does not move a derivative.
+    /// The carrier's derivative over `t`, enclosed, as
+    /// [`Self::enclosure`] reads it ([`arc_deriv`]): a lap does not move a
+    /// derivative.
     fn deriv(&self, t: (f64, f64)) -> Option<Vec3<Interval>> {
-        self.over(t, |p| arc_deriv(self.c, p), vec_hull)
+        let read = |p: (f64, f64)| {
+            if p.0 < p.1 {
+                arc_deriv(self.c, p)
+            } else {
+                self.c.deriv(iv(p))
+            }
+        };
+        self.over(t, read, vec_hull)
     }
 
     /// The carrier at the parameters `u`, enclosed: its closed form on
@@ -72399,6 +72416,30 @@ mod carrier_lap_rows {
                     "u {u} lapped {n}, piece: {enc:?} against {own:?}"
                 );
                 assert!(width(enc) < 1e-4, "u {u} lapped {n}, piece: {enc:?}");
+            }
+        }
+    }
+
+    /// **A range touching a lap boundary is read, not widened**: on
+    /// either side of the span's start and end, a small range ending or
+    /// starting there reads the carrier and its derivative over its
+    /// points, though it meets the next lap in a single parameter. Red if
+    /// that part, with no extent, is read by the net doors, which read
+    /// none, so the reading is the whole line.
+    #[test]
+    fn a_range_touching_a_lap_boundary_is_read_not_widened() {
+        let c = smooth(GAP);
+        let laps = CarrierLaps::of(&c, SPAN, true);
+        for b in [SPAN.0, SPAN.1] {
+            for r in [(b - 1e-6, b), (b, b + 1e-6)] {
+                let enc = laps.enclosure(r).expect("read");
+                assert!(width(enc) < 1e-4, "{r:?}: {enc:?}");
+                let d = laps.deriv(r).expect("read");
+                let dw = [d.x, d.y, d.z]
+                    .iter()
+                    .map(|c| c.hi() - c.lo())
+                    .fold(0.0, f64::max);
+                assert!(dw < 1.0, "{r:?}: {d:?}");
             }
         }
     }
