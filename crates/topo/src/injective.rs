@@ -14625,7 +14625,7 @@ fn present_plane_corner<'a>(
     // The wedge under `O` at a vertex shared alone, the doc's last part.
     let along = if vertex_first { 1.0 } else { -1.0 };
     let wedge = match zero {
-        Zero::Point(..) if beside.is_empty() && second.is_none() => rise_from_vertex(
+        Zero::Point(..) if second.is_none() => rise_from_vertex(
             &h,
             (span.0.lo(), span.1.hi()),
             End::of(o, c.vertex).ok_or(Unpresented::Local(None))?,
