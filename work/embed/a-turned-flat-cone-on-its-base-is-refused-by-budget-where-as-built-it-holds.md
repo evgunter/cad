@@ -75,3 +75,5 @@ the carrier's frame, as PR 8643 did for the support. It does not wait on
 an in-flight unit as far as measured. no-run-gate removes the
 certificate's lever gate, but the stuck reading here is a sign whose
 enclosure does not narrow, and that branch was not run on this body.
+
+**Same-base reading against no-run-gate (2026-12-20).** `embed/no-run-gate` head `72682e4ba2` alone, against its merge-base with main, `c91b10709d` (2026-12-13), both in the gate profile with the same scratch probes: at 25ε, turned 0.3 about z, both refuse `Budget { Pairs 65536 }` on cone × disc at f64 and Interval. Certificate splits on the pair fall from 414 to 182; the rest are distance splits, which the base does not log, so where the walk stops was not compared further. At 500ε all four turns hold on both. The verdict does not move, so the lever is not its cause.

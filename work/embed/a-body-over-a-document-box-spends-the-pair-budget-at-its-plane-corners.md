@@ -138,3 +138,32 @@ Gate profile. Nothing is committed.
   and certifies all 8. So the arm that stays undecided along the shared
   edges is elsewhere in the departure, and the filing's attribution to
   that check does not hold on main. Which reading it is was not traced.
+
+**The refusing reading (2026-12-20, main `583a141e76`).** I traced one
+depth-31 cell pair of the slab's refusing `5v1`/`6v1`: `5v1`
+`u ∈ [0.496, 0.5]`, `v ∈ [0.05, 0.055]` and `6v1` `u ∈ [−0.5, −0.492]`,
+the same `v`. The scratch log covered `first_order`'s presentation
+states and every `Unpresented::Local` return in `present_plane`.
+Both faces are unpresented, `Err(Local(None))`, so the departure splits
+before any separator is read. The `extent` lever is `[1, 1]`, so it is not
+involved.
+- **`6v1`: `present_plane`'s `along`** (one line edge, the strip's
+  middle). The reading is the cell's reach inside the edge's two ends,
+  `inside = min(x·len, (1 − x)·len)`, which must be decided positive
+  past the band at `SELF_INTERSECTION_SPAN`. Its enclosure is
+  `[−0.15, 1.003]`, with `x ∈ [0.164, 1.125]` and `len ∈ [0.8, 1.2]`.
+  The edge's two end points in the chart are box enclosures,
+  `(−0.5, [0.35, 0.65])` and `(−0.5, [−0.55, −0.45])`. So the width comes
+  from the ends, not from the cell, and no halving narrows it.
+- **`5v1`: the corner's `short_of_the_far_end`** (the cell is read at a
+  two-line corner whose origin `o = (0.5, [0.35, 0.65])` is the same
+  enclosed vertex). The reading is `l − along` past the band at
+  `SELF_INTERSECTION_SPAN`, which encloses `[−0.10, 1.003]`
+  (`l ∈ [0.8, 1.2]`, `along ∈ [0.197, 0.9]`).
+
+So the first reading that cannot decide is the planar presentation's
+span along the shared edge, measured from the edge's own ends. Over this
+box those ends are 0.1 to 0.3 wide in the chart. The departure's sines
+are never reached. This is the (d) question above in concrete form: a
+cell narrower than the shared edge's end enclosures cannot be placed
+inside the edge.

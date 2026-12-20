@@ -120,3 +120,5 @@ None of the in-flight units names this corner: no-run-gate removes a
 lever gate, contact-depth reads order two, and the rest of an edge is a
 part ask. `review_curved`'s half has the same shape and refusal, and
 belongs with it once its pose is traced.
+
+**Same-base reading against no-run-gate (2026-12-20).** `embed/no-run-gate` head `72682e4ba2` alone, against its merge-base with main, `c91b10709d` (2026-12-13), both in the gate profile with the same scratch probes: the strut reads the same on both: 6/6 `Uncertified { 2v1, 5v3, Edge 7v1, Departure }`, 1,470 certificate splits on that pair over the six poses, and the deepest pair (depth 80) is the same cell at the seam corner, to the bit. The lever is not its cause.

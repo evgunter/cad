@@ -176,3 +176,5 @@ EMBEDCHART's
 `a-whole-patch-with-a-placed-collapsed-side-is-presented-as-a-plain-rectangle`
 is to be traced first, as this row says. If the blow-up's admissibility
 (flaws (a) and (d)) turns out to need a ruling, it becomes (d).
+
+**Same-base reading against no-run-gate (2026-12-20).** `embed/no-run-gate` head `72682e4ba2` alone, against its merge-base with main, `c91b10709d` (2026-12-13), both in the gate profile with the same scratch probes: the f64 pins read `CollapsedChart` on both, and the Interval pinned corner refuses `Uncertified { 3v1, 6v1, Vertex 1v1, Departure }` on both. The lever is not its cause.

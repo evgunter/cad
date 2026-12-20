@@ -110,3 +110,5 @@ the pair there, or refuse typed on that ground. The three immediate
 refusals are each to be traced on their own; whether they share it is
 not determined. None of no-run-gate, the rest of an edge,
 contact-depth or tier-3-keeps-no-run names a sphere/torus section.
+
+**Same-base reading against no-run-gate (2026-12-20).** `embed/no-run-gate` head `72682e4ba2` alone, against its merge-base with main, `c91b10709d` (2026-12-13), both in the gate profile with the same scratch probes: the ring reads the same on both: `Uncertified { 3v3, 5v1, Edge 10v1, Departure }` after 2,903 splits (676 s on the base, 648 s on the branch). The lever is not its cause.
