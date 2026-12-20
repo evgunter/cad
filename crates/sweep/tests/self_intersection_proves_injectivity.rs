@@ -712,52 +712,94 @@ fn a_revolved_ball_holds_only_after_it_splits() {
     assert!(report.receipt.splits > 0, "{:?}", report.receipt);
 }
 
-/// **A flat cone on its base disc holds in every pose.** The triangle
-/// `(0,0) (1,0) (0,25ε)` revolved a full turn: the cone and the disc
-/// share the base circle and part at about `2.5e-8` rad all the way
-/// round, so beside the circle they stand inside the band of each other,
-/// `12.5·ε` apart at the middle of the run. The cone's departure off the
-/// disc's plane is read in the carrier's frame, so it decides turned as
-/// it does as built: about `(0, 0, 1)` by `0.3`, `(1, 0, 0)` by `0.7`,
-/// `(1, 2, 3)` by `0.9` and `(3, −1, 2)` by `−1.3`, at `f64` and
-/// `Interval`. Red if the rate is read in world coordinates again: turned,
-/// it then encloses about `±0.56` against `2.5e-8`, never signs, and the
-/// walk refuses on its pair budget.
+/// **The flat cone**: the triangle `(0,0) (1,0) (0,k·ε)` revolved a full
+/// turn about `y`, in the sketch plane turned by `turn` (as built when
+/// `None`). The cone and the disc share the base circle and part at
+/// about `k·ε` rad all the way round.
+fn flat_cone<T: Scalar>(
+    k: f64,
+    turn: Option<([f64; 3], f64)>,
+) -> Result<Body<T>, sweep::RevolveError> {
+    let place = turn.map_or_else(SketchPlane::xy, |(about, angle)| {
+        let m = sweep::test_support::turn_about([0.0; 3], about, angle);
+        SketchPlane::from_frame(geom_core::test_support::rigid(&m.map(T::from_f64), tol()))
+    });
+    let h = k * tol().eps();
+    let loops = [ProfileLoop::polygon(
+        [(0.0, 0.0), (1.0, 0.0), (0.0, h)].map(|(x, y)| Point2::new(x, y)),
+    )];
+    let profile = Profile::new(place, lifted::<T>(&loops))
+        .validate(tol())
+        .expect("the flat triangle is a profile");
+    revolve(&profile, axis_y(), Revolution::Full, tol()).map(|r| r.body.into_body())
+}
+
+/// The turns the flat cone rows ask.
+const FLAT_CONE_TURNS: [([f64; 3], f64); 4] = [
+    ([0.0, 0.0, 1.0], 0.3),
+    ([1.0, 0.0, 0.0], 0.7),
+    ([1.0, 2.0, 3.0], 0.9),
+    ([3.0, -1.0, 2.0], -1.3),
+];
+
+/// **A flat cone on its base disc holds in every pose**: [`flat_cone`] at
+/// `k = 100`, parting from its disc at about `1e-7` rad, as built and in
+/// each of [`FLAT_CONE_TURNS`], at `f64` and `Interval`. The cone's
+/// departure off the disc's plane is read in the carrier's frame, so it
+/// decides turned as it does as built. Red if the rate is read in world
+/// coordinates again: turned, it then encloses about `±0.56`, never signs
+/// in two of the turns, and the walk refuses on its pair budget. `k = 100`
+/// is about the thinnest cone the revolve builds at `Interval` in every
+/// one of these turns (95 builds, 90 is refused in one): thinner, the
+/// contact reader refuses the profile
+/// ([`a_flat_cone_thinner_than_the_contact_reader_reads_is_refused_at_interval_turned`]).
 #[test]
 fn a_flat_cone_on_its_base_holds_in_every_pose() {
-    fn cone<T: Scalar>(turn: Option<([f64; 3], f64)>) -> Body<T> {
-        let place = turn.map_or_else(SketchPlane::xy, |(about, angle)| {
-            let m = sweep::test_support::turn_about([0.0; 3], about, angle);
-            SketchPlane::from_frame(geom_core::test_support::rigid(&m.map(T::from_f64), tol()))
-        });
-        let h = 25.0 * tol().eps();
-        let loops = [ProfileLoop::polygon(
-            [(0.0, 0.0), (1.0, 0.0), (0.0, h)].map(|(x, y)| Point2::new(x, y)),
-        )];
-        let profile = Profile::new(place, lifted::<T>(&loops))
-            .validate(tol())
-            .expect("the flat triangle is a profile");
-        revolve(&profile, axis_y(), Revolution::Full, tol())
-            .expect("the flat cone revolves")
-            .body
-            .into_body()
-    }
-    holds_at_both(
-        "the flat cone as built",
-        cone::<f64>(None),
-        cone::<Interval>(None),
-    );
-    for turn in [
-        ([0.0, 0.0, 1.0], 0.3),
-        ([1.0, 0.0, 0.0], 0.7),
-        ([1.0, 2.0, 3.0], 0.9),
-        ([3.0, -1.0, 2.0], -1.3),
-    ] {
+    let cone = |turn| {
+        (
+            flat_cone::<f64>(100.0, turn).expect("the flat cone revolves"),
+            flat_cone::<Interval>(100.0, turn).expect("the flat cone revolves at Interval"),
+        )
+    };
+    let (float, interval) = cone(None);
+    holds_at_both("the flat cone as built", float, interval);
+    for turn in FLAT_CONE_TURNS {
+        let (float, interval) = cone(Some(turn));
         holds_at_both(
             &format!("the flat cone turned by {turn:?}"),
-            cone::<f64>(Some(turn)),
-            cone::<Interval>(Some(turn)),
+            float,
+            interval,
         );
+    }
+}
+
+/// **A flat cone thinner than the contact reader reads is refused at
+/// `Interval` turned**: [`flat_cone`] at `k = 25`, turned by `0.3` about
+/// `z`, refuses at its profile as a sliver join, its rim vertex's touch
+/// (`contact_touch`) undecided, though it parts from its disc at about
+/// `2.5e-8` rad, past the band. At `f64` it builds and holds in every one
+/// of [`FLAT_CONE_TURNS`]. The refusal is
+/// `work/embedsmooth/a-turned-flat-cone-at-interval-is-refused-sliverjoin-by-the-contact-readers-touch.md`'s;
+/// this row is red the day the reader decides it, and the flat cone row
+/// above then wants its fixture back at this width.
+#[test]
+fn a_flat_cone_thinner_than_the_contact_reader_reads_is_refused_at_interval_turned() {
+    match flat_cone::<Interval>(25.0, Some(FLAT_CONE_TURNS[0])) {
+        Err(sweep::RevolveError::SliverJoin { escalation, .. }) => assert_eq!(
+            escalation.diag().predicate,
+            Some(geom_brep::contact::CONTACT_TOUCH),
+            "refused under the contact reader's touch"
+        ),
+        Err(other) => panic!(
+            "refused another way: {}",
+            other.render(geom_brep::recourse::Reading::Build)
+        ),
+        Ok(_) => panic!("the 25ε cone builds turned at Interval: re-pin it and the row above"),
+    }
+    for turn in FLAT_CONE_TURNS {
+        let float = flat_cone::<f64>(25.0, Some(turn)).expect("the 25ε cone builds at f64");
+        let report = injective(&float, None, BUDGET);
+        assert_holds(&format!("the 25ε cone turned by {turn:?}"), &report, &float);
     }
 }
 
