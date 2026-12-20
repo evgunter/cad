@@ -72,3 +72,16 @@
   - Falsified: its own sin(turn) fit; B's frame premise; C's "the corner is spelled from the same stored vertex".
   - Must-refuse rows at topo level: a crossing at some member; a real residual; a listed but unanchored vertex; parity; a member row.
 - **After round 1 (A and B in):** A and B now agree on the means (E12's door at the order-zero read, not zero by construction) and on no change of principle. They differ only on whether the order-zero "Today's means" sentence is reworded (B) or left (A). C is pending.
+- **C, round 1** (`C-report-r1.md`, 10:32Z):
+  - Moves AWAY from the door. Where the separator was built through the vertex, the order-zero offset is read from the construction plus tier 3's residual fact, not decided again; a `Banded` listing keeps the value read. This holds at every scalar.
+  - Arguments:
+    - the door's first-order remainder is about 1e-4 at ask 11, far above ε, wherever the normal form does not cancel;
+    - 120k of the failing reads are Graph roots, which E12 cannot express;
+    - the question must not re-decide tier 3's facts.
+  - Ratified text: the order-zero "Today's means" sentence is reworded (construction plus tier 3's fact).
+  - Withdraws its ranking against the whole walk at `T` (that is PR 8421's decided state) and asks to unpark the lift row's `injective` line.
+- **After round 1:** a split on the means.
+  - A and B: the door, which encloses the actual offset; zero by construction overclaims by the residual.
+  - C: construction plus tier 3's fact, because the door does not settle the measured read unless it cancels exactly.
+  - A says it need not cancel (the corner is spelled from the piece's frame). Together with C's remainder estimate, that would mean the door does not cure asks 11 and 17. This is the question beneath the split.
+  - On text: A none; B and C each reword the means sentence, differently.
