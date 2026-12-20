@@ -178,3 +178,5 @@ documents cross it: `a_taken_slab_over_a_box_is_never_refused_as_a_flip`
   `door_bracket` is the door's, read only where the value moves. When
   both are in, the bracket read at `Sym` is the place this row's
   interim lands, and the two should be one read.
+
+- 2026-12-20 — moved from BOXFINISH to READREACH now that PR 9104 (the two doors) has landed (READREACH plan, "stays on BOXFINISH while PR 9104 edits that row").
