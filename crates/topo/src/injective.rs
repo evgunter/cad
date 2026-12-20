@@ -1604,6 +1604,11 @@ pub(crate) fn certify_self(
 
 // ------------------------------------------- at a collapsed side
 
+/// REVIEW PROBE ONLY: the mutant selected by `REVIEW_MUT` (0 = none).
+fn review_mut() -> u32 {
+    std::env::var("REVIEW_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0)
+}
+
 /// **A spline chart's collapsed side the vertex `v` is**: the one end
 /// [`singular_ends`] reads for `v`'s stored point at `band`, on a spline
 /// chart. That incidence is the order-zero reading of the blow-up below:
@@ -1618,7 +1623,7 @@ fn collapse_end(
     v: VertexKey,
     band: Band,
 ) -> Option<SingularEnd> {
-    if !matches!(surface, Surface::Nurbs(_)) {
+    if review_mut() != 9 && !matches!(surface, Surface::Nurbs(_)) {
         return None;
     }
     match singular_ends(surface, b, *b.vertices.get(&v)?, band)?.as_slice() {
@@ -1647,7 +1652,17 @@ fn blown_jet(
 ) -> Option<(Vec3<Interval>, Vec3<Interval>)> {
     let axis = side.axis();
     let (lo, hi) = axis.of(rect);
-    let grown = if side.low() {
+    let m = review_mut();
+    let low = match m {
+        13 => !side.low(),
+        8 => true,
+        _ => side.low(),
+    };
+    let grown = if m == 1 || m == 11 {
+        // M1 / M11: not grown to the side at all (the cell as it is) /
+        // grown the other way, to the far bound.
+        if m == 1 { (lo, hi) } else if side.low() { (lo, 1.0) } else { (0.0, hi) }
+    } else if low {
         (line.lo(), hi)
     } else {
         (lo, line.hi())
@@ -1688,15 +1703,22 @@ fn parted_at_collapse(
     else {
         return false;
     };
+    let m = review_mut();
     let Some(n) = unit(vmid(dx))
         .zip(unit(vmid(dy)))
-        .and_then(|(a, b)| unit(a - b))
+        .and_then(|(a, b)| if m == 7 { Some(a) } else { unit(a - b) })
     else {
         return false;
     };
     let n = lift(n);
-    enclosure_sign_as(dx.dot(n), SELF_INTERSECTION_COLLAPSE_SIDE) == Some(Sign::Positive)
-        && enclosure_sign_as(dy.dot(n), SELF_INTERSECTION_COLLAPSE_SIDE) == Some(Sign::Negative)
+    let sx = enclosure_sign_as(dx.dot(n), SELF_INTERSECTION_COLLAPSE_SIDE);
+    let sy = enclosure_sign_as(dy.dot(n), SELF_INTERSECTION_COLLAPSE_SIDE);
+    match m {
+        4 => sx == Some(Sign::Positive),
+        7 => sx == Some(Sign::Positive) && sy != Some(Sign::Positive),
+        10 => sx.is_some() && sy.is_some(),
+        _ => sx == Some(Sign::Positive) && sy == Some(Sign::Negative),
+    }
 }
 
 /// **The chart leaves its collapsed side at no first order inside
@@ -1710,8 +1732,11 @@ fn unled_at_collapse(
     rect: ((f64, f64), (f64, f64)),
     &(side, line, _): &SingularEnd,
 ) -> bool {
+    if review_mut() == 2 {
+        return false;
+    }
     let along = side.axis().other().of(rect);
-    let r = geom::mid_param(along.0, along.1);
+    let r = if review_mut() == 6 { along.0 } else { geom::mid_param(along.0, along.1) };
     let t = if side.low() { line.lo() } else { line.hi() };
     let jet = match side.axis() {
         Axis::U => surface.point_jet(t, r),
@@ -1768,8 +1793,13 @@ fn monotone_blown(
     let turn = dr.dot(e) * dc - d.dot(e) * dr.dot(c);
     let lean = st.dot(e) * dc - d.dot(e) * st.dot(c);
     let det = st.dot(c) * turn - dr.dot(c) * lean;
-    [dc, turn, det]
-        .into_iter()
+    let read: Vec<Interval> = match review_mut() {
+        3 => vec![dc],
+        5 => vec![dc, turn],
+        12 => vec![dc, det],
+        _ => vec![dc, turn, det],
+    };
+    read.into_iter()
         .all(|x| enclosure_sign_as(x, SELF_INTERSECTION_COLLAPSE_MONOTONE) == Some(Sign::Positive))
 }
 
@@ -23533,6 +23563,11 @@ fn chord_segment(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod presentation_rows {
     use super::*;
+
+    mod review_probes {
+        use super::*;
+        include!("review_probes.rs");
+    }
 
     /// **`unit` reads a heading as every refusing door does**: an
     /// overflowed, underflowed or zero vector names no heading, and one

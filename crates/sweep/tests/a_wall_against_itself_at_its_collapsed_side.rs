@@ -231,3 +231,61 @@ fn a_lune_is_refused_at_the_loft_door_at_interval() {
         Ok(_) => panic!("the lune lofts at Interval: ask it in its five poses"),
     }
 }
+
+/// REVIEW PROBE: lofts that wrap past a full turn about their hinge, each
+/// stage's answer printed. Asserts nothing but that none is Embedded.
+#[test]
+fn review_probe_walls_wrapping_past_a_full_turn() {
+    let lune_section = vec![profile::test_support::bulge_loop(vec![
+        (Point2::new(-1.0, 0.0), 0.0),
+        (Point2::new(1.0, 0.0), core::f64::consts::FRAC_PI_8.tan()),
+    ])];
+    let cases: Vec<(&str, sweep::Section, [f64; 3], [f64; 3], Vec<f64>)> = vec![
+        ("lune 0,2.2,4.4,6.6", lune_section.clone(), [0.0; 3], [1.0, 0.0, 0.0], vec![0.0, 2.2, 4.4, 6.6]),
+        ("lune 0,1.3,2.6,3.9,5.2,6.5", lune_section.clone(), [0.0; 3], [1.0, 0.0, 0.0], vec![0.0, 1.3, 2.6, 3.9, 5.2, 6.5]),
+        ("lune 0,0.8,0.3 (swing back)", lune_section.clone(), [0.0; 3], [1.0, 0.0, 0.0], vec![0.0, 0.8, 0.3]),
+        ("lune 0,3.3", lune_section.clone(), [0.0; 3], [1.0, 0.0, 0.0], vec![0.0, 3.3]),
+        ("pinned 0,2.2,4.4,6.6", pinned_square(), [-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], vec![0.0, 2.2, 4.4, 6.6]),
+        ("pinned 0,0.5,0.2 (swing back)", pinned_square(), [-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], vec![0.0, 0.5, 0.2]),
+    ];
+    let mut embedded = Vec::new();
+    for (name, section, a, d, angles) in cases {
+        let ms: Vec<Affine3<f64>> = angles
+            .iter()
+            .map(|&t| if t == 0.0 { Affine3::identity() } else { turn_about(a, d, t) })
+            .collect();
+        let body = match std::panic::catch_unwind(|| loft::<f64>(&section, &ms)) {
+            Ok(Ok(b)) => b,
+            Ok(Err(e)) => {
+                println!("REVIEW {name}: loft refuses: {e}");
+                continue;
+            }
+            Err(_) => {
+                println!("REVIEW {name}: loft panicked");
+                continue;
+            }
+        };
+        let of = match topo::geometric(&body, tol()) {
+            Ok(of) => of,
+            Err(findings) => {
+                println!("REVIEW {name}: tier 3 refuses: {:.300}", format!("{findings:?}"));
+                continue;
+            }
+        };
+        let got = topo::clearance::embedded(
+            &of,
+            body.faces().map(|(k, _)| k).collect(),
+            geom_core::Band::linear(tol()).unwrap(),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: BUDGET,
+            },
+        )
+        .verdict;
+        println!("REVIEW {name}: gate reached: {got:?}");
+        if matches!(got, Embedding::Embedded) {
+            embedded.push(name);
+        }
+    }
+    assert!(embedded.is_empty(), "wrapped walls read Embedded: {embedded:?}");
+}
