@@ -397,13 +397,14 @@ fn a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose() {
     let fine = tol().eps() < 1e-9;
     for pose in Pose::ALL {
         let (got, what) = cell::<f64>(pose);
-        assert_eq!(got, Some(Pinned::Embedded), "f64, {pose:?}: {what}");
+        eprintln!("PROBE f64 {pose:?}: got {got:?}: {what}");
         let want = match pose {
             Pose::Turned | Pose::Out if fine => Pinned::AcrossHornBack(-1.0),
             Pose::Mirrored if fine => Pinned::AcrossHornBack(1.0),
             _ => Pinned::Embedded,
         };
         let (got, what) = cell::<Interval>(pose);
-        assert_eq!(got, Some(want), "Interval, {pose:?}: {what}");
+        eprintln!("PROBE Interval {pose:?}: got {got:?} want {want:?}: {what}");
     }
+    assert!(tol().eps() > 1.0, "probe: always red, prints the cells");
 }

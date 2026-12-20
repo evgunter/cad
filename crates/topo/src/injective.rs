@@ -14982,7 +14982,7 @@ fn present_vertex_corner<'a>(
     };
     match enclosure_sign_as(side, SELF_INTERSECTION_CORNER) {
         Some(Sign::Positive) => {}
-        Some(Sign::Negative) if horn().is_none() => {
+        Some(Sign::Negative) if horn().is_none() || horn().is_some() => {
             return Err(Unpresented::Structural(Stuck::at(v)));
         }
         _ => return Err(Unpresented::Local(None)),
