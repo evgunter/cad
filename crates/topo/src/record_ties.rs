@@ -2985,3 +2985,446 @@ fn a_decided_crossings_sides_are_both_wedges_and_a_tied_edge_is_not_cut() {
         "the cube's edge tied end to end is not cut at the crossing: {read:?}"
     );
 }
+
+/// **The unit drum (`z ∈ [0, 1]`) and `parts`, one solid**
+/// ([`cube_and_parts`]'s graft, on [`crate::test_support_fixtures::seamless_drum`]).
+/// Returns the body, each part's corner at its `o`, and the drum's top
+/// rim circle, whose one vertex is at `(1, 0, 1)`. Asked of the question
+/// directly, never finished.
+fn drum_and_parts(parts: &[Part]) -> (Body<f64>, Vec<VertexKey>, crate::EdgeKey) {
+    let mut body = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 1.0, tol());
+    let point = |body: &Body<f64>, v: VertexKey| {
+        body.vertex_points()
+            .find(|&(w, _)| w == v)
+            .map(|(_, p)| p)
+            .expect("a live vertex")
+    };
+    let top = body
+        .edges()
+        .map(|(e, _)| e)
+        .find(|&e| point(&body, crate::query::edge_ends(&body, e).0).z == 1.0)
+        .expect("the drum's top circle");
+    let keep = body
+        .solids()
+        .map(|(s, _)| s)
+        .next()
+        .expect("the drum's solid");
+    let mut corners = Vec::new();
+    for &(o, a, b, c) in parts {
+        let part = crate::test_support_fixtures::mapped_cube::<f64>(
+            move |u, v, w| {
+                let k = |i: usize| o[i] + u * a[i] + v * b[i] + w * c[i];
+                Point3::new(k(0), k(1), k(2))
+            },
+            tol(),
+        );
+        let before: Vec<VertexKey> = body.vertices.keys().collect();
+        let gone = crate::instance::graft_disjoint(&mut body, &part).expect("the part grafts");
+        for sh in body.solids.remove(gone).expect("the part's solid").shells {
+            body.shells[sh].solid = keep;
+            body.solids[keep].shells.push(sh);
+        }
+        body.solid_provenance.remove(gone);
+        corners.push(
+            body.vertices
+                .keys()
+                .find(|&v| {
+                    !before.contains(&v) && point(&body, v).equals_exactly(Point3::from_array(o))
+                })
+                .expect("the part's corner"),
+        );
+    }
+    (body, corners, top)
+}
+
+/// The edge between `a` and `b`.
+fn edge_between(body: &Body<f64>, a: VertexKey, b: VertexKey) -> crate::EdgeKey {
+    body.edges()
+        .map(|(e, _)| e)
+        .find(|&e| {
+            let (s, t) = crate::query::edge_ends(body, e);
+            (s, t) == (a, b) || (s, t) == (b, a)
+        })
+        .expect("an edge between the two")
+}
+
+/// `e`'s parameter of `at`, read on its carrier near its span's middle.
+fn param_of(body: &Body<f64>, e: crate::EdgeKey, at: Point3<f64>) -> f64 {
+    let curve = body
+        .edge(e)
+        .and_then(|e| e.certified())
+        .expect("a certified edge");
+    let (t0, t1) = curve.params();
+    curve
+        .carrier()
+        .param_near(at, 0.5 * (t0 + t1))
+        .expect("a line or a circle")
+}
+
+/// A wedge along `x` whose edge `(t, −1, 1)` is tangent to the drum's
+/// top rim at `(0, −1, 1)`, its material on `y ≤ −1`, `z ≥ 1`: the drum
+/// and it meet at that point alone.
+fn tangent_wedge() -> Part {
+    (
+        [-0.5, -1.0, 1.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 0.0, 0.5],
+        [0.0, -0.5, 0.5],
+    )
+}
+
+/// A wedge whose edge `(0, −1.5 + u, 0.5 + u)` crosses the drum's top rim
+/// at `(0, −1, 1)` square to it, from beside the wall to above the top,
+/// its material about the direction `(0, −1, 1)` off it: every point of
+/// it has `y ≤ −1 − 0.4·(v + w)` where `z ≤ 1`, so the drum and it meet
+/// at that point alone, leaving it at first order.
+fn crossing_wedge() -> Part {
+    (
+        [0.0, -1.5, 0.5],
+        [0.0, 1.0, 1.0],
+        [-0.3, -0.2, 0.2],
+        [0.3, -0.2, 0.2],
+    )
+}
+
+/// **A line crossing a drum's rim circle, decided, is cut there on all
+/// four faces, and the question refuses it typed at the shared vertex.**
+/// The unit drum and [`crossing_wedge`], one solid, the meeting kept by
+/// hand as tier 3′ keeps a decided record's, asked of the question
+/// directly: the wedge's edge is cut on its two planar faces, the circle
+/// on the drum's top (a plane) and on its wall (a cylinder, on which the
+/// circle is a coordinate line), under one name. Tied, it refuses
+/// `Uncertified` at the shared vertex (`Departure`): the departure has
+/// no separator through a line and an arc
+/// (`work/embedgate/the-shared-vertex-departure-has-no-plane-through-a-line-and-an-arc.md`),
+/// the unit's known refusal, never `Embedded`. Untied: `Crosses`. With a
+/// block through the wall beside it:
+/// [`a_block_through_a_drums_wall_crosses_there_beside_a_tied_rim`].
+#[test]
+fn a_line_crossing_a_drums_rim_is_cut_there_and_refused_typed_at_the_shared_vertex() {
+    let at = Point3::new(0.0, -1.0, 1.0);
+    let tied = |extra: &[Part]| {
+        let mut parts = vec![crossing_wedge()];
+        parts.extend_from_slice(extra);
+        let (body, corners, top) = drum_and_parts(&parts);
+        let end = body
+            .vertex_points()
+            .find(|(_, p)| p.equals_exactly(Point3::new(0.0, -0.5, 1.5)))
+            .map(|(v, _)| v)
+            .expect("the wedge edge's far end");
+        let edge = edge_between(&body, corners[0], end);
+        let ties = RecordTies {
+            meetings: vec![crate::rest_facts::MeetingTie {
+                edges: [top, edge],
+                at,
+                params: [param_of(&body, top, at), param_of(&body, edge, at)],
+            }],
+            ..RecordTies::default()
+        };
+        (
+            verdict_tied(&body, ties),
+            verdict_tied(&body, RecordTies::default()),
+        )
+    };
+    let (got, untied) = tied(&[]);
+    assert!(
+        matches!(
+            got,
+            Embedding::Refused(crate::clearance::EngineRefusal::Uncertified {
+                shared: crate::clearance::SharedCell::Vertex(_),
+                arm: crate::clearance::CertificateArm::Departure,
+                ..
+            })
+        ),
+        "tied: {got:?}"
+    );
+    assert!(
+        matches!(untied, Embedding::Crosses(_)),
+        "untied: {untied:?}"
+    );
+}
+
+/// A block through the drum's wall at `x ∈ [0.9, 1.2]`, `y ∈ [0.3,
+/// 0.5]`, `z ∈ [0.3, 0.5]`, away from `(0, −1, 1)`.
+const THROUGH_WALL: Part = (
+    [0.9, 0.3, 0.3],
+    [0.3, 0.0, 0.0],
+    [0.0, 0.2, 0.0],
+    [0.0, 0.0, 0.2],
+);
+
+/// `got` is a crossing with a witness on the drum's wall (the cylinder,
+/// chart `(θ, z)`) where [`THROUGH_WALL`] goes through it: `θ` between
+/// the block's corners' angles, `z` within its height. A crossing at the
+/// tie would be found elsewhere, so this tells the block's apart.
+fn assert_crosses_the_wall_at_the_block(got: &Embedding) {
+    let Embedding::Crosses(crate::clearance::Crossing::Coincidence {
+        stations: [a, b], ..
+    }) = got
+    else {
+        panic!("a coincidence: {got:?}");
+    };
+    let (lo, hi) = (0.3_f64.atan2(1.2), 0.5_f64.atan2(0.9));
+    let on_block = |(t, z): (f64, f64)| (lo..=hi).contains(&t) && (0.3..=0.5).contains(&z);
+    assert!(
+        on_block(*a) || on_block(*b),
+        "a witness on the wall where the block goes through it: {got:?}"
+    );
+}
+
+/// **A vertex resting inside a drum's rim circle is one shared vertex
+/// with the point it rests on, and only there**: a part cornered at
+/// `(0, −1, 1)`, its material on `y ≤ −1`, tied inside the top circle as
+/// tier 3′ keeps a confirmed vertex–edge record. The circle is cut at
+/// the corner's foot on the top (a plane) and the wall (a cylinder).
+/// Tied: `Embedded`. Untied: `Crosses`. With a block through the wall
+/// beside it: [`a_block_through_a_drums_wall_crosses_there_beside_a_tied_rim`].
+///
+/// The same part turned about the drum's axis to eight angles, none a
+/// quarter turn, rests on the circle at each: the foot is the corner's
+/// angle (`Curve3::param_near` on a circle), of either sign and on either
+/// side of the circle's start, never the span's middle or a chord's, and
+/// each reads `Embedded` tied.
+#[test]
+fn a_vertex_resting_on_a_drums_rim_is_shared_and_only_there() {
+    let turned = resting_part;
+    let tied = |parts: &[Part]| {
+        let (body, corners, top) = drum_and_parts(parts);
+        (
+            verdict_tied(
+                &body,
+                RecordTies {
+                    on_edges: vec![(corners[0], top)],
+                    ..RecordTies::default()
+                },
+            ),
+            verdict_tied(&body, RecordTies::default()),
+        )
+    };
+    let (got, untied) = tied(&[turned(1.5 * core::f64::consts::PI)]);
+    assert!(matches!(got, Embedding::Embedded), "tied: {got:?}");
+    assert!(
+        matches!(untied, Embedding::Crosses(_)),
+        "untied: {untied:?}"
+    );
+    for k in 0..8 {
+        let theta = core::f64::consts::FRAC_PI_4 * f64::from(k) + 0.1;
+        let (got, _) = tied(&[turned(theta)]);
+        assert!(
+            matches!(got, Embedding::Embedded),
+            "tied at θ = {theta}: {got:?}"
+        );
+    }
+}
+
+/// A part resting at `(0, −1, 1)` on the drum's top circle (as
+/// [`a_vertex_resting_on_a_drums_rim_is_shared_and_only_there`]'s), turned
+/// to angle `theta` about the drum's axis.
+fn resting_part(theta: f64) -> Part {
+    let phi = theta - 1.5 * core::f64::consts::PI;
+    let r = |v: [f64; 3]| {
+        [
+            v[0] * phi.cos() - v[1] * phi.sin(),
+            v[0] * phi.sin() + v[1] * phi.cos(),
+            v[2],
+        ]
+    };
+    (
+        r([0.0, -1.0, 1.0]),
+        r([-0.3, -0.3, 0.2]),
+        r([0.3, -0.3, 0.2]),
+        r([0.0, -0.3, 0.5]),
+    )
+}
+
+/// **A tie on a drum's rim is shared only there**: with the tie at
+/// `(0, −1, 1)` kept (the crossing of [`crossing_wedge`], or the corner
+/// resting there), a block through the drum's wall away from it
+/// ([`THROUGH_WALL`]) is found: `Crosses` on the wall where the block
+/// goes through it. The crossing's own reading at the tie refuses
+/// `Departure` ([`a_line_crossing_a_drums_rim_is_cut_there_and_refused_typed_at_the_shared_vertex`]),
+/// so this tells the block's crossing apart from it.
+#[test]
+fn a_block_through_a_drums_wall_crosses_there_beside_a_tied_rim() {
+    let at = Point3::new(0.0, -1.0, 1.0);
+    let (body, corners, top) = drum_and_parts(&[crossing_wedge(), THROUGH_WALL]);
+    let end = body
+        .vertex_points()
+        .find(|(_, p)| p.equals_exactly(Point3::new(0.0, -0.5, 1.5)))
+        .map(|(v, _)| v)
+        .expect("the wedge edge's far end");
+    let edge = edge_between(&body, corners[0], end);
+    let crossing = verdict_tied(
+        &body,
+        RecordTies {
+            meetings: vec![crate::rest_facts::MeetingTie {
+                edges: [top, edge],
+                at,
+                params: [param_of(&body, top, at), param_of(&body, edge, at)],
+            }],
+            ..RecordTies::default()
+        },
+    );
+    assert_crosses_the_wall_at_the_block(&crossing);
+    let (body, corners, top) =
+        drum_and_parts(&[resting_part(1.5 * core::f64::consts::PI), THROUGH_WALL]);
+    let resting = verdict_tied(
+        &body,
+        RecordTies {
+            on_edges: vec![(corners[0], top)],
+            ..RecordTies::default()
+        },
+    );
+    assert_crosses_the_wall_at_the_block(&resting);
+}
+
+/// **Tier 3′ refuses a decided tangent of a line on a drum's rim,
+/// typed**: the unit drum and [`tangent_wedge`] with a decided edge–edge
+/// record of the wedge's edge and the top rim. The census reads the
+/// pair meeting at the tangent point (the curved lane), but the two
+/// edges' tangents there are one direction, so the meeting is not shown
+/// to cross at first order, and the question would read the two faces'
+/// second-order parting as a crossing
+/// (`work/embedgate/a-line-tangent-to-a-rim-circle-at-a-tied-point-reads-crosses-on-a-valid-body.md`).
+/// The tie refuses `EdgeMeetingTangent` rather than be read. The
+/// square crossing on the same rim ([`crossing_wedge`]) still ties.
+#[test]
+fn tier_three_prime_refuses_a_decided_tangent_on_a_drums_rim_typed() {
+    let read = |part: Part, far: [f64; 3]| {
+        let (body, corners, top) = drum_and_parts(&[part]);
+        let end = body
+            .vertex_points()
+            .find(|(_, p)| p.equals_exactly(Point3::from_array(far)))
+            .map(|(v, _)| v)
+            .expect("the wedge edge's far end");
+        let edge = edge_between(&body, corners[0], end);
+        crate::census::self_ties(
+            &body,
+            &decided(&[(crate::Cell::Edge(top), crate::Cell::Edge(edge))]),
+            false,
+            band(),
+        )
+    };
+    let tangent = read(tangent_wedge(), [0.5, -1.0, 1.0]);
+    assert!(
+        tangent.ties.meetings.is_empty(),
+        "the tangent is no tie: {tangent:?}"
+    );
+    assert_eq!(
+        tangent
+            .unread
+            .iter()
+            .map(|&(_, _, kind)| kind)
+            .collect::<Vec<_>>(),
+        [crate::UnreadTie::EdgeMeetingTangent],
+        "the tangent refuses typed: {tangent:?}"
+    );
+    let crossing = read(crossing_wedge(), [0.0, -0.5, 1.5]);
+    let [m] = crossing.ties.meetings.as_slice() else {
+        panic!("the crossing is one meeting tie: {crossing:?}");
+    };
+    assert!(
+        crossing.unread.is_empty() && (m.at - Point3::new(0.0, -1.0, 1.0)).norm() < 1e-9,
+        "the crossing reads at (0, −1, 1): {crossing:?}"
+    );
+}
+
+/// **A circle cut on a cylinder face reads each piece by the rim's own
+/// row over the piece's span**: the unit drum and [`crossing_wedge`],
+/// the meeting of the wedge's edge and the top circle at `(0, −1, 1)` kept
+/// as tier 3′ keeps a decided record's, lifted on the drum's wall. The
+/// wall's boundary holds the top circle as two pieces (the bottom circle
+/// and the wedge's edge are not cut there), each a coordinate line never
+/// once round; the end they share is the row's chart point at the cut,
+/// `(3π/2, 1)` up to whole turns, and each's other end is the whole rim's.
+#[test]
+fn a_cut_circles_pieces_on_a_cylinder_end_at_the_rows_value_at_the_cut() {
+    use geom_core::{Bounds as _, Interval, Point2};
+    let at = Point3::new(0.0, -1.0, 1.0);
+    let (body, corners, top) = drum_and_parts(&[crossing_wedge()]);
+    let end = body
+        .vertex_points()
+        .find(|(_, p)| p.equals_exactly(Point3::new(0.0, -0.5, 1.5)))
+        .map(|(v, _)| v)
+        .expect("the wedge edge's far end");
+    let edge = edge_between(&body, corners[0], end);
+    let wall = body
+        .faces()
+        .map(|(f, _)| f)
+        .find(|&f| {
+            body.face(f)
+                .is_some_and(|f| matches!(f.surface(), Ok(geom::Surface::Cylinder { .. })))
+        })
+        .expect("the drum's wall");
+    let ties = crate::clearance::PointTies::of_tied(
+        &body,
+        &RecordTies {
+            meetings: vec![crate::rest_facts::MeetingTie {
+                edges: [top, edge],
+                at,
+                params: [param_of(&body, top, at), param_of(&body, edge, at)],
+            }],
+            ..RecordTies::default()
+        },
+    );
+    let (_, whole, _) =
+        crate::clearance::boundary_of(&body, wall, &crate::clearance::PointTies::of(&body))
+            .expect("the wall lifts whole");
+    let rim = whole
+        .edges
+        .iter()
+        .find(|r| r.key == top)
+        .expect("the top circle on the wall");
+    let (_, cut, _) =
+        crate::clearance::boundary_of(&body, wall, &ties).expect("the cut wall lifts");
+    let pieces: Vec<_> = cut
+        .edges
+        .iter()
+        .filter(|r| (slotmap::Key::data(&r.key).as_ffi() & u64::from(u32::MAX)) >= 1 << 31)
+        .collect();
+    assert_eq!(pieces.len(), 2, "the top circle in two pieces: {pieces:?}");
+    assert!(
+        cut.edges.iter().all(|r| r.key != top),
+        "the whole top circle is gone: {cut:?}"
+    );
+    let use_of = |r: &crate::injective::Rim| -> [Point2<Interval>; 2] {
+        let [u] = r.uses.as_slice() else {
+            panic!("one use on the wall: {r:?}");
+        };
+        assert!(u.iso.is_some(), "a coordinate line: {r:?}");
+        u.image.expect("its chart ends")
+    };
+    for piece in &pieces {
+        let [u] = piece.uses.as_slice() else {
+            panic!("one use on the wall: {piece:?}");
+        };
+        assert!(
+            u.iso.is_some_and(|iso| !iso.full),
+            "a piece is never once round: {piece:?}"
+        );
+    }
+    let whole_ends = use_of(rim);
+    let same = |a: Point2<Interval>, b: Point2<Interval>| {
+        [a.x.lo(), a.x.hi(), a.y.lo(), a.y.hi()] == [b.x.lo(), b.x.hi(), b.y.lo(), b.y.hi()]
+    };
+    // The row's chart point at the cut, `(3π/2, 1)`, up to whole turns of
+    // the angle: the lift may read the angle on any turn.
+    let at_the_cut = |p: Point2<Interval>| {
+        let turns = (p.x.lo() - 1.5 * core::f64::consts::PI) / core::f64::consts::TAU;
+        (turns - turns.round()).abs() * core::f64::consts::TAU < 1e-9
+            && (p.y.lo() - 1.0).abs() < 1e-9
+    };
+    for piece in &pieces {
+        let ends = use_of(piece);
+        assert!(
+            ends.iter().filter(|&&e| at_the_cut(e)).count() == 1
+                && ends
+                    .iter()
+                    .filter(|e| whole_ends.iter().any(|w| same(**e, *w)))
+                    .count()
+                    == 1,
+            "a piece ends at the row's value at the cut and at the whole rim's end: \
+             {ends:?} against {whole_ends:?}"
+        );
+    }
+}
