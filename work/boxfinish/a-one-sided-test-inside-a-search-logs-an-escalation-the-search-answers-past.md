@@ -2,11 +2,10 @@
 id: a-one-sided-test-inside-a-search-logs-an-escalation-the-search-answers-past
 kind: issue
 title: a one-sided test inside a search logs an escalation the search answers past
-status: parked
+status: open
 opened: 2026-12-13
 priority: P1
 cost: H
-blocked_on: [an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log]
 ---
 
 

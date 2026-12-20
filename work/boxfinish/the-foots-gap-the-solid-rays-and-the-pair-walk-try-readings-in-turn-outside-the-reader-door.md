@@ -2,11 +2,10 @@
 id: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door
 kind: issue
 title: Foot::on_carrier, the point-in-solid rays and the Boolean's pair walk each try readings in turn outside the reader door, so their routes are on a leaf's record
-status: parked
+status: open
 opened: 2026-12-05
 priority: P1
 cost: M
-blocked_on: [an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log]
 design: true
 ---
 
