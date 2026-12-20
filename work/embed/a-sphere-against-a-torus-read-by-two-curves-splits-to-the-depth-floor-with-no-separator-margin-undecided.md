@@ -62,3 +62,53 @@ Then either a reading that parts them, or a typed refusal on a ground
 no smaller cell changes. That ground has to be argued, not inferred from
 a reason that repeats. Not measured: whether a smaller cell ever
 certifies a cell pair of this pair holding the shared edge.
+
+## Re-measured (2026-12-20, EMBED measurement lane)
+
+On `origin/main` `faae27bf1b` (near-run in), gate profile (dev,
+opt-level 1). Probe: an ignored scratch row beside
+`germ_sphere_torus_placements.rs` that builds the four unions of
+`a_ball_against_a_donut_carries_onto_the_torus_and_builds` and asks
+`clearance::embedded` of each solid (depth 40, 65,536 pairs), the
+gate's ask. A scratch split trace was added in `clearance.rs`. Neither
+is committed. `mesh`'s `quadric_pair_sections` rows were not measured.
+
+**(1) The witness**, ε 1e-9, f64, one solid each:
+
+| union | verdict | splits | time |
+|---|---|---|---|
+| ring (ball ∪ torus turned 0.7) | `Uncertified { 3v3 (Torus), 5v1 (Sphere), Edge 10v1, Departure }` | 2,170 | 597 s (562 s traced) |
+| spline edge (donut ∪ moved ball) | `Uncertified { 5v7 (Sphere), 6v1 (Torus), Vertex 16v1, Departure }` | 0 | 5.4 s |
+| ball ∪ donut about (1,1,0) | `Uncertified { 2v3 (Torus), 5v1 (Sphere), Edge 4v3, Departure }` | 2 | 5.9 s |
+| donut ∪ ball | `Uncertified { 1v5 (Torus), 3v3 (Sphere), Edge 11v1, Departure }` | 1 | 4.1 s |
+
+Every ask still refuses at the departure arm on a sphere/torus pair
+along their section. Three now refuse at once, at depth 0 to 2, as on
+2026-11-25. The ring alone walks.
+
+**(2) What moved.** The ring's ask went from 4,929 splits in 1,327 s to
+2,170 in 597 s, with the same refusal. The other three went from a walk
+to the floor to an immediate refusal. Not bisected.
+
+**(3) Cause (the ring).** Every split is a certificate split on the
+departure arm at a shared edge. 1,608 go to the refusing pair `3v3`,
+`5v1` at edge 10v1 (974 plain, 619 with a refine, 15 routed), and 487 to
+the torus pair `2v3`, `3v3`. There are two distance splits. The refusing
+pair's chain runs to pair depth 79 and closes on **one point of edge
+10v1**: the last cells are torus `(u, v) ≈ (3.77144, 3.04426)` and
+sphere `≈ (4.19449, 0.43945)`, about 3e-6 rad by 1.2e-5 rad. So it is no
+longer a walk along the section with reasons changing parent to child.
+It ends at one place on the edge, which a smaller cell does not change.
+I stopped there: whether that point is a vertex of 10v1, a point where
+the section curve is tangent to a chart line, or a point where the two
+faces' departure vanishes was not read, and neither were the presented
+states at it.
+
+**(4) Class (c), a unit of its own**, now narrower than filed: name the
+point the ring's chain closes on (its vertex or its geometry), then read
+the pair there, or refuse typed on that ground. The three immediate
+refusals are each to be traced on their own; whether they share it is
+not determined. None of no-run-gate, the rest of an edge,
+contact-depth or tier-3-keeps-no-run names a sphere/torus section.
+
+**Same-base reading against no-run-gate (2026-12-20).** `embed/no-run-gate` head `72682e4ba2` alone, against its merge-base with main, `c91b10709d` (2026-12-13), both in the gate profile with the same scratch probes: the ring reads the same on both: `Uncertified { 3v3, 5v1, Edge 10v1, Departure }` after 2,903 splits (676 s on the base, 648 s on the branch). The lever is not its cause.

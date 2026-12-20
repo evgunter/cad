@@ -471,6 +471,10 @@ enum Claim {
 /// the band is the certificate not reaching the span
 /// ([`Uncertified::SagUnreached`]).
 #[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the table's near end read with its far end: superseded where the two agree, spliced where a refusal rests on both"
+)]
 fn tangent_table<T: Decide + crate::props::AtRestPolicy>(
     s1: &geom::Surface<T>,
     sense1: bool,
@@ -547,6 +551,10 @@ fn same_answer(a: &TangentVerdict, b: &TangentVerdict) -> bool {
 
 /// [`tangent_table`] at one arm of its second order: its passes, the
 /// witness between samples, and its verdict.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: one arm's pass of the second order, superseded where the drift alone answers, spliced where the pass is the answer"
+)]
 fn tangent_table_at<T: Decide + crate::props::AtRestPolicy>(
     (s1, sense1): (&geom::Surface<T>, bool),
     (s2, sense2): (&geom::Surface<T>, bool),
@@ -718,6 +726,10 @@ const SECOND_ORDER: &str = "contact_tangent_second_order";
 /// over `[t0, t1]`, `drift` its certified curvature drift between
 /// samples. Answers whether the outward normals agree along the locus.
 #[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the second and first orders and the sag arm, each held until the pass knows which one its outcome rests on"
+)]
 fn tangent_pass<T: Decide>(
     (s1, sense1): (&geom::Surface<T>, bool),
     (s2, sense2): (&geom::Surface<T>, bool),

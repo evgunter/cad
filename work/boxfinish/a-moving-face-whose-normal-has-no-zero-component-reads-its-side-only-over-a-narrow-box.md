@@ -2,11 +2,10 @@
 id: a-moving-face-whose-normal-has-no-zero-component-reads-its-side-only-over-a-narrow-box
 kind: issue
 title: A moving face whose normal has no zero component reads its side only over a box about a twentieth of its height wide
-status: parked
+status: open
 opened: 2026-11-23
 priority: P1
 cost: M
-blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 

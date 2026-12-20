@@ -2,11 +2,10 @@
 id: ordinary-documents-fail-a-node-at-a-box-a-millionth-wide-that-builds-at-no-width
 kind: issue
 title: Four of ten ordinary documents fail a node over a box of half-width 1e-6 that builds at no width: the die's and the slot's Subtract, the chamfered plate's Chamfer
-status: parked
+status: open
 opened: 2026-12-06
 priority: P1
 cost: M
-blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 
