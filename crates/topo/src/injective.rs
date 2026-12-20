@@ -66924,7 +66924,9 @@ mod lens_reading_rows {
     /// along `E`'s own ray, is cut at `V` to `E`'s side and presented as
     /// the wedge under its curve ([`rise_from_vertex`]), the line leaving
     /// `V` in the loop's order and arriving at it, and every sampled point
-    /// of its face lies in that wedge; a corner whose
+    /// of its face lies in that wedge; so does a corner whose curve leaves
+    /// forward at 20° bending toward `E`, its face reaching up to the
+    /// slope it leaves at, twice its chord's over the cell. A corner whose
     /// curve leaves at 120°, back over `V` along the line, keeps `R`'s
     /// reach past `V`, where its face is. Red if the cut is made without
     /// the forward reading, keeps the half past `V` where the line
@@ -66945,6 +66947,43 @@ mod lens_reading_rows {
                 "the horn, its line {what}: a face point off the wedge by {off:e}"
             );
         }
+        // `O` the unit circle leaving `V` at heading 20°, bending toward
+        // `E`, over 0.3 rad; the face between the two, inside the circle.
+        let th = 20.0_f64.to_radians();
+        let centre = (th.sin(), -th.cos());
+        let (c, s) = (0.3_f64.cos(), (-0.3_f64).sin());
+        let w = (-centre.0, -centre.1);
+        let far = (centre.0 + w.0 * c - w.1 * s, centre.1 + w.0 * s + w.1 * c);
+        let falling = plane_piece(
+            vec![
+                rim(1, [11, 13], segment((0.0, 0.0), (1.0, 0.0)), true),
+                rim(
+                    2,
+                    [11, 12],
+                    (
+                        circle_from(centre, (0.0, 0.0), 1.0, -1.0),
+                        (iv0(0.0), iv0(0.3)),
+                    ),
+                    false,
+                ),
+            ],
+            &[(11, (0.0, 0.0)), (12, far), (13, (1.0, 0.0))],
+            Vec::new(),
+            ((-0.01, 0.05), (-0.01, 0.01)),
+        );
+        let read = plane_corner_on(&falling, 11, [0, 1], OnShared::Alone);
+        assert!(
+            read.as_ref().is_ok_and(|r| is_wedge(r)),
+            "bending toward E: the wedge, {:?}",
+            read.as_ref().map(|r| (r.x, r.zero.clone()))
+        );
+        let inside =
+            |(x, y): (f64, f64)| y > 0.0 && (x - centre.0).powi(2) + (y - centre.1).powi(2) < 1.0;
+        let off = outside_by(&falling, &read.unwrap(), inside);
+        assert!(
+            off <= 1e-12,
+            "bending toward E: a face point off the wedge by {off:e}"
+        );
         // `O` leaves `V` at heading 120°, bending on round to the left.
         let d = (-0.5, 0.75_f64.sqrt());
         let centre = (-0.5 * d.1, 0.5 * d.0);
