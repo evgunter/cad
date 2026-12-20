@@ -21,3 +21,11 @@
   - proposes ratified-text changes: a clarifying sentence in E7 (a read undecided because of a parameter leaves the leaf undecided, and E6 bisects it), and a reword of `[topology.tiers]`' "a stored bracket enters as itself";
   - asks for a measurement before the PR: the corner's offset from its own separator read exactly zero, on asks 11 and 17.
   - Token count: not yet reported by the harness at 10:01Z.
+- **C**, 10:04Z (`C-report-1.md`, with its 10:04Z addendum on provenance):
+  - recommends E12's door reaching the departure's anchored reads (the order-zero corner-on-its-separator reading, then the leans at a listed vertex), with the interval kept as the fast path; the drive, the budgets and the family verdict unchanged;
+  - argument: `ψ = n(h)·(x − q(h))` at `x = q(h)` is zero at every member, but at Interval it is `n·(q − q)`, about the corner's motion wide. That is E12's founding defect, at a door E12 does not reach;
+  - confidence `likely`;
+  - rejected the framing in part (premise 1: the stopping reading reads the corner twice; the "members' own spread" frame is wrong);
+  - changes no ratified decision. The means of the order-zero reading in `[topology.tiers]` changes with the code. Its addendum traces "a stored bracket enters as itself" to Ev's wording (PR 6821, 87db1f5bc3) and keeps it;
+  - holds the whole walk at `T` defensible but a lean against; asks for the same probe as A before the PR.
+  - Token count: not yet reported.
