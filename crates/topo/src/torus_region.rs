@@ -197,7 +197,7 @@ type Leg<T> = region::Leg<T, Round<T>>;
 /// or a spiric is taken as a plane section of this torus, and a spline as
 /// a curve on it, unchecked: every such edge of a torus face is one at
 /// rest (tier 3 places each edge on both its faces' carriers (at a dual,
-/// [`crate::Replay`]'s "A tier-3 premise at a dual")). A spline is read on
+/// [`crate::OverBase`]'s "A tier-3 premise at a dual")). A spline is read on
 /// its certified carrier, and crossed with a leg's plane by the curve ×
 /// face table's ring composite at the region's scalar
 /// ([`region::landings`]).

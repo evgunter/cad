@@ -34,9 +34,9 @@
 //! bodies `sweep`'s review rows name, a rod filleted on a crease
 //! included.
 //!
-//! Its caller in the kernel is a dual's role read
-//! ([`crate::props::AtRestPolicy::roles_at_base`]); the finish that will
-//! gate the copy is the switch's.
+//! Its callers in the kernel are a dual's finish, leaf and flush
+//! ([`crate::OverBase`]), which gate the copy at its base, and a dual's
+//! role read ([`crate::props::AtRestPolicy::roles_at_base`]).
 //!
 //! **A copy's certificates are earned for the record as it stands, never
 //! carried.** A plain build carries some certificates from the
@@ -137,6 +137,89 @@ pub(crate) enum CopyStop {
 }
 
 impl CopyOutError {
+    /// **This refusal as the base's own validator spells it**: the finding
+    /// a finish at a dual refuses with, read off the record the copy
+    /// stopped on (`body` is the source the copy was taken of, whose keys
+    /// the copy keeps), so a dual's finish refuses in the words the base
+    /// scalar's gate uses for that record. It is one finding: the copy
+    /// stops on the first record its base does not earn, where the base's
+    /// gate reads on and names every finding of the defect (a lifted
+    /// corner: one edge, against the base's three edges and a face), and
+    /// an edge past the session box is the edge door's
+    /// (`EdgeCertification` holding `OutsideSessionBox`) where the base
+    /// names the walls. `base` names the base scalar.
+    pub(crate) fn finding<T: geom_core::Real>(
+        &self,
+        body: &Body<T>,
+        base: &'static str,
+    ) -> crate::ValidationError {
+        use crate::ValidationError as V;
+        use crate::entity::GeomRef;
+        let face_of = |surface: SurfaceKey| {
+            body.faces()
+                .find(|(_, face)| face.surface == surface)
+                .map(|(key, _)| key)
+        };
+        match self {
+            Self::Edge { edge, error } => V::EdgeCertification {
+                edge: *edge,
+                error: *error,
+            },
+            // Reached where the base's row door refuses a row the dual's
+            // passed; the dual's row doors run the base's checks on the
+            // value channel (`PcurveCache::through_the_door`), so no door
+            // leaves one, and a raw row defect is read by the dual's
+            // completion and the base's gate first (`over_base_delta_rows`).
+            Self::Row { half_edge, error } => V::Pcurve {
+                finding: crate::pcurves::PcurveMintError::Certify {
+                    half_edge: *half_edge,
+                    error: error.clone(),
+                },
+            },
+            // Unreached from a body a door builds at a dual, as
+            // `ApproxUnfitted` below.
+            Self::Approx { surface, error } => match face_of(*surface) {
+                Some(face) => V::ApproxCertification {
+                    face,
+                    error: error.clone(),
+                },
+                None => V::OrphanGeometry {
+                    geometry: GeomRef::Surface(*surface),
+                },
+            },
+            // Unreached from a body a door builds at a dual: the offset fit
+            // is the one door that makes an approximating surface, and a
+            // dual holds none (its shell door and offset fit are `None`).
+            // A raw body reaches it at `Dual<Interval>`, whose base holds
+            // no fit (`over_base_delta_rows`).
+            Self::ApproxUnfitted { surface } => match face_of(*surface) {
+                Some(face) => V::ApproxLaneUnsupported { face, scalar: base },
+                None => V::OrphanGeometry {
+                    geometry: GeomRef::Surface(*surface),
+                },
+            },
+            // Unreached: the run's tolerance is committed once
+            // (`geom_core::Tol`), and every door forms its band before a copy.
+            Self::Band(error) => V::Band { error: *error },
+            // Unreached from a body a door builds: tier 1 (pass 8) refuses
+            // an orphan curve at the dual's own completion first.
+            Self::OrphanCurve { curve } => V::OrphanGeometry {
+                geometry: GeomRef::Curve(*curve),
+            },
+            // Unreached at a finish: tier 2 refuses a null edge at the
+            // dual's own completion first; a role read's copy, which runs
+            // no tier 2, can reach it.
+            Self::RowCarrier { error, .. } => V::Pcurve {
+                finding: error.clone(),
+            },
+            // Unreached from a body a door builds: no door hands a finish
+            // a face pending its surface.
+            Self::RowOnPendingFace { face, .. } => V::Pcurve {
+                finding: crate::pcurves::PcurveMintError::PlaceholderChart { face: *face },
+            },
+        }
+    }
+
     /// The state this refusal stopped on ([`CopyStop`]).
     pub(crate) fn stopped_on(&self) -> CopyStop {
         match self {

@@ -14,7 +14,7 @@ use verbs::{Shell, VerbError, VerbOut};
 /// The seat's shell door at a dual, as a function item.
 type RunShellAtDual = fn(
     &Shell<Dual64>,
-    &topo::Replay<Dual64>,
+    &<Dual64 as topo::AtRestPolicy>::Finished,
     Tol,
     NoLane,
 ) -> Result<VerbOut<Dual64, topo::ShellNaming>, VerbError<Dual64>>;
