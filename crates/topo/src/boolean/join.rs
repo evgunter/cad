@@ -3186,7 +3186,9 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
         }
         // A plane × cone pair off the value carries no component
         // ([`held_off_the_value`]).
-        (None, None) if held_off_the_value(sections, (body_a, face_a), (body_b, face_b)) => {
+        (None, None)
+            if false && held_off_the_value(sections, (body_a, face_a), (body_b, face_b)) =>
+        {
             return Ok(SectionPick::Only);
         }
         (None, None) => {}
