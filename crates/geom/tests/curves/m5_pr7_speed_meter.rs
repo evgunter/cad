@@ -41,6 +41,7 @@
 
 use geom::NurbsCurve3;
 use geom_core::Point3;
+use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::spline::Knots;
 use test_utils::tightness::Meter;
@@ -612,7 +613,7 @@ fn a_degree_two_net_the_refined_scan_read_higher_still_meters() {
     )
     .unwrap();
     use geom_core::{Bounds, Interval, Real};
-    let ci = c.map_scalar(<Interval as Real>::from_f64);
+    let ci = c.included::<geom_core::Interval>();
     let (m, mi) = (c.speed_lower_bound().get(), ci.speed_lower_bound().get());
     // The least enclosure ceiling of the speed over a grid: at least the
     // true minimum, so a meter above it is unsound with certainty.
@@ -664,7 +665,7 @@ fn a_rational_carrier_past_degree_28_refuses() {
     let c = net(29);
     let m = c.speed_lower_bound().get();
     let mi = c
-        .map_scalar(<geom_core::Interval as geom_core::Real>::from_f64)
+        .included::<geom_core::Interval>()
         .speed_lower_bound()
         .get();
     assert!(

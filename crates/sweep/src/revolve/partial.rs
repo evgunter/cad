@@ -98,6 +98,7 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
         near: points[li][0],
         far: rpoints[li][0],
         place_far: far,
+        copy: crate::swept::Far::Placed,
     };
     // The joint centre `revolved_caps` reports: the outer section's
     // centre, in the sketch.
@@ -155,7 +156,7 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
                 li,
                 col,
                 hes,
-                &rpoints[li],
+                (&rpoints[li], crate::swept::Far::Placed),
                 frame,
                 theta,
                 axis_c,
@@ -589,13 +590,15 @@ pub(crate) struct Minted {
 /// minus halves, or the seed half-edge where the vertex is pinned (on
 /// the axis, no strut). A walled segment that `walled` passes over
 /// leaves its strut-to-strut stretch in the seed face, for a later
-/// sweep from it to close.
+/// sweep from it to close. Where `far` is [`crate::swept::Far::Copies`] (the full
+/// turn) each strut's far vertex is a copy of its near one, on its
+/// stored point ([`topo::construction::Construct::mev_copy`]).
 #[allow(clippy::too_many_arguments)] // the sweep's fixed context
 pub(super) fn mint_loop<T: Decide + topo::AtRestPolicy>(
     body: &mut Body<T>,
     col: &Collapsed<T>,
     hes: &[topo::HalfEdgeKey],
-    rq: &[Point3<T>],
+    (rq, copies): (&[Point3<T>], crate::swept::Far),
     frame: &AxisFrame<T>,
     theta: T,
     axis_c: ArcSweep,
@@ -613,15 +616,15 @@ pub(super) fn mint_loop<T: Decide + topo::AtRestPolicy>(
             struts.push(None);
             continue;
         };
-        let m = body.mev(
-            MevSite::Fan {
-                he1: hes[j],
-                he2: hes[j],
-            },
-            rq[j],
-            revolved_strut_spec(segs[j].a, radius, frame, theta, axis_c),
-            tol,
-        )?;
+        let site = MevSite::Fan {
+            he1: hes[j],
+            he2: hes[j],
+        };
+        let spec = revolved_strut_spec(segs[j].a, radius, frame, theta, axis_c);
+        let m = match copies {
+            crate::swept::Far::Placed => body.mev(site, rq[j], spec, tol)?,
+            crate::swept::Far::Copies => body.mev_copy(site, spec, tol)?,
+        };
         struts.push(Some(m));
     }
 
@@ -698,7 +701,7 @@ pub(super) fn sweep_loop<T: Decide + topo::AtRestPolicy>(
     loop_index: usize,
     col: &Collapsed<T>,
     hes: &[topo::HalfEdgeKey],
-    rq: &[Point3<T>],
+    rq: (&[Point3<T>], crate::swept::Far),
     frame: &AxisFrame<T>,
     theta: T,
     axis_c: ArcSweep,

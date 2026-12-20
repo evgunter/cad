@@ -526,8 +526,9 @@ fn must_carry_rung(
 /// and same certification surface — but NOT the same payload bits:
 /// the native builder's segment lives in sketch coordinates under the
 /// cap placement, while the synthesized one is the carrier's own
-/// interval on its own axis (`a = (t0, 0)`, `b = (t1, 0)` under a
-/// rigid frame whose x-axis is the carrier direction normalized) — so
+/// interval on its own axis (from `(t0, 0)` along the exact x axis for
+/// `t1 − t0`, under a rigid frame whose x-axis is the carrier direction
+/// normalized) — so
 /// the point at `t` is `origin + normalize(dir)·t`, not the carrier's
 /// `origin + dir·t` bit for bit: for the unit-within-rounding direction
 /// the reader keeps, the two differ by about `2.8e-16·|t|`, an
@@ -555,10 +556,11 @@ fn mapped_self_description(
         Curve3::Line(geom::Line { origin, dir }) if nurbs_rim => line_frame(*origin, dir.get())
             .map(|place| {
                 MappedCurve::whole(MappedSource::PlacedSegment {
-                    segment: geom_brep::SketchSegment::Line {
-                        a: Point2::new(t0, 0.0),
-                        b: Point2::new(t1, 0.0),
-                    },
+                    segment: geom_brep::SketchSegment::Line(geom_brep::SketchLine::along(
+                        Point2::new(t0, 0.0),
+                        geom_core::UnitVec2::exact_x(),
+                        t1 - t0,
+                    )),
                     place,
                 })
             }),
@@ -632,6 +634,46 @@ fn line_frame(origin: Point3<f64>, dir: geom_core::Vec3<f64>) -> Option<Affine3<
 mod tests {
 
     use super::*;
+
+    /// **A Nurbs-adjacent line rim's description is its carrier**, in
+    /// either direction along it: on a slanted line carrier, the
+    /// described point at `s` lies within a few roundings of the
+    /// carrier at `t0 + s·(t1 − t0)`, from `t0` to `t1` and from `t1`
+    /// back to `t0`, ends included. Red where the stated length is
+    /// reversed (the description then runs from `t0` the other way) or
+    /// the axis is not the frame's own.
+    #[test]
+    fn a_declared_line_rims_description_runs_along_its_carrier_either_way() {
+        let dir = geom_core::UnitVec3::new(
+            geom_core::Vec3::new(0.48, -0.6, 0.64),
+            "test_dir",
+            geom_core::Band::least(),
+        )
+        .expect("a unit direction");
+        let carrier = Curve3::line(Point3::new(2.0, -1.0, 0.5), dir);
+        // Counted, not measured, in ε of the fixture's scale (the
+        // origin's largest coordinate plus the largest `t`, `2 + 3.5`):
+        // the frame's axis is `dir` normalized again (`line_frame`), a
+        // unit within about `2ε` of the stored one, so `2ε·|t|`; the
+        // sketch abscissa `t0 + s·(t1 − t0)` two roundings; the
+        // placement's affine map three roundings per component, and the
+        // carrier's `origin + dir·t` two; the norm of the difference
+        // `√3` over the components. About `9ε·√3 ≈ 16ε` of the scale.
+        let bound = 16.0 * f64::EPSILON * (2.0 + 3.5);
+        for (t0, t1) in [(0.25, 3.5), (3.5, 0.25)] {
+            let (p_start, p_end) = (carrier.eval(t0), carrier.eval(t1));
+            let mapped = mapped_self_description(&carrier, p_start, p_end, t0, t1, true)
+                .expect("a line rim on a NURBS wall is described");
+            for s in [0.0, 0.25, 0.5, 0.75, 1.0] {
+                let on = carrier.eval(t0 + s * (t1 - t0));
+                let miss = (mapped.eval(s) - on).norm();
+                assert!(
+                    miss <= bound,
+                    "from {t0} to {t1} at {s}: the description is {miss:e} off its carrier"
+                );
+            }
+        }
+    }
 
     /// A degree-1×2 loft-wall-shaped surface.
     fn wall() -> Surface<f64> {

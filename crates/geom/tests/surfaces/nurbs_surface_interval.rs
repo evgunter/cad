@@ -8,6 +8,7 @@
 #![allow(clippy::needless_range_loop)]
 
 use geom::NurbsSurface;
+use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 
@@ -61,7 +62,7 @@ fn contains(e: Interval, v: f64) -> bool {
 #[test]
 fn interval_surface_eval_contains_f64() {
     let n = nurbs_cylinder();
-    let ni = n.map_scalar(Interval::from_f64);
+    let ni = n.included::<geom_core::Interval>();
     for (ulo, uhi) in [(0.05, 0.2), (0.2, 0.3), (0.45, 0.8)] {
         for (vlo, vhi) in [(0.25, 1.0), (1.5, 2.75)] {
             let ui = Interval::from_bounds(ulo, uhi);
@@ -92,7 +93,7 @@ fn interval_surface_eval_contains_f64() {
 #[test]
 fn surface_poison_propagates() {
     let n = nurbs_cylinder();
-    let ni = n.map_scalar(Interval::from_f64);
+    let ni = n.included::<geom_core::Interval>();
     let p = ni.eval(Interval::from_f64(f64::NAN), Interval::from_f64(1.0));
     // Every channel: "poisoned values" is the claim above.
     assert!(p.x.is_poison() && p.y.is_poison() && p.z.is_poison());

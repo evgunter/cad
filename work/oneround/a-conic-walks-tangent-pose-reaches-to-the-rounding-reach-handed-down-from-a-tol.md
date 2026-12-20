@@ -2,12 +2,12 @@
 id: a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol
 kind: unit
 title: a conic walk's tangent pose reaches to the rounding reach, handed down from where a Tol is held
-status: parked
+status: open
 opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
-blocked_on: [a-conics-walk-against-a-torus-a-sphere-or-a-wall-reads-its-distance-from-the-surface]
+blocked_on: []
 refs: [9001]
 ---
 
@@ -40,3 +40,11 @@ topo's ground. The distance-walk lane sends the list of callers and
 which already hold a `Tol`; this row is specified from it.
 
 Parked on the distance-walk unit, which it stacks on.
+
+## Re-scoped, 2026-12-19 (orchestrator)
+
+The walk unit landed (PR 9591), with PR 9001's sentence. The premise above no longer holds:
+- **The tangent pose is withdrawn.** It was dropped in 9001's round 16: a crossing's root is placed per PR 9181, with no test of its place, so the pole's reach does not apply to it.
+- **The `Tol` threading is done.** The walk lane threaded the run's `Tol` through 57 production signatures (log, 2026-12-15).
+
+What is left is the root slacks on main after PR 9591: `circle_torus_root_slack` (`curve_face/circle_torus.rs:533`) and the quadric doors' slack, including `conic_quadric_cone_root_slack` (`conic_quadric.rs:470`). Under PR 9181 a root's place is not tested, so these meters are owed removal, not a reach. The cone door follows later (Ev, 2026-12-13), so its slack may stay until the cone's walk does. Re-specify the row from these before dispatch.

@@ -1752,6 +1752,18 @@ pub fn evaluate_bound<T: crate::eval::BoundToRecord>(
     crate::eval::evaluate_recorded(doc, prior, &record, cancel, opts, tol)
 }
 
+/// **A dual evaluation bound to no record** (`eval::evaluate_unbound`):
+/// every node's refusal is the dual build's own, for a test that compares
+/// the dual build's gate with its record's node for node.
+pub fn evaluate_unbound<T: crate::eval::BoundToRecord>(
+    doc: &crate::Doc<crate::ProfileProgram>,
+    cancel: &crate::CancelToken,
+    opts: &crate::EvalOptions,
+    tol: geom_core::Tol,
+) -> crate::Evaluation<T> {
+    crate::eval::evaluate_unbound(doc, cancel, opts, tol)
+}
+
 // The scalar-generic test doors live at the evaluation-service seam
 // (they name `EvalScalar`, which `scripts/gates/evalscalar-allowlist.sh`
 // confines there) and are re-exported here.

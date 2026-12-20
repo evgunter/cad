@@ -508,7 +508,7 @@ fn refined_net(kv: &KnotVector, weights: &[f64], coords: &[Vec<Interval>]) -> Op
 
 /// The widest a frame direction's component may enclose and still be
 /// read as one direction: a frame re-minted at an enclosure scalar from
-/// an `f64` one (`geom::Frame::map_scalar`) is an enclosure of one
+/// an `f64` one (`Frame`'s walk) is an enclosure of one
 /// rotation about an ulp wide at each entry, and nothing a computation
 /// widened is this narrow. It is `16·EPSILON`, 32 units in the last
 /// place of an entry below one.
@@ -689,6 +689,10 @@ fn offset_refusal(e: crate::PcurveCertifyError) -> SsiError {
 /// Limb 1 + limb 2 against a **NURBS** operand, using the traced
 /// pcurve as the parameter map (module docs).
 // bounds: rung3 — M6-2, the SSI rung-3 certificate
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, refusal (ledger row F21): the image-miss tell only names the refusal limb 2 has already made"
+)]
 fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -727,15 +731,47 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         // makes a disagreement visible rather than hidden by a global
         // seeding sweep landing somewhere else. The seed is a
         // parameter — `f64` structure on both sides of the M6-2 lift.
+        // The run is read through the one door (`crate::stopped_foot`):
+        // a foot's distance is the sample's, decided either way; a best
+        // iterate that is no foot can show the sample on the surface and
+        // nothing else, so it is undecided otherwise, never a miss.
         let p = pcurve.eval(th);
-        let proj = surface
-            .project_from_seed(c, p.x.lo(), p.y.lo())
-            .map_err(|e| SsiError::FootPointInconclusive {
-                t,
-                last_distance: e.last_distance,
-            })?;
-        worst = worst.max(proj.distance);
+        let (proj, short) = match crate::stopped_foot::foot(
+            surface.project_from_seed(c, p.x.lo(), p.y.lo()),
+            band,
+            "ssi_on_locus_foot",
+        ) {
+            Ok(foot) => (foot.into_iterate(), false),
+            Err(run) => match run.best {
+                Some(best) => (best, true),
+                None => {
+                    return Err(SsiError::FootPointInconclusive {
+                        t,
+                        last_distance: f64::NAN,
+                    });
+                }
+            },
+        };
         let decided = decide_reported("ssi_on_locus_foot", Margin::of(proj.distance), band);
+        // A best iterate that is no foot bounds the sample's distance
+        // from the surface between zero and its own: past the zero that
+        // straddles the band, so it shows no miss and ends as its
+        // undecided sibling does, a located refusal.
+        let decided = match (short, decided) {
+            (true, Ok(upper)) if upper.sign != Sign::Zero => {
+                match decide_reported("ssi_on_locus_foot", Margin::of(T::zero()), band) {
+                    Ok(lower) => Err(geom_core::k_stats::straddle(
+                        "ssi_on_locus_stopped_foot",
+                        lower,
+                        upper,
+                        band,
+                    )),
+                    Err(cause) => Err(cause),
+                }
+            }
+            (_, decided) => decided,
+        };
+        worst = worst.max(proj.distance);
         if locatable(&decided) {
             at.spans.push(RefusedSpan { lo: t, hi: t });
             if let Ok(hull) = hull(&[]) {
@@ -773,19 +809,21 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
             T::from_f64(tb)
         };
         let p = pcurve.eval(th);
-        surface
-            .project_from_seed(carrier.eval(th), p.x.lo(), p.y.lo())
-            .is_ok_and(|proj| {
-                matches!(
-                    geom_core::k_stats::check_unlogged(
-                        "ssi_image_miss_tell",
-                        proj.distance,
-                        band,
-                        "F21"
-                    ),
-                    Ok(Sign::Zero)
-                )
-            })
+        let c = carrier.eval(th);
+        // The run's best iterate, whatever stopped it: its distance can
+        // show the carrier on the surface and nothing else.
+        let foot = surface.project_from_seed(c, p.x.lo(), p.y.lo()).best;
+        foot.is_some_and(|proj| {
+            matches!(
+                geom_core::k_stats::check_unlogged(
+                    "ssi_image_miss_tell",
+                    proj.distance,
+                    band,
+                    "F21"
+                ),
+                Ok(Sign::Zero)
+            )
+        })
     };
     let arm = match stopped {
         Subdivided::Value { at: tb, .. } if carrier_on_surface(tb) => &CHART_IMAGE_HULL,
@@ -2800,16 +2838,11 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
         // scalar's brackets as `Interval`, then `point_value`), never
         // by a map across kinds, which reads no frame.
         if T::WITNESS == geom_core::Witness::Exact {
-            frame
-                .map_scalar(|x| {
-                    bracket(x).map_or(Interval::from_bounds(f64::NAN, f64::NAN), |(lo, hi)| {
-                        Interval::from_bounds(lo, hi)
-                    })
-                })
-                .point_value()
+            geom_core::scalar_map::Reads::read_brackets_whole(&frame)
+                .and_then(|read| read.point_value())
                 .ok_or_else(inexact)?
         } else {
-            frame.map_scalar(|x| point(x).unwrap_or(f64::NAN))
+            geom_core::scalar_map::Reads::certified_points_at_a_point(&frame).ok_or_else(inexact)?
         }
     } else {
         // The midpoints of a frame's enclosures each within rounding of
@@ -3937,6 +3970,7 @@ fn tube_transversality<T: Decide>(
 
 #[cfg(test)]
 mod tests {
+    use geom_core::scalar_map::Included as _;
     std::thread_local! {
         /// Chart-lane tube probes run on this thread (one per rung).
         pub(super) static CHART_PROBES: core::cell::Cell<usize> =
@@ -4924,12 +4958,11 @@ mod tests {
             .collect();
         let at_f64 = misses(&at_f64);
         assert!(at_f64.is_empty(), "f64 chain missed {at_f64:?}");
-        let at_interval: Vec<Box3> =
-            super::CoverBase::of(&curve.map_scalar(<Interval as geom_core::Real>::from_f64))
-                .links
-                .iter()
-                .map(|l| l.raw)
-                .collect();
+        let at_interval: Vec<Box3> = super::CoverBase::of(&curve.included::<geom_core::Interval>())
+            .links
+            .iter()
+            .map(|l| l.raw)
+            .collect();
         let at_interval = misses(&at_interval);
         assert!(
             at_interval.is_empty(),
@@ -7038,7 +7071,7 @@ mod one_reader_rows {
             ),
         };
         let at = |z: f64| {
-            segment(Point3::new(0.0, 0.0, z), Point3::new(2.0, 0.0, z)).map_scalar(
+            segment(Point3::new(0.0, 0.0, z), Point3::new(2.0, 0.0, z)).fixture_at(
                 geom_core::lift::Stated(<Interval as geom_core::Real>::from_f64),
             )
         };

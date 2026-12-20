@@ -1384,7 +1384,7 @@ pub fn lift_sections<T: Real>(sections: &[Section]) -> Vec<Section<ProfileLoop<T
         .iter()
         .map(|s| {
             s.iter()
-                .map(|lp| lp.map_scalar(geom_core::test_support::fixture::<T>))
+                .map(|lp| lp.fixture_at(geom_core::test_support::fixture::<T>))
                 .collect()
         })
         .collect()

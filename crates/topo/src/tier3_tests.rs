@@ -1045,7 +1045,7 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
     let lift_poisons_the_frame = ["circle, zero u_ref"];
     for (name, carrier, expected) in cases {
         assert_eq!(poisoned_curve_datums(&carrier), expected, "{name}, at f64");
-        let lifted: Curve3<geom_core::Interval> = carrier.map_scalar(geom_core::lift::Stated(
+        let lifted: Curve3<geom_core::Interval> = carrier.fixture_at(geom_core::lift::Stated(
             <geom_core::Interval as geom_core::Real>::from_f64,
         ));
         let expected = if lift_poisons_the_frame.contains(&name) {
@@ -1201,7 +1201,7 @@ fn the_elliptic_lever_holds_the_arc_whichever_semi_axis_is_larger() {
 fn wrong_cache_at_rest_is_rejected_by_tier3() {
     let tol = Tol::witness();
     // Certified body; then swap one edge's stored curve for a certified
-    // curve of DIFFERENT data (the scaffolding circle at a far point).
+    // curve of DIFFERENT data (a whole-turn circle at a far point).
     // Attachment can't see it (raw arenas); tier 3's re-certification
     // must.
     let (mut body, split) = coplanar_pillow(tol);
@@ -3396,15 +3396,24 @@ fn a_shell_selection_reads_the_material_that_shell_alone_bounds() {
     // selection's side at infinity off a ray aimed at one of its faces
     // from beyond it — its closest crossing exits the cavity wall's
     // material, hence `In` — and never off its volume. Pinned by the
-    // verdict log, so a far point that a ray happened to reach through a
-    // face could not pass for it.
+    // verdict log, which holds the side read and nothing of the ray, so a
+    // far point that a ray happened to reach through a face could not
+    // pass for it; and by the door watch, which says a ray answered (the
+    // cavity's six faces are the reader's first attempts, its volume the
+    // last).
+    let watch = geom_core::k_stats::door_watch::watch();
     let bracket = geom_core::k_stats::Bracket::open();
     assert_eq!(probe(void, far), In);
     let log = bracket.finish();
+    let answered = watch.finish();
     let read: Vec<_> = log.verdicts.iter().map(|v| v.predicate).collect();
     assert!(
-        read.contains(&"side_at_infinity_order") && !read.contains(&"bool_point_in_solid_infinity"),
-        "the far probe must be answered at infinity by an aimed ray, got {read:?}"
+        read.contains(&crate::side_reader::SIDE)
+            && !read.contains(&"bool_point_in_solid_infinity")
+            && answered
+                .iter()
+                .any(|a| a.name == crate::side_reader::SIDE && a.at < 6),
+        "the far probe must be answered at infinity by an aimed ray, got {read:?}, {answered:?}"
     );
     assert_eq!(validate_geometric(&body, tol), Ok(()));
 }

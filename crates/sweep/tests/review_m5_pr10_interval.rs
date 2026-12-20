@@ -7,6 +7,7 @@
 
 use geom::NurbsSurface;
 use geom_core::Point3;
+use geom_core::scalar_map::Included as _;
 use geom_core::{Bounds, Interval, Point2, Real};
 use profile::SketchPlane;
 use sweep::skin::{loft_geometry, loft_parameters, segment_curve, sweep_geometry};
@@ -17,7 +18,7 @@ use common::chain;
 use geom_core::Tol;
 
 fn contained(surface: &NurbsSurface<f64>, grid: usize) {
-    let lifted = surface.map_scalar(Interval::from_f64);
+    let lifted = surface.included::<geom_core::Interval>();
     for i in 0..=grid {
         let u = i as f64 / grid as f64;
         for j in 0..=grid {

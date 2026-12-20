@@ -244,7 +244,7 @@ fn notched_ops<T: Scalar>() -> Vec<(&'static str, AtRestBody<T>)> {
 
 /// `b` moved rigidly by `m`, stated at `f64`.
 fn moved<T: Scalar>(b: &AtRestBody<T>, m: &Affine3<f64>) -> AtRestBody<T> {
-    let rigid = geom_core::test_support::rigid(m, tol()).map_scalar(T::from_f64);
+    let rigid = geom_core::test_support::rigid(m, tol()).fixture_at(T::from_f64);
     finished("moved", topo::transform_rigid(b, &rigid).unwrap(), tol())
 }
 
@@ -391,12 +391,11 @@ fn mirrored_and_tight(pose: &str) -> bool {
 }
 
 /// **The coaxial seam's pins at `Interval`**: none at the default ε and
-/// at 1e-6, where one torus's carrier parts every pair; at 1e-12
-/// `B − A` and `A ∪ B` turned, moved out or mirrored refuse on a plane
-/// and a torus. As built and on non-dyadic coordinates both are embedded
-/// at 1e-12 too, `B − A` since a near line's edge leaving a convex corner
-/// is read from the touching line's bound (`topo::injective`'s
-/// `reaching_ranges`).
+/// at 1e-6, where one torus's carrier parts every pair; at 1e-12 `A ∪ B`
+/// and `B − A` turned, moved out or mirrored refuse on a plane and a
+/// torus. As built and on non-dyadic coordinates both are embedded;
+/// there `B − A` refused too, until PR 9507 built every plane × torus
+/// pose on the section value.
 fn seam_at_interval(_op: &str, pose: &str) -> Option<Kinds> {
     let refuses = !matches!(pose, "as built" | "on non-dyadic coordinates");
     (tight() && refuses).then_some(PLANE_TORUS)
@@ -417,8 +416,8 @@ fn the_coaxial_seam_is_embedded_at_f64() {
 }
 
 /// [`the_coaxial_seam_is_embedded_at_f64`], at `Interval`: embedded,
-/// the pairs parted by one torus's carrier; at 1e-12 the moved `B − A`
-/// and `A ∪ B` refuse ([`seam_at_interval`]).
+/// the pairs parted by one torus's carrier; at 1e-12 both ops moved
+/// refuse ([`seam_at_interval`]).
 #[test]
 fn the_coaxial_seam_at_interval() {
     let turn = core::f64::consts::FRAC_PI_4;
