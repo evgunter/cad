@@ -18,36 +18,10 @@ name: probe
 
 on:
   workflow_dispatch:
-    inputs:
-      package:
-        description: "the package(s) to test, space-separated (each becomes -p <name>)"
-        required: true
-        type: string
-      filter:
-        description: "a nextest filter expression (-E); empty runs every test of the package(s)"
-        required: false
-        type: string
-        default: ""
-      eps:
-        description: "CAD_TOLERANCE_EPS"
-        required: false
-        type: choice
-        default: default
-        options: [default, 1e-6, 1e-9, 1e-12]
-      slow:
-        description: "include the slow set (--ignore-default-filter)"
-        required: false
-        type: boolean
-        default: false
-      features:
-        description: "a --features string; empty builds the default features"
-        required: false
-        type: string
-        default: ""
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.run_id }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -57,9 +31,19 @@ env:
 
 jobs:
   probe:
-    name: probe (${{ inputs.package }}, eps ${{ inputs.eps }})
+    name: review ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: q0-head-default, base: "", patch: "", package: sweep, filter: "test(/review_9603/)", eps: default, slow: false}
+          - {name: q0-base-default, base: 48ce8e02852367f19b113277e6d1571c3f26cc29, patch: "", package: sweep, filter: "test(/review_9603/)", eps: default, slow: false}
+          - {name: q0-head-1e-12, base: "", patch: "", package: sweep, filter: "test(/review_9603/)", eps: 1e-12, slow: false}
+          - {name: q0-base-1e-12, base: 48ce8e02852367f19b113277e6d1571c3f26cc29, patch: "", package: sweep, filter: "test(/review_9603/)", eps: 1e-12, slow: false}
+          - {name: q0-head-1e-6, base: "", patch: "", package: sweep, filter: "test(/review_9603/)", eps: 1e-6, slow: false}
+          - {name: q0-base-1e-6, base: 48ce8e02852367f19b113277e6d1571c3f26cc29, patch: "", package: sweep, filter: "test(/review_9603/)", eps: 1e-6, slow: false}
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
@@ -70,6 +54,20 @@ jobs:
       CARGO_PROFILE_TEST_LTO: "off"
     steps:
       - uses: actions/checkout@v4
+      - name: review probe - base tree and mutant
+        env:
+          BASE: ${{ matrix.base }}
+          PATCH: ${{ matrix.patch }}
+        run: |
+          if [ -n "$BASE" ]; then
+            git fetch --depth=1 origin "$BASE"
+            git checkout --detach FETCH_HEAD
+            git checkout "$GITHUB_SHA" -- crates/sweep/tests/a_plane_moved_to_a_cone_apex.rs review-9603
+          fi
+          if [ -n "$PATCH" ]; then
+            git apply --verbose "review-9603/$PATCH"
+          fi
+          git status --short | head -20
       - name: prune local-only tooling (hosted CI may not depend on it)
         run: rm -rf local-scripts .claude
       - uses: dtolnay/rust-toolchain@stable
@@ -92,9 +90,9 @@ jobs:
           version: ${{ env.NEXTEST_VERSION }}
       - name: the probe's arguments
         env:
-          PACKAGE: ${{ inputs.package }}
-          FEATURES: ${{ inputs.features }}
-          SLOW: ${{ inputs.slow }}
+          PACKAGE: ${{ matrix.package }}
+          FEATURES: 
+          SLOW: ${{ matrix.slow }}
         run: |
           args=(--profile ci)
           for p in $PACKAGE; do args+=(-p "$p"); done
@@ -128,8 +126,8 @@ jobs:
           fi
       - name: test
         env:
-          FILTER: ${{ inputs.filter }}
-          EPS: ${{ inputs.eps }}
+          FILTER: ${{ matrix.filter }}
+          EPS: ${{ matrix.eps }}
         run: |
           mapfile -t args < "$RUNNER_TEMP/probe-args"
           mapfile -t run < "$RUNNER_TEMP/probe-run-args"
