@@ -4750,3 +4750,12 @@ PR 9641 (a line edge holds its line once) merged as `b3ca1af9cf`, on the orchest
 - The duplicate GREEN thin-slab row's evidence moved onto EMBED's row.
 - An `engine-leaves` name clash was renamed.
 It was a single review, so it has no experiment row. Five follow-up rows are filed open under boxfinish. The implementer's and reviewer's sessions are archived.
+
+## 2026-12-20 19:32 — PR 9650 last looks; PR 9657 delta read
+
+**PR 9650.** Both last looks of `e3a55d5c77` are APPROVE-WITH-FIXES, with no MAJOR, and both agree on both findings (DEMONSTRATED by rows):
+- The new piece cap exempts a face by its size before any enclosure is read, and it counts straight pieces. A 5000-gon reads `Undecided`, and a 300-arch trim whose side is certain is never read.
+- The two lever mutants the body called unseeable are seen by rows at a chosen band on an ordinary body.
+The last small commit set went to the implementer: mend the cap so it reads the uncut enclosure first, counts only the pieces a rung adds and keeps the finest rung reached; name the rows in the mutant table; a third lost-lever way in the filed row. I merge on my own read, with no further round, since both reviewers agree and the set is small. Both reviewers are released.
+
+**PR 9657.** The delta read of `e8dba34d3d` is APPROVE-WITH-FIXES. The meet is sound and outward: an exact rational check found 0 violations, and the soundness mutants are each red on a deterministic row. On the reviewer's own seed the meet loses 0 asks. On a second seed it loses 1 (g7747), against 5 for the single band, so "lost 0" is a count on a seed, which the body already says. The last small set: a row doc that names the wrong red condition, a row form with r > 0 so the fallback decides, one line at the now-redundant guard saying why it stays, the second seed's loss in the body, and one ask set for both arms of the differential. I merge on my own read. The census red is main's (the files are byte-identical with main). The reviewer is archived.
