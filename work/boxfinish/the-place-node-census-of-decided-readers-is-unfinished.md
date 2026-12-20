@@ -41,4 +41,26 @@ census covered the cylinder closed form on the slid axis point
   (`surfaces_value_views::at_sym_the_view_borrows_and_each_place_is_its_own_unknown`);
   `editor-core`'s `revalue_corpus` objects to neither. The other six
   steps have no such row.
+
+## After PR 9653's review (2026-12-20)
+
+Four steps went back to opaque (`from_computed`, class `found`):
+`geom::places::at_place`, `edge_nurbs` `Schedule::station`,
+`spline_trim::refined` and `spline_wall::at_place`, since they are
+handed values found by iteration. The census of `geom::places`'
+callers that decided it (a reader agent's, 20 production calls in
+scope; `eval_in_span_at` among the evaluators): 6 found (`SplineWall::paths`'s
+foot, `spline_face` `settle`'s root box middle, `spline_incidence`
+`Net::read_from`'s Newton foot, `one_foot`'s iterates and found bracket
+ends), 2 mixed (`cell_region::station_region`, `general_chart_image`'s
+gap), 12 chosen. So the census above is now owed for the four place
+steps that remain (`dihedral_side::at_place`, `extent::anchor_step`,
+`Cell::split_at`, `Patch::split`) and for any step that later moves to
+`from_place`. `dihedral_side::at_place`'s chart point is a kept cell's
+centre (chosen); the decision there (`|S(uv) − p|` onto `p`) is a
+witness that some point of the face lies within the band of `p` at
+every member, which holds whichever cell a member's build keeps, but
+the normal read at `uv` is that witness's, not each member's own.
+Same class elsewhere:
+`work/boxfinish/the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point.md`.
 (boxfinish/place-node lane)

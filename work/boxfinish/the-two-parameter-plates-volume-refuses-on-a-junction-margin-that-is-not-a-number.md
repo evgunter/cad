@@ -152,30 +152,53 @@ read door, the point reading and the value channel; an unknown of its
 own to the identity test; no value to re-valuation. The designers'
 answer (`analysis/design-fork/junction-margin-not-a-number`). Measured
 on the lane's branch with the switch's box arm off as the re-take
-above did (local edits, reverted), ε 1e-9:
+above did (local edits, reverted), ε 1e-9. Turning the arm off also
+takes dropping the `Interval` and `Sym<T>` impls' `leaf_census`
+override, which is typed on the box arm's `Replay` leaf, beside the
+items the re-take names:
 
 | | main (the re-take, opaque place) | with the node kind |
 |---|---|---|
 | receipt | certified 0, refused 16, splits 15 | the same |
-| `props_chart_junction_closed` | 17 to 21 invalid | 440 Zero, 0 invalid |
+| `props_chart_junction_closed` (every ask) | 272 Zero, 21 invalid (the designers on `69edb32daf`), 17 of the replays stopping there first (the re-take) | 440 Zero, 0 invalid |
 | `props_chart_loop_whole` | — | 90 of 90 Zero |
 | `props_chart_loop_turns` | — | 90 of 90 Positive |
 | first escalation of the 31 replays (`drive::classify_replay`) | junction 17, meridian 9, `carrier_line_circle` 5 | `positive_volume_exact` 17, `props_meridian_on_surface` 9 (`[0, 0.36]`, `[0, 0.063]`), `carrier_line_circle` 5 (the root and four leaves, e.g. `[−0.308, 0.0118]`); none invalid |
 
 So the junction is lifted and the row's test stays red on three other
 stops; this row now tracks those. The door decided 214 margins through
-a place here, all minted by `anchor_step`: the junction 152 Zero,
+a place here, all minted by `anchor_step` (a different population
+from the table's: the 440 are every junction ask, decided by any
+means; 152 of them were decided by the door through a place): the
+junction 152 Zero,
 `loop_turns` 42, `props_face_extent` 20, each the same at every place
 of the axis (the PR's census). The cylinder face's flux is not: it
 reads the slid axis point as a point
 (`work/nearpoint/a-cylinder-faces-flux-reads-its-slid-axis-point-as-a-point.md`),
 and feeds `positive_volume_exact`, which the door did not decide
-through a place here.
+through a place here. `rounding_bound` reads the same point as a
+point (`work/boxfinish/the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point.md`,
+the same class), but runs only where no place is minted.
+
+After the review (values found by iteration went back to opaque;
+`anchor_step` stays a place), the row's test and the three-parameter
+plate at ± 0.05 were re-taken on the new head: every count above is
+the same (440 / 0, 90 / 90, first stops 17 / 9 / 5, 214 through a
+place; 17 leaves). ± 0.1 was not re-taken.
+
+**How these are re-taken, and why no test pins them.** They exist only
+with the switch's box arm off, which is a local edit to `topo`'s
+`AtRestPolicy` impls (above), not a configuration a test can select;
+the counts are read by local prints at `k_stats::classify`,
+`drive::classify_replay` and the read door. So no test can hold them
+on main as it stands; they are re-taken by hand, as here, until the
+switch's box arm is deleted, when the row's own test reads them.
 
 M22e's three-parameter plate (radius, depth and hole `x` moving; box
 arm off; 256 leaves): at ± 0.05 the box certifies whole
 in 17 leaves (M22e2: 160 on main's control), and at ± 0.1 in 83 (M22e2:
-25 % in 256 on the control, 116 with its read-invalid prototype). No
+25 % in 256 on the control; 14 and 116 with its read-invalid
+prototype). No
 junction or chart-loop ask is invalid: `props_chart_junction_closed`
 552 and 2,600 Zero, `loop_whole` 138 and 650 Zero, `loop_turns` 138
 and 650 Positive. So the place was the whole cause there too, and
