@@ -60,3 +60,8 @@
   - The coder noted that `A.md` ends mid-line at "- **". That is the blinding script, not the review: the regex that removed R2's "Wall clock" line left the bullet's opening. `R2-report.md` is whole.
 - **Fix pass** reported 2026-12-20T20:21Z at `57d388b5ed` (lane `session_018u3gVG7z3e3YKJUsZkN87F`). Every adjudicated item is reported done. The one red is the slow set's `a_flat_cone_on_its_base_holds_in_every_pose`: since main's contact-reader merge, the revolve refuses the 25ε triangle with SliverJoin (contact_touch). The orchestrator ruled at 19:10Z: an issue on EMBEDSMOOTH's slate, the row re-based on the thinnest accepted cone plus a pinned refusal. That change is pending.
 - **R1 delta** dispatched 2026-12-20T20:21Z to `session_018u3gVG3GJ2W9F9ZoAChBRj` on d74ad080b3..57d388b5ed (main's merges excluded), the flat-cone row held out until its commit lands.
+- **R1 delta** returned 2026-12-20T21:25:58Z: **OPEN**, 0 MAJOR, no regression. Left:
+  - 1 MINOR test gap: the spline arm's centred meet is unpinned (`no_meet` 0 red);
+  - 1 MINOR doc: two stale sentences and two row names;
+  - the PR body (the orchestrator's).
+  Verbatim at `PR-flat-cone/R1-delta.md`. Sent to the fix lane as fix pass 2, together with the flat-cone row.
