@@ -601,8 +601,51 @@ pub(crate) struct Rim {
     pub(crate) stated: Option<Curve3<f64>>,
     /// The vertices at the curve's start and end.
     pub(crate) ends: [VertexKey; 2],
+    /// **A plane line edge's chart image at the pair**: at the curve's
+    /// start then its end, each chart coordinate `(p − origin)·u_ref`,
+    /// `·v_ref` computed in the body's scalar and read through the read
+    /// door, where the coordinate moves over the box the body speaks
+    /// for (`CertifiedEnclosure::door_bracket`). `None` where it does
+    /// not move, and for every scalar with no door, where the chart image
+    /// of the lifted carrier ([`Rim::plane_chart`]) is the read.
+    pub(crate) pair_chart: [[Option<Interval>; 2]; 2],
     /// The face's half-edges on it: two on a seam.
     pub(crate) uses: Vec<Use>,
+}
+
+impl Rim {
+    /// **A plane line edge's two chart ends**, at the carrier's span
+    /// start then end: the lifted carrier's ends read into the plane's
+    /// chart, each coordinate met with its pair-level reading
+    /// ([`Self::pair_chart`]), two enclosures of one real. `None` where
+    /// the edge is no line.
+    pub(crate) fn plane_chart(
+        &self,
+        frame: &geom::Frame<Interval>,
+    ) -> Option<[Point2<Interval>; 2]> {
+        let (carrier, (t0, t1)) = self.arc.as_ref().filter(|(c, _)| !c.is_curved())?;
+        let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
+        let chart = |p: Point3<Interval>, [u, v]: [Option<Interval>; 2]| {
+            let d = p - origin;
+            Point2::new(met(d.dot(u_ref), u), met(d.dot(v_ref), v))
+        };
+        Some([
+            chart(carrier.eval(*t0), self.pair_chart[0]),
+            chart(carrier.eval(*t1), self.pair_chart[1]),
+        ])
+    }
+}
+
+/// **`x` met with a pair-level reading of the same real** (a chart
+/// coordinate computed in the body's scalar and read through the door):
+/// `x` where there is none, or where the two miss, which two enclosures
+/// of one real do not.
+fn met(x: Interval, pair: Option<Interval>) -> Interval {
+    pair.and_then(|e| {
+        let (lo, hi) = (x.lo().max(e.lo()), x.hi().min(e.hi()));
+        (lo <= hi).then(|| Interval::from_bounds(lo, hi))
+    })
+    .unwrap_or(x)
 }
 
 /// **The end of an edge at a vertex** ([`End::of`]): which of its two
@@ -671,6 +714,11 @@ pub(crate) struct Boundary {
     pub(crate) sense: geom_brep::FaceSense,
     pub(crate) edges: Vec<Rim>,
     pub(crate) vertices: BTreeMap<VertexKey, Point3<Interval>>,
+    /// **A plane face's vertices' chart coordinates at the pair**, as
+    /// [`Rim::pair_chart`] reads an edge's ends: each computed in the
+    /// body's scalar and read through the door where it moves; absent
+    /// where neither coordinate does.
+    pub(crate) pair_vertices: BTreeMap<VertexKey, [Option<Interval>; 2]>,
     /// **The hull of the face's outer loop on each chart axis**, `[u, v]`:
     /// its lift ([`crate::pcurves::Lift::read`]) is the face's boundary in
     /// the chart, its rows meeting at every joint and, at a pole or an
@@ -799,6 +847,7 @@ impl Default for Boundary {
             sense: geom_brep::FaceSense::AGAINST,
             edges: Vec::new(),
             vertices: BTreeMap::new(),
+            pair_vertices: BTreeMap::new(),
             extent: None,
             unmet: None,
             loops: [None, None],
@@ -1670,15 +1719,10 @@ fn strip_rect(p: &Piece<'_>, i: usize) -> Option<((f64, f64), (f64, f64))> {
     let Surface::Plane { frame } = p.surface else {
         return None;
     };
-    let (carrier, (t0, t1)) = p.boundary.edges.get(i)?.arc.as_ref()?;
-    if carrier.is_curved() {
-        return None;
-    }
-    let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
+    let ends = p.boundary.edges.get(i)?.plane_chart(frame)?;
     let (mut u, mut v) = (p.u, p.v);
-    for t in [*t0, *t1] {
-        let d = carrier.eval(t) - origin;
-        let (cu, cv) = (d.dot(u_ref), d.dot(v_ref));
+    for end in ends {
+        let (cu, cv) = (end.x, end.y);
         if !(cu.is_certified() && cv.is_certified())
             || ![cu.lo(), cu.hi(), cv.lo(), cv.hi()]
                 .iter()
@@ -6626,6 +6670,7 @@ fn posed_boundary(
             .edges
             .iter()
             .map(|e| Rim {
+                pair_chart: Default::default(),
                 key: e.key,
                 arc: e.arc.clone(),
                 stated: e.stated.clone(),
@@ -6638,6 +6683,8 @@ fn posed_boundary(
             })
             .collect(),
         vertices: b.vertices.clone(),
+        // A pose is another chart: the plane readings do not carry.
+        pair_vertices: BTreeMap::new(),
         extent: posed_extent(frame, radius, b),
         unmet: None,
         loops: [None; 2],
@@ -7948,25 +7995,17 @@ fn present_plane<'a>(
     let Surface::Plane { frame } = *piece.surface else {
         return Err(Unpresented::Structural(Stuck::Face));
     };
-    let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
-    let chart = |p: Point3<Interval>| {
-        let d = p - origin;
-        Point2::new(d.dot(u_ref), d.dot(v_ref))
-    };
     // An edge's chart points in the loop's order, each with its parameter.
     type End = (Point2<Interval>, Interval);
     let segment = |ei: usize| -> Result<(End, End), Unpresented> {
         let e = b.edges.get(ei).ok_or(Unpresented::Local(None))?;
-        let Some((carrier, (t0, t1))) = e.arc.as_ref().filter(|(c, _)| !c.is_curved()) else {
+        let (Some([p, q]), Some((_, (t0, t1)))) = (e.plane_chart(&frame), e.arc.as_ref()) else {
             return Err(unread(ei, near_edges));
         };
         let [u] = e.uses.as_slice() else {
             return Err(unread(ei, near_edges));
         };
-        let (p, q) = (
-            (chart(carrier.eval(*t0)), *t0),
-            (chart(carrier.eval(*t1)), *t1),
-        );
+        let (p, q) = ((p, *t0), (q, *t1));
         Ok(if u.plus { (p, q) } else { (q, p) })
     };
     // A point's coordinates in the frame `o + x·a + y·b`.
@@ -8705,8 +8744,14 @@ fn present_plane<'a>(
             return None;
         }
         let ends_of = |e: usize| b.edges.get(e).map(|r| r.ends);
+        let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
+        let chart = |k: VertexKey, p: Point3<Interval>| {
+            let d = p - origin;
+            let [u, v] = b.pair_vertices.get(&k).copied().unwrap_or_default();
+            Point2::new(met(d.dot(u_ref), u), met(d.dot(v_ref), v))
+        };
         let points: Vec<(VertexKey, Point2<Interval>)> =
-            b.vertices.iter().map(|(&k, &p)| (k, chart(p))).collect();
+            b.vertices.iter().map(|(&k, &p)| (k, chart(k, p))).collect();
         // Every edge of the face, whichever the cell lists: the hull is
         // the face's only where no vertex stands off any edge's line.
         let mut thin = false;
@@ -11094,12 +11139,8 @@ fn wall_paths(surface: &Surface<Interval>, rim: &Rim, band: Band) -> Option<Vec<
                     let h = chart_curve(surface, rim, u, band)?;
                     return Some((h, (span.0.lo(), span.1.hi())));
                 }
-                let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
-                let chart = |t: Interval| {
-                    let d = carrier.eval(t) - origin;
-                    [d.dot(u_ref), d.dot(v_ref)]
-                };
-                return Some(segment(chart(span.0), chart(span.1)));
+                let [p, q] = rim.plane_chart(&frame)?;
+                return Some(segment([p.x, p.y], [q.x, q.y]));
             }
             if u.iso.is_some_and(|i| !i.full) {
                 let [p, q] = u.image?;
@@ -13241,13 +13282,7 @@ fn straight(
 ) -> Option<([Interval; 2], [Point2<Interval>; 2])> {
     let end = End::of(rim, v)?;
     let (p, q, d) = if let Surface::Plane { frame } = *surface {
-        let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
-        let (carrier, (t0, t1)) = rim.arc.as_ref().filter(|(c, _)| !c.is_curved())?;
-        let chart = |p: Point3<Interval>| {
-            let d = p - origin;
-            Point2::new(d.dot(u_ref), d.dot(v_ref))
-        };
-        let (p, q) = (chart(carrier.eval(*t0)), chart(carrier.eval(*t1)));
+        let [p, q] = rim.plane_chart(&frame)?;
         (p, q, [q.x - p.x, q.y - p.y])
     } else {
         let [u] = rim.uses.as_slice() else {
@@ -14277,20 +14312,17 @@ fn chart_line(surface: &Surface<Interval>, b: &Boundary, e: &Rim) -> Option<Char
     let &Surface::Plane { frame } = surface else {
         return None;
     };
-    let ([u], Some((line, (t0, t1)))) =
-        (e.uses.as_slice(), e.arc.as_ref().filter(|_| line_edge(e)))
+    let ([u], Some((_, (t0, t1)))) = (e.uses.as_slice(), e.arc.as_ref().filter(|_| line_edge(e)))
     else {
         return None;
     };
     let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
-    let chart = |t: Interval| {
-        let w = line.eval(t) - origin;
-        ([w.dot(u_ref), w.dot(v_ref)], t)
-    };
+    let [p, q] = e.plane_chart(&frame)?;
+    let (p, q) = (([p.x, p.y], *t0), ([q.x, q.y], *t1));
     let (from, to, first) = if u.plus {
-        (chart(*t0), chart(*t1), e.ends[0])
+        (p, q, e.ends[0])
     } else {
-        (chart(*t1), chart(*t0), e.ends[1])
+        (q, p, e.ends[1])
     };
     let toward = toward_face([to.0[0] - from.0[0], to.0[1] - from.0[1]], b.orientation());
     Some(ChartLine {
@@ -23708,6 +23740,7 @@ mod presentation_rows {
     #[test]
     fn a_closed_edge_stored_over_a_whole_turn_is_not_under_a_turn() {
         let circle = |t0: f64, t1: f64| Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(1),
             arc: Some((
@@ -23885,6 +23918,7 @@ mod presentation_rows {
     /// holds `held` at `at`.
     fn rim(n: u64, ends: [u64; 2], held: Axis, at: f64, a: (f64, f64), b: (f64, f64)) -> Rim {
         Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(n),
             arc: Some((
@@ -23924,6 +23958,7 @@ mod presentation_rows {
             edges.reverse();
         }
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -24096,6 +24131,7 @@ mod presentation_rows {
     fn half_band(extent: (f64, f64)) -> Boundary {
         let half = core::f64::consts::PI;
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -24165,6 +24201,7 @@ mod presentation_rows {
     /// `v = 0`; `loops` is every loop's hull ([`Boundary::loops`]).
     fn rimmed_band(v: Option<(f64, f64)>) -> Boundary {
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None, v],
@@ -24207,6 +24244,7 @@ mod presentation_rows {
     /// [`polar_cap`] with its circle at the latitude `rim`.
     fn polar_cap_on(rim_v: f64, v: (f64, f64), closes: bool) -> Boundary {
         Boundary {
+            pair_vertices: Default::default(),
             unmet: None,
             loops: [None, Some(v)],
             closes,
@@ -24359,6 +24397,7 @@ mod presentation_rows {
     /// [`closed_torus_face`] with its stored extent `[u, v]`.
     fn closed_torus_face_over(edges: Vec<Rim>, extent: [(f64, f64); 2]) -> Boundary {
         Boundary {
+            pair_vertices: Default::default(),
             closes: true,
             unmet: None,
             loops: [None; 2],
@@ -24773,6 +24812,7 @@ mod presentation_rows {
             (cone, 1.0, (0.2, 0.8), "the cone face toward the apex"),
         ] {
             let b = Boundary {
+                pair_vertices: Default::default(),
                 closes: false,
                 unmet: None,
                 loops: [None, Some((rim_v, rim_v))],
@@ -24797,6 +24837,7 @@ mod presentation_rows {
     /// its loop counter-clockwise; its extent `[0, 2]×[0, 1]` is known.
     fn l_shape() -> Boundary {
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -24855,6 +24896,7 @@ mod presentation_rows {
     fn a_rectangle_its_own_clips_leave_no_width_refuses() {
         let s = cylinder();
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -24892,6 +24934,7 @@ mod presentation_rows {
         let s = cylinder();
         let (q, h) = (core::f64::consts::FRAC_PI_2, core::f64::consts::PI);
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -24930,6 +24973,7 @@ mod presentation_rows {
         };
         let up = |x: f64| Point3::new(iv0(x), iv0(0.0), iv0(1.0));
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -25017,6 +25061,7 @@ mod presentation_rows {
     fn a_line_apart_from_the_faces_extent_contradicts_it() {
         let s = cylinder();
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -25136,6 +25181,7 @@ mod presentation_rows {
             read(present_chart(&piece, &[], &[], band()))
         };
         let wrapping = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -25160,6 +25206,7 @@ mod presentation_rows {
             at(&wrapping, (0.2, 0.8))
         );
         let sector = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -25200,6 +25247,7 @@ mod presentation_rows {
             half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
         };
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -25256,6 +25304,7 @@ mod presentation_rows {
         };
         for z in [1.0, -1.0] {
             let b = Boundary {
+                pair_vertices: Default::default(),
                 closes: false,
                 unmet: None,
                 loops: [None; 2],
@@ -25286,6 +25335,7 @@ mod presentation_rows {
     fn a_wrapping_band_places_its_lines_on_a_periodic_axis() {
         let s = ring(2.0);
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -25329,6 +25379,7 @@ mod presentation_rows {
     fn a_wrapping_outer_loop_bounds_nothing() {
         let s = cylinder();
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -25356,6 +25407,7 @@ mod presentation_rows {
     fn slot() -> Boundary {
         // The hole's loop runs clockwise about the outward normal.
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -25411,6 +25463,7 @@ mod presentation_rows {
         let s = cylinder();
         let w = 1.0 + 1e-13;
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -25444,6 +25497,7 @@ mod presentation_rows {
     fn every_copy_a_cell_can_meet_is_tried() {
         let s = cylinder();
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -25563,6 +25617,7 @@ mod presentation_rows {
     /// `v ∈ [0, 1]`.
     fn unit_face(edges: Vec<Rim>) -> Boundary {
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -25844,6 +25899,7 @@ mod presentation_rows {
         let s = cylinder();
         let short = 2.0 * few_ulps(1.0);
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -25983,6 +26039,7 @@ mod presentation_rows {
     fn a_cell_in_a_joints_bridged_range_is_reached_by_the_line() {
         let s = cylinder();
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -26066,6 +26123,7 @@ mod presentation_rows {
     /// extent.
     fn stepped(ends: [f64; 2], keys: [u64; 2], line: f64) -> Boundary {
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -26133,6 +26191,7 @@ mod presentation_rows {
     fn a_joint_is_read_at_an_edges_high_end_whichever_way_its_curve_runs() {
         let mut b = stepped([0.5, up()], [5, 5], 0.5);
         b.edges[0] = Rim {
+            pair_chart: Default::default(),
             uses: vec![Use {
                 plus: false,
                 ..rim(1, [5, 1], Axis::V, 0.5, (0.5, 0.5), (0.2, 0.5)).uses[0].clone()
@@ -26222,6 +26281,7 @@ mod presentation_rows {
             half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
         };
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -26394,6 +26454,7 @@ mod presentation_rows {
     #[test]
     fn an_open_side_makes_a_corner_point() {
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -26443,6 +26504,7 @@ mod presentation_rows {
     #[test]
     fn a_line_a_rounding_inside_the_cell_is_no_side_of_it() {
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -26583,6 +26645,7 @@ mod presentation_rows {
         // `u = 0`, one vertex by key, and the line has no edge over
         // `(0.3, 0.5)`.
         let closed = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -26617,6 +26680,7 @@ mod presentation_rows {
     fn a_lines_edges_joined_across_the_seam_cover_a_side_together() {
         let s = cylinder();
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -26814,6 +26878,7 @@ mod presentation_rows {
     /// whose carriers contradict their chart lines.
     fn joined_rulings() -> Boundary {
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -26824,16 +26889,19 @@ mod presentation_rows {
                 iso_rim(2, [2, 5], Axis::U, (0.0, 0.5), (0.0, 0.35)),
                 iso_rim(3, [2, 3], Axis::V, (0.0, 0.5), (1.0, 0.5)),
                 Rim {
+                    pair_chart: Default::default(),
                     arc: None,
                     ..iso_rim(4, [5, 5], Axis::U, (0.0, 0.35), (0.0, 0.35))
                 },
                 // A carrier that contradicts its chart line: a circle on
                 // a ruling's line, and a line on a circle's.
                 Rim {
+                    pair_chart: Default::default(),
                     arc: iso_rim(0, [0, 0], Axis::V, (0.0, 0.0), (1.0, 0.0)).arc,
                     ..iso_rim(5, [5, 6], Axis::U, (0.0, 0.35), (0.0, 0.4))
                 },
                 Rim {
+                    pair_chart: Default::default(),
                     arc: iso_rim(0, [0, 0], Axis::U, (0.0, 0.0), (0.0, 1.0)).arc,
                     ..iso_rim(6, [5, 7], Axis::V, (0.0, 0.35), (1.0, 0.35))
                 },
@@ -27174,6 +27242,7 @@ mod presentation_rows {
             corners: Vec::new(),
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![Rim {
+                pair_chart: Default::default(),
                 stated: None,
                 key: edge(1),
                 arc: Some((
@@ -27189,6 +27258,7 @@ mod presentation_rows {
                 }],
             }],
             vertices: BTreeMap::new(),
+            pair_vertices: BTreeMap::new(),
             extent: None,
             outer: None,
             facts: None,
@@ -27242,6 +27312,7 @@ mod presentation_rows {
             ),
         };
         let line = |d: geom_core::UnitVec3<Interval>, far: u64, plus: bool| Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(far),
             arc: Some((Curve3::line(origin(), d), (iv0(0.0), iv0(4.0)))),
@@ -27259,6 +27330,7 @@ mod presentation_rows {
         // first quadrant on its left.
         let corner = |forward: bool, sense: geom_brep::FaceSense| {
             Boundary {
+                pair_vertices: Default::default(),
                 closes: false,
                 unmet: None,
                 loops: [None; 2],
@@ -27352,6 +27424,7 @@ mod presentation_rows {
     ) -> (Surface<Interval>, Boundary) {
         let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
         let rim = |key: u64, d: [f64; 3], plus: bool| Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(key),
             arc: Some(chord_segment(origin(), origin() + v3(d) * iv0(reach))),
@@ -27368,6 +27441,7 @@ mod presentation_rows {
                 frame: geom::Frame::new(origin(), v3(normal), v3(d1)),
             },
             Boundary {
+                pair_vertices: Default::default(),
                 closes: false,
                 unmet: None,
                 loops: [None; 2],
@@ -27634,6 +27708,7 @@ mod presentation_rows {
         let reach = 4.0;
         let far = |d: [f64; 3]| origin() + v3(d) * iv0(reach);
         let rim = |key: u64, d: [f64; 3], plus: bool| Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(key),
             arc: Some(chord_segment(origin(), far(d))),
@@ -27653,6 +27728,7 @@ mod presentation_rows {
                 frame: geom::Frame::new(origin(), v3(normal), v3(u)),
             },
             Boundary {
+                pair_vertices: Default::default(),
                 closes: false,
                 unmet: None,
                 loops: [None; 2],
@@ -28211,6 +28287,7 @@ mod presentation_rows {
             let g = (
                 cone.clone(),
                 Boundary {
+                    pair_vertices: Default::default(),
                     closes: false,
                     unmet: None,
                     loops: [None; 2],
@@ -30715,6 +30792,7 @@ mod presentation_rows {
             frame: geom::Frame::new(at((0.0, 0.0)), normal, vec(u)),
         };
         let rim = |&(key, p, q, [s, e]): &Seg| Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(key),
             arc: Some(chord_segment(at(p), at(q))),
@@ -30734,6 +30812,7 @@ mod presentation_rows {
             sense: geom_brep::FaceSense::ALONG,
             edges: sides.iter().map(rim).collect(),
             vertices: BTreeMap::new(),
+            pair_vertices: BTreeMap::new(),
             extent: None,
             outer: None,
             facts: None,
@@ -32694,6 +32773,7 @@ mod presentation_rows {
         plus: bool,
     ) -> Rim {
         Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(key),
             arc: Some((
@@ -32716,6 +32796,7 @@ mod presentation_rows {
     /// A face whose boundary near vertex 1, at the origin, is `rims`.
     fn at_vertex_1(rims: Vec<Rim>) -> Boundary {
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -32800,6 +32881,7 @@ mod presentation_rows {
             ),
         };
         Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(key),
             arc: Some((carrier, (iv0(span.0), iv0(span.1)))),
@@ -32834,6 +32916,7 @@ mod presentation_rows {
             ],
         };
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -33293,6 +33376,7 @@ mod presentation_rows {
             let axis = unit3(cross(x, sub(along(PI / 2.0), c))).expect("a circle");
             let t0 = held.other().of((u0, v0));
             let arc = |key: u64, ends: [u64; 2], a: f64, b: f64| Rim {
+                pair_chart: Default::default(),
                 stated: None,
                 key: edge(key),
                 arc: Some((
@@ -33319,6 +33403,7 @@ mod presentation_rows {
             for below in [true, false] {
                 let (lo, hi) = if below { (-0.5, 0.0) } else { (0.0, 0.5) };
                 let wall = Boundary {
+                    pair_vertices: Default::default(),
                     closes: false,
                     unmet: None,
                     loops: [None; 2],
@@ -33689,6 +33774,7 @@ mod presentation_rows {
     /// `[0.3, 2]`, joined at vertex 2. The wall above, or the one below.
     fn glued_wall(above: bool) -> Boundary {
         let arc = |key: u64, ends: [u64; 2], (a, b): (f64, f64)| Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(key),
             arc: Some((
@@ -33713,6 +33799,7 @@ mod presentation_rows {
             }],
         };
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -33798,6 +33885,7 @@ mod presentation_rows {
         // the one plane through the ruling.
         let ruling = rim(31, [2, 9], Axis::U, 0.3, (0.3, 1.0), (0.3, 1.5));
         climbing.edges[1] = Rim {
+            pair_chart: Default::default(),
             arc: Some((
                 Curve3::line(on_cyl(0.3, 0.0), geom_core::UnitVec3::exact_z()),
                 (iv0(1.0), iv0(1.5)),
@@ -33903,12 +33991,14 @@ mod presentation_rows {
     /// the face's.
     fn disk(r: f64, start: Vec3<Interval>, plus: bool, sense: geom_brep::FaceSense) -> Boundary {
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
             sense,
             edges: vec![Rim {
+                pair_chart: Default::default(),
                 stated: None,
                 key: edge(1),
                 arc: Some((
@@ -34523,6 +34613,7 @@ mod presentation_rows {
     fn segment(n: u64, ends: [u64; 2], from: (f64, f64), to: (f64, f64)) -> Rim {
         let p = |(x, y): (f64, f64)| Point3::new(iv0(x), iv0(y), iv0(0.0));
         Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(n),
             // The segment is its chord, its span in metres: the chord's
@@ -34606,6 +34697,7 @@ mod presentation_rows {
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![poisoned_segment(1, [1, 2], (0.0, 0.0), 4.0)],
             vertices: BTreeMap::new(),
+            pair_vertices: BTreeMap::new(),
             extent: None,
             outer: None,
             facts: None,
@@ -34632,6 +34724,7 @@ mod presentation_rows {
                 poisoned_segment(3, [1, 3], (0.0, 0.0), 4.0),
             ],
             vertices: BTreeMap::new(),
+            pair_vertices: BTreeMap::new(),
             extent: None,
             outer: None,
             facts: None,
@@ -34790,6 +34883,7 @@ mod presentation_rows {
     fn quarter(other: Rim, extra: Vec<Rim>) -> Boundary {
         let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
         let arc = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(10),
             arc: Some((
@@ -34818,6 +34912,7 @@ mod presentation_rows {
             }
         }
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -34964,6 +35059,7 @@ mod presentation_rows {
         b.vertices
             .insert(vertex(2), Point3::new(iv0(1.0), iv0(0.0), iv0(0.0)));
         let r = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(1),
             arc: Some((
@@ -36393,6 +36489,7 @@ mod presentation_rows {
             geom_core::Size::fixture(1.0),
         ));
         let arc = Rim {
+            pair_chart: Default::default(),
             stated: Some(circle.clone()),
             key: edge(20),
             arc: Some((
@@ -36446,6 +36543,7 @@ mod presentation_rows {
         let r = 1.09f64.sqrt();
         let tv = (-0.3f64).atan2(-1.0).rem_euclid(TURN);
         let o = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(20),
             arc: Some((
@@ -36517,6 +36615,7 @@ mod presentation_rows {
             "the row has no form past its span"
         );
         let curve = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(30),
             arc: Some((
@@ -36535,6 +36634,7 @@ mod presentation_rows {
             }],
         };
         let ruling = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(31),
             arc: Some((
@@ -36554,6 +36654,7 @@ mod presentation_rows {
             }],
         };
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -36659,6 +36760,7 @@ mod presentation_rows {
             .expect("a net");
             let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
             let curve = Rim {
+                pair_chart: Default::default(),
                 stated: None,
                 key: edge(30),
                 arc: Some((
@@ -36674,6 +36776,7 @@ mod presentation_rows {
                 }],
             };
             let iso = Rim {
+                pair_chart: Default::default(),
                 stated: None,
                 key: edge(31),
                 arc: Some((
@@ -36700,6 +36803,7 @@ mod presentation_rows {
                 }],
             };
             let b = Boundary {
+                pair_vertices: Default::default(),
                 closes: false,
                 unmet: None,
                 loops: [None; 2],
@@ -36776,6 +36880,7 @@ mod presentation_rows {
             .expect("a net");
             let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
             Rim {
+                pair_chart: Default::default(),
                 stated: None,
                 key: edge(key),
                 arc: Some((
@@ -36802,6 +36907,7 @@ mod presentation_rows {
         ] {
             let second = rim(31, [vertex(1), vertex(3)], far);
             let b = Boundary {
+                pair_vertices: Default::default(),
                 closes: false,
                 unmet: None,
                 loops: [None; 2],
@@ -36857,6 +36963,7 @@ mod presentation_rows {
         .expect("a net");
         let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
         let rim = |key: u64, ends: [VertexKey; 2], span: (f64, f64)| Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(key),
             arc: Some((
@@ -36874,6 +36981,7 @@ mod presentation_rows {
         let first = rim(40, [vertex(2), vertex(1)], (0.0, 0.5));
         let second = rim(41, [vertex(1), vertex(3)], (0.5, 1.0));
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -37171,6 +37279,7 @@ mod presentation_rows {
     /// over the angles `span` from `+x`, between `ends`.
     fn circle_arc(n: u64, ends: [u64; 2], (cx, r): (f64, f64), span: (f64, f64)) -> Rim {
         Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(n),
             arc: Some((
@@ -37643,6 +37752,7 @@ mod presentation_rows {
         let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
         let half = (iv0(0.0), iv0(core::f64::consts::PI));
         let rim = |key: u64, carrier: Curve3<Interval>, span, plus: bool| Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(key),
             arc: Some((carrier, span)),
@@ -37671,6 +37781,7 @@ mod presentation_rows {
         };
         let p = |x: f64| Point3::new(iv0(x), iv0(0.0), iv0(0.0));
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -38602,6 +38713,7 @@ mod presentation_rows {
             )
         };
         let line = |key: u64, ends: [u64; 2], from: (f64, f64), dir: (f64, f64)| Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(key),
             arc: Some((
@@ -38622,6 +38734,7 @@ mod presentation_rows {
         let p = |x: f64, y: f64| Point3::new(iv0(x), iv0(y), iv0(0.0));
         let two_lines = |far: (f64, f64)| {
             Boundary {
+                pair_vertices: Default::default(),
                 closes: false,
                 unmet: None,
                 corners: Vec::new(),
@@ -38688,6 +38801,7 @@ mod presentation_rows {
             unsigned_against(&piece, &[0, 1], &[], &[vertex(1)], band())
         };
         let ruling = |key: u64, ends: [u64; 2], v: (f64, f64)| Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(key),
             arc: Some((
@@ -38708,6 +38822,7 @@ mod presentation_rows {
         };
         let on_chart = |edges: Vec<Rim>, far: [(f64, f64); 2]| {
             Boundary {
+                pair_vertices: Default::default(),
                 closes: false,
                 unmet: None,
                 loops: [None; 2],
@@ -38734,6 +38849,7 @@ mod presentation_rows {
         );
         assert_eq!(on_cylinder(&rulings), Vec::new(), "two collinear rulings");
         let parallel = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(11),
             arc: Some((
@@ -39121,6 +39237,7 @@ mod presentation_rows {
         );
         let at = |t: f64, p: f64, a: f64| on_cyl(1.0 + t, p + a * t.cos());
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -39643,6 +39760,7 @@ mod presentation_rows {
     fn segment_of(theta: f64) -> Boundary {
         let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
         let arc = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(10),
             arc: Some((
@@ -39665,6 +39783,7 @@ mod presentation_rows {
         let w = (theta.cos(), theta.sin());
         let p = |x: f64, y: f64| Point3::new(iv0(x), iv0(y), iv0(0.0));
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -39893,6 +40012,7 @@ mod presentation_rows {
         let p = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
         let v = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
         let rim = |c: Curve3<Interval>| Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(1),
             arc: Some((c, (iv0(0.0), iv0(1.0)))),
@@ -40012,6 +40132,7 @@ mod presentation_rows {
             "two corners a cell about each reads"
         );
         let other_circle = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(20),
             arc: Some((
@@ -40126,6 +40247,7 @@ mod presentation_rows {
     fn half_disc(inside: bool) -> Boundary {
         let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
         let arc = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(10),
             arc: Some((
@@ -40147,6 +40269,7 @@ mod presentation_rows {
         };
         let p = |x: f64| Point3::new(iv0(x), iv0(0.0), iv0(0.0));
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -40263,6 +40386,7 @@ mod presentation_rows {
         let q = core::f64::consts::FRAC_PI_2;
         let p = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -40399,6 +40523,7 @@ mod presentation_rows {
             edges.push(rim(edges.len() as u64 + 1, [a, b], held, at, from, to));
         }
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -40911,6 +41036,7 @@ mod presentation_rows {
             .unwrap(),
         ));
         let placed = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -41205,6 +41331,7 @@ mod presentation_rows {
         let top = pole_latitude(true).lo();
         let cap = |end: f64| {
             Boundary {
+                pair_vertices: Default::default(),
                 closes: false,
                 unmet: None,
                 loops: [None; 2],
@@ -41278,6 +41405,7 @@ mod presentation_rows {
     fn a_rectangle_wholly_past_the_pole_is_not_presented() {
         let (s, _) = octant();
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -41623,6 +41751,7 @@ mod presentation_rows {
         let s = cone_at(0.0);
         let sector = |lo: f64| {
             Boundary {
+                pair_vertices: Default::default(),
                 closes: false,
                 unmet: None,
                 loops: [None; 2],
@@ -41826,6 +41955,7 @@ mod presentation_rows {
     /// harmonic `h` over `t`, from vertex `ends[0]` to `ends[1]`.
     fn harmonic_rim(n: u64, ends: [u64; 2], h: Harmonic, t: (f64, f64)) -> Rim {
         Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(n),
             arc: Some((
@@ -41865,6 +41995,7 @@ mod presentation_rows {
     /// the harmonic `other` (edge 1) reaching it; `extra` edges after.
     fn ruling_corner(other: Rim, extra: Vec<Rim>, far: (f64, f64)) -> Boundary {
         let ruling = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(10),
             arc: Some((
@@ -41895,6 +42026,7 @@ mod presentation_rows {
             }
         }
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -42281,6 +42413,7 @@ mod presentation_rows {
         );
         curve.uses[0].plus = false;
         let rim_line = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(11),
             arc: Some((
@@ -42303,6 +42436,7 @@ mod presentation_rows {
             }],
         };
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -42485,6 +42619,7 @@ mod presentation_rows {
         (up, rx, ry): (f64, f64, f64),
     ) -> Rim {
         Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(n),
             arc: Some((
@@ -44122,6 +44257,7 @@ mod presentation_rows {
     /// `ends`.
     fn ruling_at(n: u64, ends: [u64; 2], u: f64, v: (f64, f64)) -> Rim {
         Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(n),
             arc: Some((
@@ -44169,6 +44305,7 @@ mod presentation_rows {
         let o = ruling_at(11, [1, 5], 1.0, (0.5, 1.0));
         let on = |o2: Rim, o2_end: (f64, f64)| {
             let b = Boundary {
+                pair_vertices: Default::default(),
                 closes: false,
                 unmet: None,
                 loops: [None; 2],
@@ -44623,6 +44760,7 @@ mod presentation_rows {
         cell: ((f64, f64), (f64, f64)),
     ) -> Read {
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -44963,6 +45101,7 @@ mod presentation_rows {
         let (u, v) = ((0.93, 0.96), (0.2, 0.33));
         let beside = |r: f64| {
             let wall = Rim {
+                pair_chart: Default::default(),
                 stated: None,
                 key: edge(21),
                 arc: Some((
@@ -45020,6 +45159,7 @@ mod presentation_rows {
             (0.0, 2.0),
         );
         let bd = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -45104,6 +45244,7 @@ mod presentation_rows {
     fn two_arcs_close_and_parallel_are_told_apart_by_the_shear() {
         let r = 0.999;
         let wall = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(21),
             arc: Some((
@@ -45155,6 +45296,7 @@ mod presentation_rows {
         let dv = if up { 1.0 } else { -1.0 };
         let du = if left { 1.0 } else { -1.0 };
         let ruling = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(n),
             arc: Some((
@@ -45199,6 +45341,7 @@ mod presentation_rows {
             rim
         });
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -45498,6 +45641,7 @@ mod presentation_rows {
         )
         .expect("the node's ellipse");
         Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(n),
             arc: Some((section, (iv0(t.0), iv0(t.1)))),
@@ -45551,6 +45695,7 @@ mod presentation_rows {
         };
         let at = |u: f64, s: f64| on_cyl(u, 0.5 + s * (u.sin() - 1f64.sin()));
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -45590,6 +45735,7 @@ mod presentation_rows {
         let k = 1.0 / 1f64.cos();
         let far = core::f64::consts::PI - 1.0;
         let lune = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -46021,6 +46167,7 @@ mod presentation_rows {
             frame: geom::Frame::new(o, lift(normal), lift(along)),
         };
         let line = |d: [f64; 3], far: u64, plus: bool| Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(far),
             // The segment is its chord, its span in metres.
@@ -46037,6 +46184,7 @@ mod presentation_rows {
             }],
         };
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -46406,6 +46554,7 @@ mod presentation_rows {
     /// parallel's its circle: `only` reads the curves where they are.
     fn parallel_quadrant(s: f64) -> Boundary {
         let parallel = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(10),
             arc: Some((
@@ -46439,6 +46588,7 @@ mod presentation_rows {
         )
         .expect("the section's ellipse");
         let curve = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(11),
             arc: Some((section, (iv0(0.3), iv0(1.0)))),
@@ -46456,6 +46606,7 @@ mod presentation_rows {
             }],
         };
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -46588,6 +46739,7 @@ mod presentation_rows {
     /// vertex, its far end (vertex 3) at the chart point `far`.
     fn rim_corner(curve: Rim, far: (f64, f64)) -> Boundary {
         let rim_line = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(10),
             arc: Some((
@@ -46616,6 +46768,7 @@ mod presentation_rows {
             }],
         };
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -46674,6 +46827,7 @@ mod presentation_rows {
     fn a_short_rim_between_two_tangent_curves_is_read_from_both_ends() {
         let slot = |a: f64| {
             let rim_line = Rim {
+                pair_chart: Default::default(),
                 stated: None,
                 key: edge(10),
                 arc: Some((
@@ -46711,6 +46865,7 @@ mod presentation_rows {
             );
             let low = -a * (1.0 - 1.5f64.cos());
             let b = Boundary {
+                pair_vertices: Default::default(),
                 closes: false,
                 unmet: None,
                 loops: [None; 2],
@@ -46788,6 +46943,7 @@ mod presentation_rows {
         );
         curve.uses[0].plus = false;
         let rim_line = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(11),
             arc: Some((
@@ -46810,6 +46966,7 @@ mod presentation_rows {
             }],
         };
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -46885,6 +47042,7 @@ mod presentation_rows {
             (-2.5, 0.0),
         );
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -46952,6 +47110,7 @@ mod presentation_rows {
         let far = ChartCurve::harmonic_for_tests(next).at(at(t0));
         let next = harmonic_rim(11, [3, 1], next, (t0, 0.0));
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -47213,6 +47372,7 @@ mod presentation_rows {
     /// circle `v = 0` past the vertex, at `u < 0`.
     fn wall_past_the_corner() -> Boundary {
         let arc = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(30),
             arc: Some((
@@ -47235,6 +47395,7 @@ mod presentation_rows {
             }],
         };
         let ruling = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(31),
             arc: Some((
@@ -47257,6 +47418,7 @@ mod presentation_rows {
             }],
         };
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -47459,6 +47621,7 @@ mod presentation_rows {
         let crowded = ruling_corner(
             other(),
             vec![Rim {
+                pair_chart: Default::default(),
                 stated: None,
                 key: edge(12),
                 arc: Some((
@@ -47576,6 +47739,7 @@ mod presentation_rows {
             corners: Vec::new(),
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![Rim {
+                pair_chart: Default::default(),
                 stated: None,
                 key: edge(1),
                 arc: Some((
@@ -47599,6 +47763,7 @@ mod presentation_rows {
                 }],
             }],
             vertices: BTreeMap::new(),
+            pair_vertices: BTreeMap::new(),
             extent: None,
             outer: None,
             facts: None,
@@ -47647,12 +47812,14 @@ mod presentation_rows {
         let norm = 1.25f64.sqrt();
         let on = |t: f64| Point3::new(iv0(t.cos()), iv0(t.sin()), iv0(0.5 * t.sin()));
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![Rim {
+                pair_chart: Default::default(),
                 stated: None,
                 key: edge(1),
                 arc: Some((
@@ -47708,6 +47875,7 @@ mod presentation_rows {
         let mut b = disk(0.7, x, true, geom_brep::FaceSense::ALONG);
         let lip = |u: f64| Point3::new(iv0(u), iv0(0.6985), iv0(0.0));
         b.edges.push(Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(2),
             arc: Some((
@@ -48038,12 +48206,14 @@ mod presentation_rows {
         let line = Curve3::line(origin(), geom_core::UnitVec3::chord(d).0);
         let face = |sense: geom_brep::FaceSense| {
             Boundary {
+                pair_vertices: Default::default(),
                 closes: false,
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
                 sense,
                 edges: vec![Rim {
+                    pair_chart: Default::default(),
                     stated: None,
                     key: edge(1),
                     arc: Some((line.clone(), (iv0(0.0), iv0(4.0)))),
@@ -48291,6 +48461,7 @@ mod presentation_rows {
                 dir,
             });
             Rim {
+                pair_chart: Default::default(),
                 key: edge(k),
                 arc: Some((
                     line.clone().map_scalar(geom_core::lift::Embed),
@@ -48461,6 +48632,7 @@ mod presentation_rows {
             banded_on(
                 On::default(),
                 &[&Rim {
+                    pair_chart: Default::default(),
                     key: edge(1),
                     arc: None,
                     stated: None,
@@ -48556,6 +48728,7 @@ mod presentation_rows {
         let rim = |f: geom::Frame<f64>, stated: bool| {
             let c = Curve3::Circle(geom::Circle::new(f, geom_core::Size::fixture(1.0)));
             Rim {
+                pair_chart: Default::default(),
                 key: edge(1),
                 arc: Some((c.map_scalar(geom_core::lift::Embed), (iv0(0.0), iv0(1.0)))),
                 stated: stated.then_some(c),
@@ -48604,6 +48777,7 @@ mod presentation_rows {
             assert!(!one_conic(&a, &other), "{what} is another circle");
         }
         let wider = Rim {
+            pair_chart: Default::default(),
             stated: Some(Curve3::Circle(geom::Circle::new(
                 frame(o, u, -v, -w),
                 geom_core::Size::fixture(2.0),
@@ -48707,6 +48881,7 @@ mod presentation_rows {
     fn ellipse_rim(e: geom::Ellipse<f64>, span: (f64, f64), ends: [u64; 2]) -> Rim {
         let c = Curve3::Ellipse(e);
         Rim {
+            pair_chart: Default::default(),
             key: edge(1),
             arc: Some((
                 c.map_scalar(geom_core::lift::Embed),
@@ -49103,6 +49278,7 @@ mod presentation_rows {
             Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
         );
         let rim = |radius: Interval, span: (f64, f64), ends: [u64; 2]| Rim {
+            pair_chart: Default::default(),
             key: edge(1),
             arc: Some((
                 Curve3::circle(
@@ -49151,6 +49327,7 @@ mod presentation_rows {
             Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
         );
         let rim = |at_vertex: Interval, end: f64, ends: [u64; 2]| Rim {
+            pair_chart: Default::default(),
             key: edge(1),
             arc: Some((
                 Curve3::circle(
@@ -50086,6 +50263,7 @@ mod presentation_rows {
     /// or backward, from vertex `ends[0]` at `t.0`.
     fn wall_rim(n: u64, ends: [u64; 2], t: (f64, f64), plus: bool) -> Rim {
         Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(n),
             arc: Some((spiric(), (iv0(t.0), iv0(t.1)))),
@@ -50109,6 +50287,7 @@ mod presentation_rows {
             ex(),
         );
         Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(n),
             arc: Some((circle, (iv0(u.0), iv0(u.1)))),
@@ -50140,6 +50319,7 @@ mod presentation_rows {
             Vec3::new(iv0(u.cos()), iv0(u.sin()), iv0(0.0)),
         );
         Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(n),
             arc: Some((circle, (iv0(v.0.min(v.1)), iv0(v.0.max(v.1))))),
@@ -50164,6 +50344,7 @@ mod presentation_rows {
         sense: geom_brep::FaceSense,
     ) -> Boundary {
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -51052,6 +51233,7 @@ mod presentation_rows {
             p2((mid(u), mid(v)))
         };
         Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(n),
             arc: Some((carrier, (iv0(t.0), iv0(t.1)))),
@@ -51420,6 +51602,7 @@ mod presentation_rows {
             (mid(u), mid(v))
         };
         let rim = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(n),
             arc: Some((carrier, (iv0(t.0), iv0(t.1)))),
@@ -51713,6 +51896,7 @@ mod presentation_rows {
                 (mid(u), mid(v))
             };
             Rim {
+                pair_chart: Default::default(),
                 stated: None,
                 key: edge(n),
                 arc: Some((c, (iv0(t.0), iv0(t.1)))),
@@ -51773,6 +51957,7 @@ mod presentation_rows {
                 },
             };
             let e = Rim {
+                pair_chart: Default::default(),
                 stated: None,
                 key: edge(1),
                 arc: Some((end().0, (iv0(-b), iv0(-a)))),
@@ -51785,6 +51970,7 @@ mod presentation_rows {
                 }],
             };
             let l = Rim {
+                pair_chart: Default::default(),
                 stated: None,
                 key: edge(5),
                 arc: Some((
@@ -52185,12 +52371,14 @@ mod presentation_rows {
             let (u1, v1) = self.chart(TURN);
             let p = self.carrier().eval(iv0(0.0));
             Boundary {
+                pair_vertices: Default::default(),
                 closes: false,
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
                 sense: geom_brep::FaceSense::ALONG,
                 edges: vec![Rim {
+                    pair_chart: Default::default(),
                     stated: None,
                     key: edge(1),
                     arc: Some((self.carrier(), (iv0(0.0), iv0(TURN)))),
@@ -52525,12 +52713,14 @@ mod presentation_rows {
         };
         let along = |end: Interval| {
             Boundary {
+                pair_vertices: Default::default(),
                 closes: false,
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
                 sense: geom_brep::FaceSense::ALONG,
                 edges: vec![Rim {
+                    pair_chart: Default::default(),
                     stated: None,
                     key: edge(1),
                     arc: Some((
@@ -52822,6 +53012,7 @@ mod presentation_rows {
         }];
         let (s1, c1) = 1.0f64.sin_cos();
         let meridian = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(12),
             arc: Some((
@@ -52846,6 +53037,7 @@ mod presentation_rows {
             }],
         };
         let by = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -53062,6 +53254,7 @@ mod presentation_rows {
             "an iso image with no row"
         );
         let r = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(1),
             arc: Some((
@@ -53105,6 +53298,7 @@ mod presentation_rows {
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![segment(1, [1, 2], (0.0, 0.0), (1.0, 0.0))],
             vertices: BTreeMap::new(),
+            pair_vertices: BTreeMap::new(),
             extent: None,
             outer: None,
             facts: None,
@@ -53171,6 +53365,7 @@ mod presentation_rows {
                 segment(2, [1, 3], (0.0, 0.0), (0.0, 1.0)),
             ],
             vertices: BTreeMap::new(),
+            pair_vertices: BTreeMap::new(),
             extent: None,
             outer: None,
             facts: None,
@@ -53232,6 +53427,7 @@ mod presentation_rows {
             }]
         };
         let upper = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(10),
             arc: Some((
@@ -53242,6 +53438,7 @@ mod presentation_rows {
             uses: one(false),
         };
         let small = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(11),
             arc: Some((
@@ -53260,6 +53457,7 @@ mod presentation_rows {
         let back = segment(20, [3, 2], end, (-1.0, 0.0));
         let p = |x: f64, y: f64| Point3::new(iv0(x), iv0(y), iv0(0.0));
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -53442,6 +53640,7 @@ mod presentation_rows {
             }]
         };
         let upper = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(10),
             arc: Some((
@@ -53478,6 +53677,7 @@ mod presentation_rows {
             .expect("the next conic")
         };
         let next = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(11),
             arc: Some((carrier, (iv0(0.0), iv0(o.sweep)))),
@@ -53487,6 +53687,7 @@ mod presentation_rows {
         let upper_at = |t: f64| (1.0 - re + re * t.cos(), re * t.sin());
         let (end, far) = (o.at(o.sweep), upper_at(core::f64::consts::PI));
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -54005,6 +54206,7 @@ mod presentation_rows {
             }]
         };
         let arc = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(10),
             arc: Some((
@@ -54020,6 +54222,7 @@ mod presentation_rows {
             uses: one(true),
         };
         let inner = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(11),
             arc: Some((
@@ -54035,6 +54238,7 @@ mod presentation_rows {
             uses: one(false),
         };
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -54810,6 +55014,7 @@ mod presentation_rows {
         let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
         let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
         let arc = |axis: Vec3<Interval>, span: (f64, f64), ends: [u64; 2]| Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(10),
             arc: Some((
@@ -54872,6 +55077,7 @@ mod presentation_rows {
         let circle = || Curve3::circle(origin(), z, geom_core::Size::fixture(iv0(1.0)), x);
         let b = Boundary {
             edges: vec![Rim {
+                pair_chart: Default::default(),
                 stated: None,
                 key: edge(10),
                 arc: Some((circle(), (iv0(0.0), iv0(core::f64::consts::FRAC_PI_2)))),
@@ -54924,6 +55130,7 @@ mod presentation_rows {
         let xd = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
         let yd = Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0));
         let rim = |c: Curve3<Interval>, span: (f64, f64), ends: [u64; 2]| Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(10),
             arc: Some((c, (iv0(span.0), iv0(span.1)))),
@@ -55297,6 +55504,7 @@ mod presentation_rows {
         );
         curve.uses[0].plus = false;
         let rim_line = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(11),
             arc: Some((
@@ -55319,6 +55527,7 @@ mod presentation_rows {
             }],
         };
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -55617,6 +55826,7 @@ mod presentation_rows {
             ),
         };
         let mut c = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -55656,6 +55866,7 @@ mod presentation_rows {
         ));
         c.edges[2].uses[0].plus = false;
         let unread = |n: u64, ends: [u64; 2], arc, plus| Rim {
+            pair_chart: Default::default(),
             key: edge(n),
             arc,
             stated: None,
@@ -55668,6 +55879,7 @@ mod presentation_rows {
             }],
         };
         let w = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -55795,6 +56007,7 @@ mod presentation_rows {
         ));
         ring.uses[0].plus = false;
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -55903,6 +56116,7 @@ mod presentation_rows {
         let (u_sh, u_far) = (ch(0.0, 0.0).0, ch(1.5 * pi, 0.0).0);
         let vr = if recone { -1.0 } else { 1.0 };
         let mut c = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -55936,6 +56150,7 @@ mod presentation_rows {
         ));
         c.edges[2].uses[0].plus = false;
         let unread = |n: u64, ends: [u64; 2], arc, plus| Rim {
+            pair_chart: Default::default(),
             key: edge(n),
             arc,
             stated: None,
@@ -55948,6 +56163,7 @@ mod presentation_rows {
             }],
         };
         let w = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -56054,6 +56270,7 @@ mod presentation_rows {
             sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: BTreeMap::new(),
+            pair_vertices: BTreeMap::new(),
             extent: None,
             outer: None,
             facts: None,
@@ -56505,6 +56722,7 @@ mod presentation_rows {
     /// v < ½`.
     fn reflex_ruling_corner() -> Boundary {
         let ruling = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(10),
             arc: Some((
@@ -56524,6 +56742,7 @@ mod presentation_rows {
             }],
         };
         let parallel = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(12),
             arc: Some((
@@ -56548,6 +56767,7 @@ mod presentation_rows {
             }],
         };
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -56769,6 +56989,7 @@ mod presentation_rows {
         [one, two]: [Point3<Interval>; 2],
     ) -> Boundary {
         let rim = |(key, ends): (u64, (u64, u64)), ((carrier, span), row): SeamArc| Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(key),
             arc: Some((carrier, (iv0(span.0), iv0(span.1)))),
@@ -56782,6 +57003,7 @@ mod presentation_rows {
         };
         let [first, second] = edges;
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -56968,6 +57190,7 @@ mod presentation_rows {
                 "a projected row"
             );
             Rim {
+                pair_chart: Default::default(),
                 stated: None,
                 key: edge(key),
                 arc: Some((carrier, span)),
@@ -56994,6 +57217,7 @@ mod presentation_rows {
         );
         let p = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -57043,6 +57267,7 @@ mod presentation_rows {
                 b.vertices
                     .insert(vertex(2), on_cyl(core::f64::consts::PI, 0.75));
                 b.edges[1] = Rim {
+                    pair_chart: Default::default(),
                     stated: None,
                     key: edge(11),
                     arc: Some((
@@ -57761,6 +57986,7 @@ mod posed_rows {
         u: Use,
     ) -> Rim {
         Rim {
+            pair_chart: Default::default(),
             key: edge(n),
             arc: Some((
                 Curve3::circle(centre, axis, geom_core::Size::fixture(iv0(radius)), u_ref),
@@ -57850,6 +58076,7 @@ mod posed_rows {
         let (e1, e2, top) = (lon(A, s), lon(s, A), (h.asin(), lon(A, A)));
         let t_top = h.atan2(A);
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -57978,6 +58205,7 @@ mod posed_rows {
         }
         let pad = 1e-5;
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             corners: Vec::new(),
@@ -58635,6 +58863,7 @@ mod posed_rows {
     fn cap() -> Boundary {
         let e1 = across(A).atan2(A);
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -58761,6 +58990,7 @@ mod posed_rows {
         let line = |n: u64, ends: [u64; 2], u: f64, (v0, v1): (f64, f64)| {
             let (p, q) = (vmid_point(on(u, v0)), vmid_point(on(u, v1)));
             Rim {
+                pair_chart: Default::default(),
                 key: edge(n),
                 arc: Some(chord_segment(lift3(p), lift3(q))),
                 stated: None,
@@ -58804,6 +59034,7 @@ mod posed_rows {
             iso_v(curve_use(true, (-t_top, far), (0.0, far)), far),
         );
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -59043,6 +59274,7 @@ mod posed_rows {
         );
         let ps = lonlat(sp);
         b.edges[0] = Rim {
+            pair_chart: Default::default(),
             key: edge(1),
             arc: Some((c.clone(), (t0, iv0(tm)))),
             stated: None,
@@ -59050,6 +59282,7 @@ mod posed_rows {
             uses: vec![curve_use(true, e1, ps)],
         };
         b.edges.push(Rim {
+            pair_chart: Default::default(),
             key: edge(4),
             arc: Some((c, (iv0(tm), t1))),
             stated: None,
@@ -59189,6 +59422,7 @@ mod posed_rows {
         let s = across(A);
         let e = s.atan2(A);
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -59241,6 +59475,7 @@ mod posed_rows {
         let (t0, t1) = (A.atan2(z0), A.atan2(-z0));
         let flat = curve_use(forward, (0.0, 0.0), (0.0, 0.0));
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -59345,6 +59580,7 @@ mod posed_rows {
         let split = c.eval(iv0(at_t));
         let u = b.edges[0].uses[0].clone();
         b.edges[0] = Rim {
+            pair_chart: Default::default(),
             key: edge(1),
             arc: Some((c.clone(), (t0, iv0(at_t)))),
             stated: None,
@@ -59352,6 +59588,7 @@ mod posed_rows {
             uses: vec![u.clone()],
         };
         b.edges.push(Rim {
+            pair_chart: Default::default(),
             key: edge(3),
             arc: Some((c, (iv0(at_t), t1))),
             stated: None,
@@ -59410,6 +59647,7 @@ mod posed_rows {
             ..flat(plus)
         };
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -59513,6 +59751,7 @@ mod posed_rows {
         let s = across(A);
         let e = s.atan2(A);
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -59589,6 +59828,7 @@ mod posed_rows {
             .expect("a corner of the pose's rectangle off the stored cell's ball");
         let tip = Point3::new(corner.x * 1.001, corner.y * 1.001, corner.z * 1.001);
         b.edges.push(Rim {
+            pair_chart: Default::default(),
             key: edge(9),
             arc: Some(chord_segment(lift3(corner), lift3(tip))),
             stated: None,
@@ -59624,6 +59864,7 @@ mod posed_rows {
         let (e1, e2) = (lon(A, s), lon(s, A));
         let (low, t_low) = ((-h).asin(), -h.atan2(A));
         let b = charted(Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -59697,6 +59938,7 @@ mod posed_rows {
         let s = (1.0 - B * B).sqrt();
         let te = z.atan2(y);
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -59961,6 +60203,7 @@ mod posed_rows {
         let at3 = |q: [f64; 3]| pt(q[0], q[1], q[2]);
         let to3 = |q: [f64; 3]| v3(q[0], q[1], q[2]);
         charted(Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -60088,6 +60331,7 @@ mod posed_rows {
             (c.map(|x| x / l), ang)
         };
         let b = charted(Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -60452,6 +60696,7 @@ mod margin_rows {
     /// A boundary of line edges over the vertices `vertices`.
     fn boundary(edges: &[LineEdge], vertices: &[(u64, [f64; 3])]) -> Boundary {
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -60460,6 +60705,7 @@ mod margin_rows {
             edges: edges
                 .iter()
                 .map(|&(k, arc, ends)| Rim {
+                    pair_chart: Default::default(),
                     key: key(k),
                     arc: arc
                         .map(|(a, b)| chord_segment(p3(a[0], a[1], a[2]), p3(b[0], b[1], b[2]))),
@@ -60604,6 +60850,7 @@ mod margin_reach_rows {
     /// A line edge from `a` to `b`, used once, forward.
     fn line(k: u64, ends: [u64; 2], a: [f64; 3], b: [f64; 3]) -> Rim {
         Rim {
+            pair_chart: Default::default(),
             key: key(k),
             arc: Some(chord_segment(pa(a), pa(b))),
             stated: None,
@@ -60619,6 +60866,7 @@ mod margin_reach_rows {
 
     fn boundary(edges: Vec<Rim>, vertices: &[(u64, [f64; 3])]) -> Boundary {
         Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -61671,6 +61919,7 @@ mod margin_reach_rows {
     /// enclosures `r ± slack` so that it is no stored point.
     fn arc(k: u64, ends: [u64; 2], r: f64, slack: f64, span: (f64, f64)) -> Rim {
         Rim {
+            pair_chart: Default::default(),
             key: key(k),
             arc: Some((
                 Curve3::Circle(geom::Circle::new(
@@ -62425,6 +62674,7 @@ mod focal_rows {
     /// out of every cell's reach, as the cylinder rows' is.
     fn section_rim(n: u64, ends: [u64; 2], image: &FocalImage<f64>, t: (f64, f64)) -> Rim {
         Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(n),
             arc: Some((
@@ -62482,6 +62732,7 @@ mod focal_rows {
             ),
         };
         Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(n),
             arc: Some((carrier, span)),
@@ -62526,6 +62777,7 @@ mod focal_rows {
         let (corner, far) = (stored(&image, ta), stored(&image, tb));
         let top = (corner.0, corner.1 + 1.0);
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -62693,6 +62945,7 @@ mod focal_rows {
         // The rim's far end and the arc's lie past the wide cell.
         let end = (-1.3, corner.1);
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -62773,6 +63026,7 @@ mod focal_rows {
         assert!(far.1 > corner.1, "the arc leaves above the rim");
         let end = (0.3, corner.1);
         let wall = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -62810,6 +63064,7 @@ mod focal_rows {
             frame: geom::Frame::new(centre, z, x),
         };
         let bare = |key, carrier, span, ends: [u64; 2]| Rim {
+            pair_chart: Default::default(),
             stated: None,
             key,
             arc: Some((carrier, span)),
@@ -62826,6 +63081,7 @@ mod focal_rows {
         let outward = Point3::new(out.x, out.y, iv0(h));
         let (dir, len) = geom_core::UnitVec3::chord(outward - at_vertex);
         let disc = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -62906,6 +63162,7 @@ mod focal_rows {
         let (far, corner) = (stored(&image, ta), stored(&image, tb));
         let end = (0.3, corner.1);
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -62972,6 +63229,7 @@ mod focal_rows {
         let (corner, far) = (stored(&image, ta), stored(&image, tb));
         let start = (corner.0 - 0.5, corner.1);
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -63018,6 +63276,7 @@ mod focal_rows {
         let start = (corner.0 - 0.5, corner.1);
         let f = (corner.0, corner.1 + 0.01);
         let w = Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: edge(12),
             arc: Some((
@@ -63038,6 +63297,7 @@ mod focal_rows {
             }],
         };
         let b = Boundary {
+            pair_vertices: Default::default(),
             closes: false,
             unmet: None,
             loops: [None; 2],
@@ -64782,6 +65042,7 @@ mod tied_rows {
         let read = |ends: [u64; 2]| {
             let boundary = Boundary {
                 edges: vec![Rim {
+                    pair_chart: Default::default(),
                     key: key(1),
                     arc: None,
                     stated: None,
@@ -65442,6 +65703,7 @@ mod lens_reading_rows {
     ) -> Rim {
         use super::margin_rows::key;
         Rim {
+            pair_chart: Default::default(),
             key: key(k),
             arc: Some(arc),
             stated: None,
@@ -65519,6 +65781,7 @@ mod lens_reading_rows {
     ) -> Piece<'static> {
         use super::margin_rows::key;
         let boundary: &'static Boundary = Box::leak(Box::new(Boundary {
+            pair_vertices: Default::default(),
             sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: vertices.iter().map(|&(k, x)| (key(k), xy(x))).collect(),
@@ -65717,6 +65980,7 @@ mod lens_reading_rows {
         };
         let p = |(x, y): (f64, f64)| Point3::new(iv0(x), iv0(y), iv0(0.0));
         let rim = |k: u64, ends: [u64; 2], arc| Rim {
+            pair_chart: Default::default(),
             key: key(k),
             arc: Some(arc),
             stated: None,
@@ -65755,6 +66019,7 @@ mod lens_reading_rows {
         .into_iter()
         .collect();
         let boundary = Boundary {
+            pair_vertices: Default::default(),
             sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: [
@@ -66065,6 +66330,7 @@ mod lens_reading_rows {
         let p2 = |(u, v): (f64, f64)| Point2::new(iv0(u), iv0(v));
         let whole = (iv0(0.0), iv0(TURN));
         let parallel = Rim {
+            pair_chart: Default::default(),
             key: key(1),
             arc: Some((
                 Curve3::Circle(geom::Circle::new(
@@ -66092,6 +66358,7 @@ mod lens_reading_rows {
             }],
         };
         let section = Rim {
+            pair_chart: Default::default(),
             key: key(2),
             arc: Some((
                 Curve3::Ellipse(geom::Ellipse::new(
@@ -66128,6 +66395,7 @@ mod lens_reading_rows {
             arm: fixture_lever(iv0(0.5)),
         };
         let boundary: &'static Boundary = Box::leak(Box::new(Boundary {
+            pair_vertices: Default::default(),
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![parallel, section],
             vertices: [(key(11), Point3::new(iv0(1.0), iv0(0.0), iv0(0.0)))]
@@ -67955,6 +68223,7 @@ mod crease_rows {
     fn a_curve_on_a_conic_tangent_to_the_ties_edge_is_not_its_tied_side() {
         let p = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
         let circle = |r: f64, n: u64| Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: key(n),
             arc: Some((
@@ -67978,6 +68247,7 @@ mod crease_rows {
         };
         let on = |rims: Vec<Rim>| {
             let b = Boundary {
+                pair_vertices: Default::default(),
                 sense: geom_brep::FaceSense::ALONG,
                 edges: rims,
                 vertices: BTreeMap::new(),
@@ -68007,6 +68277,7 @@ mod crease_rows {
         other.edges = [key(1), key(4)];
         let on_other = |rims: Vec<Rim>| {
             let b = Boundary {
+                pair_vertices: Default::default(),
                 sense: geom_brep::FaceSense::ALONG,
                 edges: rims,
                 vertices: BTreeMap::new(),
@@ -68116,6 +68387,7 @@ mod crease_rows {
             radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
         };
         let rim = |delta: f64| Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: key(2),
             arc: Some((
@@ -68149,6 +68421,7 @@ mod crease_rows {
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![rim(delta)],
             vertices: BTreeMap::new(),
+            pair_vertices: BTreeMap::new(),
             extent: None,
             outer: None,
             facts: None,
@@ -68235,6 +68508,7 @@ mod crease_rows {
             radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
         };
         let rim = |ends: [VertexKey; 2], span: f64, pa: f64, pb: f64| Rim {
+            pair_chart: Default::default(),
             stated: None,
             key: key(2),
             arc: Some((
@@ -68263,6 +68537,7 @@ mod crease_rows {
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![r],
             vertices: BTreeMap::new(),
+            pair_vertices: BTreeMap::new(),
             extent: None,
             outer: None,
             facts: None,

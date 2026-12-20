@@ -6081,6 +6081,10 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             sense: f.sense(),
             ..Boundary::default()
         };
+        let plane = match f.surface() {
+            Ok(Surface::Plane { frame }) => Some(*frame),
+            _ => None,
+        };
         let mut halves: BTreeMap<EdgeKey, Vec<HalfEdgeKey>> = BTreeMap::new();
         let mut images: BTreeMap<HalfEdgeKey, Image> = BTreeMap::new();
         // Each half-edge's start vertex: the joint the chain enters it at.
@@ -6211,6 +6215,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 })
                 .collect();
             out.edges.push(Rim {
+                pair_chart: pair_chart(plane.as_ref(), curve.carrier(), (t0, t1)),
                 key: ek,
                 stated: (T::WITNESS == geom_core::Witness::Inexact)
                     .then(|| stated_carrier(curve.carrier()))
@@ -6234,6 +6239,48 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         Some((region, out))
     })
     .flatten()
+}
+
+/// [`boundary_of`]'s lifted boundary of `face`, for the rows.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door;
+// reads no bracket of T and carries the bound to call boundary_of, which does
+#[cfg(test)]
+pub(crate) fn boundary_for_rows<T: Decide + CertifiedBounds>(
+    body: &Body<T>,
+    face: FaceKey,
+) -> Option<Boundary> {
+    boundary_of(body, face).map(|(_, b)| b)
+}
+
+/// **A plane line edge's chart image at the pair** ([`Rim::pair_chart`]):
+/// its carrier's ends at `t0` and `t1`, each chart coordinate
+/// `(p − origin)·u_ref`, `·v_ref` computed in the body's scalar, so a
+/// parameter the point and the plane's origin both carry enters the
+/// coordinate once, and read through the read door
+/// ([`geom_core::CertifiedEnclosure::door_bracket`]). A coordinate that
+/// does not move over the box, at every scalar with no door among them,
+/// reads `None`, and the lifted carrier's chart image is its read.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door;
+// reads a moving chart coordinate's door bracket as boundary_of's lift does a value's, and
+// decides nothing on it
+fn pair_chart<T: Decide + CertifiedBounds>(
+    plane: Option<&geom::Frame<T>>,
+    carrier: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+) -> [[Option<Interval>; 2]; 2] {
+    let Some(frame) = plane.filter(|_| !carrier.is_curved()) else {
+        return Default::default();
+    };
+    let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
+    let read = |x: T| {
+        x.door_bracket()
+            .map(|(lo, hi)| Interval::from_bounds(lo, hi))
+    };
+    let chart = |t: T| {
+        let d = carrier.eval(t) - origin;
+        [read(d.dot(u_ref)), read(d.dot(v_ref))]
+    };
+    [chart(t0), chart(t1)]
 }
 
 /// **Each row's two chart ends, in its edge's forward order**: at each
