@@ -418,7 +418,7 @@ const LADDER_TERMS: usize = 64;
 
 /// What the shipped ladder's leaf proves at [`LADDER_TERMS`] (5 of
 /// them retried).
-const LADDER_THEOREMS: u64 = 1566;
+const LADDER_THEOREMS: u64 = 1574;
 
 #[test]
 fn sym_9_the_drive_writes_the_ladders_receipt() {
@@ -489,6 +489,10 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     // line-pair unit (`profile::Stride`) moves it by 0; it moves only
     // `frozen`, which no column pins, 46 -> 104
     // (`work/green/main-red-sym-9-the-ladders-receipt-reads-symbolic-1492-against-its-pin-1436.md`).
+    // 1566 -> 1574 by the tangent touch's identity (PR 9656): the pad's
+    // eight fillet seams, each touch an enclosure within `±4.0e-13` that
+    // was decided at `Interval` outside this tally, are decided at `Sym`
+    // and proved `Zero` by the tier; no verdict moves.
     // Once that row closes, this pin narrows to the general form above.
     assert_eq!(
         d.symbolic, LADDER_THEOREMS,
@@ -654,7 +658,12 @@ fn sym_9_the_brackets_leaf_needs_no_rung() {
 /// `eb7d6574d6` reads both entries so (from `[1399, 1557, 0, 4]` and
 /// `[1397, 1559, 0, 20]`), by a merge not yet named, and the line-pair
 /// unit moves neither (the `sym_9` row in `work/green/`, as above).
+/// The tangent touch's identity (PR 9656) adds the bracket's two fillet
+/// seams to `symbolic` at both budgets (each touch was decided at
+/// `Interval`, outside this tally, and is now proved `Zero` at `Sym`),
+/// and at [`LADDER_TERMS`] one of its forms freezes on the way (`frozen`
+/// 20 -> 21); no verdict moves.
 const BRACKET_LEAF: [(usize, [u64; 4]); 2] = [
-    (DEFAULT_SYM_MAX_TERMS, [1419, 1623, 0, 4]),
-    (LADDER_TERMS, [1417, 1625, 0, 20]),
+    (DEFAULT_SYM_MAX_TERMS, [1421, 1623, 0, 4]),
+    (LADDER_TERMS, [1419, 1625, 0, 21]),
 ];
