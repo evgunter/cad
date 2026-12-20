@@ -23,6 +23,7 @@ use geom::NurbsSurface;
 use geom_brep::patch_bound::{self, PatchCell};
 use geom_core::Bounds;
 use geom_core::Point3;
+use geom_core::scalar_map::Included as _;
 
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
@@ -65,7 +66,7 @@ fn least(iv: Interval) -> f64 {
 ///   `[-4.1e-15, -3.4e-15]` where `S_vv == 0`; the arm now reads the
 ///   described net's quotient, and that `s_vv` is the exact zero.)
 fn assert_cells_enclose(name: &str, s: &NurbsSurface<f64>, cells: &[PatchCell], m: usize) {
-    let lifted = s.map_scalar(<Interval as geom_core::Real>::from_f64);
+    let lifted = s.included::<geom_core::Interval>();
     let mut checked = 0usize;
     let mut worst_gap = 0.0f64;
     let mut worst_rel = 0.0f64;
@@ -273,7 +274,7 @@ fn probe1_quarter_cylinder_fold_norms_dominate() {
     // Sampled as interval jets of the described net, each norm read at
     // its certain floor: an f64 `ders()` lands its rounding on the
     // structural zero `S_uv`, whose quotient sup is exact.
-    let lifted = s.map_scalar(<Interval as geom_core::Real>::from_f64);
+    let lifted = s.included::<geom_core::Interval>();
     let floor = |d: geom_core::Vec3<Interval>| {
         geom_core::interval::norm_sq(&d.to_array())
             .lo()

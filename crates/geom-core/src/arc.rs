@@ -177,16 +177,14 @@ impl<T: Real> Arc2<T> {
         UnitVec2::by_identity(unit.point_from(Point2::new(r.x, r.y), s) - origin)
     }
 
-    /// The same arc read at another scalar: `f` applied to the centre's
-    /// coordinates, then the radius, then the sweep. A structural map —
-    /// no arithmetic, so it is exact whenever `f` is.
+    /// **A test's fixture arc built at `U`**, every number through `f`,
+    /// by the walk [`MapScalar`](crate::scalar_map::MapScalar) takes: test
+    /// builds only. The one read of an arc at another scalar is its
+    /// projection, or a named read ([`crate::scalar_map::Reads`]).
+    #[cfg(any(test, feature = "test-support"))]
     #[must_use]
-    pub fn map<U: Real>(self, f: impl Fn(T) -> U) -> Arc2<U> {
-        Arc2 {
-            centre: self.centre.map(&f),
-            radius: f(self.radius),
-            sweep: f(self.sweep),
-        }
+    pub fn fixture_at<U: Real>(self, f: impl Fn(T) -> U) -> Arc2<U> {
+        crate::scalar_map::MapScalar::walked(&self, &crate::lift::Stated(f))
     }
 
     /// The same carrier traversed the other way: the sweep negated, the
@@ -728,7 +726,7 @@ mod tests {
 
     #[test]
     fn map_carries_each_field_to_its_own_place() {
-        let lifted = quarter().map(Interval::from_f64);
+        let lifted = quarter().fixture_at(Interval::from_f64);
         let at = |i: Interval| (i.lo(), i.hi());
         assert_eq!(at(lifted.centre.x), (0.25, 0.25), "centre.x");
         assert_eq!(at(lifted.centre.y), (-0.5, -0.5), "centre.y");

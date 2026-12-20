@@ -298,8 +298,8 @@ pub(crate) fn sliver_text(
             "where {what} lies on its spline face's chart{at}, which the kernel does not yet read"
         ),
         WedgeRung::Span => format!(
-            "whether {what} meets its spline face the same way between the points it is read \
-             at, which its normal bound does not carry there"
+            "whether the faces at {what} meet the same way along all of it, between the points \
+             it is read at, which no reading of the whole edge decides there"
         ),
         WedgeRung::Sign => format!("whether the corner at {what} is convex or concave{at}"),
         WedgeRung::Pairing => {
@@ -2257,7 +2257,7 @@ mod tests {
                         panic!("the first segment is the authored arc");
                     };
                     let (a, e) = (a.map(lit), e.map(lit));
-                    let arc = arc.map(lit);
+                    let arc = arc.fixture_at(lit);
                     // Minted as validation mints a carrier that records
                     // no radial: each vertex's offset over its own length.
                     let radials = [
@@ -2877,6 +2877,20 @@ pub(crate) mod must_carry_fixtures {
                 margin: MarginDiag::value(in_band()),
                 band: band(),
                 predicate: Some("tangent_second_order"),
+                terminal_sliver: false,
+            },
+        )
+    }
+
+    /// The stations' class with no bound carrying it across the edge:
+    /// the reading the rule gives a span it cannot carry.
+    pub(crate) fn span() -> MustCarryEscalation {
+        MustCarryEscalation::at(
+            MustCarryRung::Span,
+            Indeterminate {
+                margin: MarginDiag::value(-0.5),
+                band: band(),
+                predicate: Some("wedge_chart_span"),
                 terminal_sliver: false,
             },
         )

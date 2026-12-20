@@ -77,7 +77,7 @@ fn dual_value_channel_matches_f64_bitwise() {
             SketchPlane::<Dual64>::xy(),
             loops
                 .iter()
-                .map(|lp| lp.map_scalar(Dual::constant))
+                .map(|lp| lp.fixture_at(Dual::constant))
                 .collect(),
         )
         .validate(Tol::witness())

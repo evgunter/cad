@@ -1447,7 +1447,7 @@ impl<T: Decide> SectionLoop<T> for ProfileLoop<T> {
     type Channel = ProfileLoop<f64>;
 
     fn channel(&self) -> ProfileLoop<f64> {
-        self.map_scalar(SpanLocate::value_channel)
+        geom_core::scalar_map::Reads::point_values(self)
     }
 
     fn vertices(&self) -> &[Point2<T>] {
@@ -1903,7 +1903,19 @@ fn skin_strips<T: SpanLocate>(
     })
 }
 
-/// **The loft door's pinned corners, written as one point**: where
+/// **Every corner written as one point, and the loft door's pinned
+/// corners held across sections**: in every section, strip `j − 1` of a
+/// loop ends on the point strip `j` starts on (its stored vertex, placed),
+/// so the two walls that meet at a corner are skinned through one column
+/// and hold one junction row bit for bit at every v-degree. An arc's own
+/// end is its evaluation ([`segment_curve`]): a constructed arc lands on
+/// its vertex to the rotation's rounding, and a table arc validated under
+/// `Consistency::Decide` lands within the tolerance band of it (its
+/// `arc_landing` margin is Zero at the band), so the share moves the end
+/// by up to ε. The wall stays within ε of its segment: a clamped curve's
+/// last control point is its end point, and moving one control point
+/// moves every point of the curve by at most that distance, since a
+/// rational basis function is at most one. Where
 /// `pinned(l, j, s)`, corner `j` of loop `l` (the start of strip `j`'s
 /// curves and the end of strip `j − 1`'s) holds in section `s + 1` the
 /// point it holds in section `s`, slab after slab, so a run of pinned
@@ -1935,6 +1947,11 @@ fn pin_strips<T: SpanLocate>(
         let k = lp.first().map_or(0, Vec::len);
         for j in 0..n {
             let prev = (j + n - 1) % n;
+            let starts: Vec<Point3<T>> = lp[j].iter().map(|c| c.control()[0]).collect();
+            for (curve, point) in lp[prev].iter_mut().zip(starts) {
+                let last = curve.control().len() - 1;
+                *curve = with_point(curve, last, point)?;
+            }
             for s in 0..k.saturating_sub(1) {
                 if !pinned(l, j, s) {
                     continue;
@@ -2461,13 +2478,30 @@ impl PathCarry {
     /// expression; any other is minted.
     fn minted<T: Decide>(&self) -> Result<Vec<Station<T>>, SkinError> {
         let band = self.band;
+        let structure = |e| SkinError::Structure(Built::new(e));
         // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at f64:
         //   a path sweep's path (control net, knots, weights): f64 data, a constant of the model,
         //   entering each lane its stations are minted at; and each station's roll reference,
         //   selected at f64 from that path alone (PathCarry::of), so a constant of the model as the
         //   path is; and stated_knots: the averaged v knots of a path sweep's station shares, a
         //   function of the station count alone
-        let path = self.path.map_scalar(T::from_f64);
+        let path = NurbsCurve3::new(
+            self.path
+                .knot_values()
+                .map(T::from_f64)
+                .map_err(structure)?,
+            self.path
+                .control()
+                .iter()
+                .map(|p| p.map(T::from_f64))
+                .collect(),
+            self.path
+                .weights()
+                .iter()
+                .map(|&w| T::from_f64(w))
+                .collect(),
+        )
+        .map_err(structure)?;
         let o = Point3::origin();
         let read = |station: usize, s: f64| read_tangent(&path, station, s, band);
         let frame = |station: usize, t: UnitVec3<T>, r: Vec3<f64>| {

@@ -20,3 +20,5 @@ is decided with
 of which it is the cheap end.
 
 Signed: (BOXFINISH orchestrator)
+
+- 2026-12-20 — moved from BOXFINISH to READREACH now that PR 9104 (the two doors) has landed (READREACH plan, "stays on BOXFINISH while PR 9104 edits that row").

@@ -81,7 +81,7 @@ mod carrier_touch;
 pub(crate) mod combine;
 mod face_reading;
 mod stretch_reading;
-pub use combine::{PlacedGraftError, graft_placed};
+pub use combine::PlacedGraftError;
 /// **A pierce's refusal as a rung of the pierce pass's ladder**, by its
 /// own standing ([`BooleanError::refusal`]): kept by its kind, or, where
 /// it refuses the whole query, stopping the pass with the refusal itself.
@@ -330,6 +330,29 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         // Tier 3's tied vertex, which every door's finish reads.
         "tied_vertex_ray" => "whether two edges leave a vertex along one direction",
         "tied_vertex_sense" => "whether two edges along one line leave a vertex the same way",
+        // The one reading of how an edge's faces meet along all of it.
+        geom_brep::contact::CONTACT_CROSSING => {
+            "whether an edge's faces cross one way along all of the edge"
+        }
+        geom_brep::contact::CONTACT_TOUCH => "whether an edge's faces touch along all of the edge",
+        geom_brep::contact::CONTACT_APEX => {
+            "which side of a cone's apex an end of a straight edge on the cone lies"
+        }
+        geom_brep::contact::CONTACT_MERIDIAN => {
+            "whether a curved edge on a spindle face is one of its meridians"
+        }
+        geom_brep::contact::CONTACT_TOUCH_STRADDLE => {
+            "whether an edge's faces touch along all of the edge at every reach of it"
+        }
+        geom_brep::contact::CONTACT_END_ORDER => {
+            "whether an edge's faces part one way from an end of the edge where they meet flush"
+        }
+        geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS => {
+            "whether an edge's faces meet along all of it as they meet where it is read"
+        }
+        geom_brep::contact::CONTACT_ROW_ON_PLANE => {
+            "whether a spline face's edge lies on the plane it meets"
+        }
         crate::side_reader::SIDE => "which side of a selection of faces lies outside every face",
         "bool_overlap_cut_order" => "where along an edge its meetings with a face's boundary lie",
         "bool_overlap_senses" => "whether two faces on one carrier face one way",
@@ -4911,6 +4934,19 @@ pub enum BooleanError {
         /// reads a corner.
         stations: Option<geom_brep::MixedStations>,
     },
+    /// A smooth seam of the result reads smooth at every station of the
+    /// must-carry rule, and the kernel does not carry that class across
+    /// the seam between them ([`geom_brep::MustCarryRung::Span`]). Either
+    /// it holds no bound that carries the class, a limit of the kernel
+    /// which no move of the operands reaches; or the edge's contact reader
+    /// decides the faces cross along all of it
+    /// ([`geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS`]), so the reader
+    /// and the stations disagree, and the kernel has no arm that settles
+    /// which stands.
+    SeamUnspanned {
+        /// The reading's diagnostic.
+        diag: Indeterminate,
+    },
     /// One distributed component carries section faces of both sides
     /// (kernel bug, loudly).
     ///
@@ -5393,6 +5429,8 @@ pub enum BooleanErrorKind {
     EdgeUndescribed,
     /// [`BooleanError::MixedSeam`].
     MixedSeam,
+    /// [`BooleanError::SeamUnspanned`].
+    SeamUnspanned,
     /// [`BooleanError::TornComponent`].
     TornComponent,
     /// [`BooleanError::ShellWitnessExhausted`].
@@ -5669,6 +5707,7 @@ impl BooleanError {
             Self::SplitLineage(_) => BooleanErrorKind::SplitLineage,
             Self::EdgeUndescribed { .. } => BooleanErrorKind::EdgeUndescribed,
             Self::MixedSeam { .. } => BooleanErrorKind::MixedSeam,
+            Self::SeamUnspanned { .. } => BooleanErrorKind::SeamUnspanned,
             Self::TornComponent { .. } => BooleanErrorKind::TornComponent,
             Self::ShellWitnessExhausted { .. } => BooleanErrorKind::ShellWitnessExhausted,
             Self::CoincidentShell { .. } => BooleanErrorKind::CoincidentShell,
@@ -5808,7 +5847,8 @@ impl BooleanError {
             | Self::SlitFaceClosesMidSlit { .. }
             | Self::LineWedges { .. }
             | Self::TouchesItself { .. }
-            | Self::ToolSeatUnread { .. } => Ok(Refusal::Limit),
+            | Self::ToolSeatUnread { .. }
+            | Self::SeamUnspanned { .. } => Ok(Refusal::Limit),
             Self::Band(_)
             | Self::NonManifoldResult { .. }
             | Self::UnrepresentableResult
@@ -6857,6 +6897,32 @@ impl BooleanError {
                 "a seam of the result reads smooth at its witness but a corner at every \
                  station along it. Recourse: {}",
                 refusal_routes::SEAM_WEDGE.lever
+            ),
+            Self::SeamUnspanned { diag }
+                if diag.predicate == Some(geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS) =>
+            {
+                write!(
+                    f,
+                    "a seam of the result reads smooth at every point the must-carry rule \
+                     reads it at, and the edge's contact reader decides its faces cross along \
+                     all of it: the two readings disagree"
+                )?;
+                match at {
+                    Some(_) => write!(f, ". {}", geom_core::NOT_YET_ENDING),
+                    None => Ok(()),
+                }
+            }
+            Self::SeamUnspanned { diag } => write!(
+                f,
+                "{}",
+                geom_brep::recourse::undecided_at(
+                    diag,
+                    "whether a seam of the result stays smooth between the points it is read at",
+                    at.map(|at| geom_brep::recourse::not_yet(
+                        geom_brep::recourse::RefusedArm::Undecided(diag),
+                        at,
+                    )),
+                )
             ),
             Self::TornComponent { operand, shell } => write!(
                 f,
@@ -12945,6 +13011,15 @@ mod tests {
                 edge: EdgeKey::default(),
                 stations: None,
             },
+            BooleanError::SeamUnspanned {
+                diag: Indeterminate {
+                    margin: geom_core::MarginDiag::value(-0.5),
+                    band: Band::new(1e-9, 1e-8).unwrap(),
+                    predicate: Some("wedge_chart_span"),
+                    terminal_sliver: false,
+                },
+            },
+            seam_contrary(),
             BooleanError::TornComponent {
                 operand: Operand::A,
                 shell: ShellKey::default(),
@@ -13104,6 +13179,7 @@ mod tests {
                 BooleanErrorKind::SplitLineage => "SplitLineage",
                 BooleanErrorKind::EdgeUndescribed => "EdgeUndescribed",
                 BooleanErrorKind::MixedSeam => "MixedSeam",
+                BooleanErrorKind::SeamUnspanned => "SeamUnspanned",
                 BooleanErrorKind::TornComponent => "TornComponent",
                 BooleanErrorKind::ShellWitnessExhausted => "ShellWitnessExhausted",
                 BooleanErrorKind::CoincidentShell => "CoincidentShell",
@@ -13205,6 +13281,33 @@ mod tests {
             ),
             "the A face's unread trim: {trim:?}"
         );
+    }
+
+    /// A smooth seam whose contact reader decides a crossing over it.
+    fn seam_contrary() -> BooleanError {
+        BooleanError::SeamUnspanned {
+            diag: Indeterminate {
+                margin: geom_core::MarginDiag::value(f64::NAN),
+                band: Band::new(1e-9, 1e-8).unwrap(),
+                predicate: Some(geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS),
+                terminal_sliver: false,
+            },
+        }
+    }
+
+    /// **A seam the contact reader and the stations read differently
+    /// refuses as a disagreement**, not as a seam nothing reads: the
+    /// message says the two readings disagree and ends where the kernel
+    /// has no way through, and it says nothing undecided or unreadable.
+    /// Red where it renders as `wedge_chart_span`'s seam does.
+    #[test]
+    fn a_contrary_seam_refuses_as_a_disagreement() {
+        let message = seam_contrary().render(geom_brep::recourse::Reading::Build);
+        assert!(message.contains("the two readings disagree"), "{message}");
+        assert!(message.ends_with(geom_core::NOT_YET_ENDING), "{message}");
+        for word in ["undecided", "invalid", "could not be read"] {
+            assert!(!message.contains(word), "{word}: {message}");
+        }
     }
 
     /// A message string broken across source lines keeps its line

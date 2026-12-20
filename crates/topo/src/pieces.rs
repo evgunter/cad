@@ -140,8 +140,8 @@ pub enum PieceSortError {
 
 // The shell rides in `Debug`; the message names it in words. The sort
 // can read an operand as well as a result (a split whose plane misses
-// its operand sorts the operand, which at a dual carries no verdict),
-// so a shape no verb builds may have been read from a file.
+// its operand sorts the operand), so a shape no verb builds may have
+// been read from a file.
 // Every arm is one sentence and then its one ending; an arm that
 // carries a refusal ends in that refusal's.
 impl PieceSortError {

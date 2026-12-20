@@ -1118,7 +1118,7 @@ pub fn computed_edge_channels<T: geom_core::Decide>(
                 .map(|t| (t.turn(), value(t.extent().get()).to_bits()));
             format!(
                 "{:?} | {:?} | {:?}",
-                edge.carrier().map_scalar(geom_core::lift::Stated(value)),
+                edge.carrier().fixture_at(geom_core::lift::Stated(value)),
                 [value(mid.x), value(mid.y), value(mid.z)].map(f64::to_bits),
                 turn
             )
@@ -1998,7 +1998,7 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
                 pair: SurfacePair::new(cyl, plane),
                 selector: geom_brep::CurveSelector::Witness(ellipse.eval(pi).map(T::from_computed)),
             },
-            carrier: ellipse.map_scalar(geom_core::lift::Stated(T::from_computed)),
+            carrier: ellipse.fixture_at(geom_core::lift::Stated(T::from_computed)),
             param_start: T::from_computed(pi - half),
             param_end: T::from_computed(pi + half),
         }
@@ -2326,7 +2326,7 @@ pub fn restate_geometry<T: Real>(body: &mut Body<T>, map: impl Fn(Stored, T) -> 
     }
     for (_, slot) in &mut body.surfaces {
         if let Some(surface) = slot.plain_mut_for_tests() {
-            *surface = surface.map_scalar(geom_core::lift::Stated(|x| map(Stored::Surface, x)));
+            *surface = surface.fixture_at(geom_core::lift::Stated(|x| map(Stored::Surface, x)));
         }
     }
 }

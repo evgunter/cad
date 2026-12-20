@@ -68,10 +68,10 @@ fn curve(k: KnotVector, rational: bool) -> NurbsCurve3<f64> {
     NurbsCurve3::new(k, control, weights).unwrap()
 }
 fn lift<T: Real>(c: &NurbsCurve3<f64>) -> NurbsCurve3<T> {
-    c.map_scalar(T::from_f64)
+    c.fixture_at(T::from_f64)
 }
 fn lift_s<T: Real>(s: &NurbsSurface<f64>) -> NurbsSurface<T> {
-    s.map_scalar(T::from_f64)
+    s.fixture_at(T::from_f64)
 }
 fn pf(o: &mut Rows, t: &str, p: Point3<f64>) {
     o.push((format!("{t}.x"), p.x.to_bits()));

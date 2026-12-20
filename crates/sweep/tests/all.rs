@@ -154,6 +154,8 @@ mod a_loft_computes_its_walls_in_t;
 mod a_lofted_cylinder_less_a_ball_holds_its_volume;
 #[path = "a_lofted_lens_blade_certifies_its_sign.rs"]
 mod a_lofted_lens_blade_certifies_its_sign;
+#[path = "a_lofts_arc_junction_is_one_row_of_both_walls.rs"]
+mod a_lofts_arc_junction_is_one_row_of_both_walls;
 #[path = "a_lofts_chart_ends_read_as_placed.rs"]
 mod a_lofts_chart_ends_read_as_placed;
 #[path = "a_long_bound_beside_a_short_arm.rs"]
@@ -1567,6 +1569,8 @@ mod a_near_right_angle_drum_pair;
 mod a_revolved_wall_arc_join_reads_its_reach;
 #[path = "a_seam_inside_a_face_is_no_boundary_of_it.rs"]
 mod a_seam_inside_a_face_is_no_boundary_of_it;
+#[path = "a_slab_over_a_box_is_embedded.rs"]
+mod a_slab_over_a_box_is_embedded;
 #[path = "an_aimed_ray_from_far_reads_a_split_side_right.rs"]
 mod an_aimed_ray_from_far_reads_a_split_side_right;
 #[path = "an_aimed_ray_keeps_its_line_over_a_box.rs"]
