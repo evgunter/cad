@@ -1108,13 +1108,17 @@ failure-output = "immediate-final"
 # Two rows of that file edited for the test fixture's name (PR 9104), over
 # the bar on main before it: main's fast-set drift job (run 50456535671,
 # 02e8b146d2) reads them 0.348 and 0.317 s alone, scaled, medians 0.448
-# and 0.446 s over the PR runs. The PR's gate read them 0.304 and 0.285 s
+# and 0.446 s over the PR runs. The scaled figures are `fast-set-drift.py
+# judge`'s, printed in the job `fast-set drift (kernel)`'s step "re-time
+# alone every test whose median suggests 0.25 s"; the same step's raw
+# alone times, before scaling to the median runner, read 0.43 and 0.39 s. The PR's gate read them 0.304 and 0.285 s
 # (fastest alone 0.237 and 0.222 s, run 50511687591), so no slower:
 #    0.35 s  sweep::all m5_pr12_fix_pass::f2_every_corner_face_of_a_hexagonal_prism_is_tier3_valid
 #    0.32 s  sweep::all m5_pr12_fix_pass::f4_an_oblique_trihedron_builds_and_passes_tier_3
 # A row of a file edited for the test fixture's name (PR 9104), over the
 # bar on main before it: main's drift job (run 50456535671) reads it 0.260 s
-# alone, scaled, median 0.522 s over the PR runs; the PR's gate read it
+# alone, scaled (the same `judge` output; raw alone 0.32 s), median 0.522 s
+# over the PR runs; the PR's gate read it
 # 0.254 s (run 50557339982), so no slower:
 #    0.26 s  sweep::all a_loft_computes_its_walls_in_t::a_turning_sweep_at_interval_encloses_its_f64_sweep
 # The Dual lane of `Link::lowest_on` against differences and closed forms,

@@ -18,7 +18,17 @@ The certifying lanes read a value's bracket as an `Interval` two ways:
 The two often meet in one record. For example, `crates/topo/src/cell_region.rs:400` reads a boundary arc's carrier by `read_brackets` and its two parameters by `from_certified`.
 
 **Count.**
-- A line count over every crate's `src`, skipping each file's trailing `#[cfg(test)]` module, `*_rows.rs` and test support, finds 114 production lines naming `from_certified`. The reviewers' wider cut found 140 to 167.
+- **114 production lines, by this cut.**
+  - The pattern: a line containing the substring `from_certified` (not `fn from_certified`), over every `crates/*/src/**/*.rs` tracked file, skipping:
+    - comment lines (those starting `//`);
+    - each file's lines from its first top-level `#[cfg(test)]` followed by a `mod` line to its end;
+    - files named `*_rows.rs`, or with `test_support` in their path.
+  - What it cannot match:
+    - a call wrapped onto a second line after the name (counted once, on the name's line);
+    - a re-exported or aliased name (`use … as …`);
+    - production code after a file's first test module;
+    - test code that is not in a trailing module (a `#[cfg(test)]` fn or impl mid-file is counted as production).
+  - **The reviews' 140 to 167** came from cuts that keep more files (`*_rows.rs` aside or not) and count a mid-file test region differently, so the true production count lies in that range or near 114, depending on those two choices.
 - The largest files:
   - `geom-brep/src/ssi/enclose.rs` 29;
   - `topo/src/props/quad_lane.rs` 24;

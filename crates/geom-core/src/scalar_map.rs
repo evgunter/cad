@@ -227,13 +227,19 @@ impl Included for crate::RigidMotion<f64> {}
 /// proof type (a searched root's proposal, a bisected or located root,
 /// a walk's bracket) and no record that carries a certificate does, so
 /// none is carried to another scalar by a read: only its own walk makes
-/// one. The `f64` shadows ([`Reads::point_values`],
+/// one. The read asks nothing of a record's fields, though, and a proof
+/// type keeps the map its projection needs. So what keeps a *wrapper* of
+/// one out (a record that derives the map over a proof type and names
+/// itself here) is only that none exists today. The bound that would
+/// close it is filed
+/// (`work/boxfinish/a-wrapper-record-carries-a-proof-type-through-the-named-reads.md`).
+/// The `f64` shadows ([`Reads::point_values`],
 /// [`Reads::bracket_middles`], [`Reads::lower_ends`],
 /// [`Reads::certified_points`]) ask the record to be
 /// [`HoldsNoDirection`] too: a direction or a frame at an enclosure has
 /// no `f64` shadow (a unit vector's lower corner is not a unit vector).
 ///
-/// ```compile_fail,E0599
+/// ```compile_fail,E0277
 /// use geom_core::scalar_map::{Included, Reads};
 /// let d = geom_core::UnitVec3::<f64>::exact_x().included::<geom_core::Interval>();
 /// let _ = d.bracket_middles();
@@ -307,7 +313,11 @@ pub trait Reads<T: Real>: MapScalar<T> {
     }
 
     /// **[`Reads::certified_points`] at a point scalar, of any record**,
-    /// as [`Reads::lower_ends_at_a_point`] is: `None` at an enclosure.
+    /// as [`Reads::lower_ends_at_a_point`] is: `None` at an enclosure. It
+    /// does not ask whether every number has a point
+    /// ([`Reads::certified_points_whole`] does): a NaN stored at a point
+    /// scalar answers `Some`, with that number NaN, and a reader that
+    /// refuses on NaN refuses there.
     fn certified_points_at_a_point(&self) -> Option<Self::At<f64>>
     where
         T: crate::CertifiedEnclosure,
@@ -420,7 +430,9 @@ impl<T: Real> Reads<T> for crate::RigidMotion<T> {}
 /// ```
 ///
 /// An `f64` is a number and so not one: a stored `f64` in a record
-/// generic over its scalar is a decision for that record's own map.
+/// generic over its scalar is a decision for that record's own map. The
+/// one exception is a [`crate::Band`]: its two `f64` thresholds are the
+/// run's tolerance, the same at every scalar, and no proof.
 pub trait HoldsNoScalar: Clone {}
 
 /// `x` unchanged: a [`HoldsNoScalar`] field of a derived record.

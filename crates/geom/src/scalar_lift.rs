@@ -410,14 +410,14 @@ included!(
 /// holds a direction or a frame, so its brackets are read and its
 /// shadow only at a point scalar.
 ///
-/// ```compile_fail,E0599
+/// ```compile_fail,E0277
 /// use geom_core::scalar_map::{Included, Reads};
 /// let line = geom::Curve3::line(geom_core::Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_x())
 ///     .included::<geom_core::Interval>();
 /// let _ = line.point_values();
 /// ```
 ///
-/// ```compile_fail,E0599
+/// ```compile_fail,E0277
 /// use geom_core::scalar_map::{Included, Reads};
 /// let frame = geom::Frame::new(
 ///     geom_core::Point3::new(0.0, 0.0, 0.0),

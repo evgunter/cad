@@ -238,8 +238,10 @@ impl<T: Real> VertexPoints<T> {
         self.0.get(tag as usize).copied()
     }
 
-    /// The same table with every point moved by `f`, at this scalar (a
-    /// translation): a carry, not a crossing.
+    /// The same table with every point moved by `f`, at this scalar: a
+    /// carry, not a crossing. It takes any map of a point to a point at
+    /// the same scalar; its one caller moves the table by a translation
+    /// (`topo`'s quadrature lane, `moved_point`).
     #[must_use]
     pub fn moved(&self, f: impl Fn(Point3<T>) -> Point3<T>) -> Self {
         VertexPoints(self.0.iter().map(|&p| f(p)).collect())

@@ -434,7 +434,11 @@ where
 ///
 /// Nor does a named read carry one, or the proof types it holds, to
 /// another scalar: none of them opts in to
-/// [`geom_core::scalar_map::Reads`] (each pin below fails on that alone).
+/// [`geom_core::scalar_map::Reads`]. Each bracket-read pin below fails on
+/// that alone. The three `f64` shadow pins on `Proposal` (`lower_ends`,
+/// `bracket_middles`, `point_values`) also need
+/// [`geom_core::scalar_map::HoldsNoDirection`], which a proposal does not
+/// have either, so each fails twice over.
 ///
 /// ```compile_fail,E0599
 /// use geom_brep::curve_face::Proposal;
