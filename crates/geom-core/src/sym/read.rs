@@ -135,18 +135,32 @@ pub(super) struct Memo {
     /// before the move encloses its real over the old bracket, so a
     /// meet with it may take one end from each box ([`meet`]).
     moved: bool,
+    /// The parameters minted with no bracket recorded ([`Sym::param`]):
+    /// a value made of one encloses its real at the value it was given,
+    /// so a bracket recorded for it later is a move.
+    ///
+    /// [`Sym::param`]: super::Sym::param
+    bare: super::IndetMap<()>,
 }
 
 impl Memo {
-    /// What a recorded or moved bracket leaves: the counts, whether a
-    /// bracket was ever moved (`moved`, a bracket recorded where one
-    /// was), and nothing read over the old brackets.
-    pub(super) fn forget(&mut self, moved: bool) {
+    /// What a recorded or moved bracket for `p` leaves: the counts,
+    /// whether a bracket was ever moved (`moved`: recorded where one was,
+    /// or where `p` was minted with none), the parameters minted bare,
+    /// and nothing read over the old brackets.
+    pub(super) fn forget(&mut self, p: u128, moved: bool) {
+        let moved = self.moved || moved || self.bare.contains_key(&p);
         *self = Self {
             counts: self.counts,
-            moved: self.moved || moved,
+            moved,
+            bare: core::mem::take(&mut self.bare),
             ..Self::default()
         };
+    }
+
+    /// `p` was minted with no bracket recorded.
+    pub(super) fn minted_bare(&mut self, p: u128) {
+        self.bare.insert(p, ());
     }
 }
 
@@ -1257,6 +1271,29 @@ mod tests {
         assert!(
             read.is_err(),
             "no member reads zero over the new bracket: {read:?}"
+        );
+    }
+
+    /// **A first bracket over a parameter minted bare is a move**: `x`
+    /// minted by `Sym::param` with the value `[-t, 1]` (`t` a thousandth
+    /// of `ε`) and no bracket encloses its real at that value; bracketed
+    /// later over `[-1, t]`, its expression reads `[-1, t]`, and the meet
+    /// `[-t, t]` lies in the zero band while the member `x = -1` is `-1`.
+    /// The door declines, as after a moved bracket
+    /// (`a_zero_across_a_moved_bracket_is_the_new_enclosures_alone`).
+    #[test]
+    fn a_zero_across_a_first_bracket_over_a_bare_parameter_is_the_new_enclosures_alone() {
+        let t = Tol::witness().eps() / 1000.0;
+        let ((value, read), _) = shipped(|| {
+            let symbol = ParamSymbol::new(test_utils::symbol_id("x"));
+            let x = Sym::param(symbol, Interval::from_bounds(-t, 1.0));
+            let _bracketed = param("x", -1.0, t);
+            (x.own_number().sign_within(band()), x.sign_within(band()))
+        });
+        assert!(value.is_err(), "the value alone is undecided: {value:?}");
+        assert!(
+            read.is_err(),
+            "no member reads zero over the bracket: {read:?}"
         );
     }
 

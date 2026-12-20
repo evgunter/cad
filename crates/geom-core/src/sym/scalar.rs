@@ -342,6 +342,16 @@ impl<T> Sym<T> {
     /// [`Self::param_over`].
     #[must_use]
     pub fn param(symbol: super::ParamSymbol, value: T) -> Self {
+        // A value minted with no bracket encloses its real at `value`:
+        // a bracket recorded for `symbol` later is a move (`sym::read`).
+        super::SESSION.with(|s| {
+            if let Some(sess) = s.borrow_mut().as_mut() {
+                let p = super::indet_param(symbol.0);
+                if !sess.params.contains_key(&p) {
+                    sess.reads.minted_bare(p);
+                }
+            }
+        });
         Self {
             value,
             node: intern(SymNode {

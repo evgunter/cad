@@ -5271,7 +5271,7 @@ impl<T> Sym<T> {
                 let before = sess.params.insert(indet_param(symbol.0), (lo, hi));
                 if before != Some((lo, hi)) {
                     sess.points.clear();
-                    sess.reads.forget(before.is_some());
+                    sess.reads.forget(indet_param(symbol.0), before.is_some());
                 }
                 if !sess.outer.is_empty() {
                     // One scope holds at most one environment (a part's
