@@ -83,8 +83,8 @@ range read by `ArcWindow::extent`; a spline or approximated chart has
 none. In `crates/topo/src/injective.rs` it is read, through
 `Presented::jet_along`, by `rates_on` (so `rate_on`, `centred` and
 `sign_on`'s departure), by `tied_read` and `plane_side` through
-`rate_on`, by `sign_on`'s `Zero::Corner` numerator, by `curving`'s
-second derivative, and by `monotone`'s four dots. That answers this
+`rate_on`, by `sign_on`'s `Zero::Corner` numerator, by `curving`'s and
+`cornered`'s second derivatives, and by `monotone`'s four dots. That answers this
 row's rates and `monotone`.
 
 What remains, each sound and pose-dependent, not measured to refuse
@@ -97,6 +97,11 @@ anything:
   there would need no direction. The turned flat cone now certifies
   only after 39 splits where as built it certifies at its root; this
   divisor is the likely cause and was not traced.
+- **A lens's straight side's direction**: `rect_jet`'s `Φ_v` over the
+  corner's rectangle, handed to `lens_leaves` as `n` and dotted with the
+  curve's rate and the tie's direction in `lens_parts`. It is a world
+  box consumed as a direction, which varies along the edge, so one
+  `jet_along` direction does not answer it.
 - **A curved separator's rate** (`Psi::rate` for a cylinder, sphere,
   cone or torus carrier): its gradient at the image box dotted with the
   world-component partials. `jet_along` takes one direction, and a

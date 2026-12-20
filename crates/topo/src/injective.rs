@@ -2017,7 +2017,9 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
 /// `(max(L, 0) − max(L⁻, 0))/(|∇ψ|·S)`: where `L > 0` the coefficients
 /// `g_aa, g_bb` are positive, so `L⁻ < 0` and it is `L/(|∇ψ|·S)`; the
 /// other way about it is `−L⁻/(|∇ψ|·S)`; and where neither is positive
-/// it holds zero, which [`curves_off`] reads as no curvature. `g_ab` is
+/// it holds zero, which [`curves_off`] reads as no curvature. Under a
+/// linear `ψ` on a chart with a frame each coefficient is `n·Φ_ab` read in
+/// the carrier's frame ([`Presented::jet_along`]). Elsewhere `g_ab` is
 /// read by polarization, `(ψ∘Φ)″` along the diagonal less the two axes',
 /// each enclosed over `R` on its own: sound, but looser than `g_ab`'s
 /// own enclosure, so a wide rectangle may leave a corner undecided that
@@ -2029,11 +2031,17 @@ fn cornered(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band: Band) -> O
     let image = p.whole();
     let ((fx, fxx), (fy, fyy)) = (p.along_twice(Axis::U), p.along_twice(Axis::V));
     let (_, _, fxy) = p.jet();
-    let gaa = psi.second(image, fx, fxx)?;
-    let gbb = psi.second(image, fy, fyy)?;
-    let diagonal = psi.second(image, fx + fy, fxx + fxy * at(2.0) + fyy)?;
     let (xs, ys) = Side::by_axis(s, t);
-    let gab = (diagonal - gaa - gbb) * at(0.5 * xs.into() * ys.into());
+    let sign = at(xs.into() * ys.into());
+    let (gaa, gbb, gab) = match psi.linear().and_then(|n| p.jet_along(n, p.x, p.y)) {
+        Some([_, _, xx, xy, yy]) => (xx, yy, xy * sign),
+        None => {
+            let gaa = psi.second(image, fx, fxx)?;
+            let gbb = psi.second(image, fy, fyy)?;
+            let diagonal = psi.second(image, fx + fy, fxx + fxy * at(2.0) + fyy)?;
+            (gaa, gbb, (diagonal - gaa - gbb) * at(0.5) * sign)
+        }
+    };
     let floor =
         |aa: Interval, bb: Interval, ab: Interval| (aa.min(bb) + ab.min(at(0.0))).max(at(0.0));
     let speed = psi.gradient_norm() * (fx.norm_squared() + fy.norm_squared());
