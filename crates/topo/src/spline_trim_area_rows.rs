@@ -256,3 +256,25 @@ fn a_region_thinner_than_the_band_reads_no_side() {
         assert_eq!(sign(reversed(thin)), Err(ChartSideUnread::Thin), "{scalar}");
     });
 }
+
+/// **The side is held against the band in metres, through the chart's
+/// lever.** The domed cube's top is a unit square of chart and of
+/// metres, its mean width `2A/P = 0.5` chart units and a little under
+/// that in metres (the lever is the least metres a chart unit is over
+/// the dome, under one). At a band well under it the top reads its
+/// side; at a band of `0.6` to `0.7` it is thinner than the band and
+/// reads none. A lever read too large, or a perimeter read too short,
+/// reads a side there.
+#[test]
+fn a_bodys_face_is_thin_where_the_band_is_wider_than_its_width_in_metres() {
+    let (body, top) = crate::test_support_fixtures::domed_cube();
+    let band = |zero, escalate| geom_core::Band::new(zero, escalate).unwrap();
+    assert_eq!(
+        super::chart_side(&body, top, band(0.2, 0.25)),
+        Ok(Sign::Positive)
+    );
+    assert_eq!(
+        super::chart_side(&body, top, band(0.6, 0.7)),
+        Err(ChartSideUnread::Thin)
+    );
+}
