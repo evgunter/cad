@@ -57,14 +57,15 @@
 //!   No other target compiles: a symbolic lane (`Sym<f64>`,
 //!   `Sym<Interval>`) has no read of an `f64` direction, and a lift
 //!   there mints the direction again from the lifted points.
-//! - **Through a stored record's map** (its
-//!   [`MapScalar`](crate::scalar_map::MapScalar), a sealed
-//!   [`Lift`](crate::lift::Lift), so a record that holds a direction
-//!   derives its map): as a space direction crosses
-//!   ([`crate::UnitVec3::map_scalar`]), carried between scalars of one
-//!   witness kind, from `f64` to `Interval` the unit nearest the stored
-//!   one, enclosed, and into any other target poisoned, failing a debug
-//!   assertion.
+//! - **Through a stored record's map**
+//!   ([`MapScalar`](crate::scalar_map::MapScalar), whose walks are
+//!   sealed): the branch a space direction's map takes
+//!   ([`crate::UnitVec3`]'s), at `z = 0`. Between two scalars of one
+//!   witness kind (a value channel, an enclosure's brackets) the
+//!   numbers are carried; from `f64` to `Interval` (the inclusion,
+//!   [`crate::scalar_map::Included`]) the box is `lifted`'s, end for
+//!   end. No walk reaches a dual from `f64`, so the two crossings meet
+//!   only at targets where they agree.
 //! - **Down to `f64`** ([`UnitVec2::value_channel`]): each component's
 //!   point, NaN where it has none.
 //!
@@ -317,24 +318,14 @@ impl UnitVec2<f64> {
 }
 
 /// A plane direction in a stored record crosses as the module docs
-/// say ("Crossing scalars", through a stored record's map).
+/// say ("Crossing scalars", through a stored record's map): the
+/// witness-kind branch a space direction's map takes, at `z = 0`.
 impl<T: Real> crate::scalar_map::MapScalar<T> for UnitVec2<T> {
     type At<U: Real> = UnitVec2<U>;
-    fn crossed_to<U: Real>(&self, lift: &dyn crate::lift::Lift<T, U>) -> UnitVec2<U> {
-        let v = Vec2::new(lift.of(self.0.x), lift.of(self.0.y));
-        if T::WITNESS == U::WITNESS {
-            return UnitVec2(v);
-        }
-        match U::enclose_unit([v.x, v.y, U::zero()]) {
-            Some([x, y, _]) => UnitVec2(Vec2::new(x, y)),
-            None => {
-                debug_assert!(
-                    false,
-                    "no read carries a plane direction into a lane: the target is not a plain enclosure"
-                );
-                UnitVec2(Vec2::new(crate::poison(), crate::poison()))
-            }
-        }
+    fn walked<W: crate::lift::Walk<T>>(&self, walk: &W) -> UnitVec2<W::To> {
+        let c = [walk.of(self.0.x), walk.of(self.0.y), W::To::zero()];
+        let [x, y, _] = super::unit_vec::walked_unit::<T, W::To>(c);
+        UnitVec2(Vec2::new(x, y))
     }
 }
 

@@ -213,6 +213,7 @@ pub trait Included: MapScalar<f64> {
 impl Included for crate::Point3<f64> {}
 impl Included for crate::Vec3<f64> {}
 impl Included for crate::UnitVec3<f64> {}
+impl Included for crate::UnitVec2<f64> {}
 impl Included for crate::RigidMotion<f64> {}
 
 /// **A record read at a build scalar by a rule its name states**: its
@@ -409,6 +410,7 @@ impl<T: Real> HoldsNoDirection for crate::Vec2<T> {}
 impl<T: Real> Reads<T> for crate::Arc2<T> {}
 impl<T: Real> HoldsNoDirection for crate::Arc2<T> {}
 impl<T: Real> Reads<T> for crate::UnitVec3<T> {}
+impl<T: Real> Reads<T> for crate::UnitVec2<T> {}
 impl<T: Real> Reads<T> for crate::RigidMotion<T> {}
 
 /// **A type that holds no scalar and no proof**: a key, a flag, a count,
