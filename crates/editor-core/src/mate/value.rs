@@ -35,8 +35,9 @@
 //! there where `n` is a target axis or the mate leaves every
 //! translation; otherwise it runs along its part there, and the written
 //! slides are admitted only where those parts span what the mate
-//! leaves, decided once from the source's geometry
-//! ([`super::NoChartWhy::SlidesDoNotSpan`]). A slide along a read
+//! leaves, decided once from the source's geometry by the one verdict
+//! [`read_back`] reads them by too ([`Chart::span`],
+//! [`super::NoChartWhy::SlidesDoNotSpan`]). A slide along a read
 //! direction runs along its part in what the mate leaves, and is
 //! admitted where its stand-off, the length its value would leave the
 //! copy off what the mate leaves (a length, so levered over no arm), is
@@ -956,14 +957,15 @@ fn by_dots<T: geom_core::Real>(heads: &[Heading<T>]) -> bool {
 
 /// **The coordinates of `t` along `heads`**, its part in the space they
 /// span, given how they span it (`span`, `d` the direction it reads two
-/// of them across): their dot products where [`by_dots`], else a solve
+/// of them across): their dot products where [`by_dots`] or where they
+/// are axes of one frame ([`Span::Frame`], orthonormal exactly), else a solve
 /// whose replay `Σ xₖ·uₖ` lands within a few ulp of `|x|` of `t`'s part
 /// however near the directions stand. Two across `d` are solved
 /// triangularly on `u₁` and `d × u₁`, `t`'s part along `d` read nowhere,
 /// dividing by [`span`]'s own determinant; three by Gaussian elimination
 /// with partial pivoting.
 fn coordinates(heads: &[Heading<f64>], span: Span<f64>, d: Vec3<f64>, t: Vec3<f64>) -> Vec<f64> {
-    if by_dots(heads) {
+    if by_dots(heads) || matches!(span, Span::Frame) {
         return heads.iter().map(|h| h.dir.dot(t)).collect();
     }
     match (heads, span) {
@@ -972,10 +974,8 @@ fn coordinates(heads: &[Heading<f64>], span: Span<f64>, d: Vec3<f64>, t: Vec3<f6
             let y = t.dot(d.cross(a)) / det;
             vec![t.dot(a) - y * b.dot(a), y]
         }
-        ([a, b, c], _) => pivoted_solve([a.dir, b.dir, c.dir], t).to_vec(),
-        _ => unreachable!(
-            "two directions read exactly are carried axes of one frame, read by their dot products"
-        ),
+        ([a, b, c], Span::Across(_)) => pivoted_solve([a.dir, b.dir, c.dir], t).to_vec(),
+        _ => unreachable!("one direction or none is read by its dot product, as a frame's axes are"),
     }
 }
 
