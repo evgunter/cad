@@ -776,12 +776,8 @@ fn a_flat_cone_on_its_base_holds_in_every_pose() {
 fn half_bodies_of_revolution_hold_in_every_pose() {
     use core::f64::consts::PI;
     fn half<T: Scalar>(kind: &str, pose: usize) -> Body<T> {
-        let p = |x: f64, y: f64, b: f64| {
-            (
-                Point2::new(T::from_f64(x), T::from_f64(y)),
-                T::from_f64(b),
-            )
-        };
+        let p =
+            |x: f64, y: f64, b: f64| (Point2::new(T::from_f64(x), T::from_f64(y)), T::from_f64(b));
         let verts = match kind {
             "cone" => vec![p(0.0, 0.0, 0.0), p(1.1, 0.0, 0.0), p(0.0, 0.9, 0.0)],
             "ball" => vec![

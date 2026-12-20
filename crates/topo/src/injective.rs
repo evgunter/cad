@@ -70309,14 +70309,10 @@ mod narrows_rows {
 /// again is red in the turned pose; and each verdict is a rate's sign.
 #[cfg(test)]
 mod framed_rows {
-    use super::margin_rows::{along, iv0, key, on};
+    use super::margin_rows::{along, band, iv0, key, on};
     use super::presentation_rows::arm;
     use super::*;
     use geom_core::Tol;
-
-    fn band() -> Band {
-        Band::linear(Tol::witness()).unwrap()
-    }
 
     /// The rotation about `(2, 3, 6)/7` by `0.7` when `turned`, else the
     /// identity (Rodrigues' formula at `f64`).

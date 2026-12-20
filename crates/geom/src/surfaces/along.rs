@@ -252,8 +252,10 @@ mod tests {
                 let u0 = rng.range(-7.0, 7.0);
                 let v0 = rng.range(v_lo, v_hi);
                 let (u, v) = ((u0, u0 + width), (v0, v0 + rng.unit() * (v_hi - v0)));
-                let lifted =
-                    geom_core::scalar_map::MapScalar::walked(&surface, &geom_core::lift::Stated(&iv));
+                let lifted = geom_core::scalar_map::MapScalar::walked(
+                    &surface,
+                    &geom_core::lift::Stated(&iv),
+                );
                 let j = lifted
                     .jet_along(n.map(iv), u, v)
                     .unwrap_or_else(|| panic!("case {case}: {surface:?} reads along {n:?}"));
