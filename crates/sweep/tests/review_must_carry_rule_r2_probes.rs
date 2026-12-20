@@ -11,7 +11,7 @@
 
 use geom::SurfaceKind;
 use geom::{Curve3, Surface};
-use geom_brep::{MustCarryRung, MustCarryVerdict, must_carry_over_edge, tangent_certificate_lane};
+use geom_brep::{MustCarryVerdict, must_carry_over_edge, tangent_certificate_lane};
 use geom_core::{Band, Point2, Point3, Sign, Tol, Vec2, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
@@ -332,18 +332,12 @@ fn a_pair_whose_kappa_rel_varies_along_the_carrier_decides_at_a_later_station() 
     // passed: {kappas:?} is the spread that makes that concrete.
     // The carrier leaves the cylinder, so a station can read a corner
     // where the one reading of the faces' contact along the carrier reads
-    // a touch: that disagreement refuses at the whole edge's rung and
+    // a touch: that disagreement refuses as the two readings' own, and
     // carries no station's number either.
-    let MustCarryVerdict::InBand(source) = answer else {
-        panic!("the whole edge's reading refuses in band: {answer:?}");
-    };
     assert_eq!(
-        (source.rung(), source.diag().predicate),
-        (
-            MustCarryRung::Span,
-            Some(geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS)
-        ),
-        "the escalation is the whole edge's, at no station's number: {source:?}"
+        answer,
+        MustCarryVerdict::Mixed(geom_brep::MixedStations::Contrary { crossing: false }),
+        "the refusal is the whole edge's, at no station's number"
     );
 }
 

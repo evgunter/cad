@@ -1961,8 +1961,9 @@ class is a fact of its interior, and its ends are vertices. A crease is
 an open condition, the dihedral's sine of one sign and bounded away
 from zero on every stretch of the edge short of its ends, so a bound on
 how far the faces' normals and the carrier's tangent can turn across a
-stretch may carry a sign read at its end across it. Where the sine
-reaches the band at an end of the edge, that end is read one order
+stretch may carry a sign read at its end across it. Where the
+dihedral's margin (its sine at its arm) reaches the band at an end of
+the edge, that end is read one order
 down, as a side is read at its order of contact: the sine there is
 conceded at the band, as a distance within ε of the vertex, and its
 first order not zero there (one or two) is decided with the crease's

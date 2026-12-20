@@ -2437,14 +2437,17 @@ pub enum KnifeRefusal {
 /// edge neither at a definite angle nor definitely tangent, and a sign
 /// that changes is a turn no ball rolls through; a pairing or an end
 /// that changes along a tangency is a material verdict no edit is known
-/// to reach, which tier 3 refuses, so it has none (`None`).
+/// to reach, which tier 3 refuses, so it has none (`None`), as two
+/// readings of the class that disagree have none.
 const fn mixed_recourse(stations: geom_brep::MixedStations) -> Option<&'static str> {
     match stations {
         geom_brep::MixedStations::Class { .. } | geom_brep::MixedStations::Turn { .. } => {
             Some(FILLET3_WEDGE_RECOURSE)
         }
         geom_brep::MixedStations::Sign { .. } => Some(FILLET3_WEDGE_TURN_RECOURSE),
-        geom_brep::MixedStations::Pairing { .. } | geom_brep::MixedStations::End { .. } => None,
+        geom_brep::MixedStations::Pairing { .. }
+        | geom_brep::MixedStations::End { .. }
+        | geom_brep::MixedStations::Contrary { .. } => None,
     }
 }
 

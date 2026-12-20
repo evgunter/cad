@@ -849,9 +849,6 @@ pub enum WedgeRung {
     /// there; and a seam or a wedge end there, unread, which no span
     /// carries
     /// (`work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`).
-    /// Or the contact reader decides over the whole edge a class the
-    /// stations do not read (`"wedge_contact_stations"`): the two readings
-    /// disagree, each decided. The kernel certifies no class there.
     Span,
     /// The folded lever arm the wedge is metered over
     /// ([`DIHEDRAL_ARM`], `"dihedral_arm"`).
@@ -976,9 +973,7 @@ pub enum MustCarryRung {
     /// [`WedgeRung::Bend`].
     Bend,
     /// [`WedgeRung::Span`]: the stations' class not proved over the whole
-    /// edge ([`crate::contact`]), or the contact reader deciding another
-    /// class over it than the stations read (`"wedge_contact_stations"`),
-    /// a disagreement of two decided readings.
+    /// edge ([`crate::contact`]).
     Span,
 }
 
@@ -1934,7 +1929,7 @@ pub fn must_carry_over_edge<T: Decide>(
         return MustCarryVerdict::Mixed(mixed);
     }
     match pair_contact_class(s1, s2, carrier, (t0, t1), !crease, reach, band)
-        .map_err(|refusal| refusal.wedge(band))
+        .map_err(crate::edge_wedge::ContactRefusal::wedge)
     {
         Ok(_) if crease => return MustCarryVerdict::Transverse,
         Ok(_) => {}
@@ -2117,6 +2112,15 @@ pub enum MixedStations {
         /// crossing beside a touch.
         sign: bool,
     },
+    /// The contact reader ([`crate::contact`]) decided over the whole
+    /// edge a class its stations do not read: a definite disagreement of
+    /// two readings C7 makes one, not an edge either leaves undecided.
+    Contrary {
+        /// The reader decided a crossing: where the stations read a
+        /// tangency, or a corner of the other convexity. Else a touch,
+        /// where they read a corner.
+        crossing: bool,
+    },
 }
 
 /// **The first neighbouring readings that disagree**, over readings in
@@ -2153,7 +2157,8 @@ impl MixedStations {
 
     /// Whether the disagreement is first-order — the class or a corner's
     /// sign, which the geometry can be moved to settle — rather than a
-    /// material verdict along a tangency, which no edit is known to reach.
+    /// material verdict along a tangency, or two readings of one class
+    /// that disagree, which no edit is known to reach.
     #[must_use]
     pub const fn is_first_order(self) -> bool {
         matches!(
@@ -2185,6 +2190,16 @@ impl core::fmt::Display for MixedStations {
                 f,
                 "two smoothly meeting faces close a cusp at sample {cusp} and a slit at \
                  sample {slit}"
+            ),
+            Self::Contrary { crossing: true } => write!(
+                f,
+                "the edge's contact reading decides its faces cross along all of it, in a way \
+                 its samples do not read: the two readings disagree"
+            ),
+            Self::Contrary { crossing: false } => write!(
+                f,
+                "the edge's contact reading decides its faces touch along all of it, where its \
+                 samples read a corner: the two readings disagree"
             ),
             Self::Turn { from, to, sign } => {
                 let sides = if sign {

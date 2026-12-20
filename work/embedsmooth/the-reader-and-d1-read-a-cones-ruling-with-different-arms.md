@@ -2,7 +2,7 @@
 id: the-reader-and-d1-read-a-cones-ruling-with-different-arms
 kind: issue
 title: The contact reader and D1 read a cone's ruling with different arms, and disagree near the apex
-status: dispatched
+status: review
 opened: 2026-12-20
 priority: P1
 cost: M
@@ -64,3 +64,12 @@ Out of scope here:
   `a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps`.
 - A decided `Contrary` relayed as `Span` (`edge_wedge.rs:878`,
   `boolean/mod.rs:4937-4945`) is folded into this row's implementation.
+
+**Built (lane `embedsmooth/cone-arm`).** The flat ruling arm is retired:
+`arms_along` is `curvature_lever_arm` bounded over a stretch. The cover
+decides each piece at the arms over its own stretch (`AlongFaces`), and
+a cone along a ruling carries its parallel radius as an exact factor of
+the piece's margin (`Ruling`), read one order down only at the apex.
+A decided `Contrary` reaches `MixedStations::Contrary` at check 4,
+must-carry and the boolean (`MixedSeam`, a kernel fault), not `Span`.
+Probes P1–P5 are rows in `edge_wedge::cone_ruling_rows`.

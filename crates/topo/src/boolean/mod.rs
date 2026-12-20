@@ -347,9 +347,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         geom_brep::contact::CONTACT_END_ORDER => {
             "whether an edge's faces part one way from an end of the edge where they meet flush"
         }
-        geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS => {
-            "whether an edge's faces meet along all of it as they meet where it is read"
-        }
         geom_brep::contact::CONTACT_ROW_ON_PLANE => {
             "whether a spline face's edge lies on the plane it meets"
         }
@@ -4980,7 +4977,9 @@ pub enum BooleanError {
     /// them, at a point no station read, so the seam is certifiable as
     /// neither a corner nor a smooth join (D2's mixed edge). Or it reads
     /// a corner at every station, refuting the smooth reading at its
-    /// witness.
+    /// witness. Or the seam's contact reader decides over the whole seam a
+    /// class its stations do not read ([`geom_brep::MixedStations::Contrary`]):
+    /// two readings C7 makes one disagree.
     ///
     /// No ladder reads it (raised by the join's output stage and the finish, after the reduction
     /// where every reader of [`Self::refusal`] runs), so [`geom_core::ladder::Aborts`] stands in
@@ -4995,13 +4994,9 @@ pub enum BooleanError {
     },
     /// A smooth seam of the result reads smooth at every station of the
     /// must-carry rule, and the kernel does not carry that class across
-    /// the seam between them ([`geom_brep::MustCarryRung::Span`]). Either
-    /// it holds no bound that carries the class, a limit of the kernel
-    /// which no move of the operands reaches; or the edge's contact reader
-    /// decides the faces cross along all of it
-    /// ([`geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS`]), so the reader
-    /// and the stations disagree, and the kernel has no arm that settles
-    /// which stands.
+    /// the seam between them ([`geom_brep::MustCarryRung::Span`]): it holds
+    /// no bound that carries the class, a limit of the kernel which no move
+    /// of the operands reaches.
     SeamUnspanned {
         /// The reading's diagnostic.
         diag: Indeterminate,
@@ -6944,6 +6939,15 @@ impl BooleanError {
             Self::MixedSeam {
                 stations: Some(stations),
                 ..
+            } if !stations.is_first_order() => {
+                write!(
+                    f,
+                    "along a seam of the result, {stations}. {KERNEL_DEFECT_ENDING}"
+                )
+            }
+            Self::MixedSeam {
+                stations: Some(stations),
+                ..
             } => {
                 write!(
                     f,
@@ -6957,20 +6961,6 @@ impl BooleanError {
                  station along it. Recourse: {}",
                 refusal_routes::SEAM_WEDGE.lever
             ),
-            Self::SeamUnspanned { diag }
-                if diag.predicate == Some(geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS) =>
-            {
-                write!(
-                    f,
-                    "a seam of the result reads smooth at every point the must-carry rule \
-                     reads it at, and the edge's contact reader decides its faces cross along \
-                     all of it: the two readings disagree"
-                )?;
-                match at {
-                    Some(_) => write!(f, ". {}", geom_core::NOT_YET_ENDING),
-                    None => Ok(()),
-                }
-            }
             Self::SeamUnspanned { diag } => write!(
                 f,
                 "{}",
@@ -13333,6 +13323,10 @@ mod tests {
                 edge: EdgeKey::default(),
                 stations: None,
             },
+            BooleanError::MixedSeam {
+                edge: EdgeKey::default(),
+                stations: Some(geom_brep::MixedStations::Contrary { crossing: true }),
+            },
             BooleanError::SeamUnspanned {
                 diag: Indeterminate {
                     margin: geom_core::MarginDiag::value(-0.5),
@@ -13607,27 +13601,26 @@ mod tests {
 
     /// A smooth seam whose contact reader decides a crossing over it.
     fn seam_contrary() -> BooleanError {
-        BooleanError::SeamUnspanned {
-            diag: Indeterminate {
-                margin: geom_core::MarginDiag::value(f64::NAN),
-                band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS),
-                terminal_sliver: false,
-            },
+        BooleanError::MixedSeam {
+            edge: EdgeKey::default(),
+            stations: Some(geom_brep::MixedStations::Contrary { crossing: true }),
         }
     }
 
     /// **A seam the contact reader and the stations read differently
-    /// refuses as a disagreement**, not as a seam nothing reads: the
+    /// refuses as a disagreement**, a kernel fault and not a limit: the
     /// message says the two readings disagree and ends where the kernel
-    /// has no way through, and it says nothing undecided or unreadable.
-    /// Red where it renders as `wedge_chart_span`'s seam does.
+    /// has no way through, and it says nothing undecided or unreadable,
+    /// and offers no move of the operands. Red where it renders as a seam
+    /// nothing reads, or as a mixed seam's recourse.
     #[test]
     fn a_contrary_seam_refuses_as_a_disagreement() {
-        let message = seam_contrary().render(geom_brep::recourse::Reading::Build);
+        let error = seam_contrary();
+        assert!(error.refusal().is_err(), "a kernel fault: {error:?}");
+        let message = error.render(geom_brep::recourse::Reading::Build);
         assert!(message.contains("the two readings disagree"), "{message}");
-        assert!(message.ends_with(geom_core::NOT_YET_ENDING), "{message}");
-        for word in ["undecided", "invalid", "could not be read"] {
+        assert!(message.ends_with(KERNEL_DEFECT_ENDING), "{message}");
+        for word in ["undecided", "invalid", "could not be read", "Recourse"] {
             assert!(!message.contains(word), "{word}: {message}");
         }
     }
