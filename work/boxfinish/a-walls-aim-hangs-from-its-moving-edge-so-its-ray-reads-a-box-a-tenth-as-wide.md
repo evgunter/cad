@@ -2,11 +2,11 @@
 id: a-walls-aim-hangs-from-its-moving-edge-so-its-ray-reads-a-box-a-tenth-as-wide
 kind: issue
 title: A wall's aim hangs a fixed step under its moving top edge, so its ray reads only a box a tenth of the height wide
-status: open
+status: dispatched
 opened: 2026-11-15
 priority: P1
 cost: M
-design: true
+branch: boxfinish/form-remainder-bound
 ---
 
 
