@@ -1113,6 +1113,10 @@ type Cap<'c, T> = (
 /// plane's support into `support` when a pair's cut first asks for it,
 /// and the planes the pair last read asked of into `asked`.
 #[allow(clippy::type_complexity)] // the stage's own rows, read once
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: a cutter's support, read once per cap and cached for every pair that asks: the run is not the pair's, so it is dropped"
+)]
 fn meeting_pairs<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (scope, rows, caps): (
@@ -4546,7 +4550,7 @@ mod tests {
                 dir: {
                     let len = 1.16_f64.sqrt();
                     geom_core::UnitVec3::checked(Vec3::new(1.0 / len, 0.4 / len, 0.0))
-                        .map_scalar(&lift)
+                        .fixture_at(&lift)
                         .through_isometry(place.linear)
                         .0
                 },
@@ -4588,7 +4592,7 @@ mod tests {
             ),
             axis: geom::Line {
                 origin: p3(axis.origin),
-                dir: axis.dir.map_scalar(iv),
+                dir: axis.dir.fixture_at(iv),
             },
             angle: iv(angle),
         })

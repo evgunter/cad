@@ -318,7 +318,7 @@ impl<T: Decide> Body<T> {
     /// # Errors
     ///
     /// [`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing)'s, a listed edge with no
-    /// certified curve read first ([`EulerOpError::NullScaffoldCurve`]).
+    /// certified curve read first ([`EulerOpError::NoCarrierCurve`]).
     ///
     /// # Panics
     ///
@@ -384,8 +384,8 @@ impl<T: Decide> Body<T> {
                 return Err(EulerOpError::DuplicateRedescription { edge });
             }
             let curve_key = edge_data.record().curve;
-            if edge_data.curve().null_scaffold().is_some() {
-                return Err(EulerOpError::NullScaffoldCurve { curve: curve_key });
+            if edge_data.curve().has_no_carrier() {
+                return Err(EulerOpError::NoCarrierCurve { curve: curve_key });
             }
             let sides = self.sides(edge, moved);
             if !sides.coherent_after(Named::of_spec(&spec.description), Spelling::Listed) {
@@ -918,7 +918,7 @@ impl<T: Decide> Body<T> {
     /// not listed before ([`EulerOpError::DuplicateRedescription`]); it
     /// is one of `edges`, the edges the kill moves
     /// ([`EulerOpError::NotMovedEdge`]); it is not a null edge
-    /// ([`EulerOpError::NullScaffoldCurve`]); its description is
+    /// ([`EulerOpError::NoCarrierCurve`]); its description is
     /// adjacency-coherent once the move lands, a key the moving face
     /// wears now standing for `onto`
     /// ([`EulerOpError::DescriptionNotAdjacent`]); and, `tol` building
@@ -1272,7 +1272,7 @@ impl<T: Decide> Body<T> {
     /// # Errors
     ///
     /// [`BadArgument::Stale`](crate::euler::BadArgument::Stale) if `edge`
-    /// does not resolve; [`EulerOpError::NullScaffoldCurve`] on an edge
+    /// does not resolve; [`EulerOpError::NoCarrierCurve`] on an edge
     /// with no certified curve; then [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)'s.
     ///
     /// # Panics
@@ -1355,7 +1355,7 @@ impl<T: Decide> Body<T> {
     ///
     /// [`BadArgument::Stale`](crate::euler::BadArgument::Stale) (as
     /// `arg`) if `edge` does not resolve;
-    /// [`EulerOpError::NullScaffoldCurve`] on an edge with no certified
+    /// [`EulerOpError::NoCarrierCurve`] on an edge with no certified
     /// curve.
     pub(crate) fn restatement(
         &self,
@@ -1609,7 +1609,7 @@ impl<T: Decide> Body<T> {
     /// Every edge in `described` is one the caller resolved.
     ///
     /// Empty unless a face is re-minted: every face of a null edge
-    /// ([`crate::CurveGeom::NullScaffold`]), whose description is the
+    /// ([`crate::CurveGeom::NoCarrier`]), whose description is the
     /// first door that can derive its halves' rows, and every face of a
     /// certified one off a spline chart, whose rows are stated over the
     /// carrier and interval the description replaces.
@@ -1703,7 +1703,7 @@ impl<T: Decide> Body<T> {
     /// resolved.
     pub(crate) fn description_remints(&self, edge: EdgeKey, face: FaceKey) -> bool {
         let edge_data = self.proven_edge(edge);
-        let null = edge_data.curve().null_scaffold().is_some();
+        let null = edge_data.curve().has_no_carrier();
         [edge_data.record().he_plus, edge_data.record().he_minus]
             .into_iter()
             .any(|h| {
@@ -3667,7 +3667,7 @@ mod tests {
         let own = body.get_surface(surf(&body, face)).unwrap().clone();
         let face_sense = self::sense(&body, face);
         let curve = body.get_edge(null.edge).unwrap().curve;
-        assert_err_deep_unchanged(&mut body, &EulerOpError::NullScaffoldCurve { curve }, |b| {
+        assert_err_deep_unchanged(&mut body, &EulerOpError::NoCarrierCurve { curve }, |b| {
             refuses(
                 b,
                 vec![Rechart::new(
@@ -4819,7 +4819,7 @@ mod tests {
             b.kef_describing(he, &[(null_edge, chart)], tol())
                 .unwrap_err()
         });
-        assert_eq!(err, EulerOpError::NullScaffoldCurve { curve });
+        assert_eq!(err, EulerOpError::NoCarrierCurve { curve });
     }
 
     /// **A describing kill refuses a listed spec that does not

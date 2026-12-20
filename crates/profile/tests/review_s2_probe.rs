@@ -30,8 +30,10 @@ use geom_core::Tol;
 use profile::{ArcSweep, Center, Open};
 
 /// F3: the recorded predicate-name sequence must be data-independent
-/// within a corner class (fixed classification order, all four
-/// per-candidate gates always fired).
+/// within a corner class (fixed classification order). A class here
+/// includes which candidates stand past the corner: reach fires on both
+/// legs of every candidate, fit only on a corner-side one's. Both rows'
+/// candidates are all corner-side, so each block is all four gates.
 ///
 /// Both rows leave the tip ON the arrival carrier rather than closing:
 /// the gate sequence is the fused verb's own, and a closing segment

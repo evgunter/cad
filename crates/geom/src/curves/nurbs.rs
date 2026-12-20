@@ -727,6 +727,14 @@ macro_rules! nurbs_curve {
                 Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $($spans: None,)? }
             }
 
+            /// **A test's fixture built at `U`**, every number through `f`, by
+            /// the walk its record map takes: test builds only.
+            #[cfg(any(test, feature = "test-support"))]
+            #[must_use]
+            pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> $Curve<U> {
+                self.walk_by(f)
+            }
+
             /// The same curve read at another scalar: `f` applied to
             /// every control coordinate, every weight and once per knot
             /// breakpoint ([`Knots::lift`]), the knot structure and the
@@ -742,7 +750,7 @@ macro_rules! nurbs_curve {
             /// lifts to is argued once, in
             /// `crate::scalar_lift`'s module docs.
             #[must_use]
-            pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> $Curve<U> {
+            pub(crate) fn walk_by<U: Real>(&self, f: impl Fn(T) -> U) -> $Curve<U> {
                 $Curve::from_validated_parts(
                     self.knots.lift(&f),
                     self.control.iter().map(|p| p.map(&f)).collect(),
@@ -2601,7 +2609,7 @@ mod tests {
     fn a_session_never_fills_the_speed_memo() {
         use geom_core::SymBudget;
         use geom_core::sym::with_session;
-        let c = swaying().map_scalar(Sym::<f64>::from_f64);
+        let c = swaying().fixture_at(Sym::<f64>::from_f64);
         let budget = SymBudget {
             max_terms: 64,
             max_degree: 8,
@@ -2651,7 +2659,7 @@ mod tests {
             Some(fresh.to_bits()),
             "a clone carries the memo of the same value"
         );
-        let s = swaying().map_scalar(Sym::<f64>::from_f64);
+        let s = swaying().fixture_at(Sym::<f64>::from_f64);
         let budget = SymBudget {
             max_terms: 64,
             max_degree: 8,

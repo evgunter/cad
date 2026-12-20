@@ -28,10 +28,8 @@ its fields:
   row reads `res.value` for the sign: `Rounded::toward_zero` is the one
   reading that carries both.
 - `geom_brep::props::curved` (the pole-plane read, row
-  `chart_singularity_pole_plane`): the running `dot` is unpacked into
-  `(height, rounding)` and read as `Margin::sign_of(height.abs() -
-  rounding)` at `Band::enclosure_sign()`, with a second `decide` for the
-  side. The same pair of reads as above.
+  `chart_singularity_pole_plane`): gone with `plane_side` (PR 9032), whose
+  callers read a pole's distance to an arc's circle at the band instead.
 - `geom_brep::implicit` (the sphere × circle frame defect, `middle`):
   `(a.value + b.value + a.value * b.value - c.value.powi(2)).abs() +
   a.error + … + two * c.value.abs() * c.error` is

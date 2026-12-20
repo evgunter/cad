@@ -8,7 +8,7 @@ priority: P1
 cost: M
 design: true
 refs: [a-horn-on-a-curved-faces-chart-is-read-by-no-corner, a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth, an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator, the-fillet-junction-boxes-refuse-departure-at-the-shared-edge-once-parted-beside-it, the-inflection-ruling-box-refuses-budget-on-26-asks-untraced]
-blocked_on: [the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs]
+blocked_on: [the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band]
 ---
 
 ## Finding
@@ -149,3 +149,12 @@ Against the base the inflection ruling moved:
 ## What it waits on (2026-12-14, EMBEDCORNER orchestrator)
 
 The question the design fork routed to Ev is decided (`[ev]` PR 9070): an edge leaving a vertex tangent into another face's corner is the body's tangency. Tier 3 keeps it as a fact holding the side only, built in `a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair`. The design sequences it after PR 8408's three distances (EMBED's `the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs`). Those three distances are also what the crosses trace named as the cause of the 20 `Crosses`. So this row is parked on PR 8408's row. When it lands, re-measure the inflection ruling first, then build the tie's producer against what is left.
+
+## Re-parked (2026-12-20, EMBED orchestrator)
+
+PR 8408 landed two of the three distances (a part off what is shared; neither face wholly within the other's band). The second, the rest of an edge that meets what they share, is EMBED's `the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band`; its design question is `[ev]` PR 9619. The design sequences this row after all three, so it is re-parked on that unit.
+
+The inflection ruling was already re-measured, by that unit's lane with `embedwalk/budget-remeasure-instrument`, f64, on main `b7d49949f8` and near-run `0989f6cd3b` alike:
+- 434 `Embedded`, and 20 `Uncertified Departure` at the vertex: `6v1` against `4v3`, `9v3`, `10v5`, `12v3` and `14v5`, 4 each;
+- no `Crosses` at ε 1e-9 or 1e-12;
+- each of those asks costs about 74 s at 1e-9 and 5 s at 1e-12.

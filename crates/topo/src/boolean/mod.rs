@@ -81,7 +81,7 @@ mod carrier_touch;
 pub(crate) mod combine;
 mod face_reading;
 mod stretch_reading;
-pub use combine::{PlacedGraftError, graft_placed};
+pub use combine::PlacedGraftError;
 /// **A pierce's refusal as a rung of the pierce pass's ladder**, by its
 /// own standing ([`BooleanError::refusal`]): kept by its kind, or, where
 /// it refuses the whole query, stopping the pass with the refusal itself.
@@ -348,6 +348,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | crate::vertex_section::VERTEX_SECTION_SINE_STRADDLE => {
             "whether a face of the other solid is tangent at a vertex to a face its plane cuts there"
         }
+        crate::euler::VERTICES_JOIN => "whether two stored points are one point",
         crate::session_box::SESSION_BOX_REACH => "whether a body lies inside the session box",
         crate::session_box::SESSION_BOX_POINT => {
             "whether a point of a body lies past the session box"
@@ -445,8 +446,8 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "pm_census_ef_curved_residual" => {
             "whether a straight edge of the body lies on a curved face of it"
         }
-        "pm_census_ef_curved_wall_side" => {
-            "which side of a straight edge lying in a curved face that face's material lies on"
+        "pm_census_ef_wall_side" => {
+            "which side of a face of the body a wall of a straight edge lying in that face stands on"
         }
         "pm_census_ef_pierce_lever" | "pm_census_ef_pierce_lever_straddle" => {
             "where the line of an edge of the body crosses the plane of a face of it"
@@ -3456,8 +3457,11 @@ impl SlitFaceGap {
     }
 }
 
-/// **Why a node of an equal cylinder pair is not built**
-/// ([`BooleanError::NodeUnbuilt`]).
+/// **Why a node of a pair's section is not built**
+/// ([`BooleanError::NodeUnbuilt`]): an equal cylinder pair's, or a cone
+/// face's crossing tangency, for every reason but
+/// [`Self::SeamRaysUnparted`], which any node with an arc leaving and
+/// returning to it can reach.
 ///
 /// **NOT carried to the façade's curated list, and that is a decision
 /// rather than an omission** (`scripts/payload-rung-sweep.py` names
@@ -3514,6 +3518,16 @@ pub enum NodeWhy {
     /// An edge of the operand leaves the node along one of the section's
     /// two ellipses.
     EdgeAlongBranch(Operand),
+    /// A seam of the result closes at the node along an arc that leaves
+    /// it and comes back along two rays the band does not part, so which
+    /// way the seam runs is not read (`zip::one_vertex_sense`): a node
+    /// whose two lines all but coincide, as at a cone's apex on a curved
+    /// face near the tilt where the face's tangent plane leaves the cone.
+    SeamRaysUnparted,
+    /// The node is a crossing tangency of a cone face with a cylinder,
+    /// cone or sphere face, inside both: the node pass mints nodes on
+    /// two cylinder walls only.
+    ConeCrossing,
 }
 
 thread_local! {
@@ -6468,6 +6482,25 @@ impl BooleanError {
                         "move or turn the parts so that no edge of either part runs along \
                          the other's wall from a crossing point",
                     ),
+                    NodeWhy::SeamRaysUnparted => {
+                        return write!(
+                            f,
+                            "two faces meet along a curve that crosses itself at a point where \
+                             its two branches all but touch, and the Boolean cannot yet tell \
+                             which way the seam closing there runs. Recourse: move or turn the \
+                             parts so that the branches cross at a clearer angle"
+                        );
+                    }
+                    // Not an equal cylinder pair's node: its own sentence.
+                    NodeWhy::ConeCrossing => {
+                        return write!(
+                            f,
+                            "a cone face of one part is tangent to a curved face of the other \
+                             at a point where the two faces cross, and the Boolean cannot yet \
+                             build that point. Recourse: move or turn the parts so that the \
+                             curved face cuts the cone's side rather than resting tangent on it"
+                        );
+                    }
                 };
                 write!(
                     f,
@@ -9808,6 +9841,10 @@ pub(in crate::boolean) struct GluedJunction<T: Real> {
 ///    [`BooleanError::RimOverlapArmUnbuilt`]: the faces cross beside it.
 ///
 /// Escalations carry `read`, what the caller holds of the pair.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the tangency table along the witness, then the rim's overlap arm read only where the table is in band: one is superseded where the other answers"
+)]
 pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy>(
     a: &Body<T>,
     fa: FaceKey,
@@ -10546,9 +10583,9 @@ const STATION_OFF_CARRIER: &str = "a station of a tangent locus is off a face's 
 
 /// [`FaceUnread::Fault`]'s invariant where a face's boundary holds an edge
 /// with no certified curve: the op's operand gate and tier 2 at rest
-/// (`NullEdgeAtRest`) admit none.
+/// (`NoCarrierAtRest`) admit none.
 const UNCERTIFIED_BOUNDARY: &str = "a face's boundary holds an edge with no certified \
-     curve, which the operand gate and tier 2 (`NullEdgeAtRest`) refuse";
+     curve, which the operand gate and tier 2 (`NoCarrierAtRest`) refuse";
 
 /// Why one face left a point of a tangent line unread
 /// ([`line_through_both_faces`]).

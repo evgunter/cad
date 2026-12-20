@@ -124,14 +124,14 @@ fn fan_mev_across_a_circular_edge() {
     let tol = Tol::witness();
     let mut body = Body::<f64>::new();
     let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
-    let circ = body
-        .mef_chord(
-            MefSite::Lone {
-                r#loop: seed.r#loop,
-            },
-            tol,
-        )
-        .unwrap();
+    let circ = crate::test_support_fixtures::mef_unit_circle(
+        &mut body,
+        MefSite::Lone {
+            r#loop: seed.r#loop,
+        },
+        p(0.0),
+        tol,
+    );
     assert_eq!(
         body.vertex_orbit(circ.he_plus),
         Some(vec![circ.he_plus, circ.he_minus])

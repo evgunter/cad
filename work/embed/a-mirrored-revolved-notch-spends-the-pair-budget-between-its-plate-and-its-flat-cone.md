@@ -2,10 +2,11 @@
 id: a-mirrored-revolved-notch-spends-the-pair-budget-between-its-plate-and-its-flat-cone
 kind: issue
 title: The revolved notch mirrored across a generic plane is refused on the pair budget between its plate P and its flat cone S, which share an arc and leave it at a sine of 5e-5
-status: open
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: E
+closed: 2026-12-20
 ---
 
 
@@ -141,3 +142,37 @@ Both notch rows refuse at the gate's budgets on a Plane/Cone pair, at f64 and at
 
 - `topo` `revolved_notch_bodies::at_f64::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose`: Depth Plane/Cone
 - `topo` `revolved_notch_bodies::at_interval::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose`: Depth Plane/Cone
+
+## Re-measured (2026-12-20, EMBED measurement lane)
+
+On `origin/main` `faae27bf1b` (near-run in), gate profile (dev,
+opt-level 1).
+
+**(1) The witness.** The row's own pin,
+`revolved_notch_bodies::{at_f64,at_interval}::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose`,
+passes at ε 1e-9, 1e-12 and 1e-6 at both scalars, 2.7 to 3.6 s a run.
+It asks `back`,`S`; `P`,`T`; `S`,`P` alone and every pair, at depth 40 and
+65,536 pairs, as built, turned, a hundred units out, at non-dyadic
+coordinates and mirrored across the plane through `(0.1, −0.2, 0.3)`
+with normal `(1, 2, 3)`. Every one is `Embedded`. So the mirrored `S`,`P`
+no longer spends the pair budget. The 2026-12-09 `Budget(Depth)` on a
+Plane/Cone pair 0.3 apart is gone too. Near-run's part ask, which
+refused `back`,`S` at `RunCuts{4096}` on its branch, does not refuse
+it on main.
+
+**(2) What moved.** `embed/framed-support` (PR 8643, merged 2026-12-10;
+the cell's support read in the carrier's frame, `geom::Surface::cover_over`),
+as this row's 2026-12-06 section measured on that branch; wedge-clears
+(PR 8359, `a9b26d2807`).
+
+**(3) Cause.** Nothing of the witness refuses. The Interval/1e-12
+departure between `S` and `stepR` that framed-support's branch reached
+(`the-mirrored-revolved-notch-at-interval-and-1e-12-is-refused-at-a-departure-between-its-flat-cone-and-a-step-wall`)
+does not recur: the whole mirrored body is `Embedded` at Interval,
+1e-12.
+
+**(4) Class (a)**, closed by what landed: the pin above passes.
+
+## Closed (2026-12-20, EMBED orchestrator)
+
+Closed on the re-measure above: on main the witness reads `Embedded` at every ε and scalar measured, by what landed. Any refusal still standing in the same body is another row's, named in that section.

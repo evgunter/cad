@@ -119,10 +119,9 @@
 //! the site's copies the split's null edges leave there.
 //! In the plane × plane
 //! lane, on a planar face the split divides, or on a ruling section, a
-//! self-loop is a lone site, and rides `mef`'s placeholder circle
-//! (`EdgeCurveSpec::self_loop_circle_at`), which bounds nothing. A
-//! tangent ruling has no self-loop: its two ends coincide along the
-//! ruling, which refuses.
+//! self-loop is a lone site, and is `mef`'s self-loop with no carrier
+//! ([`crate::null`]), which bounds nothing. A tangent ruling has no
+//! self-loop: its two ends coincide along the ruling, which refuses.
 
 use geom::Conic;
 use geom_brep::{EdgeCurveSpec, Pcurve};
@@ -148,6 +147,7 @@ use crate::ring_path::{Carrier, CarrierPath, LoopArc, LoopSplit, PathRefusal, Qu
 use crate::unresolved::Unresolved;
 use crate::validate::decide;
 use geom_core::Tol;
+use geom_core::scalar_map::MapScalar as _;
 
 /// Why a curved face's crossings could not be paired along the face's
 /// section (`splitting::join`'s conic and ruling pairings): the
@@ -2044,28 +2044,6 @@ pub(crate) fn section_conic<T: Real>(carrier: geom::Curve3<T>) -> Option<Section
     })
 }
 
-/// Whether an edge from `start` to `end` on `curve` is a lone site's
-/// placeholder: a self-loop on a scaffold carrier, which `mef` certifies
-/// at a lone site as `EdgeCurveSpec::self_loop_circle_at` and
-/// [`chord_spec`] leaves on a self-loop chord in the plane × plane and
-/// along-edge lanes, where no conic is sectioned (module docs, "The
-/// section-chord geometry"; a curved face's self-loop and the boolean's
-/// pierce are the whole section loop). Its circle is arbitrary, so it
-/// bounds nothing.
-///
-/// Nothing in the edge marks a placeholder apart from an honest
-/// whole-turn scaffold, so this reading holds only in a body whose
-/// self-loop scaffolds are all the operation's own lone sites: the
-/// split's scratch body, made from an operand at rest, where tier 3
-/// has refused every scaffold.
-pub(crate) fn lone_site_placeholder<T: Real>(
-    start: VertexKey,
-    end: VertexKey,
-    curve: &geom_brep::EdgeCurve<T>,
-) -> bool {
-    start == end && curve.description().is_scaffold()
-}
-
 /// Where a chord's arc ends on its section conic.
 #[derive(Clone, Copy, Debug)]
 enum ArcEnd<T> {
@@ -2294,17 +2272,14 @@ fn arc_leaving_as<T: Decide>(
     // Decided on the value channel, where the departure is.
     let tangent = conic.tangent(conic.param(p1)).map(Real::without_tangent);
     let along = leave.dir.dot(tangent) / tangent.norm();
-    let conic_lever = conic.lever().without_tangent();
+    let conic_lever = conic.lever().projected();
     const CHORD_LEAVE_GERM: &str = "chord_arc_leave_germ";
     const CHORD_LEAVE_SECTION: &str = "chord_arc_leave_section";
     let (name, margin) = match leave.datum {
         Datum::Germ => (CHORD_LEAVE_GERM, Margin::levered(along, conic_lever)),
         Datum::Section => (
             CHORD_LEAVE_SECTION,
-            Margin::levered(
-                along,
-                geom_brep::curvature_lever_arm(wall, p1).without_tangent(),
-            ),
+            Margin::levered(along, geom_brep::curvature_lever_arm(wall, p1).projected()),
         ),
     };
     match decide(name, margin, band).map_err(escalated)? {
@@ -2561,7 +2536,7 @@ fn dihedral_sine<T: Decide>(
 ///    chord from a vertex to itself or to a copy of its site
 ///    ([`same_site`]) is the whole conic, run the same way; on
 ///    a ruling section, and in the plane × plane and along-edge lanes,
-///    a self-loop stays a lone site (`None`, the placeholder circle). A
+///    a self-loop stays a lone site (`None`, a self-loop with no carrier). A
 ///    self-loop along a closed edge never reaches here: it copies the
 ///    edge ([`closed_edge_spec`]).
 /// 3. Describe as `Intersection { wall, aux plane, witness }` with the
@@ -3229,6 +3204,17 @@ fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
     }))
 }
 
+/// The ray a site at node `n` is read leaving or arriving along, where
+/// one is named, by its line and sense
+/// ([`geom_brep::CarriedComponent::place_leaving`]).
+type NodeRayOf<'r, T> = &'r dyn Fn(
+    usize,
+    &geom_brep::SectionNode<T>,
+) -> Result<
+    Option<(geom_brep::NodeLine, geom_brep::RaySense)>,
+    geom_brep::SiteRefusal,
+>;
+
 /// **A carried chord** ([`JoinLane::Carried`]): the arc of the
 /// component's carrier from `u1`'s site to `u2`'s, the way the section
 /// leaves `u1` (`chord_carried_leave`, levered at the section's scale),
@@ -3314,16 +3300,17 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     // The section's reading of a site, asked of this component: at a
     // node, its arc's end there, which fixes the way it leaves; off every
     // node, its foot.
-    let place = |p: Point3<T>| -> Result<geom_brep::ArcPlace<T>, JoinError> {
-        match component.place(&ctx.nodes, p, band) {
-            Ok(geom_brep::ArcPlace::At(t)) => Ok(geom_brep::ArcPlace::At(match turn {
-                Some(turn) => turn.at_or_above(t, lo),
-                None => t,
-            })),
-            Ok(end) => Ok(end),
-            Err(refused) => Err((face, refused).into()),
-        }
-    };
+    let place =
+        |p: Point3<T>, ray: NodeRayOf<'_, T>| -> Result<geom_brep::ArcPlace<T>, JoinError> {
+            match component.place_leaving(&ctx.nodes, p, ray, band) {
+                Ok(geom_brep::ArcPlace::At(t)) => Ok(geom_brep::ArcPlace::At(match turn {
+                    Some(turn) => turn.at_or_above(t, lo),
+                    None => t,
+                })),
+                Ok(end) => Ok(end),
+                Err(refused) => Err((face, refused).into()),
+            }
+        };
     if leave.datum != Datum::Germ {
         return Err(invariant(
             "a carried chord's departure is not a germ's direction",
@@ -3337,7 +3324,17 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     let (from, at_end) = if seat1 {
         (lo, None)
     } else {
-        match place(p1)? {
+        // At a node the chord leaves from the arc's end it leaves along,
+        // which an arc with both ends there names by its ray.
+        let leaving = |n: usize, node: &geom_brep::SectionNode<T>| match component.shape {
+            geom_brep::ComponentShape::Open { ends } if ends.nodes.nodes() == [Some(n); 2] => {
+                Ok(node
+                    .ray_running(leave.dir, ctx.lever.projected(), band)?
+                    .map(|j| geom_brep::SectionNode::<T>::RAYS[j]))
+            }
+            _ => Ok(None),
+        };
+        match place(p1, &leaving)? {
             geom_brep::ArcPlace::AtEnd { t, end } => (t, Some(end == geom_brep::SpanEnd::Start)),
             geom_brep::ArcPlace::At(t) => (t, None),
         }
@@ -3350,7 +3347,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             let along = leave.dir.dot(tangent) / tangent.norm();
             match decide(
                 "chord_carried_leave",
-                Margin::levered(along, ctx.lever.without_tangent()),
+                Margin::levered(along, ctx.lever.projected()),
                 band,
             )
             .map_err(escalated)?
@@ -3371,7 +3368,16 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     let t2 = if at_seat(p2)? {
         stop
     } else {
-        match place(p2)? {
+        // At a node the chord arrives at the arc's end it does not leave
+        // from, which an arc with both ends there names by its ray.
+        let arriving = |n: usize, _: &geom_brep::SectionNode<T>| {
+            let geom_brep::ComponentShape::Open { ends } = component.shape else {
+                return Ok(None);
+            };
+            let far = if up { ends.nodes.end } else { ends.nodes.start };
+            Ok(far.filter(|e| e.node == n).map(|e| (e.line, e.sense)))
+        };
+        match place(p2, &arriving)? {
             geom_brep::ArcPlace::AtEnd { t, .. } | geom_brep::ArcPlace::At(t) => t,
         }
     };
@@ -4963,8 +4969,7 @@ fn along_edge_spec<T: Decide>(
 /// every lane — the segment is the edge, so no section is asked — run
 /// the way the chord's `mef` `site` needs
 /// ([`closed_chord_runs_forward`]). It is stated in the chart of the
-/// face it divides, on which it lies: a whole-turn scaffold circle reads
-/// as a null edge's placeholder (`containment::carrier_loop`).
+/// face it divides, on which it lies.
 fn closed_edge_spec<T: Decide>(
     body: &Body<T>,
     edge: EdgeKey,
@@ -5072,9 +5077,7 @@ fn closed_chord_runs_forward<T: Decide>(
                 .ok_or_else(|| corrupt_he(x))
         };
         let null = edge_of(next)?;
-        let is_null = body
-            .edge(null)
-            .is_some_and(|n| n.curve().null_scaffold().is_some());
+        let is_null = body.edge(null).is_some_and(|n| n.curve().has_no_carrier());
         Ok(d.parent_loop == split && is_null && edge_of(prev)? == null)
     };
     let own = match (between_nulls(e.he_plus)?, between_nulls(e.he_minus)?) {
@@ -5773,7 +5776,7 @@ impl ChordJoiner {
             second = Some(created.face);
         }
         let minted: Vec<EdgeKey> = made.iter().map(|&(e, _)| e).collect();
-        // A placeholder's strut (no curve) keeps the re-homing below.
+        // A lone site's strut (no carrier) keeps the re-homing below.
         if let Some(lone) = plan.strut
             && curve.spec.is_some()
             && let (Some((first, _)), Some(second), &[e1, e2]) = (newf, second, &minted[..])
@@ -6274,7 +6277,7 @@ fn is_pierce_ring<T: Decide>(body: &Body<T>, ring: LoopKey) -> Result<bool, Join
     for he in body.loop_cycle(first).ok_or_else(|| corrupt_he(first))? {
         let edge = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?.edge;
         let edge = body.edge(edge).ok_or_else(|| corrupt_edge(edge))?;
-        if edge.curve().null_scaffold().is_none() {
+        if !edge.curve().has_no_carrier() {
             return Ok(false);
         }
     }
@@ -8134,7 +8137,9 @@ mod null_site_rows {
         let stale = body.vertices.insert(data);
         body.vertices.remove(stale);
         assert_eq!(null_site(&body, &[stale]), Err(StaleSite), "a stale root");
-        let Some(CurveGeom::NullScaffold(attr)) = body.curves.get_mut(curve) else {
+        let Some(CurveGeom::NoCarrier(crate::null::NoCarrier::Null(attr))) =
+            body.curves.get_mut(curve)
+        else {
             panic!("the strut's curve is null scaffolding");
         };
         attr.above_end = stale;
