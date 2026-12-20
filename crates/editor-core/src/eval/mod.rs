@@ -3159,11 +3159,13 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::Extrude(e) => write!(
                 f,
                 "the extrude op refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::Revolve(e) => write!(
                 f,
                 "the revolve op refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             // The kernel error says which tube it is (solid or
@@ -3172,11 +3174,13 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::Tube(e) => write!(
                 f,
                 "the tube op refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::Split(e) => write!(
                 f,
                 "the split op refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::ContactCarry { refusal } => refusal.write_at_a_door(f),
@@ -3187,6 +3191,7 @@ impl crate::spoken::Say for NodeErrorKind {
             // instead (`NodeError::failure`), whose headline spells none.
             Self::Blend { verb, error, site } => {
                 let told = crate::spoken::ToldText::new(
+                    // reads-at: build — a node's refusal is read at the build that ran it
                     error.told_at(geom_brep::recourse::Reading::Build),
                 );
                 match site.entries.iter().find_map(|e| match &e.cited {
@@ -3208,16 +3213,19 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::Boolean { error: e, .. } => write!(
                 f,
                 "the Boolean op refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::Transform(e) => write!(
                 f,
                 "the transform op refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::Mirror(e) => write!(
                 f,
                 "the mirror refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::Motion(e) => write!(f, "the placement's motion refused: {e}"),
@@ -3225,11 +3233,13 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::Loft(e) => write!(
                 f,
                 "the loft assembly refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::PathSweep(e) => write!(
                 f,
                 "the path sweep refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::MissingInput { input } => {
@@ -3298,6 +3308,7 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::NotFinished { findings } => write!(
                 f,
                 "the body this operation produced is not a finished body: {}",
+                // reads-at: at_rest — the findings are the at-rest gate's
                 findings.render(geom_brep::recourse::Reading::AtRest)
             ),
             Self::PastSessionBox { stood, found } => {
@@ -3376,6 +3387,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 write!(
                     f,
                     "{}",
+                    // reads-at: at_rest — the findings are the at-rest gate's
                     findings.render(geom_brep::recourse::Reading::AtRest)
                 )
             }
@@ -3573,6 +3585,7 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::Shell(e) => write!(
                 f,
                 "the shell op refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::ShellLaneUnsupported { scalar } => write!(
@@ -4046,6 +4059,10 @@ pub(crate) mod leaf {
     /// session would be deciding, per file, which build it is reading —
     /// which is exactly the drift that made a perfectly good verdict
     /// report as "not of this build".
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "handoff: a replayed leaf's results are handed to their consumers at the lane's interval; no margin is decided on them here, and the range a measure reports is `a-reported-measures-range-over-a-box-is-its-values-bracket`'s"
+    )]
     pub(crate) fn replay_leaf(
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,
         opts: &EvalOptions,
@@ -4418,6 +4435,8 @@ impl ComputingTwist {
             self.axis
         };
         Self {
+            // period: angle — an angle by construction at f64, where Period::angle() would read the
+            // same τ
             axis,
             // An exact `fmod` into `[0, τ)` of any magnitude, read only as
             // a turn's angle: `Period::at_or_above` would name the same
@@ -4750,14 +4769,26 @@ impl<T: crate::mate::SolveScalar> crate::mate::SolveScalar for geom_core::Sym<T>
 where
     geom_core::Sym<T>: geom_core::Decide,
 {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "proposal: the solver's f64 proposal reads the value's number; its admitting check runs at the lane"
+    )]
     fn quoted(self) -> f64 {
         self.value().quoted()
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "sign: the solver reads the value's upper end, and `mate::solve::on_an_axis` reads it as a sign past the read door (work/msolve/a-mate-on-an-axis-reads-an-upper-end-as-a-sign-past-the-read-door.md)"
+    )]
     fn upper(self) -> f64 {
         self.value().upper()
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "exact zero: an enclosure of exactly [0, 0] is zero at every member, a definite answer of the value, which the door never re-asks"
+    )]
     fn exactly_zero(self) -> bool {
         self.value().exactly_zero()
     }
@@ -4768,6 +4799,10 @@ where
     /// claim ranges over every value of the symbols and the number is the
     /// nominal's alone (DESIGN `[scalars]`). The form's own zero is the
     /// follow-up (BOXFINISH's EX1, `Expression::proves_zero`).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "exact zero: an enclosure of exactly [0, 0] is zero at every member, a definite answer of the value, which the door never re-asks"
+    )]
     fn zero_everywhere(self) -> bool {
         self.value().exactly_zero()
     }
@@ -5701,6 +5736,10 @@ pub(crate) fn recorded_at_process_eps<P>(doc: &Doc<P>, tol: Tol) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)] // the run-tolerance witness and the descent's two seams
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: each node of a level runs under a frame of its own, spliced onto its node; the nominal and midpoint f64 evaluations built beside a leaf are dropped (their log is the witness's, not the leaf's)"
+)]
 fn evaluate_at_descent<T>(
     doc: &Doc<ProfileProgram>,
     prior: Prior<'_, T>,
@@ -6974,6 +7013,10 @@ fn nominal_reads<'v, T: topo::AtRestPolicy + Decide>(
 /// evaluation with (node, slot) context, content key, memo lookup, and
 /// the op wiring.
 #[allow(clippy::too_many_arguments)] // the node, its inputs, and the member it is
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the loops a failed node draws for its refusal's payload are made aside; the refusal decided none of them"
+)]
 fn eval_node_in<'a, T>(
     doc: &Doc<ProfileProgram>,
     env: &crate::expr::VarEnv<T>,

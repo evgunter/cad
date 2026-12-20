@@ -60,7 +60,6 @@
 
 use geom::Curve3;
 use geom::Surface;
-use geom_core::UnitVec3;
 use geom_core::period::{Exact, Extent, NotForward, Turn, TurnRows, TurnUndecided, Within};
 use geom_core::spline::SpanLocate;
 use geom_core::{
@@ -973,10 +972,10 @@ impl core::fmt::Display for CertifyError {
                 geom_core::tolerance::SESSION_BOX_EXTENT
             ),
             Self::UnresolvedSurface { key } => {
-                write!(f, "surface key {key:?} does not resolve")
+                write!(f, "surface key {key} does not resolve")
             }
             Self::PendingSurface { key } => {
-                write!(f, "surface key {key:?}: {}", crate::PENDING_SURFACE)
+                write!(f, "surface key {key}: {}", crate::PENDING_SURFACE)
             }
             Self::StatedImageMissed { sample, margin } => {
                 CertCheck::StatedImage.write_exceeded(f, *sample)?;
@@ -1062,7 +1061,7 @@ impl core::fmt::Display for CertifyError {
             ),
             Self::IntersectionSameSurface { key } => write!(
                 f,
-                "a two-surface description names surface {key:?} twice (a locus \
+                "a two-surface description names surface {key} twice (a locus \
                  on one surface is an image in its chart)"
             ),
             Self::WrapOnNonPeriodic => write!(
@@ -1115,7 +1114,7 @@ impl core::fmt::Display for CertifyError {
                 refusal: RowRefusal::OffSide,
             } => write!(
                 f,
-                "the shared row on surface {surface:?} is not on a side of its spline chart's \
+                "the shared row on surface {surface} is not on a side of its spline chart's \
                  domain: a spline wall's shared row is read on a domain side only"
             ),
             Self::Row {
@@ -1123,7 +1122,7 @@ impl core::fmt::Display for CertifyError {
                 refusal: RowRefusal::Singular,
             } => write!(
                 f,
-                "the shared row on surface {surface:?} reaches a singular point of its chart \
+                "the shared row on surface {surface} reaches a singular point of its chart \
                  (a cone's apex, or the axis of a torus that is no ring torus)"
             ),
             Self::Row {
@@ -1131,7 +1130,7 @@ impl core::fmt::Display for CertifyError {
                 refusal: RowRefusal::Image(Some(check)),
             } => write!(
                 f,
-                "the shared row's image on surface {surface:?} is not the edge: its \
+                "the shared row's image on surface {surface} is not the edge: its \
                  certificate refused at its {} check",
                 check.words()
             ),
@@ -1140,7 +1139,7 @@ impl core::fmt::Display for CertifyError {
                 refusal: RowRefusal::Image(None),
             } => write!(
                 f,
-                "the shared row's image on surface {surface:?} is not the edge: its \
+                "the shared row's image on surface {surface} is not the edge: its \
                  certificate refused"
             ),
             Self::Row {
@@ -1148,8 +1147,9 @@ impl core::fmt::Display for CertifyError {
                 refusal: RowRefusal::ImageEscalated { check, cause },
             } => write!(
                 f,
-                "the shared row's image on surface {surface:?} could not be certified: its \
-                 {check:?} check was undecided — {cause}"
+                "the shared row's image on surface {surface} could not be certified: its \
+                 {} check was undecided — {cause}",
+                check.words()
             ),
             Self::Row {
                 surface,
@@ -1157,7 +1157,7 @@ impl core::fmt::Display for CertifyError {
             } => write!(
                 f,
                 "the walls' crossing along the shared row could not be read on surface \
-                 {surface:?}: {}",
+                 {surface}: {}",
                 r.what()
             ),
             Self::NotTransverse {
@@ -1211,8 +1211,9 @@ impl core::fmt::Display for CertifyError {
             ),
             Self::TangentDriftUnargued { surface } => write!(
                 f,
-                "the tangent edge's circle is off the axis of its {surface:?} operand, where the \
-                 jet certificate's curvature-drift bound has no soundness argument"
+                "the tangent edge's circle is off the axis of its {} operand, where the \
+                 jet certificate's curvature-drift bound has no soundness argument",
+                surface.word()
             ),
             Self::Escalated {
                 check: CertCheck::TangentPlanes,
@@ -2015,6 +2016,7 @@ impl DoorCheck for CertCheck {
     fn recourse(self, arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> String {
         let at = at.into();
         match (self.ending(), at) {
+            // reads-at: import — the residual's ending at the import door names the file
             (Ending::Residual(residual), ReadAt::File(file)) => {
                 residual.residual_in_file(arm, file)
             }
@@ -2315,54 +2317,6 @@ impl<T: Real> EdgeCurveSpec<T> {
         match rest {
             crate::RestLocus::Chart(surface) => self.at_rest_in_chart(surface, false),
             crate::RestLocus::Pair(pair) => self.at_rest_on_pair(pair),
-        }
-    }
-
-    /// The canonical full-period self-loop spec at `p`: a unit circle
-    /// through `p` (center `p + x̂`, axis `ẑ`, parameters `0 … τ`),
-    /// described as `p`'s trajectory under a full revolution about
-    /// that center.
-    ///
-    /// **Scaffolding convention**: null edges at `p` need *some*
-    /// certified closed carrier during construction sequences whose
-    /// real geometry arrives later (or never reaches rest — ring
-    /// scaffolding is typically consumed by `kemr`). Two shapes
-    /// qualify: self-loop edges (both endpoints one vertex — `mef`'s
-    /// circular/lone sites), and null edges between two **distinct**
-    /// bitwise-coincident vertices (sweep's zip closure; the book's
-    /// `loopglue` does the same) — the endpoint-pin certification
-    /// holds either way, because the full-period parameter interval
-    /// makes both endpoint evaluations the *same* identity, forcing
-    /// bitwise coincidence. This is that deterministic choice: honest
-    /// data (the carrier truly is this circle and truly closes at
-    /// `p`), deliberately arbitrary geometry — the stored parameter
-    /// interval `(0, τ)` is exactly the certified-cache case the
-    /// module docs cover.
-    pub fn self_loop_circle_at(p: Point3<T>) -> Self {
-        use geom_core::{Affine3, Point2, Vec3};
-        let center = p + Vec3::unit_x();
-        let circle = geom::Circle::new(
-            // The written frame `u = −x̂`, `w = ẑ`: the half turn about
-            // `ẑ`, exact at every scalar, placed at the centre.
-            geom::Frame::of_motion(&geom_core::RigidMotion::half_turn_z().with_origin(center)),
-            geom_core::Size::one(),
-        );
-        Self {
-            description: EdgeDescriptionSpec::Scaffold(crate::mapped::MappedCurve::whole(
-                crate::mapped::MappedSource::RevolvedPoint {
-                    point: Point2::new(T::zero(), T::zero()),
-                    place: Affine3::translation(p - Point3::origin()),
-                    axis: geom::Line {
-                        origin: center,
-                        dir: UnitVec3::exact_z(),
-                    },
-                    // A whole revolution, an angle by construction.
-                    angle: geom_core::period::Period::<T>::angle().length(),
-                },
-            )),
-            carrier: Curve3::Circle(circle),
-            param_start: T::zero(),
-            param_end: circle.period().length(),
         }
     }
 }
@@ -3236,12 +3190,15 @@ pub struct NurbsLane<T: geom_core::Certifies> {
         Vec<crate::curve_face::spline_face::ChartMeeting<T>>,
         crate::curve_face::spline_face::SplineFaceRefusal,
     >,
-    /// [`geom::NurbsSurface::project`] at `T`.
+    /// [`NurbsLane::surface_foot`] at `T`.
     surface_foot: fn(
         &geom::NurbsSurface<T>,
         Point3<T>,
-    )
-        -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionInconclusive>,
+        Band,
+    ) -> Result<
+        crate::stopped_foot::Foot<geom::SurfaceProjection<T>>,
+        geom::SurfaceProjectionRun<T>,
+    >,
     /// [`NurbsLane::chart_arm`] at `T`.
     chart_arm: fn(&geom::NurbsSurface<T>, Point3<T>, T) -> Result<f64, crate::ChartArmRefusal>,
     /// [`NurbsLane::window_normal_turn`] at `T`.
@@ -3272,10 +3229,21 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             tangent_touch: crate::edge_nurbs::tangent_touch_limb::<T>,
             incidence: crate::edge_nurbs::plane_nurbs_incidence::<T>,
             spline_face: Self::spline_face_meetings,
-            surface_foot: geom::NurbsSurface::project,
+            surface_foot: Self::certified_surface_foot,
             chart_arm: Self::certified_chart_arm,
             window_normal_turn: Self::certified_window_normal_turn,
         }
+    }
+
+    /// [`geom::NurbsSurface::project`] at `T`, read at `band`
+    /// ([`crate::stopped_foot`]).
+    fn certified_surface_foot(
+        surface: &geom::NurbsSurface<T>,
+        point: Point3<T>,
+        band: Band,
+    ) -> Result<crate::stopped_foot::Foot<geom::SurfaceProjection<T>>, geom::SurfaceProjectionRun<T>>
+    {
+        crate::stopped_foot::foot(surface.project(point), band, "nurbs_lane_surface_foot")
     }
 
     /// [`crate::offset_meters::chart_arm`] at `T`, read where every
@@ -3417,8 +3385,9 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                 let lane = Self::certified();
                 let row = "spline_face_stored_root_on";
                 let (t, foot) = decide_admit(row, candidate, held, band, |at: T| {
-                    let (residual, witness) = match lane.surface_foot(chart, carrier.eval(at)) {
-                        Ok(foot) => (geom_core::Margin::of(foot.distance), true),
+                    let (residual, witness) = match lane.surface_foot(chart, carrier.eval(at), band)
+                    {
+                        Ok(foot) => (geom_core::Margin::of(foot.iterate().distance), true),
                         Err(_) => (geom_core::Margin::of(T::zero()), false),
                     };
                     Checked { residual, witness }
@@ -3530,20 +3499,25 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds + geom::StoresFoot> Sp
 }
 
 impl<T: geom_core::Certifies> NurbsLane<T> {
-    /// The foot of `point` on a NURBS surface ([`geom::NurbsSurface::project`]):
-    /// the projection carries its own distance and certifies nothing;
-    /// the caller decides that distance.
+    /// The foot of `point` on a NURBS surface ([`geom::NurbsSurface::project`]),
+    /// read as a foot at `band` ([`crate::stopped_foot::foot`]): its
+    /// along-surface residuals read zero there. It is handed back as the
+    /// door's [`crate::stopped_foot::Foot`], not a bare projection, so a
+    /// caller holds a foot, not a foot on the point: its distance is the
+    /// caller's to decide.
     ///
     /// # Errors
     ///
-    /// [`geom::SurfaceProjectionInconclusive`] when Newton's budget
-    /// expires.
+    /// The run ([`geom::SurfaceProjectionRun`]) where its best iterate
+    /// does not read as a foot at `band`.
     pub fn surface_foot(
         self,
         surface: &geom::NurbsSurface<T>,
         point: Point3<T>,
-    ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionInconclusive> {
-        (self.surface_foot)(surface, point)
+        band: Band,
+    ) -> Result<crate::stopped_foot::Foot<geom::SurfaceProjection<T>>, geom::SurfaceProjectionRun<T>>
+    {
+        (self.surface_foot)(surface, point, band)
     }
 
     /// **A certified lower bound on `chart`'s length scale at `p`, over
@@ -3766,7 +3740,8 @@ where
 ///         self,
 ///         _s: &geom::NurbsSurface<Dual64>,
 ///         _p: Point3<Dual64>,
-///     ) -> Result<geom::SurfaceProjection<Dual64>, geom::SurfaceProjectionInconclusive> {
+///         _band: geom_core::Band,
+///     ) -> Result<geom_brep::stopped_foot::Foot<geom::SurfaceProjection<Dual64>>, geom::SurfaceProjectionRun<Dual64>> {
 ///         unimplemented!()
 ///     }
 ///     fn chart_arm(
@@ -3809,7 +3784,8 @@ pub trait NurbsLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         self,
         surface: &geom::NurbsSurface<T>,
         point: Point3<T>,
-    ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionInconclusive>;
+        band: Band,
+    ) -> Result<crate::stopped_foot::Foot<geom::SurfaceProjection<T>>, geom::SurfaceProjectionRun<T>>;
 
     /// [`NurbsLane::chart_arm`].
     ///
@@ -3855,8 +3831,10 @@ impl<T: geom_core::Certifies> NurbsLaneOf<T> for NurbsLane<T> {
         self,
         surface: &geom::NurbsSurface<T>,
         point: Point3<T>,
-    ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionInconclusive> {
-        (self.surface_foot)(surface, point)
+        band: Band,
+    ) -> Result<crate::stopped_foot::Foot<geom::SurfaceProjection<T>>, geom::SurfaceProjectionRun<T>>
+    {
+        (self.surface_foot)(surface, point, band)
     }
 
     fn chart_arm(
@@ -3898,7 +3876,9 @@ impl<T: Real> NurbsLaneOf<T> for geom_core::NoLane {
         self,
         _surface: &geom::NurbsSurface<T>,
         _point: Point3<T>,
-    ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionInconclusive> {
+        _band: Band,
+    ) -> Result<crate::stopped_foot::Foot<geom::SurfaceProjection<T>>, geom::SurfaceProjectionRun<T>>
+    {
         match self {}
     }
 
@@ -4980,6 +4960,10 @@ fn decide_residual<T: Decide>(
 /// [`CertCheck::TangentGap`]. Both readings run detached, so the log
 /// carries only the escalation the error carries; the naming reading
 /// never refuses, it only names.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the carriers' gradients orient the pairing's two sides; the run is spliced where it orients them, and a reading it left undecided stands aside for the one that does"
+)]
 fn gap_orientation<T: Decide>(
     surf1: &Surface<T>,
     surf2: &Surface<T>,
@@ -4997,7 +4981,7 @@ fn gap_orientation<T: Decide>(
             surf1,
             surf2,
             p,
-            [true, true],
+            [crate::FaceSense::ALONG; 2],
             extent,
             band,
         )?;
@@ -5055,6 +5039,10 @@ pub fn folded_parallelism<T: Real>(sin_theta: T, arm: geom_core::Lever<T>) -> Ma
 /// it only names, so it runs detached and its log is spliced as
 /// superseded whatever it reads; the caller supersedes the refusal it
 /// names where it names one.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a renaming read off the parallelism only names a margin the check already read; its run is superseded, never the outcome's cause"
+)]
 fn named_by_parallelism<T: Decide>(
     sin_theta: T,
     arm: geom_core::Lever<T>,
@@ -6013,6 +6001,10 @@ fn in_the_box<T: Decide>(
 // bounds: lane-split — 2026-10-25, the edge door split as a BOUND (PR 5689): the doors' shared
 // engine, which reads limb 2 for a net stated on an analytic chart (PR 6826)
 #[allow(clippy::too_many_arguments)] // one parameter per named quantity
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the second order is asked only where the first left a sliver; spliced where nothing refused, superseded where a refusal already stands on the first order"
+)]
 fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     minted: &MintedEdge<T>,
     start: Point3<T>,
@@ -7048,9 +7040,9 @@ mod wiring_rows {
         }
         if !std::ptr::fn_addr_eq(
             lane.surface_foot,
-            geom::NurbsSurface::<T>::project as fn(_, _) -> _,
+            NurbsLane::<T>::certified_surface_foot as fn(_, _, _) -> _,
         ) {
-            return Err("surface_foot is not `NurbsSurface::project`");
+            return Err("surface_foot is not `NurbsLane::certified_surface_foot`");
         }
         if !std::ptr::fn_addr_eq(
             lane.chart_arm,
@@ -8531,9 +8523,20 @@ mod tests {
     }
 
     #[test]
-    fn self_loop_circle_certifies_at_its_anchor() {
+    fn a_whole_turn_certifies_from_its_start_to_itself_and_a_line_there_does_not() {
         let p = Point3::new(-2.0, 0.5, 7.0);
-        let spec = EdgeCurveSpec::self_loop_circle_at(p);
+        // The unit circle about `p + x̂`, normal `ẑ`, starting at `p`.
+        let circle = geom::Circle::new(
+            geom::Frame::new(
+                p + geom_core::Vec3::unit_x(),
+                geom_core::Vec3::unit_z(),
+                -geom_core::Vec3::unit_x(),
+            ),
+            geom_core::Size::one(),
+        );
+        let spec =
+            EdgeCurveSpec::arc_of_circle(Curve3::Circle(circle), 0.0, circle.period().length())
+                .unwrap();
         EdgeCurve::certify(
             spec.clone(),
             p,
@@ -8544,9 +8547,8 @@ mod tests {
             NurbsLane::certified(),
         )
         .unwrap();
-        // Coincident-endpoint LINE specs, by contrast, poison and are
-        // refused (typed, no panic) — the reason the circle convention
-        // exists.
+        // A coincident-endpoint LINE spec, by contrast, poisons and is
+        // refused (typed, no panic).
         let bad = EdgeCurveSpec::line_between(p, p);
         assert!(
             EdgeCurve::certify(
@@ -11346,6 +11348,16 @@ mod tests {
             undecided,
             OneArcRefusal::AlongSide { chart: 0 },
             OneArcRefusal::EndOnSides { sides: 2 },
+            OneArcRefusal::NodeUnclaimed {
+                end: 1,
+                half: 5.06e-5,
+                node: crate::ssi::CubeNode::Apex,
+            },
+            OneArcRefusal::NodeUnclaimed {
+                end: 0,
+                half: 5.06e-5,
+                node: crate::ssi::CubeNode::Crossing,
+            },
         ] {
             let analytic = CertifyError::AnalyticRung3(AnalyticRung3Refusal::TubeNotOneArc {
                 rungs: 3,

@@ -486,3 +486,4 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
     - a disallowed `Circle::frame`;
     - two gates;
     - a cone-apex `SliverRim` regression in mesh and editor-core, likely from bounding the arm over the whole edge.
+- 2026-12-17 — (GREEN, lane B, PR 9519) Pinned `a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval` at every ε on the departure refusal PR 8893 turned it to, and filed `the-departure-arm-refuses-a-pinned-corners-pole-pair-at-interval-where-f64-holds-it` (P2) here: hold the pair at `Interval` as `f64` does, or re-state the row. Take the pin out in that PR.

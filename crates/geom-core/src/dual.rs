@@ -1362,6 +1362,17 @@ where
     }
 }
 
+/// **A dual's value part is not asked** by the read door
+/// (`crate::sym::LaneBox`): a decision of `Sym<Dual<_>>` reads its value
+/// and the identity test. So `Sym<Dual<Interval>>` over a box decides a
+/// margin its value leaves undecided without the door, where
+/// `Sym<Interval>` would read the margin's expression.
+impl<T: Copy, D: Copy> crate::sym::LaneBox for Dual<T, D> {
+    fn over_a_box(self) -> Option<crate::Interval> {
+        None
+    }
+}
+
 /// **The bracket is the value channel; the tangent is not in it.**
 ///
 /// A dual has [`Bounds`] and never certifies (DUAL-DESIGN DL1: "A Dual
@@ -1442,6 +1453,8 @@ where
 /// once, in the gate's header (KNOWN GAP 2), which declares this the
 /// sanctioned spelling of this one impl and pins the evasion with a
 /// self-test case.
+// sole-bounds: impl — the D1 impl itself, written with a where-clause so the obligation reads
+// directly; the gate's KNOWN GAP 2 sanctions this exact spelling
 impl<T, D> Bounds for Dual<T, D>
 where
     Self: Real,

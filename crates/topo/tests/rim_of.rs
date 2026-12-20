@@ -85,12 +85,14 @@ fn half_built() -> (Body<f64>, EdgeKey) {
     let tol = Tol::witness();
     let r = rim_r();
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(r, 0.0, RIM_Z), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(r, 0.0, RIM_Z), geom_brep::FaceSense::ALONG)
+        .unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
             surface: unit_sphere(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -127,7 +129,7 @@ fn capped() -> (Body<f64>, EdgeKey, EdgeKey) {
             .unwrap(),
             FaceSurface::New {
                 surface: rim_plane(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -195,12 +197,14 @@ fn two_chains_on_one_surface_pair_are_two_rims() {
         core::f64::consts::FRAC_PI_4,
         5.0 * core::f64::consts::FRAC_PI_4,
     );
-    let seed = body.mvfs(point_at(t2), true).unwrap();
+    let seed = body
+        .mvfs(point_at(t2), geom_brep::FaceSense::ALONG)
+        .unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::Shared {
             key: sphere,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -223,7 +227,7 @@ fn two_chains_on_one_surface_pair_are_two_rims() {
             EdgeCurveSpec::arc_of_circle(rim_circle(), t3, t2 + core::f64::consts::TAU).unwrap(),
             FaceSurface::Shared {
                 key: plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -296,7 +300,7 @@ fn four_edges_of_the_pair_at_one_vertex_refuse_as_a_branch() {
             EdgeCurveSpec::arc_of_circle(rim_circle_reversed(), 0.0, 3.0 * quarter).unwrap(),
             FaceSurface::Shared {
                 key: plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )

@@ -26,10 +26,7 @@
 //! each name, by its prefix; geom-brep's names do not yet carry one,
 //! and the table is
 //! `work/onecopy/geom-brep-predicate-names-carry-no-door.md`. What this
-//! row holds today is that the census reads every site it meets, which
-//! is what the tree-wide coverage row
-//! (`test-utils/tests/predicate_name_coverage.rs`) resolves every
-//! referenced name against.
+//! row holds today is that the census reads every site it meets.
 //!
 //! **When it runs.** The walk takes seconds, so this row is in the slow
 //! set: a PR runs it only when the PR names it, and the nightly runs it
@@ -45,11 +42,6 @@ use test_utils::source::{NameCarrier, crate_dir, predicate_census, roster_violat
 /// An entry that matches nothing in `src` now is not a red: it reads
 /// nothing and excuses nothing, and it goes stale silently.
 const CARRIERS: &[NameCarrier] = &[
-    // `geom_core::running::dehomogenized`, `Tracked::dehomogenized` and
-    // `Tracked::net_drift` hand their caller's name to `Rounded::divisor`
-    // in geom-core.
-    NameCarrier::Call("dehomogenized"),
-    NameCarrier::Call("net_drift"),
     NameCarrier::Const("WEIGHT"),
     NameCarrier::Const("SQUARE_FOLD_HALF"),
     NameCarrier::Const("OVAL_SIDE"),
@@ -64,6 +56,12 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("EXTERNAL"),
     NameCarrier::Const("INTERNAL"),
     NameCarrier::Const("TANGENCY"),
+    // A section node's ray sense (`pair_section.rs`) and the crossing
+    // reader's two partner decisions (`ssi/crossing.rs`), each a `const`
+    // its `decide` call names.
+    NameCarrier::Const("NODE_RAY_SENSE"),
+    NameCarrier::Const("ON_PARTNER"),
+    NameCarrier::Const("OFF_PARTNER"),
     // The closed decision types' name tables (`fn name/floor/straddle/
     // row/predicate`), read as the census reads them. A type whose
     // `fn name` spells a label (`PcurveKind`, `SsiLimb`, `FloorKind`) is
@@ -133,8 +131,20 @@ const CARRIERS: &[NameCarrier] = &[
     // `curve_face::carrier_distance`'s wall frame, decided under its
     // constant.
     NameCarrier::Const("WALL_FRAME"),
+    // The crossing's node ray and its partner read on and off it
+    // (`pair_section`, `ssi::crossing`), each decided under its constant.
+    NameCarrier::Const("NODE_RAY_SENSE"),
+    NameCarrier::Const("OFF_PARTNER"),
+    NameCarrier::Const("ON_PARTNER"),
     // The forwarders that hand on their callers' names, declared so
     // those names are read.
+    // `stopped_foot`'s readers of a projection at the band, each handed
+    // its caller's name.
+    NameCarrier::Call("stopped_within"),
+    NameCarrier::Call("foot"),
+    NameCarrier::Call("foot_on"),
+    NameCarrier::Call("reads"),
+    NameCarrier::Call("stationary"),
     NameCarrier::Call("frame_seam"),
     NameCarrier::Call("posed"),
     NameCarrier::Call("unread"),
@@ -142,6 +152,12 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("past_the_box_as"),
     NameCarrier::Call("past_the_box"),
     NameCarrier::Call("agreed"),
+    NameCarrier::Call("settle_at_bounds"),
+    NameCarrier::Call("settle_at_sides"),
+    // The frame a wall surface is minted on (`curve_face::carrier_distance`),
+    // handed to `RigidMotion::from_axis_and_reference` and
+    // `from_aim_and_reference` by its const.
+    NameCarrier::Const("WALL_FRAME"),
     NameCarrier::Call("stops"),
     NameCarrier::Call("probe_pick"),
     NameCarrier::Call("span_incidence_as"),
@@ -234,7 +250,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("PLANE_APART"),
     NameCarrier::Const("RADIAL_MOVING"),
     NameCarrier::Const("ROOT_GAP"),
-    NameCarrier::Const("ROOT_SLACK"),
     NameCarrier::Const("ROW"),
     NameCarrier::Const("SECTOR_ARM"),
     NameCarrier::Const("SECTOR_REFLEX"),
@@ -253,7 +268,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SWING"),
     NameCarrier::Const("TILT"),
     NameCarrier::Const("TOUCH_SPREAD"),
-    NameCarrier::Const("TORUS_ROOT_SLACK"),
     NameCarrier::Const("TT_COINCIDENT"),
     NameCarrier::Const("WALL_ROUND_AXIS"),
     NameCarrier::Const("NET"),
@@ -274,6 +288,10 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("PLANE_INCIDENT"),
     NameCarrier::Const("CYLINDER_RADIUS"),
     NameCarrier::Const("SPHERE_RADIUS"),
+    NameCarrier::Const("OFF_SPINE"),
+    NameCarrier::Const("NODE_RAY_SENSE"),
+    NameCarrier::Const("ON_PARTNER"),
+    NameCarrier::Const("OFF_PARTNER"),
     NameCarrier::Call("HalfAngleRows"),
     NameCarrier::Call("QuarticRows"),
     NameCarrier::Call("SubdivisionRows"),

@@ -327,7 +327,7 @@ fn reading(ev: &Evaluation<f64>, node: RecipeNodeId) -> Option<Reading> {
                                 format!("{kind:?}"),
                                 [pose.origin.x, pose.origin.y, pose.origin.z],
                                 [pose.axis.x, pose.axis.y, pose.axis.z],
-                                pose.sense,
+                                pose.sense.same_sense(),
                             )
                         });
                         (Vec::new(), surface)

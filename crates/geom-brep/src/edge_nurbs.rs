@@ -2005,6 +2005,9 @@ pub(crate) enum FeetRefusal<T> {
     Poisoned(Indeterminate),
 }
 
+// sole-bounds: payload — `lane` folds a spline pair's transversality refusal into the lane's: the
+// lever's reach is read at its low end into the refusal's `PointLever` and stops there; the verdict
+// it travels with was decided before
 impl<T: Bounds> FeetRefusal<T> {
     /// The lane's refusal, its lever named by the reach's bracket.
     pub(crate) fn lane(self) -> PlaneNurbsRefusal {
@@ -2587,6 +2590,10 @@ fn free_residual<T: Decide>(
 /// enters, and no round-to-nearest product: at `f64` a dot product at
 /// kilometre scale rounds past a 1e-12 band, so a point reading could
 /// pass a line that is off its plane.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the ends are read again only to name the refusal the identity made, so the log stays the identity's own"
+)]
 fn measured_ends(
     operand: geom::SurfaceKind,
     ends: [(geom_core::Interval, geom_core::Interval); 2],
@@ -3405,12 +3412,7 @@ where
             i,
             PXN_FIT_SAMPLES,
         ));
-        let proj = wall
-            .project(p)
-            .map_err(|e| PlaneNurbsRefusal::FootPointInconclusive {
-                sample: i,
-                last_distance: e.last_distance,
-            })?;
+        let proj = placed_foot(wall, p).map_err(|_| no_foot(i))?;
         let foot = Point2::new(proj.u, proj.v);
         uv.push(foot);
         params.push(frac);
@@ -3421,7 +3423,29 @@ where
     image.on_domain(t0, t1).map_err(domain_refusal)
 }
 
-/// **The certified foot of ONE point** on a NURBS wall, in the wall's
+/// **Where the mint places a point's foot on a wall**: the projection
+/// run's best iterate, whatever stopped the run. A placed foot is
+/// structure: the image fitted through it is read by the certificate,
+/// whose limb 1 reads each sample's foot at its band (`ssi::certify`),
+/// and whose limb 2 encloses the image against ε.
+fn placed_foot<T: geom_core::CertifiedBounds>(
+    wall: &NurbsSurface<T>,
+    p: Point3<T>,
+) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionRun<T>> {
+    let run = wall.project(p);
+    run.best.ok_or(run)
+}
+
+/// A placed foot's refusal as the mint reports it: the run held no
+/// iterate.
+const fn no_foot(sample: u32) -> PlaneNurbsRefusal {
+    PlaneNurbsRefusal::FootPointInconclusive {
+        sample,
+        last_distance: f64::NAN,
+    }
+}
+
+/// **The placed foot of ONE point** on a NURBS wall, in the wall's
 /// own chart coordinates — [`chart_image`]'s single-sample sibling,
 /// with the same producer (`NurbsSurface::project`, D9-fixed) and the
 /// same `f64` structure lane.
@@ -3439,7 +3463,8 @@ where
 /// # Errors
 ///
 /// [`PlaneNurbsRefusal::FootPointInconclusive`] when the projection
-/// will not converge (never a best-effort foot).
+/// holds no iterate; otherwise the foot is placed at the run's best
+/// iterate ([`placed_foot`]), which the caller's certification reads.
 // bounds: edge-lane — M7-8, the declare-and-check edge lane; necessity in geom-core real.rs
 pub(crate) fn chart_foot<T>(
     point: Point3<T>,
@@ -3448,12 +3473,7 @@ pub(crate) fn chart_foot<T>(
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let proj = wall
-        .project(point)
-        .map_err(|e| PlaneNurbsRefusal::FootPointInconclusive {
-            sample: 0,
-            last_distance: e.last_distance,
-        })?;
+    let proj = placed_foot(wall, point).map_err(|_| no_foot(0))?;
     Ok(Point2::new(proj.u, proj.v))
 }
 
@@ -3566,12 +3586,10 @@ where
     // A foot at a schedule fraction, and its refusal named by the first
     // rung's nearest sample.
     let foot = |at: f64| {
-        wall.project((schedule.eval)(schedule.station(at)))
+        let p = (schedule.eval)(schedule.station(at));
+        placed_foot(wall, p)
             .map(|p| Point2::new(p.u, p.v))
-            .map_err(|e| PlaneNurbsRefusal::FootPointInconclusive {
-                sample: first_rung_sample(at),
-                last_distance: e.last_distance,
-            })
+            .map_err(|_| no_foot(first_rung_sample(at)))
     };
     let climb = || -> Option<NurbsCurve2<f64>> {
         let breaks = crossings(&foot, &first, &knot_lines(wall, GENERAL_IMAGE_DEGREE)).ok()?;
@@ -3665,6 +3683,10 @@ type KnotLine = (usize, f64);
 /// at a run of multiplicity `m` in a degree-`p` direction, is below
 /// `C^degree`: the lines a degree-`degree` interpolant cannot follow the
 /// path across. Read off the held runs, at their midpoints.
+// sole-bounds: payload — each interior knot run's bracket midpoint becomes the f64 line at which
+// `general_chart_image`'s climb breaks its f64 path; the breaks are nodes of an image lifted back
+// through `from_computed`, evidence its certificate decides. Which runs are lines is read off the
+// held structure's multiplicities, never off the bracket
 fn knot_lines<T: Bounds>(wall: &NurbsSurface<T>, degree: usize) -> Vec<KnotLine> {
     [wall.knot_values_u(), wall.knot_values_v()]
         .into_iter()
@@ -3689,8 +3711,10 @@ fn knot_lines<T: Bounds>(wall: &NurbsSurface<T>, degree: usize) -> Vec<KnotLine>
 
 /// Where the first rung's path crosses each of `lines`, each found by
 /// halving between the two feet it falls between, to `f64`'s resolution:
-/// the node on the far side of the line nearest it. In fraction order,
-/// one node per fraction.
+/// the node on the far side of the line nearest it, held on the line. Its
+/// foot there may stand a float off the line on either side of a crease,
+/// and an image broken a float short of the line crosses it inside a
+/// piece. In fraction order, one node per fraction.
 ///
 /// # Errors
 ///
@@ -3724,7 +3748,18 @@ fn crossings(
                     far = node;
                 }
             }
-            found.push(far);
+            #[cfg(test)]
+            if crate::pcurve_cache::mutants::crossing_unheld() {
+                found.push(far);
+                continue;
+            }
+            let mut on = far;
+            if axis == 0 {
+                on.foot.x = k;
+            } else {
+                on.foot.y = k;
+            }
+            found.push(on);
         }
     }
     found.sort_by(|a, b| a.at.total_cmp(&b.at));
@@ -4035,6 +4070,61 @@ mod tests {
 
     use super::*;
 
+    /// **A crossing node stands on its knot line.** The path's feet run
+    /// across `u = 0.4` with a crease there (slope 1 before it, 3 after),
+    /// as a carrier crossing a C0 knot line of a spline wall does. The
+    /// halving's far foot stands a float or more past the line, and the
+    /// node `crossings` hands back holds the line's own coordinate across
+    /// it (`u = 0.4` exactly, the other coordinate its foot's), at the
+    /// path fraction the halving found. A node a float off the line
+    /// breaks the image a float short of the knot, and the piece then
+    /// crosses the crease inside it (mutant `crossing-unheld`).
+    #[test]
+    fn a_crossing_node_stands_on_its_knot_line() {
+        let k = 0.4;
+        for axis in [0, 1] {
+            let foot = |at: f64| -> Result<Point2<f64>, PlaneNurbsRefusal> {
+                let d = at - 0.5;
+                let across = k + if d > 0.0 { 3.0 * d } else { d };
+                Ok(if axis == 0 {
+                    Point2::new(across, 0.3)
+                } else {
+                    Point2::new(0.3, across)
+                })
+            };
+            let path: Vec<PathFoot> = [0.0, 1.0]
+                .into_iter()
+                .map(|at| PathFoot {
+                    at,
+                    foot: foot(at).unwrap(),
+                })
+                .collect();
+            let found = crossings(&foot, &path, &[(axis, k)]).unwrap();
+            assert_eq!(found.len(), 1, "axis {axis}: {found:?}");
+            let node = found[0];
+            let far = foot(node.at).unwrap();
+            let (on, other, far_on, far_other) = if axis == 0 {
+                (node.foot.x, node.foot.y, far.x, far.y)
+            } else {
+                (node.foot.y, node.foot.x, far.y, far.x)
+            };
+            assert!(
+                far_on > k,
+                "axis {axis}: the far foot {far_on:e} is past the line"
+            );
+            assert!(
+                on.to_bits() == k.to_bits(),
+                "axis {axis}: the node stands at {on:e}, not on the line {k:e}"
+            );
+            assert!(other.to_bits() == far_other.to_bits(), "axis {axis}");
+            assert!(
+                node.at > 0.5 && node.at - 0.5 < 1e-15,
+                "axis {axis}: {}",
+                node.at
+            );
+        }
+    }
+
     /// **The sub-arc locator reads every joint exactly.** For `m` from 1
     /// to 12 uniform sub-arcs: each joint `k/m` ([`sub_arc_joint`]) reads
     /// `(k, 0)`, `u = 0` reads `(0, 0)` and `u = 1` reads `(m − 1, 1)`;
@@ -4211,6 +4301,16 @@ mod tests {
             OneArcRefusal::Undecided(undecided),
             OneArcRefusal::AlongSide { chart: 1 },
             OneArcRefusal::EndOnSides { sides: 4 },
+            OneArcRefusal::NodeUnclaimed {
+                end: 1,
+                half: 5.06e-5,
+                node: crate::ssi::CubeNode::Apex,
+            },
+            OneArcRefusal::NodeUnclaimed {
+                end: 0,
+                half: 5.06e-5,
+                node: crate::ssi::CubeNode::Crossing,
+            },
         ] {
             let refusal = PlaneNurbsRefusal::TubeNotOneArc { rungs: 20, cause };
             for reading in [Reading::Build, Reading::AtRest] {

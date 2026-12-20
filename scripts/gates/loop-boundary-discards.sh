@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # loop-boundary-discards.sh — every place a `LoopBoundary` value is
-# thrown away is in the register below, at a pinned count, audited or
-# not. ONE home; ci.yml's `lint` job runs every gate in this directory.
+# thrown away carries a marker at its site, `// loop-discard: CLASS —
+# WHY`, saying whether the arm that asks the same question has been
+# named. ONE home; ci.yml's `lint` job runs every gate in this directory.
 #
 # THE INVARIANT. A `continue` carrying a paragraph of justification and
 # a `continue` carrying none are the same six characters. The paragraph
@@ -9,14 +10,14 @@
 # the SAME question about the SAME pair* — and prose is not an
 # instrument: nothing in CI could tell the two apart, so the same defect
 # was found four times by four people reading the code. This gate makes
-# the difference a fact CI holds: every discard is a register entry, and
-# the entry says whether the arm has been named.
+# the difference a fact CI holds: every discard carries a marker, and
+# the marker says whether the arm has been named.
 #
-# WHY DERIVED AND NOT LISTED, `probe-suite-census.sh`'s shape. The
-# population is read out of the tree on every run; the register is only
-# the DISPOSITION of what was read. A list would be a snapshot, and a
-# snapshot of "places that discard" goes stale in the silent direction —
-# by a discard arriving.
+# DERIVED, AND MARKED WHERE IT STANDS (the census rule,
+# `scripts/gates/README.md`). The population is read out of the tree on
+# every run, and each site's disposition is written at the site, not in
+# a stored register: a new discard reds until its marker is written
+# beside it, and a marker whose discard went away is stale and reds.
 #
 # WHAT COUNTS AS A DISCARD, and both halves are mechanical rather than a
 # judgement embedded in a matcher:
@@ -42,39 +43,29 @@
 # (`panic!`, `unreachable!`, `todo!`) cannot produce a wrong answer,
 # only a loud stop, so it is not in the class and is not counted.
 #
-# THE REGISTER'S KEY IS `<file>|<fn>|<fragment>`, never a line number:
-# line numbers rot under every edit above them. `<fn>` is the nearest
-# ENCLOSING `fn` — the innermost one whose brace is still open at the
+# THE MARKER is read by `site_markers.py`: on the site's line or on the
+# comment lines above it in the same statement, the nearest one wins. A
+# discard's site is the line its pattern starts on — the `let` of a
+# let-else, the arm of a match. Its two classes:
+#
+#   audited     REASON names the arm that asks the same question about
+#               the same pair, or says why the discarded variant is
+#               answered (refused by name, holds nothing to read).
+#   unaudited   the discard is recorded and the question is open; a
+#               debt, not a pass.
+#
+# THE GATE READS NEITHER REASON — it verifies that the marker exists,
+# that its class is one of the two and that it has a reason, not that
+# the sentence is true; a reviewer does that, with the marker in the
+# diff. One marker covers one statement: a second discard in another
+# statement below it is unmarked, so a new deferral cannot inherit an
+# audited disposition. An unmarked site is reported with the `fn` that
+# encloses it — the innermost one whose brace is still open at the
 # site, so a helper `fn` declared and closed earlier in the same body
-# cannot claim it. `<fragment>` is a substring of the site's own text
-# (the pattern through the first word of the branch, which is all the
-# matcher keeps), and is needed only where one `fn` holds discards whose
-# dispositions differ; an empty fragment matches every discard in that
-# `fn`, and a site matched by several entries goes to the one with the
-# longest fragment.
+# cannot claim it.
 #
-# `<count>` IS WHY THIS IS A REGISTER AND NOT AN ALLOWLIST. Without it
-# an entry absorbs every later discard in its `fn`: a third one arrives,
-# matches an existing key, and passes — silently taking that entry's
-# disposition, which for an `audited` entry means a brand-new deferral
-# reported as audited. So each entry pins how many sites it stands for
-# and the gate reds when the number differs IN EITHER DIRECTION. A
-# fragment that matches nothing is caught by the same check, which is
-# what validates a fragment at all.
-#
-# THE TWO DISPOSITIONS. `audited: <arm>` means someone has named the arm
-# that asks the same question about the same pair. `unaudited` means the
-# discard is recorded and the question is open; it is a debt, not a
-# pass. THE GATE READS NEITHER — it verifies that the entry exists and
-# that its count is right, not that the sentence is true; a reviewer
-# does that. What the counts buy is that a NEW discard reds until it is
-# registered, which is the property a bare tally of unaudited sites
-# could not give.
-#
-# THE REDS: an entry that is not well formed; a live discard no entry
-# matches; an entry whose matched-site count is not the one it pins
-# (zero included — an entry whose site is gone claims a disposition for
-# code that does not exist).
+# THE REDS: a live discard with no marker; a marker of another class or
+# with no reason; a marker whose walk meets no discard.
 #
 # WHAT THE MATCHER CANNOT SEE, measured rather than asserted, and with
 # the direction of each error:
@@ -100,21 +91,21 @@
 #   * A `;` INSIDE THE SCRUTINEE (`let … = [x; 3] else`), a TUPLE
 #     let-else, and a match arm that does not start its own source line
 #     — all UNDER-counts; none occurs.
-#   * A DISCARD INSIDE A CLOSURE is keyed on the enclosing `fn`, because
-#     a closure is not an item and the reader has no name for it. That
-#     is what `<fragment>` is for.
+#   * A DISCARD INSIDE A CLOSURE is reported with the enclosing `fn`,
+#     because a closure is not an item and the reader has no name for
+#     it; its marker sits at its own line like any other.
 #   * `macro_rules!` BODIES AND `include!`d TEXT, which `lib.sh`'s
 #     reader does not expand. `#[cfg(test)]` items INSIDE a scanned
 #     file are skipped, so a discard in an inline test module is not
 #     counted. A whole FILE mounted only under `#[cfg(test)]`
 #     (`review_d18.rs`) is still scanned, because the gate reads every
 #     crate source rather than `gate_production_sources`' narrowed list,
-#     and a discard there is registered like any other.
+#     and a discard there is marked like any other.
 #   * `Self::(Cycle|Empty) { … }` IS MATCHED, for an `impl LoopBoundary`
 #     that writes its own variants that way. The cost is the one
 #     OVER-count here: another enum with a struct variant named `Cycle`
 #     or `Empty`, matched through `Self::` and discarded, would be
-#     counted. None exists; it would arrive as an unregistered site, not
+#     counted. None exists; it would arrive as an unmarked site, not
 #     as a silent pass.
 #
 # `BoundaryMember::(Isolated|Edge)` IS MATCHED: it is the same boundary
@@ -125,76 +116,13 @@
 # OUT OF SCOPE BY DEFINITION, so absent rather than missed: a `continue`
 # taken for a different reason (an arena miss), the same class over any
 # other enum, and the aborting branches named above.
-#
-# `--register FILE` replaces the register below with one read from a
-# file. It exists so the self-test can plant a malformed entry — a red
-# no fixture could otherwise reach, because the register it guards is
-# baked into this file.
 set -euo pipefail
 # shellcheck source=scripts/gates/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 # Code lines joined into one record. See the measurement in the header.
 WINDOW=16
-
-# THE REGISTER — `<file>|<fn>|<fragment>|<count>|<disposition>`.
-REGISTER=(
-  "crates/editor-core/src/names/emit.rs|loop_half_edges||1|unaudited"
-  "crates/step-export/src/writer.rs|face_bound||1|unaudited"
-  "crates/step-import/src/adopt.rs|rotate_loop_firsts||1|unaudited"
-  "crates/sweep/src/blend/battery.rs|screened_loop||1|audited: the discarded variant is refused by name, not passed over — a lone-vertex loop on a support face returns UnsupportedGeometry naming the loop, so predicate 2 never reports a face clear without having read it"
-  "crates/sweep/src/blend/build.rs|face_cycle||1|unaudited"
-  "crates/sweep/src/blend/surgery.rs|loop_walk||1|unaudited"
-  "crates/topo/src/boolean/join.rs|region_halves||1|unaudited"
-  "crates/topo/src/boolean/ops.rs|face_boundary_meets||1|unaudited"
-  "crates/topo/src/rim_wedge.rs|face_boundary_arcs||1|unaudited"
-  "crates/topo/src/rim_wedge.rs|rim_image||1|audited: a lone-vertex loop holds no edge, so it cannot ride the rim; the image is the face's one closed edge riding it, and a face that rides it on no edge reads no image, so the station escalates at its normal rather than passing over"
-  "crates/topo/src/rim_wedge.rs|rim_edges_convex||1|audited: a lone-vertex loop holds no edge, so it has none on the rim for the certificate to read; the rim itself was found among the face's edges (shared_rim), and an edge the walk meets that carries no certified curve answers false rather than passing over"
-  "crates/topo/src/boolean/reduce.rs|face_corner_within_pi|BoundaryMember::Isolated { .. } => return|1|audited: the discarded variant refuses by name — a cycle's members are its half-edges, so the member before one in its loop is never a lone vertex, and if it were the corner reads not within π and the end refuses ReflexCorner"
-  "crates/topo/src/surface_group.rs|unmated_boundary||1|audited: a non-cycle outline answers None (not closed, not wrapping), which sends every caller to its per-face or windowed class; each of those reads the same outer loop in its own reading (sphere_chart_trim, region::boundary), and that walk is where a non-cycle is answered"
-  "crates/topo/src/boolean/zip.rs|section_cycle||1|unaudited"
-  "crates/topo/src/cell_region.rs|lift_boundary||1|audited: the lone vertex's point is a stop already, pushed on the line before, and it has no edge to lift"
-  # The face boundary walk's home: a lone-vertex loop holds no half-edge,
-  # and every reader of a face's half-edges or edges through the home
-  # (FaceView::cycles, FaceView::half_edges, FaceView::edges, and their
-  # callers) inherits these two skips rather than writing its own.
-  # The explicitly unchecked walk the census reads: an unwalkable loop
-  # is handed back as `Err(loop)` and every caller answers it at its own
-  # site — snapshot and the hull closures take no vertex from it,
-  # `line_bounded` reads it as "not a line", the reach walks propagate
-  # it as `None`.
-  "crates/topo/src/live.rs|half_edge||1|audited: a lone-vertex loop holds no half-edge and no edge, so it bounds no area and a reader of half-edges has nothing to walk; its vertex is still yielded by the walk (BoundaryMember::vertex, Body::member_point) to every reader of points"
-  "crates/topo/src/live.rs|edges||1|audited: half_edge's disposition — a lone-vertex loop has no edge, so it is no edge of the face"
-  "crates/topo/src/chord_join.rs|is_pierce_ring||1|audited: the discarded variant is answered — a lone vertex has no null edge, so it is not deferred and ring_side's own Empty arm reads that vertex and refuses on the run"
-  "crates/topo/src/live.rs|cycle_loops||1|audited: half_edge's disposition — a lone-vertex loop holds no half-edge, so a question asked of one loop's half-edges has nothing to read of it; a question about the region reads area_loops, which answers both lone shapes"
-  "crates/topo/src/live.rs|outer_cycle||1|audited: the discarded variant is answered — a non-cycle outline returns None, which face_azimuth_window hands back as no window; every caller reads the face out of its class"
-  "crates/topo/src/link.rs|of_body_face||1|audited: answered as TouchUnread::LoneLoop — a lone vertex is no ring of the polygon reading; FaceSector::cleared, the arm beside it, reads the vertex as a point of the boundary"
-  "crates/topo/src/euler.rs|mef_lone||1|audited: a precondition refused by name, not a discard — the operator acts on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the loop"
-  "crates/topo/src/euler.rs|mev_lone_plan||1|audited: a precondition refused by name, not a discard — the operator acts on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the loop"
-  "crates/topo/src/euler_kill.rs|kvfs||1|audited: a precondition refused by name, not a discard — the operator acts on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the loop"
-  "crates/topo/src/euler_ring.rs|mekr_both_empty||2|audited: a precondition refused by name, not a discard — the operator acts on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the loop"
-  "crates/topo/src/euler_ring.rs|mekr_empty_ring||1|audited: a precondition refused by name, not a discard — the operator acts on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the loop"
-  "crates/topo/src/euler_ring.rs|mekr_empty_target||1|audited: a precondition refused by name, not a discard — the operator acts on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the loop"
-  "crates/topo/src/glue.rs|face_set_glue||1|audited: the discarded variant is an empty loop that the glue walk's empty-loop proof (an Empty loop the claims map holds is an error) shows no half-edge claims, so it has no member to walk and no mate to hop to; it glues only its vertex"
-  "crates/topo/src/loop_winding.rs|planar_loop_winding_decided||1|audited: the discarded variant is answered by name, not passed over: the arm returns LoopWinding::Empty, which the merge's role pass reads as not positive and planar_loop_winding reads as no winding"
-  # The survivor choice reads each member's rings for the faces they
-  # border; a lone-vertex ring borders none, so passing it over answers
-  # the question it asks.
-  "crates/topo/src/merge_faces.rs|outermost_survivor||1|audited: the discarded variant is a lone-vertex ring, which has no half-edge and so borders no face; the question the walk asks (which member sits in this ring) has the answer none for it"
-  "crates/topo/src/review_d18.rs|far_loop||1|audited: the discarded variant is a lone vertex — no half-edge to plant a namer on, and none a kill walks, so the far loop the witness tears must be a cycle"
-  "crates/topo/src/review_m1_pr4.rs|some_single_op_reaches||1|unaudited"
-  "crates/topo/src/seqgen.rs|first_empty_ring_site||2|unaudited"
-  "crates/topo/src/seqgen.rs|mef_chords_candidates||1|unaudited"
-  "crates/topo/src/shell.rs|duplicate_in_loop||1|unaudited"
-  "crates/topo/src/shell.rs|loop_points||1|unaudited"
-  "crates/topo/src/shell.rs|loop_rekeyed||1|unaudited"
-  "crates/topo/src/shell.rs|ring_rows||1|unaudited"
-  "crates/topo/src/splitting/finish.rs|shell_side||1|audited: a blind spot, not a covered one — a lone-vertex loop holds the shell's only reading of that vertex, and skipping it can leave a shell whose one off-plane vertex is lone unplaced (refused Corrupt or UnclassifiableComponent, never misplaced); work/onecopy/a-shell-whose-only-off-plane-vertex-is-lone-is-unplaced.md"
-  "crates/topo/src/splitting/finish.rs|section_plane_restatements||1|audited: an Empty loop holds no edge, so it has no description to restate; describe_section_boundary, which re-describes the same loops right after, steps over it the same way"
-  "crates/topo/src/splitting/join.rs|certify_section_area||1|unaudited"
-  "crates/topo/src/splitting/join.rs|loop_starts||1|unaudited"
-  "crates/topo/src/validate.rs|tier1||1|unaudited"
-)
+MARKERS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/site_markers.py"
 
 # The matchers, in one place. Anchored at the start of a record, because
 # a discard is a construct that BEGINS at its site: a pattern free to
@@ -265,24 +193,14 @@ gate_build_matchers() {
   ANCHOR_RE="^(let )?([A-Za-z_][A-Za-z0-9_:]*[(])?${ENUM} ?[{(]"
 }
 
-# Set by --register; empty means the array above.
-GATE_REGISTER_FILE=
-
 gate() {
   gate_require_crate_sources
-  local lineview winview report entries
+  local lineview winview report
   # The two views go through files, not shell variables: the window view
   # is hundreds of megabytes, and holding it in the shell was most of
   # this gate's time.
   lineview=$GATE_VIEW_FILE.lines; winview=$GATE_VIEW_FILE.windows
-  if [ -n "$GATE_REGISTER_FILE" ]; then
-    if ! entries=$(cat "$GATE_REGISTER_FILE" 2>/dev/null); then
-      gate_error "$(gate_name): cannot read the register at $GATE_REGISTER_FILE, so there is nothing to check the tree against"
-      exit 1
-    fi
-  else
-    entries=$(printf '%s\n' "${REGISTER[@]}")
-  fi
+  local sites=$GATE_VIEW_FILE.discard-sites files=$GATE_VIEW_FILE.discard-files
   # THE READER'S STATUS IS CHECKED, not inherited. `lib.sh` says a
   # matcher that did not run is not a clean scan; this gate reads
   # through awk rather than grep, so `gate_grep`'s marker cannot speak
@@ -301,7 +219,7 @@ gate() {
   fi
   gate_build_matchers
   export LBD_ANCHOR="$ANCHOR_RE" LBD_LET="$LET_RE" LBD_ARM="$ARM_RE"
-  if ! report=$({ printf '%s\n' "$entries" "==="; cat "$lineview"; printf '===\n'; cat "$winview"; } \
+  if ! report=$({ cat "$lineview"; printf '===\n'; cat "$winview"; } \
     | gate_record_awk '
       BEGIN {
         ANCHOR = ENVIRON["LBD_ANCHOR"]
@@ -309,40 +227,29 @@ gate() {
         ARMRE = ENVIRON["LBD_ARM"]
       }
       /^===$/ { phase++; next }
-      phase == 0 {
-        ne++
-        n = split($0, f, "\\|")
-        if (n != 5 || f[1] == "" || f[2] == "" || f[4] !~ /^[1-9][0-9]*$/ ||
-            (f[5] != "unaudited" && f[5] !~ /^audited: ./)) {
-          print "MALFORMED|" $0
-        }
-        ef[ne] = f[1]; ei[ne] = f[2]; eg[ne] = f[3]; ec[ne] = f[4] + 0; ed[ne] = f[5]
-        next
-      }
       {
         # WHERE THE FILE COLUMN ENDS comes from `gate_record_split`
         # (lib.sh, section THE COLUMNS OF A RECORD; no apostrophe may
         # appear in this program, which is itself single-quoted, so
         # possessives are written around). This reader keys a discard on
         # `file ":" line` and its enclosing-fn state on `file` alone, so
-        # a FILE column read to the first colon gave two files one key:
-        # a discard in one was attributed to a register entry naming the
-        # other, and the brace depth of one decided the enclosing fn of
-        # the next.
+        # a FILE column read to the first colon gave two files one key,
+        # and the brace depth of one decided the enclosing fn of the
+        # next.
         if (!gate_record_split($0)) next
         file = GR_FILE; line = GR_LINE + 0; txt = GR_TEXT
       }
-      # THE ENCLOSING fn, not the nearest preceding one. A `fn` declared
-      # and closed inside another body — a local helper, a method in a
-      # local `impl` — is not the enclosing item of anything after its
-      # closing brace, and keying a discard on it names the wrong owner.
+      # THE ENCLOSING fn, not the nearest preceding one, which the
+      # report names beside an unmarked site. A `fn` declared and closed
+      # inside another body — a local helper, a method in a local `impl`
+      # — is not the enclosing item of anything after its closing brace.
       # So the braces are counted and the innermost `fn` still open at
       # the site is the answer. A `;` ends a bodiless declaration only
       # outside the signature brackets: the `;` of an array type in a
       # parameter or return type (`[T; 2]`) sits inside a `[` the
       # signature opened, so `sig` counts the `(`/`[` nesting since the
       # `fn` and a `;` clears the pending name only at zero.
-      phase == 1 {
+      phase == 0 {
         if (file != curfile) { curfile = file; depth = 0; pending = ""; nfn = 0; sig = 0 }
         bare = txt; sub(/^[ \t]+/, "", bare)
         if (bare ~ ANCHOR) at[file ":" line] = (nfn > 0) ? fname[nfn] : "(no enclosing fn)"
@@ -370,74 +277,88 @@ gate() {
         # The enclosing `fn`, read at the line the window starts on. A
         # window starts on a CODE line and its first component is the
         # text of that line, so a record matching above has a site
-        # there and `at[]` names its item; an empty one matches no
-        # entry and is reported, never dropped. (No apostrophe here:
-        # a single quote cannot appear anywhere in this program, which
-        # is itself single-quoted.)
+        # there and `at[]` names its item.
         item = at[file ":" line]
+        if (item == "") item = "(no enclosing fn)"
         head = txt
         if (txt ~ LETRE) {
           if (match(txt, /else *[{] *[A-Za-z_]*/)) head = substr(txt, 1, RSTART + RLENGTH - 1)
         } else {
           if (match(txt, /=> *[{]? *[A-Za-z_]*/)) head = substr(txt, 1, RSTART + RLENGTH - 1)
         }
-        total++
-        hit = 0; best = -1
-        for (k = 1; k <= ne; k++) {
-          if (ef[k] != file || ei[k] != item) continue
-          if (eg[k] != "" && index(head, eg[k]) == 0) continue
-          if (length(eg[k]) > best) { best = length(eg[k]); hit = k }
+        # The word `site_markers.py` finds the site line by: the variant
+        # the pattern names, the first `::Name` before its `{` or `(`.
+        word = ""
+        if (match(head, /::[A-Za-z_][A-Za-z0-9_]* ?[{(]/)) {
+          word = substr(head, RSTART + 2, RLENGTH - 2); sub(/ ?[{(]$/, "", word)
         }
-        if (hit == 0) print "UNREG|" file "|" line "|" item "|" head
-        else {
-          seen[hit]++
-          if (ed[hit] ~ /^audited/) aud++; else un++
-        }
-      }
-      END {
-        for (k = 1; k <= ne; k++) {
-          have = (k in seen) ? seen[k] : 0
-          if (have != ec[k]) print "MISCOUNT|" ef[k] "|" ei[k] "|" eg[k] "|pinned " ec[k] "|matched " have
-          if (ed[k] ~ /^audited/) eaud++; else eun++
-        }
-        print "COUNT|" total + 0 "|" ne + 0 "|" eaud + 0 "|" eun + 0
+        if (word == "") word = "LoopBoundary"
+        gsub(/\t/, " ", head)
+        print file "\t" line "\t" word "\t1\t" item "\t" head
       }
     '); then
-    gate_error "$(gate_name): the register comparison could not run, so nothing about the tree was decided — that is not a pass"
+    gate_error "$(gate_name): the discard reader could not run, so nothing about the tree was decided — that is not a pass"
     exit 1
   fi
-  local bad
-  bad=$(printf '%s\n' "$report" | sed -n '/^COUNT|/!p')
-  if [ -n "$bad" ]; then
-    printf '%s\n' "$bad"
-    gate_error "$(gate_name): the deferral register does not match the tree — a MALFORMED line is an entry that is not <file>|<fn>|<fragment>|<count>|(unaudited|audited: …) with a positive count; an UNREG line is a LoopBoundary discard no entry names, so add it to REGISTER as \`unaudited\` (or as \`audited: <the arm that asks the same question about the same pair>\` if you are auditing it now); a MISCOUNT line is an entry standing for a different number of discards than it pins, and both directions matter — 'matched 0' is an entry whose site is gone, and a rise is a NEW discard that would otherwise have inherited an existing entry's disposition"
-    exit 1
+  printf '%s\n' "$report" | sed '/^$/d' > "$sites"
+  printf '%s\n' "${GATE_SOURCE_FILES[@]}" > "$files"
+  local total marked status=0
+  total=$(wc -l < "$sites" | tr -d ' ')
+  marked=$(python3 -I "$MARKERS" loop-discard "$sites" "$lineview" "$files") || status=$?
+  [ "$status" -eq 0 ] || gate_reader_died_refusal "the marker walk (site_markers.py)" "$status" "What it did not read is unknown."
+  local verdicts
+  verdicts=$(printf '%s\n' "$marked" | awk -F'\t' '
+    /^STALE / { print; next }
+    /^MALFORMED / { print "CLASS " substr($0, 11) " (not // loop-discard: CLASS — WHY)"; next }
+    # path, the enclosing fn, FILE:LINE, CLASS, REASON
+    NF >= 4 {
+      if ($4 == "-") print "UNMARKED " $3 " in " $2
+      else if ($4 != "audited" && $4 != "unaudited") print "CLASS " $3 ": `" $4 "` is not a class (audited or unaudited)"
+      else if ($5 ~ /^[ \t]*$/) print "CLASS " $3 ": " $4 " with no reason"
+      else if ($4 == "audited") aud++
+      else un++
+    }
+    END { print "COUNT " aud + 0 " " un + 0 }' | sort -u)
+  local failed=0
+  if grep -q '^UNMARKED ' <<<"$verdicts"; then
+    grep '^UNMARKED ' <<<"$verdicts"
+    gate_error "a LoopBoundary discard carries no marker (above) — write '// loop-discard: unaudited — WHY' on the line above it, or '// loop-discard: audited — <the arm that asks the same question about the same pair>' if you are auditing it now"
+    failed=1
   fi
-  local counts total nent aud un
-  counts=$(printf '%s\n' "$report" | sed -n 's/^COUNT|//p')
-  total=${counts%%|*}; counts=${counts#*|}
-  nent=${counts%%|*}; counts=${counts#*|}
-  aud=${counts%%|*}; un=${counts#*|}
-  gate_ok "$total LoopBoundary discard(s) the matcher sees, each registered at its pinned count by one of $nent entries ($aud marked audited, $un unaudited)"
+  if grep -q '^CLASS ' <<<"$verdicts"; then
+    grep '^CLASS ' <<<"$verdicts"
+    gate_error "a loop-discard marker has a class that is neither audited nor unaudited, no reason, or does not parse (above)"
+    failed=1
+  fi
+  if grep -q '^STALE ' <<<"$verdicts"; then
+    grep '^STALE ' <<<"$verdicts"
+    gate_error "a loop-discard marker covers no discard (above; the walk up from every site stops before it, or its site is gone): remove it with the discard it was about"
+    failed=1
+  fi
+  [ "$failed" = 0 ] || exit 1
+  local counts
+  counts=$(sed -n 's/^COUNT //p' <<<"$verdicts")
+  gate_ok "$total LoopBoundary discard(s) the matcher sees, each marked at its site (${counts% *} audited, ${counts#* } unaudited)"
 }
 
 # --- THE FIXTURE ------------------------------------------------------
 #
-# THE CLEAN TREE IS WRITTEN FROM THE REGISTER ITSELF, which is the only
-# way a gate with these reds can have a passing fixture at all: every
-# entry must find exactly the number of discards it pins, so the fixture
-# plants that many. It is also a check on the register's own shape — an
-# entry whose `<fn>` or `<fragment>` the reader cannot reproduce fails
-# here rather than on a real tree.
-#
 # THE PLANTED SPELLING CYCLES through every form the two matchers
-# accept, so the clean fixture is where each one is shown to be READ,
-# and the firing planters below show them FIRE. Every planted site sits
-# under a COMMENT-ONLY LINE, and that is this fixture's second job: a
-# line carrying no code is not a record, and a reader that emitted one
-# would start a window at the comment and count every site here twice —
-# every entry MISCOUNTing at pinned+1. The pinned counts are what make
-# that a check rather than a hope.
+# accept, so the clean fixture is where each one is shown to be READ
+# (and its marker found), and the firing planters below show them FIRE.
+# Every planted site sits under a COMMENT-ONLY LINE as well as its
+# marker: a line carrying no code is not a record, and a reader that
+# emitted one would start a window at the comment and count a site twice
+# — the second copy unmarked, so the clean fixture reds.
+#
+# `PLANT_MARKER`, when set, is the marker text written on the line
+# directly above the planted site (`audited — …`); empty plants the site
+# unmarked.
+PLANT_MARKER=
+mk() {
+  [ -n "$PLANT_MARKER" ] && printf '%s// loop-discard: %s\n' "$1" "$PLANT_MARKER"
+  return 0
+}
 gate_plant_site() {
   local file=$1 item=$2 form=$3 frag=${4-}
   {
@@ -446,6 +367,7 @@ gate_plant_site() {
     printf '        // a comment-only line, which is not a record at all\n'
     case "$form" in
       wrapped-continue)
+        mk '        '
         printf '        let LoopBoundary::Cycle { first } = body\n'
         printf '            .get_loop(lk)\n'
         printf '            .ok_or_else(corrupt)?\n'
@@ -455,6 +377,7 @@ gate_plant_site() {
         printf '        };\n'
         printf '        use_it(first);\n' ;;
       wrapped-return)
+        mk '        '
         printf '        let LoopBoundary::Cycle { first } = body\n'
         printf '            .get_loop(lk)\n'
         printf '            .ok_or_else(corrupt)?\n'
@@ -464,47 +387,57 @@ gate_plant_site() {
         printf '        };\n'
         printf '        use_it(first);\n' ;;
       oneline)
+        mk '        '
         printf '        let LoopBoundary::Cycle { first } = lp.boundary else { continue; };\n'
         printf '        use_it(first);\n' ;;
       nested)
+        mk '        '
         printf '        let Some(LoopBoundary::Cycle { first }) = body.get_loop(lk).map(|l| l.boundary) else { return Vec::new(); };\n'
         printf '        use_it(first);\n' ;;
       no-space)
+        mk '        '
         printf '        let crate::entity::LoopBoundary::Empty { vertex } = lp.boundary else{break;};\n'
         printf '        use_it(vertex);\n' ;;
       arm-dotdot)
         printf '        match lp.boundary {\n'
+        mk '        '
         printf '        LoopBoundary::Empty { .. } => continue,\n'
         printf '        LoopBoundary::Cycle { first } => use_it(first),\n'
         printf '        }\n' ;;
       arm-underscore)
         printf '        match lp.boundary {\n'
+        mk '        '
         printf '        LoopBoundary::Cycle { first: _ } => return None,\n'
         printf '        LoopBoundary::Empty { vertex } => use_it(vertex),\n'
         printf '        }\n' ;;
       arm-named-underscore)
         printf '        match lp.boundary {\n'
+        mk '        '
         printf '        topo::LoopBoundary::Empty { vertex: _lone } => {}\n'
         printf '        topo::LoopBoundary::Cycle { first } => use_it(first),\n'
         printf '        }\n' ;;
       arm-or-pattern)
         printf '        match lp.boundary {\n'
+        mk '        '
         printf '        LoopBoundary::Empty { .. } | LoopBoundary::Cycle { .. } => continue,\n'
         printf '        }\n' ;;
       arm-self)
         printf '        match self {\n'
+        mk '        '
         printf '        Self::Empty { .. } => break,\n'
         printf '        Self::Cycle { first } => use_it(first),\n'
         printf '        }\n' ;;
       mirror-let)
         # A let-else over a mirror of the boundary (`UncheckedLoop`),
         # whose declaration `gate_plant_mirror` writes beside it.
+        mk '        '
         printf '        let UncheckedLoop::Cycle(cycle) = read else { return Err(lk); };\n'
         printf '        use_it(cycle);\n' ;;
       wrapped-arm)
         # An arm under one layer of wrapping, the way a walk that yields
         # `Result<UncheckedLoop, _>` is matched.
         printf '        match read {\n'
+        mk '        '
         printf '        Ok(UncheckedLoop::Lone(_)) => continue,\n'
         printf '        other => use_it(other),\n'
         printf '        }\n' ;;
@@ -512,14 +445,15 @@ gate_plant_site() {
         # An arm on a mirror variant only the planted declaration names:
         # the matcher reads it off the declaration, never a spelled list.
         printf '        match read {\n'
+        mk '        '
         printf '        UncheckedLoop::Torn(_) => continue,\n'
         printf '        other => use_it(other),\n'
         printf '        }\n' ;;
       arm-fragment)
-        # An entry whose fragment IS an arm (`<pattern> => return`):
-        # the arm is planted as the fragment says, so the head the
-        # matcher reads carries it verbatim.
+        # An arm whose pattern is given (`<pattern> => return`),
+        # planted verbatim.
         printf '        match lp.boundary {\n'
+        mk '        '
         printf '        %s false,\n' "$frag"
         printf '        other => use_it(other),\n'
         printf '        }\n' ;;
@@ -529,15 +463,10 @@ gate_plant_site() {
   } >> "$file"
 }
 
-# The forms the cycle draws from. `wrapped-continue` and
-# `wrapped-return` are also what a fragment naming `continue` or
-# `return` selects, and a fragment that is itself an arm
-# (`<pattern> => return`) is planted as that arm (`arm-fragment`), so
-# an entry whose fragment names neither cannot be planted and fails
-# the self-test — which is the point: a fragment the fixture cannot
-# reproduce is one the tree may not reproduce either.
+# The forms the clean fixture plants, every one under a marker.
 GATE_PLANT_FORMS=(wrapped-continue oneline nested no-space arm-dotdot
-  arm-underscore arm-named-underscore arm-or-pattern arm-self wrapped-return)
+  arm-underscore arm-named-underscore arm-or-pattern arm-self wrapped-return
+  mirror-let wrapped-arm mirror-arm)
 
 # The declaration of the boundary's mirror, which the matcher reads its
 # variants from (`gate_build_matchers`); `Torn` is a variant no spelled
@@ -546,61 +475,48 @@ gate_plant_mirror() {
   printf '/// A mirror of a loop boundary: [loop-boundary-mirror]\n#[derive(Clone)]\npub(crate) enum UncheckedLoop {\n    Lone(VertexKey),\n    Cycle(Vec<HalfEdgeKey>),\n    Torn(LoopKey),\n}\n' >> "$1"
 }
 
-# The form a fragment selects (above).
-gate_fragment_form() {
-  case "$1" in
-    *" => return") echo arm-fragment ;;
-    "let UncheckedLoop::"*) echo mirror-let ;;
-    *" continue") echo wrapped-continue ;;
-    *" return") echo wrapped-return ;;
-    *) echo unplantable ;;
-  esac
-}
-
+# Every form, marked, alternating the two classes; one fragment-shaped
+# arm (`<pattern> => return`) besides.
 gate_plant_clean() {
-  local t=$1 e file item frag count disp i form n=0
-  for e in "${REGISTER[@]}"; do
-    IFS='|' read -r file item frag count disp <<<"$e"
-    mkdir -p "$t/$(dirname "$file")"
-    for ((i = 0; i < count; i++)); do
-      if [ -z "$frag" ]; then
-        form=${GATE_PLANT_FORMS[$((n % ${#GATE_PLANT_FORMS[@]}))]}; n=$((n + 1))
-      else
-        form=$(gate_fragment_form "$frag")
-        [ "$form" = mirror-let ] && gate_plant_mirror "$t/$file"
-      fi
-      gate_plant_site "$t/$file" "$item" "$form" "$frag"
-    done
+  local t=$1 form n=0 file
+  gate_plant_clean_sources "$t"
+  mkdir -p "$t/crates/marked/src"
+  file=$t/crates/marked/src/lib.rs
+  gate_plant_mirror "$file"
+  for form in "${GATE_PLANT_FORMS[@]}"; do
+    if [ $((n % 2)) -eq 0 ]; then
+      PLANT_MARKER="audited — the arm beside it reads the other variant"
+    else
+      PLANT_MARKER="unaudited — no arm that asks the same question of the same pair is named"
+    fi
+    gate_plant_site "$file" "marked_$n" "$form"
+    n=$((n + 1))
   done
+  PLANT_MARKER="audited — refused by name"
+  gate_plant_site "$file" marked_fragment arm-fragment "crate::live::BoundaryMember::Isolated { .. } => return"
+  PLANT_MARKER=
 }
 
-plant_unregistered_let() {
+plant_unmarked_let() {
   mkdir -p "$1/crates/planted/src"
-  gate_plant_site "$1/crates/planted/src/lib.rs" arrived_unregistered oneline
+  gate_plant_site "$1/crates/planted/src/lib.rs" arrived_unmarked oneline
 }
 
-plant_unregistered_arm() {
+plant_unmarked_arm() {
   mkdir -p "$1/crates/planted/src"
-  gate_plant_site "$1/crates/planted/src/lib.rs" arrived_unregistered_arm arm-named-underscore
+  gate_plant_site "$1/crates/planted/src/lib.rs" arrived_unmarked_arm arm-named-underscore
 }
 
-# THE SAME DISCARD IN A FILE WHOSE PATH CARRIES A COLON, which is legal
-# here and in git. The case is asserted on the PATH the UNREG line
-# carries, not on the umbrella diagnosis: the reader keys every discard
-# on its FILE column, and read to the first colon it named
-# `crates/planted/src/a` — a path no register entry can name and no
-# reader can open — while giving that key to every other file whose path
-# begins the same way.
 # A discard on a mirror of the boundary, on a variant only the planted
 # declaration names: red, so the mirror's variants are read, not spelled.
-plant_unregistered_mirror() {
+plant_unmarked_mirror() {
   mkdir -p "$1/crates/planted/src"
   gate_plant_mirror "$1/crates/planted/src/lib.rs"
   gate_plant_site "$1/crates/planted/src/lib.rs" arrived_on_a_mirror mirror-arm
 }
 
-# An unregistered discard under one layer of wrapping (`Ok(…)`): red.
-plant_unregistered_wrapped_arm() {
+# An unmarked discard under one layer of wrapping (`Ok(…)`): red.
+plant_unmarked_wrapped_arm() {
   mkdir -p "$1/crates/planted/src"
   gate_plant_mirror "$1/crates/planted/src/lib.rs"
   gate_plant_site "$1/crates/planted/src/lib.rs" arrived_wrapped wrapped-arm
@@ -615,9 +531,20 @@ plant_unmarked_lookalike() {
   } > "$1/crates/planted/src/lib.rs"
 }
 
-plant_unregistered_colon_path() {
+# THE SAME DISCARD IN A FILE WHOSE PATH CARRIES A COLON, which is legal
+# here and in git. The case is asserted on the PATH the UNMARKED line
+# carries: read to the first colon, the reader named
+# `crates/planted/src/a` — a path no reader can open — and gave that key
+# to every other file whose path begins the same way.
+plant_unmarked_colon_path() {
   mkdir -p "$1/crates/planted/src"
   gate_plant_site "$1/crates/planted/src/a:b.rs" arrived_in_a_colon_path oneline
+}
+
+# The same discard in a colon path, marked: the marker is found there too.
+plant_marked_colon_path() {
+  mkdir -p "$1/crates/planted/src"
+  PLANT_MARKER="unaudited — open" gate_plant_site "$1/crates/planted/src/a:b.rs" marked_in_a_colon_path oneline
 }
 
 # A helper `fn` declared and closed inside the body that holds the
@@ -653,48 +580,37 @@ plant_array_type_signature() {
   } > "$1/crates/planted/src/lib.rs"
 }
 
-# One registered file rewritten with its `fn`s and none of their
-# discards: the entries survive, the sites do not, and every entry for
-# that file matches 0 where it pins at least 1.
-plant_registered_site_gone() {
-  local t=$1 e file item target
-  target=$(printf '%s' "${REGISTER[0]}" | cut -d'|' -f1)
-  : > "$t/$target"
-  for e in "${REGISTER[@]}"; do
-    IFS='|' read -r file item _ _ _ <<<"$e"
-    [ "$file" = "$target" ] || continue
-    printf 'fn %s() {}\n' "$item" >> "$t/$target"
-  done
+# A marker whose discard went away.
+plant_stale() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'fn gone() {\n    // loop-discard: audited — the discard went\n    let x = 1;\n}\n' > "$1/crates/planted/src/lib.rs"
 }
 
-# One more discard under a `fn` an entry already stands for. Without the
-# pinned count this is the absorbed site: it matches an existing key and
-# passes, taking that entry's disposition with it.
-plant_extra_site() {
-  local file=$1 item=$2 form=$3 frag=$4 t=$5
-  gate_plant_site "$t/$file" "$item" "$form" "$frag"
+# A marker of another class, and one with no reason.
+plant_bad_class() {
+  mkdir -p "$1/crates/planted/src"
+  PLANT_MARKER="maybe-audited — not a class" gate_plant_site "$1/crates/planted/src/lib.rs" bad_class oneline
 }
 
-# The register entries the absorbed-site cases plant beside: the first
-# one-site entry with no fragment, and the first entry a fragment
-# narrows, each with the form the clean fixture plants for it. Read off
-# REGISTER, so pruning an entry never leaves a case planting beside a
-# site that is gone.
-extra_site_args() {
-  local want_frag=$1 e file item frag count disp
-  for e in "${REGISTER[@]}"; do
-    IFS='|' read -r file item frag count disp <<<"$e"
-    if [ "$want_frag" = plain ] && [ -z "$frag" ] && [ "$count" = 1 ]; then
-      printf '%s\n%s\n%s\n\n' "$file" "$item" oneline
-      return 0
-    fi
-    if [ "$want_frag" = fragment ] && [ -n "$frag" ]; then
-      printf '%s\n%s\n%s\n%s\n' "$file" "$item" "$(gate_fragment_form "$frag")" "$frag"
-      return 0
-    fi
-  done
-  printf 'SELFTEST FAILED: REGISTER carries no %s entry to plant a second discard beside\n' "$want_frag" >&2
-  exit 1
+plant_no_reason() {
+  mkdir -p "$1/crates/planted/src"
+  PLANT_MARKER="audited" gate_plant_site "$1/crates/planted/src/lib.rs" no_reason oneline
+}
+
+# A second discard in the next statement under an audited one's marker:
+# without a marker of its own it does not inherit the audit.
+plant_second_under_one_marker() {
+  mkdir -p "$1/crates/planted/src"
+  {
+    printf 'fn two() {\n'
+    printf '    for lk in loops {\n'
+    printf '        // loop-discard: audited — the first one only\n'
+    printf '        let LoopBoundary::Cycle { first } = lp.boundary else { continue; };\n'
+    printf '        let LoopBoundary::Empty { vertex } = lq.boundary else { continue; };\n'
+    printf '        use_it(first, vertex);\n'
+    printf '    }\n'
+    printf '}\n'
+  } > "$1/crates/planted/src/lib.rs"
 }
 
 plant_other_enum_discard() {
@@ -743,70 +659,31 @@ plant_prose_and_predicate() {
   } > "$1/crates/planted/src/lib.rs"
 }
 
-# The MALFORMED red, which no fixture tree can reach: the register it
-# guards is baked into this file, so the case hands the gate a written
-# one instead.
-gate_selftest_malformed_register() {
-  local tmp out reg
-  tmp=$(mktemp -d)
-  gate_plant_clean "$tmp"
-  reg=$tmp/planted-register.txt
-  printf '%s\n' "${REGISTER[@]}" | sed '1s/|1|unaudited$/|1|maybe-audited/' > "$reg"
-  if out=$("$0" --root "$tmp" --register "$reg" 2>&1); then
-    rm -rf "$tmp"
-    printf 'SELFTEST FAILED: the gate PASSED on a register entry whose disposition is neither unaudited nor an audit\n%s\n' "$out" >&2
-    exit 1
-  fi
-  rm -rf "$tmp"
-  gate_selftest_assert_diagnosed "a malformed register entry" "$out"
-  case "$out" in
-    *MALFORMED*) ;;
-    *) printf 'SELFTEST FAILED (a malformed register entry): the gate fired for some OTHER reason:\n%s\n' "$out" >&2
-       exit 1 ;;
-  esac
-}
-
 gate_selftest() {
-  local want="the deferral register does not match the tree"
+  local want="carries no marker"
   gate_selftest_clean
   # The reader is awk, so an awk that cannot run is this gate's silent
   # failure: it produces no records, and no records is what a tree with
   # no discards produces.
   gate_selftest_without_tool awk "could not build the code-only"
-  gate_selftest_case "$want" plant_unregistered_let
-  gate_selftest_case "$want" plant_unregistered_arm
-  gate_selftest_case "UNREG|crates/planted/src/lib.rs|" plant_unregistered_mirror
-  gate_selftest_case "UNREG|crates/planted/src/lib.rs|" plant_unregistered_wrapped_arm
-  gate_selftest_case "|outer_holder|let LoopBoundary::Cycle" plant_nested_helper_fn
-  gate_selftest_case "|arrayed_signature|let LoopBoundary::Cycle" plant_array_type_signature
-  gate_selftest_case "UNREG|crates/planted/src/a:b.rs|" plant_unregistered_colon_path
-  gate_selftest_case "$want" plant_registered_site_gone
-  # A second discard under a one-site entry, and a second under an entry
-  # a FRAGMENT narrows — the two shapes a key without a count absorbs.
-  local -a args
-  mapfile -t args < <(extra_site_args plain)
-  [ "${#args[@]}" -eq 4 ] || { printf 'SELFTEST FAILED: no plain register entry to plant a second discard beside\n' >&2; exit 1; }
-  gate_selftest_case "matched 2" plant_extra_site "${args[@]}"
-  mapfile -t args < <(extra_site_args fragment)
-  [ "${#args[@]}" -eq 4 ] || { printf 'SELFTEST FAILED: no fragment register entry to plant a second discard beside\n' >&2; exit 1; }
-  gate_selftest_case "matched 2" plant_extra_site "${args[@]}"
-  gate_selftest_malformed_register
+  gate_selftest_case "$want" plant_unmarked_let
+  gate_selftest_case "$want" plant_unmarked_arm
+  gate_selftest_case "UNMARKED crates/planted/src/lib.rs:" plant_unmarked_mirror
+  gate_selftest_case "UNMARKED crates/planted/src/lib.rs:" plant_unmarked_wrapped_arm
+  gate_selftest_case "in outer_holder" plant_nested_helper_fn
+  gate_selftest_case "in arrayed_signature" plant_array_type_signature
+  gate_selftest_case "UNMARKED crates/planted/src/a:b.rs:" plant_unmarked_colon_path
+  gate_selftest_case "UNMARKED crates/planted/src/lib.rs:5 " plant_second_under_one_marker
+  gate_selftest_case "covers no discard" plant_stale
+  gate_selftest_case "is not a class" plant_bad_class
+  gate_selftest_case "with no reason" plant_no_reason
+  gate_selftest_passes "a marked discard in a file whose path carries a colon" plant_marked_colon_path
   gate_selftest_passes "a let-else and a match arm discarding some OTHER enum" plant_other_enum_discard
   gate_selftest_passes "a discard on an enum of the same shape that carries no mirror marker" plant_unmarked_lookalike
   gate_selftest_passes "a LoopBoundary value BOUND and used, not discarded" plant_bound_and_used
   gate_selftest_passes "the spelling in prose, in a doc comment, in a string literal and inside matches!" plant_prose_and_predicate
-  printf '%s selftest OK: passes a tree whose every discard is registered at its pinned count, across all ten spellings the matchers accept and with every site under a comment-only line, which the shared reader must not make a record of; fires on an unregistered let-else, an unregistered match arm, an unregistered discard on a variant only a marked mirror type declaration names, an unregistered arm under one layer of wrapping, an unregistered discard in a file whose PATH carries a colon — named whole in the line that reports it — a register entry whose site is gone, a malformed entry, and a second discard absorbed by a plain key or by a fragment; names the ENCLOSING fn rather than a closed helper; stays quiet on another enum, on an unmarked enum shaped like a mirror, on a bound-and-used value and on prose; and stays RED, with a diagnosis, when the reader itself cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a tree whose every discard is marked, across every spelling the matchers accept (mirror variants included) and with every site under a comment-only line, which the shared reader must not make a record of; fires on an unmarked let-else, an unmarked match arm, an unmarked discard on a variant only a marked mirror type declaration names, an unmarked arm under one layer of wrapping, an unmarked discard in a file whose PATH carries a colon — named whole in the line that reports it — a second discard in the statement under another one'"'"'s marker, a stale marker, a marker of no class and one with no reason; names the ENCLOSING fn rather than a closed helper; stays quiet on another enum, on an unmarked enum shaped like a mirror, on a bound-and-used value and on prose; and stays RED, with a diagnosis, when the reader itself cannot run\n' "$(gate_name)"
 }
 
-# `--register` is this gate's own flag, so it is taken out of argv
-# before lib.sh's parser — which rejects what it does not know — sees
-# the rest.
-GATE_ARGV=()
-while [ $# -gt 0 ]; do
-  case "$1" in
-    --register) GATE_REGISTER_FILE=${2:-}; shift 2 ;;
-    *) GATE_ARGV+=("$1"); shift ;;
-  esac
-done
-gate_parse_args ${GATE_ARGV[@]+"${GATE_ARGV[@]}"}
+gate_parse_args "$@"
 gate_main

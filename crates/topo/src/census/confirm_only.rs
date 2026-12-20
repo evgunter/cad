@@ -322,6 +322,8 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::EssentialCyclesUnpaired { .. }
         | ValidationError::RingMeetsRing { .. }
         | ValidationError::RingPairContactEscalated { .. }
+        | ValidationError::RingInsideRing { .. }
+        | ValidationError::RingPairNestingUndecided { .. }
         | ValidationError::PinchCornerCrossed { .. }
         | ValidationError::PinchCornerEscalated { .. }
         | ValidationError::TiedVertexUnread { .. }
@@ -368,11 +370,11 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::ScaffoldingEmptyLoop { .. }
         | ValidationError::ScaffoldingStrutVertex { .. }
         | ValidationError::ShellDisconnected { .. }
-        | ValidationError::NullScaffoldShared { .. }
+        | ValidationError::NoCarrierShared { .. }
         | ValidationError::LeakedNullFaceRecord { .. }
         | ValidationError::StaleNullFaceLoop { .. }
         | ValidationError::StaleNullFaceOwnership { .. }
-        | ValidationError::NullEdgeAtRest { .. }
+        | ValidationError::NoCarrierAtRest { .. }
         | ValidationError::NullFaceAtRest { .. } => Reading::NotConfirmed,
     }
 }

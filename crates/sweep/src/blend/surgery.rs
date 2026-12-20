@@ -935,13 +935,13 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     // convexity is.
     let minted_sense = |convexity: Convexity| match kind {
         BlendKind::Fillet => blend_sense(convexity),
-        BlendKind::Chamfer => true,
+        BlendKind::Chamfer => geom_brep::FaceSense::ALONG,
     };
     // A chamfer frustum has the cone's own chart normal, radially outward
     // whichever side the material is, so its bit is read off the side of
     // the generator the rim lies on, at the link's own middle on the
     // source body (`arms::frustum_rim_side`).
-    let link_sense = |link: &Link<T>| -> Result<bool, BlendError> {
+    let link_sense = |link: &Link<T>| -> Result<geom_brep::FaceSense, BlendError> {
         match kind {
             BlendKind::Chamfer if link.arm == BlendArm::CylinderPlaneCone => {
                 let (carrier, t0, t1) = super::battery::carrier_of(source, link.edge())?;
@@ -954,7 +954,8 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
                             "a chamfer frustum's side of its rim is not certain",
                         )
                     })?;
-                Ok((side.lo() > 0.0) == blend_sense(link.convexity))
+                let minted = blend_sense(link.convexity);
+                Ok(if side.lo() > 0.0 { minted } else { !minted })
             }
             _ => Ok(minted_sense(link.convexity)),
         }
@@ -2408,6 +2409,7 @@ pub(super) fn loop_walk<T: Decide>(
     body: &Body<T>,
     lp: LoopKey,
 ) -> Option<Vec<(HalfEdgeKey, VertexKey, EdgeKey)>> {
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let topo::LoopBoundary::Cycle { first } = body.get_loop(lp)?.boundary else {
         return None;
     };
@@ -2505,6 +2507,10 @@ fn ring_edge_unmetered(edge: EdgeKey) -> BlendError {
 /// bound: a cycle's refusal carries its least margin, never the first
 /// one its walk reaches, so the payload does not hang on cycle order and
 /// shrinking the radius by it is a recourse that reads clear.
+// sole-bounds: selection — the worse of two margins of one ring cycle: the margin is `min`, value
+// arithmetic, and the one bracket read (the `lo()` comparison) only SELECTS which input's `bounded`
+// flag rides with it. Both go to `ring_clearance`, which decides the margin, so it inherits that
+// door's DL5(b) disposition and no other
 fn worse<T: Bounds>((a, a_bounded): (T, bool), (b, b_bounded): (T, bool)) -> (T, bool) {
     (
         a.min(b),
@@ -2687,7 +2693,7 @@ pub(super) fn certified_curve<T: Real>(
 ) -> Result<&topo::EdgeCurve<T>, BlendError> {
     let at = EntityId::Edge(edge);
     body.stored_curve(edge).map_err(|e| match e {
-        topo::EulerOpError::NullScaffoldCurve { .. } => {
+        topo::EulerOpError::NoCarrierCurve { .. } => {
             scaffolding(at, "an edge carries no certified carrier")
         }
         topo::EulerOpError::Argument(topo::BadArgument::Stale { .. }) => {
@@ -2801,7 +2807,7 @@ trait ArcReads<T: Real> {
 
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: an arc's
 // closed-form extremes; arc_misses SELECTS between the ends and the whole circle (DL5(b), moved
-// from bounds_census)
+// from the sole-bound roster)
 impl<T: Decide + Bounds> ArcReads<T> for geom::Circle<T> {
     /// **Whether the arc over `(ta, tb)` certainly misses the circle
     /// point `q`**: `q`'s angle past `ta` ([`ArcReads::arc_past`], read in
@@ -2946,7 +2952,12 @@ impl<T: Decide + Bounds> ArcReads<T> for geom::Circle<T> {
 /// home's first translate is `past` itself, and the answer is
 /// exactly `past.lo > (tb − ta).hi` and `past.hi < τ`; outside it
 /// a further translate is tried, which is no reading `past` gives.
+// sole-bounds: selection — `ArcReads::arc_misses`' bracket read on the angle already taken, the
+// selection whose DL5(b) disposition is at that impl's `// bounds:` marker in surgery.rs (`impl
+// ArcReads for geom::Circle`, which gained `Decide`)
 fn past_misses<T: Bounds>(past: T, (ta, tb): (T, T)) -> bool {
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     !geom::periodic_window_may_hold(
         (past.lo(), past.hi()),
         (0.0, (tb - ta).hi()),
@@ -4153,6 +4164,8 @@ impl<T: Decide + Bounds> StripLevel<T> {
         let touch = (!sure(ARC_INTO, into, band)).then_some(-into);
         let alpha = (-k / reach).max(-T::one()).min(T::one()).acos();
         let mid = |x: T| geom_core::mid_param(x.lo(), x.hi());
+        // period: owed — should read its carrier's or chart's period; filed in
+        // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         let turns = |x: f64| x / core::f64::consts::TAU;
         let mut clipped = Vec::with_capacity(2 * windows.len());
         for clip in windows {
@@ -5142,12 +5155,27 @@ fn trim_chords<T: Decide>(
     })
 }
 
-/// One `mef` for one support's trim: the arc between the two feet, or
-/// the closed circle at the one foot a rim the charts did not split
-/// has. The carrier is the rim's own frame scaled to the trimline
-/// ([`scaled`]), so the arc's azimuths are inherited rather than
-/// reconstructed; the description pass restates it as the tangential
-/// contact locus once the band's torus exists.
+/// A trimline's spec: the arc of the trim circle `curve` over `window`.
+fn trim_spec<T: Decide>(
+    curve: &Curve3<T>,
+    window: (T, T),
+    rim_edge: EdgeKey,
+) -> Result<EdgeCurveSpec<T>, BlendError> {
+    EdgeCurveSpec::arc_of_circle(curve.clone(), window.0, window.1).ok_or_else(|| {
+        unbuilt_geometry(
+            EntityId::Edge(rim_edge),
+            "a rim band's trimline is not a circle, so it has no arc between its feet",
+        )
+    })
+}
+
+/// One `mef` for one support's trim: the arc of `curve` over `window`
+/// between the two feet, or, at the one foot a rim the charts did not
+/// split has, the whole trim circle from that foot round to it. The
+/// carrier is the rim's own frame scaled to the trimline ([`scaled`]),
+/// so the arc's azimuths are inherited rather than reconstructed; the
+/// description pass restates it as the tangential contact locus once
+/// the band's torus exists.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
 // only where ring_clearance and the piece meters do, as selections (DL5(b))
 #[allow(clippy::too_many_arguments)]
@@ -5161,24 +5189,7 @@ fn mef_trim<T: Decide + Bounds + topo::AtRestPolicy>(
     site: &'static str,
     tol: Tol,
 ) -> Result<topo::construction::MefCreated, BlendError> {
-    let (Some(v1), Some(v2)) = (
-        body.get_half_edge(he1).map(|h| h.start),
-        body.get_half_edge(he2).map(|h| h.start),
-    ) else {
-        return Err(unresolved(EntityId::HalfEdge(he1), "a trim chord's foot"));
-    };
-    let spec = if v1 == v2 {
-        let p = point_of(body, v1)
-            .ok_or_else(|| unresolved(EntityId::Vertex(v1), "a rim band's foot"))?;
-        EdgeCurveSpec::self_loop_circle_at(p)
-    } else {
-        EdgeCurveSpec::arc_of_circle(curve.clone(), window.0, window.1).ok_or_else(|| {
-            unbuilt_geometry(
-                EntityId::Edge(rim_edge),
-                "a rim band's trimline is not a circle, so it has no arc between its feet",
-            )
-        })?
-    };
+    let spec = trim_spec(curve, window, rim_edge)?;
     body.mef(
         MefSite::Chords { he1, he2 },
         spec,
@@ -5209,11 +5220,17 @@ fn mef_trim<T: Decide + Bounds + topo::AtRestPolicy>(
 ///
 /// The host keeps its key, its designations and its other rings, and
 /// the plus half runs as the multi-crossing trim's does.
+///
+/// The trim is the whole circle `curve` over `window`, from the foot
+/// round to it.
+#[allow(clippy::too_many_arguments)]
 fn lone_host_trim<T: Decide + topo::AtRestPolicy>(
     body: &mut Body<T>,
     rim_half: HalfEdgeKey,
     foot: VertexKey,
     strut: EdgeKey,
+    (curve, window): (&Curve3<T>, (T, T)),
+    rim_edge: EdgeKey,
     tol: Tol,
 ) -> Result<(topo::construction::MefCreated, EdgeKey), BlendError> {
     let Some((hp, hm)) = halves_of(body, strut) else {
@@ -5235,7 +5252,7 @@ fn lone_host_trim<T: Decide + topo::AtRestPolicy>(
     let trim = body
         .mef(
             MefSite::Lone { r#loop: host_loop },
-            EdgeCurveSpec::self_loop_circle_at(pf),
+            trim_spec(curve, window, rim_edge)?,
             FaceSurface::Inherit,
             tol,
         )
@@ -5756,7 +5773,15 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
         // chord spans two feet ([`lone_host_trim`]).
         let half = host_side_half(body, l0, rim.hosts[0])
             .ok_or_else(|| unresolved(EntityId::Edge(l0.edge()), "a rim arc's host-side half"))?;
-        let (trim, strut) = lone_host_trim(body, half, foot, strut, tol)?;
+        let (trim, strut) = lone_host_trim(
+            body,
+            half,
+            foot,
+            strut,
+            (&arcs[0].host_curve, arcs[0].host_window),
+            l0.edge(),
+            tol,
+        )?;
         host_feet[0] = HostAnchor::Strut { foot, strut };
         vec![trim]
     } else {
@@ -7165,7 +7190,7 @@ mod tests {
 
         let mut lone = topo::Body::<f64>::new();
         let seed = lone
-            .mvfs(geom_core::Point3::origin(), true)
+            .mvfs(geom_core::Point3::origin(), geom_brep::FaceSense::ALONG)
             .expect("mvfs seeds a lone vertex");
         let Err(e) = super::chord_site(&lone, seed.face, |_| true, 0, 1) else {
             panic!("a lone-vertex cycle has no chord site");
@@ -7246,7 +7271,7 @@ mod tests {
                 Point3::new(0.3, -0.2, -0.05),
                 0.09,
                 geom_core::Size::fixture(0.02),
-                false,
+                geom_brep::FaceSense::AGAINST,
                 Convexity::Convex,
                 geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
             ),
@@ -7752,6 +7777,10 @@ mod tests {
         use super::past_misses;
         use geom_core::{Bounds, Interval, Real};
         // The former predicate, the oracle every assertion below reads.
+        // sole-bounds: payload — a test-side ORACLE inside `misses_is_the_relative_bracket_read`,
+        // generic so the f64 and interval lanes are compared against one spelling: the former
+        // `ArcReads::arc_misses` predicate, whose bracket reads become the bool one `assert_eq!`
+        // compares and stop
         fn old_misses<T: Bounds>(past: T, (ta, tb): (T, T)) -> bool {
             (past - (tb - ta)).lo() > 0.0 && (T::tau() - past).lo() > 0.0
         }

@@ -144,8 +144,7 @@
 //! | `fillet_offset_line_circle` | \|ρ\| − \|h\| clearance | linear band; offset-carrier intersection (M5 S2) |
 //! | `fillet_offset_circles_external` | \|ρ₁\|+\|ρ₂\| − d | linear band; offset-carrier intersection (M5 S2) |
 //! | `fillet_offset_circles_internal` | d − \|\|ρ₁\|−\|ρ₂\|\| | linear band; offset-carrier intersection (M5 S2) |
-//! | `fillet_offset_lever` | \|ρ₂\| − C·R₂·scale²/(d·ε) | linear band; the arc×arc offset intersection's conditioning (M8) |
-//! | `fillet_enclosing_carrier` | ρ = R − σ·τ·r, one per circular leg | linear band; Negative is the permanently refused enclosing class (`crates/profile/README.md`) |
+//! | `fillet_enclosing_carrier` | ρ = R − σ·τ·r, one per circular leg | linear band; Negative is the permanently refused enclosing class and Zero the fillet circle that is the carrier itself (`crates/profile/README.md`) |
 //!
 //! Every `fillet_*` row above fires in
 //! the arc-carrier fillet construction (construction sugar's one
@@ -218,6 +217,7 @@ use crate::structure::{
 };
 use crate::{
     ConstructedLoop, ConstructedSegment, Profile, ProfileLoop, Segment, SketchPlane, StoredSegment,
+    Stride,
 };
 
 /// Identifies a segment of the *input* profile: `segment_index` k is the
@@ -878,7 +878,7 @@ impl core::fmt::Display for LoopRole {
 /// `Arc` to a circle carrier and `Line` to a line carrier).
 ///
 /// **A direction lives in the arm of its kind**: a line holds its
-/// director, an arc its two radials, so a line with radials or an arc
+/// director beside its length ([`Stride`]), an arc its two radials, so a line with radials or an arc
 /// with a director cannot be written. Each is a [`UnitVec2`]: the one
 /// the segment's construction made, carried, or for a segment that
 /// recorded none (a table's, or an arc read as a line) decided once, at
@@ -914,8 +914,10 @@ impl core::fmt::Display for LoopRole {
 pub enum SegmentKind<T: Real> {
     /// A straight segment on its chord.
     Line {
-        /// The unit director, start to end.
-        director: UnitVec2<T>,
+        /// The unit director, start to end, and the signed length along
+        /// it, minted together ([`Stride`]): the start plus the length
+        /// along the director is the end.
+        stride: Stride<T>,
     },
     /// A circular arc.
     Arc {
@@ -958,8 +960,8 @@ impl ValidatedSegment<f64> {
     /// [`ValidatedProfile::lift_onto`].
     fn lift<U: geom_core::PlaneUnitTarget>(self) -> ValidatedSegment<U> {
         let kind = match self.kind {
-            SegmentKind::Line { director } => SegmentKind::Line {
-                director: director.lifted(),
+            SegmentKind::Line { stride } => SegmentKind::Line {
+                stride: stride.lifted(),
             },
             SegmentKind::Arc { arc, turn, radials } => SegmentKind::Arc {
                 arc: arc.map(geom_core::test_support::fixture::<U>),
@@ -1348,7 +1350,7 @@ impl<T: geom_core::spline::SpanLocate> ValidatedProfile<T> {
     /// they are. Where they are not (validation's own mint of a quotient
     /// over points, or a verb's direction over a box), the channel's
     /// direction is minted again at the channel's own points by the one
-    /// mint validation uses (`seg::mint_director`, `seg::mint_radial`),
+    /// mint validation uses (`seg::mint_stride`, `seg::mint_radial`),
     /// so it agrees with what the `f64` witness stores to that mint's
     /// rounding.
     ///
@@ -1397,12 +1399,16 @@ impl<T: geom_core::spline::SpanLocate> ValidatedProfile<T> {
                         }
                     };
                     let kind = match s.kind {
-                        SegmentKind::Line { director } => {
-                            let frame = seg::ChordFrame::of(start, end);
-                            let Ok(mint) =
-                                seg::mint_director(frame.chord, UnitVec2::normalized(frame.chord));
+                        SegmentKind::Line { stride } => {
+                            let point = stride.value_channel();
+                            let (d, l) = (point.director().get(), point.length());
                             SegmentKind::Line {
-                                director: vec2(director, mint),
+                                stride: if d.x.is_nan() || d.y.is_nan() || l.is_nan() {
+                                    let Ok(mint) = seg::mint_stride(end - start);
+                                    mint
+                                } else {
+                                    point
+                                },
                             }
                         }
                         SegmentKind::Arc {
@@ -2441,8 +2447,8 @@ fn lex_less<T: Decide>(p: Point2<T>, q: Point2<T>) -> Result<bool, Escalation> {
 /// The index of a chain's lexicographically minimal vertex — the
 /// containment representative point.
 ///
-/// **Not the decided argmin** (`scripts/gates/argmin-folds.tsv`,
-/// lex-total): the order is strict and total on what this fold reads, so
+/// **Not the decided argmin** (`argmin-folds.sh`, class lex-total):
+/// the order is strict and total on what this fold reads, so
 /// the fold's n − 1 reads find the minimum the door's every-pair read
 /// would. Its band is `prove`'s hairline (the exact-order band, module
 /// docs), not the tolerance band: a tie there is two coordinates at most
@@ -2459,6 +2465,8 @@ fn lex_min_index<T: Decide>(
     vertices: &[Point2<T>],
     loop_index: usize,
 ) -> Result<usize, ProfileError> {
+    // argmin-fold: lex-total — a strict total order on what the fold reads, so its n − 1 reads
+    // find the door's minimum (the doc above)
     let mut best = 0;
     for i in 1..vertices.len() {
         if lex_less(vertices[i], vertices[best]).map_err(|source| {

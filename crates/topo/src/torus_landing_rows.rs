@@ -136,7 +136,7 @@ fn every_certified_root_lands_on_the_tube_or_the_consumer_refuses() {
             face,
             crate::euler::FaceSurface::New {
                 surface: surface.clone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

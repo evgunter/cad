@@ -2,11 +2,12 @@
 id: a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate
 kind: issue
 title: A spline wall against itself at its collapsed side has no certificate, so every pinned-corner and lune loft refuses CollapsedChart at the at-rest gate
-status: open
+status: dispatched
 opened: 2026-12-07
 priority: P1
 cost: H
 refs: [a-whole-patch-with-a-placed-collapsed-side-is-presented-as-a-plain-rectangle, a-pinned-corner-lofts-walls-read-as-crossing-at-distance-zero]
+branch: embed/collapsed-side-certificate
 ---
 
 ## Finding
@@ -141,3 +142,40 @@ set) fails on main `d605af56e6` with `Uncertified { 3, 6, Vertex(1) }`, the
 same message with and without PR 9186's `injective.rs`. Seen by reviewer B
 of 9186 (`~/.local/share/cad-work/banded-meridian-scratch/review-B.md`), not
 bisected. Noted here, not filed again.
+
+## Re-measured (2026-12-20, EMBED measurement lane)
+
+On `origin/main` `faae27bf1b` (near-run in), gate profile (dev,
+opt-level 1).
+
+**(1) The witness.** The pins in `sweep::all`
+`a_wall_against_itself_at_its_collapsed_side` all pass at ε 1e-9 and
+1e-12. `a_pinned_corners_wall_refuses_at_its_collapsed_side_at_f64` and
+`a_lunes_wall_refuses_at_a_collapsed_side_at_f64` read
+`CollapsedChart` at a NURBS wall naming the collapse vertex, in every
+pose. `a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval`
+is still red where its `pinned_red` row holds it: turned, the pole pair
+refuses `Uncertified { 3v1, 6v1, Vertex(1v1), Departure }` before the
+walk reaches the self-pair
+(`work/embedsmooth/the-departure-arm-refuses-a-pinned-corners-pole-pair-at-interval-where-f64-holds-it.md`).
+
+**(2) What moved.** Nothing on the self-pair. The raising site is the
+same: `injective.rs` `certify_self` (≈1541; its `CollapsedChart` return
+≈1554). `first_order` (≈20269) raises the same refusal at the departure's
+presentation, which the pins do not tell apart. The Interval pin was
+added after this row was filed (`b27923ed61`, GREEN).
+
+**(3) Cause.** As filed: no arm certifies a spline wall against itself
+at a side its chart collapses to a point, nor a two-face pair at the
+collapsed vertex. Not traced further here.
+
+**(4) Class (c), a unit of its own**: a certificate at a collapsed
+side, for the self-pair and for the two-face pairs at `V`. The row's
+"A candidate, not a decision" (the blow-up `S − V = u·D`) and its flaws
+(a) to (e) are where it starts. It waits on no in-flight EMBED unit.
+EMBEDCHART's
+`a-whole-patch-with-a-placed-collapsed-side-is-presented-as-a-plain-rectangle`
+is to be traced first, as this row says. If the blow-up's admissibility
+(flaws (a) and (d)) turns out to need a ruling, it becomes (d).
+
+**Same-base reading against no-run-gate (2026-12-20).** `embed/no-run-gate` head `72682e4ba2` alone, against its merge-base with main, `c91b10709d` (2026-12-13), both in the gate profile with the same scratch probes: the f64 pins read `CollapsedChart` on both, and the Interval pinned corner refuses `Uncertified { 3v1, 6v1, Vertex 1v1, Departure }` on both. The lever is not its cause.

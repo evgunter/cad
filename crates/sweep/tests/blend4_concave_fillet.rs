@@ -276,7 +276,7 @@ fn the_filleted_cavity() {
             "a fillet corner patch is a sphere octant"
         );
         assert!(
-            !f.sense,
+            f.sense == geom_brep::FaceSense::AGAINST,
             "a concave octant's material lies outside its ball, so the chart \
              normal (outward radial) is folded"
         );

@@ -1140,20 +1140,26 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
     }
     let piece = |a: Point2<T>, b: Point2<T>, kind| SweptSeg { a, b, kind, ..seg };
     match seg.kind.get() {
-        profile::SegmentKind::Line { .. } => {
+        profile::SegmentKind::Line { stride } => {
             // A crease value is structure: the strip's `u` knots are the
             // sections' sub-arc breaks `k/m`, unioned, so a constant.
             // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
             //   place: a crease value of the compatible strip's u knots (the sections' sub-arc
             //   breaks k/m and a line's 0 and 1, unioned), where a line section is cut
-            let at = |u: f64| seg.a + (seg.b - seg.a) * T::from_f64(u);
-            let points: Vec<Point2<T>> = core::iter::once(seg.a)
-                .chain(cuts.iter().map(|&u| at(u)))
-                .chain(core::iter::once(seg.b))
+            let fractions: Vec<T> = core::iter::once(T::zero())
+                .chain(cuts.iter().map(|&u| T::from_f64(u)))
+                .chain(core::iter::once(T::one()))
                 .collect();
-            Ok(points
+            let last = fractions.len() - 2;
+            Ok(fractions
                 .windows(2)
-                .map(|w| piece(w[0], w[1], seg.kind))
+                .enumerate()
+                .map(|(i, f)| {
+                    let at = |u: T| stride.part(u).end_from(seg.a);
+                    let a = if i == 0 { seg.a } else { at(f[0]) };
+                    let b = if i == last { seg.b } else { at(f[1]) };
+                    piece(a, b, seg.kind.line_part(f[1] - f[0]))
+                })
                 .collect())
         }
         profile::SegmentKind::Arc {
@@ -1425,7 +1431,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         surface: Surface::Nurbs(Arc::clone(&walls[li][j][s])),
         // The skinned chart's normal points out of the material
         // (module docs).
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
 
     // ---- Phases 1–2: the bottom lamina and its hole rings, extrude's
@@ -1441,7 +1447,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     let mut body = built.begin_surgery();
     let bottom_cap = FaceSurface::New {
         surface: cap_plane(place_bottom.frame(), false, CapEnd::Start),
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let lamina_loops: Vec<&[SweptSeg<T>]> = bloops.iter().map(|segs| &segs[..]).collect();
     let lamina = crate::swept::lay_lamina(
@@ -1538,7 +1544,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         top_face,
         FaceSurface::New {
             surface: cap_plane(place_top.frame(), false, CapEnd::End),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )?;
 

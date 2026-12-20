@@ -727,6 +727,9 @@ impl<T: Real> BoundaryMember<'_, T> {
     /// reads the loop itself through [`FaceView::loops`], since no
     /// half-edge may claim it.
     pub(crate) fn half_edge(&self) -> Option<HalfEdgeKey> {
+        // loop-discard: audited — a lone-vertex loop holds no half-edge and no edge, so it bounds
+        // no area and a reader of half-edges has nothing to walk; its vertex is still yielded by
+        // the walk (BoundaryMember::vertex, Body::member_point) to every reader of points
         let BoundaryMember::Edge { he, .. } = *self else {
             return None;
         };
@@ -787,7 +790,7 @@ impl<'a, T: Real> FaceView<'a, T> {
 
     /// The face's orientation against its surface's chart
     /// ([`Face::sense`]).
-    pub fn sense(self) -> bool {
+    pub fn sense(self) -> geom_brep::FaceSense {
         self.record.sense
     }
 
@@ -867,6 +870,9 @@ impl<'a, T: Real> FaceView<'a, T> {
     #[track_caller]
     pub(crate) fn outer_cycle(self) -> Option<Vec<HalfEdgeKey>> {
         let (lk, l) = self.outer();
+        // loop-discard: audited — the discarded variant is answered — a non-cycle outline returns
+        // None, which face_azimuth_window hands back as no window; every caller reads the face out
+        // of its class
         let LoopBoundary::Cycle { first } = l.boundary else {
             return None;
         };
@@ -888,6 +894,9 @@ impl<'a, T: Real> FaceView<'a, T> {
     pub fn cycle_loops(self) -> impl Iterator<Item = (CycleLoop<'a, T>, LoopRole)> + 'a {
         let body = self.body;
         self.loops().filter_map(move |(key, record, role)| {
+            // loop-discard: audited — half_edge's disposition — a lone-vertex loop holds no half-
+            // edge, so a question asked of one loop's half-edges has nothing to read of it; a
+            // question about the region reads area_loops, which answers both lone shapes
             let LoopBoundary::Cycle { first } = record.boundary else {
                 return None;
             };
@@ -1034,6 +1043,8 @@ impl<'a, T: Real> FaceView<'a, T> {
         let body = self.body;
         self.boundary()
             .filter_map(|member| {
+                // loop-discard: audited — half_edge's disposition — a lone-vertex loop has no edge,
+                // so it is no edge of the face
                 let BoundaryMember::Edge { he, half, edge } = member else {
                     return None;
                 };

@@ -114,6 +114,8 @@ pub(crate) fn status_ui(
             followed = followed.take().or(link);
         });
     };
+    // failure-read: admitted — the one drawer: the failure's words, carried refusals and site, and
+    // its badge
     if let RowStatus::Failed {
         failure,
         carried,
@@ -138,6 +140,7 @@ pub(crate) fn status_ui(
             AssertionVerdict::Unevaluated {
                 reason: reason @ UnevaluatedReason::Indeterminate { .. },
             } => {
+                // reads-at: at_rest — an assertion's measurement is read at rest
                 let reason = reason.render(pncad::geom_brep::recourse::Reading::AtRest);
                 pieces.add(ui, ("readout", String::new()), |ui| {
                     crate::widgets::message_toned(ui, reason, theme, frame::Tone::Advisory);
@@ -317,6 +320,8 @@ fn verdict(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme, notation: Notation) 
                 ui.label(detail);
             }
         }
+        // failure-read: admitted — the one drawer: the failure's words, carried refusals and site,
+        // and its badge
         RowStatus::Unevaluated | RowStatus::Poisoned { .. } | RowStatus::Failed { .. } => {
             ui.label(toned(row.status.badge(), theme, row.tone()));
         }
@@ -1368,6 +1373,8 @@ mod tests {
     impl MeasureFixture {
         /// What `id` evaluated to.
         fn payload(&self, id: RecipeNodeId) -> Option<&pncad::document::ValuePayload<f64>> {
+            // standing-read: admitted — a unit test's premise: reads the measure's payload to name
+            // the reason it expects, and draws nothing
             self.evaluation.usable(id).ok().map(|value| &value.payload)
         }
 
@@ -1631,14 +1638,15 @@ mod tests {
 
     /// **A certified clearance row paints its equation, then its
     /// answer**: a violated requirement's state loud and the pair that
-    /// violates it beside it, a passing one quiet, an owed one
+    /// violates it beside it, or the material its seats share, a passing
+    /// one quiet, an owed one
     /// `certifying…` — and no refusal line under any of them.
     ///
     /// Red if `verdict` drops the equation or the pair's distance, or
     /// `Cleared::tone` reads a violation as advisory.
     #[test]
     fn a_certified_clearance_row_paints_its_equation_and_its_answer() {
-        use pncad::analysis::{ClearanceOutcome, PairOfPoints};
+        use pncad::analysis::{BuriedPoint, ClearanceEvidence, ClearanceOutcome, PairOfPoints};
         use pncad::document::ClearanceBounds;
         use tree::{Bound, Certified, Cleared};
         let id = RecipeNodeId::new(0, test_utils::refusal::tagged(9));
@@ -1657,20 +1665,36 @@ mod tests {
             })),
             ..placer_refused_row(None)
         };
-        let violated = Certified::Answered(ClearanceOutcome::Violated(PairOfPoints {
-            a: [0.02, 0.0, 0.0],
-            b: [0.03, 0.0, 0.0],
-            distance: 0.01,
-            face_a: pncad::topo::FaceKey::default(),
-            face_b: pncad::topo::FaceKey::default(),
-            bodies: [(id, 0); 2],
-        }));
+        let violated = Certified::Answered(ClearanceOutcome::Violated(ClearanceEvidence::Pair(
+            PairOfPoints {
+                a: [0.02, 0.0, 0.0],
+                b: [0.03, 0.0, 0.0],
+                distance: 0.01,
+                face_a: pncad::topo::FaceKey::default(),
+                face_b: pncad::topo::FaceKey::default(),
+                bodies: [(id, 0); 2],
+            },
+        )));
+        let buried = Certified::Answered(ClearanceOutcome::Violated(ClearanceEvidence::Buried(
+            BuriedPoint {
+                at: [0.02, 0.0, 0.0],
+                seat: pncad::analysis::Which::First,
+                face: pncad::topo::FaceKey::default(),
+                bodies: [(id, 0); 2],
+            },
+        )));
         let equation = "clearance(\"left\" (0009), \"right\" (000a)) ≥ 0.02 m";
         for (answer, state, detail, loud) in [
             (
                 violated,
                 "Violated",
                 Some("a violating pair 0.01 m apart"),
+                true,
+            ),
+            (
+                buried,
+                "Violated",
+                Some("the two share material, 0 apart"),
                 true,
             ),
             (

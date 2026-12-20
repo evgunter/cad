@@ -62,6 +62,7 @@ pub mod certify;
 pub mod chart_image;
 pub mod chart_singularity;
 pub mod conic_bend;
+pub(crate) mod conic_distance;
 pub mod curvature_arm;
 pub mod curve_face;
 pub mod curve_pair;
@@ -87,6 +88,7 @@ mod exact_q;
 pub mod extent;
 pub mod fitted_lane;
 pub mod reach;
+pub mod stopped_foot;
 
 /// The seal of the lane traits (`NurbsLaneOf`, `SplineFootOf`,
 /// `FittedLaneOf`, `OffsetFitLaneOf`, `SsiLaneOf`): each is implemented
@@ -108,6 +110,7 @@ mod lane_seal {
     impl<T: geom_core::Certifies> Sealed for crate::OffsetFitLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::SsiLane<T> {}
 }
+pub mod face_sense;
 #[cfg(test)]
 mod grid_offsets;
 pub mod half_angle;
@@ -146,6 +149,7 @@ pub mod rows;
 pub mod sector_shape;
 pub mod session_box;
 pub(crate) mod shape_operator;
+pub mod shared_run;
 pub mod span_height;
 pub mod ssi;
 pub mod tangent;
@@ -213,24 +217,27 @@ pub use enters::{
     enters_material_at_reach, enters_material_order2, enters_material_reported, normal_alignment,
     parting, parting_arm, parting_side, rise, tied_germ_turn,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use extent::with_near_run_start;
 pub use extent::{
-    AnchorPlace, BoundaryStations, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds,
-    PlacedReach, Reach, SideLength, SpanPiece, anchored_at, box_reach, centre_line, cover_diameter,
-    decide_at_lever, decide_at_lever_off, decide_at_levers, edge_coordinate_along_below,
-    edge_extent_inf, edge_extent_sup, edge_reach_bounds, edges_extent_inf, oval_clearance,
-    points_diameter, points_lever_from, span_pieced, span_pieces, span_reach_bounds,
-    surface_anchored_at,
+    AnchorPlace, BoundaryStations, Bounded, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds,
+    LeverSide, NearRun, PlacedReach, Reach, RunFrom, RunPart, SideLength, SpanGap, SpanPiece,
+    Spread, anchored_at, box_reach, centre_line, cover_diameter, decide_at_lever,
+    decide_at_lever_off, decide_at_levers, edge_coordinate_along_below, edge_extent_inf,
+    edge_extent_sup, edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter,
+    points_lever_from, settle_at_bounds, settle_at_sides, span_gap_from_below, span_pieced,
+    span_pieces, span_reach_bounds, surface_anchored_at,
 };
+pub use face_sense::FaceSense;
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
 pub use implicit::{
-    CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, TorusDegreeTwo,
-    circle_sphere_harmonic, cone_elevation, conic_cone_form, conic_cone_residual,
-    conic_cylinder_form, conic_quadric_residual, conic_sphere_form, conic_torus_form,
-    conic_torus_implicit, conic_torus_jet, conic_torus_residual, graph_acceleration,
+    CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, circle_sphere_harmonic,
+    cone_elevation, conic_cone_form, conic_cone_residual, conic_cylinder_form,
+    conic_quadric_residual, conic_sphere_form, conic_torus_form, graph_acceleration,
     implicit_gradient, implicit_graph_acceleration, implicit_hessian, implicit_hessian_form,
     implicit_max_normal_curvature, implicit_outward_normal, implicit_residual,
     implicit_section_acceleration, min_radius_of_curvature, min_radius_of_curvature_toward,
-    one_sheet_radius, ring_floor,
+    one_sheet_radius,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use intersect::apex_ruling_miss;
@@ -323,6 +330,10 @@ pub use reach::{
     TangentFree, ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
 };
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
+pub use shared_run::{
+    AlongDomain, ChartBoundary, ChartPiece, ChartStep, FaceRun, RunLocus, RunUnread, SagittaArm,
+    SharedRun, chord_slack, loop_ends, shared_run,
+};
 pub use ssi::{
     BandVerdict, BoundaryChart, BoundaryPoint, BoundarySection, ChartAxis, ChartCorner, ChartEnd,
     ChartSide, ChartSpeedRefusal, ChartedNurbs, DomainField, ExhaustLane, Exhaustiveness,

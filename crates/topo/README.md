@@ -1013,7 +1013,16 @@ reparents only within one shell (`EulerOpError::CrossShell`).
      (`crates/geom-core/README.md`, the consumed extent). A touch is
      used only on its locus, so a face–face tangency is read over the
      two faces' meet (the region both can occupy), at the door that
-     records it and at rest alike. A coincidence makes the two cells
+     records it and at rest alike. Its second order is the faces' parting
+     where they run beside each other off the locus, so it is levered at
+     how far both run off it: on each side of the locus, the lesser of
+     the two faces' runs across it in the plane they share there, and
+     the greater of the two sides. That run is a margin like any other:
+     two faces whose run is Zero meet only on the locus, have no second
+     order to read, and hold their tangency on the first-order readings
+     alone; a run in the sliver band refuses; a definite run levers the
+     second order. A run that cannot be read across the locus is not
+     certifiable, and no wider extent stands in for it. A coincidence makes the two cells
      one over all of both, so it is read over their union.
    - Certification runs **both directions and never scans-to-bless in
      either**: a census finding with no backing record is never silently
@@ -1528,11 +1537,22 @@ stand there. `Undecided` escalates
 `pair_contact` reads the same pair by), read over both faces at each
 crossing the pair is asked about: `SameOpposite` is `OppositeSides`, `SameOriented` is
 `SameSide`, and two distinct planes answer for nothing. The census reads sides in three
-other places, all through the touch analysis's `rest` module: pass 4,
-of an edge lying in a face of its own solid (`edge_in_own_face`, by
-`rest::judge`, a cylinder or cone face the edge is a ruling of read as
-its chord across the edge, `FaceSector::chord`); arm 2's touches between two solids
-(`TouchSite::verdict`, by `rest::judge`); and every point where one
+other places. Along one line it reads them by one wedge reading: two
+coincident edges' material wedges (pass 5, `line_wedges`, the reading
+the Boolean's result gate takes too), and an edge lying in a face of its
+own solid, planar or curved (pass 4, `edge_in_own_face`), each edge's
+wedge from its two faces' sheets at a point, a direction strictly inside
+it by tier 3's pinch-corner reading under names of its own, and a face
+as the straight wedge its tangent plane makes. Against a planar face,
+a wall on its plane is read one order down by `rest::judge`, and so is
+every edge with a cylinder or cone face it is a ruling of, that face
+read as its chord across the edge (`FaceSector::chord`): the wedge
+reading would take such a face's side from its tangent at the edge's
+length, where the arc may already have bent back across the plane, and
+the chord reading takes it at the face's own lever. A wall on a curved
+face's tangent plane refuses in band. The other two places read through the touch analysis's `rest` module: arm 2's
+touches between two solids (`TouchSite::verdict`, by `rest::judge`);
+and every point where one
 solid touches itself, its whole link there (`sweep_self_touch_points`,
 by `rest::one_material`), a link holding a curved face, a face with a
 curved edge held at its corner, a planar face with a spline edge, or a

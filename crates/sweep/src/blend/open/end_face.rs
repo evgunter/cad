@@ -384,6 +384,10 @@ enum SectionShape<T: Real> {
     Ellipse(geom::Ellipse<T>),
 }
 
+// sole-bounds: selection — the cut-off's round-section depth (`scaled`, `depth`) for the sliver
+// meter. It reads no bracket itself — scaled radii by arithmetic alone — and its result is one term
+// of `CapSliver::clearance`, the margin `ring_clearance` decides, so it inherits that door's DL5(b)
+// disposition and no other
 impl<T: Bounds> SectionFrame<T> {
     /// The section's conic.
     fn conic(&self) -> &dyn geom::Conic<T> {
@@ -681,6 +685,10 @@ fn apart<T: Decide + Bounds>(a: Piece<'_, T>, b: Piece<'_, T>, n: Vec3<T>) -> Op
 /// and a segment** (`None` when the piece is not a segment), read as a
 /// distance from the point the conic stores
 /// ([`geom::Position::segment_distance_over`]).
+// sole-bounds: selection — `apart`'s segment-against-a-conic reading: it reads no bracket itself
+// (its reads are `Position::segment_distance_over`'s), and its result is one term of
+// `CapSliver::inside_point` or `ring_inside`, which only `sure` decides, so it inherits that door's
+// DL5(b) disposition and no other
 fn conic_off_segment<T: Bounds>(
     k: &dyn geom::Conic<T>,
     window: (T, T),

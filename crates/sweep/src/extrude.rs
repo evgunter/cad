@@ -116,7 +116,7 @@ use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey};
 use crate::swept;
 use crate::swept::{
     CapEnd, Collapsed, CosurfaceNames, Placing, SweptChord, Unit3, cap_plane, decide,
-    face_surface_key, placed_segment_spec, sketch_chord, sketch_direction,
+    face_surface_key, placed_segment_spec, sketch_direction,
 };
 
 /// The predicate names this verb's cosurface decision reports under
@@ -563,7 +563,7 @@ impl ExtrudeError {
             ),
             Self::SmoothJoinRefuted { edge, mixed } => write!(
                 f,
-                "along the join {edge:?}, {mixed}. {}",
+                "along the join {edge}, {mixed}. {}",
                 geom_core::MOVE_RECOURSE
             ),
             Self::Op { source } => {
@@ -616,7 +616,7 @@ pub(crate) struct WallSeg<T: Real> {
     /// circle alone, so the extrusion direction (the swept reversal)
     /// never enters. Line walls face outward by construction:
     /// always `true`.
-    pub(crate) wall_sense: bool,
+    pub(crate) wall_sense: geom_brep::FaceSense,
 }
 
 /// Builds the swept traversal of one canonical loop and attaches each
@@ -645,10 +645,12 @@ pub(crate) fn wall_segments<T: Real>(lp: &ValidatedLoop<T>, reverse: bool) -> Ve
 /// from the chord — which is [`swept::centre_on_material_side`], the
 /// same rule and the same body revolve's arc walls use. Line walls are
 /// outward by construction.
-fn wall_sense_of<T: Real>(s: &profile::ValidatedSegment<T>) -> bool {
+fn wall_sense_of<T: Real>(s: &profile::ValidatedSegment<T>) -> geom_brep::FaceSense {
     match s.kind {
-        SegmentKind::Line { .. } => true,
-        SegmentKind::Arc { turn, .. } => swept::centre_on_material_side(turn),
+        SegmentKind::Line { .. } => geom_brep::FaceSense::ALONG,
+        SegmentKind::Arc { turn, .. } => {
+            geom_brep::FaceSense::of_same_sense(swept::centre_on_material_side(turn))
+        }
     }
 }
 
@@ -1116,7 +1118,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
     let mut body = built.begin_surgery();
     let bottom_cap = FaceSurface::New {
         surface: cap_plane(ctx.place, reverse, CapEnd::Start),
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let loops: Vec<&[WallSeg<T>]> = runs.iter().map(|lp| &lp.segs[..]).collect();
     let lamina = swept::lay_lamina(
@@ -1166,7 +1168,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
         top_face,
         FaceSurface::New {
             surface: cap_plane(ctx.top_place, reverse, CapEnd::End),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )?;
 
@@ -1329,7 +1331,7 @@ fn sweep_full_turn<T: Decide + topo::AtRestPolicy>(
     let turn = swept::build_full_turn(
         body,
         r#loop,
-        q,
+        (q, swept::Far::Placed),
         placed_segment_spec(seg, ctx.top_place, far, ctx.tol),
         wall,
         strut,
@@ -1404,41 +1406,41 @@ fn side_surface<T: Decide>(
     }
     let surface = match segs[j].chord.kind.get() {
         // A line wall's origin is the middle of the wall, from the
-        // construction alone: the placed start, half the segment's own
-        // length along its frame-turned direction, and half the sweep.
+        // construction alone: the placed start, half the side's recorded
+        // length along its frame-turned director, and half the sweep.
         // It is where the four corners' centroid stood when the wall was
         // fitted to them, to rounding, and where a reader of a face's
         // point expects it; nothing is fitted or read back.
         //
         // Along the normal the wall's frame is the sketch frame turned
-        // onto the segment's direction ([`Placing::frame_toward`]), its
+        // onto the segment's director ([`Placing::frame_onto`]), its
         // axes re-chosen among their own so the normal is the right
         // normal the course signs: rigid by construction, so nothing is
         // re-squared. Along a vector the normal is a cross product, which
         // no frame's axis is, and the wall's frame is minted from it and
         // the direction, its length decided.
-        SegmentKind::Line { .. } => {
-            let (d, length) = sketch_chord(&segs[j]);
-            let along = place.direction(d);
+        SegmentKind::Line { stride } => {
+            let length = stride.length();
+            let along = place.direction(stride.director());
             let half = T::from_f64(0.5);
             let origin = qs[j] + along.get() * (length * half) + sweep.w * half;
             let frame = match course {
                 // Along the normal the frame is turned onto the segment's
-                // right normal ([`swept::sketch_right_vector`]): its `u` is
+                // right normal ([`swept::sketch_right_normal`]): its `u` is
                 // that normal placed and its `v` the direction, so the
                 // wall is its axes cycled (`u = v`, `v = w`, `w = u`), no
                 // axis negated. Against the normal it is turned onto the
                 // direction itself: `u` the direction, `w` its left normal
                 // placed (the course's), `v` the station's normal reversed.
                 Course::Normal { reversed: false } => {
-                    let turned = place.frame_toward(swept::sketch_right_vector(&segs[j]));
+                    let turned = place.frame_onto(swept::sketch_right_normal(stride));
                     let Some(wall) = turned.with_signed_axes((1, false), (2, false)) else {
                         unreachable!("v and w are two axes")
                     };
                     geom::Frame::of_motion(&wall.with_origin(origin))
                 }
                 Course::Normal { reversed: true } => {
-                    let turned = place.frame_toward(swept::sketch_vector(&segs[j]));
+                    let turned = place.frame_onto(stride.director());
                     let Some(wall) = turned.with_signed_axes((0, false), (2, true)) else {
                         unreachable!("u and w are two axes")
                     };

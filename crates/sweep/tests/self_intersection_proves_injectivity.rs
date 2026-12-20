@@ -576,8 +576,10 @@ fn carved<T: Scalar>(lofted: &sweep::Lofted<T, Body<T>>) -> topo::Geometric<'_, 
     sheet(&lofted.body, "MixedDihedral")
 }
 
-/// **The carvetail fold is refused on its two walls, at their seam or at
-/// the pair budget, and never read as holding.** In the [`carvetail`] loft wall 0 is the
+/// **The carvetail fold is refused on its two walls, at their seam, at
+/// the pair budget, or before the walk by a part of one wall within the
+/// band of the other, and never read as holding.** In the [`carvetail`]
+/// loft wall 0 is the
 /// plane `y = 0` over `0 ≤ x ≤ 2`, and wall 1 is the ruled patch
 /// `(2 − 1.97 s, 0.347 s (1 − 2t), t)`, whose `y` changes sign at `t = ½`
 /// for every `s > 0`. So wall 1 crosses wall 0 transversally along the
@@ -596,7 +598,8 @@ fn carved<T: Scalar>(lofted: &sweep::Lofted<T, Body<T>>) -> topo::Geometric<'_, 
 /// no side of it is read
 /// (`work/embed/a-crossing-between-free-form-faces-that-meet-has-no-side-to-read.md`).
 #[test]
-fn the_carvetail_fold_is_refused_at_its_seam_or_the_pair_budget_and_never_holds() {
+fn the_carvetail_fold_is_refused_at_its_seam_the_pair_budget_or_a_part_in_the_band_and_never_holds()
+{
     fn fold<T: Scalar>() -> (sweep::Lofted<T, Body<T>>, Vec<FaceKey>) {
         let lofted = carvetail::<T>();
         // Walls 0 and 1: the two whose boundary holds the seam over (2, 0).
@@ -660,6 +663,18 @@ fn the_carvetail_fold_is_refused_at_its_seam_or_the_pair_budget_and_never_holds(
         }) if tol().eps() < 1e-7 => assert!(
             walls.contains(&a) && walls.contains(&b) && a != b,
             "the fold is refused on its two walls {walls:?}: {a:?} {b:?}"
+        ),
+        // Or, before the walk, by name: a part of one wall off the seam
+        // found within the band of the other (the fold lays them within
+        // rounding of each other), the asks' finding.
+        BoundVerdict::Refused(EngineRefusal::Sliver {
+            a,
+            b,
+            near: Some(part),
+            ..
+        }) => assert!(
+            walls.contains(&a) && walls.contains(&b) && a != b && part.length.1 < tol().eps(),
+            "the fold is refused by a part of one wall in the band of the other: {a:?} {b:?} {part:?}"
         ),
         other => panic!(
             "the fold at ε = {:e} is refused on its two walls as its seam's class reads: {other:?}",
@@ -3270,7 +3285,7 @@ fn a_closed_spine_reads_violated_top_against_bottom() {
 }
 
 /// **The carvetail loft reads `Violated` over the whole body**: the fold
-/// of [`the_carvetail_fold_is_refused_at_its_seam_or_the_pair_budget_and_never_holds`], every
+/// of [`the_carvetail_fold_is_refused_at_its_seam_the_pair_budget_or_a_part_in_the_band_and_never_holds`], every
 /// face asked on [`carved`]'s fixture facts. Wall 0 crosses wall 3.
 #[test]
 fn the_carvetail_loft_reads_violated_over_every_face() {
@@ -3613,7 +3628,7 @@ fn a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds() {
             tol(),
         );
         topo::mint_pcurves(&mut body, tol()).unwrap();
-        set_sheet_sense(&mut body, wall, true, tol());
+        set_sheet_sense(&mut body, wall, geom_brep::FaceSense::ALONG, tol());
 
         // The `α` strut, and its half-edge on the wall's twin across it.
         let at = |u: f64, v: f64| frame.at::<T>(u, v);
@@ -3682,7 +3697,7 @@ fn a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds() {
                 EdgeCurveSpec::line_between(a0, a1),
                 FaceSurface::New {
                     surface: plane(&[a0, q0, q1, a1], tol()),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -4095,7 +4110,7 @@ fn flapped<T: Scalar>(
             EdgeCurveSpec::line_between(a0, a1),
             FaceSurface::New {
                 surface: plane(&[a0, v_at, a1], tol()),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol(),
         )
@@ -4146,9 +4161,10 @@ fn a_flap_crosses(what: &str, v: [f64; 3], target: usize, strut: usize, far: [[f
 /// does NOT turn on a rule of the pieces: the crossing lies exactly on
 /// the ray that cuts the corner, which both pieces hold, and it runs on
 /// clear of the vertex, where it is found whatever the vertex's cells
-/// read. It stays `Violated` with one piece pair asked for all, with the
+/// read. It stays a crossing with one piece pair asked for all, with the
 /// carrier arm reading one piece, and with either piece dropped
-/// (measured). The row that turns on those is
+/// (measured `Violated`; since a pair of faces that share a vertex alone
+/// is the certificate's beside it, PR 9557, it reads `Crossed`). The row that turns on those is
 /// [`a_flap_through_a_reflex_face_off_its_ray_never_holds`].
 #[test]
 fn a_flap_through_a_run_at_its_vertex_never_holds() {
@@ -4768,7 +4784,7 @@ fn a_flap_through_the_mirrored_rings_wall_never_holds() {
                 EdgeCurveSpec::line_between(a0, a1),
                 FaceSurface::New {
                     surface: plane(&[a0, v_at, a1], tol()),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -4893,8 +4909,11 @@ fn a_ring_a_milliradian_short_of_a_full_turn_holds_across_its_gap() {
 /// with the wall and passes through it along a curve from the vertex up
 /// to `(0.917, 0.4, 0.9)`. The wall's side at the vertex is zero under a
 /// plane through the ruling, and no such plane has the triangle on its
-/// other side. Red if the ruling's side is read as zero under a plane
-/// that does not hold it, or its sign is read without the flap's.
+/// other side. The crossing is found, `Crossed` where the certificate
+/// shows the flap changing sides of the wall beside the vertex they share
+/// alone, `Violated` where distance reads it. Red if the ruling's side is
+/// read as zero under a plane that does not hold it, or its sign is read
+/// without the flap's.
 #[test]
 fn a_flap_through_a_wall_at_its_rulings_vertex_never_holds() {
     fn flapped<T: Scalar>() -> (Body<T>, FaceKey, FaceKey) {
@@ -4943,7 +4962,7 @@ fn a_flap_through_a_wall_at_its_rulings_vertex_never_holds() {
                 EdgeCurveSpec::line_between(a0, a1),
                 FaceSurface::New {
                     surface: plane(&[a0, v_at, a1], tol()),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -4972,7 +4991,10 @@ fn a_flap_through_a_wall_at_its_rulings_vertex_never_holds() {
         report.verdict, report.receipt
     );
     assert!(
-        matches!(report.verdict, BoundVerdict::Violated(_)),
+        matches!(
+            report.verdict,
+            BoundVerdict::Violated(_) | BoundVerdict::Crossed(_)
+        ),
         "the flap passes through the wall above the vertex: {:?} {:?}",
         report.verdict,
         report.receipt
@@ -5462,8 +5484,10 @@ fn a_wall_and_a_cap_sharing_two_arcs_of_one_ellipse_hold() {
 /// the flap crosses the cap along a segment `0.01` long from `V`, and
 /// the crossing is found only at the vertex. The flap shares `V` alone with the
 /// cap, which is read there as the ellipse through `V` with the lines
-/// beside it. `Violated` at both scalars, the crossing found beside `V`.
-/// Red if the cap is certified at its pinched vertex against a face that
+/// beside it. Found crossing at both scalars, beside `V`: a pair of
+/// faces that share a vertex alone is the certificate's there, which
+/// shows the flap changing sides of the cap (`Crossed`); a distance
+/// reading would answer `Violated`. Red if the cap is certified at its pinched vertex against a face that
 /// passes through it there, or if the crossing is not found.
 #[test]
 fn a_flap_through_a_pinched_cap_at_its_vertex_never_holds() {
@@ -5542,7 +5566,7 @@ fn a_flap_through_a_pinched_cap_at_its_vertex_never_holds() {
                 EdgeCurveSpec::line_between(a0, a1),
                 FaceSurface::New {
                     surface: plane(&[a0, p, a1], tol()),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -5569,7 +5593,10 @@ fn a_flap_through_a_pinched_cap_at_its_vertex_never_holds() {
             report.verdict, report.receipt
         );
         assert!(
-            matches!(report.verdict, BoundVerdict::Violated(_)),
+            matches!(
+                report.verdict,
+                BoundVerdict::Violated(_) | BoundVerdict::Crossed(_)
+            ),
             "{scalar}: the flap passes through the cap: {:?} {:?}",
             report.verdict,
             report.receipt
@@ -9122,12 +9149,11 @@ fn embedding_of<T: Scalar + geom_core::Certifies>(body: &Body<T>) -> topo::clear
 }
 
 /// `body` moved by each of `poses` in turn and finished, or `None` where
-/// a move leaves a body the finish refuses only for one of two named
-/// reads of a thousand-metre placement at the tightest band, which it
-/// then says, loudly: the wall's volume at `props_cylinder_circle_off_axis`
-/// (`work/nearpoint/a-cylinder-wall-near-the-session-boxs-corner-does-not-finish-at-the-tightest-eps.md`),
-/// and, turned there too, its edges' and pcurves' incidence at
-/// `pcurve_line_chart_incident` and `pcurve_cylinder_chart_incident`
+/// a move leaves a body the finish refuses only for its edges' and
+/// pcurves' incidence at `pcurve_line_chart_incident` and
+/// `pcurve_cylinder_chart_incident`, a turned body's read of a
+/// thousand-metre placement at the tightest band, which it then says,
+/// loudly
 /// (`work/onehome/a-body-moved-by-a-boxed-turn-refuses-its-edges-and-pcurves-at-first-order-in-the-box.md`).
 /// Any other refusal fails the row.
 fn posed<T: Scalar>(
@@ -9157,7 +9183,6 @@ fn posed<T: Scalar>(
                     kind && !named.is_empty()
                         && named.iter().all(|p| {
                             [
-                                "props_cylinder_circle_off_axis",
                                 "pcurve_line_chart_incident",
                                 "pcurve_cylinder_chart_incident",
                             ]
@@ -10954,8 +10979,10 @@ fn a_split_cone_holds_through_its_wall_and_out_through_its_cap() {
 /// From `V`, in the cut cap, hangs a triangle on two struts: one into the
 /// body, `0.2` in from the wall and `0.3` down, the other out through the
 /// wall, `0.2` out, `0.3` down and `0.1` along it, so the flap crosses the
-/// wall along a segment from `V`. The pair is found crossing, not
-/// refused before the crossing is reached, at both scalars, and the whole
+/// wall along a segment from `V`. The pair is found crossing (`Crossed`,
+/// the certificate showing the flap changing sides of the wall beside the
+/// vertex they share alone, or `Violated` by distance), not refused
+/// before the crossing is reached, at both scalars, and the whole
 /// body does not hold. The flap shares `V` alone with the wall, so the
 /// wall's corner against it is read at a vertex the pair shares alone,
 /// not as the two shared arcs' run: two faces that meet transversally
@@ -11026,7 +11053,7 @@ fn a_flap_through_a_cap_cut_cones_wall_at_its_two_arc_vertex_never_holds() {
                 EdgeCurveSpec::line_between(a0, a1),
                 FaceSurface::New {
                     surface: plane(&[a0, p, a1], tol()),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -11060,7 +11087,10 @@ fn a_flap_through_a_cap_cut_cones_wall_at_its_two_arc_vertex_never_holds() {
             whole.verdict
         );
         assert!(
-            matches!(pair.verdict, BoundVerdict::Violated(_)),
+            matches!(
+                pair.verdict,
+                BoundVerdict::Violated(_) | BoundVerdict::Crossed(_)
+            ),
             "{scalar}: the pair is found crossing, not refused before it: {:?} {:?}",
             pair.verdict,
             pair.receipt
@@ -12239,7 +12269,7 @@ fn a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds() {
                 EdgeCurveSpec::line_between(a0, a1),
                 FaceSurface::New {
                     surface: plane(&[a0, p, a1], tol()),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )

@@ -807,6 +807,7 @@ pub fn acts(op: &SessionOp) -> bool {
         // the act, and closing it after a refusal must not wipe the
         // refusal it closed on.
         SessionOp::ShowBefore { .. } => false,
+        // select-pick: admitted — `acts` reads the op: a select is an act
         SessionOp::Select(_)
         | SessionOp::Follow(_)
         | SessionOp::DeleteNode { .. }
@@ -967,6 +968,11 @@ pub fn refusal_message(refusal: &Refusal, by: Speaker<'_>) -> Message {
 /// screen raised (a typed number the dimension cannot carry), whose
 /// mentions, if any, link nowhere.
 pub fn refusal_message_untargeted(refusal: &Refusal) -> Message {
+    // docless-speaker: admitted — `refusal_message_untargeted` and `frame_status_untargeted` for a
+    // refusal no document on screen raised; two maintenance notices whose mentions were spoken by
+    // the document that raised them; `landed_speaker` with nothing landed, for a value built from
+    // no run; and a value spelled in another document than the landed one, whose nodes this
+    // document does not hold
     refusal_message(refusal, Speaker::TAG)
 }
 
@@ -976,6 +982,11 @@ pub fn refusal_message_untargeted(refusal: &Refusal) -> Message {
 /// refusal's, and then no document.
 pub fn refusal_speaker<'d>(ops: &[SessionOp], doc: &'d Doc<ProfileProgram>) -> Speaker<'d> {
     if ops.iter().any(SessionOp::replaces_the_document) {
+        // docless-speaker: admitted — `refusal_message_untargeted` and `frame_status_untargeted`
+        // for a refusal no document on screen raised; two maintenance notices whose mentions were
+        // spoken by the document that raised them; `landed_speaker` with nothing landed, for a
+        // value built from no run; and a value spelled in another document than the landed one,
+        // whose nodes this document does not hold
         Speaker::TAG
     } else {
         Speaker::of(doc)
@@ -1122,6 +1133,11 @@ pub fn frame_status_untargeted(
     ops: &[SessionOp],
     refusal: Option<&Refusal>,
 ) -> RankedVerdict {
+    // docless-speaker: admitted — `refusal_message_untargeted` and `frame_status_untargeted` for a
+    // refusal no document on screen raised; two maintenance notices whose mentions were spoken by
+    // the document that raised them; `landed_speaker` with nothing landed, for a value built from
+    // no run; and a value spelled in another document than the landed one, whose nodes this
+    // document does not hold
     frame_status(notices, ops, refusal, Speaker::TAG)
 }
 
@@ -1584,6 +1600,12 @@ pub fn maintenance_notices(rows: &[Maintenance]) -> impl Iterator<Item = Message
             Message::new(
                 Subject::Document,
                 crate::tree::said(
+                    // docless-speaker: admitted — `refusal_message_untargeted` and
+                    // `frame_status_untargeted` for a refusal no document on screen raised; two
+                    // maintenance notices whose mentions were spoken by the document that raised
+                    // them; `landed_speaker` with nothing landed, for a value built from no run;
+                    // and a value spelled in another document than the landed one, whose nodes this
+                    // document does not hold
                     &pncad::document::Said(&said, pncad::document::Speaker::TAG).sentence(),
                 ),
                 Retold::Never,
@@ -1672,6 +1694,11 @@ fn maintenance_notice(row: &Maintenance) -> Option<Message> {
     // spelling.
     Some(Message::new(
         Subject::Document,
+        // docless-speaker: admitted — `refusal_message_untargeted` and `frame_status_untargeted`
+        // for a refusal no document on screen raised; two maintenance notices whose mentions were
+        // spoken by the document that raised them; `landed_speaker` with nothing landed, for a
+        // value built from no run; and a value spelled in another document than the landed one,
+        // whose nodes this document does not hold
         pncad::document::Said(row, pncad::document::Speaker::TAG).sentence(),
         retold,
     ))
@@ -3345,6 +3372,11 @@ pub fn index_badge(
 pub fn landed_speaker<'a>(
     landed: Option<(&'a Doc<ProfileProgram>, &'a Evaluation<f64>)>,
 ) -> Speaker<'a> {
+    // docless-speaker: admitted — `refusal_message_untargeted` and `frame_status_untargeted` for a
+    // refusal no document on screen raised; two maintenance notices whose mentions were spoken by
+    // the document that raised them; `landed_speaker` with nothing landed, for a value built from
+    // no run; and a value spelled in another document than the landed one, whose nodes this
+    // document does not hold
     landed.map_or(Speaker::TAG, |(doc, evaluation)| {
         Speaker::of(doc).within(evaluation)
     })
@@ -3444,6 +3476,11 @@ impl<T> Spelled<T> {
     pub fn speaker<'a>(&self, landed: Option<&'a Doc<ProfileProgram>>) -> Speaker<'a> {
         match landed {
             Some(doc) if self.doc == Some(doc.id()) => Speaker::of(doc),
+            // docless-speaker: admitted — `refusal_message_untargeted` and
+            // `frame_status_untargeted` for a refusal no document on screen raised; two maintenance
+            // notices whose mentions were spoken by the document that raised them; `landed_speaker`
+            // with nothing landed, for a value built from no run; and a value spelled in another
+            // document than the landed one, whose nodes this document does not hold
             Some(_) | None => Speaker::TAG,
         }
     }

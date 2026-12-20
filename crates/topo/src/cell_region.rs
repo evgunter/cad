@@ -270,6 +270,16 @@ impl Ball {
         self.reach
     }
 
+    /// **The ball about the same centre, `k` reaches and `by` metres
+    /// wide**: a feature decided clear of it is decided clear of a ball
+    /// that lies inside it with room for a rounding to spare.
+    pub(crate) fn widened(self, k: f64, by: f64) -> Self {
+        Self {
+            centre: self.centre,
+            reach: self.reach * Interval::from_bounds(k, k) + Interval::from_bounds(by, by),
+        }
+    }
+
     fn clear_as(self, row: &'static str, distance: Interval, band: Band) -> bool {
         matches!(
             decide(row, Margin::of(distance - self.reach), band),
@@ -371,6 +381,8 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         stops.push(BoundaryStop::Vertex(
             body.member_point(&member).map(Interval::from_certified),
         ));
+        // loop-discard: audited — the lone vertex's point is a stop already, pushed on the line
+        // before, and it has no edge to lift
         let BoundaryMember::Edge { edge: e, .. } = member else {
             continue;
         };

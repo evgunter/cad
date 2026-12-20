@@ -1,6 +1,9 @@
 //! **Limb 3's one-arc proof**: a tube's chain holds one arc of the locus,
-//! spanning the carrier, and nothing else (C2). The proof is the same at
-//! every door, a search's and an edge's at rest.
+//! spanning the carrier, and nothing else (C2), but at an end that is a
+//! node (C2's node end): the chain's box there is the node's own, whose
+//! claim is the node's reading, and the node's other arcs meet the arc in
+//! it. The proof is the same at every door, a search's and an edge's at
+//! rest.
 //!
 //! Limb 3's enclosure, zero-free over a box, makes the solution set in
 //! the box a graph over the slices transverse to the carrier: at most one
@@ -16,10 +19,18 @@
 //! points. It cannot end inside `R`, where the zero set continues by the
 //! implicit function theorem, and it cannot close up. A boundary holding
 //! exactly two solutions, each a simple crossing of `∂R`, therefore holds
-//! the ends of exactly one piece. A tangential touch of `∂R` is never
-//! counted as a crossing: on an edge it fails the monotone test, at a
-//! corner the joint rule refuses it, and on a face Krawczyk cannot
-//! isolate it.
+//! the ends of exactly one piece. A simple crossing is counted at most
+//! once, and each place on `∂R` it may fall has a read that counts it:
+//! inside a face or a side, on an ℝ³ box's edge or corner, at a chart
+//! window's corner, or on a cut of the walk's own. Where no read settles
+//! it the walk refuses rather than miscounts; on an ℝ³ box that is
+//! chiefly a crossing a hair off an edge or corner it does not cross,
+//! nearer to it than the last depth's pieces part them. A tangential
+//! touch of `∂R` is never counted as a crossing. On a window's side it
+//! fails the monotone test; at a window's corner, whose outer signs then
+//! agree, the joint rule refuses it; on an ℝ³ box's face, edge or corner
+//! Krawczyk cannot isolate it, on a face or on the fold across the edge
+//! or corner ([`fold`]).
 //!
 //! **The side arm.** Along a side of the wall's domain that lies on the
 //! plane within ε no boundary zero is simple, and no count is read. There
@@ -54,7 +65,14 @@
 //! - Chart edges ([`boundary_zeros`]): each edge is cut into runs, each
 //!   of one certified sign or monotone along the edge.
 //! - ℝ³ faces ([`face_roots`]): each face is cut into pieces, each
-//!   isolated by the Krawczyk operator of the pair restricted to it.
+//!   isolated by the Krawczyk operator of the pair restricted to it; a
+//!   piece against an edge or corner of the box, by the operator on the
+//!   boundary folded across it ([`fold`]), whose box reaches past the
+//!   piece and holds a solution on the edge or corner strictly inside,
+//!   at a cut along the edge too; a piece at the last depth, once more
+//!   grown across its cuts, which holds a solution on a cut strictly
+//!   inside the face. A solution two regions isolate is counted once,
+//!   or the walk refuses ([`distinct`]).
 //!
 //! Both cut at [`EXIT_CUT`] and stop at [`EXIT_DEPTH`] cuts or
 //! [`EXIT_PIECES`] pieces. A walk that stops there proves nothing, and
@@ -80,14 +98,19 @@ use super::exhaust::UvRect;
 use super::section::{SectionReader, sign};
 use geom_core::bisect::{Budget, Step, bisect_within};
 
+mod fold;
+
 /// The deepest a walk cuts one edge or face piece.
 pub(crate) const EXIT_DEPTH: u32 = 40;
 
 /// Where a walk cuts a piece, as a fraction of it from its low end. The
-/// value is a choice, not a derivation: anything off the middle, because
-/// a box is centred on the carrier, so the arc crosses its boundary at
-/// the middle of a side as often as not, and a solution on a cut is one
-/// no piece can isolate.
+/// value is a choice, not a derivation: off the middle, where the
+/// cover's own halvings put the coordinates a fixture or a pose most
+/// often makes exact. A solution on a cut lies on both pieces' sides,
+/// which neither isolates; a chart walk reads it at the joint of two
+/// runs, and the ℝ³ walk over a piece grown across the cut, or on an
+/// edge of its box on the fold reaching past the piece. The ℝ⁴ walk
+/// ([`super::four`]) reads it on neither piece, and stops.
 pub(crate) const EXIT_CUT: f64 = 0.5 - 1.0 / 128.0;
 
 /// How wide across an edge the strip is that an edge piece's derivative
@@ -105,7 +128,7 @@ pub(crate) const EXIT_STRIP: f64 = 1.0 / 1_073_741_824.0;
 pub(crate) const EXIT_PIECES: Budget = Budget::new(4096);
 
 /// Why a chain was not proved one arc.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Shortfall {
     /// A box's boundary holds this many simple solutions, certified,
     /// other than two.
@@ -130,6 +153,18 @@ pub(crate) enum Shortfall {
     /// domains at once, each within the end box: its root may sit on
     /// their shared edge or corner, which no face's walk isolates.
     EndOnSides(u32),
+    /// The chain ends at a node, a cone's apex on the partner or a
+    /// crossing tangency, whose reading claims no cube about the
+    /// carrier's end there (`super::certify`'s `cube_ends`): at the
+    /// chain's `end` (`0` its start), no cube up to `half` across half.
+    NodeUnclaimed {
+        /// Which end of the chain.
+        end: u32,
+        /// The widest cube's half-width, in metres.
+        half: f64,
+        /// The node the end is at.
+        node: super::certify::CubeNode,
+    },
 }
 
 /// The point interval at `x`.
@@ -929,61 +964,309 @@ fn with_side(b: Box3, i: usize, s: Interval) -> Box3 {
     }
 }
 
+/// A solution on a box's boundary, isolated: the region of the boundary
+/// proved to hold it alone, and its enclosure.
+#[derive(Clone, Copy)]
+struct Isolated {
+    /// The solution's enclosure.
+    root: Box3,
+    /// The region holding it and no other solution: a face piece, or a
+    /// fold's image of a box of its plane.
+    region: Region,
+}
+
+/// Where an [`Isolated`] solution was proved the only one.
+#[derive(Clone, Copy)]
+enum Region {
+    /// A closed piece of one face, and that face of the walk's box (its
+    /// held axis, and whether at its high side) where the walk is over a
+    /// box's boundary.
+    Face(Box3, Option<(usize, bool)>),
+    /// The fold's image of this box of its plane; the fold is the
+    /// isolation's own, by index.
+    Fold(usize, [Interval; 2]),
+}
+
+/// The most times [`narrow`] reads an operator again: a cap on a loop
+/// that ends sooner, where the meet stalls. A choice.
+pub(crate) const NARROWINGS: u32 = 64;
+
+/// **An isolated solution's enclosure `q`, narrowed**: met with its
+/// operator's image (`next` returns that meet, `None` where the image is
+/// refused or misses `q`) until the meet stalls (`stalled`, given the
+/// meet and the box it was read over), at most [`NARROWINGS`] times. The
+/// image over a box holding the solution holds it too, so every meet
+/// does.
+pub(crate) fn narrow<B: Copy>(
+    q: B,
+    mut next: impl FnMut(B) -> Option<B>,
+    stalled: impl Fn(B, B) -> bool,
+) -> B {
+    let mut q = q;
+    for _ in 0..NARROWINGS {
+        let Some(n) = next(q) else {
+            return q;
+        };
+        let done = stalled(n, q);
+        q = n;
+        if done {
+            return q;
+        }
+    }
+    q
+}
+
+/// The meet of two boxes of a plane, side by side; `None` where a side
+/// shares no point.
+fn meet_sides(a: [Interval; 2], b: [Interval; 2]) -> Option<[Interval; 2]> {
+    let side = |a: Interval, b: Interval| {
+        let (lo, hi) = (a.lo().max(b.lo()), a.hi().min(b.hi()));
+        (lo <= hi).then(|| Interval::from_bounds(lo, hi))
+    };
+    Some([side(a[0], b[0])?, side(a[1], b[1])?])
+}
+
+/// Whether the meet `n` of a narrowing halves no side of the box `q` it
+/// was read over: the operator contracts a regular solution's box
+/// quadratically until the arithmetic's width, so past that it has
+/// stalled.
+fn stalled(n: [Interval; 2], q: [Interval; 2]) -> bool {
+    (0..2).all(|k| n[k].hi() - n[k].lo() >= 0.5 * (q[k].hi() - q[k].lo()))
+}
+
+/// Whether a Krawczyk image's side `k` lies strictly inside the side `s`
+/// it was read over: one solution there.
+fn inside(k: Interval, s: Interval) -> bool {
+    k.lo() > s.lo() && k.hi() < s.hi()
+}
+
+/// Whether a Krawczyk image's side `k` misses the side `s` it was read
+/// over: no solution there.
+fn misses(k: Interval, s: Interval) -> bool {
+    k.hi() < s.lo() || k.lo() > s.hi()
+}
+
 /// The solutions of `f₁ = f₂ = 0` on the boundary of `r`, each in a box
-/// that holds exactly one ([`face_walk`] on each of its six faces).
+/// that holds exactly one ([`face_walk`] on each of its six faces, each
+/// solution counted once by [`distinct`]).
 ///
-/// `None` when a piece resolves no way within [`EXIT_DEPTH`] cuts, or the
-/// walk passes [`EXIT_PIECES`].
+/// `None` when a piece resolves no way within [`EXIT_DEPTH`] cuts, the
+/// walk passes [`EXIT_PIECES`], or two isolations neither read apart
+/// nor one inside the other's region.
 pub(crate) fn face_roots<T: CertifiedBounds>(
     s1: &Surface<T>,
     s2: &Surface<T>,
     r: Box3,
 ) -> Option<Vec<Box3>> {
-    let mut roots = Vec::new();
+    let mut found = Vec::new();
+    let mut folds = Vec::new();
     let mut pieces = EXIT_PIECES;
     for k in 0..3 {
-        for c in [side(r, k).lo(), side(r, k).hi()] {
-            face_walk(s1, s2, (with_side(r, k, pt(c)), k), &mut roots, &mut pieces)?;
+        for hi in [false, true] {
+            let c = if hi { side(r, k).hi() } else { side(r, k).lo() };
+            let face = (with_side(r, k, pt(c)), k);
+            let mut walk = Walk {
+                found: &mut found,
+                folds: Some((r, hi, &mut folds)),
+                pieces: &mut pieces,
+            };
+            face_walk(s1, s2, face, &mut walk)?;
         }
     }
-    Some(roots)
+    distinct(&found, &folds, r)
 }
 
-/// The solutions on the face `x` held at axis `k`, pushed onto `roots`.
-/// Each face piece is treated one of four ways:
+/// **Each solution among `found` once**, by the meet of the enclosures
+/// isolating it. Two isolations are one solution where one's enclosure
+/// lies in the other's region, which holds one solution alone. They are
+/// two where their enclosures are disjoint, or where they lie on two
+/// faces of `r` that do not coincide (a box of no width along an axis
+/// has its two faces there in one place), or on a face and a fold not
+/// across it: a face piece's solution is strictly inside the piece along
+/// the face, so inside the face, and on no other face of `r`.
+///
+/// `None` where a pair reads neither way.
+fn distinct(found: &[Isolated], folds: &[fold::Fold], r: Box3) -> Option<Vec<Box3>> {
+    let holds = |region: Region, q: Box3| match region {
+        Region::Face(piece, _) => q.contained_in(piece),
+        Region::Fold(f, w) => folds[f].holds(r, w, q),
+    };
+    let flat = |k: usize| side(r, k).lo() == side(r, k).hi();
+    let apart = |a: Region, b: Region| match (a, b) {
+        (Region::Face(_, Some(f)), Region::Face(_, Some(g))) => {
+            f != g && !(f.0 == g.0 && flat(f.0))
+        }
+        (Region::Face(_, Some(face)), Region::Fold(f, _))
+        | (Region::Fold(f, _), Region::Face(_, Some(face))) => !folds[f].across(face),
+        _ => false,
+    };
+    let mut owner: Vec<usize> = (0..found.len()).collect();
+    for j in 0..found.len() {
+        for i in 0..j {
+            let (a, b) = (found[i], found[j]);
+            if a.root.definitely_disjoint(b.root) || apart(a.region, b.region) {
+                continue;
+            }
+            if !(holds(a.region, b.root) || holds(b.region, a.root)) {
+                return None;
+            }
+            let (oi, oj) = (owner[i], owner[j]);
+            for o in &mut owner {
+                if *o == oj {
+                    *o = oi;
+                }
+            }
+        }
+    }
+    let mut roots: Vec<(usize, Box3)> = Vec::new();
+    for (i, iso) in found.iter().enumerate() {
+        match roots.iter_mut().find(|(o, _)| *o == owner[i]) {
+            Some((_, q)) => *q = q.meet_sound(iso.root),
+            None => roots.push((owner[i], iso.root)),
+        }
+    }
+    Some(roots.into_iter().map(|(_, q)| q).collect())
+}
+
+/// One face walk's state: where its isolations go, the folds they are
+/// read on, and the pieces its box may still read.
+struct Walk<'w> {
+    /// The isolations found.
+    found: &'w mut Vec<Isolated>,
+    /// The box whose boundary the face lies on, whether the face is at
+    /// its high side along the held axis, and the folds read so far,
+    /// where the walk reads folds across the box's edges and corners.
+    folds: Option<(Box3, bool, &'w mut Vec<fold::Fold>)>,
+    /// The budget [`EXIT_PIECES`] counts down.
+    pieces: &'w mut Budget,
+}
+
+/// The faces of `r` a piece of its face `k` (at its high side where
+/// `hi`) lies against: that face, and each face across an edge the piece
+/// touches. `None` for a piece touching both edges along one axis.
+fn held_at(r: Box3, (x, k, hi): (Box3, usize, bool)) -> Option<Vec<(usize, bool)>> {
+    let mut held = vec![(k, hi)];
+    for a in [(k + 1) % 3, (k + 2) % 3] {
+        let (s, b) = (side(x, a), side(r, a));
+        match (s.lo() == b.lo(), s.hi() == b.hi()) {
+            (true, true) => return None,
+            (true, false) => held.push((a, false)),
+            (false, true) => held.push((a, true)),
+            (false, false) => {}
+        }
+    }
+    Some(held)
+}
+
+/// **The fold across the edge or corner a face piece touches**, read
+/// over the piece's reach ([`fold::Fold::about_piece`]) where the face's
+/// own Krawczyk image (along its free axes `(i, j)`) reaches one of
+/// those edges, or is refused. The image holds every solution in the
+/// piece, so where it reaches none of them the piece holds no solution
+/// on an edge, and the face's own cuts go on. `Some` where the fold
+/// proves one solution there or none, the one pushed onto `walk`.
+fn fold_piece<T: CertifiedBounds>(
+    (s1, s2): (&Surface<T>, &Surface<T>),
+    (x, k, ij): (Box3, usize, (usize, usize)),
+    (grads, image): ([[Interval; 3]; 2], Option<(Interval, Interval)>),
+    walk: &mut Walk<'_>,
+) -> Option<()> {
+    let (r, hi, folds) = walk.folds.as_mut()?;
+    let held = held_at(*r, (x, k, *hi))?;
+    if held.len() < 2 {
+        return None;
+    }
+    if let Some((ki, kj)) = image {
+        let along = |a: usize| if a == ij.0 { ki } else { kj };
+        let reaches = |&(a, hi): &(usize, bool)| {
+            if hi {
+                along(a).hi() >= side(*r, a).hi()
+            } else {
+                along(a).lo() <= side(*r, a).lo()
+            }
+        };
+        if !held[1..].iter().any(reaches) {
+            return None;
+        }
+    }
+    let f = fold::Fold::about(*r, &held, x, grads)?;
+    let w = f.about_piece(x)?;
+    match f.read((s1, s2), *r, w)? {
+        fold::Read::None => {}
+        fold::Read::One(root) => {
+            walk.found.push(Isolated {
+                root,
+                region: Region::Fold(folds.len(), w),
+            });
+            folds.push(f);
+        }
+    }
+    Some(())
+}
+
+/// The solutions on the face `x` held at axis `k`, pushed onto `walk`.
+/// Each face piece is treated one of five ways:
 /// - dropped where `f₁` or `f₂` is zero-free over it;
 /// - kept where the Krawczyk operator of the pair restricted to the face
 ///   maps it strictly into its own interior (one solution, enclosed by
 ///   the image);
 /// - dropped where the image misses it;
+/// - where it touches an edge of the walk's box, read on the fold across
+///   that edge or corner ([`fold_piece`]), which keeps a solution on the
+///   edge as a face's own piece cannot;
 /// - cut otherwise.
 ///
-/// `None` when a piece resolves no way within [`EXIT_DEPTH`] cuts, or
-/// `pieces` passes [`EXIT_PIECES`].
+/// At [`EXIT_DEPTH`], a piece is read once more grown across its cuts,
+/// which holds a solution on a cut strictly inside.
+///
+/// `None` when a piece resolves no way, or the walk passes
+/// [`EXIT_PIECES`].
 fn face_walk<T: CertifiedBounds>(
     s1: &Surface<T>,
     s2: &Surface<T>,
-    (x, k): (Box3, usize),
-    roots: &mut Vec<Box3>,
-    pieces: &mut Budget,
+    (whole, k): (Box3, usize),
+    walk: &mut Walk<'_>,
 ) -> Option<()> {
     let (i, j) = ((k + 1) % 3, (k + 2) % 3);
-    let walked = bisect_within([(x, 0u32)], pieces, |(x, depth)| {
+    let mut budget = *walk.pieces;
+    let walked = bisect_within([(whole, 0u32)], &mut budget, |(x, depth)| {
         if sign(implicit_sign_enclosure(s1, x)).is_some()
             || sign(implicit_sign_enclosure(s2, x)).is_some()
         {
             return Step::Settled;
         }
-        match krawczyk(s1, s2, x, (i, j)) {
+        let grads = [
+            implicit_gradient_enclosure(s1, x),
+            implicit_gradient_enclosure(s2, x),
+        ];
+        let image = image_with(s1, s2, x, (i, j), grads);
+        let face = walk.folds.as_ref().map(|&(_, hi, _)| (k, hi));
+        match image.and_then(|k| classify(x, (i, j), k)) {
             Some(Krawczyk::One(root)) => {
-                roots.push(root);
+                walk.found.push(Isolated {
+                    root: narrowed(s1, s2, root, (i, j)),
+                    region: Region::Face(x, face),
+                });
                 return Step::Settled;
             }
             Some(Krawczyk::None) => return Step::Settled,
             None => {}
         }
+        if fold_piece((s1, s2), (x, k, (i, j)), (grads, image), walk).is_some() {
+            return Step::Settled;
+        }
         if depth >= EXIT_DEPTH {
-            return Step::Stop(());
+            return match grown(s1, s2, (x, whole), (i, j)) {
+                Some(Krawczyk::One(root)) => {
+                    walk.found.push(Isolated {
+                        root: narrowed(s1, s2, root, (i, j)),
+                        region: Region::Face(grow(x, whole, (i, j)), face),
+                    });
+                    Step::Settled
+                }
+                Some(Krawczyk::None) => Step::Settled,
+                None => Step::Stop(()),
+            };
         }
         let span = |a: usize| side(x, a).hi() - side(x, a).lo();
         let a = if span(i) >= span(j) { i } else { j };
@@ -1000,10 +1283,52 @@ fn face_walk<T: CertifiedBounds>(
             ),
         ])
     });
+    *walk.pieces = budget;
     if !matches!(walked, Ok(None)) {
         return None;
     }
     Some(())
+}
+
+/// The piece `x` grown by its own width past each side along its free
+/// axes `(i, j)`, cut to its face `whole`.
+fn grow(x: Box3, whole: Box3, (i, j): (usize, usize)) -> Box3 {
+    [i, j].into_iter().fold(x, |b, a| {
+        let (s, f) = (side(x, a), side(whole, a));
+        let h = s.hi() - s.lo();
+        with_side(
+            b,
+            a,
+            Interval::from_bounds((s.lo() - h).max(f.lo()), (s.hi() + h).min(f.hi())),
+        )
+    })
+}
+
+/// [`krawczyk`] over the piece `x` grown across its cuts ([`grow`]).
+fn grown<T: CertifiedBounds>(
+    s1: &Surface<T>,
+    s2: &Surface<T>,
+    (x, whole): (Box3, Box3),
+    ij: (usize, usize),
+) -> Option<Krawczyk> {
+    krawczyk(s1, s2, grow(x, whole, ij), ij)
+}
+
+/// A face solution's enclosure `root`, along the face's free axes
+/// `(i, j)`, narrowed by its Krawczyk image ([`narrow`]).
+fn narrowed<T: CertifiedBounds>(
+    s1: &Surface<T>,
+    s2: &Surface<T>,
+    root: Box3,
+    (i, j): (usize, usize),
+) -> Box3 {
+    let on = |w: [Interval; 2]| with_side(with_side(root, i, w[0]), j, w[1]);
+    let w = narrow(
+        [side(root, i), side(root, j)],
+        |w| meet_sides(w, image(s1, s2, on(w), (i, j)).map(|(a, b)| [a, b])?),
+        stalled,
+    );
+    on(w)
 }
 
 /// What the Krawczyk test proved over a face piece.
@@ -1027,20 +1352,61 @@ fn krawczyk<T: CertifiedBounds>(
     s1: &Surface<T>,
     s2: &Surface<T>,
     x: Box3,
-    (i, j): (usize, usize),
+    ij: (usize, usize),
 ) -> Option<Krawczyk> {
+    classify(x, ij, image(s1, s2, x, ij)?)
+}
+
+/// What the Krawczyk image `(ki, kj)` proves over the piece `x`
+/// ([`krawczyk`]).
+fn classify(x: Box3, (i, j): (usize, usize), (ki, kj): (Interval, Interval)) -> Option<Krawczyk> {
     let (xi, xj) = (side(x, i), side(x, j));
+    if inside(ki, xi) && inside(kj, xj) {
+        Some(Krawczyk::One(with_side(with_side(x, i, ki), j, kj)))
+    } else if misses(ki, xi) || misses(kj, xj) {
+        Some(Krawczyk::None)
+    } else {
+        None
+    }
+}
+
+/// [`krawczyk`]'s image `K` over `x`, along its free axes `(i, j)`;
+/// `None` where an enclosure is refused or `J`'s midpoint is singular.
+fn image<T: CertifiedBounds>(
+    s1: &Surface<T>,
+    s2: &Surface<T>,
+    x: Box3,
+    ij: (usize, usize),
+) -> Option<(Interval, Interval)> {
+    let grads = [
+        implicit_gradient_enclosure(s1, x),
+        implicit_gradient_enclosure(s2, x),
+    ];
+    image_with(s1, s2, x, ij, grads)
+}
+
+/// [`image`], given the pair's gradients over `x`.
+fn image_with<T: CertifiedBounds>(
+    s1: &Surface<T>,
+    s2: &Surface<T>,
+    x: Box3,
+    (i, j): (usize, usize),
+    [g1, g2]: [[Interval; 3]; 2],
+) -> Option<(Interval, Interval)> {
+    let (xi, xj) = (side(x, i), side(x, j));
+    if !(xi.is_certified() && xj.is_certified()) {
+        return None;
+    }
     let (mi, mj) = (
         geom::mid_param(xi.lo(), xi.hi()),
         geom::mid_param(xj.lo(), xj.hi()),
     );
     let m = with_side(with_side(x, i, pt(mi)), j, pt(mj));
     let (f1, f2) = (implicit_enclosure(s1, m), implicit_enclosure(s2, m));
-    let (g1, g2) = (
-        implicit_gradient_enclosure(s1, x),
-        implicit_gradient_enclosure(s2, x),
-    );
     let jac = [[g1[i], g1[j]], [g2[i], g2[j]]];
+    if !jac.iter().flatten().all(|v| v.is_certified()) {
+        return None;
+    }
     let mid = |v: Interval| geom::mid_param(v.lo(), v.hi());
     let (a, b, c, d) = (
         mid(jac[0][0]),
@@ -1061,18 +1427,7 @@ fn krawczyk<T: CertifiedBounds>(
         pt(m) - yf + ci * di + cj * dj
     };
     let (ki, kj) = (row(0, mi), row(1, mj));
-    if !(ki.is_certified() && kj.is_certified()) {
-        return None;
-    }
-    let inside = |k: Interval, s: Interval| k.lo() > s.lo() && k.hi() < s.hi();
-    let misses = |k: Interval, s: Interval| k.hi() < s.lo() || k.lo() > s.hi();
-    if inside(ki, xi) && inside(kj, xj) {
-        Some(Krawczyk::One(with_side(with_side(x, i, ki), j, kj)))
-    } else if misses(ki, xi) || misses(kj, xj) {
-        Some(Krawczyk::None)
-    } else {
-        None
-    }
+    (ki.is_certified() && kj.is_certified()).then_some((ki, kj))
 }
 
 /// **The box `r`'s piece reaches the carrier's end `at`**, `k` the
@@ -1106,7 +1461,12 @@ fn r3_reaches_end<T: CertifiedBounds>(
     }
     let mut roots = Vec::new();
     let mut pieces = EXIT_PIECES;
-    let sliced = face_walk(s1, s2, (with_side(r, k, pt(c)), k), &mut roots, &mut pieces);
+    let mut walk = Walk {
+        found: &mut roots,
+        folds: None,
+        pieces: &mut pieces,
+    };
+    let sliced = face_walk(s1, s2, (with_side(r, k, pt(c)), k), &mut walk);
     if !roots.is_empty() {
         return Ok(());
     }
@@ -1158,18 +1518,37 @@ pub(crate) fn dominant_axis(e: [f64; 3]) -> usize {
     }
 }
 
+/// One end of an ℝ³ chain ([`one_arc_r3`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ChainEnd {
+    /// An arc's: the carrier's end point there, and the axis the carrier
+    /// runs most along there.
+    At(Box3, usize),
+    /// A node's (C2's node end): the chain's box at that end is the
+    /// node's cube, whose claim is the node's own reading, read before
+    /// the chain is (`super::certify`'s `cube_ends`): the node, a cone's
+    /// apex or a crossing tangency, is the cube's only tangency of the
+    /// pair, within the band of the carrier's end. What it waives there is bounded by the cube:
+    /// the transverse enclosure and the count of its boundary solutions
+    /// are not read, the node's arcs meeting in it.
+    Node,
+}
+
 /// **The ℝ³ chain's solution set is one arc, and it spans the
 /// carrier** (module docs).
 ///
 /// - **Hypothesis:** a zero-free `(∇f₁ × ∇f₂)·e` over every box, each
-///   cut to the searched `slab` where a search clips to one.
+///   cut to the searched `slab` where a search clips to one, but a
+///   node's cube at an end ([`ChainEnd::Node`]).
 /// - **Each box:** exactly two simple solutions on its boundary
-///   ([`face_roots`]).
+///   ([`face_roots`]), or it is a node's cube.
 /// - **Consecutive boxes:** they share their piece where a boundary
-///   solution of either lies in the other, which then holds it too.
+///   solution of either lies in the other, which then holds it too; a
+///   box beside a node's cube has a boundary solution in the cube.
 /// - **The carrier's ends:** the first box's piece reaches the carrier's
-///   start, the last box's its end ([`r3_reaches_end`]); `ends` holds
-///   each end's point and the axis the carrier runs most along there.
+///   start, the last box's its end ([`r3_reaches_end`]), where `ends`
+///   holds each end's point and the axis the carrier runs most along
+///   there; a node's cube holds the carrier's end, the node.
 ///
 /// # Errors
 ///
@@ -1179,7 +1558,7 @@ pub(crate) fn one_arc_r3<T: CertifiedBounds>(
     s1: &Surface<T>,
     s2: &Surface<T>,
     (boxes, slab): (&[Box3], Option<Box3>),
-    ends: [(Box3, usize); 2],
+    ends: [ChainEnd; 2],
     eps: f64,
 ) -> Result<(), Shortfall> {
     let cut = boxes
@@ -1187,8 +1566,25 @@ pub(crate) fn one_arc_r3<T: CertifiedBounds>(
         .map(|b| slab.map_or(Some(*b), |s| b.intersection(s)))
         .collect::<Option<Vec<Box3>>>()
         .ok_or(Shortfall::Undecided)?;
+    let Some(n) = cut.len().checked_sub(1) else {
+        return Err(Shortfall::Undecided);
+    };
+    let node = |k: usize| {
+        (k == 0 && matches!(ends[0], ChainEnd::Node))
+            || (k == n && matches!(ends[1], ChainEnd::Node))
+    };
+    // A chain of node cubes alone reads no arc: the cover keeps a box
+    // beside every cube (`super::certify`'s `NodeCubes::kept`), so this
+    // is a chain no tube builds.
+    if (0..=n).all(node) {
+        return Err(Shortfall::Undecided);
+    }
     let mut roots = Vec::with_capacity(cut.len());
-    for r in &cut {
+    for (k, r) in cut.iter().enumerate() {
+        if node(k) {
+            roots.push(Vec::new());
+            continue;
+        }
         match face_roots(s1, s2, *r) {
             Some(v) if v.len() == 2 => roots.push(v),
             #[allow(clippy::cast_possible_truncation)]
@@ -1197,19 +1593,25 @@ pub(crate) fn one_arc_r3<T: CertifiedBounds>(
         }
     }
     (1..cut.len()).try_for_each(|k| {
-        let shared = roots[k - 1].iter().any(|q| q.contained_in(cut[k]))
-            || roots[k].iter().any(|q| q.contained_in(cut[k - 1]));
+        let into = |from: usize, to: usize| roots[from].iter().any(|q| q.contained_in(cut[to]));
+        let shared = match (node(k - 1), node(k)) {
+            (true, true) => false,
+            (false, true) => into(k - 1, k),
+            (true, false) => into(k, k - 1),
+            (false, false) => into(k - 1, k) || into(k, k - 1),
+        };
         if shared {
             Ok(())
         } else {
             Err(Shortfall::Unlinked)
         }
     })?;
-    let (Some(&first), Some(&last)) = (cut.first(), cut.last()) else {
-        return Err(Shortfall::Undecided);
+    let reaches = |r: Box3, end: ChainEnd| match end {
+        ChainEnd::Node => Ok(()),
+        ChainEnd::At(at, axis) => r3_reaches_end((s1, s2), r, (at, axis), eps),
     };
-    r3_reaches_end((s1, s2), first, ends[0], eps)?;
-    r3_reaches_end((s1, s2), last, ends[1], eps)
+    reaches(cut[0], ends[0])?;
+    reaches(cut[n], ends[1])
 }
 
 #[cfg(test)]
@@ -1227,8 +1629,9 @@ mod tests {
     use super::super::enclose::{Box3, ChartPhi, NurbsBoxes, UvWindow};
     use super::super::exhaust::UvRect;
     use super::{
-        Krawczyk, Shortfall, boundary_zeros, edge_runs, face_roots, krawczyk, one_arc, one_arc_r3,
-        pt,
+        ChainEnd, EXIT_PIECES, Isolated, Krawczyk, Region, Shortfall, Walk, boundary_zeros,
+        distinct, edge_runs, face_roots, face_walk, fold, krawczyk, one_arc, one_arc_r3, pt, side,
+        with_side,
     };
     use geom_core::Bounds as _;
 
@@ -1437,6 +1840,21 @@ mod tests {
         );
     }
 
+    /// **A crossing at a window's corner counts once.** `z = ½ − x + ½y`
+    /// meets `z = 0` in the line `y = 2x − 1`, which leaves
+    /// `[½, 1] × [0, ½]` at its corner `(½, 0)`, the outer signs there
+    /// differing, and at `(¾, ½)` inside its top edge. Red under a corner
+    /// of no certified sign read as no count.
+    #[test]
+    fn a_crossing_at_a_windows_corner_counts_once() {
+        let wall = biq([0.5, 0.0, -0.5], [0.0, 0.25, 0.5]);
+        let boxes = NurbsBoxes::new(&wall);
+        assert_eq!(
+            boundary_zeros(&boxes, &ground(), rect((0.5, 1.0), (0.0, 0.5))),
+            Some(2)
+        );
+    }
+
     /// **A touch inside an edge is no crossing.** `z = (x − ½)² + y − ¼`
     /// touches the edge `y = ¼` of `[0, 1] × [¼, 1]` at `x = ½` from
     /// outside. No piece there is zero-free or monotone. Red under a run
@@ -1613,19 +2031,330 @@ mod tests {
         );
     }
 
-    /// **A solution on a box edge is counted on neither face.** The line
-    /// `y = ½, x − z = 1` meets `[0, 1]³` only at `(1, ½, 0)`, on the edge
-    /// where the faces `x = 1` and `z = 0` meet. Each face's Krawczyk
-    /// image straddles that edge, never inside a piece, so the walk
-    /// resolves no count. Red under the face walk's depth cut dropping
-    /// its piece, which would count none.
+    /// **A touch on a box edge is no crossing.** The line `y = ½,
+    /// x − z = 1` meets `[0, 1]³` only at `(1, ½, 0)`, on the edge where
+    /// the faces `x = 1` and `z = 0` meet, from outside to outside. Each
+    /// face's Krawczyk image straddles that edge, never inside a piece,
+    /// and the rays of a fold across it turn both ways, so no fold is
+    /// built: the walk resolves no count. Red under the face walk's
+    /// depth cut dropping its piece, which would count none.
     #[test]
-    fn a_solution_on_a_box_edge_is_counted_on_neither_face() {
+    fn a_touch_on_a_box_edge_resolves_no_count() {
         let p1 = plane(Point3::new(0.0, 0.5, 0.0), Vec3::new(0.0, 1.0, 0.0));
         let n = Vec3::new(1.0, 0.0, -1.0);
         let p2 = plane(Point3::new(1.0, 0.0, 0.0), n / n.norm());
         let unit = bx((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
         assert_eq!(face_roots(&p1, &p2, unit).map(|v| v.len()), None);
+    }
+
+    /// The line where the planes through `at` with normals `n1`, `n2`
+    /// meet.
+    fn line(at: Point3<f64>, n1: Vec3<f64>, n2: Vec3<f64>) -> (Surface<f64>, Surface<f64>) {
+        (plane(at, n1 / n1.norm()), plane(at, n2 / n2.norm()))
+    }
+
+    /// Whether some root's box holds the point `p`.
+    fn held(roots: &[Box3], p: Point3<f64>) -> bool {
+        let pb = bx((p.x, p.x), (p.y, p.y), (p.z, p.z));
+        roots.iter().any(|q| pb.contained_in(*q))
+    }
+
+    /// **A crossing on a box edge counts once.** The line through
+    /// `(1, ½, 0)` along `(1, 0, −0.6)` passes from inside `[0, 1]³` to
+    /// outside exactly across the edge where the faces `x = 1` and
+    /// `z = 0` meet, and enters through the face `x = 0` at
+    /// `(0, ½, 0.6)`: two crossings. Both faces' walks reach the edge
+    /// solution, each through its fold. Red under the fold removed (no
+    /// count) and under the two folds' isolations counted apart (three).
+    #[test]
+    fn a_crossing_on_a_box_edge_counts_once() {
+        let at = Point3::new(1.0, 0.5, 0.0);
+        let (p1, p2) = line(at, Vec3::new(0.6, 0.3, 1.0), Vec3::new(0.0, 1.0, 0.0));
+        let unit = bx((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
+        let roots = face_roots(&p1, &p2, unit).expect("the walk resolves");
+        assert_eq!(roots.len(), 2, "{roots:?}");
+        assert!(held(&roots, at), "the edge's crossing: {roots:?}");
+        // The same crossing in a box whose edge it is not: the control.
+        let past = bx((0.0, 1.25), (0.0, 1.0), (-0.25, 1.0));
+        assert_eq!(face_roots(&p1, &p2, past).map(|v| v.len()), Some(2));
+    }
+
+    /// **A crossing at a box corner counts once.** The line through the
+    /// corner `(1, 1, 1)` of `[0, 1]³` along `(1, ½, ¼)` passes from
+    /// inside to outside there and enters through the face `x = 0` at
+    /// `(0, ½, ¾)`. Its planes hold no edge of the box. Three faces meet
+    /// at the corner, so no face's piece and no fold across one edge
+    /// holds it inside; the fold across the corner does. Red under the
+    /// corner's fold removed.
+    #[test]
+    fn a_crossing_at_a_box_corner_counts_once() {
+        let at = Point3::new(1.0, 1.0, 1.0);
+        let (p1, p2) = line(at, Vec3::new(0.75, -1.0, -1.0), Vec3::new(0.25, -1.0, 1.0));
+        let unit = bx((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
+        let roots = face_roots(&p1, &p2, unit).expect("the walk resolves");
+        assert_eq!(roots.len(), 2, "{roots:?}");
+        assert!(held(&roots, at), "the corner's crossing: {roots:?}");
+    }
+
+    /// Each face of `r` walked as [`face_roots`] walks it, every walk run
+    /// to its end: the faces whose walk stalled, and the isolations the
+    /// six walks found.
+    fn face_walks(
+        s1: &Surface<f64>,
+        s2: &Surface<f64>,
+        r: Box3,
+    ) -> (Vec<(usize, bool)>, Vec<Isolated>) {
+        let (mut stalled, mut found, mut folds, mut pieces) =
+            (Vec::new(), Vec::new(), Vec::new(), EXIT_PIECES);
+        for k in 0..3 {
+            for hi in [false, true] {
+                let c = if hi { side(r, k).hi() } else { side(r, k).lo() };
+                let mut walk = Walk {
+                    found: &mut found,
+                    folds: Some((r, hi, &mut folds)),
+                    pieces: &mut pieces,
+                };
+                if face_walk(s1, s2, (with_side(r, k, pt(c)), k), &mut walk).is_none() {
+                    stalled.push((k, hi));
+                }
+            }
+        }
+        (stalled, found)
+    }
+
+    /// **A touch at a box corner is no crossing, and the walk is what
+    /// refuses it.** The line through the corner `(1, 1, 1)` along
+    /// `(1, −½, ¼)` meets `[0, 1]³` there alone. The walk of each face
+    /// at the corner stalls there, the other three resolve, and nothing
+    /// is isolated: the refusal is the touch's, not [`distinct`]'s nor a
+    /// stall elsewhere. Red under the depth cut dropping its piece, which
+    /// counts none.
+    #[test]
+    fn a_touch_at_a_box_corner_resolves_no_count() {
+        let at = Point3::new(1.0, 1.0, 1.0);
+        let (p1, p2) = line(at, Vec3::new(0.5, 1.0, 0.0), Vec3::new(0.25, 0.0, -1.0));
+        let unit = bx((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
+        assert_eq!(face_roots(&p1, &p2, unit).map(|v| v.len()), None);
+        let (stalled, found) = face_walks(&p1, &p2, unit);
+        assert_eq!(
+            stalled,
+            [(0, true), (1, true), (2, true)],
+            "the corner's faces stall"
+        );
+        assert!(found.is_empty(), "nothing is isolated: {:?}", found.len());
+    }
+
+    /// **A touch on a box edge is refused by the walk, its fold never
+    /// built.** A line meets `[0, 1]³` only at `(0.965…, 0, 1)`, on the
+    /// edge where `y = 0` and `z = 1` meet, from outside to outside: the
+    /// two faces' walks stall there and isolate nothing. Built whatever
+    /// its rays' turn, the fold there isolates the touch as a crossing,
+    /// and the walk counts one. Red under that.
+    #[test]
+    fn a_touch_on_a_box_edge_builds_no_fold() {
+        let at = Point3::new(0.965_319_687_710_463_3, 0.0, 1.0);
+        let (p1, p2) = line(
+            at,
+            Vec3::new(0.946_553_718_310_116_3, 0.0, 0.606_163_589_833_764_5),
+            Vec3::new(
+                -0.059_273_499_840_820_64,
+                -1.263_398_239_286_863_2,
+                0.092_558_432_430_706_3,
+            ),
+        );
+        let unit = bx((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
+        assert_eq!(face_roots(&p1, &p2, unit).map(|v| v.len()), None);
+        let (stalled, found) = face_walks(&p1, &p2, unit);
+        assert_eq!(stalled, [(1, false), (2, true)], "the edge's faces stall");
+        assert!(found.is_empty(), "nothing is isolated: {:?}", found.len());
+    }
+
+    /// **A crossing on a box edge at a cut of the walk along that edge
+    /// counts once.** The edge row's line moved to `y = 63/128`, where
+    /// both faces at the edge are first cut along it
+    /// ([`super::EXIT_CUT`]): no piece holds the crossing inside along
+    /// the edge, and the fold, reaching past the piece along it, does.
+    /// Red under the fold read only where the face's own image lies
+    /// inside its piece along the edge.
+    #[test]
+    fn a_crossing_on_a_box_edge_at_a_cut_counts_once() {
+        let at = Point3::new(1.0, 63.0 / 128.0, 0.0);
+        let (p1, p2) = line(at, Vec3::new(0.6, 0.3, 1.0), Vec3::new(0.0, 1.0, 0.0));
+        let unit = bx((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
+        let roots = face_roots(&p1, &p2, unit).expect("the walk resolves");
+        assert_eq!(roots.len(), 2, "{roots:?}");
+        assert!(held(&roots, at), "the edge's crossing: {roots:?}");
+    }
+
+    /// **A crossing a hair off a box edge counts once.** The circle where
+    /// a plane meets a sphere crosses this box's boundary `10⁻¹²` inside
+    /// the face `x = x₀` from its edge with `z = z₁`: the face's own walk
+    /// isolates it, and so does the fold across the edge. The two
+    /// enclosures must narrow until one lies in the other's region; read
+    /// once more only, neither does, and the walk refuses. Red under one
+    /// narrowing.
+    #[test]
+    fn a_crossing_a_hair_off_a_box_edge_counts_once() {
+        let sphere = Surface::Sphere {
+            frame: geom::Frame::new(
+                Point3::new(
+                    -0.918_897_270_504_959_8,
+                    -0.275_192_953_393_318_1,
+                    0.468_744_340_132_535_6,
+                ),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(0.607_750_161_987_758_4, geom_core::Tol::witness()),
+        };
+        let at = Point3::new(
+            -0.659_920_618_287_284_4,
+            -0.692_523_433_252_447_1,
+            0.110_796_545_638_951_7,
+        );
+        let flat = plane(
+            at,
+            Vec3::new(
+                -0.904_632_948_245_442_2,
+                -0.317_956_740_042_988_8,
+                -0.283_800_529_263_063_2,
+            ),
+        );
+        let r = bx(
+            (-0.659_920_618_288_284_4, -0.202_480_771_947_252_72),
+            (-0.921_729_174_059_14, -0.592_168_730_257_350_2),
+            (-0.400_987_045_795_792_36, 0.110_796_545_638_951_7),
+        );
+        let roots = face_roots(&flat, &sphere, r).expect("the walk resolves");
+        assert_eq!(roots.len(), 2, "{roots:?}");
+        assert!(held(&roots, at), "the crossing beside the edge: {roots:?}");
+    }
+
+    /// **Two isolations read neither one solution nor two refuse the
+    /// walk.** Two pieces of one face, each proved to hold one solution,
+    /// whose enclosures overlap and lie in neither piece: they may be one
+    /// solution or two. Red under such a pair merged (one) or kept apart
+    /// (two).
+    #[test]
+    fn two_isolations_read_neither_way_refuse_the_count() {
+        let r = bx((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
+        let face = Some((2, false));
+        let a = Isolated {
+            root: bx((0.4, 0.55), (0.4, 0.6), (0.0, 0.0)),
+            region: Region::Face(bx((0.0, 0.5), (0.0, 1.0), (0.0, 0.0)), face),
+        };
+        let b = Isolated {
+            root: bx((0.45, 0.6), (0.4, 0.6), (0.0, 0.0)),
+            region: Region::Face(bx((0.5, 1.0), (0.0, 1.0), (0.0, 0.0)), face),
+        };
+        assert_eq!(distinct(&[a, b], &[], r).map(|v| v.len()), None);
+        let inner = Isolated {
+            root: bx((0.45, 0.5), (0.4, 0.6), (0.0, 0.0)),
+            ..b
+        };
+        assert_eq!(
+            distinct(&[a, inner], &[], r).map(|v| v.len()),
+            Some(1),
+            "the control: one enclosure in the other's piece is one solution"
+        );
+    }
+
+    /// **A fold reads nothing off the box.** The edge row's line moved
+    /// to `y = 1.001`, past the box `[0, 1]³`, crosses the line of its
+    /// edge where `x = 1` and `z = 0` meet. A fold across that edge built
+    /// about the piece `[0.9, 1] × [0.8, 0.99] × {0}` reaches past `y = 1`
+    /// and holds that crossing, which is on no face of the box. Red under
+    /// the fold read where its image leaves the box.
+    #[test]
+    fn a_fold_reads_nothing_off_the_box() {
+        let at = Point3::new(1.0, 1.001, 0.0);
+        let (p1, p2) = line(at, Vec3::new(0.6, 0.3, 1.0), Vec3::new(0.0, 1.0, 0.0));
+        let unit = bx((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
+        let piece = bx((0.9, 1.0), (0.8, 0.99), (0.0, 0.0));
+        let grads = [
+            super::implicit_gradient_enclosure(&p1, piece),
+            super::implicit_gradient_enclosure(&p2, piece),
+        ];
+        let f = fold::Fold::about(unit, &[(2, false), (0, true)], piece, grads)
+            .expect("FIXTURE: the section crosses the edge's line simply");
+        let w = f.about_piece(piece).expect("FIXTURE: the piece's reach");
+        assert!(
+            f.image(w).is_some_and(|x| x.y.hi() > 1.001),
+            "FIXTURE: the fold reaches past the crossing"
+        );
+        assert!(
+            f.read((&p1, &p2), unit, w).is_none(),
+            "a crossing off the box was read"
+        );
+        let inside = bx((0.0, 1.0), (0.0, 1.25), (0.0, 1.0));
+        assert!(
+            matches!(f.read((&p1, &p2), inside, w), Some(fold::Read::One(_))),
+            "the control: in a box holding it, the fold isolates it"
+        );
+    }
+
+    /// **A fold holds only what lies on its cone.** A fold across the
+    /// edge where `x = 1` and `z = 0` meet holds the point `(1, ½, 0)` on
+    /// it, and not the point `(½, 0, ½)` of the face `y = 0`, which its
+    /// plane also maps into the box read. Red under a fold holding what
+    /// lies on a face off its cone.
+    #[test]
+    fn a_fold_holds_nothing_off_its_cone() {
+        let at = Point3::new(1.0, 0.5, 0.0);
+        let (p1, p2) = line(at, Vec3::new(0.6, 0.3, 1.0), Vec3::new(0.0, 1.0, 0.0));
+        let unit = bx((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
+        let piece = bx((0.75, 1.0), (0.25, 0.75), (0.0, 0.0));
+        let grads = [
+            super::implicit_gradient_enclosure(&p1, piece),
+            super::implicit_gradient_enclosure(&p2, piece),
+        ];
+        let f = fold::Fold::about(unit, &[(2, false), (0, true)], piece, grads)
+            .expect("FIXTURE: the section crosses the edge simply");
+        let w = [
+            Interval::from_bounds(-10.0, 10.0),
+            Interval::from_bounds(-10.0, 10.0),
+        ];
+        let on = bx((1.0, 1.0), (0.5, 0.5), (0.0, 0.0));
+        assert!(
+            f.holds(unit, w, on),
+            "the control: the edge's point is held"
+        );
+        let off = bx((0.5, 0.5), (0.0, 0.0), (0.5, 0.5));
+        assert!(
+            f.over(off).iter().all(|i| -10.0 < i.lo() && i.hi() < 10.0),
+            "FIXTURE: the off-cone point maps inside the box read"
+        );
+        assert!(!f.holds(unit, w, off), "a point off the cone was held");
+    }
+
+    /// **A crossing on a cut of the walk counts once.** In the plane
+    /// `y = 0.3`, the cylinder about `y` through `(0.6, ·, 0.1)` of
+    /// radius `√(0.1078125² + 0.1²)` crosses the face `z = 0` of
+    /// `[0, 1]³` at `x = 63/128`, where the face's first cut falls
+    /// ([`super::EXIT_CUT`]), and at `x = 0.7078125`. Neither piece
+    /// beside the cut holds the first strictly inside, at any depth; the
+    /// piece grown across the cut at the last depth does. Red under that
+    /// read removed (no count), and under the two pieces' isolations
+    /// counted apart (three).
+    #[test]
+    fn a_crossing_on_a_cut_of_the_walk_counts_once() {
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.6, 0.0, 0.1),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(0.107_812_5_f64.hypot(0.1), geom_core::Tol::witness()),
+        };
+        let p = plane(Point3::new(0.0, 0.3, 0.0), Vec3::new(0.0, 1.0, 0.0));
+        let unit = bx((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
+        assert_eq!(
+            63.0 / 128.0,
+            super::EXIT_CUT,
+            "FIXTURE: the face's first cut"
+        );
+        let roots = face_roots(&p, &cylinder, unit).expect("the walk resolves");
+        assert_eq!(roots.len(), 2, "{roots:?}");
     }
 
     /// **Consecutive ℝ³ boxes must share their piece.** The circle of
@@ -1672,7 +2401,7 @@ mod tests {
                 &cylinder,
                 &sphere,
                 (&[long, short], Some(slab)),
-                [(long, 1), (short, 1)],
+                [ChainEnd::At(long, 1), ChainEnd::At(short, 1)],
                 1e-9
             ),
             Err(Shortfall::Unlinked)
@@ -2192,7 +2921,7 @@ mod tests {
             Some(2),
             "FIXTURE: the box holds one piece"
         );
-        let at = |x: f64, y: f64| (bx((x, x), (y, y), (0.0, 0.0)), 0);
+        let at = |x: f64, y: f64| ChainEnd::At(bx((x, x), (y, y), (0.0, 0.0)), 0);
         let (entry, overrun) = (at(0.1, 0.05), at(0.9, 0.05));
         for ends in [[entry, overrun], [overrun, entry]] {
             assert_eq!(
@@ -2205,6 +2934,46 @@ mod tests {
             Ok(()),
             "the control: a carrier stopping on the locus"
         );
+    }
+
+    /// **A box beside a node's cube links to it only through a boundary
+    /// solution the cube holds** ([`ChainEnd::Node`]). The planes `y = ½x`
+    /// and `z = 0` meet in a line through the origin; the box
+    /// `[0.05, 1] × [0, 0.3] × [−0.1, 0.1]` holds one piece of it, entering
+    /// at `x = 0.05`. The cube `[−0.1, 0.1]³` about the origin holds that
+    /// entry, so a chain from the cube, its other end on the locus, is
+    /// one arc, either way round; a box clear of the line's entry holds
+    /// none, and the chain refuses unlinked; and a chain of the cube
+    /// alone, a node at each end or one, reads no arc. Red under the link
+    /// to a node's cube taken without a solution it holds, and under a
+    /// lone cube read as an arc.
+    #[test]
+    fn a_box_beside_a_nodes_cube_links_only_through_a_solution_it_holds() {
+        let n = Vec3::new(-0.5, 1.0, 0.0);
+        let p1 = plane(Point3::new(0.0, 0.0, 0.0), n / n.norm());
+        let p2 = plane(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let b = bx((0.05, 1.0), (0.0, 0.3), (-0.1, 0.1));
+        let cube = bx((-0.1, 0.1), (-0.1, 0.1), (-0.1, 0.1));
+        let away = bx((-0.1, 0.1), (0.1, 0.3), (-0.1, 0.1));
+        let end = ChainEnd::At(bx((0.5, 0.5), (0.25, 0.25), (0.0, 0.0)), 0);
+        assert_eq!(
+            one_arc_r3(&p1, &p2, (&[cube, b], None), [ChainEnd::Node, end], 1e-9),
+            Ok(())
+        );
+        assert_eq!(
+            one_arc_r3(&p1, &p2, (&[b, cube], None), [end, ChainEnd::Node], 1e-9),
+            Ok(())
+        );
+        assert_eq!(
+            one_arc_r3(&p1, &p2, (&[away, b], None), [ChainEnd::Node, end], 1e-9),
+            Err(Shortfall::Unlinked)
+        );
+        for ends in [[ChainEnd::Node, ChainEnd::Node], [ChainEnd::Node, end]] {
+            assert_eq!(
+                one_arc_r3(&p1, &p2, (&[cube], None), ends, 1e-9),
+                Err(Shortfall::Undecided)
+            );
+        }
     }
 
     /// **A side within the band holds the side's piece only where its

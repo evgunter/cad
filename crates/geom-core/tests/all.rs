@@ -67,8 +67,6 @@ mod ambiguity_k_env;
 mod band_tolerance;
 #[path = "between_exact_fuzz.rs"]
 mod between_exact_fuzz;
-#[path = "bounds_census.rs"]
-mod bounds_census;
 #[path = "cert3r1_poison_detail.rs"]
 mod cert3r1_poison_detail;
 #[path = "cert3r1_probes.rs"]
@@ -191,6 +189,10 @@ mod sym_rule_f_interval_rows;
 mod sym_rule_f_rows;
 #[path = "the_gap_reads_the_difference.rs"]
 mod the_gap_reads_the_difference;
+#[path = "the_reader_door.rs"]
+mod the_reader_door;
+#[path = "the_reader_door_review.rs"]
+mod the_reader_door_review;
 #[path = "tolerance_init.rs"]
 mod tolerance_init;
 
