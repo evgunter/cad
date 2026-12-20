@@ -4841,3 +4841,18 @@ The FULL review on Fable is dispatched on that frozen head (brief `probe/briefs/
 
 - **PR 9690** (boxed-vector walls), head `ef17fd69e8`. The vector arm decides the vector's normal component and lean in sketch coordinates and spins the depth arm's frame. A normal vector's walls are now exact over the box; a leaning vector's sit within 2× the truth's spread. The `extrusion_wall_frame` decision is retired. The `f64` bitdump moved one bit (`-0.0` → `0.0`). The FULL review on Fable is dispatched on that head (brief `probe/briefs/review-boxed-vector-walls.md`), and the implementer holds. Its lane filed `work/lathe/a-revolve-axis-direction-carries-a-boxed-lengths-width.md` (P2, the same class in the revolve's axis).
 - **A second main red**, seen because PR 9690 edits its file. `a_revolves_latitude_identity_is_symbolic_without_a_registration` reads `(true, 291, 570)` against its pin `(true, 291, 394)`, on main `553da751c4`. It is a slow-set row, so no gate ran it. Its own lane, `boxfinish/washer-numeric-count`, bisects it (brief `probe/briefs/unit-washer-numeric-count.md`). The suspects include BOXFINISH's own PR 9657. Tier decided on the report: the orchestrator's read for a re-pin with its cause, a single review for a code fix. Class: a slow-set row drifts unseen until some diff edits its file. The nightly sees it, but nobody owns the nightly red until a PR trips on it.
+
+## 2026-12-20 23:05 — PR 9692 review adjudicated
+
+The review returned APPROVE-WITH-FIXES. The walk doors hold: no crossing by a closure through `walked`, `included` or `Reads`, and `Walk` cannot be implemented outside.
+
+**Decided: M1 is fixed in this PR, not left at P2 on NURBS.** `into_parts` + `from_point_parts` minted non-positive, tangent-carrying dual weights from outside the crate. That is the row's own case, so the row cannot close with it open. If the fix is not small, the NURBS row goes to P1 instead.
+
+The rest of the fix list:
+- Narrow `NetLift`. As a general `Walk<f64>` it now walks points and directions too, and a direction panics.
+- Merge the reviewer's four rows. Periodic period and knot mutants had survived all of geom.
+- Make the dual refusal row read its cause.
+- File two rows: `ProjectedEdgeQ::of_image`'s closure read on QUAD's slate, and `Knots::map`'s plain `assert!` on its owner's.
+- Complete the body's hit list, and fix four text items.
+
+Class (s9), noted: a `from_*_parts` / `into_parts` pair on a witness type is a door past the witness's check. The implementer sweeps geom-core for it.
