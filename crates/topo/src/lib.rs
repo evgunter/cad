@@ -210,6 +210,8 @@ pub(crate) mod order_two;
 mod polyhedron_by_euler_ops;
 pub(crate) mod region;
 #[cfg(test)]
+mod rest_review_probe;
+#[cfg(test)]
 mod rest_rows;
 mod rim_wedge;
 pub(crate) mod ruled_region;

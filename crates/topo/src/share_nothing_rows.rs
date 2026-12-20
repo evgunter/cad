@@ -460,3 +460,42 @@ fn two_faces_that_share_nothing_and_cross_are_found_crossing() {
     pierced_at!(f64, "f64");
     pierced_at!(geom_core::interval::Interval, "Interval");
 }
+
+/// REVIEW PROBE (PR 9669 R1): the slit ring whole at slit widths about the
+/// band, with the stall as built and in shadow (the stall noted, the
+/// reading run on as main's does).
+#[test]
+#[ignore = "reviewer probe"]
+fn review_slit_widths_stall_against_shadow() {
+    use crate::clearance::review;
+    let k = band().escalate();
+    let short = |got: &Embedding| format!("{got:?}").chars().take(200).collect::<String>();
+    macro_rules! at {
+        ($t:ty, $name:literal, $widths:expr) => {
+            for w in $widths {
+                for pose in Pose::ALL {
+                    let mut says = Vec::new();
+                    for shadow in [false, true] {
+                        review::set_shadow(shadow);
+                        review::reset();
+                        let start = std::time::Instant::now();
+                        let (got, _, _) = asked!($t, slit_ring(w * k), 1e-2, pose, Asked::Whole);
+                        says.push(format!(
+                            "{} {:.1}s stalls {:?}: {}",
+                            if shadow { "SHADOW" } else { "STALL" },
+                            start.elapsed().as_secs_f64(),
+                            review::seen(),
+                            short(&got)
+                        ));
+                    }
+                    review::set_shadow(false);
+                    println!("SLIT {} w={w} band {pose:?}:
+    {}", $name, says.join("
+    "));
+                }
+            }
+        };
+    }
+    at!(f64, "f64", [1.001, 1.01, 1.05, 1.1, 1.2, 1.5, 2.0, 3.0]);
+    at!(geom_core::interval::Interval, "Interval", [1.05, 1.5, 2.0]);
+}

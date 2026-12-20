@@ -766,10 +766,13 @@ pub(super) fn distance_to_face(
     // The bracket's best ends so far, and the cuts in a row that moved
     // neither ([`STALL_CUTS`]).
     let (mut best, mut idle) = ((f64::NEG_INFINITY, f64::INFINITY), 0u32);
+    let stall_cuts = review::stall_cuts();
+    let mut stalled: Option<(f64, f64, u32)> = None;
     loop {
         if let Some(h) = high
             && !past_the_band(hi(h), band)
         {
+            review::log(stalled, "InBand", cuts);
             return Read::InBand(h);
         }
         let high_at = high.map_or(f64::INFINITY, hi);
@@ -783,6 +786,7 @@ pub(super) fn distance_to_face(
             });
         let low = least.map_or(high_at, |(_, l)| l.min(high_at));
         if past_the_band(low, band) {
+            review::log(stalled, "Clear", cuts);
             return Read::Clear;
         }
         // With no pair live the low is `high_at`: unbounded where no
@@ -801,10 +805,16 @@ pub(super) fn distance_to_face(
         // over [`STALL_CUTS`] cuts in a row. Read at the band, as the
         // share-nothing bracket reads its own stall (`Least::AtBand`),
         // never at the budget.
-        if idle >= STALL_CUTS {
-            return Read::AtBand((low, high_at));
+        if idle >= stall_cuts && stalled.is_none() {
+            if review::shadow() {
+                stalled = Some((low, high_at, cuts));
+            } else {
+                review::log(Some((low, high_at, cuts)), "AtBand", cuts);
+                return Read::AtBand((low, high_at));
+            }
         }
         if cuts >= RUN_CUTS {
+            review::log(stalled, "Undecided(Cuts)", cuts);
             return Read::Undecided(RunStop::Cuts);
         }
         let pair = live.remove(k);
@@ -850,6 +860,7 @@ pub(super) fn distance_to_face(
         };
         if !cut {
             // At the floor of both: keep it read, cut nothing more.
+            review::log(stalled, "Undecided(Floor)", cuts);
             return Read::Undecided(RunStop::Floor);
         }
         cuts += 1;
@@ -893,6 +904,9 @@ pub(crate) fn head_level(band: Band) -> f64 {
     #[cfg(test)]
     if let Some(level) = probe::level(band) {
         return level;
+    }
+    if review::mutant("level_band") {
+        return band.escalate();
     }
     band.escalate() + band.zero()
 }
@@ -1018,7 +1032,14 @@ pub(super) fn split(
     });
     let start = heads[0].map_or(span.0, |h| h.reached);
     let end = heads[1].map_or(span.1, |h| h.reached);
-    let split = if start < end {
+    let split = if review::mutant("norest_always") {
+        Split::NoRest
+    } else if review::mutant("norest_near") && heads.iter().flatten().count() == 2 {
+        // NoRest though the heads do not meet.
+        Split::NoRest
+    } else if review::mutant("rest_on_touch") && start <= end {
+        Split::Rest((start, end))
+    } else if start < end {
         Split::Rest((start, end))
     } else {
         Split::NoRest
@@ -1140,12 +1161,15 @@ fn piece_within(
     level: f64,
     band: Band,
 ) -> bool {
+    if review::mutant("head_never_stops") {
+        return true;
+    }
     let within = |d: Interval| hi(d) <= level;
     // from_f64: concrete — a parameter place the reading chose, an exact f64
     let at = |t: f64| carrier.eval(Interval::from_f64(t));
     let (q0, q1, mid) = (at(t0), at(t1), at(geom::mid_param(t0, t1)));
     let station = station_near(w, &mid, region, band);
-    if carrier.as_line().is_some() {
+    if carrier.as_line().is_some() || review::mutant("convex_any") {
         let both = |x0: &Point3<Interval>, x1: &Point3<Interval>| {
             within(separation(&q0, x0)) && within(separation(&q1, x1))
         };
@@ -1178,9 +1202,11 @@ fn piece_within(
             let u = (f0.0.min(f1.0), f0.0.max(f1.0));
             let v = (f0.1.min(f1.1), f0.1.max(f1.1));
             let inside = |(a, b): (f64, f64), (r0, r1): (f64, f64)| r0 <= a && b <= r1;
-            if inside(u, w.root.u)
-                && inside(v, w.root.v)
-                && region.ask(w, (w.cell_on)(u, v)) == CellRegion::Inside
+            if review::mutant("carrier")
+                || review::mutant("carrier_cell")
+                || (inside(u, w.root.u)
+                    && inside(v, w.root.v)
+                    && region.ask(w, (w.cell_on)(u, v)) == CellRegion::Inside)
             {
                 let at = |(u, v): (f64, f64)| w.surface.point_jet(u, v).point;
                 if both(&at(f0), &at(f1)) {
@@ -1197,6 +1223,13 @@ fn piece_within(
         _ => carrier.eval(Interval::from_bounds(t0, t1)),
     };
     let reach = hi(separation(&enc, &mid));
+    let reach = if review::mutant("reach_half") {
+        0.5 * reach
+    } else if review::mutant("reach_zero") {
+        0.0
+    } else {
+        reach
+    };
     let near = boundary
         .vertices
         .values()
@@ -1241,7 +1274,12 @@ fn foot_on(
     let d = b - a;
     let dd = d.dot(d);
     let f = if dd > 0.0 {
-        ((p.map(mid) - a).dot(d) / dd).clamp(0.0, 1.0)
+        let f = (p.map(mid) - a).dot(d) / dd;
+        if review::mutant("foot_unclamped") {
+            f
+        } else {
+            f.clamp(0.0, 1.0)
+        }
     } else {
         0.5
     };
@@ -1258,7 +1296,12 @@ fn foot_on(
         if !(g.is_finite() && g > 0.0) {
             break;
         }
-        let next = (t - (c - target).dot(dc) / g).clamp(t0.min(t1), t0.max(t1));
+        let next = t - (c - target).dot(dc) / g;
+        let next = if review::mutant("foot_unclamped") {
+            next
+        } else {
+            next.clamp(t0.min(t1), t0.max(t1))
+        };
         if !next.is_finite() {
             break;
         }
@@ -1287,8 +1330,10 @@ fn station_near(
 ) -> Option<Point3<Interval>> {
     let (u, v) = foot_uv(w, p, band).unwrap_or_else(|| nearest_in(w.surface, w.root, p));
     let inside = (w.root.u.0..=w.root.u.1).contains(&u) && (w.root.v.0..=w.root.v.1).contains(&v);
-    (inside && region.station(w, (u, v)) == Some(FaceContainment::In))
-        .then(|| w.surface.point_jet(u, v).point)
+    (review::mutant("carrier")
+        || review::mutant("carrier_station")
+        || (inside && region.station(w, (u, v)) == Some(FaceContainment::In)))
+    .then(|| w.surface.point_jet(u, v).point)
 }
 
 /// **The chart place of `p`'s foot on the face's carrier**, where the
@@ -1314,6 +1359,81 @@ fn foot_uv(w: &FaceRead<'_>, p: &Point3<Interval>, band: Band) -> Option<(f64, f
 /// this long of them, with the low in the band, is the evidence that
 /// refinement has stopped paying.
 pub(crate) const STALL_CUTS: u32 = 256;
+
+/// REVIEW PROBE (PR 9669 R1): runtime switches. Not for merge.
+pub(crate) mod review {
+    use std::cell::Cell;
+    use std::sync::OnceLock;
+
+    std::thread_local! {
+        static STALL: Cell<Option<u32>> = const { Cell::new(None) };
+        static SHADOW: Cell<bool> = const { Cell::new(false) };
+        static SEEN: Cell<(u32, u32)> = const { Cell::new((0, 0)) };
+    }
+
+    pub(crate) fn mutant(name: &str) -> bool {
+        static M: OnceLock<String> = OnceLock::new();
+        M.get_or_init(|| std::env::var("REVIEW_MUTANT").unwrap_or_default()) == name
+    }
+
+    /// The stall's cuts: a thread's override, else the mutant's, else the constant.
+    pub(crate) fn stall_cuts() -> u32 {
+        if let Some(n) = STALL.with(Cell::get) {
+            return n;
+        }
+        static N: OnceLock<Option<u32>> = OnceLock::new();
+        if let Some(n) = *N.get_or_init(|| {
+            std::env::var("REVIEW_STALL").ok().and_then(|v| v.parse().ok())
+        }) {
+            return n;
+        }
+        if mutant("stall_off") {
+            u32::MAX
+        } else if mutant("stall_1") {
+            1
+        } else {
+            super::STALL_CUTS
+        }
+    }
+
+    pub(crate) fn set_stall(n: Option<u32>) {
+        STALL.with(|s| s.set(n));
+    }
+
+    /// Shadow: a stall is noted and the reading runs on as main's does.
+    pub(crate) fn shadow() -> bool {
+        static E: OnceLock<bool> = OnceLock::new();
+        SHADOW.with(Cell::get) || *E.get_or_init(|| std::env::var("REVIEW_SHADOW").is_ok())
+    }
+
+    pub(crate) fn set_shadow(on: bool) {
+        SHADOW.with(|s| s.set(on));
+    }
+
+    /// (stalls seen, of which the reading then cleared) on this thread.
+    pub(crate) fn seen() -> (u32, u32) {
+        SEEN.with(Cell::get)
+    }
+
+    pub(crate) fn reset() {
+        SEEN.with(|s| s.set((0, 0)));
+    }
+
+    pub(crate) fn log(stalled: Option<(f64, f64, u32)>, end: &str, cuts: u32) {
+        let Some((low, high, at)) = stalled else { return };
+        SEEN.with(|s| {
+            let (a, b) = s.get();
+            s.set((a + 1, b + u32::from(end == "Clear")));
+        });
+        if let Ok(path) = std::env::var("REVIEW_LOG") {
+            use std::io::Write as _;
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                let name = std::thread::current().name().unwrap_or("?").to_owned();
+                let _ = writeln!(f, "STALL\t{name}\tlow {low:e}\thigh {high:e}\tat cut {at}\t-> {end} at cut {cuts}");
+            }
+        }
+    }
+}
 
 /// **What the wholeness search came to** ([`a_point_clear_of`]).
 #[derive(Clone, Copy, Debug, PartialEq)]

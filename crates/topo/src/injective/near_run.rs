@@ -156,11 +156,20 @@ impl<T: SpanLocate> Keyed<T> {
         let met = self.met(other);
         self.edges
             .iter()
-            .filter(|(key, _)| !other.edges.contains_key(key))
+            .filter(|(key, _)| {
+                !other.edges.contains_key(key)
+                    || crate::clearance::review::mutant("rests_shared")
+            })
             .filter_map(|(&key, part)| {
                 let on = part.ends.map(|v| met.contains(&v));
+                let on = if crate::clearance::review::mutant("rests_swapped") {
+                    [on[1], on[0]]
+                } else {
+                    on
+                };
                 let (carrier, span) = part.arc.as_ref()?;
-                (on[0] || on[1]).then_some(Rest {
+                (on[0] || on[1] || crate::clearance::review::mutant("rests_off"))
+                    .then_some(Rest {
                     key,
                     carrier,
                     span: *span,
