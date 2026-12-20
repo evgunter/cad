@@ -149,3 +149,46 @@ it is elsewhere: the trace above puts it at a straddling cell's whole
 rectangle, which `embed/wedge-clears` reaches. Not measured on this
 branch, the fixture being on `embed/near-run`. What remains of this row
 is the plane tongue's half.
+
+## Re-measured (2026-12-20, EMBED measurement lane)
+
+On `origin/main` `faae27bf1b` (near-run in), gate profile (dev,
+opt-level 1). Probe: an ignored scratch row beside
+`near_run_bodies/rows.rs` that builds `the_tongue(5·band, y0, 0.2, xt)`
+and asks `clearance::embedded` of `A`, `B` alone and of every face, at
+the fixture's `budgets()` (depth 40, 65,536 pairs). Not committed.
+
+**(1) The witness.** `A`, `B` alone is `Embedded` in every row, at f64
+and Interval, ε 1e-9, 1e-12 and 1e-6:
+
+| y0 | xt | f64 1e-9 | Interval 1e-9 | f64 1e-12 | f64 1e-6 |
+|---|---|---|---|---|---|
+| 1e-2 | 1.5 | `Embedded`, 23 splits | 23 | 23 | 23 |
+| 1e-3 | 1.0 | `Embedded`, 194 | 200 | 187 | 183 |
+| 1e-3 | 1.05 | `Embedded`, 45 | 45 | 45 | 45 |
+| 1e-3 | 1.2 | `Embedded`, 30 | 30 | 30 | 30 |
+| 1e-4 | 1.01 | `Embedded`, 69 | 69 | 69 | 69 |
+
+The other half, the revolved notch turned (`P` against `T`), is pinned
+by `revolved_notch_bodies::{at_f64,at_interval}::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose`,
+which passes at ε 1e-9, 1e-12 and 1e-6: every pair and the whole body
+`Embedded` in all four poses and the mirror.
+
+**(2) What moved.** The plane half: `embed/wedge-clears` (PR 8359,
+merged `a9b26d2807`), as this row's 2026-12-06 trace predicted for three
+rows; `xt = 1`, which that branch read `Uncertified{Departure}`, now
+certifies too. The notch half: `embed/framed-support` (PR 8643, the
+cell's cover along a direction, `geom::Surface::cover_over`), merged
+2026-12-10.
+
+**(3) Cause.** Nothing of this row's witness refuses. The whole tongue
+body still refuses, and that refusal is not this row's: `B` (1v1)
+against the needle `G` (9v1) refuses `OpensWithinBand` at vertex `Tb`
+(14v1), edge 20v1, in four rows at every ε and both scalars, and at
+`xt = 1` `Uncertified { B, G, Edge 21v1, Departure }` at 1e-9 and
+1e-12 (at 1e-6 the `xt = 1` body is `Embedded`).
+`tongue_rows::*::the_control_tongue_is_never_told_it_crosses` pins the
+same refusal as a known wrong one, and it stays open on EMBEDCORNER's
+`the-departure-levers-a-corners-edge-sine-at-the-run-across-its-shared-edge`.
+
+**(4) Class (a)**, closed by what landed: the witness above.

@@ -64,3 +64,57 @@ budget.
   admit members that cross.
 - Whether the same shape refuses at `f64` for any member: these are
   asked only at `Sym<Interval>`.
+
+## Re-measured (2026-12-20, EMBED measurement lane)
+
+On `origin/main` `faae27bf1b` (near-run in), gate profile (dev,
+opt-level 1). Main's finish does not ask the embedding question, so the
+witness is read through `embedwalk/budget-remeasure-instrument`'s
+log-and-pass gate ask, ported onto main. Where `CAD_GATE_LOG` is set,
+`AtRestBody::validate` asks `clearance::embedded` of each solid of a
+record-free body at depth 40 and 65,536 pairs, and logs the verdict. A
+scratch split trace was added in `clearance.rs`. Neither is committed.
+
+**(1) The witness**, default ε (1e-9):
+- `a_taken_slab_over_a_box_is_never_refused_as_a_flip::a_slab_under_a_taker_over_wider_boxes_is_never_refused_as_a_flip`:
+  1 of 24 asks refuses `Budget { Pairs 65536 }` on Plane `5v1` /
+  Plane `6v1`, at `Sym<Interval>`, in 2.7 s. The other 23 (16 at f64,
+  7 at `Sym<Interval>`) are `Embedded`. Unchanged from the filing.
+- `witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named`:
+  10 of 20 asks refuse `Budget { Pairs 65536 }`, all at
+  `Sym<Interval>`, all Plane/Plane: `1v1`/`3v3` six times, `1v1`/`4v1`
+  twice, `2v1`/`3v3` twice. The five f64 asks and five `Sym<Interval>`
+  asks are `Embedded`. The filing's 8 `Budget` and 2
+  `Uncertified{Departure}` became 10 `Budget`. Not traced.
+
+**(2) What moved.** For the slab, nothing. For the round hole, the two
+`Departure` refusals now run to the pair budget instead. Not bisected.
+
+**(3) Cause (the slab's refusing ask).** Of its 65,533 splits, 16,997 to
+14,653 each go to the four plane pairs at the shared corner (`3v1`/`4v1`,
+`4v1`/`5v1`, `3v1`/`6v1`, `5v1`/`6v1`), a few dozen to the rest. Every one
+is a certificate split on the departure arm at the pair's shared edge
+(`routed=false`), none a distance split, at pair depth 27 to 31. At the
+refusing pair `5v1`/`6v1`, the depth-31 cells lie along the whole shared
+edge `8v1` (`5v1`'s `u ∈ [0.496, 0.5]`, `6v1`'s `u ∈ [−0.5, −0.492]`,
+`v` from 0.05 to 0.35), 4e-3 to 8e-3 wide, not only at the corner
+vertex. The filing put the arm `Local` at `present_plane`'s
+frame-coordinate check (`injective.rs`), because the edge's vertices are
+enclosures up to 0.09 m wide. That reading is consistent with cells
+along an edge whose position is known only to the box's width. The
+presentation state was not re-logged here. I stopped at the arm.
+
+**(4) Class (d), a design question.** At a box scalar a body's shared
+edges and vertices are enclosures over the document box, here
+centimetres wide. The question certifies cells by reading which side of
+a separator through what the faces share each piece lies on. No cell
+narrower than the shared edge's own enclosure decides that side, so
+splitting cannot finish. What the embedding question certifies for a
+family whose shared cells are wider than the band, and whether the gate
+asks it once over the box or per member, is not stated
+(`[topology.tiers]`'s gate runs at `Sym`; `[scalars]` says a value over a
+parameter box is read through its expression). Whether these bodies are
+embedded at every member remains undetermined, as filed. The nearest
+programme is BOXFINISH: its
+`the-embedding-census-is-undecided-on-a-tilted-moving-cap` is the
+census's side of the same family question.
