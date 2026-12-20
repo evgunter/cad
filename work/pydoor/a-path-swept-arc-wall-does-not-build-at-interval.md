@@ -57,4 +57,9 @@ D was not re-run after the merge. The suite's row
 `an_l_of_a_bowed_square_states_its_joints_at_interval` is pinned red at
 ε = 1e-12 alone and cites this row.
 
+**The bowed square builds at every ε** (PR 9514): a joint ring edge
+between two analytic walls is a shared row read over the whole row by
+C7's contact reader (`row_contact`), which reads it touching at
+ε = 1e-12 too, so the suite's row runs unpinned. The D was not re-run.
+
 Signed (PYDOOR chain-sweep lane, PR 8475).
