@@ -444,10 +444,12 @@ fn runs_ascend<T: SpanLocate>(a: T, b: T, index: usize) -> Result<(), SplineErro
 impl<T: Real> Knots<T> {
     /// The same knots at another scalar under `f`, applied once per
     /// breakpoint, the structure and the `f64` vector carried over
-    /// unchecked. Private: what keeps each breakpoint's point is the
-    /// caller's walk, so the doors are the sealed record walk
-    /// ([`MapScalar::walked`]) and a test build's [`Self::fixture_at`].
-    fn carried<U: Real>(&self, f: impl Fn(T) -> U) -> Knots<U> {
+    /// unchecked. Crate-private: what keeps each breakpoint's point is
+    /// the caller's map, so the doors are the sealed record walk
+    /// ([`MapScalar::walked`]), a fitted net's entry
+    /// ([`crate::solved::NetLift::knots`]) and a test build's
+    /// [`Self::fixture_at`].
+    pub(crate) fn carried<U: Real>(&self, f: impl Fn(T) -> U) -> Knots<U> {
         let mut values = Vec::with_capacity(self.values.len());
         for &m in self.structure.multiplicities() {
             let mapped = f(self.values[values.len()]);

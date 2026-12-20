@@ -4099,7 +4099,7 @@ pub(crate) fn entered<T: SpanLocate>(
     // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at f64:
     //   entered: the interpolation's unit weights, a constant of its form
     NurbsCurve2::new(
-        geom_core::scalar_map::MapScalar::walked(image.knot_values(), lift),
+        lift.knots(image.knot_values()),
         image.control().iter().map(|p| p.map(computed)).collect(),
         image.weights().iter().map(|w| T::from_f64(*w)).collect(),
     )
