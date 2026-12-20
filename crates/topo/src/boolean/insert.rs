@@ -95,6 +95,7 @@
 //! them, at the copy the innermost fan among them took its germs to.
 
 use geom_core::ladder::{Answering, Climb, Rung, climb};
+use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Margin, Sign, Vec3};
 
 use super::sectors::{BoolSector, Leaned, PairRecord, leaned};
@@ -611,7 +612,7 @@ pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
                 return super::node::apex_arc(
                     node,
                     dir.dir.map(geom_core::Real::without_tangent),
-                    arm.without_tangent(),
+                    arm.projected(),
                     band,
                 )
                 .map(|(branch, _)| branch);
