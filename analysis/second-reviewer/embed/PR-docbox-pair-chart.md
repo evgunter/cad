@@ -11,3 +11,4 @@
 - R2 (Opus, arm FO): `session_018u3gVGKcJ6RVcBNEDTVjGH`, configured `claude-opus-5-5`, dispatched 2026-12-20T08:35:03Z.
 - The two were dispatched concurrently on the same frozen head.
 - 08:37Z: main merged into the branch (5c6133f4ca) to clear a one-line conflict: two `mod` lines at the foot of `side_reader_tilted_cap_rows.rs`, both kept. The reviews stay on the frozen head 381e0ee0fb.
+- R1 delivered 2026-12-20T09:36Z: NOT-MERGEABLE-AS-IS (M1 door_bracket across a moved bracket; M2 pair_vertices never written). Verbatim at `PR-docbox-pair-chart/R1-report.md`. Adjudication waits for R2 (concurrent pair).
