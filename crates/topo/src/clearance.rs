@@ -14117,6 +14117,20 @@ mod lens_pencil_rows {
         (3e-4, 3.03e-4),
     );
 
+    /// Whether the run is at the witness band, where the lens pair's gap
+    /// (about `9e-9`) is inside the band's escalation zone; elsewhere the
+    /// pair parts on its own cells, and the row says so and stands down.
+    fn at_the_witness_band() -> bool {
+        if band().escalate() == 1e-8 {
+            return true;
+        }
+        test_utils::vacuity::stood_down(
+            "the witness band only",
+            "the pair's gap is about 9e-9: in the band at ε 1e-9, far past it at any smaller ε",
+        );
+        false
+    }
+
     /// The routed pair asked both ways: on its own cells near every
     /// shared edge, as the walk asks it after the strip, and on the strip.
     fn routed_and_strip(
@@ -14147,6 +14161,9 @@ mod lens_pencil_rows {
     /// toward it without reading it as a wall.
     #[test]
     fn a_routed_lens_pair_parting_in_the_band_beside_its_arc_certifies_on_the_strip() {
+        if !at_the_witness_band() {
+            return;
+        }
         let (routed_pair, alone, strip) =
             lens_cells(WALL_BESIDE, LUNE_BESIDE, |_| {}, routed_and_strip);
         assert!(routed_pair, "the cells hold no shared feature in common");
@@ -14169,6 +14186,9 @@ mod lens_pencil_rows {
     /// only.
     #[test]
     fn a_routed_lens_pair_beside_its_arc_across_the_walls_chart_seam_certifies_on_the_strip() {
+        if !at_the_witness_band() {
+            return;
+        }
         let tau = core::f64::consts::TAU;
         let wall = ((tau - 3.03e-4, tau - 3e-4), (3.3e-4, 3.33e-4));
         let lune = (LUNE_BESIDE.0, (-3.03e-4, -3e-4));

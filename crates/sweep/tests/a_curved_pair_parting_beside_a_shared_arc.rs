@@ -14,8 +14,7 @@
 //! (`injective::strip`), each grows to the part of the arc beside its
 //! cell, and the pair certifies by the arc's rate. Before that, both of
 //! its solids refused `Departure` at a node in every pose (the seam
-//! test's `6v3 × 7v3` and `3v1 × 10v9`). Turned and mirrored, two asks
-//! still refuse, at lens cells the strip does not part ([`MID_LENS`]).
+//! test's `6v3 × 7v3` and `3v1 × 10v9`).
 //!
 //! The result is asked as built, turned about a generic
 //! axis, a hundred units out, mirrored across a generic plane (its rows
@@ -192,35 +191,12 @@ fn every_pose_holds<T: Scalar>(scalar: &str, pinned: &[(&str, &str)]) {
     );
 }
 
-/// **The two asks the strip leaves**, turned and mirrored: lens cells
-/// whose cross-section is within the band read no first-order separator
-/// on any rectangle
-/// (`work/embedchart/a-lens-cell-whose-cross-section-is-within-the-band-reads-no-first-order-separator-on-any-rectangle.md`).
-const MID_LENS: [(&str, &str); 4] = [
-    (
-        "turned",
-        "Refused(Uncertified { a: FaceKey(7v3), b: FaceKey(8v3), shared: Vertex(VertexKey(22v1)), arm: Departure })",
-    ),
-    (
-        "turned",
-        "Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(10v9), shared: Vertex(VertexKey(25v1)), arm: Departure })",
-    ),
-    (
-        "mirrored",
-        "Refused(Uncertified { a: FaceKey(7v3), b: FaceKey(8v3), shared: Vertex(VertexKey(22v1)), arm: Departure })",
-    ),
-    (
-        "mirrored",
-        "Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(10v9), shared: Vertex(VertexKey(25v1)), arm: Departure })",
-    ),
-];
-
 #[test]
-fn the_difference_holds_in_every_pose_but_two_mid_lens_asks_at_f64() {
-    every_pose_holds::<f64>("f64", &MID_LENS);
+fn the_difference_holds_in_every_pose_at_f64() {
+    every_pose_holds::<f64>("f64", &[]);
 }
 
 #[test]
-fn the_difference_holds_in_every_pose_but_two_mid_lens_asks_at_interval() {
-    every_pose_holds::<Interval>("Interval", &MID_LENS);
+fn the_difference_holds_in_every_pose_at_interval() {
+    every_pose_holds::<Interval>("Interval", &[]);
 }
