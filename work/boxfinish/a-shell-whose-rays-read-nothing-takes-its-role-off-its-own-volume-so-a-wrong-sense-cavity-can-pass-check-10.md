@@ -58,3 +58,30 @@ geometry), or check 10 / check 7 must read the shell's winding against
 the role some other way; a row that builds a wrong-sense shell whose
 rays all set aside and pins the gate's refusal. (BOXFINISH reader-door
 lane)
+
+## 2026-12-20: re-taken after the two doors
+
+**STANDS.** The reader door (PR 8457) rebuilt the side reader's
+attempts. The rays, then the volume, are tried in turn through
+`read_in_turn`, and the volume is still the last attempt.
+`props::shell_role_reading` (props.rs:7413) still falls back on
+`shell_volume_role` (props.rs:7467), the sign of the shell's own
+volume, which a wrong-sense shell signs as its winding says. The door
+as shipped does not drop a ray's answer whose frame caught an
+escalation, which was the first cut that exposed this.
+
+Measured on main `3cee88e99a`: `sweep`
+`spline_subtract_intersect_census::a_cavity_with_its_spline_walls_unreversed_is_refused_at_the_gate`
+passes at ε 1e-9, 1e-6 and 1e-12: its rays read, and check 10 refuses
+the wrong-sense cavity (`SolidOuterShells`). As before, no fixture with
+every ray set aside on a wrong-sense shell exists, so the hole is shown
+by the code, not by a body.
+
+**The smallest unit that would close it** is the row's own. First, a
+row that builds a wrong-sense shell whose every aimed ray is set aside,
+and pins the gate's refusal; it is red today if the reasoning holds.
+Then the role read so the volume cannot answer it for an unchecked
+winding. It needs a design fork, which the row names: may the volume
+answer a shell's role at all before the shell's winding is checked
+(the volume reads orientation, the rays read geometry), or must check
+10 or check 7 read the winding against the role another way?
