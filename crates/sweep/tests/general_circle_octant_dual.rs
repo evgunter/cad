@@ -33,7 +33,7 @@ fn oblique_clip() -> Body<Dual64> {
                 .map(|(x, y)| (Point2::new(*x, *y), 0.0))
                 .collect(),
         );
-        let profile = Profile::new(SketchPlane::<Dual64>::xy(), vec![lp.map_scalar(lift)])
+        let profile = Profile::new(SketchPlane::<Dual64>::xy(), vec![lp.fixture_at(lift)])
             .validate(Tol::witness())
             .unwrap();
         extrude(

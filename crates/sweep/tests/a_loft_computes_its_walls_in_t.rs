@@ -667,7 +667,7 @@ fn point_inputs_loft_in_t_at_interval() {
     use sweep::{LoftError, SkinError};
     let lift = |s: &[ProfileLoop<f64>]| -> Vec<ProfileLoop<Interval>> {
         s.iter()
-            .map(|lp| lp.map_scalar(Interval::from_f64))
+            .map(|lp| lp.fixture_at(geom_core::Interval::from_f64))
             .collect()
     };
     let at_interval = |sections: &[Vec<ProfileLoop<f64>>], zs: &[f64], degree| {
@@ -1271,7 +1271,7 @@ fn swept_at<T: geom_core::Decide + topo::AtRestPolicy>(h: T) -> Lofted<T> {
     use sweep::test_support::{ELBOW_STATIONS, ELBOW_V_DEGREE, elbow_path, elbow_section};
     let profile: Vec<ProfileLoop<T>> = elbow_section()
         .iter()
-        .map(|lp| lp.map_scalar(T::from_f64))
+        .map(|lp| lp.fixture_at(T::from_f64))
         .collect();
     sweep::sweep_body::<T>(
         &profile,

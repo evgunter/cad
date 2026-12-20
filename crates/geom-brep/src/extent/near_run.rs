@@ -1322,7 +1322,7 @@ mod rows {
             .unwrap(),
         )
         .0;
-        let (bl, bw) = (line.map_scalar(lift), wave.map_scalar(lift));
+        let (bl, bw) = (line.fixture_at(lift), wave.fixture_at(lift));
         let b = settled(
             NearRun::of(
                 RunFrom::Span(&bl, iv(line_span)),
@@ -1340,7 +1340,7 @@ mod rows {
         };
         let turn = built.period();
         let hoop = Curve3::Periodic(built);
-        let boxed = hoop.map_scalar(lift);
+        let boxed = hoop.fixture_at(lift);
         let at = p(0.9, 0.0, 0.0);
         for start in [5.25, -2.75] {
             let span = (start * turn, start * turn + turn / 16.0);
@@ -1392,7 +1392,7 @@ mod rows {
             "the low end at {cuts} cuts: {low:e}"
         );
         let lift = geom_core::lift::Stated(Interval::from_f64);
-        let (line, arc) = (line.map_scalar(lift), arc.map_scalar(lift));
+        let (line, arc) = (line.fixture_at(lift), arc.fixture_at(lift));
         let at = |(a, b): (f64, f64)| (Interval::from_f64(a), Interval::from_f64(b));
         let mut boxed = NearRun::of(
             RunFrom::Span(&line, at(span)),
@@ -1658,7 +1658,7 @@ mod rows {
             .as_ellipse()
             .map(|e| e.gauge_at(0.0))
             .expect("an ellipse");
-        let lifted = carrier.map_scalar(geom_core::lift::Stated(geom_core::Interval::from_f64));
+        let lifted = carrier.fixture_at(geom_core::lift::Stated(geom_core::Interval::from_f64));
         let boxed_gauge = lifted
             .as_ellipse()
             .map(|e| e.gauge_at(geom_core::Interval::from_f64(0.0)))

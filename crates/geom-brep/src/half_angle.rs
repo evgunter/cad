@@ -675,29 +675,11 @@ pub fn half_angle_roots_past<T: Decide>(
 /// bracket is never a pair of numbers a caller states. What a reader can
 /// read again is the residual's sign at its two ends, at the scalars it
 /// was proved at.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct Bisected<T> {
     lo: T,
     hi: T,
     speed_hi: T,
-}
-
-/// **A dual's bracket on its value channel**, for the storing door's
-/// dual side alone: the bracket the base's own walk closes on, as the
-/// dual's walk decided on the value channel (`curve_face::store`). It
-/// exists from a dual to its base and nowhere else.
-impl<B: Real, D> Bisected<geom_core::Dual<B, D>>
-where
-    geom_core::Dual<B, D>: Real<Value = B>,
-{
-    pub(crate) fn on_value_channel(&self) -> Bisected<B> {
-        let Self { lo, hi, speed_hi } = self;
-        Bisected {
-            lo: lo.without_tangent(),
-            hi: hi.without_tangent(),
-            speed_hi: speed_hi.without_tangent(),
-        }
-    }
 }
 
 impl<T: Real> Bisected<T> {
@@ -771,7 +753,7 @@ struct Walk<T> {
 ///
 /// Only a walk makes one: the meter's bound is the walk's own reading,
 /// which a reader of the two scalars cannot make again.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct Located<T> {
     root: T,
     slack: Bisected<T>,
@@ -792,20 +774,6 @@ impl<T: Real> Located<T> {
     /// speed.
     pub fn length(&self) -> T {
         self.slack.length()
-    }
-}
-
-/// **A dual's located root on its value channel**, as
-/// [`Bisected::on_value_channel`].
-impl<B: Real, D> Located<geom_core::Dual<B, D>>
-where
-    geom_core::Dual<B, D>: Real<Value = B>,
-{
-    pub(crate) fn on_value_channel(&self) -> Located<B> {
-        Located {
-            root: self.root.without_tangent(),
-            slack: self.slack.on_value_channel(),
-        }
     }
 }
 

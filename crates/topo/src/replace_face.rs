@@ -7370,8 +7370,8 @@ mod spline_corner {
         // corner's half pins is that `corner_of_root` keeps the door's
         // parameter and reach as the door handed them on.
         let point = |x: f64| Interval::from_bounds(x, x);
-        let carrier = carrier.map_scalar(geom_core::lift::Stated(&point));
-        let plane = plane.map_scalar(geom_core::lift::Stated(&point));
+        let carrier = carrier.fixture_at(geom_core::lift::Stated(&point));
+        let plane = plane.fixture_at(geom_core::lift::Stated(&point));
         let span = geom_brep::curve_pair::Span::new(&carrier, (point(0.0), point(1.0)));
         let read = geom_brep::curve_face::cross(&span, &plane, band).expect("the crossing reads");
         let [meeting] = &read.meetings[..] else {
@@ -8252,7 +8252,7 @@ mod moved_radius_rows {
     fn beyond_at_interval(old: &Surface<f64>, d: f64, radius: f64, z: f64) -> bool {
         let iv = Interval::from_f64;
         beyond(&moved_at(
-            &old.map_scalar(geom_core::lift::Stated(&iv)),
+            &old.fixture_at(geom_core::lift::Stated(&iv)),
             iv(d),
             iv(radius),
             iv(z),
@@ -8420,7 +8420,7 @@ mod moved_radius_rows {
         assert!(beyond_at_interval(&cone, max, 1.0, 1.0), "cone parallel");
         let iv = Interval::from_f64;
         let control = moved_at(
-            &cylinder.map_scalar(geom_core::lift::Stated(&iv)),
+            &cylinder.fixture_at(geom_core::lift::Stated(&iv)),
             iv(0.25),
             iv(1.0),
             iv(0.0),
@@ -8456,7 +8456,7 @@ mod iso_row_span_rows {
             .map(|(x, y)| Point3::new(x, y, 0.0))
             .to_vec();
         let net = geom::NurbsSurface::new(ku, kv, control, vec![1.0; 4]).unwrap();
-        Surface::Nurbs(std::sync::Arc::new(net.map_scalar(T::from_f64)))
+        Surface::Nurbs(std::sync::Arc::new(net.fixture_at(T::from_f64)))
     }
 
     /// A span neither of whose ends is zero or a literal.

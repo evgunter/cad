@@ -461,7 +461,7 @@ fn holed_cap<T: AtRestPolicy + geom_core::Bounds>(z: f64) -> (Body<T>, Vec<HalfE
     body.set_face_surface_unvouched_for_tests(
         top,
         FaceSurface::New {
-            surface: Surface::Nurbs(Arc::new(patch.map_scalar(T::from_f64))),
+            surface: Surface::Nurbs(Arc::new(patch.fixture_at(T::from_f64))),
             sense: geom_brep::FaceSense::ALONG,
         },
     )
