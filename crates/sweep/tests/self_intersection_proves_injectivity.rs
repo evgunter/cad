@@ -761,6 +761,67 @@ fn a_flat_cone_on_its_base_holds_in_every_pose() {
     }
 }
 
+/// **Half bodies of revolution hold in every pose**: a cone, a quarter
+/// ball and a torus tube's half, each revolved a half turn about `y`, so
+/// each has two plane end faces whose normals are square to the axis.
+/// Across the meridian side an end face shares with the curved wall, the
+/// wall leaves the end face's plane along its tangential leg, so the
+/// departure's sign is `n·S_u`'s, read in the carrier's frame. Asked as
+/// built, turned by `0.7` about `(2, 3, 6)/7` and by `0.3` about `z`, at
+/// `f64` and `Interval`. Red if the tangential leg's sign is wrong (the
+/// departures then contradict the end faces' turn) or the legs' `cos`
+/// and `sin` are swapped (a departure at a vertex is then not certified):
+/// the walk refuses either way.
+#[test]
+fn half_bodies_of_revolution_hold_in_every_pose() {
+    use core::f64::consts::PI;
+    fn half<T: Scalar>(kind: &str, pose: usize) -> Body<T> {
+        let p = |x: f64, y: f64, b: f64| {
+            (
+                Point2::new(T::from_f64(x), T::from_f64(y)),
+                T::from_f64(b),
+            )
+        };
+        let verts = match kind {
+            "cone" => vec![p(0.0, 0.0, 0.0), p(1.1, 0.0, 0.0), p(0.0, 0.9, 0.0)],
+            "ball" => vec![
+                p(0.0, 0.0, 0.0),
+                p(1.0, 0.0, (PI / 8.0).tan()),
+                p(0.0, 1.0, 0.0),
+            ],
+            _ => vec![p(0.9, 0.0, 0.0), p(1.7, 0.0, 1.0)],
+        };
+        let body = revolved_about_y_at::<T>(verts, Revolution::Partial(T::from_f64(PI)), tol());
+        let m = match pose {
+            0 => return body,
+            1 => geom_core::Affine3::rotation_about_axis(
+                Point3::new(0.3, -0.2, 0.1),
+                geom_core::Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+                0.7,
+            ),
+            _ => geom_core::Affine3::rotation_about_axis(
+                Point3::new(0.0, 0.0, 0.0),
+                geom_core::Vec3::new(0.0, 0.0, 1.0),
+                0.3,
+            ),
+        };
+        let rigid = geom_core::scalar_map::MapScalar::walked(
+            &geom_core::test_support::rigid(&m, tol()),
+            &geom_core::lift::Stated(T::from_f64),
+        );
+        topo::transform_rigid(&body, &rigid).expect("the half body turns")
+    }
+    for kind in ["cone", "ball", "torus"] {
+        for pose in 0..3 {
+            holds_at_both(
+                &format!("the half {kind} in pose {pose}"),
+                half::<f64>(kind, pose),
+                half::<Interval>(kind, pose),
+            );
+        }
+    }
+}
+
 /// **A cone holds**: the triangle `(0,0) (1,0) (0,1)` revolved a full
 /// turn about `y` — one cone face, its meridian walked out from the apex
 /// and back, sharing its closed rim with the base disc.

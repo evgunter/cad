@@ -53,10 +53,12 @@ it. In `crates/topo/src/injective.rs`:
   through the carrier's frame on an analytic chart and the centred form
   on a spline one. Answered.
 - `sign_on`'s `Zero::Corner` arm reads its numerator `n·Φ_xy`, and
-  `curving` its `n·Φ_ww`, through `Presented::jet_along` on an analytic
-  chart. On a spline chart both still read the world box
-  (`n.dot(fxy)`, `Psi::second`): no centred form of a second derivative
+  `curving` its `n·Φ_ww`, through `Presented::dotted`, in the carrier's
+  frame on an analytic chart. On a spline chart both still read the
+  world box dotted with `n`: no centred form of a second derivative
   is read without the third, which the spline jet does not give.
+  `cornered`'s mixed coefficient on a spline chart is now `n·Φ_xy`
+  read directly, where it was read by polarization.
 
 What remains is that spline residue, and the measurement this row asked
 for on the apex census, which was not taken.

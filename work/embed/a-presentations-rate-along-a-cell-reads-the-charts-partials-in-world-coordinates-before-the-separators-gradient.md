@@ -1,7 +1,7 @@
 ---
 id: a-presentations-rate-along-a-cell-reads-the-charts-partials-in-world-coordinates-before-the-separators-gradient
 kind: issue
-title: The injectivity certificate's speed bounds over a cell (|Φ_w|, the norm shape) and its rates off a curved separator still read the chart's partials enclosed in world coordinates, so they depend on the body's pose; a linear separator's rates no longer do
+title: The injectivity certificate's speed bounds over a cell (|Φ_w|, the norm shape) and its rates off a curved separator still read the chart's partials enclosed in world coordinates, so they depend on the body's pose; a linear separator's rates on an analytic chart no longer do
 status: open
 opened: 2026-12-06
 priority: P2
@@ -80,12 +80,23 @@ Now `geom::Surface::jet_along` (`crates/geom/src/surfaces/along.rs`)
 reads an analytic chart's first and second partials dotted with a
 direction over a cell, each frame leg dotted first and each harmonic's
 range read by `ArcWindow::extent`; a spline or approximated chart has
-none. In `crates/topo/src/injective.rs` it is read, through
-`Presented::jet_along`, by `rates_on` (so `rate_on`, `centred` and
+none. In `crates/topo/src/injective.rs` it is read through one door,
+`Presented::dotted` (`n·Φ`'s five partials, in the carrier's frame or
+else the world jets dotted), by `rates_on` (so `rate_on`, `centred` and
 `sign_on`'s departure), by `tied_read` and `plane_side` through
 `rate_on`, by `sign_on`'s `Zero::Corner` numerator, by `curving`'s and
-`cornered`'s second derivatives, and by `monotone`'s four dots. That answers this
-row's rates and `monotone`.
+`cornered`'s second derivatives, and by `monotone`'s four dots. That
+answers this row's rates and `monotone` on an analytic chart. A spline
+chart has no frame, so its rates are still read off the world jets and
+still depend on its pose.
+
+The route changed from the fix proposed above. The cover encloses a
+face's points: a region's support along a direction
+(`Arc::harmonic_along`, `support_over`) bounds `x·e` over an arc, not a
+partial. Routing the rates through it would have needed a second cover
+of the partials beside the first. `jet_along` instead reads each
+partial's azimuth harmonic straight off `ArcWindow::extent`, the window
+reading the cover's arcs use.
 
 What remains, each sound and pose-dependent, not measured to refuse
 anything:

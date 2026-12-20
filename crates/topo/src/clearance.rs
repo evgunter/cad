@@ -14050,13 +14050,14 @@ mod lens_pencil_rows {
     /// both reach far past the ball the pencil concedes. Over that wide a
     /// rectangle the rate of arc 0's plane across the arc straddles zero,
     /// so its side is undecided. A smaller cell holding the node decides
-    /// it: over the cells reaching `1.5` the side is read, as it is on the
-    /// lens as built, since the rate is read in the carrier's frame. So the
-    /// wide pair splits `SecondOrder` at the node. Red if an undecided side
-    /// is read as a presentation no smaller cell changes, or if the pencil
-    /// answers it `Unread`: the pair is then refused at once. Red too if
-    /// the re-posed lens's side over the cells reaching `1.5` is undecided,
-    /// which it is when the rate is read in world coordinates.
+    /// it: over the cells reaching `1.5` the rate, sampled, runs about
+    /// `[0.069, 0.97]`, and the side is read positive, as on the lens as
+    /// built. So the wide pair splits `SecondOrder` at the node. Red if an
+    /// undecided side is read as a presentation no smaller cell changes,
+    /// or if the pencil answers it `Unread`: the pair is then refused at
+    /// once. Red too if the re-posed lens's side over the cells reaching
+    /// `1.5` is not read `Positive`: a rate read wider than the pose-free
+    /// reading gives.
     #[test]
     fn a_plane_side_undecided_over_a_wide_cell_splits_the_lens() {
         let (done, node) = re_posed_lens();
@@ -14095,9 +14096,10 @@ mod lens_pencil_rows {
             "the wide pair splits SecondOrder at the node: {got:?}"
         );
         let (side, _) = ask(1.5);
-        assert!(
-            matches!(side, Some(Ok(_))),
-            "over the cells reaching 1.5, arc 0's side is read: {side:?}"
+        assert_eq!(
+            side,
+            Some(Ok(Sign::Positive)),
+            "over the cells reaching 1.5, arc 0's side is read positive"
         );
     }
 

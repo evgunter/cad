@@ -26,24 +26,44 @@ pub struct JetAlong {
 
 impl Surface<Interval> {
     /// **[`Surface::jet`]'s partials dotted with `n`, over the chart
-    /// rectangle `u × v`**, read in the carrier's frame: each frame leg is
-    /// dotted with `n` before any function of the parameters multiplies
-    /// it, so the result is a rigid invariant of the carrier and `n`
-    /// together.
+    /// rectangle `u × v`**, read in the carrier's frame. Each arm is
+    /// [`Surface::jet`]'s (a torus's and a spindle's, its revolved jet's)
+    /// with every frame leg dotted with `n` before any function of the
+    /// parameters multiplies it, so the reading depends on the carrier and
+    /// `n` only through those dots: a rigid motion of both moves it by
+    /// their rounding alone.
     ///
-    /// On a revolved carrier every partial is `R(u)·f(v) + z·g(v)` or
-    /// `T(u)·f(v)`, with `z = n·axis`, `R(u) = p·cos u + q·sin u` the
-    /// radial direction's and `T(u) = q·cos u − p·sin u` the
-    /// tangential's, `(p, q) = (n·u_ref, n·v_ref)`. Each harmonic's range
-    /// over the azimuth window is [`ArcWindow::extent`]'s, so where `n`
-    /// lies along the axis (`p`, `q` a rounding) the `u` window costs only
-    /// that rounding, however wide. The same partials enclosed per world
-    /// component and then dotted with `n` keep each component's
-    /// `cos u`/`sin u` swing, which cancels only where the frame lies along
-    /// the world's axes.
+    /// With `(p, q) = (n·u_ref, n·v_ref)` and `z = n·axis`, the radial
+    /// leg reads `R(u) = p·cos u + q·sin u` and the tangential
+    /// `T(u) = q·cos u − p·sin u`. Then:
     ///
-    /// `None` on a spline or approximated chart, which has no frame, and
-    /// where a reading is not certified (a poisoned datum or window).
+    /// - plane: `n·u_ref`, `n·v_ref`, and no second partial;
+    /// - cylinder of radius `r`: `T·r`, `z`, `−R·r`, `0`, `0`;
+    /// - cone of half-angle `α`: `T·v·sin α`, `z·cos α + R·sin α`,
+    ///   `−R·v·sin α`, `T·sin α`, `0`, polynomial in `v`, so the apex
+    ///   (`v = 0`) is read as any other point;
+    /// - a revolved circle of radius `b` whose centre is `a` off the axis
+    ///   (torus, spindle; and the sphere, `a = 0`, which [`Surface::jet`]
+    ///   writes apart with the same closed form), with reach
+    ///   `ρ(v) = a + b·cos v`: `T·ρ`, `b·(z·cos v − R·sin v)`, `−R·ρ`,
+    ///   `−T·b·sin v`, `−b·(R·cos v + z·sin v)`. A spindle's reach is
+    ///   zero at its two apexes, where `n·S_u` and `n·S_uu` reach `0`.
+    ///
+    /// Each harmonic's range over the azimuth window is
+    /// [`ArcWindow::extent`]'s, `v`'s functions are read at the `v`
+    /// interval, and a product of the two encloses the partial because
+    /// each factor's enclosure holds its value at every point of the
+    /// rectangle: the true value at a point is a product of members.
+    /// Where `n` lies along the axis (`p`, `q` a rounding) the `u` window
+    /// costs only that rounding, however wide; the same partials enclosed
+    /// per world component and then dotted keep each component's
+    /// `cos u`/`sin u` swing.
+    ///
+    /// The harmonic's range is re-minted by [`Interval::from_bounds`]
+    /// once it certifies, so a reading carries only the certified cut of
+    /// its inputs, not their decoration. `None` on a spline or
+    /// approximated chart, which has no frame, and where a reading does
+    /// not certify (a poisoned datum or window).
     #[must_use]
     pub fn jet_along(&self, n: Vec3<Interval>, u: (f64, f64), v: (f64, f64)) -> Option<JetAlong> {
         let zero = Interval::zero();
@@ -132,7 +152,12 @@ mod tests {
 
     use crate::{Frame, HalfAngle, Radius, RingTorus, SpindleSheet, Surface};
 
-    test_utils::gated_to!["crates/geom/src/curves/boxes.rs"];
+    test_utils::gated_to![
+        "crates/geom/src/curves/boxes.rs",
+        "crates/geom/src/surfaces.rs",
+        "crates/geom/src/azimuth.rs",
+        "crates/geom/src/frame.rs",
+    ];
 
     fn iv(x: f64) -> Interval {
         Interval::from_f64(x)
@@ -199,8 +224,9 @@ mod tests {
     /// **The framed jet encloses the chart's own jet dotted with `n`**, on
     /// every framed kind, at a random frame, direction and cell, the cell
     /// from a point to more than a turn wide in `u`. The truth is
-    /// [`Surface::jet`] at `f64` at a grid of the cell's points, dotted with
-    /// `n`, read within a rounding of the enclosure. A spline has no frame
+    /// [`Surface::jet`] at `Interval` at a grid of the cell's points,
+    /// dotted with `n`: an enclosure of each point's value, which the
+    /// framed reading must meet, with no slack. A spline has no frame
     /// and answers `None`. Red if a frame leg's sign or a harmonic's
     /// `cos`/`sin` is wrong, or a spline is read as though it had a frame.
     #[test]
@@ -233,10 +259,14 @@ mod tests {
                     .unwrap_or_else(|| panic!("case {case}: {surface:?} reads along {n:?}"));
                 for a in 0..=GRID {
                     for b in 0..=GRID {
+                        // On the rectangle: the last point is its end,
+                        // which the rounded step may pass.
                         let at = |w: (f64, f64), k: u32| {
-                            w.0 + (w.1 - w.0) * f64::from(k) / f64::from(GRID)
+                            (w.0 + (w.1 - w.0) * f64::from(k) / f64::from(GRID))
+                                .clamp(w.0.min(w.1), w.0.max(w.1))
                         };
-                        let t = surface.jet(at(u, a), at(v, b));
+                        let t = lifted.jet(iv(at(u, a)), iv(at(v, b)));
+                        let n = n.map(iv);
                         for (name, read, truth) in [
                             ("du", j.du, n.dot(t.du)),
                             ("dv", j.dv, n.dot(t.dv)),
@@ -244,11 +274,10 @@ mod tests {
                             ("duv", j.duv, n.dot(t.duv)),
                             ("dvv", j.dvv, n.dot(t.dvv)),
                         ] {
-                            let slack = 1e-12;
                             assert!(
-                                read.lo() - slack <= truth && truth <= read.hi() + slack,
+                                read.lo() <= truth.hi() && truth.lo() <= read.hi(),
                                 "case {case}: {surface:?} over u {u:?} v {v:?} along {n:?}: \
-                                 {name} reads {read:?}, and is {truth} at ({}, {})",
+                                 {name} reads {read:?}, missing {truth:?} at ({}, {})",
                                 at(u, a),
                                 at(v, b)
                             );
@@ -273,8 +302,8 @@ mod tests {
     /// window a rounding**: a flat cone (half-angle near a right angle)
     /// whose axis is turned off the world's, read along that axis over a
     /// whole turn. `n·S_u` is zero and `n·S_v` the cone's slope, `cos α`,
-    /// each to within `1e-15`, where the same partials enclosed per world
-    /// component swing by the radial direction's components, about `1`.
+    /// each to within `1e-15`: a reading whose width took any of the
+    /// radial direction's swing over the turn, about `1`, is red.
     #[test]
     fn a_turned_carrier_read_along_its_axis_is_tight_over_a_whole_turn() {
         let (s, c) = (0.3f64.sin(), 0.3f64.cos());
@@ -291,16 +320,7 @@ mod tests {
         let j = cone
             .jet_along(axis.map(iv), (0.0, TAU), (0.0, 1.0))
             .unwrap();
-        let world = cone.jet(
-            Interval::from_bounds(0.0, TAU),
-            Interval::from_bounds(0.0, 1.0),
-        );
-        let boxed = axis.map(iv).dot(world.dv);
         let slope = alpha.cos();
-        assert!(
-            boxed.hi() - boxed.lo() > 0.1,
-            "the turn is one the world-component reading loses: {boxed:?}"
-        );
         assert!(
             j.du.lo() >= -1e-15 && j.du.hi() <= 1e-15,
             "n·S_u is zero to a rounding: {:?}",
@@ -308,7 +328,7 @@ mod tests {
         );
         assert!(
             j.dv.lo() >= slope - 1e-15 && j.dv.hi() <= slope + 1e-15,
-            "n·S_v is the slope {slope:e} to a rounding: {:?} (per world component it reads {boxed:?})",
+            "n·S_v is the slope {slope:e} to a rounding: {:?}",
             j.dv
         );
     }
