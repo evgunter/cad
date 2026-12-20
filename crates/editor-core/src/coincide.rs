@@ -634,7 +634,11 @@ pub enum Recourse {
     /// Build the cells as one construction of the same variables, or
     /// assert the coincidence where an assertion says it: the residual
     /// the replay read whole is a function of the variables alone that
-    /// the door did not show zero.
+    /// the door did not show zero. Where the residual keeps a place
+    /// ([`geom_core::sym::deferred::Undischarged::KeepsAPlace`]) the
+    /// assertion does not apply: the coincidence was read at a number
+    /// the code chose and may not hold at another, so only the
+    /// construction is offered.
     OneConstruction,
     /// Assert the coincidence where an assertion says it, else build it
     /// as a construction the door reads: the door has no form of the

@@ -450,8 +450,9 @@ fn axis_in_sketch(face: &crate::TracedFace<Lane>) -> Option<geom_core::Vec3<Lane
 /// the assertion where it keeps a value computed apart from the
 /// variables, which no construction of them exposes. One that keeps a
 /// place, a number the code chose, was read at that choice: it is no
-/// coincidence to assert, and its recourse is one construction, which
-/// reads through no chosen number.
+/// coincidence to assert, and the advice is one construction, so that
+/// the residual can be read without going through a chosen number
+/// (advice, not a certificate that it will).
 fn numeric(why: deferred::Undischarged) -> Left {
     (
         Unreplayed::Numeric,

@@ -840,7 +840,8 @@ fn render_rat(c: &Rat) -> String {
 /// **The nodes `node`'s early form froze**, each with the DAG below it
 /// `levels` deep ([`explain`]): the indeterminates of the form, read
 /// through every atom's arguments, that are nodes of the session (a
-/// frozen node's form is its own indeterminate), each marked `BUDGET`
+/// frozen node's form is its own indeterminate; a place's is too, and
+/// it froze nothing, so it is not listed), each marked `BUDGET`
 /// where the walk froze it on the term or degree bound. For a probe
 /// that reads where a form stopped growing. Empty outside a session.
 #[must_use]
@@ -863,7 +864,10 @@ pub fn explain_frozen(node: SymId, levels: usize) -> Vec<String> {
                         }
                         if let Some(atom) = sess.atoms.get(&x) {
                             stack.extend(atom.args.iter().flatten().cloned());
-                        } else if sess.node_of(SymId(x)).is_some_and(|n| n.op != SymOp::Param) {
+                        } else if sess
+                            .node_of(SymId(x))
+                            .is_some_and(|n| !matches!(n.op, SymOp::Param | SymOp::Place))
+                        {
                             hits.push(SymId(x));
                         }
                     }
