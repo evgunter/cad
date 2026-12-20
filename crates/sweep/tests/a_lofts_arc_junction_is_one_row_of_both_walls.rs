@@ -7,8 +7,10 @@
 //! arcs) or, for a table arc, within the tolerance band, so a skin that
 //! took each strip's end as it stood would hold two rows apart, which no
 //! identity reads, and the junction would stay unread and unmarked. A lens's tips, creases
-//! between arcs, read as creases. Red where a junction is unmarked, or
-//! the body refuses.
+//! between arcs, read as creases. Every junction is stated as that row of
+//! both walls (D2's structural selector), so its edge certificate reads
+//! the walls' contact along it too. Red where a junction is unmarked, or
+//! stated on one wall, or the body refuses.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -62,6 +64,24 @@ fn marks(body: &Body<f64>) -> (usize, usize, Vec<ContactMark>) {
     )
 }
 
+/// How many of `body`'s edges are stated as a shared row.
+fn shared_rows(body: &Body<f64>) -> usize {
+    body.edges()
+        .filter(|(_, edge)| {
+            let curve = body.get_curve_geom(edge.curve).expect("a live curve");
+            matches!(
+                curve.certified().expect("a certified edge").description(),
+                geom_brep::EdgeDescription::Intersection {
+                    selector: geom_brep::CurveSelector::Structural(
+                        geom_brep::Structural::SharedRow(_)
+                    ),
+                    ..
+                }
+            )
+        })
+        .count()
+}
+
 /// A circle of four quarter arcs, swelling between its ends: the four
 /// junctions between its walls are smooth, and the eight cap rims
 /// creases.
@@ -69,6 +89,7 @@ fn marks(body: &Body<f64>) -> (usize, usize, Vec<ContactMark>) {
 fn a_circle_of_arcs_lofts_with_its_junctions_tangent() {
     let body = lofted(&arc_polygon(4, 1.0, Point2::new(0.0, 0.0)), [1.0, 1.4, 1.0]);
     assert_eq!(marks(&body), (4, 8, Vec::new()));
+    assert_eq!(shared_rows(&body), 4, "each junction is one row of both walls");
 }
 
 /// A lens of two arcs of 106° each: its two tips are creases between
@@ -79,4 +100,9 @@ fn a_lens_lofts_with_its_tips_creased() {
     let lens = [(Point2::new(1.0, 0.0), 0.5), (Point2::new(-1.0, 0.0), 0.5)];
     let body = lofted(&lens, [1.0, 1.4, 1.0]);
     assert_eq!(marks(&body), (2, 10, Vec::new()));
+    assert_eq!(
+        shared_rows(&body),
+        4,
+        "each tip and sub-arc joint is one row of both walls"
+    );
 }
