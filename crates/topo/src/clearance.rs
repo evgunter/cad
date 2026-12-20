@@ -3491,6 +3491,7 @@ where
                         shared,
                         refine,
                     } => {
+                        crate::docbox_probe::count(format!("cert {:?} {:?}/{:?}", arm, x.face, y.face));
                         // A cell paired with itself splits into its two
                         // halves each against itself and against each
                         // other: three pairs, two splits' worth of
@@ -3801,6 +3802,7 @@ where
             open: split,
             ..task
         };
+        crate::docbox_probe::count(format!("dist {:?}/{:?}", x.face, y.face));
         if let Err(stop) = walk.split(task, |floor| {
             split_by(pair, x, y, axes, None, None, floor).map(|(lo, hi)| [lo, hi])
         }) {

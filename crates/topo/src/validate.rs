@@ -12400,6 +12400,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         }
         if std::env::var_os("CAD_GATE_LOG").is_some() && records.is_empty() {
             if let Ok(g) = crate::geometric(&body, tol) {
+                let _ = crate::docbox_probe::take_counts();
                 let solids: Vec<_> = body.solids().map(|(k, _)| k).collect();
                 for solid in solids {
                     let faces = body.faces_of_solid(solid).unwrap_or_default();
@@ -12414,9 +12415,10 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                         },
                     );
                     let dt = t0.elapsed().as_secs_f64();
+                    let splits = crate::docbox_probe::take_counts();
                     crate::docbox_probe::log(|| {
                         format!(
-                            "GATE\t{}\t{dt:.2}s\t{:?}\t{:?}",
+                            "GATE\t{}\t{dt:.2}s\t{:?}\t{:?}\t{splits}",
                             std::any::type_name::<T>(),
                             r.verdict,
                             r.receipt

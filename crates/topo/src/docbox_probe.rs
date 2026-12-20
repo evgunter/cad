@@ -10,3 +10,21 @@ pub(crate) fn log(line: impl FnOnce() -> String) {
         let _ = writeln!(f, "{test}\t{}", line());
     }
 }
+
+thread_local! {
+    static COUNTS: std::cell::RefCell<std::collections::BTreeMap<String, u64>> = Default::default();
+}
+
+pub(crate) fn count(key: String) {
+    if std::env::var_os("CAD_DOCBOX_OUT").is_some() {
+        COUNTS.with(|c| *c.borrow_mut().entry(key).or_default() += 1);
+    }
+}
+
+pub(crate) fn take_counts() -> String {
+    COUNTS.with(|c| {
+        let mut v: Vec<(String, u64)> = std::mem::take(&mut *c.borrow_mut()).into_iter().collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1));
+        v.iter().take(8).map(|(k, n)| format!("{k}={n}")).collect::<Vec<_>>().join("; ")
+    })
+}
