@@ -6,3 +6,6 @@
 - **Draw byte:** 27 (odd, so FF: R1 Fable, R2 Fable).
 - **Blind byte:** 204 (even, so A = R1).
 - Drawn 2026-12-20 11:20Z from /dev/urandom.
+- **Dispatched 2026-12-20 11:20Z**, brief `briefs/review-collapsed-side.md` @ ec97e2fd9e6:
+  - R1 Fable 5.2, `session_018u3gVGDf7dpu6gHL4i2y4P`;
+  - R2 Fable 5.2, `session_018u3gVFivyG1jVQ39CipyyM`.
