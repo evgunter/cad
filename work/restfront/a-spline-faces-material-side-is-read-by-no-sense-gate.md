@@ -38,11 +38,10 @@ only when **every** wall is flipped. `brick ∖ loft_prism` (the brick
 `[−3, 3]² × [−3, 4]`), one of its four NURBS walls flipped back with
 `Body::flipped_face_sense_for_tests`: for two of the four walls
 `topo::finish` ACCEPTS the body. The side reader answers on the first
-aimed ray that decides, and that ray reads the cavity's side across faces
-whose `sense` is right (`shell_aims`: `Side(In)`), never crossing the
-flipped wall. The other two single-wall flips are refused
-(`SolidOuterShells`), because there the deciding ray crosses the flipped
-wall. The same holds on the loft prism scaled to a needle `2·10⁻⁴`
+aimed ray that decides, and that ray reads the cavity's side
+(`shell_aims`: `Side(In)`) off a first crossing whose face's `sense` is
+right. The other two single-wall flips are refused (`SolidOuterShells`):
+there the deciding ray's first crossing is the flipped wall. The same holds on the loft prism scaled to a needle `2·10⁻⁴`
 across. So check 10 is not a sense gate for spline walls: it reads the
 sense of whichever face its first deciding ray meets. The bodies with all
 rays set aside are BOXFINISH's
