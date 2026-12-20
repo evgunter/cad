@@ -2468,3 +2468,14 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 - **Fable's weekly limit ran out** on 2026-12-17 ~14:05Z (resets 2026-12-19 10:00Z) and cut off the first reviews of 9513, 9515, 9516 and 9520 mid-phase, with no report. Per SECOND-REVIEWER-PROTOCOL rule 12 nothing is dispatched in a Fable agent's place; Ev is asked whether to proceed on Opus or pause. Their re-dispatch is on Fable (rule 3) unless Ev says otherwise.
 - 9513 and 9515 had a comment-only conflict in `.config/nextest.toml` with main; merged main into both (gate green).
 - **Friction:** an Opus fix-pass subagent was also cut off by a usage-limit error on 2026-12-17 and re-run the next day. Subagent calls block the orchestrator's turn until they return, so concurrent lanes must be dispatched in one message. Hosted CI slow-set jobs (~50 min) are the long pole of every phase here.
+
+## 2026-12-19 21:00Z — four units merged (PRs 9513, 9515, 9516, 9520); two lanes dispatched
+
+- Fable's weekly limit reset (2026-12-19 10:00Z). Rule 12's question to Ev went unanswered and is moot: nothing ran in Fable's place. The four first reviews were re-dispatched on Fable (rule 3), each draw branch noted.
+- All four first reviews APPROVE-WITH-FIXES with no MAJOR, so under letter M no second review ran (the drawn FO arms were not exercised). Opus fix passes took every MINOR; rows `docs/second-reviewer-log/rows/PR-{9513,9515,9516,9520}.md` rode each PR.
+- Merged in order 9513, 9520, 9515 (main merged into it again: a slow-set list clash in `.config/nextest.toml`, both terms kept), then 9516 after a fit to 9520's new `LensVertex::tied` (it asks the end of the curve read through the vertex; the other end reds 5 `injective::` rows).
+- Ev (2026-12-19, in the Duet chat): reviewed, green PRs in this program merge without asking.
+- Rows filed by the fix passes: the horn-line-from-both-ends row raised to P1 (a valid union of two prisms the gate refuses as built); the gated split of a sliver (P2); a mirrored fillet joint (P3); a coplanar sector inside a horn's quadrant (P3); a STRUT class row on hand-spelled poses (P3).
+- Dispatched (Opus implementers, concurrent): `horns-tip-to-tip` (P0 `two-plane-horns-meeting-tip-to-tip-…`) and `horn-far-corner` (P1 `a-horns-line-read-from-both-ends-…`). Briefs on `embedcorner/briefs` `88dec08f55`.
+- Gate merges will need re-pinning of 9515's two body cells (`EmbeddingUncertified` exists only on the gate).
+- Friction: an orchestrator turn started by a server refresh may not merge; the merge waited on Ev's word in chat. Something on the GitHub write path replaces PR bodies' closing attribution line with the comment footer.

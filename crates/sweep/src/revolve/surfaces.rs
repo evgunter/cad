@@ -35,10 +35,10 @@ pub(super) fn wall_surface<T: Real>(
             radius,
         },
         WallKind::Cone {
-            apex_sk,
+            apex_axial,
             half_angle,
         } => Surface::Cone {
-            frame: frame.chart().with_origin(frame.foot3(apex_sk)),
+            frame: frame.chart().with_origin(frame.foot3_at(apex_axial)),
             half_angle,
         },
         WallKind::Sphere { center_sk, radius } => Surface::Sphere {

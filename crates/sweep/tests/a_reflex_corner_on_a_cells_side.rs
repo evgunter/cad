@@ -402,11 +402,13 @@ fn mirrored_and_tight(pose: &str) -> bool {
 }
 
 /// **The coaxial seam's pins at `Interval`**: none at the default ε and
-/// at 1e-6, where one torus's carrier parts every pair; at 1e-12 every
-/// pose of `B − A` and `A ∪ B` turned, moved out or mirrored refuse on a
-/// plane and a torus.
-fn seam_at_interval(op: &str, pose: &str) -> Option<Kinds> {
-    let refuses = op == "B − A" || !matches!(pose, "as built" | "on non-dyadic coordinates");
+/// at 1e-6, where one torus's carrier parts every pair; at 1e-12 `A ∪ B`
+/// and `B − A` turned, moved out or mirrored refuse on a plane and a
+/// torus. As built and on non-dyadic coordinates both are embedded;
+/// there `B − A` refused too, until PR 9507 built every plane × torus
+/// pose on the section value.
+fn seam_at_interval(_op: &str, pose: &str) -> Option<Kinds> {
+    let refuses = !matches!(pose, "as built" | "on non-dyadic coordinates");
     (tight() && refuses).then_some(PLANE_TORUS)
 }
 
@@ -425,8 +427,8 @@ fn the_coaxial_seam_is_embedded_at_f64() {
 }
 
 /// [`the_coaxial_seam_is_embedded_at_f64`], at `Interval`: embedded,
-/// the pairs parted by one torus's carrier; at 1e-12 `B − A` and the
-/// moved `A ∪ B` refuse ([`seam_at_interval`]).
+/// the pairs parted by one torus's carrier; at 1e-12 both ops moved
+/// refuse ([`seam_at_interval`]).
 #[test]
 fn the_coaxial_seam_at_interval() {
     let turn = core::f64::consts::FRAC_PI_4;
