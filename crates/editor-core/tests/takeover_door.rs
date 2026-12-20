@@ -479,6 +479,87 @@ fn a_reader_of_a_mirror_of_the_copy_is_rebound() {
     );
 }
 
+/// **A reader downstream of a mirror of the copy is rebound**: a union
+/// of the mirror and a world copy of a block apart from it, and a shell holding `b`'s
+/// top as the union carries it from the mirror (`From { read: mirror,
+/// of: top }`). The mirror's plane is on the copy, so neither the mirror
+/// nor the union evaluates in the round that rebinds that plane; the
+/// shell's name has somewhere to move through the mirror's names all
+/// the same, so the door runs another round and rebinds it there. Goes
+/// red if a downstream name's move is asked only of the tables that
+/// evaluated, so the door stops after the plane's round.
+#[test]
+fn a_reader_downstream_of_a_mirror_of_the_copy_is_rebound() {
+    let doc = ProfileDoc::empty_derived("takeover-past-mirror", Tol::witness());
+    let (doc, b) = block(doc, (0.0, 4.0), (0.0, 2.0), 1.0);
+    let (doc, f) = block_on(doc, b, (3.0, 6.0), (0.0, 2.0), 0.0, 1.0);
+    let (doc, u) = union(doc, vec![b, f]);
+    let (doc, copy) = insert(doc, stood(b));
+    let plane = crate::fixture::plane_on(&doc, copy, [0.0, 1.0, 0.5], [1.0, 0.0, 0.0]);
+    let (doc, mirror) = insert(
+        doc,
+        Node::Mirror {
+            body: copy.into(),
+            plane,
+        },
+    );
+    let (doc, apart) = block(doc, (20.0, 22.0), (0.0, 2.0), 1.0);
+    let (doc, apart) = insert(doc, stood(apart));
+    let (doc, joined) = union(doc, vec![mirror, apart]);
+    let joined_out = out(&doc, joined);
+    let held = StableName {
+        kind: EntityKind::Face,
+        node: joined,
+        path: vec![RoleSeg::From {
+            read: out(&doc, mirror),
+            of: editor_core::NameRef::new(cap(b, CapEnd::End)),
+        }],
+    };
+    let (doc, _) = insert(
+        doc,
+        Node::Shell {
+            thickness: len(0.01),
+            open: Operand::select(Operand::Var(joined_out), vec![held.clone()]),
+        },
+    );
+    let o = EvalOptions::default();
+    let before = crate::fixture::run(&doc, &o);
+    assert!(
+        before
+            .table(joined_out)
+            .is_some_and(|t| t.lookup(&held).is_some()),
+        "the union carries the mirror's top before the takeover"
+    );
+    // No reader outside the document holds a name on the mirror, so no
+    // round runs for the mirror's own sake.
+    let mut run = editor_core::Recording::start(&doc, Tol::witness());
+    run.take_over(
+        &[source(&doc, copy)],
+        &Operand::Node(u),
+        &[],
+        (&o, &editor_core::CancelToken::new()),
+        None,
+        &|_| false,
+    )
+    .expect("the takeover applies");
+    let done = run.finish().expect("the action finishes").doc;
+    let ev = crate::fixture::run(&done, &o);
+    let now = done
+        .vars()
+        .values()
+        .filter_map(|v| v.def().select())
+        .find(|s| s.body.read == joined_out)
+        .expect("the shell's selection");
+    assert_ne!(now.names, [held], "the shell's name is rebound");
+    assert!(
+        now.names
+            .iter()
+            .all(|n| ev.table(joined_out).is_some_and(|t| t.lookup(n).is_some())),
+        "and resolves in the union after the takeover: {:?}",
+        now.names
+    );
+}
+
 /// **A split of the copy carries the faces it leaves intact as they
 /// are** (`verbatim_edge`'s `Intact`): its plane below the top, the top
 /// is intact before the takeover and after it, so a reader of the
