@@ -2473,6 +2473,21 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     /// whereas a `None` the caller must destructure cannot be ignored.
     fn certified_bracket(self) -> Option<(f64, f64)>;
 
+    /// **This value's bracket through the read door**, where the scalar
+    /// has a door and the value moves over the box it speaks for: the
+    /// value's certified bracket met with its expression's enclosure
+    /// (`sym::read`). `None` everywhere else, where
+    /// [`Self::certified_bracket`] is the read: a point scalar, an
+    /// interval, and a value whose expression holds no parameter of real
+    /// width. Required, as [`crate::sym::LaneBox`] is: a new certifying
+    /// scalar says whether it has a door.
+    fn door_bracket(self) -> Option<(f64, f64)>;
+
+    /// Whether this scalar has a read door at all: `false` where
+    /// [`Self::door_bracket`] is `None` for every value, so a caller can
+    /// skip building the values it would ask it of.
+    const DOOR: bool;
+
     /// `record`, held as this scalar holds a certifying door's record
     /// ([`Real::Carries`]): a constructor of a held record on the trait
     /// a dual does not implement. The other is the bridge
@@ -2706,6 +2721,13 @@ pub trait TangentTransport: Real {}
 /// (see the trait docs, and D4's Q1 residue for why ∞ is not poison
 /// here).
 impl CertifiedEnclosure for f64 {
+    const DOOR: bool = false;
+
+    /// A point has no door.
+    fn door_bracket(self) -> Option<(f64, f64)> {
+        None
+    }
+
     fn certified_bracket(self) -> Option<(f64, f64)> {
         (!self.is_nan()).then_some((self, self))
     }
