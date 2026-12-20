@@ -2,11 +2,11 @@
 id: the-two-parameter-plates-volume-refuses-on-a-junction-margin-that-is-not-a-number
 kind: issue
 title: The two-parameter plate's volume refuses at props_chart_junction_closed on a margin that is not a number, in 21 of 30 replays, since PR 7370
-status: open
+status: dispatched
 opened: 2026-11-24
 priority: P1
 cost: M
-design: true
+branch: boxfinish/place-node
 ---
 
 
