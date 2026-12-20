@@ -336,3 +336,118 @@ fn the_rings_solid_is_embedded_through_its_sections_join() {
         );
     }
 }
+
+/// Review probe (graph at the join, R2): the ring's closed edges, their
+/// join gaps, and an independent reading of sphere ∩ torus against the
+/// body's section edges.
+#[test]
+#[allow(clippy::print_stderr, clippy::cast_precision_loss, clippy::similar_names)]
+fn review_probe_the_rings_join_and_section() {
+    let tol = Tol::witness();
+    let origin = Vec3::new(0.0, 0.0, 0.0);
+    let ball0 = placed(&ball(), Vec3::unit_x(), 0.0, origin);
+    let ring = placed(&donut(), Vec3::unit_x(), 0.7, Vec3::new(0.1, 0.35, 0.2));
+    let built = topo::union(&ball0, &ring, tol).expect("the ring builds");
+    let at = &built.body().expect("a body").body;
+    // The torus's implicit, independently: p moved back by the placement.
+    let rot = Affine3::rotation_about_axis(Point3::new(0.0, 0.0, 0.0), Vec3::unit_x(), -0.7);
+    let shift = Vec3::new(0.1, 0.35, 0.2);
+    let torus = |p: Point3<f64>| {
+        let q = rot.transform_point(p - shift);
+        let rho = (q.x * q.x + q.z * q.z).sqrt();
+        ((rho - 0.6).powi(2) + q.y * q.y).sqrt() - 0.2
+    };
+    let sphere = |p: Point3<f64>| (p - Point3::new(0.0, 0.0, 0.0)).norm() - 0.5;
+    let mut section: Vec<Point3<f64>> = Vec::new();
+    for (ek, e) in at.edges() {
+        let (v0, v1) = at.edge_vertices(ek).expect("ends");
+        let Some(ec) = at
+            .curves()
+            .find(|(k, _)| *k == e.curve)
+            .and_then(|(_, c)| c.certified())
+        else {
+            continue;
+        };
+        let c = ec.carrier();
+        let (t0, t1) = ec.params();
+        let kind = format!("{c:?}").chars().take(12).collect::<String>();
+        let a = c.eval(t0);
+        let b = c.eval(t1);
+        let vp: Vec<_> = at.vertex_points().filter(|(k, _)| *k == v0 || *k == v1).collect();
+        eprintln!(
+            "edge {ek:?} closed {} kind {kind} span ({t0}, {t1}) w {} |C(t1)-C(t0)| {:e} verts {vp:?}",
+            v0 == v1,
+            t1 - t0,
+            (b - a).norm()
+        );
+        if !matches!(c, geom::Curve3::Nurbs(_)) {
+            continue;
+        }
+        let n = 20_000;
+        let mut worst = (0.0f64, 0.0f64, f64::INFINITY);
+        for i in 0..=n {
+            let t = t0 + (t1 - t0) * (i as f64) / (n as f64);
+            let p = c.eval(t);
+            section.push(p);
+            // Transversality: the two surfaces' normals at the point.
+            let h = 1e-6;
+            let grad = |f: &dyn Fn(Point3<f64>) -> f64| {
+                Vec3::new(
+                    f(p + Vec3::new(h, 0.0, 0.0)) - f(p - Vec3::new(h, 0.0, 0.0)),
+                    f(p + Vec3::new(0.0, h, 0.0)) - f(p - Vec3::new(0.0, h, 0.0)),
+                    f(p + Vec3::new(0.0, 0.0, h)) - f(p - Vec3::new(0.0, 0.0, h)),
+                ) / (2.0 * h)
+            };
+            let (gs, gt) = (grad(&sphere), grad(&torus));
+            let sine = gs.cross(gt).norm() / (gs.norm() * gt.norm());
+            worst = (
+                worst.0.max(sphere(p).abs()),
+                worst.1.max(torus(p).abs()),
+                worst.2.min(sine),
+            );
+        }
+        eprintln!(
+            "  on sphere ≤ {:e}, on torus ≤ {:e}, least sine of the normals {:e}",
+            worst.0, worst.1, worst.2
+        );
+        // Simplicity: the closest two samples more than 1% of the loop apart.
+        let pts: Vec<Point3<f64>> = (0..2000)
+            .map(|i| c.eval(t0 + (t1 - t0) * (i as f64) / 2000.0))
+            .collect();
+        let mut least = f64::INFINITY;
+        for i in 0..pts.len() {
+            for j in i + 1..pts.len() {
+                let gap = (j - i).min(pts.len() - (j - i));
+                if gap > 20 {
+                    least = least.min((pts[i] - pts[j]).norm());
+                }
+            }
+        }
+        eprintln!("  least distance between samples ≥1% apart {least:e}");
+    }
+    // Every cell of a fine sphere grid where the torus implicit changes
+    // sign lies near a body section sample.
+    let (nu, nv) = (1200usize, 600usize);
+    let pt = |i: usize, j: usize| {
+        let u = std::f64::consts::TAU * (i as f64) / (nu as f64);
+        let v = std::f64::consts::PI * (j as f64) / (nv as f64);
+        Point3::new(0.5 * v.sin() * u.cos(), 0.5 * v.cos(), 0.5 * v.sin() * u.sin())
+    };
+    let mut crossings = 0usize;
+    let mut far = 0.0f64;
+    for i in 0..nu {
+        for j in 0..nv {
+            let (p, q, r) = (pt(i, j), pt((i + 1) % nu, j), pt(i, j + 1));
+            let s = torus(p).signum();
+            if torus(q).signum() != s || torus(r).signum() != s {
+                crossings += 1;
+                let d = section
+                    .iter()
+                    .map(|x| (*x - p).norm())
+                    .fold(f64::INFINITY, f64::min);
+                far = far.max(d);
+            }
+        }
+    }
+    eprintln!("sphere grid crossings {crossings}, farthest from a body section sample {far:e}");
+}

@@ -1847,6 +1847,11 @@ fn arc_deriv(c: &Curve3<Interval>, t: (f64, f64)) -> Vec3<Interval> {
 /// [`graph_slope`]) gets it only where both sides have it. A kink whose
 /// two sides advance one way along a direction is still a graph over it;
 /// one whose sides do not reads none.
+/// Review probe: a scratch mutant switch, `CAD_MUT=<name>`.
+fn mutant(name: &str) -> bool {
+    std::env::var("CAD_MUT").is_ok_and(|v| v == name)
+}
+
 struct CarrierLaps<'c> {
     c: &'c Curve3<Interval>,
     /// The span, where the carrier is a closed non-conic edge's; `None`
@@ -1861,7 +1866,7 @@ impl<'c> CarrierLaps<'c> {
         let conic = matches!(c, Curve3::Circle(..) | Curve3::Ellipse(..));
         Self {
             c,
-            span: (closed && !conic).then_some(span),
+            span: (closed && !conic && !mutant("nospan")).then_some(span),
         }
     }
 
@@ -1877,14 +1882,27 @@ impl<'c> CarrierLaps<'c> {
         let w = t1 - t0;
         let lap = |x: f64| ((x - t0) / w).floor();
         let (first, last) = (lap(t.0), lap(t.1));
-        if !(w > 0.0 && first.is_finite() && last.is_finite() && first >= -2.0 && last <= 2.0) {
+        if !(w > 0.0
+            && first.is_finite()
+            && last.is_finite()
+            && ((first >= -2.0 && last <= 2.0) || mutant("nolimit")))
+        {
             return None;
         }
         let mut parts = Vec::new();
         let mut n = first;
         while n <= last {
-            let back = iv(t) - at(w) * at(n);
-            let (lo, hi) = (back.lo().max(t0), back.hi().min(t1));
+            let back = if mutant("noshift") {
+                iv(t)
+            } else {
+                iv(t) - at(w) * at(n)
+            };
+            let (lo, hi) = if mutant("inward") {
+                let (a, b) = (t.0 - n * w, t.1 - n * w);
+                (a.next_up().next_up().max(t0), b.next_down().next_down().min(t1))
+            } else {
+                (back.lo().max(t0), back.hi().min(t1))
+            };
             if lo <= hi {
                 parts.push((lo, hi));
             }
@@ -1915,6 +1933,7 @@ impl<'c> CarrierLaps<'c> {
             .and_then(|parts| {
                 parts
                     .into_iter()
+                    .take(if mutant("one_side") { 1 } else { usize::MAX })
                     .map(|p| arc_deriv(self.c, p))
                     .reduce(|a, b| Vec3::new(hull(a.x, b.x), hull(a.y, b.y), hull(a.z, b.z)))
             })
@@ -3235,7 +3254,10 @@ impl Params {
         turns_of
             .iter()
             .map(|&k| {
-                let shift = self.lap.map_or_else(|| turns(k), |w| at(w) * at(k));
+                let shift = self
+                    .lap
+                    .filter(|_| !mutant("turn"))
+                    .map_or_else(|| turns(k), |w| at(w) * at(k));
                 let s = iv(self.t) + shift;
                 (s.lo(), s.hi())
             })
@@ -10677,7 +10699,8 @@ fn present_curved_as<'a>(
                                 periodic: true,
                                 lap: (continued
                                     && !matches!(carrier, Curve3::Circle(_) | Curve3::Ellipse(_)))
-                                .then_some(t1 - t0),
+                                .then_some(t1 - t0)
+                                .filter(|_| !mutant("params_nolap")),
                             }),
                             on_edges: false,
                             stops: ends_at.into_iter().collect(),
@@ -22929,7 +22952,8 @@ fn edge_piece(
     // The run of pieces, in order, the hull spans: `(start, count)`,
     // cyclic through the seam on a closed edge, read past it by laps
     // ([`CarrierLaps`]).
-    let (start, count) = if closed && first == 0 && last == PIECES - 1 {
+    let conic = matches!(carrier, Curve3::Circle(..) | Curve3::Ellipse(..));
+    let (start, count) = if closed && (conic || !mutant("seam_conic")) && first == 0 && last == PIECES - 1 {
         // The widest cyclic run of misses; the hull is its complement.
         let mut best = (0usize, 0usize);
         for s in 0..PIECES {
@@ -23102,7 +23126,12 @@ fn graph_pieces<'a>(
         _ => return None,
     };
     let (carrier, span) = e.arc.as_ref()?;
-    let reached = edge_piece(carrier, *span, closed(e), &[px.whole(), py.whole()])?;
+    let closed_e = closed(e) || (mutant("closed_geom") && {
+        let a = pmid(carrier.eval(span.0));
+        let b = pmid(carrier.eval(span.1));
+        (a - b).norm() < 1e-7
+    });
+    let reached = edge_piece(carrier, *span, closed_e, &[px.whole(), py.whole()])?;
     // One face's side running on along its next edge: the graph leaves
     // its own edge for that one at the vertex the two share.
     let running = |p: &Presented<'_>| match &p.zero {
@@ -23142,7 +23171,7 @@ fn graph_pieces<'a>(
                 .then(|| along.ending(reached, end.as_ref()))?
         })
         .fold(reached, |(a, b), (c, d)| (a.min(c), b.max(d)));
-    let laps = CarrierLaps::of(carrier, (span.0.lo(), span.1.hi()), closed(e));
+    let laps = CarrierLaps::of(carrier, (span.0.lo(), span.1.hi()), closed_e);
     let middle = at(geom::mid_param(piece.0, piece.1));
     let q0 = pmid(laps.eval(middle));
     let (hx, hy) = (heading(px, q0)?, heading(py, q0)?);
@@ -71535,5 +71564,141 @@ mod carrier_lap_rows {
             on.0 <= a && b <= on.1,
             "left on the span: ({a}, {b}) in {on:?}"
         );
+    }
+}
+
+/// Review probes (graph at the join, R2).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stderr)]
+mod review_probes_graph_at_join {
+    use super::{CarrierLaps, Interval, Point3, Vec3, at, graph_slope};
+    use geom::Curve3;
+    use geom_core::Bounds as _;
+    use geom_core::spline::KnotVector;
+
+    const SPAN: (f64, f64) = (-1.516_878_430_242_032_4, -0.516_878_430_242_032_3);
+
+    fn closed_loop(ctrl: &[(f64, f64)]) -> Curve3<Interval> {
+        let n = ctrl.len();
+        let (a, b) = SPAN;
+        #[allow(clippy::cast_precision_loss)]
+        let inner = (1..n - 2).map(|i| a + (b - a) * (i as f64 / (n - 2) as f64));
+        let kv: Vec<f64> = [a; 3].into_iter().chain(inner).chain([b; 3]).collect();
+        let net = geom::NurbsCurve3::new(
+            KnotVector::clamped(kv, 2).expect("knots"),
+            ctrl.iter().map(|&(x, y)| Point3::new(x, y, 0.0)).collect(),
+            vec![1.0; n],
+        )
+        .expect("the loop");
+        Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed)
+    }
+
+    /// The test's own cusped loop, its end moved `g` off its start along
+    /// `x`: a join closed to `g`, as a vertex's tolerance closes it.
+    fn cusped_gap(g: f64) -> Curve3<Interval> {
+        closed_loop(&[
+            (1.0, 0.0),
+            (1.0, -0.5),
+            (-1.0, -1.0),
+            (-1.0, 1.0),
+            (1.0 + g, -1.0),
+            (1.0 + g, 0.0),
+        ])
+    }
+
+    fn lap_of(x: f64) -> f64 {
+        let w = SPAN.1 - SPAN.0;
+        ((x - SPAN.0) / w).floor()
+    }
+
+    /// The first f64 past the span's end that the lap count still reads
+    /// as lap 0, and the last before it read as lap 1.
+    fn misread() -> (Option<f64>, Option<f64>) {
+        let mut past = None;
+        let mut x = SPAN.1;
+        for _ in 0..8 {
+            x = x.next_up();
+            if lap_of(x) == 0.0 {
+                past = Some(x);
+                break;
+            }
+        }
+        let mut before = None;
+        let mut x = SPAN.1;
+        for _ in 0..8 {
+            x = x.next_down();
+            if lap_of(x) == 1.0 {
+                before = Some(x);
+                break;
+            }
+        }
+        (past, before)
+    }
+
+    #[test]
+    fn probe_width_and_boundary() {
+        let (t0, t1) = SPAN;
+        let w = t1 - t0;
+        eprintln!("w {w:e} t0+w==t1 {} lap_of(t1)={} misread={:?}", t0 + w == t1, lap_of(t1), misread());
+    }
+
+    /// A range crossing the join by a rounding: its lap-1 points (near
+    /// the loop's start) must be held.
+    #[test]
+    fn probe_a_range_just_past_the_join_holds_the_start() {
+        let g = 1e-9;
+        let c = cusped_gap(g);
+        let laps = CarrierLaps::of(&c, SPAN, true);
+        let (past, before) = misread();
+        let start = c.eval(at(SPAN.0));
+        let end = c.eval(at(SPAN.1));
+        eprintln!("start {start:?}\nend {end:?}");
+        let mut bad = Vec::new();
+        if let Some(x) = past {
+            let enc = laps.enclosure((SPAN.1 - 1e-7, x));
+            let holds = enc.x.lo() <= start.x.hi() && start.x.lo() <= enc.x.hi();
+            eprintln!("past {x:e}: enc.x {:?} holds start.x {holds}", enc.x);
+            if !holds {
+                bad.push(format!("enclosure to {x:e} misses the start's x {:?}: {:?}", start.x, enc.x));
+            }
+            let d = laps.deriv((SPAN.1 - 0.02 * (SPAN.1 - SPAN.0), x));
+            let y = Vec3::new(at(0.0), at(1.0), at(0.0));
+            let z = Vec3::new(at(0.0), at(0.0), at(1.0));
+            let s = graph_slope(y.dot(d), z.dot(d));
+            eprintln!("deriv to {x:e}: {d:?} advance along +y read: {}", s.is_some());
+            if s.is_some() {
+                bad.push(format!("an advance along +y read across a cusp to {x:e}: {d:?}"));
+            }
+        }
+        if let Some(x) = before {
+            let enc = laps.enclosure((x, SPAN.1 + 1e-7));
+            let holds = enc.x.lo() <= end.x.hi() && end.x.lo() <= enc.x.hi();
+            eprintln!("before {x:e}: enc.x {:?} holds end.x {holds}", enc.x);
+            if !holds {
+                bad.push(format!("enclosure from {x:e} misses the end's x {:?}: {:?}", end.x, enc.x));
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    /// The graph's `t` is read off the bare carrier at the piece's middle
+    /// (graph_pieces); past the span that is the end polynomial extended.
+    #[test]
+    fn probe_bare_carrier_past_the_span() {
+        let c = closed_loop(&[(1.0, 0.0), (1.0, -0.5), (-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 0.0)]);
+        let laps = CarrierLaps::of(&c, SPAN, true);
+        let w = SPAN.1 - SPAN.0;
+        for f in [0.01, 0.1, 0.3] {
+            let m = at(SPAN.1 + f * w);
+            eprintln!(
+                "past by {f}: bare deriv {:?}\n   lapped deriv {:?}\n   bare eval {:?}\n   lapped eval {:?}",
+                c.deriv(m),
+                laps.deriv((m.lo(), m.hi())),
+                c.eval(m),
+                laps.eval(m)
+            );
+        }
+        let far = laps.enclosure((SPAN.0 + 2.5 * w, SPAN.0 + 2.6 * w));
+        eprintln!("past two laps: {far:?}");
     }
 }
