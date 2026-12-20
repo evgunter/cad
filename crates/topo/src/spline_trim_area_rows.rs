@@ -287,46 +287,71 @@ fn a_bodys_face_is_thin_where_the_band_is_wider_than_its_width_in_metres() {
     );
 }
 
-/// **A trim of more curved pieces than one reading may cut reads
-/// `Undecided`.** A counterclockwise square whose bottom side is cut into
-/// `n` parabolic arches, each bulging inward by a small fraction of its
-/// span: its side is certain from the coarsest rung on. With `n = 200`
-/// the first rung holds `200·2⁴ = 3200` pieces, under
-/// [`super::AREA_PIECES`], and reads `Positive`; with `n = 300` it would
-/// hold `4800`, so no rung is read and the face is exempt.
+/// `n` parabolic arches over `[0, 2]`, each bulging up by a tenth of its
+/// span, run left to right.
+fn arches(n: usize) -> Vec<Piece<f64>> {
+    let step = 2.0 / n as f64;
+    (0..n)
+        .map(|i| {
+            let (a, b) = (i as f64 * step, (i + 1) as f64 * step);
+            curve(&[
+                [a, 0.0, 1.0],
+                [0.5 * (a + b), 0.1 * step, 1.0],
+                [b, 0.0, 1.0],
+            ])
+        })
+        .collect()
+}
+
+/// **A trim of more curved pieces than one reading may cut reads its
+/// side off the finest cut it reaches.** A counterclockwise square whose
+/// bottom side is `300` arches: the first rung would cut them into
+/// `300·2⁴ = 4800` pieces, past [`super::AREA_PIECES`], so the reading
+/// stays at the chains as stored, whose enclosure already decides.
 #[test]
-fn a_trim_past_the_piece_cap_reads_undecided() {
-    let arches = |n: usize| -> Vec<Piece<f64>> {
-        let step = 2.0 / n as f64;
-        let mut chain: Vec<Piece<f64>> = (0..n)
-            .map(|i| {
-                let (a, b) = (i as f64 * step, (i + 1) as f64 * step);
-                curve(&[
-                    [a, 0.0, 1.0],
-                    [0.5 * (a + b), 0.1 * step, 1.0],
-                    [b, 0.0, 1.0],
-                ])
-            })
-            .collect();
-        chain.extend(polygon::<f64>(&[
-            [2.0, 0.0],
-            [2.0, 2.0],
-            [0.0, 2.0],
-            [0.0, 0.0],
-        ]));
-        chain.pop();
-        chain
-    };
+fn a_trim_past_the_piece_cap_reads_its_side_off_the_cut_it_reaches() {
+    let mut chain = arches(300);
+    chain.extend(polygon::<f64>(&[
+        [2.0, 0.0],
+        [2.0, 2.0],
+        [0.0, 2.0],
+        [0.0, 0.0],
+    ]));
+    chain.pop();
+    at_both_scalars(|scalar, sign| {
+        assert_eq!(sign(chain.clone()), Ok(Sign::Positive), "{scalar}");
+        assert_eq!(
+            sign(reversed(chain.clone())),
+            Ok(Sign::Negative),
+            "{scalar}"
+        );
+    });
+}
+
+/// **A trim still in band at the piece cap reads `Undecided`.** `150`
+/// arches run out and back (no area between them) beside a separate
+/// counterclockwise square of area `2·10⁻³`. Uncut, the arches' lune
+/// bounds sum to about `5·10⁻³`, wider than the square: in band. The
+/// first rung would cut `300` curved pieces into `4800`, past
+/// [`super::AREA_PIECES`] (it would decide: their bounds fall sixteenfold),
+/// so the reading stops uncut and escalates.
+#[test]
+fn a_trim_still_in_band_at_the_piece_cap_reads_undecided() {
+    let out = arches(150);
+    let mut chain = out.clone();
+    chain.extend(reversed(out));
+    let side = 2e-3_f64.sqrt();
+    chain.extend(polygon::<f64>(&[
+        [3.0, 0.0],
+        [3.0 + side, 0.0],
+        [3.0 + side, side],
+        [3.0, side],
+    ]));
     at_both_scalars(|scalar, sign| {
         assert_eq!(
-            sign(arches(200)),
-            Ok(Sign::Positive),
-            "{scalar}, under the cap"
-        );
-        assert_eq!(
-            sign(arches(300)),
+            sign(chain.clone()),
             Err(ChartSideUnread::Undecided),
-            "{scalar}, past the cap"
+            "{scalar}"
         );
     });
 }
@@ -335,10 +360,6 @@ fn a_trim_past_the_piece_cap_reads_undecided() {
 /// polygon of 5000 sides holds no curved piece, so no rung cuts
 /// anything: its side is its chords' own sum.
 #[test]
-#[ignore = "red at PR 9650's head e3a55d5c77: the piece cap is read before any rung, and counts \
-            straight pieces, so a chain of more than `AREA_PIECES` segments reads `Undecided` \
-            though nothing is cut. Run: cargo nextest run -p topo --run-ignored only -E \
-            'test(=spline_trim::area_rows::a_polygon_of_more_sides_than_the_piece_cap_reads_its_side)'"]
 fn a_polygon_of_more_sides_than_the_piece_cap_reads_its_side() {
     let n = 5000;
     let ring: Vec<[f64; 2]> = (0..n)

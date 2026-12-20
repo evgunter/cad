@@ -1679,8 +1679,9 @@ pub enum ValidationError {
     ///   whose inf-side arms over the loops' window are not gated positive
     ///   (every wall with a collapsed side there: BOXFINISH's
     ///   `a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it`);
-    ///   and an area decided `Zero` (thinner than the band), escalated, or
-    ///   past the pieces one face's reading may cut it into. The rest is
+    ///   and an area decided `Zero` (thinner than the band), or still in
+    ///   band at the finest cut the reading reaches (its last rung, or the
+    ///   last under its piece cap). The rest is
     ///   filed as RESTFRONT's
     ///   `a-wrong-sense-spline-wall-whose-loops-wind-a-closed-channel-passes-check-6`.
     ///

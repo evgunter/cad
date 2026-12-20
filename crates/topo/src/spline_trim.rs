@@ -874,22 +874,24 @@ pub(crate) enum ChartSideUnread {
     /// The metered area is decided `Zero`: the region is thinner than the
     /// band, and its traversal encodes no side.
     Thin,
-    /// The metered area's enclosure is still in band at the finest cut,
-    /// so the decision escalates; or the next cut would hold more than
-    /// [`AREA_PIECES`] pieces.
+    /// The metered area's enclosure is still in band at the finest cut
+    /// the ladder reaches (its last rung, or the last under
+    /// [`AREA_PIECES`]), so the decision escalates.
     Undecided,
 }
 
 /// The chart ladder's rungs ([`chart_winding`]): how many times each
-/// curved piece is halved at each, coarse to fine. Its own counts, not
-/// the planar ladder's pieces per edge: a rung here doubles every curved
-/// piece of every loop at once.
-const CHART_HALVINGS: [usize; 4] = [4, 7, 10, 13];
+/// curved piece is halved at each, coarse to fine, the chains as stored
+/// first. Its own counts, not the planar ladder's pieces per edge: a rung
+/// here doubles every curved piece of every loop at once.
+const CHART_HALVINGS: [usize; 5] = [0, 4, 7, 10, 13];
 
-/// **The pieces one face's reading may cut its chains into**, in all: a
-/// rung that would hold more reads nothing, so a face whose side is still
-/// in band past it reads `Undecided` (exempt) rather than costing every
-/// curved piece the finest rung's cuts.
+/// **The curved pieces one face's reading may cut its chains into**, in
+/// all. Straight pieces are never cut and cost nothing. Where a rung
+/// would cut past it, the reading stops at the finest cut reached and
+/// that cut's enclosure answers that rung and every finer one: its side
+/// where it decides, `Undecided` (exempt) only where it is still in
+/// band.
 const AREA_PIECES: usize = 1 << 12;
 
 /// **The side of a spline face its loops' traversal encodes**: the sign
@@ -1059,16 +1061,15 @@ fn chart_winding<S: Decide<Value = S>>(
     let mut cut: Vec<Piece<Interval>> = lifted;
     let mut cut_at = 0;
     let lever = Interval::from_bounds(lever, lever);
+    let curved = cut.iter().filter(|p| p.net.len() > 2).count();
     let margin = |rounds: usize| -> Result<Margin<Interval>, ChartSideUnread> {
-        while cut_at < rounds {
-            if cut
-                .iter()
-                .map(|p| if p.net.len() > 2 { 2 } else { 1 })
-                .sum::<usize>()
-                > AREA_PIECES
-            {
-                return Err(ChartSideUnread::Undecided);
-            }
+        // A rung is cut whole or not at all: one past the cap leaves the
+        // finest rung reached to answer it.
+        let fits = u32::try_from(rounds)
+            .ok()
+            .and_then(|r| curved.checked_shl(r))
+            .is_some_and(|n| n <= AREA_PIECES);
+        while fits && cut_at < rounds {
             cut = cut
                 .drain(..)
                 .flat_map(|p| {
