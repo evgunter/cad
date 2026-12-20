@@ -37,3 +37,9 @@
     - NOTE n2 (unsure): `windows_at` under a motion pairs a moved surface with the stored boundary, so `plane_chart` could meet a stored-frame pair reading with a moved-frame lifted image, if `present_plane` is reached there;
     - its own fast-set filter hole.
   - **Tally candidates** (UNILATERAL and MAJOR and demonstrated): none. Both MAJORs are bilateral.
+
+- **Blind coding** (`PR-docbox-pair-chart/blind-coding.md`; Agent subagent, Fable; it read only A.md, B.md and rules 5–6):
+  - 33 deduped findings: 20 bilateral, 9 A only, 4 B only.
+  - **Tally under rule 6: A = 0, B = 0** (no unilateral MAJOR on either side). This agrees with the pre-note.
+  - (e) the fair pair: both reviews are complete with a wall clock (A about 1 h, B about 1 h 40 m). Neither was interrupted. A lost one build to an out-of-memory kill; B's head filter dropped 815 tests from its differential.
+  - Unblinding: A = R1 (Fable), B = R2 (Opus).
