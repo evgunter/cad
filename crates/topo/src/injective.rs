@@ -71338,7 +71338,7 @@ mod lap_review_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod carrier_lap_rows {
-    use super::{CarrierLaps, Interval, Point3, Vec3, at, edge_piece, graph_slope};
+    use super::{CarrierLaps, Interval, Params, Point3, Vec3, at, edge_piece, graph_slope};
     use geom::Curve3;
     use geom_core::Bounds as _;
     use geom_core::spline::KnotVector;
@@ -71425,7 +71425,8 @@ mod carrier_lap_rows {
     /// **A run across a straight-angle join advances one way**: the
     /// carrier's derivative over a piece through the join, read on both
     /// laps, decides the advance along `+y`, so a graph over `y` is offered
-    /// there. Red if the derivative past the span is read without its lap.
+    /// there. Red if the carrier past its span is read as it stands (the
+    /// end span's polynomial extended, not the loop's start).
     #[test]
     fn a_run_across_a_straight_angle_join_is_a_graph() {
         let c = smooth();
@@ -71502,5 +71503,37 @@ mod carrier_lap_rows {
                 );
             }
         }
+    }
+
+    /// **A zero's parameters on a closed spline repeat by its span**: a
+    /// zero just past the span's start, read for a piece through the join
+    /// past the span's end, is placed a span on, inside the piece; read
+    /// for a piece on the span, it stays where it is. Red if the zero is
+    /// moved by a turn rather than the span's width.
+    ///
+    /// Not pinned here: that a zero read on across its edge's join is
+    /// built with its lap. The ring reads `Embedded` without it; it
+    /// widens which zeros count as under a graph through the join.
+    #[test]
+    fn a_zeros_parameters_on_a_closed_spline_repeat_by_its_span() {
+        let w = SPAN.1 - SPAN.0;
+        let z = SPAN.0 + 0.01 * w;
+        let p = Params {
+            t: (z, z),
+            periodic: true,
+            lap: Some(w),
+        };
+        let across = (SPAN.1 - 0.02 * w, SPAN.1 + 0.02 * w);
+        let (a, b) = p.nearest(across).expect("parameters");
+        assert!(
+            across.0 <= a && b <= across.1,
+            "placed a span on, in the piece: ({a}, {b}) in {across:?}"
+        );
+        let on = (SPAN.0, SPAN.0 + 0.02 * w);
+        let (a, b) = p.nearest(on).expect("parameters");
+        assert!(
+            on.0 <= a && b <= on.1,
+            "left on the span: ({a}, {b}) in {on:?}"
+        );
     }
 }
