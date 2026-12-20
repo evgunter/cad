@@ -114,3 +114,38 @@ search halves to `f64`'s floor, and every `decide` it makes records an escalatio
 (`gdb-oom-backtrace.txt`). With the cap the searches give up past 100k calls
 (4–509 times per ask) and the asks refuse at the pair budget. This is not a
 verdict a cap can stand behind; it is a defect of its own.
+
+## Round-hole asks 11 and 17 under restricted switches (`round-hole/`)
+
+Each leaf is driven at depth 0: three `Sym<Interval>` gate asks (two on the
+notched block, one on the tab). Verdict, splits and time per ask:
+
+| mode | ask 11 leaf `[−0.03125, −0.0078125]` | ask 17 leaf `[−0.0078125, −0.001953125]` |
+|---|---|---|
+| off | Pairs 65,507 (18.1 s); Emb 12; Pairs 65,484 (17.8 s) | Pairs 65,507 (28.2 s); Emb 12; Pairs 65,484 (27.8 s) |
+| S1: line plane, listed edge | Pairs 65,507 (21.5 s); Emb 12; Pairs 65,484 (21.4 s) | Pairs 65,507 (28.4 s); Emb 12; Pairs 65,484 (28.7 s) |
+| S2: line plane, either edge | Emb 56 (0.09 s); Emb 12; Emb 468 (0.16 s) | Emb 60 (0.09 s); Emb 12; Emb 472 (0.15 s) |
+| S3: vertex-alone plane | Emb 56 (0.09 s); Emb 12; Emb 468 (0.16 s) | Emb 60; Emb 12; Emb 472 |
+| S2 ∪ S3 | the same as S2 | the same as S2 |
+| all (`CAD_ORDER_ZERO`) | the same as S2 | the same as S2 |
+
+Failing `Zero::Point` reads per refusing ask, off (ask 11; ask 17 alike):
+- `about` (line plane), held, value nonzero: 25,883 with the corner presented
+  off the listed edge, 94,737 off the corner's other edge;
+- `vertex` (vertex-alone plane): 286,872, every one presented off an edge the
+  separator does not list (it lists no edge);
+- `graph`: 120,620, `held = false` (the root is not the vertex), split as above
+  by presenting edge;
+- no corner presented through a curve's end.
+
+Widths (largest over the ask; `/|∇ψ|`), ask 11 / ask 17:
+| arm, presenting edge | `n·(L_e − q)` | `n·(corner − L_e)` | corner value |
+|---|---|---|---|
+| `about`, listed | 3.3e-2 / 8.3e-3 (sample); 5.0e-2 max with S1 on | 5.5e-2 / 1.3e-2 | 7.2e-2 / 1.7e-2 |
+| `about`, other edge | 5.1e-2 / 1.3e-2 | 5.5e-2 / 1.3e-2 | 7.2e-2 / 1.7e-2 |
+| `vertex` (q = the stored vertex) | 3.3e-2 / 8.0e-3 | 5.0e-2 / 1.2e-2 | 5.0e-2 / 1.2e-2 |
+
+The leaf's motion is `Δh` = 0.0234 / 0.0059. Both parts are each about one to two
+motions wide, so the corner value is the sum of two independent widths even where
+the corner is read off the listed edge: the line's point `L_e` against `q`, and
+the cap frame's map of the chart corner against `L_e`.
