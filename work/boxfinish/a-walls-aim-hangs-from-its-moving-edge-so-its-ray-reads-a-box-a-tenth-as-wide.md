@@ -9,6 +9,7 @@ cost: M
 closed: 2026-12-20
 branch: boxfinish/form-remainder-bound
 refs: [a-walls-ray-stops-at-the-top-caps-turn-past-three-tenths, the-read-doors-exact-method-reads-the-plain-form-where-a-selects-atoms-have-no-enclosure]
+pr: 9657
 ---
 
 
