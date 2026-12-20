@@ -11,3 +11,36 @@
 - R2 (Fable, arm FF, a separate agent): `session_018u3gVEzW5KeBSRUY3cZE1u`, configured `claude-fable-5-2`, dispatched 2026-12-20T10:13:54Z.
 - The two were dispatched concurrently on the same frozen head.
 - R1 report delivered 2026-12-20T11:41:07Z: NOT-MERGEABLE-AS-IS, 1 MAJOR (demonstrated), 5 MINOR, 3 NOTE. Kept verbatim in `lap-fix-R1-report.md` until R2 delivers.
+- R2 delivered 2026-12-20T11:52:49Z: NOT-MERGEABLE-AS-IS, 1 MAJOR (demonstrated), 5 MINOR, 4 NOTE. Neither report was interrupted or truncated. Wall clock: R1 about 84 min, R2 about 1 h 40 min.
+- The reports are verbatim in `PR-9647/R1-report.md` and `PR-9647/R2-report.md` (R1's moved there from `lap-fix-R1-report.md`).
+- Blind coding: byte **150** (drawn 10:12Z) → **A = R1, B = R2** (even: A = R1).
+  - `A.md` and `B.md` are the two reports with the following removed or normalised: the probe-branch names and shas; "reviewer lane" in a header; the mutant switch (`LAPMUT` and `LAP_MUTANT` both → `MUTANT`); the first line, set to one form.
+- Correspondence pre-note (the orchestrator's, UNBLINDED, written before the blind coding):
+  - **BILATERAL:**
+    - M1, both MAJOR and DEMONSTRATED. For a closed conic read through its join, `lapped`'s closed-form arm moves a member by the chart's span, while `params` moves it by `Pieces::width` (1 + 1/32 turns). The body's "as before" is false. R1 shows runs that turn back (161 of 18,943); R2 shows a reach by committed slow rows, with no verdict changed.
+    - `Ends::of` as `k + n·wind` survives the fast sets. R1 m1 (a mutant table); R2 m1 (a probe that reds it).
+    - `lapped` ignoring n reddens only row (a). R1 m1; R2 m2.
+    - `params` to nearest survives; `params` is not a strict enclosure. R1 m2 (MINOR: a one-ulp gap demonstrated); R2 NOTE (harmless). **Severity divergence.**
+    - No committed body reads a deck-row lap member, and the body-level companion is unscheduled. R1 m5; R2 m4.
+    - The stuck-pair row is stale against this PR, and its classification rests on an unmeasured premise. R1 m4; R2 m5.
+    - `reaches_end`'s `laps == 0` is dead or equivalent. R1 n3; R2 NOTE.
+    - The cause stays in geom-brep's `net2_rate_box` over a sliver. R1 style (unsure); R2 NOTE.
+    - Style:
+      - two spellings of a lap's width;
+      - `on_lap`/`rate_lap` copy `raw`/`derivative`;
+      - the free `advance` beside `Pieces::advance`, with stale doc links;
+      - `reaches_end`'s doc vocabulary;
+      - `lapped`'s doc carries no argument;
+      - `closed_row` is another net builder;
+      - row (a) pins the implementation (R1: the return's shape; R2: a premise no reader reads);
+      - (c2) claims or restates more than it tests;
+      - the rows cover one case.
+  - **UNILATERAL, R1 only:**
+    - m3: the sliver is still reachable downstream of `narrowed` (`ta = s1 − 1 ulp`; rate [−16, 48]), demonstrated at the reader;
+    - n1 ("unbounded" against a measured box), n2 (line numbers from two trees);
+    - style: `ChartCurve::over` a fifth `over`; two `#[allow]`s without a reason; the ring row's three dated sections.
+  - **UNILATERAL, R2 only:**
+    - m3: no `Projected` or `Fitted` net is read a lap on by a row;
+    - style: `Run`'s doc against `params`; the closed-form arm needed no rewrite; `SPAN` a measured constant; the class sweep (`lens_runs`, `present_wall`, `edge_piece`);
+    - two slow rows (`review_cleave_nurbs_lane` ×2) red at head and under the base emulation, not checked on a clean base.
+  - **Tally candidates** (UNILATERAL and MAJOR and demonstrated): none. The one MAJOR is bilateral.
