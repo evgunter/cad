@@ -2246,3 +2246,11 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **PR 9652** (the flat cone): main's contact reader refuses a 25ε turned cone at Interval, so this is not a red on main the PR causes. The row now reads k = 100, and a pin holds the refusal at the thin cone. Filed to EMBEDSMOOTH (P2).
 - **PR 9669** (the rest of an edge): R1's delta closed M1, with every survivor red on a committed row. One MINOR stays open (the idle definition is unpinned at the default ε) and goes to the lane with a style item.
   - The control tongue at ε 1e-12 refuses `Uncertified`/`Departure` on the merge base too, so it is not this diff's. Filed (P2).
+
+## 2026-12-20 23:25Z — the graph at the join merged; the strut to review (orchestrator)
+
+- **PR 9679** (the graph at the join) merged at 23:2xZ, with its second-reviewer row as its last commit.
+- **The strut** (`embed/strut-departure`, on main once the lane merges it in) goes to review as its own unit.
+  - The change: `on_vertex` measured a corner's vertex gap by the sum of the levered axes, which rejected gaps of 0.78 to 0.96 ε. It now measures the gap with the chart's first fundamental form: the length of the partials, over the enclosure, applied to the gap. The strut's unions become `Embedded` through their seam vertex in all 6 poses.
+  - **Review tier: dual, letter H** (a concurrent pair on the frozen head the lane reports). Reason: the change is a certificate's metric at a vertex, the bound that lets a corner be decided on the vertex. If the length is too small, the certificate accepts a corner that is not on the vertex, and that is a silent wrong `Embedded`.
+
