@@ -230,6 +230,72 @@ fn walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_
     }
 }
 
+/// **Every rest of the slotted pyramid clears, at every slot width.** The
+/// pyramid over half-widths `s` from `1e-3` to `1e-6`: each rest of each
+/// pair that shares a vertex is read past the band of the other face. At
+/// `s = 1e-6` four rests lie in the plane of the wall they are read
+/// against and part from it only through its trim; their projection onto
+/// that plane stands apart from its trim, so one placement clears them
+/// (`part_distance::by_projection`). Red where a rest reads anything but
+/// clear: undecided at its cuts where the projection is not read.
+#[test]
+fn every_rest_of_the_slotted_pyramid_clears_at_every_slot_width() {
+    for s in [1e-3, 1e-4, 1e-5, 1e-6] {
+        let finished = crate::test_support_meeting::posed_pyramid_at::<T>(
+            &base(s),
+            [0.0, 0.0, 1.0],
+            &crate::test_support_meeting::Pose::rest(),
+            tol(),
+        );
+        let body: &Body<T> = &finished;
+        let lines = crate::clearance::rest_census(body, band());
+        assert!(
+            !lines.is_empty(),
+            "s = {s} at {SCALAR}: the pyramid has rests"
+        );
+        let not_clear: Vec<_> = lines.iter().filter(|l| l.rest != "Clear").collect();
+        assert!(
+            not_clear.is_empty(),
+            "s = {s} at {SCALAR}: every rest clears: {not_clear:#?}"
+        );
+    }
+}
+
+/// **The neck's pinch is read within the band at its rests, and the
+/// clear neck's rests clear.** The neck prism with its top cap's edge
+/// returning to within half a band of the wall ([`neck`]): the eight
+/// rests that run along the pinch read inside the band, each with a
+/// distance under the band, and the other forty clear; a hundred bands
+/// clear, all forty-eight clear. Red where a rest past the pinch is
+/// cleared (a placement read on the wrong side of a face, or a
+/// projection that crosses the face's trim read as wholly off it), or
+/// where a clear rest is refused.
+#[test]
+fn the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears() {
+    let k = band().escalate();
+    for (what, d, within) in [("pinch", 0.5 * k, 8), ("clear", 100.0 * k, 0)] {
+        let lines = crate::clearance::rest_census(&neck::<T>(d).body, band());
+        assert_eq!(lines.len(), 48, "{what} at {SCALAR}: the neck's rests");
+        let inside = lines
+            .iter()
+            .filter(|l| l.rest.starts_with("InBand"))
+            .count();
+        let clear = lines.iter().filter(|l| l.rest == "Clear").count();
+        assert_eq!(
+            (inside, clear),
+            (within, 48 - within),
+            "{what} at {SCALAR}: {lines:#?}"
+        );
+        for l in lines.iter().filter(|l| l.rest.starts_with("InBand")) {
+            let hi: f64 = l.rest.split(' ').nth(2).unwrap().parse().unwrap();
+            assert!(
+                hi < k,
+                "{what} at {SCALAR}: a pinch rest under the band: {l:?}"
+            );
+        }
+    }
+}
+
 /// **Whether the head and the rest hand over, and what they cost**
 /// (measurement, `docs/DESIGN.md` `[topology.tiers]`'s proposed two
 /// levels): every rest of every pair that shares a vertex, on the cube,

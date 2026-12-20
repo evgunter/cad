@@ -517,6 +517,95 @@ fn by_placement(
     Some(Read::Clear)
 }
 
+/// **A straight part beside a plane face, read by its projection**
+/// (`docs/DESIGN.md` `[topology.tiers]`): `trim_low` is a distance from
+/// the part to the face's trim from below, past the band, and `trim` is
+/// that trim.
+///
+/// The part's projection onto the face's plane is a segment (or a point)
+/// `S′` of the plane. Where `S′` is decided apart from the trim (its
+/// distance to it, from below, above zero), it is connected and meets no
+/// boundary of the face, so it lies wholly on the face or wholly off it,
+/// and one point of it placed by the face's point door says which. Off
+/// it: the foot of every point of the part lies off the face, so the
+/// point's nearest point of the face lies on the face's boundary, and its
+/// distance to the face is its distance to the trim, at least `trim_low`:
+/// the part clears. The placed point is a station within the projection's
+/// distance to the trim of the projection's middle, so the segment
+/// between them meets no boundary either and the two lie on the same
+/// side.
+///
+/// `None` where this reading does not decide: a face that is no plane, a
+/// part that is no line or point, a window read through a motion, the
+/// projection not decided apart from the trim within a quarter of
+/// [`RUN_CUTS`], a station not placed or not near enough, or the
+/// projection placed on the face (the face near the part is then its
+/// plane, whose distance the carrier reading and the cells read).
+fn by_projection(
+    at: &PartAt<'_, Interval>,
+    w: &FaceRead<'_>,
+    trim: &[RunPart<'_, Interval>],
+    region: &mut Regions<'_>,
+    band: Band,
+) -> Option<Read> {
+    if w.posed {
+        return None;
+    }
+    if !matches!(w.surface.kind(), geom::SurfaceKind::Plane) {
+        return None;
+    }
+    let frame = w.surface.frame()?;
+    let (origin, normal) = (frame.origin(), frame.axis_unit().get());
+    let project = |p: Point3<Interval>| p - normal * (p - origin).dot(normal);
+    let ends = match at {
+        PartAt::Point(p) => [project(*p); 2],
+        PartAt::Edge(carrier, span) => {
+            carrier.as_line()?;
+            [project(carrier.eval(span.0)), project(carrier.eval(span.1))]
+        }
+    };
+    let (dir, length) = geom_core::UnitVec3::chord(ends[1] - ends[0]);
+    // A projection shorter than its ends' enclosures (a part square to
+    // the plane) is read as its first end, the enclosure of both.
+    let line = geom::Curve3::line(ends[0], dir);
+    // `lo` is never NaN: it reads zero where nothing is certified.
+    let short = lo(length) <= 0.0;
+    let from = if short {
+        use geom_core::spline::SpanLocate as _;
+        RunFrom::Point(Point3::new(
+            ends[0].x.enclosure_hull(ends[1].x),
+            ends[0].y.enclosure_hull(ends[1].y),
+            ends[0].z.enclosure_hull(ends[1].z),
+        ))
+    } else {
+        RunFrom::Span(&line, (Interval::from_f64(0.0), length))
+    };
+    let mut run = NearRun::of(from, trim)?;
+    while lo(run.low()) <= 0.0 && run.cuts() < RUN_CUTS / 4 && run.step() {}
+    let apart = lo(run.low());
+    if apart <= 0.0 {
+        return None;
+    }
+    let mid = match from {
+        RunFrom::Point(p) => p,
+        // from_f64: concrete — half the chord's length, the projection's middle
+        RunFrom::Span(..) => line.eval(Interval::from_f64(0.5 * place_mid(length))),
+    };
+    let foot = w.surface.chart_point(mid, band).ok()?;
+    if foot.singular {
+        return None;
+    }
+    let uv = (place_mid(foot.uv.x), place_mid(foot.uv.y));
+    let station = w.surface.point_jet(uv.0, uv.1).point;
+    if hi(separation(&mid, &station)).partial_cmp(&apart) != Some(core::cmp::Ordering::Less) {
+        return None;
+    }
+    match region.station(w, uv)? {
+        FaceContainment::Out => Some(Read::Clear),
+        _ => None,
+    }
+}
+
 /// **A piece's distance to the whole carrier from below, by the mean
 /// value**: each signed form `g` over the piece lies in
 /// `g(c(tm)) + (∇g(box) · c′(T)) (T − tm)`, `box` the piece's enclosure
@@ -696,9 +785,13 @@ pub(super) fn distance_to_face(
         };
         if let Some(trim_low) = trim_low
             && past_the_band(trim_low, band)
-            && let Some(read) = by_placement(at, w, trim_low, region, band)
         {
-            return read;
+            if let Some(read) = by_projection(at, w, &trim, region, band) {
+                return read;
+            }
+            if let Some(read) = by_placement(at, w, trim_low, region, band) {
+                return read;
+            }
         }
     }
     let root = w.root;
