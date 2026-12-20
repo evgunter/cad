@@ -93,6 +93,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("CONTACT_TOUCH_STRADDLE"),
     NameCarrier::Const("CONTACT_END_ORDER"),
     NameCarrier::Const("CONTACT_ROW_ON_PLANE"),
+    NameCarrier::Const("WEDGE_CONTACT_STATIONS"),
     NameCarrier::Const("DIHEDRAL_WEDGE"),
     NameCarrier::Const("DIHEDRAL_WEDGE_STRADDLE"),
     NameCarrier::Const("TANGENT_SECOND_ORDER_STRADDLE"),

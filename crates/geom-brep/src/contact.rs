@@ -220,11 +220,10 @@ impl<T: Real> core::fmt::Debug for LazyArm<'_, T> {
 #[derive(Clone, Debug)]
 pub(crate) struct Bern<T>(Vec<T>);
 
-/// `C(n, k)` at `T`, an exact integer for every degree this module forms.
+/// `C(n, k)` at `T` ([`geom_core::spline::pieces::binomial`]): exact for
+/// every degree a Bernstein product forms ([`Bern::times`]).
 fn binomial<T: Real>(n: usize, k: usize) -> T {
-    let k = k.min(n - k);
-    let c = (0..k).fold(1_u64, |c, i| c * (n - i) as u64 / (i as u64 + 1));
-    T::integer(c)
+    T::from_f64(geom_core::spline::pieces::binomial(n, k))
 }
 
 impl<T: Real> Bern<T> {
@@ -286,20 +285,11 @@ impl<T: Real> Bern<T> {
         Self(self.0.iter().map(|&c| c * k).collect())
     }
 
-    /// The product, of degree the sum of the two.
-    pub(crate) fn times(&self, o: &Self) -> Self {
-        let (m, n) = (self.degree(), o.degree());
-        let mut out = vec![T::zero(); m + n + 1];
-        for (i, &a) in self.0.iter().enumerate() {
-            for (j, &b) in o.0.iter().enumerate() {
-                let w = binomial::<T>(m, i) * binomial::<T>(n, j);
-                out[i + j] = out[i + j] + a * b * w;
-            }
-        }
-        for (k, c) in out.iter_mut().enumerate() {
-            *c = *c / binomial::<T>(m + n, k);
-        }
-        Self(out)
+    /// The product, of degree the sum of the two
+    /// ([`geom_core::spline::derivative::row_product`]). `None` past the degree at
+    /// which its binomials are exact, where the cover is not formed.
+    pub(crate) fn times(&self, o: &Self) -> Option<Self> {
+        geom_core::spline::derivative::row_product(&self.0, &o.0).map(Self)
     }
 
     /// The derivative in `x`, a degree lower.
@@ -369,22 +359,24 @@ pub(crate) fn bvec_minus<T: Real>(a: &BVec<T>, b: &BVec<T>) -> BVec<T> {
 }
 
 /// Each component times the scalar form `b`.
-pub(crate) fn bvec_times<T: Real>(a: &BVec<T>, b: &Bern<T>) -> BVec<T> {
-    core::array::from_fn(|k| a[k].times(b))
+pub(crate) fn bvec_times<T: Real>(a: &BVec<T>, b: &Bern<T>) -> Option<BVec<T>> {
+    Some([a[0].times(b)?, a[1].times(b)?, a[2].times(b)?])
 }
 
-pub(crate) fn bvec_dot<T: Real>(a: &BVec<T>, b: &BVec<T>) -> Bern<T> {
-    a[0].times(&b[0])
-        .plus(&a[1].times(&b[1]))
-        .plus(&a[2].times(&b[2]))
+pub(crate) fn bvec_dot<T: Real>(a: &BVec<T>, b: &BVec<T>) -> Option<Bern<T>> {
+    Some(
+        a[0].times(&b[0])?
+            .plus(&a[1].times(&b[1])?)
+            .plus(&a[2].times(&b[2])?),
+    )
 }
 
-pub(crate) fn bvec_cross<T: Real>(a: &BVec<T>, b: &BVec<T>) -> BVec<T> {
-    [
-        a[1].times(&b[2]).minus(&a[2].times(&b[1])),
-        a[2].times(&b[0]).minus(&a[0].times(&b[2])),
-        a[0].times(&b[1]).minus(&a[1].times(&b[0])),
-    ]
+pub(crate) fn bvec_cross<T: Real>(a: &BVec<T>, b: &BVec<T>) -> Option<BVec<T>> {
+    Some([
+        a[1].times(&b[2])?.minus(&a[2].times(&b[1])?),
+        a[2].times(&b[0])?.minus(&a[0].times(&b[2])?),
+        a[0].times(&b[1])?.minus(&a[1].times(&b[0])?),
+    ])
 }
 
 /// `a·u` for a constant vector `u`.
@@ -908,7 +900,9 @@ fn conic_piece<T: Decide>(
         conic.second_derivative_at(c),
     );
     let s = Bern::line(-tau, tau);
-    let s2 = s.times(&s);
+    let s2 = s
+        .times(&s)
+        .unwrap_or_else(|| unreachable!("a line's square is of degree two"));
     let one = Bern::constant(T::one());
     let q = one.plus(&s2);
     let origin = Vec3::new(p.x, p.y, p.z);
@@ -962,11 +956,11 @@ fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<
             let axis = frame.axis();
             let q = rel(frame.origin());
             let (w, _) = radial(&q, axis);
-            let qq = h.q.times(&h.q);
-            let k = bvec_dot(&q, &q).plus(&qq.scaled(major.powi(2) - minor.powi(2)));
+            let qq = h.q.times(&h.q)?;
+            let k = bvec_dot(&q, &q)?.plus(&qq.scaled(major.powi(2) - minor.powi(2)));
             bvec_minus(
-                &bvec_times(&q, &k.scaled(T::integer(4_u32))),
-                &bvec_times(&w, &qq.scaled(T::integer(8_u32) * major.powi(2))),
+                &bvec_times(&q, &k.scaled(T::integer(4_u32)))?,
+                &bvec_times(&w, &qq.scaled(T::integer(8_u32) * major.powi(2)))?,
             )
         }
         Surface::Nurbs(_) | Surface::Approx(_) => return None,
@@ -1091,8 +1085,12 @@ fn gradient_piece<T: Decide>(
     band: Band,
 ) -> Option<Piece<T>> {
     let (g1, g2) = (along(plus, f1, h, band)?, along(minus, f2, h, band)?);
-    let sine = bvec_dot(&bvec_cross(&g1, &g2), &h.d);
-    let down = vec![bvec_dot(&g1, &g1), bvec_dot(&g2, &g2), bvec_dot(&h.d, &h.d)];
+    let sine = bvec_dot(&bvec_cross(&g1, &g2)?, &h.d)?;
+    let down = vec![
+        bvec_dot(&g1, &g1)?,
+        bvec_dot(&g2, &g2)?,
+        bvec_dot(&h.d, &h.d)?,
+    ];
     Some(Piece::first(origin, map, sine, (Vec::new(), down)))
 }
 
@@ -1180,10 +1178,12 @@ pub(crate) fn parallel_radii_along<T: Decide>(
         .map(|h| {
             let rel = bvec_minus(&h.x, &bvec_along(apex, &h.q));
             let off = bvec_minus(&rel, &bvec_along(axis, &bvec_dot_const(&rel, axis)));
-            let (num_lo, num_hi) = bvec_dot(&off, &off).hull();
-            let (q_lo, q_hi) = h.q.times(&h.q).hull();
-            ((num_lo.max(zero) / q_hi).sqrt(), (num_hi / q_lo).sqrt())
+            let (num_lo, num_hi) = bvec_dot(&off, &off)?.hull();
+            let (q_lo, q_hi) = h.q.times(&h.q)?.hull();
+            Some(((num_lo.max(zero) / q_hi).sqrt(), (num_hi / q_lo).sqrt()))
         })
+        .collect::<Option<Vec<_>>>()?
+        .into_iter()
         .reduce(|(lo, hi), (l, h)| (lo.min(l), hi.max(h)))
 }
 
@@ -1251,35 +1251,8 @@ impl<T: Decide> Posed<T> {
     }
 }
 
-/// **The Bézier control points of a B-spline over the span `k`**
-/// (`[U_k, U_{k+1}]`, nonempty): the blossom at `U_k^{p−i} U_{k+1}^i`, read
-/// by de Boor's recurrence with distinct arguments, so each point is a
-/// combination of the net's at the knots' own values.
-fn bezier_span<T: Real>(knots: &[T], p: usize, k: usize, net: &[[T; 4]]) -> Vec<[T; 4]> {
-    (0..=p)
-        .map(|i| {
-            let args: Vec<T> = (0..p)
-                .map(|r| if r < p - i { knots[k] } else { knots[k + 1] })
-                .collect();
-            let mut d: Vec<[T; 4]> = (0..=p).map(|j| net[k - p + j]).collect();
-            for r in 1..=p {
-                for j in (r..=p).rev() {
-                    let at = k - p + j;
-                    let (lo, hi) = (knots[at], knots[at + p + 1 - r]);
-                    let alpha = (args[r - 1] - lo) / (hi - lo);
-                    d[j] = core::array::from_fn(|c| d[j - 1][c] + (d[j][c] - d[j - 1][c]) * alpha);
-                }
-            }
-            d[p]
-        })
-        .collect()
-}
-
-/// The span's homogeneous point and weight as Bernstein forms.
-fn homogeneous_span<T: Real>(points: &[[T; 4]]) -> (BVec<T>, Bern<T>) {
-    let channel = |c: usize| Bern(points.iter().map(|p| p[c]).collect());
-    ([channel(0), channel(1), channel(2)], channel(3))
-}
+/// A span's sine, with the forms over its norms above and below.
+type Forms<T> = (Bern<T>, Vec<Bern<T>>, Vec<Bern<T>>);
 
 /// **The cover of a row of both faces' spline charts** over the edge's
 /// span `(t0, t1)` (module docs): each face's chart posed so the row is
@@ -1460,56 +1433,76 @@ fn net_pieces<T: Decide>(
             (ub - b0) / span
         };
         let k = last - 1;
-        let at = |net: &[[T; 4]]| homogeneous_span(&bezier_span(values, p, k, net));
         let restrict = |b: &Bern<T>| b.split_at(xb).0.split_at(xa / xb).1;
-        let restrict_v = |v: &BVec<T>| v.clone().map(|c| restrict(&c));
-        let read = |net: &[[T; 4]]| {
-            let (a, w) = at(net);
-            (restrict_v(&a), restrict(&w))
-        };
-        let ((a0, w0), (a1, w1)) = (read(&plus_rows[0]), read(&plus_rows[1]));
-        let bn = bvec_minus(
-            &bvec_times(&a0.clone().map(|c| c.derivative()), &w0),
-            &bvec_times(&a0, &w0.derivative()),
-        );
-        let across = |row0: &BVec<T>, wt0: &Bern<T>, row1: &BVec<T>, wt1: &Bern<T>| {
-            bvec_minus(&bvec_times(row1, wt0), &bvec_times(row0, wt1))
-        };
-        let dp = across(&a0, &w0, &a1, &w1);
-        let cp = bvec_cross(&bn, &dp);
-        let (raw, up, down) = match &across_side {
-            Across::Rows([r0, r1]) => {
-                let ((m0, v0), (m1, v1)) = (read(r0), read(r1));
-                let dm = across(&m0, &v0, &m1, &v1);
-                let cm = bvec_cross(&bn, &dm);
-                (
-                    bvec_dot(&bn, &bvec_cross(&dp, &dm)),
-                    vec![bvec_dot(&bn, &bn)],
-                    vec![bvec_dot(&cp, &cp), bvec_dot(&cm, &cm)],
+        // The span's homogeneous point and weight in Bernstein form, by the
+        // blossom (`geom_core::spline::pieces::span_row`), restricted to
+        // the edge.
+        let read = |net: &[[T; 4]]| -> Result<(BVec<T>, Bern<T>), Indeterminate> {
+            let channel = |c: usize| {
+                let active: Vec<T> = net[k - p..=k].iter().map(|q| q[c]).collect();
+                geom_core::spline::pieces::span_row(
+                    &active,
+                    values,
+                    k - p,
+                    (values[k], values[k + 1]),
                 )
+                .map(|row| restrict(&Bern(row)))
+                .ok_or_else(|| crate::dihedral_side::unread(CONTACT_CROSSING, band))
+            };
+            Ok(([channel(0)?, channel(1)?, channel(2)?], channel(3)?))
+        };
+        let ((a0, w0), (a1, w1)) = (read(&plus_rows[0])?, read(&plus_rows[1])?);
+        let minus_rows = match &across_side {
+            Across::Rows([r0, r1]) => Some((read(r0)?, read(r1)?)),
+            Across::Normal(..) => None,
+        };
+        if let Across::Normal(normal, origin) = &across_side {
+            // The row on the plane: its distance `(a − w·o)·n / w`,
+            // bounded over the span by its numerator's hull over the
+            // least weight.
+            let off = bvec_dot_const(&bvec_minus(&a0, &bvec_along(*origin, &w0)), *normal);
+            let ((lo, hi), (least, _)) = (off.hull(), w0.hull());
+            let gap = lo.abs().max(hi.abs()) / least;
+            // question-mark: not-a-search — every span of the row must lie on the plane.
+            if crate::dihedral::decide_magnitude(CONTACT_ROW_ON_PLANE, Margin::of(gap), band)?
+                != geom_core::k_stats::Magnitude::Zero
+            {
+                return Err(crate::dihedral_side::unread(CONTACT_ROW_ON_PLANE, band));
             }
-            // `(N × n)·B′` with `N = B′ × D` the row's chart normal and `n`
-            // the plane's unit normal, over `|N|·|B′|`.
-            Across::Normal(normal, origin) => {
-                // The row on the plane: its distance `(a − w·o)·n / w`,
-                // bounded over the span by its numerator's hull over the
-                // least weight.
-                let off = bvec_dot_const(&bvec_minus(&a0, &bvec_along(*origin, &w0)), *normal);
-                let ((lo, hi), (least, _)) = (off.hull(), w0.hull());
-                let gap = lo.abs().max(hi.abs()) / least;
-                // question-mark: not-a-search — every span of the row must lie on the plane.
-                if crate::dihedral::decide_magnitude(CONTACT_ROW_ON_PLANE, Margin::of(gap), band)?
-                    != geom_core::k_stats::Magnitude::Zero
-                {
-                    return Err(crate::dihedral_side::unread(CONTACT_ROW_ON_PLANE, band));
+        }
+        // The span's forms, `None` past the degree a product is exact at.
+        let formed = || -> Option<Forms<T>> {
+            let bn = bvec_minus(
+                &bvec_times(&a0.clone().map(|c| c.derivative()), &w0)?,
+                &bvec_times(&a0, &w0.derivative())?,
+            );
+            let across = |row0: &BVec<T>, wt0: &Bern<T>, row1: &BVec<T>, wt1: &Bern<T>| {
+                Some(bvec_minus(&bvec_times(row1, wt0)?, &bvec_times(row0, wt1)?))
+            };
+            let dp = across(&a0, &w0, &a1, &w1)?;
+            let cp = bvec_cross(&bn, &dp)?;
+            Some(match (&across_side, &minus_rows) {
+                (Across::Rows(_), Some(((m0, v0), (m1, v1)))) => {
+                    let dm = across(m0, v0, m1, v1)?;
+                    let cm = bvec_cross(&bn, &dm)?;
+                    (
+                        bvec_dot(&bn, &bvec_cross(&dp, &dm)?)?,
+                        vec![bvec_dot(&bn, &bn)?],
+                        vec![bvec_dot(&cp, &cp)?, bvec_dot(&cm, &cm)?],
+                    )
                 }
-                (
-                    bvec_dot(&bvec_cross(&cp, &bvec_const(*normal)), &bn),
+                // `(N × n)·B′` with `N = B′ × D` the row's chart normal and
+                // `n` the plane's unit normal, over `|N|·|B′|`.
+                (Across::Rows(_), None) => unreachable!("a row partner's rows are read"),
+                (Across::Normal(normal, _), _) => (
+                    bvec_dot(&bvec_cross(&cp, &bvec_const(*normal))?, &bn)?,
                     Vec::new(),
-                    vec![bvec_dot(&cp, &cp), bvec_dot(&bn, &bn)],
-                )
-            }
+                    vec![bvec_dot(&cp, &cp)?, bvec_dot(&bn, &bn)?],
+                ),
+            })
         };
+        let (raw, up, down) =
+            formed().ok_or_else(|| crate::dihedral_side::unread(CONTACT_CROSSING, band))?;
         let sine = if flip { raw.scaled(-T::one()) } else { raw };
         let (s, e) = (b0 + span * xa, b0 + span * xb);
         pieces.push(Piece::first(
@@ -1821,6 +1814,82 @@ mod tests {
             matches!(short, Ok(Contact::Crossing(NonzeroSign::Negative))),
             "{short:?}"
         );
+    }
+
+    /// A kind's name, a face of it, a carrier on it, and the carrier's span.
+    type KindCase = (&'static str, Surface<f64>, Curve3<f64>, (f64, f64));
+
+    /// **The polynomial gradient is the stations' normal**: at points of
+    /// each face along a carrier it holds, `gradient` is parallel to
+    /// [`crate::implicit::implicit_gradient`] and points the same way,
+    /// for every analytic kind, on a line and on a conic. Red on a sign
+    /// slip or a dropped term in any kind's formula, which the reader
+    /// would otherwise meet only as an unread edge.
+    #[test]
+    fn the_polynomial_gradient_is_the_implicit_normal_on_every_kind() {
+        let (h, s) = (0.5_f64, 0.75_f64.sqrt());
+        let cases: [KindCase; 7] = [
+            (
+                "plane",
+                plane([0.0, 0.0, 0.3], [0.0, 0.6, 0.8]),
+                line([0.0, 0.0, 0.3], [1.0, 0.0, 0.0]),
+                (-1.0, 1.0),
+            ),
+            ("sphere", sphere([0.0; 3], 1.0), circle(h, s), (0.2, 2.0)),
+            (
+                "cylinder, ruling",
+                cylinder([0.0; 3], [0.0, 0.0, 1.0], 1.0),
+                line([0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+                (-1.0, 1.0),
+            ),
+            (
+                "cylinder, parallel",
+                cylinder([0.0; 3], [0.0, 0.0, 1.0], 1.0),
+                circle(0.3, 1.0),
+                (0.2, 2.0),
+            ),
+            (
+                "cone, parallel",
+                cone([0.0; 3], 0.5),
+                circle(1.0, 0.5_f64.tan()),
+                (0.2, 2.0),
+            ),
+            (
+                "torus, outer parallel",
+                torus([0.0; 3], 2.0, 1.0),
+                circle(h, 2.0 + s),
+                (0.2, 2.0),
+            ),
+            (
+                "torus, inner parallel",
+                torus([0.0; 3], 2.0, 1.0),
+                circle(-h, 2.0 - s),
+                (0.2, 2.0),
+            ),
+        ];
+        let at = |b: &Bern<f64>, x: f64| *b.split_at(x).0.0.last().unwrap();
+        for (what, face, carrier, span) in &cases {
+            let h = match carrier {
+                Curve3::Line(_) => line_piece(carrier, *span),
+                _ => conic_piece(carrier.conic().unwrap(), *span).0,
+            };
+            let g = gradient(face, &h).unwrap();
+            for x in [0.1, 0.5, 0.9] {
+                let q = at(&h.q, x);
+                let point = Point3::new(at(&h.x[0], x) / q, at(&h.x[1], x) / q, at(&h.x[2], x) / q);
+                let field = Vec3::new(at(&g[0], x), at(&g[1], x), at(&g[2], x));
+                let normal = crate::implicit::implicit_gradient(face, point);
+                let (a, b) = (field.normalize(), normal.normalize());
+                assert!(
+                    a.cross(b).norm() < 1e-9,
+                    "{what} at {x}: {a:?} against {b:?}"
+                );
+                assert!(
+                    a.dot(b) > 0.0,
+                    "{what} at {x}: the gradient turned: {a:?} against {b:?}"
+                );
+            }
+        }
     }
 
     /// The lemon of signed major radius `−½` and minor radius `1` about

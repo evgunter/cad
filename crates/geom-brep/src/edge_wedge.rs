@@ -199,7 +199,7 @@ impl ContactRefusal {
             Self::Wedge(refusal) => refusal,
             Self::Contrary => WedgeRefusal::InBand(WedgeEscalation::at(
                 WedgeRung::Span,
-                crate::dihedral_side::unread("wedge_contact_stations", band),
+                crate::dihedral_side::unread(WEDGE_CONTACT_STATIONS, band),
             )),
         }
     }
@@ -796,7 +796,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 }
                 _ => WedgeVerdict::InBand(WedgeEscalation::at(
                     WedgeRung::Span,
-                    crate::dihedral_side::unread("wedge_contact_stations", band),
+                    crate::dihedral_side::unread(WEDGE_CONTACT_STATIONS, band),
                 )),
             },
             Err(WedgeRefusal::Mixed(mixed)) => WedgeVerdict::Mixed(mixed),
@@ -1110,6 +1110,11 @@ impl<T: Decide> WedgeWalk<'_, T> {
         )
     }
 }
+
+/// K name: whether the class the contact reader decides over an edge is
+/// the one its stations read ([`ContactRefusal::wedge`]): a crossing of
+/// the stations' convexity, or a touch where they read a tangency.
+pub const WEDGE_CONTACT_STATIONS: &str = "wedge_contact_stations";
 
 /// How many times [`WedgeWalk::covers`] halves one span it does not carry.
 const SPAN_HALVINGS: u8 = 6;

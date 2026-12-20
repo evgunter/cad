@@ -744,7 +744,6 @@ fn a_shared_row_whose_walls_touch_off_its_samples_refuses() {
                 check: geom_brep::CertCheck::Transversality,
                 ..
             }) => Some(true),
-            Err(CertifyError::ContactTurns { .. }) => Some(escalates),
             Err(CertifyError::NotTransverse { .. }) => Some(false),
             _ => None,
         };
