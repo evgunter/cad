@@ -2,12 +2,12 @@
 id: a-spline-faces-material-side-is-read-by-no-sense-gate
 kind: issue
 title: validate's sense gate skips every spline face, so an inverted NURBS wall is invisible at rest
-status: open
+status: dispatched
 opened: 2026-12-09
-priority: P3
+priority: P1
 cost: H
-design: true
-refs: [m6-sense-gate-recorded-residuals]
+refs: [m6-sense-gate-recorded-residuals, a-shell-whose-rays-read-nothing-takes-its-role-off-its-own-volume-so-a-wrong-sense-cavity-can-pass-check-10, step-import-adopts-an-inverted-same-sense-outside-the-cylinder-cone-guard]
+branch: boxfinish/spline-sense-gate
 ---
 
 Residual 3 of VERDICT's `m6-sense-gate-recorded-residuals` (closed
@@ -29,3 +29,18 @@ covers it. IMPORTGATE's `step-import-adopts-an-inverted-same-sense-...`
 row is the import consequence.
 
 Filed by VERDICT's triage, which closed the carrying tracker.
+
+## 2026-12-20: claimed by BOXFINISH
+
+Decided, no longer a design question: two designers weighed it
+independently and agreed (record on the branch
+`analysis/design-fork/shell-role-before-its-winding`). The side reader
+(rays first, the shell's volume last) stays as it is; the defect is a
+face's, and check 6 refuses it. The second encoding this row says is
+missing is the sign of the face's loops' signed area in its own chart,
+the Green form the spline flux lane integrates
+(`spline_trim::chart_side`). Re-banded P1: one rule (interior on the
+left about the outward normal) read on every face kind but one.
+
+It carries `a-shell-whose-rays-read-nothing-takes-its-role-off-its-own-volume-so-a-wrong-sense-cavity-can-pass-check-10`,
+closed into it.

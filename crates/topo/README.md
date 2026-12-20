@@ -890,9 +890,10 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    faces as one selection: it follows from its shells' roles, and a
    selection of several shells carries the side it was built with (a
    finished body's is `Out`, its complement's `In`). A shell's role is
-   read behind the embedding check below: on an embedded shell every
-   aimed ray reads one side, and a shell that crosses itself has no side
-   to read. Laminae live here, not at
+   read behind the embedding check below and behind the sense gate,
+   which reads each face's sense bit against its loops' traversal: on an
+   embedded shell whose faces agree so every aimed ray reads one side, and a shell that
+   crosses itself has no side to read. Laminae live here, not at
    tier 2: two faces glued along their whole shared boundary is a
    two-hemisphere ball's incidence structure, so a zero-volume lamina
    is a geometric defect, not a topological one. Global

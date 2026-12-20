@@ -514,10 +514,10 @@ fn fixed_union_keeps_a_pellet_in_a_concave_notch() {
 // at its two planar caps, exactly as on the square loft: check 6's
 // planar arm winds a loop of `Line`, `Circle` and `Ellipse` carriers
 // exactly (the chord polygon plus each arc's conic segment), so an arc
-// cap is as falsifiable as a polygonal one. The spline walls stay
-// silent on both bodies, and a planar loop riding a NURBS or spiric
-// carrier stays outside the arm; the rows below pin the walls' residue
-// so its silence stays visible, and the ellipse-bounded face's refusal.
+// cap is as falsifiable as a polygonal one. The spline walls are refused
+// too, by check 6's reading of each wall's chart area, and a planar loop
+// riding a NURBS or spiric carrier stays outside the planar arm; the rows
+// below pin both arms' refusals, and the ellipse-bounded face's.
 //
 // They live here and not in `topo`'s `tier3_tests` because the bodies
 // are `sweep` output: `topo` cannot reach the constructors that build
@@ -628,37 +628,58 @@ fn some_loop_rides_an_arc(body: &Body<f64>, pairs: &[(FaceKey, topo::LoopKey)]) 
 /// The `(face, loop)` pairs of `LoopRoleInverted` in `errs`, sorted;
 /// panics on any other refusal, naming it.
 fn role_inversions(errs: &[topo::ValidationError]) -> Vec<(FaceKey, topo::LoopKey)> {
-    let mut refused: Vec<(FaceKey, topo::LoopKey)> = errs
-        .iter()
-        .map(|e| match e {
-            topo::ValidationError::LoopRoleInverted { face, r#loop } => (*face, *r#loop),
-            other => panic!(
-                "only check 6's planar arm should speak here; a `CurvedSenseInverted` \
-                 is what a curved arm that stopped exempting spline charts would \
-                 raise. Got {other:?}"
-            ),
-        })
-        .collect();
-    refused.sort();
-    refused
+    let (pairs, walls) = sense_inversions(errs);
+    assert!(
+        walls.is_empty(),
+        "only check 6's planar arm should speak here; got {errs:?}"
+    );
+    pairs
 }
 
-/// **A whole-body inversion refuses at the planar caps, arcs included.**
-/// On the square prism and the arc prism alike, the refusal set is
-/// `LoopRoleInverted` and nothing else, and its `(face, loop)` pairs
-/// are exactly the ones check 6's planar arm examines — the two caps.
-/// On the arc prism each examined loop carries a `Circle`, so the
-/// verdict is the arc-exact winding's.
-///
-/// The four spline walls contribute no refusal on either body: the
-/// curved arm exempts spline charts, which is
-/// `work/verdict/m6-sense-gate-recorded-residuals.md`'s residual 3.
+/// Check 6's two refusals in `errs`, each sorted: the `(face, loop)`
+/// pairs of `LoopRoleInverted` and the faces of `CurvedSenseInverted`;
+/// panics on any other refusal, naming it.
+fn sense_inversions(
+    errs: &[topo::ValidationError],
+) -> (Vec<(FaceKey, topo::LoopKey)>, Vec<FaceKey>) {
+    let (mut pairs, mut walls) = (Vec::new(), Vec::new());
+    for e in errs {
+        match e {
+            topo::ValidationError::LoopRoleInverted { face, r#loop } => {
+                pairs.push((*face, *r#loop))
+            }
+            topo::ValidationError::CurvedSenseInverted { face } => walls.push(*face),
+            other => panic!("only check 6 should speak here; got {other:?}"),
+        }
+    }
+    pairs.sort();
+    walls.sort();
+    (pairs, walls)
+}
+
+/// The NURBS walls of `body`, sorted.
+fn spline_walls(body: &Body<f64>) -> Vec<FaceKey> {
+    let mut walls: Vec<FaceKey> = body
+        .faces()
+        .filter(|(k, _)| matches!(body.face_surface(*k), Ok(Surface::Nurbs(_))))
+        .map(|(k, _)| k)
+        .collect();
+    walls.sort();
+    walls
+}
+
+/// **A whole-body inversion refuses at every face, the planar caps arcs
+/// included.** On the square prism and the arc prism alike, the refusal
+/// set is check 6's and nothing else: `LoopRoleInverted` at exactly the
+/// `(face, loop)` pairs its planar arm examines — the two caps — and
+/// `CurvedSenseInverted` at each of the four spline walls, read off its
+/// loops' signed area in its chart. On the arc prism each examined loop
+/// carries a `Circle`, so the caps' verdict is the arc-exact winding's,
+/// and its walls are rational.
 ///
 /// **How it goes red.** An arm that went back to skipping arc-bearing
-/// loops leaves the inverted arc prism `Ok`, and `expect_err` fails. A
-/// curved arm that stopped exempting spline charts raises
-/// `CurvedSenseInverted`, which `role_inversions` names in its panic. A
-/// loft that stopped minting an arc carrier for a bulged segment fails
+/// loops, or spline walls, leaves a face of the inverted body unrefused.
+/// A loft that stopped minting an arc carrier for a bulged segment fails
 /// the arc premise. The runtime values are the error vectors from
 /// `validate_geometric` and the stored carrier discriminants.
 #[test]
@@ -681,10 +702,10 @@ fn a_whole_body_sense_inversion_refuses_at_every_planar_cap_arcs_included() {
         let errs = topo::validate_geometric(&sense_inverted_everywhere(&body), tol)
             .expect_err("a whole-body inversion is refused");
         assert_eq!(
-            role_inversions(&errs),
-            examined,
+            sense_inversions(&errs),
+            (examined, spline_walls(&body)),
             "every (face, loop) the planar arm examines on the {name} refuses under a \
-             whole-body inversion, and nothing else does"
+             whole-body inversion, and every spline wall, and nothing else does"
         );
     }
     let arc = crate::common::arc_prism();
@@ -921,8 +942,8 @@ fn an_inverted_ellipse_bounded_planar_face_refuses_by_name() {
 /// [`topo::Body::set_face_sense`] alone, which is `pub` and callable
 /// from outside `topo` — this integration test is the witness that the
 /// state is reachable through the public API, and tier 3 refuses it at
-/// exactly the caps its planar arm examines, as it does the square
-/// control. The refusal SET is asserted, not `is_err`: an `is_err`
+/// exactly the caps its planar arm examines and at every spline wall, as
+/// it does the square control. The refusal SET is asserted, not `is_err`: an `is_err`
 /// would still pass the day either body started refusing for an
 /// unrelated reason.
 ///
@@ -946,12 +967,18 @@ fn the_public_sense_door_inversion_of_an_arc_loft_is_refused_at_its_caps() {
     }
     let errs = topo::validate_geometric(&inverted, tol)
         .expect_err("a body built inverted through the public door is refused at rest");
-    assert_eq!(role_inversions(&errs), planar_arm_reaches(&arc));
+    assert_eq!(
+        sense_inversions(&errs),
+        (planar_arm_reaches(&arc), spline_walls(&arc))
+    );
 
     let square = crate::common::square_prism();
     let errs = topo::validate_geometric(&sense_inverted_everywhere(&square), tol)
         .expect_err("the same public door on the line-bounded control IS refused");
-    assert_eq!(role_inversions(&errs), planar_arm_reaches(&square));
+    assert_eq!(
+        sense_inversions(&errs),
+        (planar_arm_reaches(&square), spline_walls(&square))
+    );
 }
 
 /// The C-shape: a counterclockwise region bounded by ONE convex 350°

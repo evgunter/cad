@@ -206,6 +206,14 @@ Measured on this one reproducer only; residual 3's `spline_chart()`
 skip in the gate itself (`validate.rs`) is not changed by this, so
 whether another wrong-sense spline body still passes is open.
 
+2026-12-20 (BOXFINISH, `boxfinish/spline-sense-gate`): the gate's skip
+is gone. Check 6 reads a spline face's sense against the sign of its
+loops' signed area in its chart, so the reproducer is refused face by
+face (`CurvedSenseInverted` on each flipped wall) before any shell's
+role is read, and every subset of its walls flipped is refused by
+those walls
+(`every_subset_of_the_cavitys_walls_flipped_is_refused_by_those_walls`).
+
 ## Closed (VERDICT triage, 2026-12-09)
 
 A tracker, not a unit; each residual now has its own disposition.

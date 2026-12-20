@@ -397,6 +397,20 @@ pub mod test_support {
 
     use crate::body::Body;
 
+    /// **The side a spline face's loops encode in its chart**
+    /// ([`crate::spline_trim::chart_side`], check 6's spline reading):
+    /// `Ok(sign)` where the signed chart area decides, else why not, as
+    /// text.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn spline_chart_side<T: geom_core::Decide>(
+        body: &Body<T>,
+        face: crate::FaceKey,
+        tol: geom_core::Tol,
+    ) -> Result<geom_core::Sign, String> {
+        let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
+        crate::spline_trim::chart_side(body, face, band).map_err(|e| format!("{e:?}"))
+    }
+
     /// **Where two edges' interiors meet at one point, by the census's one
     /// reading of the pair** ([`crate::census::RecordConfirm::edges_meet`]):
     /// `None` where they meet nowhere, along a run, at more than one

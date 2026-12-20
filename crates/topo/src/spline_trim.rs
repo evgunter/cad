@@ -75,7 +75,9 @@
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_brep::Pcurve;
 use geom_core::spline::{Knots, SpanLocate};
-use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, Point3, Sign, Vec3};
+use geom_core::{
+    Band, Bounds, Decide, Indeterminate, InfSpeed, Interval, Margin, Point3, Real, Sign, Vec3,
+};
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 
@@ -841,6 +843,140 @@ pub(crate) fn ring_decks<T: Decide>(
                 .map_err(|miss| miss.of(ring))
         })
         .collect()
+}
+
+/// Why [`chart_side`] reads no side off a spline face's loops.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum ChartSideUnread {
+    /// A loop's lift or chain is not read ([`TrimChart::chain`]): a loop
+    /// that winds a closed channel bounds no chart polygon.
+    Chain(SplineTrimGap),
+    /// The signed area's enclosure holds zero at the finest cut
+    /// ([`AREA_PIECES`]).
+    Undecided,
+}
+
+/// The pieces the signed area's enclosure may be cut into before
+/// [`chart_side`] gives up on its sign.
+const AREA_PIECES: usize = 1 << 12;
+
+/// **The side of a spline face its loops' traversal encodes**: the sign
+/// of their signed area in the face's chart, Green's `½∮(u dv − v du)`
+/// over every loop's chain ([`TrimChart::chain`]) — the form the spline
+/// flux lane integrates, and the orientation it takes: a loop that runs
+/// counterclockwise in `(u, v)` has its interior on the left about the
+/// chart normal `S_u × S_v`. So `Positive` claims the face's outward
+/// normal is the chart normal.
+///
+/// Each closed chain's area is the same wherever its pieces are held, so
+/// the rings need no move into the outer loop's cover. The area is
+/// enclosed piece by piece: a piece's chord term, plus its lune between
+/// curve and chord bounded by its control box's area times the most
+/// times a ray can cross the lune's boundary twice over (a degree-`n`
+/// piece meets a line at most `n` times, its chord once). The curved
+/// pieces are halved until the enclosure excludes zero, at most up to
+/// [`AREA_PIECES`] pieces. The sums are taken in outward interval
+/// arithmetic over the nodes as their scalar brackets them, so at `f64`
+/// the sign is the stored data's, rounding paid.
+///
+/// # Errors
+///
+/// [`ChartSideUnread::Chain`] where the face is pending, the chart states
+/// no period where it is decided closed, or a loop's lift or chain is not
+/// read; [`ChartSideUnread::Undecided`] where the enclosure still holds
+/// zero at the finest cut.
+pub(crate) fn chart_side<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> Result<Sign, ChartSideUnread> {
+    let view = body.proven_face(face);
+    let surface = view
+        .surface()
+        .map_err(|_| ChartSideUnread::Chain(SplineTrimGap::Placeholder))?;
+    let Some(chart) = surface.spline_chart() else {
+        unreachable!("a spline face's side is read on its spline chart")
+    };
+    let sheet = TrimChart::of(surface, chart, band).map_err(ChartSideUnread::Chain)?;
+    let mut pieces = Vec::new();
+    for (lk, _, role) in view.loops() {
+        let lift = Lift::read(body, lk)
+            .map_err(|_| ChartSideUnread::Chain(SplineTrimGap::NoClosedLift))?;
+        // A ring with no row is a point and bounds no area.
+        if lift.is_empty() && !role.is_outer() {
+            continue;
+        }
+        pieces.extend(sheet.chain(body, &lift).map_err(ChartSideUnread::Chain)?);
+    }
+    signed_area_sign(pieces)
+}
+
+/// A piece's two terms of the signed area ([`chart_side`]): its chord's,
+/// enclosed, and the bound on its lune's magnitude. `None` where a node's
+/// weight is not shown positive or a coordinate has no finite bracket.
+fn area_terms<S: Decide<Value = S>>(piece: &Piece<S>) -> Option<(Interval, f64)> {
+    let at = |[x, y, w]: Node<S>| -> Option<[Interval; 2]> {
+        if !w.structure_positive() {
+            return None;
+        }
+        let held = |c: S| {
+            let (lo, hi) = (c / w).structure_bracket()?;
+            (lo.is_finite() && hi.is_finite()).then(|| Interval::from_bounds(lo, hi))
+        };
+        Some([held(x)?, held(y)?])
+    };
+    let ([au, av], [bu, bv]) = (at(piece.first())?, at(piece.last())?);
+    let chord = (au * bv - bu * av) * Interval::from_f64(0.5);
+    let degree = piece.net.len() - 1;
+    if degree < 2 {
+        return Some((chord, 0.0));
+    }
+    let r = piece.bbox()?;
+    let side = |(lo, hi): (f64, f64)| Interval::from_f64(hi) - Interval::from_f64(lo);
+    let crossings = Interval::from_f64(((degree + 1) / 2) as f64);
+    Some((chord, (side(r.u) * side(r.v) * crossings).hi()))
+}
+
+/// The sign of the signed area of the closed chains `pieces` hold
+/// ([`chart_side`]), every curved piece halved until it decides.
+fn signed_area_sign<S: Decide<Value = S>>(pieces: Vec<Piece<S>>) -> Result<Sign, ChartSideUnread> {
+    let gap = ChartSideUnread::Chain(SplineTrimGap::NoBox);
+    let mut work: Vec<(Piece<S>, Interval, f64)> = pieces
+        .into_iter()
+        .map(|p| area_terms(&p).map(|(c, l)| (p, c, l)))
+        .collect::<Option<_>>()
+        .ok_or(gap)?;
+    loop {
+        let mut area = Interval::zero();
+        let mut lunes = Interval::zero();
+        for (_, chord, lune) in &work {
+            area = area + *chord;
+            lunes = lunes + Interval::from_f64(*lune);
+        }
+        let total = area + Interval::from_bounds(-lunes.hi(), lunes.hi());
+        if total.lo() > 0.0 {
+            return Ok(Sign::Positive);
+        }
+        if total.hi() < 0.0 {
+            return Ok(Sign::Negative);
+        }
+        if work.len() >= AREA_PIECES || work.iter().all(|&(_, _, lune)| lune == 0.0) {
+            return Err(ChartSideUnread::Undecided);
+        }
+        let mut next = Vec::with_capacity(2 * work.len());
+        for (p, chord, lune) in work {
+            if lune == 0.0 {
+                next.push((p, chord, lune));
+                continue;
+            }
+            let (a, b) = p.halves();
+            for half in [a, b] {
+                let (c, l) = area_terms(&half).ok_or(gap)?;
+                next.push((half, c, l));
+            }
+        }
+        work = next;
+    }
 }
 
 impl<S: Decide<Value = S>> Trim<S> {

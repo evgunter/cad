@@ -756,7 +756,11 @@ enum Kept<V> {
 ///
 /// **Why its rays and its volume are checks, and its answer is not.**
 /// The side a ray reads is the same for every ray from outside the body,
-/// so where one ray reads and another reads differently is a tie-break
+/// on a shell whose every face's sense agrees with its traversal: check 6
+/// refuses a face where the two disagree, before any role is read, and a
+/// face whose side it cannot read is the premise's one gap
+/// (`ValidationError::CurvedSenseInverted`'s exemptions). So where one
+/// ray reads and another reads differently is a tie-break
 /// the band forbids the instrument to represent (`[verdicts]`). One
 /// verdict is no tie-break: `side_at_infinity_order` is a pair's gap,
 /// geometry, and its other sign moves a ray between reading and refusing

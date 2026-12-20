@@ -2,10 +2,12 @@
 id: a-shell-whose-rays-read-nothing-takes-its-role-off-its-own-volume-so-a-wrong-sense-cavity-can-pass-check-10
 kind: issue
 title: A shell whose aimed rays read nothing takes its role off its own signed volume, which a wrong-sense shell signs as its sense says, so a wrong-sense cavity can pass check 10
-status: open
+status: closed
+closed: 2026-12-20
 opened: 2026-12-06
 priority: P1
 cost: M
+parent: a-spline-faces-material-side-is-read-by-no-sense-gate
 ---
 
 
@@ -85,3 +87,14 @@ winding. It needs a design fork, which the row names: may the volume
 answer a shell's role at all before the shell's winding is checked
 (the volume reads orientation, the rays read geometry), or must check
 10 or check 7 read the winding against the role another way?
+
+## Closed
+
+Closed 2026-12-20 into
+`a-spline-faces-material-side-is-read-by-no-sense-gate`, by the
+designers' ruling recorded on `analysis/design-fork/shell-role-before-its-winding`:
+the role reader stays as it is, and a wrong-sense shell is refused
+face by face at check 6, before check 10 counts roles. Every face kind
+now has its sense read against its traversal there, spline walls
+included, so a shell wound the wrong way reaches check 10 only through
+a face whose side does not certify, which that row lists.
