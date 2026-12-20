@@ -66926,7 +66926,8 @@ mod lens_reading_rows {
     /// `V` in the loop's order and arriving at it, and every sampled point
     /// of its face lies in that wedge; so does a corner whose curve leaves
     /// forward at 20° bending toward `E`, its face reaching up to the
-    /// slope it leaves at, twice its chord's over the cell. A corner whose
+    /// slope it leaves at, about 1.05 times its chord's over the cell, so
+    /// a wedge at half that slope leaves its face out. A corner whose
     /// curve leaves at 120°, back over `V` along the line, keeps `R`'s
     /// reach past `V`, where its face is. Red if the cut is made without
     /// the forward reading, keeps the half past `V` where the line
