@@ -5,3 +5,4 @@
 - Draws at 2026-12-20T09:55Z:
   - arm byte 19 → **three designers**;
   - label byte 42 → (three: see below).
+- Mapping (rule 3, three designers): 42 is not 255, and 42 mod 3 = 0, so **Fable 5.2 = A**. The two Opus 5.5 designers are **B** (the first dispatched) and **C** (the second).
