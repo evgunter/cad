@@ -2041,12 +2041,17 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
             return None;
         }
     };
-    let (fw, fww) = p.along_twice(axis);
-    let framed = psi.linear().and_then(|n| p.jet_along(n, p.x, p.y));
-    let second = match (framed, axis) {
-        (Some([_, _, xx, ..]), Axis::U) => xx,
-        (Some([.., yy]), Axis::V) => yy,
-        (None, _) => psi.second(p.whole(), fw, fww)?,
+    let (fx, fy, _) = p.jet();
+    let fw = match axis {
+        Axis::U => fx,
+        Axis::V => fy,
+    };
+    let second = match psi.linear() {
+        Some(n) => p.dotted(n, p.x, p.y).of.twice(axis),
+        None => {
+            let (fw, fww) = p.along_twice(axis);
+            psi.second(p.whole(), fw, fww)?
+        }
     };
     Some(second / (psi.gradient_norm() * fw.norm_squared()))
 }
@@ -2077,7 +2082,7 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
 /// other way about it is `−L⁻/(|∇ψ|·S)`; and where neither is positive
 /// it holds zero, which [`curves_off`] reads as no curvature. Under a
 /// linear `ψ` on a chart with a frame each coefficient is `n·Φ_ab` read in
-/// the carrier's frame ([`Presented::jet_along`]). Elsewhere `g_ab` is
+/// the carrier's frame ([`Presented::dotted`]). Elsewhere `g_ab` is
 /// read by polarization, `(ψ∘Φ)″` along the diagonal less the two axes',
 /// each enclosed over `R` on its own: sound, but looser than `g_ab`'s
 /// own enclosure, so a wide rectangle may leave a corner undecided that
@@ -2086,14 +2091,17 @@ fn cornered(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band: Band) -> O
     if !psi.value(p.corner(s, t)).is_some_and(|v| is_zero(v, band)) {
         return None;
     }
-    let image = p.whole();
-    let ((fx, fxx), (fy, fyy)) = (p.along_twice(Axis::U), p.along_twice(Axis::V));
-    let (_, _, fxy) = p.jet();
+    let (fx, fy, fxy) = p.jet();
     let (xs, ys) = Side::by_axis(s, t);
     let sign = at(xs.into() * ys.into());
-    let (gaa, gbb, gab) = match psi.linear().and_then(|n| p.jet_along(n, p.x, p.y)) {
-        Some([_, _, xx, xy, yy]) => (xx, yy, xy * sign),
+    let (gaa, gbb, gab) = match psi.linear() {
+        Some(n) => {
+            let d = p.dotted(n, p.x, p.y).of;
+            (d.xx, d.yy, d.xy * sign)
+        }
         None => {
+            let image = p.whole();
+            let ((fx, fxx), (fy, fyy)) = (p.along_twice(Axis::U), p.along_twice(Axis::V));
             let gaa = psi.second(image, fx, fxx)?;
             let gbb = psi.second(image, fy, fyy)?;
             let diagonal = psi.second(image, fx + fy, fxx + fxy * at(2.0) + fyy)?;
@@ -3390,6 +3398,97 @@ enum Map {
     },
 }
 
+impl Map {
+    /// **The chain rule through the map**: a chart's first and second
+    /// partials in its own coordinates `(u, v)` taken to presentation
+    /// coordinates. The map is affine, so it adds no second-order term
+    /// of its own: `Φ_d = S_u·d_u + S_v·d_v` and
+    /// `Φ_de = S_uu·d_u·e_u + S_uv·(d_u·e_v + d_v·e_u) + S_vv·d_v·e_v`
+    /// for the directions `d, e` among `a, b`.
+    fn chained<T>(self, j: Partials<T>) -> Partials<T>
+    where
+        T: Copy + core::ops::Add<Output = T> + core::ops::Mul<Interval, Output = T>,
+    {
+        let Self::Affine { a, b, .. } = self else {
+            return j;
+        };
+        let first = |d: [Interval; 2]| j.x * d[0] + j.y * d[1];
+        let second = |d: [Interval; 2], e: [Interval; 2]| {
+            j.xx * (d[0] * e[0]) + j.xy * (d[0] * e[1] + d[1] * e[0]) + j.yy * (d[1] * e[1])
+        };
+        Partials {
+            x: first(a),
+            y: first(b),
+            xx: second(a, a),
+            xy: second(a, b),
+            yy: second(b, b),
+        }
+    }
+}
+
+/// **A chart's first and second partials over a rectangle**, each
+/// enclosed: `Φ_x, Φ_y, Φ_xx, Φ_xy, Φ_yy` in presentation coordinates
+/// ([`Map::chained`] of the chart's own), as vectors or dotted with a
+/// direction ([`Presented::dotted`]).
+#[derive(Clone, Copy, Debug)]
+struct Partials<T> {
+    x: T,
+    y: T,
+    xx: T,
+    xy: T,
+    yy: T,
+}
+
+impl<T: Copy> Partials<T> {
+    /// The first partial along `axis`.
+    fn along(&self, axis: Axis) -> T {
+        match axis {
+            Axis::U => self.x,
+            Axis::V => self.y,
+        }
+    }
+
+    /// The second partial along `axis` twice.
+    fn twice(&self, axis: Axis) -> T {
+        match axis {
+            Axis::U => self.xx,
+            Axis::V => self.yy,
+        }
+    }
+}
+
+impl Partials<Vec3<Interval>> {
+    /// A chart jet's partials, in the chart's coordinates.
+    fn of(j: &geom::SurfaceJet<Interval>) -> Self {
+        Self {
+            x: j.du,
+            y: j.dv,
+            xx: j.duu,
+            xy: j.duv,
+            yy: j.dvv,
+        }
+    }
+
+    /// Each partial dotted with `n`.
+    fn dot(&self, n: Vec3<Interval>) -> Partials<Interval> {
+        Partials {
+            x: n.dot(self.x),
+            y: n.dot(self.y),
+            xx: n.dot(self.xx),
+            xy: n.dot(self.xy),
+            yy: n.dot(self.yy),
+        }
+    }
+}
+
+/// **`n·Φ`'s partials over a rectangle** ([`Presented::dotted`]), and
+/// whether they were read in the carrier's frame.
+#[derive(Clone, Copy, Debug)]
+struct Dotted {
+    of: Partials<Interval>,
+    framed: bool,
+}
+
 /// **A face's part of a cell, presented**: a rectangle `R` whose image
 /// holds every point of the face in the cell, and where in `R` the
 /// separator vanishes ([`Zero`]): sides of `R` on the shared cell, or a
@@ -3411,6 +3510,9 @@ struct Presented<'a> {
 struct Cache {
     jet: std::cell::OnceCell<(Vec3<Interval>, Vec3<Interval>, Vec3<Interval>)>,
     image: std::cell::OnceCell<Point3<Interval>>,
+    /// [`Presented::dotted`]'s last few readings, by direction and
+    /// rectangle: a cell's readers ask the same few again.
+    dotted: std::cell::RefCell<Vec<([u64; 10], Dotted)>>,
 }
 
 /// What presenting a face in a cell came to.
@@ -3614,6 +3716,21 @@ impl<'a> Presented<'a> {
         speeds(self.jet())
     }
 
+    /// **The chart rectangle `u × v` of `surface` as itself**, a
+    /// presentation in the chart's own coordinates with no zero: what a
+    /// reader of the face alone ([`monotone`]) reads its partials through.
+    fn bare(surface: &'a Surface<Interval>, u: (f64, f64), v: (f64, f64)) -> Self {
+        Self {
+            surface,
+            map: Map::Chart,
+            x: u,
+            y: v,
+            zero: Zero::None,
+            corner: false,
+            cache: Cache::default(),
+        }
+    }
+
     /// `(Φ_x, Φ_y, Φ_xy)` over the rectangle.
     fn jet(&self) -> (Vec3<Interval>, Vec3<Interval>, Vec3<Interval>) {
         *self.cache.jet.get_or_init(|| self.jet_on(self.x, self.y))
@@ -3628,41 +3745,88 @@ impl<'a> Presented<'a> {
     ) -> (Vec3<Interval>, Vec3<Interval>, Vec3<Interval>) {
         if let Map::Chart = self.map {
             let flat = !(x.0 < x.1 && y.0 < y.1);
-            if flat && matches!(self.surface, Surface::Nurbs(_)) {
+            if flat && matches!(self.surface, Surface::Nurbs(_)) && (x, y) != (self.x, self.y) {
                 return self.jet();
             }
             return rect_jet(self.surface, x, y);
         }
-        let (u, v) = self.chart(iv(x), iv(y));
-        let j = self.surface.jet(u, v);
-        match self.map {
-            Map::Chart => (j.du, j.dv, j.duv),
-            Map::Affine { a, b, .. } => (
-                j.du * a[0] + j.dv * a[1],
-                j.du * b[0] + j.dv * b[1],
-                j.duu * (a[0] * b[0]) + j.duv * (a[0] * b[1] + a[1] * b[0]) + j.dvv * (a[1] * b[1]),
-            ),
-        }
+        let j = self.partials(x, y);
+        (j.x, j.y, j.xy)
     }
 
-    /// **`(Φ_x, Φ_y, Φ_xx, Φ_xy, Φ_yy)` dotted with `n` over `x × y`**,
-    /// read in the carrier's frame ([`geom::Surface::jet_along`]): `None`
-    /// on a chart with no frame.
-    fn jet_along(&self, n: Vec3<Interval>, x: (f64, f64), y: (f64, f64)) -> Option<[Interval; 5]> {
+    /// The chart's partials over `x × y` off its jet at the rectangle's
+    /// intervals, in presentation coordinates.
+    fn partials(&self, x: (f64, f64), y: (f64, f64)) -> Partials<Vec3<Interval>> {
         let (u, v) = self.chart(iv(x), iv(y));
-        let j = self
-            .surface
-            .jet_along(n, (u.lo(), u.hi()), (v.lo(), v.hi()))?;
-        Some(match self.map {
-            Map::Chart => [j.du, j.dv, j.duu, j.duv, j.dvv],
-            Map::Affine { a, b, .. } => [
-                j.du * a[0] + j.dv * a[1],
-                j.du * b[0] + j.dv * b[1],
-                j.duu * a[0].powi(2) + j.duv * (at(2.0) * a[0] * a[1]) + j.dvv * a[1].powi(2),
-                j.duu * (a[0] * b[0]) + j.duv * (a[0] * b[1] + a[1] * b[0]) + j.dvv * (a[1] * b[1]),
-                j.duu * b[0].powi(2) + j.duv * (at(2.0) * b[0] * b[1]) + j.dvv * b[1].powi(2),
-            ],
-        })
+        self.map.chained(Partials::of(&self.surface.jet(u, v)))
+    }
+
+    /// **`n·Φ`'s first and second partials over `x × y`**: the one place
+    /// a linear separator's rates are read. On a chart with a frame they
+    /// are read in the carrier's frame ([`geom::Surface::jet_along`]),
+    /// a rigid invariant of the carrier and `n` together (to rounding),
+    /// so a body turned reads what it reads as built. On a chart with
+    /// none (a spline), and where that reading does not certify, they
+    /// are the world jets dotted with `n`: `Φ_x, Φ_y, Φ_xy` as
+    /// [`Self::jet_on`] reads them, the two others off the chart's jet.
+    fn dotted(&self, n: Vec3<Interval>, x: (f64, f64), y: (f64, f64)) -> Dotted {
+        let key = {
+            let mut k = [0; 10];
+            for (slot, b) in k.iter_mut().zip([
+                n.x.lo(),
+                n.x.hi(),
+                n.y.lo(),
+                n.y.hi(),
+                n.z.lo(),
+                n.z.hi(),
+                x.0,
+                x.1,
+                y.0,
+                y.1,
+            ]) {
+                *slot = b.to_bits();
+            }
+            k
+        };
+        if let Some((_, d)) = self.cache.dotted.borrow().iter().find(|(k, _)| *k == key) {
+            return *d;
+        }
+        let (u, v) = self.chart(iv(x), iv(y));
+        let read = match self.surface.jet_along(n, (u.lo(), u.hi()), (v.lo(), v.hi())) {
+            Some(j) => Dotted {
+                of: self.map.chained(Partials {
+                    x: j.du,
+                    y: j.dv,
+                    xx: j.duu,
+                    xy: j.duv,
+                    yy: j.dvv,
+                }),
+                framed: true,
+            },
+            None => {
+                let (fx, fy, fxy) = if (x, y) == (self.x, self.y) {
+                    self.jet()
+                } else {
+                    self.jet_on(x, y)
+                };
+                let world = Partials {
+                    x: fx,
+                    y: fy,
+                    xy: fxy,
+                    ..self.partials(x, y)
+                };
+                Dotted {
+                    of: world.dot(n),
+                    framed: false,
+                }
+            }
+        };
+        let mut cache = self.cache.dotted.borrow_mut();
+        if cache.len() == 8 {
+            cache.remove(0);
+        }
+        cache.push((key, read));
+        read
     }
 
     fn bound(&self, side: Side) -> f64 {
@@ -3707,20 +3871,8 @@ impl<'a> Presented<'a> {
         x: (f64, f64),
         y: (f64, f64),
     ) -> (Vec3<Interval>, Vec3<Interval>) {
-        let (u, v) = self.chart(iv(x), iv(y));
-        let j = self.surface.jet(u, v);
-        let (a, b) = match self.map {
-            Map::Chart => ([at(1.0), at(0.0)], [at(0.0), at(1.0)]),
-            Map::Affine { a, b, .. } => (a, b),
-        };
-        let d = match axis {
-            Axis::U => a,
-            Axis::V => b,
-        };
-        (
-            j.du * d[0] + j.dv * d[1],
-            j.duu * (d[0] * d[0]) + j.duv * (at(2.0) * d[0] * d[1]) + j.dvv * (d[1] * d[1]),
-        )
+        let j = self.partials(x, y);
+        (j.along(axis), j.twice(axis))
     }
 
     /// The parameters side `s` runs over: the rectangle's along the
@@ -18682,21 +18834,16 @@ fn centred(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option
 }
 
 /// **`ψ`'s rate along each chart axis of `axes` over `x × y`**,
-/// `∇ψ·Φ_w`. For a linear `ψ` (`n·p`) on a chart with a frame it is read
-/// in the carrier's frame ([`Presented::jet_along`]): `n·Φ_w` over the
-/// rectangle, [`meet`] with its centred form, `n·Φ_w` at the middle plus
-/// `n·Φ_wx` and `n·Φ_wy` over the rectangle times the half-spans (the
-/// mean value theorem on `n·Φ_w`, the rectangle being convex). So the
-/// reading is a rigid invariant of the carrier and `ψ` together: a body
-/// turned reads what it reads as built, to a rounding.
-///
-/// On a chart with no frame (a spline) it is [`Psi::rate`] over the
-/// image's box, and for a linear `ψ` on a chart that is C¹ inside every
-/// cell ([`c1_chart`]) met with the same centred form, the partials read
-/// in world coordinates. The box reads `Φ_w`'s components apart, so
-/// where `n·Φ_w` is the small difference of large parts the box's width
-/// swamps it, and the centred form's width is `n·Φ_w`'s own variation
-/// over the rectangle.
+/// `∇ψ·Φ_w`. For a linear `ψ` (`n·p`) it is `n·Φ_w` as
+/// [`Presented::dotted`] reads it, in the carrier's frame where the chart
+/// has one, and on a chart C¹ inside every cell ([`c1_chart`]) [`meet`]
+/// with its centred form: `n·Φ_w` at the middle plus `n·Φ_wx` and
+/// `n·Φ_wy` over the rectangle times the half-spans (the mean value
+/// theorem on `n·Φ_w`, the rectangle being convex). Read in world
+/// coordinates, the direct reading takes `Φ_w`'s components apart, so
+/// where `n·Φ_w` is the small difference of large parts it is wide and
+/// the centred form's width, `n·Φ_w`'s own variation, is what reads it.
+/// Any other `ψ` reads [`Psi::rate`] over the image's box.
 fn rates_on<const N: usize>(
     psi: &Psi,
     p: &Presented<'_>,
@@ -18704,40 +18851,32 @@ fn rates_on<const N: usize>(
     x: (f64, f64),
     y: (f64, f64),
 ) -> [Interval; N] {
+    let Some(n) = psi.linear() else {
+        let whole = x == p.x && y == p.y;
+        let (fx, fy, _) = if whole { p.jet() } else { p.jet_on(x, y) };
+        let image = if whole { p.whole() } else { p.image(x, y) };
+        return axes.map(|axis| {
+            let f = match axis {
+                Axis::U => fx,
+                Axis::V => fy,
+            };
+            psi.rate(image, f)
+        });
+    };
+    let d = p.dotted(n, x, y).of;
+    if !c1_chart(p.surface) {
+        return axes.map(|axis| d.along(axis));
+    }
     let (xm, ym) = (geom::mid_param(x.0, x.1), geom::mid_param(y.0, y.1));
     let (sx, sy) = (iv((x.0 - xm, x.1 - xm)), iv((y.0 - ym, y.1 - ym)));
-    if let Some(n) = psi.linear()
-        && let Some([fx, fy, fxx, fxy, fyy]) = p.jet_along(n, x, y)
-        && let Some([mx, my, ..]) = p.jet_along(n, (xm, xm), (ym, ym))
-    {
-        return axes.map(|axis| match axis {
-            Axis::U => meet(fx, mx + fxx * sx + fxy * sy),
-            Axis::V => meet(fy, my + fxy * sx + fyy * sy),
-        });
-    }
-    let whole = x == p.x && y == p.y;
-    let (fx, fy, fxy) = if whole { p.jet() } else { p.jet_on(x, y) };
-    let image = if whole { p.whole() } else { p.image(x, y) };
-    let along = |axis: Axis, (fx, fy): (Vec3<Interval>, Vec3<Interval>)| match axis {
-        Axis::U => fx,
-        Axis::V => fy,
-    };
-    let boxed = axes.map(|axis| psi.rate(image, along(axis, (fx, fy))));
-    let Some(n) = psi.linear().filter(|_| c1_chart(p.surface)) else {
-        return boxed;
-    };
-    let (mx, my, _) = p.jet_on((xm, xm), (ym, ym));
-    let mut out = boxed;
-    for (read, axis) in out.iter_mut().zip(axes) {
-        let (_, fww) = p.along_twice_on(axis, x, y);
-        let (dx, dy) = match axis {
-            Axis::U => (fww, fxy),
-            Axis::V => (fxy, fww),
+    let m = p.dotted(n, (xm, xm), (ym, ym)).of;
+    axes.map(|axis| {
+        let (wx, wy) = match axis {
+            Axis::U => (d.xx, d.xy),
+            Axis::V => (d.xy, d.yy),
         };
-        let centred = n.dot(along(axis, (mx, my))) + n.dot(dx) * sx + n.dot(dy) * sy;
-        *read = meet(*read, centred);
-    }
-    out
+        meet(d.along(axis), m.along(axis) + wx * sx + wy * sy)
+    })
 }
 
 /// [`rates_on`] along one axis.
@@ -19612,10 +19751,7 @@ fn sign_on(
             if !((side(*s, a) && side(*t, b)) || banded()) {
                 return None;
             }
-            let along = p
-                .jet_along(n, p.x, p.y)
-                .map_or_else(|| n.dot(fxy), |[.., xy, _]| xy);
-            let sine = along / (n.norm() * fxy.norm());
+            let sine = p.dotted(n, p.x, p.y).of.xy / (n.norm() * fxy.norm());
             departing(sine * at(Side::into(*s) * Side::into(*t)))
         }
         Zero::Curve(s, c) => {
@@ -23231,19 +23367,14 @@ pub(crate) fn monotone(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)
     let (i11, i12, i22) = (r22 / rdet, -r12 / rdet, r11 / rdet);
     let l1 = lift(a * i11 + b * i12);
     let l2 = lift(a * i12 + b * i22);
-    let (m11, m12, m21, m22) = match (surface.jet_along(l1, u, v), surface.jet_along(l2, u, v)) {
-        (Some(j1), Some(j2)) => (
-            j1.du * at(du),
-            j1.dv * at(dv),
-            j2.du * at(du),
-            j2.dv * at(dv),
-        ),
-        _ => {
-            let (ju, jv, _) = rect_jet(surface, u, v);
-            let (su, sv) = (ju * at(du), jv * at(dv));
-            (l1.dot(su), l1.dot(sv), l2.dot(su), l2.dot(sv))
-        }
-    };
+    let rect = Presented::bare(surface, u, v);
+    let (j1, j2) = (rect.dotted(l1, u, v).of, rect.dotted(l2, u, v).of);
+    let (m11, m12, m21, m22) = (
+        j1.x * at(du),
+        j1.y * at(dv),
+        j2.x * at(du),
+        j2.y * at(dv),
+    );
     let half = at(0.5);
     let p12 = (m12 + m21) * half;
     let least = (m11 + m22) * half - (((m11 - m22) * half).powi(2) + p12.powi(2)).sqrt();
