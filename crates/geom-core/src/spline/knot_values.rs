@@ -827,29 +827,27 @@ mod tests {
         assert_eq!(mid.values(), &[0.0, 0.0, 0.5, 1.0, 1.0]);
     }
 
+    /// **`map` refuses knots run backwards into a dual, naming the first
+    /// breakpoint it moved.** No breakpoint is at zero, so the reversal
+    /// moves every point rather than only a zero's sign. Red where `map`
+    /// admits the image or panics for another cause.
+    #[test]
+    #[should_panic(expected = "moved breakpoint 1 to -1")]
+    fn map_refuses_knots_run_backwards_into_a_dual() {
+        let k = Knots::new(vec![(1.0, m(2)), (2.0, m(2))], 1).unwrap();
+        let _ = k.map(|x| Dual64::new(-x, 1.0));
+    }
+
     /// **A dual image a caller states is refused where it breaks the
-    /// structure**: knots run backwards, by [`Knots::map`] (loud, naming
-    /// the point it moved) and by [`Knots::new`] (typed, naming the run
-    /// out of order); a weight not positive, by
+    /// structure**: knots run backwards, by [`Knots::new`] (typed, naming
+    /// the run out of order; [`Knots::map`]'s refusal is the row above);
+    /// a weight not positive, by
     /// [`super::super::Weights::new`]. The closure door that carried
     /// both unchecked is gone (the module's `compile_fail` pins). Red
     /// where any of them is admitted.
     #[test]
     fn a_dual_image_a_caller_states_is_refused() {
         use super::super::Weights;
-        // No breakpoint at zero, so the reversal moves every point rather
-        // than only a zero's sign.
-        let k = Knots::new(vec![(1.0, m(2)), (2.0, m(2))], 1).unwrap();
-        let moved = std::panic::catch_unwind(|| k.map(|x| Dual64::new(-x, 1.0)))
-            .expect_err("map refuses knots run backwards");
-        let message = moved
-            .downcast_ref::<String>()
-            .map(String::as_str)
-            .unwrap_or_default();
-        assert!(
-            message.contains("moved breakpoint 1 to -1"),
-            "map names the first breakpoint it moved: {message:?}"
-        );
         let reversed = Knots::new(
             vec![
                 (Dual64::new(0.0, 1.0), m(2)),
