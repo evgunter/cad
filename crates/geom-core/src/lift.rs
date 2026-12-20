@@ -10,6 +10,12 @@
 //! scalars through one without minting or deciding again. Each
 //! implementation says why it keeps both facts.
 //!
+//! In a shipped build the lifts are the walks a record map takes
+//! ([`Walk`]): the projection's ([`ValueChannel`]), the inclusion's
+//! ([`Inclusion`]) and the named reads' at `f64` or `Interval`. `Embed`,
+//! `Certified`, `Bracket` and `Stated` are a test build's, the maps a
+//! row's fixture is built by.
+//!
 //! A closure is no lift:
 //!
 //! ```compile_fail,E0277
@@ -17,7 +23,9 @@
 //! takes(|x: f64| -x);
 //! ```
 
-use crate::real::{Bounds, CertifiedBounds, CertifiedEnclosure};
+#[cfg(any(test, feature = "test-support"))]
+use crate::real::CertifiedBounds;
+use crate::real::{Bounds, CertifiedEnclosure};
 use crate::{Interval, Real};
 
 pub(crate) mod sealed {
@@ -43,15 +51,18 @@ impl<T, U, L: Lift<T, U> + ?Sized> Lift<T, U> for &L {
 /// image of one `f64`, a point enclosure, a constant jet or a literal
 /// leaf. It carries the same one number, so every read of it agrees
 /// with the `f64`'s.
+#[cfg(any(test, feature = "test-support"))]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Embed;
 
+#[cfg(any(test, feature = "test-support"))]
 impl sealed::Sealed for Embed {}
 
+#[cfg(any(test, feature = "test-support"))]
 impl<U: Real> Lift<f64, U> for Embed {
     fn of(&self, x: f64) -> U {
         // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at f64:
-        //   lift::Embed, the sealed lift a carrier's or a surface's map_scalar takes: the bare door
+        //   lift::Embed, the sealed lift a test fixture's walk takes: the bare door
         //   as a value, its f64 whatever datum its caller's f64-built geometry stores
         U::from_f64(x)
     }
@@ -60,11 +71,14 @@ impl<U: Real> Lift<f64, U> for Embed {
 /// **A value's certified enclosure** ([`Interval::from_certified`]): the
 /// scalar's own bracket, end for end, so a sign decided past the band
 /// on the bracket is decided the same on the enclosure.
+#[cfg(any(test, feature = "test-support"))]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Certified;
 
+#[cfg(any(test, feature = "test-support"))]
 impl sealed::Sealed for Certified {}
 
+#[cfg(any(test, feature = "test-support"))]
 impl<T: CertifiedBounds> Lift<T, Interval> for Certified {
     fn of(&self, x: T) -> Interval {
         Interval::from_certified(x)
@@ -76,45 +90,19 @@ impl<T: CertifiedBounds> Lift<T, Interval> for Certified {
 /// reads the bracket without certifying it. The same ends as
 /// [`Certified`], so it keeps a size and a decided sign as that lift
 /// does; only the decoration differs.
+#[cfg(any(test, feature = "test-support"))]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Bracket;
 
+#[cfg(any(test, feature = "test-support"))]
 impl sealed::Sealed for Bracket {}
 
+#[cfg(any(test, feature = "test-support"))]
 // sole-bounds: impl — a sealed lift whose bound is the door itself: the bracket's two ends become
 // the enclosure's, the driver's spelling beside `Certified`'s certified one
 impl<T: Bounds> Lift<T, Interval> for Bracket {
     fn of(&self, x: T) -> Interval {
         Interval::from_bounds(x.lo(), x.hi())
-    }
-}
-
-/// **[`Certified`], noting where a crossing does not certify**: the same
-/// enclosure, and `refused` set where the value carried a domain
-/// violation, for a reader that takes nothing an uncertified crossing
-/// lifted.
-#[derive(Clone, Copy, Debug)]
-pub struct CertifiedNoting<'a> {
-    refused: &'a core::cell::Cell<bool>,
-}
-
-impl<'a> CertifiedNoting<'a> {
-    /// The crossing that sets `refused` where a value does not certify.
-    #[must_use]
-    pub fn new(refused: &'a core::cell::Cell<bool>) -> Self {
-        Self { refused }
-    }
-}
-
-impl sealed::Sealed for CertifiedNoting<'_> {}
-
-impl<T: CertifiedBounds> Lift<T, Interval> for CertifiedNoting<'_> {
-    fn of(&self, x: T) -> Interval {
-        let i = Interval::from_certified(x);
-        if !i.is_certified() {
-            self.refused.set(true);
-        }
-        i
     }
 }
 
@@ -184,17 +172,214 @@ impl<T: Real> Lift<T, T::Value> for ValueChannel {
     }
 }
 
-/// **A value without its tangent** ([`Real::view`]): the value channel
-/// a decision at the scalar reads, which this crate's scalars state for
-/// themselves.
-pub(crate) struct Tangentless<F>(pub(crate) F);
+/// **The walk a record map takes** ([`crate::scalar_map::MapScalar`]):
+/// a sealed lift whose target is fixed by its type, so a record's map
+/// names no target and takes no caller's closure. Its shipped walks are
+/// the projection's [`ValueChannel`] (`T` to `T::Value`), the
+/// inclusion's [`Inclusion`] (`f64` to `Interval`), and the named reads'
+/// walks ([`crate::scalar_map::Reads`]: [`Brackets`], [`PointValues`],
+/// [`CertifiedPoints`], [`LowerEnds`], [`Middles`]); `Listing` records
+/// each number for [`crate::scalar_map::numbers`]. A test build adds
+/// `Stated`, a fixture's walk.
+pub trait Walk<T: Real>: Lift<T, Self::To> {
+    /// The scalar the walk lands on.
+    type To: Real;
+}
 
-impl<F> sealed::Sealed for Tangentless<F> {}
+impl<T: Real> Walk<T> for ValueChannel {
+    type To = T::Value;
+}
 
-impl<T, U, F: Fn(T) -> U> Lift<T, U> for Tangentless<F> {
-    fn of(&self, x: T) -> U {
-        (self.0)(x)
+/// **A target of the inclusion** ([`crate::scalar_map::Included`]):
+/// a scalar that encloses every `f64` it is handed as a point. Sealed;
+/// its one member is [`Interval`]. No dual is one: an `f64` geometry
+/// has no door into a dual (DL5.2).
+///
+/// ```compile_fail,E0277
+/// fn into<U: geom_core::lift::InclusionTarget>() {}
+/// into::<geom_core::Dual64>();
+/// ```
+pub trait InclusionTarget: inclusion_seal::Sealed {
+    /// `x`'s point enclosure: `[x, x]`, a non-finite `x` poison.
+    fn point(x: f64) -> Self;
+}
+
+mod inclusion_seal {
+    pub trait Sealed: crate::Real {}
+    impl Sealed for crate::Interval {}
+}
+
+impl InclusionTarget for Interval {
+    fn point(x: f64) -> Self {
+        // from_f64: concrete — the inclusion's point at Interval: a stored f64 of geometry built at
+        //   f64, which is exactly the number it encloses
+        <Interval as Real>::from_f64(x)
     }
+}
+
+/// **The inclusion's walk** ([`crate::scalar_map::Included::included`]):
+/// every `f64` its point enclosure at `U`. Built only by that door.
+pub struct Inclusion<U>(core::marker::PhantomData<fn() -> U>);
+
+impl<U> Inclusion<U> {
+    pub(crate) fn new() -> Self {
+        Self(core::marker::PhantomData)
+    }
+}
+
+impl<U> sealed::Sealed for Inclusion<U> {}
+
+impl<U: InclusionTarget> Lift<f64, U> for Inclusion<U> {
+    fn of(&self, x: f64) -> U {
+        U::point(x)
+    }
+}
+
+impl<U: InclusionTarget> Walk<f64> for Inclusion<U> {
+    type To = U;
+}
+
+/// **Each number's point value, NaN where it has none**
+/// ([`crate::SpanLocate::value_channel`]): the walk of a record's
+/// `f64` shadow ([`crate::scalar_map::Reads::point_values`]).
+pub struct PointValues(());
+
+impl sealed::Sealed for PointValues {}
+
+impl<T: crate::SpanLocate> Lift<T, f64> for PointValues {
+    fn of(&self, x: T) -> f64 {
+        x.value_channel()
+    }
+}
+
+impl<T: crate::SpanLocate> Walk<T> for PointValues {
+    type To = f64;
+}
+
+/// **Each number's bracket's lower end** ([`Bounds::lo`]): the walk of
+/// a record's lower ends ([`crate::scalar_map::Reads::lower_ends`]).
+pub struct LowerEnds(());
+
+impl LowerEnds {
+    pub(crate) fn new() -> Self {
+        Self(())
+    }
+}
+
+impl sealed::Sealed for LowerEnds {}
+
+// sole-bounds: payload — a number's lower end as an f64, the stated rims' read at a point scalar
+impl<T: Bounds> Lift<T, f64> for LowerEnds {
+    fn of(&self, x: T) -> f64 {
+        x.lo()
+    }
+}
+
+// sole-bounds: impl — the walk whose lift is the lower end above
+impl<T: Bounds> Walk<T> for LowerEnds {
+    type To = f64;
+}
+
+/// **Each number's bracket's middle** ([`crate::param::bracket_mid`] of
+/// [`crate::SpanLocate::structure_bracket`]), NaN at poison: the walk of
+/// a record's middles ([`crate::scalar_map::Reads::bracket_middles`]).
+pub struct Middles(());
+
+impl Middles {
+    pub(crate) fn new() -> Self {
+        Self(())
+    }
+}
+
+impl sealed::Sealed for Middles {}
+
+impl<T: crate::SpanLocate> Lift<T, f64> for Middles {
+    fn of(&self, x: T) -> f64 {
+        x.structure_bracket()
+            .map_or(f64::NAN, crate::param::bracket_mid)
+    }
+}
+
+impl<T: crate::SpanLocate> Walk<T> for Middles {
+    type To = f64;
+}
+
+/// **Each number's certified point, noting where one has none**
+/// ([`crate::scalar_map::Reads::certified_points`]).
+pub struct CertifiedPoints<'a>(&'a core::cell::Cell<bool>);
+
+impl sealed::Sealed for CertifiedPoints<'_> {}
+
+impl<T: CertifiedEnclosure> Lift<T, f64> for CertifiedPoints<'_> {
+    fn of(&self, x: T) -> f64 {
+        match CertifiedPoint.try_of(x) {
+            Some(point) => point,
+            None => {
+                self.0.set(true);
+                f64::NAN
+            }
+        }
+    }
+}
+
+impl<T: CertifiedEnclosure> Walk<T> for CertifiedPoints<'_> {
+    type To = f64;
+}
+
+impl PointValues {
+    pub(crate) fn new() -> Self {
+        Self(())
+    }
+}
+
+impl<'a> CertifiedPoints<'a> {
+    pub(crate) fn new(missing: &'a core::cell::Cell<bool>) -> Self {
+        Self(missing)
+    }
+}
+
+/// **Each number's bracket as an `Interval`**
+/// ([`CertifiedEnclosure::bracket_read`]), noting where one does not
+/// certify ([`crate::scalar_map::Reads::read_brackets`]).
+pub struct Brackets<'a>(&'a core::cell::Cell<bool>);
+
+impl<'a> Brackets<'a> {
+    pub(crate) fn new(uncertified: &'a core::cell::Cell<bool>) -> Self {
+        Self(uncertified)
+    }
+}
+
+impl sealed::Sealed for Brackets<'_> {}
+
+impl<T: CertifiedEnclosure> Lift<T, Interval> for Brackets<'_> {
+    fn of(&self, x: T) -> Interval {
+        let read = x.bracket_read();
+        if !read.is_certified() {
+            self.0.set(true);
+        }
+        read
+    }
+}
+
+impl<T: CertifiedEnclosure> Walk<T> for Brackets<'_> {
+    type To = Interval;
+}
+
+/// **A record's numbers, listed in its walk's order**
+/// ([`crate::scalar_map::numbers`]): each number kept, at its scalar.
+pub(crate) struct Listing<'a, T>(pub(crate) &'a core::cell::RefCell<Vec<T>>);
+
+impl<T> sealed::Sealed for Listing<'_, T> {}
+
+impl<T: Real> Lift<T, T> for Listing<'_, T> {
+    fn of(&self, x: T) -> T {
+        self.0.borrow_mut().push(x);
+        x
+    }
+}
+
+impl<T: Real> Walk<T> for Listing<'_, T> {
+    type To = T;
 }
 
 /// **A test's own map as a lift**: the row states the map and answers
@@ -212,6 +397,13 @@ impl<T, U, F: Fn(T) -> U> Lift<T, U> for Stated<F> {
     fn of(&self, x: T) -> U {
         (self.0)(x)
     }
+}
+
+/// A test's own map is a walk to the scalar it returns: the fixture
+/// doors' (each family's `fixture_at`, built in test builds only).
+#[cfg(any(test, feature = "test-support"))]
+impl<T: Real, U: Real, F: Fn(T) -> U> Walk<T> for Stated<F> {
+    type To = U;
 }
 
 /// **A test's own fallible map as a lift**: [`Stated`]'s twin for

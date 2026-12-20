@@ -670,7 +670,8 @@ class PathError(PncadError):
     one of them — nearest the bracketing anchors first, with `reason`
     one of `behind_incoming_ray`, `behind_arrival_anchor`,
     `offset_carriers_disjoint`, `no_corner_side_candidate`,
-    `anchor_outside_trimmed_extent` or `encloses_leg_carrier`. It is
+    `anchor_outside_trimmed_extent`, `encloses_leg_carrier`,
+    `coincides_with_leg_carrier` or `near_half_turn`. It is
     `None` on every refusal that names no corner."""
 
     variant: str
@@ -5830,7 +5831,7 @@ class Body:
         A measurement that cannot be made raises `ValidationError` with
         `reason == "mass_properties_failed"` and `measure_refusal`
         naming which: `"face"`, `"ring_on_curved_face"`, `"corrupt"`,
-        `"null_scaffold_edge"`, `"no_outline"` (a face whose outline is a
+        `"no_carrier_edge"`, `"no_outline"` (a face whose outline is a
         single vertex) or `"band"` (no enclosure),
         `"poisoned"` (the predicate's margin could not be read),
         `"resolution_finer_than_eps"`, `"budget"` (a budget under one
@@ -6184,8 +6185,15 @@ class Verdict:
     def pair(self) -> Optional[ClearancePair]:
         """The pair that decided a clearance: closer than its lower
         bound (`"Violated"`), or within its upper bound (`"Holds"`).
-        None for a value claim, a refusal, and a clearance decided over
-        every pair at once."""
+        None for a value claim, a refusal, a clearance decided over
+        every pair at once, and one decided by the seats sharing
+        material (`buried`)."""
+    @property
+    def buried(self) -> Optional[tuple[Length, Length, Length]]:
+        """A point of one seat that lies in the other seat's material,
+        when the seats sharing material decided a clearance: below its
+        lower bound (`"Violated"`), or within its upper bound
+        (`"Holds"`). None otherwise."""
     @property
     def side_change(self) -> Optional[SideChange]:
         """Where the body crosses itself, a face passing through

@@ -150,6 +150,10 @@ fn and_proven<T: Real>(cover: FaceCovered<T>, constraint: Option<Cover<T>>) -> F
 /// does not. Its decisions are spliced onto the open log where the
 /// constraint stands, and spliced superseded where it is absent, since
 /// nothing the cover answers rests on them.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a cover's constraint: spliced where it reads, superseded where it narrows nothing"
+)]
 fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
     let (read, log) = geom_core::k_stats::detached(read);
     match read {
@@ -729,7 +733,40 @@ pub(crate) fn boundary_reach_below<T: Decide>(
     face: FaceKey,
     pivot: Point3<T>,
 ) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
-    reach_below(body, face, pivot, false)
+    reach_below(body, face, pivot, Boundary::Edges)
+}
+
+/// **How far `face` reaches from `pivot`, from below**: over every point
+/// of its boundary, [`boundary_reach_below`] with a lone vertex read as
+/// the point of the face it is, its distance from `pivot`, rather than
+/// refused. A lone vertex can be the face's far point (a cone face's apex
+/// held as a lone loop), and passing it over would leave the bound below
+/// the truth by as much. A face whose boundary holds no edge is its whole
+/// carrier, so on a closed carrier it reads the carrier's farthest point
+/// from `pivot` ([`carrier_far_point`]: a sphere's, a torus's), however
+/// near the touch its lone vertices stand; on any other kind, its lone
+/// vertices. The lesser bound of a tangent half or whole plane's arm
+/// (`census::tangent_sectors`).
+///
+/// # Errors
+///
+/// As [`boundary_reach_below`], but for a lone vertex.
+pub(crate) fn face_reach_below<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    pivot: Point3<T>,
+) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
+    let view = body.face(face).ok_or(BoundaryReachUnread::StaleFace)?;
+    let edgeless = !view
+        .boundary()
+        .any(|member| matches!(member, BoundaryMember::Edge { .. }));
+    if edgeless
+        && let Ok(surface) = view.surface()
+        && let Some(far) = carrier_far_point(surface, pivot)
+    {
+        return Ok(point_reach(far, pivot));
+    }
+    reach_below(body, face, pivot, Boundary::EdgesAndLoneVertices)
 }
 
 /// [`boundary_reach_below`] of a face read mid-operation, whose boundary
@@ -747,28 +784,81 @@ pub(crate) fn boundary_reach_below_past_scaffolding<T: Decide>(
     face: FaceKey,
     pivot: Point3<T>,
 ) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
-    reach_below(body, face, pivot, true)
+    reach_below(body, face, pivot, Boundary::EdgesPastScaffolding)
 }
 
 /// The fold both boundary reaches make, null scaffolding passed over
 /// where `past_scaffolding`.
+/// Which points of a face's boundary [`reach_below`] folds over.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Boundary {
+    /// Its edges; a lone vertex or a null edge refuses.
+    Edges,
+    /// Its edges, a null edge passed over (it holds no point of the face).
+    EdgesPastScaffolding,
+    /// Its edges and its lone vertices, each a point of the face.
+    EdgesAndLoneVertices,
+}
+
 fn reach_below<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     pivot: Point3<T>,
-    past_scaffolding: bool,
+    over: Boundary,
 ) -> Result<geom_core::Lever<T>, BoundaryReachUnread> {
     let view = body.face(face).ok_or(BoundaryReachUnread::StaleFace)?;
     let mut reaches = view.boundary().filter_map(|member| match member {
+        BoundaryMember::Isolated { point, .. } if over == Boundary::EdgesAndLoneVertices => {
+            Some(Ok(point_reach(point, pivot)))
+        }
         BoundaryMember::Isolated { .. } => Some(Err(BoundaryReachUnread::LoneVertex)),
         BoundaryMember::Edge { edge, .. } => match edge_reach_bounds(body, edge, pivot) {
             Some(reach) => Some(Ok(reach.below())),
-            None if past_scaffolding => None,
+            None if over == Boundary::EdgesPastScaffolding => None,
             None => Some(Err(BoundaryReachUnread::Uncertified)),
         },
     });
     let first = reaches.next().ok_or(BoundaryReachUnread::NoEdge)??;
     reaches.try_fold(first, |far, reach| Ok(far.max(reach?)))
+}
+
+/// **How far a point of a face stands from `pivot`**: a lone vertex, or a
+/// closed carrier's farthest point ([`face_reach_below`]); the one place
+/// a face's reach from below is read off a point.
+fn point_reach<T: Decide>(point: Point3<T>, pivot: Point3<T>) -> geom_core::Lever<T> {
+    // census-origin: crates/topo/src/link/second_order.rs (`second_order::reach`'s
+    // point door, now a point of the face read as the point it is).
+    geom_brep::ExtentBall::point(point).lever_from(pivot)
+}
+
+/// **A closed carrier's farthest point from `pivot`**, every point of a
+/// face whose boundary holds no edge being a point of the face: a
+/// sphere's across its centre, `c + (c − p)·r/|c − p|`; a torus's on the
+/// tube circle across the axis from the pivot, out along the line from
+/// the pivot through that circle's point, the far side of the tube. A
+/// tighter construction of the region than the cover's ball, written in
+/// the cover's arm. `None` for every other kind (a spindle sheet, an open
+/// carrier, a spline), and where the pivot stands at the centre or on the
+/// axis, which no point of the face can (a structure decision).
+fn carrier_far_point<T: Decide>(surface: &Surface<T>, pivot: Point3<T>) -> Option<Point3<T>> {
+    let out_from = |c: Point3<T>, r: T| {
+        let d = c - pivot;
+        geom_core::structure_nonzero(d.norm_squared()).then(|| c + d * (r / d.norm()))
+    };
+    match surface {
+        Surface::Sphere { frame, radius } => out_from(frame.origin(), radius.get()),
+        Surface::Torus { frame, ring } => {
+            let axis = frame.axis_unit().get();
+            let d = pivot - frame.origin();
+            let radial = d - axis * d.dot(axis);
+            if !geom_core::structure_nonzero(radial.norm_squared()) {
+                return None;
+            }
+            let across = frame.origin() - radial * (ring.major_radius() / radial.norm());
+            out_from(across, ring.minor_radius())
+        }
+        _ => None,
+    }
 }
 
 /// Why a face's boundary gave no reach from below
@@ -1125,6 +1215,10 @@ pub(crate) const SPHERE_SEAM_UNIT: &str = "cover_sphere_seam_unit";
 /// that refuses past a cycle loop is a torn body and panics
 /// ([`crate::live::OPERATORS_KEEP_LINKS`]). The trim's `CorruptFace` is
 /// a record miss past `face` too, and panics the same way.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a sphere's window, looser where the read failed: its escalations are not a cause, its verdicts are kept"
+)]
 fn sphere_window<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     f: FaceView<'_, T>,
@@ -1163,7 +1257,7 @@ fn sphere_window_read<T: geom_brep::ScalarLanes>(
     let ((outer, _), held) = match crate::props::image_with_tips(body, &area.outer().cycle()) {
         Ok(((outer, _), _)) if outer.is_empty() => return None,
         Ok(image) => image,
-        Err(LoopEdgesError::NullScaffoldEdge { .. }) => return None,
+        Err(LoopEdgesError::NoCarrierEdge { .. }) => return None,
         Err(refusal @ LoopEdgesError::Corrupt { .. }) => torn_outer_loop(body, f, refusal),
     };
     let side = if f.sense().same_sense() {
@@ -2195,6 +2289,10 @@ pub const COVER_HOLDS_POINT: &str = "cover_holds_point";
 /// vertices, where a vertex off its face's surface is input a body can
 /// carry; that fault is tier 3's check 2's, which re-certifies every
 /// edge, and so its ends, against both its faces' surfaces.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: whether a cover holds a point decides only a looser cover: its escalation is never the outcome's cause"
+)]
 pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], band: Band) -> bool {
     points.iter().all(|&p| {
         let (near, far) = cover.distance_range(&geom::cover::Site::Point(p));
@@ -2686,12 +2784,10 @@ mod chart_window_slack_rows {
         // `2π − TAU`, to well under an ulp of it.
         let short = 2.4492935982947064e-16;
         // `hi > lo + 2π`, exactly: `lo + TAU` is `s + e` with no rounding
-        // (Knuth's two-sum), and `hi − s` is exact, `hi` within a few
-        // ulps of `s`.
+        // (`two_sum`), and `hi − s` is exact, `hi` within a few ulps of
+        // `s`.
         let holds_a_turn = |lo: f64, hi: f64| {
-            let s = lo + TAU;
-            let v = s - lo;
-            let e = (lo - (s - v)) + (TAU - v);
+            let (s, e) = geom_core::exact::two_sum(lo, TAU);
             hi - s > e + short
         };
         // Anchors where `lo + TAU` rounds down by most of an
@@ -2964,6 +3060,44 @@ pub(crate) mod face_support_rows {
             (across - (major + minor)).abs() < 1e-12,
             "across the face the support is {across}, not the outer equator's {}",
             major + minor
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod face_reach_below_rows {
+    use crate::euler::MevSite;
+    use geom_core::{Point3, Tol};
+
+    /// **A lone vertex is a point of its face, read as one.** A cone of
+    /// height 1 and base radius 0.1 (half-angle `atan 0.1`), its cap
+    /// bounded by the base circle ([`crate::test_support_fixtures::cone_cap`]),
+    /// its apex held as a lone vertex (a ruling from the circle to the
+    /// apex, killed into a ring). Read from a point of the base circle, the
+    /// face's far point is the apex, `√1.01 ≈ 1.005` off; the circle's far
+    /// point is `0.2` off. The reach from below is the apex's distance. Red
+    /// under the mutant that passes a lone vertex over, which returns `0.2`
+    /// (sound, five times low, and an arm that straddles where the face's
+    /// reach decides).
+    #[test]
+    fn a_cone_caps_apex_held_lone_is_its_far_point() {
+        let tol = Tol::witness();
+        let (mut body, face) = crate::test_support_fixtures::cone_cap(0.1_f64.atan(), 1.0, tol);
+        let he = body.proven_face(face).half_edges()[0];
+        let strut = body
+            .mev_line(MevSite::Fan { he1: he, he2: he }, Point3::origin(), tol)
+            .expect("a ruling from the circle to the apex");
+        body.kemr(strut.he_plus, strut.he_minus)
+            .expect("the ruling killed into a ring at the apex");
+        let pivot = Point3::new(0.1, 0.0, 1.0);
+        let below = super::face_reach_below(&body, face, pivot)
+            .expect("a reach from below")
+            .length();
+        let apex = 1.01_f64.sqrt();
+        assert!(
+            (below - apex).abs() < 1e-9,
+            "the reach from below is the apex's distance {apex}, not the circle's 0.2: {below}"
         );
     }
 }

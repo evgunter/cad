@@ -2,7 +2,8 @@
 id: two-faces-that-do-not-meet-a-slot-of-one-to-two-bands-apart-are-refused-by-budget
 kind: issue
 title: two faces that do not meet, across a gap of one to two bands beside a trim, are not cleared by the walk's distance
-status: open
+status: closed
+closed: 2026-12-20
 opened: 2026-12-06
 priority: P2
 cost: M
@@ -41,3 +42,13 @@ Build the slot (two coplanar plane faces of one body, edges parallel,
 replaces the bound is being decided for the boundary-part reading (the
 fork above); this row takes the same answer on the walk's arm, and
 closes with a row that pins the slot's verdict.
+
+## Measured (2026-12-20, placement-at-certified-error lane)
+
+**The prediction is refuted.** The slot was built: a block `[0, 3] × [0, 1] × [0, 1]` with a slot `1.5·K·ε` wide and half deep cut down its top. Every face is a plane and every edge is its faces' intersection. Two pairs were read through `clearance::embedded` at ε `1e-9` (band `1e-8`, slot `1.5e-8`), on main `3cee88e99a` and with PR 9642's placement mend:
+- the two coplanar top faces, `w` apart across the slot;
+- the slot's two walls, `w` apart.
+
+Both read **`Embedded` on main as on the mend**. The walk's distance is not stuck at the gap less a band: readings beside placement already clear it. The predicted bound from below, a cell's ball cleared of the trim only past one band, is not the reading that settles these pairs.
+
+The row closes on that measurement. The fixture was not kept as a row, since it pins nothing the mend changes (its verdict is the same with the mend off).

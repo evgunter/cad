@@ -19,3 +19,5 @@ Also owed with the ℝ³ fix if that lane does not land it: `one_arc::EXIT_CUT`'
 ## Done when
 
 A pose whose ℝ⁴ section crosses a box boundary simply on an edge counts one crossing (a row red with the rule removed), and `EndOnSides` refuses only non-simple ends.
+
+**2026-12-20 (SECTTORUS, from PR 9541's review):** the ℝ³ walk's fix landed (a fold across an edge or corner, a grown piece across a cut, one shared `narrow`). The ℝ⁴ walk still cuts at the shared `EXIT_CUT` with neither a fold nor a grown piece, so a simple root on one of its own cuts, as well as on a box edge, is lost there too; `EXIT_CUT`'s doc now names it as a consumer. `four.rs`'s `narrow` calls the shared routine with its old stop rule.

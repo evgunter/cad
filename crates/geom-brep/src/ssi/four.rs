@@ -32,7 +32,7 @@ use geom_core::{Bounds, CertifiedBounds, Interval, Point2};
 
 use super::enclose::{Box3, NurbsBoxes, RectRead, UvWindow, refused_box};
 use super::exhaust::UvRect;
-use super::one_arc::{EXIT_CUT, EXIT_DEPTH, EXIT_PIECES, Shortfall};
+use super::one_arc::{self, EXIT_CUT, EXIT_DEPTH, EXIT_PIECES, Shortfall};
 use super::section::sign;
 use crate::krawczyk::{det3, inverse3};
 
@@ -410,25 +410,15 @@ fn image<T: CertifiedBounds>(
     Some(k_box)
 }
 
-/// The most times [`narrow`] applies the operator.
-const NARROWINGS: u32 = 64;
-
-/// The root box `q` on the face held at `k`, narrowed: met with its
-/// Krawczyk image ([`image`]) until the meet stops shrinking. The image
-/// holds every solution in `q`, so each meet holds the one `q` does.
+/// The root box `q` on the face held at `k`, narrowed by its Krawczyk
+/// image ([`image`], [`one_arc::narrow`]).
 fn narrow<T: CertifiedBounds>(pair: &PairBoxes<'_, T>, (q, k): (Box4, usize)) -> Box4 {
     let free = free_of(k);
-    let mut q = q;
-    for _ in 0..NARROWINGS {
-        let Some(next) = image(pair, q, free, pair.jacobian(q)).and_then(|i| i.meet(q)) else {
-            return q;
-        };
-        if next == q {
-            return q;
-        }
-        q = next;
-    }
-    q
+    one_arc::narrow(
+        q,
+        |q| image(pair, q, free, pair.jacobian(q))?.meet(q),
+        |a, b| a == b,
+    )
 }
 
 /// The three coordinates a face held at `k` leaves free.
@@ -1131,8 +1121,9 @@ fn unreadable(wall: usize, e: super::SsiError) -> RowUnreadable {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 pub(in crate::ssi) mod tests {
     use geom::NurbsSurface;
+    use geom_core::scalar_map::Included as _;
     use geom_core::spline::KnotVector;
-    use geom_core::{CertifiedBounds, Interval, Point3, Real};
+    use geom_core::{CertifiedBounds, Point3};
 
     use super::super::ChartedNurbs;
     use super::super::one_arc::Shortfall;
@@ -1196,8 +1187,8 @@ pub(in crate::ssi) mod tests {
     fn an_end_on_a_domain_side_is_reached_by_the_root_there() {
         let (a, b) = walls();
         let (ia, ib) = (
-            a.map_scalar(<Interval as Real>::from_f64),
-            b.map_scalar(<Interval as Real>::from_f64),
+            a.included::<geom_core::Interval>(),
+            b.included::<geom_core::Interval>(),
         );
         let ends = [([0.5, 0.0, 0.5, 0.25], 3), ([0.5, 1.0, 0.5, 0.75], 3)];
         for eps in [1e-6, 1e-9, 1e-12] {
@@ -1323,7 +1314,7 @@ pub(in crate::ssi) mod tests {
         )
         .unwrap();
         let at = |v: Interval| {
-            line.map_scalar(|x| {
+            line.fixture_at(|x| {
                 if x == MARK {
                     v
                 } else {

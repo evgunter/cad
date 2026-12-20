@@ -9,6 +9,7 @@
 #![allow(missing_docs)]
 
 use geom::NurbsSurface;
+use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::{Bounds, Interval, Point3, Real};
 
@@ -37,7 +38,7 @@ fn kink_sheet() -> NurbsSurface<f64> {
 }
 
 fn lift(s: &NurbsSurface<f64>) -> NurbsSurface<Interval> {
-    s.map_scalar(Interval::from_f64)
+    s.included::<geom_core::Interval>()
 }
 
 fn contains(e: Interval, v: f64) -> bool {

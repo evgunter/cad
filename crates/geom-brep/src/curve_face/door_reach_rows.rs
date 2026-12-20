@@ -101,7 +101,13 @@ fn proposed<T: crate::ScalarLanes>(
 /// Where the placement puts a parameter read for itself, with no reach.
 fn alone(carrier: &Curve3<f64>, span: (f64, f64), t: f64) -> Option<OnSpan<f64>> {
     let span = Span::new(carrier, span);
-    let placed = place(&span, &[t], &[], &|_| false, band());
+    let placed = place(
+        &span,
+        &[t],
+        &[],
+        &|_| super::carrier_distance::RunReading::Off,
+        band(),
+    );
     assert!(placed.refused.is_empty(), "{t} is placed");
     placed.meetings.first().map(|m| m.1)
 }
@@ -228,8 +234,8 @@ fn at_interval_a_bisected_roots_bracket_is_the_members_spread() {
     };
     let (circle, wall, wide) = shallow_circle();
     let at = proposed(&circle, wide, &wall).candidate();
-    let carrier = circle.map_scalar(geom_core::lift::Stated(&point));
-    let surface = wall.map_scalar(geom_core::lift::Stated(&widened));
+    let carrier = circle.fixture_at(geom_core::lift::Stated(&point));
+    let surface = wall.fixture_at(geom_core::lift::Stated(&widened));
     let wide = (point(wide.0), point(wide.1));
     let found = proposed(&carrier, wide, &surface);
     let (lo, hi) = found.bracket();
@@ -447,8 +453,8 @@ fn at_interval_a_whole_turn_from_a_root_at_its_seam_reads_both_crossings() {
     let (circle, wall, near) = shallow_circle();
     let at = proposed(&circle, near, &wall).candidate();
     let point = |x: f64| Interval::from_bounds(x, x);
-    let carrier = circle.map_scalar(geom_core::lift::Stated(&point));
-    let surface = wall.map_scalar(geom_core::lift::Stated(&point));
+    let carrier = circle.fixture_at(geom_core::lift::Stated(&point));
+    let surface = wall.fixture_at(geom_core::lift::Stated(&point));
     let turn = 2.0 * core::f64::consts::PI;
     for (lo, hi) in [(at, at + turn), (at - turn, at)] {
         let span = Span::new(&carrier, (point(lo), point(hi)));

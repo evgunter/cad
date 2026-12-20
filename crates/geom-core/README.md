@@ -14,7 +14,7 @@ did not ask it to.
 | The ring and its instantiations | `src/real.rs`, `src/dual.rs`, `src/interval.rs`, `src/sym.rs`, `src/k_stats.rs` (the `Probe` recorder) |
 | Decisions and tolerance | `src/predicate.rs`, `src/tolerance.rs`, `src/bit_identity.rs` |
 | Refusal text | `src/told.rs` (`Told`, the told quantity a refusal's payload holds and a sentence quotes, and `Compared`, two of them told in their order: "A number told to a person" below), `src/readable.rs` (`Readable`, an `f64` spelled exactly, for text that must read back) |
-| Exact arithmetic | `src/exact.rs` (`two_sum`, the error-free transform a structural door decides a real identity with; `Expansion`), `src/exact/dyadic.rs` (`Dyadic`, an exact `m · 2^e`, and `decompose`, the home of an `f64`'s decode; the readers still on their own bits are listed in `work/tesslane/test-only-f64-decodes-read-their-own-bits.md` and `work/tesslane/quantitys-f64-decode-sits-below-its-home.md`), `src/exact/ring.rs` (`ExactRing`, the ring an exact predicate is evaluated in, and `det3`, the one body of every orientation determinant) |
+| Exact arithmetic | `src/exact.rs` (`two_sum`, the error-free transform a structural door decides a real identity with; `Expansion`), `src/exact/dd.rs` (`Dd`, double-double arithmetic, each operation a double-word algorithm with its error bound cited), `src/exact/dyadic.rs` (`Dyadic`, an exact `m · 2^e`, and `decompose`, the home of an `f64`'s decode; the readers still on their own bits are listed in `work/tesslane/test-only-f64-decodes-read-their-own-bits.md` and `work/tesslane/quantitys-f64-decode-sits-below-its-home.md`), `src/exact/ring.rs` (`ExactRing`, the ring an exact predicate is evaluated in, and `det3`, the one body of every orientation determinant) |
 | Linear algebra | `src/linalg.rs`, `src/linalg/` |
 | The planar arc carrier | `src/arc.rs` (`Arc2`: centre, radius and signed sweep, the one arc value `profile` and `geom-brep` share, and its one evaluation) |
 | Two coplanar circles | `src/arc/pair.rs` (`Circles`: the identity, external, reach, internal, nesting and secant margins and the radical foot and half-chord, from one `d`, `r₁ + r₂` and `r₁ − r₂`; `CirclesAt`, and `Circles2` in the plane: the foot and the chord's ends placed at the centres) |
@@ -259,7 +259,9 @@ feature (an end, a trim edge, another root), searched or closed form, is
 asked of the model in a form the crossing's sine does not enter (today:
 whether the curve comes within the band of the trim edge; whether the
 end's point lies within the band of the surface; whether the curve
-between the two roots stays within the band). Where the model puts the
+between the two roots stays within the band; whether a fillet ended at
+its leg's end, tangent there, stays within the band of the other leg).
+Where the model puts the
 two within the band of each other, the root and the feature are one
 meeting, which is the answer and where the body is split. Where it shows
 them apart, the side is read at the stored number, which stands on the
@@ -663,13 +665,28 @@ This section is where that rule's parts live.
   curve, searched or closed form, is a quotient of this kind, its
   residual over its crossing's sine, but a re-posing removes it: what is
   decided from that place is asked with none of that crossing's sine in
-  it (DL5.2), so the pole's reach does not apply to it. A read made
+  it (DL5.2), so the pole's reach does not apply to it. A tangent
+  joint is a place of the same kind as a crossing's root: it lies along
+  two of the body's curves where they agree within ε, it claims nothing
+  along them in any frame, and what is decided from it is asked with
+  none of its lever in it (today: a fillet's fit asks how far its arc
+  would move if the fillet ended at the leg's end). What is built from a
+  place is not decided from it: where the place's lever moves the body's
+  own points (today: a fillet's centre, which carries its arc, as the
+  sweep nears a half turn), no re-posing removes it, and the pose's band
+  reaches to the rounding reach as the least turn's pole's does. A read made
   before the extent it is
 consumed over exists (a trace read through a face chart's turn before
 the profile's loops resolve, a datum's turn before its readers) is a selection: its pose is decided over the
 session box, and its conditioning by the carriage that consumes it. A formula that loses digits where its
   result is decided (a squared residual over a small `2r`) is re-posed
-  (as a distance). A stored form that loses digits is re-minted in a
+  (as a distance). What a walk along a conic reads at a point is the
+  conic's own position against the surface, as a distance, and the
+  store and every reader take the same read. On a torus the walk steps
+  the surface's polynomial, formed at the point from that distance;
+  today its fourth-derivative bound comes from 16 values round the
+  turn. Its roots are crossings' roots, and nothing tests their
+  steepness. A stored form that loses digits is re-minted in a
   well-conditioned form: a conic is one of a family of placements
   behind the one `Conic` reading, held about its centre or about a
   point of the arc it serves with its parameter zero there; its

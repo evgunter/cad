@@ -167,10 +167,7 @@ fn from_carrier(c: &CarriedComponent<f64>, p: Point3<f64>) -> f64 {
 /// `pad_u`, `pad_v`), far past the rung at `s = 0.01` and inside it at
 /// `s = 10`. Larger walls are not read: at
 /// `ε = 1e-12` the plane's whole reading at `s = 100` cannot decide its
-/// limb 2, and at the default `ε` the sphere's at `s = 1000` settles no
-/// foot
-/// (`work/sectarms/a-sphere-against-a-spline-wall-a-kilometre-across-settles-no-foot.md`),
-/// each before any carry.
+/// limb 2 before any carry.
 #[test]
 fn a_rim_arc_is_carried_as_its_reading_fitted_it_with_its_pad_in_metres() {
     for s in [1e-2, 1.0, 10.0] {

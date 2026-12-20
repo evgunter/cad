@@ -217,7 +217,7 @@ impl SymRegistration {
 ///
 /// A frame reads it too, a third reader and another question: what its
 /// stored entries claim (`f64`: one rotation rounded; an enclosure: that
-/// rotation enclosed, so `RigidMotion::map_scalar` and `measured_frame`
+/// rotation enclosed, so `RigidMotion`'s walk and `measured_frame`
 /// treat them apart), and so which spelling of a seam the squaring mints
 /// take: at a point scalar the one well conditioned at every width, at an
 /// enclosure the one whose centred frame is the narrower
@@ -364,6 +364,7 @@ pub trait Real:
     Copy
     + Clone
     + Debug
+    + crate::sym::LaneBox
     + Add<Output = Self>
     + Sub<Output = Self>
     + Mul<Output = Self>
@@ -682,7 +683,7 @@ pub trait Real:
     /// each entry enclosed. `m` is a frame stated at a point scalar
     /// (columns `u`, `v`, `w`, read here), which claims the exact
     /// rotation it is the rounding of; this is the lift of that claim
-    /// into an enclosure ([`crate::RigidMotion::map_scalar`] across
+    /// into an enclosure (`RigidMotion`'s walk across
     /// kinds). A scalar with no such enclosure answers `None` (the
     /// default): a point scalar has none to give, and a scalar that also
     /// carries derivatives or symbolic forms holds the rotation in those
@@ -775,7 +776,7 @@ pub trait Real:
     /// enclosed, each step widened outward by an ulp or two (the row pins
     /// the width at `32u`); anywhere else, the plain enclosure, which is
     /// sound but carries the curve's size. A frame lifted from `f64` the
-    /// production way (`Curve3::map_scalar(Interval::from_f64)`) states
+    /// production way (`Curve3`'s walk) states
     /// its axis and seam as enclosures of the polar factor, not as
     /// points, so it reads the plain enclosure, about `10¹⁶u` of the
     /// belly wide at a far scale, and a decision on it escalates
@@ -2472,6 +2473,30 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     /// whereas a `None` the caller must destructure cannot be ignored.
     fn certified_bracket(self) -> Option<(f64, f64)>;
 
+    /// **This value's bracket, read as an `Interval`** (the lanes' bracket
+    /// read, [`crate::scalar_map::Reads::read_brackets`]): at `f64` the
+    /// point, which is the inclusion's ([`crate::lift::InclusionTarget::point`]);
+    /// at `Interval` the value itself; at the probe its `f64`'s point; at
+    /// `Sym` its numeric channel's own enclosure, the bracket ERROR-DESIGN
+    /// E12 puts through the read door, taken here outside it. A dual has
+    /// none: it is no enclosure (DL1).
+    fn bracket_read(self) -> crate::Interval;
+
+    /// **This value's bracket through the read door**, where the scalar
+    /// has a door and the value moves over the box it speaks for: the
+    /// value's certified bracket met with its expression's enclosure
+    /// (`sym::read`). `None` everywhere else, where
+    /// [`Self::certified_bracket`] is the read: a point scalar, an
+    /// interval, and a value whose expression holds no parameter of real
+    /// width. Required, as [`crate::sym::LaneBox`] is: a new certifying
+    /// scalar says whether it has a door.
+    fn door_bracket(self) -> Option<(f64, f64)>;
+
+    /// Whether this scalar has a read door at all: `false` where
+    /// [`Self::door_bracket`] is `None` for every value, so a caller can
+    /// skip building the values it would ask it of.
+    const DOOR: bool;
+
     /// `record`, held as this scalar holds a certifying door's record
     /// ([`Real::Carries`]): a constructor of a held record on the trait
     /// a dual does not implement. The other is the bridge
@@ -2705,6 +2730,17 @@ pub trait TangentTransport: Real {}
 /// (see the trait docs, and D4's Q1 residue for why ∞ is not poison
 /// here).
 impl CertifiedEnclosure for f64 {
+    fn bracket_read(self) -> crate::Interval {
+        <crate::Interval as crate::lift::InclusionTarget>::point(self)
+    }
+
+    const DOOR: bool = false;
+
+    /// A point has no door.
+    fn door_bracket(self) -> Option<(f64, f64)> {
+        None
+    }
+
     fn certified_bracket(self) -> Option<(f64, f64)> {
         (!self.is_nan()).then_some((self, self))
     }

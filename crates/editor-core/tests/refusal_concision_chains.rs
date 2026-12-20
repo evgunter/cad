@@ -222,7 +222,7 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "Split/Reduce/ConsecutiveOnSectors",
     "Split/Reduce/StaleVertex",
     "Split/Reduce/LoneVertex",
-    "Split/Reduce/NullEdgeAtVertex",
+    "Split/Reduce/NoCarrierAtVertex",
     "Split/Reduce/UnrecordedSide",
     "Split/Reduce/UncoveredFace",
     // work/germ/a-swept-arcs-radius-is-decided-at-the-profile-and-again-at-its-walls-witness.md
@@ -852,7 +852,7 @@ mod kernel {
             JunctionTurnWithinTolerance, JunctionCusp, CuspDoublesBackOverLeg,
             SeamTurnWithinTolerance, SeamArrivalOffDirection,
             SeamArrivalLeverTooShort, ContinuationTargetOffRay, NoCornerForFillet,
-            NoCornerOfPair, FilletOffsetLeverTooShort, FilletArcFlattenedInStorage,
+            NoCornerOfPair, FilletArcFlattenedInStorage,
             FilletCarrierBelowSceneResolution, ArcLegOnOpenFillet, ArcLegOnBoundArrival,
             SeamRetrimsArcFirstSide, NonpositiveLeg, NonpositiveFilletRadius,
             NonpositiveCircleRadius, NonpositiveRectangleSide, DegenerateArcSpec, ArcSweepNotShortOfFullTurn,
@@ -901,7 +901,7 @@ mod kernel {
             SectionGermsEscalated,
             SectionGermsUnordered, ApexSection, VertexNearConeAxis, ApexUndecided, NonFiniteSectorChord,
             UnderflowedSectorChord,
-            ConsecutiveOnSectors, StaleVertex, LoneVertex, NullEdgeAtVertex,
+            ConsecutiveOnSectors, StaleVertex, LoneVertex, NoCarrierAtVertex,
             UnrecordedSide, FaceReachUnread, UncoveredFace, PendingFace, CrossingInsertion, Euler,
             LineageRow,
         ];
@@ -2577,8 +2577,8 @@ fn split() -> Vec<(String, NodeErrorKind)> {
         ("StaleVertex", R::StaleVertex { vertex }),
         ("LoneVertex", R::LoneVertex { vertex }),
         (
-            "NullEdgeAtVertex",
-            R::NullEdgeAtVertex {
+            "NoCarrierAtVertex",
+            R::NoCarrierAtVertex {
                 vertex,
                 edge: topo::EdgeKey::default(),
             },
@@ -3218,8 +3218,8 @@ fn transform() -> Vec<(String, NodeErrorKind)> {
     use topo::TransformError as E;
     [
         (
-            "NullScaffold",
-            E::NullScaffold {
+            "NoCarrier",
+            E::NoCarrier {
                 edge: topo::EdgeKey::default(),
             },
         ),
@@ -3233,8 +3233,8 @@ fn transform() -> Vec<(String, NodeErrorKind)> {
     .into_iter()
     .map(|(n, e)| row(&format!("Transform/{n}"), NodeErrorKind::Transform(e)))
     .chain([row(
-        "Mirror/NullScaffold",
-        NodeErrorKind::Mirror(E::NullScaffold {
+        "Mirror/NoCarrier",
+        NodeErrorKind::Mirror(E::NoCarrier {
             edge: topo::EdgeKey::default(),
         }),
     )])
@@ -4694,16 +4694,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "FilletOffsetLeverTooShort",
-            P::FilletOffsetLeverTooShort {
-                side: FilletLeg::Incoming,
-                carrier_radius: l(0.2),
-                offset_radius: l(0.3),
-                least_lever: l(1e-12),
-                margin: l(1e-3),
-            },
-        ),
-        (
             "FilletArcFlattenedInStorage",
             P::FilletArcFlattenedInStorage {
                 turn: a(1e-9),
@@ -5087,7 +5077,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         (EscalatedAt::Door, Gate::FilletCornerArm),
         (EscalatedAt::Door, Gate::FilletLegReach),
         (EscalatedAt::Door, Gate::FilletLegFit),
-        (EscalatedAt::Door, Gate::FilletOffsetLever),
         (EscalatedAt::Door, Gate::FilletEnclosingCarrier),
         (EscalatedAt::Door, Gate::PathContinuationTargetOffset),
         (EscalatedAt::Door, Gate::PathSeamArrivalTurn),
@@ -6795,11 +6784,8 @@ fn every_check_finding_renders_within_the_budget() {
 /// turned off the axes, holds the needle as a cavity no aimed ray reads
 /// (each meets a wedge). At `f64` both doors read its role off the
 /// interval re-derivation of its volume, which decides it a void. At a
-/// dual, whose lane holds no values, a volume read off the walk's sums
-/// within their stated rounding is unresolved in that scalar
-/// (`SignLimit::Scalar`): a capability limit of the measurement, with no
-/// tolerance offered and no defect claimed: the cavity filed under one
-/// solid at a dual reads so through the structural door. A
+/// dual the same cavity builds and reads so, its role read at the base on
+/// the body copied out. A
 /// poisoned enclosure is the kernel's or the file's, pinned at topo's own
 /// door (`pieces::tests::a_poisoned_role_beside_two_pieces_offers_no_tolerance`).
 /// No row the window writes itself advises lowering the tolerance.
@@ -6824,8 +6810,7 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
     if (tol.eps() - 1e-9).abs() < 1e-15 {
         use geom_core::Dual64;
         use topo::AtRestPolicy as _;
-        use topo::construction::Construct as _;
-        let w = 10.5 * tol.eps();
+        let w = topo::test_support::needle_width(tol);
         // Turned off the axes: every aimed ray at the cavity meets a wedge
         // (a face it passes within the band of two edges of), where along
         // the axes a ray aimed at the cavity's end reads it.
@@ -6861,9 +6846,8 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
             ),
             want
         );
-        // At a dual the same Boolean refuses before any shell is sorted:
-        // point containment's side at infinity reads the needle's volume
-        // off the walk's sums, which no interval certifies there.
+        // At a dual the same Boolean builds the cavity: a role no aimed ray
+        // reads is read at the dual's base, on the body copied out.
         let at_rest = |b| Dual64::finish(b, tol).expect("the brick is at rest");
         let outer = at_rest(topo::Built::of(topo::test_support::brick::<Dual64>(
             (-1.0, 2.0),
@@ -6874,62 +6858,14 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
         let needle = at_rest(topo::Built::of(topo::test_support::turned_brick::<Dual64>(
             size, at, tol,
         )));
-        assert!(
-            matches!(
-                topo::subtract(&outer, &needle, tol),
-                Err(topo::BooleanError::Containment(
-                    topo::PointInSolidError::VolumeUncertified
-                ))
-            ),
-            "a dual's Boolean refuses the needle cavity on its volume"
-        );
-        // The same two shells filed under one solid at the dual: the
-        // structural door reads the cavity off the walk's sums, within
-        // their stated rounding.
-        let mut cavity =
-            topo::test_support::brick::<Dual64>((-1.0, 2.0), (-1.0, 2.0), (-1.0, 2.0), tol);
-        let void = topo::test_support::turned_brick::<Dual64>(size, at, tol)
-            .revert()
-            .expect("the needle reverts");
-        topo::graft_disjoint_all_keyed(&mut cavity, &void).expect("the needle grafts");
-        let solids: Vec<_> = cavity.solids().map(|(k, _)| k).collect();
-        cavity
-            .fold_solid_into(solids[1], solids[0])
-            .expect("one solid");
-        // Raw door: the cavity filed under one solid is no finished body; the
-        // refusal read is check 10's role read at a dual, not a verdict on it.
-        let source = match topo::test_support::classify_unvalidated_structural(&cavity, tol)
-            .expect_err("a dual reads no role for the needle cavity")
-        {
-            topo::ShellClassifyError::Corner { volume, .. } => *volume,
-            other => other,
-        };
-        assert!(
-            matches!(
-                source,
-                topo::ShellClassifyError::SignUnresolved {
-                    limit: topo::SignLimit::Scalar,
-                    ..
-                }
-            ),
-            "{source:?}"
-        );
-        let words = "the sign of a shell's volume cannot be read: a dual carries no interval \
-                     to certify its sums, and the volume lies within their stated rounding";
-        let ending = geom_core::NOT_YET_ENDING;
-        assert_eq!(
-            source.render(geom_brep::recourse::Reading::Build),
-            format!("{words}. {ending}")
-        );
-        let text = render(CheckEvidence::Unsupported {
-            source: source.clone(),
-        });
-        assert!(text.starts_with(head), "{text}");
-        assert!(text.ends_with(&format!("{words}. {ending}")), "{text}");
-        assert!(
-            !text.contains("tolerance") && !text.contains("defect"),
-            "{text}"
-        );
+        let cut = topo::subtract(&outer, &needle, tol).expect("the dual builds the needle cavity");
+        let dual_roles: Vec<topo::ShellRole> =
+            topo::classify_shells_structural(&cut.body().expect("a body").body, tol)
+                .expect("the dual reads the cavity at its base")
+                .iter()
+                .map(|c| c.role)
+                .collect();
+        assert_eq!(dual_roles, want, "the dual's roles are f64's");
     }
     // A band failure is the run's configuration, not the shell-role
     // decision: the finding forwards its payload and adds no lever.
@@ -6937,6 +6873,7 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
     let unowned = render(CheckEvidence::Escalated {
         source: topo::ShellClassifyError::Band { error },
     });
+    assert!(unowned.starts_with(head), "{unowned}");
     assert!(unowned.ends_with(&error.to_string()), "{unowned}");
     assert!(!unowned.contains("thicken"), "{unowned}");
     for (name, finding) in &check_findings() {

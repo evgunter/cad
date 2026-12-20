@@ -1140,20 +1140,26 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
     }
     let piece = |a: Point2<T>, b: Point2<T>, kind| SweptSeg { a, b, kind, ..seg };
     match seg.kind.get() {
-        profile::SegmentKind::Line { .. } => {
+        profile::SegmentKind::Line { stride } => {
             // A crease value is structure: the strip's `u` knots are the
             // sections' sub-arc breaks `k/m`, unioned, so a constant.
             // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
             //   place: a crease value of the compatible strip's u knots (the sections' sub-arc
             //   breaks k/m and a line's 0 and 1, unioned), where a line section is cut
-            let at = |u: f64| seg.a + (seg.b - seg.a) * T::from_f64(u);
-            let points: Vec<Point2<T>> = core::iter::once(seg.a)
-                .chain(cuts.iter().map(|&u| at(u)))
-                .chain(core::iter::once(seg.b))
+            let fractions: Vec<T> = core::iter::once(T::zero())
+                .chain(cuts.iter().map(|&u| T::from_f64(u)))
+                .chain(core::iter::once(T::one()))
                 .collect();
-            Ok(points
+            let last = fractions.len() - 2;
+            Ok(fractions
                 .windows(2)
-                .map(|w| piece(w[0], w[1], seg.kind))
+                .enumerate()
+                .map(|(i, f)| {
+                    let at = |u: T| stride.part(u).end_from(seg.a);
+                    let a = if i == 0 { seg.a } else { at(f[0]) };
+                    let b = if i == last { seg.b } else { at(f[1]) };
+                    piece(a, b, seg.kind.line_part(f[1] - f[0]))
+                })
                 .collect())
         }
         profile::SegmentKind::Arc {
@@ -1926,7 +1932,7 @@ pub(crate) fn f64_body_held_as_points<
                 .map(|slabs| {
                     slabs
                         .iter()
-                        .map(|w| Arc::new(w.map_scalar(geom_core::test_support::fixture::<T>)))
+                        .map(|w| Arc::new(w.fixture_at(geom_core::test_support::fixture::<T>)))
                         .collect()
                 })
                 .collect()

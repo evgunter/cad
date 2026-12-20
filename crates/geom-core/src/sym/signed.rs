@@ -348,6 +348,14 @@ fn enclose_form_deep(
     q.is_certified().then_some(q)
 }
 
+/// **The normal form's enclosure** over the session's brackets, through
+/// its atoms: the read door's second method (`sym::read`). The same
+/// enclosure the decision read takes of a `select`'s decision, of a
+/// whole form; `None` where an atom is not enclosable.
+pub(super) fn enclose_form(f: &Form, sess: &Session) -> Option<Interval> {
+    enclose_form_deep(f, &sess.params, &sess.atoms, 0)
+}
+
 /// `p` with every manifestly POSITIVE indeterminate of its content
 /// divided out. A factor that is `> 0` wherever it has a value moves
 /// neither the sign of the product nor its zero set, and dividing it

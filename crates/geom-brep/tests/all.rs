@@ -217,6 +217,8 @@ mod props_sphere_pole_arc;
 mod props_sphere_pole_side;
 #[path = "r2_probe_sphere_polar.rs"]
 mod r2_probe_sphere_polar;
+#[path = "review_two_doors_1.rs"]
+mod review_two_doors_1;
 #[path = "section_acceleration_review.rs"]
 mod section_acceleration_review;
 #[path = "section_bounds.rs"]
@@ -334,6 +336,8 @@ mod spline_pair_any_carrier;
 mod spline_pair_arc_rim;
 #[path = "ssi_limb3_one_arc.rs"]
 mod ssi_limb3_one_arc;
+#[path = "stopped_foot_rows.rs"]
+mod stopped_foot_rows;
 #[path = "stored_span_winding_bound.rs"]
 mod stored_span_winding_bound;
 
@@ -397,6 +401,8 @@ mod pcurve_spiric;
 mod r2_mesh7_door_probes;
 #[path = "span_reach_hunt.rs"]
 mod span_reach_hunt;
+#[path = "sphere_loop_junctions.rs"]
+mod sphere_loop_junctions;
 #[path = "tangent_gap_hull_reads_the_signed_separation.rs"]
 mod tangent_gap_hull_reads_the_signed_separation;
 #[path = "tangent_witness_reads_limb_2.rs"]

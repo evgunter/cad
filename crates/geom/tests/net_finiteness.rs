@@ -124,7 +124,7 @@ fn a_net_poisoned_in_one_channel_is_not_finite() {
 fn the_mirror_with_a_finite_first_channel_is_not_finite_either() {
     let s = mirrored_surface::<f64>();
     assert!(!s.is_finite());
-    assert!(!s.map_scalar(Dual::constant).is_finite());
+    assert!(!s.fixture_at(Dual::constant).is_finite());
 }
 
 /// What the masquerade is downstream, at the doors a consumer reaches
@@ -151,8 +151,8 @@ fn the_masquerade_evaluates_partly_finite_and_refuses_projection() {
     // The chart-image lane's own door (a foot point on the wall): a
     // poisoned Newton system converges nowhere and says so.
     assert!(
-        s.project(Point3::new(0.0, 0.0, 0.0)).is_err(),
-        "projection onto a poisoned chart must refuse, never return a best-effort foot"
+        s.project(Point3::new(0.0, 0.0, 0.0)).best.is_none(),
+        "projection onto a poisoned chart holds no iterate, never a best-effort foot"
     );
 }
 
@@ -160,7 +160,7 @@ fn the_masquerade_evaluates_partly_finite_and_refuses_projection() {
 #[test]
 fn the_widened_answer_survives_a_lift() {
     let s = Surface::Nurbs(Arc::new(masquerading_surface::<f64>()));
-    let sd = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
+    let sd = s.fixture_at(geom_core::lift::Stated(geom_core::Dual::constant));
     assert!(matches!(&sd, Surface::Nurbs(n) if !n.is_finite()));
 }
 

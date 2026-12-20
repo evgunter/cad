@@ -1193,7 +1193,7 @@ fn an_exact_image_certifies_no_worse_than_its_interpolant() {
             .collect();
         let feet: Vec<_> = ts
             .iter()
-            .map(|&t| wall.project_from_seed(carrier.eval(t), u1, t).unwrap())
+            .map(|&t| wall.project_from_seed(carrier.eval(t), u1, t).best.unwrap())
             .collect();
         let mut knots = vec![t0];
         knots.extend(&ts);

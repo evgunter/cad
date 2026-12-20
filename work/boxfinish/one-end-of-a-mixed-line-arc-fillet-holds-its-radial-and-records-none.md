@@ -3,6 +3,8 @@ id: one-end-of-a-mixed-line-arc-fillet-holds-its-radial-and-records-none
 kind: issue
 title: one end of a mixed line×arc fillet holds its radial (the straight leg's director turned) and records none, because radials are recorded per arc
 status: open
+priority: P2
+cost: M
 opened: 2026-12-13
 ---
 

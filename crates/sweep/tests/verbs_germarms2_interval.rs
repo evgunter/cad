@@ -153,10 +153,11 @@ fn same_door_or_escalated(direct: &BooleanError, reposed: &BooleanError, what: &
     assert_the_fixture_escape(&format!("{direct:?}"), reposed, what);
 }
 
-/// The one escape [`same_door_or_escalated`] admits, against the direct
-/// pose's answer `d`: an edge certification escalation at the narrowest
-/// band, of no germ-frame predicate, at the crossing insertion or the
-/// join's edge.
+/// The escapes [`same_door_or_escalated`] admits, against the direct
+/// pose's answer `d`, at the narrowest band and of no germ-frame
+/// predicate: an edge certification escalation at the crossing insertion
+/// or the join's edge, or the sector side read one decision on
+/// (`enters_material`), its enclosure inside the band's escalation.
 fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
     let r = format!("{reposed:?}");
     let band = geom_core::Band::linear(Tol::witness()).expect("a linear band");
@@ -172,6 +173,40 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
     // the axis, where the skew pose's re-posed line reads inside the zero
     // band at ε 1e-12; the mapped source then reads `[0, 1.06e-12]`, the
     // rounding fringe.
+    // Read about the line's closest approach, the edge door clears the
+    // incidence it read in band from the line's start, and the twin
+    // refuses one decision on: whether a sector enters material, its
+    // enclosure measured at `[−4.03e-12, 4.02e-12]`, inside the band's
+    // escalation, the rounding fringe again.
+    if let BooleanError::Escalated {
+        decision: topo::BooleanDecision::Coincidence(topo::Coincide::SectorSide, _),
+        diag,
+    } = reposed
+    {
+        assert_eq!(
+            diag.predicate,
+            Some("enters_material"),
+            "{what}: the escape admits its site's measured predicate alone; direct {d}, re-posed {r}"
+        );
+        let text = format!("{:?}", diag.margin);
+        let bound = |key: &str| -> f64 {
+            let at = text.find(key).map(|i| i + key.len());
+            let tail = at
+                .map(|i| &text[i..])
+                .unwrap_or_else(|| panic!("{what}: no `{key}` in {text}"));
+            let end = tail.find([',', ' ', '}']).unwrap_or(tail.len());
+            tail[..end]
+                .parse()
+                .unwrap_or_else(|e| panic!("{what}: `{key}` in {text}: {e}"))
+        };
+        let (lo, hi) = (bound("lo: "), bound("hi: "));
+        assert!(
+            -band.escalate() <= lo && lo <= 0.0 && 0.0 <= hi && hi <= band.escalate(),
+            "{what}: the sector side's enclosure [{lo:e}, {hi:e}] straddles zero inside the \
+             band's escalation; direct {d}, re-posed {r}"
+        );
+        return;
+    }
     let (source, site_predicate) = match reposed {
         BooleanError::CrossingInsertion { source, .. } => (source, "carrier_matches_mapped_source"),
         BooleanError::Join(j) => match j.error() {
@@ -179,7 +214,8 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
             _ => panic!("{what}: the only admitted escape is a certification escalation; got {r}"),
         },
         _ => panic!(
-            "{what}: the only admitted escape is a crossing-insertion or join edge's \
+            "{what}: the admitted escapes are a crossing-insertion, a join edge's \
+             or the sector side's \
              escalation; got {r}"
         ),
     };
