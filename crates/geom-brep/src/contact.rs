@@ -1047,8 +1047,14 @@ fn record<T: Decide>(
         PieceRead::Closing(_, end) => {
             let _recorded = end_read(p, end, arms, faces, band);
         }
-        PieceRead::Crossing(_) => {
-            let _recorded = crossing_sign(&factors(p, arms, faces), norms, band);
+        PieceRead::Crossing(sign) => {
+            let sign = match sign {
+                NonzeroSign::Positive => Sign::Positive,
+                NonzeroSign::Negative => Sign::Negative,
+            };
+            for f in &factors(p, arms, faces) {
+                let _recorded = factor_crosses(f, sign, norms, band);
+            }
         }
         PieceRead::Touching | PieceRead::Undecided(_) => {
             for f in &factors(p, arms, faces) {

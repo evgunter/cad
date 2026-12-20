@@ -3188,7 +3188,8 @@ mod tests {
 /// the apex is turned by `θ` about the ruling `(sin α, 0, cos α)`, at
 /// reach 1 in the witness band. D1 meters `sin θ · r(t)`, `r` the
 /// parallel radius, `0.479·t` along the ruling; the reader decides the
-/// same margin over each piece of its cover.
+/// same margin over each piece of its cover. The angles are review
+/// delta2's at `ε = 1e-9`, scaled with the run's ε ([`tilt`]).
 #[cfg(test)]
 mod cone_ruling_rows {
     #![allow(clippy::unwrap_used)]
@@ -3202,6 +3203,12 @@ mod cone_ruling_rows {
 
     fn band() -> Band {
         Band::linear(geom_core::Tol::witness()).unwrap()
+    }
+
+    /// The angle whose sine is `sine` at `ε = 1e-9`, scaled with the run's
+    /// ε, so every margin keeps its place against the band.
+    fn tilt(sine: f64) -> f64 {
+        (sine * band().zero() / 1e-9).asin()
     }
 
     fn reach() -> crate::ReachBounds<'static, f64> {
@@ -3275,8 +3282,8 @@ mod cone_ruling_rows {
 
     /// **P1, P2: a ruling D1 reads tangent at every point reads a touch.**
     /// Over `(1e-4, 1e-3)` the margin is at most `sin θ · 4.8e-4`, within
-    /// ε at `θ = 1e-7` and `3.3e-7`: D1 reads smooth at every station,
-    /// and so must the reader. Red where the ruling is levered at the
+    /// ε at `θ = 1e-7` and `3.3e-7` (`0.05ε` and `0.16ε`): D1 reads
+    /// smooth at every station, and so must the reader. Red where the ruling is levered at the
     /// reach (a crossing, the touch read contrary) or at the parallel
     /// radius bounded over the whole edge, and where must-carry refuses
     /// the edge at its span.
@@ -3284,7 +3291,7 @@ mod cone_ruling_rows {
     fn a_ruling_near_the_apex_within_the_band_reads_a_touch() {
         let (cone, carrier) = (cone(), ruling());
         let span = (1e-4, 1e-3);
-        for theta in [1e-7, 3.3e-7] {
+        for theta in [tilt(1e-7), tilt(3.3e-7)] {
             let plane = plane(theta);
             let stations = d1(&cone, &plane, &carrier, &[1e-4, 5.5e-4, 1e-3]);
             assert_eq!(stations, "SSS", "D1 at θ = {theta}");
@@ -3319,7 +3326,7 @@ mod cone_ruling_rows {
     /// read one order down.
     #[test]
     fn a_ruling_whose_margin_leaves_the_band_is_no_one_class() {
-        let (cone, carrier, plane) = (cone(), ruling(), plane(3.3e-7));
+        let (cone, carrier, plane) = (cone(), ruling(), plane(tilt(3.3e-7)));
         let span = (1e-3, 1.0);
         let stations = d1(&cone, &plane, &carrier, &[1e-3, 3e-3, 0.5, 1.0]);
         assert_eq!(stations, "SSTT", "D1 along the ruling");
@@ -3398,7 +3405,7 @@ mod cone_ruling_rows {
             Point3::new(r, 0.0, 0.0),
             geom::stated_direction(Vec3::unit_z()),
         );
-        let theta: f64 = 1e-7;
+        let theta = tilt(1e-7);
         let plane = Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(r, 0.0, 0.0),
