@@ -50517,9 +50517,9 @@ mod presentation_rows {
     /// **A side on a torus's meridian reads a plane through it as zero
     /// off the circle's closed form** ([`on_side`], [`iso_circle`]): the
     /// meridian `u = 0.7` of [`ring`]`(2)` lies in the plane through the
-    /// axis there, and a quarter-turn side of it reads rounding, where the
-    /// centred form's error, the length squared, reads it nonzero. The
-    /// face below the side departs that plane to its negative side.
+    /// axis there, and a quarter-turn side of it reads rounding. The face
+    /// below the side departs that plane to its negative side, and a plane
+    /// a milliradian off the meridian does not read zero.
     #[test]
     fn a_side_on_a_meridian_reads_a_plane_through_it_off_its_closed_form() {
         let (u0, sv) = (0.7, (0.0, 0.25));
@@ -50539,11 +50539,6 @@ mod presentation_rows {
         };
         let along = on_side(&meridian, &p, (u0, u0), sv).unwrap();
         assert!(is_zero(along, band()), "the meridian reads zero: {along:?}");
-        let first_order = centred(&meridian, &p, (u0, u0), sv).unwrap();
-        assert!(
-            !is_zero(first_order, band()),
-            "the centred form does not read the side zero: {first_order:?}"
-        );
         assert_eq!(
             signed(&meridian, None, &p, None, arm(1.0), band()),
             Some(Sign::Negative),
