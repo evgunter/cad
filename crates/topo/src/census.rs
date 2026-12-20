@@ -7326,13 +7326,24 @@ struct CurvedSameSide {
 }
 
 /// **A planar face pair the census cannot look at** ([`planar_face_pairs`]):
-/// its two faces, in the arm's order, and what its one finding leaves
-/// open.
+/// its two faces, in the arm's order, what did not read, and what its
+/// one finding leaves open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct UnreadPair {
     a: FaceKey,
     b: FaceKey,
     reason: Undecidable,
+    read: UnreadOf,
+}
+
+/// What an unread pair's reading did not decide.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UnreadOf {
+    /// Door 1 read the two carriers in band.
+    Carrier,
+    /// Door 1 decided one carrier, the faces facing the same way, and
+    /// the area the two share did not read ([`same_side_overlap`]).
+    Area,
 }
 
 /// What the census says of a pair whose carriers read in band and whose
@@ -7347,26 +7358,46 @@ const IN_BAND_MAY_OVERLAP: &str = "whether they lie on one plane, and so whether
     overlap behind them, cannot be read at this tolerance. Recourse: move one of them clear of \
     the band, or onto the other's plane";
 
+/// What the census says of an aligned pair on one plane whose shared
+/// area does not read and hides no overlap thicker than the band
+/// ([`unread_finding`]).
+const AREA_THIN: &str = "they lie on one plane facing the same way and share no area thicker \
+    than the tolerance band, but where their boundaries meet cannot be read. Recourse: move one \
+    of them clear of the other's boundary by more than the band, or onto it";
+
+/// What the census says of an aligned pair on one plane whose shared
+/// area does not read and may hide an overlap ([`unread_finding`]).
+const AREA_MAY_OVERLAP: &str = "they lie on one plane facing the same way, but whether they \
+    share area, and so whether the parts overlap behind them, cannot be read. Recourse: move one \
+    of them clear of the other's boundary by more than the band, or onto it";
+
 /// **An unread pair's one finding** (`[assertions]`): it names the two
-/// faces, and says whether it may hide an overlap of the two solids
-/// ([`Undecidable`]).
+/// faces, what did not read, and whether it may hide an overlap of the
+/// two solids ([`Undecidable`]).
 fn unread_finding(pair: UnreadPair) -> ValidationError {
     ValidationError::CensusUndecidable {
         a: EntityId::Face(pair.a),
         b: EntityId::Face(pair.b),
-        what: match pair.reason {
-            Undecidable::ThinInBand => IN_BAND,
-            Undecidable::MayOverlap => IN_BAND_MAY_OVERLAP,
+        what: match (pair.read, pair.reason) {
+            (UnreadOf::Carrier, Undecidable::ThinInBand) => IN_BAND,
+            (UnreadOf::Carrier, Undecidable::MayOverlap) => IN_BAND_MAY_OVERLAP,
+            (UnreadOf::Area, Undecidable::ThinInBand) => AREA_THIN,
+            (UnreadOf::Area, Undecidable::MayOverlap) => AREA_MAY_OVERLAP,
         },
         reason: pair.reason,
     }
 }
 
-/// [`unread_finding`] of the pair `a`, `b` with `reason`: one sample per
-/// reason (`test_support_samples`).
+/// [`unread_finding`] of the pair `a`, `b`, for `read` and `reason`: one
+/// sample per text (`test_support_samples`).
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn unread_sample(a: FaceKey, b: FaceKey, reason: Undecidable) -> ValidationError {
-    unread_finding(UnreadPair { a, b, reason })
+pub(crate) fn unread_sample(
+    a: FaceKey,
+    b: FaceKey,
+    read: UnreadOf,
+    reason: Undecidable,
+) -> ValidationError {
+    unread_finding(UnreadPair { a, b, reason, read })
 }
 
 /// **The planar face-pair arm** (`[assertions]`): two planar faces of
@@ -7387,7 +7418,14 @@ pub(crate) fn unread_sample(a: FaceKey, b: FaceKey, reason: Undecidable) -> Vali
 ///   faces share. That is interference however the boundaries coincide
 ///   around it, which is the case it exists for: two coincident copies,
 ///   or one nested flush in another, have no vertex strictly inside
-///   either and no pierce, only coincidences.
+///   either and no pierce, only coincidences. An area the reading does
+///   not decide is the pair's own one finding, as an aligned pair's in
+///   band is (below), never "no overlap": it hides none thicker than the
+///   band where the two share no wider slab ([`aligned_unread`]), and
+///   may hide one otherwise. The sweeps and arm 2 of
+///   [`sweep_cross_solid_backstop`] read the pair's cells and its two
+///   solids as they read any others; what the finding adds is the pair's
+///   name on the escalations of its cells.
 ///
 /// - **In band**: Door 1 reads the carriers' coincidence in band, or
 ///   escalates, and the pair is one the census cannot look at, its own
@@ -7409,9 +7447,8 @@ pub(crate) fn unread_sample(a: FaceKey, b: FaceKey, reason: Undecidable) -> Vali
 ///
 /// Any other pair the doors do not decide is not this arm's: a definite
 /// apart, a shared line and no area (the region door's
-/// `TouchingBoundary` with no interior witness), an overlap the faces'
-/// own reading does not decide, or any pair of a pass holding no region
-/// door, which runs no part of this arm. Its cells' meetings are read
+/// `TouchingBoundary` with no interior witness), or any pair of a pass
+/// holding no region door, which runs no part of this arm. Its cells' meetings are read
 /// by the sweeps like any others, so it is never silent.
 ///
 /// The pairs are found before the sweeps run, so each answers for its
@@ -7450,6 +7487,7 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                             a: fa.key,
                             b: fb.key,
                             reason,
+                            read: UnreadOf::Carrier,
                         };
                         match in_band_reading(
                             body,
@@ -7495,7 +7533,7 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                     });
                 }
             } else {
-                if let Ok(true) = same_side_overlap(
+                match same_side_overlap(
                     body,
                     geo,
                     |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
@@ -7506,11 +7544,18 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                     crate::chart_region::CarrierPremise::Decided,
                     band,
                 ) {
-                    found.same_side.push(FoundPair {
+                    Ok(true) => found.same_side.push(FoundPair {
                         a: fa.key,
                         b: fb.key,
                         margin,
-                    });
+                    }),
+                    Ok(false) => {}
+                    Err(_) => found.unread.push(UnreadPair {
+                        a: fa.key,
+                        b: fb.key,
+                        reason: aligned_unread(geo, fa, fb, band),
+                        read: UnreadOf::Area,
+                    }),
                 }
             }
         }
@@ -8847,6 +8892,8 @@ fn escalated(errors: &[ValidationError]) -> Vec<&'static str> {
         .collect()
 }
 pub(crate) mod point;
+#[cfg(test)]
+mod same_side_undecided;
 #[cfg(test)]
 mod segment_fuzz;
 #[cfg(test)]
@@ -14398,6 +14445,7 @@ mod tests {
             a: fa,
             b: fb,
             reason: Undecidable::ThinInBand,
+            read: UnreadOf::Carrier,
         };
         declared.add_unread(&[pair]);
         let edge = geo
@@ -14465,11 +14513,13 @@ mod tests {
                 a: first,
                 b: fb,
                 reason: Undecidable::ThinInBand,
+                read: UnreadOf::Carrier,
             };
             let may = UnreadPair {
                 a: second,
                 b: fb,
                 reason: Undecidable::MayOverlap,
+                read: UnreadOf::Carrier,
             };
             declared.add_unread(&[thin, may]);
             let mut pass = UnreadPass::default();
