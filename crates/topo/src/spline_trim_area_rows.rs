@@ -277,6 +277,14 @@ fn a_bodys_face_is_thin_where_the_band_is_wider_than_its_width_in_metres() {
         super::chart_side(&body, top, band(0.6, 0.7)),
         Err(ChartSideUnread::Thin)
     );
+    // The lever itself, not only its scale: the top's width in the chart
+    // is exactly `0.5`, which a lever of one would read past a band that
+    // ends at `0.49`. In metres it is under `0.46` (the dome's least
+    // stretch is about `0.74`), so the top is thin there too.
+    assert_eq!(
+        super::chart_side(&body, top, band(0.46, 0.49)),
+        Err(ChartSideUnread::Thin)
+    );
 }
 
 /// **A trim of more curved pieces than one reading may cut reads
