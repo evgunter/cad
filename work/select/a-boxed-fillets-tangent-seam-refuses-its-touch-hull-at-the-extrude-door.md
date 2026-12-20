@@ -4,7 +4,7 @@ kind: issue
 title: A boxed fillet's tangent seam with its plane wall refuses its touch hull (TangentHull) at the extrude door, from a box a millionth wide
 status: open
 opened: 2026-12-20
-priority: P2
+priority: P1
 refs: [fillet-side-and-centre-arcs-and-off-axis-hops-record-no-direction]
 ---
 
@@ -47,3 +47,9 @@ its `Bounds`.
 **The test that says it is closed.** `sweep`
 `a_boxed_filleted_rectangle_keeps_its_fillet_axes`, `#[ignore]`d on this
 stop, builds at `h = 0.01` and `0.1`; un-ignore it.
+
+## 2026-12-20: raised to P1 (BOXFINISH orchestrator)
+
+BOXFINISH's P1 `fillet-side-and-centre-arcs-and-off-axis-hops-record-no-direction` is parked on this row: its closing test stops
+here and nowhere else. A blocker takes the band of what waits on it
+(`work/README.md`).

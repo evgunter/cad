@@ -2,13 +2,12 @@
 id: fillet-side-and-centre-arcs-and-off-axis-hops-record-no-direction
 kind: issue
 title: Fillet, side and Center arcs and off-axis hops record no direction, so they still reach the doors as a quotient with width
-status: dispatched
-branch: boxfinish/side-arcs-record-radials
-pr: 9646
+status: parked
 opened: 2026-11-14
 priority: P1
 cost: M
 refs: [6963, a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners]
+blocked_on: [a-boxed-fillets-tangent-seam-refuses-its-touch-hull-at-the-extrude-door]
 ---
 
 
@@ -268,3 +267,14 @@ each parameter carrying its bracket as a drive mints it
 - **`Center` arcs and off-axis hops** hold no direction their
   construction keeps (the class table above), so there is nothing to
   record.
+
+## 2026-12-20: narrowed and parked (BOXFINISH orchestrator)
+
+PR 9646 landed the line×line half's fixture and closing test (the
+test `#[ignore]`d on the extrude door's seam). The side-arc recording
+is split to `a-fillet-side-arc-records-its-radials-once-a-tangent-arc-pair-validates-over-a-box` (P2, parked on `a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box`), since nothing validates a
+side arc over a box to measure a recording against. This row now
+waits on `a-boxed-fillets-tangent-seam-refuses-its-touch-hull-at-the-extrude-door` alone: when the door certifies the fillet's tangent
+seam, turn `a_boxed_filleted_rectangle_keeps_its_fillet_axes` on and
+close. The seam row is raised to P1 for that reason (a blocker takes
+the band of what waits on it, `work/README.md`).
