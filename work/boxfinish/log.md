@@ -4786,3 +4786,12 @@ PR 9650 (check 6 reads spline faces) merged as `06ac8be789`, with its second-rev
 - the mutant table names the rows that see the lever mutants;
 - the collapsed-side row gains the band-scale chart as a third way to lose the lever.
 The collapsed-side gap stays open as `work/boxfinish/a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it.md` (P1). All three sessions are archived.
+
+## 2026-12-20 21:05 — PR 9656 merged
+
+PR 9656 (the fillet seam's tangent touch) merged as `c509602ca6`, on the orchestrator's read of the last small commit set at `b08c0f80b8`, green at every step including `gate ok`. In that set:
+- The retry budget lives in the fixture. The forced-duplicates row now runs at 64 terms, 85 s in the hosted slow set, down from 351 s.
+- The "Mutant:" lines say what they see.
+- The implementer built main `bd01af7b21` under the store-key mutant: both rows are green there too, so it was main that lost the catch, not this PR. No fixture tried restores it. It is filed as `work/boxfinish/a-store-key-without-its-brackets-is-caught-by-no-row` (P2).
+- The body's upper sections and the `frozen` comment are corrected.
+It was a single review, so it has no experiment row. The sessions are archived.
