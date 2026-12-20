@@ -2325,7 +2325,7 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
         Axis::V => fy,
     };
     let second = match psi.linear() {
-        Some(n) => p.dotted(n, p.x, p.y).of.twice(axis),
+        Some(n) => p.dotted(n, p.x, p.y).twice(axis),
         None => {
             let (fw, fww) = p.along_twice(axis);
             psi.second(p.whole(), fw, fww)?
@@ -2374,7 +2374,7 @@ fn cornered(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band: Band) -> O
     let sign = at(xs.into() * ys.into());
     let (gaa, gbb, gab) = match psi.linear() {
         Some(n) => {
-            let d = p.dotted(n, p.x, p.y).of;
+            let d = p.dotted(n, p.x, p.y);
             (d.xx, d.yy, d.xy * sign)
         }
         None => {
@@ -3760,6 +3760,11 @@ impl Partials<Vec3<Interval>> {
     }
 }
 
+/// A [`Presented::dotted`] reading's key: `n`'s stored enclosures, their
+/// decorations included (a reading certifies only off a certified `n`),
+/// and the rectangle's bounds.
+type DottedKey = ([(u64, u64, u8); 3], [u64; 4]);
+
 /// **Which of `n·Φ`'s partials a reader reads** ([`Presented::dotted`]):
 /// the first ones and the mixed one, or all five.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3768,12 +3773,23 @@ enum Order {
     Second,
 }
 
-/// **`n·Φ`'s partials over a rectangle** ([`Presented::dotted`]), and
-/// whether they were read in the carrier's frame.
+/// **`n·Φ`'s first partials and its mixed one over a rectangle**
+/// ([`Presented::dotted_first`]).
 #[derive(Clone, Copy, Debug)]
-struct Dotted {
-    of: Partials<Interval>,
-    framed: bool,
+struct FirstPartials {
+    x: Interval,
+    y: Interval,
+    xy: Interval,
+}
+
+impl FirstPartials {
+    /// The first partial along `axis`.
+    fn along(&self, axis: Axis) -> Interval {
+        match axis {
+            Axis::U => self.x,
+            Axis::V => self.y,
+        }
+    }
 }
 
 /// **A face's part of a cell, presented**: a rectangle `R` whose image
@@ -3815,7 +3831,7 @@ struct Cache {
     image: std::cell::OnceCell<Point3<Interval>>,
     /// [`Presented::dotted`]'s last few readings, by direction,
     /// rectangle and order: a cell's readers ask the same few again.
-    dotted: std::cell::RefCell<Vec<([u64; 10], Order, Dotted)>>,
+    dotted: std::cell::RefCell<Vec<(DottedKey, Order, Partials<Interval>)>>,
 }
 
 /// What presenting a face in a cell came to.
@@ -4074,35 +4090,27 @@ impl<'a> Presented<'a> {
     /// none (a spline), and where that reading does not certify, they
     /// are the world jets dotted with `n`: `Φ_x, Φ_y, Φ_xy` as
     /// [`Self::jet_on`] reads them, the two others off the chart's jet.
-    fn dotted(&self, n: Vec3<Interval>, x: (f64, f64), y: (f64, f64)) -> Dotted {
+    fn dotted(&self, n: Vec3<Interval>, x: (f64, f64), y: (f64, f64)) -> Partials<Interval> {
         self.dotted_to(Order::Second, n, x, y)
     }
 
     /// [`Self::dotted`] for a reader of the first partials and the mixed
-    /// one alone: off the world jets, `Φ_xx` and `Φ_yy` are not read and
-    /// are the whole line.
-    fn dotted_first(&self, n: Vec3<Interval>, x: (f64, f64), y: (f64, f64)) -> Dotted {
-        self.dotted_to(Order::First, n, x, y)
+    /// one alone: off the world jets the two others are not read.
+    fn dotted_first(&self, n: Vec3<Interval>, x: (f64, f64), y: (f64, f64)) -> FirstPartials {
+        let Partials { x, y, xy, .. } = self.dotted_to(Order::First, n, x, y);
+        FirstPartials { x, y, xy }
     }
 
-    fn dotted_to(&self, order: Order, n: Vec3<Interval>, x: (f64, f64), y: (f64, f64)) -> Dotted {
+    fn dotted_to(
+        &self,
+        order: Order,
+        n: Vec3<Interval>,
+        x: (f64, f64),
+        y: (f64, f64),
+    ) -> Partials<Interval> {
         let key = {
-            let mut k = [0; 10];
-            for (slot, b) in k.iter_mut().zip([
-                n.x.lo(),
-                n.x.hi(),
-                n.y.lo(),
-                n.y.hi(),
-                n.z.lo(),
-                n.z.hi(),
-                x.0,
-                x.1,
-                y.0,
-                y.1,
-            ]) {
-                *slot = b.to_bits();
-            }
-            k
+            let cell = [x.0, x.1, y.0, y.1].map(f64::to_bits);
+            ([n.x, n.y, n.z].map(Interval::repr_bits), cell)
         };
         if let Some((_, _, d)) = self
             .cache
@@ -4118,16 +4126,13 @@ impl<'a> Presented<'a> {
             .surface
             .jet_along(n, (u.lo(), u.hi()), (v.lo(), v.hi()))
         {
-            Some(j) => Dotted {
-                of: self.map.chained(Partials {
-                    x: j.du,
-                    y: j.dv,
-                    xx: j.duu,
-                    xy: j.duv,
-                    yy: j.dvv,
-                }),
-                framed: true,
-            },
+            Some(j) => self.map.chained(Partials {
+                x: j.du,
+                y: j.dv,
+                xx: j.duu,
+                xy: j.duv,
+                yy: j.dvv,
+            }),
             None => {
                 let (fx, fy, fxy) = if (x, y) == (self.x, self.y) {
                     self.jet()
@@ -4148,10 +4153,7 @@ impl<'a> Presented<'a> {
                     xy: fxy,
                     yy: fyy,
                 };
-                Dotted {
-                    of: world.dot(n),
-                    framed: false,
-                }
+                world.dot(n)
             }
         };
         let mut cache = self.cache.dotted.borrow_mut();
@@ -19345,16 +19347,11 @@ fn centred(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option
 
 /// **`ψ`'s rate along each chart axis of `axes` over `x × y`**,
 /// `∇ψ·Φ_w`. For a linear `ψ` (`n·p`) it is `n·Φ_w` as
-/// [`Presented::dotted`] reads it. In the carrier's frame that reading
-/// takes each azimuth harmonic's range whole, so it is the rate's own
-/// range but for `v`'s functions read apart. On a chart with no frame
-/// it is read off the world jets, which take `Φ_w`'s components apart:
-/// where `n·Φ_w` is the small difference of large parts it is wide, so
-/// on a chart C¹ inside every cell ([`c1_chart`]) it is [`meet`] with its
-/// centred form, `n·Φ_w` at the middle plus `n·Φ_wx` and `n·Φ_wy` over the
-/// rectangle times the half-spans (the mean value theorem on `n·Φ_w`, the
-/// rectangle being convex), whose width is `n·Φ_w`'s own variation. Any
-/// other `ψ` reads [`Psi::rate`] over the image's box.
+/// [`Presented::dotted_first`] reads it: in the carrier's frame each
+/// azimuth harmonic's range is taken whole, so it is the rate's own range
+/// but for `v`'s functions read apart; on a chart with no frame, the
+/// world jets dotted. Any other `ψ` reads [`Psi::rate`] over the image's
+/// box.
 fn rates_on<const N: usize>(
     psi: &Psi,
     p: &Presented<'_>,
@@ -19374,22 +19371,8 @@ fn rates_on<const N: usize>(
             psi.rate(image, f)
         });
     };
-    let c1 = c1_chart(p.surface);
-    let order = if c1 { Order::Second } else { Order::First };
-    let Dotted { of: d, framed } = p.dotted_to(order, n, x, y);
-    if framed || !c1 {
-        return axes.map(|axis| d.along(axis));
-    }
-    let (xm, ym) = (geom::mid_param(x.0, x.1), geom::mid_param(y.0, y.1));
-    let (sx, sy) = (iv((x.0 - xm, x.1 - xm)), iv((y.0 - ym, y.1 - ym)));
-    let m = p.dotted_first(n, (xm, xm), (ym, ym)).of;
-    axes.map(|axis| {
-        let (wx, wy) = match axis {
-            Axis::U => (d.xx, d.xy),
-            Axis::V => (d.xy, d.yy),
-        };
-        meet(d.along(axis), m.along(axis) + wx * sx + wy * sy)
-    })
+    let d = p.dotted_first(n, x, y);
+    axes.map(|axis| d.along(axis))
 }
 
 /// [`rates_on`] along one axis.
@@ -19398,37 +19381,13 @@ fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64
     rate
 }
 
-/// **Whether `surface`'s chart is C¹ inside every cell**, so its first
-/// derivatives have no jump a mean value form would step over: every
-/// analytic chart, and a spline one whose knots hold no crease run
-/// (`KnotStructure::crease_runs`, a run of multiplicity at least the
-/// degree). The kernel holds every face chart C¹ by its knot structure
-/// (`docs/DESIGN.md`, "a wall keeps the cuts its author wrote … except
-/// where a face or edge carrier is not C¹"; the skin cuts at its joints
-/// and import splits at its door), so this guards a chart built past
-/// those doors; an approximated chart is not read.
-fn c1_chart(surface: &Surface<Interval>) -> bool {
-    match surface {
-        Surface::Plane { .. }
-        | Surface::Cylinder { .. }
-        | Surface::Cone { .. }
-        | Surface::Sphere { .. }
-        | Surface::Torus { .. }
-        | Surface::Spindle { .. } => true,
-        Surface::Nurbs(s) => [s.knot_values_u(), s.knot_values_v()]
-            .iter()
-            .all(|k| k.structure().crease_runs().next().is_none()),
-        Surface::Approx(_) => false,
-    }
-}
-
 /// **The meet of two enclosures of one value**: where both certify, the
 /// part they share; where either does not, the first, which is the
 /// reading the second only tightens. Two certified enclosures of one
 /// value share it, so disjoint ones are a defect in one of them: that
 /// meet asserts in a debug build and reads not-a-number, which certifies
-/// nothing. The one meet of [`rates_on`], [`Psi::gradient_norm`]'s
-/// graph arm and [`moved`].
+/// nothing. The one meet of [`Psi::gradient_norm`]'s
+/// graph arm and of [`moved`].
 fn meet(a: Interval, b: Interval) -> Interval {
     let both = shared_part(a, b);
     debug_assert!(
@@ -19464,8 +19423,6 @@ fn shared_part(a: Interval, b: Interval) -> Interval {
 /// along `u`, and at the apex. Red if a harmonic's range is read short
 /// of its crest or a leg's sign is wrong: the enclosure misses a
 /// sample.
-/// [`the_centred_rate_decides_a_ruling_near_a_graze_where_the_box_does_not`]
-/// is the row that goes red with the form off.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod rates_on_rows {
@@ -19567,7 +19524,7 @@ pub(crate) mod rates_on_rows {
     }
 
     #[test]
-    fn the_centred_rate_holds_the_rate_on_every_term() {
+    fn the_cones_rate_holds_the_rate_on_every_cell() {
         let missed = misses();
         assert!(missed.is_empty(), "the rate is held: {missed:#?}");
     }
@@ -19583,7 +19540,7 @@ pub(crate) mod rates_on_rows {
     /// ([`Presented::dotted`]) and excludes it. Red if the rate is read
     /// off the box.
     #[test]
-    fn the_centred_rate_decides_a_ruling_near_a_graze_where_the_box_does_not() {
+    fn the_framed_rate_decides_a_ruling_near_a_graze_where_the_box_does_not() {
         let surface = cone();
         let (n, psi) = plane(2e-3);
         let (x, y) = ((U0 + 0.015, U0 + 0.02), (0.5, 0.6));
@@ -19672,32 +19629,22 @@ pub(crate) mod rates_on_rows {
     /// `v`, through `(0, 0)`, `(0.5, 0)` and `(1, 0.5)` in `u`: a double
     /// knot at `u = 0.5` (multiplicity the degree), a C⁰ crease where
     /// `y`'s slope jumps from 0 to 1, each piece straight, so each piece's
-    /// second derivatives are certified zeros. With `flat` the knot is
-    /// dropped and the sheet is one straight piece.
-    fn sheet(flat: bool) -> Surface<Interval> {
+    /// second derivatives are certified zeros.
+    fn sheet() -> Surface<Interval> {
         use geom_core::Real as _;
         use geom_core::spline::{KnotVector, Knots};
         let knots = |k: Vec<f64>, degree: usize| {
             Knots::from(KnotVector::clamped(k, degree).unwrap()).lift(Interval::from_f64)
         };
         let p = |x: f64, y: f64, z: f64| Point3::new(at(x), at(y), at(z));
-        let (u_knots, row): (Vec<f64>, Vec<(f64, f64)>) = if flat {
-            (
-                vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
-                vec![(0.0, 0.0), (0.5, 0.25), (1.0, 0.5)],
-            )
-        } else {
-            (
-                vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0],
-                vec![
-                    (0.0, 0.0),
-                    (0.25, 0.0),
-                    (0.5, 0.0),
-                    (0.75, 0.25),
-                    (1.0, 0.5),
-                ],
-            )
-        };
+        let u_knots = vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0];
+        let row = [
+            (0.0, 0.0),
+            (0.25, 0.0),
+            (0.5, 0.0),
+            (0.75, 0.25),
+            (1.0, 0.5),
+        ];
         let points: Vec<Point3<Interval>> = row
             .iter()
             .flat_map(|&(x, y)| [p(x, y, 0.0), p(x, y, 1.0)])
@@ -19714,25 +19661,33 @@ pub(crate) mod rates_on_rows {
         ))
     }
 
-    /// **A chart is C¹ by its knots or the centred form is not asked.**
-    /// `c1_chart` reads the analytic cone and the straight sheet C¹ and
-    /// the creased sheet not, and the rate along `u` across the crease
-    /// holds both pieces' slopes, 0 and 1. Red if `c1_chart` misreads
-    /// either sheet, or if the guard is inverted (the cone rows above then
-    /// lose their centred form). Dropping the guard at `rates_on` leaves
-    /// this row green, measured on PR 8840 (hosted run `48530673258`): the
-    /// spline jet over a cell across the crease reads the second
-    /// derivative over `[−789, 730]` and even the middle's first over
-    /// `[0, 1]`, so the centred form is never the narrower reading there
-    /// and the guard holds the premise in place of the jet rather than
-    /// changing a reading today.
+    /// **A spline rectangle with no extent reads its jet as the whole
+    /// line**: [`sheet`] presented over the side `u = 0.3`, its own whole
+    /// rectangle flat, reads `(Φ_x, Φ_y, Φ_xy)` as the whole space, which
+    /// decides nothing. Red if the flat rectangle defers to its own whole
+    /// rectangle's jet ([`Presented::jet_on`] reading [`Presented::jet`]
+    /// while that jet is being read): the jet's cell is then initialised
+    /// from inside itself, which panics.
     #[test]
-    fn the_centred_rate_is_asked_only_on_a_chart_c1_by_its_knots() {
-        use super::c1_chart;
-        assert!(c1_chart(&cone()), "the cone is C¹");
-        assert!(c1_chart(&sheet(true)), "the straight sheet is C¹");
-        assert!(!c1_chart(&sheet(false)), "the creased sheet is not");
-        let surface = sheet(false);
+    fn a_flat_spline_rectangle_reads_its_jet_as_the_whole_line() {
+        let surface = sheet();
+        let (fx, fy, fxy) = presented(&surface, (0.3, 0.3), (0.2, 0.4)).jet();
+        assert!(
+            [fx, fy, fxy].iter().all(|w| [w.x, w.y, w.z]
+                .iter()
+                .all(|c| c.lo() == f64::NEG_INFINITY && c.hi() == f64::INFINITY)),
+            "the whole space: {fx:?} {fy:?} {fxy:?}"
+        );
+    }
+
+    /// **A rate across a spline's crease holds both pieces' slopes**:
+    /// [`sheet`] against the plane `y = 0`, over a cell across the crease
+    /// at `u = 0.5`, reads the rate along `u` over an enclosure holding 0
+    /// and 1. Red if the spline's jet over the cell is read as one smooth
+    /// piece's.
+    #[test]
+    fn a_rate_across_a_spline_crease_holds_both_pieces_slopes() {
+        let surface = sheet();
         let psi = Psi::Linear {
             n: Vec3::new(at(0.0), at(1.0), at(0.0)),
             q: Point3::new(at(0.0), at(0.0), at(0.0)),
@@ -20272,7 +20227,7 @@ fn sign_on(
             if !((side(*s, a) && side(*t, b)) || banded()) {
                 return None;
             }
-            let sine = p.dotted_first(n, p.x, p.y).of.xy / (n.norm() * fxy.norm());
+            let sine = p.dotted_first(n, p.x, p.y).xy / (n.norm() * fxy.norm());
             departing(sine * at(Side::into(*s) * Side::into(*t)))
         }
         Zero::Curve(s, c) => {
@@ -24020,10 +23975,7 @@ pub(crate) fn monotone(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)
     let l1 = lift(a * i11 + b * i12);
     let l2 = lift(a * i12 + b * i22);
     let rect = Presented::bare(surface, u, v);
-    let (j1, j2) = (
-        rect.dotted_first(l1, u, v).of,
-        rect.dotted_first(l2, u, v).of,
-    );
+    let (j1, j2) = (rect.dotted_first(l1, u, v), rect.dotted_first(l2, u, v));
     let (m11, m12, m21, m22) = (j1.x * at(du), j1.y * at(dv), j2.x * at(du), j2.y * at(dv));
     let half = at(0.5);
     let p12 = (m12 + m21) * half;
