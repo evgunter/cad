@@ -432,7 +432,7 @@ fn slab_reads(half: f64) -> (usize, Vec<String>) {
 ///
 /// At `± 0.3` a wall's ray stops at the top cap's turn about the
 /// crossing, whose margin is invalid
-/// (`work/boxfinish/a-walls-ray-stops-at-the-top-caps-turn-past-three-tenths.md`).
+/// (`work/readreach/a-walls-ray-stops-at-the-top-caps-turn-past-three-tenths.md`).
 #[test]
 fn a_door_slab_reads_its_side_by_every_faces_own_ray_over_a_wide_box() {
     let tol = Tol::witness();
