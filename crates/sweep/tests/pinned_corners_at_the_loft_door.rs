@@ -977,3 +977,24 @@ fn the_earliest_slab_names_the_refusal() {
         }
     }
 }
+
+#[test]
+fn ur_twisted_prism_probe() {
+    let tol = Tol::witness();
+    let poly = |pts: [(f64, f64); 4]| {
+        vec![bulge_loop(
+            pts.iter().map(|&(x, y)| (Point2::new(x, y), 0.0)).collect(),
+        )]
+    };
+    let sq = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+    let tr = [(-1.375, -1.0), (1.375, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+    let mut top = sq;
+    top.rotate_left(1);
+    let secs = vec![poly(sq), poly(tr), poly(top)];
+    let ps: Vec<SketchPlane<f64>> = [0.0, 1.0, 2.0]
+        .iter()
+        .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, *z)))
+        .collect();
+    let out = loft_body::<f64>(&secs, &ps, 2, tol);
+    panic!("UR twisted: {:?}", out.err());
+}
