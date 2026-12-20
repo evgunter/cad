@@ -200,16 +200,21 @@ fn a_tilted_cut_certifies_whole_at_narrow_widths() {
 /// on a later aim**, with the read door shut: no leaf is refused, and at
 /// least one side read in the drive answered on an aim after its first
 /// (the door watch), so the row cannot go vacuous, in 58 leaves (57
-/// splits; 2 of 537 side reads on a later aim). Red where an abandoned
-/// attempt leaves the leaf's record something its witness's does not:
-/// its escalations, which the leaf bisects on (the reader door's M1),
-/// or its verdicts, which part the leaf from its witness (its M5).
+/// splits; 2 of 537 side reads on a later aim). Red where an answering
+/// attempt's escalations are dropped (the reader door's M6: fewer
+/// leaves). The reader door's M1 and M5, an abandoned attempt's steps
+/// reaching the record, leave it green at this pin: main's crossing walk
+/// bisects these leaves where their escalations would. A rerouted box's
+/// record against its witness's is `topo`'s
+/// `review_a_box_answering_on_another_aim_holds_its_witness_record`, red
+/// under both.
 ///
 /// With the read door open (the shipped drive) no side read answers on a
 /// later aim, at this width or at lifts 0.2 to 0.8 over ±0.05 and ±0.15
 /// (measured): the read door decides the first aim's ray where the
 /// interval reading left it undecided. The box certifies in 12 leaves (11
-/// splits), every member across each building the witness's part.
+/// splits), every member across each building the witness's part. Red
+/// with the read door shut in the shipped drive (2 reads on a later aim).
 #[test]
 fn a_tilted_cut_read_on_a_later_aim_certifies_whole() {
     let half = 0.2;
