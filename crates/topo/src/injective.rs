@@ -14586,7 +14586,7 @@ fn present_plane_corner<'a>(
         return Err(Unpresented::Local(None));
     }
     // The cut at a vertex shared alone: the doc's guards (2), (3), then (1).
-    let past = past(if vertex_first { Side::XLo } else { Side::XHi }, at(vx));
+    let past = past(if vertex_first { Side::XHi } else { Side::XLo }, at(vx));
     let x = match c.on {
         OnShared::Alone
             if x.0 < vx
