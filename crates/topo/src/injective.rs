@@ -20411,6 +20411,7 @@ fn first_order(
             arm: CertificateArm::Departure,
         });
     }
+    crate::docbox_probe::set_cur(|| format!("{:?}/{:?} x u{:?} v{:?} y u{:?} v{:?}", x.face, y.face, x.u, x.v, y.u, y.v));
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
     let px = present(x, &ex, &near.vertices, band, &sx);
     let py = present(y, &ey, &near.vertices, band, &sy);
@@ -20995,6 +20996,16 @@ fn scratch_brief(q: &Presented<'_>) -> String {
     format!("{z}{}", if q.corner { "/c" } else { "" })
 }
 
+fn scratch_map(q: &Presented<'_>) -> String {
+    match &q.map {
+        Map::Affine { o, a, b } => format!(
+            "o({:?},{:?}) a({:?},{:?}) b({:?},{:?})",
+            (o[0].lo(), o[0].hi()), (o[1].lo(), o[1].hi()), (a[0].lo(), a[0].hi()), (a[1].lo(), a[1].hi()), (b[0].lo(), b[0].hi()), (b[1].lo(), b[1].hi())
+        ),
+        _ => "chart".to_string(),
+    }
+}
+
 fn scratch_psi(p: &Psi) -> &'static str {
     match p {
         Psi::Linear { .. } => "Linear",
@@ -21028,6 +21039,15 @@ fn read_apart(
     };
     if let Err(why) = got {
         crate::docbox_probe::count(|| format!("sep {kind}: {why}"));
+        if let Psi::Linear { n, q } = &psi {
+            let cur = crate::docbox_probe::cur();
+            let faces = cur.split(' ').next().unwrap_or("").to_string();
+            crate::docbox_probe::last(format!("sepfail Linear {why} {faces}"), || {
+                format!("{cur} | n {:?} q {:?} | qx map {:?} x {:?} y {:?} | qy map {:?} x {:?} y {:?}",
+                    n.map(|c| (c.lo(), c.hi())), q.map(|c| (c.lo(), c.hi())),
+                    scratch_map(qx), qx.x, qx.y, scratch_map(qy), qy.x, qy.y)
+            });
+        }
     }
     got.is_ok()
 }

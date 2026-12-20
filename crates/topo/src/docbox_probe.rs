@@ -50,3 +50,17 @@ pub(crate) fn take_counts() -> String {
         last.join(" || ")
     )
 }
+
+thread_local! {
+    static CUR: std::cell::RefCell<String> = Default::default();
+}
+
+pub(crate) fn set_cur(v: impl FnOnce() -> String) {
+    if on() {
+        CUR.with(|c| *c.borrow_mut() = v());
+    }
+}
+
+pub(crate) fn cur() -> String {
+    CUR.with(|c| c.borrow().clone())
+}
