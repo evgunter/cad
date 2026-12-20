@@ -219,8 +219,9 @@ fn a_domed_cubes_top_reads_its_charts_side_and_its_flip_is_refused() {
 /// It is `10⁻¹⁸` of the chord terms, under the rounding of each node's
 /// division out of homogeneous form; a raw sign of the rounded points
 /// read it `Negative`. Metered by its perimeter, the enclosure of the
-/// stored nodes straddles zero and reaches past the band's edge, so the
-/// winding escalates: exempt, and never a side.
+/// stored nodes straddles zero: `Zero` where the band holds all of it,
+/// an escalation where it reaches past the band's edge (which, depends
+/// on the run's ε), exempt either way, and never a side.
 #[test]
 fn a_thin_rational_triangle_never_reads_the_side_its_nodes_do_not_have() {
     let (f45, f44, f43) = (1_134_903_170.0_f64, 701_408_733.0_f64, 433_494_437.0_f64);
@@ -231,18 +232,24 @@ fn a_thin_rational_triangle_never_reads_the_side_its_nodes_do_not_have() {
         Piece::segment(p1, p2),
         Piece::segment(p2, o),
     ];
-    assert_eq!(signed_area_sign(chain), Err(ChartSideUnread::Undecided));
+    let read = signed_area_sign(chain);
+    assert!(
+        matches!(
+            read,
+            Err(ChartSideUnread::Thin | ChartSideUnread::Undecided)
+        ),
+        "the triangle reads no side: {read:?}"
+    );
 }
 
 /// **A face thinner than the band is exempt, though its area has a
-/// definite sign.** A counterclockwise rectangle `1` long and `10⁻¹²`
-/// wide, its nodes exact: its area `10⁻¹²` is positive beyond doubt, and
-/// a raw sign of it read `Positive`; its mean width `≈ 10⁻¹²` m is
-/// inside the witness band, so its traversal encodes no side the gate
-/// holds a bit against.
+/// definite sign.** A counterclockwise rectangle `1` long and a thousandth
+/// of the run's ε wide: its area is positive beyond doubt, and a raw sign
+/// of it read `Positive`; its mean width is inside the witness band, so
+/// its traversal encodes no side the gate holds a bit against.
 #[test]
 fn a_region_thinner_than_the_band_reads_no_side() {
-    let w = 1e-12;
+    let w = geom_core::Tol::witness().eps() * 1e-3;
     at_both_scalars(|scalar, sign| {
         let thin = polygon(&[[0.0, 0.0], [1.0, 0.0], [1.0, w], [0.0, w]]);
         assert_eq!(sign(thin.clone()), Err(ChartSideUnread::Thin), "{scalar}");
