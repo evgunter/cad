@@ -276,6 +276,16 @@
 //! which holds `ψ` wherever the step lies ([`Psi::corner_value`]). No
 //! separator reads a corner by membership.
 //!
+//! **A closed spline's join** is that junction with the edge itself:
+//! its two ends meet its one vertex only within its end tolerance, so a
+//! graph whose piece runs through the join has `γ` step there by the
+//! join's gap. A corner at the vertex is read off a root that is the
+//! hull of the two ends ([`graph_root`]), which holds `ψ` on either side
+//! of the step. A side or curve on the edge is read on the graph by
+//! membership on each side of the join, and across the step it is off
+//! the graph by up to the gap: conceded as the vertex's residual, DESIGN's
+//! "A side, and the order it is read at", not read ([`graph_slope`]).
+//!
 //! A plane concedes the band on a shared edge it holds only to the band
 //! ([`Banded`]): a second shared line whose direction's enclosure may
 //! be, and is not shown to be, the one the plane is built along, and a
@@ -2102,6 +2112,178 @@ fn arc_deriv(c: &Curve3<Interval>, t: (f64, f64)) -> Vec3<Interval> {
     }
 }
 
+/// **One lap of a span `(t₀, t₁)`**: its width `t₁ − t₀`, enclosed from
+/// its two ends. A lap is one pass of the span; a parameter `n` laps on
+/// is `t + n·(t₁ − t₀)`, and every reading that moves a parameter by
+/// laps reads this one width: a chart's pieces ([`Pieces`]) and its row
+/// across a join ([`ChartCurve::reduced`]), a carrier read past its span
+/// ([`CarrierLaps`]), a zero's parameters ([`Params`]) and a run
+/// unwrapped through a seam ([`edge_piece`]). Each step after it rounds
+/// outward, so a moved parameter's enclosure holds the exact one.
+fn lap_width((t0, t1): (f64, f64)) -> Interval {
+    at(t1) - at(t0)
+}
+
+/// Whether a carrier is a conic: periodic in its own parameter, a turn a
+/// lap, so it is read as it stands past its span ([`CarrierLaps`], the
+/// curve zero's [`Params`], [`Along::over`]).
+fn is_conic<T: geom_core::Real>(c: &Curve3<T>) -> bool {
+    matches!(c, Curve3::Circle(..) | Curve3::Ellipse(..))
+}
+
+/// **An edge's carrier read past its span by whole laps**: the edge's
+/// points and derivatives over parameters a reading has unwrapped past
+/// its span's end, through its join (a cyclic run of the edge's pieces
+/// through its seam, [`edge_piece`]; a graph's piece, root and
+/// direction, [`graph_pieces`]).
+///
+/// A conic is periodic in its own parameter, and an open edge has no
+/// join, so either is read as it stands. Any other closed edge is the
+/// loop its carrier draws over the span `(t₀, t₁)`: past the span's end
+/// the edge goes on from its start, so its point at `t + n·W`
+/// (`W = t₁ − t₀`) is its point at `t`. **Which laps are cut**
+/// ([`Self::parts`]): lap `n` is the parameters `[t₀ + n·W, t₁ + n·W]`,
+/// and two laps share their boundary, so a range `(a, b)` meets lap `n`
+/// exactly where `(a − t₁)/W ≤ n ≤ (b − t₀)/W`. Both quotients are
+/// enclosed over the enclosed width ([`lap_width`]), and `n` runs from
+/// the ceiling of the first's lower bound to the floor of the second's
+/// upper bound: every lap the exact range meets, and where a quotient's
+/// enclosure holds an integer, the laps on both sides of that boundary,
+/// never neither. **Why no parameter is missed**: each lap's part is the
+/// range less `n` widths, enclosed outward, so it holds `t − n·W` for
+/// every `t` of the range, and is clipped to the span; what the clip
+/// drops is off the span, so in another lap, whose own part holds it. A
+/// reading is the hull over the parts, so it holds the edge's points or
+/// derivatives at every parameter the range names.
+///
+/// **What closed means here.** The edge's two ends are one vertex
+/// ([`closed`]), so its carrier at the span's end and at its start lie
+/// within the edge's end tolerance of each other: the loop is closed to
+/// that tolerance, and a reading across the join holds the points on
+/// both sides of it, the step between them included. The derivative
+/// need not be continuous there (a kink at the join): a range across
+/// the join holds both sides' derivatives, so a reading that needs one
+/// sign of the derivative (a graph's advance, [`graph_slope`]) gets it
+/// only where both sides have it. A graph through the join reads the
+/// step at its root ([`graph_root`]).
+struct CarrierLaps<'c> {
+    c: &'c Curve3<Interval>,
+    /// The span, its two ends' outer bounds.
+    span: (f64, f64),
+    /// Both ends one vertex: a cyclic run of pieces through the seam
+    /// reads it ([`edge_piece`]).
+    closed: bool,
+}
+
+/// The most laps one reading's range meets. Every reader's range crosses
+/// at most one join, with a boundary's rounding either side of it
+/// ([`edge_piece`]'s run unwraps one lap past the span's end, a zero's
+/// parameters move a lap either way, [`Params::nearest`]); the count is
+/// a loop's, so a range meeting more is refused, not walked.
+const LAPS_READ: f64 = 4.0;
+
+impl<'c> CarrierLaps<'c> {
+    /// `c` over `span`, read by laps where the edge is `closed` and its
+    /// carrier no conic.
+    fn of(c: &'c Curve3<Interval>, span: (f64, f64), closed: bool) -> Self {
+        Self { c, span, closed }
+    }
+
+    /// An edge's carrier, closed where its ends are one vertex
+    /// ([`closed`]); `None` for null scaffolding.
+    fn of_rim(e: &'c Rim) -> Option<Self> {
+        let (c, span) = e.arc.as_ref()?;
+        Some(Self::of(c, (span.0.lo(), span.1.hi()), closed(e)))
+    }
+
+    /// Whether it is read by laps: a closed edge whose carrier is no
+    /// conic.
+    fn lapped(&self) -> bool {
+        self.closed && !is_conic(self.c)
+    }
+
+    /// `t` cut into the laps it meets, each moved back onto the span (the
+    /// type's doc); `t` itself where it is not read by laps. `None` (a
+    /// refusal) where the range is not finite or meets more than
+    /// [`LAPS_READ`] laps.
+    fn parts(&self, t: (f64, f64)) -> Option<Vec<(f64, f64)>> {
+        if !self.lapped() {
+            return Some(vec![t]);
+        }
+        let (t0, t1) = self.span;
+        let w = lap_width(self.span);
+        let first = ((at(t.0) - at(t1)) / w).lo().ceil();
+        let last = ((at(t.1) - at(t0)) / w).hi().floor();
+        if !(w.lo() > 0.0 && first.is_finite() && last.is_finite() && last - first < LAPS_READ) {
+            return None;
+        }
+        let mut parts = Vec::new();
+        let mut n = first;
+        while n <= last {
+            let back = iv(t) - w * at(n);
+            let (lo, hi) = (back.lo().max(t0), back.hi().min(t1));
+            if lo <= hi {
+                parts.push((lo, hi));
+            }
+            n += 1.0;
+        }
+        (!parts.is_empty()).then_some(parts)
+    }
+
+    /// `read` on each part of `t`, hulled by `join`; `None` where
+    /// [`Self::parts`] refuses.
+    fn over<T>(
+        &self,
+        t: (f64, f64),
+        read: impl Fn((f64, f64)) -> T,
+        join: fn(T, T) -> T,
+    ) -> Option<T> {
+        self.parts(t)?.into_iter().map(read).reduce(join)
+    }
+
+    /// The carrier over `t`, enclosed ([`arc_enclosure`] on each part,
+    /// its closed form on a part with no extent: a lap boundary the range
+    /// only touches, which the net door does not read).
+    fn enclosure(&self, t: (f64, f64)) -> Option<Point3<Interval>> {
+        let read = |p: (f64, f64)| {
+            if p.0 < p.1 {
+                arc_enclosure(self.c, p)
+            } else {
+                self.c.eval(iv(p))
+            }
+        };
+        self.over(t, read, point_hull)
+    }
+
+    /// The carrier's derivative over `t`, enclosed, as
+    /// [`Self::enclosure`] reads it ([`arc_deriv`]): a lap does not move a
+    /// derivative.
+    fn deriv(&self, t: (f64, f64)) -> Option<Vec3<Interval>> {
+        let read = |p: (f64, f64)| {
+            if p.0 < p.1 {
+                arc_deriv(self.c, p)
+            } else {
+                self.c.deriv(iv(p))
+            }
+        };
+        self.over(t, read, vec_hull)
+    }
+
+    /// The carrier at the parameters `u`, enclosed: its closed form on
+    /// each part.
+    fn eval(&self, u: Interval) -> Option<Point3<Interval>> {
+        self.over((u.lo(), u.hi()), |p| self.c.eval(iv(p)), point_hull)
+    }
+}
+
+fn point_hull(a: Point3<Interval>, b: Point3<Interval>) -> Point3<Interval> {
+    Point3::new(hull(a.x, b.x), hull(a.y, b.y), hull(a.z, b.z))
+}
+
+fn vec_hull(a: Vec3<Interval>, b: Vec3<Interval>) -> Vec3<Interval> {
+    Vec3::new(hull(a.x, b.x), hull(a.y, b.y), hull(a.z, b.z))
+}
+
 /// **`(S_u, S_v, S_uv)` over the chart rectangle `u × v`**, enclosed: a
 /// spline chart's off its restricted net
 /// ([`geom::NurbsSurface::rect_jet`]), an analytic carrier's by its
@@ -3371,27 +3553,51 @@ struct Along {
 }
 
 /// **Where a zero lies on its edge's carrier**: its parameters, and
-/// whether they are read modulo whole turns (a circle's or a curve's on
-/// a conic).
+/// what they repeat by: a turn where `periodic` (a circle's, and a
+/// curve zero's), or its edge's lap width where the zero is read on
+/// across a closed spline edge's join ([`CarrierLaps`]).
 #[derive(Clone, Copy, Debug)]
 struct Params {
     t: (f64, f64),
     periodic: bool,
+    /// The edge's lap width ([`lap_width`]), where the parameters repeat
+    /// by it rather than by a turn.
+    lap_width: Option<Interval>,
 }
 
 impl Params {
-    /// The parameters, a periodic one's moved by the whole turns (none,
-    /// or one either way) that leave them nearest `piece`.
+    /// **A curve zero's parameters on its edge `carrier` over `span`**:
+    /// read on across the join where the curve is `continued` through it
+    /// ([`Pieces`]), by its lap width where the carrier is no conic, so
+    /// that a graph through the join holds them a lap on
+    /// ([`Along::under_graph`]); by a turn otherwise.
+    fn of_curve(
+        t: (f64, f64),
+        carrier: &Curve3<Interval>,
+        span: (f64, f64),
+        continued: bool,
+    ) -> Self {
+        Self {
+            t,
+            periodic: true,
+            lap_width: (continued && !is_conic(carrier)).then(|| lap_width(span)),
+        }
+    }
+
+    /// The parameters moved by the whole periods (none, or one either
+    /// way) that leave them nearest `piece`: a lap where they have a lap
+    /// width, else a turn where periodic.
     fn nearest(self, (lo, hi): (f64, f64)) -> Option<(f64, f64)> {
-        let turns_of: &[f64] = if self.periodic {
+        let periods: &[f64] = if self.periodic || self.lap_width.is_some() {
             &[-1.0, 0.0, 1.0]
         } else {
             &[0.0]
         };
-        turns_of
+        periods
             .iter()
             .map(|&k| {
-                let s = iv(self.t) + turns(k);
+                let shift = self.lap_width.map_or_else(|| turns(k), |w| w * at(k));
+                let s = iv(self.t) + shift;
                 (s.lo(), s.hi())
             })
             .filter(|(a, b)| a.is_finite() && b.is_finite())
@@ -3477,10 +3683,14 @@ impl Along {
         let periodic = b
             .edges
             .get(edge)
-            .is_some_and(|r| matches!(r.arc, Some((Curve3::Circle(_), _))));
+            .is_some_and(|r| r.arc.as_ref().is_some_and(|(c, _)| is_conic(c)));
         Self {
             params: if of.whole {
-                params().map(|t| Params { t, periodic })
+                params().map(|t| Params {
+                    t,
+                    periodic,
+                    lap_width: None,
+                })
             } else {
                 None
             },
@@ -3581,7 +3791,7 @@ impl Along {
 /// it nearest the range, which may lie any number of turns off the
 /// image's sheet; that puts the parameters on the span's sheet, and
 /// [`Params::nearest`] then meets a piece unwrapped past the span by a
-/// turn. The relation reads the image's ends, each its joint's
+/// period, a circle's turn. The relation reads the image's ends, each its joint's
 /// enclosure ([`Use::image`]), which holds the image's own end. `None`
 /// for anything else.
 fn iso_params(surface: &Surface<Interval>, rim: &Rim, range: (f64, f64)) -> Option<(f64, f64)> {
@@ -10791,8 +11001,8 @@ fn present_curved_as<'a>(
             .wind(axis)
             .is_some_and(|k| k == 0 || periodic(piece.surface, axis))
     });
-    let lap = !chart.extends_past_span() || whole_turn(t0, t1);
-    let continued = closed(e) && lap && lattice;
+    let reads_laps = !chart.extends_past_span() || whole_turn(t0, t1);
+    let continued = closed(e) && reads_laps && lattice;
     // The curve is the zero: the shared edge, or at a vertex the pair
     // shares alone the arc read on through it.
     let zeroed = corner.is_some_and(|c| matches!(c.on, OnShared::Alone | OnShared::Run))
@@ -10866,7 +11076,11 @@ fn present_curved_as<'a>(
                                 edges: vec![e.key],
                                 vertex: None,
                                 whole: false,
-                                params: Some(Params { t, periodic: true }),
+                                params: Some(Params {
+                                    t,
+                                    periodic: true,
+                                    lap_width: None,
+                                }),
                                 on_edges: false,
                                 stops: Vec::new(),
                                 open: false,
@@ -10940,8 +11154,8 @@ fn present_curved_as<'a>(
                         along: shared.unwrap_or(Along {
                             edges: vec![e.key],
                             vertex: None,
-                            whole: matches!(carrier, Curve3::Circle(_) | Curve3::Ellipse(_)),
-                            params: Some(Params { t, periodic: true }),
+                            whole: is_conic(carrier),
+                            params: Some(Params::of_curve(t, carrier, (t0, t1), continued)),
                             on_edges: false,
                             stops: ends_at.into_iter().collect(),
                             open: false,
@@ -11346,12 +11560,12 @@ impl ChartCurve {
         acc
     }
 
-    /// **A run member read on its own piece, `n` whole laps on** ([`Lap`],
+    /// **A run member read on its own piece, `n` whole laps on** ([`LapPlace`],
     /// [`Pieces`]), as parts in [`Self::reduced`]'s form.
     ///
     /// - On its own lap (`n = 0`) it is [`Self::reduced`]'s reading.
     /// - A closed form (`geom_brep::Pcurve::extends_past_span`) evaluates
-    ///   anywhere, so it is read at the member's place, [`Lap::place`]: the
+    ///   anywhere, so it is read at the member's place, [`LapPlace::place`]: the
     ///   same parameters [`Pieces::params`] gives, on whatever span the
     ///   pieces were cut over (an edge's own, or the span a conic is read
     ///   through its join on, [`through_of`]).
@@ -11368,24 +11582,24 @@ impl ChartCurve {
     ///   span, have no deck lap, and read none.
     ///
     /// `None` where a lap moves the row by no deck element.
-    fn lapped(&self, lap: Lap) -> Option<Vec<(Interval, [Interval; 2])>> {
-        if lap.n == 0 {
-            return self.reduced(lap.t);
+    fn lapped(&self, place: LapPlace) -> Option<Vec<(Interval, [Interval; 2])>> {
+        if place.n == 0 {
+            return self.reduced(place.t);
         }
         if self.extends_past_span() {
-            return Some(vec![(lap.place(), [at(0.0); 2])]);
+            return Some(vec![(place.place(), [at(0.0); 2])]);
         }
         let (s0, s1) = self.span;
-        let own = at(s1) - at(s0);
-        let one_lap = lap.width.lo() <= own.hi() && own.lo() <= lap.width.hi();
-        if !(one_lap && s0 <= lap.t.lo() && lap.t.hi() <= s1) {
+        let own = lap_width(self.span);
+        let one_lap = place.width.lo() <= own.hi() && own.lo() <= place.width.hi();
+        if !(one_lap && s0 <= place.t.lo() && place.t.hi() <= s1) {
             return None;
         }
         let [Some((_, du)), Some((_, dv))] = [Axis::U, Axis::V].map(|axis| self.deck(axis)) else {
             return None;
         };
-        let n = lap.laps();
-        Some(vec![(lap.t, [du * n, dv * n])])
+        let n = place.laps();
+        Some(vec![(place.t, [du * n, dv * n])])
     }
 
     /// The point or image box over `parts`, in the frame; the whole line
@@ -11399,14 +11613,14 @@ impl ChartCurve {
     }
 
     /// [`Self::on`] of a run member ([`Self::lapped`]).
-    fn on_lap(&self, axis: Axis, lap: Lap) -> Interval {
-        self.point_over(self.lapped(lap))[axis.index()]
+    fn on_lap(&self, axis: Axis, place: LapPlace) -> Interval {
+        self.point_over(self.lapped(place))[axis.index()]
     }
 
     /// [`Self::rate`] of a run member ([`Self::lapped`]): a lap's shift does
     /// not move a derivative.
-    fn rate_lap(&self, axis: Axis, lap: Lap) -> Interval {
-        self.derivative_over(axis, self.lapped(lap), |row_t| {
+    fn rate_lap(&self, axis: Axis, place: LapPlace) -> Interval {
+        self.derivative_over(axis, self.lapped(place), |row_t| {
             self.row.rate_box(at(row_t.lo()), at(row_t.hi())).ok()
         })
     }
@@ -11458,7 +11672,7 @@ impl ChartCurve {
         if self.extends_past_span() || (s0 <= t.lo() && t.hi() <= s1) {
             return Some(vec![(t, [at(0.0); 2])]);
         }
-        let width = at(s1) - at(s0);
+        let width = lap_width(self.span);
         let lap_of = |x: f64| ((x - s0) / (s1 - s0)).floor();
         let (first, last) = (lap_of(t.lo()) - 1.0, lap_of(t.hi()) + 1.0);
         if !(s0 < s1 && first.is_finite() && last.is_finite() && last - first <= 3.0) {
@@ -12080,6 +12294,7 @@ fn present_wall<'a>(
                     params: Some(Params {
                         t: (t.lo(), t.hi()),
                         periodic: true,
+                        lap_width: None,
                     }),
                     on_edges: false,
                     stops: stops.into_iter().collect(),
@@ -12281,7 +12496,11 @@ fn present_walls<'a>(
                     edges: vec![e.key],
                     vertex: None,
                     whole: false,
-                    params: Some(Params { t, periodic: true }),
+                    params: Some(Params {
+                        t,
+                        periodic: true,
+                        lap_width: None,
+                    }),
                     on_edges: false,
                     stops: Vec::new(),
                     open: false,
@@ -17126,7 +17345,7 @@ type Node = (i64, usize);
 
 /// A run of consecutive lifts, each with the whole laps of the span that
 /// continue the curve through a closed edge's join: a member is the base
-/// piece `i` read `n` laps on ([`Lap`]). A row read across its join is
+/// piece `i` read `n` laps on ([`LapPlace`]). A row read across its join is
 /// read on the piece itself, so its image and rate take in no sliver of
 /// the next lap; its parameters ([`Pieces::params`]) are an outward
 /// enclosure of its place, which may reach a rounding into the next lap
@@ -17146,9 +17365,8 @@ struct Pieces<'c> {
     chart: &'c ChartCurve,
     column: Axis,
     t: Vec<Interval>,
-    /// One lap of the parameter, as the pieces were cut: the span's width,
-    /// enclosed from its two ends.
-    lap: Interval,
+    /// The span's lap width, as the pieces were cut ([`lap_width`]).
+    lap_width: Interval,
     continued: bool,
     wind: i64,
 }
@@ -17162,7 +17380,7 @@ impl<'c> Pieces<'c> {
             chart,
             column,
             t: pieces_of((t0, t1), PIECES),
-            lap: at(t1) - at(t0),
+            lap_width: lap_width((t0, t1)),
             continued,
             wind,
         }
@@ -17186,28 +17404,28 @@ impl<'c> Pieces<'c> {
         }
     }
 
-    /// A run member as a [`Lap`]: its piece, its laps, and the pieces'
+    /// A run member as a [`LapPlace`]: its piece, its laps, and the pieces'
     /// lap.
-    fn lap_of(&self, &((_, i), n): &(Node, i64)) -> Lap {
-        Lap {
+    fn place_of(&self, &((_, i), n): &(Node, i64)) -> LapPlace {
+        LapPlace {
             t: self.t[i],
             n,
-            width: self.lap,
+            width: self.lap_width,
         }
     }
 
-    /// A run member's parameters on the curve continued, [`Lap::place`]:
+    /// A run member's parameters on the curve continued, [`LapPlace::place`]:
     /// an outward enclosure of its piece moved on by its laps. An ordering,
     /// or a span between members, reads them, and a closed form is read at
     /// them ([`ChartCurve::lapped`]); a row read across its join is read on
     /// its piece and its laps.
     fn params(&self, member: &(Node, i64)) -> Interval {
-        self.lap_of(member).place()
+        self.place_of(member).place()
     }
 
     /// A member's image on `axis` ([`ChartCurve::on_lap`]).
     fn on(&self, axis: Axis, member: &(Node, i64)) -> Interval {
-        self.chart.on_lap(axis, self.lap_of(member))
+        self.chart.on_lap(axis, self.place_of(member))
     }
 
     /// **A member's advance along the column axis as its parameter
@@ -17218,24 +17436,24 @@ impl<'c> Pieces<'c> {
     /// whose enclosure holds zero is not told, and the piece is split or
     /// the run refused.
     fn advance(&self, member: &(Node, i64)) -> Option<Sign> {
-        column_advance(self.chart.rate_lap(self.column, self.lap_of(member)))
+        column_advance(self.chart.rate_lap(self.column, self.place_of(member)))
     }
 }
 
 /// **A run member's place on the curve continued** ([`Pieces`]): its
 /// piece's parameters `t`, its whole laps `n`, and the lap's `width` as
-/// the pieces were cut ([`Pieces::lap`]). Every reading of a member a lap
+/// the pieces were cut ([`Pieces::lap_width`]). Every reading of a member a lap
 /// on derives from this one value: its parameters ([`Self::place`],
 /// [`Pieces::params`]) and its image and rate ([`ChartCurve::lapped`]),
 /// so the two cannot disagree on any span the pieces are cut over.
 #[derive(Clone, Copy, Debug)]
-struct Lap {
+struct LapPlace {
     t: Interval,
     n: i64,
     width: Interval,
 }
 
-impl Lap {
+impl LapPlace {
     /// Its laps, as a scalar.
     fn laps(self) -> Interval {
         #[expect(
@@ -18828,7 +19046,7 @@ enum Psi {
         /// **A root**: the carrier's point at a parameter in `piece`,
         /// where `ψ` vanishes; `V`'s end parameter, held to the piece,
         /// where the graph lists a vertex `V`, and the piece's middle
-        /// elsewhere ([`graphs_of`]). [`Psi::corner_value`] reads `ψ`
+        /// elsewhere ([`graph_root`]). [`Psi::corner_value`] reads `ψ`
         /// off it.
         root: Point3<Interval>,
         /// Where the graph runs on along a next edge ([`graph_run`]).
@@ -18920,6 +19138,10 @@ impl Psi {
     /// `p` and the root's true point. Its width is the slope's times
     /// `|t·w|`: tight about a root near `p`, loose far from one, so the
     /// root is read at the vertex the corner is at ([`graphs_of`]).
+    /// Through a closed edge's join `γ` steps by the join's gap, as at a
+    /// run's junction; the root there is the hull of the edge's two ends
+    /// ([`graph_root`]), so the reading off it holds the reading off
+    /// either, on either side of the step.
     ///
     /// **Where the graph runs on along a next edge** ([`Junction`]), `γ`
     /// is the edge's graph up to some `s*` and the next edge's past it,
@@ -23302,44 +23524,42 @@ fn one_line(a: Vec3<Interval>, b: Vec3<Interval>) -> bool {
 /// The piece of the shared edge whose points can lie in the two
 /// presented images: a hull of parameters holding every one whose point
 /// the images' boxes may hold. A coarse pass finds the pieces that meet
-/// either box — through its seam, on a closed conic, the complement of
-/// the widest run that meets neither — and the hull's two ends are then
+/// either box — through its seam, on a closed edge, the complement of
+/// the widest run that meets neither, read past the seam by laps
+/// ([`CarrierLaps`]) — and the hull's two ends are then
 /// narrowed by bisection toward the first and last parameter that still
 /// meets. Each end only moves inward past pieces decided to meet
 /// neither box, so the hull keeps every parameter it must.
-fn edge_piece(
-    carrier: &Curve3<Interval>,
-    span: (Interval, Interval),
-    closed: bool,
-    boxes: &[Point3<Interval>],
-) -> Option<(f64, f64)> {
+fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64, f64)> {
     const DEPTH: u32 = 20;
-    let (t0, t1) = (span.0.lo(), span.1.hi());
-    let width = t1 - t0;
-    if !(width.is_finite() && width > 0.0) {
+    let (t0, t1) = laps.span;
+    let span_width = t1 - t0;
+    if !(span_width.is_finite() && span_width > 0.0) {
         return None;
     }
+    // A refused reading is read as meeting: the hull keeps its piece.
     let meets = |a: f64, b: f64| {
-        let enc = arc_enclosure(carrier, (a.min(b), a.max(b)));
-        boxes.iter().any(|&bx| overlap(enc, bx))
+        laps.enclosure((a.min(b), a.max(b)))
+            .is_none_or(|enc| boxes.iter().any(|&bx| overlap(enc, bx)))
     };
-    // The last piece ends at the span's own end, not at `t0 + width`,
-    // which rounds a step past it: the hull is the edge's parameters.
+    // The last piece ends at the span's own end, not at `t0 + span_width`,
+    // which rounds off it (on the ring's span, a step short): the hull is
+    // the edge's parameters.
     #[allow(clippy::cast_precision_loss)]
     let at_k = |k: usize| {
         if k == PIECES {
             t1
         } else {
-            t0 + width * (k as f64) / (PIECES as f64)
+            t0 + span_width * (k as f64) / (PIECES as f64)
         }
     };
     let hit: Vec<bool> = (0..PIECES).map(|k| meets(at_k(k), at_k(k + 1))).collect();
     let first = hit.iter().position(|&h| h)?;
     let last = hit.iter().rposition(|&h| h)?;
-    let conic = matches!(carrier, Curve3::Circle(..) | Curve3::Ellipse(..));
     // The run of pieces, in order, the hull spans: `(start, count)`,
-    // cyclic through the seam on a closed conic.
-    let (start, count) = if closed && conic && first == 0 && last == PIECES - 1 {
+    // cyclic through the seam on a closed edge, read past it by laps
+    // ([`CarrierLaps`]).
+    let (start, count) = if laps.closed && first == 0 && last == PIECES - 1 {
         // The widest cyclic run of misses; the hull is its complement.
         let mut best = (0usize, 0usize);
         for s in 0..PIECES {
@@ -23358,11 +23578,17 @@ fn edge_piece(
     } else {
         (first, last - first + 1)
     };
-    // Piece `k` of the run, unwrapped past the seam by one period.
+    // Piece `k` of the run, unwrapped past the seam by one lap, enclosed
+    // outward ([`lap_width`]).
+    let width = lap_width(laps.span);
     let piece = |k: usize| {
         let i = start + k;
-        let shift = if i >= PIECES { width } else { 0.0 };
-        (at_k(i % PIECES) + shift, at_k(i % PIECES + 1) + shift)
+        let (a, b) = (at_k(i % PIECES), at_k(i % PIECES + 1));
+        if i >= PIECES {
+            ((at(a) + width).lo(), (at(b) + width).hi())
+        } else {
+            (a, b)
+        }
     };
     let narrow = |(mut a, mut b): (f64, f64), from_left: bool| -> f64 {
         for _ in 0..DEPTH {
@@ -23399,12 +23625,13 @@ fn edge_piece(
 /// Where `t·c′` is
 /// decided positive over the piece, the projected piece is the graph of
 /// `γ` over `s`, whichever `t` was chosen. It lists the edge: `ψ` vanishes on the
-/// carrier over the piece. A curved side on a conic edge, and a side
-/// whose chart line is its edge's own line or circle, is the carrier
-/// past the edge's span too (through its join, a corner, or the
-/// rounding of a chart line against the stored carrier), so the piece
-/// also holds that side's parameters, a circle's or conic's moved by
-/// the whole turns that bring them nearest it.
+/// carrier over the piece. A curved side on a conic edge or read on
+/// through a closed edge's join, and a side whose chart line is its
+/// edge's own line or circle, is the carrier past the edge's span too
+/// (through its join, a corner, or the rounding of a chart line against
+/// the stored carrier), so the piece also holds that side's parameters,
+/// moved by the whole periods that bring them nearest it
+/// ([`Params::nearest`]): a turn, or a closed spline's lap.
 ///
 /// **At a vertex `V` the pair shares alone**, the edge is the one a
 /// curve presented past `V` lies on ([`Reading::Conic`] at a corner
@@ -23511,8 +23738,9 @@ fn graph_pieces<'a>(
         }
         _ => return None,
     };
-    let (carrier, span) = e.arc.as_ref()?;
-    let reached = edge_piece(carrier, *span, closed(e), &[px.whole(), py.whole()])?;
+    let laps = CarrierLaps::of_rim(e)?;
+    let span = laps.span;
+    let reached = edge_piece(&laps, &[px.whole(), py.whole()])?;
     // One face's side running on along its next edge: the graph leaves
     // its own edge for that one at the vertex the two share.
     let running = |p: &Presented<'_>| match &p.zero {
@@ -23525,7 +23753,7 @@ fn graph_pieces<'a>(
         (Some(r), _) | (None, Some(r)) => Some(RunEnd {
             edge: r.edge,
             vertex: r.end.pick((e.ends[0], e.ends[1])),
-            at: r.end.pick((span.0.lo(), span.1.hi())),
+            at: r.end.pick(span),
             end: r.end,
         }),
     };
@@ -23553,28 +23781,9 @@ fn graph_pieces<'a>(
         })
         .fold(reached, |(a, b), (c, d)| (a.min(c), b.max(d)));
     let middle = at(geom::mid_param(piece.0, piece.1));
-    let q0 = pmid(carrier.eval(middle));
+    let q0 = pmid(laps.eval(middle)?);
     let (hx, hy) = (heading(px, q0)?, heading(py, q0)?);
-    // The root `ψ` is read off at a corner ([`Psi::corner_value`]): the
-    // carrier at `V`'s end parameter held to the piece, where `V` is
-    // listed (the nearer of a closed edge's two), so that a corner at
-    // `V` is read across no more than its own offset from it; the
-    // piece's middle elsewhere. Any parameter in the piece is a root.
-    let held = |u: f64| held_to(u, piece);
-    let root = vertices
-        .first()
-        .and_then(|&v| {
-            [(e.ends[0], span.0.lo()), (e.ends[1], span.1.hi())]
-                .into_iter()
-                .filter(|&(w, _)| w == v)
-                .map(|(_, u)| {
-                    let h = held(u);
-                    (h, (h - u).abs())
-                })
-                .min_by(|a, b| a.1.total_cmp(&b.1))
-        })
-        .map_or(middle, |(u, _)| at(u));
-    let root = carrier.eval(root);
+    let root = graph_root(&laps, e.ends, vertices.first().copied(), piece)?;
     // Each running face's reach of the next edge: the graph runs on over
     // both where both run on along it.
     let runs = match end {
@@ -23588,10 +23797,11 @@ fn graph_pieces<'a>(
     // Any running face's root on the next edge is one: each lies on that
     // edge's graph over the face's reach, whose slopes `slope` hulls with
     // every other's, so the first is read.
-    let run = end
-        .zip(runs.first())
-        .map(|(end, r)| junction(carrier, piece, end, r));
-    let d = arc_deriv(carrier, piece);
+    let run = match end.zip(runs.first()) {
+        Some((end, r)) => Some(junction(&laps, piece, end, r)?),
+        None => None,
+    };
+    let d = laps.deriv(piece)?;
     // The graph over `t`: `t` is a choice, not a premise. Whichever it
     // is, the edge's advance along it over the piece is decided here, the
     // run's in [`graph_run`], and every sign is read against it by
@@ -23618,7 +23828,7 @@ fn graph_pieces<'a>(
     // a pair that reads apart over that direction is read apart on it.
     let square = end
         .as_ref()
-        .and_then(|end| square_to_both(px, py, unit(vmid(carrier.deriv(at(end.at))))?));
+        .and_then(|end| square_to_both(px, py, carrier_direction(&laps, (end.at, end.at))?));
     let on = On {
         edges: vec![e.key],
         vertices,
@@ -23627,9 +23837,56 @@ fn graph_pieces<'a>(
         banded: Banded::default(),
     };
     Some(
-        over_each(square, unit(vmid(carrier.deriv(middle))), over)
-            .map(move |psi| (psi, on.clone())),
+        over_each(
+            square,
+            carrier_direction(&laps, (middle.lo(), middle.hi())),
+            over,
+        )
+        .map(move |psi| (psi, on.clone())),
     )
+}
+
+/// **The graph's root** ([`Psi::Graph`]'s `root`): the carrier at a
+/// parameter of `piece`. Where the graph lists a vertex `V`, it is `V`'s
+/// end parameter held to the piece (the nearer of a closed edge's two),
+/// so that a corner at `V` is read across no more than its own offset
+/// from it ([`Psi::corner_value`]); the piece's middle elsewhere.
+///
+/// **The join, read as a junction of the edge with itself.** A closed
+/// edge's two ends meet `V` only within their end tolerances, so where
+/// the piece runs through the edge's join `γ` steps there by the join's
+/// gap, as it does at a run's [`Junction`] between two edges. The held
+/// parameter is then the join itself, a lap boundary, which
+/// [`CarrierLaps`] reads on both laps: the root is the hull of the edge's
+/// two ends, and `ψ` read off it holds the reading off either end, so a
+/// corner is held on whichever side of the step its points lie, as the
+/// junction's hull holds it. `None` where the carrier is not read there.
+fn graph_root(
+    laps: &CarrierLaps<'_>,
+    ends: [VertexKey; 2],
+    vertex: Option<VertexKey>,
+    piece: (f64, f64),
+) -> Option<Point3<Interval>> {
+    let (t0, t1) = laps.span;
+    let at_vertex = vertex.and_then(|v| {
+        [(ends[0], t0), (ends[1], t1)]
+            .into_iter()
+            .filter(|&(w, _)| w == v)
+            .map(|(_, u)| {
+                let h = held_to(u, piece);
+                (h, (h - u).abs())
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+    });
+    let u = at_vertex.map_or_else(|| geom::mid_param(piece.0, piece.1), |(u, _)| u);
+    laps.eval(at(u))
+}
+
+/// **The carrier's direction over `t`**, read through its laps: the
+/// graph's direction of choice ([`graphs_of`]), and the edge's tangent a
+/// run's square direction is oriented by. A choice, not a premise.
+fn carrier_direction(laps: &CarrierLaps<'_>, t: (f64, f64)) -> Option<Vec3<f64>> {
+    unit(vmid(laps.deriv(t)?))
 }
 
 /// **The graph over each direction where the graph over it builds**, in
@@ -23728,7 +23985,7 @@ fn graph_run(
     if closed(o) {
         return None;
     }
-    let reached = edge_piece(other, *other_span, false, &[image])?;
+    let reached = edge_piece(&CarrierLaps::of_rim(o)?, &[image])?;
     let at_vertex = End::of(o, end.vertex)?;
     let u = at_vertex.pick((other_span.0.lo(), other_span.1.hi()));
     // The direction is `away · onward`: which way the other edge's
@@ -23747,12 +24004,17 @@ fn graph_run(
 /// graph lists the run's vertex at an open edge's end, `from` is the
 /// graph's root there ([`graph_pieces`]), by the same hold of the same
 /// parameter.
-fn junction(carrier: &Curve3<Interval>, piece: (f64, f64), end: RunEnd, r: &RunReach) -> Junction {
-    Junction {
-        from: carrier.eval(at(held_to(end.at, piece))),
+fn junction(
+    carrier: &CarrierLaps<'_>,
+    piece: (f64, f64),
+    end: RunEnd,
+    r: &RunReach,
+) -> Option<Junction> {
+    Some(Junction {
+        from: carrier.eval(at(held_to(end.at, piece)))?,
         onto: r.onto,
         onward: end.onward(),
-    }
+    })
 }
 
 /// **A run's other edge, as [`graph_run`] reads it**: its derivative
@@ -23791,7 +24053,10 @@ impl RunReach {
 /// of a rigorous enclosure of `t·c′` over every parameter the images can
 /// hold ([`edge_piece`]) makes the stored edge strictly monotone over
 /// `s` there, so `γ` is a function and the graph is zero on its edge's
-/// carrier over the piece, which [`sign_on`] reads by membership for a
+/// carrier over the piece (through a closed edge's join, on each side of
+/// it: the step between its ends is read at the root, [`graph_root`],
+/// and conceded as the vertex's residual, DESIGN "A side, and the order
+/// it is read at"), which [`sign_on`] reads by membership for a
 /// side or curve on the edge, and by value off the graph's root for a
 /// corner at its listed vertex ([`Psi::corner_value`]). The
 /// magnitude is not dropped: each edge's slope `m·c′ / advance` is
@@ -34881,17 +35146,25 @@ mod presentation_rows {
                 Interval::from_bounds(-0.1, 0.1),
             )
         };
-        let (a, b) = edge_piece(&line, (iv0(0.0), iv0(10.0)), false, &[bx(2.0, 3.0)]).unwrap();
+        let (a, b) =
+            edge_piece(&CarrierLaps::of(&line, (0.0, 10.0), false), &[bx(2.0, 3.0)]).unwrap();
         assert!(
             a <= 2.0 && 3.0 <= b,
             "every held parameter kept: ({a}, {b})"
         );
         assert!(1.5 < a && b < 3.5, "and narrowed to them: ({a}, {b})");
-        assert!(edge_piece(&line, (iv0(0.0), iv0(10.0)), false, &[bx(20.0, 30.0)]).is_none());
+        assert!(
+            edge_piece(
+                &CarrierLaps::of(&line, (0.0, 10.0), false),
+                &[bx(20.0, 30.0)]
+            )
+            .is_none()
+        );
         // A hull reaching the span's end ends at it: over `(−0.4, 1.3)`,
         // `−0.4 + 1.7` rounds a step past `1.3`. Red if the last piece's
         // end is computed from the width.
-        let (_, b) = edge_piece(&line, (iv0(-0.4), iv0(1.3)), false, &[bx(1.2, 2.0)]).unwrap();
+        let (_, b) =
+            edge_piece(&CarrierLaps::of(&line, (-0.4, 1.3), false), &[bx(1.2, 2.0)]).unwrap();
         assert!(b == 1.3, "the hull ends at the span's own end: {b:e}");
     }
 
@@ -35742,6 +36015,7 @@ mod presentation_rows {
                     params: Some(Params {
                         t: (0.0, 0.02),
                         periodic: true,
+                        lap_width: None,
                     }),
                     on_edges: true,
                     stops: vec![vertex(1)],
@@ -38400,6 +38674,7 @@ mod presentation_rows {
                     params: Some(Params {
                         t: u,
                         periodic: true,
+                        lap_width: None,
                     }),
                     on_edges: true,
                     stops,
@@ -55860,6 +56135,7 @@ mod presentation_rows {
                     params: Some(Params {
                         t: (a, a + 0.02),
                         periodic: true,
+                        lap_width: None,
                     }),
                     on_edges: true,
                     stops: Vec::new(),
@@ -55955,6 +56231,7 @@ mod presentation_rows {
                     params: Some(Params {
                         t: (at - 0.01, at + 0.01),
                         periodic: true,
+                        lap_width: None,
                     }),
                     on_edges: true,
                     stops: Vec::new(),
@@ -56087,6 +56364,7 @@ mod presentation_rows {
                     params: Some(Params {
                         t: (a, a + 0.03),
                         periodic: true,
+                        lap_width: None,
                     }),
                     on_edges: true,
                     stops: Vec::new(),
@@ -56200,6 +56478,7 @@ mod presentation_rows {
                     params: Some(Params {
                         t: (along.0 + 1.0, along.1 + 1.0),
                         periodic: false,
+                        lap_width: None,
                     }),
                     on_edges: true,
                     stops: vec![vertex(1)],
@@ -56448,7 +56727,14 @@ mod presentation_rows {
             (onto.x - 0.2f64.cos()).abs() < 0.02 && (onto.y - 0.2f64.sin()).abs() < 0.02,
             "the next edge's root at the reach's first parameter: {onto:?}"
         );
-        let j = junction(&circle(), (0.5, 0.9), end, &r);
+        let carrier = circle();
+        let j = junction(
+            &CarrierLaps::of(&carrier, (0.0, 1.0), false),
+            (0.5, 0.9),
+            end,
+            &r,
+        )
+        .expect("the carrier read");
         let from = pmid(j.from);
         assert!(
             (from.x - 0.9f64.cos()).abs() < 1e-12 && (from.y - 0.9f64.sin()).abs() < 1e-12,
@@ -56607,6 +56893,7 @@ mod presentation_rows {
                     params: Some(Params {
                         t: u,
                         periodic: true,
+                        lap_width: None,
                     }),
                     on_edges: true,
                     stops: Vec::new(),
@@ -57010,6 +57297,7 @@ mod presentation_rows {
                         params: Some(Params {
                             t: (-d, 0.02),
                             periodic: true,
+                            lap_width: None,
                         }),
                         on_edges: true,
                         stops: Vec::new(),
@@ -57068,6 +57356,7 @@ mod presentation_rows {
                         params: Some(Params {
                             t: (-d, 0.02),
                             periodic: true,
+                            lap_width: None,
                         }),
                         on_edges: true,
                         stops: vec![vertex(1)],
@@ -65628,7 +65917,7 @@ mod lap_rows {
         ] {
             let p = Pieces::of(&c, Axis::U, span, true);
             let m = ((0, i), 1);
-            assert!(c.lapped(p.lap_of(&m)).is_none(), "{what}: no deck lap");
+            assert!(c.lapped(p.place_of(&m)).is_none(), "{what}: no deck lap");
             assert_eq!(p.advance(&m), None, "{what}: no advance a lap on");
         }
     }
@@ -71787,7 +72076,7 @@ mod lap_review_rows {
                                     "trial {trial} n {n} i {i} {axis:?}: new {new:?} not in old {old:?}"
                                 );
                             }
-                            let rate = c.rate_lap(axis, p.lap_of(&m));
+                            let rate = c.rate_lap(axis, p.place_of(&m));
                             let mid = 0.5 * (t.lo() + t.hi());
                             let truth = c.rate(axis, at(mid));
                             assert!(
@@ -72360,7 +72649,7 @@ mod lap_review_rows {
     }
 
     /// **A member's parameters enclose its exact place, outward**
-    /// ([`super::Lap::place`]). The last piece a lap back ends exactly at
+    /// ([`super::LapPlace::place`]). The last piece a lap back ends exactly at
     /// the span's start, `t₁ − (t₁ − t₀)`, and the first a lap on starts
     /// exactly at its end, on spans whose ends are not dyadic; and two
     /// consecutive members meet, on every lap. Red where the place is
@@ -72392,5 +72681,440 @@ mod lap_review_rows {
                 }
             }
         }
+    }
+}
+
+/// **A closed edge's carrier is read past its span by whole laps**
+/// ([`CarrierLaps`], [`edge_piece`]'s cyclic run through the seam, a
+/// graph's root and direction through the join).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod carrier_lap_rows {
+    use super::{
+        Along, CarrierLaps, Interval, Params, Point3, Psi, Rim, Vec3, at, carrier_direction,
+        edge_piece, graph_root, graph_slope, lap_width,
+    };
+    use crate::{EdgeKey, VertexKey};
+    use geom::Curve3;
+    use geom_core::Bounds as _;
+    use geom_core::spline::KnotVector;
+
+    /// The ring's edge 10v1's span (`germ_sphere_torus_placements`), one
+    /// unit wide and not dyadic at its ends: `t₀ + (t₁ − t₀)` rounds a
+    /// step short of `t₁`.
+    const SPAN: (f64, f64) = (-1.516_878_430_242_032_4, -0.516_878_430_242_032_3);
+
+    /// The join's gap in the gapped loops: a loop closed only to a
+    /// vertex's tolerance.
+    const GAP: f64 = 1e-9;
+
+    /// A closed quadratic spline loop through `ctrl` in `z = 0` over
+    /// [`SPAN`].
+    fn closed_loop(ctrl: &[(f64, f64)]) -> Curve3<Interval> {
+        loop_over(ctrl, SPAN)
+    }
+
+    /// [`closed_loop`] over `(a, b)`.
+    fn loop_over(ctrl: &[(f64, f64)], (a, b): (f64, f64)) -> Curve3<Interval> {
+        let n = ctrl.len();
+        #[allow(clippy::cast_precision_loss)]
+        let inner = (1..n - 2).map(|i| a + (b - a) * (i as f64 / (n - 2) as f64));
+        let kv: Vec<f64> = [a; 3].into_iter().chain(inner).chain([b; 3]).collect();
+        let net = geom::NurbsCurve3::new(
+            KnotVector::clamped(kv, 2).expect("knots"),
+            ctrl.iter().map(|&(x, y)| Point3::new(x, y, 0.0)).collect(),
+            vec![1.0; n],
+        )
+        .expect("the loop");
+        Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed)
+    }
+
+    /// A loop leaving `(1, 0)` along `+y` and coming back along `+y` into
+    /// `(1 + g, 0)`: a straight angle at its join, closed to `g`.
+    fn smooth(g: f64) -> Curve3<Interval> {
+        smooth_over(g, SPAN)
+    }
+
+    /// [`smooth`] over `span`.
+    fn smooth_over(g: f64, span: (f64, f64)) -> Curve3<Interval> {
+        loop_over(
+            &[
+                (1.0, 0.0),
+                (1.0, 1.0),
+                (-1.0, 1.0),
+                (-1.0, -1.0),
+                (1.0 + g, -1.0),
+                (1.0 + g, 0.0),
+            ],
+            span,
+        )
+    }
+
+    /// A loop leaving `(1, 0)` along `−y` and coming back along `+y` into
+    /// `(1 + g, 0)`: a cusp at its join, its tangent reversed there.
+    fn cusped(g: f64) -> Curve3<Interval> {
+        closed_loop(&[
+            (1.0, 0.0),
+            (1.0, -0.5),
+            (-1.0, -1.0),
+            (-1.0, 1.0),
+            (1.0 + g, -1.0),
+            (1.0 + g, 0.0),
+        ])
+    }
+
+    fn w() -> f64 {
+        SPAN.1 - SPAN.0
+    }
+
+    /// The box `±r` about `(x, y, 0)`.
+    fn about((x, y): (f64, f64), r: f64) -> Point3<Interval> {
+        let s = |c: f64| Interval::from_bounds(c - r, c + r);
+        Point3::new(s(x), s(y), s(0.0))
+    }
+
+    /// Whether `a` holds the point `b` encloses, every axis.
+    fn holds(a: Point3<Interval>, b: Point3<Interval>) -> bool {
+        [(a.x, b.x), (a.y, b.y), (a.z, b.z)]
+            .iter()
+            .all(|(p, q)| p.lo() <= q.hi() && q.lo() <= p.hi())
+    }
+
+    /// Its widest axis.
+    fn width(p: Point3<Interval>) -> f64 {
+        [p.x, p.y, p.z]
+            .iter()
+            .map(|c| c.hi() - c.lo())
+            .fold(0.0, f64::max)
+    }
+
+    fn key(n: u64) -> VertexKey {
+        slotmap::KeyData::from_ffi((1u64 << 32) | n).into()
+    }
+
+    /// **A closed spline's piece at its join is the cyclic run through
+    /// it**, not its whole span: the box about the join meets the pieces
+    /// at both ends of the span, and the hull is the run through the seam,
+    /// unwrapped past the span's end. Red if the cyclic run is taken on a
+    /// closed conic alone (the hull is then the whole span), or if the
+    /// carrier is read past its span without its laps.
+    #[test]
+    fn a_closed_splines_piece_at_its_join_is_the_cyclic_run() {
+        let c = smooth(GAP);
+        let (lo, hi) = edge_piece(&CarrierLaps::of(&c, SPAN, true), &[about((1.0, 0.0), 0.05)])
+            .expect("a piece");
+        assert!(
+            lo < SPAN.1 && SPAN.1 < hi,
+            "the piece runs through the join: ({lo}, {hi})"
+        );
+        assert!(
+            hi - lo < 0.25 * w(),
+            "the piece is the run, not the span: ({lo}, {hi})"
+        );
+    }
+
+    /// **An open edge whose two vertices coincide is read on its span**,
+    /// not cyclically: closed is its two ends one vertex by key, not its
+    /// carrier's ends meeting. The box about its ends meets both end
+    /// pieces, and the hull is the span. Red if closed is read off the
+    /// carrier's geometry.
+    #[test]
+    fn an_open_edge_whose_ends_coincide_is_read_on_its_span() {
+        let rim = Rim {
+            key: EdgeKey::default(),
+            arc: Some((smooth(0.0), (at(SPAN.0), at(SPAN.1)))),
+            ends: [key(1), key(2)],
+            ..Rim::bare()
+        };
+        let laps = CarrierLaps::of_rim(&rim).expect("a carrier");
+        let (lo, hi) = edge_piece(&laps, &[about((1.0, 0.0), 0.05)]).expect("a piece");
+        assert!(
+            SPAN.0 <= lo && hi <= SPAN.1 && hi - lo > 0.75 * w(),
+            "the piece is on the span, end to end: ({lo}, {hi})"
+        );
+    }
+
+    /// **A run across a straight-angle join advances one way**: the
+    /// carrier's derivative over a piece through the join, read on both
+    /// laps, decides the advance along `+y`, so a graph over `y` is offered
+    /// there. Red if the carrier past its span is read as it stands (the
+    /// end span's polynomial extended, not the loop's start).
+    #[test]
+    fn a_run_across_a_straight_angle_join_is_a_graph() {
+        let laps_of = smooth(GAP);
+        let laps = CarrierLaps::of(&laps_of, SPAN, true);
+        let piece = (SPAN.1 - 0.02 * w(), SPAN.1 + 0.02 * w());
+        let d = laps.deriv(piece).expect("read");
+        let y = Vec3::new(at(0.0), at(1.0), at(0.0));
+        let z = Vec3::new(at(0.0), at(0.0), at(1.0));
+        assert!(
+            graph_slope(y.dot(d), z.dot(d)).is_some(),
+            "advance along y across the join: {d:?}"
+        );
+    }
+
+    /// **A cusp at a closed spline's join reads no graph through it**
+    /// (must refuse), on a piece well across the join and on one starting
+    /// an ulp before it: the loop leaves its join backwards, so the
+    /// derivative over either holds both directions, and no axis
+    /// direction, either way, decides an advance. Red if a run through the
+    /// join is read on one side of it alone, or if a range an ulp short of
+    /// a lap boundary loses the lap it starts in (the lap counted by a
+    /// rounded floor).
+    #[test]
+    fn a_cusp_at_a_closed_splines_join_reads_no_graph_through_it() {
+        let c = cusped(GAP);
+        let laps = CarrierLaps::of(&c, SPAN, true);
+        let m = Vec3::new(at(0.0), at(0.0), at(1.0));
+        for piece in [
+            (SPAN.1 - 0.02 * w(), SPAN.1 + 0.02 * w()),
+            (SPAN.1.next_down(), SPAN.1 + 0.02 * w()),
+        ] {
+            let d = laps.deriv(piece).expect("read");
+            assert!(
+                d.y.hi() - d.y.lo() < 20.0,
+                "{piece:?}: the derivative is read, not refused: {d:?}"
+            );
+            for t in [(1.0, 0.0), (0.0, 1.0), (1.0, 1.0), (1.0, -1.0)] {
+                for s in [1.0, -1.0] {
+                    let t = Vec3::new(at(s * t.0), at(s * t.1), at(0.0));
+                    assert!(
+                        graph_slope(t.dot(d), m.dot(d)).is_none(),
+                        "{piece:?}: no advance along {t:?} through a cusp: {d:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A range starting where the seam's run starts a lap on holds both
+    /// sides of the join**, on a join closed to [`GAP`]: from the first
+    /// lap-on piece's start (the span's start moved a lap, enclosed, and
+    /// its float `t₀ + w`, an ulp short of `t₁`), the carrier over a range
+    /// just past the join holds the edge's end and its start, and is no
+    /// wider than the range's points. Red if that start is counted in the
+    /// next lap alone.
+    #[test]
+    fn a_range_from_the_first_piece_a_lap_on_holds_both_sides_of_the_join() {
+        let c = smooth(GAP);
+        let laps = CarrierLaps::of(&c, SPAN, true);
+        let (start, end) = (c.eval(at(SPAN.0)), c.eval(at(SPAN.1)));
+        for a in [(at(SPAN.0) + lap_width(SPAN)).lo(), SPAN.0 + w()] {
+            assert!(a < SPAN.1, "the premise: {a:e} is on the span");
+            let enc = laps.enclosure((a, SPAN.1 + 1e-7)).expect("read");
+            assert!(holds(enc, end), "from {a:e}: the end {end:?} in {enc:?}");
+            assert!(
+                holds(enc, start),
+                "from {a:e}: the start {start:?} in {enc:?}"
+            );
+            assert!(width(enc) < 1e-5, "from {a:e}: read, not refused: {enc:?}");
+            let p = laps.eval(at(a)).expect("read");
+            assert!(holds(p, end), "at {a:e}: the end {end:?} in {p:?}");
+            assert!(width(p) < 1e-6, "at {a:e}: a point is read: {p:?}");
+        }
+    }
+
+    /// **A point an ulp short of two laps on reads its own lap's point**:
+    /// `(t₀ + 2w).next_down()` is a lap on, at the edge's end, on a loop
+    /// whose end stands [`GAP`] off its start; the reading holds the end's
+    /// point and is a point's width. Red if the lap is counted by a
+    /// rounded floor, which reads it two laps on, at the start.
+    #[test]
+    fn a_point_an_ulp_short_of_a_lap_boundary_reads_its_own_laps_point() {
+        let c = smooth(GAP);
+        let laps = CarrierLaps::of(&c, SPAN, true);
+        let x = (SPAN.0 + 2.0 * w()).next_down();
+        let p = laps.eval(at(x)).expect("read");
+        let end = c.eval(at(SPAN.1));
+        assert!(holds(p, end), "the end {end:?} in {p:?}");
+        assert!(width(p) < 1e-6, "a point is read: {p:?}");
+    }
+
+    /// **A point at a lap boundary holds both ends; one just past it holds
+    /// its own lap's start.** On the ring's span the exact boundary two
+    /// laps on, `2t₁ − t₀`, names both the edge's end and its start (a
+    /// lap on), which stand [`GAP`] apart; on `(0.1, 0.4)` the f64 just
+    /// past `0.7` is in the lap starting there by `2.8e-17`, at the
+    /// edge's start. The lap count reads the width enclosed
+    /// ([`lap_width`]): that is what makes its quotients count outward.
+    /// Red where the width is the rounded `t₁ − t₀`, which reads one end
+    /// at the boundary, and the far end past it.
+    #[test]
+    fn a_point_at_a_lap_boundary_holds_both_ends_and_one_past_it_its_lap() {
+        let c = smooth(GAP);
+        let laps = CarrierLaps::of(&c, SPAN, true);
+        let x = f64::from_bits(0x3fde_eb76_bb86_91e4);
+        let p = laps.eval(at(x)).expect("read");
+        for (what, q) in [("end", c.eval(at(SPAN.1))), ("start", c.eval(at(SPAN.0)))] {
+            assert!(holds(p, q), "at {x:e}: the {what} {q:?} in {p:?}");
+        }
+        assert!(width(p) < 1e-6, "a point is read: {p:?}");
+        let span = (0.1, 0.4);
+        let c = smooth_over(1e-3, span);
+        let laps = CarrierLaps::of(&c, span, true);
+        let x = f64::from_bits(0x3fe6_6666_6666_6667);
+        let p = laps.eval(at(x)).expect("read");
+        let start = c.eval(at(span.0));
+        assert!(holds(p, start), "at {x:e}: the start {start:?} in {p:?}");
+    }
+
+    /// **A closed spline's points a lap on are its points on the span**:
+    /// at parameters across the span, read one lap back, one and two on,
+    /// the lapped point and the lapped enclosure of a small piece hold the
+    /// carrier's own there, each no wider than its parameters reach. Red
+    /// if a parameter past the span is read on the carrier as it stands,
+    /// or a reading degrades to the whole line.
+    #[test]
+    fn a_closed_splines_points_a_lap_on_are_its_points_on_the_span() {
+        let c = smooth(GAP);
+        let laps = CarrierLaps::of(&c, SPAN, true);
+        for k in 1..10 {
+            let u = SPAN.0 + w() * f64::from(k) / 10.0;
+            // `u + n·w` is itself rounded: the carrier over the parameters
+            // that rounding reaches.
+            let own = c.eval(Interval::from_bounds(u - 1e-14, u + 1e-14));
+            for n in [-1.0, 1.0, 2.0] {
+                let past = u + n * w();
+                let lapped = laps.eval(at(past)).expect("read");
+                assert!(
+                    holds(lapped, own),
+                    "u {u} lapped {n}: {lapped:?} against {own:?}"
+                );
+                assert!(
+                    width(lapped) < 1e-9,
+                    "u {u} lapped {n}: a point: {lapped:?}"
+                );
+                let enc = laps.enclosure((past - 1e-6, past + 1e-6)).expect("read");
+                assert!(
+                    holds(enc, own),
+                    "u {u} lapped {n}, piece: {enc:?} against {own:?}"
+                );
+                assert!(width(enc) < 1e-4, "u {u} lapped {n}, piece: {enc:?}");
+            }
+        }
+    }
+
+    /// **A range touching a lap boundary is read, not widened**: on
+    /// either side of the span's start and end, a small range ending or
+    /// starting there reads the carrier and its derivative over its
+    /// points, though it meets the next lap in a single parameter. Red if
+    /// that part, with no extent, is read by the net doors, which read
+    /// none, so the reading is the whole line.
+    #[test]
+    fn a_range_touching_a_lap_boundary_is_read_not_widened() {
+        let c = smooth(GAP);
+        let laps = CarrierLaps::of(&c, SPAN, true);
+        for b in [SPAN.0, SPAN.1] {
+            for r in [(b - 1e-6, b), (b, b + 1e-6)] {
+                let enc = laps.enclosure(r).expect("read");
+                assert!(width(enc) < 1e-4, "{r:?}: {enc:?}");
+                let d = laps.deriv(r).expect("read");
+                let dw = [d.x, d.y, d.z]
+                    .iter()
+                    .map(|c| c.hi() - c.lo())
+                    .fold(0.0, f64::max);
+                assert!(dw < 1.0, "{r:?}: {d:?}");
+            }
+        }
+    }
+
+    /// **A range over more laps than any reader reads is refused**, not
+    /// walked: a refusal, `None`, not a value. Red if the lap count is not
+    /// bounded.
+    #[test]
+    fn a_range_over_many_laps_is_refused() {
+        let c = smooth(GAP);
+        let laps = CarrierLaps::of(&c, SPAN, true);
+        let far = (SPAN.0, SPAN.0 + 10.0 * w());
+        assert!(laps.parts(far).is_none(), "{:?}", laps.parts(far));
+        assert!(laps.enclosure(far).is_none(), "refused");
+        let near = (SPAN.0, SPAN.0 + 1.5 * w());
+        assert!(laps.enclosure(near).is_some(), "a lap and a half is read");
+    }
+
+    /// **The graph's direction of choice past the span is the loop's**:
+    /// a lap on, just past the join of the cusped loop, the edge runs on
+    /// from its start, along `−y`; the end span's polynomial extended
+    /// runs `+y`. Red if the direction is read off the bare carrier.
+    #[test]
+    fn the_graphs_direction_past_the_span_is_the_loops() {
+        let c = cusped(GAP);
+        let laps = CarrierLaps::of(&c, SPAN, true);
+        let u = SPAN.1 + 0.01 * w();
+        let t = carrier_direction(&laps, (u, u)).expect("a direction");
+        assert!(t.y < -0.9, "along the loop's start, −y: {t:?}");
+    }
+
+    /// **A corner at a join closed to a gap is read off both its ends**:
+    /// the graph's root at its listed vertex, on a piece through the join,
+    /// holds the edge's end and its start, so `ψ` read off it at either
+    /// end's point holds zero, its value there on its own side of the
+    /// step. The gap lies along `m`, so a root at one end alone reads the
+    /// other end `GAP` off zero. Red if the join's point is read on one lap.
+    #[test]
+    fn a_corner_at_a_gapped_join_is_read_off_both_its_ends() {
+        let c = smooth(GAP);
+        let laps = CarrierLaps::of(&c, SPAN, true);
+        let piece = (SPAN.1 - 0.02 * w(), SPAN.1 + 0.02 * w());
+        let v = key(1);
+        let root = graph_root(&laps, [v, v], Some(v), piece).expect("a root");
+        let (t, m) = (
+            Vec3::new(at(0.0), at(1.0), at(0.0)),
+            Vec3::new(at(1.0), at(0.0), at(0.0)),
+        );
+        let d = laps.deriv(piece).expect("read");
+        let slope = graph_slope(t.dot(d), m.dot(d)).expect("a graph over y");
+        let graph = Psi::Graph {
+            m,
+            t,
+            slope,
+            piece,
+            root,
+            run: None,
+        };
+        for (what, p) in [("end", c.eval(at(SPAN.1))), ("start", c.eval(at(SPAN.0)))] {
+            let psi = graph.corner_value(p).expect("read");
+            assert!(
+                psi.lo() <= 0.0 && 0.0 <= psi.hi(),
+                "ψ at the {what} holds zero: {psi:?} (root {root:?})"
+            );
+            assert!(
+                psi.hi() - psi.lo() < 1e-6,
+                "the {what}: read, not refused: {psi:?}"
+            );
+        }
+    }
+
+    /// **A curve zero read on across a closed spline's join is under a
+    /// graph through it**: built as the presentation builds it
+    /// ([`Params::of_curve`]), a zero just past the span's start, read for
+    /// a piece through the join past the span's end, is placed a lap on,
+    /// inside the piece; read for a piece on the span, it stays. On a
+    /// conic carrier it repeats by a turn. Red if the zero is built
+    /// without its lap width, or moved by a turn rather than by it.
+    #[test]
+    fn a_curve_zero_across_a_closed_splines_join_is_under_a_graph_through_it() {
+        let c = smooth(GAP);
+        let z = SPAN.0 + 0.01 * w();
+        let zero = |carrier: &Curve3<Interval>| Along {
+            whole: true,
+            params: Some(Params::of_curve((z, z), carrier, SPAN, true)),
+            ..Along::default()
+        };
+        let across = (SPAN.1 - 0.02 * w(), SPAN.1 + 0.02 * w());
+        assert!(
+            zero(&c).under_graph(across, None),
+            "placed a lap on, in the piece"
+        );
+        let on = (SPAN.0, SPAN.0 + 0.02 * w());
+        assert!(zero(&c).under_graph(on, None), "left on the span");
+        let circle = Curve3::circle(
+            Point3::new(at(0.0), at(0.0), at(0.0)),
+            Vec3::new(at(0.0), at(0.0), at(1.0)),
+            geom_core::Size::fixture(at(1.0)),
+            Vec3::new(at(1.0), at(0.0), at(0.0)),
+        );
+        let p = zero(&circle).params.expect("params");
+        assert!(p.lap_width.is_none(), "a conic's repeats by a turn: {p:?}");
     }
 }

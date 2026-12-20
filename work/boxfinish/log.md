@@ -4795,3 +4795,70 @@ PR 9656 (the fillet seam's tangent touch) merged as `c509602ca6`, on the orchest
 - The implementer built main `bd01af7b21` under the store-key mutant: both rows are green there too, so it was main that lost the catch, not this PR. No fixture tried restores it. It is filed as `work/boxfinish/a-store-key-without-its-brackets-is-caught-by-no-row` (P2).
 - The body's upper sections and the `frozen` comment are corrected.
 It was a single review, so it has no experiment row. The sessions are archived.
+
+## 2026-12-20 21:08 — two P1 units dispatched
+
+Both remaining dispatchable P1 rows go out together. Briefs are on `boxfinish/briefs` @ `2ab1ce1dc9`.
+- **`boxfinish/collapsed-side-lever`**, row `a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it`. The brief is `probe/briefs/unit-collapsed-side-lever.md`, and the lane must measure feasibility before it builds. **Tier: dual, letter H.** It is a soundness argument for the gate every spline-bounded body passes, metered against the band. The arm is drawn at the first review's dispatch, per `docs/SECOND-REVIEWER-PROTOCOL.md`.
+- **`boxfinish/knots-weights-seal`**, row `knots-and-weights-lift-cross-scalars-unchecked-outside-the-sealed-walk`. The brief is `probe/briefs/unit-knots-weights-seal.md`. **Tier: single FULL review on Fable, letter M.** It completes the seal whose shape PR 9104 settled, but it touches every NURBS walk, so it needs more than reading to believe.
+The brief's line on main's red now names only the census drift, and asks for one build job at a time.
+
+## 2026-12-20 21:20 — the cost-E tail dispatched
+
+Four lanes take the E rows that can be dispatched now. Briefs are on `boxfinish/briefs` @ `42db057275`.
+- **`boxfinish/drive-totals`** takes two rows: `a-budget-refusal-drops-the-node-it-stopped-on` and `a-parts-run-is-counted-in-the-drives-total-once-per-leaf`. **Tier: single STYLE review on Fable.** Both are small report holes in `drive.rs` that can be read and believed.
+- **`boxfinish/same-side-overlap-undecided`** takes `an-undecided-same-side-overlap-records-nothing-in-the-aligned-face-pair-arm`. **Tier: single FULL review on Fable.** It is a soundness trace in the census.
+- **`boxfinish/boxed-vector-walls`** takes `a-boxed-vector-extrusions-walls-carry-the-vectors-width`. **Tier: single FULL review on Fable.** It is geometry under a box.
+- **`boxfinish/at-rest-arms-one-home`** takes `the-certifying-scalar-arms-of-at-rest-policy-copy-their-finish-and-census-bodies`. **Tier: orchestrator's read.** It is a mechanical fold with no behaviour change.
+
+Three E rows wait, each on something else:
+- `a-box-scalars-take-of-a-joins-leaf-drops-its-census-rows` retires with `delete-the-box-scalar-sweep-leaf-switch`. That row is P1 M, blocked on the plate-volume row, which rides PR 9653.
+- `no-interval-fixture-exercises-a-leaf-that-does-not-finish-at-its-take` has a premise PR 7852 moved, onto the pair's sweep leaf, which the same switch decides.
+- `the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point` waits on Ev's Q1 on PR 9653.
+
+## 2026-12-20 22:10 — PR 9691 merged
+
+PR 9691 (the certifying at-rest arms' bodies, one home each) merged as `3e7c44c96d`, on the orchestrator's read (the tier logged at 21:20). The lane's head `953ddb2a8d` was green at every step; the merge added one more commit, the row closure, which touches only `work/`. In the PR:
+- `props.rs` `mod certifying` holds the finish, the `⊔`'s gate, the census and the flush. Each of the four arms calls it.
+- `finish.rs` `mod held_leaf` holds the `f64`/`Probe` held leaf, the `⊔`'s held leaf and their taker. Those were copied too, though the row did not list them.
+- The `Sym` arm's reason is said once, on the impl.
+- The `Interval` and `Sym` capability lanes stay two spellings. A trait default cannot hold them, and a macro reads worse; the body says why.
+- The `engine-leaves` count for `props.rs` rises 24 → 25: `certifying::census` names `ContactRecords`. It is cited to the open onecopy row.
+- The lane filed P3 E `the-certifying-arms-copy-their-capability-lanes-and-spline-chart-meetings`.
+The session is archived.
+
+## 2026-12-20 22:35 — PR 9692 to its review
+
+The knots/weights seal is in as PR 9692, head `b26e7e9b7e`, green at every step.
+- Both `lift`s are gone.
+- The NURBS walks take a `Walk`.
+- Three shipped callers the row missed were moved: `edge_nurbs::entered`, `ssi::enclose` and `carrier_net::curve`.
+- Compile-fail pins in `knot_values.rs`.
+- Filed: `work/nurbs/weights-from-point-parts-mints-certified-weights-unchecked.md` (P2).
+The FULL review on Fable is dispatched on that frozen head (brief `probe/briefs/review-knots-weights-seal.md`). It asks in particular whether `Stated`, the test-support feature or `Weights::from_point_parts` reopen the seal. The implementer holds.
+
+## 2026-12-20 22:48 — PR 9690 to its review; a second main red
+
+- **PR 9690** (boxed-vector walls), head `ef17fd69e8`. The vector arm decides the vector's normal component and lean in sketch coordinates and spins the depth arm's frame. A normal vector's walls are now exact over the box; a leaning vector's sit within 2× the truth's spread. The `extrusion_wall_frame` decision is retired. The `f64` bitdump moved one bit (`-0.0` → `0.0`). The FULL review on Fable is dispatched on that head (brief `probe/briefs/review-boxed-vector-walls.md`), and the implementer holds. Its lane filed `work/lathe/a-revolve-axis-direction-carries-a-boxed-lengths-width.md` (P2, the same class in the revolve's axis).
+- **A second main red**, seen because PR 9690 edits its file. `a_revolves_latitude_identity_is_symbolic_without_a_registration` reads `(true, 291, 570)` against its pin `(true, 291, 394)`, on main `553da751c4`. It is a slow-set row, so no gate ran it. Its own lane, `boxfinish/washer-numeric-count`, bisects it (brief `probe/briefs/unit-washer-numeric-count.md`). The suspects include BOXFINISH's own PR 9657. Tier decided on the report: the orchestrator's read for a re-pin with its cause, a single review for a code fix. Class: a slow-set row drifts unseen until some diff edits its file. The nightly sees it, but nobody owns the nightly red until a PR trips on it.
+
+## 2026-12-20 23:05 — PR 9692 review adjudicated
+
+The review returned APPROVE-WITH-FIXES. The walk doors hold: no crossing by a closure through `walked`, `included` or `Reads`, and `Walk` cannot be implemented outside.
+
+**Decided: M1 is fixed in this PR, not left at P2 on NURBS.** `into_parts` + `from_point_parts` minted non-positive, tangent-carrying dual weights from outside the crate. That is the row's own case, so the row cannot close with it open. If the fix is not small, the NURBS row goes to P1 instead.
+
+The rest of the fix list:
+- Narrow `NetLift`. As a general `Walk<f64>` it now walks points and directions too, and a direction panics.
+- Merge the reviewer's four rows. Periodic period and knot mutants had survived all of geom.
+- Make the dual refusal row read its cause.
+- File two rows: `ProjectedEdgeQ::of_image`'s closure read on QUAD's slate, and `Knots::map`'s plain `assert!` on its owner's.
+- Complete the body's hit list, and fix four text items.
+
+Class (s9), noted: a `from_*_parts` / `into_parts` pair on a witness type is a door past the witness's check. The implementer sweeps geom-core for it.
+
+## 2026-12-20 23:20 — PR 9693 to its review
+
+PR 9693 (an undecided same-side overlap), head `b27eb98244`, green at every step. The trace: on main, the four aligned pairs of two cubes pushed in by a mid-band `d` (or by a box of both signs at `Sym<Interval>`) were named by no arm. Only anonymous escalations and one solid-pair refusal kept the census loud. The arm now records an undecided overlap on a decided carrier as an unread pair, with `UnreadOf::{Carrier, Area}`. The editor-core gather (BORDERS territory, announced in the PR) drops the census's duplicate where the flush door names the pair.
+
+The lane filed `an-opposed-pair-door-one-reads-undecided-over-a-box-is-called-thin-in-band` (P2 M): `in_band_reading` treats every `Undecided` as in band, which exempts vertices from arm 2's probe. The review is asked whether that lets a real overlap pass; if so, it is a soundness hole on main and its priority rises. The FULL review on Fable is dispatched on that head (brief `probe/briefs/review-same-side-overlap-undecided.md`).
