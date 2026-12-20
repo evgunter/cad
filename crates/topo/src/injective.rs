@@ -3760,10 +3760,11 @@ impl Partials<Vec3<Interval>> {
     }
 }
 
-/// A [`Presented::dotted`] reading's key: `n`'s stored enclosures, their
-/// decorations included (a reading certifies only off a certified `n`),
-/// and the rectangle's bounds.
-type DottedKey = ([(u64, u64, u8); 3], [u64; 4]);
+/// A [`Presented::dotted`] reading's key: `n`'s bounds and whether each
+/// component certifies (a reading certifies only off a certified `n`, and
+/// no reader reads a decoration past that cut), and the rectangle's
+/// bounds.
+type DottedKey = ([(u64, u64, bool); 3], [u64; 4]);
 
 /// **Which of `n·Φ`'s partials a reader reads** ([`Presented::dotted`]):
 /// the first ones and the mixed one, or all five.
@@ -4110,7 +4111,8 @@ impl<'a> Presented<'a> {
     ) -> Partials<Interval> {
         let key = {
             let cell = [x.0, x.1, y.0, y.1].map(f64::to_bits);
-            ([n.x, n.y, n.z].map(Interval::repr_bits), cell)
+            let enclosure = |c: Interval| (c.lo().to_bits(), c.hi().to_bits(), c.is_certified());
+            ([n.x, n.y, n.z].map(enclosure), cell)
         };
         if let Some((_, _, d)) = self
             .cache
