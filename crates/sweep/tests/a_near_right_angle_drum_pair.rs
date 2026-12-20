@@ -97,21 +97,11 @@ fn a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume() {
     // Pinned red at 1e-12: the sector bound reaches the charged reading
     // there, which refuses the charge's Zero
     // (`work/splice/the-microradian-drum-unions-sector-bound-reads-no-departure-at-1e-12.md`).
-    let eps = Tol::witness().eps();
-    // The pins hold `A ∪ B`'s stop alone.
-    let says: &[&str] = if test_utils::kernel_limit::at_row(eps, &[1e-12]) {
-        &[
-            "A ∪ B: ERR CurvedSectorSideUnsupported",
-            "MarginDiag(Value(1.04999999",
-        ]
-    } else {
-        &["A ∪ B: OK BAD", "v=2.660151792 pad=2.5e-7 want=2.660151791"]
-    };
     test_utils::pinned_red::row(
-        eps,
-        &[1e-6, 1e-12],
+        Tol::witness().eps(),
+        &[1e-6],
         "a microradian short of square",
-        says,
+        &["A ∪ B: OK BAD", "v=2.660151792 pad=2.5e-7 want=2.660151791"],
         || sound(FRAC_PI_2 - 1e-6),
     );
 }
@@ -156,17 +146,7 @@ fn the_filed_turn_builds_at_its_sliced_volume_at_the_default_band() {
 /// depth floor.
 #[test]
 fn the_unions_ask_refuses_where_the_stuck_wall_meets_the_row() {
-    // Pinned red at 1e-12: the union itself refuses its sector side there,
-    // its bound reaching the charged reading
-    // (`work/splice/the-microradian-drum-unions-sector-bound-reads-no-departure-at-1e-12.md`).
-    // The pin holds `A ∪ B`'s stop alone.
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-12],
-        "the microradian union's ask",
-        &["A ∪ B: builds, got CurvedSectorSideUnsupported"],
-        unions_ask_refuses_early,
-    );
+    unions_ask_refuses_early();
 }
 
 /// **The most splits an early refusal takes.** Each order's ask refuses
@@ -214,4 +194,45 @@ fn unions_ask_refuses_early() {
             report.receipt.splits
         );
     }
+}
+
+/// Probe only: prints both orders' judged lines and asks, then panics.
+#[test]
+fn zz_probe_the_microradian_union_lines() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let budgets = topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let (a, b, want) = drums(FRAC_PI_2 - 1e-6);
+    let mut out = vec![format!("eps {:e} want {want:.15}", tol.eps())];
+    for (label, r) in unions(&a, &b) {
+        let ask = r.as_ref().ok().and_then(|r| r.body()).map(|bb| {
+            let body = &bb.body;
+            let solids: Vec<_> = body.solids().map(|(s, _)| s).collect();
+            let faces = body.faces_of_solid(solids[0]).expect("its faces");
+            let nf = faces.len();
+            let report = topo::clearance::embedded(&body.geometric(), faces, band, budgets);
+            let v = format!("{:?}", report.verdict);
+            let v: String = v.chars().take(200).collect();
+            format!(
+                "solids={} faces={nf} splits={} verdict={v}",
+                solids.len(),
+                report.receipt.splits
+            )
+        });
+        let j = crate::common::differential::judged(r, Some(want), tol);
+        out.push(format!(
+            "{label}: {} || v={:?} pad={:?} |v-want|={:?} stop={:?} verdict={:?} ask={:?}",
+            j.line,
+            j.volume,
+            j.pad,
+            j.volume.map(|v| (v - want).abs()),
+            j.stop,
+            j.verdict,
+            ask
+        ));
+    }
+    panic!("PROBE\n{}", out.join("\n"));
 }
