@@ -9955,7 +9955,6 @@ where
     }
 
     /// The arm reads certified enclosures, which a dual does not hold.
-    /// The arm reads certified enclosures, which a dual does not hold.
     fn spline_chart_meetings(
         _carrier: &geom::Curve3<Self>,
         _params: (Self, Self),
