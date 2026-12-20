@@ -2,12 +2,11 @@
 id: fillet-side-and-centre-arcs-and-off-axis-hops-record-no-direction
 kind: issue
 title: Fillet, side and Center arcs and off-axis hops record no direction, so they still reach the doors as a quotient with width
-status: parked
+status: open
 opened: 2026-11-14
 priority: P1
 cost: M
-refs: [6963]
-blocked_on: [a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners]
+refs: [6963, a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners]
 ---
 
 
@@ -73,6 +72,33 @@ valuation.
 this row still has no reader. It waits on the row that makes a door
 read the record,
 `a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners`.
+
+## Opened: the doors read the record (2026-12-13, BOXFINISH line-pair)
+
+`a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners`
+closed: a line records its director and its signed length together
+(`profile::Stride`) and every sweep door reads them, so this row's test
+has its reader. Two measurements from that lane bear on it.
+
+- **`sym_9`'s receipt.** The rounded pad's leaf
+  (`editor-core` `sym_9_retry_interval::sym_9_the_drive_writes_the_ladders_receipt`)
+  proves 1490 where main proved 1510 (`numeric` 1843 → 1863, `retried`
+  11 → 2). The twenty are the pad's line carriers, now the exact axis
+  and the signed other component, against its line×line fillet arcs,
+  whose radials are still their chords' quotients: with the line
+  carrier spelled from one chord read instead (quotient and norm), the
+  leaf proves 1510 again, and with either half of the carrier alone
+  respelled it proves fewer (1430, 1412). A fillet arc whose radials
+  are its legs' recorded directors turned (the fillet-radials lane)
+  is what this row's arcs owe.
+- **A hop a fillet trims** (`path::line_to_point`, `line_to_start` on
+  the `pending` branch) records the stride its trimmed chord mints
+  (`t2 → p`), not the hop's director: the hop's director and the
+  trimmed length would be two reads. A trimmed hop whose construction
+  holds the direction (the corner, the setback along the hop's
+  director) can record `(director, length − setback)` as one value;
+  measured on `sym_9`, recording the hop's director there moved
+  nothing.
 
 ## The line×line fillet records its radials (boxfinish/fillet-radials)
 

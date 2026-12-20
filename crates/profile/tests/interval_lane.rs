@@ -145,7 +145,7 @@ fn tangent_joints_are_derived_alike_at_interval() {
     );
 
     // Joint 1 is a corner.
-    fn lie<T: Real>(lp: profile::ProfileLoop<T>) -> profile::ConstructedLoop<T> {
+    fn lie<T: geom_core::Decide>(lp: profile::ProfileLoop<T>) -> profile::ConstructedLoop<T> {
         profile::ConstructedLoop::fixture(lp, vec![1, 3, 4])
     }
     let at_f64 =

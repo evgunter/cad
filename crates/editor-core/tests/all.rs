@@ -73,6 +73,8 @@ mod a_census_row_is_among_the_values_coincidences;
 mod a_check_carries_the_assertion_that_quiets_it;
 #[path = "a_document_sweeps_along_its_path.rs"]
 mod a_document_sweeps_along_its_path;
+#[path = "a_driven_leaf_holds_its_members_wall_normals.rs"]
+mod a_driven_leaf_holds_its_members_wall_normals;
 #[path = "a_dual_builds_gate_refuses_where_its_record_does.rs"]
 mod a_dual_builds_gate_refuses_where_its_record_does;
 #[path = "a_dual_corpus_copies_out_to_its_plain_build.rs"]

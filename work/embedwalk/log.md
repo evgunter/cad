@@ -362,3 +362,4 @@ evidence. (EMBEDCONE orchestrator)
   - The sweep and mesh time rises are runner variance (per-test medians 1.21 and 1.17, uniform).
   - Fixes sent: fold in the funnel lane's needle pin and close the cone P1 on 9448 (the head embeds its witnesses 8/8 at default ε and 1e-6, where base refuses); pin `singular_lines`' sheet-apex and collapsed-side arms (mutant N green); file the unreported-collapse case.
 - 2026-12-16 — Filed GERM P2 `the-general-pose-cone-fuzz-row-fails-at-seed-0xadc3f60beda619bb` (from loft-cut's probe; the fuzz does not reach the changed code).
+- 2026-12-19 — (GREEN, lane B, PR 9615) Filed `a-shallow-domes-hollow-refuses-bandgap-on-a-stalled-bracket-at-1e-6-since-the-share-nothing-bracket` (P2, M): since PR 9445, sweep's shallow dome's hollow at gap 1e-9 refuses `BandGap` at 1e-6 on a share-nothing bracket that stalls with its upper end at 0.47, where the walk certified it embedded; the row is pinned red at 1e-6 on it.
