@@ -89,7 +89,11 @@ fn shared_rows(body: &Body<f64>) -> usize {
 fn a_circle_of_arcs_lofts_with_its_junctions_tangent() {
     let body = lofted(&arc_polygon(4, 1.0, Point2::new(0.0, 0.0)), [1.0, 1.4, 1.0]);
     assert_eq!(marks(&body), (4, 8, Vec::new()));
-    assert_eq!(shared_rows(&body), 4, "each junction is one row of both walls");
+    assert_eq!(
+        shared_rows(&body),
+        4,
+        "each junction is one row of both walls"
+    );
 }
 
 /// A lens of two arcs of 106° each: its two tips are creases between
