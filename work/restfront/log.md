@@ -244,3 +244,13 @@ Ev decided on PR 8059 that tier 3 decides a tied vertex (two faces' corners, or 
 - 2026-12-17 — (cross-program sitting) PR 9509 merged after a FULL review (mergeable with folds) and its fix pass; `check-9-does-not-check-a-ring-nested-inside-another-ring` closed.
 - 2026-12-19 — (cross-program sitting) Worked `tier3-never-checks-a-planar-loop-is-simple` while RESTFRONT is `ready`: PR 9602 builds check 9's simple-loop arm (`topo::loop_simple`, `LoopMeetsItself` / `LoopSelfContactUndecided`, read through `geom_brep::curve_pair::meet`), and its CI showed the acceptance contradicts the README's recorded self-touch clauses (a vertex resting on an edge of its own loop is the record (vertex, edge)). Row set `design: true` with the census and three options; not closed. Filed `check-9-simple-loop-arm-skips-spiric-nurbs-and-periodic-edges` (the arm's residue, if it lands). (cross-program sitting)
 - 2026-12-19 — (cross-program sitting) The arm is withdrawn from PR 9602, which now carries only the design section on `tier3-never-checks-a-planar-loop-is-simple` (`design: true`, three options, the census of what the arm refused). The code stays at `54c359eddd` on the branch. The row is RESTFRONT's to take to designers.
+
+## 2026-12-20 — (BOXFINISH orchestrator) a row claimed
+
+`a-spline-faces-material-side-is-read-by-no-sense-gate` is claimed by
+BOXFINISH, moving by `git mv` in `boxfinish/spline-sense-gate`'s PR at
+P1. A wrong-sense question on BOXFINISH's slate turned out to be this
+row: two designers agree that check 6 should read a spline face's sense
+bit against its chart's signed loop area. On main `69edb32daf`, three
+bodies with one or two flipped spline walls pass `topo::finish`. The
+record is on BOXFINISH's log (2026-12-20 08:30).
