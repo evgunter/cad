@@ -304,23 +304,35 @@ fn verdict<T: Scalar>(what: &str, body: &Body<T>) -> Embedding {
 fn cell<T: Scalar>(pose: Pose) -> (Option<Pinned>, String) {
     let body = match union::<T>(pose) {
         Ok(body) => body.into_body(),
-        Err(e) => {
-            let pin =
-                matches!(e, topo::BooleanError::Escalated { .. }).then_some(Pinned::Escalated);
-            return (pin, format!("{e:?}"));
-        }
+        Err(e) => return (None, format!("{e:?}")),
     };
     let got = verdict(&format!("{pose:?}"), &body);
-    let at_joint = |v| {
-        body.vertex_points().any(|(k, p)| {
-            let p = Point3::new(p.x.lo(), p.y.lo(), p.z.lo());
-            k == v
-                && [-1.0, 1.0]
-                    .into_iter()
-                    .any(|x| (p - pose.place(Point3::new(x, 1.4, 1.0))).norm() < 1e-6)
+    let at = |v| {
+        body.vertex_points()
+            .find(|&(k, _)| k == v)
+            .map(|(_, p)| Point3::new(p.x.lo(), p.y.lo(), p.z.lo()))
+    };
+    let near = |p: Option<Point3<f64>>, q| p.is_some_and(|p| (p - pose.place(q)).norm() < 1e-6);
+    let back_at = |e| {
+        let (a, b) = body.edge_vertices(e)?;
+        let (a, b) = (at(a), at(b));
+        [-1.0, 1.0].into_iter().find(|&x| {
+            let [p, q] = horn_back(x);
+            (near(a, p) && near(b, q)) || (near(a, q) && near(b, p))
         })
     };
-    (Pinned::of(&got, at_joint), format!("{got:?}"))
+    (Pinned::of(&got, back_at), format!("{got:?}"))
+}
+
+/// The ends as built of the horn's edge at the joint `(x, 1.4, 1)`,
+/// `x = ±1`, along the prism's back face: from the line `x = ±1` to the
+/// fillet's arc, at 45° on it.
+fn horn_back(x: f64) -> [Point3<f64>; 2] {
+    let s = 0.1 * core::f64::consts::FRAC_1_SQRT_2;
+    [
+        Point3::new(x, 1.4 + s, 1.0),
+        Point3::new(x * (0.9 + s), 1.4 + s, 1.0),
+    ]
 }
 
 /// What a cell of `a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose`
@@ -328,31 +340,24 @@ fn cell<T: Scalar>(pose: Pose) -> (Option<Pinned>, String) {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Pinned {
     Embedded,
-    /// `Uncertified` by the departure at a fillet's joint, `(±1, 1.4, 1)`
-    /// in the pose.
-    AtJoint,
-    /// `Uncertified` by the departure across an edge the pair shares.
-    AcrossEdge,
-    /// The boolean refuses, a predicate escalated.
-    Escalated,
+    /// `Uncertified` by the departure across [`horn_back`]`(x)`, the horn's
+    /// edge along the prism's back face at the joint on `x = ±1` as built.
+    AcrossHornBack(f64),
 }
 
 impl Pinned {
-    /// The door's verdict `got`, `at_joint` telling whether a vertex is
-    /// a fillet's joint.
-    fn of(got: &Embedding, at_joint: impl Fn(topo::VertexKey) -> bool) -> Option<Self> {
+    /// The door's verdict `got`, `back_at` telling at which joint's horn
+    /// an edge runs along the prism's back face ([`horn_back`]), if at
+    /// either.
+    fn of(got: &Embedding, back_at: impl Fn(topo::EdgeKey) -> Option<f64>) -> Option<Self> {
         use topo::clearance::{CertificateArm, EngineRefusal, SharedCell};
         match got {
             Embedding::Embedded => Some(Pinned::Embedded),
             Embedding::Refused(EngineRefusal::Uncertified {
-                shared,
+                shared: SharedCell::Edge(e),
                 arm: CertificateArm::Departure,
                 ..
-            }) => match shared {
-                SharedCell::Vertex(v) if at_joint(*v) => Some(Pinned::AtJoint),
-                SharedCell::Edge(_) => Some(Pinned::AcrossEdge),
-                _ => None,
-            },
+            }) => back_at(*e).map(Pinned::AcrossHornBack),
             _ => None,
         }
     }
@@ -376,13 +381,11 @@ impl Pinned {
 /// read only in its face's root cell, which holds its line whole, its
 /// line's far corner in reach; the edge leaving that corner lies past the
 /// joint's line across the horn's, so the cut is made there too. At ε
-/// 1e-12, at `Interval`, three cells are pinned, none this pair's: turned
-/// and a hundred units out, the horn and a face across one of its edges
-/// refuse `Uncertified` across that edge
-/// (`work/embedcorner/a-turned-horn-and-a-face-across-its-edge-refuse-across-it-at-interval-at-1e-12.md`);
-/// mirrored, the sector and a face across one of its edges refuse the
-/// same way
-/// (`work/embedcorner/a-mirrored-fillet-joint-union-escalates-a-containment-predicate-at-interval-at-1e-12.md`).
+/// 1e-12, at `Interval`, three cells are pinned, none this pair's: a
+/// horn and the prism's back face refuse `Uncertified` across their edge
+/// ([`horn_back`]), at the left joint turned and a hundred units out, at
+/// the right mirrored
+/// (`work/embedcorner/a-turned-horn-and-a-face-across-its-edge-refuse-across-it-at-interval-at-1e-12.md`).
 /// Red on `8bb750d9d5` in every `f64` cell and every `Interval` cell
 /// pinned embedded, where the horn is read as its line's whole face
 /// side through the joint, which the sector overlaps; and on `89ff4c4324`
@@ -396,7 +399,8 @@ fn a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose() {
         let (got, what) = cell::<f64>(pose);
         assert_eq!(got, Some(Pinned::Embedded), "f64, {pose:?}: {what}");
         let want = match pose {
-            Pose::Turned | Pose::Out | Pose::Mirrored if fine => Pinned::AcrossEdge,
+            Pose::Turned | Pose::Out if fine => Pinned::AcrossHornBack(-1.0),
+            Pose::Mirrored if fine => Pinned::AcrossHornBack(1.0),
             _ => Pinned::Embedded,
         };
         let (got, what) = cell::<Interval>(pose);
