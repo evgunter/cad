@@ -8,6 +8,7 @@ closed: 2026-12-19
 priority: P1
 cost: M
 branch: honeone/one-wedge-reader-on-a-line
+pr: 9625
 ---
 
 Filed by `tier-3-prime-reads-no-side-between-coincident-edges-on-one-line`'s
