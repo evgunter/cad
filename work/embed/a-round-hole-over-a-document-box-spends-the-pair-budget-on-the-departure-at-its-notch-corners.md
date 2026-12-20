@@ -85,9 +85,9 @@ on `2v1`/`4v1`, 11, 13, 17 and 19 on `1v1`/`4v1`, 14 and 16 on
 vertex at `(0.5, h)`, a round hole, extruded; `1v1` and `2v1` are the
 caps, `3v3` and `4v1` the V's walls. They share the edges `13v1`,
 `14v1` (top) and `1v1`, `2v1` (bottom), which meet at the notch's
-corner vertex, `9v1` on top and `2v1` below. The refusing leaves hold
-`h ∈ [−0.031, −0.008]`, a corner of 176° to 179°, close to the leaf
-where it turns straight.
+corner vertex, `9v1` on top and `2v1` below. Each refusing leaf holds
+`|h|` over a factor of four (the drive's halvings): see the table in
+the next section.
 
 - In every ask, nearly every departure split is a pair whose two faces
   present and no separator parts (the departure's last split,
@@ -118,3 +118,59 @@ real spread, not a lost correlation, and waits on the placement mend
 (fork 1). The secondary cap readings in asks 8, 10, 14 and 16 are a
 candidate (a), unmeasured; they would not clear an ask on their own,
 since those asks' corner-held departures spend the budget too.
+
+## The cap readings, and the placement mend (2026-12-20)
+
+Same branch, same instrument (`round-hole-measure/instrument2.patch`).
+
+**The refusing leaves**, by the corner's chart height (the separator's
+point through `9v1` or `2v1`) and the corner's turn off straight,
+`2·atan(|h|/0.5)`:
+
+| asks | pair | corner height over the leaf | off straight |
+|---|---|---|---|
+| 5, 7 | `2v1`/`3v3` | `[−0.125, −0.031]` | 7.1° to 28° |
+| 8, 10 | `2v1`/`4v1` | `[0.0156, 0.0625]` | 3.6° to 14° |
+| 11, 13 | `1v1`/`4v1` | `[−0.031, −0.0078]` | 1.8° to 7.1° |
+| 14, 16 | `1v1`/`3v3` | `[0.0039, 0.0156]` | 0.9° to 3.6° |
+| 17, 19 | `1v1`/`4v1` | `[−0.0078, −0.0020]` | 0.45° to 1.8° |
+
+**The (a) candidate does not hold.** Both cap readings, member-checked
+over the leaf at 2,001 members (the corner `(0.5, s)`, its edges' far
+ends `(0, 0)` and `(1, 0)` in the cap's chart):
+
+- `present_plane`'s `corner` (a strip's end beside its cap), the
+  convexity `leans_in(lean(n1, bv)) && leans_in(lean(n2, a))`: each lean
+  reads `−s/√(s² + 0.25)`. Its enclosure is the members' range, at 1.00
+  to 1.04 times its width (asks 14 and 16: `[−0.03127, −0.00780]`
+  against `[−0.03123, −0.00781]`; asks 8 and 10: `[−0.1262, −0.0304]`
+  against `[−0.1240, −0.0312]`). It is decided negative, so the corner
+  reads reflex in that arm's frame at every member. Not the box read
+  twice.
+- `capped`'s `base` lean: its enclosure is 1.10 (asks 14, 16) to 1.44
+  (asks 8, 10) times the members' and the cell's range together. It
+  reads negative at the cell's `x = 0` at every member, so it fails on
+  the cell's own reach, whatever the box.
+
+**The placement mend (PR 9642 at `5631090e17`, merged into this
+branch) moves nothing.** The same 10 of 20 refuse on the same pairs, at
+the same split counts (65,507 and 65,484), with the separator readings'
+counts bit for bit the same. No placement step decides anything on this
+path.
+
+**What it tells us.** The cost is the notch corner's own spread over a
+leaf. Every refusing leaf holds a corner whose turn off straight varies
+by a factor of four, and whose vertex moves across cells smaller than
+that motion. The separators the departure reads are anchored at that
+vertex, or turn with the wall, and neither halving a cell nor a
+placement margin narrows them.
+
+**The design question** (for designers; no answer proposed). When a
+corner's vertex and its walls move over a leaf by more than the cells
+the departure reads beside it (here the corner turns between 0.45° and
+28° off straight across the refusing leaves, by a factor of four
+within each), the departure's separators are anchored on the moving
+corner and sign neither side. What does the embedding question certify
+for such a family at a corner: one reading over the leaf, or a reading
+that follows each member's corner? And is a leaf whose corner moves
+this way the question's to refuse, or the drive's to split?
