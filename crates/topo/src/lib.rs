@@ -181,6 +181,9 @@ mod over_base;
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod over_base_review_rows;
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+mod over_base_delta_rows;
 pub use over_base::OverBase;
 pub mod cover;
 pub mod entity;
