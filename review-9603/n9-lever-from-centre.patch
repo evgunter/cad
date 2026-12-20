@@ -1,0 +1,13 @@
+diff --git a/crates/geom-brep/src/pair_section/plane_cone.rs b/crates/geom-brep/src/pair_section/plane_cone.rs
+index 8be1a9a9609..92bd043607b 100644
+--- a/crates/geom-brep/src/pair_section/plane_cone.rs
++++ b/crates/geom-brep/src/pair_section/plane_cone.rs
+@@ -291,7 +291,7 @@ pub(super) fn plane_cone<T: Decide>(
+     };
+     let node_sets = node_joined(&components, nodes.len(), [false, false]);
+     Ok(PairSection {
+-        lever: region.lever_from(apex),
++        lever: region.lever_from(region.center()),
+         pose: PairPose::PlaneCone(pose),
+         decided,
+         components: Components::Counted(components),

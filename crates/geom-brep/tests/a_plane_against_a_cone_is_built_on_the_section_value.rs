@@ -661,3 +661,82 @@ fn review_9603_sites_near_the_ends_of_line_components() {
     }
     panic!("R9603S probe table printed: {} lines", lines.len());
 }
+
+/// REVIEW PROBE (PR 9603): the apex node's `above` on a line pair near
+/// the tangent pose, over regions of several sizes, against the rows'
+/// own oracle (sector 0's bisector inside the cone's solid). Prints one
+/// line per pose and always fails, so the table reaches the log.
+#[test]
+fn review_9603_above_near_the_tangent_pose() {
+    let b = band();
+    let mut lines = Vec::new();
+    for at in [Placed::identity(), Placed::moved()] {
+        let k = cone(at);
+        let axis = at.vec(Vec3::unit_z());
+        for r in [3.0, 100.0, 1.0e4] {
+            let region = ball(at, [0.0, 0.0, 0.3], r);
+            let lever = 0.3 + r;
+            for m in [4.0, 40.0, 400.0, 4.0e4] {
+                let theta = (m * b.escalate() / lever).asin();
+                let p = plane(
+                    at,
+                    [0.0, 0.0, 0.0],
+                    Vec3::new((ALPHA - theta).cos(), 0.0, (ALPHA - theta).sin()),
+                );
+                for plane_first in [true, false] {
+                    let (x, y) = if plane_first { (&p, &k) } else { (&k, &p) };
+                    let head = format!(
+                        "R9603A|moved={}|r={r:e}|levered D={m} escalates|D={:e}|plane_first={plane_first}",
+                        at.angle != 0.0,
+                        theta.sin()
+                    );
+                    match geom_brep::pair_section(x, y, Some(region), None::<NoLane>, b) {
+                        Ok(SectionRead::Built(section)) => match section.nodes() {
+                            [node] => {
+                                let bisector =
+                                    node.lines[0].normalize() + node.lines[1].normalize();
+                                let off =
+                                    (axis.dot(bisector).abs() / bisector.norm()).acos() - ALPHA;
+                                let cone_side = if plane_first {
+                                    PairSide::Second
+                                } else {
+                                    PairSide::First
+                                };
+                                let want = if off < 0.0 {
+                                    cone_side
+                                } else {
+                                    cone_side.other()
+                                };
+                                lines.push(format!(
+                                    "{head}|node|bisector off the cone by {off:e} rad|above={:?}|oracle={want:?}|{}|components={}",
+                                    node.above,
+                                    if node.above == want { "AGREES" } else { "DISAGREES" },
+                                    section.counted().map_or(0, <[_]>::len)
+                                ));
+                            }
+                            other => lines.push(format!(
+                                "{head}|{} nodes|components={:?}",
+                                other.len(),
+                                section.counted().map(|c| c
+                                    .iter()
+                                    .map(|c| format!("{:?}", c.shape))
+                                    .collect::<Vec<_>>())
+                            )),
+                        },
+                        other => {
+                            let s = format!("{other:?}");
+                            lines.push(format!(
+                                "{head}|{}",
+                                s.chars().take(200).collect::<String>()
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for l in &lines {
+        eprintln!("{l}");
+    }
+    panic!("R9603A probe table printed: {} lines", lines.len());
+}

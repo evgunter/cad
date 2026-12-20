@@ -1,0 +1,25 @@
+diff --git a/crates/topo/src/boolean/join.rs b/crates/topo/src/boolean/join.rs
+index e46caf38ad5..09d094853aa 100644
+--- a/crates/topo/src/boolean/join.rs
++++ b/crates/topo/src/boolean/join.rs
+@@ -2763,6 +2763,20 @@ fn germ_section_loops<T: crate::props::AtRestPolicy>(
+     // pair's for it instead would hand a coplanar pair's straight-chord
+     // test a curved edge.
+     if let Some(along) = along_edge_conic((a, b), germ)? {
++        if !matches!(along.carrier, geom::Curve3::Line(_))
++            && matches!(
++                (
++                    keyed_surface(a, germ.a_face).1.kind(),
++                    keyed_surface(b, germ.b_face).1.kind()
++                ),
++                (geom::SurfaceKind::Plane, geom::SurfaceKind::Cone)
++                    | (geom::SurfaceKind::Cone, geom::SurfaceKind::Plane)
++            )
++        {
++            return Err(BooleanError::JoinDesync {
++                what: "REVIEW PROBE 9603: a plane x cone germ along a conic edge read its turn frame",
++            });
++        }
+         return match along.carrier {
+             geom::Curve3::Line(_) => Ok(None),
+             ref conic @ (geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_)) => Ok(conic
