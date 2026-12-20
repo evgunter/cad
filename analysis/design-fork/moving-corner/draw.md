@@ -93,3 +93,16 @@
   2. whether tier 3 holds a per-face, per-vertex residual fact for the presented point;
   3. answer the other side;
   4. the recommendation now.
+- **Round 2 answers** (A 10:35Z, B 10:35Z, C 10:36Z; `*-report-r2.md`): all three traced the code.
+  - **What they found:**
+    - The anchor `q` of the one-line plane is the shared edge's line at a mid parameter, not the vertex.
+    - The corner is that line's end, projected onto the cap's plane through the chart (`chart_line`/`segment`), not the stored vertex.
+    - The offset splits into n·(L_e − L_mid), which is exactly 0 by n ⊥ d (this is where the whole interval width lies), and n·(P(L_e) − L_e), the line's end off the plane (a real residual).
+    - Tier 3 keeps no per-vertex residual, but check 5 (planar-boundary containment, `validate.rs` ≈9109) decides the second term at the band, at `T`.
+    - The graph root is not iterated (A's correction; B and C withdraw that claim).
+  - **Positions:**
+    - B moves to C's refined means: the constructor's identity plus a bound from the passed gate (check 5; D4's end residuals), never an assumed zero.
+    - C refines to the two-part read: the along-part is zero by construction; the residual comes from check 5 where the corner is presented from the separator's own carrier on a plane; otherwise a value read, through the door once `T` reaches it.
+    - A moves to "compose tier 3's measured residuals, decided within ε, never assumed zero", and holds that summing residuals is not conceded. C's cross-edge case falls back to a value read, which answers that.
+  - **Text:** A says no change. B and C reword the order-zero "Today's means" sentence (differently). All three say the principle is unchanged.
+  - **The measurement all three name** (C's §1): at asks 11 and 17, which `planes_through` arm built ψ, which route presented the corner and from which edge, and the widths of the two terms separately.
