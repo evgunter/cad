@@ -449,9 +449,9 @@ impl<T: Real> ParamMap<T> {
             }
             Self::SubArc(arc) => {
                 let sigma = (arc.from + (arc.to - arc.from) * x) * arc.m - arc.k;
-                let s = arc.skew.map_or(sigma, |l| {
-                    sigma / (l * (T::one() - sigma) + sigma)
-                });
+                let s = arc
+                    .skew
+                    .map_or(sigma, |l| sigma / (l * (T::one() - sigma) + sigma));
                 arc.middle + crate::edge_nurbs::sub_arc_angle_at_fraction(s, arc.tan_q)
             }
         }
@@ -759,7 +759,17 @@ fn classify<T: Decide>(p: &Piece<T>, arms: ContactArms<'_, T>, band: Band) -> Pi
     // touch is asked first, and the crossing's arm read only past it.
     let touched = touch(magnitude, arms, band);
     if std::env::var_os("UR_PROBE").is_some() {
-        eprintln!("UR classify d{} o{} n{} pos={:?} neg={:?} mag={:?} arm={:?} touched={:?}", p.depth, p.origin, p.num, positive, negative, magnitude, arms.crossing.get(), touched.is_ok());
+        eprintln!(
+            "UR classify d{} o{} n{} pos={:?} neg={:?} mag={:?} arm={:?} touched={:?}",
+            p.depth,
+            p.origin,
+            p.num,
+            positive,
+            negative,
+            magnitude,
+            arms.crossing.get(),
+            touched.is_ok()
+        );
     }
     if matches!(touched, Ok(geom_core::k_stats::Magnitude::Zero)) {
         return PieceRead::Touching;
@@ -814,7 +824,10 @@ fn end_read<T: Decide>(
             .iter()
             .fold(T::zero(), |m, b| m.max(b.abs()));
         if std::env::var_os("UR_PROBE").is_some() {
-            eprintln!("UR end-pre {end:?} order {order} lower={lower:?} most={most:?} sine={:?} up={:?} down={:?}", p.sine, p.up, p.down);
+            eprintln!(
+                "UR end-pre {end:?} order {order} lower={lower:?} most={most:?} sine={:?} up={:?} down={:?}",
+                p.sine, p.up, p.down
+            );
         }
         if !matches!(
             touch(lower * most, arms, band),
@@ -832,7 +845,10 @@ fn end_read<T: Decide>(
         );
         let (lo, hi) = quotient.hull();
         if std::env::var_os("UR_PROBE").is_some() {
-            eprintln!("UR end {end:?} order {order} lower={lower:?} most={most:?} least={least:?} q=({lo:?},{hi:?}) sine={:?} up={:?} down={:?}", p.sine, p.up, p.down);
+            eprintln!(
+                "UR end {end:?} order {order} lower={lower:?} most={most:?} least={least:?} q=({lo:?},{hi:?}) sine={:?} up={:?} down={:?}",
+                p.sine, p.up, p.down
+            );
         }
         // The quotient's sign, tried positive (its least bounded off zero)
         // and then negative (its greatest): the reader door's question,

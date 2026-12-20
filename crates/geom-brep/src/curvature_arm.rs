@@ -135,8 +135,28 @@ pub(crate) fn chart_arm_over<T: geom_core::Decide>(
     (a, b): (T, T),
     reach: Lever<T>,
 ) -> Option<Lever<T>> {
-    let (cells, bracket) = read(chart).map_err(|e| if std::env::var_os("UR_PROBE").is_some() { eprintln!("UR armcells {e:?}") }).ok()?;
-    if std::env::var_os("UR_PROBE").is_some() { let mid = carrier.eval(geom::mid_param(a, b)); eprintln!("UR arm mid {:?} {:?} {:?} reach {:?} far {:?}", bracket(mid.x), bracket(mid.y), bracket(mid.z), bracket(reach.length()), bracket(geom::carrier_speed::length_hi(carrier, a, geom::mid_param(a, b)))); }
+    let (cells, bracket) = read(chart)
+        .map_err(|e| {
+            if std::env::var_os("UR_PROBE").is_some() {
+                eprintln!("UR armcells {e:?}")
+            }
+        })
+        .ok()?;
+    if std::env::var_os("UR_PROBE").is_some() {
+        let mid = carrier.eval(geom::mid_param(a, b));
+        eprintln!(
+            "UR arm mid {:?} {:?} {:?} reach {:?} far {:?}",
+            bracket(mid.x),
+            bracket(mid.y),
+            bracket(mid.z),
+            bracket(reach.length()),
+            bracket(geom::carrier_speed::length_hi(
+                carrier,
+                a,
+                geom::mid_param(a, b)
+            ))
+        );
+    }
     let m = geom::mid_param(a, b);
     let far = geom::carrier_speed::length_hi(carrier, a, m)
         .max(geom::carrier_speed::length_hi(carrier, m, b));
@@ -158,7 +178,12 @@ pub(crate) fn chart_arm_over<T: geom_core::Decide>(
     let arm = cells
         .arm_within(p, slack, reach)
         .or_else(|_| cells.refined()?.arm_within(p, slack, reach))
-        .map_err(|e| if std::env::var_os("UR_PROBE").is_some() { eprintln!("UR arm_within {e:?}") }).ok()?;
+        .map_err(|e| {
+            if std::env::var_os("UR_PROBE").is_some() {
+                eprintln!("UR arm_within {e:?}")
+            }
+        })
+        .ok()?;
     // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm_over:
     //   the lane's f64 arm entering T
     Some(Lever::curvature_radius(T::from_computed(arm)))
