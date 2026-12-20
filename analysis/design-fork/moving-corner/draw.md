@@ -115,3 +115,16 @@
   3. what the unit is if the corner is presented from the other edge;
   4. confidence.
 - **The trace measurement** is the first item on the share-nothing lane's scope job.
+- **Round 3 answers** (B 10:37Z, C 10:37Z, A 10:38Z; `*-report-r3.md`): **all three agree on the means.**
+  - **The means:** (i) the part along the carrier the separator is built through is zero by construction and is not read; (ii) the rest is decided at the band, from check 5 where the corner is presented from that same carrier on a plane, and by value elsewhere.
+  - **Tightenings:**
+    - B: the bound carries the frame's departure from orthonormal.
+    - C: name the spelling (the plane's projection of the listed edge's carrier at a parameter inside check 5's span).
+    - A: key (i) by a derived type (the separator carries the edge it was built through, the corner the edge it was presented from) rather than a declared allowlist.
+  - **Text:** all three say the order-zero "Today's means" sentence changes with the code, on the means side of PR 9181's ruling, and that nothing here needs Ev's decision. Ev is to be told, not asked: `injective` is crossed at width (PR 8421's lane at the pair).
+  - **Within ε against at the band:** B and C would file it as its own row; A reads the two as consistent.
+  - **Still open, decided by the dispatched measurement:**
+    - whether asks 11 and 17 take the shared-edge plane with the corner presented from that edge (the case is cured);
+    - the other edge (all three: present the corner from the listed edge, a presentation choice to be shown to hold the face's part);
+    - the vertex-alone plane's off-edge piece (A: a chain of residuals whose sum is decided at the band, with check 5 keeping its margin; B and C: by value, or the door, the larger unit).
+- **Outcome: reconciled with no question for Ev.** Rule 1 makes a row only for a fork that goes to Ev as an `[ev]` PR, so this fork is not a row. The unit is built from the agreed means once the measurement says which arm and route the measured asks take, and its PR tells Ev of the means change.
