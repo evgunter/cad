@@ -4270,7 +4270,8 @@ mod sweep_range_tests {
 #[cfg(test)]
 #[allow(clippy::panic)]
 mod circles_accuracy_tests {
-    use crate::dd::{Dd, off_circle, radical_foot};
+    use crate::dd::{off_circle, radical_foot};
+    use geom_core::exact::Dd;
     use geom_core::{Circles2, Point2};
 
     type P = (f64, f64);
@@ -4411,10 +4412,7 @@ mod circles_accuracy_tests {
                 let at = scale(first, second);
                 let foot = circles(first, second).foot();
                 let (x, y) = radical_foot(first.0, first.1, second.0, second.1);
-                let err = Dd::of(foot.x)
-                    .sub(x)
-                    .value()
-                    .hypot(Dd::of(foot.y).sub(y).value());
+                let err = (Dd::of(foot.x) - x).hi().hypot((Dd::of(foot.y) - y).hi());
                 let off = ulps(err, at);
                 if off.is_nan() || off > ULPS {
                     wrong.push(format!(

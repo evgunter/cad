@@ -135,6 +135,16 @@
 /// else.
 mod lane_seal {
     pub trait Sealed {}
+
+    /// The seal on [`crate::AtRestPolicy::roles_at_base`]: only this crate
+    /// can name it, so only this crate's role reader asks the base.
+    pub struct Token(pub(crate) ());
+
+    /// What [`crate::AtRestPolicy::roles_at_base`] answers: one role or
+    /// refusal per selection, in their order.
+    pub struct BaseRoles(
+        pub(crate) Vec<Result<crate::props::ShellRole, crate::props::RoleWalkRefusal>>,
+    );
     impl Sealed for geom_core::NoLane {}
     impl<T: geom_core::Certifies> Sealed for crate::QuadLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::RegionLane<T> {}
@@ -246,6 +256,8 @@ pub(crate) mod one_region;
 pub mod pcurves;
 pub(crate) mod pieced_arc;
 pub mod pieces;
+#[cfg(test)]
+mod pieces_dual_rows;
 pub(crate) mod policy_lane;
 pub mod props;
 pub mod provenance;
@@ -706,7 +718,9 @@ pub mod test_support {
         prism, prism_ops, prism_z, set_sheet_sense, split_plane, straddle_seat,
         tool_on_a_block_corner, turned_brick, unit_circle_from, wedge_on_a_block_top,
     };
-    pub use crate::test_support_fixtures::{Stored, seamless_drum};
+    pub use crate::test_support_fixtures::{
+        Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
+    };
     pub use crate::test_support_impl::ArenaCounts;
 
     /// **A placement the census decided overlaps**: a finding

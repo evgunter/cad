@@ -348,6 +348,16 @@ pub enum PointInSolidError {
         /// The face.
         face: FaceKey,
     },
+    /// The at-infinity side is read at a dual's base on the body copied
+    /// out, and the base refused the copy
+    /// ([`crate::props::MassPropsError::BaseUncopied`]): at a dual no copy
+    /// is no side.
+    BaseUncopied {
+        /// The selection's first face.
+        face: FaceKey,
+        /// Why the base refused the copy.
+        source: Box<crate::copy_out::CopyOutError>,
+    },
     /// The at-infinity side could be read neither off the sign of the
     /// body's signed volume, which the props lane did not certify, nor
     /// off a ray aimed at one of its planar faces.
@@ -528,13 +538,24 @@ impl PointInSolidError {
     /// not [`Self::inconclusive`] answers the same at any point (a face
     /// kind with no arm, a corrupt or inside-out body, a solid that is
     /// not there), so a ladder over points reading it again gains
-    /// nothing: it aborts ([`geom_core::ladder::Aborts`]).
+    /// nothing: it aborts ([`geom_core::ladder::Aborts`]). A refused copy
+    /// at a dual ([`Self::BaseUncopied`]) stands as the copy's own refusal
+    /// stands, read by the validator's one reading of it
+    /// (`validate::classify_mass_props`).
     ///
     /// # Errors
     ///
     /// [`geom_core::ladder::Aborts`], for a refusal of the whole query.
     pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         use geom_core::ladder::{Aborts, Refusal};
+        if let Self::BaseUncopied { source, .. } = self {
+            return crate::validate::classify_mass_props(
+                &crate::props::MassPropsError::BaseUncopied {
+                    source: source.clone(),
+                },
+            )
+            .standing;
+        }
         if matches!(self, Self::SplineCrossingUnread { .. }) {
             // As `geom_brep::roots::Unsettled::Reach` stands.
             return Ok(Refusal::Unsettled);
@@ -558,7 +579,10 @@ impl PointInSolidError {
     /// The walk reaches it only through such a ray, and refuses on it
     /// only where no ray settled; an empty selection's `ZeroVolumeBody`
     /// answers the same at every point, which a ladder trying the next
-    /// witness only reads again.
+    /// witness only reads again. A refused copy at a dual
+    /// ([`Self::BaseUncopied`]) is not sideless: it is about the whole
+    /// body, the same at every point and every ray, so a ray walk takes it
+    /// as fatal ([`as_ray_fault`]).
     pub(crate) fn sideless(&self) -> bool {
         matches!(self, Self::VolumeUncertified | Self::ZeroVolumeBody)
     }
@@ -628,6 +652,10 @@ impl PointInSolidError {
             }
             Self::PendingFace { .. } => {
                 "a face of the instance has no surface yet, so its material cannot be probed"
+            }
+            Self::BaseUncopied { .. } => {
+                "the instance's at-infinity side is read at its base scalar on its copy, \
+                 which the base refused"
             }
             Self::VolumeUncertified => {
                 "the instance's at-infinity side could not be read — the sign of its \
@@ -743,6 +771,13 @@ impl PointInSolidError {
                 f,
                 "cannot tell what is inside the solid: one of its faces has no surface \
                  yet. Recourse: describe every face's surface first"
+            ),
+            Self::BaseUncopied { source, .. } => write!(
+                f,
+                "cannot tell what is inside the solid: {}",
+                crate::props::MassPropsError::BaseUncopied {
+                    source: source.clone()
+                }
             ),
             Self::VolumeUncertified => write!(
                 f,
@@ -5111,19 +5146,24 @@ fn at_infinity_side<T: Decide + crate::props::AtRestPolicy>(
             })
         )
     };
-    let refused = |e| volume_refusal(e, faces[0], measure, degenerate);
-    let (role, _) = crate::props::role_walk(
-        body,
-        faces,
-        band,
-        tol,
-        lane,
-        crate::props::SignNames {
-            walk: AT_INFINITY,
-            certified: AT_INFINITY_ENCLOSURE,
-        },
-    )
-    .map_err(refused)?;
+    let refused = |e| match e {
+        crate::props::MassPropsError::BaseUncopied { source } => {
+            uncopied_refusal(body, faces[0], source)
+        }
+        e => volume_refusal(e, faces[0], measure, degenerate),
+    };
+    let names = crate::props::SignNames {
+        walk: AT_INFINITY,
+        certified: AT_INFINITY_ENCLOSURE,
+    };
+    let role = match crate::props::role_at_base(body, faces, band, tol, names) {
+        Some(role) => role,
+        None => {
+            crate::props::role_walk(body, faces, band, tol, lane, names)
+                .map_err(refused)?
+                .0
+        }
+    };
     let role = role.map_err(|refusal| match refusal {
         crate::props::RoleWalkRefusal::Refused(source) => refused(source),
         // A sign left open by a limit of the measurement is the capability
@@ -5139,6 +5179,39 @@ fn at_infinity_side<T: Decide + crate::props::AtRestPolicy>(
     match role? {
         ShellRole::Outer => Ok(SolidContainment::Out),
         ShellRole::Void => Ok(SolidContainment::In),
+    }
+}
+
+/// **A refused copy at a dual, as the probe's refusal**, `first` the
+/// selection's first face. Where the copy stopped on a state a walk of
+/// the body stops on too ([`crate::copy_out::CopyOutError::stopped_on`]),
+/// the refusal is that state's, naming the face it is on: a face pending
+/// its surface is `PendingFace`, a row whose edge has no carrier is
+/// `CorruptFace` on the row's face, as `MassPropsError::NullScaffoldEdge`
+/// reads. Otherwise it is the copy's refusal itself. The copy is of the
+/// whole body, so a dual refuses a solid for a face of any solid of its
+/// body, where `f64`'s walk refuses only for a face of the selection.
+fn uncopied_refusal<T: Decide>(
+    body: &Body<T>,
+    first: FaceKey,
+    source: Box<crate::copy_out::CopyOutError>,
+) -> PointInSolidError {
+    use crate::copy_out::CopyStop;
+    match source.stopped_on() {
+        CopyStop::PendingFace(Ok(face)) => PointInSolidError::PendingFace { face },
+        CopyStop::PendingFace(Err(surface)) => PointInSolidError::PendingFace {
+            face: body
+                .faces()
+                .find(|(_, f)| f.surface == surface)
+                .map_or(first, |(k, _)| k),
+        },
+        CopyStop::NoCarrier(half_edge) => PointInSolidError::CorruptFace {
+            face: body.face_of_half_edge(half_edge).unwrap_or(first),
+        },
+        CopyStop::Other => PointInSolidError::BaseUncopied {
+            face: first,
+            source,
+        },
     }
 }
 
@@ -5178,6 +5251,10 @@ fn volume_refusal(
         M::Corrupt { .. } | M::NoCarrierEdge { .. } => {
             PointInSolidError::CorruptFace { face: first }
         }
+        M::BaseUncopied { source } => PointInSolidError::BaseUncopied {
+            face: first,
+            source,
+        },
         M::PendingFace { face } => PointInSolidError::PendingFace { face },
         M::NoOutline(no) => no_outline(no),
         M::Band { .. }

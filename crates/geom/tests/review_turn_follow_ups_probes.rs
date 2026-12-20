@@ -58,9 +58,7 @@ fn spiric_speed(major: f64, minor: f64, offset: f64, t0: f64, d: Interval) -> In
 /// windows are `[0, x]` and need no such step.
 fn true_defect(t0: f64, t1: f64) -> Interval {
     // `t1 − t0 = s + e` exactly (two-sum), `2π = τ + τ_lo` to ~1e-32.
-    let s = t1 - t0;
-    let bb = s - t1;
-    let e = (t1 - (s - bb)) + (-t0 - bb);
+    let (s, e) = geom_core::exact::two_sum(t1, -t0);
     let tau_lo = 2.449_293_598_294_706_4e-16;
     let head = s - TAU;
     if (s - TAU).abs() > 1e-3 {
