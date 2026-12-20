@@ -346,10 +346,13 @@ fn print_lines(
         }
         heads += l.secs.0;
         rests += l.secs.1;
-        if l.rest != "Clear" {
+        if l.rest != "Clear"
+            || l.secs.1 > 0.1
+            || (name.starts_with("pyramid") && l.ends[0][2] == 0.0 && l.ends[0][0] == -1.0)
+        {
             println!(
-                "  {name} at {SCALAR}: {:?} {:?} {:?} {:?} head {:?} rest {}",
-                l.faces, l.kinds, l.edge, l.ends, l.head, l.rest
+                "  {name} at {SCALAR}: {:?} {:?} {:?} {:?} head {:?} rest {} secs {:?}",
+                l.faces, l.kinds, l.edge, l.ends, l.head, l.rest, l.secs
             );
         }
     }

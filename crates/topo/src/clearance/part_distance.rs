@@ -922,8 +922,9 @@ pub(super) fn within_band_from(
     let mut stack = vec![span];
     let mut reached = near_end(span);
     let mut cuts = 0u32;
+    let corners = corner_sectors(w, boundary, region, band);
     while let Some(piece) = stack.pop() {
-        if piece_within(carrier, piece, w, boundary, region, level, band) {
+        if piece_within(carrier, piece, w, boundary, &corners, region, level, band) {
             reached = far_end(piece);
             continue;
         }
@@ -958,11 +959,16 @@ pub(super) fn within_band_from(
 
 /// **Whether every point of `carrier` over `t` is within `level` of the
 /// face**, by one of [`within_band_from`]'s two readings.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the piece, the face read against with its boundary and its corner sectors, and the level"
+)]
 fn piece_within(
     carrier: &geom::Curve3<Interval>,
     (t0, t1): (f64, f64),
     w: &FaceRead<'_>,
     boundary: &Keyed<Interval>,
+    corners: &[Sector],
     region: &mut Regions<'_>,
     level: f64,
     band: Band,
@@ -994,6 +1000,13 @@ fn piece_within(
             }
         }
         if station.is_some_and(|x| both(&x, &x)) {
+            return true;
+        }
+        // A corner sector of a plane face: a convex set of it.
+        if corners
+            .iter()
+            .any(|c| within_with(&q0, c, level) && within_with(&q1, c, level))
+        {
             return true;
         }
         // A plane face's cell decided inside is a convex set of the face
@@ -1037,9 +1050,218 @@ fn piece_within(
         )
         .chain(station)
         .map(|x| hi(separation(&mid, &x)))
+        .chain(corners.iter().map(|c| c.upper(&mid)))
         .fold(f64::INFINITY, f64::min);
     // from_f64: concrete — two bounds from above, summed outward
     within(Interval::from_f64(near) + Interval::from_f64(reach))
+}
+
+/// **A corner sector of a plane face**: a triangle `(v, a, b)` with `v` a
+/// vertex of the face and `a`, `b` on its two straight edges there (or,
+/// at a reflex corner, on one edge and on the corner's outward bisector
+/// inside the face), decided in the face by the face's own structure:
+/// no other part of its boundary is within the triangle's reach of `v`
+/// (decided from below), so the triangle lies wholly in the face or
+/// wholly off it, and one point well inside it (its centroid, a third of
+/// its reach from every side) is placed in by the face's point door.
+/// MEASUREMENT (rest-of-an-edge, WIP): a prototype of a certified point
+/// of a face near its own trim.
+#[derive(Clone, Copy, Debug)]
+struct Sector {
+    v: [f64; 3],
+    a: [f64; 3],
+    b: [f64; 3],
+}
+
+/// The slack a sector's nearest point, found in `f64`, is read with: its
+/// rounding off the triangle.
+const SECTOR_SLACK: f64 = 1e-14;
+
+impl Sector {
+    /// A distance from above from `p` to the sector: to its nearest point,
+    /// found in `f64` (Ericson's closest point on a triangle), plus its
+    /// rounding's slack.
+    fn upper(&self, p: &Point3<Interval>) -> f64 {
+        let q = [place_mid(p.x), place_mid(p.y), place_mid(p.z)];
+        let x = closest_on_triangle(q, self.v, self.a, self.b);
+        // from_f64: concrete — a point of the triangle the reading chose, an exact f64
+        let x = Point3::new(
+            Interval::from_f64(x[0]),
+            Interval::from_f64(x[1]),
+            Interval::from_f64(x[2]),
+        );
+        let scale = 1.0 + self.v.iter().map(|c| c.abs()).fold(0.0, f64::max);
+        hi(separation(p, &x)) + SECTOR_SLACK * scale
+    }
+}
+
+/// Whether `p` is within `level` of the sector, from above.
+fn within_with(p: &Point3<Interval>, sector: &Sector, level: f64) -> bool {
+    sector.upper(p) <= level
+}
+
+fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn along(a: [f64; 3], d: [f64; 3], t: f64) -> [f64; 3] {
+    [a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t]
+}
+
+/// The point of the triangle `(a, b, c)` nearest `p` (Ericson, Real-Time
+/// Collision Detection, 5.1.5).
+fn closest_on_triangle(p: [f64; 3], a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> [f64; 3] {
+    let (ab, ac, ap) = (sub(b, a), sub(c, a), sub(p, a));
+    let (d1, d2) = (dot(ab, ap), dot(ac, ap));
+    if d1 <= 0.0 && d2 <= 0.0 {
+        return a;
+    }
+    let bp = sub(p, b);
+    let (d3, d4) = (dot(ab, bp), dot(ac, bp));
+    if d3 >= 0.0 && d4 <= d3 {
+        return b;
+    }
+    let vc = d1 * d4 - d3 * d2;
+    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
+        return along(a, ab, d1 / (d1 - d3));
+    }
+    let cp = sub(p, c);
+    let (d5, d6) = (dot(ab, cp), dot(ac, cp));
+    if d6 >= 0.0 && d5 <= d6 {
+        return c;
+    }
+    let vb = d5 * d2 - d1 * d6;
+    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
+        return along(a, ac, d2 / (d2 - d6));
+    }
+    let va = d3 * d6 - d5 * d4;
+    if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
+        return along(b, sub(c, b), (d4 - d3) / ((d4 - d3) + (d5 - d6)));
+    }
+    let denom = 1.0 / (va + vb + vc);
+    let (v, w) = (vb * denom, vc * denom);
+    [
+        a[0] + ab[0] * v + ac[0] * w,
+        a[1] + ab[1] * v + ac[1] * w,
+        a[2] + ab[2] * v + ac[2] * w,
+    ]
+}
+
+/// **The corner sectors of a plane face** ([`Sector`]): at each vertex
+/// where exactly two straight edges that are no seams meet. Empty off a
+/// plane.
+fn corner_sectors(
+    w: &FaceRead<'_>,
+    boundary: &Keyed<Interval>,
+    region: &mut Regions<'_>,
+    band: Band,
+) -> Vec<Sector> {
+    if !matches!(w.surface, geom::Surface::Plane { .. }) {
+        return Vec::new();
+    }
+    let mid3 = |p: &Point3<Interval>| [place_mid(p.x), place_mid(p.y), place_mid(p.z)];
+    let mut out = Vec::new();
+    for (&vk, vp) in &boundary.vertices {
+        let at: Vec<_> = boundary
+            .edges
+            .iter()
+            .filter(|(_, e)| e.ends.contains(&vk))
+            .collect();
+        let [(k1, e1), (k2, e2)] = at.as_slice() else {
+            continue;
+        };
+        let straight = |e: &crate::injective::near_run::Part<Interval>| {
+            !e.seam
+                && e.ends[0] != e.ends[1]
+                && e.arc.as_ref().is_some_and(|(c, _)| c.as_line().is_some())
+        };
+        if !(straight(e1) && straight(e2)) {
+            continue;
+        }
+        let far = |e: &crate::injective::near_run::Part<Interval>| {
+            let other = if e.ends[0] == vk {
+                e.ends[1]
+            } else {
+                e.ends[0]
+            };
+            boundary.vertices.get(&other).map(mid3)
+        };
+        let (Some(f1), Some(f2)) = (far(e1), far(e2)) else {
+            continue;
+        };
+        let v = mid3(vp);
+        let (l1, l2) = (
+            dot(sub(f1, v), sub(f1, v)).sqrt(),
+            dot(sub(f2, v), sub(f2, v)).sqrt(),
+        );
+        if !(l1 > 0.0 && l2 > 0.0) {
+            continue;
+        }
+        let (d1, d2) = (sub(f1, v).map(|c| c / l1), sub(f2, v).map(|c| c / l2));
+        // The least distance from `v` to every other part of the
+        // boundary, from below: each other edge's box, each other vertex.
+        let clear = boundary
+            .edges
+            .iter()
+            .filter(|(k, _)| *k != *k1 && *k != *k2)
+            .filter_map(|(_, e)| e.arc.as_ref())
+            .map(|(c, span)| {
+                lo(separation(
+                    vp,
+                    &c.eval(Interval::from_bounds(place(span.0).0, place(span.1).1)),
+                ))
+            })
+            .chain(
+                boundary
+                    .vertices
+                    .iter()
+                    .filter(|(k, _)| **k != vk)
+                    .map(|(_, p)| lo(separation(vp, p))),
+            )
+            .fold(f64::INFINITY, f64::min);
+        let r = 0.5 * l1.min(l2).min(clear);
+        if !(r > 10.0 * band.escalate()) {
+            continue;
+        }
+        let (a, b) = (along(v, d1, r), along(v, d2, r));
+        let centroid_in = |region: &mut Regions<'_>, t: [[f64; 3]; 3]| {
+            let c = [0, 1, 2].map(|i| (t[0][i] + t[1][i] + t[2][i]) / 3.0);
+            // from_f64: concrete — a point the reading chose, an exact f64
+            let c = Point3::new(
+                Interval::from_f64(c[0]),
+                Interval::from_f64(c[1]),
+                Interval::from_f64(c[2]),
+            );
+            foot_uv(w, &c, band)
+                .is_some_and(|uv| region.station(w, uv) == Some(FaceContainment::In))
+        };
+        if centroid_in(region, [v, a, b]) {
+            out.push(Sector { v, a, b });
+            continue;
+        }
+        // A reflex corner: the face holds the sector outside the angle,
+        // split at its bisector into two convex ones.
+        let m = [-(d1[0] + d2[0]), -(d1[1] + d2[1]), -(d1[2] + d2[2])];
+        let lm = dot(m, m).sqrt();
+        if !(lm > 1e-6) {
+            continue;
+        }
+        let mm = along(v, m.map(|c| c / lm), r);
+        for t in [[v, a, mm], [v, mm, b]] {
+            if centroid_in(region, t) {
+                out.push(Sector {
+                    v: t[0],
+                    a: t[1],
+                    b: t[2],
+                });
+            }
+        }
+    }
+    out
 }
 
 /// **A point of a boundary edge near `p`**: the curve at the parameter
