@@ -3908,6 +3908,10 @@ NOT_BOUND = {
     "SensitivityRefusal": SHAPE,
     "Stackup": SHAPE,
     "StackupRefusal": SHAPE,
+    # Where a `Budget` refusal stopped, beside `Unsettled`; whether
+    # Python should name it is
+    # `work/pydoor/notdecided-names-the-bound-but-not-the-node-it-stopped-on.md`.
+    "StoppedOn": SHAPE,
     "SymbolicDials": SHAPE,
     "Unavailable": SHAPE,
     "Unsettled": SHAPE,
