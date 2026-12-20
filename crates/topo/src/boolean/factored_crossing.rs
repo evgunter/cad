@@ -235,8 +235,23 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
             .into_iter()
             .enumerate()
             .find(|(_, d)| d.sign == Sign::Zero);
-        let Some((i, on)) = on else {
+        let Some((i, _)) = on else {
             continue;
+        };
+        // The end on the partner wall: its distance from the plane times
+        // the plane's lever, `2|â₁×n̂|`, the partner's distance per metre
+        // off the plane, as a conic lying in it is read. The lever is at
+        // most 2, so an end on the plane is on the partner or in its gap.
+        let on = {
+            let (centre, normal) = planes[i];
+            geom_core::k_stats::decide_reported(
+                FACTORED_PLANE_SIDE,
+                Margin::of(
+                    (pw - centre).dot(normal) * axis.cross(normal).norm() * T::from_f64(2.0),
+                ),
+                band,
+            )
+            .map_err(&on_face)?
         };
         // An end on both planes is an operand vertex at a node: recorded
         // as the endpoint posture records an end, and tagged, where this

@@ -1040,8 +1040,9 @@ fn x_is(cell: &str) -> topo::Operand {
 /// read through the node and the caps refuse as one plane. At the
 /// default ε every cell escalates; at 1e-6 and 1e-12 the cells as built
 /// refuse as one plane and the re-posed ones escalate. With every seam at
-/// the nodes the rod's seam meets the end's rim within the band first, and
-/// every cell escalates `Crossing(OnEdge)` on a margin it read. Since PR
+/// the nodes the rod's seam meets the end's rim within the band, on a run
+/// along the cap's plane to the seam's end: that end's meeting (C5's end
+/// rule), so every cell reads on to the caps and refuses as one plane. Since PR
 /// 9336 built C5's end rule (agree or escalate, `[ev]` PR 9359), at
 /// 1e-12 with the seams off the nodes the three cells as built with the
 /// rod first escalate `Crossing(OnEdge)` on the end's chord in the band
@@ -1076,13 +1077,9 @@ fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
         let near = rod_y_cut(half, 0.3 * zero, true, phi());
         for (cell, r) in every_op(&end_at(half, phi()), &near) {
             let read = match &r {
-                Err(topo::BooleanError::Escalated { decision, diag }) => {
+                Err(topo::BooleanError::Escalated { decision, diag }) if !seams => {
                     let on_edge = topo::BooleanDecision::Crossing(topo::CrossingDecision::OnEdge);
-                    let want = if seams {
-                        on_edge
-                    } else {
-                        topo::BooleanDecision::VertexOnVertex
-                    };
+                    let want = topo::BooleanDecision::VertexOnVertex;
                     let said = format!("{diag:?}");
                     // Since PR 9336 (C5's end rule), at 1e-12 the three
                     // cells as built with the rod first (`y ∪ x`, `y ∩ x`,
@@ -1099,7 +1096,7 @@ fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
                 Err(topo::BooleanError::NodeUnbuilt {
                     why: topo::NodeWhy::CoplanarCaps,
                     ..
-                }) => !seams,
+                }) => true,
                 _ => false,
             };
             assert!(
@@ -1149,8 +1146,10 @@ fn a_corner_at_a_node_refuses_by_name() {
 /// within the band of the foot's rim, and the sweep raises whichever it
 /// reads first. With the foot first every cell escalates
 /// `VertexOnVertex`; with the rod first every cell builds. With every
-/// seam at the nodes the rod's seam meets the foot's rim within the band
-/// first, and every cell escalates `Crossing(OnEdge)` in either order.
+/// seam at the nodes the rod's seam meets the foot's rim within the band,
+/// on a run along the foot's rim plane to the seam's end: that end's
+/// meeting (C5's end rule), and every cell builds in either order, the
+/// volumes those the rod first builds with its seams off the nodes.
 /// Pinned as found.
 #[test]
 fn the_steep_foot_off_the_node_answers_by_operand_order() {
@@ -1178,14 +1177,8 @@ fn the_steep_foot_off_the_node_answers_by_operand_order() {
         ("rod ∖ foot", topo::subtract(&y, &x, tol)),
     ] {
         assert!(
-            matches!(
-                r,
-                Err(topo::BooleanError::Escalated {
-                    decision: topo::BooleanDecision::Crossing(topo::CrossingDecision::OnEdge),
-                    ..
-                })
-            ),
-            "{op}, as extruded: escalates the seam's crossing, got {r:?}"
+            matches!(r, Ok(BooleanResult::Body(_))),
+            "{op}, as extruded: builds, got {r:?}"
         );
     }
     let (x, y) = (fin(lifted()), fin(oblique_rod()));
