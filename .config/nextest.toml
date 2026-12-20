@@ -1120,6 +1120,28 @@ failure-output = "immediate-final"
 #    0.38 s  sweep::all m5_pr12_fix_pass::f1_the_clearance_screen_is_conservative_by_direction_on_the_hexagon
 #    0.32 s  sweep::all pinch_faces_tessellate::a_face_through_two_vertices_on_one_point_tessellates
 #    0.26 s  sweep::all m5_pr12_fix_pass::the_oblique_corners_mesh
+# Two rows of that file edited for the test fixture's name (PR 9104), over
+# the bar on main before it: main's fast-set drift job (run 50456535671,
+# 02e8b146d2) reads them 0.348 and 0.317 s alone, scaled, medians 0.448
+# and 0.446 s over the PR runs. The scaled figures are `fast-set-drift.py
+# judge`'s, printed in the job `fast-set drift (kernel)`'s step "re-time
+# alone every test whose median suggests 0.25 s"; the same step's raw
+# alone times, before scaling to the median runner, read 0.43 and 0.39 s. The PR's gate read them 0.304 and 0.285 s
+# (fastest alone 0.237 and 0.222 s, run 50511687591), so no slower:
+#    0.35 s  sweep::all m5_pr12_fix_pass::f2_every_corner_face_of_a_hexagonal_prism_is_tier3_valid
+#    0.32 s  sweep::all m5_pr12_fix_pass::f4_an_oblique_trihedron_builds_and_passes_tier_3
+# A row of a file edited for the test fixture's name (PR 9104), over the
+# bar on main before it: main's drift job (run 50456535671) reads it 0.260 s
+# alone, scaled (the same `judge` output; raw alone 0.32 s), median 0.522 s
+# over the PR runs; the PR's gate read it
+# 0.254 s (run 50557339982), so no slower:
+#    0.26 s  sweep::all a_loft_computes_its_walls_in_t::a_turning_sweep_at_interval_encloses_its_f64_sweep
+# A row of a file edited for the test fixture's name (PR 9104), at the bar
+# on main before it: main's drift job (run 50456535671, the same `judge`
+# output) reads it 0.229 s alone, scaled (raw 0.28 s), median 0.364 s over
+# the PR runs; the PR's gate read it 0.255 s, fastest alone 0.205 s on a
+# runner at 0.805x the median one (run 50604240320):
+#    0.26 s  sweep::all self_intersection_proves_injectivity::a_flush_union_mirrored_across_a_generic_plane_holds
 # The Dual lane of `Link::lowest_on` against differences and closed forms,
 # on the cone oracle's cones, knives and corners (hosted probe, slow set,
 # default ε, in the parallel pass; the order row, 0.24 s, runs in the
@@ -1552,7 +1574,7 @@ not (
   (binary_id(mesh::all) & test(=issue111_az_needle::survives_az_stencil_tessellates_watertight)) |
   (binary_id(stl::all) & test(=review_m2_pr7::the_acceptance_exports_parse_back_honestly_and_never_drift)) |
   (binary_id(topo) & test(=review_d18_probes::d18_no_unreachable_message_can_impersonate_the_postcondition)) |
-  (binary_id(sweep::all) & (test(=m5_pr12_fix_pass::f1_the_clearance_screen_is_conservative_by_direction_on_the_hexagon) | test(=pinch_faces_tessellate::a_face_through_two_vertices_on_one_point_tessellates) | test(=m5_pr12_fix_pass::the_oblique_corners_mesh))) |
+  (binary_id(sweep::all) & (test(=m5_pr12_fix_pass::f1_the_clearance_screen_is_conservative_by_direction_on_the_hexagon) | test(=pinch_faces_tessellate::a_face_through_two_vertices_on_one_point_tessellates) | test(=m5_pr12_fix_pass::the_oblique_corners_mesh) | test(=m5_pr12_fix_pass::f2_every_corner_face_of_a_hexagonal_prism_is_tier3_valid) | test(=m5_pr12_fix_pass::f4_an_oblique_trihedron_builds_and_passes_tier_3) | test(=a_loft_computes_its_walls_in_t::a_turning_sweep_at_interval_encloses_its_f64_sweep) | test(=self_intersection_proves_injectivity::a_flush_union_mirrored_across_a_generic_plane_holds))) |
   (binary_id(sweep::all) & (test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_refuses_at_its_collapsed_side_at_f64) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval) | test(=a_wall_against_itself_at_its_collapsed_side::a_lunes_wall_refuses_at_a_collapsed_side_at_f64))) |
   (binary_id(sweep::all) & test(=bool1_r1_probes::near_coplanar_notch_floor_outcome_table)) |
   (binary_id(sweep::all) & test(=band_apart_partners_on_a_steep_ellipse::band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form)) |

@@ -89,7 +89,7 @@ fn chan<T: Decide + Bounds + CertifiedEnclosure>(
 /// One face's flux about `centre` and its area, at the interval scalar.
 ///
 /// A closed-form face (`quadrature` is `None`): its surface and loops
-/// lifted point for point (`map_scalar`, which does no arithmetic),
+/// lifted point for point (a walk, which does no arithmetic),
 /// carried by `−centre` ([`translated_surface`], [`translated_curve`]),
 /// and handed to the same closed form the face walk runs
 /// (`super::closed_form_of`), whose flux about the moved origin is the
@@ -148,7 +148,7 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
     if let Some(((flux, area), from)) = quadrature {
         return about_centre(flux, area, from);
     }
-    let surface = surface.map_scalar(geom_core::lift::Certified);
+    let surface = geom_core::scalar_map::Reads::read_brackets(surface);
     if let Surface::Plane { frame, .. } = surface {
         return Ok((
             planar_face_about(&loops, frame.origin(), frame.axis(), centre)?,
@@ -194,7 +194,7 @@ pub(super) fn moved_by<U: Decide>(
                 .map(|e| {
                     translated_curve(&e.carrier, by).map(|carrier| LoopEdge {
                         carrier,
-                        vertices: e.vertices.as_ref().map(|v| v.map(|p| moved_point(p, by))),
+                        vertices: e.vertices.as_ref().map(|v| v.moved(|p| moved_point(p, by))),
                         ..e.clone()
                     })
                 })
@@ -220,14 +220,20 @@ fn loops_vector_area(
     Ok(va)
 }
 
-/// A loop edge lifted to the interval scalar through the certified lift
-/// ([`geom_core::lift::Certified`]): its carrier, interval and vertex
-/// points, each a point interval.
-fn certified_edge<T: geom_core::CertifiedBounds>(e: &LoopEdge<T>) -> LoopEdge<Interval> {
-    e.lifted(
-        e.carrier.map_scalar(geom_core::lift::Certified),
-        Interval::from_certified,
-    )
+/// A loop edge read at `Interval` by its brackets, one read of the whole
+/// record ([`geom_core::scalar_map::Reads::read_brackets`]): its carrier,
+/// its interval and its vertex points.
+pub(super) fn certified_edge<T: geom_core::CertifiedBounds>(e: &LoopEdge<T>) -> LoopEdge<Interval> {
+    geom_core::scalar_map::Reads::read_brackets(e)
+}
+
+/// A traversed carrier and its span read at `Interval` by their brackets,
+/// one read of the pair ([`geom_core::scalar_map::Reads::read_brackets`]).
+pub(super) fn certified_traversed<T: geom_core::CertifiedBounds>(
+    carrier: &Curve3<T>,
+    span: (T, T),
+) -> (Curve3<Interval>, (Interval, Interval)) {
+    geom_core::scalar_map::Reads::read_brackets(&(carrier.clone(), span))
 }
 
 /// A point carried by `−by`, as [`moved_by`] carries a face's geometry.
@@ -741,7 +747,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
             match &e.carrier {
                 Curve3::Nurbs(c) if geom_brep::props::is_rational(c) => {
                     rationals.push(rational_rim::rational_edge_q(
-                        &c.map_scalar(iv),
+                        &geom_core::scalar_map::Reads::read_brackets(&**c),
                         iv(e.t0),
                         iv(e.t1),
                         e.forward,
@@ -2150,13 +2156,6 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
     quad::rotational_material_sign::<T>(&face, poles, band)
 }
 
-/// **A carrier as the interval carrier holding it**: every scalar crossed
-/// through its certified enclosure ([`geom_core::lift::Certified`]), the
-/// sealed lift a spiric's ring crosses with.
-pub(super) fn lift_carrier<T: geom_core::CertifiedBounds>(c: &Curve3<T>) -> Curve3<Interval> {
-    c.map_scalar(geom_core::lift::Certified)
-}
-
 #[cfg(test)]
 mod tests {
     /// **The spiric arm's builder refuses what its terms cannot read**
@@ -2544,7 +2543,7 @@ mod tests {
             let lift = |e: &LoopEdge<f64>| {
                 LoopEdge::hand_built(
                     e.carrier
-                        .map_scalar(geom_core::lift::Stated(Interval::from_certified)),
+                        .fixture_at(geom_core::lift::Stated(Interval::from_certified)),
                     iv(e.t0),
                     iv(e.t1),
                     e.forward,
@@ -3431,7 +3430,7 @@ mod tests {
                     vec![1.0, 1.0],
                 )
                 .unwrap();
-                diagonal[1].pcurve = Pcurve::General(std::sync::Arc::new(slanted.map_scalar(f)));
+                diagonal[1].pcurve = Pcurve::General(std::sync::Arc::new(slanted.fixture_at(f)));
                 refused::<T>(diagonal, "not an iso image");
                 let mut harmonic = polygon::<T>(&SQUARE);
                 harmonic[1].pcurve = Pcurve::free_harmonic(
@@ -3603,7 +3602,7 @@ mod tests {
                     .map(|(x, y)| geom_core::Point3::new(x, y, 0.0))
                     .to_vec();
                 let net = geom::NurbsSurface::new(ku, kv, control, vec![1.0; 4]).unwrap();
-                geom::Surface::Nurbs(std::sync::Arc::new(net.map_scalar(T::from_f64)))
+                geom::Surface::Nurbs(std::sync::Arc::new(net.fixture_at(T::from_f64)))
             }
             /// The square on `[lo, hi] × [0, 1]` whose far column is the
             /// column stored at `at`, as the lift moves it one period of

@@ -5,8 +5,8 @@
 //! earned at the base).
 //!
 //! [`copied_out`] maps every record of a body at `T` to `T::Value` by
-//! [`geom_core::scalar_map`] through the value channel
-//! ([`geom_core::lift::ValueChannel`]), keys for keys:
+//! its projection ([`geom_core::scalar_map::MapScalar::projected`]),
+//! keys for keys:
 //!
 //! - the topology arenas, the joints, the null-face records and the
 //!   provenance hold no scalar and are cloned;
@@ -56,7 +56,6 @@
 
 use slotmap::{Key, SecondaryMap, SlotMap};
 
-use geom_core::lift::ValueChannel;
 use geom_core::scalar_map::MapScalar;
 use geom_core::{Band, Tol};
 
@@ -249,9 +248,8 @@ where
     T::Value: AtRestPolicy,
 {
     let band = Band::linear(tol).map_err(CopyOutError::Band)?;
-    let lift = ValueChannel;
 
-    let points = rekeyed(&body.points, |_, p| Ok(MapScalar::crossed_to(p, &lift)))?;
+    let points = rekeyed(&body.points, |_, p| Ok(MapScalar::projected(p)))?;
     // A spline payload two slots share is one payload at the base, read
     // by its address (`geom::Surface::shares_content_by`), and an
     // approximating surface two slots share is certified once.
@@ -265,7 +263,7 @@ where
         if let Some(image) = payload.and_then(|p| shared.get(&p)) {
             return Ok(image.clone());
         }
-        let image = match MapScalar::crossed_to(surface, &lift) {
+        let image = match MapScalar::projected(surface) {
             geom::Surface::Approx(image) => approx_earned::<T::Value>(key, image.spec(), tol)?,
             plain => match SurfaceSlot::plain(plain) {
                 Ok(slot) => slot,
@@ -326,7 +324,7 @@ where
     base.curves = curves;
 
     for (half_edge, row) in &body.pcurves {
-        let image = MapScalar::crossed_to(row, &lift);
+        let image = MapScalar::projected(row);
         let (carrier, _, _) = crate::pcurves::half_edge_carrier(&base, half_edge)
             .map_err(|error| CopyOutError::RowCarrier { half_edge, error })?;
         let Some(face) = base.face_of_half_edge(half_edge) else {
@@ -383,14 +381,14 @@ where
         base.resolve_vertex_point(start, crate::live::Proven)
     };
     let (start, end) = (point(record.he_plus), point(record.he_minus));
-    let spec = MapScalar::crossed_to(curve, &ValueChannel);
+    let spec = MapScalar::projected(curve);
     let stated = curve
         .description()
         .resting_pair()
         .and_then(|pair| body.stated_pair_image(edge, pair))
         .map(|stated| geom_brep::StatedImage {
             surface: stated.surface,
-            pcurve: MapScalar::crossed_to(&stated.pcurve, &ValueChannel),
+            pcurve: MapScalar::projected(&stated.pcurve),
         });
     let Some(reach) = wedges.edge(edge) else {
         unreachable!(
@@ -541,8 +539,8 @@ pub fn stored_differences<T: geom_core::CertifiedEnclosure, U: geom_core::Certif
         |x: &SurfaceSlot<T>, y: &SurfaceSlot<U>| match (x.described(), y.described()) {
             (Err(_), Err(_)) => vec![],
             (Ok(xs), Ok(ys)) => {
-                let x_shape = format!("{:?}", MapScalar::crossed_to(xs, &ValueChannel));
-                let y_shape = format!("{:?}", MapScalar::crossed_to(ys, &ValueChannel));
+                let x_shape = format!("{:?}", MapScalar::projected(xs));
+                let y_shape = format!("{:?}", MapScalar::projected(ys));
                 let mut differ = Vec::new();
                 if n(xs) != n(ys) || x_shape != y_shape {
                     differ.push("surface");
@@ -637,7 +635,7 @@ mod tests {
     #[test]
     fn a_shared_surface_payload_stays_shared() {
         use geom_core::Dual64;
-        let lifted = || geom::test_support::unit_patch().map_scalar(geom_core::lift::Embed);
+        let lifted = || geom::test_support::unit_patch().fixture_at(geom_core::lift::Embed);
         let patch: geom::Surface<Dual64> = lifted();
         let mut body = crate::Body::<Dual64>::new();
         let plain = |s| super::SurfaceSlot::plain(s).unwrap();

@@ -1468,7 +1468,7 @@ pub(crate) fn bowed_patch() -> geom::NurbsSurface<f64> {
 /// the RUN's tolerance — the smallest subject that reaches the
 /// offset-fit door — read at `T`.
 pub(crate) fn bowed_offset_approx<T: geom_core::Real>() -> geom::ApproxSurface<T> {
-    geom::ApproxSurface::new(bowed_offset_fitted().surface().spec_at(T::from_f64))
+    bowed_offset_fitted().surface().fixture_at(T::from_f64)
 }
 
 /// The bowed patch's offset as the fit door hands it back, with the

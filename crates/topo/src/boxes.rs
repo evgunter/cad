@@ -3416,7 +3416,7 @@ pub(crate) mod tests {
                         max_y: hi.y,
                         max_z: hi.z,
                     };
-                    let icarrier = carrier.map_scalar(geom_core::lift::Stated(iv));
+                    let icarrier = carrier.fixture_at(geom_core::lift::Stated(iv));
                     let (lo, hi) =
                         edge_cover_over(&icarrier, (iv(t0), iv(t1)), (ivp(ends.0), ivp(ends.1)))
                             .unwrap()

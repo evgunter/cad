@@ -453,7 +453,7 @@ fn an_interval_lane_replays_the_f64_path_under_its_record() {
     let lifted: Vec<Step<Interval>> = mixed
         .program
         .iter()
-        .map(|s| s.map_scalar(Interval::from_f64))
+        .map(|s| s.fixture_at(geom_core::Interval::from_f64))
         .collect();
     let lane = replay_open_guided(&lifted, &structure, t).expect("the lane confirms the record");
 

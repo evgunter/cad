@@ -99,7 +99,7 @@ impl<V: Decide<Value = V>> SplineWall<V> {
         let wall = Self {
             chart: chart.clone(),
             swapped: Arc::new(chart.transposed()),
-            shadow: Arc::new(chart.map_scalar(V::value_channel)),
+            shadow: Arc::new(geom_core::scalar_map::Reads::point_values(&**chart)),
         };
         let (u, v) = (
             chart.knot_values_u().domain().0,

@@ -1285,6 +1285,10 @@ impl Bounds for Interval {
 /// laundered — a refused value arrives at `Trv`, which every
 /// certification door refuses.
 impl crate::real::CertifiedEnclosure for Interval {
+    fn bracket_read(self) -> Interval {
+        self
+    }
+
     const DOOR: bool = false;
 
     /// No door: the enclosure is its read.
