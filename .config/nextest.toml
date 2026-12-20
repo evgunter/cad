@@ -1538,8 +1538,14 @@ failure-output = "immediate-final"
 #   37.5 s  topo injective::lap_review_rows::a_second_lap_crossing_the_first_is_two_runs
 #    4.7 s  topo injective::lap_review_rows::a_run_read_as_one_graph_is_monotone_over_its_parameters
 #    4.7 s  topo injective::lap_review_rows::lapped_is_reduceds_reading_on_every_deck_and_lap
+# The turn probe's true-defect-length row reads every crease's contact
+# cover, now with the cone's arm read per piece (PR 9695): 0.95 s scaled on
+# main already, 1.044 s scaled on that PR's hosted kernel shard (local,
+# alone: 2.44 s main, 2.59 s branch):
+#    1.044 s geom-brep::all review_r1_turn_probes::r1_certify_turn_is_sound_against_the_true_defect_length
 default-filter = """
 not (
+  (binary_id(geom-brep::all) & test(=review_r1_turn_probes::r1_certify_turn_is_sound_against_the_true_defect_length)) |
   (binary_id(topo) & (test(=injective::lap_review_rows::a_second_lap_crossing_the_first_is_two_runs) | test(=injective::lap_review_rows::a_run_read_as_one_graph_is_monotone_over_its_parameters) | test(=injective::lap_review_rows::lapped_is_reduceds_reading_on_every_deck_and_lap))) |
   (binary_id(topo) & (test(=near_run_bodies::at_f64::rows::a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness) | test(=near_run_bodies::at_interval::rows::a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness) | test(=near_run_bodies::cap_rows::a_cap_past_the_band_clears_and_one_within_it_refuses_on_three_charts) | test(=near_run_bodies::cap_rows::the_cap_scan_clears_past_the_band_on_every_chart_free_of_the_count) | test(=near_run_bodies::cap_rows::a_point_off_the_cap_is_no_witness_for_it) | test(=revolved_notch_bodies::at_f64::rows::the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses) | test(=revolved_notch_bodies::at_interval::rows::the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses) | test(=revolved_notch_bodies::at_f64::rows::a_proved_crossing_outranks_a_refusal_the_asks_hold) | test(=revolved_notch_bodies::at_interval::rows::a_proved_crossing_outranks_a_refusal_the_asks_hold) | test(=revolved_notch_bodies::at_f64::rows::a_refusal_the_asks_hold_is_never_lifted_by_the_walk) | test(=revolved_notch_bodies::at_interval::rows::a_refusal_the_asks_hold_is_never_lifted_by_the_walk))) |
   (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::a_closed_spine_reads_violated_top_against_bottom) | test(=self_intersection_proves_injectivity::the_carvetail_loft_reads_violated_over_every_face))) |

@@ -201,6 +201,7 @@ pub(crate) struct ContactArms<'r, T: Real> {
 pub(crate) struct AlongFaces<'a, T: Real> {
     faces: [&'a Surface<T>; 2],
     carrier: &'a Curve3<T>,
+    span: (T, T),
 }
 
 impl<T: Decide> AlongFaces<'_, T> {
@@ -208,13 +209,20 @@ impl<T: Decide> AlongFaces<'_, T> {
     /// each the least over the faces it bounds (`None` where no face
     /// bounds one); `None` where a face's is not read.
     fn over(self, p: &Piece<T>) -> Option<Bounds<T>> {
-        let (a, b) = (p.param(p.num), p.param(p.num + 1));
-        let stretch = (a.min(b), a.max(b));
         let ruling = matches!(self.carrier, Curve3::Line(_));
         self.faces
             .into_iter()
             .filter(|face| !(ruling && matches!(face, Surface::Cone { .. })))
             .try_fold((None, None), |(lo, hi): Bounds<T>, face| {
+                // Only a cone's arm varies along the carrier; any other
+                // face's is one over every stretch, the edge's.
+                let stretch = match face {
+                    Surface::Cone { .. } => {
+                        let (a, b) = (p.param(p.num), p.param(p.num + 1));
+                        (a.min(b), a.max(b))
+                    }
+                    _ => self.span,
+                };
                 let (l, h) = crate::curvature_arm::arms_along(face, self.carrier, stretch)?;
                 Some((
                     Some(lo.map_or(l, |lo| lo.min(l))),
@@ -1984,6 +1992,7 @@ pub(crate) fn contact_over<T: Decide>(
         let faces = AlongFaces {
             faces: [plus, minus],
             carrier,
+            span,
         };
         return Some(cover.and_then(|cover| decide_cover(cover, arms, Some(faces), band)));
     }
