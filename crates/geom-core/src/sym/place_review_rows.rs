@@ -98,13 +98,13 @@ fn a_place_minted_outside_the_session_is_not_read() {
 }
 
 /// **A `select` whose decision is a place takes no arm in the identity
-/// test, and takes the value's arm at the door.** `select(p − 1, x, x +
-/// 1) − x` at `p = ½`: the value takes the `≤` arm and reads `x − x`,
-/// which straddles. The identity test proves nothing (the decision read
-/// finds the place unbracketed, so no zero is proved through the number
-/// this run chose); the door reads the arm the value took and measures
-/// a zero. Red where a place's number is among the brackets the decision
-/// read encloses over.
+/// test, and takes the value's arm at the door.** The margin is
+/// `select(p − 1, x, x + 1) − x` at `p = ½`: the value takes the `≤` arm
+/// and reads `x − x`, which straddles. The identity test proves nothing:
+/// the decision read finds the place unbracketed, so no zero is proved
+/// through the number this run chose. The door reads the arm the value
+/// took and measures a zero. Red where a place's number is among the
+/// brackets the decision read encloses over.
 #[test]
 fn a_select_on_a_place_takes_no_arm_in_the_identity_test() {
     let (proved, decided) = shipped(|| {
