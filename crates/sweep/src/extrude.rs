@@ -107,7 +107,7 @@ use geom::Surface;
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, MappedCurve, MappedSource, WedgeRefusal};
 use geom_core::{
     ArcSweep, Band, BandError, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion,
-    Sign, Tol, UnitVec3Error, Vec3,
+    Sign, Tol, Vec2, Vec3,
 };
 use profile::{SegmentKind, ValidatedLoop, ValidatedProfile};
 use topo::construction::{FaceSurface, MevCreated, MevSite};
@@ -667,10 +667,10 @@ impl<T: Real> SweptChord<T> for WallSeg<T> {
 }
 
 /// **Which way an extrusion runs, decided once** from what the user
-/// wrote: a depth runs along ± the sketch normal, a vector along its
-/// own unit direction. Every direction the door stores that the sweep
-/// sets (a strut's, a line wall's normal) is read from here, never
-/// from points the sweep placed.
+/// wrote: a depth runs along ± the sketch normal, a vector along that
+/// signed normal leaned by its in-plane part. Every direction the door
+/// stores that the sweep sets (a strut's, a line wall's normal) is read
+/// from here, never from points the sweep placed.
 #[derive(Clone, Copy, Debug)]
 enum Course<T: Real> {
     /// [`Extrusion::Distance`]: along the sketch normal, or against it.
@@ -678,10 +678,17 @@ enum Course<T: Real> {
         /// Against the normal ([`ExtrudeSide::Against`]).
         reversed: bool,
     },
-    /// [`Extrusion::Vector`]: along `dir`, the vector normalized.
+    /// [`Extrusion::Vector`]: along the signed sketch normal leaned by
+    /// `lean`.
     Vector {
-        /// The vector's unit direction.
+        /// The vector's unit direction: the signed normal plus `lean`,
+        /// normalized once.
         dir: Unit3<T>,
+        /// The vector's in-plane part per unit of its travel along the
+        /// signed normal, a length the gates hold under `1/K`: zero for
+        /// a vector normal to the sketch, so its direction and walls are
+        /// the sketch frame's whatever its length.
+        lean: Vec3<T>,
         /// `dir` points against the sketch normal.
         reversed: bool,
     },
@@ -705,10 +712,6 @@ impl<T: Real> Course<T> {
         }
     }
 }
-
-/// The name a vector wall's frame is decided under: its normal
-/// `along × dir`, whose length the obliquity gate leaves near one.
-pub(crate) const EXTRUSION_WALL_FRAME: &str = "extrusion_wall_frame";
 
 /// The extrusion: its vector, the vector's length, and its course. A
 /// depth extrusion's length is its depth, decided positive and swept
@@ -1075,19 +1078,31 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
                 Sign::Negative => true,
             };
             // In-plane component: must be coincident with zero (normal
-            // extrusion only at M2 — crate docs).
-            let in_plane = Margin::norm3(v - normal * nc);
-            match decide("extrusion_obliquity", in_plane, band)
+            // extrusion only at M2 — crate docs). It is read as the
+            // vector's sketch coordinates, so no part of `v` along the
+            // normal is subtracted back out of it.
+            let (su, sv) = (place.u().get(), place.v().get());
+            let (a, b) = (v.dot(su), v.dot(sv));
+            match decide("extrusion_obliquity", Margin::norm2(Vec2::new(a, b)), band)
                 .map_err(|source| ExtrudeError::ExtrusionEscalated { source })?
             {
                 Sign::Zero => {}
                 Sign::Positive | Sign::Negative => return Err(ExtrudeError::ObliqueExtrusion),
             }
+            // The travel along the signed normal, decided positive above:
+            // the one length divided by, and only to lean the direction.
+            let (rise, axis) = if reverse {
+                (-nc, -normal)
+            } else {
+                (nc, normal)
+            };
+            let lean = su * (a / rise) + sv * (b / rise);
             (
                 v,
-                v.norm(),
+                rise * (T::one() + lean.dot(lean)).sqrt(),
                 Course::Vector {
-                    dir: Unit3::normalized(v),
+                    dir: Unit3::normalized(axis + lean),
+                    lean,
                     reversed: reverse,
                 },
             )
@@ -1383,10 +1398,8 @@ struct LoopSwept {
 ///
 /// # Errors
 ///
-/// A vector wall's frame that does not mint: its normal
-/// `along × dir` under [`EXTRUSION_WALL_FRAME`], which the obliquity
-/// gate leaves unit, as [`ExtrudeError::ExtrusionEscalated`] in band and
-/// [`ExtrudeError::DegenerateExtrusion`] otherwise.
+/// [`ExtrudeError::WallInvariant`] for an arc whose radius the band no
+/// longer reads positive.
 fn side_surface<T: Decide>(
     body: &Body<T>,
     ctx: SweepContext<T>,
@@ -1412,55 +1425,54 @@ fn side_surface<T: Decide>(
         // fitted to them, to rounding, and where a reader of a face's
         // point expects it; nothing is fitted or read back.
         //
-        // Along the normal the wall's frame is the sketch frame turned
-        // onto the segment's direction ([`Placing::frame_toward`]), its
-        // axes re-chosen among their own so the normal is the right
-        // normal the course signs: rigid by construction, so nothing is
-        // re-squared. Along a vector the normal is a cross product, which
-        // no frame's axis is, and the wall's frame is minted from it and
-        // the direction, its length decided.
+        // The wall's frame is the sketch frame turned onto the segment's
+        // direction ([`Placing::frame_toward`]), its axes re-chosen among
+        // their own so the normal is the right normal the course signs:
+        // rigid by construction, so nothing is re-squared. A vector's
+        // lean then tilts it about the segment's direction.
         SegmentKind::Line { .. } => {
             let (d, length) = sketch_chord(&segs[j]);
             let along = place.direction(d);
             let half = T::from_f64(0.5);
             let origin = qs[j] + along.get() * (length * half) + sweep.w * half;
-            let frame = match course {
-                // Along the normal the frame is turned onto the segment's
-                // right normal ([`swept::sketch_right_vector`]): its `u` is
-                // that normal placed and its `v` the direction, so the
-                // wall is its axes cycled (`u = v`, `v = w`, `w = u`), no
-                // axis negated. Against the normal it is turned onto the
-                // direction itself: `u` the direction, `w` its left normal
-                // placed (the course's), `v` the station's normal reversed.
-                Course::Normal { reversed: false } => {
-                    let turned = place.frame_toward(swept::sketch_right_vector(&segs[j]));
-                    let Some(wall) = turned.with_signed_axes((1, false), (2, false)) else {
+            // Along the normal the frame is turned onto the segment's
+            // right normal ([`swept::sketch_right_vector`]): its `u` is
+            // that normal placed and its `v` the direction, so the wall
+            // is its axes cycled (`u = v`, `v = w`, `w = u`), no axis
+            // negated. Against the normal it is turned onto the direction
+            // itself: `u` the direction, `w` its left normal placed (the
+            // course's), `v` the station's normal reversed. Either way
+            // `u` is the direction and `v` the signed sketch normal.
+            let wall = if course.reversed() {
+                let turned = place.frame_toward(swept::sketch_vector(&segs[j]));
+                turned.with_signed_axes((0, false), (2, true))
+            } else {
+                let turned = place.frame_toward(swept::sketch_right_vector(&segs[j]));
+                turned.with_signed_axes((1, false), (2, false))
+            };
+            let Some(wall) = wall else {
+                unreachable!("two distinct axes")
+            };
+            let wall = match course {
+                Course::Normal { .. } => wall,
+                // The vector is `rise · (v + lean)`: the wall holds it
+                // where its `v` turns about `u` toward `v + (lean · w)·w`,
+                // so the frame cycled onto `(v, w, u)` is spun toward
+                // `(1, lean · w)` and cycled back. A zero lean spins by
+                // nothing, and the wall is the depth arm's.
+                Course::Vector { lean, .. } => {
+                    let Some(about_u) = wall.with_signed_axes((1, false), (2, false)) else {
                         unreachable!("v and w are two axes")
                     };
-                    geom::Frame::of_motion(&wall.with_origin(origin))
-                }
-                Course::Normal { reversed: true } => {
-                    let turned = place.frame_toward(swept::sketch_vector(&segs[j]));
-                    let Some(wall) = turned.with_signed_axes((0, false), (2, true)) else {
-                        unreachable!("u and w are two axes")
+                    let tilt = lean.dot(about_u.v().get());
+                    let spun = about_u.spun_toward(Vec2::new(T::one(), tilt));
+                    let Some(wall) = spun.with_signed_axes((2, false), (0, false)) else {
+                        unreachable!("w and u are two axes")
                     };
-                    geom::Frame::of_motion(&wall.with_origin(origin))
+                    wall
                 }
-                Course::Vector { dir, .. } => RigidMotion::from_axis_and_reference(
-                    origin,
-                    along.get().cross(dir.get()),
-                    along.get(),
-                    EXTRUSION_WALL_FRAME,
-                    ctx.band,
-                )
-                .map(|m| geom::Frame::of_motion(&m))
-                .map_err(|e| match e.error {
-                    UnitVec3Error::Escalated(source) => ExtrudeError::ExtrusionEscalated { source },
-                    UnitVec3Error::Degenerate
-                    | UnitVec3Error::NonFiniteLength
-                    | UnitVec3Error::UnderflowedLength => ExtrudeError::DegenerateExtrusion,
-                })?,
             };
+            let frame = geom::Frame::of_motion(&wall.with_origin(origin));
             Surface::Plane { frame }
         }
         SegmentKind::Arc { arc, turn, .. } => {

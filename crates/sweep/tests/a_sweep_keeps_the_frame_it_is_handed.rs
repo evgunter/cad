@@ -825,56 +825,97 @@ fn a_slab_over_a_two_parameter_box_holds_every_member() {
     });
 }
 
-/// **The vector arm keeps the width this unit removed elsewhere**
-/// (`work/boxfinish/a-boxed-vector-extrusions-walls-carry-the-vectors-width.md`).
-/// A slab extruded along a boxed vector `(0, 0, [0.95, 1.05])` stores
-/// exact caps (the sketch frame), but its line walls' normals are
-/// `place(d) × v/‖v‖` normalized, a division by a length the box moves,
-/// so every wall's normal stores the vector's width though the truth
-/// is fixed. The row states today's truth on both sides: the caps exact
-/// to rounding, the walls holding every member and at least
-/// [`VECTOR_WALL_WIDTH`] wide. It goes red when the arm is fixed, and
-/// that is the row's purpose: re-cut it then.
-const VECTOR_WALL_WIDTH: f64 = 0.3;
+/// A unit-square slab extruded along `v`, at either scalar.
+fn along_vector<T: Decide + topo::AtRestPolicy>(v: Vec3<T>) -> Extruded<T> {
+    let profile = Profile::new(SketchPlane::<T>::xy(), vec![quad(T::one(), T::zero())])
+        .validate(tol())
+        .unwrap();
+    extrude(&profile, Extrusion::Vector(v), tol()).expect("an admitted vector extrudes")
+}
 
+/// **A slab along a boxed vector normal to its sketch stores exact caps
+/// and exact walls.** Along `(0, 0, [0.95, 1.05])` the vector's length
+/// moves and nothing else: the door sweeps along the signed sketch
+/// normal leaned by the vector's in-plane part per unit of its rise,
+/// which is zero here, so every wall is the sketch frame turned, as on
+/// the depth arm, and every member's wall lies in it.
 #[test]
-fn a_slab_along_a_boxed_vector_stores_exact_caps_and_wide_walls() {
+fn a_slab_along_a_boxed_vector_stores_exact_caps_and_walls() {
     let (lo, hi) = (0.95, 1.05);
-    let along = |z: f64| {
-        let profile = Profile::new(SketchPlane::xy(), vec![quad(1.0, 0.0)])
-            .validate(tol())
-            .unwrap();
-        extrude(&profile, Extrusion::Vector(Vec3::new(0.0, 0.0, z)), tol()).unwrap()
-    };
-    let members: Vec<Extruded<f64>> = members(lo, hi).iter().map(|&z| along(z)).collect();
+    let members: Vec<Extruded<f64>> = members(lo, hi)
+        .iter()
+        .map(|&z| along_vector(Vec3::new(0.0, 0.0, z)))
+        .collect();
     in_session(|| {
-        let profile = Profile::new(SketchPlane::<S>::xy(), vec![quad(lit(1.0), lit(0.0))])
-            .validate(tol())
-            .unwrap();
-        let z = boxed(0x9d1, lo, hi);
-        let b = extrude(
-            &profile,
-            Extrusion::Vector(Vec3::new(lit(0.0), lit(0.0), z)),
-            tol(),
-        )
-        .expect("a boxed vector extrudes");
+        let b = along_vector(Vec3::new(lit(0.0), lit(0.0), boxed(0x9d1, lo, hi)));
         for (name, face) in [("top", b.top), ("bottom", b.bottom)] {
             let (_, n, u) = plane(&b.body, face);
             assert_exact_unit(&format!("vector {name} cap normal"), n);
             assert_exact_unit(&format!("vector {name} cap u_ref"), u);
         }
         for (i, wall) in b.walls[0].iter().enumerate() {
-            let (_, n, _) = plane(&b.body, wall.face);
+            let (_, n, u) = plane(&b.body, wall.face);
+            assert_exact_unit(&format!("vector wall {i} normal"), n);
+            assert_exact_unit(&format!("vector wall {i} u_ref"), u);
             for m in &members {
                 let (_, mn, _) = plane(&m.body, m.walls[0][i].face);
                 assert_holds(&format!("vector wall {i} normal"), n, mn);
             }
-            let w = width(n.x).max(width(n.y)).max(width(n.z));
-            assert!(
-                w >= VECTOR_WALL_WIDTH,
-                "vector wall {i}'s normal is {w:e} wide, today's truth on this arm"
-            );
         }
+    });
+}
+
+/// **A slab along a boxed vector that leans stores the lean's own width
+/// on the walls it tilts, and no more.** Along `(ε/2, 0, [0.95, 1.05])`
+/// (admitted: its in-plane part is under ε) the lean per unit of rise is
+/// `ε/(2z)`, so the two walls whose normal is `±x` tilt about their own
+/// direction by an angle that moves with `z`: their normals' `z`
+/// component spans about `ε/2 · (1/0.95 − 1/1.05)` over the box, the
+/// truth's own spread, and the stored enclosure holds every member's
+/// within [`SLACK`] of it. The two walls whose normal is `±y` hold the
+/// lean in their plane, so they are exact, and every wall's `u_ref`, the
+/// axis the tilt turns about, is exact.
+#[test]
+fn a_slab_along_a_boxed_leaning_vector_stores_its_tilt_and_no_more() {
+    let (lo, hi) = (0.95, 1.05);
+    let lean = 0.5 * tol().eps();
+    let members: Vec<Extruded<f64>> = members(lo, hi)
+        .iter()
+        .map(|&z| along_vector(Vec3::new(lean, 0.0, z)))
+        .collect();
+    in_session(|| {
+        let b = along_vector(Vec3::new(lit(lean), lit(0.0), boxed(0x9d2, lo, hi)));
+        for (name, face) in [("top", b.top), ("bottom", b.bottom)] {
+            let (_, n, u) = plane(&b.body, face);
+            assert_exact_unit(&format!("leaning {name} cap normal"), n);
+            assert_exact_unit(&format!("leaning {name} cap u_ref"), u);
+        }
+        let mut tilted = 0;
+        for (i, wall) in b.walls[0].iter().enumerate() {
+            let (_, n, u) = plane(&b.body, wall.face);
+            assert_exact_unit(&format!("leaning wall {i} u_ref"), u);
+            let ms: Vec<Vec3<f64>> = members
+                .iter()
+                .map(|m| plane(&m.body, m.walls[0][i].face).1)
+                .collect();
+            if ms[0].x.abs() > 0.5 {
+                tilted += 1;
+                assert_encloses(&format!("leaning wall {i} normal"), n, &ms, (0.0, 0.0));
+                let spread = ms.iter().map(|m| m.z).fold(f64::NEG_INFINITY, f64::max)
+                    - ms.iter().map(|m| m.z).fold(f64::INFINITY, f64::min);
+                assert!(
+                    spread > 0.0,
+                    "leaning wall {i}: the members' tilt moves with the rise, or the row \
+                     reads nothing"
+                );
+            } else {
+                assert_exact_unit(&format!("leaning wall {i} normal"), n);
+                for m in &ms {
+                    assert_holds(&format!("leaning wall {i} normal"), n, *m);
+                }
+            }
+        }
+        assert_eq!(tilted, 2, "the lean tilts the two walls facing along it");
     });
 }
 
@@ -1526,3 +1567,4 @@ fn a_loft_of_arc_sections_at_interval_turns_its_rims_onto_enclosed_units() {
     }
     assert!(rims > 0, "the loft's caps have circle rims");
 }
+

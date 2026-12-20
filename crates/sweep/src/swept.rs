@@ -659,7 +659,7 @@ pub(crate) fn sketch_segment<T: Real, S: SweptChord<T>>(seg: &S) -> SketchSegmen
 /// ([`Placing::direction`], or an axis of [`Placing::frame`]), a
 /// sketch plane's own normal
 /// ([`Unit3::from_frame`]), or, on the vector arm alone, the user's
-/// vector normalized once ([`Unit3::normalized`]). It is unwrapped where
+/// direction normalized once ([`Unit3::normalized`]). It is unwrapped where
 /// a [`Surface`] stores it, and carried on as the kernel's witness where
 /// a line does ([`Unit3::unit`]).
 #[derive(Clone, Copy, Debug)]
@@ -682,11 +682,11 @@ impl<T: Real> Unit3<T> {
         Self(u)
     }
 
-    /// **The vector arm's one normalization**: a vector the extrude was
-    /// handed (or a cross product of two unit directions that are not
-    /// perpendicular), divided by its length once. Unit to its rounding
-    /// at `f64`; over a box it carries the box's width
-    /// (`work/boxfinish/a-boxed-vector-extrusions-walls-carry-the-vectors-width.md`).
+    /// **The vector arm's one normalization**: the signed sketch normal
+    /// leaned by the vector's in-plane part per unit of its normal
+    /// travel, divided by its length once. That length is one where the
+    /// lean is zero, so over a box on a vector's length alone the
+    /// direction is the normal's, exact.
     pub(crate) fn normalized(v: Vec3<T>) -> Self {
         Self(UnitVec3::squared(v))
     }
