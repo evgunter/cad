@@ -465,6 +465,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("TRACE_PLANE_LEAD"),
     NameCarrier::Const("TRACE_PLANE_MISSES"),
     NameCarrier::Const("CELL_REGION_VERTEX"),
+    NameCarrier::Const("CELL_REGION_NEAR"),
     NameCarrier::Const("VERTEX_SECTION_SIDE"),
     NameCarrier::Const("VERTEX_SECTION_SINE"),
     NameCarrier::Const("VERTEX_SECTION_SINE_STRADDLE"),

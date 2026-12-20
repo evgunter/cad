@@ -193,7 +193,8 @@ use geom_core::{
 use crate::Body;
 use crate::FaceContainment;
 use crate::cell_region::{
-    Ball, BoundaryStop, CellRegion, cell_region_lifted, centre, lift_boundary, station_region,
+    Ball, BoundaryStop, CellRegion, cell_region_lifted, centre, lift_boundary, near_region_lifted,
+    station_region,
 };
 use crate::census::depth_gap;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
@@ -281,11 +282,14 @@ type CellMaker<'a> = Box<dyn Fn((f64, f64), (f64, f64)) -> Cell + 'a>;
 /// **What the part reading asks of a face's region**: where its region
 /// places a cell, where its point door places a station, or how far a
 /// box stands from the face's part of a cell ([`part_gap`]) at a band.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum RegionAsk {
     Cell(Cell),
     Station((f64, f64)),
     Part(Cell, Point3<Interval>, Band),
+    /// A set of the carrier read about a piece, and the station of the
+    /// face's chart that places it ([`crate::cell_region::Near`]).
+    Near(Box<crate::cell_region::Near>, (f64, f64)),
 }
 
 /// The answer to a [`RegionAsk`], of the same arm.
@@ -341,6 +345,20 @@ impl Regions<'_> {
         }
     }
 
+    /// Where the set `near` of the face `of`'s carrier lies, its station
+    /// at `uv` ([`RegionMemo::near`]).
+    fn near(
+        &mut self,
+        of: &FaceRead<'_>,
+        near: crate::cell_region::Near,
+        uv: (f64, f64),
+    ) -> CellRegion {
+        match (self.read)(of, RegionAsk::Near(Box::new(near), uv)) {
+            RegionAnswer::Cell(r) => r,
+            _ => CellRegion::Undecided,
+        }
+    }
+
     /// Where the face `of`'s point door places its station `uv`
     /// ([`RegionMemo::station`]).
     fn station(&mut self, of: &FaceRead<'_>, uv: (f64, f64)) -> Option<FaceContainment> {
@@ -387,6 +405,9 @@ macro_rules! asks_of_at {
                         }
                         RegionAsk::Station(uv) => {
                             RegionAnswer::Station(memo.station(of.side_b, 0, w, uv))
+                        }
+                        RegionAsk::Near(near, uv) => {
+                            RegionAnswer::Cell(memo.near(of.side_b, 0, w, &near, uv))
                         }
                         RegionAsk::Part(cell, enc, band) => RegionAnswer::Part(part_gap(
                             &mut locals,
@@ -484,6 +505,7 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
         match ask {
             RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(of.side_b, 0, w, cell)),
             RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(of.side_b, 0, w, uv)),
+            RegionAsk::Near(near, uv) => RegionAnswer::Cell(memo.near(of.side_b, 0, w, &near, uv)),
             RegionAsk::Part(cell, enc, band) => {
                 RegionAnswer::Part(part_gap(&mut locals, (of.side_b, 0), w, cell, enc, band))
             }
@@ -2985,6 +3007,9 @@ impl Sweep {
                             }
                             RegionAsk::Station(uv) => {
                                 RegionAnswer::Station(memo.station(of.side_b, index, w, uv))
+                            }
+                            RegionAsk::Near(near, uv) => {
+                                RegionAnswer::Cell(memo.near(of.side_b, index, w, &near, uv))
                             }
                             RegionAsk::Part(cell, enc, band) => RegionAnswer::Part(part_gap(
                                 locals,
@@ -5642,6 +5667,46 @@ impl RegionMemo {
         };
         self.seen.insert(key, region);
         region
+    }
+
+    /// **Where the set `near` of window `index`'s carrier lies**, placed
+    /// by its station `uv` ([`near_region_lifted`]): the whole carrier's
+    /// window is the face; a window read through a motion is not read
+    /// here (its pieces stand in the posed frame, its carrier in its own),
+    /// and is undecided.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+    // (its own ledger paragraph in real.rs); no bracket of T is branched on
+    fn near<T: geom_brep::ScalarLanes + CertifiedBounds>(
+        &mut self,
+        side_b: bool,
+        index: usize,
+        w: &Window<'_, T>,
+        near: &crate::cell_region::Near,
+        uv: (f64, f64),
+    ) -> CellRegion {
+        if w.placed.is_some() {
+            return CellRegion::Undecided;
+        }
+        match w.region {
+            Region::Whole => CellRegion::Inside,
+            Region::Trimmed => match w.body.face(w.face).map(|f| f.surface()) {
+                None | Some(Err(_)) => CellRegion::Undecided,
+                Some(Ok(stored)) => {
+                    let boundary = self
+                        .lifted
+                        .entry((side_b, index))
+                        .or_insert_with(|| lift_boundary(w.body, w.face));
+                    near_region_lifted(
+                        w.body,
+                        w.face,
+                        (stored, &w.surface, boundary),
+                        near,
+                        uv,
+                        self.band,
+                    )
+                }
+            },
+        }
     }
 
     /// Where the face's point door places the station `(u, v)` of

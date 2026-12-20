@@ -519,39 +519,29 @@ fn by_placement(
 
 /// **A straight part beside a plane face, read by its projection**
 /// (`docs/DESIGN.md` `[topology.tiers]`): `trim_low` is a distance from
-/// the part to the face's trim from below, past the band, and `trim` is
-/// that trim.
+/// the part to the face's trim from below, past the band.
 ///
-/// The part's projection onto the face's plane is a segment (or a point)
-/// `S′` of the plane. Where `S′` is decided apart from the trim (its
-/// distance to it, from below, above zero), it is connected and meets no
-/// boundary of the face, so it lies wholly on the face or wholly off it,
-/// and one point of it placed by the face's point door says which. Off
-/// it: the foot of every point of the part lies off the face, so the
-/// point's nearest point of the face lies on the face's boundary, and its
-/// distance to the face is its distance to the trim, at least `trim_low`:
-/// the part clears. The placed point is a station within the projection's
-/// distance to the trim of the projection's middle, so the segment
-/// between them meets no boundary either and the two lie on the same
-/// side.
+/// The part's feet on the face's plane are its projection, a segment (or
+/// a point). The face's region places that set of the carrier
+/// ([`crate::cell_region::near_region_lifted`]): clear of every stop of
+/// the trim past its certified error, and on the side its station says.
+/// `Outside`: the foot of every point of the part lies off the face, so
+/// the point's nearest point of the face lies on the face's boundary, and
+/// its distance to the face is its distance to the trim, at least
+/// `trim_low`: the part clears. Any other answer is `None`, and the cells
+/// read: `Inside` puts the face near the part in its plane, whose
+/// distance the carrier reading and the cells read.
 ///
-/// `None` where this reading does not decide: a face that is no plane, a
-/// part that is no line or point, a window read through a motion, the
-/// projection not decided apart from the trim within a quarter of
-/// [`RUN_CUTS`], a station not placed or not near enough, or the
-/// projection placed on the face (the face near the part is then its
-/// plane, whose distance the carrier reading and the cells read).
+/// `None` too where this reading does not apply: a face that is no
+/// plane, a part that is no line or point, a window read through a
+/// motion.
 fn by_projection(
     at: &PartAt<'_, Interval>,
     w: &FaceRead<'_>,
-    trim: &[RunPart<'_, Interval>],
     region: &mut Regions<'_>,
     band: Band,
 ) -> Option<Read> {
-    if w.posed {
-        return None;
-    }
-    if !matches!(w.surface.kind(), geom::SurfaceKind::Plane) {
+    if w.posed || !matches!(w.surface.kind(), geom::SurfaceKind::Plane) {
         return None;
     }
     let frame = w.surface.frame()?;
@@ -566,43 +556,35 @@ fn by_projection(
     };
     let (dir, length) = geom_core::UnitVec3::chord(ends[1] - ends[0]);
     // A projection shorter than its ends' enclosures (a part square to
-    // the plane) is read as its first end, the enclosure of both.
-    let line = geom::Curve3::line(ends[0], dir);
-    // `lo` is never NaN: it reads zero where nothing is certified.
-    let short = lo(length) <= 0.0;
-    let from = if short {
+    // the plane) is read as the hull of its two ends. `lo` is never NaN:
+    // it reads zero where nothing is certified.
+    let (piece, mid) = if lo(length) <= 0.0 {
         use geom_core::spline::SpanLocate as _;
-        RunFrom::Point(Point3::new(
+        let hull = Point3::new(
             ends[0].x.enclosure_hull(ends[1].x),
             ends[0].y.enclosure_hull(ends[1].y),
             ends[0].z.enclosure_hull(ends[1].z),
-        ))
+        );
+        (crate::cell_region::NearPiece::Point(hull), hull)
     } else {
-        RunFrom::Span(&line, (Interval::from_f64(0.0), length))
-    };
-    let mut run = NearRun::of(from, trim)?;
-    while lo(run.low()) <= 0.0 && run.cuts() < RUN_CUTS / 4 && run.step() {}
-    let apart = lo(run.low());
-    if apart <= 0.0 {
-        return None;
-    }
-    let mid = match from {
-        RunFrom::Point(p) => p,
+        let line = geom::Curve3::line(ends[0], dir);
         // from_f64: concrete — half the chord's length, the projection's middle
-        RunFrom::Span(..) => line.eval(Interval::from_f64(0.5 * place_mid(length))),
+        let mid = line.eval(Interval::from_f64(0.5 * place_mid(length)));
+        let span = (Interval::from_f64(0.0), length);
+        (
+            crate::cell_region::NearPiece::Span(Box::new((line, span))),
+            mid,
+        )
     };
     let foot = w.surface.chart_point(mid, band).ok()?;
     if foot.singular {
         return None;
     }
     let uv = (place_mid(foot.uv.x), place_mid(foot.uv.y));
-    let station = w.surface.point_jet(uv.0, uv.1).point;
-    if hi(separation(&mid, &station)).partial_cmp(&apart) != Some(core::cmp::Ordering::Less) {
-        return None;
-    }
-    match region.station(w, uv)? {
-        FaceContainment::Out => Some(Read::Clear),
-        _ => None,
+    let near = crate::cell_region::Near { piece, within: 0.0 };
+    match region.near(w, near, uv) {
+        CellRegion::Outside => Some(Read::Clear),
+        CellRegion::Inside | CellRegion::Undecided => None,
     }
 }
 
@@ -786,7 +768,7 @@ pub(super) fn distance_to_face(
         if let Some(trim_low) = trim_low
             && past_the_band(trim_low, band)
         {
-            if let Some(read) = by_projection(at, w, &trim, region, band) {
+            if let Some(read) = by_projection(at, w, region, band) {
                 return read;
             }
             if let Some(read) = by_placement(at, w, trim_low, region, band) {
@@ -2198,7 +2180,7 @@ mod rows {
                     crate::FaceContainment::Out
                 }))
             }
-            RegionAsk::Cell(_) => RegionAnswer::Cell(CellRegion::Undecided),
+            RegionAsk::Cell(_) | RegionAsk::Near(..) => RegionAnswer::Cell(CellRegion::Undecided),
             RegionAsk::Part(..) => RegionAnswer::Part(super::super::PartGap::Unread),
         };
         // A trim half a unit off, and two units off: past a quarter of
@@ -2413,6 +2395,41 @@ mod rows {
                     crate::FaceContainment::Out
                 },
             )),
+            // The square's own reading of a set about a piece in its plane:
+            // the piece's least distance to the square's four sides, and
+            // its station's side. A piece meeting a side is undecided.
+            RegionAsk::Near(near, (u, v)) => {
+                let mid = super::place_mid;
+                let flat = |p: Point3<Interval>| (mid(p.x), mid(p.y));
+                let (a, z) = match &near.piece {
+                    crate::cell_region::NearPiece::Span(arc) => {
+                        (flat(arc.0.eval(arc.1.0)), flat(arc.0.eval(arc.1.1)))
+                    }
+                    crate::cell_region::NearPiece::Point(p) => (flat(*p), flat(*p)),
+                };
+                let inside =
+                    |(x, y): (f64, f64)| (0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y);
+                // A side is crossed where the piece's ends lie on its two
+                // sides within the side's span, or an end is on it.
+                let crosses = |k: usize| {
+                    let (c, at) = (k / 2, (k % 2) as f64);
+                    let (pa, pz) = if c == 0 { (a.0, z.0) } else { (a.1, z.1) };
+                    let (qa, qz) = if c == 0 { (a.1, z.1) } else { (a.0, z.0) };
+                    if (pa - at) * (pz - at) > 0.0 {
+                        return false;
+                    }
+                    let t = if pa == pz { 0.0 } else { (at - pa) / (pz - pa) };
+                    (0.0..=1.0).contains(&(qa + t * (qz - qa)))
+                };
+                let met = (0..4).any(crosses);
+                RegionAnswer::Cell(if met || near.within > 0.0 {
+                    CellRegion::Undecided
+                } else if inside((u, v)) {
+                    CellRegion::Inside
+                } else {
+                    CellRegion::Outside
+                })
+            }
             RegionAsk::Part(..) => RegionAnswer::Part(PartGap::Unread),
         };
         let rows: [(&str, [f64; 3], [f64; 3], bool); 4] = [
@@ -2526,7 +2543,9 @@ mod rows {
                 // the hole.
                 if !of.side_b {
                     return match ask {
-                        RegionAsk::Cell(_) => RegionAnswer::Cell(CellRegion::Inside),
+                        RegionAsk::Cell(_) | RegionAsk::Near(..) => {
+                            RegionAnswer::Cell(CellRegion::Inside)
+                        }
                         RegionAsk::Station(_) => {
                             RegionAnswer::Station(Some(crate::FaceContainment::In))
                         }
@@ -2556,6 +2575,7 @@ mod rows {
                     } else {
                         crate::FaceContainment::In
                     })),
+                    RegionAsk::Near(..) => RegionAnswer::Cell(CellRegion::Undecided),
                     RegionAsk::Part(..) => RegionAnswer::Part(super::super::PartGap::Unread),
                 }
             };
@@ -2653,7 +2673,7 @@ mod rows {
         let (below, above) = (key(1), key(2));
         // Both faces are their whole windows.
         let mut read = |_: &FaceRead<'_>, ask: RegionAsk| match ask {
-            RegionAsk::Cell(_) => RegionAnswer::Cell(CellRegion::Inside),
+            RegionAsk::Cell(_) | RegionAsk::Near(..) => RegionAnswer::Cell(CellRegion::Inside),
             RegionAsk::Station(_) => RegionAnswer::Station(Some(crate::FaceContainment::In)),
             RegionAsk::Part(..) => RegionAnswer::Part(super::super::PartGap::Unread),
         };
