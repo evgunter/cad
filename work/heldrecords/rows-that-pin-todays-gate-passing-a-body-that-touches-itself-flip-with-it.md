@@ -37,25 +37,33 @@ should have handed the body). Under variant (ii):
   `crates/sweep/tests/self_intersection_proves_injectivity.rs`
   `a_body_that_does_not_pass_is_told_one_finding_or_another_and_never_that_it_holds`
   (1e-6: the finish now refuses it `VertexOnFace` first);
-- a spine curled past a full turn, pinned to build a body that revisits
-  itself: `crates/sweep/tests/bool6_per_slab_stacking.rs`
-  `a_curl_past_a_full_turn_builds_a_spine_that_revisits_itself`
-  (`:128`), `bool6_r2_probes::r2_a_spine_past_a_full_turn_builds_a_self_overlapping_body`,
-  `bool6r1_probes::the_straddle_set_builds_and_the_sampling_wall_refuses`
-  (`EdgeEdgeCross` 5v1/4v1). Whether the sweep records that touch or
-  refuses is the sweep's call; the row pins neither.
+- a spine curled past a full turn, which revisits itself: these rows
+  now pin the at-rest refusal, `SelfIntersecting` on the wall a turn
+  apart (PR 9682, below), so they owe nothing further here:
+  `crates/sweep/tests/bool6_per_slab_stacking.rs`
+  `a_curl_past_a_full_turn_refuses_where_the_spine_revisits_itself`,
+  `bool6_r2_probes::r2_a_spine_past_a_full_turn_refuses_its_self_overlap`,
+  `bool6r1_probes::the_straddle_set_builds_to_a_full_turn_and_the_sampling_wall_refuses`.
 
 ## The spine past a full turn, flipped (2026-12-20, EMBEDGATE, PR 9682)
 
-These three rows are red on `embedgate/gate`, each for the same revisit:
-- `bool6_per_slab_stacking`'s `a_curl_past_a_full_turn_builds_a_spine_that_revisits_itself`;
-- `bool6_r2_probes::r2_a_spine_past_a_full_turn_builds_a_self_overlapping_body`;
-- `bool6r1_probes::the_straddle_set_builds_and_the_sampling_wall_refuses`.
+The loft's at-rest finish refuses a spine curled past a full turn
+`SelfIntersecting`, both meetings on the wall a whole turn of the spine
+apart (`Δv · curl` = 6.28 rad). Three rows pinned it building, and each
+now pins that refusal under a new name:
+- `bool6_per_slab_stacking::a_curl_past_a_full_turn_refuses_where_the_spine_revisits_itself`
+  (was `a_curl_past_a_full_turn_builds_a_spine_that_revisits_itself`);
+- `bool6_r2_probes::r2_a_spine_past_a_full_turn_refuses_its_self_overlap`
+  (was `r2_a_spine_past_a_full_turn_builds_a_self_overlapping_body`);
+- `bool6r1_probes::the_straddle_set_builds_to_a_full_turn_and_the_sampling_wall_refuses`
+  (was `the_straddle_set_builds_and_the_sampling_wall_refuses`).
 
-The loft's at-rest finish refuses them `SelfIntersecting`, both meetings
-on the wall a whole turn of the spine apart (`Δv · curl` = 6.28 rad).
-They are flipped on PR 9682, along with the demo instance,
-`demos/tour/tests/lily.rs`'s `the_spine_curl_wall_re_measured`.
+So does the demo instance, `demos/tour/tests/lily.rs`'s
+`the_spine_curl_wall_re_measured`. The meetings' offset from an exact
+turn is the loft's interpolation: at most 0.0006 rad on the sweep rows
+(13.0 rad on the straddle set), inside their fixed 0.05; 0.0565 rad on
+the lily blade at 13.0, whose slack is half its widest section over its
+spine radius.
 
 This is a crossing a turn apart, not a touch: the section's material
 overlaps itself, so refusing is the embedding contract and not the

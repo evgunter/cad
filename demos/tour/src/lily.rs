@@ -1145,9 +1145,11 @@ impl Plan {
 /// turn of the spine apart (the sweep crate's
 /// `bool6_per_slab_stacking::a_curl_past_a_full_turn_refuses_where_the_spine_revisits_itself`).
 ///
-/// `review_probes::the_spine_curl_wall_re_measured` pins all three:
-/// 6.0 rad coils at 17 stations, 9.0 and 13.0 refuse where the blade
-/// revisits itself, and 10.0 rad refuses `ReversedStacking` at 4.
+/// `review_probes::the_spine_curl_wall_re_measured` pins the two walls
+/// on `curl`, the per-slab stacking and the full turn: 6.0 rad coils at
+/// 17 stations, 9.0 and 13.0 refuse where the blade revisits itself,
+/// and 10.0 rad refuses `ReversedStacking` at 4; it does not pin the
+/// tip wall.
 #[allow(clippy::too_many_arguments)] // the 8th is the run-tolerance witness
 pub fn lofted_blade<S: Scalar>(
     base: Point3<f64>,

@@ -379,8 +379,12 @@ pub fn plane_of(map: &Affine3<f64>) -> SketchPlane<f64> {
 /// **A loft whose spine curls past a full turn refuses where it
 /// revisits itself.** `out` is refused `LoftError::SelfIntersecting`,
 /// both meetings on a wall, a whole number of the spine's turns apart
-/// along the wall (one or more): `Δv · curl` within `0.05` rad of a
-/// multiple of `2π`, where `v` runs over the sections from 0 to 1. A spine at constant radius returns through
+/// along the wall (any `k ≥ 1` turns): `Δv · curl` within `0.05` rad
+/// of `k · 2π`, where `v` runs over the sections from 0 to 1. The
+/// `0.05` is the arc-spine fixture's half-width (0.05) over its unit
+/// radius, a safe bound on how far the loft's interpolation moves the
+/// meetings off an exact turn; the rows read at most 0.0006 rad off.
+/// A spine at constant radius returns through
 /// its own body a turn on, so the section's material overlaps itself
 /// there. The sheets cross; they do not just touch, and the at-rest
 /// gate's question refuses that ([`topo::ValidationError::BoundaryMeetsItself`]).

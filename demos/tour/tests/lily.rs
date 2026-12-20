@@ -1490,11 +1490,14 @@ mod review_probes {
         // Past a full turn the blade revisits itself, and the at-rest
         // finish refuses it there: both meetings on the wall, a whole
         // number of the spine's turns apart along it (`v` runs over the
-        // stations, 0 to 1). Off the spine, a section reaches up to half
-        // its width toward the coil's centre, where two sections' planes
-        // a turn apart meet; so the meetings' spine angles may differ
-        // from a whole turn by up to that half-width over the spine's
-        // radius `LEAF_A_LEN / curl`.
+        // stations, 0 to 1). On an exact sweep the two meetings would
+        // sit exactly a turn apart; the loft interpolates between its
+        // sections, so the stations it reports drift off that (13.0 rad
+        // reads 0.0565 rad off). The slack allowed is a safe bound on
+        // that drift, not a derivation of it: half the widest section
+        // over the spine's radius `LEAF_A_LEN / curl`, the angle a
+        // section spans about the coil's centre either side of the
+        // spine.
         let plan = leaf_a_plan();
         let half = 0.5 * plan.base.width.max(plan.belly.width).max(plan.tip.width);
         for curl in [9.0, 13.0] {
@@ -1526,7 +1529,8 @@ mod review_probes {
         }
         // The wall that remains is per-slab, and at THIS scene's
         // sampling it is out of reach: 13.0 rad over 17 stations is
-        // 0.81 rad per slab and still builds. Coarsen the sampling and
+        // 0.81 rad per slab, well inside it, and is refused above for
+        // revisiting itself, not for its stacking. Coarsen the sampling and
         // it comes into range — 10.0 rad over FOUR stations is 3.33
         // rad per slab, past π, and the refusal names the slab.
         //
