@@ -504,9 +504,10 @@ fn at_45_degrees(pose: &str, (big, small): (f64, f64), o: Point3<f64>, quadratur
     ];
     for (k, (op, r)) in six(&t, &p).into_iter().enumerate() {
         let r = match r {
-            // At 1e-12 every op on the (1, 0.6) torus through its centre,
-            // in both member orders, marches and certifies its section,
-            // then refuses at ring homing on the marched edge
+            // At 1e-12 every op on the (1, 0.6) torus, through its centre
+            // and through (0, 0.1, 0), in both member orders, marches and
+            // certifies its section, then refuses at ring homing on the
+            // marched edge
             // (`work/secttorus/a-tilted-plane-against-a-donut-refuses-ring-homing-uncrossable-at-1e-12.md`).
             Err(BooleanError::Join(j))
                 if big == 1.0
