@@ -656,6 +656,36 @@ fn cell_forms(cell: &PatchCell) -> Option<FundamentalForms<Interval>> {
     })
 }
 
+/// **A cell its chart lies flat on, by the net**: the control points
+/// active on the cell's knot span take three values, so every point of
+/// the span, an affine combination of them (the weights positive), lies
+/// in their plane, and the chart bends nowhere on it, whatever its cell
+/// bound reads. Such a span is a wall's collapsed side beside a flat
+/// triangle, where the cell bound reads no curvature (the normal not
+/// bounded from zero at the collapsed side) though there is none.
+fn flat_cell(net: &geom::surfaces::NurbsSurface<f64>, cell: &PatchCell) -> bool {
+    let mid = |(lo, hi): (f64, f64)| lo + (hi - lo) * 0.5;
+    let Some(window) = net.window_at(mid(cell.u), mid(cell.v)) else {
+        return false;
+    };
+    let control = net.control();
+    let mut seen: Vec<geom_core::Point3<f64>> = Vec::with_capacity(3);
+    for iu in window.span_u().window() {
+        for iv in window.span_v().window() {
+            let Some(&p) = control.get(iu * window.stride() + iv) else {
+                return false;
+            };
+            if !seen.contains(&p) {
+                if seen.len() == 3 {
+                    return false;
+                }
+                seen.push(p);
+            }
+        }
+    }
+    seen.len() == 3
+}
+
 /// One cell's certified principal-curvature range, or `None` when its
 /// normal could not be bounded away from zero (meter 1's refusal is
 /// the caller's, and it fires first).
@@ -1011,7 +1041,11 @@ impl ChartArmCells {
             if on(crease_u, cell.u) || on(crease_v, cell.v) {
                 return Err(ChartArmRefusal::CreaseWithinReach);
             }
-            let kappa = cell_curvature(cell).map_or(f64::INFINITY, |(lo, hi)| (-lo).max(hi));
+            let kappa = if self.boxes.is_none() && flat_cell(net, cell) {
+                0.0
+            } else {
+                cell_curvature(cell).map_or(f64::INFINITY, |(lo, hi)| (-lo).max(hi))
+            };
             near.push((d, kappa));
         }
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
