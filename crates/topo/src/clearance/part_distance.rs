@@ -2311,6 +2311,156 @@ mod rows {
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
+    /// **A straight part beside a plane face is read by its projection,
+    /// and only where the projection stands wholly off the face.** The
+    /// face is the unit square of the plane `z = 0`, its trim four line
+    /// edges, read against a region door that knows the square exactly.
+    /// Each row is a segment in the plane `y = ½`:
+    /// - over the square's middle, half a band up, more than a band from
+    ///   its trim: its projection lies on the face, so the reading does
+    ///   not clear it there: it reads inside the band. Red where a
+    ///   projection placed on the face clears.
+    /// - from far outside the square, high over its edge `x = 0`, down to
+    ///   half a band over the square at `x = 0.2`, its middle over
+    ///   outside: its projection crosses the trim, so no one placement
+    ///   answers for it: it reads inside the band. Red where a projection
+    ///   that meets the trim is read as wholly off the face.
+    /// - in the face's plane, beside the edge `x = 0`, a millionth of a
+    ///   band past the band from it: clear, by one placement. A
+    ///   millionth of a band inside the band: inside it. Red where the
+    ///   projection is not read: no cell parts a coplanar part from the
+    ///   trim at a millionth of a band.
+    #[test]
+    fn a_straight_part_beside_a_plane_face_is_read_by_its_projection() {
+        use super::super::{
+            Cell, CellRegion, FaceRead, PartGap, RegionAnswer, RegionAsk, Regions, enclosure,
+        };
+        use super::{Read, distance_to_face};
+        use crate::injective::near_run::{Keyed, PartAt};
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let b = band.escalate();
+        let surface = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+        }
+        .fixture_at(geom_core::lift::Certified);
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let point = |p: [f64; 3]| Point3::new(at(p[0]), at(p[1]), at(p[2]));
+        let segment = |a: [f64; 3], z: [f64; 3]| {
+            let (dir, len) = UnitVec3::chord(point(z) - point(a));
+            (Curve3::line(point(a), dir), (at(0.0), len))
+        };
+        let key = |n: u64| slotmap::KeyData::from_ffi(n | (1 << 32));
+        let corners = [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+        ];
+        let mut boundary = crate::injective::Boundary::default();
+        for k in 0..4u64 {
+            let (a, z) = (corners[k as usize], corners[(k as usize + 1) % 4]);
+            let ends = [key(k + 1), key((k + 1) % 4 + 1)].map(crate::VertexKey::from);
+            boundary.vertices.insert(ends[0], point(a));
+            boundary.edges.push(crate::injective::Rim {
+                key: crate::EdgeKey::from(key(k + 1)),
+                arc: Some(segment(a, z)),
+                ends,
+                ..crate::injective::Rim::bare()
+            });
+        }
+        let keyed = Keyed::of(&boundary);
+        let window = (-1.5, 2.0);
+        let face = FaceRead {
+            face: crate::FaceKey::default(),
+            surface: &surface,
+            boundary: &boundary,
+            root: Cell {
+                u: window,
+                v: window,
+                enc: enclosure(&surface, window, window),
+                capped: false,
+            },
+            posed: false,
+            side_b: false,
+            cell_on: Box::new(|u, v| Cell {
+                u,
+                v,
+                enc: enclosure(&surface, u, v),
+                capped: false,
+            }),
+        };
+        let mut read = |_: &FaceRead<'_>, ask: RegionAsk| match ask {
+            RegionAsk::Cell(c) => {
+                let inside = c.u.0 > 0.0 && c.u.1 < 1.0 && c.v.0 > 0.0 && c.v.1 < 1.0;
+                let apart = c.u.1 < 0.0 || c.u.0 > 1.0 || c.v.1 < 0.0 || c.v.0 > 1.0;
+                RegionAnswer::Cell(if inside {
+                    CellRegion::Inside
+                } else if apart {
+                    CellRegion::Outside
+                } else {
+                    CellRegion::Undecided
+                })
+            }
+            RegionAsk::Station((u, v)) => RegionAnswer::Station(Some(
+                if (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v) {
+                    crate::FaceContainment::In
+                } else {
+                    crate::FaceContainment::Out
+                },
+            )),
+            RegionAsk::Part(..) => RegionAnswer::Part(PartGap::Unread),
+        };
+        let rows: [(&str, [f64; 3], [f64; 3], bool); 4] = [
+            (
+                "over the middle",
+                [0.3, 0.5, 0.5 * b],
+                [0.7, 0.5, 0.5 * b],
+                false,
+            ),
+            (
+                "across the edge",
+                [-0.8, 0.5, 10.5 * b],
+                [0.2, 0.5, 0.5 * b],
+                false,
+            ),
+            (
+                "coplanar, past",
+                [-0.5, 0.5, 0.0],
+                [-b * (1.0 + 1e-6), 0.5, 0.0],
+                true,
+            ),
+            (
+                "coplanar, within",
+                [-0.5, 0.5, 0.0],
+                [-b * (1.0 - 1e-6), 0.5, 0.0],
+                false,
+            ),
+        ];
+        for (what, a, z, clears) in rows {
+            let (carrier, span) = segment(a, z);
+            let got = distance_to_face(
+                &PartAt::Edge(&carrier, span),
+                &face,
+                &keyed,
+                &mut Regions { read: &mut read },
+                band,
+            );
+            if clears {
+                assert!(matches!(got, Read::Clear), "{what}: clears: {got:?}");
+            } else {
+                assert!(
+                    matches!(got, Read::InBand(_)),
+                    "{what}: inside the band: {got:?}"
+                );
+            }
+        }
+    }
+
     /// **The wholeness search finds the point over a hole**: a plateau
     /// face 0.9 bands over a plane face with a square hole 2 mm wide
     /// (one in 500 of the window), on a dyadic centre and between
