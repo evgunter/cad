@@ -2161,3 +2161,38 @@ still calls the bar less the ring untraced — the carrier moves it.
     - `the-two-edge-frame-concedes-an-unstated-sliver-past-its-second-rim` (P2 M; pre-existing);
     - `order-zero-is-decided-within-eps-in-the-principle-and-at-the-band-in-its-means` (P2 E, design: true; the question for Ev).
 - **Friction:** messages to lanes have arrived up to about 70 minutes after they were sent, so a lane can act on an older instruction. Key instructions are resent, and a lane's report is checked against the instruction it answers.
+
+## 2026-12-20 16:10Z — the lap fix merged; the moving corner's first unit to review; the rest ask waits (orchestrator)
+
+- **PR 9647** (the lap fix) MERGED at 15:31Z.
+  - Both reviews found the same MAJOR: a closed form read through its join was moved by the chart's span while `params` moved it by the pieces' width. The fix pass used one width. R1's delta closed it.
+  - The graph at the join is stacked on it and opens as its own PR, dual tier, as logged.
+- **The moving corner, S1** (`embed/moving-corner-order-zero`, d5d3cec469) is PR 9666.
+  - It is the converged design's first anchor: a corner presented off the line edge its plane separator was built through, read in parts. Its separator and its corner carry provenance, and the order-zero "Today's means" sentence gains it.
+  - S1 alone does not certify asks 11 and 17. The vertex-alone anchor, part 2, is built next, stacked.
+  - **Review tier: dual, letter H.** It adds a certificate read that decides zero without reading a value, on provenance carried through two layers. A wrong premise signs a corner that is not on the separator, and that is silent.
+- **Rest-of-an-edge: the wiring waits** (unilateral sequencing).
+  - Wiring the rest ask into `part_distance::ask` made valid bodies refuse in three ways:
+    - a rest parted from the other face only through its trim spends its run cuts;
+    - a head stopped short leaves the rest in the band;
+    - a box-scalar family reads the edge and the carrier apart.
+  - The wiring is reverted on the branch, and the rest reading goes in alone, dual tier.
+  - The trim lower bound is built next. The short head gets a trace before deciding whether it is a fork. The box-scalar row is P2.
+  - Not chosen: wiring the ask with stand-downs at each of the three, which would leave the ask asked in few places and the stand-downs hard to retire.
+- **CLASS, three times today:** a doc link the lane's checks passed and CI's rustdoc step refused (9642's fix pass, 9647's main merge, 9654's fix pass). `run-gates.sh` has no rustdoc step, and clippy is blind to these lints. Every brief now names the rustdoc command.
+
+## 2026-12-20 16:31Z — the rest reading to review (orchestrator)
+
+- **Rest-of-an-edge** (`embed/rest-of-an-edge`, b1804a8b4e) opens as a PR: the reading alone (`rests_beside`, `split`'s head and rest, the stall stop), with the ask unwired. The trial wiring and its three blockers are recorded on the unit's item.
+  - **Review tier: dual, letter H.** It reads the second distance of `[topology.tiers]`. A head decided within the band from above, wrongly, would concede a stretch of an edge that comes closer than the band, and that is silent once the ask is wired. Its stall stop also changes what `distance_to_face` returns for every part ask.
+
+## 2026-12-20 17:20Z — the collapsed side merged; the short head decided; the moving corner's fix pass (orchestrator)
+
+- **PR 9654** (the collapsed side) MERGED at 17:14Z. R1's delta check of the fix pass closed with no MAJOR or MINOR. The body now states the turn-only proof, the loft crossing that reaches the gate and reads `Crosses`, and the dome that reads `Embedded`.
+- **The short head (row C) was weighed by designers** (unilateral: the row left open whether the reach is a new means or a fork; unsure, so treated as a fork). Two designers, drawn; record on `analysis/design-fork/embed-rest-head-sliver`. They converged in two rounds on a means under PR 9619's ruling, not a question for Ev; the design is in the row.
+  - A designer's probe corrected the premise: the EMBEDCORNER rests that read in the band lie in the end plane both faces end on, so their feet lie on the other face's boundary edge, not in a sliver of its interior. The taper and those rests are one gap: the head's arms are instances of one reading that is complete only at a vertex.
+  - Decided: a head stopped on its budget refuses as a budget, never `Sliver`; one placement of a connected set of a face's carrier in `cell_region` (Inside, Outside, Undecided), with a piece's feet covered by their own distance to a stop where they are a curve in hand; the head reads three strata (the surface, each boundary edge, each vertex). The trim lower bound being built (row B) is the same placement read from below, so the lane re-orders: the refusal, the placement, then B on it; the head's strata go to a second lane once the placement lands.
+  - `a-trims-certified-error-is-the-locus-band-not-the-edges-measured-miss` raised to P2: fillet junction edges are tangent intersections, whose stops clear only at the band.
+  - Open: whether the `[topology.tiers]` sentence on the bound from below needs re-wording once B reads the placement (it would assert where the least is attained). Decided with B's PR.
+- **PR 9669's** kernel CI at ε 1e-6 failed its own slotted-pyramid row (the s = 1e-6 slot is 2ε there, no body). The row now skips half-widths under 1e3·ε, pushed after the frozen head; the pair reviews the frozen head.
+- **PR 9666** (the moving corner, S1): both reviews approve with fixes. The one MAJOR (R1; R2 raised it as MINOR): the read is pinned by no row through its production wiring (check 5 → the fact → the presentation → the gate). A fix pass on the branch takes every MAJOR and MINOR, and ties the plane's provenance to the plane, so part 2's anchor is a second constructor of the same value.

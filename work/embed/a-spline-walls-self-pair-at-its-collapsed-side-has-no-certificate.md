@@ -2,12 +2,14 @@
 id: a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate
 kind: issue
 title: A spline wall against itself at its collapsed side has no certificate, so every pinned-corner and lune loft refuses CollapsedChart at the at-rest gate
-status: dispatched
+status: closed
 opened: 2026-12-07
 priority: P1
 cost: H
-refs: [a-whole-patch-with-a-placed-collapsed-side-is-presented-as-a-plain-rectangle, a-pinned-corner-lofts-walls-read-as-crossing-at-distance-zero]
+pr: 9654
 branch: embed/collapsed-side-certificate
+closed: 2026-12-20
+refs: [a-whole-patch-with-a-placed-collapsed-side-is-presented-as-a-plain-rectangle, a-pinned-corner-lofts-walls-read-as-crossing-at-distance-zero]
 ---
 
 ## Finding
@@ -179,3 +181,52 @@ is to be traced first, as this row says. If the blow-up's admissibility
 (flaws (a) and (d)) turns out to need a ruling, it becomes (d).
 
 **Same-base reading against no-run-gate (2026-12-20).** `embed/no-run-gate` head `72682e4ba2` alone, against its merge-base with main, `c91b10709d` (2026-12-13), both in the gate profile with the same scratch probes: the f64 pins read `CollapsedChart` on both, and the Interval pinned corner refuses `Uncertified { 3v1, 6v1, Vertex 1v1, Departure }` on both. The lever is not its cause.
+
+## The two-face half, re-stated (2026-12-20)
+
+At f64 the two-face pairs at `V` already certify on main: since PR 8893
+the departure presents a spline wall's collapsed side, and every pinned
+corner's wall-against-wall pair and every cap-against-wall pair at `V`
+certifies in every pose (EMBEDCHART's row carries the stale note). What is
+left of that half is one refusal at `Interval`: the pinned corner's
+walls (3, 6) at `V` refuse `Uncertified { Departure }` turned, on
+non-dyadic coordinates and mirrored. That is EMBEDSMOOTH's
+`the-departure-arm-refuses-a-pinned-corners-pole-pair-at-interval-where-f64-holds-it`,
+a different arm, and not this unit's.
+
+## Built (2026-12-20, `embed/collapsed-side-certificate`)
+
+The candidate, with every precondition a decided check:
+- **Cells apart along the side** (`injective::certify_self`,
+  `parted_at_collapse`): a plane through the side's point `x` signs each
+  cell's `D` one way, `D` being the hull of `S_t` over the cell grown to
+  the side, where `S − x = t·D`. Read only for a spline chart with one
+  collapsed side at the vertex and no shared edge in the pair
+  (`collapse_end`, by `singular_ends`), so `|x − V|` is decided within
+  the band (flaw (a)). Where no plane parts them the pair splits, and
+  where `S_t` at the side holds zero at the cell's middle
+  (`unled_at_collapse`, flaw (e)) it refuses `CollapsedChart`.
+- **Cells that meet** (`monotone_at_collapse`, from the meet branch of
+  `clearance`): the turn, the determinant of the hulls of `S_t` and
+  `S_tr` over the rectangle grown to the side, projected on a plane, is
+  decided one sign. For two points of the rectangle, `S(p) − S(q)`
+  projected is that matrix, at averages in the two hulls, times
+  `(Δt, t·Δr)`. So the face is one-to-one off the side, across a knot
+  too, and `S_t` is kept off zero (flaws (c) and (e)). This replaced a
+  Gale–Nikaido reading in the fix pass (R1's m4): that theorem needs a
+  differentiable map, which a hull across a C⁰ knot is not.
+- **Flaw (b)** is not load-bearing: each reading takes its plane and frame
+  from `D` itself, so it is even in `D`'s sign. What the side's end
+  decides is which way the rectangle grows.
+- **Flaw (d)**: both readings settle the PR's own fixtures, which are
+  degree 1 across the side, at depth 2 or 3. That says nothing of a wall
+  whose `S_t` varies across the side: the sheared wall of the fix pass
+  certifies its side's hulls only once they are a quarter of the way to
+  its fold (depth 9).
+- **Growing the cell to the side** is what puts `D` in the hull, and is
+  pinned by
+  `a_wall_folding_back_on_itself_away_from_its_collapsed_side_is_never_certified`.
+- **Measured:** the f64 pinned corner and lune are `Embedded` in all
+  five poses. The pinned corner at `Interval` is `Embedded` as built and
+  a hundred units out, and refuses EMBEDSMOOTH's pair in the other three.
+
