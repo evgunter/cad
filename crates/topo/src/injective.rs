@@ -1571,9 +1571,9 @@ pub(crate) fn certify_self(
             side: Which::First,
             vertex: v,
         });
-        let [] = near.edges.as_slice() else {
+        if !near.edges.is_empty() && review_mutant() != 11 {
             return refused;
-        };
+        }
         let Some(end) = collapse_end(x.surface, x.boundary, v, band) else {
             return refused;
         };
@@ -1604,6 +1604,17 @@ pub(crate) fn certify_self(
 
 // ------------------------------------------- at a collapsed side
 
+/// REVIEW PROBE ONLY (PR 9654): the mutant `CAD_REVIEW_MUTANT` names, 0 for none.
+fn review_mutant() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| {
+        std::env::var("CAD_REVIEW_MUTANT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    })
+}
+
 /// **A spline chart's collapsed side the vertex `v` is**: the one end
 /// [`singular_ends`] reads for `v`'s stored point at `band`, on a spline
 /// chart. That incidence is the order-zero reading of the blow-up below:
@@ -1618,7 +1629,7 @@ fn collapse_end(
     v: VertexKey,
     band: Band,
 ) -> Option<SingularEnd> {
-    if !matches!(surface, Surface::Nurbs(_)) {
+    if !matches!(surface, Surface::Nurbs(_)) && review_mutant() != 10 {
         return None;
     }
     match singular_ends(surface, b, *b.vertices.get(&v)?, band)?.as_slice() {
@@ -1647,7 +1658,14 @@ fn blown_jet(
 ) -> Option<(Vec3<Interval>, Vec3<Interval>)> {
     let axis = side.axis();
     let (lo, hi) = axis.of(rect);
-    let grown = if side.low() {
+    let low = match review_mutant() {
+        1 => !side.low(),
+        8 => true,
+        _ => side.low(),
+    };
+    let grown = if review_mutant() == 9 {
+        (lo, hi)
+    } else if low {
         (line.lo(), hi)
     } else {
         (lo, line.hi())
@@ -1690,13 +1708,15 @@ fn parted_at_collapse(
     };
     let Some(n) = unit(vmid(dx))
         .zip(unit(vmid(dy)))
-        .and_then(|(a, b)| unit(a - b))
+        .and_then(|(a, b)| if review_mutant() == 7 { Some(a) } else { unit(a - b) })
     else {
         return false;
     };
     let n = lift(n);
     enclosure_sign_as(dx.dot(n), SELF_INTERSECTION_COLLAPSE_SIDE) == Some(Sign::Positive)
-        && enclosure_sign_as(dy.dot(n), SELF_INTERSECTION_COLLAPSE_SIDE) == Some(Sign::Negative)
+        && (review_mutant() == 4
+            || enclosure_sign_as(dy.dot(n), SELF_INTERSECTION_COLLAPSE_SIDE)
+                == Some(Sign::Negative))
 }
 
 /// **The chart leaves its collapsed side at no first order inside
@@ -1710,8 +1730,15 @@ fn unled_at_collapse(
     rect: ((f64, f64), (f64, f64)),
     &(side, line, _): &SingularEnd,
 ) -> bool {
+    if review_mutant() == 2 {
+        return false;
+    }
     let along = side.axis().other().of(rect);
-    let r = geom::mid_param(along.0, along.1);
+    let r = if review_mutant() == 6 {
+        along.0
+    } else {
+        geom::mid_param(along.0, along.1)
+    };
     let t = if side.low() { line.lo() } else { line.hi() };
     let jet = match side.axis() {
         Axis::U => surface.point_jet(t, r),
@@ -1768,8 +1795,13 @@ fn monotone_blown(
     let turn = dr.dot(e) * dc - d.dot(e) * dr.dot(c);
     let lean = st.dot(e) * dc - d.dot(e) * st.dot(c);
     let det = st.dot(c) * turn - dr.dot(c) * lean;
-    [dc, turn, det]
-        .into_iter()
+    let read: Vec<Interval> = match review_mutant() {
+        3 => vec![dc],
+        5 => vec![dc, turn],
+        14 => vec![dc, det],
+        _ => vec![dc, turn, det],
+    };
+    read.into_iter()
         .all(|x| enclosure_sign_as(x, SELF_INTERSECTION_COLLAPSE_MONOTONE) == Some(Sign::Positive))
 }
 
@@ -41236,6 +41268,689 @@ mod presentation_rows {
                     "{side:?}, depth {depth}: two cells meeting refuse at the collapse: {got:?}"
                 );
             }
+        }
+    }
+
+    /// REVIEW PROBES (PR 9654, reviewer lane). Ground truth is computed
+    /// here, by hand, from each net's own closed form; nothing of the
+    /// kernel's is read for it.
+    mod review_probes {
+        use super::*;
+
+        /// A cell in the blow-up's own coordinates: `t` from the side,
+        /// `r` along it.
+        type Cell = ((f64, f64), (f64, f64));
+        type Rect = ((f64, f64), (f64, f64));
+
+        /// `rows[a][b]`: `a` across from the side (row 0 the tip), `b`
+        /// along. Bezier across; along either Bezier or degree 1 on
+        /// uniform knots.
+        struct Net {
+            rows: Vec<Vec<[f64; 3]>>,
+            bezier_r: bool,
+        }
+
+        fn lin(pts: &[f64], r: f64) -> f64 {
+            let n = pts.len() - 1;
+            let x = (r * n as f64).clamp(0.0, n as f64);
+            let k = (x.floor() as usize).min(n - 1);
+            let l = x - k as f64;
+            pts[k] * (1.0 - l) + pts[k + 1] * l
+        }
+
+        impl Net {
+            fn build(&self, side: Side, widen: f64) -> (Surface<Interval>, Boundary) {
+                let deg = self.rows.len() - 1;
+                let n = self.rows[0].len();
+                let wide = |p: [f64; 3], w: f64| {
+                    Point3::new(
+                        Interval::from_bounds(p[0] - w, p[0] + w),
+                        Interval::from_bounds(p[1] - w, p[1] + w),
+                        Interval::from_bounds(p[2] - w, p[2] + w),
+                    )
+                };
+                let row = |a: usize, b: usize| {
+                    let from_side = if side.low() { a } else { deg - a };
+                    wide(self.rows[from_side][b], if from_side == 0 { 0.0 } else { widen })
+                };
+                let control: Vec<Point3<Interval>> = match side.axis() {
+                    Axis::U => (0..=deg)
+                        .flat_map(|a| (0..n).map(move |b| (a, b)))
+                        .map(|(a, b)| row(a, b))
+                        .collect(),
+                    Axis::V => (0..n)
+                        .flat_map(|b| (0..=deg).map(move |a| (a, b)))
+                        .map(|(a, b)| row(a, b))
+                        .collect(),
+                };
+                let along: Vec<f64> = if self.bezier_r {
+                    vec![0.0, 1.0]
+                } else {
+                    (0..n).map(|k| k as f64 / (n - 1) as f64).collect()
+                };
+                let dr = if self.bezier_r { n - 1 } else { 1 };
+                let (knots, degrees) = match side.axis() {
+                    Axis::U => ([&[0.0, 1.0][..], &along[..]], [deg, dr]),
+                    Axis::V => ([&along[..], &[0.0, 1.0][..]], [dr, deg]),
+                };
+                let on = |c: (f64, f64)| side.axis().of(c) == if side.low() { 0.0 } else { 1.0 };
+                let mut regular = [1, 2].into_iter();
+                let corners: Vec<((f64, f64), u64)> =
+                    [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+                        .into_iter()
+                        .map(|c| (c, if on(c) { 3 } else { regular.next().unwrap() }))
+                        .collect();
+                let point = |k: u64| {
+                    let c = corners.iter().find(|c| c.1 == k).unwrap().0;
+                    wide(
+                        self.rows[deg][if side.axis().other().of(c) == 0.0 { 0 } else { n - 1 }],
+                        0.0,
+                    )
+                };
+                net_face_of_degree(
+                    degrees,
+                    [knots[0], knots[1]],
+                    Interval::from_f64,
+                    control,
+                    &corners,
+                    &[(1, point(1)), (2, point(2)), (3, wide(self.rows[0][0], 0.0))],
+                    Some([(0.0, 1.0), (0.0, 1.0)]),
+                    3,
+                )
+            }
+        }
+
+        fn chart(side: Side, c: Cell) -> Rect {
+            let across = if side.low() { c.0 } else { (1.0 - c.0.1, 1.0 - c.0.0) };
+            match side.axis() {
+                Axis::U => (across, c.1),
+                Axis::V => (c.1, across),
+            }
+        }
+
+        fn hull(a: Cell, b: Cell) -> Cell {
+            (
+                (a.0.0.min(b.0.0), a.0.1.max(b.0.1)),
+                (a.1.0.min(b.1.0), a.1.1.max(b.1.1)),
+            )
+        }
+
+        fn overlap(a: (f64, f64), b: (f64, f64)) -> bool {
+            a.0 <= b.1 && b.0 <= a.1
+        }
+
+        fn cells(depths: &[u32], layers: usize) -> Vec<Cell> {
+            let mut out = Vec::new();
+            for &d in depths {
+                let m = 1usize << d;
+                let h = 1.0 / m as f64;
+                for kt in 0..layers.min(m) {
+                    for kr in 0..m {
+                        out.push((
+                            (kt as f64 * h, (kt + 1) as f64 * h),
+                            (kr as f64 * h, (kr + 1) as f64 * h),
+                        ));
+                    }
+                }
+            }
+            out
+        }
+
+        #[derive(Default, Debug)]
+        struct Tally {
+            bad_pairs: usize,
+            bad_hulls: usize,
+            good_pairs_certified: usize,
+            good_hulls_certified: usize,
+            good_pairs: usize,
+            good_hulls: usize,
+            plain_monotone: usize,
+            violations: Vec<String>,
+        }
+
+        /// Every pair of `cells`: those that do not meet through
+        /// `certify_self` in both orders, those that meet through the
+        /// walk's hull (`monotone`, then `monotone_at_collapse`). A pair
+        /// the ground truth calls bad and an arm certifies is a violation.
+        #[allow(clippy::too_many_arguments)]
+        fn drive(
+            name: &str,
+            net: &Net,
+            side: Side,
+            widen: f64,
+            cells: &[Cell],
+            bad_pair: &dyn Fn(Cell, Cell) -> bool,
+            bad_hull: &dyn Fn(Cell) -> bool,
+            tally: &mut Tally,
+        ) {
+            let (s, b) = net.build(side, widen);
+            for (i, &x) in cells.iter().enumerate() {
+                for &y in &cells[i + 1..] {
+                    let (cx, cy) = (chart(side, x), chart(side, y));
+                    if rects_meet(cx, cy) {
+                        let h = hull(x, y);
+                        let ch = chart(side, h);
+                        let bad = bad_hull(h);
+                        let plain = monotone(&s, ch.0, ch.1);
+                        let got = if plain {
+                            None
+                        } else {
+                            monotone_at_collapse(&s, &b, FaceKey::default(), ch, band())
+                        };
+                        let cert = matches!(got, Some(Outcome::Certified { .. }));
+                        tally.plain_monotone += usize::from(plain);
+                        if bad {
+                            tally.bad_hulls += 1;
+                            if cert || plain {
+                                tally.violations.push(format!(
+                                    "{name} {side:?} w={widen:e}: HULL {h:?} of {x:?} {y:?} is not \
+                                     one-to-one, certified (plain monotone: {plain})"
+                                ));
+                            }
+                        } else {
+                            tally.good_hulls += 1;
+                            tally.good_hulls_certified += usize::from(cert);
+                        }
+                    } else {
+                        let bad = bad_pair(x, y);
+                        let cert = [(cx, cy), (cy, cx)].into_iter().any(|(p, q)| {
+                            matches!(self_pair(&s, &b, p, q), Outcome::Certified { .. })
+                        });
+                        if bad {
+                            tally.bad_pairs += 1;
+                            if cert {
+                                tally.violations.push(format!(
+                                    "{name} {side:?} w={widen:e}: PAIR {x:?} {y:?} meets off the \
+                                     side, certified"
+                                ));
+                            }
+                        } else {
+                            tally.good_pairs += 1;
+                            tally.good_pairs_certified += usize::from(cert);
+                        }
+                    }
+                }
+            }
+        }
+
+        const SIDES: [Side; 4] = [Side::XLo, Side::XHi, Side::YLo, Side::YHi];
+
+        fn finish(name: &str, tally: &Tally) {
+            eprintln!(
+                "PROBE {name}: bad pairs {} bad hulls {} | good pairs {}/{} certified, good hulls \
+                 {}/{} certified, plain monotone {} | violations {}",
+                tally.bad_pairs,
+                tally.bad_hulls,
+                tally.good_pairs_certified,
+                tally.good_pairs,
+                tally.good_hulls_certified,
+                tally.good_hulls,
+                tally.plain_monotone,
+                tally.violations.len()
+            );
+            for v in tally.violations.iter().take(12) {
+                eprintln!("  VIOLATION {v}");
+            }
+            assert!(
+                tally.violations.is_empty(),
+                "{name}: {} false certificates",
+                tally.violations.len()
+            );
+            assert!(
+                tally.bad_pairs + tally.bad_hulls > 0,
+                "{name}: the ground truth found no bad pair: the probe is vacuous"
+            );
+        }
+
+        /// The flat cone `S = t·(1, s(r), 0)`, `s` piecewise linear on
+        /// uniform knots through `slopes`. `x = t`, so two cells meet off
+        /// the side exactly where their `t` ranges and slope ranges do.
+        fn flat_cone(slopes: &[f64]) -> Net {
+            Net {
+                rows: vec![
+                    vec![[0.0; 3]; slopes.len()],
+                    slopes.iter().map(|&s| [1.0, s, 0.0]).collect(),
+                ],
+                bezier_r: false,
+            }
+        }
+
+        fn lin_range(pts: &[f64], (lo, hi): (f64, f64)) -> (f64, f64) {
+            let n = pts.len() - 1;
+            let mut at = vec![lin(pts, lo), lin(pts, hi)];
+            for k in 0..=n {
+                let r = k as f64 / n as f64;
+                if lo < r && r < hi {
+                    at.push(pts[k]);
+                }
+            }
+            (
+                at.iter().copied().fold(f64::INFINITY, f64::min),
+                at.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+            )
+        }
+
+        fn lin_strict_monotone(pts: &[f64], (lo, hi): (f64, f64)) -> bool {
+            let n = pts.len() - 1;
+            let mut rs = vec![lo];
+            for k in 0..=n {
+                let r = k as f64 / n as f64;
+                if lo < r && r < hi {
+                    rs.push(r);
+                }
+            }
+            rs.push(hi);
+            let v: Vec<f64> = rs.iter().map(|&r| lin(pts, r)).collect();
+            v.windows(2).all(|w| w[0] < w[1]) || v.windows(2).all(|w| w[0] > w[1])
+        }
+
+        /// Claim 4, "a wall that folds back at a small angle": the fan's
+        /// slope climbs to 1 and falls back by `delta`, for `delta` the
+        /// author's 0.8, then 1e-3 and 1e-6; on all four sides, at point
+        /// control points and at ones 1e-12 wide.
+        #[test]
+        fn probe_a_flat_fold_at_any_angle_is_never_certified() {
+            for delta in [0.8, 1e-3, 1e-6] {
+                let slopes = [0.0, 1.0, 1.0 - delta];
+                let net = flat_cone(&slopes);
+                let mut tally = Tally::default();
+                let cs = cells(&[1, 2, 3, 4], 2);
+                for side in SIDES {
+                    for widen in [0.0, 1e-12] {
+                        drive(
+                            "flat fold",
+                            &net,
+                            side,
+                            widen,
+                            &cs,
+                            &|x, y| {
+                                overlap(x.0, y.0)
+                                    && overlap(lin_range(&slopes, x.1), lin_range(&slopes, y.1))
+                            },
+                            &|h| !lin_strict_monotone(&slopes, h.1),
+                            &mut tally,
+                        );
+                    }
+                }
+                finish(&format!("flat fold delta={delta:e}"), &tally);
+                assert!(tally.good_pairs_certified > 0 && tally.good_hulls_certified > 0);
+            }
+        }
+
+        /// Claim 4, "the turn along the side changes sign inside a cell":
+        /// the flat cone over the quadratic slope `3r − 2.6r²`, which
+        /// turns at `r* = 3/5.2` with no knot there.
+        #[test]
+        fn probe_a_smooth_turn_back_inside_a_cell_is_never_certified() {
+            let net = Net {
+                rows: vec![
+                    vec![[0.0; 3]; 3],
+                    vec![[1.0, 0.0, 0.0], [1.0, 1.5, 0.0], [1.0, 0.4, 0.0]],
+                ],
+                bezier_r: true,
+            };
+            let s = |r: f64| 3.0 * r - 2.6 * r * r;
+            let star = 3.0 / 5.2;
+            let range = |(lo, hi): (f64, f64)| {
+                let mut at = vec![s(lo), s(hi)];
+                if lo < star && star < hi {
+                    at.push(s(star));
+                }
+                (
+                    at.iter().copied().fold(f64::INFINITY, f64::min),
+                    at.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+                )
+            };
+            let mut tally = Tally::default();
+            let cs = cells(&[1, 2, 3, 4], 2);
+            for side in SIDES {
+                drive(
+                    "smooth turn",
+                    &net,
+                    side,
+                    0.0,
+                    &cs,
+                    &|x, y| overlap(x.0, y.0) && overlap(range(x.1), range(y.1)),
+                    &|h| h.1.0 < star && star < h.1.1,
+                    &mut tally,
+                );
+            }
+            finish("smooth turn", &tally);
+            assert!(tally.good_pairs_certified > 0 && tally.good_hulls_certified > 0);
+        }
+
+        fn seg_meet(p: [f64; 2], q: [f64; 2], a: [f64; 2], b: [f64; 2]) -> bool {
+            let o = |a: [f64; 2], b: [f64; 2], c: [f64; 2]| {
+                (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+            };
+            let (d1, d2, d3, d4) = (o(a, b, p), o(a, b, q), o(p, q, a), o(p, q, b));
+            (d1 * d2 <= 0.0) && (d3 * d4 <= 0.0) && !(d1 == 0.0 && d2 == 0.0)
+        }
+
+        /// The polyline `pts` over `[lo, hi]` of its uniform knots.
+        fn piece(pts: &[[f64; 2]], (lo, hi): (f64, f64)) -> Vec<[f64; 2]> {
+            let n = pts.len() - 1;
+            let at = |r: f64| {
+                let xs: Vec<f64> = pts.iter().map(|p| p[0]).collect();
+                let ys: Vec<f64> = pts.iter().map(|p| p[1]).collect();
+                [lin(&xs, r), lin(&ys, r)]
+            };
+            let mut out = vec![at(lo)];
+            for k in 0..=n {
+                let r = k as f64 / n as f64;
+                if lo < r && r < hi {
+                    out.push(pts[k]);
+                }
+            }
+            out.push(at(hi));
+            out
+        }
+
+        fn pieces_meet(a: &[[f64; 2]], b: &[[f64; 2]]) -> bool {
+            a.windows(2)
+                .any(|s| b.windows(2).any(|t| seg_meet(s[0], s[1], t[0], t[1])))
+        }
+
+        const BOW: [[f64; 2]; 4] = [[0.0, 0.0], [1.0, 1.0], [1.0, 0.0], [0.0, 1.0]];
+
+        /// Claim 4, "two halves cross near the pole": the cone over a
+        /// bow-tie in the plane `x = 1`, whose first and third legs cross
+        /// at `r = 1/6` and `r = 5/6`, so the wall crosses itself along the
+        /// ray from the vertex through `(1, 1/2, 1/2)`. `x = t`.
+        #[test]
+        fn probe_a_cone_over_a_crossing_curve_is_never_certified() {
+            let net = Net {
+                rows: vec![
+                    vec![[0.0; 3]; 4],
+                    BOW.iter().map(|p| [1.0, p[0], p[1]]).collect(),
+                ],
+                bezier_r: false,
+            };
+            let mut tally = Tally::default();
+            let cs = cells(&[1, 2, 3, 4], 2);
+            for side in SIDES {
+                for widen in [0.0, 1e-12] {
+                    drive(
+                        "bow-tie cone",
+                        &net,
+                        side,
+                        widen,
+                        &cs,
+                        &|x, y| overlap(x.0, y.0) && pieces_meet(&piece(&BOW, x.1), &piece(&BOW, y.1)),
+                        &|h| h.1.0 <= 1.0 / 6.0 && 5.0 / 6.0 <= h.1.1,
+                        &mut tally,
+                    );
+                }
+            }
+            finish("bow-tie cone", &tally);
+            assert!(tally.good_pairs_certified > 0 && tally.good_hulls_certified > 0);
+        }
+
+        /// Claim 4, "a lune whose two halves cross near the pole": degree
+        /// 2 across, both sides collapsed (the tip, and `(2, ½, ½)`), the
+        /// middle row the bow-tie. `S = 2t(1−t)·(1, B(r)) + t²·(2, ½, ½)`,
+        /// so `x = 2t` and each `t` section is an affine image of the
+        /// bow-tie: the lune crosses itself along `r = 1/6`, `r = 5/6`.
+        #[test]
+        fn probe_a_lune_crossing_itself_from_pole_to_pole_is_never_certified() {
+            let net = Net {
+                rows: vec![
+                    vec![[0.0; 3]; 4],
+                    BOW.iter().map(|p| [1.0, p[0], p[1]]).collect(),
+                    vec![[2.0, 0.5, 0.5]; 4],
+                ],
+                bezier_r: false,
+            };
+            let mut tally = Tally::default();
+            // Every layer: the far cells reach the other pole.
+            let cs = cells(&[1, 2, 3], 8);
+            for side in SIDES {
+                drive(
+                    "crossing lune",
+                    &net,
+                    side,
+                    0.0,
+                    &cs,
+                    // Closed `t` ranges that only touch at `t = 1` share the
+                    // far pole alone, which is not the vertex asked: still a
+                    // common point off the side, so still bad.
+                    &|x, y| overlap(x.0, y.0) && pieces_meet(&piece(&BOW, x.1), &piece(&BOW, y.1)),
+                    &|h| h.1.0 <= 1.0 / 6.0 && 5.0 / 6.0 <= h.1.1,
+                    &mut tally,
+                );
+            }
+            finish("crossing lune", &tally);
+        }
+
+        /// Claim 4, "a wall that wraps more than a full turn around V":
+        /// the flat cone over 29 points of the unit circle through
+        /// `2π + 0.6`. Cells at the side only, which meet off it exactly
+        /// where their ranges of heading do, mod a turn.
+        #[test]
+        fn probe_a_wall_wrapping_past_a_full_turn_is_never_certified() {
+            let n = 29usize;
+            let total = core::f64::consts::TAU + 0.6;
+            let step = total / (n - 1) as f64;
+            let net = Net {
+                rows: vec![
+                    vec![[0.0; 3]; n],
+                    (0..n)
+                        .map(|b| {
+                            let a = b as f64 * step;
+                            [a.cos(), a.sin(), 0.0]
+                        })
+                        .collect(),
+                ],
+                bezier_r: false,
+            };
+            // The heading of the chord point at `r`, continuous in `r`.
+            let heading = |r: f64| {
+                let x = (r * (n - 1) as f64).clamp(0.0, (n - 1) as f64);
+                let k = (x.floor() as usize).min(n - 2);
+                let l = x - k as f64;
+                k as f64 * step + (l * step.sin()).atan2((1.0 - l) + l * step.cos())
+            };
+            let range = |c: (f64, f64)| (heading(c.0), heading(c.1));
+            let tau = core::f64::consts::TAU;
+            let mut tally = Tally::default();
+            let cs = cells(&[2, 3, 4, 5], 1);
+            for side in SIDES {
+                drive(
+                    "wrap",
+                    &net,
+                    side,
+                    0.0,
+                    &cs,
+                    &|x, y| {
+                        let (a, b) = (range(x.1), range(y.1));
+                        [-tau, 0.0, tau]
+                            .into_iter()
+                            .any(|s| overlap(a, (b.0 + s, b.1 + s)))
+                    },
+                    &|h| {
+                        let a = range(h.1);
+                        a.1 - a.0 >= tau
+                    },
+                    &mut tally,
+                );
+            }
+            finish("wrap", &tally);
+            assert!(tally.good_pairs_certified > 0 && tally.good_hulls_certified > 0);
+        }
+
+        /// Degree 2 across, flat: `S = (2t − t², 2t(1−t)·s1(r) + t²·s2(r), 0)`.
+        /// `x` is strictly increasing in `t`, so two cells meet off the
+        /// side exactly where at one `t` their `y` ranges do.
+        fn flat_two_rows(s1: [f64; 3], s2: [f64; 3]) -> Net {
+            Net {
+                rows: vec![
+                    vec![[0.0; 3]; 3],
+                    s1.iter().map(|&s| [1.0, s, 0.0]).collect(),
+                    s2.iter().map(|&s| [1.0, s, 0.0]).collect(),
+                ],
+                bezier_r: false,
+            }
+        }
+
+        fn two_rows_truth(
+            s1: [f64; 3],
+            s2: [f64; 3],
+        ) -> (impl Fn(Cell, Cell) -> bool, impl Fn(Cell) -> bool) {
+            let y = move |t: f64| -> [f64; 3] {
+                core::array::from_fn(|k| 2.0 * t * (1.0 - t) * s1[k] + t * t * s2[k])
+            };
+            let ts = |(lo, hi): (f64, f64)| {
+                (0..=64)
+                    .map(move |k| lo + (hi - lo) * k as f64 / 64.0)
+                    .filter(|&t| t > 0.0)
+            };
+            let pair = move |a: Cell, b: Cell| {
+                let t = (a.0.0.max(b.0.0), a.0.1.min(b.0.1));
+                t.0 <= t.1
+                    && ts(t).any(|t| overlap(lin_range(&y(t), a.1), lin_range(&y(t), b.1)))
+            };
+            let hull = move |h: Cell| ts(h.0).any(|t| !lin_strict_monotone(&y(t), h.1));
+            (pair, hull)
+        }
+
+        /// Claim 4, a fold that does not reach the side (it opens at
+        /// `t = 1/1.8`, in the far row alone) and one that does and closes
+        /// again at `t = 0.4` (the near row folds, the far row does not).
+        #[test]
+        fn probe_a_fold_off_the_side_or_ending_on_it_is_never_certified() {
+            for (name, s1, s2) in [
+                ("fold opening at t=0.556", [0.0, 0.5, 1.0], [0.0, 1.0, 0.2]),
+                ("fold closing at t=0.4", [0.0, 1.0, 0.9], [0.0, 1.0, 1.3]),
+            ] {
+                let net = flat_two_rows(s1, s2);
+                let (pair, hull) = two_rows_truth(s1, s2);
+                let mut tally = Tally::default();
+                let cs = cells(&[1, 2, 3], 8);
+                for side in SIDES {
+                    drive(name, &net, side, 0.0, &cs, &pair, &hull, &mut tally);
+                }
+                finish(name, &tally);
+            }
+        }
+
+        /// Claim 3: `S_t` vanishes at one point of the side, `r = 0.3`,
+        /// which is the middle of no dyadic cell. `S = 2t(1−t)·(r − 0.3,
+        /// 0, 0) + t²·(1, r, 0)`. What each arm says of the cells holding
+        /// that point is printed; none may certify.
+        #[test]
+        fn probe_a_zero_of_s_t_off_the_cells_middle_is_never_certified() {
+            let net = Net {
+                rows: vec![
+                    vec![[0.0; 3]; 2],
+                    vec![[-0.3, 0.0, 0.0], [0.7, 0.0, 0.0]],
+                    vec![[1.0, 0.0, 0.0], [1.0, 1.0, 0.0]],
+                ],
+                bezier_r: false,
+            };
+            let mut bad = 0;
+            for side in [Side::XLo, Side::YHi] {
+                let (s, b) = net.build(side, 0.0);
+                for depth in [2u32, 3, 5, 8] {
+                    let m = 1usize << depth;
+                    let h = 1.0 / m as f64;
+                    let at = |k: usize| ((0.0, h), (k as f64 * h, (k + 1) as f64 * h));
+                    let k = (0.3 * m as f64).floor() as usize;
+                    for j in (0..m).filter(|&j| j + 1 < k || j > k + 1) {
+                        for (p, q) in [(at(k), at(j)), (at(j), at(k))] {
+                            let got = self_pair(&s, &b, chart(side, p), chart(side, q));
+                            if j == 0 || j == m - 1 {
+                                eprintln!("PROBE zero-off-middle {side:?} depth {depth} cells {k},{j}: {got:?}");
+                            }
+                            bad += usize::from(matches!(got, Outcome::Certified { .. }));
+                        }
+                    }
+                    for j in [k.saturating_sub(1), k + 1] {
+                        let ch = chart(side, hull(at(k), at(j)));
+                        let got = monotone_at_collapse(&s, &b, FaceKey::default(), ch, band());
+                        eprintln!("PROBE zero-off-middle {side:?} depth {depth} hull {k},{j}: {got:?} (plain monotone {})", monotone(&s, ch.0, ch.1));
+                        bad += usize::from(matches!(got, Some(Outcome::Certified { .. })));
+                    }
+                }
+            }
+            assert_eq!(bad, 0, "a cell holding the zero of S_t on the side certified");
+        }
+
+        /// Claim 3, the scope gate. Printed, and held to "never
+        /// certified": a side collapsed only to within the band (one of
+        /// its points 1e-10 off); a vertex at two collapsed sides; a
+        /// spline side with a null edge on it.
+        #[test]
+        fn probe_the_scope_gate() {
+            let fan = [[1.0, 0.0, 0.0], [1.0, 0.5, 0.2], [1.0, 1.0, 0.6]];
+            let at = |k: usize| ((0.0, 0.125), (k as f64 * 0.125, (k + 1) as f64 * 0.125));
+            let side = Side::XLo;
+            // (a) The side within the band of one point, not one point.
+            let net = Net {
+                rows: vec![vec![[0.0; 3], [1e-10, 0.0, 0.0], [0.0; 3]], fan.to_vec()],
+                bezier_r: false,
+            };
+            let (s, b) = net.build(side, 0.0);
+            let pair = self_pair(&s, &b, chart(side, at(0)), chart(side, at(5)));
+            let ch = chart(side, hull(at(0), at(1)));
+            let hull_got = monotone_at_collapse(&s, &b, FaceKey::default(), ch, band());
+            eprintln!("PROBE gate (a) in-band side: pair {pair:?}; hull {hull_got:?}");
+            assert!(!matches!(pair, Outcome::Certified { .. }));
+            assert!(!matches!(hull_got, Some(Outcome::Certified { .. })));
+            // (b) Two collapsed sides at the vertex: the `r = 0` column is
+            // the tip too.
+            let net = Net {
+                rows: vec![vec![[0.0; 3]; 3], vec![[0.0; 3], fan[1], fan[2]]],
+                bezier_r: false,
+            };
+            let (s, b) = net.build(side, 0.0);
+            let pair = self_pair(&s, &b, chart(side, at(2)), chart(side, at(5)));
+            let ch = chart(side, hull(at(2), at(3)));
+            let hull_got = monotone_at_collapse(&s, &b, FaceKey::default(), ch, band());
+            eprintln!("PROBE gate (b) two sides at V: pair {pair:?}; hull {hull_got:?}");
+            assert!(!matches!(pair, Outcome::Certified { .. }));
+            assert!(!matches!(hull_got, Some(Outcome::Certified { .. })));
+            // (c) A null edge on the spline side, at vertex 3.
+            let net = Net {
+                rows: vec![vec![[0.0; 3]; 3], fan.to_vec()],
+                bezier_r: false,
+            };
+            let (s, mut b) = net.build(side, 0.0);
+            b.edges.push(Rim {
+                arc: None,
+                ..rim(9, [3, 3], Axis::U, 0.0, (0.0, 1.0), (0.0, 0.0))
+            });
+            let ch = chart(side, hull(at(2), at(3)));
+            let hull_got = monotone_at_collapse(&s, &b, FaceKey::default(), ch, band());
+            eprintln!("PROBE gate (c) null edge on a spline side: hull {hull_got:?}");
+        }
+
+        /// Every probe net's good pairs, at depth 3 on the author's own
+        /// fan: how the two arms cost, alone.
+        #[test]
+        fn probe_cost_of_one_call() {
+            let fan = [[1.0, 0.0, 0.0], [1.0, 0.5, 0.2], [1.0, 1.0, 0.6]];
+            let net = Net {
+                rows: vec![vec![[0.0; 3]; 3], fan.to_vec()],
+                bezier_r: false,
+            };
+            let side = Side::XLo;
+            let (s, b) = net.build(side, 0.0);
+            let at = |k: usize| ((0.0, 0.125), (k as f64 * 0.125, (k + 1) as f64 * 0.125));
+            let t0 = std::time::Instant::now();
+            let n = 2000;
+            for k in 0..n {
+                let j = k % 6;
+                let _ = self_pair(&s, &b, chart(side, at(j)), chart(side, at(j + 2)));
+            }
+            let pair = t0.elapsed() / n as u32;
+            let t0 = std::time::Instant::now();
+            for k in 0..n {
+                let j = k % 7;
+                let ch = chart(side, hull(at(j), at(j + 1)));
+                let _ = monotone_at_collapse(&s, &b, FaceKey::default(), ch, band());
+            }
+            let hull_t = t0.elapsed() / n as u32;
+            eprintln!("PROBE cost: certify_self at the side {pair:?} a call, monotone_at_collapse {hull_t:?} a call");
         }
     }
 

@@ -231,3 +231,101 @@ fn a_lune_is_refused_at_the_loft_door_at_interval() {
         Ok(_) => panic!("the lune lofts at Interval: ask it in its five poses"),
     }
 }
+
+/// REVIEW PROBE (PR 9654): each pose alone, its verdict and its time.
+#[test]
+fn review_probe_each_pose_alone() {
+    let t = std::time::Instant::now();
+    for (pose, posed) in poses(&pinned_corner::<f64>()) {
+        let t = std::time::Instant::now();
+        let got = verdict(pose, &posed);
+        eprintln!("PROBE f64 pinned corner, {pose}: {got:?} ({:?})", t.elapsed());
+    }
+    for (pose, posed) in poses(&pinned_corner::<Interval>()) {
+        let t = std::time::Instant::now();
+        let got = verdict(pose, &posed);
+        eprintln!("PROBE Interval pinned corner, {pose}: {got:?} ({:?})", t.elapsed());
+    }
+    for (pose, posed) in poses(&lune::<f64>().unwrap()) {
+        let t = std::time::Instant::now();
+        let got = verdict(pose, &posed);
+        eprintln!("PROBE f64 lune, {pose}: {got:?} ({:?})", t.elapsed());
+    }
+    eprintln!("PROBE all poses: {:?}", t.elapsed());
+}
+
+/// REVIEW PROBE (PR 9654): the f64 lune with its wall re-charted so that
+/// it folds onto itself. The wall is raised one degree along the loft and
+/// its one inner control point moved to `A0 + k·(A2 − A0)`, on the line
+/// through its neighbours on the two section arcs: for `k` in `[0, 1]`
+/// the middle control point's path `A0 + (A2 − A0)·(2k·v(1 − v) + v²)`
+/// is one-to-one (`k = 0.5` is the wall as lofted), and for `k > 1` it
+/// runs past `A2` and back, so the wall covers a sheet twice. The two
+/// section arcs and both poles are as lofted. Printed: what tier 3 and
+/// the gate say of each.
+#[test]
+fn review_probe_a_folded_lune_at_the_gate() {
+    use geom::Surface;
+    use topo::construction::Construct as _;
+    for k in [0.5, 0.9, 1.5, 3.0] {
+        let mut body = lune::<f64>().unwrap();
+        let (fk, key, sense) = body
+            .faces()
+            .find_map(|(fk, f)| {
+                matches!(body.get_surface(f.surface), Ok(Surface::Nurbs(_)))
+                    .then_some((fk, f.surface, f.sense))
+            })
+            .expect("the lune has a spline wall");
+        let net = match body.get_surface(key) {
+            Ok(Surface::Nurbs(n)) => (**n).clone(),
+            other => panic!("a spline wall: {other:?}"),
+        };
+        let (nu, nv) = net.control_counts();
+        eprintln!("PROBE folded lune k={k}: the wall's net is {nu} x {nv}, weights {:?}", net.weights());
+        // Raise the axis that has two rows (the loft's).
+        let raised = if nv == 2 {
+            net.elevate_degree_v(1).unwrap()
+        } else {
+            net.elevate_degree_u(1).unwrap().transposed()
+        };
+        let (nu, nv) = raised.control_counts();
+        assert_eq!((nu, nv), (3, 3), "an arc by a raised ruling");
+        let c = raised.control().to_vec();
+        let (a0, a2) = (c[3], c[5]);
+        let folded = raised.map_points_indexed(|i, p| if i == 4 { a0 + (a2 - a0) * k } else { p });
+        let folded = if net.control_counts().1 == 2 { folded } else { folded.transposed() };
+        // Lifts RechartStrandsDescriptions: the wall's replaced chart is the probe's subject.
+        let set = body.set_face_surface_unvouched_for_tests(
+            fk,
+            topo::construction::FaceSurface::New { surface: Surface::Nurbs(std::sync::Arc::new(folded)), sense },
+        );
+        if let Err(e) = set {
+            eprintln!("PROBE folded lune k={k}: the re-chart is refused: {e:?}");
+            continue;
+        }
+        let body = match topo::test_support::completed(body, tol()) {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("PROBE folded lune k={k}: its rows do not complete: {e:?}");
+                continue;
+            }
+        };
+        match topo::geometric(&body, tol()) {
+            Err(findings) => eprintln!("PROBE folded lune k={k}: tier 3 refuses: {findings:?}"),
+            Ok(of) => {
+                let got = topo::clearance::embedded(
+                    &of,
+                    body.faces().map(|(k, _)| k).collect(),
+                    geom_core::Band::linear(tol()).unwrap(),
+                    Budgets { max_cell_depth: DEFAULT_MAX_CELL_DEPTH, max_cell_pairs: BUDGET },
+                )
+                .verdict;
+                eprintln!("PROBE folded lune k={k}: tier 3 passes; the gate says {got:?}");
+                assert!(
+                    k <= 1.0 || !matches!(got, Embedding::Embedded),
+                    "k={k}: a wall folded onto itself is Embedded"
+                );
+            }
+        }
+    }
+}
