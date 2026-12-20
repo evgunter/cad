@@ -1918,10 +1918,7 @@ geometry and never by the class the stations read:
   by its curvature bound times its length), bisecting a span it does
   not carry (`WedgeWalk::covers`).
 
-An edge no means reads, such as a tangency beside a spline face off a
-row of its chart, is refused at rest typed as a kernel limit
-(`SliverDihedral { check: Span }`), as an edge a face holds no image
-of is; it is never left unmarked. Curved
+Curved
 contact census is CONTACT-DESIGN's, at `crates/topo/README.md`.
 
 ### Fillets
