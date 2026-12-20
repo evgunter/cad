@@ -2204,3 +2204,21 @@ still calls the bar less the ring untraced — the carrier moves it.
   - The ring (ball ∪ donut) reads `Embedded` in 540 s, alone, at the gate profile. The strut is unchanged (6/6 Departure); it is the next unit.
   - **Review tier: dual, letter H.** It decides which pieces of a closed spline edge are offered the graph separator through its join, and the derivative across a kinked join. A run read as a graph through a cusp would sign a separator that does not hold, and that is a silent wrong `Embedded`.
 
+## 2026-12-20 18:30Z — the moving corner's delta closed; its part 2 steps off a per-member read; fix passes (orchestrator)
+
+- **PR 9666** (the moving corner, S1): the fix pass landed at 0287786c09, and R1's delta check closed it with no MAJOR.
+  - The claim that a plane was built through an edge now rides the plane: `Psi::Anchored` has private fields and one constructor. A corner's origin is built from the same edge whose end it is, and the rows read check 5 through the presentation.
+  - One fence is unpinned: dropping the line-only filter in `edge_on_plane` turns nothing red, because the reader needs a line on both sides. Recorded, not filed: no sign can follow from it.
+- **The moving corner, part 2: step 0** (J2R, on `embed/moving-corner-anchored`).
+  - The vertex-alone anchor makes the round hole's asks 11 and 17 `Embedded` in 0.1 s; they were Budget at 8 to 25 s.
+  - The slot and the notch need two more things, and with both they are `Embedded` in about 0.15 s: the frame's slack read per member, and the two-fact reads.
+  - **Decided (unilateral):** the frame's part is read per member only where the frame's type contracts orthonormality at every member, and the chart uses exactly that frame. Elsewhere it is read over the family, as S1 reads it. The rounding term is a certified a-priori bound, never a value read at a point. Rows go both ways: a frame that is orthonormal per member clears, and one whose type does not contract it is read over the family.
+    - Why not Ev's: it is a means under the order-zero principle ("each part read by what already decided it"). The frame's orthonormality is decided by its type at every member, and the family's enclosure loses that correlation.
+    - The DESIGN means sentence is written principle first.
+- **PR 9669** (the rest of an edge): the fix pass is in flight. Its rows read rests, `NoRest` and the level against an oracle, and `Split::Rest` and `RestLine` carry the head's stop.
+- **PR 9629** (share-nothing): fix pass 2 is at 3dcb562595, and R2 is checking its delta.
+  - Hosted kernel CI went red only on the slow-row cost bar: a row in a file the diff edits ran 0.36 s, over the 0.25 s bar for edited rows. It joined the slow set (cafff91d7e).
+- **PR 9652** (the flat cone): its fix-pass head conflicts with main in `injective.rs`, after 9654 merged. The lane merges main before it reports.
+- **PR 9679** (the graph at the join) is reviewed by a concurrent pair, as logged. Its branch has main merged after the frozen head, with the conflict in `.config/nextest.toml` only. The strut is traced next, stacked on it.
+- **Friction:** one message to a lane arrived 5 hours after it was sent (the share-nothing lane got a 12:35Z message at 17:45Z). The earlier worst was about 70 minutes. Key instructions are resent in full, and a lane's report is checked against the instruction it answers.
+
