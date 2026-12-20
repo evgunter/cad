@@ -4947,6 +4947,39 @@ mod anchor_rows {
         assert_eq!(through, without);
     }
 
+    /// **The slide's step enters a place, which the read door reads at
+    /// its number.** `(x + s) − x − 0.25` over `x ∈ [0, 1]`, `s` the step
+    /// at `0.5`: the value reads `x` twice and straddles; the door reads
+    /// `s` as `0.5` and decides `0.25` positive. Red where `anchor_step`
+    /// enters its number as an opaque unknown (`from_computed`), which
+    /// the door declines, as on the anchor's junction before the place
+    /// node kind.
+    #[test]
+    fn the_slides_step_is_a_place_the_door_reads() {
+        use geom_core::{Band, Decide, ParamSymbol, Real, Sign, Sym, Tol};
+        type S = Sym<Interval>;
+        let budget = geom_core::SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let band = Band::linear(Tol::witness()).expect("a linear band");
+        let (out, _) = geom_core::sym::with_session(budget, || {
+            let x = S::param_over(
+                ParamSymbol::new(1),
+                Interval::from_bounds(0.0, 1.0),
+                0.0,
+                1.0,
+            );
+            let m = (x + anchor_step::<S>(0.5)) - x - S::from_f64(0.25);
+            (
+                m.value().sign_within(band).is_err(),
+                m.sign_within(band).map(|d| d.sign),
+            )
+        });
+        assert!(out.0, "the value alone leaves it undecided");
+        assert_eq!(out.1, Ok(Sign::Positive), "the door reads the place");
+    }
+
     /// **At `Sym<Interval>` nothing re-values a reading through the slid
     /// point**: a cylinder whose axis point and anchor are parameters,
     /// the anchor 2e-9 wide. Slid with no door, every coordinate of the
