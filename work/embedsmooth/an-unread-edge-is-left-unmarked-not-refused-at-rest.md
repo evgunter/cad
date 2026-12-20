@@ -5,7 +5,7 @@ title: An edge no means reads is left unmarked, not refused at rest
 status: parked
 opened: 2026-12-20
 priority: P1
-cost: L
+cost: H
 blocked_on: [9514]
 ---
 
