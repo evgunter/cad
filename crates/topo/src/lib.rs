@@ -169,7 +169,6 @@ pub mod chart_iso;
 pub mod chart_region;
 pub(crate) mod chart_window;
 pub(crate) mod chord_join;
-mod docbox_probe;
 pub mod clearance;
 pub mod coincidence;
 pub mod construction;

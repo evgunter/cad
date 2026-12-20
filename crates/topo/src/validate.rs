@@ -12398,20 +12398,6 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         if !read.refused.is_empty() {
             return Err(read.refused);
         }
-        if std::env::var_os("CAD_GATE_LOG").is_some() && records.is_empty() {
-            if let Ok(g) = crate::geometric(&body, tol) {
-                let _ = crate::docbox_probe::take_counts();
-                let solids: Vec<_> = body.solids().map(|(k, _)| k).collect();
-                for solid in solids {
-                    let faces = body.faces_of_solid(solid).unwrap_or_default();
-                    let t0 = std::time::Instant::now();
-                    let r = crate::clearance::embedded(&g, faces, band, crate::clearance::Budgets { max_cell_depth: crate::clearance::DEFAULT_MAX_CELL_DEPTH, max_cell_pairs: 65_536 });
-                    let dt = t0.elapsed().as_secs_f64();
-                    let splits = crate::docbox_probe::take_counts();
-                    crate::docbox_probe::log(|| format!("GATE\t{}\t{dt:.2}s\t{:?}\t{:?}\t{splits}", std::any::type_name::<T>(), r.verdict, r.receipt));
-                }
-            }
-        }
         let bar = Bar::of_gate(records.is_empty(), &read);
         Ok(Self {
             body,
