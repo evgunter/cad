@@ -5305,27 +5305,24 @@ pub trait OwnRecord: EvalScalar {}
 impl<T> OwnRecord for T where T: EvalScalar + topo::AtRestPolicy<Finished = topo::AtRestBody<T>> {}
 
 /// **A scalar bound to a build of record** (DUAL-DESIGN DL3): a dual,
-/// whose finished body is tier 2 alone ([`topo::Replay`]), so the tier-3
-/// premise every reading downstream leans on holds only through the
-/// base-scalar evaluation of record, which validated the same bits.
-/// It evaluates only through [`evaluate_recorded`], which takes that
-/// record and refuses every node the record refused
-/// ([`NodeErrorKind::RecordRefused`]): this is the one place a dual
-/// operand's tier-3 premise is asserted, so topo's readings that state
-/// "tier 3 refuses it first" hold at a dual too
-/// ([`topo::Replay`]'s "A tier-3 premise at a dual").
+/// whose finished body is the base scalar's over the dual body's copy
+/// ([`topo::OverBase`]). It evaluates only through [`evaluate_recorded`],
+/// which takes the base-scalar evaluation of record and refuses every
+/// node the record refused ([`NodeErrorKind::RecordRefused`]), while the
+/// sensitivity request still reads the record beside the dual run.
 pub trait BoundToRecord: EvalScalar {
     /// The base scalar whose evaluation is this one's build of record.
     type Record: OwnRecord;
 }
 
-/// The one scalar whose finished body is [`topo::Replay`]: bounded on
-/// that `Finished`, so a scalar is bound to a record exactly where its
-/// own policy withholds tier 3, and never also its own record.
+/// The scalar whose finished body is the base's beside it
+/// ([`topo::OverBase`]): bounded on that `Finished`, so a scalar is bound
+/// to a record exactly where its own finish is its base's, and never also
+/// its own record.
 impl<B, D> BoundToRecord for geom_core::Dual<B, D>
 where
-    geom_core::Dual<B, D>:
-        EvalScalar + topo::AtRestPolicy<Finished = topo::Replay<geom_core::Dual<B, D>>>,
+    geom_core::Dual<B, D>: EvalScalar
+        + topo::AtRestPolicy<Finished = topo::OverBase<geom_core::Dual<B, D>, topo::AtRestBody<B>>>,
     B: OwnRecord,
 {
     type Record = B;
@@ -5374,6 +5371,29 @@ where
         ev.pin = Some(crate::persist::content_pin(doc, tol));
     }
     ev
+}
+
+/// **A dual evaluation bound to no record**: [`evaluate_recorded`]'s run
+/// with nothing refused before it runs, so every node's refusal is its own
+/// build's. A test door only (`crate::test_support::evaluate_unbound`):
+/// the comparison of a dual build's own gate with its record's.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn evaluate_unbound<T: BoundToRecord>(
+    doc: &Doc<ProfileProgram>,
+    cancel: &CancelToken,
+    opts: &EvalOptions,
+    tol: Tol,
+) -> Evaluation<T> {
+    evaluate_at_descent(
+        doc,
+        Prior::run(None),
+        cancel,
+        opts,
+        None,
+        None,
+        PassTwo::SkippedAtF64,
+        tol,
+    )
 }
 
 /// **Whether `record` is a build of the input a dual run of `doc` at

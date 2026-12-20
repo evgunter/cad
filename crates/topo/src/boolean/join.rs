@@ -5484,7 +5484,7 @@ fn seam_germ_side<T: geom_brep::ScalarLanes>(
                 // is answered by its own row. No row is assumed away:
                 // a horn or spindle torus here is the operand's invalid
                 // input, not a kernel fault, whichever door it came
-                // through (`Replay`'s "A tier-3 premise at a dual").
+                // through (`OverBase`'s "A tier-3 premise at a dual").
                 Ok(Err(HoldingUnread::Normal { why, .. })) => {
                     return match why.standing() {
                         Ok(standing) => standing.rung(why),

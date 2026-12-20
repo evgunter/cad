@@ -1295,6 +1295,7 @@ fn gate3_findings(
             body,
             &|solid| instance.get(&solid).copied(),
             band,
+            tol,
         ),
         Err(error) => topo::FlushAtRest {
             findings: vec![topo::ValidationError::Band { error }],

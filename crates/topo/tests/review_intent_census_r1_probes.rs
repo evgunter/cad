@@ -131,7 +131,12 @@ fn two_blocks(az: (f64, f64), bz: (f64, f64)) -> Body<f64> {
 fn flush(body: &Body<f64>) -> topo::FlushAtRest {
     let groups: BTreeMap<SolidKey, u32> = body.solids().map(|(s, _)| s).zip(0..).collect();
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    <f64 as topo::AtRestPolicy>::flush_at_rest(body, &|s| groups.get(&s).copied(), band)
+    <f64 as topo::AtRestPolicy>::flush_at_rest(
+        body,
+        &|s| groups.get(&s).copied(),
+        band,
+        Tol::witness(),
+    )
 }
 
 /// **Coincident side walls are no flush pair.** Two blocks of two
