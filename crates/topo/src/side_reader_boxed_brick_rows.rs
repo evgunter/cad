@@ -590,32 +590,25 @@ fn a_moving_caps_aim_is_stepped_by_its_members_step() {
 }
 
 /// **A brick whose lines are stated as a door states them reads its
-/// side by its caps' rays over a box half its height wide**
-/// ([`lined_brick`]): both caps' aims read `Out` at `1 ± 0.25`, the
-/// walls' are set aside, and no aim reads `In`.
+/// side by every face's own ray over a box half its height wide**
+/// ([`lined_brick`]): all six aims read `Out` at `1 ± 0.25`, the walls'
+/// included, whose aims hang a fixed step under their moving top edges.
 ///
 /// **Red where the loops' turn is read on all three components**
 /// (`u.dot(w)` for the second reading of `solid_contain::planar_cross_dot`):
-/// neither cap's ray reads.
-///
-/// A wall's ray is not asked for: its aim hangs a fixed step under its
-/// moving top edge
-/// (`work/boxfinish/a-walls-aim-hangs-from-its-moving-edge-so-its-ray-reads-a-box-a-tenth-as-wide.md`).
+/// neither cap's ray reads. **Red where the read door's first-order form
+/// never learns from its range** (the re-centring in `sym::read`'s
+/// `make`): the walls' rays stop at the top cap's turn.
 #[test]
-fn a_lined_boxed_brick_reads_by_its_caps_own_rays() {
+fn a_lined_boxed_brick_reads_by_every_faces_own_ray() {
     let own = over_lined(0.25, each_aim_report);
     assert_eq!(own.len(), 6, "a brick offers six aims");
     for read in &own {
-        assert!(!read.contains("Side(In)"), "a wrong side: {read}");
+        assert!(
+            read.ends_with(": Ok(Side(Out))"),
+            "top 1 ± 0.25, every face's own aim: {read}"
+        );
     }
-    let out = own
-        .iter()
-        .filter(|read| read.ends_with(": Ok(Side(Out))"))
-        .count();
-    assert_eq!(
-        out, 2,
-        "top 1 ± 0.25: both caps' rays read, the walls' do not: {own:#?}"
-    );
 }
 
 /// **A brick over a box a twentieth of its height wide reads its side
@@ -632,7 +625,7 @@ fn a_lined_boxed_brick_reads_by_its_caps_own_rays() {
 /// The box is no wider because this brick's lines are minted from their
 /// two ends (`EdgeCurveSpec::line_between`): a top edge's direction is
 /// as wide as its chord, and past `± 0.04` a wall's ray is set aside on
-/// its own top edge. [`a_lined_boxed_brick_reads_by_its_caps_own_rays`]
+/// its own top edge. [`a_lined_boxed_brick_reads_by_every_faces_own_ray`]
 /// reads a brick whose lines are stated as a door states them.
 #[test]
 fn a_boxed_brick_reads_the_side_its_members_have() {

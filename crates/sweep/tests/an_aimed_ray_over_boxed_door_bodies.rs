@@ -410,12 +410,14 @@ fn slab_reads(half: f64) -> (usize, Vec<String>) {
     .expect("the door builds a slab")
 }
 
-/// **The door's slab reads its side by its caps' rays over a box half
-/// its depth wide.** The extrude door's leaf at the symbolic box scalar,
-/// its plane normals and edge lines the door's own, depth `1 ± 0.25`
-/// and `1 ± 0.3`: both caps' rays read `Out`, the four walls' are set
-/// aside, and the reader's rays answer `Out` (no volume). Every member
-/// is a solid whose side at infinity is `Out` (three are read at `f64`).
+/// **The door's slab reads its side by every face's own ray over a box
+/// half its depth wide.** The extrude door's leaf at the symbolic box
+/// scalar, its plane normals and edge lines the door's own: at depth
+/// `1 ± 0.25` all six aims read `Out`, the walls' included, whose aims
+/// hang a fixed step under their moving top edges; at `1 ± 0.3` both
+/// caps' rays read `Out`. At both the reader's rays answer `Out` (no
+/// volume). Every member is a solid whose side at infinity is `Out`
+/// (three are read at `f64`).
 ///
 /// **Red, each under one reading put back as it was** in `topo`:
 /// - the loops' turn read on all three components
@@ -423,13 +425,16 @@ fn slab_reads(half: f64) -> (usize, Vec<String>) {
 ///   no ray reads at either width;
 /// - the aim's step reading `solid_contain::edge_clearance` with no
 ///   normal (`None` for `Some(normal)` in `loop_aim`): at `± 0.3`
-///   the top cap's ray is set aside on the turn of its own loop.
+///   the top cap's ray is set aside on the turn of its own loop;
+/// - (in `geom-core`) the read door's first-order form never learning
+///   from its range (the re-centring in `sym::read`'s `make`): at
+///   `± 0.25` the walls' rays stop at the top cap's turn.
 ///
-/// The walls' rays are not asked for: a wall's aim hangs a fixed step
-/// under its moving top edge
-/// (`work/boxfinish/a-walls-aim-hangs-from-its-moving-edge-so-its-ray-reads-a-box-a-tenth-as-wide.md`).
+/// At `± 0.3` a wall's ray stops at the top cap's turn about the
+/// crossing, whose margin is invalid
+/// (`work/boxfinish/a-walls-ray-stops-at-the-top-caps-turn-past-three-tenths.md`).
 #[test]
-fn a_door_slab_reads_its_side_by_its_caps_rays_over_a_wide_box() {
+fn a_door_slab_reads_its_side_by_every_faces_own_ray_over_a_wide_box() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     for depth in [0.75, 1.0, 1.25] {
@@ -447,11 +452,11 @@ fn a_door_slab_reads_its_side_by_its_caps_rays_over_a_wide_box() {
             "the member of depth {depth}"
         );
     }
-    for half in [0.25, 0.3] {
+    for (half, aims) in [(0.25, 6), (0.3, 2)] {
         let (out, rays) = slab_reads(half);
         assert_eq!(
-            out, 2,
-            "depth 1 ± {half}: both caps' rays read, the walls' do not"
+            out, aims,
+            "depth 1 ± {half}: the aims that read (six: every face's; two: the caps')"
         );
         assert_eq!(
             rays,
