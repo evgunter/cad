@@ -9124,7 +9124,7 @@ pub(crate) fn tier3_local_checks_marked<
             match geom_brep::read_edge_incidence(curve.carrier(), t0, t1, plane, band)
                 .map_err(|e| geom_brep::IncidenceRead::of(&e))
             {
-                Ok(()) => {}
+                Ok(()) => facts.keep_on_plane(face_key, edge_key),
                 Err(Some(geom_brep::IncidenceRead::Undecided(cause))) => {
                     errors.push(ValidationError::PlanarBoundaryEscalated {
                         face: face_key,

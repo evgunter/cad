@@ -181,6 +181,11 @@ pub struct Tier3Facts<T: geom_core::Real> {
     vertex_runs: SecondaryMap<FaceKey, BTreeMap<VertexKey, Lever<T>>>,
     singular: SecondaryMap<FaceKey, Vec<VertexKey>>,
     ties: SecondaryMap<VertexKey, Vec<TiedVertex<T>>>,
+    /// **Each plane face's line edges check 5 read on its plane** (the
+    /// edge's carrier over its span, within the band of the plane,
+    /// `geom_brep::read_edge_incidence`): a fact of every member at the
+    /// body's scalar.
+    on_plane: SecondaryMap<FaceKey, Vec<EdgeKey>>,
 }
 
 /// **Two edges leaving a vertex along one carrier**, as tier 3 found
@@ -229,6 +234,7 @@ impl<T: geom_core::Real> Default for Tier3Facts<T> {
             vertex_runs: SecondaryMap::new(),
             singular: SecondaryMap::new(),
             ties: SecondaryMap::new(),
+            on_plane: SecondaryMap::new(),
         }
     }
 }
@@ -294,6 +300,16 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         let held = &mut self.singular[face];
         if !held.contains(&vertex) {
             held.push(vertex);
+        }
+    }
+
+    pub(crate) fn keep_on_plane(&mut self, face: FaceKey, edge: EdgeKey) {
+        if !self.on_plane.contains_key(face) {
+            self.on_plane.insert(face, Vec::new());
+        }
+        let held = &mut self.on_plane[face];
+        if !held.contains(&edge) {
+            held.push(edge);
         }
     }
 
@@ -369,6 +385,11 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                 .singular
                 .insert(face(f), at.iter().map(|&v| vertex(v)).collect());
         }
+        for (f, edges) in &self.on_plane {
+            grafted
+                .on_plane
+                .insert(face(f), edges.iter().map(|&e| edge(e)).collect());
+        }
         for (v, ties) in &self.ties {
             let ties = ties
                 .iter()
@@ -411,12 +432,14 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             vertex_runs,
             singular,
             ties,
+            on_plane,
         } = other;
         into(&mut self.classes, classes);
         into(&mut self.edge_runs, edge_runs);
         into(&mut self.vertex_runs, vertex_runs);
         into(&mut self.singular, singular);
         into(&mut self.ties, ties);
+        into(&mut self.on_plane, on_plane);
     }
 
     /// **These facts on `body`'s image under `map`**, an isometry's
@@ -498,6 +521,13 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     #[must_use]
     pub fn ties(&self, vertex: VertexKey) -> &[TiedVertex<T>] {
         self.ties.get(vertex).map_or(&[], Vec::as_slice)
+    }
+
+    /// The line and conic edges check 5 read on `face`'s plane; empty for
+    /// a face that is no plane.
+    #[must_use]
+    pub fn on_plane(&self, face: FaceKey) -> &[EdgeKey] {
+        self.on_plane.get(face).map_or(&[], Vec::as_slice)
     }
 
     /// `edge`'s class; `None` where check 4 read none.
