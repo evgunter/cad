@@ -1495,9 +1495,8 @@ failure-output = "immediate-final"
 #   27 s    sweep::all a_bar_tangent_to_a_pipe_is_read_at_its_horns::a_bar_tangent_to_a_pipe_is_read_at_its_horns_at_f64
 #   25 s    sweep::all a_bar_tangent_to_a_pipe_is_read_at_its_horns::a_bar_tangent_to_a_pipe_is_read_at_its_horns_at_interval
 # The filleted rectangle over a box, validated and extruded at the
-# symbolic scalar at two boxes (a local debug run, scaled by the boxed
-# door bodies' ratio, about 20):
-#   18.4 s  sweep::all a_boxed_filleted_rectangle_keeps_its_fillet_axes::a_boxed_filleted_rectangle_keeps_its_fillet_axes (debug; ~0.9 s at the gate)
+# symbolic scalar at two boxes (PR 9656's hosted slow set):
+#    6.0 s  sweep::all a_boxed_filleted_rectangle_keeps_its_fillet_axes::a_boxed_filleted_rectangle_keeps_its_fillet_axes
 default-filter = """
 not (
   (binary_id(topo) & (test(=near_run_bodies::at_f64::rows::a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness) | test(=near_run_bodies::at_interval::rows::a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness) | test(=near_run_bodies::cap_rows::a_cap_past_the_band_clears_and_one_within_it_refuses_on_three_charts) | test(=near_run_bodies::cap_rows::the_cap_scan_clears_past_the_band_on_every_chart_free_of_the_count) | test(=near_run_bodies::cap_rows::a_point_off_the_cap_is_no_witness_for_it) | test(=revolved_notch_bodies::at_f64::rows::the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses) | test(=revolved_notch_bodies::at_interval::rows::the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses) | test(=revolved_notch_bodies::at_f64::rows::a_proved_crossing_outranks_a_refusal_the_asks_hold) | test(=revolved_notch_bodies::at_interval::rows::a_proved_crossing_outranks_a_refusal_the_asks_hold) | test(=revolved_notch_bodies::at_f64::rows::a_refusal_the_asks_hold_is_never_lifted_by_the_walk) | test(=revolved_notch_bodies::at_interval::rows::a_refusal_the_asks_hold_is_never_lifted_by_the_walk))) |
