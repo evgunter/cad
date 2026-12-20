@@ -705,3 +705,9 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - 2026-12-20 20:5xZ: PR 9684 (the concave crease holds 19 of the nightly census's 35 "undecided, or Budget" reds) merged. EMBEDCHART redirected the row to EMBEDCORNER, and the row is already closed on main by EMBEDCORNER's PR 9516 (12-19). The CIW P0 is closed on main too. So the next main merge into the gate (embedgate/main-into-gate-1220, gate lane) should clear the boss and the intent_s6 family; re-measure there.
 - 2026-12-20 20:46Z: 9562 census against gate 10d5a6fd18 is clean. Nothing moves from built to refused. The three known face_face_touch reds change their first refusal to EdgeMeetingTangent, as designed. CI on c9249d8adc: the mesh-budget, slow-set and closure reds are all ones already red on the gate. Waiting on the kernel job's diff before merging.
 - 2026-12-20 21:03Z: PR 9562 (the circle cut; a tangent meeting refuses EdgeMeetingTangent) merged into the gate at c4175e1de3. Its kernel reds are 72 names, all within 9561's 90. Every other red is already red on the gate alone. The gate lane's main merge should take c4175e1de3 in before it pushes.
+- 2026-12-20 22:00Z: PR 9689, the gate lane's merge of main into the gate, is open at head 80fbfa1177, with 9562 also merged in.
+  - The boss row closes there: the Rust mirror and the Python boss pass. 18 of the 20 intent_s6 reds pass. The other two are on EMBEDCORNER's open departure P2.
+  - Two Opus reviewers are reading its resolutions.
+  - Its two known reds are placed as main's, both filed on main in PR 9694:
+    - certified_endpoint_census (EMBED P0);
+    - reader-door-catches against the gate base (CIW P1: base ratchets lack the carried refs).
