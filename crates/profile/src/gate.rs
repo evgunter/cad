@@ -12,7 +12,7 @@ use geom_core::{
 
 use crate::fillet_recourse::{
     FILLET_ANCHOR_TURN_RECOURSE, FILLET_ENCLOSING_RECOURSE, FILLET_FIT_RECOURSE,
-    FILLET_LEG_EXTENT_RECOURSE, FILLET_NO_CORNER_RECOURSE, FILLET_OFFSET_LEVER_RECOURSE,
+    FILLET_HALF_TURN_RECOURSE, FILLET_LEG_EXTENT_RECOURSE, FILLET_NO_CORNER_RECOURSE,
     FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, JUNCTION_TURN_LEVER,
 };
 use crate::validate::{ARC_READ_BACK_UNDECIDED_RECOURSE, ARC_SCENE_RESOLUTION_RECOURSE};
@@ -130,6 +130,8 @@ gates! {
     FilletCornerTurn => "fillet_corner_turn", Sized(FILLET_TURN_INBAND_RECOURSE), FILLET_CORNER_SUBJECT;
     /// The offset radius rho = R - sigma tau r of a leg's carrier, whose sign says whether the fillet swallows it.
     FilletEnclosingCarrier => "fillet_enclosing_carrier", Sized(FILLET_ENCLOSING_RECOURSE), FILLET_CORNER_SUBJECT;
+    /// A crossing fillet's chord from the half turn, `|u₁ + u₂|`, times the run's rounding reach, against both legs' arms over the session box (`least_turn`'s conditioning).
+    FilletHalfTurn => "fillet_half_turn", Lever(FILLET_HALF_TURN_RECOURSE), FILLET_CORNER_SUBJECT;
     /// A leg's length less the fillet's setback on it — the run the fillet leaves on that leg — at the run's linear band.
     FilletLegFit => "fillet_leg_fit", Sized(FILLET_FIT_RECOURSE), FILLET_CORNER_SUBJECT;
     /// A tangent point's setback along its leg's carrier, at the exact-order band.
@@ -138,10 +140,6 @@ gates! {
     FilletOffsetCirclesExternal => "fillet_offset_circles_external", Sized(FILLET_NO_CORNER_RECOURSE), FILLET_CORNER_SUBJECT;
     /// Whether two offset circles meet from inside.
     FilletOffsetCirclesInternal => "fillet_offset_circles_internal", Sized(FILLET_NO_CORNER_RECOURSE), FILLET_CORNER_SUBJECT;
-    /// An offset lever's length against the least that places a tangent point within the
-    /// tolerance. The least lever grows as ε shrinks (`∝ 1/ε`), so a smaller tolerance decides the
-    /// margin against the request: the lever alone.
-    FilletOffsetLever => "fillet_offset_lever", Lever(FILLET_OFFSET_LEVER_RECOURSE), FILLET_CORNER_SUBJECT;
     /// Whether an offset line meets an offset circle.
     FilletOffsetLineCircle => "fillet_offset_line_circle", Sized(FILLET_NO_CORNER_RECOURSE), FILLET_CORNER_SUBJECT;
     /// How far a full turn reaches from its vertex, levered by its diameter.
@@ -214,6 +212,8 @@ gates! {
     PathJunctionTurn => "path_junction_turn", Lever(JUNCTION_TURN_LEVER), "whether the path turns at this junction";
     /// An authored leg's extent metered against zero.
     PathLegLength => "path_leg_length", Sized(LEG_LENGTH_LEVER), "whether an authored leg has any length";
+    /// A stored line's miss of its own segment's end, `‖a + length·director − b‖`, read back outside the log by the door that built it (`seg::read_back_line`).
+    PathLineReach => "path_line_reach", Sized(COINCIDENCE_RECOURSE), "whether a stored line's stride reaches its segment's end";
     /// A rectangle's width or height metered against zero.
     PathRectangleSide => "path_rectangle_side", Sized(COINCIDENCE_RECOURSE), "whether a rectangle's side is zero or negative";
     /// The lever arm the seam arrival's own turn and side gates are metered through.

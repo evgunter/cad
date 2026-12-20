@@ -62,6 +62,8 @@ mod seam_region_common;
 mod a_ball_and_rod_boolean_reads_what_its_doors_keep;
 #[path = "a_ball_resting_at_a_point_builds_its_closed_forms.rs"]
 mod a_ball_resting_at_a_point_builds_its_closed_forms;
+#[path = "a_bar_tangent_to_a_pipe_is_read_at_its_horns.rs"]
+mod a_bar_tangent_to_a_pipe_is_read_at_its_horns;
 #[path = "a_blend_leaves_a_smooth_edge_as_it_is.rs"]
 mod a_blend_leaves_a_smooth_edge_as_it_is;
 #[path = "a_blend_names_a_line_contact_as_its_site.rs"]
@@ -142,6 +144,8 @@ mod a_line_contact_between_pieces_of_unequal_length_builds;
 mod a_line_contact_carves_alike_whatever_its_seams;
 #[path = "a_line_contact_fuses_its_caps_whatever_rings_they_hold.rs"]
 mod a_line_contact_fuses_its_caps_whatever_rings_they_hold;
+#[path = "a_line_edges_carrier_ends_at_its_vertices.rs"]
+mod a_line_edges_carrier_ends_at_its_vertices;
 #[path = "a_loft_computes_its_walls_in_t.rs"]
 mod a_loft_computes_its_walls_in_t;
 #[path = "a_lofted_cylinder_less_a_ball_holds_its_volume.rs"]
@@ -1340,6 +1344,8 @@ mod n3r1_prune;
 #[path = "n3r2_d31_bitid.rs"]
 mod n3r2_d31_bitid;
 
+#[path = "a_thin_slabs_end_face_is_read_whole.rs"]
+mod a_thin_slabs_end_face_is_read_whole;
 #[path = "review_blend_e2_r1_probes.rs"]
 mod review_blend_e2_r1_probes;
 #[path = "review_fillet_h6_r1_probes.rs"]
@@ -1593,6 +1599,10 @@ mod a_cone_apex_on_an_edge;
 mod a_cylinder_resting_on_a_box_top_grazes_along_a_line;
 #[path = "a_join_on_one_description_records_nothing.rs"]
 mod a_join_on_one_description_records_nothing;
+#[path = "a_joined_runs_extruded_volume_is_its_polygons.rs"]
+mod a_joined_runs_extruded_volume_is_its_polygons;
+#[path = "a_near_collinear_run_extrudes_at_every_joined_offset.rs"]
+mod a_near_collinear_run_extrudes_at_every_joined_offset;
 #[path = "a_plane_near_a_needle_cones_apex.rs"]
 mod a_plane_near_a_needle_cones_apex;
 #[path = "a_saddle_cut_by_its_tangent_plane.rs"]
