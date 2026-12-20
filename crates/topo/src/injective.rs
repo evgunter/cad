@@ -14634,7 +14634,7 @@ fn present_plane_corner<'a>(
         ),
         _ => None,
     };
-    if let Some(k) = wedge {
+    if let Some(k) = wedge.filter(|_| false) {
         // Each side as long as `R`'s reach from `V` along the line, the
         // rising side's run with it.
         let reach = x.1 - x.0;
