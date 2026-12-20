@@ -2114,3 +2114,17 @@ still calls the bar less the ring untraced — the carrier moves it.
   - A closed row's lap is now whole laps through `reduced`'s deck shift, not a rounded float offset.
   - The ring stays open (120 of 141 deep pairs are offered only a plane separator). The graph at the join is the next unit, stacked.
   - **Review tier: dual, letter H**, as set at dispatch. It changes how every closed row's continuation is read in `injective`'s presentations and runs; a wrong lap reads a wrong rate, which is a silent wrong sign.
+
+## 2026-12-20 10:40Z — share-nothing refixed; the moving corner reconciling; the flat cone built (orchestrator)
+
+- **PR 9629** (share-nothing): hosted CI's slow set found a soundness defect the first review did not raise. The open-chart branch presumed a face is its loop's bounded side, and a complement-encoded wall read Holds against a crossing.
+  - The fix (f05ff0a342) reads the loop's area against the face's sense on every chart, with curved harmonic images enclosed piece by piece.
+  - A fresh reviewer reviews the whole unit on the fix head.
+- **The moving corner** (design fork, three designers): the measurement found the stopping read. It is the corner's value off a separator built through the shared edge, about 2× the motion wide, while zero at every member.
+  - Two rounds of reconciliation have converged on a two-part read: the part along the edge is zero by the separator's construction, and the residual is read from the gate's check 5 or by value. No principle changes.
+  - Round 3 confirms. A trace measurement is first in a lane's queue.
+- **The graph at a closed spline's join**: `edge_piece` reads a closed edge cyclically only for a conic. A lap reader for closed non-conic carriers is being built, stacked on the lap fix.
+- **The flat cone** (`embed/flat-cone-routed`, d74ad080b3) is built.
+  - Surface rates along a direction are now read in the presentation's frame (`Surface::jet_along`) at every rate site the shape sweep found.
+  - The turned flat cone holds in 39 splits, where it refused on the budget.
+  - **Review tier: dual, letter H** (a concurrent pair). Why H: it replaces the rate read under every departure, side and monotone decision in `injective`. A rate enclosure that misses the true rate is a silent wrong sign, and the leg-sign mutant survives both body rows (only the geom fuzz row kills it).
