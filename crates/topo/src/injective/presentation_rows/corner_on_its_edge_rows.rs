@@ -307,45 +307,58 @@ fn a_corner_that_is_not_the_origin_is_read_by_its_value() {
     }
 }
 
-/// **A frame's departure from orthonormal is read, not assumed** (the
-/// frame's slack): the face's frame held as an enclosure, its first leg
-/// `x·[1 − w, 1 + w]` before it is squared, as a family's frame is;
-/// squared, its legs read about `4·w²` off unit. With `w = 4·10⁻³·√ε`
-/// that is about `6·10⁻⁵·ε`. Its origin stands `10⁵` m out, so edge 1's
-/// end lies about `1.4·10⁵` m from it, and the chart placement could move
-/// the corner by that times the frame's departure, several ε off the
-/// edge's line. The corner, read off edge 1 which check 5 reads on the
-/// plane, is refused, at `δ = 10⁻³` and at one member. The same frame with
-/// its origin near the corner signs it, its slack about `10⁻⁴·ε`. Red if
-/// the frame is taken as orthonormal without reading it.
+/// **A frame is read as the rotation its type holds at each member**
+/// (the frame's part): the face's frame held as an enclosure, its first
+/// leg `x·[1 − w, 1 + w]` before it is squared, as a family's frame is.
+/// Squared, its legs' enclosures read about `4·w²` off unit, though each
+/// member's legs are `x` and `y` exactly. With `w = 4·10⁻³·√ε` that is
+/// about `6·10⁻⁵·ε`; its origin stands `10⁵` m out, so edge 1's end lies
+/// about `1.4·10⁵` m from it, and a read of `G` over the family would
+/// place the corner several ε off the edge's line. The corner, read off
+/// edge 1 which check 5 reads on the plane, is signed at `δ = 10⁻³` and
+/// at one member, with the frame's origin far and near; its value alone
+/// does not settle it. Red if the frame's part is read over the family.
 #[test]
-fn a_corner_placed_through_a_frame_not_read_orthonormal_reads_its_slack() {
+fn a_corner_placed_through_a_turning_frame_is_read_per_member() {
     let w = 4e-3 * eps().sqrt();
-    for (origin, signs) in [((-1e5, -1e5), false), ((-0.5, -1.0), true)] {
+    for origin in [(-1e5, -1e5), (-0.5, -1.0)] {
         let surface = plane_at(origin, w);
+        let Surface::Plane { frame } = surface else {
+            unreachable!("a plane")
+        };
+        let (u, v) = (frame.u_ref(), frame.v_ref());
+        let det = u.dot(u) * v.dot(v) - u.dot(v).powi(2);
+        assert!(
+            det.hi() > det.lo(),
+            "{origin:?}: the frame's Gram enclosure is wide, {det:?}"
+        );
         for delta in [1e-3, 0.0] {
             let rim = edge_one(delta, 0.0);
             let (plane, on) = built_through(&rim);
+            let psi = Psi::Anchored(plane);
             let p = corner_piece(&surface, end_of(&rim), checked(&rim, &surface));
-            assert_eq!(
-                sign_on(&Psi::Anchored(plane), Some(&on), &p, None, band()).is_some(),
-                signs,
+            assert!(
+                sign_on(&psi, Some(&on), &p, None, band()).is_some(),
                 "δ {delta}, the frame's origin at {origin:?}: the corner is signed"
             );
+            if origin.0 < -1.0 {
+                let value = psi
+                    .corner_value(p.corner(Side::XLo, Side::YLo))
+                    .is_some_and(|x| is_zero(x / psi.gradient_norm(), band()));
+                assert!(!value, "δ {delta}: the far corner's value alone does not settle it");
+            }
         }
     }
 }
 
-/// **The frame's slack is a distance under a short normal**: the far
+/// **A short normal changes nothing the frame's part rests on**: the far
 /// frame of the row above, under the plane through edge 1 leaned off the
 /// line by `10⁻²` rad, as a separator built from a bisector near the
 /// line's own direction is: its normal `n` is the lean less its part
-/// along the line, about `10⁻²` long at every member. The slack's value is `|n|` times
-/// its distance, so read over `|n|` it is as far off as under a unit
-/// normal, and refused at `δ = 10⁻³` and at one member. Red if the slack
-/// is read as a value rather than a distance.
+/// along the line, about `10⁻²` long at every member. The corner is
+/// signed at `δ = 10⁻³` and at one member.
 #[test]
-fn the_frame_slack_is_read_over_the_normals_length() {
+fn a_short_normal_reads_the_frames_part_per_member() {
     let surface = plane_at((-1e5, -1e5), 4e-3 * eps().sqrt());
     let a = across();
     let lean = 1e-2_f64;
@@ -362,8 +375,8 @@ fn the_frame_slack_is_read_over_the_normals_length() {
         assert!(norm.hi() < 2e-2, "δ {delta}: the normal is short, {norm:?}");
         let p = corner_piece(&surface, end_of(&rim), checked(&rim, &surface));
         assert!(
-            sign_on(&Psi::Anchored(plane), Some(&on), &p, None, band()).is_none(),
-            "δ {delta}: a short normal does not shrink the slack"
+            sign_on(&Psi::Anchored(plane), Some(&on), &p, None, band()).is_some(),
+            "δ {delta}: the corner is signed"
         );
     }
 }
@@ -441,7 +454,7 @@ fn a_corner_read_zero_whose_sector_turns_through_the_plane_is_not_signed() {
         ];
     }
     assert!(
-        corner_on_its_anchor(&psi, &p, (Side::XLo, Side::YLo), band()),
+        corner_on_its_anchor(&psi, &p, (Side::XLo, Side::YLo)),
         "the corner itself is read zero in parts"
     );
     assert!(
@@ -578,7 +591,7 @@ fn the_read_is_reached_through_the_presentation() {
             for q in py.pieces() {
                 for (psi, on) in planes_through(&x, &y, &near, p, q) {
                     at_the_vertex.push((
-                        corner_on_its_anchor(&psi, p, (s, t), band()),
+                        corner_on_its_anchor(&psi, p, (s, t)),
                         sign_on(&psi, Some(&on), p, Some(q), band()).is_some(),
                     ));
                 }

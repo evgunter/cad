@@ -20123,7 +20123,7 @@ fn sign_on(
                         && (psi
                             .corner_value(p.corner(*s, *t))
                             .is_some_and(|x| is_zero(x / psi.gradient_norm(), band))
-                            || corner_on_its_anchor(psi, p, (*s, *t), band))
+                            || corner_on_its_anchor(psi, p, (*s, *t)))
                 }
                 None => psi
                     .value(p.corner(*s, *t))
@@ -20160,10 +20160,11 @@ fn sign_on(
 ///
 /// `ψ(c) = n·(a − q) + n·(Q(a) − a) + n·(P − Q)(a)`,
 ///
-/// `Q` the orthogonal projection onto the plane:
-/// - **along the anchor**, `n·(a − q)`, zero at every member by the
-///   separator's construction, and not read: its enclosures carry the
-///   family's motion twice;
+/// `Q` the orthogonal projection onto the plane. Each part is read by
+/// what already decided it:
+/// - **along the anchor**, `n·(a − q)`: zero at every member by the
+///   separator's construction, and not read, since its enclosures carry
+///   the family's motion twice;
 /// - **the anchor's offset off its face**, `Q(a) − a`: within ε of the
 ///   plane at every member, tier 3's decision, check 5 for an edge's end
 ///   in the span it read ([`Facts::on_plane`]), check 3 for a stored vertex
@@ -20171,14 +20172,24 @@ fn sign_on(
 ///   vertex itself, held beside the order-zero concession and not summed
 ///   with it (`[topology.tiers]`, "A side, and the order it is read at"),
 ///   so it is not decided again over the cell;
-/// - **the frame's departure from orthonormal**, `(P − Q)(x) = A·(I − G⁻¹)·o`,
-///   `G = AᵀA`: zero for an orthonormal frame, read here at its value over
-///   `|n|` and decided within ε.
+/// - **the frame's part**, `(P − Q)(x) = A·(I − G⁻¹)·o`, `G = AᵀA`: decided
+///   by the frame's type. A plane's frame is a [`geom_core::RigidMotion`],
+///   and at an enclosure scalar every mint of one encloses a rotation at
+///   each member of its inputs' box (`RigidMotion`'s mint invariant), so
+///   `G = I` and the part is zero at each member. The chart is that
+///   frame's own: the plane places `(x, y)` at `O + x·u + y·v`
+///   ([`Surface::eval`]), and the origin's chart point is read through
+///   the same legs ([`plane_point`]). What remains is the frame's
+///   rounding, the type's a-priori bound on how far its stored axes may
+///   be from that rotation ([`geom::Frame::rounding`]), which is zero at
+///   an enclosure scalar; the part is read only where it is zero. No
+///   value of `G` is read: over a family whose frame turns, `G`'s
+///   enclosure is as wide as the turn, though each member's is `I`.
 ///
-/// One existing check per read; none is composed with another. `false`
+/// No part is read at a point and none is composed with another. `false`
 /// anywhere else: the corner is then read by its value alone.
-fn corner_on_its_anchor(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band: Band) -> bool {
-    let (Psi::Anchored(plane), Some(from), Map::Affine { o, .. }, Surface::Plane { frame }) =
+fn corner_on_its_anchor(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side)) -> bool {
+    let (Psi::Anchored(plane), Some(from), Map::Affine { .. }, Surface::Plane { frame }) =
         (*psi, p.origin, p.map, p.surface)
     else {
         return false;
@@ -20187,15 +20198,10 @@ fn corner_on_its_anchor(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band
     if plane.anchor() != from.at || !from.on_plane || !at_origin {
         return false;
     }
-    let n = plane.n();
-    let (u, v) = (frame.u_ref(), frame.v_ref());
-    let (g11, g12, g22) = (u.dot(u), u.dot(v), v.dot(v));
-    let det = g11 * g22 - g12.powi(2);
-    // `I − G⁻¹`, formed before `o` multiplies it: zero for an orthonormal
-    // frame however wide the corner's chart point is.
-    let (m11, m12, m22) = (at(1.0) - g22 / det, g12 / det, at(1.0) - g11 / det);
-    let z = [m11 * o[0] + m12 * o[1], m12 * o[0] + m22 * o[1]];
-    is_zero(n.dot(u * z[0] + v * z[1]) / n.norm(), band)
+    // The frame's part: a rotation at each member by its type, so only
+    // its rounding remains, read where it is zero.
+    let (axis, seam) = frame.rounding();
+    [axis, seam].iter().all(|r| r.lo() == 0.0 && r.hi() == 0.0)
 }
 
 /// **Whether a zero side or curve that runs past the shared cell is
