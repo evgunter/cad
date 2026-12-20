@@ -119,8 +119,10 @@ SECTCONE's `sectcone/mirrored-bar` lane met this tie on the mirrored
 bar (a torus band beside the meridian's convex vertex on its top
 parallel) and fixed it in `present_chart_in` for one case:
 `reaching_ranges` reads an edge that leaves a vertex, by key, of a line
-the cell lies outside of (the touch), onto that line's face side, from
-that line's bound on its face side, the touch's reading of that joint.
+the cell lies outside of (`outside`: the cell reaches no more than the
+touch onto the line's face side, and the line may lie any distance past
+it), onto that line's face side, its stored end there meeting that
+line's enclosure, from that line's bound on its face side.
 It rests on the joint concession, as `run_on` does. With it, the
 notched half donut traced above embeds at `Interval` in every pose at
 the default ε and at 1e-6, and in every pose but the mirrored at 1e-12,

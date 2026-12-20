@@ -119,7 +119,7 @@ as the window (`u = 9.424777960769386`) is a cut.
 line `u = 3π` is enclosed in `[9.424777960769372, 9.424777960769386]`
 on the head (width `1.4e-14`), against `[9.42477796076937,
 9.424777960769388]` on the base. At the band's whole window the walk
-cuts at the reflex corner `11v1` (`topo::clearance`'s `corner_cut`):
+cuts at the reflex corner `11v1` (`topo::injective`'s `corner_cut`):
 on the head the tighter line passes `line_on_side`'s touch
 (`few_ulps(3π) = 1.67e-14`), and the cut lands on its far bound
 `9.424777960769386`; on the base the corner is not read, and the cut
@@ -147,10 +147,12 @@ ground in `topo/src/injective.rs`.
 **The fix.** `present_chart_in`'s near lines read their reach through
 `reaching_ranges`: an edge's range is stopped where it leaves a vertex,
 by key, of a line the cell lies outside of, onto that line's face side,
-at that line's bound on its face side. That is the joint concession
+at that line's bound on its face side, where the edge's stored end
+there meets the line's enclosure. That is the joint concession
 `run_on` already makes the other way (two readings of one vertex, by
 key). An edge leaving a reflex corner into the cell keeps its whole
-range, and so does one whose vertex is not the outside line's. The
+range, and so do one whose vertex is not the outside line's and one
+whose stored end lies off the line. The
 off-face cells beside `7v1` now read `Vacuous` through `vacuous`'s
 run-on.
 
@@ -158,9 +160,14 @@ run-on.
 `T ∪ P` and `T − P` at 1e-12 alone again (`mirrored_and_tight`): both
 embed at the default ε and at 1e-6. At 1e-12 they still refuse as the
 1e-12 item says. The same reading frees the notched half donut's four
-unmirrored poses at every ε and six coaxial-seam bodies at 1e-12
-(their pins narrowed in the same file; notes on EMBEDSMOOTH's joint
-row and on the 1e-12 item). New unit rows in
-`topo` `injective::presentation_rows`:
+unmirrored poses at every ε (its pin narrowed in the same file; note on
+EMBEDSMOOTH's joint row). The coaxial seam's `B − A` as built and on
+non-dyadic coordinates embeds at 1e-12, but not for this fix: main had
+already re-pinned it at PR 9507's reading (`d8e78194d50`; main's nightly
+50448586029 was red at the old pin with `Embedded`), and the PR's review
+counted no seam cell at 1e-12 where the stop changes a reach verdict.
+New unit rows in `topo` `injective::presentation_rows`:
 `a_cell_beside_a_convex_corner_its_other_edge_is_stored_into_is_vacuous`
-and `an_edge_leaving_a_reflex_corner_into_a_cell_keeps_its_range`.
+(both corners of the bottom edge, both sheets, an edge stored off its
+line), `an_edge_stopped_at_a_corner_reaches_a_cell_a_turn_round` and
+`an_edge_leaving_a_reflex_corner_into_a_cell_keeps_its_range`.
