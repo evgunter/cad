@@ -1715,7 +1715,7 @@ fn side_line(&(side, line, _): &SingularEnd) -> f64 {
 /// it, so `S − x = t·D` with `D = ∫₀¹ S_t(τt, r) dτ` in the hull of `S_t`
 /// over it, and `S_r = t·D_r` with `D_r = ∫₀¹ S_tr(τt, r) dτ` in the hull
 /// of `S_tr`. That holds across a knot of either axis, where the
-/// partials jump: [`NurbsSurface::rect_jet`] hulls every knot cell the
+/// partials jump: [`geom::NurbsSurface::rect_jet`] hulls every knot cell the
 /// rectangle meets. The growth is what puts `D` and `D_r` in the hulls: a
 /// cell's own hull holds `S_t` over the cell, not its averages from the
 /// side.
