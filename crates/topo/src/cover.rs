@@ -1948,9 +1948,20 @@ pub(crate) fn review2_mutant() -> &'static str {
     M.get_or_init(|| std::env::var("REVIEW2_MUTANT").unwrap_or_default())
 }
 
+fn review2_pieces() -> u32 {
+    match review2_mutant() {
+        "pieces2" => 2,
+        "pieces4" => 4,
+        _ => PIECES,
+    }
+}
+
 fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<WindowLoop<T>>> {
     let mutant = review2_mutant();
-    let pieces: u32 = if mutant == "pieces2" { 2 } else { PIECES };
+    let cylinder = matches!(
+        body.proven_face(face).surface(),
+        Ok(geom::Surface::Cylinder { .. })
+    );
     let loops = face_window_steps(body, face);
     let [only] = loops.as_slice() else {
         return None;
@@ -1958,11 +1969,28 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
     if !only.closes {
         return None;
     }
+    if mutant == "trust" && cylinder {
+        return Some(loops);
+    }
+    let same = body.proven_face(face).sense().same_sense();
+    if mutant == "alongtrust" && same {
+        return Some(loops);
+    }
+    if mutant == "againstnone" && !same {
+        return None;
+    }
     let mut corners = Vec::with_capacity(2 * only.steps.len());
     let mut slack = T::zero();
     for step in &only.steps {
         let ((t0, t1), image, forward) = step.as_ref()?;
         let (mut at, piece_slack) = step_corners(image, (*t0, *t1))?;
+        assert!(
+            !(mutant == "census" && !cylinder && at.len() > 2),
+            "review2 census: a curved harmonic image on a chart that is no cylinder's"
+        );
+        if mutant == "straight" && at.len() > 2 {
+            return None;
+        }
         if !*forward {
             at.reverse();
         }
@@ -1973,20 +2001,30 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
     // point, and its products then scale with the loop, not with its
     // distance from the chart's origin.
     let first = corners.first()?;
-    let (cx, cy) = (first.x, first.y);
+    let (cx, cy) = if mutant == "origin" || mutant == "f05" {
+        (T::zero(), T::zero())
+    } else {
+        (first.x, first.y)
+    };
+    if mutant == "noslack" {
+        slack = T::zero();
+    }
     let twice = corners
         .iter()
         .zip(corners.iter().cycle().skip(1))
         .fold(T::zero(), |acc, (p, q)| {
             acc + ((p.x - cx) * (q.y - cy) - (q.x - cx) * (p.y - cy))
         });
-    let along_sense = if body.proven_face(face).sense().same_sense() {
+    let along_sense = if mutant == "nosense" || same {
         twice
     } else {
         T::zero() - twice
     };
     if mutant == "alongonly" {
         return along_sense.structure_positive().then_some(loops);
+    }
+    if mutant == "factor1" {
+        return (along_sense - slack).structure_positive().then_some(loops);
     }
     (along_sense - slack * T::integer(2))
         .structure_positive()
@@ -2014,11 +2052,16 @@ fn step_corners<T: Decide>(
             Some((vec![image.eval(t0), image.eval(t1)], T::zero()))
         }
         (false, Some(_), Some(rates)) => {
-            let cut = |k| piece_cut((t0, t1), k);
-            let slack = (0..PIECES).fold(T::zero(), |acc, k| {
+            let n = review2_pieces();
+            let cut = |k: u32| match k {
+                0 => t0,
+                k if k == n => t1,
+                _ => t0 + (t1 - t0) * T::integer(k) / T::integer(n),
+            };
+            let slack = (0..n).fold(T::zero(), |acc, k| {
                 acc + piece_slack(image, rates, (cut(k), cut(k + 1)))
             });
-            Some(((0..=PIECES).map(|k| image.eval(cut(k))).collect(), slack))
+            Some(((0..=n).map(|k| image.eval(cut(k))).collect(), slack))
         }
     }
 }
@@ -2031,9 +2074,30 @@ fn piece_slack<T: SpanLocate>(
     rates: (geom_core::Vec2<T>, geom_core::Vec2<T>, geom_core::Vec2<T>),
     (s0, s1): (T, T),
 ) -> T {
+    let mutant = review2_mutant();
     let start = image.eval(s0);
-    let here = image.translate(T::zero() - start.x, T::zero() - start.y);
-    curved_piece_slack(&here.chart_box(s0, s1), rates, s1 - s0)
+    let here = if mutant == "notranslate" || mutant == "f05" {
+        image.clone()
+    } else {
+        image.translate(T::zero() - start.x, T::zero() - start.y)
+    };
+    let boxed = if mutant == "endsbox" {
+        let (p, q) = (here.eval(s0), here.eval(s1));
+        geom_brep::ChartWindow {
+            u_min: p.x.min(q.x),
+            u_max: p.x.max(q.x),
+            v_min: p.y.min(q.y),
+            v_max: p.y.max(q.y),
+        }
+    } else {
+        here.chart_box(s0, s1)
+    };
+    let factor = match mutant {
+        "halfslack" => 0.5,
+        "quarterslack" => 0.25,
+        _ => 1.0,
+    };
+    curved_piece_slack(&boxed, rates, s1 - s0) * T::from_f64(factor)
 }
 
 /// The `k`th of [`PIECES`] equal cuts of the span `(t0, t1)`, its ends
@@ -3331,7 +3395,7 @@ mod review2_slack_probe {
     use geom_brep::Pcurve;
     use geom_core::{Point2, Vec2};
 
-    use super::{PIECES, curved_piece_slack};
+    use super::{PIECES, piece_slack};
 
     struct Lcg(u64);
     impl Lcg {
@@ -3378,7 +3442,7 @@ mod review2_slack_probe {
         let rates = placed.harmonic_rates().expect("a harmonic image");
         (
             0.5 * twice.abs(),
-            curved_piece_slack(&placed.chart_box(t0, t1), rates, t1 - t0),
+            piece_slack(&placed, rates, (t0, t1)),
         )
     }
 
