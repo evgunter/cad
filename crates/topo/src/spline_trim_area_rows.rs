@@ -452,7 +452,10 @@ fn a_tile_with_a_small_element_holds_back_only_its_own_area() {
     };
     let square = || polygon::<f64>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]);
     assert_eq!(read(square(), band(0.3, 0.35)), Ok(Sign::Positive));
-    assert_eq!(read(reversed(square()), band(0.3, 0.35)), Ok(Sign::Negative));
+    assert_eq!(
+        read(reversed(square()), band(0.3, 0.35)),
+        Ok(Sign::Negative)
+    );
     assert_eq!(
         read(square(), band(0.4, 0.45)),
         Err(ChartSideUnread::Undecided)

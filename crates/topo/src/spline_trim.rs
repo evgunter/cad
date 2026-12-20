@@ -1127,7 +1127,8 @@ fn area_terms(piece: &Piece<Interval>) -> Option<(Interval, Option<Interval>, [I
     };
     let ([au, av], [bu, bv]) = (*first, *last);
     let chord = (au * bv - bu * av) * Interval::from_f64(0.5);
-    let step = |[pu, pv]: [Interval; 2], [qu, qv]: [Interval; 2]| [(qu - pu).abs(), (qv - pv).abs()];
+    let step =
+        |[pu, pv]: [Interval; 2], [qu, qv]: [Interval; 2]| [(qu - pu).abs(), (qv - pv).abs()];
     let degree = u32::try_from(points.len() - 1).ok()?;
     if degree < 2 {
         return Some((chord, None, step(*first, *last)));
@@ -1212,7 +1213,9 @@ fn chart_winding<S: Decide<Value = S>>(
         let Some(rung) = CHART_HALVINGS.iter().position(|&r| r == rounds) else {
             unreachable!("the ladder reads only its own rungs")
         };
-        tiling.deepen(TILE_DEPTHS[rung]).ok_or(ChartSideUnread::NoLever)?;
+        tiling
+            .deepen(TILE_DEPTHS[rung])
+            .ok_or(ChartSideUnread::NoLever)?;
         let ([sup_u, sup_v], floors) = tiling.floors();
         if floors.is_empty() {
             return Err(ChartSideUnread::NoLever);
