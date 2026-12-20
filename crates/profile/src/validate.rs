@@ -964,7 +964,7 @@ impl ValidatedSegment<f64> {
                 stride: stride.lifted(),
             },
             SegmentKind::Arc { arc, turn, radials } => SegmentKind::Arc {
-                arc: arc.map(geom_core::test_support::fixture::<U>),
+                arc: arc.fixture_at(geom_core::test_support::fixture::<U>),
                 turn,
                 radials: radials.map(UnitVec2::lifted),
             },

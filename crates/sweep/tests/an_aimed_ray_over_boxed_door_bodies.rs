@@ -24,7 +24,9 @@
 
 use core::f64::consts::TAU;
 
-use geom_core::{Band, Interval, ParamSymbol, Point2, Point3, Real, Sym, SymBudget, Tol, Vec3};
+use geom_core::{
+    Band, Interval, ParamSymbol, Point2, Point3, Real, Sym, SymBudget, SymRules, Tol, Vec3,
+};
 use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane};
 use sweep::test_support::{prism, revolved_about_y_at};
@@ -273,9 +275,35 @@ fn over_within<R>(
     hi: f64,
     read: impl FnOnce(&Body<Boxed>, Band) -> R,
 ) -> Result<R, String> {
+    over_in(budget, SymRules::shipped(), shape, lo, hi, read)
+}
+
+/// [`over`] in a session of `rules`.
+fn over_rules<R>(
+    rules: SymRules,
+    shape: &Shape,
+    lo: f64,
+    hi: f64,
+    read: impl FnOnce(&Body<Boxed>, Band) -> R,
+) -> Result<R, String> {
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    over_in(budget, rules, shape, lo, hi, read)
+}
+
+fn over_in<R>(
+    budget: SymBudget,
+    rules: SymRules,
+    shape: &Shape,
+    lo: f64,
+    hi: f64,
+    read: impl FnOnce(&Body<Boxed>, Band) -> R,
+) -> Result<R, String> {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
-    geom_core::sym::with_session(budget, || {
+    geom_core::sym::with_session_rules(budget, rules, || {
         let p = Sym::param_over(
             ParamSymbol::new(test_utils::symbol_id("boxed_door_parameter")),
             Interval::from_bounds(lo, hi),
@@ -433,25 +461,58 @@ fn a_door_slab_reads_its_side_by_its_caps_rays_over_a_wide_box() {
     }
 }
 
-/// **A ray whose own crossing is as wide as the box reads no pair.** At
-/// depth `1 ± 0.45` the top cap's ray reaches its count with its own
-/// crossing enclosed half a depth either side of its aim, across its
-/// exit through the bottom cap: how far apart the two lie along the ray
-/// is an enclosure from below zero to past the slab, which is no
-/// reading that the caps lie in band of each other. The ray is set
-/// aside; the bottom cap's reads `Out`. At `1 ± 0.5` no ray reads, and
-/// the reader's rays are unread, so the volume is asked: they do not
-/// refuse on a pair.
+/// **A ray whose own crossing is as wide as the box reads no pair.**
+/// With the read door shut, at depth `1 ± 0.45` the top cap's ray
+/// reaches its count with its own crossing enclosed half a depth either
+/// side of its aim, across its exit through the bottom cap: how far apart
+/// the two lie along the ray is an enclosure from below zero to past the
+/// slab, which is no reading that the caps lie in band of each other.
+/// The ray is set aside; the bottom cap's reads `Out`. At `1 ± 0.5` no
+/// ray reads, and the reader's rays are unread, so the volume is asked:
+/// they do not refuse on a pair.
+///
+/// With the door open (the shipped session) the top cap's advance to its
+/// own plane is read on its expression, where the box's height cancels,
+/// so its crossing is no wider than the members': its ray reads `Out` at
+/// both widths, as every member of depth `0.5` to `1.5` does.
 ///
 /// **Red where `side_reader::aimed_ray` takes a pair on any undecided
 /// gap** (the `in_band` test on the gap `RayHit::pair_as` hands back
-/// removed): the top cap's ray reads `Pair` at `± 0.45`, and at `± 0.5`
-/// the reader refuses `InBand` on caps half a depth apart.
+/// removed): with the door shut the top cap's ray reads `Pair` at
+/// `± 0.45`, and at `± 0.5` the reader refuses `InBand` on caps half a
+/// depth apart. Red with the door shut in the shipped session
+/// (`read_door` off in `SymRules::shipped`): the reader's rays read
+/// unread at `± 0.5`.
 #[test]
 fn a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair() {
     let slab = &shapes()[0];
-    for (half, read) in [(0.45, "Ok(Side(Out))"), (0.5, "Ok(Unread {")] {
-        let (each, rays) = over(slab, 1.0 - half, 1.0 + half, |body, band| {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    for depth in [0.5, 1.0, 1.5] {
+        let member = prism::<f64>(
+            [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+                .iter()
+                .map(|&(x, y)| (Point2::new(x, y), 0.0))
+                .collect(),
+            depth,
+            tol,
+        );
+        assert_eq!(
+            topo::test_support::aimed_rays(&member, band),
+            ["Ok(Side(Out))"],
+            "the member of depth {depth}"
+        );
+    }
+    let mut shut = SymRules::shipped();
+    shut.read_door = false;
+    // (door, rules, half, the top cap's ray, the reader's rays)
+    for (door, rules, half, top, read) in [
+        ("open", SymRules::shipped(), 0.45, "out", "Ok(Side(Out))"),
+        ("open", SymRules::shipped(), 0.5, "out", "Ok(Side(Out))"),
+        ("shut", shut, 0.45, "aside:crossing", "Ok(Side(Out))"),
+        ("shut", shut, 0.5, "aside:crossing", "Ok(Unread {"),
+    ] {
+        let (each, rays) = over_rules(rules, slab, 1.0 - half, 1.0 + half, |body, band| {
             (
                 topo::test_support::each_aim(body, band),
                 topo::test_support::aimed_rays(body, band),
@@ -461,12 +522,18 @@ fn a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair() {
         for r in &each {
             assert!(
                 kind(r) != "pair" && kind(r) != "IN",
-                "depth 1 ± {half}: a pair, or a wrong side: {r}"
+                "door {door}, depth 1 ± {half}: a pair, or a wrong side: {r}"
             );
         }
+        assert_eq!(
+            kind(&each[0]),
+            top,
+            "door {door}, depth 1 ± {half}: the top cap's ray reads {}",
+            each[0]
+        );
         assert!(
             rays.len() == 1 && rays[0].starts_with(read),
-            "depth 1 ± {half}: the reader's rays read {rays:?}"
+            "door {door}, depth 1 ± {half}: the reader's rays read {rays:?}"
         );
     }
 }

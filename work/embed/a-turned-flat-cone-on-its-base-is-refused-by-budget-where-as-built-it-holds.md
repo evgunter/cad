@@ -2,10 +2,11 @@
 id: a-turned-flat-cone-on-its-base-is-refused-by-budget-where-as-built-it-holds
 kind: issue
 title: a valid flat cone on its base disc holds as built and is refused Budget { Pairs 65536 } turned, at both scalars: its verdict depends on its pose
-status: open
+status: dispatched
 opened: 2026-12-06
 priority: P1
 cost: H
+branch: embed/flat-cone-routed
 ---
 
 

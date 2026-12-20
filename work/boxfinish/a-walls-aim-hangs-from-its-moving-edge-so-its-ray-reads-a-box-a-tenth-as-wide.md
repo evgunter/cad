@@ -72,3 +72,55 @@ a first-order reading of the same asks reaches every width the fixed
 ray did and more, with no mechanism for the ray. The row now waits on
 the read door (`[ev]` PR 7852); when that is built, re-measure this
 row's fixture and close it or say what is left.
+
+## 2026-12-20: re-taken after the two doors
+
+**MOVED.** The walls' rays read twice as wide a box as the row says,
+and the closing test (all six aims at `± 0.25`) does not hold.
+
+Measured on main `3cee88e99a`, ε 1e-9, `Sym<Interval>`, each face's
+own aim (`sweep` `remeasure_after_the_doors::remeasure_door_slab_each_aim_per_face`
+and `topo` `side_reader_remeasure_rows.rs`, both `#[ignore]`d, added by
+this re-take):
+
+| body | walls read to (the row) | walls read to (main) | caps |
+|---|---|---|---|
+| the extrude door's slab | ± 0.05 | ± 0.1 | top ± 0.6, bottom ± 0.46 |
+| `lined_brick` | ± 0.05 | ± 0.1 | the same |
+
+**What stops them now**, each wall's ray across the top cap (face
+`1v1`), every wall alike:
+- at `± 0.12`: `side_at_infinity_winding`, the top cap's turn about the
+  crossing (`solid_contain::turned_inside`, solid_contain.rs:3559),
+  margin `[−4.71, 1.90]`;
+- from `± 0.15` to `± 0.46`: `side_at_infinity_edge`, the ray's gap
+  from the top cap's edges (`solid_contain::edge_meets`, the
+  `decide_magnitude` on `pass.gap[0]` from `census::line_passes`,
+  solid_contain.rs:3285), `[0, 0.657]` at `± 0.15`, `[0, 0.879]` to
+  `[0, 0.998]` at `± 0.25`;
+- at `± 0.6`: the same predicate at the wall's own face.
+
+So of the row's three readings the advance and the turn are lifted to
+`± 0.1` (the read door: the expression of `h − h` is zero), and the
+edge gap is now the first stop past `± 0.12`. The span test of an
+upright edge (`side_at_infinity_edge_span`) is not reached.
+
+**The smallest unit that would close it.** The gap is
+`census::ee_lines_closest`'s: `|e·n|/s` (`gap_from_ends`, `s` the root
+of `|d × e|²`) less a hand rounding charge (marked
+`bare-rounding: re-pose`), taken from four end pairs and intersected by
+`max`/`min` (`both_enclose`), clipped at `0`. Every member's gap is
+`0.19`, and the read encloses `[0, 0.88]` at `± 0.25`. Under ERROR-DESIGN
+E12 (no site re-spelled for the box's sake) the site is not to be
+re-posed into a form the door reads. The unit is therefore the door's.
+Trace which part of this expression the read's certified enclosure does
+not carry (the absolute value, the root, the four-way `max`/`min`, or
+the charge, which is owed a re-posing on its own account and is
+probably not the box's), and make the tier enclose it. Then re-take the
+winding at `± 0.12`, which is the next stop. The trace is not taken
+here.
+The design fork, stated and not weighed: whether the read door's
+expression enclosure carries piecewise operations (`abs`, `max`, `min`)
+and roots, or such a margin is read as opaque. The row's other arm, a
+wall's aim stepped from an edge that does not move, is HONEJOIN's
+ground and is still an alternative; it changes where aims land at `f64`.

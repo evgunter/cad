@@ -187,7 +187,7 @@ fn twin_net(
 /// [`Parts::ByTurn`] reads it in.
 fn by_turn(carrier: &Curve3<f64>, surface: &Surface<f64>) -> Vec<usize> {
     let (net, _, form) = twin_net(carrier, surface);
-    let net = net.map_scalar(geom_core::Interval::from_certified::<geom_core::Interval>);
+    let net = net.fixture_at(geom_core::Interval::from_certified::<geom_core::Interval>);
     let Curve3::Nurbs(n) = carrier else {
         panic!("the rows' carriers are nets")
     };
@@ -482,8 +482,8 @@ fn check_4(
     use geom_core::Bounds;
     let at = geom_core::Interval::from_f64;
     let (c, s) = (
-        carrier.map_scalar(geom_core::lift::Stated(at)),
-        surface.map_scalar(geom_core::lift::Stated(&at)),
+        carrier.fixture_at(geom_core::lift::Stated(at)),
+        surface.fixture_at(geom_core::lift::Stated(&at)),
     );
     let image = projected::project(&c, None, &s, band).unwrap();
     span_memo::clear();
@@ -517,9 +517,9 @@ fn check_4_reads_a_625_span_chord_in_one_part_a_span() {
     assert!(envelope <= 1e-4, "the envelope {envelope:e} clears");
     assert_eq!(composed, 1, "check 4 composes once");
     let at = Interval::from_f64;
-    let twin = orthonormal_chart(&s.map_scalar(geom_core::lift::Stated(&at)));
+    let twin = orthonormal_chart(&s.fixture_at(geom_core::lift::Stated(&at)));
     let (o, e) = projected::chart_frame(&twin).unwrap();
-    let Curve3::Nurbs(n) = c.map_scalar(geom_core::lift::Stated(at)) else {
+    let Curve3::Nurbs(n) = c.fixture_at(geom_core::lift::Stated(at)) else {
         panic!("the chord is a net")
     };
     let twin_net = projected::framed_net(&n, o, &e);
@@ -540,8 +540,8 @@ fn envelope_in(carrier: &Curve3<f64>, surface: &Surface<f64>, band: Band, parts:
     use geom_core::Bounds;
     let at = geom_core::Interval::from_f64;
     let (c, s) = (
-        carrier.map_scalar(geom_core::lift::Stated(at)),
-        surface.map_scalar(geom_core::lift::Stated(&at)),
+        carrier.fixture_at(geom_core::lift::Stated(at)),
+        surface.fixture_at(geom_core::lift::Stated(&at)),
     );
     let image = projected::project(&c, None, &s, band).unwrap();
     let (t0, t1) = (at(0.0), at(1.0));
@@ -629,8 +629,8 @@ fn trail(
 ) {
     let at = geom_core::Interval::from_f64;
     let (c, s) = (
-        carrier.map_scalar(geom_core::lift::Stated(at)),
-        surface.map_scalar(geom_core::lift::Stated(&at)),
+        carrier.fixture_at(geom_core::lift::Stated(at)),
+        surface.fixture_at(geom_core::lift::Stated(&at)),
     );
     let image = projected::project(&c, None, &s, band).unwrap();
     let (read, recorded) = geom_core::k_stats::detached(|| {
@@ -711,8 +711,8 @@ fn sym_decisions(
     let ((read, decisions), _) = with_session(budget, || {
         let at = Sym::<f64>::from_f64;
         let (c, s) = (
-            carrier.map_scalar(geom_core::lift::Stated(at)),
-            surface.map_scalar(geom_core::lift::Stated(&at)),
+            carrier.fixture_at(geom_core::lift::Stated(at)),
+            surface.fixture_at(geom_core::lift::Stated(&at)),
         );
         let image = projected::project(&c, None, &s, band).unwrap();
         record(|| {

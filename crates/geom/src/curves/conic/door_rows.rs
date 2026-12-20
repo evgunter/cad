@@ -96,7 +96,7 @@ fn holds(x: Interval, want: f64, slack: f64) -> bool {
 fn a_points_height_over_the_plane_is_read_from_the_stored_point() {
     let e = far();
     let (s, _) = stored(&e);
-    let ei = Curve3::Ellipse(e).map_scalar(geom_core::lift::Embed);
+    let ei = Curve3::Ellipse(e).fixture_at(geom_core::lift::Embed);
     let ki = ei.conic().unwrap();
     for h in [1e-12, -3e-11, 0.0] {
         let p = s + e.plane_basis().1 * 0.3 + e.axis() * h;
@@ -135,7 +135,7 @@ fn a_foreign_points_level_is_read_from_the_stored_point() {
         a.min(b)
     };
     for e in [far(), far_at(2.3)] {
-        let ei = Curve3::Ellipse(e).map_scalar(geom_core::lift::Embed);
+        let ei = Curve3::Ellipse(e).fixture_at(geom_core::lift::Embed);
         let ki = ei.conic().unwrap();
         let (_, (c0, s0)) = stored(&e);
         let theta0 = s0.atan2(c0);
@@ -186,7 +186,7 @@ fn the_height_along_a_direction_is_read_about_the_stored_point() {
     for e in [far(), far_at(2.3)] {
         let (s, (c0, s0)) = stored(&e);
         let theta0 = s0.atan2(c0);
-        let ei = Curve3::Ellipse(e).map_scalar(geom_core::lift::Embed);
+        let ei = Curve3::Ellipse(e).fixture_at(geom_core::lift::Embed);
         let ki = ei.conic().unwrap();
         let o = s + Vec3::new(0.2, 0.1, -0.3);
         for phi in [1e-9, -4e-7] {
@@ -289,7 +289,7 @@ fn the_height_along_a_direction_is_read_about_the_stored_point() {
 fn an_arc_held_touchs_roots_at_interval() {
     use super::{ConicPoly, anchored_roots, centred_roots};
     let e = far();
-    let ki = Curve3::Ellipse(e).map_scalar(geom_core::lift::Embed);
+    let ki = Curve3::Ellipse(e).fixture_at(geom_core::lift::Embed);
     let ki = ki.conic().unwrap();
     for phi in [1e-9, 1e-6, 1e-3] {
         let q = beside(&e, phi);
@@ -345,7 +345,7 @@ fn an_exact_touch_at_the_anchor_reads_the_anchor() {
         ),
     ] {
         let (s, _) = stored(&e);
-        let ei = Curve3::Ellipse(e).map_scalar(geom_core::lift::Embed);
+        let ei = Curve3::Ellipse(e).fixture_at(geom_core::lift::Embed);
         let ki = ei.conic().unwrap();
         let centred = Ellipse::new(
             Conic::frame(&e),
@@ -408,7 +408,7 @@ fn roots_symmetric_about_the_anchor_read_tight_where_its_slope_straddles_zero() 
     let a = e.semi_axes().0;
     let u = e.plane_basis().0;
     let o = s - u * (a * (1.0 - 1f64.cos()));
-    let ki = Curve3::Ellipse(e).map_scalar(geom_core::lift::Embed);
+    let ki = Curve3::Ellipse(e).fixture_at(geom_core::lift::Embed);
     let ki = ki.conic().unwrap();
     let wide = |x: f64| Interval::from_bounds(x - 1e-15, x + 1e-15);
     let n = Vec3::new(wide(u.x), wide(u.y), wide(u.z));

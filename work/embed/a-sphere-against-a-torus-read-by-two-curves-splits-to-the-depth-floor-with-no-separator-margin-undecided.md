@@ -2,11 +2,12 @@
 id: a-sphere-against-a-torus-read-by-two-curves-splits-to-the-depth-floor-with-no-separator-margin-undecided
 kind: issue
 title: A sphere and a torus face, each presented by a curve along their shared edge, split to the depth floor with no separator's margin undecided, at up to 0.5 s a cell pair
-status: open
+status: dispatched
 opened: 2026-12-08
 priority: P1
 cost: M
 refs: [a-failed-local-certificate-answers-split-with-no-ground]
+branch: embed/section-edge-point
 ---
 
 
