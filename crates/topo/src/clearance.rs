@@ -473,8 +473,10 @@ macro_rules! rests_of_at {
 }
 
 /// [`RestsOf`] over two windows.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: measurement support that reads no
+// bracket; the bound carries the windows to the region memo, which reads them
 #[cfg(any(test, feature = "test-support"))]
-fn rest_reads<T: Real + geom_brep::ScalarLanes + CertifiedBounds>(
+fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
     x: &Window<'_, T>,
     y: &Window<'_, T>,
     band: Band,
@@ -514,6 +516,7 @@ fn rest_reads<T: Real + geom_brep::ScalarLanes + CertifiedBounds>(
                 part_distance::Split::Rest((a, b)) => Some(part_distance::distance_to_face(
                     &crate::injective::near_run::PartAt::Edge(
                         rest.carrier,
+                        // from_f64: concrete — the cut's parameters, exact f64 places
                         (Interval::from_f64(a), Interval::from_f64(b)),
                     ),
                     face,
@@ -623,6 +626,8 @@ pub struct RestLine {
 /// read** (measurement support, `docs/DESIGN.md` `[topology.tiers]`):
 /// each pair's windows built as the walk builds them, at `band`. A pair
 /// whose window is not built is skipped.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: measurement support that reads no
+// bracket; the bound carries the body to window_of and the region memo, which read it
 #[cfg(any(test, feature = "test-support"))]
 pub fn rest_census<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -642,6 +647,7 @@ pub fn rest_census<T: geom_core::Certifies + CertifiedBounds + geom_brep::Scalar
                 continue;
             }
             let chord = |carrier: &geom::Curve3<Interval>, from: f64, to: f64| {
+                // from_f64: concrete — parameter places the reading reached, exact f64s
                 (carrier.eval(Interval::from_f64(from)) - carrier.eval(Interval::from_f64(to)))
                     .norm()
                     .hi()
@@ -675,6 +681,7 @@ pub fn rest_census<T: geom_core::Certifies + CertifiedBounds + geom_brep::Scalar
                     let rest = says(r.rest);
                     let two_bands = r.at_two_bands.map(|(read, secs)| (says(read), secs));
                     let end = |t: f64| {
+                        // from_f64: concrete — a parameter place, an exact f64
                         let p = carrier.eval(Interval::from_f64(t));
                         [p.x.lo(), p.y.lo(), p.z.lo()]
                     };
