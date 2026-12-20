@@ -1567,4 +1567,3 @@ fn a_loft_of_arc_sections_at_interval_turns_its_rims_onto_enclosed_units() {
     }
     assert!(rims > 0, "the loft's caps have circle rims");
 }
-
