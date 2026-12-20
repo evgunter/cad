@@ -308,8 +308,10 @@ structure, so the loft cuts there (DESIGN [topology]: "a wall keeps the
 cuts its author wrote: the kernel adds none, except where a face or edge
 carrier is not C¹ by its knot structure").
 Each interior section is a ring of edges on the placed sketch segments,
-the same carriers as the cap rims, described in the row of the slab wall
-below; each strut is one straight boundary column per slab. A rim on a
+the same carriers as the cap rims, each stated as the row it is of both
+slab walls it parts (D2's structural selector), the last row of the wall
+below and the first of the wall above; each strut is one straight
+boundary column per slab. A rim on a
 row the other sections' joints refine is one rational-quadratic span at
 end weights that are not one value, which the arc rim's image states.
 Slab walls lie on distinct spline surfaces, which no merge glues (a spline pair is
