@@ -2,10 +2,13 @@
 id: a-walls-aim-hangs-from-its-moving-edge-so-its-ray-reads-a-box-a-tenth-as-wide
 kind: issue
 title: A wall's aim hangs a fixed step under its moving top edge, so its ray reads only a box a tenth of the height wide
-status: open
+status: closed
 opened: 2026-11-15
 priority: P1
 cost: M
+closed: 2026-12-20
+branch: boxfinish/form-remainder-bound
+refs: [a-walls-ray-stops-at-the-top-caps-turn-past-three-tenths, the-read-doors-exact-method-reads-the-plain-form-where-a-selects-atoms-have-no-enclosure]
 ---
 
 
@@ -124,3 +127,37 @@ expression enclosure carries piecewise operations (`abs`, `max`, `min`)
 and roots, or such a margin is read as opaque. The row's other arm, a
 wall's aim stepped from an edge that does not move, is HONEJOIN's
 ground and is still an alternative; it changes where aims land at `f64`.
+
+**Correction to the re-take (2026-12-20).** The re-take's "smallest
+unit" reads as if the edge gap were the first stop and the turn the
+next. At main `3cee88e99a` the turn binds first, at `± 0.12`
+(`side_at_infinity_winding`), before the gap (from `± 0.15`).
+
+## 2026-12-20: decided by two designers, built, closed
+
+Two designers weighed the fork independently and agreed after two
+rounds (record: `analysis/design-fork/gap-a-read-encloses`, both
+rounds' reports under it). The read door encloses every operation the
+re-take named; the width came from the first-order form never learning
+from its range. Built on `boxfinish/form-remainder-bound`: `sym::read`'s
+`make` holds the remainder at most `rad(v) + Σ|kᵢ|`.
+
+**The closing test holds.** Both rows read all six aims at `± 0.25`
+(`side_reader::boxed_brick_rows::a_lined_boxed_brick_reads_by_every_faces_own_ray`,
+`sweep`'s `an_aimed_ray_over_boxed_door_bodies::a_door_slab_reads_its_side_by_every_faces_own_ray_over_a_wide_box`,
+both renamed for what they now assert). Measured on both remeasure rows
+(ε 1e-9), each wall's first stop:
+
+| half-width | caps | walls |
+|---|---|---|
+| `± 0.025` … `± 0.25` | `Out` | `Out` |
+| `± 0.3` | `Out` | `side_at_infinity_winding`, `[−5.08, 4.21]`, value invalid |
+| `± 0.45`, `± 0.46` | `Out` | `side_at_infinity_edge` |
+| `± 0.5`, `± 0.6` | top `Out`, bottom `side_at_infinity_edge` | `side_at_infinity_edge` |
+
+**What is left**, filed on READREACH: the turn at `± 0.3`
+(`a-walls-ray-stops-at-the-top-caps-turn-past-three-tenths`; not
+`an-invalid-value-the-door-reads-defined-and-straddling-is-undecided`,
+since a `Held` walk reads the same width), the edge gap at `± 0.45`
+(`the-read-doors-exact-method-reads-the-plain-form-where-a-selects-atoms-have-no-enclosure`),
+and its condition (`the-early-forms-are-not-forgotten-when-a-bracket-moves`).
