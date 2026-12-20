@@ -9,9 +9,9 @@ priority: P1
 
 Found by `embed/rest-of-an-edge` while it wired the rest ask beside the
 part ask in `ask` (`crates/topo/src/clearance/part_distance.rs`, `ask`,
-:1799; unwired there). The rest is read as a part, by
+:1796; unwired there). The rest is read as a part, by
 `distance_to_face` (:639), and on that branch only by the test door
-`rest_reads` (`crates/topo/src/clearance.rs`, :469).
+`rest_reads` (`crates/topo/src/clearance.rs`, :471).
 
 **What it blocks.** With the rest ask wired, `topo::all`'s
 `the_fin_crown_winds_as_a_solid::the_fin_crown_is_embedded_at_the_gates_budgets`
