@@ -2,9 +2,10 @@
 id: two-rods-touching-along-a-short-strip-refuse-or-build-by-their-seam-phase
 kind: issue
 title: Two rods touching along a 3e-5 strip refuse TangentSide in band at one seam phase and build at another
-status: open
+status: closed
 opened: 2026-12-15
 priority: P1
+closed: 2026-12-20
 ---
 
 

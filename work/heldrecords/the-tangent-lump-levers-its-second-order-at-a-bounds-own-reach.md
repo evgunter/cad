@@ -2,8 +2,9 @@
 id: the-tangent-lump-levers-its-second-order-at-a-bounds-own-reach
 kind: issue
 title: The tangent lump levers its second order at a bound's own reach, not where both faces are
-status: open
+status: closed
 opened: 2026-12-15
+closed: 2026-12-20
 ---
 
 Found in the delta review of PR 9314 (style item S5), which capped the
