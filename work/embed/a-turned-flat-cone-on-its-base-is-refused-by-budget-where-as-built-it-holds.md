@@ -26,3 +26,54 @@ on main `2c29c86cc` and on `embed/wedge-clears` alike:
 So the verdict of a valid body depends on its pose. Not traced: which
 pairs the turned walk spends its budget on, or why the root certifies
 as built and not turned.
+
+## Re-measured (2026-12-20, EMBED measurement lane)
+
+On `origin/main` `faae27bf1b` (near-run in), gate profile (dev,
+opt-level 1). Probe: an ignored scratch row beside
+`self_intersection_proves_injectivity.rs` that builds the row's cone
+(`a_flat_cone_on_its_base_is_never_told_it_crosses`'s builder, `h` a
+parameter) and asks the file's `injective` helper (every face, depth
+40, 65,536 pairs, the near-run asks included). There is also a scratch
+split trace in `clearance.rs`. Neither is committed.
+
+**(1) The witness**, ε 1e-9, f64 and Interval alike:
+
+| h | as built | turned 0.3 about z | 0.7 about x | 0.9 about (1,2,3) | −1.3 about (3,−1,2) |
+|---|---|---|---|---|---|
+| 25ε | `Holds`, 0 splits | `Budget{Pairs 65536}` cone 2v1 × disc 3v1, 65,533 splits, 22–27 s | same | same | same |
+| 500ε | `Holds`, 0 | `Holds`, 55 splits | `Holds`, 55 | `Holds`, 205 | `Holds`, 157 |
+
+**(2) What moved.** At `h = 500ε` the turned cone now holds in all four
+turns. Likely by framed-support (PR 8643, the cell's support in the
+carrier's frame); not bisected. At `h = 25ε` nothing has moved.
+
+**(3) Cause (25ε, turned 0.3 about z, f64).** All 65,533 splits are
+certificate splits of the one pair cone `2v1` × disc `3v1`, arm
+`Departure`, shared `Edge 3v1` (the base circle), every one **routed**:
+no shared cell is near the cells, and distance did not clear them.
+None is a distance split. They reach pair depth 20 to 31. At depth ≥ 28
+the cone cells lie at slant `|v|` 0.6 to 0.9 (radius about the same),
+all round the turn (`u` over `[0, 2π]`), 0.012 to 0.025 rad by 0.008 to
+0.016 m. That is 0.1 to 0.4 m in from the circle, where the cone stands
+`h·(1 − r)` = 2.5e-9 to 1e-8 over the disc: **inside the band of the
+disc, off what the two share**. Distance cannot clear such a pair, and
+only the certificate can. On a routed pair it reads `injective::strip`
+and then `certify_pair_in` → `departure` → `first_order`
+(`injective.rs`). Its one-signed reading of the cone's side of the disc
+plane (rate `−h` along the slant, a sine of 2.5e-8) is decided in no
+cell turned, and at the root as built. I stopped there: which of
+`first_order`'s separators is read, and whose enclosure straddles, was
+not logged. The pose dependence (root certified as built, axis-aligned
+normal; nothing turned) has the shape of PR 8643's world-coordinate loss
+(`r·Δu²` ≈ 1e-4 here, against a rate of 2.5e-8). That is unmeasured.
+
+**(4) Class (c), a unit of its own:** trace `first_order`'s reading of a
+routed pair whose cells lie inside each other's band away from the
+shared edge, then read the cone's departure sign off the disc's plane in
+the carrier's frame, as PR 8643 did for the support. It does not wait on
+an in-flight unit as far as measured. no-run-gate removes the
+certificate's lever gate, but the stuck reading here is a sign whose
+enclosure does not narrow, and that branch was not run on this body.
+
+**Same-base reading against no-run-gate (2026-12-20).** `embed/no-run-gate` head `72682e4ba2` alone, against its merge-base with main, `c91b10709d` (2026-12-13), both in the gate profile with the same scratch probes: at 25ε, turned 0.3 about z, both refuse `Budget { Pairs 65536 }` on cone × disc at f64 and Interval. Certificate splits on the pair fall from 414 to 182; the rest are distance splits, which the base does not log, so where the walk stops was not compared further. At 500ε all four turns hold on both. The verdict does not move, so the lever is not its cause.
