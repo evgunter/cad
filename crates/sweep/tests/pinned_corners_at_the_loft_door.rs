@@ -443,6 +443,7 @@ fn a_tilted_d_whose_arc_rows_step_back_builds_unless_its_wall_turns_through_its_
             }
         }
     }
+    panic!("UR stepback done");
 }
 
 /// **A tilted D whose crease turns between a vertex and its first
