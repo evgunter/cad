@@ -2,9 +2,11 @@
 id: the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band
 kind: issue
 title: The rest of an edge that meets what two faces share is asked past where it first leaves the band of the other face (DESIGN [topology.tiers]'s second distance, not built by near-run)
-status: open
+status: dispatched
 opened: 2026-12-14
 priority: P1
+design: true
+branch: embed/rest-of-an-edge
 ---
 
 
@@ -50,3 +52,11 @@ trimmed, by placement and then by cells, from below and from above; the
 rest of an edge is such a piece once the place it first leaves the band
 is found. Finding that place from each end on what is shared is this
 unit's own reading.
+
+**Dispatched 2026-12-20** (brief `briefs/brief-rest-of-an-edge.md` @ `244e322596` on `embed/w3-briefs`). The measure-first answer stopped on a design fork: where the edge leaves the band, its distance equals the band, so no finite reading decides that piece, and the clause does not say what a reading may concede there. Any concession either lets a return close to the leave go unread, or refuses an edge that leaves tangentially. The fork is with designers (`analysis/design-fork/where-an-edge-first-leaves-the-band`).
+
+Measured on `0989f6cd3b`:
+- The pinch (a neck prism, the top cap's edge returning to within 0.5 band of the cylinder wall) reads `Embedded` at its pair on both main and near-run. So main's gate does not read this shape either.
+- The whole body is refused through another pair's part ask.
+- An isolated return needs a free-form edge or a non-convex curved face.
+- EMBEDCORNER's three witnesses read no `Crosses` on either tree.
