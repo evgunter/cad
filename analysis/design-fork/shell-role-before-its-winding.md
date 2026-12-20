@@ -11,3 +11,11 @@
   - **A**: `session_013QoYWVBovgG3FaRqdiBoEi`, configured `claude-fable-5-2`, created 08:17:59Z.
   - **B**: `session_013QoYWWXvBjaEUyA5c3P8Ra`, configured `opus` (Opus 5.5), created 08:18:01Z.
 - A fixture probe (a wrong-sense shell with every aimed ray set aside) is dispatched concurrently to an implementer; its result goes to the designers only as a measurement.
+
+## First reports (recorded before any reconciliation)
+
+- **A**, 2026-12-20T08:27:07Z (about 9 min after dispatch). Kept off-tree until B's is in.
+  - Answer: leave the role reader and its volume attempt; close the hole at check 6, which skips spline faces, by reading a spline face's sense bit against its loop winding (the chart's signed-area sign), as it does for the other surface families.
+  - One line of argument: a ray reads the first face's sense bit and a spline volume reads the windings, so the two attempts read the two encodings of one fact, and only a face where the encodings disagree can part them; check 6 is the check for that, and it has a hole.
+  - Confidence: likely. Rejected the framing: yes (the volume does not read orientation against geometry; both read orientation). Ratified text: none changed under its answer (it argues the README's sense paragraph against deriving the bit).
+  - Measurement it took (main `69edb32daf`): of the 15 non-empty subsets of the fixture's four spline walls flipped through the sense door, 3 are accepted by `topo::finish` with every ray reading (walls 1, 3, and 1 and 3).
