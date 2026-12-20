@@ -60,3 +60,10 @@ over the frame's lengths, compounded.
   expression, as the pair chart does.
 - One that admits a cell holding the vertex at some members only.
 They promise different things, and this row does not choose.
+
+**Not the order-zero read.** These leaves are past it. Zeroing the corner's order-zero value is not what refuses them:
+- on the line plane at S2's reach (whichever edge presented the corner), it clears round-hole asks 11 and 17;
+- the V notch and the slot floor at `± 0.0005` / `± 0.001` need it on the vertex-alone plane too (S2 ∪ S3; S2 alone leaves them refused);
+- none of those switches clears the `± 0.05` / `± 0.1` leaves here, measured with the full switch.
+
+Measure branch @ `c0ecaaeb46`, `moving-corner-measure/README.md`.
