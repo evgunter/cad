@@ -1595,7 +1595,7 @@ fn an_exhausted_leaf_budget_refuses_typed_and_priced() {
 
 /// A depth budget of zero cannot split at all, so the whole box lands
 /// in ONE leaf — typed, never a silent certification, and naming the
-/// node it stopped on: the extrude, the one node that reads the depth.
+/// node it stopped on: the extrude, the first node that reads the depth.
 ///
 /// Mutant: a depth refusal that keeps only its bound names no node.
 #[test]
@@ -1616,18 +1616,20 @@ fn an_exhausted_depth_budget_refuses_the_whole_box() {
     assert!(v.receipt().holds());
     assert_eq!(v.receipt().splits, 0);
     assert_eq!(v.receipt().certified + v.receipt().refused, 1);
-    let reading: Vec<_> = doc
+    let extrudes: Vec<_> = doc
         .free_reads()
         .into_iter()
-        .filter(|(_, reads)| !reads.is_empty())
+        .filter(|(node, reads)| {
+            !reads.is_empty() && matches!(doc.node(*node), Some(Node::Extrude { .. }))
+        })
         .map(|(node, _)| node)
         .collect();
-    assert_eq!(reading.len(), 1, "premise: one node reads the depth");
+    assert_eq!(extrudes.len(), 1, "premise: one extrude reads the depth");
     match v.refused().first().map(|l| &l.reason) {
         Some(RefusalReason::Budget {
             kind: BudgetKind::Depth { max_depth: 0 },
             stopped_on: Some(StoppedOn { node, .. }),
-        }) => assert_eq!(*node, reading[0], "the refusal names the extrude"),
+        }) => assert_eq!(*node, extrudes[0], "the refusal names the extrude"),
         other => panic!("expected a depth refusal naming its node: {other:?}"),
     }
     // WHAT THE DEPTH BUDGET IS PER: the CHOSEN axis. A box whose split
