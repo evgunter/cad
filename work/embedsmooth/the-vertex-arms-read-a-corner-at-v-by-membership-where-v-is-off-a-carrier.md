@@ -2,7 +2,7 @@
 id: the-vertex-arms-read-a-corner-at-v-by-membership-where-v-is-off-a-carrier
 kind: issue
 title: The one-shared-vertex arm and notch_apart read a zero at a shared vertex by membership where the vertex may lie a tolerance off a face's carrier
-status: open
+status: dispatched
 opened: 2026-12-15
 priority: P1
 cost: M

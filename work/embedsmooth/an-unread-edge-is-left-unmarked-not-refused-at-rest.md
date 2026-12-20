@@ -2,7 +2,7 @@
 id: an-unread-edge-is-left-unmarked-not-refused-at-rest
 kind: issue
 title: An edge no means reads is left unmarked, not refused at rest
-status: open
+status: dispatched
 opened: 2026-12-20
 priority: P1
 cost: H
