@@ -61,11 +61,15 @@ Two rows in `crates/topo/src/side_reader_tilted_cap_rows.rs` fail on main at `90
 **The readings are correct.** Each new answer is `Out`, the side at infinity of an upright brick. The members' lowest cap corner is above the floor at every width read, and every `f64` member reads `Out` on its first aim (the Trace above). The code does not move. The rows move to new witnesses, each measured on main `597a26167` with the door open:
 
 - `an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many` reads ±0.5 over (−0.45, 0.6), which no aim answers. It now asserts its expectation before reading the box: each member at f = −1, −0.5, 0, 0.5, 1 is upright (its lowest corner > 0) and reads `Out` on aim 0.
-- `a_side_read_on_another_aim_is_every_members_side` and `review_a_box_answering_on_another_aim_holds_its_witness_record` read `REROUTING_TILTS`: `TILTS` and (0.6, −0.45), whose box answers on aim 1 at ±0.2 to ±0.5 against its witness's aim 0. The record row reads ±0.2 and ±0.25 besides its three widths. The member row reads ±0.5 besides its six: that box over (−0.45, 0.6) is unanswered, so a later aim that answers past set-aside readings meets the member check there.
+- Both aim rows read `REROUTING` = (0.6, −0.45), whose box answers on aim 1 at ±0.2 to ±0.5 against its witness's aim 0.
+  - `a_side_read_on_another_aim_is_every_members_side` reads `TILTS` and `REROUTING`, at its six widths and ±0.5. The ±0.5 box over (−0.45, 0.6) is unanswered, so a later aim that answers past set-aside readings meets the member check there.
+  - `review_a_box_answering_on_another_aim_holds_its_witness_record` reads only `REROUTING` at ±0.2, ±0.25 and ±0.35. No other box reroutes, so the rest of its old grid compared nothing.
 - Their docs say each witness is measured and why a sym change could remove it. The floors stay: a removed witness fails, it does not pass empty.
-- All three are in the slow set. One wide box's read costs about 0.3 s alone, so no grid that keeps a floor fits the fast set.
+- Cost, alone at opt 1 (the gate's build):
+  - The member row (0.64 s, in the slow set before) and the unanswered row (0.48 s) are in the slow set. At two reads plus two threads the unanswered row is still 0.35 s, so it keeps four of each.
+  - The record row is 0.10 s and stays in the fast set.
 
-**Mutants** (each run against the six `tilted_cap_rows`; each reverted):
+**Mutants** (each run against the six `tilted_cap_rows`; each reverted; a1, a2, c1 and c2 re-run against the record row's final grid):
 
 | mutant | site | red | green |
 |---|---|---|---|

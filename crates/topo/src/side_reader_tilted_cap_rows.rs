@@ -154,16 +154,19 @@ fn over_tilted<R>(
 
 const TILTS: [(f64, f64); 3] = [(0.0, 0.0), (0.3, 0.2), (-0.45, 0.6)];
 
-/// `TILTS` and a tilt whose boxes answer on a later aim than their
-/// witness: for the two rows that need one. Measured, not constructed
-/// (main `597a26167`, the read door open): over (0.6, −0.45) the box
-/// answers `Out` on aim 1 at ±0.2 to ±0.5, its `f64` witness on aim 0,
-/// and no box over `TILTS` answers on another aim than its witness's.
-/// The read door made the first aim decide over the boxes `TILTS` used
-/// to reroute, so a sym change that tightens what the first aim reads
-/// can remove this witness too. The rows' floors then fail; they do not
+/// A tilt whose boxes answer on a later aim than their witness.
+/// Measured, not constructed (main `597a26167`, the read door open):
+/// over (0.6, −0.45) the box answers `Out` on aim 1 at ±0.2 to ±0.5,
+/// its `f64` witness on aim 0, and no box over `TILTS` answers on
+/// another aim than its witness's. The read door made the first aim
+/// decide over the boxes `TILTS` used to reroute, so a sym change that
+/// tightens what the first aim reads can remove this witness too. The
+/// rows that read it keep their floors, so they then fail rather than
 /// pass empty.
-const REROUTING_TILTS: [(f64, f64); 4] = [(0.0, 0.0), (0.3, 0.2), (-0.45, 0.6), (0.6, -0.45)];
+const REROUTING: (f64, f64) = (0.6, -0.45);
+
+/// `TILTS` and [`REROUTING`].
+const REROUTING_TILTS: [(f64, f64); 4] = [TILTS[0], TILTS[1], TILTS[2], REROUTING];
 
 /// **Every member reads what the box reads**: for each tilt
 /// and orientation, the box's own aims read no wrong side, and the
@@ -441,7 +444,7 @@ fn side_and_route<T: geom_brep::ScalarLanes>(
 /// the box, which some member reads the other way: an attempt that
 /// claims a side its readings did not decide, which no type stops
 /// (`read_in_turn`'s doc: the caller owes that argument). Its witnesses
-/// are `REROUTING_TILTS`' (0.6, −0.45), at ±0.25 to ±0.5 here. The ±0.5
+/// are [`REROUTING`]'s, at ±0.25 to ±0.5 here. The ±0.5
 /// box over (−0.45, 0.6), which no aim reads, is in the grid so that a
 /// later aim that answers past its set-aside readings reaches the member
 /// check rather than only the floor: a first aim that answers so leaves
@@ -506,17 +509,18 @@ fn side_route_and_record<T: geom_brep::ScalarLanes>(
 /// body's holds, verdict for verdict, with no escalation and no mark: the
 /// leaf's record does not part from its witness's on the reader's route.
 /// Red on the merge base and wherever an attempt's steps reach the frame
-/// (an attempt run on the caller's frame, or relogged superseded). Its
-/// witnesses are `REROUTING_TILTS`' (0.6, −0.45), at ±0.2, ±0.25 and ±0.35.
+/// (an attempt run on the caller's frame, or relogged superseded). It
+/// reads [`REROUTING`] at ±0.2, ±0.25 and ±0.35, the boxes that answer
+/// on another aim than their witness.
 #[test]
 fn review_a_box_answering_on_another_aim_holds_its_witness_record() {
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("the witness band");
     let mut rerouted = 0;
-    for tilt in REROUTING_TILTS {
+    for tilt in [REROUTING] {
         let (_, witness_at, witness_log) =
             side_route_and_record(&tilted::<f64>(1.0, tilt, false, tol), band);
-        for half in [0.0125, 0.05, 0.2, 0.25, 0.35] {
+        for half in [0.2, 0.25, 0.35] {
             let (side, at, log) = over_tilted(half, tilt, false, side_route_and_record);
             if side.is_none() || at == witness_at {
                 continue;
