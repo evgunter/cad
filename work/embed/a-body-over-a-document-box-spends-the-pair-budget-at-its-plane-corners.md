@@ -118,3 +118,23 @@ embedded at every member remains undetermined, as filed. The nearest
 programme is BOXFINISH: its
 `the-embedding-census-is-undecided-on-a-tilted-moving-cap` is the
 census's side of the same family question.
+
+## After BOXFINISH's read door (2026-12-20, EMBED measurement lane)
+
+On `origin/main` `79b9c10515`, which includes PR 8459 (`38b58a5266`),
+with the same log-and-pass gate ask and split trace. A log was added at
+`present_plane`'s frame-coordinate check (`injective.rs`, the acute
+corner on one shared edge: `if !(x.is_certified() && y.is_certified())`).
+Gate profile. Nothing is committed.
+
+- **The counts do not move.** The slab: 1 of 24 asks refuses `Budget { Pairs 65536 }`
+  on Plane `5v1`/`6v1` (`Sym<Interval>`), with 65,868 certificate splits
+  logged, as before. The round hole: 10 of 20 refuse `Budget { Pairs 65536 }`
+  (`1v1`/`3v3` six times, `1v1`/`4v1` twice, `2v1`/`3v3` twice), the
+  same as on `faae27bf1b`.
+- **The frame-coordinate check is not the refusing reading.** On the slab
+  no piece reaches it: the corners are right angles, and the check
+  serves only the acute branch. On the round hole it is reached 8 times
+  and certifies all 8. So the arm that stays undecided along the shared
+  edges is elsewhere in the departure, and the filing's attribution to
+  that check does not hold on main. Which reading it is was not traced.
