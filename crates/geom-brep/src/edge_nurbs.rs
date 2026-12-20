@@ -2423,16 +2423,6 @@ pub enum TouchMargin<T> {
     Scalar(T),
 }
 
-impl<T: Bounds> TouchMargin<T> {
-    /// The margin's bracket, `[lo, hi]`.
-    pub fn bracket(&self) -> (f64, f64) {
-        match self {
-            Self::Enclosure(i) => (i.lo(), i.hi()),
-            Self::Scalar(t) => (t.lo(), t.hi()),
-        }
-    }
-}
-
 /// Limb 2 against `operand`, decided on what the composite read of the
 /// carrier's distance from it.
 ///
@@ -4336,8 +4326,6 @@ mod tests {
                     origin: Point3::new(k(0.0), at_line.0, at_line.1),
                     dir: geom_core::UnitVec3::exact_x(),
                 });
-                // from_computed: owed(a-bound-a-sym-identity-is-proved-over-has-no-allowance-spelling) — the row's bare identity:
-                //   a bound hulled into T
                 let bare = S::from_computed(-2.0)
                     .enclosure_hull(S::from_computed(2.0))
                     .free_identity(|free| {

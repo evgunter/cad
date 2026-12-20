@@ -16,7 +16,8 @@ Each margin door that takes an `f64` (`Margin::less`, `less_floored`, `levered_a
 
 - `editor-core/src/coincide/replay.rs` `swept_along` levers a component at `Lever::unsourced(T::from_f64(pow2))`, the power of two at or above a decided pair's reach (`from-f64-sites.tsv`, `constant`). The proof rests on that factor being a literal. Its own comment says an opaque factor keeps the product from discharging at the door's budget. `levered_at` would give the opaque factor, so the site waits on `from-f64-is-split-by-where-the-number-comes-from`, which owns constants of the model.
 - `edge_nurbs::limb2_enclosure_as` (`crates/geom-brep/src/edge_nurbs.rs`) builds `T::from_computed(floor).enclosure_hull(T::from_computed(upper)).free_identity(identity)`. The margin is the hull of two bounds, with no reading in `T`, and at `Sym` its node is the residual identity over a free parameter (`scripts/gates/free-identity-allowlist.sh`). One reading plus one allowance does not express a hull of two bounds that carries an identity.
+- `edge_nurbs::tangent_touch_limb` (`crates/geom-brep/src/edge_nurbs.rs`), the same shape since `boxfinish/fillet-seam-touch-hull`: the touch's certified enclosure `[lo, hi]` hulled into `T` and carrying the carrier-on-both-operands residual as its identity, at an enclosure scalar. The same door would serve it.
 
 ## The change
 
-For `replay.rs`: a door for a positive constant factor of the model, once the `from_f64` split says what one is. For limb 2: a margin door for a bracket of two bounds with an identity (`Margin::bracket(floor, upper).free_identity(..)`), decided at the scalar as the hull is today.
+For `replay.rs`: a door for a positive constant factor of the model, once the `from_f64` split says what one is. For limb 2 and the touch: a margin door for a bracket of two bounds with an identity (`Margin::bracket(floor, upper).free_identity(..)`), decided at the scalar as the hull is today.

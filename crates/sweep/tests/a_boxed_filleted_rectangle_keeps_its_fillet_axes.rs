@@ -11,9 +11,10 @@
 //! `work/boxfinish/fillet-side-and-centre-arcs-and-off-axis-hops-record-no-direction.md`.
 //! The profile validates over the box (`profile`'s
 //! `a_filleted_rectangle_along_its_axes_validates_over_a_box`), and the
-//! extrude door then refuses the tangent seam between a fillet cylinder
-//! and its plane wall (`TangentHull`), so the row is ignored until that
-//! door certifies it.
+//! extrude door certifies each fillet's tangent seam with its plane wall
+//! there: the touch's enclosure reads the radius twice through its
+//! bracket, `±0.4·h` wide, and its identity (the seam on both walls for
+//! every member) decides it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Surface;

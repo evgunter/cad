@@ -2,9 +2,11 @@
 id: a-boxed-fillets-tangent-seam-refuses-its-touch-hull-at-the-extrude-door
 kind: issue
 title: A boxed fillet's tangent seam with its plane wall refuses its touch hull (TangentHull) at the extrude door, from a box a millionth wide
-status: open
+status: dispatched
 opened: 2026-12-20
 priority: P1
+cost: H
+branch: boxfinish/fillet-seam-touch-hull
 refs: [fillet-side-and-centre-arcs-and-off-axis-hops-record-no-direction]
 ---
 
