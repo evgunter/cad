@@ -144,3 +144,19 @@
   - "not summed" binds the conceded crossing against the shared part's own error, not parts of one offset; this was read from PR 9439.
 
   A finds nothing for Ev. A asks for a row on the frame's unread second-edge end residual.
+- C in at 12:40Z: **moves to composition**, refined. Each term carries how it was decided: an identity counts 0, a value read counts its upper end, a band pass counts the band. The sum is decided at the read's level.
+  - C finds that S3 (origin at P_F(v)) is not symmetric: both axes become chords, so its hold needs a new argument.
+  - On the text: "not summed" separates the conceded crossing from the shared part's own error. Summing band passes would break "decided within ε", not "not summed".
+  - Nothing in the means is Ev's. The ε-against-band mismatch is Ev's, on its own row.
+- B in at 12:40Z: **moves to the anchored spelling**. Its round-4 sector objection is answered by its own trace: the sliver is symmetric for S2, and for S3 each rim concedes its own edge's end residual.
+  - The origin is chosen once from the near-set, because px and py are presented before the separators.
+  - On the provenance (PR 8533 decision 4), "not summed" forbids double-charging ε, not composing. Composing *passes* bounds at 2× the level undecided, which would be Ev's call. Composing values is a fallback.
+  - Nothing in the means is Ev's. The ε-against-band mismatch is Ev's, separately.
+- Positions crossed. Agreed by all three:
+  - the final state is unchanged;
+  - nothing in the means is Ev's;
+  - band passes are never composed;
+  - a row for the unstated `two_edges` sliver (A, B);
+  - a row for ε against the band.
+  
+  Round 6 put an orchestrator proposal to all three.
