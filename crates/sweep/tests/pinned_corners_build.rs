@@ -106,7 +106,7 @@ fn divergence_volume(l: &Lofted<f64>) -> f64 {
     let mut volume = 0.0;
     let (g, w) = gauss3();
     for (fk, face) in body.faces() {
-        let sign = if face.sense { 1.0 } else { -1.0 };
+        let sign = face.sense.signed(1.0);
         match body.face_surface(fk).unwrap() {
             geom::Surface::Plane { .. } => {
                 let ps: Vec<Vec3<f64>> = body
@@ -464,13 +464,13 @@ fn an_edge_along_a_side_one_ulp_wide_refuses_at_the_attach_gate() {
         "one ulp wide: no collapsed side"
     );
     let mut body = topo::Body::<f64>::new();
-    let seed = body.mvfs(p, true).unwrap();
+    let seed = body.mvfs(p, geom_brep::FaceSense::ALONG).unwrap();
     let chart = body
         .set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: geom::Surface::Nurbs(std::sync::Arc::new(net.clone())),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -532,7 +532,7 @@ fn a_collapsed_side_inside_an_edge_is_refused_at_rest() {
             wall,
             FaceSurface::New {
                 surface: geom::Surface::Nurbs(std::sync::Arc::new(moved)),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

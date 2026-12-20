@@ -425,38 +425,41 @@ impl fmt::Display for ToleranceEnvError {
         match &self.kind {
             ToleranceEnvErrorKind::Unparsable => write!(
                 f,
-                "tolerance env var {} = {:?} does not parse as a number; \
+                "tolerance env var {} = {} does not parse as a number; \
                  the compiled default was used instead",
-                self.var, self.raw
+                self.var,
+                crate::prose::Quoted(&self.raw)
             ),
             ToleranceEnvErrorKind::Invalid { value } if self.var == ENV_K => write!(
                 f,
-                "tolerance env var {} = {:?} (= {value:e}) must be finite and > 1; \
+                "tolerance env var {} = {} (= {value:e}) must be finite and > 1; \
                  the compiled default was used instead",
-                self.var, self.raw
+                self.var,
+                crate::prose::Quoted(&self.raw)
             ),
             ToleranceEnvErrorKind::Invalid { value } => write!(
                 f,
-                "tolerance env var {} = {:?} (= {value:e}) is not admissible: {}; \
+                "tolerance env var {} = {} (= {value:e}) is not admissible: {}; \
                  the compiled default was used instead",
                 self.var,
-                self.raw,
+                crate::prose::Quoted(&self.raw),
                 EpsFloor::for_eps(*value)
             ),
             ToleranceEnvErrorKind::BelowFloor { value, k } => write!(
                 f,
-                "tolerance env var {} = {:?} (= {value:e} m) is not admissible: {}; \
+                "tolerance env var {} = {} (= {value:e} m) is not admissible: {}; \
                  the compiled default was used instead",
                 self.var,
-                self.raw,
+                crate::prose::Quoted(&self.raw),
                 EpsFloor { k: *k }
             ),
             ToleranceEnvErrorKind::NoHeadroom { value, eps } => write!(
                 f,
-                "tolerance env var {} = {:?} (= {value:e}) leaves eps = {eps:e} m less \
+                "tolerance env var {} = {} (= {value:e}) leaves eps = {eps:e} m less \
                  headroom (K - 1)·eps than the {ADMISSION_FLOOR:.2e} m rounding at the edge of \
                  the session box; the compiled default K = {DEFAULT_K} was used instead",
-                self.var, self.raw
+                self.var,
+                crate::prose::Quoted(&self.raw)
             ),
         }
     }

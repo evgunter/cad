@@ -19,7 +19,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::Body;
-use crate::clearance::{Budgets, CellBudget, Embedding, EngineRefusal};
+use crate::clearance::{Budgets, Embedding, EngineRefusal};
 use crate::construction::FaceSurface;
 use crate::polyhedron_by_euler_ops::P;
 use crate::test_support_fixtures::line;
@@ -264,7 +264,13 @@ fn the_revolved_notch(a_width: f64, pose: Pose) -> Built {
         built
             .body
             .lifting_rechart_refusals_for_tests(|body| {
-                body.set_face_surface(f, FaceSurface::New { surface, sense })
+                body.set_face_surface(
+                    f,
+                    FaceSurface::New {
+                        surface,
+                        sense: geom_brep::FaceSense::of_same_sense(sense),
+                    },
+                )
             })
             .unwrap_or_else(|e| panic!("surface of {name}: {e:?}"));
     }
@@ -394,9 +400,11 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
 enum Reads {
     Embedded,
     Crosses([&'static str; 2]),
-    /// The pair budget spent, the first pair still open on the named
-    /// face.
-    Pairs(&'static str),
+    /// Two faces that share nothing, one of them the named face, refused
+    /// by their bracket, its lower end in the band: at the band
+    /// ([`EngineRefusal::BandGap`]), or undecided at the bracket's budget
+    /// ([`EngineRefusal::BracketBudget`]) where the flag is set.
+    InBand(&'static str, bool),
 }
 
 impl Reads {
@@ -408,13 +416,27 @@ impl Reads {
             (Self::Embedded, Embedding::Embedded) => true,
             (Self::Crosses(f), Embedding::Crosses(c)) => names(f, c.faces().0, c.faces().1),
             (
-                Self::Pairs(f),
-                Embedding::Refused(EngineRefusal::Budget {
-                    stop: CellBudget::Pairs { .. },
+                Self::InBand(f, false),
+                Embedding::Refused(EngineRefusal::BandGap {
                     a,
                     b,
+                    separation: (lo, _),
+                    ..
                 }),
-            ) => [*a, *b].contains(&faces[f]),
+            )
+            | (
+                Self::InBand(f, true),
+                Embedding::Refused(EngineRefusal::BracketBudget {
+                    a,
+                    b,
+                    separation: (lo, _),
+                    ..
+                }),
+            ) => {
+                [*a, *b].contains(&faces[f])
+                    && Band::linear(tol())
+                        .is_ok_and(|band| band.zero() < *lo && *lo <= band.escalate())
+            }
             _ => false,
         }
     }
@@ -458,11 +480,15 @@ fn every_pose_unfinished(bands: f64) -> Vec<(String, Body<T>, BTreeMap<&'static 
 /// refused in every pose, each ask on what it reads**: `T`'s rim 0.03
 /// bands over `P`, and the control's five, as built, turned, a hundred
 /// units out, at non-dyadic coordinates and mirrored, and the 0.3 band
-/// as built, `P` against `T` alone and every face, at every ε. The 0.03
+/// in the same five poses, `P` against `T` alone and every face, at every ε. The 0.03
 /// band's `P`, `T` crosses, and its whole body crosses at `P` against `stepR`, whose
 /// corner `N1` stands the same gap over `P`, or under an ε of `1e-10` at
-/// `P` against `T` first; the 0.3 band's spends the pair budget on both,
-/// the whole body's first open pair on `P`; the control is `Embedded`.
+/// `P` against `T` first; the 0.3 band's refuses on both by a bracket of
+/// two faces that share nothing, one of them `P`, whose lower end is in
+/// the band (`crate::clearance`'s `least_distance`): at the band, but
+/// for the whole body at `Interval`, mirrored and at non-dyadic
+/// coordinates, whose bracket is undecided at its budget where measured
+/// so (the row's `at_budget`); the control is `Embedded`.
 /// The walk's depth floor is each cell's own (`crate::clearance`'s
 /// `at_floor`), so the pairs no depth decides run on to the pair
 /// budget, and a pair split as deep in all as one cell may go is probed
@@ -477,16 +503,11 @@ fn every_pose_unfinished(bands: f64) -> Vec<(String, Body<T>, BTreeMap<&'static 
 /// (65,536 pairs, `P` against `T`), after about twenty minutes on a lane
 /// box at opt-level 0.
 ///
-/// **The 0.3 band is asked as built alone**, because each of its asks
-/// spends the whole pair budget. Measured once on a lane box at opt-level
-/// 0 (2026-12-15), its `P` against `T` ask over the unfinished body took
-/// 1,669 s on the gate's branch, refused `Budget(Pairs)` at `P` against
-/// `T`; on main at `adb627477f` the same ask ran past a 1,800 s cap. So
-/// the cost is the question's own, not the gate's. Turned, a hundred
-/// units out, at non-dyadic coordinates and mirrored, the band is not
-/// asked here; it read `Pairs` on `P` in every pose while each ask cost
-/// minutes. That price is
-/// `work/embedwalk/a-refusing-departure-ask-spends-minutes-before-it-refuses`'s.
+/// **The 0.3 band is asked in every pose.** Its share-nothing pair is
+/// one bracket refined against the band, so each ask refuses within a
+/// second (measured on the gate's merge of main `2c4601fa37`, opt-level
+/// 1, default ε: 0.01 to 0.58 s an ask), where it once spent the whole
+/// pair budget for minutes.
 /// Red if the distance arm's support along a direction reads a gap the
 /// cells do not have, by about two bands or more at ε `1e-12` (a pull
 /// of half a band stays green there): pulled in by `2e-8` at each end,
@@ -494,11 +515,22 @@ fn every_pose_unfinished(bands: f64) -> Vec<(String, Body<T>, BTreeMap<&'static 
 #[test]
 fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose() {
     let tight = tol().eps() < 1e-10;
+    // Where the 0.3 band's whole body is still undecided at the bracket's
+    // budget rather than at the band, by pose (`POSES`' four, then the
+    // mirror), as measured at the ε the rows run at: at `Interval` only,
+    // mirrored at every ε but `1e-6`, and at non-dyadic coordinates at
+    // the default.
+    let eps = tol().eps();
+    let at_budget = |pose: usize| {
+        SCALAR == "Interval"
+            && match pose {
+                3 => eps == 1e-9,
+                4 => eps != 1e-6,
+                _ => false,
+            }
+    };
     for (bands, which) in [(0.03, 0), (0.3, 1), (5.0, 2)] {
-        // The 0.3 band is asked as built alone: its asks are the price
-        // the doc records.
-        let poses = if which == 1 { 1 } else { usize::MAX };
-        for (what, body, faces) in every_pose_unfinished(bands).into_iter().take(poses) {
+        for (pose, (what, body, faces)) in every_pose_unfinished(bands).into_iter().enumerate() {
             let (pair, whole) = match which {
                 0 => (
                     Reads::Crosses(["P", "T"]),
@@ -508,7 +540,10 @@ fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_p
                         Reads::Crosses(["P", "stepR"])
                     },
                 ),
-                1 => (Reads::Pairs("P"), Reads::Pairs("P")),
+                1 => (
+                    Reads::InBand("P", false),
+                    Reads::InBand("P", at_budget(pose)),
+                ),
                 _ => (Reads::Embedded, Reads::Embedded),
             };
             {

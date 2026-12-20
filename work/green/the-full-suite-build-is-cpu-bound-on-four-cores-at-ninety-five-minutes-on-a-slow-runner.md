@@ -2,9 +2,9 @@
 id: the-full-suite-build-is-cpu-bound-on-four-cores-at-ninety-five-minutes-on-a-slow-runner
 kind: issue
 title: The nightly's full-suite build is CPU-bound on one 4-core runner, so a slow runner still takes 95 of its 120 minutes
-status: review
+status: open
 opened: 2026-11-22
-priority: P0
+priority: P2
 cost: M
 pr: 8877
 branch: green/nightly-build-timeout
@@ -108,3 +108,13 @@ proof of this change is the next scheduled nightly's `full suite, build
 once` going green; once it does, this row's P0 harm is gone and what is
 left is the original P2 (the build is CPU-bound on one runner), to be
 re-banded rather than closed.
+
+## Re-banded P2 (2026-12-17)
+
+PR 8877's proof came in: `full suite, build once` finished on six
+scheduled nights in a row, 12-11 through 12-16, in 98 to 136 minutes
+against the 200-minute limit. Per the paragraph above, the P0 harm is gone
+and the row returns to its original P2 (the build is CPU-bound on one
+runner). On 12-17 (run 49983283351) the build lost its runner at 92
+minutes, so no eps leg ran that night; that is recorded on
+`the-nightly-build-job-holds-over-five-scheduled-main-nights`.

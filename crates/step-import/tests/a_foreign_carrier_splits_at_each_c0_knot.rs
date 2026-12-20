@@ -38,7 +38,7 @@ fn walls_keep_sense(body: &topo::Body<f64>, sense: bool, name: &str) {
     for (fk, _) in body.faces() {
         if let Ok(geom::Surface::Nurbs(_)) = body.face_surface(fk) {
             assert_eq!(
-                body.face(fk).map(|f| f.sense()),
+                body.face(fk).map(|f| f.sense().same_sense()),
                 Some(sense),
                 "{name}: a wall piece keeps the wall's sense"
             );

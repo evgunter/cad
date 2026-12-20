@@ -568,6 +568,58 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
     }
 }
 
+/// A cone's apex, where `s` is a cone: the point its node end reads
+/// (`super::certify`'s `apex_ends`, `super::march_cone_ruled`).
+pub(crate) fn cone_apex<T: CertifiedBounds>(s: &Surface<T>) -> Option<Point3<T>> {
+    match s {
+        Surface::Cone { frame, .. } => Some(frame.origin()),
+        _ => None,
+    }
+}
+
+/// **The cone's apex is the only point of `cube` where the cone and
+/// `partner` meet tangentially** (C2's node end at a cone's apex): `true`
+/// where it is proved, `false` wherever it is not.
+///
+/// The double cone is `Q(q) = cos²α·|w|² − sin²α·h² = 0` of
+/// `q = p − apex`, with `h = â·q` and `w = q − âh` read off the stored
+/// axis `â` as every cone enclosure here reads it ([`ConeParts`]), so
+/// `Q = qᵀMq` with `M = cos²α·I − k·ââᵀ`, `k = cos²α·(2 − |â|²) + sin²α`
+/// (`k = 1` for a unit axis), and `∇Q = 2Mq` vanishes at the apex alone
+/// where `M` is invertible: its eigenvalues are `cos²α` across `â` and
+/// `d = cos²α − k|â|²` along it (`−sin²α` for a unit axis). At a point
+/// `q ≠ 0` of both surfaces where they are tangent, `Mq = λg` with `g`
+/// the partner's gradient there and `λ ≠ 0`, so `q = λM⁻¹g`, and
+/// `Q = λ²·gᵀM⁻¹g = 0`. By Sherman–Morrison
+/// `cos²α·d·gᵀM⁻¹g = d|g|² + k(â·g)²`, so where
+/// `t = k(â·g)² + d|g|²` is negative over the partner's gradient
+/// enclosure on the cube, with `cos²α > 0` and `d < 0`, no point of the
+/// cube but the apex is a tangency, and none is a singular point of
+/// either surface (`g = 0` makes `t` zero). At the apex itself `t < 0`
+/// is the cone's form indefinite on the partner's tangent plane: the
+/// apex is a node, not a touch.
+pub(crate) fn apex_alone<T: CertifiedBounds>(
+    cone: &Surface<T>,
+    partner: &Surface<T>,
+    cube: Box3,
+) -> bool {
+    let Surface::Cone {
+        frame, half_angle, ..
+    } = *cone
+    else {
+        return false;
+    };
+    let (sin, cos) = cone_angle(half_angle.get());
+    let axis = constv(frame.axis());
+    let a2 = norm_sq(&axis);
+    let c2 = cos.sqr();
+    let k = c2 * (Interval::point(2.0) - a2) + sin.sqr();
+    let d = c2 - k * a2;
+    let g = implicit_gradient_enclosure(partner, cube);
+    let t = k * dot(&axis, &g).sqr() + d * norm_sq(&g);
+    [c2, d, t].iter().all(|i| i.is_certified()) && c2.lo() > 0.0 && d.hi() < 0.0 && t.hi() < 0.0
+}
+
 /// A cone's `(sin α, cos α)` in certification arithmetic: the stored
 /// angle crossed first, then taken on the interval lane
 /// ([`crate::implicit::cone_sin_cos`]), so each brackets the stored
@@ -5380,6 +5432,51 @@ pub(super) mod tests {
             "the healthy pad widened to {:?}",
             good.x
         );
+    }
+
+    /// **The apex claims its cube only as a node, the cube's one
+    /// tangency** ([`apex_alone`]). A cone of half-angle 0.5 at the
+    /// origin about `z`: the plane `x = 0` through the apex, steeper than
+    /// the cone, cuts it in two rulings, a node (claimed, over a cube
+    /// small and large); the plane `z = 0` square to the axis meets it at
+    /// the apex alone, a touch (refused); the plane through the apex
+    /// tangent along a ruling holds the critical gradient on the cube, a
+    /// tangency at every point of that ruling (refused); and the sphere
+    /// through the apex whose normal there is square to the axis is a
+    /// node over a cube small against it (claimed), its gradient turning
+    /// past the critical cone over one as wide as it (refused). Each
+    /// refused row is red under the claim's sign read the other way, or
+    /// read at the apex's gradient alone.
+    #[test]
+    fn the_apex_claims_its_cube_only_as_the_nodes_one_tangency() {
+        let alpha: f64 = 0.5;
+        let k = cone([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], alpha);
+        let cube = |h: f64| {
+            let i = Interval::from_bounds(-h, h);
+            Box3 { x: i, y: i, z: i }
+        };
+        let o = [0.0, 0.0, 0.0];
+        let steep = plane(o, [1.0, 0.0, 0.0]);
+        assert!(apex_alone(&k, &steep, cube(1e-6)));
+        assert!(apex_alone(&k, &steep, cube(10.0)));
+        assert!(!apex_alone(&k, &plane(o, [0.0, 0.0, 1.0]), cube(1e-6)));
+        let tangent = plane(o, [alpha.cos(), 0.0, -alpha.sin()]);
+        assert!(!apex_alone(&k, &tangent, cube(1e-6)));
+        let near_tangent = plane(o, [alpha.cos(), 0.0, -alpha.sin() * 0.999]);
+        assert!(
+            apex_alone(&k, &near_tangent, cube(1e-6)),
+            "FIXTURE: a plane past the critical cone"
+        );
+        let ball = Surface::Sphere {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 1.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        assert!(apex_alone(&k, &ball, cube(1e-6)));
+        assert!(!apex_alone(&k, &ball, cube(1.0)));
     }
 
     /// **The M6-2 seam requires the certified door.**

@@ -526,6 +526,8 @@ pub(crate) fn resolve_chain<
                 };
                 let len = match target {
                     ProgramTarget::OnTrace { face: at, crossing } => {
+                        // question-mark: not-a-search — resolve_chain's steps are each read from
+                        // the pen the step before left.
                         let hit = ray_to(face(*at)?, pen.at, heading, *crossing, band)
                             .map_err(|fault| refuse(Some(*at), fault))?;
                         reached = Some((*at, hit.outward));
@@ -533,10 +535,14 @@ pub(crate) fn resolve_chain<
                     }
                     ProgramTarget::AtX(x) => {
                         let x = res(x, crate::StepArg::TargetX)?;
+                        // question-mark: not-a-search — resolve_chain's steps are each read from
+                        // the pen the step before left.
                         reach(x - pen.at.x, heading.get().x, band).map_err(|f| refuse(None, f))?
                     }
                     ProgramTarget::AtY(y) => {
                         let y = res(y, crate::StepArg::TargetY)?;
+                        // question-mark: not-a-search — resolve_chain's steps are each read from
+                        // the pen the step before left.
                         reach(y - pen.at.y, heading.get().y, band).map_err(|f| refuse(None, f))?
                     }
                     ProgramTarget::Point(_)
@@ -556,6 +562,8 @@ pub(crate) fn resolve_chain<
                     res(&c[0], crate::StepArg::CenterX)?,
                     res(&c[1], crate::StepArg::CenterY)?,
                 );
+                // question-mark: not-a-search — resolve_chain's steps are each read from the pen
+                // the step before left.
                 let (point, outward) =
                     arc_to(face(*at)?, pen.at, centre, *winding, *crossing, band)
                         .map_err(|fault| refuse(Some(*at), fault))?;
@@ -703,7 +711,7 @@ fn ray_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     let dir = heading_in_body(face, heading);
     let crossings = kernel::ray_crossings_to(
         surface,
-        face.sense,
+        geom_brep::FaceSense::of_same_sense(face.sense),
         &geom::Ray::new(origin, dir),
         reach_of(face, origin).map_err(TraceStepFault::Uncovered)?,
         band,
@@ -739,8 +747,14 @@ fn arc_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
         // radius from its length after the frame.
         map.transform_vec(lift_vec(radial)),
     );
-    let crossings = kernel::circle_crossings_to(surface, face.sense, circle, band, taken(crossing))
-        .map_err(carrier_fault)?;
+    let crossings = kernel::circle_crossings_to(
+        surface,
+        geom_brep::FaceSense::of_same_sense(face.sense),
+        circle,
+        band,
+        taken(crossing),
+    )
+    .map_err(carrier_fault)?;
     let hit = pick(crossings, crossing)?;
     let at = face.body_to_sketch.transform_point(hit.point);
     Ok((Point2::new(at.x, at.y), hit.outward))
@@ -831,7 +845,7 @@ pub fn trace_marks(
             let reach = reach_of(face, origin).map_err(TraceStepFault::Uncovered)?;
             let Ok(crossings) = kernel::ray_crossings(
                 surface,
-                face.sense,
+                geom_brep::FaceSense::of_same_sense(face.sense),
                 &geom::Ray::new(origin, dir),
                 reach,
                 band,

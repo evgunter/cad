@@ -503,7 +503,7 @@ fn prism_in_a_brick() -> (AtRestBody<f64>, AtRestBody<f64>) {
 fn spline_walls(body: &topo::Body<f64>) -> Vec<(topo::FaceKey, bool)> {
     body.faces()
         .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(geom::Surface::Nurbs(_))))
-        .map(|(k, f)| (k, f.sense))
+        .map(|(k, f)| (k, f.sense.same_sense()))
         .collect()
 }
 

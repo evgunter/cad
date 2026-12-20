@@ -17,6 +17,7 @@ fn every_budfillet_body_is_embedded() {
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 65_536,
+        max_decisions: pncad::topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     let mut asked = 0;
     for stop in demo_tour::bud::stops(tol) {

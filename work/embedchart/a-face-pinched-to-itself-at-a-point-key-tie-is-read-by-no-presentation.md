@@ -37,3 +37,15 @@ for yet, refuses typed at the gate, naming it"), so this is a reading
 to add, not a defect of the gate. Whether a face pinched to itself is
 presented per corner, or read through its carrier against the partner,
 is this row's question.
+
+## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
+
+CHANGED: the witness does not reproduce on main, because the row's
+premise is not on main. The point-key tie reading (`clearance::PointTies`)
+exists only on `embedgate/gate`. That branch is not an ancestor of main,
+and main's `clearance.rs` has no `PointTies`. Through the census door of `embedchart/run-junction-measure-final` `a9195069a8` (clearance.rs and validate.rs only), dev opt-level 1, on `embedchart/p2-triage-measure`,
+`topo::all holes_meeting_at_a_vertex::the_plate_less_the_wedges_union_records_its_splits_per_cone`
+reads 33 `Embedded` and 6 `Crosses(Coincidence)`. The coincidences are at
+1.7e-15 to 1.9e-15, between faces such as `7v5` × `13v5`, `14v3` × `17v1`
+and `11v7` × `18v1`, so there is no `Departure` refusal on `1v1` × `18v1`.
+The row was not re-measured on `embedgate/gate`.

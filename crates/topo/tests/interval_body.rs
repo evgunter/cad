@@ -136,7 +136,7 @@ fn interval_described_net_carrying_poison_is_refused_on_its_face() {
         face,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(net)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

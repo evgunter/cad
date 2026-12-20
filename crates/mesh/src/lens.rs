@@ -246,7 +246,7 @@ pub(crate) fn cut(
 struct Face<'a> {
     key: FaceKey,
     surface: &'a Surface<f64>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     row: Option<AnalyticRow<'a>>,
     band: Band,
     walk: Vec<(EdgeKey, bool)>,

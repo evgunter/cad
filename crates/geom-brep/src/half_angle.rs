@@ -83,10 +83,10 @@
 //! The rounding of its own later stages (the anchor rotation, the pole
 //! division, the rescale, the depression) is left to its band decisions.
 
-use crate::ladder::{Answering, Climb, Rung, climb, decided};
 pub use crate::rows::{HalfAngleRows, SubdivisionRows, TouchRows};
 use geom_core::bisect::{Step, bisect};
 use geom_core::k_stats::decide;
+use geom_core::ladder::{Answering, Climb, Rung, climb, decided};
 use geom_core::period::Period;
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Rounded, Sign};
 
@@ -321,6 +321,8 @@ fn ladder_roots<T: Decide>(
     // state.
     match decide(rows.noise(), Margin::of(frame.noise_reading()), band) {
         Ok(Sign::Positive) => return Ok(()),
+        // discard: not-a-search — the noise meter's reading in the gap runs the ladder, which then
+        // reads (and keeps) its own margins; no search passes over it.
         Ok(Sign::Zero | Sign::Negative) | Err(_) => {}
     }
     let two = T::from_f64(2.0);
@@ -696,16 +698,73 @@ pub struct ReadPast<T> {
     pub roots: Vec<T>,
     /// Each root's bracket, in the roots' order.
     pub brackets: Vec<Bisected<T>>,
-    /// The windows.
-    pub refused: Vec<((T, T), RootRefusal)>,
+    /// The windows, each with what refused it and, where it is one
+    /// root's slack about it, that root ([`Located`]).
+    pub refused: Vec<Refused<T>>,
 }
+
+/// A window of [`ReadPast`]: where its meetings lie, why the walk
+/// refused it, and the root it holds where it is that root's slack.
+pub type Refused<T> = ((T, T), RootRefusal, Option<Located<T>>);
 
 /// [`subdivision`]'s walk: its roots, touches and refused pieces.
 struct Walk<T> {
     roots: Vec<T>,
     brackets: Vec<Bisected<T>>,
     touches: Vec<Touch<T>>,
-    refused: Vec<((T, T), RootRefusal)>,
+    refused: Vec<Refused<T>>,
+}
+
+/// **A root the walk located and its slack meter refused**
+/// ([`RootSlack`]): the root bisected on its monotone piece, and the
+/// parameters its slack away each side, held as a bracket's two scalars
+/// and read as one ([`Self::ends`], [`Self::length`]), though the
+/// residual's sign is proved at neither.
+///
+/// The piece holds one root of `F`, and the true one lies within the
+/// slack of the root bisected: so the window holds the piece's root.
+/// It is not clipped to the piece, so past the piece's ends it may hold
+/// roots of `F` that other pieces read too. Where along it the piece's
+/// root stands is what the meter could not read to the band.
+///
+/// Only a walk makes one: the meter's bound is the walk's own reading,
+/// which a reader of the two scalars cannot make again.
+#[derive(Clone, Copy, Debug)]
+pub struct Located<T> {
+    root: T,
+    slack: Bisected<T>,
+}
+
+impl<T: Real> Located<T> {
+    /// The root the walk bisected.
+    pub const fn root(&self) -> T {
+        self.root
+    }
+
+    /// The parameters that hold the piece's root, ascending.
+    pub const fn ends(&self) -> (T, T) {
+        self.slack.ends()
+    }
+
+    /// An upper bound on the carrier's length between the two, at its top
+    /// speed.
+    pub fn length(&self) -> T {
+        self.slack.length()
+    }
+}
+
+/// **A dual's located root on its value channel**, as
+/// [`Bisected::on_value_channel`].
+impl<B: Real, D> Located<geom_core::Dual<B, D>>
+where
+    geom_core::Dual<B, D>: Real<Value = B>,
+{
+    pub(crate) fn on_value_channel(&self) -> Located<B> {
+        Located {
+            root: self.root.without_tangent(),
+            slack: self.slack.on_value_channel(),
+        }
+    }
 }
 
 impl<T: Real> Walk<T> {
@@ -959,7 +1018,14 @@ fn subdivision<T: Decide>(
                         // The true root lies within the slack of it.
                         let slack = reach / lever;
                         return Step::Stop((
-                            Some((root - slack, root + slack)),
+                            Some(Located {
+                                root,
+                                slack: Bisected {
+                                    lo: root - slack,
+                                    hi: root + slack,
+                                    speed_hi,
+                                },
+                            }),
                             Unsettled::Meter { row: meter.row }.into(),
                         ));
                     }
@@ -1041,7 +1107,7 @@ fn subdivision<T: Decide>(
     // window is the piece, or a root's slack, where its meetings lie, its
     // middle within half a turn of the arc's (the piece moved by the turn
     // its middle is reported at).
-    let mut refused: Vec<((T, T), RootRefusal)> = Vec::new();
+    let mut refused: Vec<Refused<T>> = Vec::new();
     let walk = bisect(pieces, |piece: ((T, Sign), (T, Sign))| {
         let ((l, _), (r, _)) = piece;
         match (visit(piece), past) {
@@ -1051,7 +1117,8 @@ fn subdivision<T: Decide>(
             (Step::Stop((window, why)), true) => {
                 let middle = l + (r - l) / two;
                 let moved = middle - reported(middle);
-                refused.push((window.unwrap_or((l - moved, r - moved)), why));
+                let at = window.map_or((l - moved, r - moved), |w| w.ends());
+                refused.push((at, why, window));
                 Step::Settled
             }
         }

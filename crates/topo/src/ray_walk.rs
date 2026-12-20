@@ -8,7 +8,7 @@
 //!
 //! A walk first asks where `q` itself stands — its boundary pre-pass,
 //! whose in-band rows refuse the query. Past it, every reading is about
-//! ONE RAY, so the rays are a ladder ([`geom_brep::ladder::climb`]) tried
+//! ONE RAY, so the rays are a ladder ([`geom_core::ladder::climb`]) tried
 //! in schedule order, and each ends one of these ways ([`RayFault`]): a
 //! verdict, which answers; a graze, or a member that gave no ray to
 //! read, which pass; a reading set aside for this ray alone — an in-band
@@ -33,7 +33,7 @@
 //!   count proper crossings of a closed planar boundary; odd ⇒ inside.
 //!   Orientation-blind, which the chord join's ring re-homing and
 //!   validation's ring nesting rely on. Served to a planar loop in
-//!   3-space (`splitting::containment`) and a chart-space polygon
+//!   3-space (`containment`) and a chart-space polygon
 //!   (`chart_region`).
 //! - **The closest crossing** ([`Crossings`], [`crossing_side`]): keep the
 //!   crossing nearest `q` and read the material side from the ray's
@@ -71,7 +71,7 @@
 //! relabel.
 
 pub(crate) use crate::rows::{ParityRows, SegmentRows};
-use geom_brep::ladder::{Answering, Climb, Rung, climb};
+use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{
     Band, Decide, Indeterminate, MOVE_RECOURSE, Margin, Point2, Point3, Sign, Vec2, Vec3,
 };
@@ -136,7 +136,7 @@ impl<E> RayFault<E> {
     /// **The fault's rank among faults one ray raised at several faces**
     /// at once, highest first: a refusal of the whole query, then a limit
     /// no tolerance moves, then an in-band margin, then a graze or no
-    /// reading (the order [`Evidence`](geom_brep::ladder::Evidence) ranks a run's readings by). The
+    /// reading (the order [`Evidence`](geom_core::ladder::Evidence) ranks a run's readings by). The
     /// highest is the ray's, whatever order its faces were read in.
     pub(crate) const fn rank(&self) -> u8 {
         match self {
@@ -166,7 +166,7 @@ impl<E> RayFault<E> {
 /// it, which a tighter tolerance might have decided first. A point's side is one fact, so every ray that decides gives the same
 /// verdict ([`Answering::Any`]): a ray set aside ahead of the one that
 /// decides is superseded in the record. When none decides, the refusal is
-/// [`Evidence`](geom_brep::ladder::Evidence)'s ranking of what the rays kept, and `exhausted()` where
+/// [`Evidence`](geom_core::ladder::Evidence)'s ranking of what the rays kept, and `exhausted()` where
 /// they kept nothing — every ray grazed or gave nothing to read
 /// ([`NoRaySettled`]).
 ///
@@ -178,6 +178,7 @@ pub(crate) fn walk<R, V, E>(
     mut read: impl FnMut(R) -> Result<V, RayFault<E>>,
     exhausted: impl FnOnce() -> E,
 ) -> Result<V, E> {
+    // any-climb: pin — a_deciding_ray_answers_past_one_in_band_and_a_limit_outranks_it
     match climb(Answering::Any, rays, |ray| match read(ray) {
         Ok(verdict) => Rung::Answers(Ok(verdict)),
         Err(RayFault::Graze | RayFault::Unread) => Rung::Passes,
@@ -341,14 +342,12 @@ impl<T: Decide, H> Crossings<T, H> {
                 band,
             )
         };
-        // Not the decided argmin (`scripts/gates/argmin-folds.tsv`,
-        // nearest-unique): the closest is certified against EVERY other
-        // crossing, a tie or a reversal with it a graze and an undecided
-        // pair with it the ray's in-band refusal. The set rule asks less:
-        // it reads every pair, and a tie or an undecided pair between two
-        // crossings both beaten would end the door's read, where here it
-        // is never read as one. The scan only names a candidate; the pass
-        // below certifies it against every other.
+        // argmin-fold: nearest-unique — not the decided argmin: the closest is certified against
+        // EVERY other crossing, a tie or a reversal with it a graze and an undecided pair with it
+        // the ray's in-band refusal. The set rule asks less: it reads every pair, and a tie or an
+        // undecided pair between two crossings both beaten would end the door's read, where here it
+        // is never read as one. The scan only names a candidate; the pass below certifies it
+        // against every other.
         let mut best = 0;
         for k in 1..self.ahead.len() {
             if gap_as(k, best) == Ok(Sign::Negative) {
@@ -418,10 +417,9 @@ impl<T: Decide, H> Crossings<T, H> {
         let mut left: Vec<usize> = (0..n).collect();
         let mut running = 0;
         while let Some(&first) = left.first() {
-            // Not the decided argmin (`scripts/gates/argmin-folds.tsv`,
-            // cluster): the least of the spans names a cluster's seed, and
-            // every span not decided after the cluster joins it below, so a
-            // tie joins rather than contests.
+            // argmin-fold: cluster — not the decided argmin: the least of the spans names a
+            // cluster's seed, and every span not decided after the cluster joins it below, so a tie
+            // joins rather than contests.
             let mut least = first;
             for &k in &left[1..] {
                 if before(k, least) {
@@ -572,6 +570,7 @@ where
     // Any segment holding `q` puts it on the boundary, whatever an
     // earlier segment read ([`climb`], [`Answering::Any`]): a segment read
     // in band is kept, refusing only where no segment holds `q`.
+    // any-climb: pin — a_segment_holding_the_point_answers_past_one_in_band
     climb(Answering::Any, 0..n, |i| {
         Rung::of_reading(
             on_segment(verts[i], verts[(i + 1) % n], q, &rows.segment_rows(), band)
@@ -697,6 +696,8 @@ where
         xs.push(P::dot(w, d));
         let y = P::dot(w, side_axis);
         ys.push(y);
+        // question-mark: not-a-search — ray_crossings is a crossing count over every vertex and
+        // edge.
         match decide(rows.side(), Margin::of(y), band)? {
             Sign::Zero => return Ok(None), // vertex on the ray line
             s => sides.push(s),
@@ -711,6 +712,8 @@ where
         }
         // Straddling: the crossing's advance along the ray.
         let advance = Margin::over_lever(xs[i] * ys[j] - xs[j] * ys[i], ys[j] - ys[i]);
+        // question-mark: not-a-search — ray_crossings is a crossing count over every vertex and
+        // edge.
         match decide(rows.advance(), advance, band)? {
             Sign::Positive => crossings += 1,
             Sign::Negative => {}

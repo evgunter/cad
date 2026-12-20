@@ -730,6 +730,7 @@ impl crate::spoken::Say for NodePickError {
             ),
             // The tessellator reads the body at rest.
             Self::Tessellate(error) => {
+                // reads-at: at_rest — the tessellator reads the body at rest
                 write!(f, "{}", error.render(geom_brep::recourse::Reading::AtRest))
             }
             Self::Index(error) => write!(f, "{error}"),

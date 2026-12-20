@@ -174,6 +174,7 @@ impl SolveScalar for f64 {
 
     /// `Real`'s `atan2`, the pinned `libm` (D9).
     fn solve_atan2(y: f64, x: f64) -> f64 {
+        // atan2: user — an angle the user states or reads
         Real::atan2(y, x)
     }
 }
@@ -191,6 +192,7 @@ impl SolveScalar for geom_core::Probe {
     }
 
     fn solve_atan2(y: Self, x: Self) -> Self {
+        // atan2: user — an angle the user states or reads
         geom_core::Probe(Real::atan2(y.0, x.0))
     }
 }

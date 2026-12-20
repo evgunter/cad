@@ -199,7 +199,7 @@ fn touch_line<T: Decide>(body: &Body<T>, sides: &[Side; 2]) -> Option<(Point3<T>
                 (d - axis * d.dot(axis)).direction_and_length().0
             };
             let (ca, cb) = (fa.origin(), fb.origin());
-            let foot = match (inside_a, inside_b) {
+            let foot = match (inside_a.same_sense(), inside_b.same_sense()) {
                 (true, true) => ca + across(ca, cb) * ra.get(),
                 (true, false) => cb + across(cb, ca) * rb.get(),
                 (false, true) => ca + across(ca, cb) * ra.get(),

@@ -1179,6 +1179,7 @@ fn across_strip<T: Decide>(
     }
     let kappa = if top { T::one() } else { -T::one() };
     // The angle along `K` from the cut, `(−π, π)` everywhere off it.
+    // atan2: chart — the chart's own closed form
     let psi = |y: T, z: T| (kappa * (y - e)).atan2(-kappa * (z - z0));
     let mut edges = Vec::new();
     for (edge, crossed) in [(true, top), (false, bottom)] {

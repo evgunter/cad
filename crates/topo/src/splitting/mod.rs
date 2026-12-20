@@ -62,10 +62,11 @@
 //! scratch clone.
 
 mod classify;
-pub mod containment;
 pub(crate) mod finish;
 mod insert;
 pub(crate) mod join;
+#[cfg(any(test, feature = "test-support"))]
+pub mod levers;
 pub(crate) mod neighborhood;
 pub(crate) use neighborhood::{EntryFault, bound_side};
 mod order;
@@ -73,7 +74,6 @@ pub mod parallel_face;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod parallel_face_rows;
-pub(crate) mod pieced_arc;
 #[cfg(test)]
 pub(crate) mod reassembly;
 pub mod rules;
@@ -81,8 +81,6 @@ mod section;
 mod section_cones;
 mod section_loops;
 pub use section_loops::UnplacedHole;
-pub(crate) mod spiric_arc;
-pub(crate) mod spline_arc;
 
 use geom_brep::curve_face::CrossWhy;
 use geom_brep::recourse::{LeverOnly, Reading, RefusedArm};
@@ -96,10 +94,6 @@ use geom_core::Tol;
 use slotmap::SecondaryMap;
 
 use crate::chord_join::{ApexSectionReading, JoinError};
-pub use containment::{
-    Escalation, LoopContainment, LoopDecision, OffPlane, OffPlaneCause, PointInLoopError,
-    Uncrossable, UncrossableCarrier, point_in_loop,
-};
 pub use finish::{
     FinishDesync, HalfSpaceReading, PlanePieces, SplitFinishError, SplitNaming, SplitPart,
     SplitResult,
@@ -845,6 +839,7 @@ impl SectorReading {
         LeverOnly {
             lever: SPLIT_COINCIDENCE_RECOURSE,
         }
+        // reads-at: build — the split's coincidence lever, read at the split's build
         .recourse(self.arm(), Reading::Build)
     }
 }
@@ -1053,35 +1048,35 @@ impl SplitReduceError {
             ),
             Self::ConsecutiveOnSectors { vertex } => write!(
                 f,
-                "consecutive on-plane sectors survived at vertex {vertex:?}, which the \
+                "consecutive on-plane sectors survived at vertex {vertex}, which the \
                  coplanar gate rules out (kernel bug)"
             ),
             Self::StaleVertex { vertex } => {
-                write!(f, "vertex {vertex:?} does not resolve in this body")
+                write!(f, "vertex {vertex} does not resolve in this body")
             }
             Self::LoneVertex { vertex } => write!(
                 f,
-                "vertex {vertex:?} is a lone vertex, with no neighborhood to classify"
+                "vertex {vertex} is a lone vertex, with no neighborhood to classify"
             ),
             Self::NullEdgeAtVertex { vertex, edge } => write!(
                 f,
-                "null edge {edge:?} leaves vertex {vertex:?}, and a neighborhood is read off \
+                "null edge {edge} leaves vertex {vertex}, and a neighborhood is read off \
                  carriers a null edge does not have"
             ),
             Self::UnrecordedSide { vertex } => write!(
                 f,
-                "the side map holds no verdict for vertex {vertex:?}, which the neighborhood \
+                "the side map holds no verdict for vertex {vertex}, which the neighborhood \
                  reaches"
             ),
             Self::FaceReachUnread { face, why } => write!(
                 f,
-                "face {face:?}'s boundary gives no reach from below ({why:?}), so no extent to \
+                "face {face}'s boundary gives no reach from below ({why}), so no extent to \
                  meter a definite tilt of the split plane across. {}",
                 geom_core::KERNEL_OR_FILE_DEFECT_ENDING
             ),
             Self::UncoveredFace { face, why } => write!(
                 f,
-                "face {face:?} has no cover ({why}), so no extent to meter a predicate across"
+                "face {face} has no cover ({why}), so no extent to meter a predicate across"
             ),
             Self::PendingFace { .. } => write!(
                 f,
@@ -1096,7 +1091,7 @@ impl SplitReduceError {
                 source,
             } => write!(
                 f,
-                "inserting the plane crossing on edge {edge:?} (endpoints {u:?}/{v:?}) \
+                "inserting the plane crossing on edge {edge} (endpoints {u}/{v}) \
                  refused: {}",
                 geom_brep::recourse::read_at(source.as_ref(), at)
             ),

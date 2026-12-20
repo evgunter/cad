@@ -107,7 +107,7 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
     // before the chain that will carry it.
     let start_cap = FaceSurface::New {
         surface: cap_plane(frame.motion, reverse, CapEnd::Start),
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let lamina = crate::swept::lay_lamina(
         &mut body,
@@ -174,7 +174,7 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
         end_face,
         FaceSurface::New {
             surface: cap_plane(far.frame(), reverse, CapEnd::End),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )?;
 

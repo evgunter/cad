@@ -479,7 +479,20 @@ refused side is a coincidence a construction could decide; an
 `unproven-coincidence` finding refuses nothing, and its recourse is
 one construction or an assertion at its site ([assertions]). The decision is a closed type at its site (as
 `CertCheck` is), so its recourse is an exhaustive match, never a
-lookup by predicate name. (ii) Error variants may stay distinct as
+lookup by predicate name. A decided predicate is named by a variant
+of a closed enum its deciding module declares (`geom_core::decisions!`,
+one enum per reading family, and in topo per home), never by a string.
+A decide door takes any such variant and returns the escalation typed
+by it, a token only the decide funnel mints, so a site cannot re-key an
+escalation after its decide call. Only where an escalation leaves its
+family does `Indeterminate` hold it as one erased token that compares by
+enum and variant. A higher crate that asks its own question maps the
+lower crate's typed key totally onto its own decision.
+The K stream and the verdict channel carry that token, not a string; a
+decision's one text key, `<crate>::<Enum>::<Variant>`, is derived from
+its type and written only where a decision leaves the process (a probe
+CSV, a serialized summary, a script). The key routes nothing; what a
+refusal says is its door decision's. (ii) Error variants may stay distinct as
 data; their user stories converge per decision. `Indeterminate`
 carries data, not a recourse: its Display renders the payload, and
 the site that knows the decision appends the one ending
@@ -722,14 +735,7 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   form (an apex, a centre) is read there, and a datum free along an
   axis is read at the middle of the extent's window along it. Its
   lever is the extent's far distance from that point; the least over
-  all points is not owed. A verdict on the turn between two directions
-  out of one point, each with its own extent, when used over the part
-  where both run, is levered at the lesser of the two extents' far
-  distances from that point, each read from below and from above. A
-  verdict used over more or less reads the extent it is used over. A
-  direction drawn between them has no extent of its own, and a verdict
-  on it reads the extent it is used over: that same part, or the face
-  the direction lies in. That point is the origin of a tilt bound,
+  all points is not owed. That point is the origin of a tilt bound,
   not a claim about the entity: any point is sound provided the datum
   and its lever are read at the same one, so a record whose verdicts
   all read from one point over one extent may hold that extent's lever,
@@ -739,6 +745,18 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   A lever read from one point is known from another only to within the
   distance between the two, and a datum read at the first has their
   offset as a term of its reading at the second, in metres.
+  - *Two directions.* A verdict on the turn between two directions out
+    of one point, each with its own extent, when used over the part
+    where both run, is levered at the lesser of the two extents' far
+    distances from that point, each read from below and from above. A
+    verdict used over more or less reads the extent it is used over.
+  - *A direction drawn between two such directions* has no extent of
+    its own, and a verdict on it reads the extent it is used over, as
+    far as that runs along the direction. Inside the wedge of two
+    extents that is the segment joining their far points, each read
+    from below and from above, and not their lesser; turned outside it
+    (a corner past half a turn), that same part; else the face the
+    direction lies in, or, for a cone's axis, its rulings.
 - **The session box** is one predicate over the region a piece of
   geometry occupies, never a carrier's stored terms. The region is read
   from outside as its cover, and from inside off points known to lie on

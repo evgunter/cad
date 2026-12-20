@@ -308,6 +308,7 @@ impl JoinUndecided {
     /// [`geom_core::ladder::Aborts`] where the image's ending is a defect.
     pub fn at_rest_refusal(&self) -> geom_brep::recourse::Standing {
         match self.escalation() {
+            // reads-at: build — the image's escalation is the join's, built at the Boolean
             JoinEscalation::Image(e) => e.standing(geom_brep::recourse::Reading::Build),
             JoinEscalation::Margin(_) | JoinEscalation::Unwalked(_) => self.refusal(),
         }
@@ -802,6 +803,8 @@ fn joinable<T: geom_brep::ScalarLanes>(
     let regularity = |diag| undecided(JoinReading::Regularity(diag));
     let p = body.linked_vertex_point(w, EntityId::HalfEdge(*h1), "start");
     for s in [surf_f, surf_g] {
+        // question-mark: hand-rolled — work/onecopy/question-mark-ladders-the-gate-registered.md:
+        // joinable's regularity read over the two surfaces, either of which answers None.
         if singular_at(s, p, band).map_err(regularity)? {
             return Ok(None);
         }
@@ -1327,6 +1330,10 @@ geom_brep::ended_by_write!(JoinRefusal);
 impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// The door [`Construct::join_edges`](crate::construction::Construct::join_edges) forwards to;
     /// documented there.
+    // pcurve-posture: Completes — kills through `kev_describing`, on that entry's terms, drops the
+    // dead cells' rows, and derives the faces the joined edge bounds whole again
+    // (`complete_kept_faces`): the description's site rows can stand over the interval the kept
+    // edge had
     pub(crate) fn join_edges(
         &mut self,
         band: Band,
@@ -1352,6 +1359,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
 
     /// The door [`Construct::join_edges_within`](crate::construction::Construct::join_edges_within) forwards to;
     /// documented there.
+    // pcurve-posture: Completes — `join_edges` over the vertices it is handed, on the same terms
     pub(crate) fn join_edges_within(
         &mut self,
         band: Band,
@@ -1390,6 +1398,8 @@ fn join_all<T: Decide + crate::props::AtRestPolicy>(
         let pass = Pass::of(body, free);
         let mut next = None;
         for (w, _) in body.vertices().filter(|&(w, _)| within(w)) {
+            // question-mark: not-a-search — join_all is a fixpoint: each join is read on the body
+            // the last one left.
             if let Some(j) = joinable(body, w, &pass, band).map_err(BooleanError::JoinUndecided)? {
                 next = Some((w, j));
                 break;
@@ -1408,6 +1418,8 @@ fn join_all<T: Decide + crate::props::AtRestPolicy>(
         if let Some(gone) = body.get_edge(join.gone) {
             dead.extend([gone.he_plus, gone.he_minus]);
         }
+        // question-mark: not-a-search — join_all is a fixpoint: each join is read on the body the
+        // last one left.
         join_one(body, w, &join, band, tol)?;
         complete_kept_faces(body, join.kept, tol);
         // A closed join's survivor is conventional unless another edge
@@ -1784,7 +1796,9 @@ mod crease {
             Vec3::new(c(1.0), c(0.0), c(0.0)),
         );
         let mut body = fresh_keyed_body::<T>();
-        let seed = body.mvfs(p3(1.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(p3(1.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let sphere = body
             .set_face_surface(
                 seed.face,
@@ -1797,7 +1811,7 @@ mod crease {
                         ),
                         radius: geom::Radius::fixture(c(1.0), geom_core::Tol::witness()),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -1840,7 +1854,7 @@ mod crease {
                 ),
                 FaceSurface::Shared {
                     key: plane,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )
@@ -2137,7 +2151,9 @@ mod conventional {
     fn only_a_lone_self_loops_vertex_is_conventional() {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
-        let born = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let born = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         assert!(!is_conventional_vertex(&body, born.vertex), "a lone vertex");
         let closed = body
             .mef_chord(
@@ -2807,7 +2823,7 @@ mod class_zero_rows {
             Vec3::unit_x(),
         );
         let mut body = Body::<T>::new();
-        let seed = body.mvfs(p3(east), true).unwrap();
+        let seed = body.mvfs(p3(east), geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
@@ -2815,7 +2831,7 @@ mod class_zero_rows {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                     radius: geom::Radius::fixture(c(1.0), geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -3476,12 +3492,12 @@ mod pair_carrier {
             geom_brep::EdgeCurveSpec::arc_of_circle(k, c(u1), c(u0 + TAU)).unwrap()
         };
         let mut body = Body::<T>::new();
-        let seed = body.mvfs(p3(east), true).unwrap();
+        let seed = body.mvfs(p3(east), geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: unit_sphere(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -3504,7 +3520,7 @@ mod pair_carrier {
                 geom_brep::EdgeCurveSpec::arc_of_circle(lower, c(t0), c(t1)).unwrap(),
                 FaceSurface::New {
                     surface: unit_sphere(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )

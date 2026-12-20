@@ -264,6 +264,7 @@ impl<T: SpanLocate> BandedLu<T> {
                 let f = self.first[i];
                 while dropped < f {
                     let y = x[dropped][c];
+                    // copysign-mint: asked — the dropped L zero takes its pivot's sign (f64 only)
                     let l = 0.0f64.copysign(at(dropped, dropped).value_channel());
                     if !y.value_channel().is_finite() {
                         poison = poison.or(Some((l, y)));

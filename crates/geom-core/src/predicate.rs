@@ -157,8 +157,9 @@
 use core::fmt;
 
 use crate::spline::SpanLocate;
-use crate::told::{self, Dimension, Told};
+use crate::told::{self, Dimension, Tell, Told};
 use crate::tolerance::{Tol, eps_min};
+use quantity::Notation;
 
 /// The **default** ambiguity multiplier K = 10, re-exported from the
 /// tolerance module: a band's `escalate` threshold is K times its
@@ -2176,7 +2177,8 @@ impl Shows {
         match self {
             Self::Offer(v) => format!(
                 "Recourse: {lever}, or, if this {size} is intended, tighten the tolerance below \
-                 {v}"
+                 {}",
+                v.told_in(Notation::CANONICAL)
             ),
             Self::NoSize | Self::Refused => match refused {
                 RefusedReading::AsShown => lever_recourse(lever, no_size),
@@ -2250,8 +2252,9 @@ impl FileCoincidence {
         otherwise: &str,
     ) -> String {
         let eps_in = self.eps_in;
-        let eps_shown =
+        let eps_told =
             Told::given_reading(told::Reading::value(eps_in), Dimension::Length).of_the_tolerance();
+        let eps_shown = eps_told.told_in(Notation::CANONICAL);
         let recourse = "Recourse: re-export the file more precisely";
         let within = match miss {
             MissReading::Banded(margin, band) => match margin.magnitudes() {
@@ -2798,8 +2801,9 @@ impl MarginDiag {
             ..
         } = words;
         let eps_in = file.eps_in;
-        let eps_shown =
+        let eps_told =
             Told::given_reading(told::Reading::value(eps_in), Dimension::Length).of_the_tolerance();
+        let eps_shown = eps_told.told_in(Notation::CANONICAL);
         let (Some((near, _)), Some(within)) = (self.magnitudes(), self.within(eps_in)) else {
             return self.sized_recourse(band, words);
         };
@@ -2819,8 +2823,9 @@ impl MarginDiag {
                  with its uncertainty declared below {} and tighten the tolerance below \
                  {}",
                 Told::at_most_reading(told::Reading::value(near), Dimension::Length, None)
-                    .of_the_tolerance(),
-                below
+                    .of_the_tolerance()
+                    .told_in(Notation::CANONICAL),
+                below.told_in(Notation::CANONICAL)
             ),
             Shows::Floor => format!("{untold} Recourse: {lever}; {}", floor_note(size)),
             // Decided at this tolerance already, yet a size the file cannot
@@ -4675,7 +4680,9 @@ mod tests {
         let typed = band.offer_deciding(above).unwrap();
         let told = format!("{} m", Readable(typed));
         assert!(EPS_MIN < typed && typed <= offered, "{told}");
-        let unfloored = Told::at_most(&offered, Dimension::Length).to_string();
+        let unfloored = Told::at_most(&offered, Dimension::Length)
+            .told_in(Notation::CANONICAL)
+            .to_string();
         let on_the_grid: f64 = unfloored.trim_end_matches(" m").parse().unwrap();
         assert!(
             on_the_grid <= EPS_MIN,
@@ -5024,7 +5031,7 @@ mod tests {
                  declared below {} m and tighten the tolerance below {}",
                 head(eps_in, partly),
                 Readable(near),
-                band.offer_told(near).unwrap()
+                band.offer_told(near).unwrap().told_in(Notation::CANONICAL)
             )
         };
         let both = |eps_in: f64, near: f64| offer(eps_in, near, false);

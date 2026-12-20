@@ -1205,6 +1205,7 @@ fn told_turns<const N: usize>(
     read: impl Fn(usize) -> [Interval; N],
     capped: impl Fn(usize) -> bool,
 ) -> [Interval; N] {
+    // period: angle — an angle by construction at f64, where Period::angle() would read the same τ
     let eighth = core::f64::consts::TAU / 8.0;
     let told = |t: Interval| t.is_certified() && t.width() < eighth;
     let mut scale = 1;

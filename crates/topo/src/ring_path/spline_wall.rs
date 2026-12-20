@@ -244,7 +244,11 @@ impl<V: Decide<Value = V>> WallPath<V> {
     /// The path's arrival, its arm, and the left normal of a chord that
     /// travels along `travel` where the path arrives, on a face of sense
     /// `sense`: the face's outward normal there crossed with `travel`.
-    pub(super) fn arriving(&self, sense: bool, travel: Vec3<V>) -> (Vec3<V>, Vec3<V>, Lever<V>) {
+    pub(super) fn arriving(
+        &self,
+        sense: geom_brep::FaceSense,
+        travel: Vec3<V>,
+    ) -> (Vec3<V>, Vec3<V>, Lever<V>) {
         let outward = geom_brep::OutwardNormal::from_chart(self.normal, sense).vec();
         (self.arrival, outward.cross(travel), self.reach)
     }

@@ -610,17 +610,21 @@ fn point_at(
         return chart;
     }
     match *surface {
+        // atan2: chart — the chart's own closed form
         Surface::Cylinder { .. } => [copy(Real::atan2(y, x), chart[0]), h],
         Surface::Cone { .. } => {
             // The mirror nappe (`v < 0`) runs along −radial(u).
             let nappe = if h < 0.0 { -1.0 } else { 1.0 };
+            // atan2: chart — the chart's own closed form
             [
                 copy(Real::atan2(nappe * y, nappe * x), chart[0]),
                 nappe * Real::sqrt(rho.powi(2) + h.powi(2)),
             ]
         }
+        // atan2: chart — the chart's own closed form
         Surface::Sphere { .. } => [copy(Real::atan2(y, x), chart[0]), Real::atan2(h, rho)],
         Surface::Torus { ring, .. } => {
+            // atan2: chart — the chart's own closed form
             let v = copy(Real::atan2(h, rho - ring.major_radius()), chart[1]);
             let quarter = 0.25 * turn;
             if (a[1] - b[1]).abs() >= half
@@ -629,6 +633,7 @@ fn point_at(
             {
                 return chart;
             }
+            // atan2: chart — the chart's own closed form
             [copy(Real::atan2(y, x), chart[0]), v]
         }
         _ => chart,

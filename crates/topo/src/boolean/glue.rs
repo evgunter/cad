@@ -782,9 +782,10 @@ fn face_read(kind: geom::SurfaceKind, partner: &[geom::SurfaceKind]) -> bool {
 /// **The record a coincidence the section value decided is kept as**:
 /// the relation it decides and its own site. A cone's apex on its
 /// partner keeps none: it is a point of the section, a node or a touch,
-/// not a relation of the two carriers, and no carried component ends
-/// there (`NoCarrier::ConeNode`, `NoCarrier::ApexTouch`), so the join
-/// refuses the pair where the faces meet.
+/// not a relation of the two carriers. A touch carries no component
+/// there (`NoCarrier::ApexTouch`); a node's arcs are carried to it, but
+/// the join's node pass reads no cone face (`node::mint_nodes`), so the
+/// join refuses the pair where the faces meet.
 fn coincidence_site(
     decided: geom_brep::Coincident,
 ) -> Option<(crate::Relation, crate::DecisionSite)> {

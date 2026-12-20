@@ -357,7 +357,7 @@ fn a_degraded_curved_fit_goes_red_at_tier_three() {
         face,
         FaceSurface::Slot {
             slot: planted,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -450,7 +450,7 @@ fn a_skinned_base_approx_face_earns_the_germ_pair_refusal() {
         face,
         FaceSurface::Slot {
             slot: crate::common::approx::fitted(&approx, 1e-5),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the attach-layer door accepts a live face");

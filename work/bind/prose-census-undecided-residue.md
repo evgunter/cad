@@ -2,11 +2,12 @@
 id: prose-census-undecided-residue
 kind: issue
 title: the prose census leaves 28 renderings undecided: positional {:?} over untyped expressions, and the Real scalar
-status: open
+status: closed
 opened: 2026-09-04
 refs: [census-cannot-type-a-nested-pattern-binding]
 priority: P4
 cost: E
+closed: 2026-12-17
 ---
 
 
@@ -140,3 +141,7 @@ one named field of a binding (`ident.field`, through a `Box`) as the
 struct declares it, beside `ident.0`. That decided `ContainError`'s
 three new field renderings and `OffsetFitError`'s two (`window.u`,
 `window.v`), whose roster line is gone.
+
+## Closed
+
+2026-12-17. `crates/pncad-py/src/prose_census.rs` is deleted (PR 9505 point 2, Ev approved): its type resolver, its `UNDECIDED`, `KNOWN_BRACED` and `KNOWN_DEBUG_RAISES` rosters and its four slow-set rows. The rule it approximated is now held whole by `scripts/gates/prose-no-debug.sh`: no renderer formats with `Debug`, so no type has to be resolved and nothing is undecided.

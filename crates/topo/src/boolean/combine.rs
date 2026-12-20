@@ -371,6 +371,12 @@ pub enum PlacedGraftError {
 /// [`PlacedGraftError::Move`]: the map refused, or the image is past the
 /// session box. [`PlacedGraftError::Graft`]: the graft's own refusal,
 /// `dst` deep-unchanged.
+// pcurve-posture: Transfers — the graft — see `graft_disjoint_all_keyed`; a placed source's image
+// is its data under a proper motion, which carries every pcurve row unchanged (a chart image is a
+// parameter-space fact), then grafted
+// tier1: survives — sugar over an asserting operator: moves the source into a fresh image (a new
+// body, `dst` untouched), then calls `graft_disjoint_all_keyed` on `dst` — same body, same
+// assertion
 pub fn graft_placed<T: geom_core::Decide + crate::AtRestPolicy>(
     dst: &mut Body<T>,
     src: crate::Seat<'_, T>,

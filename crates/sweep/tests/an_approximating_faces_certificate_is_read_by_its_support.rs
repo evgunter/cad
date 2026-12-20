@@ -32,7 +32,7 @@ fn minted() -> (Body<f64>, FaceKey) {
         cap,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(planar_patch(1.0))),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the cap takes a NURBS surface");
@@ -193,7 +193,7 @@ fn the_plain_doors_refuse_an_approximating_surface() {
         cap,
         FaceSurface::New {
             surface,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     );
     assert!(

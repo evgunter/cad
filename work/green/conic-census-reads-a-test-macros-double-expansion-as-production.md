@@ -77,3 +77,5 @@ pinned at 0. That file is `#[cfg(test)]`, compiled twice by `#[path]`
 (`at_f64.rs`, `at_interval.rs`), so the `lib` test harness reports each
 span twice, which the census's rule reads as production.
 `embed/wedge-clears` merged with that main reads the same three.
+
+- 2026-12-15 (CIW, branch `census/conic-centre-counts`): `conic_centre_census.py` no longer counts the frame mints or the centre-door reads. Their pins are deleted, and each use's `#[expect(reason)]` is its marker. So the frame-mint instance above can no longer red this census. The "reported twice" proxy still decides production for the `Centre` datum doors it does count, and for `system_libm_census.py`.

@@ -5645,6 +5645,7 @@ fn unit_from_components<T: Decide>(dx: T, dy: T, tol: Tol) -> Result<UnitVec2<T>
 fn chord_director<T: Real>(d: Vec2<T>) -> UnitVec2<T> {
     let witness = d.norm_witness();
     if !is_finite_length(witness) {
+        // atan2: user — an angle the user states or reads
         return UnitVec2::of_angle(d.y.atan2(d.x));
     }
     if geom_core::is_exact_zero(witness) {
@@ -7459,22 +7460,29 @@ mod tests {
         let anchor_lever = |setback: f64, fit_reach: f64| {
             LegFit::new(FilletLegCarrier::Line, setback, 1.0, fit_reach)
                 .anchor_at_least
+                .told_in(Notation::CANONICAL)
                 .to_string()
         };
         assert_eq!(anchor_lever(0.400_000_000_12, 5e-10), "0.4000000002 m");
         // A reach finer than the grid holds the spelling inside it.
         assert_eq!(anchor_lever(0.400_000_000_123_4, 5e-12), "0.400000000124 m");
         assert_eq!(
-            radius_lever(0.15_f64, 0.15 - 3.75e-10).to_string(),
+            radius_lever(0.15_f64, 0.15 - 3.75e-10)
+                .told_in(Notation::CANONICAL)
+                .to_string(),
             "0.15 m"
         );
         assert_eq!(
-            radius_lever(0.361_629_480_311_458_f64, 0.361_629_480_0).to_string(),
+            radius_lever(0.361_629_480_311_458_f64, 0.361_629_480_0)
+                .told_in(Notation::CANONICAL)
+                .to_string(),
             "0.3616294803 m"
         );
         // A radius window finer than the grid holds the spelling too.
         assert_eq!(
-            radius_lever(0.361_629_480_311_4_f64, 0.361_629_480_311_4 - 5e-12).to_string(),
+            radius_lever(0.361_629_480_311_4_f64, 0.361_629_480_311_4 - 5e-12)
+                .told_in(Notation::CANONICAL)
+                .to_string(),
             "0.36162948031 m"
         );
     }
@@ -7524,12 +7532,12 @@ mod tests {
         };
         assert_ne!(0.7_f64 / 0.1, 7.0, "the premise: the quotient is noisy");
         assert_eq!(angle.as_given(), None, "len / r is derived, not authored");
-        assert_eq!(angle.to_string(), "7 rad");
+        assert_eq!(angle.told_in(Notation::CANONICAL).to_string(), "7 rad");
         let PathError::DegenerateArcSpec { value } = gates(0.0) else {
             panic!("a zero length names no arc");
         };
         assert_eq!(value.as_given(), Some(0.0));
-        assert_eq!(value.to_string(), "0 m");
+        assert_eq!(value.told_in(Notation::CANONICAL).to_string(), "0 m");
         // A sweep angle is the author's own.
         let Err(PathError::ArcSweepNotShortOfFullTurn { angle }) =
             verbs::sweep_gates(0.1, verbs::SweepDatum::Angle(7.0_f64), band)

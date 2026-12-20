@@ -297,7 +297,7 @@ fn a2_a_cylinder_parts_reach_is_at_least_its_far_rim() {
 fn a4_a_pending_face_refuses_typed() {
     let mut body = topo::Body::<f64>::new();
     let made = body
-        .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
         .expect("the seed vertex-face-shell");
     let refusal =
         editor_core::mate::body_reach(&body, band()).expect_err("a pending face has no bound");

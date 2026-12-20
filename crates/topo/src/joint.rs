@@ -163,14 +163,20 @@ impl Deck {
         periods: crate::pcurves::ChartPeriods<T>,
     ) -> Option<Pcurve<T>> {
         let mut out = if self.twin {
+            // chart-branch: mover — Deck::apply, the lift's own mover of an image by a decided
+            // element
             crate::pcurves::sphere_twin(surface, image)?
         } else {
             image.clone()
         };
         if self.v != 0 {
+            // chart-branch: mover — Deck::apply, the lift's own mover of an image by a decided
+            // element
             out = crate::pcurves::shift_v_branch(&out, self.v, periods.v()?);
         }
         if self.u != 0 {
+            // chart-branch: mover — Deck::apply, the lift's own mover of an image by a decided
+            // element
             out = out.shift_branch(self.u, periods.u()?);
         }
         Some(out)
@@ -339,11 +345,13 @@ mod tests {
     /// A kill's sum is the composition along the bridged path.
     #[test]
     fn a_kill_sums_its_two_elements() {
+        // chart-branch: maker — the type's own algebra's rows
         let a = JointElement(Deck {
             u: 1,
             v: 0,
             twin: false,
         });
+        // chart-branch: maker — the type's own algebra's rows
         let b = JointElement(Deck {
             u: -1,
             v: 1,
@@ -351,6 +359,7 @@ mod tests {
         });
         assert_eq!(
             a.then(b),
+            // chart-branch: maker — the type's own algebra's rows
             JointElement(Deck {
                 u: 0,
                 v: 1,
@@ -358,6 +367,7 @@ mod tests {
             })
         );
         for deck in all() {
+            // chart-branch: maker — the type's own algebra's rows
             let e = JointElement(deck);
             assert_eq!(e.inverse().inverse(), e, "{e:?}");
             assert_eq!(e.then(e.inverse()), JointElement::IDENTITY, "{e:?}");

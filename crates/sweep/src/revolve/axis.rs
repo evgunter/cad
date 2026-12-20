@@ -267,6 +267,8 @@ pub(super) fn turn_past<T: geom_core::SpanLocate>(
     };
     let y = along * (from.x * toward.y - from.y * toward.x);
     let x = from.dot(toward);
+    // atan2: past-at-real — arc_past's (0, τ] read at T: Real, where Azimuth::near (Decide) does
+    // not apply
     let to_point = T::pi() + (T::zero() - y).atan2(T::zero() - x);
     to_point - arc.angle_swept(turn)
 }
@@ -360,6 +362,7 @@ impl<T: geom_core::SpanLocate> RadialReach<T> {
                     let toward = |toward: Vec2<T>| {
                         let p = arc.centre + toward * arc.radius;
                         let held = T::zero() - turn_past(s.start, arc, turn, toward);
+                        // copysign-mint: asked — the radial extent takes the held side's sign
                         (frame.r(p) - at).abs().copysign(held)
                     };
                     hi = hi.max(at + toward(e_r));
@@ -446,7 +449,7 @@ pub(super) enum WallClass<T: Real> {
         /// left of the canonical traversal; the profile lives at
         /// r ≥ 0 — see `classify_segment`), never from sampled
         /// normals.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
 }
 
@@ -701,7 +704,10 @@ pub(super) fn classify_segment<T: Decide>(
                 })?;
                 return Ok(WallClass::Wall {
                     kind: WallKind::Cylinder { radius },
-                    sense: !matches!(canonical(sz), Sign::Negative),
+                    sense: geom_brep::FaceSense::of_same_sense(!matches!(
+                        canonical(sz),
+                        Sign::Negative
+                    )),
                 });
             }
             if matches!(sz, Sign::Zero) {
@@ -712,7 +718,9 @@ pub(super) fn classify_segment<T: Decide>(
                     // The chart's normal is the AUTHORED axis
                     // ([`AxisFrame::chart`]), against this frame's
                     // where it is reflected.
-                    sense: !matches!(canonical(sr), Sign::Positive) != frame.reflected,
+                    sense: geom_brep::FaceSense::of_same_sense(
+                        !matches!(canonical(sr), Sign::Positive) != frame.reflected,
+                    ),
                 });
             }
             // Oblique: the generator crosses the axis at the affine
@@ -732,15 +740,19 @@ pub(super) fn classify_segment<T: Decide>(
                     apex_sk,
                     half_angle,
                 },
-                sense: !matches!(canonical(sz), Sign::Negative),
+                sense: geom_brep::FaceSense::of_same_sense(!matches!(
+                    canonical(sz),
+                    Sign::Negative
+                )),
             })
         }
         SegmentKind::Arc { arc, turn, .. } => {
             let Arc2 { centre, radius, .. } = arc;
             // Arc walls' sense (doc above), through the shared rule —
             // the same body extrude's cylinder walls read.
-            let sense =
-                crate::swept::centre_on_material_side(if reverse { turn.reversed() } else { turn });
+            let sense = geom_brep::FaceSense::of_same_sense(crate::swept::centre_on_material_side(
+                if reverse { turn.reversed() } else { turn },
+            ));
             let rc = frame.r(centre);
             // The arc's interior against the axis: whether it reaches
             // `m = c − r·ê_r`, its circle's point of least radius
