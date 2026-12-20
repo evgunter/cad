@@ -44,3 +44,15 @@ They differ on (1) how the hand-over between head and rest is certified: two lev
 - B judges A's ε gap a new dial, while A takes ε as the model's own precision.
 
 Not agreed; round 2 runs.
+
+## Round 2 (dispatched by 03:2xZ)
+
+Both designers were resumed with the same message but for the label and the path. Each got a private copy of the other's first report, whole, plus where the two meet and six differences:
+1. how the hand-over is certified;
+2. what each certifies that the other refuses;
+3. whether ε is the model's precision or a new dial;
+4. whether a sign is feasible and what it costs;
+5. the premise that the literal text refuses every such edge;
+6. the DESIGN text.
+
+The ask: what moved, whether its own argument is answered, a whole final state with text, and, if still apart, the split as a decision. Measurement on the crate is allowed, read only.
