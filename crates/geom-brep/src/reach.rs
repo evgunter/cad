@@ -195,6 +195,10 @@ impl<T: Decide> ReachBounds<'_, T> {
     /// ([`REACH_FOLD_BINDS`]) the arm is the reach and no cover is read.
     /// `None` where neither bounds the reach.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a bound from above decides nothing: its escalation is not a cause, its verdicts are kept"
+    )]
     pub fn above(self, band: Band) -> Option<Lever<T>> {
         let cover = |above| match above {
             Above::Exact => Some(self.points),

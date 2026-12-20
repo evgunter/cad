@@ -448,7 +448,7 @@ pub fn analyzed_box<P>(doc: &Doc<P>, policy: &AnalysisPolicy) -> AnalyzedBox {
 /// nominals. The session refusal guards the binding only: a value bound
 /// inside a session and read after it ends is read as `T` alone, which
 /// the state with no spelling for a session-less span closes
-/// (`work/boxfinish/a-sym-value-bound-in-a-session-is-read-after-it-as-plain-interval.md`).
+/// (`work/readreach/a-sym-value-bound-in-a-session-is-read-after-it-as-plain-interval.md`).
 pub trait AxisScalar: geom_core::Real {
     /// The value an axis over the offset span `[lo, hi]` binds, or why
     /// this scalar does not bind it.

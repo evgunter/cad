@@ -2000,3 +2000,39 @@ still calls the bar less the ring untraced — the carrier moves it.
   - whether the leaning-square pin's `Embedded` at ε 1e-6 is wrong, which would make it a P0;
   - whether four of its (c) rows move once `embed/no-run-gate` is merged with main;
   - the document box re-read after BOXFINISH's read door (PR 8459).
+
+## 2026-12-20 04:55Z — the edge fork reopened and re-agreed; share-nothing re-scoped (orchestrator)
+
+- **The rest-of-an-edge lane measured the agreed answer and it is not feasible with today's head reading** (`embed/rest-of-an-edge` @`e91c693c62`, WIP):
+  - Near the other face's trim, the head's bound from above rests on boundary points and overshoots by about 1/sin. Valid bodies are refused: the neck at 100 bands (4 of 48 rests) and a slotted pyramid (8, plus 12–16 at the budget).
+  - Rests cost up to about 600× the walk.
+  - `[ev]` came off PR 9619 while the designers re-weighed it (comment on the PR).
+- **Round 3 crossed.** One designer held two levels: the overshoot is placement's band margin, PR 8521's approved and unbuilt mend. The other moved to a sign (within, rising, rest).
+- **Round 4 re-agreed on two levels**, with the `[ev]` text as sent.
+  - The overshoot is second order in a decided point's offset from the foot. Once placement decides at the trim's certified error, a ball around the foot suffices for any trim.
+  - The 600× was measured with the fringe window open.
+  - Both made it conditional on the lane's re-run with that mend behind a switch: the table again, a loose-trim fixture, rest time at band + ε/2 against two bands, and head time near the cut.
+  - Record: `analysis/design-fork/where-an-edge-first-leaves-the-band`, rounds 3–4.
+- **Filed** `placement-decides-at-the-trims-certified-error-in-both-steps` (P1, unit): PR 8521 item 1, approved and never carried by a row. The rest-of-an-edge row names it as its blocker.
+- **The share-nothing unit is re-scoped.** Its witness is a walk window spanning the whole turn of a quarter-turn cylinder face; the cells past the trim stay undecided. With those cells decided, main's walk reads the body Embedded. So no part ask and no interior step are built (the possible fork is gone), and the unit is now the window/region fix. Coupling note on EMBEDWALK's log.
+- **Two smaller results:**
+  - The leaning-square red at ε 1e-6 is not a wrong answer: the faces are 4.2 bands apart and cleared by box separation. The pin is stale at that ε; the row is lowered to P3 on `embed/p1-remeasure`.
+  - A parity measurement is out (`embed/census-question-parity`): the question against every in-solid touch the census finds today.
+
+## 2026-12-20 05:40Z — the edge fork back to Ev; the placement mend dispatched (orchestrator)
+
+- **The lane's re-run under placement at ε** (`embed/rest-of-an-edge` @`68fde6ed2d`, a test-only switch):
+  - no valid rest reads InBand;
+  - the pyramid's head ratio goes from 0.7071 to 1.0000;
+  - the pinch at 0.5 bands is still refused;
+  - a rest starting at band + ε/2 costs 1.0–3.3× one starting at two bands;
+  - about 98% of today's cuts were fringe, a window the mend closes.
+- **The neck failure was the lane's own head bug.** The head took the foot on a curved boundary arc by chord projection; a Gauss-Newton foot fixes it.
+- **Pyramid s=1e-6:** 4 rests end at RUN_CUTS. They clear from two bands, so they are stalls.
+- **Both designers hold two levels** (round 5, `draw.md`). Designer A asks for the sign check on those 4 rests before feasibility is claimed.
+- **PR 9619 is back to Ev with `[ev]`.** Its body names the dependency on the placement mend and three open items: the loose-trim fixture, the 4 budget rests, and the EMBEDCORNER witnesses. The fork-log row now records rounds 3–5.
+- **`placement-decides-at-the-trims-certified-error-in-both-steps` is dispatched** to the same lane on `embed/placement-at-certified-error`, cut from main.
+  - The margin is each edge's own certified error, never an assumed ε.
+  - The loose-trim fixture is in its scope.
+  - Review will be dual-tier.
+  - rest-of-an-edge merges it once it lands, then owes the stall stop and the sign check on the 4.
