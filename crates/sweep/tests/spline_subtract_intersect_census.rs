@@ -569,6 +569,84 @@ fn a_cavity_with_its_spline_walls_unreversed_is_refused_at_the_gate() {
     );
 }
 
+/// The loft prism's sections scaled to `h` (the square `2h` across, the
+/// trapezoid's bottom corners flared to `±1.375h`), lofted over
+/// `z ∈ [0, 2]` at the prism's v-degree: a needle `2h` across.
+fn needle(h: f64) -> topo::Body<f64> {
+    let section = |s: f64| {
+        vec![ProfileLoop::polygon(
+            [(-s, -h), (s, -h), (h, h), (-h, h)]
+                .into_iter()
+                .map(|(x, y)| Point2::new(x, y)),
+        )]
+    };
+    sweep::loft_body::<f64>(
+        &[section(h), section(1.375 * h), section(h)],
+        &stacked_at(&[0.0, 1.0, 2.0]),
+        2,
+        tol(),
+    )
+    .expect("the needle lofts")
+    .body
+    .into_body()
+}
+
+/// **A wrong-sense cavity whose every aimed ray is set aside is refused
+/// at the gate** (`work/boxfinish/a-shell-whose-rays-read-nothing-takes-its-role-off-its-own-volume-so-a-wrong-sense-cavity-can-pass-check-10.md`).
+/// `brick ∖ needle`, the needle [`needle`] `60ε` across, builds a cavity
+/// with sense-false NURBS walls; flipping each back leaves the cavity's
+/// shell wound the wrong way, as in
+/// [`a_cavity_with_its_spline_walls_unreversed_is_refused_at_the_gate`].
+/// Here no aimed ray at any of the shell's six faces reads its side:
+/// each passes in band of the needle's edges and is set aside. The side
+/// reader then takes the shell's role off its own volume, which a spline
+/// face's winding-derived flux signs the same whatever its `sense`, so
+/// the volume reads a cavity. Check 6 reads no spline face's `sense`,
+/// so check 10's role count is the gate's one reading of these walls.
+#[test]
+#[ignore = "red on main: the gate accepts the wrong-sense needle cavity. Run: cargo nextest run \
+            -p sweep --test all --run-ignored only -E \
+            'test(=spline_subtract_intersect_census::a_wrong_sense_cavity_whose_rays_are_all_set_aside_is_refused_at_the_gate)'"]
+fn a_wrong_sense_cavity_whose_rays_are_all_set_aside_is_refused_at_the_gate() {
+    let t = tol();
+    let band = Band::linear(t).expect("the run's band");
+    let needle = finished("the needle", needle(30.0 * t.eps()), t);
+    let (b, _) = brick((-1.0, 1.0), (-1.0, 1.0), (-1.0, 3.0));
+    let around = finished("the brick around", b, t);
+    let Ok(BooleanResult::Body(cavity)) = topo::subtract(&around, &needle, t) else {
+        panic!("brick ∖ needle builds");
+    };
+    let cavity: topo::Body<f64> = (*cavity.body).clone();
+    let walls = spline_walls(&cavity);
+    assert_eq!(walls.len(), 4, "the cavity's four NURBS walls");
+    assert!(
+        walls.iter().all(|&(_, sense)| !sense),
+        "the cavity's walls are sense-false"
+    );
+    let mut wrong = cavity;
+    for &(k, _) in &walls {
+        wrong = wrong
+            .flipped_face_sense_for_tests(k, geom_core::Tol::witness())
+            .unwrap();
+    }
+    let shells = topo::test_support::shell_aims(&wrong, band);
+    assert_eq!(
+        shells
+            .iter()
+            .filter(|s| s.starts_with("Ok(Unread { aimed: 6,"))
+            .count(),
+        1,
+        "every aimed ray at the cavity's six faces is set aside: {shells:?}"
+    );
+    let Err(refused) = topo::finish(topo::Built::of(wrong), t) else {
+        panic!("the gate refuses the wrong-sense cavity, and accepted it");
+    };
+    assert!(
+        format!("{refused:?}").contains("SolidOuterShells"),
+        "the cavity's shell reads as a second outer shell: {refused:?}"
+    );
+}
+
 /// **A lofted cylinder flush on a brick's face builds every op, held to
 /// its volume**: each spline wall's round rim lies in the brick's plane.
 /// Where the op reaches the join, the germ along the rim rides the plane
