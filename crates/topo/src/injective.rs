@@ -3482,6 +3482,14 @@ impl Partials<Vec3<Interval>> {
     }
 }
 
+/// **Which of `n·Φ`'s partials a reader reads** ([`Presented::dotted`]):
+/// the first ones and the mixed one, or all five.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Order {
+    First,
+    Second,
+}
+
 /// **`n·Φ`'s partials over a rectangle** ([`Presented::dotted`]), and
 /// whether they were read in the carrier's frame.
 #[derive(Clone, Copy, Debug)]
@@ -3511,9 +3519,9 @@ struct Presented<'a> {
 struct Cache {
     jet: std::cell::OnceCell<(Vec3<Interval>, Vec3<Interval>, Vec3<Interval>)>,
     image: std::cell::OnceCell<Point3<Interval>>,
-    /// [`Presented::dotted`]'s last few readings, by direction and
-    /// rectangle: a cell's readers ask the same few again.
-    dotted: std::cell::RefCell<Vec<([u64; 10], Dotted)>>,
+    /// [`Presented::dotted`]'s last few readings, by direction,
+    /// rectangle and order: a cell's readers ask the same few again.
+    dotted: std::cell::RefCell<Vec<([u64; 10], Order, Dotted)>>,
 }
 
 /// What presenting a face in a cell came to.
@@ -3771,6 +3779,17 @@ impl<'a> Presented<'a> {
     /// are the world jets dotted with `n`: `Φ_x, Φ_y, Φ_xy` as
     /// [`Self::jet_on`] reads them, the two others off the chart's jet.
     fn dotted(&self, n: Vec3<Interval>, x: (f64, f64), y: (f64, f64)) -> Dotted {
+        self.dotted_to(Order::Second, n, x, y)
+    }
+
+    /// [`Self::dotted`] for a reader of the first partials and the mixed
+    /// one alone: off the world jets, `Φ_xx` and `Φ_yy` are not read and
+    /// are the whole line.
+    fn dotted_first(&self, n: Vec3<Interval>, x: (f64, f64), y: (f64, f64)) -> Dotted {
+        self.dotted_to(Order::First, n, x, y)
+    }
+
+    fn dotted_to(&self, order: Order, n: Vec3<Interval>, x: (f64, f64), y: (f64, f64)) -> Dotted {
         let key = {
             let mut k = [0; 10];
             for (slot, b) in k.iter_mut().zip([
@@ -3789,7 +3808,13 @@ impl<'a> Presented<'a> {
             }
             k
         };
-        if let Some((_, d)) = self.cache.dotted.borrow().iter().find(|(k, _)| *k == key) {
+        if let Some((_, _, d)) = self
+            .cache
+            .dotted
+            .borrow()
+            .iter()
+            .find(|(k, o, _)| *k == key && (*o == order || *o == Order::Second))
+        {
             return *d;
         }
         let (u, v) = self.chart(iv(x), iv(y));
@@ -3813,11 +3838,19 @@ impl<'a> Presented<'a> {
                 } else {
                     self.jet_on(x, y)
                 };
+                let (fxx, fyy) = match order {
+                    Order::Second => {
+                        let j = self.partials(x, y);
+                        (j.xx, j.yy)
+                    }
+                    Order::First => (whole_space(), whole_space()),
+                };
                 let world = Partials {
                     x: fx,
                     y: fy,
+                    xx: fxx,
                     xy: fxy,
-                    ..self.partials(x, y)
+                    yy: fyy,
                 };
                 Dotted {
                     of: world.dot(n),
@@ -3829,7 +3862,7 @@ impl<'a> Presented<'a> {
         if cache.len() == 8 {
             cache.remove(0);
         }
-        cache.push((key, read));
+        cache.push((key, order, read));
         read
     }
 
@@ -18868,13 +18901,15 @@ fn rates_on<const N: usize>(
             psi.rate(image, f)
         });
     };
-    let Dotted { of: d, framed } = p.dotted(n, x, y);
-    if framed || !c1_chart(p.surface) {
+    let c1 = c1_chart(p.surface);
+    let order = if c1 { Order::Second } else { Order::First };
+    let Dotted { of: d, framed } = p.dotted_to(order, n, x, y);
+    if framed || !c1 {
         return axes.map(|axis| d.along(axis));
     }
     let (xm, ym) = (geom::mid_param(x.0, x.1), geom::mid_param(y.0, y.1));
     let (sx, sy) = (iv((x.0 - xm, x.1 - xm)), iv((y.0 - ym, y.1 - ym)));
-    let m = p.dotted(n, (xm, xm), (ym, ym)).of;
+    let m = p.dotted_first(n, (xm, xm), (ym, ym)).of;
     axes.map(|axis| {
         let (wx, wy) = match axis {
             Axis::U => (d.xx, d.xy),
@@ -19761,7 +19796,7 @@ fn sign_on(
             if !((side(*s, a) && side(*t, b)) || banded()) {
                 return None;
             }
-            let sine = p.dotted(n, p.x, p.y).of.xy / (n.norm() * fxy.norm());
+            let sine = p.dotted_first(n, p.x, p.y).of.xy / (n.norm() * fxy.norm());
             departing(sine * at(Side::into(*s) * Side::into(*t)))
         }
         Zero::Curve(s, c) => {
@@ -23378,7 +23413,10 @@ pub(crate) fn monotone(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)
     let l1 = lift(a * i11 + b * i12);
     let l2 = lift(a * i12 + b * i22);
     let rect = Presented::bare(surface, u, v);
-    let (j1, j2) = (rect.dotted(l1, u, v).of, rect.dotted(l2, u, v).of);
+    let (j1, j2) = (
+        rect.dotted_first(l1, u, v).of,
+        rect.dotted_first(l2, u, v).of,
+    );
     let (m11, m12, m21, m22) = (j1.x * at(du), j1.y * at(dv), j2.x * at(du), j2.y * at(dv));
     let half = at(0.5);
     let p12 = (m12 + m21) * half;
