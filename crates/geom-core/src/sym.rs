@@ -5728,6 +5728,13 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
         self.own_number().certified_bracket()
     }
 
+    const DOOR: bool = true;
+
+    fn door_bracket(self) -> Option<(f64, f64)> {
+        let over = read::LaneBox::over_a_box(self.own_number())?;
+        read::bracket(self.node(), over).map(|x| (x.lo(), x.hi()))
+    }
+
     fn carried<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
         record: C,
     ) -> <Self as Real>::Carries<C> {

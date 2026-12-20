@@ -150,3 +150,31 @@ The list above is from 2026-12-13. This is the same census on PR 9104's head aft
   - `props/quad/projected_edge.rs`: `of_image`;
   - `ssi/certify.rs:2837`: `chart_partner_form` (`read_brackets_whole` of a frame at an `Exact` scalar).
 - geom `curves/boxes.rs:172`: `lifted`, a conic carrier projected and then read as its brackets.
+
+## `injective` is crossed at width (2026-12-20, EMBED)
+
+M29 found `injective` never crossed at width. Two `editor-core`
+documents cross it: `a_taken_slab_over_a_box_is_never_refused_as_a_flip`
+(1 of 24 gate asks refused on the pair budget at `Sym<Interval>`) and
+`witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named`
+(10 of 20), with the embedding question asked at the gate and logged
+(`work/embed/a-body-over-a-document-box-spends-the-pair-budget-at-its-plane-corners.md`).
+
+- **The interim at the lift does not cure the slab.** A scratch switch
+  that reads each value through the door's bracket at the clearance
+  engine's lift (`CertifiedNoting::of` meeting the value with its
+  expression's first-order enclosure) moved no verdict: each lifted
+  value was tight, and `present_plane`'s chart image subtracted two of
+  them (a vertex at the depth, the plane's origin at half of it),
+  re-forming the width (`[0.35, 0.65]` where the members span
+  `[0.45, 0.55]`).
+- **Computing at the pair does.** `embed/docbox-pair-chart` computes a
+  plane line edge's chart ends in the body's scalar and reads them
+  through the door (`CertifiedEnclosure::door_bracket`): all 24 of the
+  slab's asks are `Embedded`. That is this row's state for the one
+  quantity, ahead of the lane at large.
+- **Beside PR 9104.** Its `CertifiedEnclosure::bracket_read` is, at
+  `Sym`, the numeric channel's own enclosure (owed here);
+  `door_bracket` is the door's, read only where the value moves. When
+  both are in, the bracket read at `Sym` is the place this row's
+  interim lands, and the two should be one read.
