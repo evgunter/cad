@@ -14591,8 +14591,8 @@ fn present_plane_corner<'a>(
         OnShared::Alone
             if x.0 < vx
                 && vx < x.1
-                && walls_read(piece, &beside, band, past)
-                && second.as_ref().is_none_or(|f| past(&f.path, f.span))
+                && beside.is_empty()
+                && second.is_none()
                 && leaves((Axis::U, if vertex_first { 1.0 } else { -1.0 }), None).is_ok() =>
         {
             if vertex_first {
@@ -14982,7 +14982,7 @@ fn present_vertex_corner<'a>(
     };
     match enclosure_sign_as(side, SELF_INTERSECTION_CORNER) {
         Some(Sign::Positive) => {}
-        Some(Sign::Negative) if horn().is_none() => {
+        Some(Sign::Negative) if horn().is_none() || horn().is_some() => {
             return Err(Unpresented::Structural(Stuck::at(v)));
         }
         _ => return Err(Unpresented::Local(None)),
