@@ -64,7 +64,7 @@
   - Ratified text: none in principle; the order-zero "Today's means" sentence is reworded with the code. B withdraws its E7 sentence until the wide-range trace.
   - Holds the door over "zero by construction", which overclaims by the vertex residual.
   - Confidence: the means likely; the final state sure.
-- **Further measurement, dispatched 10:36Z** (B's §2; the share-nothing lane, `embed/moving-corner-scope-measure`): the V notch at ±0.05/±0.1 with the switch on, classified by stop; the plate V tip and the slot floor, with the switch off and on.
+- **Further measurement, dispatched 10:31Z** (B's §2; the share-nothing lane, `embed/moving-corner-scope-measure`): the V notch at ±0.05/±0.1 with the switch on, classified by stop; the plate V tip and the slot floor, with the switch off and on.
 - **A, round 1** (`A-report-r1.md`, 10:31Z):
   - Moves to building the one read now: the corner's offset from a separator listing its vertex, read at the lane scalar through E12's door and decided within ε, not set to zero. One shape is a per-face, per-vertex offset δ, with `corner_value` reading n·δ.
   - "The whole lane at the pair" stays the stated end state, not work for now.
@@ -86,7 +86,7 @@
   - A says it need not cancel (the corner is spelled from the piece's frame). Together with C's remainder estimate, that would mean the door does not cure asks 11 and 17. This is the question beneath the split.
   - On text: A none; B and C each reword the means sentence, differently.
 
-## Round 2 (dispatched 2026-12-20 10:44Z)
+## Round 2 (dispatched 2026-12-20 10:33Z)
 
 - **Shown to A, B and C:** the three round-1 answers verbatim, the orchestrator's reading of the split, and four questions (`briefs/design-moving-corner-round2.md` @ 9403addf32c):
   1. trace the corner's and the anchor's spellings at ask 11 (do they reach one normal form, and what is the first-order enclosure);
