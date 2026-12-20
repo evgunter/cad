@@ -59,7 +59,7 @@ pub use editor_core::{
 pub use editor_core::{
     BoxAxis, BudgetKind, CertifiedLeaf, DEFAULT_MAX_DEPTH, DEFAULT_MAX_LEAVES, DriveConfig,
     DriveRefusal, LeafResults, MeasureAccounting, MemoDial, NodeStoreSize, ParamBox,
-    ParamBoxVerdict, ReasonClass, Receipt, RefusalReason, RefusedLeaf, Unsettled, drive,
+    ParamBoxVerdict, ReasonClass, Receipt, RefusalReason, RefusedLeaf, StoppedOn, Unsettled, drive,
 };
 
 /// Where a [`RefusalReason::Parted`] leaf's records part: the walk, the
