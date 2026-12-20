@@ -12,6 +12,8 @@ type S = Sym<Interval>;
 enum Op {
     P(usize),
     L(f64),
+    /// A place of this number ([`Real::from_place`]).
+    Place(f64),
     Pi,
     Add(usize, usize),
     Sub(usize, usize),
@@ -107,6 +109,7 @@ fn eval<T: Real>(g: &[Op], p: &[T]) -> Vec<T> {
         let x = match *op {
             Op::P(i) => p[i],
             Op::L(x) => T::from_f64(x),
+            Op::Place(x) => T::from_place(x),
             Op::Pi => T::pi(),
             Op::Add(a, b) => v[a] + v[b],
             Op::Sub(a, b) => v[a] - v[b],
@@ -145,7 +148,7 @@ fn evalf(g: &[Op], p: &[f64]) -> Vec<f64> {
     for op in g {
         let x = match *op {
             Op::P(i) => p[i],
-            Op::L(x) => x,
+            Op::L(x) | Op::Place(x) => x,
             Op::Pi => core::f64::consts::PI,
             Op::Add(a, b) => v[a] + v[b],
             Op::Sub(a, b) => v[a] - v[b],
@@ -324,6 +327,7 @@ struct Counts {
     held_member_invalid: u64,
     asks: u64,
     door_decided: u64,
+    door_decided_through_a_place: u64,
     decision_conflicts: u64,
 }
 
@@ -447,13 +451,94 @@ fn review_every_node_of_a_random_graph_encloses_its_members() {
 /// its point.
 #[test]
 fn review_a_decision_over_the_box_is_every_members() {
+    let k = decisions_over_the_box_are_every_members(0xD00D, |_, _| {});
+    assert!(k.door_decided > 0, "the door decided nothing: {k:?}");
+}
+
+/// **A decision through a place is every member's at that place.** The
+/// row above with literals of each graph entered as places
+/// ([`Real::from_place`]) instead: within a leaf a place is one number at
+/// every member, so a member's own reading at that number is what the
+/// door's answer speaks for. Red where the door reads a place at any
+/// number but its own (a place keyed by its name read at another place's
+/// number, a place read as a parameter of some bracket), and where it
+/// reads none (the count below): the door must decide through a place.
+#[test]
+fn review_a_decision_through_a_place_is_every_members_at_that_place() {
+    let k = decisions_over_the_box_are_every_members(0x91ACE, |rng, g| {
+        let mut places = 0;
+        for op in g.iter_mut() {
+            if let Op::L(x) = *op
+                && rng.below(4) != 0
+            {
+                *op = Op::Place(x);
+                places += 1;
+            }
+        }
+        // A graph that drew no literal reads one place all the same.
+        if places == 0 {
+            let root = g.len() - 1;
+            g.push(Op::Place(rng.range(-2.0, 2.0)));
+            g.push(Op::Add(root, root + 1));
+        }
+    });
+    assert!(
+        k.door_decided_through_a_place > 0,
+        "the door decided nothing through a place: {k:?}"
+    );
+}
+
+/// Whether the last node of `g` reads a place.
+fn reaches_a_place(g: &[Op]) -> bool {
+    let mut seen = vec![false; g.len()];
+    let mut stack = vec![g.len() - 1];
+    while let Some(i) = stack.pop() {
+        if core::mem::replace(&mut seen[i], true) {
+            continue;
+        }
+        match g[i] {
+            Op::Place(_) => return true,
+            Op::P(_) | Op::L(_) | Op::Pi => {}
+            Op::Neg(a)
+            | Op::Sqrt(a)
+            | Op::Powi(a, _)
+            | Op::Sin(a)
+            | Op::Cos(a)
+            | Op::Tan(a)
+            | Op::Atan(a)
+            | Op::Asin(a)
+            | Op::Acos(a)
+            | Op::LessSin(a)
+            | Op::Abs(a)
+            | Op::Floor(a) => stack.push(a),
+            Op::Add(a, b)
+            | Op::Sub(a, b)
+            | Op::Mul(a, b)
+            | Op::Div(a, b)
+            | Op::Min(a, b)
+            | Op::Max(a, b)
+            | Op::Copysign(a, b)
+            | Op::Atan2(a, b) => stack.extend([a, b]),
+            Op::Sel(a, b, c) => stack.extend([a, b, c]),
+        }
+    }
+    false
+}
+
+/// The body of the two rows above: `over` rewrites each drawn graph
+/// before it is read.
+fn decisions_over_the_box_are_every_members(
+    salt: u64,
+    over: impl Fn(&mut Rng, &mut Vec<Op>),
+) -> Counts {
     let (seed, n) = seeds();
-    let mut rng = Rng(seed ^ 0xD00D);
+    let mut rng = Rng(seed ^ salt);
     let mut k = Counts::default();
     let mut fails: Vec<String> = Vec::new();
     for gi in 0..n {
         let np = 1 + rng.below(3);
         let mut g = graph(&mut rng, np);
+        over(&mut rng, &mut g);
         let bx = a_box(&mut rng, np);
         let ms = members(&mut rng, &bx);
         // The root's point readings, to place thresholds by.
@@ -502,6 +587,7 @@ fn review_a_decision_over_the_box_is_every_members() {
             let (alone, Ok(d)) = out else { continue };
             if alone.is_err() {
                 k.door_decided += 1;
+                k.door_decided_through_a_place += u64::from(reaches_a_place(&g));
             }
             for (mi, m) in ms.iter().enumerate() {
                 let p: Vec<Interval> = m.iter().map(|&x| Interval::from_bounds(x, x)).collect();
@@ -526,8 +612,8 @@ fn review_a_decision_over_the_box_is_every_members() {
         }
     }
     eprintln!("{k:#?}");
-    assert_ne!(Sign::Zero, Sign::Positive);
     assert!(fails.is_empty(), "{}", fails.join("\n"));
+    k
 }
 
 /// **A bracket moved inside one session re-reads every node over the new
@@ -633,4 +719,68 @@ fn review_a_stale_value_is_not_read_to_a_zero_no_member_has() {
         !matches!(read, Ok(d) if d.sign == Sign::Zero),
         "the door reads Zero where the member x = -1e9 is -2: {read:?}"
     );
+}
+
+/// `x·(x + 1) − (x·x + x)`: zero at every `x`, which the first-order
+/// reading encloses only to second order (two products, two remainders)
+/// and the normal form cancels exactly.
+fn second_order_zero(x: S) -> S {
+    x * (x + S::from_f64(1.0)) - (x * x + x)
+}
+
+/// **The normal form's enclosure reads a place as its point.** The margin
+/// `x·(x + 1) − (x·x + x) + (p − 0.25)` over `x ∈ [0, 1]`, `p` the place
+/// `0.5`: the first-order reading leaves it straddling (the two products'
+/// remainders do not cancel), and the normal form is `p − 0.25`, decided
+/// Positive only where the form's enclosure has the place's number. Red
+/// where `signed::enclose_form` reads no place (the door's second method
+/// declining a place while its first reads it); the same margin over an
+/// opaque `0.5` stays undecided.
+#[test]
+fn review_the_normal_form_reads_a_place_the_first_order_reading_leaves_open() {
+    let ((place, opaque), _) = with_session_rules(budget(), SymRules::shipped(), || {
+        let x = params(&[(0.0, 1.0)])[0];
+        let margin = |p: S| second_order_zero(x) + (p - S::from_f64(0.25));
+        let before = read_counts().expect("a session");
+        let place = margin(S::from_place(0.5)).sign_within(band());
+        let after = read_counts().expect("a session");
+        let opaque = margin(S::opaque(Interval::from_f64(0.5))).sign_within(band());
+        (
+            (place, after.by_form - before.by_form),
+            opaque.map(|d| d.sign),
+        )
+    });
+    assert_eq!(
+        (place.0.map(|d| d.sign), place.1),
+        (Ok(Sign::Positive), 1),
+        "decided, and by the normal form's enclosure"
+    );
+    assert!(opaque.is_err(), "an opaque value declines: {opaque:?}");
+}
+
+/// **An invalid value is decided through a place on the first-order
+/// reading alone.** `√((x + p) − x − 0.25) − 0.25` over `x ∈ [0, 1]`, `p`
+/// the place `0.5`: the radicand's value reads `x` twice and straddles
+/// zero, so the value is invalid and the normal form is not asked; the
+/// first-order reading cancels `x`, reads the place at its point, and
+/// shows the radicand `0.25` at every member. Red where the first-order
+/// walk declines a place (the reading that decides a junction's turn
+/// about a slid axis point, whose value is no number); the same margin
+/// over an opaque `0.5` keeps the value's invalid answer.
+#[test]
+fn review_an_invalid_value_is_decided_through_a_place_at_first_order() {
+    let ((valid, place, opaque), _) = with_session_rules(budget(), SymRules::shipped(), || {
+        let x = params(&[(0.0, 1.0)])[0];
+        let margin = |p: S| ((x + p) - x - S::from_f64(0.25)).sqrt() - S::from_f64(0.25);
+        let place = margin(S::from_place(0.5));
+        (
+            place.value().is_certified(),
+            place.sign_within(band()).map(|d| d.sign),
+            margin(S::opaque(Interval::from_f64(0.5))).sign_within(band()),
+        )
+    });
+    assert!(!valid, "the value is invalid");
+    assert_eq!(place, Ok(Sign::Positive));
+    let e = opaque.expect_err("an opaque value declines");
+    assert!(e.margin.is_invalid(), "the value's answer stands: {e:?}");
 }

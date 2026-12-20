@@ -1532,6 +1532,20 @@ mod tests {
         assert_eq!((Bounds::lo(c.value), Bounds::hi(c.value)), (0.5, 0.8));
         assert_eq!((Bounds::lo(c.deriv), Bounds::hi(c.deriv)), (1.0, 1.0));
     }
+    /// **A place at a dual moves with nothing**: `from_place`'s tangent is
+    /// zero in every slot and its value is the number, at a dual over
+    /// `f64` and over `Interval` (`pcurve_cache::spline_incidence`'s cut
+    /// point is stepped under `T: Decide`, which a dual meets). Red where
+    /// a place is seeded or carries any tangent.
+    #[test]
+    fn a_place_at_a_dual_has_a_zero_tangent() {
+        use crate::{Bounds, Interval};
+        let p = <Dual<f64, f64> as Real>::from_place(0.5);
+        assert_eq!((p.value, p.deriv), (0.5, 0.0));
+        let p = <Dual<Interval, Interval> as Real>::from_place(0.5);
+        assert_eq!((Bounds::lo(p.value), Bounds::hi(p.value)), (0.5, 0.5));
+        assert_eq!((Bounds::lo(p.deriv), Bounds::hi(p.deriv)), (0.0, 0.0));
+    }
     use crate::predicate::{MarginDiag, Sign};
 
     // Global-state discipline (see `crate::tolerance`'s test module): all
