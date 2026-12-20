@@ -14688,8 +14688,6 @@ fn rise_from_vertex(
     // A piece is read alike at either order the walk asks.
     let read = |t: Interval, _| {
         let run = h.rate(Axis::U, t) * away * at(along);
-        enclosure_sign_as(run, SELF_INTERSECTION_CORNER_DEPARTS)
-            .filter(|s| *s == Sign::Positive)?;
         let slope = (h.rate(Axis::V, t) * away / run).hi();
         if !slope.is_finite() {
             return None;
