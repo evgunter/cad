@@ -1,0 +1,8 @@
+# PR 9666, the moving corner's S1 (`embed/moving-corner-order-zero`)
+
+- **Tier:** dual, letter H (a concurrent pair), logged in `work/embed/log.md` before the draw (commit 38b03de8b4a, PR 9667).
+- **Frozen head:** d5d3cec4697. Merge base with main: 27fb1809604.
+- **Protocol:** `docs/SECOND-REVIEWER-PROTOCOL.md` at 9269d104dfe.
+- **Draw byte:** 77 (odd, so FF: R1 Fable, R2 Fable).
+- **Blind byte:** 231 (odd, so A = R2).
+- Drawn 2026-12-20T16:08Z from /dev/urandom.
