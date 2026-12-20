@@ -2037,7 +2037,7 @@ still calls the bar less the ring untraced — the carrier moves it.
   - Review will be dual-tier.
   - rest-of-an-edge merges it once it lands, then owes the stall stop and the sign check on the 4.
 
-## 2026-12-20 05:50Z — share-nothing built; its review tier (orchestrator)
+## 2026-12-20 05:43Z — share-nothing built; its review tier (orchestrator)
 
 - **The lane's build** (`embed/share-nothing-parts` @`7ed4e2f4d9`): on a cylinder, `bounded_side_loops` takes a face whose one loop closes in the chart as the loop's bounded side, and reads no area.
   - The argument: the chart is unbounded along the axis, so a non-winding closed loop's complement is unbounded, and a face is bounded.
