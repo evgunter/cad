@@ -9,4 +9,4 @@
 - **Dispatched 2026-12-20 10:39Z**, brief `briefs/review-flat-cone.md` @ ecd93826afc:
   - R1 Fable 5.2, `session_018u3gVG3GJ2W9F9ZoAChBRj`;
   - R2 Opus 5.5, `session_018u3gVFHkQEh8L8EkuoB6EN`.
-- R1 delivered 2026-12-20T12:32:41Z: APPROVE-WITH-FIXES, 0 MAJOR, 6 MINOR (2 demonstrated test gaps, 1 claim, 1 filing, 1 doc, 1 by inspection), several NOTEs. Wall clock 1 h 50 min. Tour timing not done (the release build did not finish). Verbatim at `PR-9652/R1-report.md`. Adjudication waits for R2.
+- R1 delivered 2026-12-20T12:32:41Z: APPROVE-WITH-FIXES, 0 MAJOR, 6 MINOR (2 demonstrated test gaps, 1 claim, 1 filing, 1 doc, 1 by inspection), several NOTEs. Wall clock 1 h 50 min. Tour timing not done (the release build did not finish). Verbatim at `PR-flat-cone/R1-report.md`. Adjudication waits for R2.
