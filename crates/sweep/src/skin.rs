@@ -1908,9 +1908,14 @@ fn skin_strips<T: SpanLocate>(
 /// loop ends on the point strip `j` starts on (its stored vertex, placed),
 /// so the two walls that meet at a corner are skinned through one column
 /// and hold one junction row bit for bit at every v-degree. An arc's own
-/// end is its evaluation ([`segment_curve`]), within the rotation's
-/// rounding of that vertex, so the two would otherwise differ by ulps.
-/// Where
+/// end is its evaluation ([`segment_curve`]): a constructed arc lands on
+/// its vertex to the rotation's rounding, and a table arc validated under
+/// `Consistency::Decide` lands within the tolerance band of it (its
+/// `arc_landing` margin is Zero at the band), so the share moves the end
+/// by up to ε. The wall stays within ε of its segment: a clamped curve's
+/// last control point is its end point, and moving one control point
+/// moves every point of the curve by at most that distance, since a
+/// rational basis function is at most one. Where
 /// `pinned(l, j, s)`, corner `j` of loop `l` (the start of strip `j`'s
 /// curves and the end of strip `j − 1`'s) holds in section `s + 1` the
 /// point it holds in section `s`, slab after slab, so a run of pinned

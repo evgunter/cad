@@ -223,3 +223,59 @@ pub fn chart_curvature_arm<T: Real>(
             .map_or_else(poison, T::from_computed),
     )
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use geom::Curve3;
+    use geom_core::{Lever, Point3, Vec3};
+
+    fn read(
+        chart: &geom::NurbsSurface<f64>,
+    ) -> Result<crate::ArmCells<f64>, crate::ChartArmRefusal> {
+        Ok((crate::ChartArmCells::spans(chart)?, |x| x, |x| x))
+    }
+
+    /// **An edge's arm bounds the chart's arm at every point of the edge
+    /// from below.** A tight bump of a chart sits half
+    /// a meter off one end of a ten-meter edge: at that end the arm is
+    /// read at the bump, while the edge's middle is five meters from it.
+    /// The arm over the edge is no longer than the pointwise arm at each
+    /// of eleven points along it. Red where the cells are counted at
+    /// their distance from the middle alone, with no slack for the
+    /// carrier's length to its ends.
+    #[test]
+    fn an_edges_arm_is_no_longer_than_the_charts_arm_at_its_end() {
+        let kv = || {
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap()
+        };
+        let control = (0..3)
+            .flat_map(|i| {
+                (0..3).map(move |j| {
+                    let (u, v) = (f64::from(i) - 1.0, f64::from(j) - 1.0);
+                    let z = if i == 1 && j == 1 { -0.2 } else { 0.0 };
+                    Point3::new(10.0 + 0.1 * u, 0.1 * v, z)
+                })
+            })
+            .collect();
+        let chart = geom::NurbsSurface::new(kv(), kv(), control, vec![1.0; 9]).unwrap();
+        let edge = Curve3::line(
+            Point3::new(0.0, 0.0, 0.5),
+            geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+        );
+        let reach = Lever::curvature_radius(100.0);
+        let over = super::chart_arm_over(read, &chart, &edge, (0.0, 10.0), reach)
+            .expect("the bump's cells bound an arm")
+            .length();
+        let cells = crate::ChartArmCells::spans(&chart).unwrap();
+        for k in 0..=10 {
+            let t = f64::from(k);
+            let at = cells.arm(edge.eval(t), reach.length()).unwrap();
+            assert!(
+                over <= at,
+                "at t = {t}: the edge's arm {over} is longer than the chart's {at}"
+            );
+        }
+    }
+}

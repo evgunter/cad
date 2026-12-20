@@ -191,9 +191,12 @@ pub(crate) enum ContactRefusal {
 }
 
 impl ContactRefusal {
-    /// The refusal as the wedge reads it: a contrary class is a finding
-    /// the stations' fold has no word for, and it reads as the class
-    /// unread at [`WedgeRung::Span`].
+    /// The refusal as the wedge reads it. A contrary class is a
+    /// disagreement: the reader and the stations each decide a class, and
+    /// not the same one. The stations' fold has no class for that, so it
+    /// is relayed at [`WedgeRung::Span`] under [`WEDGE_CONTACT_STATIONS`],
+    /// the name a reader of the escalation tells the disagreement by: no
+    /// class is carried, and the edge is not one that nothing reads.
     pub(crate) fn wedge(self, band: Band) -> WedgeRefusal {
         match self {
             Self::Wedge(refusal) => refusal,
@@ -1113,7 +1116,9 @@ impl<T: Decide> WedgeWalk<'_, T> {
 
 /// K name: whether the class the contact reader decides over an edge is
 /// the one its stations read ([`ContactRefusal::wedge`]): a crossing of
-/// the stations' convexity, or a touch where they read a tangency.
+/// the stations' convexity, or a touch where they read a tangency. It is
+/// minted only where the two disagree, each decided, so an escalation
+/// under it names a disagreement, never a class unread.
 pub const WEDGE_CONTACT_STATIONS: &str = "wedge_contact_stations";
 
 /// How many times [`WedgeWalk::covers`] halves one span it does not carry.

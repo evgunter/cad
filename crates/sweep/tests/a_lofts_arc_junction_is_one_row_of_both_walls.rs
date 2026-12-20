@@ -2,10 +2,11 @@
 //! profile's segments meet at an arc's end: the two walls are skinned
 //! through one column of the sections' corner points, so a tangency
 //! between arcs that meet G1 is read over the whole edge by the
-//! shared-row method (C7). An arc's own end is its rotation's rounding
-//! of the stored vertex, so a skin that took each strip's end as it
-//! stood would hold two rows a few ulps apart, which no identity reads,
-//! and the junction would stay unread and unmarked. A lens's tips, creases
+//! shared-row method (C7). An arc's own end is its evaluation, which
+//! lands on the stored vertex only to the rotation's rounding (these
+//! arcs) or, for a table arc, within the tolerance band, so a skin that
+//! took each strip's end as it stood would hold two rows apart, which no
+//! identity reads, and the junction would stay unread and unmarked. A lens's tips, creases
 //! between arcs, read as creases. Red where a junction is unmarked, or
 //! the body refuses.
 

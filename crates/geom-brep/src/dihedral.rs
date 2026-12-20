@@ -849,7 +849,9 @@ pub enum WedgeRung {
     /// there; and a seam or a wedge end there, unread, which no span
     /// carries
     /// (`work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`).
-    /// The kernel certifies no class there.
+    /// Or the contact reader decides over the whole edge a class the
+    /// stations do not read (`"wedge_contact_stations"`): the two readings
+    /// disagree, each decided. The kernel certifies no class there.
     Span,
     /// The folded lever arm the wedge is metered over
     /// ([`DIHEDRAL_ARM`], `"dihedral_arm"`).
@@ -974,7 +976,9 @@ pub enum MustCarryRung {
     /// [`WedgeRung::Bend`].
     Bend,
     /// [`WedgeRung::Span`]: the stations' class not proved over the whole
-    /// edge ([`crate::contact`]).
+    /// edge ([`crate::contact`]), or the contact reader deciding another
+    /// class over it than the stations read (`"wedge_contact_stations"`),
+    /// a disagreement of two decided readings.
     Span,
 }
 

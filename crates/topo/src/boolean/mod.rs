@@ -4935,10 +4935,14 @@ pub enum BooleanError {
         stations: Option<geom_brep::MixedStations>,
     },
     /// A smooth seam of the result reads smooth at every station of the
-    /// must-carry rule, and the kernel holds no bound that carries that
-    /// class across the seam between them
-    /// ([`geom_brep::MustCarryRung::Span`]): a limit of the kernel, which
-    /// no move of the operands reaches.
+    /// must-carry rule, and the kernel does not carry that class across
+    /// the seam between them ([`geom_brep::MustCarryRung::Span`]). Either
+    /// it holds no bound that carries the class, a limit of the kernel
+    /// which no move of the operands reaches; or the edge's contact reader
+    /// decides the faces cross along all of it
+    /// ([`geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS`]), so the reader
+    /// and the stations disagree, and the kernel has no arm that settles
+    /// which stands.
     SeamUnspanned {
         /// The reading's diagnostic.
         diag: Indeterminate,
@@ -6894,6 +6898,20 @@ impl BooleanError {
                  station along it. Recourse: {}",
                 refusal_routes::SEAM_WEDGE.lever
             ),
+            Self::SeamUnspanned { diag }
+                if diag.predicate == Some(geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS) =>
+            {
+                write!(
+                    f,
+                    "a seam of the result reads smooth at every point the must-carry rule \
+                     reads it at, and the edge's contact reader decides its faces cross along \
+                     all of it: the two readings disagree"
+                )?;
+                match at {
+                    Some(_) => write!(f, ". {}", geom_core::NOT_YET_ENDING),
+                    None => Ok(()),
+                }
+            }
             Self::SeamUnspanned { diag } => write!(
                 f,
                 "{}",
@@ -13001,6 +13019,7 @@ mod tests {
                     terminal_sliver: false,
                 },
             },
+            seam_contrary(),
             BooleanError::TornComponent {
                 operand: Operand::A,
                 shell: ShellKey::default(),
@@ -13262,6 +13281,33 @@ mod tests {
             ),
             "the A face's unread trim: {trim:?}"
         );
+    }
+
+    /// A smooth seam whose contact reader decides a crossing over it.
+    fn seam_contrary() -> BooleanError {
+        BooleanError::SeamUnspanned {
+            diag: Indeterminate {
+                margin: geom_core::MarginDiag::value(f64::NAN),
+                band: Band::new(1e-9, 1e-8).unwrap(),
+                predicate: Some(geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS),
+                terminal_sliver: false,
+            },
+        }
+    }
+
+    /// **A seam the contact reader and the stations read differently
+    /// refuses as a disagreement**, not as a seam nothing reads: the
+    /// message says the two readings disagree and ends where the kernel
+    /// has no way through, and it says nothing undecided or unreadable.
+    /// Red where it renders as `wedge_chart_span`'s seam does.
+    #[test]
+    fn a_contrary_seam_refuses_as_a_disagreement() {
+        let message = seam_contrary().render(geom_brep::recourse::Reading::Build);
+        assert!(message.contains("the two readings disagree"), "{message}");
+        assert!(message.ends_with(geom_core::NOT_YET_ENDING), "{message}");
+        for word in ["undecided", "invalid", "could not be read"] {
+            assert!(!message.contains(word), "{word}: {message}");
+        }
     }
 
     /// A message string broken across source lines keeps its line

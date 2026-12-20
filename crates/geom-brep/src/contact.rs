@@ -184,11 +184,17 @@ pub(crate) struct ContactArms<'r, T: Real> {
 }
 
 /// **An arm read once, when first asked**: a spline face's bound walks
-/// its chart, which a cover that decides only touches never needs.
+/// its chart, which a cover that decides only touches never needs. An arm
+/// already in hand is held as it is ([`LazyArm::known`]).
 #[derive(Clone, Copy)]
-pub(crate) struct LazyArm<'r, T: Real> {
-    cell: &'r core::cell::OnceCell<Option<Lever<T>>>,
-    read: &'r dyn Fn() -> Option<Lever<T>>,
+pub(crate) enum LazyArm<'r, T: Real> {
+    /// The arm, in hand.
+    Known(Lever<T>),
+    /// The arm `read` returns, read into `cell` on first use.
+    Deferred {
+        cell: &'r core::cell::OnceCell<Option<Lever<T>>>,
+        read: &'r dyn Fn() -> Option<Lever<T>>,
+    },
 }
 
 impl<'r, T: Real> LazyArm<'r, T> {
@@ -197,18 +203,29 @@ impl<'r, T: Real> LazyArm<'r, T> {
         cell: &'r core::cell::OnceCell<Option<Lever<T>>>,
         read: &'r dyn Fn() -> Option<Lever<T>>,
     ) -> Self {
-        Self { cell, read }
+        Self::Deferred { cell, read }
+    }
+
+    /// The arm `arm`, with nothing left to read.
+    pub(crate) fn known(arm: Lever<T>) -> Self {
+        Self::Known(arm)
     }
 
     /// The arm, read now if it has not been.
     pub(crate) fn get(self) -> Option<Lever<T>> {
-        *self.cell.get_or_init(self.read)
+        match self {
+            Self::Known(arm) => Some(arm),
+            Self::Deferred { cell, read } => *cell.get_or_init(read),
+        }
     }
 }
 
 impl<T: Real> core::fmt::Debug for LazyArm<'_, T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_tuple("LazyArm").field(&self.cell.get()).finish()
+        match self {
+            Self::Known(arm) => f.debug_tuple("LazyArm").field(arm).finish(),
+            Self::Deferred { cell, .. } => f.debug_tuple("LazyArm").field(&cell.get()).finish(),
+        }
     }
 }
 
@@ -1010,11 +1027,14 @@ enum Field<T: Real> {
 /// carrier is its meridian where the carrier is a circle whose plane holds
 /// the axis, whose centre lies off the centre square to the axis by `|R|`,
 /// and whose radius is `r`, each decided within the band
-/// (`"contact_meridian"`); one decided off it reads `∇F`, signed.
+/// (`"contact_meridian"`, one decision on the greatest of the four
+/// departures); one decided off it reads `∇F`, signed, whatever the
+/// others read.
 ///
 /// # Errors
 ///
-/// The escalation of a quantity not decided either way.
+/// The escalation where no quantity is decided off zero and one is not
+/// decided within the band.
 fn field<T: Decide>(
     surface: &Surface<T>,
     carrier: &Curve3<T>,
@@ -1037,21 +1057,23 @@ fn field<T: Decide>(
     let axis = frame.axis();
     let off = centre - frame.origin();
     let (major, minor) = (sheet.major_magnitude().get(), sheet.minor_radius());
-    // Each quantity's distance from zero, a magnitude; the first decided
-    // off zero settles the field.
-    for x in [
+    // The four quantities, each a length, read as one magnitude: the
+    // greatest of their distances from zero. It is decided off zero
+    // wherever any one of them is, so a quantity decided off zero settles
+    // the field whatever the others read; it is Zero only where every one
+    // is, and undecided only where none is decided off zero.
+    let departure = [
         circle.axis().dot(axis) * minor,
         off.dot(axis),
         off.norm() - major,
         circle.radius() - minor,
-    ] {
-        let magnitude =
-            crate::dihedral::decide_magnitude(CONTACT_MERIDIAN, Margin::of(x.abs()), band)?;
-        if magnitude != geom_core::k_stats::Magnitude::Zero {
-            return Ok(signed);
-        }
+    ]
+    .into_iter()
+    .fold(T::zero(), |m, x| m.max(x.abs()));
+    match crate::dihedral::decide_magnitude(CONTACT_MERIDIAN, Margin::of(departure), band)? {
+        geom_core::k_stats::Magnitude::Zero => Ok(Field::Meridian(centre)),
+        geom_core::k_stats::Magnitude::Positive => Ok(signed),
     }
-    Ok(Field::Meridian(centre))
 }
 
 /// **A face's gradient along a piece**, [`gradient`]'s but for a cone
@@ -1071,7 +1093,10 @@ fn field<T: Decide>(
 ///
 /// # Errors
 ///
-/// The escalation of an end's side not decided.
+/// The escalation of an end's side not decided. No side decided alone
+/// settles the piece: against either side's reading, the other's three
+/// leave both a gradient and none, so either side undecided leaves the
+/// piece undecided, in whichever order they are read.
 fn along<T: Decide>(
     surface: &Surface<T>,
     field: Field<T>,
@@ -1704,9 +1729,8 @@ mod tests {
         span: (f64, f64),
     ) -> Result<Contact<T>, Indeterminate> {
         let arm = geom_core::test_support::fixture_lever(T::one());
-        let cell = core::cell::OnceCell::from(Some(arm));
         let arms = ContactArms {
-            crossing: LazyArm::new(&cell, &|| None),
+            crossing: LazyArm::known(arm),
             touching: crate::ReachBounds::exact(arm),
         };
         contact_over(
@@ -1983,5 +2007,27 @@ mod tests {
             (0.0, core::f64::consts::TAU),
         );
         assert!(crossing(&equator), "the equator: {equator:?}");
+    }
+
+    /// **A meridian quantity decided off zero settles the field whatever
+    /// the others read.** A circle of radius `2` about the lemon's centre
+    /// (its minor radius `1`, so the radius is decided off it) whose
+    /// plane tilts off the axis by a sine inside the escalation band, the
+    /// first quantity read: the lemon's signed gradient. Red where the
+    /// quantities are read in turn and the first undecided one ends the
+    /// read.
+    #[test]
+    fn a_decided_quantity_rules_out_a_meridian_past_an_undecided_one() {
+        let band = band();
+        let tilt = 0.5 * (band.zero() + band.escalate());
+        let normal = Vec3::new(0.0, (1.0 - tilt * tilt).sqrt(), tilt);
+        let carrier = Curve3::circle(
+            p([0.0, 0.0, 0.0]),
+            v([normal.x, normal.y, normal.z]),
+            geom_core::Size::fixture(2.0),
+            v([1.0, 0.0, 0.0]),
+        );
+        let read = field(&lemon(), &carrier, band);
+        assert!(matches!(read, Ok(Field::Negated)), "{read:?}");
     }
 }
