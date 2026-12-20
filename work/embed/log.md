@@ -2196,3 +2196,11 @@ still calls the bar less the ring untraced — the carrier moves it.
   - Open: whether the `[topology.tiers]` sentence on the bound from below needs re-wording once B reads the placement (it would assert where the least is attained). Decided with B's PR.
 - **PR 9669's** kernel CI at ε 1e-6 failed its own slotted-pyramid row (the s = 1e-6 slot is 2ε there, no body). The row now skips half-widths under 1e3·ε, pushed after the frozen head; the pair reviews the frozen head.
 - **PR 9666** (the moving corner, S1): both reviews approve with fixes. The one MAJOR (R1; R2 raised it as MINOR): the read is pinned by no row through its production wiring (check 5 → the fact → the presentation → the gate). A fix pass on the branch takes every MAJOR and MINOR, and ties the plane's provenance to the plane, so part 2's anchor is a second constructor of the same value.
+
+## 2026-12-20 18:15Z — the graph at the join, ready for review (orchestrator)
+
+- **The graph at the join** (`embed/section-edge-graph-at-join`, 4de44b4752) is ready as its own unit, with main merged.
+  - `edge_piece` read a closed edge cyclically through its seam only when the edge was a conic. So a closed spline's piece at its join was its whole span, and the graph separator was never offered there. Now a closed carrier that is not a conic is read past its span by whole laps (`CarrierLaps`), and a zero's parameters on a closed spline repeat by the span (`Params::lap`).
+  - The ring (ball ∪ donut) reads `Embedded` in 540 s, alone, at the gate profile. The strut is unchanged (6/6 Departure); it is the next unit.
+  - **Review tier: dual, letter H.** It decides which pieces of a closed spline edge are offered the graph separator through its join, and the derivative across a kinked join. A run read as a graph through a cusp would sign a separator that does not hold, and that is a silent wrong `Embedded`.
+
