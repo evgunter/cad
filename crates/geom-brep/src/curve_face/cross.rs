@@ -1363,7 +1363,7 @@ pub fn ends_agree<T: Decide>(
         };
         let carrier_end = super::carrier_distance::distance(surface, span.carrier().eval(t))
             .map(|(dist, ..)| decide(END_AGREEMENT, Margin::of(dist), band));
-        return Err(match carrier_end {
+        let fault = match carrier_end {
             Some(Err(diag)) => MeetFault::Escalated(diag),
             Some(Ok(Sign::Zero)) if unmet => continue,
             _ if off => MeetFault::Contradiction {
@@ -1374,7 +1374,19 @@ pub fn ends_agree<T: Decide>(
                 readings: "an edge's end vertex decided on the surface, and its carrier's end \
                            decided off it with no meeting there",
             },
-        });
+        };
+        assert!(
+            !(off || unmet),
+            "AGREEMENT-HIT direction={} carrier={:?} surface={:?} fault={fault:?}",
+            if off {
+                "meeting-at-an-end-vertex-off"
+            } else {
+                "vertex-on-no-meeting"
+            },
+            span.carrier().kind(),
+            surface.kind()
+        );
+        return Err(fault);
     }
     Ok(())
 }
