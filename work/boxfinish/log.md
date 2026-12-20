@@ -4738,7 +4738,7 @@ Class (noted, not new): the census GREEN row is the fourth row of one family, ea
 
 PR 9656's fix pass is in at `b7ac6497af`, green, and its reviewer is doing the delta read. Main moved the same `sym_9` pins again, by a merge nobody has named, between `cc6194288e` and `8c379f2334`. The PR pins main's reading plus its own +8, and the implementer noted the move on GREEN's open row. The forced-duplicates row now costs 351 s hosted against 58 s on main. The reviewer settles whether that stands.
 
-The implementer reported seven editor-core `Dual` rows red on main. They were a probe artifact. `probe.yml` builds the test binaries at opt-level 0 like the gate, but did not set the gate's `RUST_MIN_STACK`, so the rows overflowed their stack only in probes. PR 9681 sets it. The same seven rows pass in probe run 50664797734 on its branch. Class (noted): a probe that shares the gate's build but not its runtime environment reports reds the gate does not have. One lane spent time on them.
+The implementer reported seven editor-core `Dual` rows red on main. They were a probe artifact. `probe.yml` builds the test binaries at opt-level 0 like the gate, but did not set the gate's `RUST_MIN_STACK`, so the rows overflowed their stack only in probes. PR 9681 sets it; merged as `bd01af7b21` at 19:38. The same seven rows pass in probe run 50664797734 on its branch. Class (noted): a probe that shares the gate's build but not its runtime environment reports reds the gate does not have. One lane spent time on them.
 
 ## 2026-12-20 19:12 — PR 9641 merged
 
