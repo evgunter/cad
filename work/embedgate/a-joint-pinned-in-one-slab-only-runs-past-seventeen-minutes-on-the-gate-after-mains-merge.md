@@ -30,6 +30,12 @@ default ε, 1e-6 and 1e-12. Main's certificate gets the loft past the
 refusal it failed on, and the run then hangs. So the hang is a gate×main
 interaction, and the merge's.
 
+**The loft never reaches a refusal.** A bounded refusal would be a
+correct answer here, as the row's degree-2 case pins one. A search with no
+end is the defect: the run spins inside main's
+`geom::NurbsSurface::area_floor` (`stretch_pieces` → `cell_quotients` →
+`grid_pieces`), below.
+
 **Where it spends its time** (three `gdb` samples of the running test,
 at 120 s and after): the gate's at-rest walk verifying a candidate's
 stations. The path, outermost first:

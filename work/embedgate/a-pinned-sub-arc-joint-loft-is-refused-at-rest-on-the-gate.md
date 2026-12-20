@@ -23,7 +23,9 @@ at `:63`) is red on the gate, local runs at dev, the default ε:
   touching faces (Departure arm)". The certificate reads past the
   collapsed side, and a Departure pair refuses after it.
 
-It is gate-carried and was already red at 9561. It is missing from 9561's
+It is gate-carried and was already red at 9561: it was run on
+`10d5a6fd18`, before PR 9562 (the circle cut), and refused there as on
+the tip, so 9562 did not cause it. It is missing from 9561's
 kernel list only because it is in the slow set (`.config/nextest.toml`),
 so the slow-set job runs it and the kernel job does not.
 
