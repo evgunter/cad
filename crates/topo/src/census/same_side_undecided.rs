@@ -18,11 +18,13 @@ use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
 const SQUARE: [(f64, f64); 4] = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
 
 /// The unit cube, and the unit cube beside it at `x + 1 - d`, as two
-/// solids of one body.
-fn beside<T: crate::props::AtRestPolicy>(d: T, tol: Tol) -> Body<T> {
+/// solids of one body, and the four pairs, one face of each, that lie on
+/// one plane facing the same way: the floors, the roofs, and the walls
+/// at `y = 0` and at `y = 1` (`SQUARE`'s sides 0 and 2).
+fn beside<T: crate::props::AtRestPolicy>(d: T, tol: Tol) -> (Body<T>, Vec<(FaceKey, FaceKey)>) {
     let mut body = Body::<T>::new();
     let lift = |x: f64| geom_core::test_support::fixture::<T>(x);
-    prism_ops(
+    let first = prism_ops(
         &mut body,
         &SQUARE,
         (0.0, 1.0),
@@ -30,7 +32,7 @@ fn beside<T: crate::props::AtRestPolicy>(d: T, tol: Tol) -> Body<T> {
         FaceGeometry::Certified,
         tol,
     );
-    prism_ops(
+    let second = prism_ops(
         &mut body,
         &SQUARE,
         (0.0, 1.0),
@@ -39,38 +41,46 @@ fn beside<T: crate::props::AtRestPolicy>(d: T, tol: Tol) -> Body<T> {
         tol,
     );
     describe_as_intersections(&mut body, tol);
-    body
+    let aligned = |ops: &crate::test_support_fixtures::PrismOps| {
+        [
+            ops.bottom.face,
+            ops.seed.face,
+            ops.sides[0].face,
+            ops.sides[2].face,
+        ]
+    };
+    let pairs = aligned(&first).into_iter().zip(aligned(&second)).collect();
+    (body, pairs)
 }
 
-/// What one fixture says about its aligned pairs: each pair Door 1
-/// decides on one carrier facing the same way and whose shared area
-/// [`same_side_overlap`] does not read; what the arm made of each; and
-/// the census's findings over the body.
+/// What one fixture says about its aligned pairs: those whose shared
+/// area [`same_side_overlap`] does not read, on the carrier Door 1
+/// decides; what the arm made of the body; and the census's findings.
 struct Read {
     undecided: Vec<(FaceKey, FaceKey)>,
     found: FacePairs,
     findings: Vec<ValidationError>,
 }
 
-fn read<T: crate::props::AtRestPolicy + Bounds>(body: &Body<T>, band: Band, tol: Tol) -> Read {
+/// [`Read`] of `body`, its `pairs`, and the census's `cands` and
+/// `findings`, which the caller runs at its own scalar.
+fn read<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    pairs: &[(FaceKey, FaceKey)],
+    band: Band,
+    cands: &Candidates,
+    findings: Vec<ValidationError>,
+) -> Read {
     let lane = T::region_lane().expect("a certifying scalar holds a region door");
     let geo = snapshot(body);
-    let mut undecided = Vec::new();
-    for (i, fa) in geo.faces.iter().enumerate() {
-        for fb in &geo.faces[i + 1..] {
-            if body.solid_of_face(fa.key) == body.solid_of_face(fb.key) {
-                continue;
-            }
-            let Ok(Ok(Some(one))) =
-                crate::boolean::carrier_pair_decided(body, fa.key, body, fb.key, band)
-                    .map(|reading| reading.map(|verdict| verdict.one()))
-            else {
-                continue;
+    let undecided = pairs
+        .iter()
+        .copied()
+        .filter(|&(a, b)| {
+            let (Some(fa), Some(fb)) = (planar_face(&geo, a), planar_face(&geo, b)) else {
+                panic!("the cubes' faces are planar");
             };
-            if !one.aligned() {
-                continue;
-            }
-            let overlap = same_side_overlap(
+            same_side_overlap(
                 body,
                 &geo,
                 |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
@@ -80,15 +90,11 @@ fn read<T: crate::props::AtRestPolicy + Bounds>(body: &Body<T>, band: Band, tol:
                 fb,
                 crate::chart_region::CarrierPremise::Decided,
                 band,
-            );
-            if overlap.is_err() {
-                undecided.push((fa.key, fb.key));
-            }
-        }
-    }
-    let cands = Candidates::build(body, &geo, band, CensusStrategy::Realized, None);
-    let found = planar_face_pairs(body, &geo, band, Some(lane), &cands);
-    let findings = census_and_certify(body, &ContactRecords::default(), band, tol, Some(lane));
+            )
+            .is_err()
+        })
+        .collect();
+    let found = planar_face_pairs(body, &geo, band, Some(lane), cands);
     Read {
         undecided,
         found,
@@ -113,16 +119,22 @@ fn assert_reported(label: &str, r: &Read) {
         "{label}: an undecided area decides no overlap"
     );
     for &(a, b) in &r.undecided {
-        let pair = UnreadPair {
-            a,
-            b,
-            reason: Undecidable::MayOverlap,
-            read: UnreadOf::Area,
-        };
-        assert!(
-            r.found.unread.contains(&pair),
-            "{label}: the arm records {a:?}, {b:?} as unread: {:?}",
-            r.found.unread
+        let pair = r
+            .found
+            .unread
+            .iter()
+            .copied()
+            .find(|p| (p.a, p.b) == (a, b) || (p.a, p.b) == (b, a))
+            .unwrap_or_else(|| {
+                panic!(
+                    "{label}: the arm records {a:?}, {b:?} as unread: {:?}",
+                    r.found.unread
+                )
+            });
+        assert_eq!(
+            (pair.read, pair.reason),
+            (UnreadOf::Area, Undecidable::MayOverlap),
+            "{label}: {a:?}, {b:?} is an area that did not read, and may hide an overlap"
         );
         assert!(
             r.findings.contains(&unread_finding(pair)),
@@ -161,8 +173,20 @@ fn an_aligned_pair_whose_strip_is_in_band_is_named_at_f64() {
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("the witness band");
     let d = 0.5 * (1.0 + tol.k()) * tol.eps();
-    let body = beside::<f64>(d, tol);
-    assert_reported("f64, d mid band", &read(&body, band, tol));
+    let (body, pairs) = beside::<f64>(d, tol);
+    let cands = Candidates::build(
+        &body,
+        &snapshot(&body),
+        band,
+        CensusStrategy::Realized,
+        None,
+    );
+    let lane = <f64 as crate::props::AtRestPolicy>::region_lane();
+    let findings = census_and_certify(&body, &Default::default(), band, tol, lane);
+    assert_reported(
+        "f64, d mid band",
+        &read(&body, &pairs, band, &cands, findings),
+    );
 }
 
 /// At `Sym<Interval>`, `d` a box of both signs and wider than the band:
@@ -184,7 +208,19 @@ fn an_aligned_pair_whose_strip_is_a_box_of_both_signs_is_named_at_sym() {
             -w,
             w,
         );
-        let body = beside::<Sym<Interval>>(d, tol);
-        assert_reported("Sym<Interval>, d in [-1e-3, 1e-3]", &read(&body, band, tol));
+        let (body, pairs) = beside::<Sym<Interval>>(d, tol);
+        let cands = Candidates::build(
+            &body,
+            &snapshot(&body),
+            band,
+            CensusStrategy::Realized,
+            None,
+        );
+        let lane = <Sym<Interval> as crate::props::AtRestPolicy>::region_lane();
+        let findings = census_and_certify(&body, &Default::default(), band, tol, lane);
+        assert_reported(
+            "Sym<Interval>, d in [-1e-3, 1e-3]",
+            &read(&body, &pairs, band, &cands, findings),
+        );
     });
 }
