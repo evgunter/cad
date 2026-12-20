@@ -1103,7 +1103,10 @@ impl<T: Decide<Value = T>> Tiling<T> {
             .iter()
             .fold([0.0, 0.0], |[u, v], t| [u.max(t.sup[0]), v.max(t.sup[1])]);
         tiles.sort_by(|a, b| a.element.total_cmp(&b.element));
-        let (mut floors, mut below) = (Vec::new(), Interval::from_f64(self.uncovered));
+        let (mut floors, mut below) = (
+            Vec::new(),
+            Interval::from_bounds(self.uncovered, self.uncovered),
+        );
         for (k, tile) in tiles.iter().enumerate() {
             let fresh = k == 0 || tiles[k - 1].element < tile.element;
             if fresh && tile.element > 0.0 {
