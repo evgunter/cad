@@ -1363,8 +1363,9 @@ mod tests {
     }
 
     /// **A clamp's remainder does not outlive its range**: `h − (h − q)`
-    /// over `h` in `[0.75, 1.25]`, `q = max(0.19, min(0.31, ¼ + 8·(sin²h
-    /// + cos²h − 1)))`. The clamp's range is sharp, `[0.19, 0.31]`, and
+    /// over `h` in `[0.75, 1.25]`, with
+    /// `q = max(0.19, min(0.31, ¼ + 8·(sin²h + cos²h − 1)))`.
+    /// The clamp's range is sharp, `[0.19, 0.31]`, and
     /// its form carries the loose remainder of `sin² + cos²` through both
     /// arms; the subtraction cancels `h`'s linear part and leaves that
     /// remainder, `[−0.31, 0.81]`, which the normal form (the clamp's
