@@ -2,8 +2,9 @@
 id: a-line-edges-description-lerps-its-two-points-beside-a-carrier-that-reads-its-stride
 kind: issue
 title: A line edge's description lerps its two points while its carrier reads the line's recorded stride, so the edge holds the line twice
-status: dispatched
+status: closed
 opened: 2026-12-13
+closed: 2026-12-20
 priority: P1
 cost: M
 branch: boxfinish/line-edge-one-spelling
