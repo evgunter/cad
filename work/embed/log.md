@@ -1947,7 +1947,7 @@ still calls the bar less the ring untraced — the carrier moves it.
   - The fix brief is `briefs/fix-near-run-2.md` @ `8068d95bfa`, letters A–J. Letter A goes cause first, and STOPs for a design question if no search meets the bar. The same pair reads the delta.
 - **A class: a pin a PR's run never reads goes stale on main.** Both of today's main reds are of this kind: the endpoint census (slow set, never run on main's kernel shard) and the lily table (demos jobs, skipped on PR 9335 and on main's push). Each showed up only on a later PR that ran the job. The census half is CIW's open `dependents-slow-sets-skip-a-kernel-pr`. The demos half has no row; it is noted on the GREEN lily row.
 
-## 2026-12-20 03:0xZ — near-run merged; the rest of an edge dispatched and its fork with designers (orchestrator)
+## 2026-12-20 02:5xZ — near-run merged; the rest of an edge dispatched and its fork with designers (orchestrator)
 
 - **near-run (PR 8408) merged** at 02:47:43Z (`a2e32723fa`, head `6c75a11019`). Code head `0989f6cd3b`: hosted run 50563632680, `gate ok`, every job run and green.
   - Merges 3 and 4 of main (`c3e36d6d14`, `0989f6cd3b`) conflicted only in `.config/nextest.toml`, each resolved as the union. The orchestrator made merge 4, and both reviewers were sent an identical note.
@@ -1968,7 +1968,7 @@ still calls the bar less the ring untraced — the carrier moves it.
   - `a-face-read-against-itself-is-asked-none-of-the-three-distances` (P3, design).
 - **Class: a row closed "when X merges" needs its trigger.** A row left open with a condition in the log, and no `blocked_on`, is not seen when the condition is met. Here a P0 stayed open five days after its condition held. Park such a row with `blocked_on` naming the PR, so lint flags it once the blocker closes.
 
-## 2026-12-20 03:5xZ — the rest of an edge's fork to Ev (orchestrator)
+## 2026-12-20 03:0xZ — the rest of an edge's fork to Ev (orchestrator)
 
 - **The rest of an edge's design fork is reconciled and with Ev: `[ev]` PR 9619.**
   - *The fork:* where an unshared edge leaves the band of the other face, its distance is the band, so no reading decides that piece. Read literally, today's text refuses every such edge, because the rest's least distance is the band itself (the cube's vertical edge against its top).
@@ -1979,3 +1979,4 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **Filed** from the designers:
   - `a-faces-interior-bowing-into-the-band-of-a-face-it-meets-away-from-what-they-share-may-be-read-by-nothing` (P2, unverified, needs one fixture);
   - `an-edges-distance-to-a-face-is-asked-once-per-face-pair-holding-the-edge` (P4, cost).
+- 2026-12-20 03:10Z: **A measurement lane re-measures EMBED's nine open, undispatched P1 rows on main after near-run** (brief `briefs/brief-p1-remeasure.md` @ `ca5ab43823`, branch `embed/p1-remeasure`). Most were filed by other programs and never traced. For each row it reproduces the witness, traces the cause, and classifies it: closed by what landed, waits on an in-flight unit, a unit of its own, a design question, or not EMBED's.
