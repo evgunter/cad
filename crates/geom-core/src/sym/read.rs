@@ -933,6 +933,57 @@ mod tests {
         assert_eq!((counts.symbolic, counts.numeric), (0, 1), "{counts:?}");
     }
 
+    /// **A place reads as its point at the door; an opaque value does
+    /// not.** `(x + p) − x − 0.25` over `x ∈ [0, 1]` with `p` the place
+    /// `0.5`: the value reads `x` twice and straddles, and the door reads
+    /// `p` as `0.5`, so the margin is the constant `0.25`. Red where both
+    /// the door's methods decline a place as an opaque node; the same
+    /// margin over an opaque `0.5` stays undecided.
+    #[test]
+    fn a_place_reads_as_its_point_and_an_opaque_value_does_not() {
+        let ((place, opaque), _) = shipped(|| {
+            let x = param("x", 0.0, 1.0);
+            let margin = |p: S| (x + p) - x - lit(0.25);
+            let place = margin(S::from_place(0.5));
+            assert!(
+                place.value().sign_within(band()).is_err(),
+                "the value alone leaves it undecided"
+            );
+            (
+                decided(place),
+                decided(margin(S::opaque(Interval::from_f64(0.5)))),
+            )
+        });
+        assert_eq!(place.map(|d| d.sign), Ok(Sign::Positive), "{place:?}");
+        assert!(opaque.is_err(), "an opaque value declines: {opaque:?}");
+    }
+
+    /// **The identity test proves no zero through a place's number**:
+    /// two places of one number are two unknowns, and a place is not the
+    /// literal of its number, while one place less itself is zero. Red
+    /// where a place's indeterminate is keyed by its bits, or its form is
+    /// its number's constant.
+    #[test]
+    fn the_identity_test_keeps_a_place_an_unknown() {
+        use crate::real::Expression;
+        let (out, _) = shipped(|| {
+            let (p, q) = (S::from_place(0.5), S::from_place(0.5));
+            [
+                (p - q).node().proves_zero().is_some(),
+                (p - lit(0.5)).node().proves_zero().is_some(),
+                ((p + lit(1.0)) - lit(1.0) - p)
+                    .node()
+                    .proves_zero()
+                    .is_some(),
+            ]
+        });
+        assert_eq!(
+            out,
+            [false, false, true],
+            "two places, a place and its literal, a place less itself"
+        );
+    }
+
     /// **A cap at the largest float is read through**: `min(m, f64::MAX)`,
     /// `m` the twice-read margin above, is decided as `m` is. Red where
     /// the door's midpoint of the point `f64::MAX` overflows (`½(lo + hi)`

@@ -34,4 +34,11 @@ census covered the cylinder closed form on the slid axis point
   are kernel-wide, so a static census is its own unit. A dynamic one
   (log, at the door, each decision whose graph reaches a place, with
   the step that minted it) over the Sym suites is the cheap first cut.
+- The re-valuation instrument covers two steps by a row that objects
+  to a literal place: `anchor_step`
+  (`extent::anchor_rows::at_sym_a_reading_through_the_slid_point_does_not_revalue`)
+  and `geom::places::at_place`
+  (`surfaces_value_views::at_sym_the_view_borrows_and_each_place_is_its_own_unknown`);
+  `editor-core`'s `revalue_corpus` objects to neither. The other six
+  steps have no such row.
 (boxfinish/place-node lane)

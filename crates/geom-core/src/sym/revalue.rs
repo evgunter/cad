@@ -174,8 +174,28 @@ mod tests {
     use super::super::scalar::readings as r;
     use super::super::{ParamSymbol, Sym, SymBudget, with_session};
     use super::revalue;
+    use crate::Real;
 
     type S = Sym<f64>;
+
+    /// **A place re-values to nothing**: `x + p`, `p` the place `0.5`,
+    /// re-valued at another `x` makes no claim, since a build there would
+    /// choose another place, while `x + 0.5` with the literal re-values.
+    /// Red where a place is valued as its number away from its build.
+    #[test]
+    fn a_place_re_values_to_nothing() {
+        let x = ParamSymbol::new(1);
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 64,
+        };
+        let (out, _) = with_session(budget, || {
+            let env = |s: ParamSymbol| (s == x).then_some(2.0);
+            let at = |p: S| revalue((Sym::param(x, 1.0) + p).node(), &env);
+            (at(S::from_place(0.5)), at(S::from_f64(0.5)))
+        });
+        assert_eq!(out, (None, Some(2.5)), "a place, then the literal");
+    }
 
     /// **Every posed reading re-values to its own number at `Sym<f64>`**
     /// (EX2), at samples where its digits and its plain formula's part.
