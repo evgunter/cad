@@ -7581,7 +7581,7 @@ pub(crate) enum RoleWalkRefusal {
 ///   public `_structural` doors) assembles these round-0 parts into the
 ///   body certificate it hands on, and reads an unresolved sign's bracket
 ///   off them beside the base's refusal: there the two read as one
-///   finding (`work/boxfinish/check-7-at-a-dual-hands-on-its-own-round-zero-beside-roles-read-at-the-base.md`).
+///   finding (`work/dualfinish/check-7-at-a-dual-hands-on-its-own-round-zero-beside-roles-read-at-the-base.md`).
 ///
 /// # Errors
 ///

@@ -4330,3 +4330,31 @@ Tracker:
 - PR 9097's kinds 2 and 3 are no longer waiting on this unit.
 
 The tally is 1, R1 over R2 (the acceptance row that could not fail), as the blind coding confirms. The orchestrator's pre-note had read it as bilateral; the row says so.
+
+## 2026-12-20 05:27 UTC: BOXFINISH splits (91 of 30)
+
+With the reader door, line pair and read door landed, `work.py status` put BOXFINISH at 91 load points against its budget of 30. Splitting a track is a sitting's work (`work/README.md`, Track size), so the track splits along its seams. Every row moved by `git mv` with its id and body unchanged, and carries a dated note at the end of its body. Each successor is `ready` in `kernel/boolean/one-home` and shares territory with this track.
+
+- **READREACH** (`work/readreach/`), the read door's reach. Load 17 of 30.
+  - P1: `a-values-validity-and-a-selections-arm-are-not-read-through-the-door` (priced M), `a-validity-check-an-arm-choice-and-an-off-log-check-stop-at-the-values-non-answer`, `bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand`, `sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression`.
+  - Banded P2 M: the two read-door design rows (the leaf budget's halvings, the invalid value read defined and straddling).
+  - Tail: ten rows of the reach census and the read door's own findings (a selection's hull, a select arm, a reported range, a lifted copy's value channel, a Sym value read after its session, an opaque value, points chosen out of an enclosure, the compensators, PR 7852's code docs, exact-structure reads).
+- **ATTEMPTS** (`work/attempts/`), the reader door's tail. Load 27 of 30.
+  - P1: `a-one-sided-test-inside-a-search-logs-an-escalation-the-search-answers-past`, `a-ray-within-the-band-of-an-edge-logs-an-escalation-where-it-has-read-the-edge`, `the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`, `a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node`.
+  - Parked P1: `a-ray-reads-vertices-and-edge-ends-its-count-never-reaches`, `the-reader-door-keeps-an-answering-attempts-escalation-where-one-is-a-kernel-defect`, `a-parted-leaf-panics-once-its-known-causes-are-closed`.
+  - Tail: eight rows (a nested check_unlogged, a caught logged reading, a foot's overruled gap, a lane choice logged as a choice, a family's refusal, a foot's clearance through the three-way door, the three revalue rows red on main, and the curved edge's two passages, which rides with the band row).
+- **DUALFINISH** (`work/dualfinish/`), what a dual finish leaves once the switch lands. Load 0 of 30: every P1 is parked on the switch.
+  - Parked P1: `a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six`, `a-sensitivity-request-is-one-gated-build-and-the-record-goes`, `check-7-at-a-dual-hands-on-its-own-round-zero-beside-roles-read-at-the-base` (priced M).
+  - Tail: four rows (the dual corpus's stored crossing, a dual's point containment, a dual's census, the copy-out's stated image).
+
+**BOXFINISH keeps its charter.** Load 27 of 30: nine open M rows, the deletion and the moved gather leaf parked behind them, and the switch.
+- `a-replay-finish-admits-a-body-the-builds-own-finish-refuses` read `open` by mistake. It is now `dispatched` on `boxfinish/replay-switch`, PR 9610.
+- The two remaining unbanded rows are banded P2: the mixed line×arc fillet's radial (M), and the at-rest arms' copied bodies (E).
+
+**Left here on purpose:**
+- `a-move-at-a-dual-asks-the-session-box-where-the-dual-finish-asks-none-of-tier-3` rides with the switch, and 9610 closes it.
+- `tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it` is edited by PR 9104's branch. It stays with the two rows tied to it (`an-incidence-certificate-lifts-...`, `chart-windows-are-bounded-...`) and moves to READREACH once 9104 lands.
+
+**Path citations** of moved rows were updated where a file named the old path: one row on SECTARMS, two rows here, twelve code comments in eleven files, and one gate script's comment. Logs and `docs/` keep the path they were written with.
+
+**For PR 9610:** its branch edits the rows that moved to DUALFINISH (and `a-replay-finish-...`'s header). Its next merge of main resolves those moves, at the end of `a-dual-edge-door-...` and in the switch row's `status` line.
