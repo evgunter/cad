@@ -1066,11 +1066,18 @@ impl ChartArmCells {
             if on(crease_u, cell.u) || on(crease_v, cell.v) {
                 return Err(ChartArmRefusal::CreaseWithinReach);
             }
-            let kappa = if self.boxes.is_none() && flat_cell(net, cell) {
-                0.0
-            } else {
-                cell_curvature(cell).map_or(f64::INFINITY, |(lo, hi)| (-lo).max(hi))
-            };
+            // A cell bounding no curvature is asked whether its net lies
+            // flat, which reads it exactly, so only where it is needed.
+            let kappa = cell_curvature(cell).map_or_else(
+                || {
+                    if self.boxes.is_none() && flat_cell(net, cell) {
+                        0.0
+                    } else {
+                        f64::INFINITY
+                    }
+                },
+                |(lo, hi)| (-lo).max(hi),
+            );
             near.push((d, kappa));
         }
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
