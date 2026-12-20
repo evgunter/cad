@@ -4,7 +4,7 @@ kind: issue
 title: Asked of a plane and a spindle sheet that share nothing, the part reading spends its 4096 cuts undecided where the cell walk holds
 status: open
 opened: 2026-12-20
-priority: P3
+priority: P4
 cost: M
 ---
 
@@ -31,3 +31,7 @@ So the part reading, asked before the walk with its refusal held, as
 the near-run asks are, would turn a pair the walk holds into a budget
 refusal. Which part spends the cuts was not traced; it may be the open
 `the-part-reading-has-no-stop-for-a-bracket-that-has-stopped-narrowing`.
+
+**Band (2026-12-20).** P4: a latent refusal, not latent unsoundness.
+Nothing asks the part reading of a pair that shares nothing today, and
+where it would, it refuses rather than passes.
