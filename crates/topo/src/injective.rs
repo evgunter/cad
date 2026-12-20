@@ -601,8 +601,68 @@ pub(crate) struct Rim {
     pub(crate) stated: Option<Curve3<f64>>,
     /// The vertices at the curve's start and end.
     pub(crate) ends: [VertexKey; 2],
+    /// **A plane line edge's chart image at the pair**: at the curve's
+    /// start then its end, each chart coordinate `(p − origin)·u_ref`,
+    /// `·v_ref` computed in the body's scalar and read through the read
+    /// door, where the coordinate moves over the box the body speaks
+    /// for (`CertifiedEnclosure::door_bracket`). `None` where it does
+    /// not move, and for every scalar with no door, where the chart image
+    /// of the lifted carrier ([`Rim::plane_chart`]) is the read.
+    pub(crate) pair_chart: [[Option<Interval>; 2]; 2],
     /// The face's half-edges on it: two on a seam.
     pub(crate) uses: Vec<Use>,
+}
+
+impl Rim {
+    /// A rim of no edge, for the rows to fill: no carrier, no uses, no
+    /// pair reading. The one spelling of the rows' defaults.
+    #[cfg(test)]
+    pub(crate) fn bare() -> Self {
+        Self {
+            key: EdgeKey::default(),
+            arc: None,
+            stated: None,
+            ends: [VertexKey::default(); 2],
+            uses: Vec::new(),
+            pair_chart: Default::default(),
+        }
+    }
+
+    /// **A plane line edge's two chart ends**, at the carrier's span
+    /// start then end: the lifted carrier's ends read into the plane's
+    /// chart, each coordinate met with its pair-level reading
+    /// ([`Self::pair_chart`]), two enclosures of one real. `None` where
+    /// the edge is no line.
+    pub(crate) fn plane_chart(
+        &self,
+        frame: &geom::Frame<Interval>,
+    ) -> Option<[Point2<Interval>; 2]> {
+        let (carrier, (t0, t1)) = self.arc.as_ref().filter(|(c, _)| !c.is_curved())?;
+        Some([
+            plane_point(frame, carrier.eval(*t0), self.pair_chart[0]),
+            plane_point(frame, carrier.eval(*t1), self.pair_chart[1]),
+        ])
+    }
+}
+
+/// **A point of a plane in the plane's chart**, `(p − origin)·u_ref` and
+/// `·v_ref`, each coordinate met with its pair-level reading where there
+/// is one ([`Rim::pair_chart`]): two readings of one real
+/// ([`geom_core::Real::meet_readings`], loud where they miss, the weaker
+/// decoration kept). The one spelling of a plane's chart map here.
+fn plane_point(
+    frame: &geom::Frame<Interval>,
+    p: Point3<Interval>,
+    pair: [Option<Interval>; 2],
+) -> Point2<Interval> {
+    let d = p - frame.origin();
+    let read = |x: Interval, pair: Option<Interval>| {
+        pair.map_or(x, |e| geom_core::Real::meet_readings(x, || e))
+    };
+    Point2::new(
+        read(d.dot(frame.u_ref()), pair[0]),
+        read(d.dot(frame.v_ref()), pair[1]),
+    )
 }
 
 /// **The end of an edge at a vertex** ([`End::of`]): which of its two
@@ -1670,15 +1730,10 @@ fn strip_rect(p: &Piece<'_>, i: usize) -> Option<((f64, f64), (f64, f64))> {
     let Surface::Plane { frame } = p.surface else {
         return None;
     };
-    let (carrier, (t0, t1)) = p.boundary.edges.get(i)?.arc.as_ref()?;
-    if carrier.is_curved() {
-        return None;
-    }
-    let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
+    let ends = p.boundary.edges.get(i)?.plane_chart(frame)?;
     let (mut u, mut v) = (p.u, p.v);
-    for t in [*t0, *t1] {
-        let d = carrier.eval(t) - origin;
-        let (cu, cv) = (d.dot(u_ref), d.dot(v_ref));
+    for end in ends {
+        let (cu, cv) = (end.x, end.y);
         if !(cu.is_certified() && cv.is_certified())
             || ![cu.lo(), cu.hi(), cv.lo(), cv.hi()]
                 .iter()
@@ -6635,6 +6690,9 @@ fn posed_boundary(
                     .iter()
                     .map(|u| posed_use(surface, e, u, band))
                     .collect(),
+                // A pose is another chart: the plane's pair readings do
+                // not carry into it.
+                pair_chart: Default::default(),
             })
             .collect(),
         vertices: b.vertices.clone(),
@@ -7948,25 +8006,17 @@ fn present_plane<'a>(
     let Surface::Plane { frame } = *piece.surface else {
         return Err(Unpresented::Structural(Stuck::Face));
     };
-    let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
-    let chart = |p: Point3<Interval>| {
-        let d = p - origin;
-        Point2::new(d.dot(u_ref), d.dot(v_ref))
-    };
     // An edge's chart points in the loop's order, each with its parameter.
     type End = (Point2<Interval>, Interval);
     let segment = |ei: usize| -> Result<(End, End), Unpresented> {
         let e = b.edges.get(ei).ok_or(Unpresented::Local(None))?;
-        let Some((carrier, (t0, t1))) = e.arc.as_ref().filter(|(c, _)| !c.is_curved()) else {
+        let (Some([p, q]), Some((_, (t0, t1)))) = (e.plane_chart(&frame), e.arc.as_ref()) else {
             return Err(unread(ei, near_edges));
         };
         let [u] = e.uses.as_slice() else {
             return Err(unread(ei, near_edges));
         };
-        let (p, q) = (
-            (chart(carrier.eval(*t0)), *t0),
-            (chart(carrier.eval(*t1)), *t1),
-        );
+        let (p, q) = ((p, *t0), (q, *t1));
         Ok(if u.plus { (p, q) } else { (q, p) })
     };
     // A point's coordinates in the frame `o + x·a + y·b`.
@@ -8705,8 +8755,11 @@ fn present_plane<'a>(
             return None;
         }
         let ends_of = |e: usize| b.edges.get(e).map(|r| r.ends);
-        let points: Vec<(VertexKey, Point2<Interval>)> =
-            b.vertices.iter().map(|(&k, &p)| (k, chart(p))).collect();
+        let points: Vec<(VertexKey, Point2<Interval>)> = b
+            .vertices
+            .iter()
+            .map(|(&k, &p)| (k, plane_point(&frame, p, [None; 2])))
+            .collect();
         // Every edge of the face, whichever the cell lists: the hull is
         // the face's only where no vertex stands off any edge's line.
         let mut thin = false;
@@ -11094,12 +11147,8 @@ fn wall_paths(surface: &Surface<Interval>, rim: &Rim, band: Band) -> Option<Vec<
                     let h = chart_curve(surface, rim, u, band)?;
                     return Some((h, (span.0.lo(), span.1.hi())));
                 }
-                let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
-                let chart = |t: Interval| {
-                    let d = carrier.eval(t) - origin;
-                    [d.dot(u_ref), d.dot(v_ref)]
-                };
-                return Some(segment(chart(span.0), chart(span.1)));
+                let [p, q] = rim.plane_chart(&frame)?;
+                return Some(segment([p.x, p.y], [q.x, q.y]));
             }
             if u.iso.is_some_and(|i| !i.full) {
                 let [p, q] = u.image?;
@@ -13241,13 +13290,7 @@ fn straight(
 ) -> Option<([Interval; 2], [Point2<Interval>; 2])> {
     let end = End::of(rim, v)?;
     let (p, q, d) = if let Surface::Plane { frame } = *surface {
-        let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
-        let (carrier, (t0, t1)) = rim.arc.as_ref().filter(|(c, _)| !c.is_curved())?;
-        let chart = |p: Point3<Interval>| {
-            let d = p - origin;
-            Point2::new(d.dot(u_ref), d.dot(v_ref))
-        };
-        let (p, q) = (chart(carrier.eval(*t0)), chart(carrier.eval(*t1)));
+        let [p, q] = rim.plane_chart(&frame)?;
         (p, q, [q.x - p.x, q.y - p.y])
     } else {
         let [u] = rim.uses.as_slice() else {
@@ -14277,20 +14320,17 @@ fn chart_line(surface: &Surface<Interval>, b: &Boundary, e: &Rim) -> Option<Char
     let &Surface::Plane { frame } = surface else {
         return None;
     };
-    let ([u], Some((line, (t0, t1)))) =
-        (e.uses.as_slice(), e.arc.as_ref().filter(|_| line_edge(e)))
+    let ([u], Some((_, (t0, t1)))) = (e.uses.as_slice(), e.arc.as_ref().filter(|_| line_edge(e)))
     else {
         return None;
     };
     let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
-    let chart = |t: Interval| {
-        let w = line.eval(t) - origin;
-        ([w.dot(u_ref), w.dot(v_ref)], t)
-    };
+    let [p, q] = e.plane_chart(&frame)?;
+    let (p, q) = (([p.x, p.y], *t0), ([q.x, q.y], *t1));
     let (from, to, first) = if u.plus {
-        (chart(*t0), chart(*t1), e.ends[0])
+        (p, q, e.ends[0])
     } else {
-        (chart(*t1), chart(*t0), e.ends[1])
+        (q, p, e.ends[1])
     };
     let toward = toward_face([to.0[0] - from.0[0], to.0[1] - from.0[1]], b.orientation());
     Some(ChartLine {
@@ -23716,6 +23756,7 @@ mod presentation_rows {
             )),
             ends: [vertex(1), vertex(1)],
             uses: Vec::new(),
+            ..Rim::bare()
         };
         let starts = (1..100)
             .map(|i| f64::from(i) * 0.1)
@@ -23902,6 +23943,7 @@ mod presentation_rows {
                 }),
                 curve: None,
             }],
+            ..Rim::bare()
         }
     }
 
@@ -27187,6 +27229,7 @@ mod presentation_rows {
                     iso: None,
                     curve: None,
                 }],
+                ..Rim::bare()
             }],
             vertices: BTreeMap::new(),
             extent: None,
@@ -27224,6 +27267,94 @@ mod presentation_rows {
         ));
     }
 
+    /// **A line edge whose far end moves over a box is read by the meet
+    /// of its lifted image and its pair reading, through `present_plane`.**
+    /// The edge runs from `(0, 0)` along `x`, its lifted span's far end
+    /// `[3, 5]` (the box read twice), its pair reading `x ∈ [3.9, 4.1]`
+    /// (every member's) and `y ∈ [−1, 1]` (looser than the lifted `0`).
+    /// - A cell at `x ∈ [2, 2.5]` is inside the edge at every member and is
+    ///   presented. Red with the lifted image alone: `[3, 5]` places it
+    ///   nowhere.
+    /// - A cell at `y ∈ [−0.5, −0.1]` holds none of the face and is
+    ///   vacuous. Red with the pair reading alone, whose `y` no longer
+    ///   places the edge's line.
+    /// - A cell at `x ∈ [3.92, 3.94]` is past the end at the members whose
+    ///   end is `3.9`, so it is never presented inside the edge. Red where
+    ///   the pair reading is narrower than the members (shrunk to half,
+    ///   `[3.95, 4.05]`).
+    #[test]
+    fn a_moving_line_ends_cell_is_read_by_the_meet_and_never_past_the_members() {
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                origin(),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+        };
+        let b = Boundary {
+            sense: geom_brep::FaceSense::ALONG,
+            edges: vec![Rim {
+                key: edge(1),
+                arc: Some((
+                    Curve3::line(origin(), geom_core::UnitVec3::exact_x()),
+                    (iv0(0.0), Interval::from_bounds(3.0, 5.0)),
+                )),
+                ends: [vertex(1), vertex(2)],
+                uses: vec![Use {
+                    plus: true,
+                    image: None,
+                    iso: None,
+                    curve: None,
+                }],
+                pair_chart: [
+                    [None, None],
+                    [
+                        Some(Interval::from_bounds(3.9, 4.1)),
+                        Some(Interval::from_bounds(-1.0, 1.0)),
+                    ],
+                ],
+                ..Rim::bare()
+            }],
+            ..Boundary::default()
+        }
+        .with_runs();
+        let local = Local {
+            edges: vec![0],
+            vertices: Vec::new(),
+        };
+        let piece = |u, v| Piece {
+            face: FaceKey::default(),
+            surface: &plane,
+            whole: false,
+            boundary: &b,
+            u,
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        assert!(
+            matches!(
+                present_plane(&piece((2.0, 2.5), (-0.5, 0.5)), &[0], &[], band()),
+                Ok(Presentation::Of(_))
+            ),
+            "a cell inside the edge at every member is presented"
+        );
+        assert!(
+            matches!(
+                present_plane(&piece((2.0, 2.5), (-0.5, -0.1)), &[0], &[], band()),
+                Ok(Presentation::Vacuous)
+            ),
+            "a cell below the edge's line holds none of the face"
+        );
+        assert!(
+            matches!(
+                present_plane(&piece((3.92, 3.94), (-0.5, 0.5)), &[0], &[], band()),
+                Err(Unpresented::Local(_))
+            ),
+            "a cell past the end at some member is never presented inside the edge"
+        );
+    }
+
     /// **`present_plane`, two line edges**: a corner is two pieces that
     /// cover the face's sector and nothing else. A convex corner's cell
     /// in its quadrant is presented and one in the opposite quadrant is
@@ -27252,6 +27383,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let y = geom_core::UnitVec3::<Interval>::exact_y();
         let x = geom_core::UnitVec3::<Interval>::exact_x();
@@ -27362,6 +27494,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         };
         (
             Surface::Plane {
@@ -27644,6 +27777,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let dirs = [a2, a1, b2, b1];
         let mut vertices = BTreeMap::from([(vertex(1), origin())]);
@@ -30725,6 +30859,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let b = Boundary {
             closes: false,
@@ -32710,6 +32845,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         }
     }
 
@@ -32814,6 +32950,7 @@ mod presentation_rows {
                 }),
                 curve: None,
             }],
+            ..Rim::bare()
         }
     }
 
@@ -33315,6 +33452,7 @@ mod presentation_rows {
                     }),
                     curve: None,
                 }],
+                ..Rim::bare()
             };
             for below in [true, false] {
                 let (lo, hi) = if below { (-0.5, 0.0) } else { (0.0, 0.5) };
@@ -33711,6 +33849,7 @@ mod presentation_rows {
                 }),
                 curve: None,
             }],
+            ..Rim::bare()
         };
         Boundary {
             closes: false,
@@ -33927,6 +34066,7 @@ mod presentation_rows {
                     iso: None,
                     curve: None,
                 }],
+                ..Rim::bare()
             }],
             vertices: BTreeMap::from([(vertex(1), origin())]),
             extent: None,
@@ -34544,6 +34684,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         }
     }
 
@@ -34808,6 +34949,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let p = |x: f64, y: f64| Point3::new(iv0(x), iv0(y), iv0(0.0));
         let mut vertices = BTreeMap::from([(vertex(1), p(1.0, 0.0)), (vertex(2), p(0.0, 1.0))]);
@@ -34972,6 +35114,7 @@ mod presentation_rows {
             )),
             ends: [vertex(1), vertex(2)],
             uses: Vec::new(),
+            ..Rim::bare()
         };
         let frame = |o: Point3<Interval>| {
             geom::Frame::new(
@@ -36406,6 +36549,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let mut b = quarter(arc, Vec::new());
         b.edges[0].arc = Some((
@@ -36464,6 +36608,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let mut b = spline_corner(&SPLINE, o, Vec::new());
         let far = (2.0 + r * (tv + 0.5).cos(), 0.3 + r * (tv + 0.5).sin());
@@ -36533,6 +36678,7 @@ mod presentation_rows {
                 iso: None,
                 curve: Some(ChartCurve::of(row, (0.0, 1.0), false).expect("a chart curve")),
             }],
+            ..Rim::bare()
         };
         let ruling = Rim {
             stated: None,
@@ -36552,6 +36698,7 @@ mod presentation_rows {
                 }),
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let b = Boundary {
             closes: false,
@@ -36672,6 +36819,7 @@ mod presentation_rows {
                     iso: None,
                     curve: Some(ChartCurve::of(row, (0.0, 1.0), false).expect("a chart curve")),
                 }],
+                ..Rim::bare()
             };
             let iso = Rim {
                 stated: None,
@@ -36698,6 +36846,7 @@ mod presentation_rows {
                     }),
                     curve: None,
                 }],
+                ..Rim::bare()
             };
             let b = Boundary {
                 closes: false,
@@ -36789,6 +36938,7 @@ mod presentation_rows {
                     iso: None,
                     curve: Some(ChartCurve::of(row, (0.0, 1.0), false).expect("a chart curve")),
                 }],
+                ..Rim::bare()
             }
         };
         let first = rim(
@@ -36870,6 +37020,7 @@ mod presentation_rows {
                 iso: None,
                 curve: Some(ChartCurve::of(row.clone(), span, false).expect("a chart curve")),
             }],
+            ..Rim::bare()
         };
         let first = rim(40, [vertex(2), vertex(1)], (0.0, 0.5));
         let second = rim(41, [vertex(1), vertex(3)], (0.5, 1.0));
@@ -37189,6 +37340,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         }
     }
 
@@ -37653,6 +37805,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let upper = rim(
             10,
@@ -38618,6 +38771,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let p = |x: f64, y: f64| Point3::new(iv0(x), iv0(y), iv0(0.0));
         let two_lines = |far: (f64, f64)| {
@@ -38705,6 +38859,7 @@ mod presentation_rows {
                 }),
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let on_chart = |edges: Vec<Rim>, far: [(f64, f64); 2]| {
             Boundary {
@@ -38756,6 +38911,7 @@ mod presentation_rows {
                 }),
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let square = on_chart(
             vec![ruling(10, [3, 1], (0.0, 0.5)), parallel],
@@ -39661,6 +39817,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let w = (theta.cos(), theta.sin());
         let p = |x: f64, y: f64| Point3::new(iv0(x), iv0(y), iv0(0.0));
@@ -39898,6 +40055,7 @@ mod presentation_rows {
             arc: Some((c, (iv0(0.0), iv0(1.0)))),
             ends: [vertex(1), vertex(2)],
             uses: Vec::new(),
+            ..Rim::bare()
         };
         let circle =
             |o, a, r: f64, u| rim(Curve3::circle(o, a, geom_core::Size::fixture(iv0(r)), u));
@@ -40033,6 +40191,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let arcs = quarter(other_circle, vec![closing()]);
         assert_eq!(
@@ -40144,6 +40303,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let p = |x: f64| Point3::new(iv0(x), iv0(0.0), iv0(0.0));
         Boundary {
@@ -41842,6 +42002,7 @@ mod presentation_rows {
                 iso: None,
                 curve: Some(ChartCurve::harmonic_for_tests(h)),
             }],
+            ..Rim::bare()
         }
     }
 
@@ -41882,6 +42043,7 @@ mod presentation_rows {
                 }),
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let mut vertices = BTreeMap::from([
             (vertex(1), on_cyl(1.0, 0.5)),
@@ -42301,6 +42463,7 @@ mod presentation_rows {
                 }),
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let b = Boundary {
             closes: false,
@@ -42503,6 +42666,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         }
     }
 
@@ -44139,6 +44303,7 @@ mod presentation_rows {
                 }),
                 curve: None,
             }],
+            ..Rim::bare()
         }
     }
 
@@ -44981,6 +45146,7 @@ mod presentation_rows {
                     iso: None,
                     curve: None,
                 }],
+                ..Rim::bare()
             };
             let mut b = quarter(wall, Vec::new());
             let p = |t: f64| Point3::new(iv0(0.5 + r * t.cos()), iv0(r * t.sin()), iv0(0.0));
@@ -45122,6 +45288,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let mut b = quarter(wall, Vec::new());
         let p = |t: f64| Point3::new(iv0(r * t.cos()), iv0(r * t.sin()), iv0(0.0));
@@ -45179,6 +45346,7 @@ mod presentation_rows {
                 }),
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let parallel = curve.unwrap_or_else(|| {
             let (ends, t) = if left {
@@ -45513,6 +45681,7 @@ mod presentation_rows {
                     pl: [iv0(1.0), iv0(0.0)],
                 })),
             }],
+            ..Rim::bare()
         }
     }
 
@@ -46035,6 +46204,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let b = Boundary {
             closes: false,
@@ -46428,6 +46598,7 @@ mod presentation_rows {
                 }),
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let b2 = 1.0 + s * s;
         let section = Curve3::ellipse(
@@ -46454,6 +46625,7 @@ mod presentation_rows {
                     pl: [iv0(1.0), iv0(0.0)],
                 })),
             }],
+            ..Rim::bare()
         };
         Boundary {
             closes: false,
@@ -46614,6 +46786,7 @@ mod presentation_rows {
                     (0.0, 0.0, 0.0),
                 ))),
             }],
+            ..Rim::bare()
         };
         Boundary {
             closes: false,
@@ -46696,6 +46869,7 @@ mod presentation_rows {
                     }),
                     curve: None,
                 }],
+                ..Rim::bare()
             };
             let into = harmonic_rim(
                 11,
@@ -46808,6 +46982,7 @@ mod presentation_rows {
                 }),
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let b = Boundary {
             closes: false,
@@ -47233,6 +47408,7 @@ mod presentation_rows {
                 }),
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let ruling = Rim {
             stated: None,
@@ -47255,6 +47431,7 @@ mod presentation_rows {
                 }),
                 curve: None,
             }],
+            ..Rim::bare()
         };
         Boundary {
             closes: false,
@@ -47476,6 +47653,7 @@ mod presentation_rows {
                         (0.0, 0.0, 1.0),
                     ))),
                 }],
+                ..Rim::bare()
             }],
             (0.5, 1.0),
         );
@@ -47597,6 +47775,7 @@ mod presentation_rows {
                     iso: None,
                     curve: None,
                 }],
+                ..Rim::bare()
             }],
             vertices: BTreeMap::new(),
             extent: None,
@@ -47679,6 +47858,7 @@ mod presentation_rows {
                         pl: [iv0(1.0), iv0(0.0)],
                     })),
                 }],
+                ..Rim::bare()
             }],
             vertices: BTreeMap::from([(vertex(1), on(t0)), (vertex(2), on(t1))]),
             extent: None,
@@ -47721,6 +47901,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         });
         b.vertices.insert(vertex(2), lip(0.0502));
         b.vertices.insert(vertex(3), lip(0.0503));
@@ -48054,6 +48235,7 @@ mod presentation_rows {
                         iso: None,
                         curve: None,
                     }],
+                    ..Rim::bare()
                 }],
                 vertices: BTreeMap::from([
                     (vertex(1), origin()),
@@ -48299,6 +48481,7 @@ mod presentation_rows {
                 stated: Some(line),
                 ends: [vertex(2 * k), vertex(2 * k + 1)],
                 uses: Vec::new(),
+                ..Rim::bare()
             }
         };
         let (a, b, c, e) = (rim(d, 1), rim(d, 2), rim(-d, 3), rim(off, 4));
@@ -48466,6 +48649,7 @@ mod presentation_rows {
                     stated: None,
                     ends: [vertex(6), vertex(pole)],
                     uses: Vec::new(),
+                    ..Rim::bare()
                 }],
             )
         };
@@ -48561,6 +48745,7 @@ mod presentation_rows {
                 stated: stated.then_some(c),
                 ends: [vertex(1), vertex(2)],
                 uses: Vec::new(),
+                ..Rim::bare()
             }
         };
         let lifted_w = |r: &Rim| match r.arc.as_ref() {
@@ -48720,6 +48905,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         }
     }
 
@@ -49121,6 +49307,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let first = rim(iv0(1.0), (0.0, 1.0), [1, 2]);
         let on = rim(iv0(1.0), (1.0, 2.0), [2, 3]);
@@ -49169,6 +49356,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let first = rim(iv0(0.0), 1.0, [1, 2]);
         let on = rim(iv0(1.0), 2.0, [2, 3]);
@@ -50096,6 +50284,7 @@ mod presentation_rows {
                 iso: None,
                 curve: Some(ChartCurve::wall_for_tests(wall())),
             }],
+            ..Rim::bare()
         }
     }
 
@@ -50127,6 +50316,7 @@ mod presentation_rows {
                     (0.0, 0.0, 0.0),
                 ))),
             }],
+            ..Rim::bare()
         }
     }
 
@@ -50154,6 +50344,7 @@ mod presentation_rows {
                 }),
                 curve: None,
             }],
+            ..Rim::bare()
         }
     }
 
@@ -51062,6 +51253,7 @@ mod presentation_rows {
                 iso: None,
                 curve: Some(ChartCurve::wall_for_tests(w)),
             }],
+            ..Rim::bare()
         }
     }
 
@@ -51430,6 +51622,7 @@ mod presentation_rows {
                 iso: None,
                 curve: Some(ChartCurve::wall_for_tests(w)),
             }],
+            ..Rim::bare()
         };
         let (u, v) = at(t.0);
         let (u1, v1) = at(t.1);
@@ -51723,6 +51916,7 @@ mod presentation_rows {
                     iso: None,
                     curve: Some(ChartCurve::wall_for_tests(w)),
                 }],
+                ..Rim::bare()
             }
         }
 
@@ -51783,6 +51977,7 @@ mod presentation_rows {
                     iso: None,
                     curve: ChartCurve::of(image, (-b, -a), false),
                 }],
+                ..Rim::bare()
             };
             let l = Rim {
                 stated: None,
@@ -51798,6 +51993,7 @@ mod presentation_rows {
                     iso: None,
                     curve: None,
                 }],
+                ..Rim::bare()
             };
             let mut f = walled(
                 vec![e, l],
@@ -52201,6 +52397,7 @@ mod presentation_rows {
                         iso: None,
                         curve: Some(ChartCurve::wall_for_tests(self.wall())),
                     }],
+                    ..Rim::bare()
                 }],
                 vertices: BTreeMap::from([(vertex(1), p)]),
                 extent: None,
@@ -52544,6 +52741,7 @@ mod presentation_rows {
                         iso: None,
                         curve: None,
                     }],
+                    ..Rim::bare()
                 }],
                 vertices: BTreeMap::new(),
                 extent: None,
@@ -52844,6 +53042,7 @@ mod presentation_rows {
                 }),
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let by = Boundary {
             closes: false,
@@ -53075,6 +53274,7 @@ mod presentation_rows {
             )),
             ends: [vertex(1), vertex(2)],
             uses: vec![u],
+            ..Rim::bare()
         };
         assert_eq!(
             iso_params(&sheet(), &r, (0.2, 0.3)),
@@ -53240,6 +53440,7 @@ mod presentation_rows {
             )),
             ends: [vertex(1), vertex(2)],
             uses: one(false),
+            ..Rim::bare()
         };
         let small = Rim {
             stated: None,
@@ -53255,6 +53456,7 @@ mod presentation_rows {
             )),
             ends: [vertex(1), vertex(3)],
             uses: one(true),
+            ..Rim::bare()
         };
         let end = (0.8 + 0.2 * sweep.cos(), -0.2 * sweep.sin());
         let back = segment(20, [3, 2], end, (-1.0, 0.0));
@@ -53455,6 +53657,7 @@ mod presentation_rows {
             )),
             ends: [vertex(1), vertex(2)],
             uses: one(false),
+            ..Rim::bare()
         };
         let (axis, u_ref) = (
             z(if o.cw { -1.0 } else { 1.0 }),
@@ -53483,6 +53686,7 @@ mod presentation_rows {
             arc: Some((carrier, (iv0(0.0), iv0(o.sweep)))),
             ends: [vertex(1), vertex(3)],
             uses: one(true),
+            ..Rim::bare()
         };
         let upper_at = |t: f64| (1.0 - re + re * t.cos(), re * t.sin());
         let (end, far) = (o.at(o.sweep), upper_at(core::f64::consts::PI));
@@ -54018,6 +54222,7 @@ mod presentation_rows {
             )),
             ends: [vertex(1), vertex(2)],
             uses: one(true),
+            ..Rim::bare()
         };
         let inner = Rim {
             stated: None,
@@ -54033,6 +54238,7 @@ mod presentation_rows {
             )),
             ends: [vertex(1), vertex(3)],
             uses: one(false),
+            ..Rim::bare()
         };
         let b = Boundary {
             closes: false,
@@ -54818,6 +55024,7 @@ mod presentation_rows {
             )),
             ends: ends.map(vertex),
             uses: Vec::new(),
+            ..Rim::bare()
         };
         let quarter = core::f64::consts::FRAC_PI_2;
         let run = |rim: Rim| {
@@ -54877,6 +55084,7 @@ mod presentation_rows {
                 arc: Some((circle(), (iv0(0.0), iv0(core::f64::consts::FRAC_PI_2)))),
                 ends: [vertex(1), vertex(2)],
                 uses: Vec::new(),
+                ..Rim::bare()
             }],
             ..Boundary::default()
         };
@@ -54929,6 +55137,7 @@ mod presentation_rows {
             arc: Some((c, (iv0(span.0), iv0(span.1)))),
             ends: ends.map(vertex),
             uses: Vec::new(),
+            ..Rim::bare()
         };
         let run = |r: Rim, image: Point3<Interval>| {
             let b = Boundary {
@@ -55317,6 +55526,7 @@ mod presentation_rows {
                 }),
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let b = Boundary {
             closes: false,
@@ -55666,6 +55876,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let w = Boundary {
             closes: false,
@@ -55946,6 +56157,7 @@ mod presentation_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let w = Boundary {
             closes: false,
@@ -56522,6 +56734,7 @@ mod presentation_rows {
                 }),
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let parallel = Rim {
             stated: None,
@@ -56546,6 +56759,7 @@ mod presentation_rows {
                 }),
                 curve: None,
             }],
+            ..Rim::bare()
         };
         Boundary {
             closes: false,
@@ -56779,6 +56993,7 @@ mod presentation_rows {
                 iso: None,
                 curve: Some(row),
             }],
+            ..Rim::bare()
         };
         let [first, second] = edges;
         Boundary {
@@ -56978,6 +57193,7 @@ mod presentation_rows {
                     iso: None,
                     curve,
                 }],
+                ..Rim::bare()
             }
         };
         let small = Curve3::circle(
@@ -57061,6 +57277,7 @@ mod presentation_rows {
                         iso: None,
                         curve: image(harmonic([0.0, 0.75 + c], 1.0, (-c, 0.75, 0.0))),
                     }],
+                    ..Rim::bare()
                 };
                 let v3 = 0.75 + c * (1.0 - 1.0_f64.cos()) + 0.75 * 1.0_f64.sin();
                 b.vertices.insert(vertex(3), on_cyl(1.0, v3));
@@ -57769,6 +57986,7 @@ mod posed_rows {
             stated: None,
             ends: ends.map(vertex),
             uses: vec![u],
+            ..Rim::bare()
         }
     }
 
@@ -58773,6 +58991,7 @@ mod posed_rows {
                     }),
                     ..curve_use(true, (u, v0), (u, v1))
                 }],
+                ..Rim::bare()
             }
         };
         let iso_v = |u: Use, at: f64| Use {
@@ -59048,6 +59267,7 @@ mod posed_rows {
             stated: None,
             ends: [vertex(1), vertex(4)],
             uses: vec![curve_use(true, e1, ps)],
+            ..Rim::bare()
         };
         b.edges.push(Rim {
             key: edge(4),
@@ -59055,6 +59275,7 @@ mod posed_rows {
             stated: None,
             ends: [vertex(4), vertex(3)],
             uses: vec![curve_use(true, ps, top)],
+            ..Rim::bare()
         });
         b.vertices.insert(vertex(4), sp);
         b.outer = Some(vec![(0, true), (3, true), (1, true), (2, true)]);
@@ -59350,6 +59571,7 @@ mod posed_rows {
             stated: None,
             ends: [vertex(1), vertex(3)],
             uses: vec![u.clone()],
+            ..Rim::bare()
         };
         b.edges.push(Rim {
             key: edge(3),
@@ -59357,6 +59579,7 @@ mod posed_rows {
             stated: None,
             ends: [vertex(3), vertex(2)],
             uses: vec![u],
+            ..Rim::bare()
         });
         b.vertices.insert(vertex(3), split);
         b.outer = Some(if forward {
@@ -59594,6 +59817,7 @@ mod posed_rows {
             stated: None,
             ends: [vertex(7), vertex(8)],
             uses: vec![curve_use(true, (0.0, 0.0), (0.0, 0.0))],
+            ..Rim::bare()
         });
         assert!(
             !reach(&s, &b, cell).0.edges.contains(&3),
@@ -60466,6 +60690,7 @@ mod margin_rows {
                     stated: None,
                     ends: ends.map(key),
                     uses: Vec::new(),
+                    ..Rim::bare()
                 })
                 .collect(),
             vertices: vertices
@@ -60614,6 +60839,7 @@ mod margin_reach_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         }
     }
 
@@ -61687,6 +61913,7 @@ mod margin_reach_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         }
     }
 
@@ -62441,6 +62668,7 @@ mod focal_rows {
                 iso: None,
                 curve: Some(focal(image)),
             }],
+            ..Rim::bare()
         }
     }
 
@@ -62499,6 +62727,7 @@ mod focal_rows {
                 }),
                 curve: None,
             }],
+            ..Rim::bare()
         }
     }
 
@@ -62820,6 +63049,7 @@ mod focal_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let at_vertex = on_cone(corner.0, corner.1);
         let out = on_cone(corner.0, 2.0 * corner.1);
@@ -63036,6 +63266,7 @@ mod focal_rows {
                     pl: [iv0(-1.0), iv0(1.0)],
                 })),
             }],
+            ..Rim::bare()
         };
         let b = Boundary {
             closes: false,
@@ -64787,6 +65018,7 @@ mod tied_rows {
                     stated: None,
                     ends: [key(ends[0]), key(ends[1])],
                     uses: Vec::new(),
+                    ..Rim::bare()
                 }],
                 ..Boundary::default()
             };
@@ -65452,6 +65684,7 @@ mod lens_reading_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         }
     }
 
@@ -65727,6 +65960,7 @@ mod lens_reading_rows {
                 iso: None,
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let segment = |a: (f64, f64), b: (f64, f64)| {
             let (dir, len) = geom_core::UnitVec3::chord(p(b) - p(a));
@@ -66090,6 +66324,7 @@ mod lens_reading_rows {
                 }),
                 curve: None,
             }],
+            ..Rim::bare()
         };
         let section = Rim {
             key: key(2),
@@ -66119,6 +66354,7 @@ mod lens_reading_rows {
                     pl: [iv0(1.0), iv0(0.0)],
                 })),
             }],
+            ..Rim::bare()
         };
         let tie = |ends: [End; 2]| Tie {
             edges: [key(1), key(2)],
@@ -67968,6 +68204,7 @@ mod crease_rows {
             )),
             ends: [key(1), key(3)],
             uses: Vec::new(),
+            ..Rim::bare()
         };
         let s = plane(dir(WALL.0, WALL.1));
         let y = curve(&s, 1.0, 1.0, 0.0);
@@ -68139,6 +68376,7 @@ mod crease_rows {
                     pl: [iv0(1.0), iv0(0.0)],
                 })),
             }],
+            ..Rim::bare()
         };
         assert!(join_smooth(&cyl, &rim(0.0), band()), "a whole turn: G1");
         assert!(
@@ -68258,6 +68496,7 @@ mod crease_rows {
                     pl: [iv0(pa), iv0(0.0)],
                 })),
             }],
+            ..Rim::bare()
         };
         let b = |r: Rim| Boundary {
             sense: geom_brep::FaceSense::ALONG,

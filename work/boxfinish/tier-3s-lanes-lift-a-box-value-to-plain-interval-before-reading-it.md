@@ -94,3 +94,31 @@ The text is on `[ev]` PR 8421 for Ev to see: E12's Decision (the condition, "any
 Ev: "the concept is good, and i'm glad that the early numbers look alright!", with a request to reword E12's passage, which read badly as a sentence updated in place. The passage that landed is two paragraphs: a value that moves (its expression contains a parameter whose bracket in the box is wider than a point, even where the parameter cancels) is read through its expression, at one door; a value that does not move is read on its interval alone, and is one real except where it contains a value found by iteration in a box of real width (E12's frontier). All three designers signed the rewording; the iterated-value exception is a correction all three made to a defect the earlier text shared (`probe/briefs/fork-wide-support/reword-for-ev.md`, `reword-final.md`, `{A,B,C}-reword.md` on `boxfinish/briefs`).
 
 The design question on this row is closed. What it waits on is the bracket unit (`bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand`), which brings the lanes' lifts to the door's bracket as a named interim; the lanes computing at the pair is `param-box-certification-of-implicit-quantities` and this row together.
+
+## `injective` is crossed at width (2026-12-20, EMBED)
+
+M29 found `injective` never crossed at width. Two `editor-core`
+documents cross it: `a_taken_slab_over_a_box_is_never_refused_as_a_flip`
+(1 of 24 gate asks refused on the pair budget at `Sym<Interval>`) and
+`witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named`
+(10 of 20), with the embedding question asked at the gate and logged
+(`work/embed/a-body-over-a-document-box-spends-the-pair-budget-at-its-plane-corners.md`).
+
+- **The interim at the lift does not cure the slab.** A scratch switch
+  that reads each value through the door's bracket at the clearance
+  engine's lift (`CertifiedNoting::of` meeting the value with its
+  expression's first-order enclosure) moved no verdict: each lifted
+  value was tight, and `present_plane`'s chart image subtracted two of
+  them (a vertex at the depth, the plane's origin at half of it),
+  re-forming the width (`[0.35, 0.65]` where the members span
+  `[0.45, 0.55]`).
+- **Computing at the pair does.** `embed/docbox-pair-chart` computes a
+  plane line edge's chart ends in the body's scalar and reads them
+  through the door (`CertifiedEnclosure::door_bracket`): all 24 of the
+  slab's asks are `Embedded`. That is this row's state for the one
+  quantity, ahead of the lane at large.
+- **Beside PR 9104.** Its `CertifiedEnclosure::bracket_read` is, at
+  `Sym`, the numeric channel's own enclosure (owed here);
+  `door_bracket` is the door's, read only where the value moves. When
+  both are in, the bracket read at `Sym` is the place this row's
+  interim lands, and the two should be one read.
