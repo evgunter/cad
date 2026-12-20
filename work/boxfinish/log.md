@@ -4509,3 +4509,13 @@ With the reader door, line pair and read door landed, `work.py status` put BOXFI
   - Hosted CI 50576118749 and closure are green.
 - The implementer force-pushed two scratch refs of its own (`boxfinish/replay-switch-probe-{a,b}`, which point `probe.yml` at a head). It never touched the PR branch, but the merge-only rule has no scratch-ref exception, and the next brief says so.
 - The delta read went out to both first reviewers, one identical message (`probe/briefs/review-replay-switch-delta.md` @ `4bb8140de4`).
+
+## 2026-12-20 06:35 UTC: two doors' fix pass is in; the delta read is out
+
+- PR 9104's fix pass reported at 06:28Z, head `c3927d9bbd`.
+  - The named reads are opt-in per record. A direction or frame has no f64 shadow, held by a `HoldsNoDirection` marker with `compile_fail` pins.
+  - One trait per name in geom-core (`lift::InclusionTarget`). Sixteen hand views now derive the projection.
+  - Main's public closure crossings are gone, `bracketed` is retired, and the output is byte-identical on base and head.
+  - Item 8(a) is argued (M10 has no target).
+  - The hosted run is green but four of main's slow-set reds, each filed.
+- The delta read went out to both first reviewers, one identical message (`probe/briefs/review-two-doors-delta.md` @ `c21402aada`).
