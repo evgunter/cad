@@ -308,3 +308,63 @@ the same way as the pair chart. Its soundness rests on the separator
 passing through that vertex exactly: `on.holds(at_v)` names the vertex,
 not the point, and the separator's point must be the vertex's own.
 That premise needs checking before any such unit.
+
+## Which separators, which spellings, and the carrier arm (2026-12-20)
+
+Same branch; `round-hole-measure/instrument5.patch`, log
+`order-zero-sources.tsv`. Lines are on this branch's tree.
+
+**The separators each refusing pair is offered**, ask 11's leaf, per
+refusing `Sym` ask (counts of unsigned reads; nearly all at the
+corner's order-zero value):
+
+| source | kind | unsigned at `Zero::Point` (`held`) | other |
+|---|---|---|---|
+| `parted_at_its_vertex`'s `planes_through` (`one_shared_vertex`) | `Linear` | ~286k | — |
+| `pieces_parted`'s `planes_through` (the shared edge's line plane, `injective.rs:22319`, `:22337`) | `Linear` | ~120k | — |
+| the shared edge's graph (`graphs_of`) | `Graph` | ~120k (`held = false`: off a root) | — |
+| the carrier arm (`departure`'s `two && creased`, `:20478`) | `Carrier` | ~78k corner pieces unsigned | ~48k `Zero::Side` `zero_on` |
+
+`wedges_apart`'s plane is not offered here.
+
+**(a) A leaf `1e-6` wide at 0.46°** (`h ∈ [−0.002001, −0.002]`) refuses
+the same way: the `Linear` corner values read about `1.4e-6` wide, about
+1.4 times the leaf's motion, at the same arm. At `Δh = 1e-4` (`h` near
+−0.02) they read `1.4e-4` wide. The unsettled read is the order-zero
+corner value at every width measured.
+
+**(c) The two spellings of the one point.**
+
+- The presented corner: `Presented::corner` (`injective.rs:3634`), the
+  presentation's map of its chart corner. That is the cap's or the
+  wall's plane frame, lifted (`clearance.rs`'s `carrier_lifted`),
+  applied to a chart end that `Rim::plane_chart` reads off the corner's
+  edge's lifted carrier at its span end.
+- The separator's `q`: `planes_through`'s `line_of`
+  (`injective.rs:22319`), the shared edge's lifted line at its
+  mid-parameter. That is not the vertex. `n` is a bisector less its
+  component along the line (`:22337`).
+- Neither is the stored vertex lifted. In the reals both lie on the
+  shared edge's line, and `n ⟂ d`, so the offset is zero, provided the
+  corner was read off that same edge's carrier. Where it is read off
+  the corner's other edge, it is the vertex only to within the
+  tolerance. That is the soundness premise for any unit.
+
+**(d) Per member.** The `f64` asks never reach this read: each member
+certifies in 40 to 457 splits without a held `Zero::Point` read, so no
+per-member value of it exists in the log. By the construction above,
+the member's value is the shared line's own rounding (order 1e-16)
+against `4.6e-2` over ask 11's leaf. That is derived, not measured.
+
+**(e) The carrier arm** (`:20478`; "one face's carrier, the other
+departing it") is entered on the refusing pairs (`two && creased`).
+With the cap's plane `z = 1` as separator, the wall `4v1`'s corner piece
+at `9v1` is unsigned in `sign_on`'s `Zero::Point` arm with no `On`
+(`ψ.value(corner)` decided zero within ε). Its value reads
+`[−2.65e-3, 2.66e-3]` over ask 11's leaf where it is exactly 0 at every
+member (the vertex is on `z = 1`, and the cap's plane holds no
+parameter). The wall's corner is presented through the wall's own
+frame, which tilts with `h`, so the same point is read through a moving
+frame and a chart coordinate taken apart. With the wall's plane as
+separator, the cap's corner reads `7.0e-2` wide. The same order-zero
+read, another spelling: a joint reading again.
