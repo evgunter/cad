@@ -637,7 +637,22 @@ impl Rim {
 /// coordinate computed in the body's scalar and read through the door):
 /// `x` where there is none, or where the two miss, which two enclosures
 /// of one real do not.
+/// Review probe: the mutant named by `REVIEW_MUTANT`, read once.
+pub(crate) fn review_mutant() -> &'static str {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("REVIEW_MUTANT").unwrap_or_default())
+}
+
 fn met(x: Interval, pair: Option<Interval>) -> Interval {
+    let pair = match review_mutant() {
+        "MA" => return pair.unwrap_or(x),
+        "MB" => return x,
+        "ME" => pair.map(|e| {
+            let (m, h) = (0.5 * (e.lo() + e.hi()), 0.25 * (e.hi() - e.lo()));
+            Interval::from_bounds(m - h, m + h)
+        }),
+        _ => pair,
+    };
     pair.and_then(|e| {
         let (lo, hi) = (x.lo().max(e.lo()), x.hi().min(e.hi()));
         (lo <= hi).then(|| Interval::from_bounds(lo, hi))

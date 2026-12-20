@@ -6271,7 +6271,13 @@ fn pair_chart<T: Decide + CertifiedBounds>(
     let Some(frame) = plane.filter(|_| !carrier.is_curved()) else {
         return Default::default();
     };
+    let mutant = crate::injective::review_mutant();
+    if mutant == "M0" {
+        return Default::default();
+    }
     let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
+    let (u_ref, v_ref) = if mutant == "M2" { (v_ref, u_ref) } else { (u_ref, v_ref) };
+    let origin = if mutant == "M1" { origin.map(|_| T::from_f64(0.0)) } else { origin };
     let read = |x: T| {
         x.door_bracket()
             .map(|(lo, hi)| Interval::from_bounds(lo, hi))
