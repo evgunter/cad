@@ -126,3 +126,28 @@ shows a plane `Local(None)` against a cylinder `Side` across a convex
 circle on one body of the run, unconfirmed as that one), and the 30
 editor-core readings of the Finding above.
 
+## The traced boss on the bottom cap, a witness (2026-12-20, EMBEDGATE)
+
+Two editor-core readings of the Finding are named on `embedgate/gate`
+`65d2688e73`, both one body:
+
+- **The cheapest**:
+  `editor-core::all intent_s6_e_traced_on_a_face::a_boss_on_the_bottom_cap_stands_outward_and_its_pocket_runs_up_the_wall`
+  (`crates/editor-core/tests/intent_s6_e_traced_on_a_face.rs:200`), red
+  in 13 s at the union its `tangency` helper builds
+  (`crates/editor-core/tests/intent_s6_d_tangency.rs:130`).
+- The Python facade's
+  `crates/pncad-py/tests/test_traced_profile.py`
+  `TracedProfileTest.test_a_boss_traced_off_the_wall_on_the_bottom_caps_chart_stands_outward`
+  (subtest `depth=0.5`), its union of the cylinder and the boss.
+
+The union's finding, read by a probe that was measurement only:
+`EmbeddingUncertified { Uncertified { a: 4v1, b: 11v1, shared:
+Edge(11v3), arm: Departure }, width: Cell }`, the Finding's
+`4v1 × 11v1` across `11v3`. The body is valid and main builds it: the
+boss hangs below the base, and its long side, the line at `y = −r`,
+leaves the rim circle `11v3` tangent, a horn on the plane `11v1`
+against the wall `4v1`, the shape of the pipe ∪ bar witness above.
+Whether its cell exits at `line_onward` is untraced.
+EMBEDGATE's `a-boss-traced-off-a-wall-onto-the-bottom-cap-refuses-departure-at-rest`
+is parked on this row.
