@@ -10,3 +10,27 @@
   - R1 Fable 5.2, `session_018u3gVGDf7dpu6gHL4i2y4P`;
   - R2 Fable 5.2, `session_018u3gVFivyG1jVQ39CipyyM`.
 - R2 (…yyM) delivered 2026-12-20T13:17Z: APPROVE-WITH-FIXES, no MAJOR. It has 6 MINOR (M9, the side-grown rectangle, survives the PR's rows and gives 96 false certificates on the reviewer's fold probe; the determinant and the turn are each unpinned; Gale–Nikaido is cited outside its smoothness hypothesis; the hull arm reads null-edge sides; the waiting rows are no evidence; a zero of S_t off the middle ends at the budget) and 3 NOTEs. Verbatim at `PR-collapsed-side/R2-report.md`. Adjudication waits for R1.
+- R1 (…y4P) delivered 2026-12-20T13:46:50Z: APPROVE-WITH-FIXES, 0 MAJOR, 6 MINOR, 3 NOTEs and 15 style items. Verbatim at `PR-collapsed-side/R1-report.md`. Its stated wall clock is about 142 minutes.
+- Blind coding: byte **204** (even) → **A = R1, B = R2**. `A.md` and `B.md` are the reports with the probe branches, shas and wall clocks removed, the mutant switch normalised to `MUTANT`, and the probe prefixes normalised.
+- Correspondence pre-note (the orchestrator's, UNBLINDED, written before the blind coding):
+  - **BILATERAL:**
+    - Growing the cell to the side is pinned by no row: R1 m1 and R2 MINOR 1, both DEMONSTRATED with false certificates under the mutant.
+    - The determinant and the turn are unpinned: R2 MINOR 2. R1 m4 finds the determinant implied by `turn`, so its mutant is equivalent and its enclosure costs certificates (325 against 999). **A divergence of substance**: R1 says drop the determinant, R2 could not show it load-bearing.
+    - Gale–Nikaido is cited outside its smoothness hypothesis across a C⁰ knot: R1 m4, R2 MINOR 3. Both find the conclusion holds, R1 by a shorter mean-value argument on `turn`.
+    - "The rows that waited on this: 9 of 11 pass" is no evidence: R1 m3, R2 MINOR 5.
+    - A zero of S_t off a cell's middle ends at the budget, and nothing schedules it: R1 m6, R2 MINOR 6.
+    - The stale "Refused, never certified" comment (1563): R1 m5, R2 style.
+    - The scope gate is two conditions, and the meet arm reads null-edge sides: R2 MINOR 4 (DEMONSTRATED), R1 S5 (style, not run). **Severity divergence.**
+    - A crossing body reaches the gate: R1 m2 (MINOR; the PR body's "could not be reached" is wrong; lofts past a full turn). R2 claim 4, in passing (the lune with a moved control point).
+    - The Interval pin stops at its first refusing pose: R1 S9, R2 NOTE 8 (R2 measured the other poses).
+    - The EMBEDSMOOTH note's "the blow-up's plane would also part (3, 6)" is a prediction with no run: R1 S10, R2 claim 8.
+    - Style: the `d = st` alias; the `Departure` label on the split; the duplicate `hull_of`; the nextest timings carried under renamed rows.
+  - **UNILATERAL, R1 only:**
+    - NOTEs: the imported spline dome now reads Embedded, an unlisted beneficiary; bodies that still stop elsewhere take longer.
+    - S7: `Surface::Approx` is turned away.
+    - S8: a fourth reader of the collapsed side.
+    - S13: the step-import row's header has rotted.
+    - S14: the cost of `monotone_at_collapse`.
+    - S15: no must-refuse row varies t.
+  - **UNILATERAL, R2 only:** NOTE 7, the no-shared-edge gate in `certify_self` (mutant M11), which survives every row (liveness only), and the "each scaled by (D·c)²" nit.
+  - **Tally candidates:** none.
