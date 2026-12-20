@@ -298,7 +298,16 @@ fn wedge_of<T: crate::props::AtRestPolicy>(
             return Ok((LoopJointKind::Corner, JointRead::Stored));
         }
         geom_brep::EdgeDescription::TangentIntersection { .. } => {
-            return Ok((LoopJointKind::Tangent, JointRead::Stored));
+            // A stored tangency is a seam or an end; an end is a cusp of
+            // the loop, no tangent joint, so a fold that decides one
+            // refuses. Any other verdict leaves the store's word.
+            return match crate::edge_wedge(body, edge, band) {
+                Some(
+                    verdict @ (geom_brep::WedgeVerdict::End { .. }
+                    | geom_brep::WedgeVerdict::Lamina),
+                ) => Err(Some(verdict)),
+                _ => Ok((LoopJointKind::Tangent, JointRead::Stored)),
+            };
         }
         geom_brep::EdgeDescription::OnPair { .. }
         | geom_brep::EdgeDescription::Chart(_)
@@ -316,5 +325,169 @@ fn wedge_of<T: crate::props::AtRestPolicy>(
         | geom_brep::WedgeVerdict::Lamina
         | geom_brep::WedgeVerdict::Mixed(_)
         | geom_brep::WedgeVerdict::InBand(_) => Err(Some(verdict)),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use geom_core::{Band, Interval, Point3, Tol};
+
+    use super::{JointRead, LoopJointKind, LoopJointRefusal, face_loop_joints};
+    use crate::euler::MevSite;
+    use crate::test_support_fixtures::{FaceGeometry, geometric_cube, identity_map, prism_ops};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// **A cube whose chords are still scaffolds reads each corner off
+    /// the fold**, at `f64` and at `Interval`: no chord states its
+    /// wedge, so every joint of every face is a decided crease, and each
+    /// joint names the strut or rim edge between its two walls.
+    fn a_scaffolded_cube_reads_its_corners_off_the_fold<
+        T: geom_core::Decide + crate::props::AtRestPolicy,
+    >() {
+        let cube = geometric_cube::<T>(Tol::witness());
+        let body = &cube.body;
+        for (face, _) in body.faces() {
+            let loops = face_loop_joints(body, face, band()).expect("every joint reads");
+            assert_eq!(loops.len(), 1, "{face}: one loop");
+            let joints = &loops[0].joints;
+            assert_eq!(joints.len(), 4, "{face}: four joints");
+            for joint in joints {
+                assert_eq!(joint.kind, LoopJointKind::Corner, "{face}: {joint:?}");
+                assert!(
+                    matches!(
+                        joint.read,
+                        JointRead::Fold(geom_brep::WedgeVerdict::Crease { .. })
+                    ),
+                    "{face}: {joint:?}"
+                );
+                let (a, b) = body.edge_vertices(joint.between).unwrap();
+                assert!(
+                    joint.vertex == a || joint.vertex == b,
+                    "{face}: the edge between the walls meets the joint's vertex: {joint:?}"
+                );
+                assert!(
+                    joint.between != joint.arriving && joint.between != joint.leaving,
+                    "{face}: the edge between the walls is no loop edge: {joint:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_scaffolded_cube_reads_its_corners_off_the_fold_at_f64() {
+        a_scaffolded_cube_reads_its_corners_off_the_fold::<f64>();
+    }
+
+    #[test]
+    fn a_scaffolded_cube_reads_its_corners_off_the_fold_at_interval() {
+        a_scaffolded_cube_reads_its_corners_off_the_fold::<Interval>();
+    }
+
+    /// **A strut planted at a cube's corner** makes two refusals: the
+    /// face whose loop it lies in passes it twice, a slit; each other
+    /// face at the corner meets four edges there.
+    #[test]
+    fn a_strut_at_a_corner_is_a_slit_on_its_face_and_a_fourth_edge_on_the_others() {
+        let tol = Tol::witness();
+        let mut cube = geometric_cube::<f64>(tol);
+        let he = cube.mefs[1].he_plus;
+        let base = cube.body.get_half_edge(he).unwrap().start;
+        let strut = cube
+            .body
+            .mev_line(
+                MevSite::Fan { he1: he, he2: he },
+                Point3::new(0.25, 0.25, 1.0),
+                tol,
+            )
+            .unwrap();
+        let body = &cube.body;
+        let slit_face = body
+            .get_loop(body.get_half_edge(strut.he_plus).unwrap().parent_loop)
+            .unwrap()
+            .face;
+        match face_loop_joints(body, slit_face, band()) {
+            Err(LoopJointRefusal::Slit { edge, .. }) => {
+                assert_eq!(edge, strut.edge, "the slit names the strut");
+            }
+            other => panic!("the strut's face refuses as a slit: {other:?}"),
+        }
+        let mut others = 0;
+        for (face, _) in body.faces() {
+            let at_base = face != slit_face
+                && body
+                    .face(face)
+                    .unwrap()
+                    .half_edges()
+                    .iter()
+                    .any(|&h| body.get_half_edge(h).unwrap().start == base);
+            if !at_base {
+                continue;
+            }
+            others += 1;
+            match face_loop_joints(body, face, band()) {
+                Err(LoopJointRefusal::Valence {
+                    vertex, valence, ..
+                }) => {
+                    assert_eq!((vertex, valence), (base, 4), "{face}");
+                }
+                other => panic!("{face} refuses the strut's corner: {other:?}"),
+            }
+        }
+        assert_eq!(others, 2, "two other faces meet the strut's corner");
+    }
+
+    /// **A pillow's vertex meets two edges**: no edge lies between the
+    /// two walls, so the read refuses at the first joint.
+    #[test]
+    fn a_pillows_vertex_of_two_edges_is_refused() {
+        let pillow = crate::fixtures::ngon_pillow(3, Tol::witness());
+        match face_loop_joints(&pillow.body, pillow.face_a, band()) {
+            Err(LoopJointRefusal::Valence { valence, .. }) => assert_eq!(valence, 2),
+            other => panic!("the pillow's face refuses: {other:?}"),
+        }
+    }
+
+    /// **A corner a few ε off straight reads in band**: the prism's
+    /// strut there stores no wedge, and the fold's verdict on it is
+    /// neither a decided crease nor a seam.
+    #[test]
+    fn a_corner_in_band_is_refused_naming_its_edges() {
+        let tol = Tol::witness();
+        let off = 4.0 * tol.eps();
+        let mut body = crate::Body::<f64>::new();
+        let ops = prism_ops(
+            &mut body,
+            &[(0.0, 0.0), (1.0, 0.0), (2.0, off), (2.0, 1.0), (0.0, 1.0)],
+            (0.0, 1.0),
+            identity_map,
+            FaceGeometry::Certified,
+            tol,
+        );
+        match face_loop_joints(&body, ops.seed.face, band()) {
+            Err(LoopJointRefusal::Undecided {
+                between, verdict, ..
+            }) => {
+                assert_eq!(between, ops.struts[1].edge, "the strut at the flat corner");
+                assert!(
+                    matches!(verdict, geom_brep::WedgeVerdict::InBand(_)),
+                    "{verdict:?}"
+                );
+            }
+            other => panic!("the flat corner refuses: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_stale_face_is_refused() {
+        let cube = geometric_cube::<f64>(Tol::witness());
+        let face = crate::FaceKey::default();
+        assert_eq!(
+            face_loop_joints(&cube.body, face, band()),
+            Err(LoopJointRefusal::NoFace { face })
+        );
     }
 }

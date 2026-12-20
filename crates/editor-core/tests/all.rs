@@ -890,6 +890,8 @@ mod a_cut_through_a_conventional_vertex_reads_its_edge;
 mod a_datum_is_a_placed_frame;
 #[path = "a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band.rs"]
 mod a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band;
+#[path = "a_faces_loop_reads_each_joint_off_the_body.rs"]
+mod a_faces_loop_reads_each_joint_off_the_body;
 #[path = "a_fillets_spine_token_reads_alike_at_every_scalar.rs"]
 mod a_fillets_spine_token_reads_alike_at_every_scalar;
 #[path = "a_keel_ring_names_its_two_edges.rs"]
