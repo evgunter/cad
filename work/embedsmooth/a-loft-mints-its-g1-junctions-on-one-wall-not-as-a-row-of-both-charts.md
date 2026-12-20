@@ -22,6 +22,20 @@ Filed by the contact-reader lane (2026-12-17), from the check the reader's brief
 
 ## Closed
 
-The loft states each wall–wall junction as a shared row of both walls' charts where the two nets hold it value for value (`one_row` in `crates/sweep/src/loft.rs`): each strut, which is the column `pin_strips` shares, and each line rim of an interior section at v-degree 1. The certificate certifies each wall's image and reads the contact through the net identity: a smooth junction reads touching, a crease crossing. On the demo lofts every wall–wall edge is now a shared row. The lily's lens blade has 2 crossing tips. The Klein loop has 8 touching junctions. The projectbox square coil has 4 crossing corners and the round coil 4 touching joints. `a_lofts_arc_junction_is_one_row_of_both_walls` pins the description.
+The loft states each wall–wall junction as a shared row of both walls' charts where the two nets hold it value for value and neither wall collapses across it (`one_row` in `crates/sweep/src/loft.rs`). That covers each strut, which is the column `pin_strips` shares, and each line rim of an interior section at v-degree 1. The certificate certifies each wall's image and reads the contact through the net identity: a smooth junction reads touching, a crease reads crossing. On the demo lofts at `f64`, every wall–wall edge is a shared row:
 
-Two kinds of junction keep their one wall's image because the reader does not reach them. A strut whose nets hold the column in other weights is recorded on `a-shared-row-whose-charts-hold-different-nets-reads-no-touch`. An interior section's arc rim is filed as `a-shared-row-on-iso-arc-images-is-not-read-by-the-net-identity`. No other builder mints spline wall–wall junctions: the path sweep's analytic walls already rest as shared rows (`swept::rest_shared_row`).
+- the lily's lens blade: 2 crossing tips;
+- the Klein loop: 8 touching junctions;
+- the projectbox square coil: 4 crossing corners;
+- the projectbox round coil: 4 touching joints.
+
+`a_lofts_arc_junction_is_one_row_of_both_walls` pins the description. The pcurve mint leads a shared row's schedule with its image (`nurbs_iso_derive` in `crates/topo/src/pcurves/mint.rs`), as it leads a wall seam's with the neighbour's column.
+
+Four kinds of junction keep one wall's image:
+
+- A strut whose nets hold the column in other weights. This is recorded on `a-shared-row-whose-charts-hold-different-nets-reads-no-touch`.
+- An interior section's arc rim. This is filed as `a-shared-row-on-iso-arc-images-is-not-read-by-the-net-identity`.
+- A junction on a wall that collapses a side across it (a pinned corner). The shared row refused on the pinned-corner lofts (`pinned_corners_build`), so `one_row` keeps those junctions on one wall.
+- A junction whose shared-row certificate refuses with a contact it does not read (`state_junction`). At a dual or `Sym` scalar this includes every smooth junction, filed as `a-smooth-shared-row-is-not-read-at-a-dual-or-symbolic-scalar`.
+
+No other builder mints spline wall–wall junctions: the path sweep's analytic walls already rest as shared rows (`swept::rest_shared_row`).

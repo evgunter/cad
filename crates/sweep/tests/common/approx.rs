@@ -419,14 +419,36 @@ pub struct ReattachRefusal {
 /// kernel's own formula (`geom_brep::certify`'s iso arm), replicated
 /// so the fixture has a NUMBER where the refusal gives a verdict.
 fn iso_residual(body: &Body<f64>, spec: &EdgeCurveSpec<f64>) -> Option<f64> {
-    let geom_brep::EdgeDescriptionSpec::Chart {
-        surface,
-        image: Some(ref image),
-        ..
-    } = spec.description
-    else {
-        return None;
-    };
+    match spec.description {
+        geom_brep::EdgeDescriptionSpec::Chart {
+            surface,
+            image: Some(ref image),
+            ..
+        } => image_residual(body, spec, surface, image),
+        // A shared row is an image on each wall: the larger residual is
+        // the one the re-attach classifies first.
+        geom_brep::EdgeDescriptionSpec::Intersection {
+            pair,
+            selector:
+                geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(ref row)),
+        } => pair
+            .keys()
+            .into_iter()
+            .zip(row.images())
+            .filter_map(|(surface, image)| image_residual(body, spec, surface, image))
+            .reduce(f64::max),
+        _ => None,
+    }
+}
+
+/// [`iso_residual`] of `spec`'s carrier against its iso-line `image` on
+/// `surface`.
+fn image_residual(
+    body: &Body<f64>,
+    spec: &EdgeCurveSpec<f64>,
+    surface: SurfaceKey,
+    image: &topo::Pcurve<f64>,
+) -> Option<f64> {
     let (p0, pl) = image.iso_line_form()?;
     let (u, v0, v1) = (
         p0.x,

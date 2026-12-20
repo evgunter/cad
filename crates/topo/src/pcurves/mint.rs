@@ -919,7 +919,9 @@ impl RowSpace {
 /// - A shared row (D2's structural selector) states its image on this
 ///   chart, which leads the same schedule: a column with its `v` map at
 ///   each chart boundary and at the foot's column, as the wall-seam
-///   arm's, and a row as stated.
+///   arm's, and a row as stated. A chart that is neither of the row's
+///   (re-seated under the description) is offered a column's `v` map
+///   the same way.
 ///
 /// **The chart's own domain, not the unit square (#327).** Every
 /// boundary above is the payload's KNOT domain end. On a chart whose
@@ -1261,14 +1263,18 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
             selector:
                 geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(ref row)),
         } => {
-            let stated = match row.image_on(pair, own) {
-                Some(&Pcurve::IsoLine { line, at0, rate })
-                    if line.axis == geom_brep::ChartAxis::U =>
-                {
-                    seam_columns(at0, rate)
+            let column = |image: &Pcurve<T>| match *image {
+                Pcurve::IsoLine { line, at0, rate } if line.axis == geom_brep::ChartAxis::U => {
+                    Some(seam_columns(at0, rate))
                 }
-                Some(image) => vec![image.clone()],
-                None => Vec::new(),
+                _ => None,
+            };
+            let stated = match row.image_on(pair, own) {
+                Some(image) => column(image).unwrap_or_else(|| vec![image.clone()]),
+                // A chart re-seated under the description is neither of
+                // the row's: a column's `v` map is offered as the
+                // wall-seam arm offers another chart's.
+                None => row.images().iter().find_map(column).unwrap_or_default(),
             };
             iso_schedule("pcurve_iso_wall_seam", stated)
         }
