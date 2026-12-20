@@ -86,3 +86,67 @@ fn an_approximating_face_stops_a_copy_to_interval_as_unfitted() {
         "Dual64: the base holds the fit"
     );
 }
+
+/// The cone cap with its two chart rows swapped: each half-edge holds
+/// the other's image, which no longer lies along its own edge.
+fn rows_swapped<T: Decide + AtRestPolicy>() -> Body<T> {
+    let (mut body, _) = crate::test_support_fixtures::cone_cap_in::<T>(0.5, 1.0, tol());
+    let refused = crate::finish::complete_in_place(&mut body, tol()).expect("the cap completes");
+    assert!(refused.is_empty(), "the cap's rows complete: {refused:?}");
+    let keys: Vec<_> = body.pcurves.keys().take(2).collect();
+    let [a, b] = keys[..] else {
+        panic!("the cap holds two rows: {}", body.pcurves.len())
+    };
+    let (ra, rb) = (body.pcurves[a].clone(), body.pcurves[b].clone());
+    body.pcurves.insert(a, rb);
+    body.pcurves.insert(b, ra);
+    body
+}
+
+/// A brick holding a curve no edge names.
+fn orphan_curve<T: Decide + AtRestPolicy>() -> Body<T> {
+    let mut body =
+        crate::test_support_fixtures::brick::<T>((0.0, 2.0), (0.0, 3.0), (0.0, 5.0), tol());
+    let (_, curve) = body.curves.iter().next().expect("a curve");
+    let curve = curve.clone();
+    body.curves.insert(curve);
+    body
+}
+
+/// **A dual's finish refuses as its base's on two raw defects**, finding
+/// for finding: two chart rows swapped on a cone cap (the dual's own
+/// completion and the base's gate read them before the copy's `Row` arm
+/// can) and a curve no edge names (tier 1, at the dual's own completion,
+/// before any copy), each at `Dual64` and `Dual<Interval>` against `f64`
+/// and `Interval`. The copy's `Edge` arm is held against its base by the
+/// lifted corner (`over_base_review_rows`), and its `ApproxUnfitted` arm
+/// is reached by the approximating face above.
+#[test]
+fn a_duals_finish_refuses_swapped_rows_and_an_orphan_curve_as_its_base() {
+    assert_eq!(
+        refused(rows_swapped::<Dual64>()),
+        refused(rows_swapped::<f64>()),
+        "rows, Dual64"
+    );
+    assert_eq!(
+        refused(rows_swapped::<DualInterval>()),
+        refused(rows_swapped::<Interval>()),
+        "rows, Dual<Interval>"
+    );
+    assert_eq!(
+        refused(orphan_curve::<Dual64>()),
+        refused(orphan_curve::<f64>()),
+        "orphan, Dual64"
+    );
+    assert_eq!(
+        refused(orphan_curve::<DualInterval>()),
+        refused(orphan_curve::<Interval>()),
+        "orphan, Dual<Interval>"
+    );
+    assert!(
+        refused(orphan_curve::<Dual64>())
+            .iter()
+            .any(|e| matches!(e, ValidationError::OrphanGeometry { .. })),
+        "the orphan is tier 1's"
+    );
+}
