@@ -113,3 +113,44 @@ not determined. None of no-run-gate, the rest of an edge,
 contact-depth or tier-3-keeps-no-run names a sphere/torus section.
 
 **Same-base reading against no-run-gate (2026-12-20).** `embed/no-run-gate` head `72682e4ba2` alone, against its merge-base with main, `c91b10709d` (2026-12-13), both in the gate profile with the same scratch probes: the ring reads the same on both: `Uncertified { 3v3, 5v1, Edge 10v1, Departure }` after 2,903 splits (676 s on the base, 648 s on the branch). The lever is not its cause.
+
+## The ring at its section's join (2026-12-20, `embed/section-edge-point`)
+
+Traced on main `820041f762` and the PR's heads, with scratch logs in
+`injective.rs` (presentation states, `Unpresented::Local` sites, the
+exits of `graph_read`, `monotone_run` and `graph_pieces`), gate profile,
+f64, ε 1e-9. None of it is committed.
+
+**Where the ring's walk ends.** The ring's union (`ball0 ∪ ring`) refuses
+`Uncertified { 3v3 (Torus), 5v1 (Sphere), Edge 10v1, Departure }`. Its
+deepest cell pairs close on vertex 6v1, the one vertex of the closed
+spline section 10v1, where that curve meets itself. The faces cross
+there at a sine of 0.88, so it is no tangency. The section runs nearly
+along a torus `v`-line there.
+
+**Why no cell holding 6v1 was presented.** Edge 10v1 is read across its
+own join (`present_curved_as`'s `continued`: closed, lap, lattice, deck
+0). `graph_read` failed at `monotone_run` on both columns. On `v` the run
+turns. On `u` the member a lap on was undecided. `Pieces` carried that
+lap as a float offset, `t + width`, which rounded one ulp below the
+span's end, so `ChartCurve::reduced` read a one-ulp sliver of the lap
+before beside the next lap's start. The row is a NURBS net, and
+`net2_rate_box` over one ulp is its difference quotient. The sliver's `u`
+rate was `[−10.9, 19.9]`, wide, against `[4.5077, 4.6238]` on the next
+lap's start. The hull straddled zero, so every cell holding the join was
+`Local`, at every depth.
+
+**What this PR changes.** A run member carries its laps as an integer,
+and every reading derives from one place (`injective.rs` `Lap`,
+`ChartCurve::lapped`). At 6v1 no cell is `Local` now: all 141 deep pairs
+have both faces presented by the curve. The ring still refuses at the
+same pair (2,243 splits). In 120 of the 141 pairs the only separator read
+is a plane, which signs neither face. In the other 21 the shared edge's
+graph separator is offered, and it parts them. The graph is missing at
+the join because `edge_piece` read a closed edge cyclically through its
+seam only for a conic, so a closed spline's piece at its join was its
+whole span. `embed/section-edge-graph-at-join` builds that reading, and
+there the ring reads `Embedded`.
+
+What remains of this row is the three unions that refuse at the root
+(`two-curved-faces-stuck-together-at-a-junction-of-their-section-are-refused-at-the-root-with-no-lens`).

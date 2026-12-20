@@ -173,7 +173,7 @@ pub use revolve::{
 // are `Section`s — lists of `profile::ProfileLoop` tables or of the
 // path lattice's `profile::ConstructedLoop`s, re-exported here so
 // section authors need not depend on `profile` directly.
-pub use geom_brep::SketchSegment;
+pub use geom_brep::{ChordRefusal, SketchLine, SketchSegment};
 pub use profile::{ConstructedLoop, ProfileLoop};
 pub use skin::{
     ArcSweepDecision, LoftGeometry, PathDecision, ProfileRefusal, Section, SectionLoop,

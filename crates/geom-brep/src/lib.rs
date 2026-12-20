@@ -63,6 +63,7 @@ pub mod chart_image;
 pub mod chart_singularity;
 pub mod conic_bend;
 pub(crate) mod conic_distance;
+pub mod contact;
 pub mod curvature_arm;
 pub mod curve_face;
 pub mod curve_pair;
@@ -167,10 +168,11 @@ pub use carrier_pose::{
     PlaneRound, Posed, RoundPair, carrier_pose, directions_parallel,
 };
 pub use certify::{
-    CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection, EdgeCurve,
-    EdgeCurveSpec, ForwardReading, IntersectionDraft, NurbsLane, NurbsLaneOf, RowRefusal, SpanTurn,
-    SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan, WindingReading, WindowReader,
-    certify_side_row, folded_parallelism, is_side_row, sample_param, schedule_param,
+    ArmCells, ArmReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection,
+    EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, NurbsLane, NurbsLaneOf,
+    RowRefusal, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan,
+    WindingReading, WindowReader, certify_side_row, folded_parallelism, is_side_row, sample_param,
+    schedule_param,
 };
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
 pub use curvature_arm::{
@@ -259,7 +261,7 @@ pub use locus::{
     tangent_locus_of_faces,
 };
 pub use locus_certificate::{Certified, LocusCertificate};
-pub use mapped::{MappedCurve, MappedSource, SketchSegment, SubRange};
+pub use mapped::{ChordRefusal, MappedCurve, MappedSource, SketchLine, SketchSegment, SubRange};
 #[cfg(any(test, feature = "test-support"))]
 pub use newell::{NewellError, newell_plane};
 pub use nurbs_iso::{
@@ -279,7 +281,7 @@ pub use offset_fit::{CertifiedOffset, approx_offset_surface, approx_offset_surfa
 pub use offset_fit_lane::{
     HeldOffsetCertificate, OFFSET_FIT_DOOR_HOLDERS, OffsetFitLane, OffsetFitLaneOf, ScalarList,
 };
-pub use offset_meters::{CellResolution, ChartArmRefusal};
+pub use offset_meters::{CellResolution, ChartArmCells, ChartArmRefusal};
 pub use pair_section::{
     ApexContact, ArcPlace, AxisPose, CarriedComponent, CarriedSection, CarryError, CarryRefusal,
     CcDecision, CcNode, CcStance, ChartReach, ClassCarrier, ClosedDoor, ClosedSection,

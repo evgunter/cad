@@ -11,3 +11,6 @@ A seam in READREACH's files and SYM's. A place (DL5.2) gets a node kind of its o
 ## 2026-12-20: the place node kind after its review (BOXFINISH, `boxfinish/place-node`)
 
 A correction to the line above: "an opaque node now means only a value found by iteration" holds for the eight place steps only, and after the review four of them enter opaque again (`geom::places::at_place`, `Schedule::station`, `spline_trim::refined`, `spline_wall::at_place`: they are handed feet and iterates). About 30 owed `from_computed` sites elsewhere still enter places opaque (SCALAR's rows). The door's normal form now reads a place's number as noted from its node where the form takes it, under an indeterminate keyed by the place's name and number together, so it cannot read another node's number. (boxfinish/place-node lane)
+## 2026-12-20: a seam in `sym/read.rs` from BOXFINISH
+
+BOXFINISH's `boxfinish/form-remainder-bound` changes `sym::read`'s `make`: a first-order form's remainder never exceeds `rad(v) + Σ|kᵢ|`, re-centring on `mid(v)` where it would (the form learns from its range as the range learns from the form), stated as `Affine`'s invariant. It closes BOXFINISH's wall-aim row; it files three rows here: the box-resolved normal form, the early forms across a moved bracket, and the wall's turn past `± 0.3`.

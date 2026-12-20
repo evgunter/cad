@@ -2,10 +2,13 @@
 id: a-line-edges-description-lerps-its-two-points-beside-a-carrier-that-reads-its-stride
 kind: issue
 title: A line edge's description lerps its two points while its carrier reads the line's recorded stride, so the edge holds the line twice
-status: open
+status: closed
 opened: 2026-12-13
+closed: 2026-12-20
 priority: P1
 cost: M
+branch: boxfinish/line-edge-one-spelling
+pr: 9641
 refs: [a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners]
 ---
 
@@ -18,16 +21,16 @@ line's pair.
 
 ## Finding
 
-A swept line edge carries two spellings of one line. Its carrier reads
-the line's recorded stride (`sweep::swept::placed_segment_spec_about`,
+Until PR 9641 a swept line edge carried two spellings of one line. Its
+carrier read the line's recorded stride (`sweep::swept::placed_segment_spec_about`,
 the line arm: `Curve3::line(q_from, place.direction(stride.director()))`
-over `[0, stride.length()]`). Its description does not: it is
+over `[0, stride.length()]`). Its description did not: it was
 `MappedSource::PlacedSegment` over `geom_brep::SketchSegment::Line { a, b }`
-(`sweep::swept::sketch_segment`), which evaluates `a.lerp(b, s)` at
-`s ∈ [0, 1]` (`geom_brep::mapped::SketchSegment::point`). The two agree
+(`sweep::swept::sketch_segment`), which evaluated `a.lerp(b, s)` at
+`s ∈ [0, 1]` (`geom_brep::mapped::SketchSegment::point`). The two agreed
 at the ends as forms only through the mint (`a + length·director` is
 `b` along an axis; through `√X² = X` on the chord's quotient), and in
-between they are two parameterizations of one line.
+between they were two parameterizations of one line.
 
 ## Why it was not moved with the pair
 
@@ -44,8 +47,8 @@ That is its own unit, sized by its readers.
 
 The agreed final state's "Every reader reads the pair and none reads
 the two points: … the edge's own description (`start + t·director`,
-`t` in `[0, length]`)". Today a swept line edge's carrier reads the
-pair; its description reads the two points.
+`t` in `[0, length]`)". Before PR 9641 a swept line edge's carrier read
+the pair and its description read the two points.
 
 ## Endpoint authority, today and after the line pair
 
@@ -96,8 +99,8 @@ box and finds them one form.
 stride) have no diff. The read door changes what a read of the two
 spellings' difference answers, not that the edge holds the line twice.
 The closing row (a description and a carrier read at one parameter
-over a box and found one form) is not written, so there is no number to
-re-take.
+over a box and found one form) was not yet written, so there was no
+number to re-take.
 
 **The smallest unit that would close it** is the row's own: a
 `SketchSegment::Line` that holds the stride (`{ a, stride }` or a
@@ -108,3 +111,32 @@ and the closing row. No design fork beyond the row's: the endpoint
 authority moves from the lerp's exactness at `s = 1` to the stride's
 mint, which the line pair already pins
 (`a_placed_lines_carrier_ends_at_its_far_vertex_from_the_minted_stride`).
+
+## Closed
+
+2026-12-20, by PR 9641. A placed line's description holds its line
+once: `geom_brep::SketchSegment::Line(SketchLine)`, whose private start
+and stride two makers write. `SketchLine::along` takes a minted stride
+(the sweep's swept side, an importer's stated axis), and
+`SketchLine::through` takes two points and refuses ends not decided
+apart (`CoincidentEnds`). It evaluates `start + (s·length)·director`,
+the same two values the carrier reads. The rows that hold it:
+
+- `sweep` `swept::tests::a_placed_lines_description_is_its_carrier_bit_for_bit_unplaced`
+  (the review's): bit for bit at `f64` and end for end at `Interval`.
+  It is red under the lerp, a reversed stride and half the length.
+- `sweep` `swept::tests::a_placed_lines_description_and_carrier_are_one_form`:
+  one form at `Sym<Interval>` with no rule, on every side of a
+  triangle, both ways.
+
+The readers in the table above moved: the skin's walls lay their nets
+on the side's own vertices, `topo`'s two restating doors go through
+`through` and refuse a collapse typed
+(`ReplaceFaceError::DeclaredLineCollapses`), and `step-import`'s
+`adopt` states the exact axis. Left open, each its own row:
+
+- `a-strides-pairing-has-two-homes`;
+- `a-restated-sketch-line-takes-the-quotient-arm-where-its-profile-proved-an-axis`;
+- `segment-curves-line-net-reads-the-strides-far-end-a-box-at-interval`;
+- `segment-curves-line-gate-reads-no-point`;
+- `a-reader-of-a-line-description-may-lean-on-an-exact-far-end`.

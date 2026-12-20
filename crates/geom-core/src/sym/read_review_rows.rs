@@ -794,3 +794,151 @@ fn review_two_places_of_one_name_are_each_read_at_their_own_number_in_one_leaf()
         "the carried margin, this leaf's own, the carried margin again"
     );
 }
+
+/// The first-order form of `id` under `domain`, as the leaf's memo holds it.
+fn form_of(sess: &mut Session, id: SymId, domain: Domain) -> Option<Arc<Affine>> {
+    first_order(sess, id, domain)?;
+    match domain {
+        Domain::Held => sess.reads.held.get(&id).cloned().flatten(),
+        Domain::Checked => sess.reads.checked.get(&id).cloned().flatten(),
+    }
+}
+
+/// **Every node's first-order form, not only its range, encloses its
+/// real at every sampled member**: with `εᵢ` the member's place in the
+/// bracket, the point reading less `Σkᵢεᵢ` meets `c ± r`. A reading
+/// disjoint from that band is a member the form does not hold: the
+/// range `v` can hold a member its form has lost, and a later
+/// cancellation then reads the form.
+///
+/// **Red where `make` re-centres on an end of the range** (`v.lo()` for
+/// `mid(v)`) **or drops `Σ|kᵢ|` from the re-centred remainder** (each on
+/// every seed tried), and on most seeds where `mid`'s half-width is
+/// rounded inward.
+#[test]
+fn review_every_nodes_form_encloses_its_members() {
+    let (seed, n) = seeds();
+    let mut rng = Rng(seed ^ 0xF0F0);
+    let (mut forms, mut checks, mut inside) = (0u64, 0u64, 0u64);
+    let mut fails: Vec<String> = Vec::new();
+    for gi in 0..n {
+        let np = 1 + rng.below(4);
+        let g = graph(&mut rng, np);
+        let bx = a_box(&mut rng, np);
+        let ((got, ax), _) = with_session_rules(budget(), SymRules::shipped(), || {
+            let ps = params(&bx);
+            let v = eval::<S>(&g, &ps);
+            SESSION.with(|s| {
+                let mut slot = s.borrow_mut();
+                let sess = slot.as_mut().expect("a session");
+                let axes = axes(sess);
+                // Each parameter's axis, by its indeterminate.
+                let ax: Vec<Option<usize>> = ps
+                    .iter()
+                    .map(|p| {
+                        let n = sess.node_of(p.node())?;
+                        let indet = indet_param(n.payload);
+                        axes.iter().position(|(k, _)| *k == indet)
+                    })
+                    .collect();
+                let got: Vec<_> = v
+                    .iter()
+                    .map(|m| {
+                        let domain = if m.own_number().is_certified() {
+                            Domain::Held
+                        } else {
+                            Domain::Checked
+                        };
+                        if !opens(sess, m.node()) {
+                            return None;
+                        }
+                        form_of(sess, m.node(), domain).map(|a| (a.c, a.k.clone(), a.r, a.v))
+                    })
+                    .collect();
+                (got, ax)
+            })
+        });
+        let ms = members(&mut rng, &bx);
+        for m in &ms {
+            let p: Vec<Interval> = m.iter().map(|&x| iv(x)).collect();
+            let at = eval::<Interval>(&g, &p);
+            for (i, f) in got.iter().enumerate() {
+                let Some((c, k, r, v)) = f else { continue };
+                if !at[i].is_certified() {
+                    continue;
+                }
+                let mut lin = Interval::zero();
+                for (j, a) in ax.iter().enumerate() {
+                    let Some(a) = *a else { continue };
+                    let (lo, hi) = bx[j];
+                    let centre = crate::bracket_mid((iv(lo), iv(hi)));
+                    let half = (iv(hi) - iv(lo)) * iv(0.5);
+                    let e = (p[j] - centre) / half;
+                    let e = Interval::from_bounds(e.lo().max(-1.0), e.hi().min(1.0));
+                    lin = lin + iv(k[a]) * e;
+                }
+                let res = at[i] - lin;
+                let (lo, hi) = ((iv(*c) - iv(*r)).lo(), (iv(*c) + iv(*r)).hi());
+                checks += 1;
+                if res.hi() < lo || res.lo() > hi {
+                    if fails.len() < 8 {
+                        fails.push(format!(
+                            "FORM g{gi} node {i} {:?} member {m:?}: at [{:e},{:e}] less lin [{:e},{:e}] misses c {c:e} ± r {r:e}; v [{:e},{:e}] k {k:?} box {bx:?}\n  graph {g:?}",
+                            g[i], at[i].lo(), at[i].hi(), res.lo(), res.hi(), v.lo(), v.hi()
+                        ));
+                    }
+                } else if res.lo() >= lo && res.hi() <= hi {
+                    inside += 1;
+                }
+            }
+        }
+        forms += got.iter().flatten().count() as u64;
+    }
+    eprintln!("forms {forms} member checks {checks} wholly inside {inside}");
+    assert!(forms > 0 && checks > 0, "the probe read no form");
+    assert!(fails.is_empty(), "{}", fails.join("\n"));
+}
+
+/// **The read the review found lost under one chosen band stays settled
+/// under the meet**: the graph the review's differential drew as g901
+/// (seed `0x1234`), over `h` in `[−1.623, −0.623]`, less `−2.0119…`,
+/// reads `Positive`, as it does with the form's parts' band alone. Red
+/// where the range's band replaces the parts' band wherever its remainder
+/// is the smaller (the margin then reads `[−0.147, 3.012]`, undecided).
+#[test]
+fn review_the_read_one_chosen_band_lost_stays_settled() {
+    use Op::*;
+    let g = [
+        P(0),
+        Pi,
+        L(1.0),
+        Atan2(0, 1),
+        Sqrt(1),
+        L(-1.728_545_679_708_294e-6),
+        Sub(4, 0),
+        Cos(2),
+        Min(4, 5),
+        Floor(5),
+        Min(0, 0),
+        Mul(0, 0),
+        Add(7, 0),
+        LessSin(8),
+        Sqrt(12),
+        Sin(0),
+        Div(10, 15),
+        Sub(16, 12),
+        L(1.0),
+        Add(16, 0),
+        Atan2(0, 17),
+        Pi,
+        Neg(19),
+        L(-2.011_907_271_930_087_2),
+        Sub(22, 23),
+    ];
+    let bx = [(-1.623_026_583_541_980_4, -0.623_026_583_541_980_4)];
+    let (out, _) = with_session_rules(budget(), SymRules::shipped(), || {
+        let v = eval::<S>(&g, &params(&bx));
+        v[g.len() - 1].sign_within(band()).map(|d| d.sign)
+    });
+    assert_eq!(out.ok(), Some(Sign::Positive));
+}
