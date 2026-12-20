@@ -3313,9 +3313,11 @@ impl<'a, T: geom_core::CertifiedEnclosure> Schedule<'a, T> {
     /// as [`crate::certify::held_station`]'s interior station is a point
     /// (a read at a chosen point has no use for the station's own
     /// width). `at` is a schedule fraction, a bisection iterate or a
-    /// midpoint of two (`general_chart_image`), so the station is a
-    /// place, a place node at `Sym`; `held_station`'s fractions are
-    /// the fixed schedule's alone, constants.
+    /// midpoint of two (`general_chart_image`); an iterate stands in for
+    /// a crossing each member places itself, so the station enters as
+    /// its own unknown at `Sym`, never read at its number (DL5.2);
+    /// `held_station`'s fractions are the fixed schedule's alone,
+    /// constants.
     fn station(&self, at: f64) -> T {
         let (t0, t1) = self.domain;
         if at <= 0.0 {
@@ -3323,7 +3325,9 @@ impl<'a, T: geom_core::CertifiedEnclosure> Schedule<'a, T> {
         } else if at >= 1.0 {
             self.ends.1
         } else {
-            T::from_place(t0 + (t1 - t0) * at)
+            // from_computed: found — Schedule::station: a schedule fraction or a bisection iterate
+            //   of a crossing, read at and never held
+            T::from_computed(t0 + (t1 - t0) * at)
         }
     }
 }

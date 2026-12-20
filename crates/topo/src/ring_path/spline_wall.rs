@@ -35,32 +35,31 @@ use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign, 
 use super::{PathRefusal, PieceSpan, SplineArc, charge, pairs_parity, resolution, spline_flips};
 use crate::validate::decide;
 
-/// **The step from a place on the wall's chart to the wall's scalar**: a
+/// **The step from a foot on the wall's chart to the wall's scalar**: a
 /// foot's parameter, or an end of the span between two feet. Private,
 /// and called only by [`SplineWall::normal`] and [`SplineWall::piece`]
 /// (`the_walls_step_to_a_place_is_this_files_own` pins both), at a
-/// scalar that carries no tangent, so the place has none to claim.
+/// scalar that carries no tangent, so the foot has none to claim.
 ///
-/// It is `geom::places::at_place` written a second time, since that one
-/// is private to its file and the evaluators the wall hands a place to
-/// (`geom_brep::interior_iso_u`, the curve-pair table's spans) take a
-/// scalar: `work/scalar/a-place-step-has-a-home-in-each-crate-that-steps-one.md`
-/// owns making them one. What it means at each scalar the bound admits
-/// is what that one means:
+/// A foot is found by iteration, so this is not `geom::places::at_place`
+/// written a second time: what it means at each scalar the bound admits
+/// is
 ///
 /// - `f64` and the probe: the number itself.
 /// - `Interval`: the point `[x, x]`; an iso curve cut there, a normal
 ///   read there and a span ended there enclose the wall's exact ones at
 ///   that point.
-/// - `Sym`: a place node ([`Real::from_place`]), its point to a read over
-///   the box that chose it. The foot was found at the nominal values, so
-///   it is no function of the document's unknowns anything tracks; the
-///   identity test keeps it an unknown, and a re-valuation of what is
-///   read there at other values has no foot to read at and refuses.
+/// - `Sym`: its own unknown ([`Real::from_computed`]). A foot is found by
+///   iteration and stands in for each member's own foot, so it is no
+///   place the code chose (DL5.2): no read over the box takes its number
+///   as its enclosure, the identity test keeps it an unknown, and a
+///   re-valuation of what is read there at other values refuses.
 ///
 /// No dual meets the bound, and neither does a `Sym` over one.
 fn at_place<V: Real<Value = V>>(x: f64) -> V {
-    V::from_place(x)
+    // from_computed: found — spline_wall::at_place: a projection run's foot, or a span end
+    //   between two feet, found by iteration and read at, never held
+    V::from_computed(x)
 }
 
 /// A spline wall whose iso curves a path's pieces are cut from.

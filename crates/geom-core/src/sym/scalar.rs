@@ -305,7 +305,7 @@ impl<T> Sym<T> {
     /// own, minted as [`Self::opaque`] mints one, so two places are two
     /// unknowns to the normal form whatever their numbers.
     #[must_use]
-    pub(crate) fn place(value: T, x: f64) -> Self {
+    pub(super) fn place(value: T, x: f64) -> Self {
         let (scope, ordinal) = mint::take();
         let node = SymNode::place(scope, ordinal, x);
         #[cfg(feature = "sym-profile-testing")]

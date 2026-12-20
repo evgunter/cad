@@ -338,7 +338,7 @@ fn middle<T: Decide>(x: T) -> f64 {
 /// through the kernel's insertion plans
 /// ([`geom_core::spline::plan_inputs::refine_plan`]) applied in the
 /// scalar ([`geom_core::spline::CurvePlan::apply_homogeneous`]). A value
-/// of `add` that is no held break enters as a place. Insertion keeps the
+/// of `add` that is no held break enters as computed. Insertion keeps the
 /// knots' breaks. `None` where a knot has no value or an insertion
 /// refuses.
 fn refined<T: Decide<Value = T>, const N: usize>(
@@ -351,7 +351,9 @@ fn refined<T: Decide<Value = T>, const N: usize>(
     }
     let unread =
         |row: Vec<Control<T, N>>| (row.iter().all(|h| !h[N - 1].is_poison())).then_some(row);
-    let computed = |v: f64| T::from_place(v);
+    // from_computed: found — refined's inserted cut point where no knot holds it: a span end
+    //   that may be an admitted crossing, cut at and never held
+    let computed = |v: f64| T::from_computed(v);
     if let Some(row) =
         geom_core::spline::plan_inputs::refine_in_place(knots, &row, add, &computed, blend).ok()?
     {
@@ -1357,7 +1359,7 @@ mod refine_rows {
         label: &str,
     ) -> bool {
         let ours = refined(knots, row.to_vec(), add);
-        let theirs = refined_by_plans(knots, row.to_vec(), add, &|v| T::from_place(v))
+        let theirs = refined_by_plans(knots, row.to_vec(), add, &|v| T::from_computed(v))
             .filter(|r| r.iter().all(|h| !h[2].is_poison()));
         assert_eq!(format!("{ours:?}"), format!("{theirs:?}"), "{label}");
         ours.is_some()

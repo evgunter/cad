@@ -16,12 +16,13 @@
 //! so no caller of these evaluators holds a place as a scalar. (A crate
 //! whose own evaluators take a scalar parameter steps a place itself,
 //! privately and under the same bound: `from-computed-sites.sh` lists
-//! each place step.) The step is [`Real::from_place`]: at `Sym` a place
-//! node carrying the number, its point to a read over the box that
-//! chose it and an unknown to the identity test. The place was chosen
-//! at the nominal values, so a re-valuation of what is read there at
-//! other values refuses rather than reading at a place nobody would
-//! have chosen there.
+//! each step.) These evaluators are also handed values found by
+//! iteration (a projection's foot, a Newton or bisection iterate), which
+//! stand in for each member's own, so the step enters every number as
+//! its own unknown at `Sym` ([`Real::from_computed`]): no read over a box
+//! takes its number as its enclosure (DL5.2, E12). A re-valuation of
+//! what is read there at other values refuses rather than reading at a
+//! number nobody would have reached there.
 //!
 //! ```compile_fail,E0599
 //! fn at_a_dual(c: &geom::NurbsCurve3<geom_core::Dual64>) {
@@ -112,15 +113,15 @@ use crate::surfaces::{NurbsSurface, Surface, SurfaceProjectionRun};
 /// - `f64` and the probe: the number itself.
 /// - `Interval`: the point `[x, x]`; what is evaluated there encloses
 ///   the geometry's exact value at that point.
-/// - `Sym`: a place node carrying the number ([`Real::from_place`]).
-///   A read over the box that chose it takes its point; the place was
-///   chosen at the nominal values, so it is no function of the
-///   document's unknowns anything tracks, and the identity test keeps it
-///   an unknown while a re-valuation of what is read there at other
-///   values has no place to read at and refuses, where an exact constant
-///   would re-value at a place nobody would have chosen there.
+/// - `Sym`: its own unknown ([`Real::from_computed`]): some callers hand
+///   a number found by iteration, which stands in for each member's
+///   own, so none is read at its number over a box; a re-valuation of
+///   what is read there at other values refuses, where an exact constant
+///   would re-value at a number nobody would have reached there.
 fn at_place<T: Real<Value = T>>(x: f64) -> T {
-    T::from_place(x)
+    // from_computed: found — geom::places::at_place: the evaluators' step, handed chosen
+    //   samples and found feet and iterates alike, read at and never held
+    T::from_computed(x)
 }
 
 macro_rules! value_views {
