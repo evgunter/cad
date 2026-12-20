@@ -48,6 +48,7 @@ pub(crate) fn probe<
     let via = if VIA_FINISH.with(std::cell::Cell::get) { "finish" } else { "census" };
     let scalar = format!("{}/{via}", std::any::type_name::<T>());
     let mut asked: std::collections::BTreeMap<crate::SolidKey, String> = Default::default();
+    let mut local_asked: std::collections::BTreeMap<Vec<crate::FaceKey>, String> = Default::default();
     for e in errors {
         let placed = crate::census_finding_solids(body, e).or_else(|| {
             use ValidationError as E;
@@ -115,6 +116,26 @@ pub(crate) fn probe<
                 format!("[{n} faces, {dt:.2}s] {v}")
             })
             .clone();
+        let local = local_faces(body, e);
+        let local_v = if local.is_empty() {
+            "-".to_string()
+        } else {
+            local_asked
+                .entry(local.clone())
+                .or_insert_with(|| {
+                    let (Ok(band), Ok(g)) = (Band::linear(tol), crate::geometric(body, tol)) else {
+                        return "unasked".into();
+                    };
+                    let budgets = crate::clearance::Budgets {
+                        max_cell_depth: crate::clearance::DEFAULT_MAX_CELL_DEPTH,
+                        max_cell_pairs: 65_536,
+                    };
+                    let n = local.len();
+                    format!("{n}:{}", verdict_word(&crate::clearance::embedded(&g, local.clone(), band, budgets).verdict))
+                })
+                .clone()
+        };
+        let verdict = format!("{verdict} | local {local_v}");
         emit(format!(
             "PARITY\t{test}\t{scalar}\t{:e}\t{}\t{verdict}\t{}",
             tol.eps(),
@@ -130,5 +151,68 @@ fn emit(line: String) {
     let path = std::env::var_os("CAD_PARITY_OUT").unwrap_or_else(|| "/home/user/parity-scratch/parity.tsv".into());
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
         let _ = writeln!(f, "{line}");
+    }
+}
+
+fn local_faces<T: geom_core::Real>(body: &Body<T>, e: &ValidationError) -> Vec<crate::FaceKey> {
+    use crate::Cell;
+    use ValidationError as E;
+    use crate::CensusContact as C;
+    let mut cells: Vec<Cell> = Vec::new();
+    match e {
+        E::UnrecordedContact { contact, .. } => match contact {
+            C::VertexVertex { a, b } => cells.extend([Cell::Vertex(*a), Cell::Vertex(*b)]),
+            C::VertexOnFace { vertex, face } => cells.extend([Cell::Vertex(*vertex), Cell::Face(*face)]),
+            C::VertexOnEdge { vertex, edge } => cells.extend([Cell::Vertex(*vertex), Cell::Edge(*edge)]),
+            C::EdgeFaceOverlap { edge, face } | C::EdgeFacePierce { edge, face } => {
+                cells.extend([Cell::Edge(*edge), Cell::Face(*face)])
+            }
+            C::EdgeEdgeOverlap { a, b } | C::EdgeEdgeCross { a, b, .. } => {
+                cells.extend([Cell::Edge(*a), Cell::Edge(*b)])
+            }
+            C::ConformalPatch { finding } | C::FaceFaceTangent { finding } => {
+                cells.extend([Cell::Face(finding.pair.a), Cell::Face(finding.pair.b)])
+            }
+        },
+        E::FaceThroughEdgeWedge { edge, face, .. } | E::FaceThroughEdgeWedgeUndecided { edge, face, .. } => {
+            cells.extend([Cell::Edge(*edge), Cell::Face(*face)])
+        }
+        E::CoincidentWedgesOverlap { edges: [a, b], .. }
+        | E::CoincidentWedgesOverlapUndecided { edges: [a, b], .. } => cells.extend([Cell::Edge(*a), Cell::Edge(*b)]),
+        E::CuspEdgesMissing { a, b, .. } | E::MaterialOnBothSides { a, b, .. } => {
+            cells.extend([Cell::Face(*a), Cell::Face(*b)])
+        }
+        _ => {}
+    }
+    let mut faces = std::collections::BTreeSet::new();
+    for c in cells {
+        match c {
+            Cell::Face(f) => {
+                faces.insert(f);
+            }
+            Cell::Edge(e) => {
+                if let Some(edge) = body.get_edge(e) {
+                    for he in [edge.he_plus, edge.he_minus] {
+                        if let Some(f) = body.face_of_half_edge(he) {
+                            faces.insert(f);
+                        }
+                    }
+                }
+            }
+            Cell::Vertex(v) => {
+                if let Some(fs) = body.faces_of_vertex(v) {
+                    faces.extend(fs);
+                }
+            }
+        }
+    }
+    faces.into_iter().collect()
+}
+
+fn verdict_word(v: &crate::clearance::Embedding) -> String {
+    match v {
+        crate::clearance::Embedding::Embedded => "Embedded".into(),
+        crate::clearance::Embedding::Crosses(c) => format!("Crosses{:?}", c.faces()),
+        crate::clearance::Embedding::Refused(r) => format!("Refused:{}", short(format!("{r:?}"), 60)),
     }
 }
