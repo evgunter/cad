@@ -1094,6 +1094,10 @@ impl ChartArmCells {
             }
             arm = arm.min(fit);
         }
+        eprintln!(
+            "UR arm_within cells={} arm={arm:?} reach={reach:?}",
+            self.cells.len()
+        );
         if arm > 0.0 {
             Ok(arm)
         } else {

@@ -135,7 +135,13 @@ pub(crate) fn chart_arm_over<T: geom_core::Decide>(
     (a, b): (T, T),
     reach: Lever<T>,
 ) -> Option<Lever<T>> {
-    let (cells, bracket) = read(chart).ok()?;
+    let (cells, bracket) = match read(chart) {
+        Ok(x) => x,
+        Err(e) => {
+            eprintln!("UR armcells {e:?}");
+            return None;
+        }
+    };
     let m = geom::mid_param(a, b);
     let far = geom::carrier_speed::length_hi(carrier, a, m)
         .max(geom::carrier_speed::length_hi(carrier, m, b));
@@ -156,8 +162,9 @@ pub(crate) fn chart_arm_over<T: geom_core::Decide>(
     // collapsed side's), the cells cut finer.
     let arm = cells
         .arm_within(p, slack, reach)
-        .or_else(|_| cells.refined()?.arm_within(p, slack, reach))
-        .ok()?;
+        .or_else(|_| cells.refined()?.arm_within(p, slack, reach));
+    eprintln!("UR arm_within p={p:?} slack={slack:?} reach={reach:?} -> {arm:?}");
+    let arm = arm.ok()?;
     // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm_over:
     //   the lane's f64 arm entering T
     Some(Lever::curvature_radius(T::from_computed(arm)))
