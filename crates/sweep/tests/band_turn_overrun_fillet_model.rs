@@ -534,11 +534,13 @@ fn the_model_reads_the_box_corner_by_hand_and_every_witness() {
 /// circle `20v1` runs into the ellipse `8v3` at `14v1` along one tangent,
 /// the ellipse bending onto the face's side: the line reading presents the
 /// corner, and the plane `2v1` against `12v1`, asked alone, is embedded.
-/// The whole body still refuses, on the depth budget between `6v1` and
-/// `9v1`, which share nothing and stand 52 bands apart across a sliver arc
-/// (`work/embed/two-faces-sharing-nothing-52-bands-apart-across-a-sliver-arc-are-not-parted-by-the-cell-walk.md`).
-/// Red if the corner at `14v1` is read at first order alone (the pair
-/// then refuses across `20v1`).
+/// So is the whole body: `6v1` and `9v1` share nothing and stand 52
+/// bands apart across a sliver arc, and the fillet's cylinder `9v1`,
+/// bounded by the ellipse `8v3`, takes its loop's span as its window, so
+/// no cell past its trim is walked against `6v1`. Red if the corner at
+/// `14v1` is read at first order alone (the pair then refuses across
+/// `20v1`), or if `9v1`'s window is its whole turn again (the body then
+/// refuses on the depth budget at `6v1` against `9v1`).
 #[test]
 fn the_box_corner_leaning_square_reads_its_straight_angle_corner_at_order_two() {
     let z = geom_core::Band::linear(tol())
@@ -580,12 +582,103 @@ fn the_box_corner_leaning_square_reads_its_straight_angle_corner_at_order_two() 
         );
         let all: Vec<_> = g.body().faces().map(|(k, _)| k).collect();
         let verdict = topo::clearance::embedded(&g, all, band, budgets).verdict;
-        let (six, nine) = (named(&["(6v1)"]), named(&["(9v1)"]));
         assert!(
-            matches!(&verdict, topo::clearance::Embedding::Refused(
-                topo::clearance::EngineRefusal::Budget { a, b, .. })
-                if [*a, *b] == [six[0], nine[0]] || [*a, *b] == [nine[0], six[0]]),
-            "{order:?}: the body refuses at 6v1 against 9v1: {verdict:?}"
+            matches!(verdict, topo::clearance::Embedding::Embedded),
+            "{order:?}: the whole body: {verdict:?}"
+        );
+    }
+}
+
+/// **Beside the fillet cylinder's ruling `21v1`, a crossing inside its
+/// trim is read and a brick past its trim is clear.** The box corner
+/// leaning square's `9v1` (radius 0.1, `z ≥ 0.9`) ends at the line
+/// `21v1` (`z = 0.9`), and its window is its loop's span, not its whole
+/// turn. A brick `1e-4` across centred on the cylinder `0.05` rad inside
+/// the trim crosses `9v1`; one centred `0.05` rad past the trim lies on
+/// the carrier off the face, about `5e-3` from it, inside the body's
+/// material. Each is asked against `9v1` alone. Red if the window leaves out a sliver of `9v1` by its
+/// ruling (the crossing then reads embedded), or if the brick past the
+/// trim does not read embedded.
+#[test]
+fn a_brick_across_the_fillet_cylinder_by_its_ruling_crosses_and_one_past_its_trim_is_clear() {
+    use geom::Surface;
+    let z = geom_core::Band::linear(tol())
+        .expect("the run's band")
+        .zero()
+        / 1e-9;
+    let (body, edges) = leaning_turn(-(3e-5 * z).to_radians().tan());
+    let band = geom_core::Band::linear(tol()).expect("the run's band");
+    let budgets = topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    for order in [[0, 1], [1, 0]] {
+        let ord = [edges[order[0]], edges[order[1]]];
+        let out = build(&body, &ord, D, "the box corner leaning square").unwrap_or_else(|e| {
+            panic!(
+                "{order:?}: {}",
+                e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
+        let base = out.body.into_body();
+        let key = |name: &str| format!("({name})");
+        let nine = base
+            .faces()
+            .map(|(k, _)| k)
+            .find(|k| format!("{k:?}").contains(&key("9v1")))
+            .expect("the fillet cylinder 9v1");
+        let Ok(Surface::Cylinder { frame, radius }) = base.face_surface(nine) else {
+            panic!("{order:?}: 9v1 is a cylinder");
+        };
+        let (r, o, axis) = (radius.get(), frame.origin(), frame.axis_unit().get());
+        let ruling = base
+            .edges()
+            .map(|(k, _)| k)
+            .find(|k| format!("{k:?}").contains(&key("21v1")))
+            .expect("the ruling 21v1");
+        let (a, b) = edge_points(&base, ruling);
+        let m = mul(add(a, b), 0.5);
+        let axis = [axis.x, axis.y, axis.z];
+        let to = sub(m, [o.x, o.y, o.z]);
+        let c = sub(m, sub(to, mul(axis, dot(to, axis))));
+        let radial = sub(m, c);
+        let across = mul(unit(cross(axis, radial)), r);
+        let on = |theta: f64| add(c, add(mul(radial, theta.cos()), mul(across, theta.sin())));
+        // The face lies at `z ≥ 0.9`, so its side of the ruling is the
+        // one where `z` rises.
+        let inward = if on(0.05)[2] > m[2] { 0.05 } else { -0.05 };
+        let h = 5e-5;
+        let with_brick = |theta: f64| {
+            let p = on(theta);
+            let mut grafted = base.clone();
+            let before: Vec<_> = grafted.faces().map(|(k, _)| k).collect();
+            let brick = sweep::test_support::brick::<f64>(
+                (p[0] - h, p[0] + h),
+                (p[1] - h, p[1] + h),
+                (p[2] - h, p[2] + h),
+                tol(),
+            );
+            topo::instance::graft_disjoint(&mut grafted, &brick).expect("the brick grafts");
+            let mut asked: Vec<_> = grafted
+                .faces()
+                .map(|(k, _)| k)
+                .filter(|k| !before.contains(k))
+                .collect();
+            assert_eq!(asked.len(), 6, "{order:?}: six brick faces");
+            asked.push(nine);
+            let g = topo::geometric(&grafted, tol())
+                .unwrap_or_else(|e| panic!("{order:?}: tier 3 of the grafted body: {e:?}"));
+            topo::clearance::embedded(&g, asked, band, budgets).verdict
+        };
+        let crossing = with_brick(inward);
+        assert!(
+            matches!(crossing, topo::clearance::Embedding::Crosses(_)),
+            "{order:?}: the brick inside 9v1's trim by its ruling crosses it: {crossing:?}"
+        );
+        let clear = with_brick(-inward);
+        assert!(
+            matches!(clear, topo::clearance::Embedding::Embedded),
+            "{order:?}: the brick past 9v1's trim is clear of it: {clear:?}"
         );
     }
 }

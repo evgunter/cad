@@ -56,3 +56,22 @@ distance test. That is either a region verdict sharper than the ball
 (`cell_region` is CHARTTAIL's ground), or the walk asking for a
 `Vacuous` presentation of a kept cell. Not built: no measured body
 refuses here today.
+
+## 2026-12-20: a measured body did refuse here
+
+From `embed/share-nothing-parts` (main `faae27bf1b`, gate `test` env,
+`f64`, ε = 1e-9). The box corner leaning square
+(`band_turn_overrun_fillet_model`) refused `Budget { Depth 40 }` at
+`6v1` against `9v1`, in both fillet orders. Every refusing cell of the
+fillet cylinder `9v1` lay past its trim (`u > π/2`), abutting its
+ruling `21v1`, so `cell_region`'s ball test kept it undecided. A probe
+deciding those cells outside made main's walk read the whole body
+Embedded (587 ms).
+
+That body is now parted by its window, not by a sharper region
+verdict: `9v1`'s window was its whole turn because its loop holds an
+ellipse image, and a cylinder now takes its loop's span whatever its
+images' shapes (`bounded_side_loops`, `crates/topo/src/cover.rs`;
+`work/embed/two-faces-sharing-nothing-52-bands-apart-across-a-sliver-arc-are-not-parted-by-the-cell-walk.md`).
+A cell off its face beside a curved edge, inside its window, is still
+kept as this row says.

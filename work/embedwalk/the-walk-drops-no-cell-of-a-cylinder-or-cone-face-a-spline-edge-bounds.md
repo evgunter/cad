@@ -61,3 +61,18 @@ plane `2v1` against the cavity's cone `9v1` now spends the pair budget
 (`Budget(Pairs)`) instead of reaching the depth floor (hosted probe
 48693466918). The pin is renamed
 `the_hollows_refuse_whole_at_the_pair_budget_by_an_outer_plane_and_the_cavitys_cone`.
+
+## 2026-12-20: the hollows are this row's, and a cylinder's window no longer is
+
+From `embed/share-nothing-parts` (main `faae27bf1b`, gate `test` env,
+`f64`, ε = 1e-9).
+
+- `a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_pair_budget_by_an_outer_plane_and_the_cavitys_cone`:
+  the outer planes `1v1` and `2v1` against the cavity's cone `9v1`
+  share nothing. Asked alone, each pair spends the pair budget in
+  88–92 s, while near-run's part reading clears every part of both
+  faces in 9–26 ms. Both are valid bodies.
+- A cylinder face now takes its loop's span as its window whatever its
+  images' shapes (`bounded_side_loops`, `crates/topo/src/cover.rs`).
+  The cone's window is still its whole turn, and the hollows still
+  refuse at the pair budget (92.6 s) under that change.

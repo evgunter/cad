@@ -1924,10 +1924,15 @@ pub(crate) fn face_window_steps<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec
 /// enclosure scalar over the whole enclosure of the polygon's area, at a
 /// point scalar on the area of the polygon its ends round to.
 ///
-/// `None` for a face with a ring, a loop that does not close, an image
-/// that is not straight, an area whose sign is not decided, and a face
-/// on the complement's side: each leaves the window the whole tube,
-/// sheet or turn, which only costs cells.
+/// **On a cylinder no area is read.** Its chart is unbounded along the
+/// axis, so the complement of a loop that closes in the chart is
+/// unbounded, and a face, which is bounded, is the loop's bounded side
+/// whatever its images' shapes.
+///
+/// `None` for a face with a ring, a loop that does not close, and, off
+/// a cylinder, an image that is not straight, an area whose sign is not
+/// decided, and a face on the complement's side: each leaves the window
+/// the whole tube, sheet or turn, which only costs cells.
 fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<WindowLoop<T>>> {
     let loops = face_window_steps(body, face);
     let [only] = loops.as_slice() else {
@@ -1935,6 +1940,12 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
     };
     if !only.closes {
         return None;
+    }
+    if matches!(
+        body.proven_face(face).surface(),
+        Ok(Surface::Cylinder { .. })
+    ) {
+        return Some(loops);
     }
     let zero = |x: T| x.structure_bracket() == Some((0.0, 0.0));
     let mut ends = Vec::with_capacity(2 * only.steps.len());
