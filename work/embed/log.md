@@ -2048,3 +2048,17 @@ still calls the bar less the ring untraced — the carrier moves it.
   - the hollows (a spline-bounded cone).
 - **Filed:** the spindle part-ask budget row.
 - **Review tier: dual, letter M** (sequential under `docs/SECOND-REVIEWER-PROTOCOL.md`). The change is small, but it moves which cells every walk on a cylinder face reads. The window is a superset the embedding verdict's soundness rests on, so a wrong window is a silent wrong Embedded.
+
+## 2026-12-20 06:20Z — the re-measure landed; the class (c) rows dispatched (orchestrator)
+
+- **PR 9630 merged.** It carries the re-measure and closes four rows on it:
+  - the tongue at a sine of 5e-5;
+  - the straight-angle corner;
+  - the mirrored notch;
+  - the mirrored notch at Interval and 1e-12.
+- **The four (c) rows**, each measure-first:
+  - sphere × torus and the strut → the re-measure lane, `embed/section-edge-point`;
+  - the turned flat cone → a new lane, `embed/flat-cone-routed`;
+  - the collapsed side → a new lane, `embed/collapsed-side-certificate`. If the blow-up needs a reading `[topology.tiers]` does not have, it stops for designers.
+- **The document box** (d) is not dispatched: its refusing reading is named, and its remedy is not yet chosen.
+- **PR 9629** (share-nothing) is red on its merged head: two side-reader tilted-cap rows fail. The lane is diagnosing, and R1 has been told.
