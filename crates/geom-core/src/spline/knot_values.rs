@@ -822,17 +822,28 @@ mod tests {
     }
 
     /// **A dual image a caller states is refused where it breaks the
-    /// structure**: reversed knots, by [`Knots::map`] (loud, a point
-    /// moved) and by [`Knots::new`] (typed); a weight not positive, by
+    /// structure**: knots run backwards, by [`Knots::map`] (loud, naming
+    /// the point it moved) and by [`Knots::new`] (typed, naming the run
+    /// out of order); a weight not positive, by
     /// [`super::super::Weights::new`]. The closure door that carried
     /// both unchecked is gone (the module's `compile_fail` pins). Red
     /// where any of them is admitted.
     #[test]
     fn a_dual_image_a_caller_states_is_refused() {
         use super::super::Weights;
-        let k = Knots::new(vec![(0.0, m(2)), (1.0, m(2))], 1).unwrap();
-        let moved = std::panic::catch_unwind(|| k.map(|x| Dual64::new(-x, 1.0)));
-        assert!(moved.is_err(), "map refuses a breakpoint moved backwards");
+        // No breakpoint at zero, so the reversal moves every point rather
+        // than only a zero's sign.
+        let k = Knots::new(vec![(1.0, m(2)), (2.0, m(2))], 1).unwrap();
+        let moved = std::panic::catch_unwind(|| k.map(|x| Dual64::new(-x, 1.0)))
+            .expect_err("map refuses knots run backwards");
+        let message = moved
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .unwrap_or_default();
+        assert!(
+            message.contains("moved breakpoint 1 to -1"),
+            "map names the first breakpoint it moved: {message:?}"
+        );
         let reversed = Knots::new(
             vec![
                 (Dual64::new(0.0, 1.0), m(2)),
