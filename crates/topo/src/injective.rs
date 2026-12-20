@@ -63475,6 +63475,7 @@ mod focal_rows {
 /// **A general row through `pts` over `span`**, a uniform quadratic net
 /// there, and the same net at `f64` (the test rows' one net builder).
 #[cfg(test)]
+#[allow(clippy::expect_used)]
 fn general_net(
     pts: &[(f64, f64)],
     (a, b): (f64, f64),
