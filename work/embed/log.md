@@ -1980,3 +1980,23 @@ still calls the bar less the ring untraced — the carrier moves it.
   - `a-faces-interior-bowing-into-the-band-of-a-face-it-meets-away-from-what-they-share-may-be-read-by-nothing` (P2, unverified, needs one fixture);
   - `an-edges-distance-to-a-face-is-asked-once-per-face-pair-holding-the-edge` (P4, cost).
 - 2026-12-20 03:10Z: **A measurement lane re-measures EMBED's nine open, undispatched P1 rows on main after near-run** (brief `briefs/brief-p1-remeasure.md` @ `ca5ab43823`, branch `embed/p1-remeasure`). Most were filed by other programs and never traced. For each row it reproduces the witness, traces the cause, and classifies it: closed by what landed, waits on an in-flight unit, a unit of its own, a design question, or not EMBED's.
+
+## 2026-12-20 04:45Z — who searches inside one solid: to Ev (orchestrator)
+
+- 03:11Z: **The share-nothing parts unit is dispatched** (the 52-band row, P1; brief `briefs/brief-share-nothing-parts.md` @ `200ff07eff`, branch `embed/share-nothing-parts`). It measures first. Its item 3 may be a fork. Review tier: decided at its report, once the change's shape is known.
+- **The P1 re-measure classed the census-and-question row a design question.** Within one solid, beside a cell two faces share, a part within the band of the other face is read twice:
+  - by the census's vertex-on-face and edge-on-face passes, as `UnrecordedContact`, on plane faces;
+  - by the embedding question's part ask, as `Sliver` naming the part, on every kind.
+  - On the L body the census raises six findings for that one fact.
+- **Designers** (two, drawn: bytes 94, 40), dispatched 04:23Z. They agreed on their first reports: within one solid, the question is the one search for a meeting no tie states, and the census reads a solid's own cells only at its ties (it confirms the record and reads the sides there) and searches only between solids. Both corrected the framing in part:
+  - the duplication covers every pair of one solid, not only those beside a shared cell, and it is seven sweeps, not two;
+  - on main the finish runs neither search. `AtRestBody::validate` confirms records and tier 3's handed coincidences; I checked this in `validate.rs`. So the change lands with or after EMBEDGATE's gate unit.
+- **`[ev]` PR 9621** asks one question, put as yes. It edits `[topology.tiers]` (item 4 and the finished-body paragraph), `[topology.census]`, `[topology.records]` and CONTACT-DESIGN in `crates/topo/README.md`. The record is `analysis/design-fork/one-number-read-by-the-census-and-the-question`, with its row in `docs/DESIGN-FORK-LOG.md`.
+- **Bears on HELDRECORDS.** Its plan step 5 (`the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`, variant (ii)) would have the finish raise in-solid meetings through the census. Under PR 9621 that search is the question's. A note goes on HELDRECORDS' log once Ev answers.
+- **Filed** from the designers:
+  - `the-embedding-question-spells-one-in-solid-meeting-three-ways` (P2);
+  - `a-near-parts-length-does-not-say-which-part-of-the-band-it-lies-in` (P3).
+- **Follow-ups sent to the re-measure lane:**
+  - whether the leaning-square pin's `Embedded` at ε 1e-6 is wrong, which would make it a P0;
+  - whether four of its (c) rows move once `embed/no-run-gate` is merged with main;
+  - the document box re-read after BOXFINISH's read door (PR 8459).
