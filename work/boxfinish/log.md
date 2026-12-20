@@ -4565,3 +4565,24 @@ Three findings assert classes, logged here so they have a home:
   the tracker's Closed sections and two module docs kept the old
   sentence. The list asks for a sweep by each corrected claim's old
   wording.
+
+## 2026-12-20 08:05 — the two doors' delta read is in; a text pass, then merge
+
+Both delta reports on PR 9104 (head `c3927d9bbd`) find every
+must-fix item fixed, checked by execution, and the gate's four reds
+main's (the three torus rows read the same counts on merged main
+`79b9c10515`). What is left is text and tracker
+(`probe/briefs/fix-two-doors-delta.md` @ `81c84007d4`); the
+orchestrator reads it and merges, with no third review.
+
+Two findings assert classes:
+
+- **A `compile_fail` pin can fail for the wrong reason and pass.**
+  Three pins annotated `compile_fail,E0599` fail with E0277; stable
+  rustdoc does not check the code, so a pin goes on passing after the
+  error it names stops being the one that fires. A pin's code is
+  documentation until something checks it.
+- **A body claims green for a row no hosted job ran** (the roster row
+  is in neither the kernel nor the slow-set log). This is the
+  silent-coverage class `memories/agent-lane-operations.md` names: the
+  run record is the instrument.
