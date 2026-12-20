@@ -760,3 +760,37 @@ fn review_a_place_made_in_another_leaf_is_not_read_at_this_leafs_number() {
         "a margin that is -0.2 at every member read {read:?} in the second leaf"
     );
 }
+
+/// **One name bound to two numbers is two unknowns where both are read
+/// in one leaf.** The row above, with the second leaf reading through
+/// its own place as well: the first leaf's margin (`−0.2` at every
+/// member), then a margin over this leaf's place of the same name
+/// (`+0.2`), then the first again, by which time both forms are built
+/// in this session. Each must read at its own node's number. Red where
+/// a place's indeterminate is keyed by its name without its number
+/// (the second place's number then stands under the first's name, and
+/// the first margin reads Positive on its second ask).
+#[test]
+fn review_two_places_of_one_name_are_each_read_at_their_own_number_in_one_leaf() {
+    use super::super::{DriveMemo, with_session_memo};
+    let memo = Arc::new(DriveMemo::new(budget(), SymRules::shipped()));
+    let over = |p: S, x: S| second_order_zero(x) + (p - S::from_f64(0.5));
+    let made = with_session_memo(budget(), SymRules::shipped(), &memo, || {
+        let x = params(&[(0.0, 1.0)])[0];
+        over(S::from_place(0.3), x)
+    })
+    .0;
+    let read = with_session_memo(budget(), SymRules::shipped(), &memo, || {
+        let x = params(&[(0.0, 1.0)])[0];
+        let sign = |m: S| m.sign_within(band()).map(|d| d.sign);
+        let first = sign(made);
+        let own = sign(over(S::from_place(0.7), x));
+        [first, own, sign(made)]
+    })
+    .0;
+    assert_eq!(
+        read,
+        [Ok(Sign::Negative), Ok(Sign::Positive), Ok(Sign::Negative)],
+        "the carried margin, this leaf's own, the carried margin again"
+    );
+}
