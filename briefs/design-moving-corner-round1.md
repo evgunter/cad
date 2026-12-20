@@ -378,7 +378,7 @@ WHAT A UNIT WOULD BE (the lane's suggestion; not built): read the corner's offse
 
 ## Round 1: what to answer
 
-Send your answer to the orchestrator (, the claude-code-remote  tool), at most 120 lines, then end your turn:
+Send your answer to the orchestrator (`session_018u3gVFQSECnnYvnvggrF2a`, the claude-code-remote `send_message` tool), at most 120 lines, then end your turn:
 
 1. **Your recommendation now:**
    - the final state;
@@ -392,10 +392,10 @@ Send your answer to the orchestrator (, the claude-code-remote  tool), at most 1
    - Does your wider means (if you proposed one) still earn its place now?
    - If you hold that it does, name the case the narrow means leaves refused, and how one would measure it.
 3. **Soundness of the narrow means.**
-   - When is "the separator is built through this vertex and the corner is this vertex" a fact the code can rely on (, , )?
+   - When is "the separator is built through this vertex and the corner is this vertex" a fact the code can rely on (`on.holds(at_v)`, `planes_through`, `one_shared_vertex`)?
    - What must-refuse rows must reach the question (a moving corner that crosses at some member) to pin it?
    - Does "zero by construction" differ from "read through E12's door" in what it certifies for the whole family?
-4. **Ratified text.** Given the measurement, does ' order-zero sentence (or E7, or E12) need a change for this, or is the new reading a change of means under the principle as written (CLAUDE.md: "a detail in [ratified text] is the current means")? Quote the sentence you read.
+4. **Ratified text.** Given the measurement, does `[topology.tiers]`' order-zero sentence (or E7, or E12) need a change for this, or is the new reading a change of means under the principle as written (CLAUDE.md: "a detail in [ratified text] is the current means")? Quote the sentence you read.
 5. Any premise of another designer's report you think the measurement falsifies.
 
-Work read-only on the tree (, and  for the row and the patch). Name no model.
+Work read-only on the tree (`origin/main`, and `embed/round-hole-notch-measure` for the row and the patch). Name no model.
