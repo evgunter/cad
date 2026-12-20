@@ -67579,9 +67579,14 @@ mod lens_reading_rows {
         let (cs, sn) = ((normal * span).cos(), (normal * span).sin());
         let far = (c.0 + w.0 * cs - w.1 * sn, c.1 + w.0 * sn + w.1 * cs);
         let chord = ((far.0 - v.0).powi(2) + (far.1 - v.1).powi(2)).sqrt();
-        let reach = [cell.0 .0.abs(), cell.0 .1.abs(), cell.1 .0.abs(), cell.1 .1.abs()]
-            .into_iter()
-            .fold(0.0_f64, f64::max);
+        let reach = [
+            cell.0.0.abs(),
+            cell.0.1.abs(),
+            cell.1.0.abs(),
+            cell.1.1.abs(),
+        ]
+        .into_iter()
+        .fold(0.0_f64, f64::max);
         if chord < 1.6 * reach || len < 1.6 * reach {
             return None;
         }
@@ -67616,8 +67621,8 @@ mod lens_reading_rows {
             &[(11, v), (12, far), (13, e_far)],
             ties,
             (
-                (v.0 + cell.0 .0, v.0 + cell.0 .1),
-                (v.1 + cell.1 .0, v.1 + cell.1 .1),
+                (v.0 + cell.0.0, v.0 + cell.0.1),
+                (v.1 + cell.1.0, v.1 + cell.1.1),
             ),
         );
         let face = move |p: (f64, f64)| {
@@ -67679,7 +67684,8 @@ mod lens_reading_rows {
                                             if path == "corner" {
                                                 plane_corner_on(&piece, 11, [0, 1], OnShared::Alone)
                                             } else {
-                                                match present_plane(&piece, &[], &[key(11)], band()) {
+                                                match present_plane(&piece, &[], &[key(11)], band())
+                                                {
                                                     Ok(Presentation::Of(r)) => Ok(r),
                                                     Ok(_) => Err(Unpresented::Local(None)),
                                                     Err(e) => Err(e),
@@ -67699,7 +67705,9 @@ mod lens_reading_rows {
                                                     ));
                                                 }
                                             }
-                                            Err(e) => lines.push(format!("refused {what} {path}: {e:?}")),
+                                            Err(e) => {
+                                                lines.push(format!("refused {what} {path}: {e:?}"))
+                                            }
                                         }
                                     }
                                 }
