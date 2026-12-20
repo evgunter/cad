@@ -301,3 +301,38 @@ fn every_op() {
     ];
     every_op_meets_once(&ops, &o, &b);
 }
+
+/// **The ring's solid is embedded through its section's join**: the
+/// ball against the donut turned `0.7` about `x` and moved to
+/// `(0.1, 0.35, 0.2)` (the first union of
+/// [`a_ball_against_a_donut_carries_onto_the_torus_and_builds`]), its one
+/// solid asked as the at-rest gate asks it (`clearance::embedded`, depth
+/// 40, 65,536 pairs). Its torus and sphere share a closed spline section
+/// with one vertex; the cells holding that join are presented across it
+/// and parted by the section's graph, each read on across its own join.
+/// Red, `Uncertified` at the section edge on the departure arm, where the
+/// presentation or the graph reads the closed spline only up to its
+/// span's end.
+#[test]
+fn the_rings_solid_is_embedded_through_its_sections_join() {
+    let tol = Tol::witness();
+    let origin = Vec3::new(0.0, 0.0, 0.0);
+    let ball0 = placed(&ball(), Vec3::unit_x(), 0.0, origin);
+    let ring = placed(&donut(), Vec3::unit_x(), 0.7, Vec3::new(0.1, 0.35, 0.2));
+    let built = topo::union(&ball0, &ring, tol).expect("the ring builds");
+    let at = &built.body().expect("a body").body;
+    let g = at.geometric();
+    let band = geom_core::Band::linear(tol).expect("the run's band");
+    let budgets = topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    for (solid, _) in at.solids() {
+        let faces = at.faces_of_solid(solid).expect("its faces");
+        let verdict = topo::clearance::embedded(&g, faces, band, budgets).verdict;
+        assert!(
+            matches!(verdict, topo::clearance::Embedding::Embedded),
+            "the ring's solid {solid:?}: {verdict:?}"
+        );
+    }
+}

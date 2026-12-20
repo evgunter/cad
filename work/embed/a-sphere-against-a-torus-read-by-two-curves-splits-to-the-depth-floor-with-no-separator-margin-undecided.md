@@ -221,3 +221,23 @@ seam (`piece(k)` "unwrapped past the seam by one period") needs a lap
 reading of the carrier itself (`arc_enclosure`, `arc_deriv`, and the
 carrier evaluations downstream of `piece`), not only the conic branch's
 widening.
+
+## The ring reads `Embedded` (2026-12-20, `embed/section-edge-graph-at-join`)
+
+The closed edge's carrier is now read past its span by whole laps
+(`injective.rs` `CarrierLaps`). `edge_piece`'s cyclic run through the
+seam serves any closed edge, not only a conic, and the graph's piece,
+roots, derivative and junction read through it. A curve zero's
+parameters on a closed spline repeat by its span width (`Params::lap`).
+The ring's one solid, asked as the gate asks it (f64, ε 1e-9, gate
+profile, alone), is `Embedded` after 1,885 splits in 540 s (it was
+`Uncertified { 3v3, 5v1, Edge 10v1, Departure }`, 2,243 splits). It is
+pinned in the slow set by
+`sweep::all germ_sphere_torus_placements::the_rings_solid_is_embedded_through_its_sections_join`
+(560 s alone). The three immediate unions refuse at the root,
+stuck together with no lens, before any graph is read, so this change
+does not reach them. Their row,
+`two-curved-faces-stuck-together-at-a-junction-of-their-section-are-refused-at-the-root-with-no-lens`,
+stays open. Not re-run here: `mesh`'s `quadric_pair_sections` rows.
+
+What remains of this row is those three unions.
