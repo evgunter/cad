@@ -2,12 +2,14 @@
 id: two-faces-sharing-nothing-52-bands-apart-across-a-sliver-arc-are-not-parted-by-the-cell-walk
 kind: issue
 title: Two faces that share nothing and stand 52ε apart across a 5.2e-8 m arc are parted by no cell the walk reaches, so a valid filleted corner refuses on the depth budget
-status: dispatched
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: M
 refs: [nested-tori-a-thin-gap-apart-spend-the-pair-budget-on-box-distance, a-corner-of-one-face-whose-edges-meet-at-a-straight-angle-is-read-at-first-order-and-never-decided]
 branch: embed/share-nothing-parts
+closed: 2026-12-20
+pr: 9629
 ---
 
 
@@ -159,9 +161,16 @@ From `embed/share-nothing-parts` (main `faae27bf1b`, gate `test` env,
   read (`bounded_side_loops`). The witness's pin now reads the whole
   body Embedded in both orders.
 - **The class.** The 8 tests that held the 49 share-nothing `Depth`
-  pairs of the second measurement were run again: 5413 share-nothing
-  pairs asked alone.
-  - 741 now read Violated (the parts read Sliver).
+  pairs of the second measurement were run again on main `faae27bf1b`,
+  before the fix: 5413 share-nothing pairs asked alone. The instrument
+  is a probe hook in `clearance::embedded`, not committed (the second
+  measurement's count hook, ported: each pair of the scope's faces
+  sharing no vertex asked alone through the door's sweep with the
+  door's verifier, and `part_distance::ask` logged for each candidate).
+  - 741 read Violated on that main, and the parts read Sliver for every
+    one of them. The second measurement's hook at main `5891164cbd` read
+    49 pairs of these tests `Depth { 40 }`; this run did not match its
+    pairs to that list one by one.
   - 2 end on `Depth`, in the roof folded across a block's corner,
     which is built to cross.
   - 4 end on `Pairs`: the two hollows of
@@ -171,3 +180,9 @@ From `embed/share-nothing-parts` (main `faae27bf1b`, gate `test` env,
     `work/embedwalk/the-walk-drops-no-cell-of-a-cylinder-or-cone-face-a-spline-edge-bounds.md`.
   - The tour walk (48 of 85 bodies; it stalled building the teapot at
     dev opt 1): all Embedded, and no share-nothing pair fails.
+
+**Closed by PR 9629.** The witness body reads Embedded in both fillet
+orders. What remains of the class is EMBEDWALK's: the hollows
+(`work/embedwalk/the-walk-drops-no-cell-of-a-cylinder-or-cone-face-a-spline-edge-bounds.md`)
+and the cone's whole-turn window
+(`work/embedwalk/a-cone-faces-walk-window-is-its-whole-turn.md`).

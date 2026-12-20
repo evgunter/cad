@@ -1392,10 +1392,12 @@ pub(crate) struct WindowLoop<T: Real> {
 /// and three guards are what make it hold:
 ///
 /// - **The face must be its loop's bounded side.** One loop that closes
-///   in the chart is the boundary of two regions of the tube, the one it
-///   bounds in the chart and its complement, and the hull holds only the
-///   first. The two doors read the loop's signed chart area against the
-///   face's sense ([`bounded_side_loops`]) and give the complement no
+///   in the chart is the boundary of two regions of the carrier, the one
+///   it bounds in the chart and its complement, and the hull holds only
+///   the first. The two doors decide which the face is
+///   ([`bounded_side_loops`]): on an open chart (a cylinder's) the
+///   complement is unbounded, and on any other the loop's signed chart
+///   area is read against the face's sense; the complement gets no
 ///   window. Folding loops without that reading, as a construction row
 ///   does, is sound only on a face known to be the bounded side.
 /// - **A face with a RING gets no window.** Two loops can be pinned on
@@ -1734,6 +1736,11 @@ pub(crate) struct ChartChannels<T> {
     /// near the poles ([`PeriodicChartWindow`], "a sphere"). `false` on
     /// every other carrier.
     pub(crate) polar: bool,
+    /// Whether the chart runs unbounded across the periodic channels, as
+    /// a cylinder's does along its axis: a loop that closes in it then
+    /// leaves an unbounded complement, which no face is
+    /// ([`bounded_side_loops`]). `false` on every other carrier.
+    pub(crate) open: bool,
 }
 
 impl<T: Real> ChartChannels<T> {
@@ -1744,6 +1751,7 @@ impl<T: Real> ChartChannels<T> {
             u: Some(major - minor),
             v: Some(minor),
             polar: false,
+            open: false,
         }
     }
 
@@ -1760,16 +1768,19 @@ impl<T: Real> ChartChannels<T> {
                 u: None,
                 v: Some(sheet.minor_radius()),
                 polar: false,
+                open: false,
             }),
             Surface::Cylinder { radius, .. } => Some(Self {
                 u: Some(radius.get()),
                 v: None,
                 polar: false,
+                open: true,
             }),
             Surface::Sphere { radius, .. } => Some(Self {
                 u: Some(radius.get()),
                 v: Some(radius.get()),
                 polar: true,
+                open: false,
             }),
             _ => None,
         }
@@ -1916,31 +1927,35 @@ pub(crate) fn face_window_steps<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec
 /// that the loop bounds in the chart** — the requirement the window's
 /// superset argument names ([`PeriodicChartWindow`]). A loop that closes in
 /// the chart also bounds its complement, and the hull of its images
-/// holds only the bounded side. Material lies to the left of the loop
-/// seen from the face's normal, so the face is the bounded side exactly
-/// where the loop's signed chart area has the sign of its sense
-/// (positive with the chart normal, negative against it).
+/// holds only the bounded side. Which side the face is, by its carrier's
+/// chart ([`ChartChannels::of`]):
 ///
-/// The area is the shoelace of the polygon the images' ends make, taken
-/// in the loop's order and round. It is the region's own area where
-/// every image is a straight chart segment (an iso line, an iso rim, or
-/// a harmonic image with no cosine or sine term) and every gap between
-/// one image's end and the next one's start is straight too: a joint,
-/// where the gap is nothing, and the run a sheet face's lift makes along
-/// an apex's latitude between two meridians, which no row stores. Its
-/// sign is decided band-free ([`SpanLocate::structure_positive`]): at an
-/// enclosure scalar over the whole enclosure of the polygon's area, at a
-/// point scalar on the area of the polygon its ends round to.
+/// - **An open chart** (a cylinder's, unbounded along its axis): the
+///   complement is unbounded, and a face is bounded, so the face is the
+///   bounded side whatever its images' shapes. That a face is bounded is
+///   tier 3's (check 6, `CurvedSenseInverted`: a curved face's boundary
+///   material side against its sense); this door does not check it.
+/// - **Any other chart**: material lies to the left of the loop seen
+///   from the face's normal, so the face is the bounded side exactly
+///   where the loop's signed chart area has the sign of its sense
+///   (positive with the chart normal, negative against it).
 ///
-/// **On a cylinder no area is read.** Its chart is unbounded along the
-/// axis, so the complement of a loop that closes in the chart is
-/// unbounded, and a face, which is bounded, is the loop's bounded side
-/// whatever its images' shapes.
+///   The area is the shoelace of the polygon the images' ends make,
+///   taken in the loop's order and round. It is the region's own area
+///   where every image is a straight chart segment (an iso line, an iso
+///   rim, or a harmonic image with no cosine or sine term) and every gap
+///   between one image's end and the next one's start is straight too: a
+///   joint, where the gap is nothing, and the run a sheet face's lift
+///   makes along an apex's latitude between two meridians, which no row
+///   stores. Its sign is decided band-free
+///   ([`SpanLocate::structure_positive`]): at an enclosure scalar over
+///   the whole enclosure of the polygon's area, at a point scalar on the
+///   area of the polygon its ends round to.
 ///
-/// `None` for a face with a ring, a loop that does not close, and, off
-/// a cylinder, an image that is not straight, an area whose sign is not
-/// decided, and a face on the complement's side: each leaves the window
-/// the whole tube, sheet or turn, which only costs cells.
+/// `None` for a face with a ring, a loop that does not close, and, on a
+/// chart that is not open, an image that is not straight, an area whose
+/// sign is not decided, and a face on the complement's side: each leaves
+/// the window the whole tube, sheet or turn, which only costs cells.
 fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<WindowLoop<T>>> {
     let loops = face_window_steps(body, face);
     let [only] = loops.as_slice() else {
@@ -1949,10 +1964,8 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
     if !only.closes {
         return None;
     }
-    if matches!(
-        body.proven_face(face).surface(),
-        Ok(Surface::Cylinder { .. })
-    ) {
+    let surface = body.proven_face(face).surface().ok()?;
+    if ChartChannels::of(surface).is_some_and(|c| c.open) {
         return Some(loops);
     }
     let zero = |x: T| x.structure_bracket() == Some((0.0, 0.0));
@@ -2754,6 +2767,7 @@ mod chart_window_slack_rows {
                     u: Some(at(radius)),
                     v: None,
                     polar: false,
+                    open: false,
                 };
                 let w = window
                     .finish(channels, RowAllowance::measured(at(envelope)))
@@ -2855,6 +2869,7 @@ mod chart_window_slack_rows {
             u: Some(0.5),
             v: None,
             polar: false,
+            open: false,
         };
         assert!(window().finish(cylinder, past).is_none());
         assert!(window().finish(cylinder, inside).is_some());
@@ -2862,6 +2877,7 @@ mod chart_window_slack_rows {
             u: None,
             v: Some(10.0),
             polar: false,
+            open: false,
         };
         assert!(window().finish(sheet, past).is_some());
     }
@@ -2897,6 +2913,7 @@ mod chart_window_slack_rows {
                 u: Some(r),
                 v: Some(r),
                 polar: true,
+                open: false,
             };
             let w = window
                 .finish(channels, RowAllowance::measured(a))

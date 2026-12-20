@@ -4,6 +4,8 @@ kind: issue
 title: Asked of a plane and a spindle sheet that share nothing, the part reading spends its 4096 cuts undecided where the cell walk holds
 status: open
 opened: 2026-12-20
+priority: P3
+cost: M
 ---
 
 

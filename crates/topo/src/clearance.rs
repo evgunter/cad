@@ -9270,6 +9270,10 @@ mod buried_rows {
 }
 
 #[cfg(test)]
+#[allow(clippy::panic, clippy::expect_used)]
+mod cylinder_window_rows;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod image_end_rows {
     use geom_brep::{Channel, Pcurve};
