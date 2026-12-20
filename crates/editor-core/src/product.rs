@@ -45,9 +45,8 @@
 //! image whose rounding under its motion tips a fact its source held
 //! within the band: a defect of the model's placement, said by its
 //! findings, not of the kernel's. At a dual the
-//! finish is tier 2 alone, a replay carrying no verdict: the base-scalar
-//! evaluation beside it, whose value channel is bit-identical, is the
-//! validation of record (`docs/DUAL-DESIGN.md` DL3). Disjoint
+//! finish is the base scalar's, over the aggregate copied out
+//! (`topo::OverBase`, `docs/DUAL-DESIGN.md` DL3). Disjoint
 //! multi-solid bodies are tier-3 legal.
 //! Know what the aggregate gate proves: tier 3 is a LOCAL battery in
 //! what it CHECKS (per-face, per-edge, per-edge–face-pair, plus each

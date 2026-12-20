@@ -43,8 +43,7 @@ use corpus::{documents, eval, failures};
 use editor_core::eval::KeyHasher;
 use editor_core::{
     AssertionVerdict, BooleanValue, CancelToken, ContentKey, Dimension, EvalOptions, Evaluation,
-    LoopProgram, Node, NodeResult, ProductError, ProfileProgram, SplitSide, ValuePayload,
-    product_recorded,
+    LoopProgram, Node, NodeResult, ProfileProgram, SplitSide, ValuePayload, product_recorded,
 };
 use geom::{Curve3, Surface};
 use geom_core::{Bounds, Decide, Dual64, Tol};
@@ -470,10 +469,11 @@ fn threaded_prior_never_contaminates_values_at_dual64() {
 /// `AtRestPolicy::census_at_rest`) at `Dual64`, over the whole
 /// corpus — including the mate-carrying documents: a document gathers
 /// at `Dual64` exactly where it gathers at `f64`, with a bit-identical
-/// value channel, and its census is the base's, over the base body its
-/// finish copied out: finding for finding the `f64` product's.
+/// value channel. The corpus's `f64` census is empty, so a dual's census
+/// (the base's, over the base body its finish copied out) is held where
+/// it refuses: `topo`'s `props::at_rest_policy_tests::dual_finish_is_the_bases_over_its_copy`.
 #[test]
-fn the_census_at_dual64_is_the_bases_and_the_gather_matches_f64() {
+fn the_gather_at_dual64_matches_f64() {
     let tol = Tol::witness();
     let mut gathered = 0usize;
     for doc in documents() {
@@ -487,11 +487,6 @@ fn the_census_at_dual64_is_the_bases_and_the_gather_matches_f64() {
                 a.body(&f.body);
                 b.body(&d.body);
                 assert_eq!(a.0, b.0, "{}: the product's value channel", doc.name);
-                assert_eq!(
-                    d.census, f.census,
-                    "{}: and its census is the base's",
-                    doc.name
-                );
                 gathered += 1;
             }
             (Err(_), Err(_)) => {}
@@ -548,32 +543,15 @@ fn own_document_builds_at_dual64_with_f64_value_channel() {
     let tol = Tol::witness();
     let p_f = product_recorded(&doc, &ev_f, tol);
     let p_d = product_recorded(&doc, &ev_d, tol);
-    // The two arms agree EXCEPT where the certified at-rest gate
-    // decides: `ProductInvalid` past tier 2 is minted only by a
-    // certifying scalar's finish, which a dual's `Replay` does not run
-    // (DUAL-DESIGN DL3), so an f64 gate refusal — which this document produces at tight ε, where
-    // `props_quad_converged` escalates on the arc-walled split — is
-    // the RATIFIED divergence, and Dual64 gathering Ok beside it is
-    // the design working. Any other refusal runs identical code on a
-    // bit-identical value channel and must agree exactly.
-    match &p_f {
-        Ok(_) => assert!(
-            p_d.is_ok(),
-            "f64 gathered but Dual64 refused: {:?}",
-            p_d.as_ref().err()
-        ),
-        Err(ProductError::ProductInvalid { .. }) => assert!(
-            p_d.is_ok(),
-            "the at-rest gate is structurally absent at Dual64 (DL3), so an \
-             f64 gate refusal must leave the Dual64 gather Ok; got {:?}",
-            p_d.as_ref().err()
-        ),
-        Err(other) => assert_eq!(
-            format!("{other:?}"),
-            format!("{:?}", p_d.as_ref().err().unwrap()),
-            "non-gate refusals must agree across arms"
-        ),
-    }
+    // The two arms agree exactly: a dual's gate is its base's, run on
+    // the aggregate copied out, so where the `f64` gate refuses (this
+    // document at tight ε, where `props_quad_converged` escalates on the
+    // arc-walled split) the dual's refuses alike (DUAL-DESIGN DL3).
+    assert_eq!(
+        format!("{:?}", p_f.as_ref().map(drop)),
+        format!("{:?}", p_d.as_ref().map(drop)),
+        "the two arms' products"
+    );
 }
 
 /// EVIDENCE-ONLY (review record; retire freely): the DIRECT validation
@@ -584,9 +562,9 @@ fn own_document_builds_at_dual64_with_f64_value_channel() {
 /// all-planar body it returns `Ok(())` — a tier-3 pass computed at a
 /// dual, sound by value-channel delegation but indistinguishable at
 /// the call site from a certified-scalar pass. Beside it,
-/// `AtRestPolicy::finish::<Dual64>` returns a `topo::Replay` — tier 2
-/// alone, carrying no verdict — so the two adjacent doors' successes
-/// are different TYPES, which is what this row puts on record.
+/// `AtRestPolicy::finish::<Dual64>` returns the pair (`topo::OverBase`),
+/// its verdict its base's — so the two adjacent doors' successes are
+/// different TYPES, which is what this row puts on record.
 #[test]
 fn direct_validation_door_behavior_at_dual64() {
     let tol = Tol::witness();

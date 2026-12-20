@@ -1,16 +1,21 @@
 //! **A dual build's own gate refuses where its build of record refuses,
 //! node for node**: every corpus document evaluated at `f64` and at
 //! `Dual64` bound to no record (`test_support::evaluate_unbound`), so
-//! each node's refusal at the dual is its own build's: its finish's,
-//! the base's gate over the body copied out. At every node the two
-//! builds stand alike (a value, a refusal, a poisoning), and where both
-//! refuse, they refuse with the same kind of refusal.
+//! each node's refusal at the dual is its own build's. At every node the
+//! two builds stand alike (a value, a refusal, a poisoning), and where
+//! both refuse, they refuse with the same refusal, whole, findings
+//! included.
 //!
 //! The corpus refuses nowhere at `f64`, so the documents the comparison
-//! reads beside it are ones whose build refuses at a gate: copies of a
-//! block placed past the session box, read by a `⊔`, a `∪` and a `⊖`
-//! (the session box is a tier-3 family, asked at a dual by the base's own
-//! move and finish).
+//! reads beside it are ones whose build refuses: copies of a block placed
+//! past the session box, read by a `⊔`, a `∪` and a `⊖`. The session box
+//! is asked there of the base, by type (`topo::FinishedBody::asked_at`,
+//! `placed_image`): with a dual's ask switched off, these documents build
+//! at `Dual64` and the row parts. No document a door builds reaches a
+//! `NotFinished` at `f64` (a door's finish refusing its own result is a
+//! kernel defect, and every door refuses its input first), so the finish
+//! gate's own checks are held at `topo` by `over_base::rows` and its
+//! review rows, finding for finding, on bodies built raw.
 //!
 //! The record still binds a production dual run; this row is the
 //! comparison that binding makes possible. A slow-set row.
@@ -80,16 +85,11 @@ pub(crate) fn documents() -> Vec<(&'static str, ProfileDoc)> {
     docs
 }
 
-/// What a node's result says, with no number in it: its arm, and for a
-/// refusal its kind's name.
+/// What a node's result says: its arm, and a refusal whole.
 fn standing<T: topo::AtRestPolicy + Decide>(result: &NodeResult<T>) -> String {
     match result {
         NodeResult::Ok(_) | NodeResult::Members(_) => "built".to_owned(),
-        NodeResult::Failed(e) => {
-            let kind = format!("{:?}", e.kind);
-            let end = kind.find([' ', '(', '{']).unwrap_or(kind.len());
-            format!("refused {}", &kind[..end])
-        }
+        NodeResult::Failed(e) => format!("refused {:?}", e.kind),
         NodeResult::Poisoned { .. } => "poisoned".to_owned(),
     }
 }
@@ -247,19 +247,21 @@ fn the_cost_of_a_dual_build_at_one_slot() {
     );
 }
 
-/// **Every inner finish copies out**: a dual build runs every finish its
-/// plain build runs (`topo::finishes_on_this_thread`, which counts the
-/// base's certifying finish), per document, at an `f64` base and at an
-/// `Interval` base, where a sweep's leaf is the base's and the taker
-/// finishes. It runs more in one place, pinned by name: a `⊔` over
-/// finished arrivals, whose gate at `f64` carries their verdicts and at a
-/// dual derives them, since a dual's arrival hands the graft no verdict
-/// (`work/boxfinish/a-duals-gather-derives-the-verdicts-its-finished-arrivals-hold.md`).
 /// The documents whose dual build runs one finish more than its plain
 /// build: one `⊔` over finished arrivals each, at an `f64` base.
 #[cfg(debug_assertions)]
 const DERIVED_AT_A_GATHER: [&str; 1] = ["cut_cylinder"];
 
+/// **Every inner finish copies out**: a dual build runs every finish its
+/// plain build runs (`topo::finishes_on_this_thread`, which counts the
+/// base's certifying finish), per document, at an `f64` base and at an
+/// `Interval` base, where a sweep's leaf is the base's and the taker
+/// finishes. It runs more in two places, each pinned: a `⊔` over
+/// finished arrivals, whose gate at `f64` carries their verdicts and at a
+/// dual derives them, since a dual's arrival hands the graft no verdict
+/// (`work/boxfinish/a-duals-gather-derives-the-verdicts-its-finished-arrivals-hold.md`),
+/// pinned by name; and a document that reads a trace, whose dual build
+/// runs its nominal build inside itself, pinned at twice its finishes.
 #[cfg(debug_assertions)]
 #[test]
 fn a_dual_build_runs_its_plain_builds_finishes() {
@@ -308,6 +310,34 @@ fn a_dual_build_runs_its_plain_builds_finishes() {
             parted_at.push(format!(
                 "{name}: f64 {plain}, Dual64 {dual}; Interval {interval}, Dual<Interval> \
                  {dual_interval}"
+            ));
+        }
+    }
+    // The second exception: a document that reads a trace, whose dual
+    // build runs a whole nominal `f64` build inside itself
+    // (`work/boxfinish/a-dual-build-of-a-traced-profile-runs-a-whole-nominal-build-inside-itself.md`).
+    {
+        use crate::intent_s6_c_trace as trace;
+        let scene = trace::traced_boss(
+            trace::RADIUS,
+            Some(trace::RADIUS_HALF_WIDTH),
+            trace::boss_steps(),
+        );
+        let plain = counted(&|| {
+            editor_core::evaluate::<f64>(&scene.doc, None, &CancelToken::new(), &opts, tol);
+        });
+        let dual = counted(&|| {
+            editor_core::test_support::evaluate_unbound::<Dual64>(
+                &scene.doc,
+                &CancelToken::new(),
+                &opts,
+                tol,
+            );
+        });
+        if dual != 2 * plain {
+            parted_at.push(format!(
+                "the traced boss: f64 {plain}, Dual64 {dual}, its nested nominal build's \
+                 {plain} besides"
             ));
         }
     }

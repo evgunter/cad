@@ -34,9 +34,9 @@
 //! bodies `sweep`'s review rows name, a rod filleted on a crease
 //! included.
 //!
-//! Its caller in the kernel is a dual's role read
-//! ([`crate::props::AtRestPolicy::roles_at_base`]); the finish that will
-//! gate the copy is the switch's.
+//! Its callers in the kernel are a dual's finish, leaf and flush
+//! ([`crate::OverBase`]), which gate the copy at its base, and a dual's
+//! role read ([`crate::props::AtRestPolicy::roles_at_base`]).
 //!
 //! **A copy's certificates are earned for the record as it stands, never
 //! carried.** A plain build carries some certificates from the
@@ -141,7 +141,13 @@ impl CopyOutError {
     /// a finish at a dual refuses with, read off the record the copy
     /// stopped on (`body` is the source the copy was taken of, whose keys
     /// the copy keeps), so a dual's finish refuses in the words the base
-    /// scalar's gate uses for that record. `base` names the base scalar.
+    /// scalar's gate uses for that record. It is one finding: the copy
+    /// stops on the first record its base does not earn, where the base's
+    /// gate reads on and names every finding of the defect (a lifted
+    /// corner: one edge, against the base's three edges and a face), and
+    /// an edge past the session box is the edge door's
+    /// (`EdgeCertification` holding `OutsideSessionBox`) where the base
+    /// names the walls. `base` names the base scalar.
     pub(crate) fn finding<T: geom_core::Real>(
         &self,
         body: &Body<T>,
@@ -174,19 +180,27 @@ impl CopyOutError {
                     geometry: GeomRef::Surface(*surface),
                 },
             },
+            // Unreached from a body a door builds: every base scalar a dual
+            // stands over (`f64`, `Interval`) holds the offset fit.
             Self::ApproxUnfitted { surface } => match face_of(*surface) {
                 Some(face) => V::ApproxLaneUnsupported { face, scalar: base },
                 None => V::OrphanGeometry {
                     geometry: GeomRef::Surface(*surface),
                 },
             },
+            // Unreached past the dual's own finish, whose completion forms
+            // the same band first.
             Self::Band(error) => V::Band { error: *error },
+            // Unreached from a body a door builds: tier 1 (pass 8) refuses
+            // an orphan curve at the dual's own completion first.
             Self::OrphanCurve { curve } => V::OrphanGeometry {
                 geometry: GeomRef::Curve(*curve),
             },
             Self::RowCarrier { error, .. } => V::Pcurve {
                 finding: error.clone(),
             },
+            // Unreached from a body a door builds: no door hands a finish
+            // a face pending its surface.
             Self::RowOnPendingFace { face, .. } => V::Pcurve {
                 finding: crate::pcurves::PcurveMintError::PlaceholderChart { face: *face },
             },
@@ -573,6 +587,117 @@ fn sharing<T: geom_core::Real>(body: &Body<T>) -> Vec<(SurfaceKey, SurfaceKey)> 
 mod tests {
     use super::rekeyed;
     use slotmap::SlotMap;
+
+    /// **Each arm of a refused copy reads as the finding its base's
+    /// validator makes of that record**: every arm, on a brick's own keys
+    /// (a face's surface reads as that face), and a surface no face names
+    /// as orphan geometry. Red with any arm mapped to another finding.
+    #[test]
+    fn each_refused_copy_reads_as_its_bases_finding() {
+        use super::CopyOutError as C;
+        use crate::ValidationError as V;
+        use crate::entity::GeomRef;
+        use crate::pcurves::PcurveMintError as M;
+        let tol = geom_core::Tol::witness();
+        let body =
+            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let (edge, e) = body.edges().next().unwrap();
+        let half_edge = e.he_plus;
+        let (face, f) = body.faces().next().unwrap();
+        let surface = f.surface;
+        let (curve, _) = body.curves().next().unwrap();
+        let orphan = crate::geometry::SurfaceKey::default();
+        let certify = geom_brep::CertifyError::Unimplemented;
+        let row = geom_brep::PcurveCertifyError::UnsupportedChart {
+            chart: geom::SurfaceKind::Plane,
+        };
+        let fit = geom_brep::OffsetFitError::InvalidRequest {
+            d: 0.0,
+            tolerance: 0.0,
+        };
+        let band = geom_core::BandError::InvalidLeverArm { value: -1.0 };
+        let rows: Vec<(C, V)> = vec![
+            (
+                C::Edge {
+                    edge,
+                    error: certify,
+                },
+                V::EdgeCertification {
+                    edge,
+                    error: certify,
+                },
+            ),
+            (
+                C::Row {
+                    half_edge,
+                    error: row.clone(),
+                },
+                V::Pcurve {
+                    finding: M::Certify {
+                        half_edge,
+                        error: row,
+                    },
+                },
+            ),
+            (
+                C::Approx {
+                    surface,
+                    error: fit.clone(),
+                },
+                V::ApproxCertification {
+                    face,
+                    error: fit.clone(),
+                },
+            ),
+            (
+                C::Approx {
+                    surface: orphan,
+                    error: fit,
+                },
+                V::OrphanGeometry {
+                    geometry: GeomRef::Surface(orphan),
+                },
+            ),
+            (
+                C::ApproxUnfitted { surface },
+                V::ApproxLaneUnsupported {
+                    face,
+                    scalar: "f64",
+                },
+            ),
+            (
+                C::ApproxUnfitted { surface: orphan },
+                V::OrphanGeometry {
+                    geometry: GeomRef::Surface(orphan),
+                },
+            ),
+            (C::Band(band), V::Band { error: band }),
+            (
+                C::OrphanCurve { curve },
+                V::OrphanGeometry {
+                    geometry: GeomRef::Curve(curve),
+                },
+            ),
+            (
+                C::RowCarrier {
+                    half_edge,
+                    error: M::NoCarrier { half_edge },
+                },
+                V::Pcurve {
+                    finding: M::NoCarrier { half_edge },
+                },
+            ),
+            (
+                C::RowOnPendingFace { half_edge, face },
+                V::Pcurve {
+                    finding: M::PlaceholderChart { face },
+                },
+            ),
+        ];
+        for (refused, finding) in rows {
+            assert_eq!(refused.finding(&body, "f64"), finding, "{refused:?}");
+        }
+    }
 
     /// **Every key keeps its slot and version**: a slot refilled three
     /// times, a freed slot between two held ones. Red with the refill

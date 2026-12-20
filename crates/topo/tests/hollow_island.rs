@@ -405,23 +405,24 @@ fn crossing_body_at<T: geom_core::Decide + geom_core::Bounds + topo::AtRestPolic
     body.with_solids_merged_for_tests()
 }
 
-/// **Each verb refuses a body whose pieces cannot be read**: two outer
-/// shells under one solid is not a finished body (the at-rest gate refuses
-/// `SolidOuterShells`), so the boolean, the split and the shell never take
-/// it, at `f64` and at a dual, whose finish is the base's gate over the
-/// body copied out.
+/// **A body whose pieces cannot be read is not a finished body**: two
+/// outer shells under one solid, crossing, refuse at the finish
+/// (`SolidOuterShells`), at `f64` and at a dual, whose finish is the
+/// base's gate over the body copied out, so no verb is handed one. The
+/// sort's own refusal of such a body (`PieceSortError::Crossing`,
+/// `Overlapping`) is reached by no verb at any scalar; `pieces.rs`'s rows
+/// hold it at the sort.
 #[test]
-fn every_verb_refuses_a_body_whose_pieces_cannot_be_read() {
+fn a_body_whose_pieces_cannot_be_read_does_not_finish() {
     refused_as_two_outer_shells("the crossing body", &crossing_body());
     refused_as_two_outer_shells("the crossing body at a dual", &crossing_body_at::<Dual64>());
 }
 
-/// **Overlapping material refuses rather than splitting into two solids
-/// that overlap**: a cube filed straight inside another cube's solid, no
-/// cavity between, is not a finished body, so neither the boolean nor the
-/// split takes it, at `f64` or at a dual.
+/// **Overlapping material does not finish**: a cube filed straight inside
+/// another cube's solid, no cavity between, is not a finished body, at
+/// `f64` or at a dual, so neither the boolean nor the split takes it.
 #[test]
-fn a_cube_inside_a_cube_under_one_solid_refuses_as_overlapping() {
+fn a_cube_inside_a_cube_under_one_solid_does_not_finish() {
     let mut body = cube(0.0, 6.0).into_body();
     topo::graft_disjoint_all_keyed(&mut body, &cube(2.0, 4.0)).unwrap();
     let body = body.with_solids_merged_for_tests();

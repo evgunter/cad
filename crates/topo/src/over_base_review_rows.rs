@@ -1,7 +1,8 @@
 //! **Review rows on a dual's pair** (PR 9610's two reviews): what a move
 //! leaves the pair holding, the records its finish is handed, which
 //! findings a dual's finish names where its base names several, and where
-//! a body past the session box stops at each scalar. The second review's
+//! a body past the session box stops at each scalar; and the records a
+//! dual's leaf and gather hand their base, and a dual's flush. The second review's
 //! moved-pair row and its finding-among-the-base's row are the first's
 //! (`a_moved_pairs_dual_body_copies_out_to_its_base`, which also mirrors;
 //! `a_duals_finish_names_one_of_the_findings_its_base_names`), kept once.
@@ -166,6 +167,13 @@ fn carried_far<T: Decide + AtRestPolicy>() -> Body<T> {
 /// finish admits the body, or refuses it outside the box's family. The
 /// two findings are pinned as they stand, and the pin flips the day a
 /// dual's finish words this as its base does.
+///
+/// So the base gate's own box check, run from a dual's finish, is red
+/// under no row: every body handed a finish here, its edges past the box,
+/// stops at the copy's edge door first. A body whose faces reach past the
+/// box while its edges do not (a sphere cap bulging past a face of the
+/// box, its rim inside) would reach it; no fixture at every scalar builds
+/// one.
 #[test]
 fn a_far_body_at_a_duals_finish_refuses_by_its_copys_edge_door() {
     use crate::finish::FindingFamily;
@@ -303,4 +311,120 @@ fn a_duals_finish_keeps_the_records_it_was_handed() {
         !crate::FinishedBody::records(&pair).is_empty(),
         "and the record is held"
     );
+}
+
+/// The seat's contact records, read at `f64`.
+fn seat_records() -> crate::ContactRecords {
+    let plain = seat::<f64>();
+    let groups: std::collections::BTreeMap<crate::SolidKey, u32> =
+        plain.solids().map(|(s, _)| s).zip(0..).collect();
+    let recorded = crate::record_at_rest(
+        &plain,
+        &crate::ContactRecords::default(),
+        |records| {
+            crate::validate_pseudomanifold(&plain, records, tol())
+                .err()
+                .unwrap_or_default()
+        },
+        &|s| groups.get(&s).copied(),
+    );
+    assert!(
+        recorded.findings.is_empty() && !recorded.records.is_empty(),
+        "the premise: the seat is recorded: {:?}",
+        recorded.findings
+    );
+    recorded.records
+}
+
+/// **A dual's leaf hands the base the records its builder handed it**,
+/// as its finish does. Red with a dual's leaf handing the base's leaf no
+/// records.
+#[test]
+fn a_duals_leaf_keeps_the_records_it_was_handed() {
+    let records = seat_records();
+    let base = <f64 as AtRestPolicy>::leaf(
+        crate::Built::of(seat::<f64>()).recording(records.clone()),
+        tol(),
+    )
+    .expect("the seat leafs at f64");
+    let pair = <Dual64 as AtRestPolicy>::leaf(
+        crate::Built::of(seat::<Dual64>()).recording(records),
+        tol(),
+    )
+    .expect("the seat leafs at Dual64");
+    let held = format!("{:?}", crate::LeafBody::records(&pair));
+    assert_eq!(
+        held,
+        format!("{:?}", crate::LeafBody::records(&base)),
+        "the pair's records are the base's own leaf's"
+    );
+    assert!(!crate::LeafBody::records(&pair).is_empty(), "and held");
+}
+
+/// The seat as a `⊔` at `T`: the seat finished with its records, grafted
+/// into a gather, and the gather's gate run.
+fn gathered_seat<T: Decide + AtRestPolicy>() -> crate::Censused<T> {
+    let finished = crate::finish::finish(
+        crate::Built::of(seat::<T>()).recording(seat_records()),
+        tol(),
+    )
+    .expect("the seat finishes");
+    let mut gather = crate::Assembled::<T>::new();
+    gather
+        .graft_finished(&finished, None, tol())
+        .expect("the graft");
+    crate::finish::finish_assembled(gather, tol()).expect("the gather's gate")
+}
+
+/// **A dual `⊔` hands its base's gate the records its arrivals carried**:
+/// the gathered seat's records at `Dual64` are `f64`'s. Red with the
+/// carried records dropped on the way to the base's gate.
+#[test]
+fn a_duals_gather_hands_its_base_the_carried_records() {
+    let base = gathered_seat::<f64>();
+    let pair = gathered_seat::<Dual64>();
+    let held = format!("{:?}", crate::FinishedBody::records(&pair.body));
+    assert_eq!(
+        held,
+        format!("{:?}", crate::FinishedBody::records(&base.body)),
+        "the gather's records are its base's"
+    );
+    assert!(
+        !crate::FinishedBody::records(&pair.body).is_empty(),
+        "and the carried record is held"
+    );
+}
+
+/// Two 1 × 1 × 1 blocks side by side on one floor, sharing the plane
+/// x = 1, as two solids of one body at `T`.
+fn flush_pair<T: Decide + AtRestPolicy>()
+-> (Body<T>, std::collections::BTreeMap<crate::SolidKey, u32>) {
+    let mut body = brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
+    crate::graft_disjoint_all_keyed(
+        &mut body,
+        &brick::<T>((1.0, 2.0), (0.0, 1.0), (0.0, 1.0), tol()),
+    )
+    .expect("the graft");
+    let groups = body.solids().map(|(s, _)| s).zip(0..).collect();
+    (body, groups)
+}
+
+/// **A dual's flush is its base's**: two blocks flush on one floor read
+/// at `Dual64` as at `f64`, row for row. Red with a dual's flush answering
+/// nothing.
+#[test]
+fn a_duals_flush_is_its_bases() {
+    let band = geom_core::Band::linear(tol()).expect("the band");
+    let flush = |rows: crate::FlushAtRest| format!("{:?}", (rows.rows, rows.findings));
+    let (plain, groups) = flush_pair::<f64>();
+    let base =
+        <f64 as AtRestPolicy>::flush_at_rest(&plain, &|s| groups.get(&s).copied(), band, tol());
+    assert!(
+        !base.rows.is_empty(),
+        "the premise: the pair is flush at f64"
+    );
+    let (dual, groups) = flush_pair::<Dual64>();
+    let pair =
+        <Dual64 as AtRestPolicy>::flush_at_rest(&dual, &|s| groups.get(&s).copied(), band, tol());
+    assert_eq!(flush(pair), flush(base), "the dual's flush is the base's");
 }

@@ -197,13 +197,16 @@ where
     })
 }
 
+/// A dual graft's body beside its copy as a graft at the base scalar.
+type GraftCopy<S> = (Arc<Body<S>>, crate::Assembled<<S as Real>::Value>);
+
 /// A dual graft's body, and its copy as a graft at the base scalar: its
 /// records and arrivals carried, no kept verdict, so the base's gate
 /// derives every arrival.
 fn graft_copied<S>(
     assembled: crate::CompletedAssembled<S>,
     tol: Tol,
-) -> Result<(Arc<Body<S>>, crate::Assembled<S::Value>), NotFinished>
+) -> Result<GraftCopy<S>, NotFinished>
 where
     S: AtRestPolicy,
     S::Value: AtRestPolicy,

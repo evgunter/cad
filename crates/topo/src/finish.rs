@@ -459,8 +459,8 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
 
     /// **A leaf arrival grafted in** ([`Self::graft_finished`]), its
     /// records with it ([`LeafBody::records`]): the finished body's
-    /// where the leaf is one, and a replay's unread, which the taker's
-    /// gate reads.
+    /// where the leaf is one, a box scalar's replay's unread, which the
+    /// taker's gate reads, and at a dual the base leaf's.
     ///
     /// # Errors
     ///
@@ -556,10 +556,11 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
 /// **A `⊔` graft's leaf and what decides its census**
 /// ([`AtRestPolicy::leaf_assembled`]).
 pub enum CensusedLeaf<T: AtRestPolicy> {
-    /// Where the scalar's leaf is the finished body (`f64`, `Probe`, a
-    /// dual): the gate ran at the door ([`Censused`]). `leaf` and `body`
-    /// are one allocation, the leaf as its value holds it and as the
-    /// census reads it.
+    /// Where the scalar's leaf is the finished body (`f64`, `Probe`, and
+    /// a dual over either): the gate ran at the door ([`Censused`]). `leaf`
+    /// and `body` are the leaf as its value holds it and as the census
+    /// reads it: one allocation at `f64` and `Probe`, and at a dual two
+    /// pairs over one dual body and one base.
     Finished {
         /// The leaf.
         leaf: Arc<T::Leaf>,
@@ -683,8 +684,8 @@ pub trait FinishedBody:
 
     /// **Its tier-3 verdict, for a `⊔`'s gate to carry**
     /// ([`Assembled::graft_finished`]): check 7's kept certificate and
-    /// tier 3's facts; `None` for a replay, which holds no verdict of its
-    /// own.
+    /// tier 3's facts; `None` at a dual's pair, whose verdict is a base
+    /// scalar's value and is not carried through a dual graft.
     /// **The kernel's alone** ([`KernelOnly`]).
     #[doc(hidden)]
     fn kept_verdict(&self, kernel: KernelOnly) -> Option<KeptVerdict<Self::Scalar>>;
@@ -738,8 +739,8 @@ pub trait FinishedBody:
 
     /// **Whether [`Self::moved_by`]'s ask reaches the node's verdict
     /// log** ([`moved_and_asked`]): at `AtRestBody` always, the finish
-    /// carried and nothing else asking the image; at a replay as
-    /// [`Replay::moved_by`] says.
+    /// carried and nothing else asking the image; at a dual's pair its
+    /// base's.
     const MOVE_LOGS_ITS_ASK: bool;
 
     /// **This finished body under a rigid motion** ([`Self::moved_by`]).
@@ -897,8 +898,8 @@ pub(crate) fn complete<T: AtRestPolicy>(
 
 /// **A verdict with completion's refusals beside it**: each refusal the
 /// verdict's own findings do not already hold, so a face tier 3 derives
-/// again and refuses alike is reported once; at a replay, which runs no
-/// tier 3, the refusals alone.
+/// again and refuses alike is reported once; where the verdict passed,
+/// the refusals alone.
 ///
 /// # Errors
 ///
@@ -1332,7 +1333,8 @@ impl<T: AtRestPolicy> Replay<T> {
     /// node's verdict log, as the `f64` and `Probe` leaf's moved finish is
     /// ([`AtRestPolicy::leaf`], `docs/predicate-dimension-audit.md` F34),
     /// and both lanes log the box once, at the taker. Where it does not
-    /// (`f64`, `Probe` and a dual, whose taker finishes nothing), nothing
+    /// (`f64` and `Probe`, and a dual over either, whose taker is its
+    /// base's and finishes nothing), nothing
     /// else would log it, so the ask is logged here. A refusal has no
     /// taker: its record is relogged here at every scalar.
     ///
@@ -1817,7 +1819,10 @@ pub fn finish_assembled<T: AtRestPolicy>(
 /// **Why a body is not a finished body**: the non-empty list of what
 /// the scalar's gate found, every finding kept and none folded into
 /// another. A door's error holds it whole in one variant and names only
-/// its subject.
+/// its subject. At a dual, where the copy to the base refuses, the list
+/// is the one finding the copy stopped on, among those the base's gate
+/// would name of the same defect, the gate never having run
+/// ([`crate::OverBase`], "What a refused copy says").
 #[derive(Clone, Debug, PartialEq)]
 pub struct NotFinished {
     findings: Vec<ValidationError>,

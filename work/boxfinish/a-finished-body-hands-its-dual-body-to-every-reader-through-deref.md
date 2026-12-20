@@ -21,10 +21,17 @@ rather than in aggregate. That could not be done in the switch:
 `Deref<Target = Body<Self::Scalar>>` is a supertrait of
 `topo::FinishedBody` and `topo::LeafBody` (`crates/topo/src/finish.rs`)
 at every scalar, and every generic door reads its operand through it.
-At the switch's head, 121 lines across 30 files name `T::Finished`,
-`::Finished>`, `S::Finished` or `T::Leaf`, and every `&finished`
-coerced to `&Body` is a further implicit site that only the compiler
-counts.
+Counted at the switch's fix pass (PR 9610), over `crates`, `demos`,
+`tools` and `benches`, by the names a door spells the finished type or
+the leaf with: `T::Finished`, `T::Leaf`, `S::…`, `Self::…`, `F::…`,
+`<… as AtRestPolicy>::…`, `F: FinishedBody`, `: LeafBody`,
+`impl FinishedBody`/`impl LeafBody` and their `dyn` and `<X: …>`
+spellings: **225 lines in 45 files** (207 lines in 33 files of `src`).
+The wider `::Finished\b|::Leaf\b` reads 259 lines in 56 files. What the
+names cannot match: an implicit `&finished` coerced to `&Body` (only
+the compiler counts those), a holder that names neither (`Held<T>`,
+114 lines), and `AtRestBody<f64>` spelled concretely (2,128 lines in 514
+files), which derefs too but is never a dual's.
 
 What holds today, by type: `kept_verdict` is `None` at the pair; the
 census, the flush, `records` and `try_recite` read `base()`; no

@@ -8283,8 +8283,9 @@ impl Undecided {
                 Self::WitnessGrazed
             }
             E::ZeroVolumeBody => Self::ZeroVolume,
-            // A refused copy at a dual, which no census reaches: a dual
-            // runs none (work/boxfinish/a-duals-census-places-a-refused-copy-as-an-uncertified-volume.md).
+            // A refused copy at a dual, which no census reaches: a dual's
+            // census is its base's, which reads its own roles
+            // (work/boxfinish/a-duals-census-places-a-refused-copy-as-an-uncertified-volume.md).
             E::VolumeUncertified | E::BaseUncopied { .. } => Self::VolumeUncertified,
             E::KindUnsupported { .. }
             | E::PartialSphereFace { .. }
