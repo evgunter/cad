@@ -2,11 +2,12 @@
 id: main-red-klein-wall-3-refuses-spline-crossing-unsettled-floor-at-1e-12
 kind: issue
 title: Main red: klein wall 3 answers SplineCrossingUnsettled { why: Floor } at 1e-12, so the tour panics (the wall MOVED)
-status: open
+status: closed
 opened: 2026-12-19
 priority: P0
 cost: M
 refs: [curved-demo-joins-build, 9446, 9601]
+closed: 2026-12-20
 ---
 
 Filed by the ORIGIN cross-program sitting, which met it on PR 9601's
@@ -45,3 +46,21 @@ unrelated.
 The wall's stop is re-derived (either a re-pin of `wall3_pinned` with
 `walls::CURVED_JOIN_STOPS` and `curved-demo-joins-build`'s row, or a
 fix if `Floor` here is wrong), and the tour walk at 1e-12 is green.
+
+## Closed
+
+2026-12-20, by the SPLICE orchestrator, on hosted evidence: klein wall 3
+is back on its pin (`wall3_pinned`, `GermFrameUnsupported { Cone, Nurbs }`)
+at ε 1e-12, with no re-pin. The job `demos (tour walk at eps 1e-12)`,
+which runs `walls::join_wall`'s "the wall MOVED" probe, is green with its
+scene-walk step executed:
+
+- run 50599795735, `boxfinish/two-doors` at `250019be83`, 2026-12-20 08:47Z
+  (the earliest green found; every hosted run between PR 9446's merge and
+  it skipped the job);
+- run 50646401041 at `bdfc81641d`, a commit now on main, 2026-12-20 16:35Z.
+
+Not bisected: the merge that took wall 3 off `SplineCrossingUnsettled
+{ why: Floor }` is not named. PR 9591 (`oneround/conic-distance-walk`),
+which reworked how a crossing near a span's end is placed, merged in
+that window and is the likely one; this row does not rest on it.

@@ -1947,6 +1947,10 @@ still calls the bar less the ring untraced — the carrier moves it.
   - The fix brief is `briefs/fix-near-run-2.md` @ `8068d95bfa`, letters A–J. Letter A goes cause first, and STOPs for a design question if no search meets the bar. The same pair reads the delta.
 - **A class: a pin a PR's run never reads goes stale on main.** Both of today's main reds are of this kind: the endpoint census (slow set, never run on main's kernel shard) and the lily table (demos jobs, skipped on PR 9335 and on main's push). Each showed up only on a later PR that ran the job. The census half is CIW's open `dependents-slow-sets-skip-a-kernel-pr`. The demos half has no row; it is noted on the GREEN lily row.
 
+## 2026-12-18 — seam note from SECTCONE (lane `sectcone/mirrored-bar`, PR 9577)
+- `topo/src/injective.rs` (EMBEDCHART's): `present_chart_in`'s near lines read their reach through a new `reaching_ranges`, an edge stopped where it leaves a vertex, by key, of a line the cell lies outside of, onto that line's face side, at that line's face-side bound. It is `run_on`'s joint concession read the other way; no new constant. It closes SECTCONE's mirrored-bar regression (PR 9507's tighter meridian made `corner_cut` cut on a reflex line's far bound, and the off-face half beside the convex vertex refused at every depth). `clearance.rs` is untouched. Details are on EMBEDCHART's log.
+- The same reading answers part of EMBEDSMOOTH's `the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again` (the notched half donut now embeds at `Interval` in every pose but the mirrored at 1e-12; dated note on the row, which stays open). Corrected 2026-12-20: this note said it also freed six coaxial-seam witnesses of `the-torus-carriers-value-on-a-planes-shared-curve-is-enclosed-past-the-band-at-1e-12` at 1e-12. It frees none: main had already re-pinned the seam's `B − A` as built and non-dyadic there (`d8e78194d50`, PR 9507's reading); the row's note says so.
+- 2026-12-20, the PR's fix pass: the stop is read only where the edge's stored end at the vertex meets the line's enclosure (a joint's one enclosure holds the meet), so a key alone does not trim an edge stored off the line. `line_ranges` is now `reaching_ranges` with no line to stop at (one body). Unit rows pin the stop's high side, its turn-round leg and its wrap.
 ## 2026-12-20 02:5xZ — near-run merged; the rest of an edge dispatched and its fork with designers (orchestrator)
 
 - **near-run (PR 8408) merged** at 02:47:43Z (`a2e32723fa`, head `6c75a11019`). Code head `0989f6cd3b`: hosted run 50563632680, `gate ok`, every job run and green.
@@ -2196,3 +2200,49 @@ still calls the bar less the ring untraced — the carrier moves it.
   - Open: whether the `[topology.tiers]` sentence on the bound from below needs re-wording once B reads the placement (it would assert where the least is attained). Decided with B's PR.
 - **PR 9669's** kernel CI at ε 1e-6 failed its own slotted-pyramid row (the s = 1e-6 slot is 2ε there, no body). The row now skips half-widths under 1e3·ε, pushed after the frozen head; the pair reviews the frozen head.
 - **PR 9666** (the moving corner, S1): both reviews approve with fixes. The one MAJOR (R1; R2 raised it as MINOR): the read is pinned by no row through its production wiring (check 5 → the fact → the presentation → the gate). A fix pass on the branch takes every MAJOR and MINOR, and ties the plane's provenance to the plane, so part 2's anchor is a second constructor of the same value.
+
+## 2026-12-20 18:15Z — the graph at the join, ready for review (orchestrator)
+
+- **The graph at the join** (`embed/section-edge-graph-at-join`, 4de44b4752) is ready as its own unit, with main merged.
+  - `edge_piece` read a closed edge cyclically through its seam only when the edge was a conic. So a closed spline's piece at its join was its whole span, and the graph separator was never offered there. Now a closed carrier that is not a conic is read past its span by whole laps (`CarrierLaps`), and a zero's parameters on a closed spline repeat by the span (`Params::lap`).
+  - The ring (ball ∪ donut) reads `Embedded` in 540 s, alone, at the gate profile. The strut is unchanged (6/6 Departure); it is the next unit.
+  - **Review tier: dual, letter H.** It decides which pieces of a closed spline edge are offered the graph separator through its join, and the derivative across a kinked join. A run read as a graph through a cusp would sign a separator that does not hold, and that is a silent wrong `Embedded`.
+
+## 2026-12-20 18:30Z — the moving corner's delta closed; its part 2 steps off a per-member read; fix passes (orchestrator)
+
+- **PR 9666** (the moving corner, S1): the fix pass landed at 0287786c09, and R1's delta check closed it with no MAJOR.
+  - The claim that a plane was built through an edge now rides the plane: `Psi::Anchored` has private fields and one constructor. A corner's origin is built from the same edge whose end it is, and the rows read check 5 through the presentation.
+  - One fence is unpinned: dropping the line-only filter in `edge_on_plane` turns nothing red, because the reader needs a line on both sides. Recorded, not filed: no sign can follow from it.
+- **The moving corner, part 2: step 0** (J2R, on `embed/moving-corner-anchored`).
+  - The vertex-alone anchor makes the round hole's asks 11 and 17 `Embedded` in 0.1 s; they were Budget at 8 to 25 s.
+  - The slot and the notch need two more things, and with both they are `Embedded` in about 0.15 s: the frame's slack read per member, and the two-fact reads.
+  - **Decided (unilateral):** the frame's part is read per member only where the frame's type contracts orthonormality at every member, and the chart uses exactly that frame. Elsewhere it is read over the family, as S1 reads it. The rounding term is a certified a-priori bound, never a value read at a point. Rows go both ways: a frame that is orthonormal per member clears, and one whose type does not contract it is read over the family.
+    - Why not Ev's: it is a means under the order-zero principle ("each part read by what already decided it"). The frame's orthonormality is decided by its type at every member, and the family's enclosure loses that correlation.
+    - The DESIGN means sentence is written principle first.
+- **PR 9669** (the rest of an edge): the fix pass is in flight. Its rows read rests, `NoRest` and the level against an oracle, and `Split::Rest` and `RestLine` carry the head's stop.
+- **PR 9629** (share-nothing): fix pass 2 is at 3dcb562595, and R2 is checking its delta.
+  - Hosted kernel CI went red only on the slow-row cost bar: a row in a file the diff edits ran 0.36 s, over the 0.25 s bar for edited rows. It joined the slow set (cafff91d7e).
+- **PR 9652** (the flat cone): its fix-pass head conflicts with main in `injective.rs`, after 9654 merged. The lane merges main before it reports.
+- **PR 9679** (the graph at the join) is reviewed by a concurrent pair, as logged. Its branch has main merged after the frozen head, with the conflict in `.config/nextest.toml` only. The strut is traced next, stacked on it.
+- **Friction:** one message to a lane arrived 5 hours after it was sent (the share-nothing lane got a 12:35Z message at 17:45Z). The earlier worst was about 70 minutes. Key instructions are resent in full, and a lane's report is checked against the instruction it answers.
+
+## 2026-12-20 22:25Z — the join's fix pass closed; the strut built; B reads the placement; the head's strata dispatched (orchestrator)
+
+- **PR 9679** (the graph at the join): the fix pass took the pair's one MAJOR. The lap count was a rounded f64 floor, so at an ulp from a lap boundary a lap was lost and a graph was read through a cusp.
+  - The count now reaches outward at both ends, with the lap width enclosed.
+  - The pass's first commit read a range that only touches a lap boundary through the net doors, which read the whole line. Two sweep rows then ran 45 s and 35 s, against 0.18 s and 0.12 s, and refused on the cell-pair budget. The second commit reads such a part by the curve's closed form.
+  - R1's delta closed it (312 readings within 6 ulps of a lap boundary, checked exactly: no misses). Its one ask, a row at a lap boundary, landed.
+- **The strut** (stacked on 9679, `embed/strut-departure`): built at 5b00df0aa3, Embedded in all 6 poses. Its PR opens after 9679 merges.
+  - Ruled: the departure read at a vertex is a means, not a principle, so it was changed without asking. `on_vertex` decides the sign of |Φ_u d_u + Φ_v d_v|, where it read each term apart.
+  - A curved case the rows do not reach is filed (P2).
+- **The moving corner, part 2: the residual's kind** (J2R). Ruled: the residual and its kind ride only at `T: Certifies`; the other option was rejected.
+  - DL5.3 (`crates/geom-core/README.md`) keeps a dual number's derivative out of every certificate, so a reading that goes through a dual's value can only select.
+  - The S1 branch it removes becomes a named refusal where the rounding is not zero.
+- **The rest's placement, B** (`embed/rest-trim-bound`, stacked on 9669): built at 48f75dc8b6.
+  - `cell_region` places the connected set near the trim once (`near_region_lifted`), and B reads that placement from below.
+  - The slotted pyramid at ε 1e-6 reads 144 of 144 in 0.008 s, and the mutants are red.
+  - **Ruled: `[topology.tiers]` is unchanged.** Its sentence ("bounded from below over the face's surface less what is decided outside its trim") states the principle, and B is a means under it. This closes the question the 17:20Z entry left open.
+- **The head's three strata** (surface, edges, vertices; row C's third item) go to a fresh lane, briefed in `briefs/build-head-strata.md`.
+- **PR 9652** (the flat cone): main's contact reader refuses a 25ε turned cone at Interval, so this is not a red on main the PR causes. The row now reads k = 100, and a pin holds the refusal at the thin cone. Filed to EMBEDSMOOTH (P2).
+- **PR 9669** (the rest of an edge): R1's delta closed M1, with every survivor red on a committed row. One MINOR stays open (the idle definition is unpinned at the default ε) and goes to the lane with a style item.
+  - The control tongue at ε 1e-12 refuses `Uncertified`/`Departure` on the merge base too, so it is not this diff's. Filed (P2).

@@ -511,3 +511,7 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
     - Ruled not a fork: it follows from Ev's answer to 9374 Q1 (one reader every consumer consults) and D2's structural selector.
     - Tier: single review, Opus.
   - **`the-reader-and-d1-read-a-cones-ruling-with-different-arms`:** design fork, two Opus designers (A and B). The problem statement is at /root/.local/share/cad-work/cone-fork/problem.md. There is no fork-log row while Fable is out (protocol rule 8).
+- 2026-12-20: cone-ruling fork reconciled in one round.
+  - **Outcome:** both Opus designers agree that D1's arm is right. The fix is code only: retire the flat arm and read the arm per piece, so the reader decides D1's margin. There is no `[ev]` PR, because D1's text stands. C7's re-wording ("sine" → "margin") lands with the code. I'll decide at merge whether it reads as more than a description and needs a one-line question on that PR.
+  - **Implementation:** dispatched on lane `embedsmooth/cone-arm`. Tier: full review (two Opus), because it changes what the reader decides on every analytic pair with a cone. It folds in the decided-`Contrary`-relayed-as-`Span` defect both designers flagged.
+  - **Filed:** P1 design row `a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps`. It is against the 9374 Q4 end rule (Ev's), to be weighed after the cone arm lands.
