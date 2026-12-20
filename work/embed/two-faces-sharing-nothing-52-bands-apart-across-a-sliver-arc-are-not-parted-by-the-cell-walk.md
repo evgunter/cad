@@ -2,12 +2,11 @@
 id: two-faces-sharing-nothing-52-bands-apart-across-a-sliver-arc-are-not-parted-by-the-cell-walk
 kind: issue
 title: Two faces that share nothing and stand 52ε apart across a 5.2e-8 m arc are parted by no cell the walk reaches, so a valid filleted corner refuses on the depth budget
-status: parked
+status: open
 opened: 2026-12-06
 priority: P1
 cost: M
 refs: [nested-tori-a-thin-gap-apart-spend-the-pair-budget-on-box-distance, a-corner-of-one-face-whose-edges-meet-at-a-straight-angle-is-read-at-first-order-and-never-decided]
-blocked_on: [the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs]
 ---
 
 
@@ -123,3 +122,7 @@ Two faces share nothing, and their nearest vertices stand 1e-8 to 3e-7 m apart (
 - `sweep` `band_one_cycle_members::a_cup_with_a_handle_and_a_u_tube_refuse_wholly_inside`: Depth Plane/Plane
 - `sweep` `bool6r1_probes::the_two_section_slab_margin_is_the_step_itself`: Pairs Nurbs/Nurbs
 - `topo` `a_doubled_line_does_not_revert::bricks_a_hair_apart_on_one_line_escalate_with_the_move_that_builds`: Pairs Plane/Plane
+
+## Unparked (2026-12-20, EMBED orchestrator)
+
+The part reading landed with PR 8408 (`a2e32723fa`). The remedy above is now dispatchable as a unit: ask the part reading of a pair that shares nothing when the walk ends on its depth budget, with the step that excludes an intersection curve interior to both faces.

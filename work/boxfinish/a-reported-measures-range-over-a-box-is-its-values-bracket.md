@@ -2,11 +2,10 @@
 id: a-reported-measures-range-over-a-box-is-its-values-bracket
 kind: issue
 title: The range a measure or a stackup reports over a box is the value's bracket, which counts a shared parameter twice
-status: parked
+status: open
 opened: 2026-12-06
 priority: P2
 cost: M
-blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 
