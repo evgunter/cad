@@ -2,11 +2,10 @@
 id: an-unread-edge-is-left-unmarked-not-refused-at-rest
 kind: issue
 title: An edge no means reads is left unmarked, not refused at rest
-status: parked
+status: open
 opened: 2026-12-20
 priority: P1
 cost: H
-blocked_on: [9514]
 ---
 
 Ev's answer to PR 9374's question 2: an edge the whole-edge contact
