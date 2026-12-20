@@ -975,7 +975,9 @@ fn coordinates(heads: &[Heading<f64>], span: Span<f64>, d: Vec3<f64>, t: Vec3<f6
             vec![t.dot(a) - y * b.dot(a), y]
         }
         ([a, b, c], Span::Across(_)) => pivoted_solve([a.dir, b.dir, c.dir], t).to_vec(),
-        _ => unreachable!("one direction or none is read by its dot product, as a frame's axes are"),
+        _ => {
+            unreachable!("one direction or none is read by its dot product, as a frame's axes are")
+        }
     }
 }
 
@@ -2820,7 +2822,7 @@ mod tests {
                 .unwrap();
             let coset = Coset {
                 subgroup: Subgroup::Planar { normal: d },
-                representative: rest.clone(),
+                representative: rest,
             };
             let value = |k: u32, coord, by| ReadValue {
                 value: MateRef::new(RecipeNodeId::WORLD, ConstraintId(crate::MintId::new(k, 1))),
@@ -2851,25 +2853,28 @@ mod tests {
             };
             let at = settled.as_ref().map_or(rest, Clone::clone);
             let read = read_back(Some(charted), &at.to_affine(), &coords[..], band, tol);
-            match (&settled, &read[..]) {
-                (Ok(_), &[Some(x), Some(y)]) => {
-                    let u = |c: &Coord| chart.slide_direction(c, None).unwrap().dir;
-                    let replay = u(&coords[0]) * x + u(&coords[1]) * y;
-                    let part = chart.part_left(at.origin() - Point3::origin());
-                    assert!(
-                        (replay - part).norm() <= 1e-12,
-                        "s {s:e}: the values {x}, {y} replay to {replay:?}, the copy's part {part:?}"
-                    );
-                    placed += 1;
-                }
-                (Err(why), [None, None]) => {
-                    assert!(
-                        refuses_slides_do_not_span(why),
-                        "s {s:e}: refuses typed: {why:?}"
-                    );
-                    refused += 1;
-                }
-                _ => panic!("s {s:e}: the settle answers {settled:?}, the read-back {read:?}"),
+            assert!(
+                matches!(
+                    (&settled, &read[..]),
+                    (Ok(_), [Some(_), Some(_)]) | (Err(_), [None, None])
+                ),
+                "s {s:e}: the settle answers {settled:?}, the read-back {read:?}"
+            );
+            if let (Ok(_), &[Some(x), Some(y)]) = (&settled, &read[..]) {
+                let u = |c: &Coord| chart.slide_direction(c, None).unwrap().dir;
+                let replay = u(&coords[0]) * x + u(&coords[1]) * y;
+                let part = chart.part_left(at.origin() - Point3::origin());
+                assert!(
+                    (replay - part).norm() <= 1e-12,
+                    "s {s:e}: the values {x}, {y} replay to {replay:?}, the copy's part {part:?}"
+                );
+                placed += 1;
+            } else if let Err(why) = &settled {
+                assert!(
+                    refuses_slides_do_not_span(why),
+                    "s {s:e}: refuses typed: {why:?}"
+                );
+                refused += 1;
             }
         }
         assert!(
@@ -2920,7 +2925,7 @@ mod tests {
                     point: Point3::origin(),
                     direction: d,
                 },
-                representative: rest.clone(),
+                representative: rest,
             };
             let values = [ReadValue {
                 value: MateRef::new(RecipeNodeId::WORLD, ConstraintId(crate::MintId::new(1, 1))),
@@ -2945,10 +2950,10 @@ mod tests {
                     "{axis:?}: the copy stands at {:?}",
                     at.origin()
                 );
-                let [Some(z)] = read[..] else {
-                    panic!("{axis:?}: a slide along the line reads back: {read:?}");
-                };
-                assert!((z - 0.031).abs() <= tol.eps(), "{axis:?}: reads back {z}");
+                assert!(
+                    matches!(read[..], [Some(z)] if (z - 0.031).abs() <= tol.eps()),
+                    "{axis:?}: a slide along the line reads back the value written: {read:?}"
+                );
             } else {
                 assert!(
                     settled.as_ref().is_err_and(refuses_slides_do_not_span),
