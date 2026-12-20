@@ -429,6 +429,9 @@ pub(crate) struct RestRead {
     /// The rest's cuts: `[inside far, inside near, fringe far, fringe
     /// near]` (test builds; zero elsewhere).
     pub(crate) cuts: [u64; 4],
+    /// The edge's rate off the other face's carrier over the rest's first
+    /// stretch, as long as the head before it (test builds).
+    pub(crate) rate: Option<Vec<(f64, f64)>>,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -548,11 +551,30 @@ fn rest_reads<T: Real + geom_brep::ScalarLanes + CertifiedBounds>(
             };
             #[cfg(not(test))]
             let at_two_bands = None;
+            #[cfg(test)]
+            let rate = match split {
+                part_distance::Split::Rest((a, b)) => {
+                    let head = match heads {
+                        [Some(h), _] => h.reached - span.0,
+                        _ => b - a,
+                    };
+                    part_distance::probe::rate(
+                        face.surface,
+                        rest.carrier,
+                        (a, b.min(a + head.max(0.0))),
+                    )
+                    .map(|r| r.iter().map(|x| (x.lo(), x.hi())).collect())
+                }
+                part_distance::Split::NoRest => None,
+            };
+            #[cfg(not(test))]
+            let rate = None;
             out[k].push(RestRead {
                 edge: rest.key,
                 span,
                 heads,
                 split,
+                rate,
                 rest: read,
                 at_two_bands,
                 cuts,
@@ -590,6 +612,9 @@ pub struct RestLine {
     /// The rest's cuts: `[inside far, inside near, fringe far, fringe
     /// near]` (test builds).
     pub cuts: [u64; 4],
+    /// The edge's rate off the other face's carrier over the rest's first
+    /// stretch, per signed form (test builds).
+    pub rate: Option<Vec<(f64, f64)>>,
     /// The heads' seconds and the rest's.
     pub secs: (f64, f64),
 }
@@ -643,6 +668,9 @@ pub fn rest_census<T: geom_core::Certifies + CertifiedBounds + geom_brep::Scalar
                             format!("InBand {:e} {:e}", d.lo(), d.hi())
                         }
                         Some(part_distance::Read::Undecided(stop)) => format!("Undecided {stop:?}"),
+                        Some(part_distance::Read::AtBand((lo, hi))) => {
+                            format!("AtBand {lo:e} {hi:e}")
+                        }
                     };
                     let rest = says(r.rest);
                     let two_bands = r.at_two_bands.map(|(read, secs)| (says(read), secs));
@@ -670,6 +698,7 @@ pub fn rest_census<T: geom_core::Certifies + CertifiedBounds + geom_brep::Scalar
                         rest,
                         two_bands,
                         cuts: r.cuts,
+                        rate: r.rate.clone(),
                         secs: r.secs,
                     });
                 }
@@ -1249,6 +1278,10 @@ pub enum EngineRefusal {
     /// evidence that it would not narrow further, so a bracket whose upper
     /// end is past the band may hold a pair a deeper bracket would part.
     /// The band decided nothing of the two faces at the bracket shown.
+    ///
+    /// The asks beside what two faces share read it too: a part's
+    /// distance whose bracket's low end is in the band when
+    /// `part_distance::STALL_CUTS` cuts in a row moved neither end.
     BandGap {
         /// The funnel site the bracket was read at.
         predicate: &'static str,

@@ -418,8 +418,8 @@ fn the_hand_over_under_placement_at_certified_error() {
             }
             if l.rest != "Clear" {
                 println!(
-                    "    {name} {how} at {SCALAR}: {:?} {:?} {:?} head {:?} rest {}",
-                    l.kinds, l.ends, l.edge, l.head, l.rest
+                    "    {name} {how} at {SCALAR}: {:?} {:?} {:?} head {:?} rest {} rate {:?}",
+                    l.kinds, l.ends, l.edge, l.head, l.rest, l.rate
                 );
             }
             let (a, b) = (l.ends[0], l.ends[1]);

@@ -162,6 +162,11 @@ pub(crate) enum Read {
     InBand(Interval),
     /// Neither, where the reading stopped ([`RunStop`]).
     Undecided(RunStop),
+    /// **Stalled at the band**: the bracket `(low, high)` of the
+    /// distance, its low end in the band, when [`STALL_CUTS`] cuts in a
+    /// row moved neither end. Its high end may be past the band: a
+    /// deeper reading might clear it.
+    AtBand((f64, f64)),
 }
 
 /// **Where a part's reading stopped undecided** ([`Read::Undecided`]).
@@ -756,6 +761,9 @@ pub(super) fn distance_to_face(
     };
     place(root, &first, 0.0, region, &mut high, &mut live);
     let mut cuts = 0u32;
+    // The bracket's best ends so far, and the cuts in a row that moved
+    // neither ([`STALL_CUTS`]).
+    let (mut best, mut idle) = ((f64::NEG_INFINITY, f64::INFINITY), 0u32);
     loop {
         if let Some(h) = high
             && !past_the_band(hi(h), band)
@@ -781,6 +789,19 @@ pub(super) fn distance_to_face(
         let Some((k, _)) = least else {
             unreachable!("no pair live and the low not past the band: {low}")
         };
+        if low > best.0 || high_at < best.1 {
+            best = (best.0.max(low), best.1.min(high_at));
+            idle = 0;
+        } else {
+            idle += 1;
+        }
+        // **The stall**: the low end in the band, and neither end moved
+        // over [`STALL_CUTS`] cuts in a row. Read at the band, as the
+        // share-nothing bracket reads its own stall (`Least::AtBand`),
+        // never at the budget.
+        if idle >= STALL_CUTS {
+            return Read::AtBand((low, high_at));
+        }
         if cuts >= RUN_CUTS {
             return Read::Undecided(RunStop::Cuts);
         }
@@ -902,6 +923,49 @@ pub(crate) mod probe {
                 counts[usize::from(fringe) * 2 + usize::from(near_start)] += 1;
             }
         });
+    }
+
+    /// **The rate of `carrier`'s distance from `surface`'s carrier over
+    /// the stretch `t`** (Designer A's sign check), per signed form: the
+    /// signed distance at the stretch's start, then the edge's tangent
+    /// against the signed distance's gradient over the stretch, signed by
+    /// that start's sign; `None` where the carrier has no closed form.
+    pub(crate) fn rate(
+        surface: &geom::Surface<geom_core::Interval>,
+        carrier: &geom::Curve3<geom_core::Interval>,
+        (t0, t1): (f64, f64),
+    ) -> Option<Vec<geom_core::Interval>> {
+        let t = geom_core::Interval::from_bounds(t0, t1);
+        let (p, d) = (carrier.eval(t), carrier.deriv(t));
+        // The distance's sign at the stretch's start: a rate decided one
+        // sign over the stretch keeps it there.
+        let start = carrier.eval(geom_core::Interval::from_bounds(t0, t0));
+        let signs: Vec<(f64, geom_core::Interval)> = super::signed_forms(surface, &start)?
+            .into_iter()
+            .map(|(dist, _)| {
+                let sign = if super::lo_signed(dist) > 0.0 {
+                    1.0
+                } else if super::hi(dist) < 0.0 {
+                    -1.0
+                } else {
+                    f64::NAN
+                };
+                (sign, dist)
+            })
+            .collect();
+        let forms = super::signed_forms(surface, &p)?;
+        Some(
+            forms
+                .into_iter()
+                .zip(signs)
+                .flat_map(|((_, grad), (sign, dist))| {
+                    [
+                        dist,
+                        grad.dot(d) * geom_core::Interval::from_bounds(sign, sign),
+                    ]
+                })
+                .collect(),
+        )
     }
 
     /// `f` with its cuts counted: `[inside far, inside near, fringe far,
@@ -1408,6 +1472,14 @@ fn foot_uv(w: &FaceRead<'_>, p: &Point3<Interval>, band: Band) -> Option<(f64, f
     (!at.singular).then(|| (place_mid(at.uv.x), place_mid(at.uv.y)))
 }
 
+/// **How many cuts in a row that move neither end of a part's bracket
+/// stop its reading at the band** ([`Read::AtBand`]). The reading cuts
+/// the one pair holding the least low, so a cut that moves neither end
+/// is common while the frontier still holds pairs at that low; a run
+/// this long of them, with the low in the band, is the evidence that
+/// refinement has stopped paying.
+pub(crate) const STALL_CUTS: u32 = 256;
+
 /// **What the wholeness search came to** ([`a_point_clear_of`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Whole {
@@ -1632,7 +1704,7 @@ fn a_point_clear_of(
                 tally.met(Met::ClearOff);
                 bound
             }
-            Read::Undecided(_) => {
+            Read::Undecided(_) | Read::AtBand(_) => {
                 tally.met(Met::Undecided);
                 bound
             }
@@ -2000,6 +2072,14 @@ pub(super) fn ask(
                         },
                         a: x.face,
                         b: y.face,
+                    });
+                }
+                Read::AtBand(separation) => {
+                    return Some(EngineRefusal::BandGap {
+                        predicate: SELF_INTERSECTION_GAP,
+                        a: x.face,
+                        b: y.face,
+                        separation,
                     });
                 }
             }
