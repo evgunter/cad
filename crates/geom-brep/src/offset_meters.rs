@@ -675,7 +675,7 @@ fn flat_cell(net: &geom::surfaces::NurbsSurface<f64>, cell: &PatchCell) -> bool 
             let Some(&p) = control.get(iu * window.stride() + iv) else {
                 return false;
             };
-            if !seen.contains(&p) {
+            if !seen.iter().any(|q| q.x == p.x && q.y == p.y && q.z == p.z) {
                 if seen.len() == 3 {
                     return false;
                 }
