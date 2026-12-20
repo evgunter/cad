@@ -7,9 +7,9 @@
 - Second byte 129 is odd: **Fable is A, Opus is B.**
 - Models as dispatched: A = Fable 5.2 (Agent tool, model `fable`), B = Opus 5.5 (Agent tool, model `opus`).
 - Program: EMBED. The unit `the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band` (P1) stopped on its measure-first item 2 (lane session `session_018u3gVHLGmVCQ6p8Y1P8inq`, 2026-12-20 02:46Z). The problem statement is `problem.md`. The lane's candidate readings are withheld from the designers, per the protocol.
-- Dispatched by 02:5xZ as background agents of the orchestrator's session, each with a private copy of `problem.md`.
-- A's first report delivered by 03:0xZ (`round-1/A.md`; harness: 148,699 tokens, 16 tool uses, 444 s; nothing run).
-- B's first report delivered by 03:1xZ (`round-1/B.md`; harness: 196,288 tokens, 24 tool uses, 879 s; nothing run).
+- Dispatched at 02:49Z as background agents of the orchestrator's session, each with a private copy of `problem.md`.
+- A's first report delivered at 02:56Z (`round-1/A.md`; harness: 148,699 tokens, 16 tool uses, 444 s; nothing run).
+- B's first report delivered at 03:03Z (`round-1/B.md`; harness: 196,288 tokens, 24 tool uses, 879 s; nothing run).
 
 ## First reports (recorded 2026-12-20, before any reconciliation)
 
@@ -45,7 +45,7 @@ They differ on (1) how the hand-over between head and rest is certified: two lev
 
 Not agreed; round 2 runs.
 
-## Round 2 (dispatched by 03:2xZ)
+## Round 2 (dispatched at 03:04Z)
 
 Both designers were resumed with the same message but for the label and the path. Each got a private copy of the other's first report, whole, plus where the two meet and six differences:
 1. how the hand-over is certified;
@@ -56,12 +56,12 @@ Both designers were resumed with the same message but for the label and the path
 6. the DESIGN text.
 
 The ask: what moved, whether its own argument is answered, a whole final state with text, and, if still apart, the split as a decision. Measurement on the crate is allowed, read only.
-- Round 2, A delivered by 03:2xZ (`round-2/A.md`; harness: 160,700 tokens in total, 17 tool uses in total, 77 s for the round; nothing run).
+- Round 2, A delivered at 03:05Z (`round-2/A.md`; harness: 160,700 tokens in total, 17 tool uses in total, 77 s for the round; nothing run).
   - *Held:* two levels as the means.
   - *Took from B:* the premise (today's text, read literally, refuses every such edge), the null-edge sentence and B's top-sentence wording.
   - *Withdrew:* its arguments against the sign at kinks and at a tangential leave, and its claim about the tongue's slope (a plane is exact). It keeps one: a shallow leave over a curved face, where the sign likely does not resolve.
   - *Stated* the split as a decision, and named a measurement that would settle it.
-- Round 2, B delivered by 03:4xZ (`round-2/B.md`; harness: 210,520 tokens in total, 25 tool uses in total, about 1,007 s for the agent's run; nothing run). **Moved to A's final state**: two levels ε apart, by values only; the sign dropped.
+- Round 2, B delivered at 03:05Z (`round-2/B.md`; harness: 210,520 tokens in total, 25 tool uses in total, about 128 s for the round; nothing run). **Moved to A's final state**: two levels ε apart, by values only; the sign dropped.
   - *Why:* a gap of exactly ε is the model's precision (`[tolerance.measure]`), and the certified-pair sentence already reads ε and the band together, so it is not a new dial. What the sign adds is a distinction finer than ε.
   - *Final state:* simpler. The PR 8452 sentence "nothing asks where on the face the least is attained" stands.
   - *Kept:* the premise, the null edge, and the stall stop, now owed by this unit.
@@ -79,3 +79,5 @@ The wording differs only in the bullet's title and phrasing. Both name the same 
 - a face's interior bowing into the band of the other face away from what they share may be read by nothing (unverified; one fixture);
 - the same edge-against-face reading runs once per face pair holding the edge (cost only);
 - the stall stop becomes owed once every rest starts within ε of the band.
+
+Times in this file are from the orchestrator session's transcript (corrected 03:11Z; the first entries carried estimates).
