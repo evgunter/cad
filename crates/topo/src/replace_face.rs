@@ -661,15 +661,26 @@ pub enum ReplaceFaceError<T: Real> {
         offset: T,
     },
     /// **A sketch line beside the face is restated between two ends
-    /// that are not decided apart**: the move carries one end of an
-    /// edge drawn from a sketch line onto its other end, so the line
-    /// re-authored in its sketch plane has no direction
-    /// ([`geom_brep::SketchLine::through`]). The move leaves the edge no
-    /// length, as [`Self::ReanchorCollapse`] says of a carrier.
+    /// that are not decided apart** ([`geom_brep::ChordRefusal::NotApart`]):
+    /// the move carries one end of an edge drawn from a sketch line onto
+    /// its other end, or leaves their distance undecided at the
+    /// scalar's width, so the line re-authored in its sketch plane has
+    /// no direction ([`geom_brep::SketchLine::through`]).
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     DeclaredLineCollapses {
         /// The edge whose sketch line collapses.
+        edge: EdgeKey,
+    },
+    /// **A sketch line beside the face is restated between two ends
+    /// farther apart than a length holds**
+    /// ([`geom_brep::ChordRefusal::Unbounded`]): a moved end is not
+    /// finite, or the chord's difference overflows.
+    ///
+    /// Standing ([`Self::refusal`]): a limit, row 1(b), ending on its
+    /// own lever, the distance.
+    DeclaredLineBeyondRange {
+        /// The edge whose sketch line is past the range.
         edge: EdgeKey,
     },
     /// A spline carrier's foot of the moved endpoint, searched from its
@@ -991,6 +1002,7 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::CarrierLaneUnsupported { .. }
             | Self::MovedCircleCollapses { .. }
             | Self::MovedCircleBeyondRange { .. }
+            | Self::DeclaredLineBeyondRange { .. }
             | Self::VertexBeyondRange { .. }
             | Self::NurbsLaneUnsupported { .. }
             | Self::TogetherAxialUnsupported { .. }
@@ -1277,9 +1289,14 @@ impl<T: Real> ReplaceFaceError<T> {
             ),
             Self::DeclaredLineCollapses { .. } => write!(
                 f,
-                "the move carries one end of a straight edge beside the face onto its other \
-                 end, which would leave that edge no length. Recourse: move the face by less \
-                 than that edge is long"
+                "the move brings the two ends of a straight edge beside the face together, or \
+                 leaves their distance undecided at this width, so that edge has no direction \
+                 to be redrawn along. Recourse: move the face by less than that edge is long"
+            ),
+            Self::DeclaredLineBeyondRange { .. } => write!(
+                f,
+                "the move carries a straight edge beside the face farther than a length can \
+                 hold, so the redrawn edge has no direction. Recourse: use a smaller offset"
             ),
             Self::ReanchorInconclusive { .. } => write!(
                 f,
@@ -5656,8 +5673,8 @@ fn pair_over_its_span<T: Decide>(
 /// # Errors
 ///
 /// [`MovedEndRefusal::NotALine`] for anything but a placed line
-/// segment; [`MovedEndRefusal::Collapses`] where the moved end and the
-/// other are not decided apart.
+/// segment; [`MovedEndRefusal::Chord`] where the line through the
+/// moved end and the other has no stride.
 fn move_mapped_endpoint<T: geom_core::spline::SpanLocate>(
     mapped: geom_brep::MappedCurve<T>,
     point: Point3<T>,
@@ -5678,8 +5695,7 @@ fn move_mapped_endpoint<T: geom_core::spline::SpanLocate>(
     } else {
         (kept, moved)
     };
-    let line = geom_brep::SketchLine::through(a, b)
-        .map_err(|geom_brep::CoincidentEnds| MovedEndRefusal::Collapses)?;
+    let line = geom_brep::SketchLine::through(a, b).map_err(MovedEndRefusal::Chord)?;
     Ok(geom_brep::MappedCurve::whole(
         geom_brep::MappedSource::PlacedSegment {
             segment: geom_brep::SketchSegment::Line(line),
@@ -5693,8 +5709,8 @@ fn move_mapped_endpoint<T: geom_core::spline::SpanLocate>(
 enum MovedEndRefusal {
     /// The description is no placed sketch line.
     NotALine,
-    /// The moved end and the other are not decided apart.
-    Collapses,
+    /// The line through the moved end and the other has no stride.
+    Chord(geom_brep::ChordRefusal),
 }
 
 impl MovedEndRefusal {
@@ -5705,7 +5721,18 @@ impl MovedEndRefusal {
                 edge,
                 what: "it is drawn from a sketch arc or sweep, which the offset cannot redraw",
             },
-            Self::Collapses => ReplaceFaceError::DeclaredLineCollapses { edge },
+            Self::Chord(refusal) => ReplaceFaceError::declared_line(refusal, edge),
+        }
+    }
+}
+
+impl<T: Real> ReplaceFaceError<T> {
+    /// The door's refusal for `edge`'s sketch line restated through two
+    /// points ([`geom_brep::SketchLine::through`]).
+    pub(crate) fn declared_line(refusal: geom_brep::ChordRefusal, edge: EdgeKey) -> Self {
+        match refusal {
+            geom_brep::ChordRefusal::NotApart => Self::DeclaredLineCollapses { edge },
+            geom_brep::ChordRefusal::Unbounded => Self::DeclaredLineBeyondRange { edge },
         }
     }
 }
@@ -7876,21 +7903,38 @@ mod move_mapped_endpoint_rows {
         use super::MovedEndRefusal;
         assert_eq!(
             move_mapped_endpoint(chord(), placed(4.0, 2.0), true).map(|_| ()),
-            Err(MovedEndRefusal::Collapses),
+            Err(MovedEndRefusal::Chord(geom_brep::ChordRefusal::NotApart)),
             "the start moved onto the stride's own end"
         );
         assert_eq!(
             move_mapped_endpoint(chord(), placed(0.0, 0.0), false).map(|_| ()),
-            Err(MovedEndRefusal::Collapses),
+            Err(MovedEndRefusal::Chord(geom_brep::ChordRefusal::NotApart)),
             "the end moved onto the stored start"
         );
         let edge = chord().restrict(0.25, 0.75);
         let near = edge.eval(0.0);
         assert_eq!(
             move_mapped_endpoint(edge, near, false).map(|_| ()),
-            Err(MovedEndRefusal::Collapses),
+            Err(MovedEndRefusal::Chord(geom_brep::ChordRefusal::NotApart)),
             "a restricted edge's end moved onto its own start"
         );
+        let far = geom_brep::MappedCurve::whole(geom_brep::MappedSource::PlacedSegment {
+            segment: geom_brep::SketchSegment::Line(
+                geom_brep::SketchLine::through(Point2::new(1e308, 0.0), Point2::new(1e308, 1.0))
+                    .expect("two distinct points"),
+            ),
+            place: Affine3::identity(),
+        });
+        assert_eq!(
+            move_mapped_endpoint(far, Point3::new(-1e308, 0.0, 0.0), true).map(|_| ()),
+            Err(MovedEndRefusal::Chord(geom_brep::ChordRefusal::Unbounded)),
+            "a moved end whose chord to the other overflows"
+        );
+        assert!(matches!(
+            MovedEndRefusal::Chord(geom_brep::ChordRefusal::Unbounded)
+                .on::<f64>(crate::EdgeKey::default()),
+            super::ReplaceFaceError::DeclaredLineBeyondRange { .. }
+        ));
         let strut = geom_brep::MappedCurve::whole(geom_brep::MappedSource::ExtrudedPoint {
             point: Point2::new(0.0, 0.0),
             place: Affine3::identity(),
@@ -7902,7 +7946,8 @@ mod move_mapped_endpoint_rows {
             "a strut is no sketch line"
         );
         assert!(matches!(
-            MovedEndRefusal::Collapses.on::<f64>(crate::EdgeKey::default()),
+            MovedEndRefusal::Chord(geom_brep::ChordRefusal::NotApart)
+                .on::<f64>(crate::EdgeKey::default()),
             super::ReplaceFaceError::DeclaredLineCollapses { .. }
         ));
     }

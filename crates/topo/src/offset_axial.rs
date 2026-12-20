@@ -3667,11 +3667,8 @@ fn reauthor<T: Decide>(
             geom_brep::MappedCurve::whole(geom_brep::MappedSource::PlacedSegment {
                 segment: match segment {
                     geom_brep::SketchSegment::Line(_) => geom_brep::SketchSegment::Line(
-                        geom_brep::SketchLine::through(a, b).map_err(
-                            |geom_brep::CoincidentEnds| ReplaceFaceError::DeclaredLineCollapses {
-                                edge,
-                            },
-                        )?,
+                        geom_brep::SketchLine::through(a, b)
+                            .map_err(|r| ReplaceFaceError::declared_line(r, edge))?,
                     ),
                     geom_brep::SketchSegment::Arc { arc: was, .. } => {
                         let Curve3::Circle(circle) = carrier else {
@@ -4920,7 +4917,11 @@ mod tests {
 
     /// **A sketch line re-authored between two ends that coincide is
     /// refused, typed** ([`ReplaceFaceError::DeclaredLineCollapses`]):
-    /// the line between them has no direction. Two ends apart re-author
+    /// the line between them has no direction; between two ends whose
+    /// difference overflows too
+    /// ([`ReplaceFaceError::DeclaredLineBeyondRange`]). An end that is
+    /// not finite reaches the sketch plane as NaN through the
+    /// placement's inverse (`0·∞`), and refuses as not apart. Two ends apart re-author
     /// a whole line through them, the start verbatim.
     #[test]
     fn a_line_re_authored_onto_one_point_is_refused() {
@@ -4943,6 +4944,19 @@ mod tests {
                 Err(ReplaceFaceError::DeclaredLineCollapses { .. })
             ),
             "both ends on one point"
+        );
+        assert!(
+            matches!(
+                reauthor(
+                    line,
+                    &carrier,
+                    (Point3::new(1.5, -1e308, 0.0), Point3::new(1.5, 1e308, 0.0)),
+                    edge,
+                    band()
+                ),
+                Err(ReplaceFaceError::DeclaredLineBeyondRange { .. })
+            ),
+            "two ends whose difference overflows"
         );
         let q = Point3::new(1.5, 2.5, 0.0);
         let moved = reauthor(line, &carrier, (p, q), edge, band())

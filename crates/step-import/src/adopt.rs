@@ -651,6 +651,15 @@ mod tests {
         )
         .expect("a unit direction");
         let carrier = Curve3::line(Point3::new(2.0, -1.0, 0.5), dir);
+        // Counted, not measured, in ε of the fixture's scale (the
+        // origin's largest coordinate plus the largest `t`, `2 + 3.5`):
+        // the frame's axis is `dir` normalized again (`line_frame`), a
+        // unit within about `2ε` of the stored one, so `2ε·|t|`; the
+        // sketch abscissa `t0 + s·(t1 − t0)` two roundings; the
+        // placement's affine map three roundings per component, and the
+        // carrier's `origin + dir·t` two; the norm of the difference
+        // `√3` over the components. About `9ε·√3 ≈ 16ε` of the scale.
+        let bound = 16.0 * f64::EPSILON * (2.0 + 3.5);
         for (t0, t1) in [(0.25, 3.5), (3.5, 0.25)] {
             let (p_start, p_end) = (carrier.eval(t0), carrier.eval(t1));
             let mapped = mapped_self_description(&carrier, p_start, p_end, t0, t1, true)
@@ -659,7 +668,7 @@ mod tests {
                 let on = carrier.eval(t0 + s * (t1 - t0));
                 let miss = (mapped.eval(s) - on).norm();
                 assert!(
-                    miss <= 64.0 * f64::EPSILON,
+                    miss <= bound,
                     "from {t0} to {t1} at {s}: the description is {miss:e} off its carrier"
                 );
             }

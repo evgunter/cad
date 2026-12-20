@@ -70,7 +70,7 @@ use geom_core::{Affine3, Arc2, Point2, Point3, Real, UnitVec2, Vec3};
 /// - [`SketchLine::through`]: a line stated from two points, its stride
 ///   the chord's unit and norm from one read ([`UnitVec2::chord`]),
 ///   refused where the two points are not decided apart
-///   ([`CoincidentEnds`]).
+///   ([`ChordRefusal`]).
 ///
 /// The far end is the stride's: to rounding of the far vertex at `f64`,
 /// enclosed at `Interval` (a box wherever the director is a chord's
@@ -133,36 +133,57 @@ impl<T: SpanLocate> SketchLine<T> {
     ///
     /// # Errors
     ///
-    /// [`CoincidentEnds`] where the chord's length is not positive for
-    /// every value the scalar stands for (two equal points; an
-    /// enclosure whose box holds zero; poison): such a chord has no
-    /// direction, and its unit would be NaN, or unbounded at
-    /// `Interval`, at every `s`.
-    pub fn through(a: Point2<T>, b: Point2<T>) -> Result<Self, CoincidentEnds> {
+    /// [`ChordRefusal::NotApart`] where the chord's length is not
+    /// positive for every value the scalar stands for (two equal points;
+    /// an enclosure whose box holds zero; poison): such a chord has no
+    /// direction, and its unit would be NaN, or unbounded at `Interval`,
+    /// at every `s`. [`ChordRefusal::Unbounded`] where the length is
+    /// positive but not finite (an infinite end; a difference that
+    /// overflows): the unit is then NaN and the far end no point.
+    pub fn through(a: Point2<T>, b: Point2<T>) -> Result<Self, ChordRefusal> {
         let (director, length) = UnitVec2::chord(b - a);
         if !length.structure_positive() {
-            return Err(CoincidentEnds);
+            return Err(ChordRefusal::NotApart);
+        }
+        if !length.is_bounded() {
+            return Err(ChordRefusal::Unbounded);
         }
         Ok(Self::along(a, director, length))
     }
 }
 
-/// **A line stated from two points that are not decided apart**
-/// ([`SketchLine::through`]): the chord has no direction to run along.
+/// **Why a line stated from two points has no stride**
+/// ([`SketchLine::through`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CoincidentEnds;
+pub enum ChordRefusal {
+    /// The two points are not decided apart: they coincide, or their
+    /// distance is not decided positive at the scalar's width.
+    NotApart,
+    /// The two points are apart by more than a length holds: an end is
+    /// not finite, or their difference overflows.
+    Unbounded,
+}
 
-impl core::fmt::Display for CoincidentEnds {
+impl core::fmt::Display for ChordRefusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(
-            f,
-            "a sketch line's two ends are not decided apart, so it has no direction to run along; {}",
-            geom_core::COINCIDENCE_RECOURSE
-        )
+        match self {
+            Self::NotApart => write!(
+                f,
+                "a sketch line's two ends coincide, or their distance is not decided at this \
+                 width, so it has no direction to run along; {}",
+                geom_core::COINCIDENCE_RECOURSE
+            ),
+            Self::Unbounded => write!(
+                f,
+                "a sketch line's two ends are farther apart than a length holds (an end is not \
+                 finite, or their difference overflows). Recourse: state the line's ends as \
+                 finite coordinates within the representation's range"
+            ),
+        }
     }
 }
 
-impl std::error::Error for CoincidentEnds {}
+impl std::error::Error for ChordRefusal {}
 
 /// A 2-D sketch-plane segment in the canonical form (module docs): a
 /// line held once ([`SketchLine`]), or an arc's verbatim endpoints,
@@ -576,13 +597,16 @@ mod tests {
     #[test]
     fn a_line_through_coincident_points_is_refused() {
         let p = Point2::new(0.3, -1.7);
-        assert_eq!(SketchLine::through(p, p).map(|_| ()), Err(CoincidentEnds));
+        assert_eq!(
+            SketchLine::through(p, p).map(|_| ()),
+            Err(ChordRefusal::NotApart)
+        );
         let q = Point2::new(f64::from_bits(0.3_f64.to_bits() + 1), -1.7);
         assert!(SketchLine::through(p, q).is_ok(), "one ulp apart is apart");
         let poisoned = Point2::new(f64::NAN, -1.7);
         assert_eq!(
             SketchLine::through(p, poisoned).map(|_| ()),
-            Err(CoincidentEnds),
+            Err(ChordRefusal::NotApart),
             "a poisoned end names no direction"
         );
         use geom_core::Interval;
@@ -591,11 +615,33 @@ mod tests {
         let straddles = Point2::new(at(-1e-9, 1e-9), at(0.0, 0.0));
         assert_eq!(
             SketchLine::through(a, straddles).map(|_| ()),
-            Err(CoincidentEnds),
+            Err(ChordRefusal::NotApart),
             "a box whose chord holds zero"
         );
         let apart = Point2::new(at(1.0, 1.0 + 1e-9), at(0.0, 0.0));
         assert!(SketchLine::through(a, apart).is_ok(), "a box decided apart");
+    }
+
+    /// **A line through two points farther apart than a length holds is
+    /// refused at its maker** ([`ChordRefusal::Unbounded`]): an infinite
+    /// end, and two finite ends whose difference overflows. Each would
+    /// otherwise make a line with a NaN director and an infinite length.
+    #[test]
+    fn a_line_through_an_unbounded_chord_is_refused() {
+        let a = Point2::new(1.0, 2.0);
+        assert_eq!(
+            SketchLine::through(a, Point2::new(f64::INFINITY, 2.0)).map(|_| ()),
+            Err(ChordRefusal::Unbounded),
+            "an infinite end"
+        );
+        assert_eq!(
+            SketchLine::through(Point2::new(-1e308, 2.0), Point2::new(1e308, 2.0)).map(|_| ()),
+            Err(ChordRefusal::Unbounded),
+            "a difference that overflows"
+        );
+        let wide = SketchLine::through(Point2::new(-4e307, 2.0), Point2::new(4e307, 2.0))
+            .expect("a difference that fits");
+        assert!(wide.length().is_finite(), "its length is a number");
     }
 
     /// The quarter circle from (1, 0) to (0, 1) on the unit circle,

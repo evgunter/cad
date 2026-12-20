@@ -308,6 +308,7 @@ fn fold_replace_face_error<T: Real>(
             }
         }
         R::DeclaredLineCollapses { edge } => R::DeclaredLineCollapses { edge },
+        R::DeclaredLineBeyondRange { edge } => R::DeclaredLineBeyondRange { edge },
         R::ReanchorInconclusive { edge, error } => R::ReanchorInconclusive { edge, error },
         R::NurbsLaneUnsupported { edge, scalar } => R::NurbsLaneUnsupported { edge, scalar },
         R::TogetherNonPlanar { face, kind } => R::TogetherNonPlanar { face, kind },
