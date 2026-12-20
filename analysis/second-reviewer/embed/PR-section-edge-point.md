@@ -52,3 +52,4 @@
     - A's m3 (the sliver downstream of `narrowed`), merged with the bilateral "root in geom-brep" item, would be one bilateral MINOR/NOTE;
     - (c2), split, would be one A-only and one B-only style finding.
   - Unblinding: A = R1 (Fable), B = R2 (Fable, arm FF).
+  - Blind coder tokens: 92,182 (as the harness reports them), 5 tool uses, 92 s.
