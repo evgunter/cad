@@ -3702,3 +3702,7 @@ Times in this entry are clock readings where given. The first three items happen
     - The landing refuses it: Uncertified 1v11/7v7 across 20v1, Departure.
     - It is green on main, green under N1 on the probe, and green with the flags off.
   - **I asked for a bisect** of the landing's differences from N1 (the merge text against the de-gating) on that test, the cause reported before any fix. The landing does not land until it is explained.
+- 00:28Z — **PR 9607: R1 confirms fix pass 3: APPROVE** (`f3e911dd6b`, `review/PR-9607/confirm-2.md`). No MAJOR.
+  - **Every non-finite variant is refused typed** (108 variants × 4 doors), except pair_section with a plane at z = ±inf along its own normal, which counts 0 components. That case predates the PR (the same on merge base `0f447bee6e`) and is to be filed in green/.
+  - The assert still catches an inexact finite origin under every switch. CI run 50555466055 on `52274bd133` is all green.
+  - **A last small commit is asked:** file the MINOR; extend the new row to z, −inf and two axes; `Band::linear_at` at three more sites. Then the SR row last, and the main merge after 9580.
