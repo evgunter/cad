@@ -577,12 +577,12 @@ mod margin_rows {
 
     /// The region of the cell centred at `(½, y, 1)`, `1e-13` across.
     fn region_at(body: &Body<f64>, face: FaceKey, y: f64) -> CellRegion {
+        let h = 5e-14;
         let geom::Surface::Plane { frame } = *body.face(face).unwrap().surface().unwrap() else {
             unreachable!()
         };
         let p = Point3::new(0.5, y, 1.0) - frame.origin();
         let (u, v) = (p.dot(frame.u_ref()), p.dot(frame.v_ref()));
-        let h = 5e-14;
         cell_region(body, face, (u - h, u + h), (v - h, v + h), band())
     }
 
@@ -649,6 +649,37 @@ mod margin_rows {
         );
     }
 
+    /// **A stop is cleared past its certified error, and only past it**
+    /// ([`Trim::clears`]): a distance from the ball decided within the
+    /// error is not cleared though it is decided positive; one past it
+    /// is; a stop with no certified error is read at the band. Red where
+    /// the ball's step decides at anything finer than the trim's error,
+    /// which the centre's own placement would not catch for a cell
+    /// whose ball, not its centre, comes within the error.
+    #[test]
+    fn a_stop_is_cleared_past_its_certified_error_and_only_past_it() {
+        let eps = band().zero();
+        let d = |lo: f64, hi: f64| geom_core::Interval::from_bounds(lo, hi);
+        let trim = Trim::Certified(eps);
+        assert!(
+            !trim.clears(d(0.5 * eps, 0.6 * eps), |_| true),
+            "within the error"
+        );
+        assert!(
+            !trim.clears(d(0.9 * eps, 3.0 * eps), |_| true),
+            "straddling it"
+        );
+        assert!(trim.clears(d(1.5 * eps, 1.6 * eps), |_| false), "past it");
+        assert!(
+            Trim::Band.clears(d(0.5 * eps, 0.6 * eps), |_| true),
+            "the band's own reading"
+        );
+        assert!(
+            !Trim::Band.clears(d(1.5 * eps, 1.6 * eps), |_| false),
+            "the band's own reading"
+        );
+    }
+
     /// **A trim that misses its true locus by 0.4ε is decided at its
     /// certified error, and the miss is inside it.** The described cube
     /// with its top face's edge on `y = 0` restated as a line `0.4ε`
@@ -691,7 +722,7 @@ mod margin_rows {
             param_start: t0,
             param_end: t1,
         };
-        use crate::construction::Construct as _;
+
         body.set_edge_curve(edge, spec, tol())
             .expect("a line 0.4ε off its locus certifies");
         let trims: Vec<Trim> = lift_boundary(&body, face)
