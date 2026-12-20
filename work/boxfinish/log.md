@@ -4826,3 +4826,13 @@ PR 9691 (the certifying at-rest arms' bodies, one home each) merged as `3e7c44c9
 - The `engine-leaves` count for `props.rs` rises 24 → 25: `certifying::census` names `ContactRecords`. It is cited to the open onecopy row.
 - The lane filed P3 E `the-certifying-arms-copy-their-capability-lanes-and-spline-chart-meetings`.
 The session is archived.
+
+## 2026-12-20 22:35 — PR 9692 to its review
+
+The knots/weights seal is in as PR 9692, head `b26e7e9b7e`, green at every step.
+- Both `lift`s are gone.
+- The NURBS walks take a `Walk`.
+- Three shipped callers the row missed were moved: `edge_nurbs::entered`, `ssi::enclose` and `carrier_net::curve`.
+- Compile-fail pins in `knot_values.rs`.
+- Filed: `work/nurbs/weights-from-point-parts-mints-certified-weights-unchecked.md` (P2).
+The FULL review on Fable is dispatched on that frozen head (brief `probe/briefs/review-knots-weights-seal.md`). It asks in particular whether `Stated`, the test-support feature or `Weights::from_point_parts` reopen the seal. The implementer holds.
