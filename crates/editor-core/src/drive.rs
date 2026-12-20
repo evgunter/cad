@@ -40,13 +40,16 @@
 //! operation at `T` and mints a DAG node beside it, except where a
 //! construction chose a closed spelling on the structural question's
 //! answer, or where a value was built from a bracket the door answered
-//! for a value that moves (E12, "The structural question"). One thing
-//! changes: a margin whose expression is identically zero
+//! for a value that moves (E12, "The structural question"). What changes
+//! is how a margin is read. One whose expression is identically zero
 //! in the document's parameters decides `Zero` before any enclosure is
 //! consulted, at any box width. That is what lets a MACROSCOPIC box
 //! certify at all; before it, the certification identities' enclosures
 //! widened as `[0, c·w]` and a leaf went definite only below a fraction
-//! of ε. [`crate::drive::DriveConfig::symbolic`] is the dial; with
+//! of ε. One the value leaves undecided, or reads as invalid, is read on
+//! the intersection of the value's enclosure and its expression's over
+//! the box (the read door, `geom_core::SymRules::read_door`).
+//! [`crate::drive::DriveConfig::symbolic`] is the dial; with
 //! every symbolic rule off every decision falls to the numeric channel.
 //! (The path is spelled in full because these module docs are merged
 //! with the OUTER doc comment on `pub mod drive;` in `lib.rs`, so
@@ -418,14 +421,18 @@ pub const DEFAULT_SYM_MAX_DEGREE: u32 = 128;
 pub const DEFAULT_SYM_RETRY: geom_core::SymRetry = geom_core::SymRetry::kept_atom();
 
 impl SymbolicDials {
-    /// **The pair at a ZERO BUDGET**: no decision may read a normal
-    /// form, so every decision falls to the numeric channel — the
-    /// baseline every "what does the expression buy" differential is
-    /// taken against. The mode IS the zero budget: the atom-algebra rules
-    /// and the retry ladder are set off beside it, but at a zero budget
-    /// they decide nothing
+    /// **The pair with the expression read by nothing**: a zero term
+    /// budget, so no decision reads a normal form, and
+    /// [`geom_core::SymRules::none`], which sets the atom-algebra rules
+    /// and the retry ladder off and shuts the read door — so every
+    /// decision falls to the numeric channel: the baseline every "what
+    /// does the expression buy" differential is taken against. At a zero
+    /// budget the rules and the ladder decide nothing
     /// (`editor-core/tests/a_zero_budget_is_the_rules_off_baseline.rs`,
-    /// `at_a_zero_budget_the_rules_and_the_ladder_decide_nothing`). The
+    /// `at_a_zero_budget_the_rules_and_the_ladder_decide_nothing`); the
+    /// read door reads a margin's expression to first order with no
+    /// normal form, so it does decide at a zero budget, and this pair
+    /// names it shut. The
     /// structural question is not a decision and no dial reaches it
     /// (ERROR-DESIGN E12, "The structural question"), so a closed spelling
     /// chosen on its answer is the same at these dials as at the shipped

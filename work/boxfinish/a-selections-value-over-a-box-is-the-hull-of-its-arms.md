@@ -2,11 +2,10 @@
 id: a-selections-value-over-a-box-is-the-hull-of-its-arms
 kind: issue
 title: A selection's value over a box is the hull of its arms wherever the value's selector straddles, though its expression may decide the arm
-status: parked
+status: open
 opened: 2026-12-06
 priority: P2
 cost: H
-blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 design: true
 ---
 

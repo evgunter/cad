@@ -195,6 +195,8 @@ pub(crate) mod fuse;
 pub mod geometry;
 pub(crate) mod glue;
 pub(crate) mod injective;
+#[cfg(test)]
+mod near_run_bodies;
 pub(crate) mod order_two;
 #[cfg(test)]
 mod polyhedron_by_euler_ops;

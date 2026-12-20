@@ -2,11 +2,10 @@
 id: bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand
 kind: issue
 title: Generic kernel code decides on a value's bracket outside Decide::sign_within with the Sym in hand, so the read door does not reach it
-status: parked
+status: open
 opened: 2026-12-06
 priority: P1
 cost: H
-blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 

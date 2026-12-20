@@ -272,6 +272,7 @@ const HOLDERS: &[&str] = &[
     "crates/geom-core/src/spline/compose/tensor.rs",
     "crates/geom-core/src/spline/hull.rs",
     "crates/geom-core/src/spline/net.rs",
+    "crates/geom-core/src/sym/read.rs",
     "crates/geom-core/src/sym/signed.rs",
     "crates/geom/src/curves/nurbs.rs",
     "crates/geom/src/curves/second_derivative.rs",
@@ -810,6 +811,15 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ("crates/geom-core/src/spline/compose/patch.rs", 6, 6, ""),
     ("crates/geom-core/src/spline/compose/tensor.rs", 5, 5, ""),
     (
+        "crates/geom-core/src/sym/read.rs",
+        43,
+        22,
+        "the 21 that do not ask read a first-order form's range or a part `make` admitted \
+         (`make` and `fresh` return `None` for a part that is not certified, so every `Affine`'s \
+         `v` certifies by construction), or, in `meet`, the value's enclosure after the door \
+         asked `is_certified` and a method's enclosure",
+    ),
+    (
         "crates/geom-core/src/sym/signed.rs",
         20,
         12,
@@ -894,14 +904,15 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/clearance.rs",
-        60,
-        18,
-        "the 18 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
+        61,
+        19,
+        "the 19 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
          winding (2), `extent_of` (6: the hull's 2, each end asked, and a joint's \
          met reading compared with the row's stored one, 4, both of values `certified_lift` \
-         crossed, the test whether the meet moved it), and the share-nothing bracket's \
+         crossed, the test whether the meet moved it), the share-nothing bracket's \
          `lower_end` (4: the supports' gap's low end, behind its own `is_certified()`, and \
-         the boxes' separation's, which `poisoned` has passed). Of the other 42, `mid_of`'s 2 read an \
+         the boxes' separation's, which `poisoned` has passed) and `part_gap` (1: the low \
+         end of a plane part's gap, read once the gap certifies). Of the other 42, `mid_of`'s 2 read an \
          enclosure's midpoint, the walk's one spelling of a selection: the `coincidence` and \
          `meeting_stations` seeds, `direction`'s chart line heading for the turn that chooses \
          `split_axis`'s halving axis and `support_separation`'s directions (each cell's \

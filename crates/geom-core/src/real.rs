@@ -364,6 +364,7 @@ pub trait Real:
     Copy
     + Clone
     + Debug
+    + crate::sym::LaneBox
     + Add<Output = Self>
     + Sub<Output = Self>
     + Mul<Output = Self>
