@@ -433,4 +433,63 @@ The three span rows wait on it: the two P1s and the tangency-certificate gap bot
 Every P1 in EMBEDSMOOTH is either parked on `[ev]` PR 9374 or waiting on EMBED's 8634 (the second-order arm, P2). The rest is P2 to P4. Per the sitting rule the track is handed back `ready`. The orchestrator stays subscribed to 9374 for Ev's answer, and once Ev rules it dispatches the reader: the shared-row method first, then the refusal with its census.
 - 2026-12-15 — (PICKUP orchestrator) PR 9132 (`embedsmooth/native-iso`) turned `sweep`'s two spline-capped-box rows in `shell_general_door.rs` red, bisected on hosted probes: the moved cap's edges are the fit's isos now, so tier 3 admits the moved box and the sealed shell builds. A gain; PICKUP restated both rows to their closed forms under `main-red-a-spline-capped-boxs-shell-door-rows-red-again-on-e9e7d098f`. Nothing is owed here.
 - 2026-12-15 — (PICKUP orchestrator) PR 8893 (`embedsmooth/spline-pole`) turned GREEN's `main-red-a-pinned-corners-wall-at-interval-refuses-on-the-departure-arm-not-at-its-collapsed-chart` red, bisected on hosted probes: at `Interval` the pinned corner's two-face pair at the pole now refuses `Uncertified … Departure` before the self-pair's `CollapsedChart`. Whether that is a kernel limit or a defect of the new spline arm is written on the row; by the merging rule it is this program's.
+
+## 2026-12-17 — Ev answers PR 9374 (1 and 3 yes); the reader is dispatched
+
+Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos? 3. yes, of course".
+- **Questions 1 and 3 are decided.** The track is taken back up.
+- **Question 2 stays open** until a demo census answers Ev's question (lane demo-span-census, measurement only, nothing pushed).
+- **Dispatched the reader** (lane contact-reader, branch `embedsmooth/contact-reader`, stacked on `embedsmooth/span-reader`). It covers:
+  - the three methods: the analytic closed form, the shared-row determinant, and the adaptive turn bound for creases;
+  - routing every consumer to them.
+
+  The refusal is not built until Ev answers question 2.
+- **Review tier: dual.** The reader replaces every reading of the contact class, so its impact is broad and hard to reverse.
+
+- 2026-12-17 — Ev on 9374 question 2: "if it breaks up to 2 demos, then fixing them can just be filed as a P0. if it breaks more than that then we should reconsider". The demo census decides it.
+- 2026-12-17 — **Demo census for 9374 Q2** (lane demo-span-census, measurement only, on main 0f273bd636; logs in `/home/user/demo-span-census-logs/`).
+  - **On main today, the refusal would break more than 2 demos**: lily, klein_loop, lofts, s_duct, twisted_tube/duct, teapot and projectbox spring (28 tour tests). Wild and the analytic-only cells are unaffected.
+  - **Nearly every such edge is spline–spline along iso rows of both charts.** Each is recorded as a conventional `Chart`, never as a `SharedRow`, so the shared-row method must recognise the rows from the stored pcurves and certify that the two rows coincide. Relayed to the contact-reader lane.
+  - **The residue**:
+    - lofts' plane-cap creases (turn bound off by orders of magnitude; the lane was asked for a rim-on-implicit arm);
+    - the teapot's sphere–spline creases (margin ≈ −0.34; bisection should carry them).
+  - **No off-row spline tangency, and no mixed analytic edge** (200 f64 samples per edge).
+  - The count against Ev's threshold is taken by re-running the census on the reader's head before the refusal is built.
+- 2026-12-17 — **contact-reader: PR 9514 opened, not merged.**
+  - **Built:** the analytic closed form, the shared-row determinant (keyed on stored iso images with identical nets), a plane arm `(N × n)·B′` added on the census, and an adaptive turn bound. The consumers are routed to it, and `row_contact`'s harmonic reading is retired.
+  - **Stopped on a design gap:** a crease closing at an end of its edge (a spindle pole, a cone apex, a mitre corner). About 18 sweep rows per ε are red. The lane filed P1 design `a-crease-that-closes-at-an-end-of-its-edge-has-no-whole-edge-means`.
+  - **Dispatched concurrently:**
+    - two Opus designers on that gap (`~/.local/share/cad-work/end-fork/`; no fork-log row while Fable is out);
+    - the dual review of 9514: A on soundness, B on style and reach (`~/.local/share/cad-work/r9514/`).
+- 2026-12-17 — **End-crease fork reconciled; question 4 put on PR 9374** (reports in `~/.local/share/cad-work/end-fork/report-{A,B}.md`).
+  - **What the red rows were:** the lemon/football/spindle reds are a missing spindle means, measured by B (17 latitude joins, 4 cap rims), not a closing crease. That fix went to PR 9514's fix pass along with review A's three MAJORs.
+  - **The design question:** only a crease closing at an end vertex, the fillet mitre.
+  - **Converged after one round:**
+    - an edge is an open cell;
+    - a crease is bounded off zero short of its ends;
+    - a closing end is read one order down (orders one and two, value conceded within ε of the vertex);
+    - the cosine's sign says flat (the edge's) or folded (the vertex's tie).
+    
+    B moved to A on folded ends, and the two mechanisms proved identical (Bernstein identity).
+  - **On PR 9374:** C7 revised (2db3fbdbd9), `[ev]` back on for question 4.
+  - **Filed:** P3 folded-end vertex reading; P3 C2's cone-apex refusal.
+
+- 2026-12-17 — Ev on 9374 question 4: "this sounds good". `[ev]` removed. The end reading was added to the contact-reader fix pass, which stalled on the weekly usage limit and resumed on 12-19 (lane work intact, committed locally). Review B was resumed too.
+- 2026-12-19 — **PR 9514 review B (style and reach, at 22ac1fd568): not mergeable.**
+  - **MAJORs:**
+    - The lens_pencil slow rows regress, and CI cannot see them.
+    - `edge_contact` lets an undecided edge certify on its samples.
+    - The README's refusal paragraph lands with no code behind it.
+  - **The rest:** duplication (contact.rs re-implements the Bernstein tools in `geom_core::spline::pieces`), recourse, words, tests and tracker.
+  - **All relayed to the fix pass.** With Ev's question-2 threshold, the refusal is built in 9514 after a census on the fixed head: build it if it breaks ≤2 demos (each gets a P0), otherwise stop. That answers both the certificate and the README MAJOR.
+  - **Also relayed:** the interim pushes' CI reds:
+    - a disallowed `Circle::frame`;
+    - two gates;
+    - a cone-apex `SliverRim` regression in mesh and editor-core, likely from bounding the arm over the whole edge.
 - 2026-12-17 — (GREEN, lane B, PR 9519) Pinned `a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval` at every ε on the departure refusal PR 8893 turned it to, and filed `the-departure-arm-refuses-a-pinned-corners-pole-pair-at-interval-where-f64-holds-it` (P2) here: hold the pair at `Interval` as `f64` does, or re-state the row. Take the pin out in that PR.
+- 2026-12-20 — PR 9514's census and the split of 9374's question 2.
+  - **Census at 2064dd0176:** applying the Span refusal broke 3 demos (lily, klein, projectbox), over Ev's threshold of 2.
+  - **One cause:** all 10 edges were loft/sweep wall junctions whose two walls held the junction column a few ulps apart, so no identity reached them.
+  - **Fixed in 9514** (cff9c20579, `pin_strips` in `sweep/src/skin.rs`). Those 3 demos now pass.
+  - **The refusal itself** then still breaks 1 demo (skinned) and 28 kernel rows, which are lofts that build today.
+  - **Decision:** the reader merges without the refusal. I took C7's refusal paragraph out of 9374 (30336892f3), noted on 9374 that Ev's answer stands and only its timing moves, and filed `an-unread-edge-is-left-unmarked-not-refused-at-rest` (P1, parked on 9514).

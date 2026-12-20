@@ -310,7 +310,7 @@ fn a_heights_extent_holds_its_window_within_its_bound() {
                 "{carrier:?}: an end {end:?} carries less than its own rounding"
             );
         }
-        let ci = carrier.map_scalar(geom_core::lift::Stated(Interval::from_f64));
+        let ci = carrier.fixture_at(geom_core::lift::Stated(Interval::from_f64));
         let i = Interval::from_f64;
         for t in samples(span) {
             let p = ci.eval(i(t));

@@ -71,6 +71,7 @@ fn edge_one(delta: f64, lift: f64) -> Rim {
         stated: None,
         ends: [vertex(2), vertex(1)],
         uses: Vec::new(),
+        pair_chart: Default::default(),
     }
 }
 
