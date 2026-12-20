@@ -261,6 +261,12 @@ fn placement_band(boundary: &[BoundaryStop], band: Band) -> Band {
         }
     }
     if worst > 0.0 && worst < band.escalate() {
+        if mutant("step2_zero_bottom") {
+            return Band::new(worst * 1e-6, worst).unwrap_or(band);
+        }
+        if mutant("step2_top_half") {
+            return Band::new(worst / 4.0, worst / 2.0).unwrap_or(band);
+        }
         Band::new(worst / 2.0, worst).unwrap_or(band)
     } else {
         band
@@ -438,6 +444,12 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
     stops
 }
 
+/// REVIEW MUTANT SWITCH (probe branch only): `PM_MUTANT` names one mutant.
+fn mutant(name: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    cfg!(test) && M.get_or_init(|| std::env::var("PM_MUTANT").unwrap_or_default()) == name
+}
+
 /// **How far a stop of a face's trim may lie from the face's carrier**,
 /// as the edge certifies it: the margin placement decides the stop at.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -465,16 +477,32 @@ impl Trim {
         curve: &geom_brep::EdgeCurve<T>,
         surface: &geom::Surface<T>,
     ) -> Self {
+        if mutant("of_always_band") {
+            return Self::Band;
+        }
         let certificate = T::held(curve.certificate());
         let Some(locus) = certificate.locus() else {
+            if mutant("every_edge_certified") {
+                return Self::Certified(1e-9);
+            }
             return Self::Band;
         };
-        if !locus
-            .pair()
-            .iter()
-            .any(|s| s.shares_content_by(surface, T::same_value))
+        if !mutant("shares_always")
+            && !locus
+                .pair()
+                .iter()
+                .any(|s| s.shares_content_by(surface, T::same_value))
         {
             return Self::Band;
+        }
+        if mutant("m_doubled") {
+            return Self::Certified(2.0 * locus.band().zero());
+        }
+        if mutant("m_halved") {
+            return Self::Certified(0.5 * locus.band().zero());
+        }
+        if mutant("m_tenth") {
+            return Self::Certified(0.1 * locus.band().zero());
         }
         Self::Certified(locus.band().zero())
     }
@@ -488,6 +516,9 @@ impl Trim {
         match self {
             Self::Band => Self::Band,
             Self::Certified(miss) => {
+                if mutant("no_pin") {
+                    return self;
+                }
                 let pin = Interval::from_certified(T::held(curve.certificate()).max_residual);
                 let pin = geom_core::CertifiedEnclosure::certified_bracket(pin).map(|(_, hi)| hi);
                 match pin {
@@ -506,7 +537,7 @@ impl Trim {
         match self {
             Self::Band => band_clear(distance),
             Self::Certified(miss) => geom_core::CertifiedEnclosure::certified_bracket(distance)
-                .is_some_and(|(lo, _)| lo > miss),
+                .is_some_and(|(lo, _)| lo > if mutant("clear_at_zero") { 0.0 } else { miss }),
         }
     }
 }
