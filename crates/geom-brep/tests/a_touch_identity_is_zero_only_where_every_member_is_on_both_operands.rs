@@ -91,6 +91,10 @@ const ROWS: [Row; 14] = [
 ];
 
 /// The row's data at `p`.
+#[expect(
+    clippy::eq_op,
+    reason = "a row spells `p / p` on purpose: its form is one, its value has none at zero"
+)]
 fn data<T: Decide>(name: &str, p: T) -> Data<T> {
     let k = T::from_f64;
     let tangent = |y0: T, yp: T, cy: T| Data {

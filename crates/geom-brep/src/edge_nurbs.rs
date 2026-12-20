@@ -2399,13 +2399,10 @@ pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclos
         .map_err(|(at, e)| AnalyticRung3Refusal::of_offset(operands[at].0.kind(), e))?;
     Ok(match T::WITNESS {
         geom_core::Witness::Exact => {
-            // from_computed: owed(a-bound-a-sym-identity-is-proved-over-has-no-allowance-spelling) — tangent_touch_limb:
-            //   a bound hulled into T
-            let hull = T::from_computed(touch.lo()).enclosure_hull(T::from_computed(touch.hi()));
             let surfaces = [operands[0].0, operands[1].0];
-            TouchMargin::Scalar(
-                hull.free_identity(|free| free_residual(carrier, params, &surfaces, free)),
-            )
+            TouchMargin::Scalar(identity_bracket(touch.lo(), touch.hi(), |free| {
+                free_residual(carrier, params, &surfaces, free)
+            }))
         }
         geom_core::Witness::Inexact => TouchMargin::Enclosure(touch),
     })
@@ -2418,9 +2415,37 @@ pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclos
 pub enum TouchMargin<T> {
     /// A point scalar's: the certified enclosure, decided as itself.
     Enclosure(geom_core::Interval),
-    /// An enclosure scalar's: the enclosure hulled into `T`, carrying
-    /// the carrier-on-both-operands identity.
+    /// An enclosure scalar's: the enclosure hulled into `T`. Its number
+    /// is that enclosure, not its node's value: at `Sym` its node is an
+    /// identity about the operands (the carrier on both of them, its
+    /// parameter free, [`free_residual`]), which the tier may decide
+    /// `Zero` where the number does not. A consumer decides it
+    /// ([`TouchMargin::decide`]) and reads nothing else off it.
     Scalar(T),
+}
+
+impl<T: Decide> TouchMargin<T> {
+    /// The touch decided at `band` under `name`, through the recorder
+    /// funnel ([`geom_core::k_stats::decide_reported`]), whichever arm
+    /// holds it.
+    ///
+    /// # Errors
+    ///
+    /// The funnel's [`geom_core::Indeterminate`].
+    pub fn decide(
+        self,
+        name: &'static str,
+        band: Band,
+    ) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+        match self {
+            Self::Enclosure(i) => {
+                geom_core::k_stats::decide_reported(name, geom_core::Margin::of(i), band)
+            }
+            Self::Scalar(t) => {
+                geom_core::k_stats::decide_reported(name, geom_core::Margin::of(t), band)
+            }
+        }
+    }
 }
 
 /// Limb 2 against `operand`, decided on what the composite read of the
@@ -2532,11 +2557,7 @@ fn limb2_enclosure_as<T: Decide>(
     } else {
         ("ssi_hull_sup", Rung3Limb::HullSup)
     };
-    // from_computed: owed(a-bound-a-sym-identity-is-proved-over-has-no-allowance-spelling) — limb2_enclosure_as:
-    //   a bound hulled into T
-    let enclosure = T::from_computed(floor)
-        .enclosure_hull(T::from_computed(upper))
-        .free_identity(identity);
+    let enclosure = identity_bracket(floor, upper, identity);
     match crate::dihedral::decide_reported(predicate, geom_core::Margin::of(enclosure), band) {
         Ok(Decided {
             sign: Sign::Zero,
@@ -2550,6 +2571,19 @@ fn limb2_enclosure_as<T: Decide>(
         }),
         Err(cause) => Err(AnalyticRung3Refusal::Stalled { operand, cause }),
     }
+}
+
+/// **A bracket of two bounds carrying a free identity**: `[lo, hi]` in
+/// `T`, its node at `Sym` the identity `identity` builds over a free
+/// parameter ([`Decide::free_identity`]). The one spelling of limb 2's
+/// and the touch's margin ([`limb2_enclosure_as`],
+/// [`tangent_touch_limb`]), and the door's one call.
+fn identity_bracket<T: Decide>(lo: f64, hi: f64, identity: impl FnOnce(&dyn Fn(T) -> T) -> T) -> T {
+    // from_computed: owed(a-bound-a-sym-identity-is-proved-over-has-no-allowance-spelling) — identity_bracket:
+    //   a bound hulled into T
+    T::from_computed(lo)
+        .enclosure_hull(T::from_computed(hi))
+        .free_identity(identity)
 }
 
 /// **Limb 2's and the touch's symbolic identity** ([`limb2_enclosure_as`],
@@ -4329,11 +4363,9 @@ mod tests {
                     origin: Point3::new(k(0.0), at_line.0, at_line.1),
                     dir: geom_core::UnitVec3::exact_x(),
                 });
-                let bare = S::from_computed(-2.0)
-                    .enclosure_hull(S::from_computed(2.0))
-                    .free_identity(|free| {
-                        free_residual(&line, (k(0.0), k(1.0)), &[&y0, &z0], free)
-                    });
+                let bare = identity_bracket(-2.0, 2.0, |free| {
+                    free_residual(&line, (k(0.0), k(1.0)), &[&y0, &z0], free)
+                });
                 let bare = crate::dihedral::decide_reported(
                     "touch_row_bare",
                     geom_core::Margin::of(bare),

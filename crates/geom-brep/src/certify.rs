@@ -4930,7 +4930,18 @@ fn decide_residual<T: Decide>(
     residual: Margin<T>,
     band: Band,
 ) -> Result<(), CertifyError> {
-    match decide_reported(name, residual, band) {
+    residual_verdict(check, sample, decide_reported(name, residual, band))
+}
+
+/// [`decide_residual`]'s verdict on a residual already decided: `Zero`
+/// passes, a sign is the residual exceeded, and an undecided one
+/// escalates.
+fn residual_verdict(
+    check: CertCheck,
+    sample: u32,
+    decided: Result<Decided, geom_core::Indeterminate>,
+) -> Result<(), CertifyError> {
+    match decided {
         Ok(Decided {
             sign: Sign::Zero, ..
         }) => Ok(()),
@@ -6441,22 +6452,11 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             band,
         )
         .map_err(CertifyError::AnalyticRung3)?;
-        match touch {
-            crate::TouchMargin::Enclosure(i) => decide_residual(
-                "tangent_gap_hull_sup",
-                CertCheck::TangentHull,
-                NOT_A_SAMPLE,
-                Margin::of(i),
-                band,
-            ),
-            crate::TouchMargin::Scalar(t) => decide_residual(
-                "tangent_gap_hull_sup",
-                CertCheck::TangentHull,
-                NOT_A_SAMPLE,
-                Margin::of(t),
-                band,
-            ),
-        }?;
+        residual_verdict(
+            CertCheck::TangentHull,
+            NOT_A_SAMPLE,
+            touch.decide("tangent_gap_hull_sup", band),
+        )?;
         // Every interior sample of a tangent edge folded its arm in the
         // loop above or returned its refusal, and there is one. Each
         // arm is `folded_lever_arm`'s, never past a carrier's own
