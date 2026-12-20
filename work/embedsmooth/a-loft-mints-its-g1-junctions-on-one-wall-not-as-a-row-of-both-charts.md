@@ -2,7 +2,7 @@
 id: a-loft-mints-its-g1-junctions-on-one-wall-not-as-a-row-of-both-charts
 kind: issue
 title: A loft or sweep mints a wall-wall junction as one wall's chart image, never as a shared row of both charts
-status: open
+status: dispatched
 opened: 2026-12-17
 priority: P1
 cost: M

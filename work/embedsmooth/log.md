@@ -500,3 +500,14 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
   - **Fixed in 9514** (cff9c20579, `pin_strips` in `sweep/src/skin.rs`). Those 3 demos now pass.
   - **The refusal itself** then still breaks 1 demo (skinned) and 28 kernel rows, which are lofts that build today.
   - **Decision:** the reader merges without the refusal. I took C7's refusal paragraph out of 9374 (30336892f3), noted on 9374 that Ev's answer stands and only its timing moves, and filed `an-unread-edge-is-left-unmarked-not-refused-at-rest` (P1, parked on 9514).
+- 2026-12-20: merged PR 9374 (48ce8e0285) and PR 9514 (cee484d9fd), the whole-edge contact reader.
+  - **Review and CI:** a delta review found one MAJOR, D1, the cone-ruling arm. It is filed as P1 design row `the-reader-and-d1-read-a-cones-ruling-with-different-arms`. The minors were fixed in 52bce75931. CI was green except four slow-set rows that are already red on main (offer_rows, plus three torus_ring rows filed under work/oneround).
+  - **Last merge before landing:** GitHub reported a conflict that a local merge didn't reproduce. I merged main into the branch again; the only change was work/embed/log.md, so I merged on the code CI at bdfc81641d.
+  - **Rows:** closed the spline-tangency carry row, the analytic-stations row and the tangency-certificate row (its unread residue moves into the at-rest refusal row). The at-rest refusal row is unblocked.
+- 2026-12-20: dispatched four P1 rows in parallel, all on Opus.
+  - **`an-unread-edge-is-left-unmarked-not-refused-at-rest`:** implementer `embedsmooth/unread-refusal`. Tier: full review, because it changes what the reader reads at interval scalars and at collapsed ends.
+  - **`the-vertex-arms-read-a-corner-at-v-by-membership-where-v-is-off-a-carrier`:** implementer `embedsmooth/vertex-arms`. Tier: single review, Opus. It is a fail-closed fix that mirrors PR 9408's `on_both_carriers`.
+  - **`a-loft-mints-its-g1-junctions-on-one-wall-not-as-a-row-of-both-charts`:** implementer `embedsmooth/loft-shared-row`.
+    - Ruled not a fork: it follows from Ev's answer to 9374 Q1 (one reader every consumer consults) and D2's structural selector.
+    - Tier: single review, Opus.
+  - **`the-reader-and-d1-read-a-cones-ruling-with-different-arms`:** design fork, two Opus designers (A and B). The problem statement is at /root/.local/share/cad-work/cone-fork/problem.md. There is no fork-log row while Fable is out (protocol rule 8).
