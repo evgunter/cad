@@ -1013,6 +1013,21 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
     plant: Option<FaceKey>,
     mut trace: Option<&mut CensusTrace>,
 ) -> Vec<ValidationError> {
+    if trace.is_none() && crate::census::parity_probe::timing_enter() {
+        let run = |skip: bool| {
+            crate::census::parity_probe::set_skip(skip);
+            let t0 = std::time::Instant::now();
+            let e = census_with(body, contacts, band, tol, region.clone(), strategy, plant, None);
+            let dt = t0.elapsed().as_secs_f64();
+            crate::census::parity_probe::set_skip(false);
+            (dt, e)
+        };
+        let (full, errs) = crate::census::parity_probe::timed_runs(|| run(false));
+        let (between, errs_between) = crate::census::parity_probe::timed_runs(|| run(true));
+        T::timing_probe(body, tol, full, between, &errs, &errs_between);
+        crate::census::parity_probe::timing_leave();
+        return errs;
+    }
     let mut errors = Vec::new();
     let geo = snapshot(body);
     let mut declared = Declared::index(&geo, contacts);
@@ -1080,7 +1095,9 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         trace.as_deref_mut(),
         &mut errors,
     );
-    sweep_edge_in_curved_face(body, &geo, band, &cands, &mut errors);
+    if !crate::census::parity_probe::skipping() {
+        sweep_edge_in_curved_face(body, &geo, band, &cands, &mut errors);
+    }
     sweep_edge_edge(
         body,
         &geo,
@@ -1104,7 +1121,9 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
     drop_shadows(body, &geo, band, &mut pass, &mut errors);
     report_found_pairs(&found.opposed, &declared, &mut errors);
     sweep_conformal_patches(body, &geo, &declared, band, region, &mut errors);
-    sweep_same_solid_tangent_lines(body, &declared, band, &cands, &mut errors);
+    if !crate::census::parity_probe::skipping() {
+        sweep_same_solid_tangent_lines(body, &declared, band, &cands, &mut errors);
+    }
     sweep_self_touch_points(body, &geo, &declared, band, &mut errors);
     sweep_cross_solid_backstop(
         body,
@@ -1129,6 +1148,14 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
     );
     T::parity_probe(body, &errors, tol);
     errors
+}
+
+/// SCRATCH timing: in skip mode, a pair of cells of one solid is not read.
+fn timing_skip<T: Real>(body: &Body<T>, a: EntityId, b: EntityId) -> bool {
+    crate::census::parity_probe::skipping() && {
+        let sa = census_entity_solid(body, a);
+        sa.is_some() && sa == census_entity_solid(body, b)
+    }
 }
 
 /// The declaration index: v-v pairs normalized to arena order is NOT
@@ -3332,6 +3359,9 @@ fn sweep_vertex_vertex<T: geom_brep::ScalarLanes>(
     for (i, &(ka, pa)) in geo.verts.iter().enumerate() {
         for j in cands.trees.verts.later(VERTEX_VERTEX, i) {
             let &(kb, pb) = candidate(&geo.verts, j);
+            if timing_skip(body, EntityId::Vertex(ka), EntityId::Vertex(kb)) {
+                continue;
+            }
             let found = declared.absorb(
                 pass,
                 (EntityId::Vertex(ka), EntityId::Vertex(kb)),
@@ -3411,6 +3441,9 @@ fn sweep_vertex_edge<T: geom_brep::ScalarLanes>(
             let e = candidate(&geo.edges, j);
             if vk == e.v0 || vk == e.v1 {
                 continue; // structural adjacency
+            }
+            if timing_skip(body, EntityId::Vertex(vk), EntityId::Edge(e.key)) {
+                continue;
             }
             let found = declared.absorb(
                 pass,
@@ -3513,6 +3546,9 @@ fn sweep_vertex_curved_edge<T: geom_brep::ScalarLanes>(
             };
             if ends.iter().any(|&(v, _)| v == vk) {
                 continue; // structural adjacency
+            }
+            if timing_skip(body, EntityId::Vertex(vk), EntityId::Edge(ek)) {
+                continue;
             }
             let found = declared.absorb(
                 pass,
@@ -3795,6 +3831,9 @@ fn sweep_vertex_face<T: geom_brep::ScalarLanes>(
             let f = candidate(&geo.faces, j);
             if f.boundary.contains(&vk) {
                 continue; // structural adjacency
+            }
+            if timing_skip(body, EntityId::Vertex(vk), EntityId::Face(f.key)) {
+                continue;
             }
             let found = declared.absorb(
                 pass,
@@ -4081,6 +4120,9 @@ fn sweep_edge_face<T: geom_brep::ScalarLanes>(
             let f = candidate(&geo.faces, j);
             if f.key == e.f_plus || f.key == e.f_minus {
                 continue; // structural adjacency
+            }
+            if timing_skip(body, EntityId::Edge(e.key), EntityId::Face(f.key)) {
+                continue;
             }
             let found = declared.absorb(
                 pass,
@@ -5505,6 +5547,9 @@ fn sweep_edge_edge<T: geom_brep::ScalarLanes>(
     for (i, ea) in geo.edges.iter().enumerate() {
         for j in cands.trees.edges.later(EDGE_EDGE, i) {
             let eb = candidate(&geo.edges, j);
+            if timing_skip(body, EntityId::Edge(ea.key), EntityId::Edge(eb.key)) {
+                continue;
+            }
             let found = declared.absorb(
                 pass,
                 (EntityId::Edge(ea.key), EntityId::Edge(eb.key)),
@@ -5653,6 +5698,9 @@ fn sweep_curved_edge_edge<T: geom_brep::ScalarLanes>(
                     .map(|j| *candidate(&curved, j)),
             );
         for (b, sides_b) in others {
+            if timing_skip(body, EntityId::Edge(a), EntityId::Edge(b)) {
+                continue;
+            }
             let found = declared.absorb(
                 pass,
                 (EntityId::Edge(a), EntityId::Edge(b)),

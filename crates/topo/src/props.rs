@@ -8675,6 +8675,19 @@ pub trait AtRestPolicy:
         Self: Sized,
     {
     }
+    /// SCRATCH timing probe (embed/census-question-timing).
+    #[doc(hidden)]
+    fn timing_probe(
+        _body: &crate::Body<Self>,
+        _tol: Tol,
+        _full: (f64, usize),
+        _between: (f64, usize),
+        _errs: &[crate::ValidationError],
+        _errs_between: &[crate::ValidationError],
+    ) where
+        Self: Sized,
+    {
+    }
 
     fn offset_fit_lane() -> Option<Self::OffsetFitLane>;
 
@@ -9166,6 +9179,16 @@ impl<T> CertifiedPolicy for T where
 impl AtRestPolicy for f64 {
     fn parity_probe(body: &crate::Body<Self>, errors: &[crate::ValidationError], tol: Tol) {
         crate::census::parity_probe::probe(body, errors, tol);
+    }
+    fn timing_probe(
+        body: &crate::Body<Self>,
+        tol: Tol,
+        full: (f64, usize),
+        between: (f64, usize),
+        errs: &[crate::ValidationError],
+        errs_between: &[crate::ValidationError],
+    ) {
+        crate::census::parity_probe::timing(body, tol, full, between, errs, errs_between);
     }
     type OffsetFitLane = geom_brep::OffsetFitLane<Self>;
 

@@ -216,3 +216,143 @@ fn verdict_word(v: &crate::clearance::Embedding) -> String {
         crate::clearance::Embedding::Refused(r) => format!("Refused:{}", short(format!("{r:?}"), 60)),
     }
 }
+
+// ---- SCRATCH timing (embed/census-question-timing) ----
+thread_local! {
+    static SKIP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static TIMING_INSIDE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static TIMING_COUNT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+pub(crate) fn skipping() -> bool {
+    SKIP.with(std::cell::Cell::get)
+}
+
+pub(crate) fn set_skip(on: bool) {
+    SKIP.with(|s| s.set(on));
+}
+
+/// True (and marks the thread inside) when `CAD_CENSUS_TIMING` is set,
+/// this thread is not already timing, and its cap is not spent.
+pub(crate) fn timing_enter() -> bool {
+    if std::env::var_os("CAD_CENSUS_TIMING").is_none() || TIMING_INSIDE.with(std::cell::Cell::get) {
+        return false;
+    }
+    let cap: u32 = std::env::var("CAD_CENSUS_TIMING_CAP").ok().and_then(|s| s.parse().ok()).unwrap_or(6);
+    let n = TIMING_COUNT.with(|c| {
+        let n = c.get();
+        c.set(n + 1);
+        n
+    });
+    if n >= cap {
+        return false;
+    }
+    TIMING_INSIDE.with(|i| i.set(true));
+    true
+}
+
+pub(crate) fn timing_leave() {
+    TIMING_INSIDE.with(|i| i.set(false));
+}
+
+/// The median wall time of up to 7 runs (fewer once 2 s is spent), and the
+/// first run's findings.
+pub(crate) fn timed_runs(mut f: impl FnMut() -> (f64, Vec<ValidationError>)) -> ((f64, usize), Vec<ValidationError>) {
+    let (t, e) = f();
+    let mut ts = vec![t];
+    let mut spent = t;
+    while ts.len() < 7 && spent < 2.0 {
+        let (t, _) = f();
+        ts.push(t);
+        spent += t;
+    }
+    ts.sort_by(f64::total_cmp);
+    ((ts[ts.len() / 2], ts.len()), e)
+}
+
+fn median_embedded<T>(
+    g: &crate::Geometric<'_, T>,
+    faces: &[crate::FaceKey],
+    band: Band,
+) -> (f64, usize, String)
+where
+    T: geom_core::Certifies + geom_core::CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+{
+    let budgets = crate::clearance::Budgets {
+        max_cell_depth: crate::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let mut ts = Vec::new();
+    let mut spent = 0.0;
+    let mut word = String::new();
+    while ts.len() < 7 && (ts.is_empty() || spent < 2.0) {
+        let t0 = std::time::Instant::now();
+        let r = crate::clearance::embedded(g, faces.to_vec(), band, budgets);
+        let dt = t0.elapsed().as_secs_f64();
+        word = verdict_word(&r.verdict).split(['(', '{']).next().unwrap_or("").to_string();
+        ts.push(dt);
+        spent += dt;
+    }
+    ts.sort_by(f64::total_cmp);
+    (ts[ts.len() / 2], ts.len(), word)
+}
+
+pub(crate) fn timing<T>(
+    body: &Body<T>,
+    tol: Tol,
+    full: (f64, usize),
+    between: (f64, usize),
+    errs: &[ValidationError],
+    errs_between: &[ValidationError],
+) where
+    T: geom_core::Certifies + geom_core::CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+{
+    let test = std::thread::current().name().unwrap_or("?").to_string();
+    let solids: Vec<crate::SolidKey> = body.solids().map(|(k, _)| k).collect();
+    let mut plane = 0usize;
+    let mut curved = 0usize;
+    for (_, face) in body.faces.iter() {
+        if matches!(body.get_surface(face.surface).ok(), Some(geom::Surface::Plane { .. })) {
+            plane += 1
+        } else {
+            curved += 1
+        }
+    }
+    let in_solid = errs
+        .iter()
+        .filter(|e| matches!(crate::census_finding_solids(body, e), Some((a, b)) if a == b))
+        .count();
+    let mut emb = String::from("-");
+    let mut emb_total = 0.0;
+    if std::env::var_os("CAD_CENSUS_TIMING_NO_EMBED").is_none() {
+        match (Band::linear(tol), crate::geometric(body, tol)) {
+            (Ok(band), Ok(g)) => {
+                let mut parts = Vec::new();
+                for &s in &solids {
+                    let faces: Vec<crate::FaceKey> =
+                        body.faces().map(|(k, _)| k).filter(|&k| body.solid_of_face(k) == Some(s)).collect();
+                    let (t, n, w) = median_embedded(&g, &faces, band);
+                    emb_total += t;
+                    parts.push(format!("{}f:{w}:{t:.6}x{n}", faces.len()));
+                }
+                emb = parts.join(",");
+            }
+            (_, Err(f)) => emb = format!("TIER3-REFUSES {}", short(format!("{f:?}"), 80)),
+            (Err(_), _) => emb = "NO-BAND".into(),
+        }
+    }
+    emit(format!(
+        "TIMING\t{test}\t{}/{}\t{:e}\tsolids={}\tplane={plane}\tcurved={curved}\tfull={:.6}x{}\tbetween={:.6}x{}\tinsolid={:.6}\terrs={}\terrs_between={}\tinsolid_findings={in_solid}\temb_total={emb_total:.6}\temb={emb}",
+        std::any::type_name::<T>(),
+        if VIA_FINISH.with(std::cell::Cell::get) { "finish" } else { "census" },
+        tol.eps(),
+        solids.len(),
+        full.0,
+        full.1,
+        between.0,
+        between.1,
+        full.0 - between.0,
+        errs.len(),
+        errs_between.len(),
+    ));
+}
