@@ -2,11 +2,12 @@
 id: two-faces-sharing-nothing-52-bands-apart-across-a-sliver-arc-are-not-parted-by-the-cell-walk
 kind: issue
 title: Two faces that share nothing and stand 52ε apart across a 5.2e-8 m arc are parted by no cell the walk reaches, so a valid filleted corner refuses on the depth budget
-status: open
+status: dispatched
 opened: 2026-12-06
 priority: P1
 cost: M
 refs: [nested-tori-a-thin-gap-apart-spend-the-pair-budget-on-box-distance, a-corner-of-one-face-whose-edges-meet-at-a-straight-angle-is-read-at-first-order-and-never-decided]
+branch: embed/share-nothing-parts
 ---
 
 

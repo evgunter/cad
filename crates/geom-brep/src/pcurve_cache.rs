@@ -7900,6 +7900,10 @@ enum Record {
 /// Folds a residual into the running max and classifies it against the
 /// band (the `certify::check_residual` idiom, one module over), recorded
 /// as `record` says.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F20): the Harmonic row's cross-check at the driver's point witness"
+)]
 fn check_residual_as<T: Decide>(
     record: Record,
     name: &'static str,
@@ -10806,6 +10810,10 @@ pub(crate) fn run_fitted_checks<T: geom_core::Certifies>(
 /// they do with a lane and their decisions are kept out of the verdict
 /// log (ledger row F47): no certificate is stated here, so no verdict
 /// of one is recorded.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F47): checks 1-3 of the fitted lane at a scalar that holds none, where no certificate is stated and the row is refused whatever they read"
+)]
 pub(crate) fn fitted_refusal_without_lane<T: Decide>(
     image: &Arc<NurbsCurve2<T>>,
     span: (T, T),
