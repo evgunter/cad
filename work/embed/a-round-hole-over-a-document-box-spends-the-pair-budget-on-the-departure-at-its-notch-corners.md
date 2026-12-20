@@ -174,3 +174,73 @@ corner and sign neither side. What does the embedding question certify
 for such a family at a corner: one reading over the leaf, or a reading
 that follows each member's corner? And is a leaf whose corner moves
 this way the question's to refuse, or the drive's to split?
+
+## The drive's split, and narrower leaves (2026-12-20)
+
+Same branch; the harness is a scratch row in
+`witness_premises_rows.rs` (`round-hole-measure/instrument3.patch`):
+the notched square derived over a chosen height range and driven at
+depth 0, one leaf each, with the gate's ask logged. The drive's own
+code is untouched. Leaf logs are `round-hole-measure/leaves-*.tsv`.
+
+**Who splits, and what binds it.**
+- `editor_core::drive::bisect` (`crates/editor-core/src/drive.rs`) is
+  "the D9 split": of the variables the deciding node reads, the one of
+  greatest relative width, halved at its midpoint, up to
+  `DriveConfig::max_depth`. It is BOXFINISH's and CERTREAD's ground
+  (`work.py territory`).
+- Ratified text (`docs/ERROR-DESIGN.md`, *Ratified (#110)* in DESIGN's
+  companion table; the sentences trace to its 2026-07-25 rounds):
+  - E6: "Any `Indeterminate` → **bisect** and recurse", the split rule
+    as above, and "**Budget exhaustion** (depth/work caps, run config
+    like K) → refuse with `Budget`, typed and priced".
+  - E7: "two nested subdivisions. Outer: the E6 parameter leaves.
+    Inner: geometry-domain subdivision". The self-intersection answer
+    is a trichotomy whose third arm is "`Refused { sliver | budget }` …
+    terminal slivers and budget exhaustion refuse, typed and priced by
+    measure".
+  - So, as ratified, a leaf whose embedding question refuses on its
+    budget is refused mass. Nothing has it split the parameter box.
+
+**Narrower leaves, asks 11 and 17** (`|h|` over `[0.0078, 0.031]` and
+`[0.0020, 0.0078]`), each leaf cut geometrically in `|h|` so that the
+corner's turn varies by at most the ratio within it. Times were taken
+with three runs side by side, about twice a run alone.
+
+| turn within a leaf | leaves | certify | stop | time |
+|---|---|---|---|---|
+| ≤ 2× | 4 | 0 | pair budget at 65k splits above 0.9°, the depth floor below | 210 s |
+| ≤ 1.25× | 14 | 0 | budget above 2.2°, floor below | 456 s |
+| ≤ 1.05× | 58 | 0 | budget above 4.9°, floor below | 901 s |
+
+The depth-floor stop is the typed
+`Uncertified { a: 1v1, b: 4v1, shared: Edge(14v1), arm: Departure }`:
+a departure split that reaches `max_cell_depth` (40) without parting
+(`clearance.rs`, the certificate split's `CellBudget::Depth` arm). It
+costs less as the leaf narrows (1.5k splits, under 1 s, at 1.8° and
+≤ 1.05×), but it never certifies.
+
+**Where it bottoms out.** Leaves of fixed width at single heights:
+
+| turn | refuses at width | certifies at width |
+|---|---|---|
+| 0.46° | 1e-6 | 1e-7, 1e-8 |
+| 1.38° | 1e-7 | 1e-9 |
+| 3.58° | 3e-8 | 1e-8 |
+| 13.7° | 1e-7 | 1e-9 |
+| 22.6° | 3e-9 | 1e-9, 3e-10 |
+
+A leaf certifies once its height spread is about the band
+(`Kε = 1e-8`) or less, and the larger the turn the narrower it must be:
+about 1e-7 at half a degree, 1e-9 at 22°. No turn tried fails at every
+width. The drive would need leaves of that width, about 1e7 to 1e8 of
+them over the document's box.
+
+**Reading.** Narrower leaves certify only at band-scale width, which
+is not a bounded cost; above it they trade the budget stop for the
+typed depth-floor refusal. So the evidence points at what the question
+certifies at a corner whose vertex is an enclosure wider than the band
+(the design question above), not at the drive's split policy. The
+split policy's side, for the designers: as ratified, E6/E7 make a
+budget refusal refused mass, and a split to band-scale leaves would
+cost about 1e7 leaves.
