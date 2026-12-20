@@ -47,3 +47,15 @@
   - C: E12's door at the departure's anchored reads only, the interval as the fast path.
 - On ratified text they differ too: A (E7 sentence, the `[topology.tiers]` bracket sentence), B (the order-zero sentence, E7), C (none, the means only).
 - Reconciliation waits for the measurement all three asked for (the docbox lane, on `embed/round-hole-notch-measure`).
+
+## Round 1 (dispatched 2026-12-20 10:31Z)
+
+- **Measurement** (docbox lane, `embed/round-hole-notch-measure` @ f280c02111):
+  - The stopping read is `sign_on`'s `Zero::Point` arm: the corner value of a separator built through 9v1, read at that same vertex. The width is about 2× the vertex's motion over the leaf; every member reads exactly 0.
+  - A test-only switch reading that value as 0 certifies asks 11 and 17 (0.2 s) and the reviewer's V notch at t ∈ [0.5, 0.501]. Wider V-notch ranges still refuse (not traced).
+- **Shown to all three** (A, B, C, each in its own session): the three first reports verbatim, the measurement verbatim, and five questions (`briefs/design-moving-corner-round1.md` @ 9ecd4314839 on `embed/w3-briefs`):
+  1. the recommendation now;
+  2. the scope;
+  3. the soundness of the narrow means;
+  4. ratified text;
+  5. falsified premises.
