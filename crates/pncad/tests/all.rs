@@ -9862,13 +9862,13 @@ mod pattern_presets_are_recognised_as_themselves {
 /// can carry is matched, and what each arm holds is handed to a sink
 /// whose signature spells its type by its `pncad::analysis` path — the
 /// engine's refusal and its budget, shared cell, certificate arm and
-/// side; the selection's refusal; the receipt and the widths. If one
+/// side, and a sliver's near part and its stranger; the selection's refusal; the receipt and the widths. If one
 /// stops being nameable that way, this stops compiling.
 #[test]
 fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
     use pncad::analysis::{
         CellBudget, CellReceipt, CertificateArm, ClearanceRefusal, DischargeWidths, EngineRefusal,
-        SelectionRefusal, SharedCell, Which,
+        NearPart, SelectionRefusal, SharedCell, StrangerPart, Which,
     };
     fn budget(b: &CellBudget) -> String {
         format!("{b:?}")
@@ -9881,6 +9881,21 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
     }
     fn side(w: &Which) -> &'static str {
         w.name()
+    }
+    fn stranger(s: &StrangerPart) -> &'static str {
+        match s {
+            StrangerPart::Edge(_) => "edge",
+            StrangerPart::Vertex(_) => "vertex",
+            StrangerPart::Face(_) => "face",
+        }
+    }
+    fn near(p: &NearPart) -> String {
+        format!(
+            "{} {} {}",
+            shared(&p.shared),
+            side(&p.of),
+            stranger(&p.stranger)
+        )
     }
     fn selection(r: &SelectionRefusal) -> String {
         r.payload()
@@ -9901,6 +9916,7 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
                     format!("{} {}", shared(c), arm(a))
                 }
                 EngineRefusal::EmptyScope { side: w } => side(w).to_owned(),
+                EngineRefusal::Sliver { near: Some(p), .. } => near(p),
                 other => other.name().to_owned(),
             },
             ClearanceRefusal::Selection(s) => selection(s),

@@ -71,6 +71,8 @@ use crate::rest_facts::{TiedVertex, Tier3Facts};
 pub(crate) struct Leaving<T: geom_core::Real> {
     pub(crate) he: HalfEdgeKey,
     pub(crate) edge: EdgeKey,
+    /// `he` is the edge's positive half: it leaves the edge's start.
+    plus: bool,
     dir: Vec3<T>,
     bend: Vec3<T>,
     extent: Lever<T>,
@@ -90,6 +92,7 @@ pub(crate) fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<Leav
     Some(Leaving {
         he,
         edge: h.edge,
+        plus,
         dir: deriv.normalize(),
         bend: geom_brep::curvature_vector(deriv, curve.walk_departure_deriv2(plus)),
         extent: geom_brep::edge_extent_inf(curve.carrier(), t0, t1),
@@ -369,6 +372,7 @@ pub(crate) fn read_tie<T: Decide>(
         return Ok(TiedVertex {
             sides: [x.he, y.he],
             edges: [x.edge, y.edge],
+            from_start: [x.plus, y.plus],
             ray: x.dir,
             kappa_rel: size,
             parting: square,
@@ -386,6 +390,7 @@ pub(crate) fn read_tie<T: Decide>(
     Ok(TiedVertex {
         sides: [x.he, y.he],
         edges: [x.edge, y.edge],
+        from_start: [x.plus, y.plus],
         ray: x.dir,
         kappa_rel: square.dot(across),
         parting: square,
@@ -658,6 +663,7 @@ mod rows {
         Leaving {
             he: KeyData::from_ffi(k | 1 << 32).into(),
             edge: KeyData::from_ffi(k | 1 << 32).into(),
+            plus: true,
             dir: dir.normalize(),
             bend,
             extent: lever(inf),
@@ -797,6 +803,39 @@ mod rows {
             (whole.across() - Vec3::new(0.0, -1.0, 0.0)).norm() < 1e-12,
             "read back, toward −y"
         );
+    }
+
+    /// **A tie keeps each side's end in that side's slot**
+    /// ([`crate::TiedVertex::from_start`] beside
+    /// [`crate::TiedVertex::edges`]): a line leaving the vertex from its
+    /// edge's start and an arc leaving it from its edge's end, read in
+    /// either order, with a horn and without, keep the line's end with
+    /// the line and the arc's with the arc. A reader asking a tie by an
+    /// edge's end ([`crate::injective`]'s lens and horn readings) finds
+    /// no tie, or the other end's, where the slots are swapped. Red if
+    /// either construction writes the ends out of the sides' order.
+    #[test]
+    fn a_tie_keeps_each_sides_end_in_its_slot() {
+        let n = Vec3::new(0.0, 0.0, 1.0);
+        let line = side::<f64>(1, [1.0, 0.0, 0.0], [0.0; 3], 1.0);
+        let arc = Leaving {
+            plus: false,
+            ..side::<f64>(2, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0)
+        };
+        for horn in [Some((face(), n)), None] {
+            let tie = read_tie(&line, &arc, horn, band()).unwrap();
+            assert_eq!(
+                (tie.edges(), tie.from_start()),
+                ([line.edge, arc.edge], [true, false]),
+                "the line first, horn {horn:?}"
+            );
+            let tie = read_tie(&arc, &line, horn, band()).unwrap();
+            assert_eq!(
+                (tie.edges(), tie.from_start()),
+                ([arc.edge, line.edge], [false, true]),
+                "the arc first, horn {horn:?}"
+            );
+        }
     }
 
     /// **Curvatures alike within the band refuse in band, at the shorter

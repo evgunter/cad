@@ -81,6 +81,10 @@ pub(crate) enum BoundSupport<T: geom_core::Real> {
         /// no longer than its arc, so a point at that arc length lies on
         /// the edge.
         extent: geom_core::Lever<T>,
+        /// The edge's reach from the base vertex, from below and from
+        /// above ([`crate::star::Departure::reach`]): what a cone of
+        /// directions reads the bound over ([`crate::link::Dir::of_bound`]).
+        reach: geom_brep::LeverBounds<T>,
         /// The edge's bend at the base vertex.
         bend: ConicBend<T>,
         /// The edge's arc out of the base vertex, where a witness point
@@ -101,7 +105,59 @@ pub(crate) enum BoundSupport<T: geom_core::Real> {
         /// The face's normal section's curvature vector along the
         /// bisector, `None` on a spline face.
         bend: Option<Vec3<T>>,
+        /// The extent a cone of directions reads it over, from below and
+        /// from above, or why it has none (`star::walk::Divider`'s).
+        reach: DividerReach<T>,
     },
+}
+
+/// **The extent a cone of directions reads a divider over**, from below
+/// and from above, or why the divider has none.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum DividerReach<T: geom_core::Real> {
+    /// The extent, from below and from above.
+    Over(geom_brep::LeverBounds<T>),
+    /// No extent, and why.
+    Without(NoReach),
+}
+
+/// **Why a divider has no extent in a cone of directions.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NoReach {
+    /// A ruling at a cone's apex: it bounds only the apex's own
+    /// sectors, rulings of one nappe, which no cone of directions holds.
+    ApexRuling,
+    /// A cut inside a piece whose far side along it the walk could not
+    /// bound from both sides (`star::walk::Star::cut_reach`).
+    CutWithoutFarSide,
+}
+
+impl NoReach {
+    /// What a reader that met it as an invariant says.
+    pub(crate) fn what(self) -> &'static str {
+        match self {
+            Self::ApexRuling => "a cone's apex ruling reached a cone of directions",
+            Self::CutWithoutFarSide => "a cut's far side has no extent",
+        }
+    }
+}
+
+impl<T: geom_core::Real> DividerReach<T> {
+    /// The extent, or why there is none.
+    pub(crate) fn over(self) -> Result<geom_brep::LeverBounds<T>, NoReach> {
+        match self {
+            Self::Over(reach) => Ok(reach),
+            Self::Without(why) => Err(why),
+        }
+    }
+
+    /// This reach on the value channel.
+    pub(crate) fn without_tangent(self) -> DividerReach<T::Value> {
+        match self {
+            Self::Over(reach) => DividerReach::Over(reach.without_tangent()),
+            Self::Without(why) => DividerReach::Without(why),
+        }
+    }
 }
 
 impl<T: geom_core::Real> BoundSupport<T> {
@@ -119,14 +175,21 @@ impl<T: geom_core::Real> BoundSupport<T> {
             Self::Extent(l) => BoundSupport::Extent(l.without_tangent()),
             #[cfg(not(test))]
             Self::Extent(_) => unreachable!("a probe bound is built by test rows alone"),
-            Self::Conic { extent, bend, arc } => BoundSupport::Conic {
+            Self::Conic {
+                extent,
+                reach,
+                bend,
+                arc,
+            } => BoundSupport::Conic {
                 extent: extent.without_tangent(),
+                reach: reach.without_tangent(),
                 bend: bend.without_tangent(),
                 arc: arc.map(ConicArc::without_tangent),
             },
-            Self::Bisector { arm, bend } => BoundSupport::Bisector {
+            Self::Bisector { arm, bend, reach } => BoundSupport::Bisector {
                 arm: arm.without_tangent(),
                 bend: bend.map(|b| b.map(v)),
+                reach: reach.without_tangent(),
             },
         }
     }
@@ -155,9 +218,10 @@ impl<T: geom_core::Real> BoundSupport<T> {
     /// The point that fixes a bound leaving `base` along `dir`: a line
     /// edge's far vertex, and any other bound's direction out to its
     /// reach ([`Self::lever`]) — a curved edge's departure tangent at
-    /// its extent, a probe's or a bisector's direction at its arm. A
-    /// gathered cone's rays and own edges are read at it
-    /// ([`crate::link::Cone::gathered`]).
+    /// its extent, a probe's or a bisector's direction at its arm. The
+    /// nappe readings at a cone's apex read a bound at it
+    /// (`boolean::fan::face_side_code`, `boolean::fan::nappe_classes`);
+    /// no cone of the link does.
     pub(crate) fn point(self, base: Point3<T>, dir: Vec3<T>) -> Point3<T> {
         match self {
             Self::Chord { far, .. } => far,
@@ -195,6 +259,7 @@ impl<T: Decide> BoundSupport<T> {
     ) -> Self {
         Self::Bisector {
             arm,
+            reach: DividerReach::Over(geom_brep::LeverBounds::Exact(arm)),
             bend: face.section(dir, n).map(|a| n * a),
         }
     }
@@ -205,6 +270,7 @@ impl<T: Decide> BoundSupport<T> {
     pub(crate) fn straight_bisector(arm: geom_core::Lever<T>) -> Self {
         Self::Bisector {
             arm,
+            reach: DividerReach::Over(geom_brep::LeverBounds::Exact(arm)),
             bend: Some(Vec3::zero()),
         }
     }
@@ -1550,6 +1616,7 @@ mod tests {
             tangent.normalize() * extent.length(),
             BoundSupport::Conic {
                 extent,
+                reach: geom_brep::LeverBounds::Exact(extent),
                 bend,
                 arc: ConicArc::on(&carrier, 0.0, span),
             },
@@ -2072,6 +2139,7 @@ mod tests {
                         (
                             BoundSupport::Conic {
                                 extent,
+                                reach: geom_brep::LeverBounds::Exact(extent),
                                 bend,
                                 arc: ConicArc::on(&carrier, 0.0, span),
                             },
@@ -2187,6 +2255,7 @@ mod tests {
                 tangent.normalize() * extent.length(),
                 BoundSupport::Conic {
                     extent,
+                    reach: geom_brep::LeverBounds::Exact(extent),
                     bend,
                     arc: ConicArc::on(&carrier, 0.0, span),
                 },
@@ -2398,6 +2467,7 @@ mod tests {
             tangent.normalize() * extent.length(),
             BoundSupport::Conic {
                 extent,
+                reach: geom_brep::LeverBounds::Exact(extent),
                 bend,
                 arc: ConicArc::on(&carrier, 0.0, span),
             },

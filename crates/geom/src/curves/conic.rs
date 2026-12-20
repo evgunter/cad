@@ -1607,7 +1607,8 @@ impl<T: Real> Ellipse<T> {
     /// `u_ref·semi_u` and `v_ref·semi_v`, `v_ref = axis × u_ref`, which
     /// [`Conic::point_at`] reads every point from: perpendicular by
     /// construction, and no centre is derived.
-    pub(crate) fn gauge_at(&self, theta: T) -> EllipseGauge<T> {
+    #[must_use]
+    pub fn gauge_at(&self, theta: T) -> EllipseGauge<T> {
         EllipseGauge::through(
             self.point_at(theta),
             self.basis(theta).0,
@@ -2558,7 +2559,7 @@ mod tests {
     /// with `sin θ₀·sin θ = 0` are exact and charged nothing
     /// ([`super::Turn`]). The second offset's is the sine's ulp alone.
     /// Off a vertex, at `(0.6, 0.8)`, each product and sum is charged its
-    /// rounding. `mul_add` reads the square's rounding exactly, and the
+    /// rounding. `two_product` reads the square's rounding exactly, and the
     /// charge held for it covers that reading. Red where the square's
     /// rounding is uncharged, where either sine's ulp is, where a vertex
     /// phase's exact products are charged, and where a general phase's
@@ -2580,7 +2581,7 @@ mod tests {
                  {sines_share:e} and the square's {squares:e}, its exact products uncharged",
                 first.error
             );
-            let rounding = sh.mul_add(sh, -(sh * sh)).abs();
+            let rounding = geom_core::exact::two_product(sh, sh).1.abs();
             assert!(
                 2.0 * rounding <= squares,
                 "θ {theta}: the square's charge covers its rounding"

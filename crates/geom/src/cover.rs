@@ -42,11 +42,14 @@ use geom_core::{Bounds, Point3, Real, RigidMotion, UnitVec3, Vec3};
 use crate::curves::boxes::ArcWindow;
 use crate::{Conic, CurveKind, Ellipse, Frame, Line, SurfaceKind};
 
+mod carrier;
 #[cfg(test)]
 mod chart_rows;
 mod gauge;
 mod readings;
-pub(crate) use gauge::{EllipseGauge, semi_axes};
+pub use carrier::{arc_off_cone_or_torus, cone_lines, least_magnitude};
+pub use gauge::EllipseGauge;
+pub(crate) use gauge::semi_axes;
 pub use readings::{Apex, SPLINE_PIECES, is_direction};
 #[cfg(test)]
 mod tests;

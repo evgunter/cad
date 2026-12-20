@@ -4274,3 +4274,44 @@ I read the diff myself (orchestrator's-read tier). Hosted run 49199949950 is gre
   - Five unit rows: kinds 1–3, the door's panic, and the `fold` defect. Kind 1 is no longer blocked on this PR; it waits on the reader door with kinds 2 and 3.
 - **The fork-log row is complete:** Ev's decision, the match (both designers' agreed final state; the `[verdicts]` text is Ev's re-placement), and the mapping (bytes 253, 97: Fable 5.2 = A, Opus 5.5 = B).
 - 2026-12-15 — (PICKUP orchestrator) Filed `the-seat-digests-of-four-documents-moved-at-9108-and-are-pinned-unjudged` (P1, M). PR 9108 moved the seat4/7/8 digests of `die_fillet`, `cut_cylinder`, `boss_union` and `kitchen_sink` (bisected on hosted probes). They are pinned at main's reading and the bodies are unjudged. A lead from 9108's own body: `recertify` now always derives instead of reading a matching record.
+
+## 2026-12-19 16:29 UTC: seat digests close (PR 9608)
+
+- **All four bodies are right, and none moved.** PR 9108 renamed the type of `EdgeCurve`'s `turn` (`CertifiedTurn` → `SpanTurn`), and the digest's `canonical` keeps type names, so every document with a periodic edge moved its hash. The lane dumped the exact text the digest feeds at `4a190a50144^1` and `4a190a50144`; with the rename undone, the dumps are byte-identical for all four documents. The `recertify` lead is refuted: the digest feeds no row certificate.
+- **Tier changed, from a single FULL review on Fable to the orchestrator's read.** The FULL tier was set because a wrong judgement of a moved body pins it as right. The report made the judgement a mechanical fact (nothing in the body moved), shown by a check that cannot pass on a moved body, and I confirmed the rename at `4a190a50144` myself. So no judgement of a body's correctness is left to review. The diff is three doc paragraphs and the row.
+- Hosted run 50506459086 green, slow set included; constants unchanged (main's values are the judged ones). Implementer Opus 5.5, `session_013QoYWVyJd58cCsCWgGfb6h`.
+
+## 2026-12-19 16:37 UTC: piece-sort closes (PR 9127)
+
+- ONEROUND's PR 9016 merged 2026-12-15; PR 9127 was retargeted to main and the lane merged main (`f4a0f3d9b7`). I read what the merge wrote by hand and accepted it, including one move: `assert_copies_alike` went from `src` to the test helper module `crates/topo/tests/dual_copies/mod.rs`. The new `CertifiedEnclosure` bound on `copy_out::stored_differences` made it a compound bound the bounds allowlist refuses, and its only callers are integration rows. Also `CopyStop::NullScaffold` → `NoCarrier`, after main's renames.
+- 9016's final form changed nothing for this unit. `rounding_bound` is no longer reached by production code and stays for ONEROUND's row (it needs Ev's sign-off on a README clause).
+- The review tier was a single review, delivered and adjudicated on 12-13; the closing list was taken then. Hosted run 50509117531 is green at every job. Merged with today's main (doc and tracker changes only since that head).
+
+## 2026-12-20 01:30 UTC: line pair lands (PR 9083)
+
+I read the second fix pass's delta (`c03d65762e..30a022676c`):
+- The seam retrim takes `Along` for the line×line fillet, and the chord for the mixed one.
+- The dead `Reached` write is gone, and `set_leaving` has no unset arm.
+- The door's read-back has a row, which forges a stride.
+
+Item 8 (one rule for `Along` and a trimmed hop) was argued with a measurement, and I accept it. Under that rule, hosted run 50533812022 refused a pinned hairpin at ε 1e-12. The separating sentence is now in the code.
+
+Item 10 (no new error kind for an unreachable state) is accepted.
+
+Hosted run 50543962795 is green in every job, and closure passes 11,931 of 11,931. `sym_9`'s two pins are main's own move, and this unit moves neither; the main-red row carries the measurement. Inherited reds are filed on GREEN.
+
+Merged with main brought in, and the second-reviewer row as the last commit.
+
+## 2026-12-20 03:40 UTC: read door lands (PR 8459)
+
+The last push closed the bare-parameter gap. A value minted by `Sym::param` with no bracket, and bracketed later, counts as a move (`Memo::minted_bare`). The door then answers `Zero` only where the new enclosure alone reads it. A new row is red under the mutant that ignores the mark. No production caller mints a bare parameter, and the corpus cost is unchanged. The orchestrator read the delta (`78e43d8685..4d369e134f`) and found it sound.
+
+The implementer did not take the 00:20Z message literally ("any bracket recorded in a session that already read something"), since that would count every `param_over` parameter's first bracket as a move and drop every mixed-end zero after it. That reading is right: the gap was the bare mint, and the mark closes it.
+
+Hosted run 50566371578 on `4d369e134f` is green in every job. The kernel passes 15,452 of 15,452 at three ε; the slow set 208 of 208, the census passing since main re-pinned it. Merged with main, and the second-reviewer row as the last commit. The final tally is 2, both R2 over R1 (the reasons are in the row).
+
+Closing the door fires its triggers. The 23 rows parked on it alone open. Of its two passengers:
+- `nothing-stops-a-new-reader-...-outside-the-read-door` closes with it: `scripts/gates/read-door.sh` marks every sign read in the tier and holds the value channel (`Sym::value`) behind clippy's `disallowed-methods` with a class per site. The fix pass named the gate's blind spots.
+- `code-docs-and-design-pages-off-pr-7852s-diff-...` stands on its own, open: the PR changed no design page, so those re-wordings are still owed.
+
+The merged tree (main `c9c9097097`'s merge) passes the door's 33 rows and `certified_endpoint_census` locally.
