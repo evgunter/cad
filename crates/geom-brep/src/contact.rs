@@ -809,21 +809,60 @@ fn factor_touch<T: Decide>(
     touch(form_bounds(&f.form, norms).2, f.touching, band)
 }
 
-/// Whether a factor is decided off zero with `sign` at its crossing arm.
+/// A factor decided off zero with `sign` at its crossing arm.
+///
+/// # Errors
+///
+/// The decision's escalation, or the arm unread.
 fn factor_crosses<T: Decide>(
     f: &Factor<'_, T>,
-    sign: NonzeroSign,
+    sign: Sign,
     norms: (T, T),
     band: Band,
-) -> bool {
+) -> Result<(), Indeterminate> {
     let (positive, negative, _) = form_bounds(&f.form, norms);
     let x = match sign {
-        NonzeroSign::Positive => positive,
-        NonzeroSign::Negative => negative,
+        Sign::Negative => negative,
+        Sign::Positive | Sign::Zero => positive,
     };
-    f.crossing.get().is_some_and(|arm| {
-        crate::dihedral::decide_positive(CONTACT_CROSSING, Margin::levered(x, arm), band).is_ok()
-    })
+    let arm = f
+        .crossing
+        .get()
+        .ok_or_else(|| crate::dihedral_side::unread(CONTACT_CROSSING, band))?;
+    crate::dihedral::decide_positive(CONTACT_CROSSING, Margin::levered(x, arm), band).map(|_| ())
+}
+
+/// **The crossing's sign over `factors`**: positive, then negative, each
+/// where every factor is decided off zero with it ([`factor_crosses`]).
+/// The reader door's question, which records its answer once; every
+/// `CONTACT_CROSSING` decision is one of its attempts, so the door's
+/// name is the decision's.
+fn crossing_sign<T: Decide>(
+    factors: &[Factor<'_, T>],
+    norms: (T, T),
+    band: Band,
+) -> Option<NonzeroSign> {
+    let read = geom_core::k_stats::read_in_turn(
+        CONTACT_CROSSING,
+        [Sign::Positive, Sign::Negative],
+        |sign| {
+            Ok::<_, core::convert::Infallible>(
+                factors
+                    .iter()
+                    .try_for_each(|f| factor_crosses(f, sign, norms, band))
+                    .map(|()| sign)
+                    .map_err(|cause| geom_core::k_stats::Ended {
+                        ending: cause.into(),
+                        report: (),
+                    }),
+            )
+        },
+    );
+    match read {
+        Ok(Ok(Sign::Positive)) => Some(NonzeroSign::Positive),
+        Ok(Ok(Sign::Negative)) => Some(NonzeroSign::Negative),
+        _ => None,
+    }
 }
 
 /// **One piece's class**: a touch where any factor of its margin is
@@ -851,10 +890,8 @@ fn classify<T: Decide>(
             }
         }
     }
-    for sign in [NonzeroSign::Positive, NonzeroSign::Negative] {
-        if factors.iter().all(|f| factor_crosses(f, sign, norms, band)) {
-            return PieceRead::Crossing(sign);
-        }
+    if let Some(sign) = crossing_sign(&factors, norms, band) {
+        return PieceRead::Crossing(sign);
     }
     PieceRead::Undecided(
         cause.unwrap_or_else(|| crate::dihedral_side::unread(CONTACT_CROSSING, band)),
@@ -956,11 +993,9 @@ fn end_read<T: Decide>(
         let closing = f
             .closes_at(end)
             .then(|| end_read_factor(f, norms, end, band));
-        let read = closing.flatten().or_else(|| {
-            [NonzeroSign::Positive, NonzeroSign::Negative]
-                .into_iter()
-                .find(|&s| factor_crosses(f, s, norms, band))
-        })?;
+        let read = closing
+            .flatten()
+            .or_else(|| crossing_sign(core::slice::from_ref(f), norms, band))?;
         if sign.is_some_and(|s| s != read) {
             return None;
         }
@@ -1012,10 +1047,8 @@ fn record<T: Decide>(
         PieceRead::Closing(_, end) => {
             let _recorded = end_read(p, end, arms, faces, band);
         }
-        PieceRead::Crossing(sign) => {
-            for f in &factors(p, arms, faces) {
-                let _recorded = factor_crosses(f, sign, norms, band);
-            }
+        PieceRead::Crossing(_) => {
+            let _recorded = crossing_sign(&factors(p, arms, faces), norms, band);
         }
         PieceRead::Touching | PieceRead::Undecided(_) => {
             for f in &factors(p, arms, faces) {
