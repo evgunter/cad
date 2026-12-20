@@ -65,3 +65,10 @@
   - Holds the door over "zero by construction", which overclaims by the vertex residual.
   - Confidence: the means likely; the final state sure.
 - **Further measurement, dispatched 10:36Z** (B's §2; the share-nothing lane, `embed/moving-corner-scope-measure`): the V notch at ±0.05/±0.1 with the switch on, classified by stop; the plate V tip and the slot floor, with the switch off and on.
+- **A, round 1** (`A-report-r1.md`, 10:31Z):
+  - Moves to building the one read now: the corner's offset from a separator listing its vertex, read at the lane scalar through E12's door and decided within ε, not set to zero. One shape is a per-face, per-vertex offset δ, with `corner_value` reading n·δ.
+  - "The whole lane at the pair" stays the stated end state, not work for now.
+  - Ratified text: none. A withdraws its E7 and bracket-sentence suggestions; if this goes to Ev, it is as a report that PR 8421's deferred lane is crossed.
+  - Falsified: its own sin(turn) fit; B's frame premise; C's "the corner is spelled from the same stored vertex".
+  - Must-refuse rows at topo level: a crossing at some member; a real residual; a listed but unanchored vertex; parity; a member row.
+- **After round 1 (A and B in):** A and B now agree on the means (E12's door at the order-zero read, not zero by construction) and on no change of principle. They differ only on whether the order-zero "Today's means" sentence is reworded (B) or left (A). C is pending.
