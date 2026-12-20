@@ -101,6 +101,10 @@ mod a_tilted_cut_is_read_through_the_door_interval;
 mod a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip;
 #[path = "a_turned_discs_union_refuses_on_the_widened_copy.rs"]
 mod a_turned_discs_union_refuses_on_the_widened_copy;
+#[path = "a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval.rs"]
+mod a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval;
+#[path = "a_zero_width_replay_records_alike_with_the_read_door_open_or_shut_interval.rs"]
+mod a_zero_width_replay_records_alike_with_the_read_door_open_or_shut_interval;
 #[path = "aligned_overlap_quiets.rs"]
 mod aligned_overlap_quiets;
 #[path = "asm1_identity_pins.rs"]
