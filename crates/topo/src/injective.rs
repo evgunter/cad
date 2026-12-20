@@ -2324,7 +2324,10 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
         Axis::V => fy,
     };
     let second = match psi.linear() {
-        Some(n) => p.dotted(n, p.x, p.y).of.twice(axis),
+        Some(n) => {
+            let _site = ReviewSite::at("curving");
+            p.dotted(n, p.x, p.y).of.twice(axis)
+        }
         None => {
             let (fw, fww) = p.along_twice(axis);
             psi.second(p.whole(), fw, fww)?
@@ -2373,6 +2376,7 @@ fn cornered(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band: Band) -> O
     let sign = at(xs.into() * ys.into());
     let (gaa, gbb, gab) = match psi.linear() {
         Some(n) => {
+            let _site = ReviewSite::at("cornered");
             let d = p.dotted(n, p.x, p.y).of;
             (d.xx, d.yy, d.xy * sign)
         }
@@ -3676,6 +3680,32 @@ enum Map {
     },
 }
 
+thread_local! {
+    static REVIEW_SITE: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") };
+}
+struct ReviewSite(&'static str);
+impl ReviewSite {
+    fn at(site: &'static str) -> Self {
+        Self(REVIEW_SITE.with(|s| s.replace(site)))
+    }
+}
+impl Drop for ReviewSite {
+    fn drop(&mut self) {
+        REVIEW_SITE.with(|s| s.set(self.0));
+    }
+}
+fn review_world() -> bool {
+    geom::surfaces::along::review_mutant("world")
+        || REVIEW_SITE.with(|s| match s.get() {
+            "curving" => geom::surfaces::along::review_mutant("world_curving"),
+            "cornered" => geom::surfaces::along::review_mutant("world_cornered"),
+            "corner" => geom::surfaces::along::review_mutant("world_corner"),
+            "rates" => geom::surfaces::along::review_mutant("world_rates"),
+            "monotone" => geom::surfaces::along::review_mutant("world_monotone"),
+            _ => false,
+        })
+}
+
 impl Map {
     /// **The chain rule through the map**: a chart's first and second
     /// partials in its own coordinates `(u, v)` taken to presentation
@@ -3690,6 +3720,7 @@ impl Map {
         let Self::Affine { a, b, .. } = self else {
             return j;
         };
+        let (a, b) = if geom::surfaces::along::review_mutant("transposed") { ([a[0], b[0]], [a[1], b[1]]) } else { (a, b) };
         let first = |d: [Interval; 2]| j.x * d[0] + j.y * d[1];
         let second = |d: [Interval; 2], e: [Interval; 2]| {
             j.xx * (d[0] * e[0]) + j.xy * (d[0] * e[1] + d[1] * e[0]) + j.yy * (d[1] * e[1])
@@ -4103,20 +4134,30 @@ impl<'a> Presented<'a> {
             }
             k
         };
-        if let Some((_, _, d)) = self
+        let world = review_world();
+        let check = geom::surfaces::along::review_mutant("cache_check");
+        let hit = self
             .cache
             .dotted
             .borrow()
             .iter()
             .find(|(k, o, _)| *k == key && (*o == order || *o == Order::Second))
+            .map(|(_, o, d)| (*o, *d));
+        if let Some((_, d)) = hit
+            && !world
+            && !check
+            && !geom::surfaces::along::review_mutant("no_cache")
         {
-            return *d;
+            return d;
         }
         let (u, v) = self.chart(iv(x), iv(y));
-        let read = match self
-            .surface
-            .jet_along(n, (u.lo(), u.hi()), (v.lo(), v.hi()))
-        {
+        let framed_read = if world {
+            None
+        } else {
+            self.surface
+                .jet_along(n, (u.lo(), u.hi()), (v.lo(), v.hi()))
+        };
+        let read = match framed_read {
             Some(j) => Dotted {
                 of: self.map.chained(Partials {
                     x: j.du,
@@ -4153,6 +4194,26 @@ impl<'a> Presented<'a> {
                 }
             }
         };
+        if let Some((o, d)) = hit
+            && check
+        {
+            let bits = |p: &Partials<Interval>, all: bool| {
+                let mut v = vec![p.x.lo(), p.x.hi(), p.y.lo(), p.y.hi(), p.xy.lo(), p.xy.hi()];
+                if all {
+                    v.extend([p.xx.lo(), p.xx.hi(), p.yy.lo(), p.yy.hi()]);
+                }
+                v.into_iter().map(f64::to_bits).collect::<Vec<_>>()
+            };
+            let all = d.framed || (o == order);
+            assert!(
+                d.framed == read.framed && bits(&d.of, all) == bits(&read.of, all),
+                "review cache check: a cached reading {d:?} ({o:?}) differs from a fresh one {read:?} ({order:?})"
+            );
+            return d;
+        }
+        if world || geom::surfaces::along::review_mutant("no_cache") {
+            return read;
+        }
         let mut cache = self.cache.dotted.borrow_mut();
         if cache.len() == 8 {
             cache.remove(0);
@@ -19375,8 +19436,9 @@ fn rates_on<const N: usize>(
     };
     let c1 = c1_chart(p.surface);
     let order = if c1 { Order::Second } else { Order::First };
+    let _site = ReviewSite::at("rates");
     let Dotted { of: d, framed } = p.dotted_to(order, n, x, y);
-    if framed || !c1 {
+    if framed || !c1 || geom::surfaces::along::review_mutant("no_meet") {
         return axes.map(|axis| d.along(axis));
     }
     let (xm, ym) = (geom::mid_param(x.0, x.1), geom::mid_param(y.0, y.1));
@@ -20271,6 +20333,7 @@ fn sign_on(
             if !((side(*s, a) && side(*t, b)) || banded()) {
                 return None;
             }
+            let _site = ReviewSite::at("corner");
             let sine = p.dotted_first(n, p.x, p.y).of.xy / (n.norm() * fxy.norm());
             departing(sine * at(Side::into(*s) * Side::into(*t)))
         }
@@ -24018,6 +24081,7 @@ pub(crate) fn monotone(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)
     let (i11, i12, i22) = (r22 / rdet, -r12 / rdet, r11 / rdet);
     let l1 = lift(a * i11 + b * i12);
     let l2 = lift(a * i12 + b * i22);
+    let _site = ReviewSite::at("monotone");
     let rect = Presented::bare(surface, u, v);
     let (j1, j2) = (
         rect.dotted_first(l1, u, v).of,

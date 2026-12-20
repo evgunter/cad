@@ -4,6 +4,13 @@
 use geom_core::{Bounds, Interval, Real, Vec3};
 
 use super::Surface;
+
+/// Reviewer switch (PR 9652 delta check): `CAD_REVIEW_MUTANT`.
+#[doc(hidden)]
+pub fn review_mutant(name: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("CAD_REVIEW_MUTANT").unwrap_or_default()) == name
+}
 use crate::curves::boxes::ArcWindow;
 use crate::frame::Frame;
 
@@ -78,12 +85,26 @@ impl Surface<Interval> {
         );
         let harmonic = |p: Interval, q: Interval| {
             let (lo, hi) = window.extent(zero, p, q);
+            if review_mutant("ends") {
+                let at = |t: f64| {
+                    let (s, c) = Interval::from_f64(t).sin_cos();
+                    p * c + q * s
+                };
+                let (a, b) = (at(u.0), at(u.1));
+                return Some(Interval::from_bounds(a.lo().min(b.lo()), a.hi().max(b.hi())));
+            }
             (lo.is_certified() && hi.is_certified())
                 .then(|| Interval::from_bounds(lo.lo(), hi.hi()))
         };
         // `(R(u), T(u), z)` over the window.
         let legs = |frame: &Frame<Interval>| {
             let (p, q) = (n.dot(frame.u_ref()), n.dot(frame.v_ref()));
+            if review_mutant("leg_sign") {
+                return Some((harmonic(p, q)?, harmonic(-q, p)?, n.dot(frame.axis())));
+            }
+            if review_mutant("cos_sin") {
+                return Some((harmonic(q, p)?, harmonic(q, -p)?, n.dot(frame.axis())));
+            }
             Some((harmonic(p, q)?, harmonic(q, -p)?, n.dot(frame.axis())))
         };
         // A revolved circle of radius `minor` about a centre `major` off
@@ -96,7 +117,7 @@ impl Surface<Interval> {
                 du: t * reach,
                 dv: (z * c_v - r * s_v) * minor,
                 duu: -(r * reach),
-                duv: -(t * (minor * s_v)),
+                duv: if review_mutant("no_cross") { zero } else { -(t * (minor * s_v)) },
                 dvv: -((r * c_v + z * s_v) * minor),
             })
         };
@@ -125,7 +146,7 @@ impl Surface<Interval> {
                     du: t * (v * s_a),
                     dv: z * c_a + r * s_a,
                     duu: -(r * (v * s_a)),
-                    duv: t * s_a,
+                    duv: if review_mutant("no_cross") { zero } else { t * s_a },
                     dvv: zero,
                 }
             }
