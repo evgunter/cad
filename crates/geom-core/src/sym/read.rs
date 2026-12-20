@@ -227,6 +227,28 @@ pub(super) fn read(
     })
 }
 
+/// **A moving value's ends, read through the door** (E12: a value whose
+/// expression holds a parameter bracketed with real width is read
+/// through its expression, its ends included): `value`, the value's
+/// valid enclosure over the box, met with its expression's first-order
+/// enclosure over the leaf's brackets. `None` where the door is shut
+/// for `node` (nothing in its expression moves, so `value` is its read),
+/// where `value` is not valid, or where the method declines or misses
+/// `value`: the value's own enclosure stands there.
+pub(super) fn bracket(node: SymId, value: Interval) -> Option<Interval> {
+    if !value.is_certified() {
+        return None;
+    }
+    SESSION.with(|s| {
+        let mut slot = s.borrow_mut();
+        let sess = slot.as_mut()?;
+        if !opens(sess, node) {
+            return None;
+        }
+        meet(value, first_order(sess, node, Domain::Held)?)
+    })
+}
+
 /// **Whether the door is open for `node`**: the one place its condition
 /// is written. It is open where the session's rules leave it open
 /// ([`super::SymRules::read_door`]) and the node's expression reaches a
