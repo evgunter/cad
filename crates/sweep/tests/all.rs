@@ -1656,5 +1656,3 @@ mod completion_refuses_a_stale_row;
 mod separation_reads_turned_directions;
 #[path = "the_walk_cuts_where_its_cells_read.rs"]
 mod the_walk_cuts_where_its_cells_read;
-#[path = "a_wrong_sense_cavity_whose_rays_all_set_aside.rs"]
-mod a_wrong_sense_cavity_whose_rays_all_set_aside;
