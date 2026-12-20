@@ -1,0 +1,42 @@
+PROBE-FAR far=0e0 turned=false: asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 23, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 13, by_kind: 5, abandoned: 0 }
+PROBE-FAR far=0e0 turned=true: asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 23, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 13, by_kind: 5, abandoned: 0 }
+PROBE-FAR far=1e1 turned=false: asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 23, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 13, by_kind: 5, abandoned: 0 }
+PROBE-FAR far=1e1 turned=true: asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 23, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 13, by_kind: 5, abandoned: 0 }
+PROBE-FAR far=1e2 turned=false: asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 23, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 13, by_kind: 5, abandoned: 0 }
+PROBE-FAR far=1e2 turned=true: asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 23, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 13, by_kind: 5, abandoned: 0 }
+PROBE-FAR far=3e2 turned=false: asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 23, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 13, by_kind: 5, abandoned: 0 }
+PROBE-FAR far=3e2 turned=true: asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 23, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 13, by_kind: 5, abandoned: 0 }
+        PASS [   0.073s] (1/3) topo injective::corner_on_its_edge_rows::review_probes::probe_an_f64_prism_far_from_the_origin_with_the_read_on_and_off
+PROBE-E2E turned=false w=0e0: faces 5 on_plane facts 18 asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 23, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 13, by_kind: 5, abandoned: 0 }
+PROBE-E2E turned=false w=1e-13: faces 5 on_plane facts 18 asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 23, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 13, by_kind: 5, abandoned: 0 }
+PROBE-E2E turned=false w=1e-11: faces 5 on_plane facts 18 asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 23, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 13, by_kind: 5, abandoned: 0 }
+PROBE-E2E turned=false w=2e-11: faces 5 on_plane facts 18 asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 27, violated: 0, within: 0, refused: 0, splits: 13, outside: 0, certified: 16, by_kind: 5, abandoned: 0 }
+PROBE-E2E turned=false w=4e-11: not geometric (2 errors, first Some("PlanarBoundaryEscalated { face: FaceKey(4v1), edge: EdgeKey("))
+PROBE-E2E turned=false w=6e-11: the fixture's mint refused the body
+PROBE-E2E turned=false w=8e-11: the fixture's mint refused the body
+PROBE-E2E turned=false w=9e-11: the fixture's mint refused the body
+PROBE-E2E turned=false w=1e-10: the fixture's mint refused the body
+PROBE-E2E turned=true w=0e0: faces 5 on_plane facts 18 asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 23, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 13, by_kind: 5, abandoned: 0 }
+PROBE-E2E turned=true w=1e-13: faces 5 on_plane facts 18 asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 23, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 13, by_kind: 5, abandoned: 0 }
+PROBE-E2E turned=true w=1e-11: faces 5 on_plane facts 18 asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 34, violated: 0, within: 0, refused: 0, splits: 20, outside: 0, certified: 20, by_kind: 5, abandoned: 0 }
+PROBE-E2E turned=true w=2e-11: faces 5 on_plane facts 18 asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 36, violated: 0, within: 0, refused: 0, splits: 22, outside: 0, certified: 22, by_kind: 5, abandoned: 0 }
+PROBE-E2E turned=true w=4e-11: the fixture's mint refused the body
+PROBE-E2E turned=true w=6e-11: the fixture's mint refused the body
+PROBE-E2E turned=true w=8e-11: the fixture's mint refused the body
+PROBE-E2E turned=true w=9e-11: the fixture's mint refused the body
+PROBE-E2E turned=true w=1e-10: the fixture's mint refused the body
+        PASS [   0.151s] (2/3) topo injective::corner_on_its_edge_rows::review_probes::probe_an_interval_prism_of_wide_vertices_end_to_end
+PROBE8 f64 box turned=false asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 }
+PROBE8 Interval box turned=false asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 }
+PROBE8 f64 box turned=true asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 }
+PROBE8 Interval box turned=true asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 18, discharged: 30, violated: 0, within: 0, refused: 0, splits: 12, outside: 0, certified: 16, by_kind: 6, abandoned: 0 }
+PROBE8 f64 acute turned=false asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 23, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 13, by_kind: 5, abandoned: 0 }
+PROBE8 Interval acute turned=false asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 23, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 13, by_kind: 5, abandoned: 0 }
+PROBE8 f64 acute turned=true asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 23, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 13, by_kind: 5, abandoned: 0 }
+PROBE8 Interval acute turned=true asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 14, discharged: 23, violated: 0, within: 0, refused: 0, splits: 9, outside: 0, certified: 13, by_kind: 5, abandoned: 0 }
+PROBE8 f64 ell turned=false asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 26, discharged: 60, violated: 0, within: 0, refused: 0, splits: 34, outside: 0, certified: 29, by_kind: 8, abandoned: 0 }
+PROBE8 Interval ell turned=false asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 26, discharged: 60, violated: 0, within: 0, refused: 0, splits: 34, outside: 0, certified: 29, by_kind: 8, abandoned: 0 }
+PROBE8 f64 ell turned=true asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 31, discharged: 77, violated: 0, within: 0, refused: 0, splits: 46, outside: 0, certified: 39, by_kind: 8, abandoned: 0 }
+PROBE8 Interval ell turned=true asked=0 fired=0 verdict=Embedded receipt=CellReceipt { candidates: 31, discharged: 77, violated: 0, within: 0, refused: 0, splits: 46, outside: 0, certified: 39, by_kind: 8, abandoned: 0 }
+        PASS [   0.227s] (3/3) topo injective::corner_on_its_edge_rows::review_probes::probe_f64_and_interval_prisms_with_the_read_on_and_off
+     Summary [   0.472s] 3 tests run: 3 passed, 4678 skipped

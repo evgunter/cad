@@ -8183,7 +8183,8 @@ fn present_plane<'a>(
     // presents its corner off that edge ([`CornerEdge`]).
     let corner_edge = |e: usize| {
         let edge = b.edges.get(e)?.key;
-        let on_plane = b.facts.as_ref().is_some_and(|f| f.on_plane.contains(&edge));
+        let on_plane = b.facts.as_ref().is_some_and(|f| f.on_plane.contains(&edge))
+            || review_probe::mutant("on_plane_true_at_presentation");
         Some(CornerEdge { edge, on_plane })
     };
     // **The quadrant at `vtx`** of the frame `f`, `e1` along `x` and `e2`
@@ -19683,17 +19684,41 @@ fn corner_on_its_edge(
     (s, t): (Side, Side),
     band: Band,
 ) -> bool {
-    let (Some(built), Some(from)) = (on.built, p.corner_edge) else {
+    review_probe::ASKED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    if review_probe::mutant("off") {
+        return false;
+    }
+    let Some(from) = p.corner_edge else {
         return false;
     };
-    let at_origin = matches!((s, t), (Side::XLo, Side::YLo)) && p.x.0 == 0.0 && p.y.0 == 0.0;
+    let built_edge = match on.built {
+        Some(built) => built.edge(),
+        None if review_probe::mutant("provenance_ignored") => from.edge,
+        None => return false,
+    };
+    let built_edge = if review_probe::mutant("provenance_ignored")
+        || review_probe::mutant("other_edge_kept")
+    {
+        from.edge
+    } else {
+        built_edge
+    };
+    let from = CornerEdge {
+        on_plane: from.on_plane || review_probe::mutant("no_check5"),
+        ..from
+    };
+    let at_origin = (matches!((s, t), (Side::XLo, Side::YLo)) && p.x.0 == 0.0 && p.y.0 == 0.0)
+        || review_probe::mutant("origin_dropped");
     let (Psi::Linear { n, .. }, Map::Affine { o, .. }, Surface::Plane { frame }) =
         (*psi, p.map, p.surface)
     else {
         return false;
     };
-    if built.edge() != from.edge || !from.on_plane || !at_origin {
+    if built_edge != from.edge || !from.on_plane || !at_origin {
         return false;
+    }
+    if review_probe::mutant("slack_dropped") {
+        return true;
     }
     let (u, v) = (frame.u_ref(), frame.v_ref());
     let (g11, g12, g22) = (u.dot(u), u.dot(v), v.dot(v));
@@ -19702,7 +19727,28 @@ fn corner_on_its_edge(
     // frame however wide the corner's chart point is.
     let (m11, m12, m22) = (at(1.0) - g22 / det, g12 / det, at(1.0) - g11 / det);
     let z = [m11 * o[0] + m12 * o[1], m12 * o[0] + m22 * o[1]];
-    is_zero(n.dot(u * z[0] + v * z[1]) / n.norm(), band)
+    let slack = if review_probe::mutant("no_norm_division") {
+        n.dot(u * z[0] + v * z[1])
+    } else {
+        n.dot(u * z[0] + v * z[1]) / n.norm()
+    };
+    let read = is_zero(slack, band);
+    if read {
+        review_probe::FIRED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+    read
+}
+
+/// REVIEW PROBE (not for merge): one build, every mutant switched by the
+/// environment variable `REVIEW_MUTANT`, and counters of the new read.
+pub(crate) mod review_probe {
+    use std::sync::atomic::AtomicUsize;
+    pub(crate) static ASKED: AtomicUsize = AtomicUsize::new(0);
+    pub(crate) static FIRED: AtomicUsize = AtomicUsize::new(0);
+    pub(crate) fn mutant(name: &str) -> bool {
+        static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        M.get_or_init(|| std::env::var("REVIEW_MUTANT").unwrap_or_default()) == name
+    }
 }
 
 /// **Whether a zero side or curve that runs past the shared cell is
@@ -22435,10 +22481,22 @@ fn planes_through(
             && rest.iter().all(|(_, e)| one_line(first.1, *e))
             && chained(&rims)
         {
-            let (psi, _) = about(*first, r0)?;
+            let (psi, minted) = about(*first, r0)?;
             let (exact, other): (Vec<&Rim>, Vec<&Rim>) =
                 rims.iter().partition(|s| one_stored_line(r0, s));
-            return Some((psi, banded_on(through(&exact), &other)));
+            let built = minted
+                .built
+                .filter(|_| review_probe::mutant("chain_built"));
+            return Some((
+                psi,
+                banded_on(
+                    On {
+                        built,
+                        ..through(&exact)
+                    },
+                    &other,
+                ),
+            ));
         }
         match (lines.as_slice(), rims.as_slice()) {
             ([], []) => {

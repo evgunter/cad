@@ -1,0 +1,37 @@
+=== none
+     Summary [  21.633s] 4311 tests run: 4311 passed, 368 skipped
+=== off
+     Summary [  20.084s] 4311 tests run: 4306 passed, 5 failed, 368 skipped
+topo injective::corner_on_its_edge_rows::a_corner_off_the_edge_its_plane_was_built_through_reads_zero_where_its_value_does_not
+topo injective::corner_on_its_edge_rows::a_corner_placed_through_a_frame_not_read_orthonormal_reads_its_slack
+topo injective::corner_on_its_edge_rows::a_corner_read_zero_whose_sector_turns_through_the_plane_is_not_signed
+topo injective::corner_on_its_edge_rows::every_members_corner_lies_within_what_the_read_concedes
+topo injective::corner_on_its_edge_rows::review_probes::probe_only_the_origin_corner_is_read_in_parts
+=== on_plane_true_at_check5
+     Summary [  20.206s] 4311 tests run: 4311 passed, 368 skipped
+=== chain_built
+     Summary [  20.297s] 4311 tests run: 4311 passed, 368 skipped
+=== origin_dropped
+     Summary [  20.354s] 4311 tests run: 4310 passed, 1 failed, 368 skipped
+topo injective::corner_on_its_edge_rows::review_probes::probe_only_the_origin_corner_is_read_in_parts
+=== no_norm_division
+     Summary [  21.230s] 4311 tests run: 4310 passed, 1 failed, 368 skipped
+topo injective::corner_on_its_edge_rows::review_probes::probe_the_frame_slack_is_a_distance_under_a_short_normal
+=== no_check5
+     Summary [  21.132s] 4311 tests run: 4309 passed, 2 failed, 368 skipped
+topo injective::corner_on_its_edge_rows::a_corner_off_its_face_by_more_than_the_band_is_read_by_its_value
+topo injective::corner_on_its_edge_rows::review_probes::probe_check5_as_the_oracle_no_signed_family_has_a_member_past_eps
+=== slack_dropped
+     Summary [  21.465s] 4311 tests run: 4308 passed, 3 failed, 368 skipped
+topo injective::corner_on_its_edge_rows::a_corner_placed_through_a_frame_not_read_orthonormal_reads_its_slack
+topo injective::corner_on_its_edge_rows::review_probes::probe_a_frame_read_far_from_orthonormal_is_never_signed
+topo injective::corner_on_its_edge_rows::review_probes::probe_the_frame_slack_is_a_distance_under_a_short_normal
+=== provenance_ignored
+     Summary [  20.311s] 4311 tests run: 4307 passed, 4 failed, 368 skipped
+topo injective::corner_on_its_edge_rows::a_corner_off_the_edge_its_plane_was_built_through_reads_zero_where_its_value_does_not
+topo injective::corner_on_its_edge_rows::a_corner_read_off_the_other_edge_is_read_by_its_value
+topo injective::corner_on_its_edge_rows::a_plane_listing_the_edge_but_not_built_through_it_is_read_by_its_value
+topo injective::corner_on_its_edge_rows::review_probes::probe_no_provenance_no_read_whatever_is_listed
+=== other_edge_kept
+     Summary [  21.800s] 4311 tests run: 4310 passed, 1 failed, 368 skipped
+topo injective::corner_on_its_edge_rows::a_corner_read_off_the_other_edge_is_read_by_its_value

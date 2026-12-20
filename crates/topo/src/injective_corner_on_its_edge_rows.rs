@@ -366,3 +366,6 @@ fn a_corner_read_zero_whose_sector_turns_through_the_plane_is_not_signed() {
         "a piece whose axis turns through the plane over the family is not signed"
     );
 }
+
+#[path = "injective_corner_review_probes.rs"]
+mod review_probes;

@@ -1,0 +1,74 @@
+=== MUTANT off eps 1e-9
+        FAIL [   0.008s] ( 9/13) review_probes::probe_only_the_origin_corner_is_read_in_parts
+        FAIL [   0.011s] ( 7/13) every_members_corner_lies_within_what_the_read_concedes
+        FAIL [   0.012s] ( 3/13) a_corner_off_the_edge_its_plane_was_built_through_reads_zero_where_its_value_does_not
+        FAIL [   0.014s] ( 4/13) a_corner_placed_through_a_frame_not_read_orthonormal_reads_its_slack
+        FAIL [   0.014s] ( 5/13) a_corner_read_zero_whose_sector_turns_through_the_plane_is_not_signed
+     Summary [   0.210s] 13 tests run: 8 passed, 5 failed, 4666 skipped
+=== MUTANT off eps 1e-12
+        FAIL [   0.009s] ( 3/13) a_corner_placed_through_a_frame_not_read_orthonormal_reads_its_slack
+        FAIL [   0.009s] ( 6/13) a_corner_read_zero_whose_sector_turns_through_the_plane_is_not_signed
+        FAIL [   0.009s] (10/13) review_probes::probe_only_the_origin_corner_is_read_in_parts
+        FAIL [   0.010s] ( 4/13) a_corner_off_the_edge_its_plane_was_built_through_reads_zero_where_its_value_does_not
+        FAIL [   0.010s] ( 8/13) every_members_corner_lies_within_what_the_read_concedes
+     Summary [   0.248s] 13 tests run: 8 passed, 5 failed, 4666 skipped
+=== MUTANT provenance_ignored eps 1e-9
+        FAIL [   0.009s] ( 6/13) a_plane_listing_the_edge_but_not_built_through_it_is_read_by_its_value
+        FAIL [   0.009s] ( 9/13) review_probes::probe_no_provenance_no_read_whatever_is_listed
+        FAIL [   0.012s] ( 3/13) a_corner_off_the_edge_its_plane_was_built_through_reads_zero_where_its_value_does_not
+        FAIL [   0.012s] ( 4/13) a_corner_read_off_the_other_edge_is_read_by_its_value
+     Summary [   0.236s] 13 tests run: 9 passed, 4 failed, 4666 skipped
+=== MUTANT provenance_ignored eps 1e-12
+        FAIL [   0.008s] ( 1/13) a_corner_off_the_edge_its_plane_was_built_through_reads_zero_where_its_value_does_not
+        FAIL [   0.009s] (11/13) review_probes::probe_no_provenance_no_read_whatever_is_listed
+        FAIL [   0.010s] ( 4/13) a_corner_read_off_the_other_edge_is_read_by_its_value
+        FAIL [   0.011s] ( 8/13) a_plane_listing_the_edge_but_not_built_through_it_is_read_by_its_value
+     Summary [   0.220s] 13 tests run: 9 passed, 4 failed, 4666 skipped
+=== MUTANT no_check5 eps 1e-9
+        FAIL [   0.010s] ( 3/13) a_corner_off_its_face_by_more_than_the_band_is_read_by_its_value
+        FAIL [   0.011s] ( 9/13) review_probes::probe_check5_as_the_oracle_no_signed_family_has_a_member_past_eps
+     Summary [   0.212s] 13 tests run: 11 passed, 2 failed, 4666 skipped
+=== MUTANT no_check5 eps 1e-12
+        FAIL [   0.007s] ( 8/13) review_probes::probe_check5_as_the_oracle_no_signed_family_has_a_member_past_eps
+        FAIL [   0.012s] ( 4/13) a_corner_off_its_face_by_more_than_the_band_is_read_by_its_value
+     Summary [   0.199s] 13 tests run: 11 passed, 2 failed, 4666 skipped
+=== MUTANT slack_dropped eps 1e-9
+        FAIL [   0.009s] ( 2/13) a_corner_placed_through_a_frame_not_read_orthonormal_reads_its_slack
+        FAIL [   0.009s] ( 8/13) review_probes::probe_a_frame_read_far_from_orthonormal_is_never_signed
+        FAIL [   0.009s] (12/13) review_probes::probe_the_frame_slack_is_a_distance_under_a_short_normal
+     Summary [   0.212s] 13 tests run: 10 passed, 3 failed, 4666 skipped
+=== MUTANT slack_dropped eps 1e-12
+        FAIL [   0.009s] (12/13) review_probes::probe_the_frame_slack_is_a_distance_under_a_short_normal
+        FAIL [   0.011s] ( 3/13) a_corner_placed_through_a_frame_not_read_orthonormal_reads_its_slack
+        FAIL [   0.013s] ( 8/13) review_probes::probe_a_frame_read_far_from_orthonormal_is_never_signed
+     Summary [   0.272s] 13 tests run: 10 passed, 3 failed, 4666 skipped
+=== MUTANT other_edge_kept eps 1e-9
+        FAIL [   0.011s] ( 4/13) a_corner_read_off_the_other_edge_is_read_by_its_value
+     Summary [   0.194s] 13 tests run: 12 passed, 1 failed, 4666 skipped
+=== MUTANT other_edge_kept eps 1e-12
+        FAIL [   0.011s] ( 4/13) a_corner_read_off_the_other_edge_is_read_by_its_value
+     Summary [   0.188s] 13 tests run: 12 passed, 1 failed, 4666 skipped
+=== MUTANT on_plane_true_at_presentation eps 1e-9
+     Summary [   0.230s] 13 tests run: 13 passed, 4666 skipped
+=== MUTANT on_plane_true_at_presentation eps 1e-12
+     Summary [   0.268s] 13 tests run: 13 passed, 4666 skipped
+=== MUTANT on_plane_true_at_check5 eps 1e-9
+     Summary [   0.216s] 13 tests run: 13 passed, 4666 skipped
+=== MUTANT on_plane_true_at_check5 eps 1e-12
+     Summary [   0.191s] 13 tests run: 13 passed, 4666 skipped
+=== MUTANT origin_dropped eps 1e-9
+        FAIL [   0.008s] (11/13) review_probes::probe_only_the_origin_corner_is_read_in_parts
+     Summary [   0.227s] 13 tests run: 12 passed, 1 failed, 4666 skipped
+=== MUTANT origin_dropped eps 1e-12
+        FAIL [   0.008s] (11/13) review_probes::probe_only_the_origin_corner_is_read_in_parts
+     Summary [   0.208s] 13 tests run: 12 passed, 1 failed, 4666 skipped
+=== MUTANT no_norm_division eps 1e-9
+        FAIL [   0.009s] (12/13) review_probes::probe_the_frame_slack_is_a_distance_under_a_short_normal
+     Summary [   0.264s] 13 tests run: 12 passed, 1 failed, 4666 skipped
+=== MUTANT no_norm_division eps 1e-12
+        FAIL [   0.009s] (12/13) review_probes::probe_the_frame_slack_is_a_distance_under_a_short_normal
+     Summary [   0.278s] 13 tests run: 12 passed, 1 failed, 4666 skipped
+=== MUTANT chain_built eps 1e-9
+     Summary [   0.262s] 13 tests run: 13 passed, 4666 skipped
+=== MUTANT chain_built eps 1e-12
+     Summary [   0.207s] 13 tests run: 13 passed, 4666 skipped

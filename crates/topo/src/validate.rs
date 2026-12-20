@@ -9139,6 +9139,9 @@ pub(crate) fn tier3_local_checks_marked<
                     });
                 }
             }
+            if crate::injective::review_probe::mutant("on_plane_true_at_check5") {
+                facts.keep_on_plane(face_key, edge_key);
+            }
         }
     }
 
