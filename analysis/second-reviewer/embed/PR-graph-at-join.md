@@ -34,3 +34,8 @@
   - ARGUED DOWN: R1 n1 and R2 n5 as findings (conservative refusals; the fix lane re-measures them after the lap fix and reports).
 - Fix pass dispatched 2026-12-20T19:03:58Z: Opus 5.5 (configured `opus`), `session_018u3gVJFK8qsVQjhXu2AuTN`, brief `briefs/fix-graph-at-join.md` @ 2247bdbcbbe, on `embed/section-edge-graph-at-join`. Blind coder dispatched 19:03Z (an Agent subagent, model fable; reads only the four files in `/root/.embed-private/blind-9679`).
 - Blind coding delivered 2026-12-20T19:05Z (`PR-graph-at-join/blind-coding.md`; general-purpose subagent, model fable, 94,073 tokens, 76 s, read only rules-5-6, A, B and the format example): **tally 0** (A 0, B 0). The one MAJOR is coded BILATERAL. A factual disagreement named: whether the cut is outward (A, that is R2: n·fl(w), not outward; B, that is R1: outward, from an inward mutant that does not test fl(w)). Rubrics identical (3 / 3 / 3). `A.md` and `B.md` committed beside it.
+- **Fix pass** reported 2026-12-20T21:12Z at `dd5803a5af` (lane `session_018u3gVJFK8qsVQjhXu2AuTN`; two commits on fed0546f94: d3bea428f6, then dd5803a5af).
+  - Items 1–7 reported done; item 3 is the self-junction route.
+  - The first commit turned two sweep kernel rows red on the cell-pair budget. The lane's second commit reads a zero-width part by its closed form, not the whole line. That is the likely cause; hosted CI on dd5803a5af is pending.
+  - Mutant `float_width` survives; the lane argues it is now redundant.
+- **R1 delta** dispatched 2026-12-20T21:12Z to `session_018u3gVFra7PCHVv1riyJw4g` on fed0546f94..dd5803a5af, with the kernel rows to re-run.
