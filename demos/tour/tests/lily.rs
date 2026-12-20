@@ -1437,13 +1437,22 @@ mod review_probes {
     /// slabs advances — and at [`LOFT_STATIONS`] stations each slab
     /// carries 1/16 of the turn.
     ///
-    /// What remains is a SAMPLING wall, at per-slab turn π, i.e. total
-    /// curl `(stations − 1)·π`. This probe pins it from both sides in
-    /// the scene's own vocabulary by lofting the same blade at four
-    /// stations, where the wall is at `3π ≈ 9.42` rad, and the
-    /// refusal NAMES the slab that walls. At [`LOFT_STATIONS`] the
-    /// blade coils past two full turns and still builds, so the
-    /// refusal side is pinned at four stations instead.
+    /// What remains of the stacking is a SAMPLING wall, at per-slab turn
+    /// π, i.e. total curl `(stations − 1)·π`. This probe pins it from
+    /// both sides in the scene's own vocabulary by lofting the same
+    /// blade at four stations, where the wall is at `3π ≈ 9.42` rad,
+    /// and the refusal NAMES the slab that walls.
+    ///
+    /// At [`LOFT_STATIONS`] the blade builds to a full turn. Past one,
+    /// at 9.0 and 13.0 rad, the spine (an arc of one radius) returns
+    /// through its own body: the blade's material overlaps itself a
+    /// turn on, so its sheets cross rather than touch. The loft's at-rest
+    /// finish refuses that `SelfIntersecting`, both meetings on the
+    /// blade's wall a turn of the spine apart along it. The finding names
+    /// no crossing kind (`BoundaryMeetsItself` carries faces, stations and
+    /// a witness), so the turn between the two meetings is what this
+    /// pins. Before the at-rest gate the loft built these bodies, and
+    /// nothing said they overlap.
     ///
     /// The wall is [`lofted_blade`]'s, the door the sepals are built
     /// through, so it is measured on the long leaf's blade alone: its
@@ -1464,10 +1473,10 @@ mod review_probes {
                 Tol::witness(),
             )
         };
-        // Through π and far past it: every one of these refused
+        // Through π and on to a full turn: every one of these refused
         // `ReversedStacking` above 3.0 rad under the end-to-end
         // statement, on a summary none of their slabs disagreed with.
-        for curl in [0.45, 1.0, 2.0, 2.5, 2.8, 3.0, 3.5, 4.7, 6.0, 9.0, 13.0] {
+        for curl in [0.45, 1.0, 2.0, 2.5, 2.8, 3.0, 3.5, 4.7, 6.0] {
             let out = blade(curl, LOFT_STATIONS);
             assert!(
                 out.is_ok(),
@@ -1477,6 +1486,43 @@ mod review_probes {
                 out.err(),
                 curl / ((LOFT_STATIONS - 1) as f64),
             );
+        }
+        // Past a full turn the blade revisits itself, and the at-rest
+        // finish refuses it there: both meetings on the wall, a whole
+        // number of the spine's turns apart along it (`v` runs over the
+        // stations, 0 to 1). Off the spine, a section reaches up to half
+        // its width toward the coil's centre, where two sections' planes
+        // a turn apart meet; so the meetings' spine angles may differ
+        // from a whole turn by up to that half-width over the spine's
+        // radius `LEAF_A_LEN / curl`.
+        let plan = leaf_a_plan();
+        let half = 0.5 * plan.base.width.max(plan.belly.width).max(plan.tip.width);
+        for curl in [9.0, 13.0] {
+            let slack = half / (LEAF_A_LEN / curl);
+            match blade(curl, LOFT_STATIONS) {
+                Err(pncad::sweep::LoftError::SelfIntersecting { meeting, .. }) => {
+                    let [a, b] = &*meeting;
+                    assert!(
+                        matches!(a.face, pncad::sweep::LoftedFace::Wall { .. })
+                            && matches!(b.face, pncad::sweep::LoftedFace::Wall { .. }),
+                        "curl {curl}: both meetings are on the blade's wall: {meeting:?}"
+                    );
+                    let turn = (a.station.1 - b.station.1).abs() * curl;
+                    assert!(
+                        {
+                            let turns = (turn / (2.0 * PI)).round();
+                            turns >= 1.0 && (turn - turns * 2.0 * PI).abs() < slack
+                        },
+                        "curl {curl}: the meetings are a whole number of the spine's turns apart, \
+                         {turn} rad, within {slack} rad: {meeting:?}"
+                    );
+                }
+                other => panic!(
+                    "curl {curl} rad over {LOFT_STATIONS} stations passes a full turn and \
+                     refuses SelfIntersecting where the blade revisits itself, got {:?}",
+                    other.map(|_| ())
+                ),
+            }
         }
         // The wall that remains is per-slab, and at THIS scene's
         // sampling it is out of reach: 13.0 rad over 17 stations is

@@ -376,6 +376,48 @@ pub fn plane_of(map: &Affine3<f64>) -> SketchPlane<f64> {
     SketchPlane::from_frame(geom_core::test_support::rigid(map, Tol::witness()))
 }
 
+/// **A loft whose spine curls past a full turn refuses where it
+/// revisits itself.** `out` is refused `LoftError::SelfIntersecting`,
+/// both meetings on a wall, a whole number of the spine's turns apart
+/// along the wall (one or more): `Δv · curl` within `0.05` rad of a
+/// multiple of `2π`, where `v` runs over the sections from 0 to 1. A spine at constant radius returns through
+/// its own body a turn on, so the section's material overlaps itself
+/// there. The sheets cross; they do not just touch, and the at-rest
+/// gate's question refuses that ([`topo::ValidationError::BoundaryMeetsItself`]).
+///
+/// # Panics
+///
+/// On any other outcome, naming `what`.
+pub fn refused_a_turn_apart(
+    what: &str,
+    out: Result<sweep::Lofted<f64>, sweep::LoftError>,
+    curl: f64,
+) {
+    match out {
+        Err(sweep::LoftError::SelfIntersecting { meeting, .. }) => {
+            let [a, b] = &*meeting;
+            assert!(
+                matches!(a.face, sweep::LoftedFace::Wall { .. })
+                    && matches!(b.face, sweep::LoftedFace::Wall { .. }),
+                "{what}: both meetings are on a wall: {meeting:?}"
+            );
+            let turn = (a.station.1 - b.station.1).abs() * curl;
+            assert!(
+                {
+                    let turns = (turn / (2.0 * core::f64::consts::PI)).round();
+                    turns >= 1.0 && (turn - turns * 2.0 * core::f64::consts::PI).abs() < 0.05
+                },
+                "{what}: the meetings are a whole number of the spine's turns apart, {turn} rad: {meeting:?}"
+            );
+        }
+        other => panic!(
+            "{what}: a spine past a full turn refuses SelfIntersecting where it revisits \
+             itself, got {:?}",
+            other.map(|_| ())
+        ),
+    }
+}
+
 /// `stations` sections placed along a planar circular arc of UNIT
 /// RADIUS turning through `curl` toward `+z`, each section's plane
 /// normal the spine's own tangent there: lily's leaf-A spine with a

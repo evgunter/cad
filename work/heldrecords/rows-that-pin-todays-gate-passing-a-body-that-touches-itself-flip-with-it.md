@@ -44,3 +44,21 @@ should have handed the body). Under variant (ii):
   `bool6r1_probes::the_straddle_set_builds_and_the_sampling_wall_refuses`
   (`EdgeEdgeCross` 5v1/4v1). Whether the sweep records that touch or
   refuses is the sweep's call; the row pins neither.
+
+## The spine past a full turn, flipped (2026-12-20, EMBEDGATE, PR NNNN)
+
+These three rows are red on `embedgate/gate`, each for the same revisit:
+- `bool6_per_slab_stacking`'s `a_curl_past_a_full_turn_builds_a_spine_that_revisits_itself`;
+- `bool6_r2_probes::r2_a_spine_past_a_full_turn_builds_a_self_overlapping_body`;
+- `bool6r1_probes::the_straddle_set_builds_and_the_sampling_wall_refuses`.
+
+The loft's at-rest finish refuses them `SelfIntersecting`, both meetings
+on the wall a whole turn of the spine apart (`Δv · curl` = 6.28 rad).
+They are flipped on PR NNNN, along with the demo instance,
+`demos/tour/tests/lily.rs`'s `the_spine_curl_wall_re_measured`.
+
+This is a crossing a turn apart, not a touch: the section's material
+overlaps itself, so refusing is the embedding contract and not the
+sweep's choice to record a touch. The rest of this row is untouched and
+stays HELDRECORDS'.
+
