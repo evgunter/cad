@@ -2,7 +2,8 @@
 id: the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs
 kind: unit
 title: the embedding question asks each boundary part its distance to the other face, and a face with none its farthest point's (re-aimed by PR 8452 from the lever at the narrower face's run)
-status: dispatched
+status: closed
+closed: 2026-12-20
 opened: 2026-11-30
 priority: P1
 cost: H
@@ -271,3 +272,7 @@ waits on. Main's gate, tier 3's kept far run, is unchanged on this head.
   task. Any refusal an ask gives is held and the pair walked; a crossing
   the walk proves outranks it (ruling B), and nothing the walk certifies
   lifts it.
+
+## Closed
+
+Landed with PR 8408 (`embed/near-run`), merged 2026-12-20 (`a2e32723fa`) after a dual review (letter H; `docs/second-reviewer-log/rows/PR-8408.md`). It builds the first and the third of `[topology.tiers]`' three distances beside what two faces share, in `topo::clearance::part_distance::ask`: a part off what they share, and neither face wholly within the other's band. They run before the walk, and their refusal is held (Ev's ruling B on PR 8452). Main's certificate gate stays in. The second distance is its own unit, `the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band`, and its fork is `[ev]` PR 9619.
