@@ -6,3 +6,7 @@
 - **Draw byte:** 96 (even, so FO: R1 Fable, R2 Opus).
 - **Blind byte:** 177 (odd, so A = R2).
 - Drawn 2026-12-20T18:12Z from /dev/urandom.
+- **Dispatched 2026-12-20T18:14Z**, brief `briefs/review-graph-at-join.md` @ c1dee919f1b (`embed/w3-briefs`). Both get the same brief, concurrently, on the same frozen head:
+  - R1 Fable 5.2 (`claude-fable-5-2`), `session_018u3gVFra7PCHVv1riyJw4g`, 18:14:08Z;
+  - R2 Opus 5.5 (configured `opus`, arm FO), `session_018u3gVFkUk355SbjrMs3AH6`, 18:14:11Z.
+- Implementer: Opus 5.5 (configured `opus`), `session_018u3gVJH6YSkFMzVuMk4Bgj` (the ring lane); GRAPH-AT-JOIN READY 18:11Z at 4de44b4752b. PR 9679 opened 18:13Z.
