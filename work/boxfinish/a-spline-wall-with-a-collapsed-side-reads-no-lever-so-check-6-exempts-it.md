@@ -2,11 +2,12 @@
 id: a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it
 kind: issue
 title: A spline wall with a collapsed side reads no lever, so check 6 exempts it and its flipped bit passes
-status: open
+status: dispatched
 opened: 2026-12-20
 priority: P1
 cost: H
 refs: [a-spline-faces-material-side-is-read-by-no-sense-gate]
+branch: boxfinish/collapsed-side-lever
 ---
 
 

@@ -20,9 +20,7 @@ traversal encodes in the chart (`topo::spline_trim::chart_side`, called
 from `validate.rs`'s curved arm in `tier3_local_checks_marked`). Where
 that side does not read, the face is exempt
 (`ValidationError::CurvedSenseInverted`'s list, `ChartSideUnread`'s
-variants). The classes this row holds (the largest exempt class, a wall
-with a collapsed side, `NoLever`, is BOXFINISH's
-`a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it`):
+variants). The classes this row holds:
 
 - **A loop that winds a closed channel of its chart**
   (`ChartSideUnread::Chain(NoClosedLift)`), with 0 honest reads in every
@@ -42,8 +40,12 @@ with a collapsed side, `NoLever`, is BOXFINISH's
   that refuse elsewhere (`r1_lane0_e2e::the_interval_seam_refuses_at_every_public_door`,
   `offc_r1_probes::a_skinned_base_approx_face_earns_the_germ_pair_refusal`).
   A body carried at a dual scalar with fitted rows stores none.
-- **No lever** (`NoLever`): BOXFINISH's
-  `a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it`.
+- **No lever** (`NoLever`): no tile of the loops' window reads a
+  positive area element at the finest depth the reading quarters to, or
+  a tile's speeds have no finite bound. A wall with a collapsed side
+  reads its side since BOXFINISH's
+  `a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it`;
+  0 reads over the `sweep` fast set after it, at `f64` and `Interval`.
 - **`Undecided` and `Thin`**: an area whose metered enclosure escalates,
   or is decided `Zero` (thinner than the band). `Thin` is the posture
   (no side to hold a bit against), not a gap.

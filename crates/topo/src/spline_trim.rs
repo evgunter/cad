@@ -963,6 +963,12 @@ pub(crate) fn chart_side<T: Decide>(
 /// shown positive has been quartered by that rung.
 const TILE_DEPTHS: [usize; 5] = [0, 1, 2, 4, 6];
 
+/// A chart rectangle's area, enclosed.
+fn rect_area(r: Rect) -> Interval {
+    let side = |(a, b): (f64, f64)| Interval::from_bounds(b, b) - Interval::from_bounds(a, a);
+    side(r.u) * side(r.v)
+}
+
 /// **One tile of the chains' window** ([`Tiling`]): its chart area, a
 /// lower bound on the chart's area element `|S_u × S_v|` over it (zero
 /// where none is shown positive), and upper bounds on `|S_u|` and `|S_v|`
@@ -980,6 +986,9 @@ struct Tile {
 /// element is not shown positive quartered again at each deeper rung, so
 /// a collapsed side or a fold costs only the tiles that touch it.
 struct Tiling<T: Decide<Value = T>> {
+    /// An upper bound on the window's area no tile covers: where the
+    /// window reaches past the chart's cells.
+    uncovered: f64,
     /// The tiles whose element is shown positive.
     read: Vec<Tile>,
     /// The tiles it is not, each with its cell, to quarter.
@@ -992,15 +1001,22 @@ impl<T: Decide<Value = T>> Tiling<T> {
     /// finite upper bound.
     fn of(cells: &[Patch<T>], window: Rect) -> Option<Self> {
         let mut tiling = Self {
+            uncovered: 0.0,
             read: Vec::new(),
             unread: Vec::new(),
             depth: 0,
         };
+        let mut covered = Interval::zero();
         for cell in cells {
             if let Some(part) = cell.rect.overlap(window) {
-                tiling.file(Self::read_tile(cell.restricted(part))?);
+                let (tile, cell) = Self::read_tile(cell.restricted(part))?;
+                covered = covered + tile.area;
+                tiling.file((tile, cell));
             }
         }
+        // The cells do not overlap, so what they leave of the window is
+        // at most its area less theirs.
+        tiling.uncovered = (rect_area(window) - covered).hi().max(0.0);
         (!tiling.read.is_empty() || !tiling.unread.is_empty()).then_some(tiling)
     }
 
@@ -1023,9 +1039,8 @@ impl<T: Decide<Value = T>> Tiling<T> {
             hi.is_finite().then_some(hi)
         };
         let sup = [sup(inf.sup_u)?, sup(inf.sup_v)?];
-        let side = |(a, b): (f64, f64)| Interval::from_bounds(b, b) - Interval::from_bounds(a, a);
         let tile = Tile {
-            area: side(cell.rect.u) * side(cell.rect.v),
+            area: rect_area(cell.rect),
             element,
             sup,
         };
@@ -1036,6 +1051,7 @@ impl<T: Decide<Value = T>> Tiling<T> {
     #[cfg(test)]
     fn of_tiles(read: Vec<Tile>) -> Self {
         Self {
+            uncovered: 0.0,
             read,
             unread: Vec::new(),
             depth: 0,
@@ -1074,8 +1090,9 @@ impl<T: Decide<Value = T>> Tiling<T> {
     }
 
     /// The tiles' sups of `|S_u|` and `|S_v|`, and for each element `t` a
-    /// tile reads, an upper bound on the area of the tiles that read less:
-    /// the layer-cake floors ([`chart_winding`]).
+    /// tile reads, an upper bound on the area of the window outside the
+    /// tiles that read `t` or more: the layer-cake floors
+    /// ([`chart_winding`]).
     fn floors(&self) -> ([f64; 2], Vec<(f64, f64)>) {
         let mut tiles: Vec<&Tile> = self
             .read
@@ -1086,7 +1103,7 @@ impl<T: Decide<Value = T>> Tiling<T> {
             .iter()
             .fold([0.0, 0.0], |[u, v], t| [u.max(t.sup[0]), v.max(t.sup[1])]);
         tiles.sort_by(|a, b| a.element.total_cmp(&b.element));
-        let (mut floors, mut below) = (Vec::new(), Interval::zero());
+        let (mut floors, mut below) = (Vec::new(), Interval::from_f64(self.uncovered));
         for (k, tile) in tiles.iter().enumerate() {
             let fresh = k == 0 || tiles[k - 1].element < tile.element;
             if fresh && tile.element > 0.0 {
@@ -1169,11 +1186,14 @@ fn area_terms(piece: &Piece<Interval>) -> Option<(Interval, Option<Interval>, [I
 /// quarters ([`TILE_DEPTHS`]) until it decides. The nodes are lifted to
 /// [`Interval`] as their scalar brackets them and halved there.
 ///
-/// The metric area `A_m` is at least the chart area each tile holds times
-/// that tile's element. For any element `t` a tile reads, the tiles that
-/// read `t` or more hold at least `|A| − B_t` of the region, `B_t` the
-/// area of the rest, so `A_m ≥ t·(|A| − B_t)` (the layer cake); its
-/// signed form is `t·(A ± B_t)`, whose sign where decided is `A`'s. The
+/// The region lies in the window. Where the loops wind it once (an honest
+/// face's), its metric area `A_m` is at least the chart area each tile
+/// holds of it times that tile's element. For any element `t` a tile
+/// reads, the tiles that read `t` or more hold at least `|A| − B_t` of
+/// it, `B_t` the area of the rest of the window (the other tiles, and
+/// what no tile covers), so `A_m ≥ t·(|A| − B_t)` (the layer cake). Its
+/// signed form is `t·(A ± B_t)`, whose sign where decided is `A`'s
+/// whatever the winding. The
 /// metric length is at most `sup|S_u|·P_u + sup|S_v|·P_v`, `P_u` and `P_v`
 /// the chains' runs along each channel, since
 /// `|S_u·u' + S_v·v'| ≤ |S_u|·|u'| + |S_v|·|v'|`. The ladder takes, at

@@ -7,7 +7,7 @@
 
 use super::{ChartSideUnread, Node, Piece};
 use crate::pcurves::SplineTrimGap;
-use geom_core::{Decide, Interval, Real, Sign};
+use geom_core::{Bounds, Decide, Interval, Real, Sign};
 
 /// The node at `(u, v)` with weight `w`, in homogeneous form.
 fn node<S: Decide<Value = S>>(u: f64, v: f64, w: f64) -> Node<S> {
@@ -436,8 +436,11 @@ fn a_stretched_charts_face_reads_its_width_in_metres() {
 /// to `0.8`. The floor at `t = 0.01` holds the whole square at a
 /// hundredth of its weight and is not taken.
 ///
-/// *Breaks if* the small tile's area is not held back (a margin of `0.5`
-/// decides at `0.4`), a tile is held back at its own element (both
+/// The same quarter as window no tile covers (where a window reaches past
+/// the chart's cells) holds back as much.
+///
+/// *Breaks if* the small tile's or the uncovered area is not held back (a
+/// margin of `0.5` decides at `0.4`), a tile is held back at its own element (both
 /// floors fall to `0.01` or under), the smaller floor is taken, or the
 /// length or the factor `2` is lost.
 #[test]
@@ -461,9 +464,51 @@ fn a_tile_with_a_small_element_holds_back_only_its_own_area() {
         Err(ChartSideUnread::Undecided)
     );
     assert_eq!(read(square(), band(0.7, 0.8)), Err(ChartSideUnread::Thin));
+    // The quarter as window no tile covers holds back as much.
+    let uncovered = || super::Tiling {
+        uncovered: 0.25,
+        ..super::Tiling::of_tiles(vec![tile(0.75, 1.0)])
+    };
+    assert_eq!(
+        super::chart_winding(square(), uncovered(), band(0.3, 0.35)),
+        Ok(Sign::Positive),
+        "uncovered"
+    );
+    assert_eq!(
+        super::chart_winding(square(), uncovered(), band(0.4, 0.45)),
+        Err(ChartSideUnread::Undecided),
+        "uncovered"
+    );
     assert_eq!(
         super::chart_winding(square(), super::Tiling::of_tiles(vec![]), band(0.3, 0.35)),
         Err(ChartSideUnread::NoLever),
         "no tile reads an element"
+    );
+}
+
+/// **A window past the chart's cells is tiled where the cells are, and
+/// the rest is held back.** The domed cube's top on `[0, 1]²` read over
+/// the window `[−0.5, 1] x [0, 1]`: its tiles hold the unit square, and
+/// the half of the window left of it is uncovered.
+///
+/// *Breaks if* the uncovered part is read as zero, or as the whole
+/// window.
+#[test]
+fn a_window_past_the_charts_cells_holds_back_what_no_tile_covers() {
+    let (body, top) = cube_with_top_over(1.0);
+    let surface = body.face_surface(top).unwrap();
+    let chart = surface.spline_chart().unwrap();
+    let cells = super::bezier_cells(&chart.value_view()).unwrap();
+    let window = super::Rect {
+        u: (-0.5, 1.0),
+        v: (0.0, 1.0),
+    };
+    let tiling = super::Tiling::of(&cells, window).unwrap();
+    let held: f64 = tiling.read.iter().map(|t| t.area.hi()).sum();
+    assert!((held - 1.0).abs() < 1e-12, "the tiles hold the chart: {held}");
+    assert!(
+        (0.5..0.5 + 1e-12).contains(&tiling.uncovered),
+        "the rest of the window: {}",
+        tiling.uncovered
     );
 }
