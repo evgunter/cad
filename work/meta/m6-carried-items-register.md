@@ -22,7 +22,7 @@ Consolidated register per Ev's ask at M6 closure (PR #243 comment 5224869607). O
 - **Internal-tangency fixture row** (#161 §2c, never-reached lull item): rides the C7 implementation, whose subject it is.
 
 ## Sense-gate residuals (#226)
-Re-homed 2026-12-09 when VERDICT closed `m6-sense-gate-recorded-residuals`: conic-trimmed cylinder walls and circle/ellipse planar caps are closed; the rimless band's naming half is RESTFRONT's `same-surface-faces-sharing-an-edge-need-not-carry-one-sense-bit`; NURBS faces are RESTFRONT's `a-spline-faces-material-side-is-read-by-no-sense-gate`; the remaining planar loops are RESTFRONT's `check-6-planar-arm-skips-ellipse-and-nurbs-loops`.
+Re-homed 2026-12-09 when VERDICT closed `m6-sense-gate-recorded-residuals`: conic-trimmed cylinder walls and circle/ellipse planar caps are closed; the rimless band's naming half is RESTFRONT's `same-surface-faces-sharing-an-edge-need-not-carry-one-sense-bit`; NURBS faces are `a-spline-faces-material-side-is-read-by-no-sense-gate` (RESTFRONT's, claimed by BOXFINISH 2026-12-20); the remaining planar loops are RESTFRONT's `check-6-planar-arm-skips-ellipse-and-nurbs-loops`.
 
 ## Hygiene / opportunistic
 - **Canary-gated latency refresh** (never-reached lull item): banked hygiene, opportunistic at the next lull; canary must be healthy (the 20-45× CPU pin history).

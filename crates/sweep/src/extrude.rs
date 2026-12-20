@@ -116,7 +116,7 @@ use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey};
 use crate::swept;
 use crate::swept::{
     CapEnd, Collapsed, CosurfaceNames, Placing, SweptChord, Unit3, cap_plane, decide,
-    face_surface_key, placed_segment_spec, sketch_chord, sketch_direction,
+    face_surface_key, placed_segment_spec, sketch_direction,
 };
 
 /// The predicate names this verb's cosurface decision reports under
@@ -1419,24 +1419,24 @@ fn side_surface<T: Decide>(
     }
     let surface = match segs[j].chord.kind.get() {
         // A line wall's origin is the middle of the wall, from the
-        // construction alone: the placed start, half the segment's own
-        // length along its frame-turned direction, and half the sweep.
+        // construction alone: the placed start, half the side's recorded
+        // length along its frame-turned director, and half the sweep.
         // It is where the four corners' centroid stood when the wall was
         // fitted to them, to rounding, and where a reader of a face's
         // point expects it; nothing is fitted or read back.
         //
         // The wall's frame is the sketch frame turned onto the segment's
-        // direction ([`Placing::frame_toward`]), its axes re-chosen among
+        // director ([`Placing::frame_onto`]), its axes re-chosen among
         // their own so the normal is the right normal the course signs:
         // rigid by construction, so nothing is re-squared. A vector's
         // lean then tilts it about the segment's direction.
-        SegmentKind::Line { .. } => {
-            let (d, length) = sketch_chord(&segs[j]);
-            let along = place.direction(d);
+        SegmentKind::Line { stride } => {
+            let length = stride.length();
+            let along = place.direction(stride.director());
             let half = T::from_f64(0.5);
             let origin = qs[j] + along.get() * (length * half) + sweep.w * half;
             // Along the normal the frame is turned onto the segment's
-            // right normal ([`swept::sketch_right_vector`]): its `u` is
+            // right normal ([`swept::sketch_right_normal`]): its `u` is
             // that normal placed and its `v` the direction, so the wall
             // is its axes cycled (`u = v`, `v = w`, `w = u`), no axis
             // negated. Against the normal it is turned onto the direction
@@ -1444,10 +1444,10 @@ fn side_surface<T: Decide>(
             // course's), `v` the station's normal reversed. Either way
             // `u` is the direction and `v` the signed sketch normal.
             let wall = if course.reversed() {
-                let turned = place.frame_toward(swept::sketch_vector(&segs[j]));
+                let turned = place.frame_onto(stride.director());
                 turned.with_signed_axes((0, false), (2, true))
             } else {
-                let turned = place.frame_toward(swept::sketch_right_vector(&segs[j]));
+                let turned = place.frame_onto(swept::sketch_right_normal(stride));
                 turned.with_signed_axes((1, false), (2, false))
             };
             let Some(wall) = wall else {

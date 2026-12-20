@@ -1,11 +1,11 @@
 == planted_flip
 basis priced
-certified 3fdf3da33fffffff
-refused budget 3ec880000004aaae
-refused flip_crossing 3fe060c540000000
-refused sliver_terminal 3f08bffffffff6ac
+certified 3fdf3da380000000
+refused budget 3ec380000001c002
+refused flip_crossing 3fe060c620000000
+refused sliver_terminal 3f08cfffffffcc02
 tail 0000000000000000
-unresolved 3fe0612e60000001
+unresolved 3fe0612e3fffffff
 containment true
 == terminal_sliver
 basis priced

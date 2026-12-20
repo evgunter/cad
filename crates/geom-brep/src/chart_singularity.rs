@@ -490,6 +490,7 @@ impl<T> Unread<T> {
         match self {
             Self::Boundary { cause, .. }
             | Self::Side {
+                // reader_door: refusal — the chart singularity's own SideUnread (not the side reader's), ranked or rendered into its refusal
                 why: SideUnread::Banded(cause) | SideUnread::InBand(_, cause),
                 ..
             } => Refusal::Margin(*cause),
@@ -555,6 +556,7 @@ impl Undecided {
     pub fn cause(&self) -> Option<&Indeterminate> {
         match self {
             Self::Boundary(cause)
+            // reader_door: refusal — the chart singularity's own SideUnread (not the side reader's), ranked or rendered into its refusal
             | Self::Side(SideUnread::Banded(cause) | SideUnread::InBand(_, cause)) => Some(cause),
             Self::Side(SideUnread::Straddle | SideUnread::Cusp(..))
             | Self::SplineSide
@@ -584,6 +586,7 @@ impl Undecided {
                 End::Sized(LOOP_SIDE, RefusedArm::Undecided(cause))
             }
             Self::Side(SideUnread::Straddle) => End::Sized(LOOP_SIDE, RefusedArm::Straddle),
+            // reader_door: refusal — the chart singularity's own SideUnread (not the side reader's), ranked or rendered into its refusal
             Self::Side(SideUnread::InBand(at, cause)) => End::Sized(
                 match at {
                     InBand::Junction(CuspKind::Sliver) => SLIVER_JUNCTION,
@@ -1981,7 +1984,7 @@ mod axis_rows {
         (t0, t1): (f64, f64),
     ) -> (LoopEdge<f64>, LoopEdge<Interval>) {
         let c = Curve3::circle(centre, axis, Size::fixture(radius), u_ref);
-        let ci = c.map_scalar(Embed);
+        let ci = c.fixture_at(Embed);
         (
             LoopEdge::hand_built(c, t0, t1, true, 0, 1),
             LoopEdge::hand_built(

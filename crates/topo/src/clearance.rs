@@ -212,6 +212,223 @@ use lift::{Lift, certified_lift};
 /// decide site.
 pub const CLEARANCE_MARGIN: &str = "clearance_margin";
 
+mod part_distance;
+
+/// **A stand-in for the asks that refuses** (test support): while a row
+/// runs under [`ask_stand_in::refusing`], every pair of faces that meet
+/// reads its asks as spent at their budget, whatever they found, so a
+/// row can read what the walk does with a held refusal on a body no
+/// natural fixture refuses so.
+#[cfg(test)]
+pub(crate) mod ask_stand_in {
+    use std::cell::Cell;
+
+    use super::{CellBudget, EngineRefusal, FaceKey};
+
+    thread_local! {
+        static ON: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// Runs `f` with every ask refusing as spent.
+    pub(crate) fn refusing<R>(f: impl FnOnce() -> R) -> R {
+        let was = ON.with(|on| on.replace(true));
+        let out = f();
+        ON.with(|on| on.set(was));
+        out
+    }
+
+    /// The asks' answer for the pair `a`, `b`: `asked`, or the stand-in's
+    /// refusal while one runs.
+    pub(super) fn read(
+        asked: Option<EngineRefusal>,
+        a: FaceKey,
+        b: FaceKey,
+    ) -> Option<EngineRefusal> {
+        if ON.with(Cell::get) {
+            Some(EngineRefusal::Budget {
+                stop: CellBudget::RunCuts {
+                    max_run_cuts: crate::injective::near_run::RUN_CUTS,
+                },
+                a,
+                b,
+            })
+        } else {
+            asked
+        }
+    }
+}
+#[cfg(test)]
+pub(crate) use part_distance::witness_stats;
+
+/// **A face as the part reading reads it** ([`part_distance`]): its key,
+/// its window's carrier and lifted boundary, its root cell, whether it is
+/// read through a motion, and where its window sits in the pair (which
+/// side and which index), with no body scalar; and the window's own cell
+/// maker ([`Cell::on`], which reads the window's cap).
+struct FaceRead<'a> {
+    face: FaceKey,
+    surface: &'a Surface<Interval>,
+    boundary: &'a Boundary,
+    root: Cell,
+    posed: bool,
+    side_b: bool,
+    cell_on: CellMaker<'a>,
+}
+
+/// A window's cell maker: the cell over a `u` × `v` rectangle of it.
+type CellMaker<'a> = Box<dyn Fn((f64, f64), (f64, f64)) -> Cell + 'a>;
+
+/// **What the part reading asks of a face's region**: where its region
+/// places a cell, where its point door places a station, or how far a
+/// box stands from the face's part of a cell ([`part_gap`]) at a band.
+#[derive(Clone, Copy)]
+enum RegionAsk {
+    Cell(Cell),
+    Station((f64, f64)),
+    Part(Cell, Point3<Interval>, Band),
+}
+
+/// The answer to a [`RegionAsk`], of the same arm.
+enum RegionAnswer {
+    Cell(CellRegion),
+    Station(Option<FaceContainment>),
+    Part(PartGap),
+}
+
+/// **How far a box stands from a plane face's part of a cell**
+/// ([`part_gap`]).
+#[derive(Clone, Copy, Debug)]
+enum PartGap {
+    /// The face has no point in the cell.
+    Vacant,
+    /// A distance from every point of the box to every point of the face
+    /// in the cell, from below.
+    Low(f64),
+    /// No part is read: off a plane, a window read through a motion, or
+    /// no presentation of the cell.
+    Unread,
+}
+
+/// **Where a face's region places a cell or a station**, for the part
+/// reading: the walk's own [`RegionMemo`] over the pair's two windows,
+/// handed in as one reader by the walk (which holds the windows and the
+/// memo), so the reading names no body scalar.
+struct Regions<'a> {
+    read: &'a mut dyn FnMut(&FaceRead<'_>, RegionAsk) -> RegionAnswer,
+}
+
+impl Regions<'_> {
+    /// The region of `cell` of the face `of` ([`RegionMemo::ask`]).
+    fn ask(&mut self, of: &FaceRead<'_>, cell: Cell) -> CellRegion {
+        match (self.read)(of, RegionAsk::Cell(cell)) {
+            RegionAnswer::Cell(r) => r,
+            _ => CellRegion::Undecided,
+        }
+    }
+
+    /// How far the box `enc` stands from the face `of`'s part of `cell`
+    /// ([`part_gap`]), searched until it passes `band`.
+    fn part(
+        &mut self,
+        of: &FaceRead<'_>,
+        cell: Cell,
+        enc: Point3<Interval>,
+        band: Band,
+    ) -> PartGap {
+        match (self.read)(of, RegionAsk::Part(cell, enc, band)) {
+            RegionAnswer::Part(g) => g,
+            _ => PartGap::Unread,
+        }
+    }
+
+    /// Where the face `of`'s point door places its station `uv`
+    /// ([`RegionMemo::station`]).
+    fn station(&mut self, of: &FaceRead<'_>, uv: (f64, f64)) -> Option<FaceContainment> {
+        match (self.read)(of, RegionAsk::Station(uv)) {
+            RegionAnswer::Station(p) => p,
+            _ => None,
+        }
+    }
+}
+
+/// **The two asks of a pair of faces, alone** (test support): the pair's
+/// windows, what they share, and [`part_distance::ask`] over a fresh
+/// region memo at the band, with no walk; `Err` where a window is not
+/// built. One door per scalar, so no bound is spelled for it.
+#[cfg(test)]
+pub(crate) trait AsksOf {
+    /// The two asks of `faces` of this body at `band`.
+    fn asks_of(
+        &self,
+        faces: [FaceKey; 2],
+        band: Band,
+    ) -> Result<Option<EngineRefusal>, EngineRefusal>;
+}
+
+#[cfg(test)]
+macro_rules! asks_of_at {
+    ($t:ty) => {
+        impl AsksOf for Body<$t> {
+            fn asks_of(
+                &self,
+                faces: [FaceKey; 2],
+                band: Band,
+            ) -> Result<Option<EngineRefusal>, EngineRefusal> {
+                let x = window_of(self, faces[0], Which::First, None)?;
+                let y = window_of(self, faces[1], Which::Second, None)?;
+                let sh = Shared::of(&x.boundary, &y.boundary, false);
+                let mut memo = RegionMemo::at(band);
+                let mut locals = LocalMemo::default();
+                let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
+                    let w = if of.side_b { &y } else { &x };
+                    match ask {
+                        RegionAsk::Cell(cell) => {
+                            RegionAnswer::Cell(memo.ask(of.side_b, 0, w, cell))
+                        }
+                        RegionAsk::Station(uv) => {
+                            RegionAnswer::Station(memo.station(of.side_b, 0, w, uv))
+                        }
+                        RegionAsk::Part(cell, enc, band) => RegionAnswer::Part(part_gap(
+                            &mut locals,
+                            (of.side_b, 0),
+                            w,
+                            cell,
+                            enc,
+                            band,
+                        )),
+                    }
+                };
+                Ok(part_distance::ask(
+                    (&x.face_read(false), &y.face_read(true)),
+                    &sh,
+                    &mut Regions { read: &mut read },
+                    band,
+                ))
+            }
+        }
+    };
+}
+
+#[cfg(test)]
+asks_of_at!(f64);
+#[cfg(test)]
+asks_of_at!(Interval);
+
+impl<'w, T: Real> Window<'w, T> {
+    /// This window as the part reading reads it, on side `side_b`.
+    fn face_read(&self, side_b: bool) -> FaceRead<'_> {
+        FaceRead {
+            face: self.face,
+            surface: &self.surface,
+            boundary: &self.boundary,
+            root: Cell::of(self),
+            posed: self.placed.is_some(),
+            side_b,
+            cell_on: Box::new(move |u, v| Cell::on(self, u, v)),
+        }
+    }
+}
+
 /// The funnel site name of the self-intersection comparison — the
 /// separation enclosure itself, which a cell pair that does not touch
 /// in M must classify strictly positive.
@@ -223,6 +440,14 @@ pub const CLEARANCE_MARGIN: &str = "clearance_margin";
 /// violation here, where under [`CLEARANCE_MARGIN`]'s non-strict `≥ c`
 /// it is a discharge. Same margin shape, same band, two readings of
 /// zero, one per site.
+///
+/// The part reading beside two faces' shared cell
+/// ([`part_distance`]'s `past_the_band`) decides at this site too, each
+/// a length read against the band: a part's distance to the other face
+/// from below or above, a cell's width (whether it is halved), a quarter
+/// of a carrier's reach (whether placement reads it), and a station's
+/// distance from above plus its cell's width (whether the cell can hold
+/// a point past the band).
 pub const SELF_INTERSECTION_GAP: &str = "self_intersection_gap";
 
 /// The funnel site name of the support comparison — a lower bound on
@@ -733,6 +958,12 @@ pub enum EngineRefusal {
         a: FaceKey,
         /// Its face on the second side.
         b: FaceKey,
+        /// Where the injectivity question found it beside a cell the two
+        /// faces share: a part of one face's boundary that does not meet
+        /// that cell, within the band of it ([`NearPart`]). `None` where
+        /// the separation is of two cells that do not meet. Boxed, so the
+        /// refusal stays the size the walk's own sliver is.
+        near: Option<Box<NearPart>>,
     },
     /// **Two faces that share nothing, their least distance at the
     /// band**: one bracket of it, refined against the band
@@ -854,7 +1085,12 @@ pub enum EngineRefusal {
     },
     /// A face whose chart collapses a side to a point (a null edge's
     /// vertex, or one tier 3 placed on the chart's singular set) near a
-    /// touching pair: the monotone arm reads no collapsed spline chart.
+    /// touching pair that no reading at the side decides. The blow-up
+    /// reads a spline net's collapsed side, of two cells apart along it
+    /// that share no edge, and of two cells that meet, a null edge's
+    /// vertex included. It refuses here where the chart leaves the side
+    /// at no first order at a cell's middle, for two cells apart that
+    /// share an edge, and at the side of any chart but a spline net's.
     CollapsedChart {
         /// The face.
         face: FaceKey,
@@ -935,7 +1171,24 @@ impl EngineRefusal {
     /// different evidence do not serialize alike.
     pub fn payload(&self) -> String {
         match self {
-            Self::Sliver { predicate, a, b } => format!("{predicate} first={a:?} second={b:?}"),
+            Self::Sliver {
+                predicate,
+                a,
+                b,
+                near,
+            } => {
+                let near = near.as_ref().map_or_else(String::new, |n| {
+                    format!(
+                        " {} {} {:?} [{}, {}]",
+                        n.shared.payload(),
+                        n.of.name(),
+                        n.stranger,
+                        n.length.0,
+                        n.length.1
+                    )
+                });
+                format!("{predicate} first={a:?} second={b:?}{near}")
+            }
             Self::BandGap {
                 predicate,
                 a,
@@ -1029,7 +1282,12 @@ impl EngineRefusal {
     ) -> core::fmt::Result {
         let [first, second] = sides;
         match self {
-            Self::Sliver { predicate, a, b } => {
+            Self::Sliver {
+                predicate,
+                a,
+                b,
+                near: None,
+            } => {
                 write!(f, "the separation of face {a:?} of ")?;
                 first(f)?;
                 write!(f, " and face {b:?} of ")?;
@@ -1039,6 +1297,40 @@ impl EngineRefusal {
                     " sits wholly inside {predicate}'s ambiguity band, so no refinement can \
                      decide it"
                 )
+            }
+            Self::Sliver {
+                predicate,
+                a,
+                b,
+                near: Some(n),
+            } => {
+                write!(f, "beside {} of face {a:?} of ", n.shared.payload())?;
+                first(f)?;
+                write!(f, " and face {b:?} of ")?;
+                second(f)?;
+                if let StrangerPart::Face(face) = n.stranger {
+                    write!(
+                        f,
+                        ", the {} face {face:?}, with no part off the shared cell, was decided \
+                         within the band of the other face at every point of it, its farthest \
+                         point standing {:e} to {:e} from it, which {predicate} does not decide \
+                         past its band",
+                        n.of.name(),
+                        n.length.0,
+                        n.length.1
+                    )
+                } else {
+                    write!(
+                        f,
+                        ", a point of the part {:?} of the {} face was found {:e} to {:e} from \
+                         a point of the other face, a distance {predicate} does not decide past \
+                         its band",
+                        n.stranger,
+                        n.of.name(),
+                        n.length.0,
+                        n.length.1
+                    )
+                }
             }
             Self::BandGap {
                 predicate,
@@ -1106,6 +1398,47 @@ impl EngineRefusal {
                         f.write_str(
                             " could not be bisected: its midpoint lands on an endpoint, so the \
                              f64 grid itself is the bound",
+                        )
+                    }
+                    CellBudget::RunCuts { max_run_cuts } => {
+                        f.write_str("beside a cell shared by ")?;
+                        pair(f)?;
+                        write!(
+                            f,
+                            ", the distance from a part of one face's boundary that does not \
+                             meet it to the other face was cut {max_run_cuts} times, its \
+                             budget, and is still neither past the band nor within it"
+                        )
+                    }
+                    CellBudget::RunFloor => {
+                        f.write_str("beside a cell shared by ")?;
+                        pair(f)?;
+                        f.write_str(
+                            ", the distance from a part of one face's boundary that does not \
+                             meet it to the other face reached a piece and a cell neither of \
+                             which halves, so the f64 grid itself is the bound, and is still \
+                             neither past the band nor within it",
+                        )
+                    }
+                    CellBudget::WitnessCells { max_witness_cells } => {
+                        f.write_str("beside a cell shared by ")?;
+                        pair(f)?;
+                        write!(
+                            f,
+                            ", a face with no part off the shared cell was searched for a \
+                             point more than the band from the other face over \
+                             {max_witness_cells} of its cells, its budget, with cells still \
+                             live that may hold one"
+                        )
+                    }
+                    CellBudget::WitnessFloor => {
+                        f.write_str("beside a cell shared by ")?;
+                        pair(f)?;
+                        f.write_str(
+                            ", a face with no part off the shared cell was searched for a \
+                             point more than the band from the other face, and reached a cell \
+                             that may hold one and does not halve, so the f64 grid itself is \
+                             the bound",
                         )
                     }
                 }
@@ -1199,8 +1532,8 @@ impl EngineRefusal {
                 side.of(sides)(f)?;
                 write!(
                     f,
-                    " collapses a chart side to its vertex {vertex:?} near a touching pair, and the \
-                     monotone certificate reads no collapsed chart"
+                    " collapses a chart side to its vertex {vertex:?} near a touching pair, and no \
+                     certificate reads the chart there"
                 )
             }
             Self::MaterialUnread { side, face, what } => {
@@ -1275,6 +1608,10 @@ pub enum CertificateArm {
     /// no run, a stuck face, or the vertex of a lens its pencil does not
     /// read.
     SecondOrder,
+    /// Within one spline face, at a side its chart collapses to a
+    /// vertex: the blow-up `S − x = t·D`, a plane through the side's point
+    /// parting two cells apart along it.
+    CollapsedSide,
 }
 
 impl CertificateArm {
@@ -1285,6 +1622,7 @@ impl CertificateArm {
             Self::Monotone => "monotone",
             Self::Departure => "departure",
             Self::SecondOrder => "second_order",
+            Self::CollapsedSide => "collapsed_side",
         }
     }
 }
@@ -1356,6 +1694,45 @@ impl core::fmt::Display for MinSeparationRefusal {
 
 impl core::error::Error for MinSeparationRefusal {}
 
+/// **A part of a face found within the band of another face it shares
+/// a cell with** ([`EngineRefusal::Sliver`]): beside the shared cell, a
+/// part of one face's boundary that does not meet it (a stranger) was
+/// found at a distance from the other face that is not decided past the
+/// band.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NearPart {
+    /// The cell the two faces share.
+    pub shared: SharedCell,
+    /// The side whose face the stranger bounds.
+    pub of: Which,
+    /// The stranger.
+    pub stranger: StrangerPart,
+    /// The distance between the two points found, one on the stranger
+    /// and one on the other face, `(lo, hi)`: a distance from above of
+    /// the stranger's least, not the least itself. For a
+    /// [`StrangerPart::Face`], how far that face's farthest point stands
+    /// from the other face: from below, a station on it; from above, the
+    /// greatest bound a cell of it was decided within.
+    pub length: (f64, f64),
+}
+
+/// A part of a face's boundary, by key ([`NearPart`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StrangerPart {
+    /// An edge.
+    Edge(EdgeKey),
+    /// A vertex.
+    Vertex(VertexKey),
+    /// A whole face with no part off what it shares with the other,
+    /// every point of it decided within the band of the other face
+    /// (DESIGN `[topology.tiers]`: "a face refuses as within the band
+    /// only where every point of it is decided so"). The clause mandates
+    /// the refusal; naming the face here is this type's shape, not the
+    /// clause's words. Its [`NearPart::length`] brackets how far the face's farthest point
+    /// stands from the other face.
+    Face(FaceKey),
+}
+
 /// Which bound stopped the subdivision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellBudget {
@@ -1376,6 +1753,33 @@ pub enum CellBudget {
     /// work bound like the other two, typed separately because widening
     /// a budget does not move it.
     Resolution,
+    /// The injectivity question's part reading beside a shared cell, a
+    /// bracket of the distance from a part of one face's boundary that
+    /// does not meet the cell to the other face, was cut this many times
+    /// against that face's cells, its budget, and the bracket is still
+    /// neither past the band nor within it.
+    RunCuts {
+        /// The bound.
+        max_run_cuts: u32,
+    },
+    /// The same part reading stopped at the cutter's floor, before its
+    /// budget: neither the piece of the part nor the cell of the face it
+    /// was read against halves (its midpoint lands on an end), so the
+    /// `f64` grid itself is the bound, and the bracket is still neither
+    /// past the band nor within it.
+    RunFloor,
+    /// The injectivity question's wholeness search, for a face with no
+    /// part off what it shares with the other, read this many of its
+    /// cells, its budget, with cells still live that may hold a point of
+    /// the face more than the band from the other face.
+    WitnessCells {
+        /// The bound.
+        max_witness_cells: u32,
+    },
+    /// The same search met a cell that may hold such a point and does
+    /// not halve (its midpoint lands on an end), before its budget: the
+    /// `f64` grid itself is the bound.
+    WitnessFloor,
 }
 
 /// The predicate name of an escalation whose enclosure sits WHOLLY
@@ -2091,6 +2495,10 @@ impl Sweep {
     /// [`k_stats::unlogged`]'s scope, so no caller has to keep one.
     // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
     // (its own ledger paragraph in real.rs); no bracket of T is branched on
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F41): the engine's undecided reading becomes the pair's sliver refusal"
+    )]
     pub fn run<T, W, F>(
         &self,
         wa: &Windows<'_, T>,
@@ -2189,6 +2597,9 @@ impl Sweep {
             let mut frontier: Vec<Task> = Vec::with_capacity(candidates.len());
             // The candidate the sweep ended on, before any walk.
             let mut ended_at = None;
+            // The first refusal an ask gave, held for the walk to outrank
+            // with a crossing.
+            let mut held: Option<EngineRefusal> = None;
             for (k, &(i, j)) in candidates.iter().enumerate() {
                 let (Some(x), Some(y), Some(&a), Some(&b), Some(sh)) = (
                     wa.get(i),
@@ -2232,6 +2643,7 @@ impl Sweep {
                             predicate: source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE),
                             a: x.face,
                             b: y.face,
+                            near: None,
                         }),
                         _ => None,
                     };
@@ -2261,6 +2673,47 @@ impl Sweep {
                         break;
                     }
                     continue;
+                }
+                // **Beside what two faces share, the two asks**, before any
+                // cell of the pair is read ([`part_distance`]).
+                if injective && x.face != y.face && !sh.is_empty() {
+                    let memo = &mut q.region;
+                    let locals = &mut q.locals;
+                    let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
+                        let (w, index) = if of.side_b { (y, j) } else { (x, i) };
+                        match ask {
+                            RegionAsk::Cell(cell) => {
+                                RegionAnswer::Cell(memo.ask(of.side_b, index, w, cell))
+                            }
+                            RegionAsk::Station(uv) => {
+                                RegionAnswer::Station(memo.station(of.side_b, index, w, uv))
+                            }
+                            RegionAsk::Part(cell, enc, band) => RegionAnswer::Part(part_gap(
+                                locals,
+                                (of.side_b, index),
+                                w,
+                                cell,
+                                enc,
+                                band,
+                            )),
+                        }
+                    };
+                    let asked = part_distance::ask(
+                        (&x.face_read(false), &y.face_read(true)),
+                        sh,
+                        &mut Regions { read: &mut read },
+                        self.band,
+                    );
+                    #[cfg(test)]
+                    let asked = ask_stand_in::read(asked, x.face, y.face);
+                    // **A proved crossing outranks what an ask refuses**: a
+                    // part named in the band, or a reading spent at its
+                    // budget, is held and the pair is walked; the verdict is
+                    // the walk's crossing where it proves one, else the held
+                    // refusal, which no certification of the walk's lifts.
+                    if let Some(r) = asked {
+                        held.get_or_insert(r);
+                    }
                 }
                 if injective && x.face == y.face && !matches!(x.surface, Surface::Nurbs(_)) {
                     // **Injective by its carrier's kind**: one leaf, never
@@ -2314,6 +2767,7 @@ impl Sweep {
                 ..
             } = q;
             widths.deepest = deepest;
+            let lower_refusal = held.or(lower_refusal);
             // One count per window the sweep ran over, both sides: a query
             // against itself was handed two copies of one list and counts
             // each face twice, which is what "per window" means here.
@@ -2655,7 +3109,12 @@ impl<W, F> Bound<'_, W, F> {
             // did not evaluate. Its own class.
             Some(EngineRefusal::PoisonEnclosure { a, b })
         } else {
-            sliver(source).map(|predicate| EngineRefusal::Sliver { predicate, a, b })
+            sliver(source).map(|predicate| EngineRefusal::Sliver {
+                predicate,
+                a,
+                b,
+                near: None,
+            })
         }
     }
 
@@ -2930,18 +3389,16 @@ where
             };
             if meet || near.is_some() {
                 let outcome = if meet {
-                    let hull = (
-                        (pair.a.u.0.min(pair.b.u.0), pair.a.u.1.max(pair.b.u.1)),
-                        (pair.a.v.0.min(pair.b.v.0), pair.a.v.1.max(pair.b.v.1)),
-                    );
+                    let hull = injective::hull_of((pair.a.u, pair.a.v), (pair.b.u, pair.b.v));
                     if injective::monotone(&x.surface, hull.0, hull.1) {
                         Outcome::Certified { corner: false }
                     } else {
-                        Outcome::Split {
-                            arm: CertificateArm::Monotone,
-                            shared: SharedCell::Face(x.face),
-                            refine: None,
-                        }
+                        injective::monotone_at_collapse(&x.surface, &x.boundary, x.face, hull, band)
+                            .unwrap_or(Outcome::Split {
+                                arm: CertificateArm::Monotone,
+                                shared: SharedCell::Face(x.face),
+                                refine: None,
+                            })
                     }
                 } else if let Some((near, la, lb, routed)) = &near {
                     let (px, py) = (piece_of(x, pair.a, la), piece_of(y, pair.b, lb));
@@ -4007,6 +4464,10 @@ impl MinSeparation {
 /// FOR.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs); no bracket of T is branched on
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F41): the engine's undecided reading becomes the pair's sliver refusal"
+)]
 pub fn min_separation<T: geom_brep::ScalarLanes + CertifiedBounds>(
     a: &Side<'_, T>,
     b: &Side<'_, T>,
@@ -5240,6 +5701,15 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
         );
     }
     let singular = singular_lines(stored, &surface, (u, v));
+    // A boundary read through a motion is still the stored one, beside a
+    // moved carrier: its chart readings at the pair are the stored
+    // plane's, so they do not carry (as a pose's do not).
+    let mut boundary = boundary;
+    if placed.is_some() {
+        for rim in &mut boundary.edges {
+            rim.pair_chart = Default::default();
+        }
+    }
     Ok(Window {
         face,
         cap,
@@ -5338,18 +5808,17 @@ fn winds_nowhere<T: Decide>(body: &Body<T>, f: FaceView<'_, T>) -> bool {
     crate::joint::Winding::of(elements).is_zero()
 }
 
-/// The crossing every lifted value of a face is read through, and the
-/// one door that makes it ([`certified_lift`]): its field is private
-/// here, so a reader taking a [`Lift`] cannot be handed one that asks
-/// nothing.
+/// The bracket read every value of a face is read through, and the one
+/// door that makes it ([`certified_lift`]): its field is private here, so
+/// a reader taking a [`Lift`] cannot be handed one that asks nothing.
 mod lift {
     use geom_core::CertifiedBounds;
     use geom_core::interval::Interval;
-    use geom_core::lift::CertifiedNoting;
+    use geom_core::scalar_map::Reads;
 
-    /// A crossing through [`Interval::from_certified`] whose refusals
-    /// [`certified_lift`] records.
-    pub(super) struct Lift<'a, T>(CertifiedNoting<'a>, core::marker::PhantomData<fn(T)>);
+    /// The lanes' bracket read ([`geom_core::CertifiedEnclosure::bracket_read`])
+    /// whose uncertified reads [`certified_lift`] records.
+    pub(super) struct Lift<'a, T>(&'a core::cell::Cell<bool>, core::marker::PhantomData<fn(T)>);
 
     impl<T> Clone for Lift<'_, T> {
         fn clone(&self) -> Self {
@@ -5359,30 +5828,28 @@ mod lift {
 
     impl<T> Copy for Lift<'_, T> {}
 
-    impl<'a, T: CertifiedBounds> Lift<'a, T> {
-        /// `x` crossed.
+    impl<T: CertifiedBounds> Lift<'_, T> {
+        /// `x`'s bracket ([`Reads::read_brackets_noting`] of a scalar).
         pub(super) fn of(self, x: T) -> Interval {
-            geom_core::lift::Lift::of(&self.0, x)
+            x.read_brackets_noting(self.0)
         }
 
-        /// The crossing as the sealed lift a surface crosses through.
-        pub(super) fn sealed(self) -> CertifiedNoting<'a> {
-            self.0
+        /// Every bracket `x` holds, in one walk
+        /// ([`Reads::read_brackets_noting`]).
+        pub(super) fn brackets<X: Reads<T>>(self, x: &X) -> X::At<Interval> {
+            x.read_brackets_noting(self.0)
         }
     }
 
-    /// **`lift` with every scalar it reads crossed through
-    /// [`Interval::from_certified`]**, `None` when any crossing does not
-    /// certify: at `T = Interval` a refused value crosses with its
-    /// ordinary endpoints under `Trv`, and the engine reads endpoints.
+    /// **`lift` with every scalar it reads read as its bracket**, `None`
+    /// when any bracket does not certify: at `T = Interval` a refused
+    /// value is read with its ordinary endpoints, and the engine reads
+    /// endpoints.
     pub(super) fn certified_lift<T: CertifiedBounds, X>(
         lift: impl FnOnce(Lift<'_, T>) -> X,
     ) -> Option<X> {
         let refused = core::cell::Cell::new(false);
-        let lifted = lift(Lift(
-            CertifiedNoting::new(&refused),
-            core::marker::PhantomData,
-        ));
+        let lifted = lift(Lift(&refused, core::marker::PhantomData));
         (!refused.get()).then_some(lifted)
     }
 }
@@ -5399,8 +5866,8 @@ mod lift {
 /// it. `None` where a crossing does not certify ([`certified_lift`]).
 fn carrier_lifted<T: CertifiedBounds>(stored: &Surface<T>) -> Option<Surface<Interval>> {
     certified_lift(|lift| match stored.spline_chart() {
-        Some(net) => Surface::Nurbs(std::sync::Arc::new(net.map_scalar(|x| lift.of(x)))),
-        None => stored.map_scalar(lift.sealed()),
+        Some(net) => Surface::Nurbs(std::sync::Arc::new(lift.brackets(net))),
+        None => lift.brackets(stored),
     })
 }
 
@@ -5582,7 +6049,7 @@ pub(crate) fn posed_extents_holding(
 ) -> Option<Vec<Option<bool>>> {
     let stored = body.face(face)?.surface().ok()?;
     let (_, boundary) = boundary_of(body, face)?;
-    let surface = certified_lift(|lift: Lift<'_, f64>| stored.map_scalar(lift.sealed()))?;
+    let surface = certified_lift(|lift: Lift<'_, f64>| lift.brackets(stored))?;
     let p = point.map(|x| Interval::from_bounds(x, x));
     Some(injective::posed_extents_holding(
         &surface,
@@ -5627,6 +6094,10 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         let mut out = Boundary {
             sense: f.sense(),
             ..Boundary::default()
+        };
+        let plane = match f.surface() {
+            Ok(Surface::Plane { frame }) => Some(*frame),
+            _ => None,
         };
         let mut halves: BTreeMap<EdgeKey, Vec<HalfEdgeKey>> = BTreeMap::new();
         let mut images: BTreeMap<HalfEdgeKey, Image> = BTreeMap::new();
@@ -5733,7 +6204,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             let curve = e.certified()?;
             let (t0, t1) = curve.params();
             let span = (lift.of(t0), lift.of(t1));
-            let carrier = curve.carrier().map_scalar(lift.sealed()).with_span_memo();
+            let carrier = lift.brackets(curve.carrier()).with_span_memo();
             // cover-reader: refuses — each edge's cover over its span is a piece of the face's boundary region, whose supports along the chart's directions its carrier window is read off: a bigger cover widens the window, still a superset of the face, so it never grants a pair; but a window even an ulp wider moves every halving off the points it lands on and can turn a holding body into a refusal (a cell a rounding off a curved edge, measured on the tour's budfillet), and an unbounded one refuses as not a finite rectangle; a smaller one leaves part of the face outside its window
             arcs.push(crate::cover::arc_cover(&carrier, span).ok()?);
             let ends = <[_; 2]>::from(crate::query::edge_ends(body, ek));
@@ -5758,9 +6229,10 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 })
                 .collect();
             out.edges.push(Rim {
+                pair_chart: pair_chart(plane.as_ref(), curve.carrier(), (t0, t1)),
                 key: ek,
                 stated: (T::WITNESS == geom_core::Witness::Inexact)
-                    .then(|| stated_carrier(curve.carrier()))
+                    .then(|| curve.carrier().stated_lower_ends())
                     .flatten(),
                 arc: Some((carrier, span)),
                 ends,
@@ -5781,6 +6253,63 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         Some((region, out))
     })
     .flatten()
+}
+
+/// [`boundary_of`]'s lifted boundary of `face`, for the rows.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door;
+// reads no bracket of T and carries the bound to call boundary_of, which does
+#[cfg(test)]
+pub(crate) fn boundary_for_rows<T: Decide + CertifiedBounds>(
+    body: &Body<T>,
+    face: FaceKey,
+) -> Option<Boundary> {
+    boundary_of(body, face).map(|(_, b)| b)
+}
+
+/// Each window's rims as the sweep reads them, `side`'s faces read
+/// through `at`, for the rows.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door;
+// reads no bracket of T and carries the bound to call windows_at, which does
+#[cfg(test)]
+pub(crate) fn window_rims_for_rows<T: geom_core::Certifies + CertifiedBounds>(
+    body: &Body<T>,
+    faces: Vec<FaceKey>,
+    at: Option<&RigidMotion<T>>,
+) -> Option<Vec<Vec<Rim>>> {
+    let windows = Side { body, faces }.windows_at(Which::First, at).ok()?;
+    Some(windows.of.into_iter().map(|w| w.boundary.edges).collect())
+}
+
+/// **A plane line edge's chart image at the pair** ([`Rim::pair_chart`]):
+/// its carrier's ends at `t0` and `t1`, each chart coordinate
+/// `(p − origin)·u_ref`, `·v_ref` computed in the body's scalar, so a
+/// parameter the point and the plane's origin both carry enters the
+/// coordinate once, and read through the read door
+/// ([`geom_core::CertifiedEnclosure::door_bracket`]). A coordinate that
+/// does not move over the box reads `None`, and the lifted carrier's
+/// chart image is its read; at a scalar with no door
+/// ([`geom_core::CertifiedEnclosure::DOOR`]) nothing is computed.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door,
+// reading a chart coordinate over a box through E12's read door (Ev, PR 8421: a lift at the pair
+// reads the door's bracket); the bracket is an enclosure the lift meets, and decides nothing here
+fn pair_chart<T: Decide + CertifiedBounds>(
+    plane: Option<&geom::Frame<T>>,
+    carrier: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+) -> [[Option<Interval>; 2]; 2] {
+    let Some(frame) = plane.filter(|_| T::DOOR && !carrier.is_curved()) else {
+        return Default::default();
+    };
+    let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
+    let read = |x: T| {
+        x.door_bracket()
+            .map(|(lo, hi)| Interval::from_bounds(lo, hi))
+    };
+    let chart = |t: T| {
+        let d = carrier.eval(t) - origin;
+        [read(d.dot(u_ref)), read(d.dot(v_ref))]
+    };
+    [chart(t0), chart(t1)]
 }
 
 /// **Each row's two chart ends, in its edge's forward order**: at each
@@ -5895,7 +6424,7 @@ fn row_of<T: CertifiedBounds>(
     let axes = if monotone == [true, true] {
         [AxisRead::Ends; 2]
     } else {
-        let w = pcurve.map_scalar(lift.sealed()).chart_box(t0, t1);
+        let w = lift.brackets(pcurve).chart_box(t0, t1);
         let boxed = [
             injective::bounds(w.u_min, w.u_max)?,
             injective::bounds(w.v_min, w.v_max)?,
@@ -6144,7 +6673,7 @@ fn row_at_interval<T: CertifiedBounds>(
 ) -> Option<(Pcurve<Interval>, (f64, f64))> {
     match p {
         Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => None,
-        _ => Some((p.map_scalar(lift.sealed()), (t0.lo(), t1.hi()))),
+        _ => Some((lift.brackets(p), (t0.lo(), t1.hi()))),
     }
 }
 
@@ -6161,7 +6690,7 @@ fn iso_of<T: CertifiedBounds>(p: &Pcurve<T>, lift: Lift<'_, T>) -> Option<IsoIma
     ) {
         return None;
     }
-    let p = p.map_scalar(lift.sealed());
+    let p = lift.brackets(p);
     let held = p.coordinate_line()?.line;
     let angle = match p {
         Pcurve::Harmonic { u, v } => matches!(
@@ -6834,6 +7363,74 @@ impl Hull {
             Self::Box(enc) => at(enc),
         }
     }
+}
+
+/// **How far the box `enc` stands from a plane face's part of `cell`,
+/// from below** (the part reading's ask, [`RegionAsk::Part`]): the
+/// face's part of the cell as the walk reads it
+/// ([`LocalMemo::part`], [`injective::plane_part_corners`]), every point
+/// of the face in the cell lying in the convex hull of each of its
+/// piece's quadrilaterals' corners, so in [`Hull::Part`]'s support along
+/// any direction. The gap between the box's support and the part's along
+/// a direction is then a distance from every point of the box to every
+/// point of the face in the cell, from below ([`support_gap`]), read
+/// along the plane's normal and the line between the two boxes' centres
+/// and searched from the better ([`searched_separation`]) until it is
+/// past `band`. [`PartGap::Vacant`] where the part has no piece, a cell
+/// holding no point of the face; [`PartGap::Unread`] off a plane, where
+/// that reader reads no part, or where the window is read through a
+/// motion (a part is read in its body's frame, [`cell_hulls`]), or
+/// where the gap's bracket does not certify.
+fn part_gap<T: Real>(
+    locals: &mut LocalMemo,
+    (side_b, index): (bool, usize),
+    w: &Window<'_, T>,
+    cell: Cell,
+    enc: Point3<Interval>,
+    band: Band,
+) -> PartGap {
+    if w.placed.is_some() {
+        return PartGap::Unread;
+    }
+    let Some(part) = locals.part(side_b, index, w, cell, band) else {
+        return PartGap::Unread;
+    };
+    let Some(hull) = Hull::part(part) else {
+        return PartGap::Vacant;
+    };
+    let piece = Hull::Box(enc);
+    let (u, v) = centre(cell.u, cell.v);
+    let n = w.surface.point_normal(u, v);
+    let normal = Vec3::new(mid_of(n.x), mid_of(n.y), mid_of(n.z));
+    let centres = Vec3::new(
+        mid_of(cell.enc.x) - mid_of(enc.x),
+        mid_of(cell.enc.y) - mid_of(enc.y),
+        mid_of(cell.enc.z) - mid_of(enc.z),
+    );
+    let Some(from) = [normal, centres]
+        .into_iter()
+        .filter_map(|n| support_gap(&piece, &hull, n).map(|gap| (n, gap)))
+        .reduce(further)
+    else {
+        return PartGap::Unread;
+    };
+    let apart = |gap: Interval| {
+        matches!(
+            crate::validate::decide(SELF_INTERSECTION_GAP, Margin::of(gap), band),
+            Ok(Sign::Positive)
+        )
+    };
+    let gap = if apart(from.1) {
+        from.1
+    } else {
+        searched_separation(&piece, &hull, from, apart)
+    };
+    // A gap whose bracket refuses certifies nothing: unread, the
+    // pair keeps its own low end.
+    if !gap.is_certified() {
+        return PartGap::Unread;
+    }
+    PartGap::Low(gap.lo().max(0.0))
 }
 
 /// **A lower bound on the distance between two cells, read along a
@@ -8068,40 +8665,6 @@ pub fn embedded<
         receipt: report.receipt,
     }
 }
-
-/// **The door's WIRING**: which function each field of
-/// [`ClearanceLane::certified`] holds. Why a wiring row compares
-/// pointers rather than outputs: `certified_enclosure_impl_census`'s
-/// module doc.
-/// **A line or conic carrier as the body stores it**, each scalar its
-/// bracket's lower end: the stored carrier itself where the body's
-/// scalar is a point scalar. `None` for any other kind, which no stated
-/// reading compares ([`crate::injective`]'s `one_stated_conic` and
-/// `stated_parallel`), and where a size's bracket straddles zero
-/// ([`geom_core::lift::LowerEnd`]).
-// sole-bounds: payload — a line or conic carrier as the body stores it, each scalar its bracket's
-// lower end, for `injective`'s stated-conic equality and stated parallel lines: an `f64` payload
-// compared bit for bit, and `None` where a size's bracket straddles zero
-// (`geom_core::lift::LowerEnd`)
-fn stated_carrier<T: Bounds>(carrier: &geom::Curve3<T>) -> Option<geom::Curve3<f64>> {
-    use geom::Curve3;
-    let lo = |x: T| Bounds::lo(x);
-    let sizes = geom_core::lift::LowerEnd;
-    match carrier {
-        Curve3::Line(l) => Some(Curve3::Line(geom::Line {
-            origin: l.origin.map(lo),
-            dir: l.dir.map_scalar(lo),
-        })),
-        Curve3::Circle(c) => Some(Curve3::Circle(
-            c.try_map_scalar(|at| at.map_scalar(lo), &sizes)?,
-        )),
-        Curve3::Ellipse(e) => Some(Curve3::Ellipse(
-            e.try_map_scalar(|at| at.map_scalar(lo), &sizes)?,
-        )),
-        _ => None,
-    }
-}
-
 /// **Which point set a side of a clearance selects** (ERROR-DESIGN E3):
 /// a body reference its material, a face reference its face alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -8747,6 +9310,10 @@ mod buried_rows {
         assert!(what.contains("boundary"), "read on the boundary: {what}");
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::panic, clippy::expect_used)]
+mod cylinder_window_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
@@ -11059,7 +11626,7 @@ mod support_rows {
             ),
         ];
         for (what, s, v) in surfaces {
-            let s = s.map_scalar(geom_core::lift::Embed);
+            let s = s.fixture_at(geom_core::lift::Embed);
             for (u, v, small) in [
                 ((0.30, 0.35), v, true),
                 ((0.0, core::f64::consts::FRAC_PI_2), (v.0, v.0 + 0.5), false),
@@ -11217,11 +11784,11 @@ mod support_rows {
             frame: geom::Frame::new(Point3::new(0.0, -r, 0.0), Vec3::unit_z(), Vec3::unit_y()),
             radius: geom::Radius::fixture(r, Tol::witness()),
         }
-        .map_scalar(geom_core::lift::Embed);
+        .fixture_at(geom_core::lift::Embed);
         let plane = Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         }
-        .map_scalar(geom_core::lift::Embed);
+        .fixture_at(geom_core::lift::Embed);
         let a = Cell::bare(&cylinder, (-0.008, -0.005), (-6e-5 * k, 6e-5 * k));
         let b = Cell::bare(&plane, (1.5e-4 * k, 3e-4 * k), (-3e-7 * k, 6e-5 * k));
         let (ha, hb) = (Hull::of(&cylinder, a), Hull::of(&plane, b));
@@ -13917,7 +14484,7 @@ mod collapse_rows {
 
         use super::{meets, singular_lines};
         let tol = Tol::witness();
-        let lift = |s: &Surface<f64>| s.map_scalar(geom_core::lift::Embed);
+        let lift = |s: &Surface<f64>| s.fixture_at(geom_core::lift::Embed);
         let mid = |(lo, hi): (f64, f64)| geom::mid_param(lo, hi);
 
         for (what, major) in [("lemon", -0.5), ("apple", 0.4)] {
@@ -14019,7 +14586,7 @@ mod radial_rows {
     }
 
     fn lift(surface: Surface<f64>) -> Surface<Interval> {
-        surface.map_scalar(geom_core::lift::Embed)
+        surface.fixture_at(geom_core::lift::Embed)
     }
 
     fn read(surface: Surface<f64>, u: (f64, f64), v: (f64, f64)) -> Read {
@@ -15533,6 +16100,7 @@ mod one_chart_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod self_join_rows {
+    use geom_core::scalar_map::Included as _;
     use std::sync::Arc;
 
     use geom::{NurbsSurface, Surface};
@@ -15548,7 +16116,7 @@ mod self_join_rows {
     }
 
     fn lifted(net: &NurbsSurface<f64>) -> Surface<Interval> {
-        Surface::Nurbs(Arc::new(net.map_scalar(Interval::from_f64)))
+        Surface::Nurbs(Arc::new(net.included::<geom_core::Interval>()))
     }
 
     /// A wall ruled in `v` over the unit segment in `x`, its ruling at

@@ -2,11 +2,11 @@
 id: a-tangency-beside-a-spline-face-is-not-carried-across-its-spans
 kind: issue
 title: Beside a spline face a seam or a wedge end the stations agree on is never carried across its spans, so it earns no class and no Tangent mark
-status: parked
+status: closed
 opened: 2026-12-15
 priority: P1
 cost: M
-blocked_on: [9374]
+closed: 2026-12-20
 ---
 
 
@@ -49,3 +49,5 @@ rate from the stations), or the tangency certificate's own tube
 (`TangentIntersection`, C7) extended to a spline face. With it,
 `WedgeWalk::spanned` lets a seam or an end stand where the argument
 holds, and the bend's enclosure can return on top of it.
+
+**Closed 2026-12-20 by PR 9514**, the whole-edge contact reader.

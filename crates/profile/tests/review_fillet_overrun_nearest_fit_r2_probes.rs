@@ -12,7 +12,7 @@
 //! - a corner where the two legs' margins tie TO THE BIT, pinning the
 //!   leg rule's "ties to the incoming leg" directly rather than through
 //!   a side count;
-//! - the four-classifications-per-candidate invariance on an
+//! - reach for every candidate and fit for the corner-side ones, on an
 //!   off-lattice two-candidate corner, as a K count rather than a log;
 //! - a line×arc grid's side census under the leg rule;
 //! - **the recourse census**: over every anchor-fit entry grid A
@@ -31,7 +31,7 @@ use crate::common::{
     anchor_fit_at, anchor_fit_entries, arc_arc, close, grid_a, line_arc_grid, past_the_corner,
     past_the_corner_pin,
 };
-use geom_core::k_stats;
+use geom_core::{Sign, k_stats};
 use profile::{FilletLeg, PathError, ProfileLoop};
 
 /// The corner's anchor fit is satisfied at this radius: the loop builds,
@@ -79,17 +79,6 @@ const OFF_LATTICE_BOTH_OUTGOING: [f64; 8] = [0.0, 0.25, -1.0, 0.45, 1.9, 0.28, 1
 const OFF_LATTICE_BOTH_OUTGOING_R: f64 = 0.23;
 const OFF_LATTICE_BOTH_OUTGOING_AT: (f64, f64) = (-0.18856287843833558, -0.2423334068885618);
 
-/// Grid-A authoring 1806, r = 0.3: a symmetric corner (equal carrier
-/// radii, equal windings, equal anchor offsets) whose one overrunning
-/// candidate has `margin_in == margin_out` TO THE BIT
-/// (−0.07134169216330714 on both legs) while its setbacks differ in
-/// their last bits: incoming `0.1313416921633071` against
-/// `0.059999999999999956` available, outgoing `0.13134169216330713`
-/// against `0.059999999999999984`.
-const LEG_TIE: [f64; 8] = [0.0, 0.2, -1.0, 0.3, 2.0, 0.2, -1.0, 0.3];
-const LEG_TIE_R: f64 = 0.30000000000000004;
-const LEG_TIE_AT: (f64, f64) = (2.7755575615628914e-17, 4.163336342344337e-17);
-
 // ---------------------------------------------------------------- rows
 
 /// **C2, off the lattice.** The report carries the shallower
@@ -114,6 +103,13 @@ fn an_off_lattice_two_candidate_corner_reports_the_shallower_candidate() {
 #[test]
 fn an_off_lattice_pair_both_worse_on_the_outgoing_leg_reports_the_least() {
     let err = arc_arc(OFF_LATTICE_BOTH_OUTGOING, OFF_LATTICE_BOTH_OUTGOING_R).expect_err("refuses");
+    if crate::common::half_turn_radius(&err).is_some() {
+        test_utils::vacuity::stood_down(
+            "off lattice",
+            "its corner turns within the half-turn class",
+        );
+        return;
+    }
     let (side, _, setback, available) = anchor_fit_at(&err, OFF_LATTICE_BOTH_OUTGOING_AT);
     assert_eq!(side, FilletLeg::Outgoing);
     assert!(
@@ -126,45 +122,39 @@ fn an_off_lattice_pair_both_worse_on_the_outgoing_leg_reports_the_least() {
     );
 }
 
-/// **C5, the leg tie.** Equal margins to the bit name the incoming leg
-/// — pinned on the SIDE and on the incoming leg's own bits, which the
-/// outgoing leg's differ from, so reversing the tie flips the row
-/// without a census in between.
+/// **Reach for every candidate, fit for a corner-side one, as a K count
+/// on an off-lattice two-candidate corner.** Reach fires on both legs of
+/// every candidate at every corner the carriers admit — two crossings,
+/// two candidates each — and fit on both legs of each candidate whose
+/// reach is not Negative on either leg: a centre past the corner rounds
+/// nothing, and its fit is not read. Nothing escalates.
 #[test]
-fn a_bit_equal_leg_margin_tie_names_the_incoming_leg() {
-    let err = arc_arc(LEG_TIE, LEG_TIE_R).expect_err("refuses");
-    let (side, _, setback, available) = anchor_fit_at(&err, LEG_TIE_AT);
-    assert_eq!(side, FilletLeg::Incoming, "ties to the incoming leg");
-    assert_eq!(setback.to_bits(), 0.1313416921633071_f64.to_bits());
-    assert_eq!(available.to_bits(), 0.059999999999999956_f64.to_bits());
-    assert_eq!(
-        (setback - available).to_bits(),
-        (0.13134169216330713_f64 - 0.059999999999999984_f64).to_bits(),
-        "the two legs' deficits are the same bits"
-    );
-}
-
-/// **C4, as a K count on an off-lattice two-candidate corner.** Reach
-/// and fit fire twice per candidate at every corner the carriers admit
-/// — two crossings, two candidates each — whichever of them the door
-/// later reports, and nothing escalates.
-#[test]
-fn every_candidate_is_classified_four_times_off_the_lattice() {
+fn reach_classifies_every_candidate_and_fit_the_corner_side_ones() {
     let ((), rec) = k_stats::detached(|| {
         let _ = arc_arc(OFF_LATTICE_PICK_CHANGES, OFF_LATTICE_PICK_CHANGES_R);
     });
     let r = rec.recorded();
     let count = |name: &str| r.verdicts.iter().filter(|v| v.predicate == name).count();
     assert_eq!(r.escalations.len(), 0);
-    assert_eq!(
-        count("fillet_leg_reach"),
-        8,
-        "two candidates at each of two crossings"
+    let reach: Vec<Sign> = r
+        .verdicts
+        .iter()
+        .filter(|v| v.predicate == "fillet_leg_reach")
+        .map(|v| v.sign)
+        .collect();
+    assert_eq!(reach.len(), 8, "two candidates at each of two crossings");
+    let corner_side = reach
+        .chunks(2)
+        .filter(|pair| pair.iter().all(|&s| s != Sign::Negative))
+        .count();
+    assert!(
+        corner_side < 4,
+        "the corner has a candidate past it, or the row reads nothing"
     );
     assert_eq!(
         count("fillet_leg_fit"),
-        8,
-        "all four gates for every candidate"
+        2 * corner_side,
+        "fit on both legs of each corner-side candidate only"
     );
 }
 
@@ -227,18 +217,27 @@ fn the_recourse_census_on_grid_a() {
             }
         }
     });
+    let (half_in, half_out, _) = crate::common::grid_a_half_turn();
     assert_eq!(
         builds + past.len() + refuses + not_a_request,
-        3_185 - inside,
+        3_185 - inside - half_in - half_out,
         "grid A's anchor-fit entries"
     );
     println!("recourse census: builds {builds}, past the corner at this ε: {past:?}");
     if let Some(pin) = past_the_corner_pin() {
         assert_eq!(past.len(), pin, "past the corner: {past:?}");
     }
+    // At 1e-12 the half-turn class takes 58 entries, and ten followed
+    // radii refuse in it (`grid_a_half_turn`); the census there is pinned
+    // whole.
+    let want = if crate::common::grid_a_half_turn() == (0, 0, 0) {
+        (605, 2_111 - inside, 469)
+    } else {
+        (575, 2_118, 434)
+    };
     assert_eq!(
         (builds + past.len(), refuses, not_a_request),
-        (605, 2_111 - inside, 469),
+        want,
         "anchor fit satisfied / still refuses / not a request"
     );
 

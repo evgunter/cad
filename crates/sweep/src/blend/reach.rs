@@ -3743,7 +3743,7 @@ mod foot_rows {
         for o in [0.0, 1e3, 1e6, 1e9] {
             let centre = Point3::new(o, -o, o);
             let c = Curve3::circle(centre, Vec3::unit_z(), Size::fixture(3.0), Vec3::unit_x());
-            let ci: Curve3<Interval> = c.map_scalar(Embed);
+            let ci: Curve3<Interval> = c.fixture_at(Embed);
             let p = Point3::new(o, -o, o + 4.0);
             for detail in [
                 refused(foot_on(&c, p, at)),

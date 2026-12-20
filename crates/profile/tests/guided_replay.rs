@@ -348,7 +348,7 @@ fn the_hairline_lens_at_interval_consumes_the_recorded_pick() {
     let (_, structure) = replay_recording(&program, tol()).expect("the lens replays at f64");
     let lifted: Vec<profile::Step<Interval>> = program
         .iter()
-        .map(|s| s.map_scalar(Interval::from_f64))
+        .map(|s| s.fixture_at(geom_core::Interval::from_f64))
         .collect();
     let d = &structure.fillets[0];
     assert_eq!(
@@ -719,7 +719,7 @@ fn a_center_arc_whose_centre_leaves_its_bisector_refuses_at_the_guided_replay() 
     let mut boxed = 0;
     let lifted: Vec<Step<Interval>> = program
         .iter()
-        .map(|s| match s.map_scalar(Interval::from_f64) {
+        .map(|s| match s.fixture_at(geom_core::Interval::from_f64) {
             Step::ArcTo(ArcData::Center { c, winding, target }) => {
                 boxed += 1;
                 Step::ArcTo(ArcData::Center {

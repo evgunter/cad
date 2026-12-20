@@ -811,50 +811,136 @@ pub(crate) fn chart_arm(
     if reach.is_nan() || !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite()) {
         return Err(ChartArmRefusal::Poisoned);
     }
-    let splits = crate::patch_bound::RATIONAL_CERT_SPLITS;
-    // Not `patch_cells_across_creases` alone: it reads an integral chart's
-    // raw spans, coarser than the refined schedule a turning span needs.
-    let cells = if net.constant_weight().is_some() {
-        patch_cells_refined(net, splits)
-    } else {
-        crate::patch_bound::patch_cells_across_creases(net)
+    ChartArmCells::of(net)?.arm(p, reach)
+}
+
+/// **A chart's cells as [`chart_arm`] reads them, built once**, so the
+/// arm is read at many points of one chart without bounding its cells
+/// again at each ([`ChartArmCells::arm`]).
+#[derive(Clone)]
+pub struct ChartArmCells {
+    net: geom::surfaces::NurbsSurface<f64>,
+    cells: std::rc::Rc<Vec<PatchCell>>,
+    crease_u: Vec<f64>,
+    crease_v: Vec<f64>,
+}
+
+impl core::fmt::Debug for ChartArmCells {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("ChartArmCells")
+            .field("cells", &self.cells.len())
+            .finish_non_exhaustive()
     }
-    .map_err(|_| ChartArmRefusal::PatchBound)?;
-    let (crease_u, crease_v) = (
-        net.knot_values_u().crease_values(),
-        net.knot_values_v().crease_values(),
-    );
-    let mut near = Vec::new();
-    for cell in &cells {
-        let d = cell_distance(net, cell, p);
-        if d > reach {
-            continue;
+}
+
+impl ChartArmCells {
+    /// The chart's cells and their curvature schedule.
+    ///
+    /// # Errors
+    ///
+    /// [`ChartArmRefusal::PatchBound`] where the patch bound refuses the
+    /// chart.
+    pub fn of(net: &geom::surfaces::NurbsSurface<f64>) -> Result<Self, ChartArmRefusal> {
+        let splits = crate::patch_bound::RATIONAL_CERT_SPLITS;
+        // Not `patch_cells_across_creases` alone: it reads an integral
+        // chart's raw spans, coarser than the refined schedule a turning
+        // span needs.
+        let cells = if net.constant_weight().is_some() {
+            patch_cells_refined(net, splits)
+        } else {
+            crate::patch_bound::patch_cells_across_creases(net)
         }
-        let on = |c: &[f64], (lo, hi): (f64, f64)| c.iter().any(|&k| k == lo || k == hi);
-        if on(&crease_u, cell.u) || on(&crease_v, cell.v) {
-            return Err(ChartArmRefusal::CreaseWithinReach);
-        }
-        let kappa = cell_curvature(cell).map_or(f64::INFINITY, |(lo, hi)| (-lo).max(hi));
-        near.push((d, kappa));
+        .map_err(|_| ChartArmRefusal::PatchBound)?;
+        Ok(Self::on(net, std::rc::Rc::new(cells)))
     }
-    near.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let (mut kappa, mut arm) = (0.0_f64, reach);
-    for (d, k) in near {
-        if d >= arm {
-            break;
-        }
-        kappa = kappa.max(k);
-        let fit = 1.0 / kappa;
-        if fit < d {
-            arm = d;
-            break;
-        }
-        arm = arm.min(fit);
+
+    /// The chart's cells at its knot spans alone
+    /// ([`crate::patch_bound::patch_cells_across_creases`]), each bounding
+    /// its own span, so an arm read over them bounds [`Self::of`]'s from
+    /// below: what an edge's contact reads beside every edge of a chart,
+    /// bounded once per chart ([`chart_arm_cells`]).
+    ///
+    /// # Errors
+    ///
+    /// [`ChartArmRefusal::PatchBound`] where the patch bound refuses the
+    /// chart.
+    pub fn spans(net: &geom::surfaces::NurbsSurface<f64>) -> Result<Self, ChartArmRefusal> {
+        let cells = chart_arm_cells(net).ok_or(ChartArmRefusal::PatchBound)?;
+        Ok(Self::on(net, cells))
     }
-    if arm > 0.0 {
-        Ok(arm)
-    } else {
-        Err(ChartArmRefusal::Unbounded)
+
+    fn on(net: &geom::surfaces::NurbsSurface<f64>, cells: std::rc::Rc<Vec<PatchCell>>) -> Self {
+        Self {
+            crease_u: net.knot_values_u().crease_values(),
+            crease_v: net.knot_values_v().crease_values(),
+            net: net.clone(),
+            cells,
+        }
+    }
+
+    /// [`chart_arm`] at `p` within `reach`, over these cells.
+    ///
+    /// # Errors
+    ///
+    /// As [`chart_arm`].
+    pub fn arm(&self, p: geom_core::Point3<f64>, reach: f64) -> Result<f64, ChartArmRefusal> {
+        self.arm_within(p, 0.0, reach)
+    }
+
+    /// **[`chart_arm`] at once for every point within `slack` of `p`**:
+    /// each cell counted at its distance from `p` less `slack`, no more
+    /// than its distance from any such point, so the arm read bounds the
+    /// arm at each of them from below.
+    ///
+    /// # Errors
+    ///
+    /// As [`chart_arm`], and [`ChartArmRefusal::Poisoned`] where `slack`
+    /// is not a finite length.
+    pub fn arm_within(
+        &self,
+        p: geom_core::Point3<f64>,
+        slack: f64,
+        reach: f64,
+    ) -> Result<f64, ChartArmRefusal> {
+        if reach.is_nan()
+            || !(slack.is_finite() && slack >= 0.0)
+            || !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite())
+        {
+            return Err(ChartArmRefusal::Poisoned);
+        }
+        let (net, crease_u, crease_v) = (&self.net, &self.crease_u, &self.crease_v);
+        let mut near = Vec::new();
+        for cell in self.cells.iter() {
+            let d = (cell_distance(net, cell, p) - slack).max(0.0);
+            if d > reach {
+                continue;
+            }
+            let on = |c: &[f64], (lo, hi): (f64, f64)| c.iter().any(|&k| k == lo || k == hi);
+            if on(crease_u, cell.u) || on(crease_v, cell.v) {
+                return Err(ChartArmRefusal::CreaseWithinReach);
+            }
+            let kappa = cell_curvature(cell).map_or(f64::INFINITY, |(lo, hi)| (-lo).max(hi));
+            near.push((d, kappa));
+        }
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (mut kappa, mut arm) = (0.0_f64, reach);
+        for (d, k) in near {
+            if d >= arm {
+                break;
+            }
+            kappa = kappa.max(k);
+            let fit = 1.0 / kappa;
+            if fit < d {
+                arm = d;
+                break;
+            }
+            arm = arm.min(fit);
+        }
+        if arm > 0.0 {
+            Ok(arm)
+        } else {
+            Err(ChartArmRefusal::Unbounded)
+        }
     }
 }
 
@@ -958,6 +1044,24 @@ fn chart_key(net: &geom::surfaces::NurbsSurface<f64>) -> Vec<u64> {
             .map(f64::to_bits),
     );
     key
+}
+
+/// A chart's cells at its knot spans ([`ChartArmCells::spans`]), `None`
+/// where the patch bound refuses it: through a bounded thread-local memo
+/// keyed by the chart ([`chart_key`]), so a chart read beside each of its
+/// edges, by each reader of an edge's contact, is bounded once. A pure
+/// function of the key ([`crate::memo`]).
+fn chart_arm_cells(net: &geom::surfaces::NurbsSurface<f64>) -> Option<std::rc::Rc<Vec<PatchCell>>> {
+    type Cells = Option<std::rc::Rc<Vec<PatchCell>>>;
+    std::thread_local! {
+        static MEMO: core::cell::RefCell<crate::memo::Memo<Vec<u64>, Cells>> =
+            core::cell::RefCell::new(crate::memo::Memo::new());
+    }
+    crate::memo::read(&MEMO, chart_key(net), || {
+        crate::patch_bound::patch_cells_across_creases(net)
+            .ok()
+            .map(std::rc::Rc::new)
+    })
 }
 
 /// The cells of the span cell `cell` of a chart at `resolution`

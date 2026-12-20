@@ -269,6 +269,13 @@ pub enum MassPropsError {
     /// A face's outer loop is a lone vertex: the face has no outline,
     /// so no region to measure ([`crate::NoOutline`]).
     NoOutline(crate::NoOutline),
+    /// The body's copy at its base scalar, which a dual reads a volume's
+    /// sign on, is refused ([`AtRestPolicy::roles_at_base`]): at a dual no
+    /// copy is no role.
+    BaseUncopied {
+        /// Why the base refused the copy.
+        source: Box<crate::copy_out::CopyOutError>,
+    },
     /// An edge has no carrier (by type — see
     /// `crate::null`): the body is mid-surgery, and mass properties are
     /// defined on at-rest bodies only (tier 2 refuses null entities).
@@ -359,6 +366,46 @@ impl MassPropsError {
                 "the body's structure is incomplete ({what}). {}",
                 geom_core::KERNEL_OR_FILE_DEFECT_ENDING
             ),
+            Self::BaseUncopied { source } => {
+                use crate::copy_out::CopyOutError as E;
+                use geom_brep::recourse::{at_rest, read_at};
+                let head = "a dual reads a volume's sign at its base scalar, on the body copied \
+                            out, and the base refused the copy";
+                match &**source {
+                    E::Edge { error, .. } => {
+                        write!(f, "{head}: an edge: {}", read_at(error, at_rest(at)))
+                    }
+                    E::Row { error, .. } => {
+                        write!(f, "{head}: a chart row: {}", read_at(error, at_rest(at)))
+                    }
+                    E::Approx { error, .. } => write!(
+                        f,
+                        "{head}: an approximating surface: {}",
+                        read_at(error, at_rest(at))
+                    ),
+                    E::ApproxUnfitted { .. } => write!(
+                        f,
+                        "{head}: an approximating surface the base fits no offset of. {}",
+                        geom_core::NOT_YET_ENDING
+                    ),
+                    E::Band(error) => write!(f, "{head}: {error}"),
+                    E::OrphanCurve { .. } => write!(
+                        f,
+                        "{head}: a curve no edge names. {}",
+                        geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                    ),
+                    E::RowCarrier { error, .. } => write!(
+                        f,
+                        "{head}: a chart row's edge holds no carrier: {}",
+                        read_at(error, at_rest(at))
+                    ),
+                    E::RowOnPendingFace { .. } => write!(
+                        f,
+                        "{head}: a chart row on a face that has no surface yet. {}",
+                        crate::pcurves::PLACEHOLDER_RECOURSE
+                    ),
+                }
+            }
             Self::NoOutline(_) => write!(
                 f,
                 "a face's outline is a single vertex, so the face bounds no region to \
@@ -455,16 +502,16 @@ impl std::error::Error for MassPropsError {}
 ///
 /// ```
 /// use geom_core::{Dual64, Tol};
-/// use topo::{Replay, mass_properties_structural};
-/// fn measure(b: &Replay<Dual64>, tol: Tol) {
+/// use topo::{AtRestPolicy, mass_properties_structural};
+/// fn measure(b: &<Dual64 as AtRestPolicy>::Finished, tol: Tol) {
 ///     let _ = mass_properties_structural(b, tol);
 /// }
 /// ```
 ///
 /// ```compile_fail,E0277
 /// use geom_core::{Dual64, Tol};
-/// use topo::{Question, Replay, mass_properties};
-/// fn measure(b: &Replay<Dual64>, tol: Tol, question: Question<Dual64>) {
+/// use topo::{AtRestPolicy, Question, mass_properties};
+/// fn measure(b: &<Dual64 as AtRestPolicy>::Finished, tol: Tol, question: Question<Dual64>) {
 ///     let _ = mass_properties(b, tol, question);
 /// }
 /// ```
@@ -1793,9 +1840,9 @@ impl SignLimit {
 ///   as the enclosure `[V − b, V + b]`, `b` the stated bound on their
 ///   rounding (`rounding`, [`rounding_bound`]); one that holds zero is
 ///   [`SignLimit::Scalar`], a capability limit. Never `V/A` against the
-///   run's band. A dual's role is owed its base's read on the value
-///   channel, which needs the body at its base scalar
-///   (`work/oneround/a-duals-role-is-its-bases-read-and-the-stated-rounding-bound-goes.md`).
+///   run's band. No role read reaches this arm: a dual reads its roles at
+///   its base ([`AtRestPolicy::roles_at_base`]); its deletion is
+///   `work/oneround/a-duals-role-is-its-bases-read-and-the-stated-rounding-bound-goes.md`'s.
 ///
 /// `interval(tight)` is read in two stages, so a decision costs one read
 /// of each face wherever one suffices. Untight (`false`), a quadrature
@@ -2221,6 +2268,10 @@ fn walked_closed_form<T: geom_core::Certifies>(
 /// It is read off the log, for every caller: ledger row F48
 /// (`docs/predicate-dimension-audit.md`) says why, and what its
 /// decisions still steer.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F48): a closed-form face asked a second time at the interval scalar for check 7, its premises already on the log"
+)]
 fn lifted_closed_form<T: geom_core::Certifies>(
     body: &Body<T>,
     band: Band,
@@ -2968,6 +3019,10 @@ type FaceDecision<T> = (Result<FaceRun<T>, MassPropsError>, Detached);
 /// session also writes the session's receipt and the shape report in
 /// place, and a face decided past the point the serial walk stopped
 /// would inflate both with no way to take it back.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: each face's run is spliced whole, in arena order"
+)]
 fn decide_faces<I: Sync, T: Decide>(
     items: &[I],
     run: impl Fn(&I) -> Result<FaceRun<T>, MassPropsError> + Send + Sync,
@@ -3019,6 +3074,10 @@ fn decide_faces_serially<I, T: Decide>(
 /// round records the same at every thread count; under a symbolic
 /// session the items are decided on the caller's thread, for
 /// [`decide_faces_serially`]'s reason.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: each item's run is spliced whole, in order"
+)]
 fn decide_each<I: Sync, R: Send>(items: &[I], run: impl Fn(&I) -> R + Send + Sync) -> Vec<R> {
     if geom_core::sym::decisions_are_thread_portable() {
         geom_core::k_stats::map_detached(items, run)
@@ -5692,7 +5751,7 @@ fn region_carries<T: geom_core::Certifies>(
     lane: QuadLane<T>,
 ) -> Vec<RegionCarry<T>> {
     let lift = |p: Point3<T>| Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z));
-    let lift_edge = |e: &LoopEdge<T>| e.lifted(lane.lift_carrier(&e.carrier), |x| lane.lift(x));
+    let lift_edge = |e: &LoopEdge<T>| lane.lift_edge(e);
     let mut out = Vec::new();
     for faces in quadrature.into_iter().skip(1) {
         if !faces.iter().all(|f| held.contains(f)) {
@@ -7031,6 +7090,40 @@ impl fmt::Display for ShellClassifyPayload<'_> {
     }
 }
 
+/// A shell role's volume refusal as the side reader's last attempt
+/// ends ([`crate::side_reader::side_at_infinity`]): a margin in band is
+/// a reading a narrower box may decide, an enclosure that straddles
+/// zero one that may settle, and every other refusal reads nothing.
+impl crate::side_reader::VolumeRefusal for ShellClassifyError {
+    fn ending(&self) -> geom_core::k_stats::AttemptEnd {
+        use geom_core::k_stats::AttemptEnd;
+        match self {
+            Self::Straddles { .. } => AttemptEnd::Unsettled,
+            other => match other.arm() {
+                Some(RefusedArm::Undecided(source)) => AttemptEnd::Undecided(*source),
+                Some(RefusedArm::Straddle) => AttemptEnd::Unsettled,
+                _ => AttemptEnd::Unread,
+            },
+        }
+    }
+}
+
+impl ShellClassifyError {
+    /// The copy's refusal, where this role was refused because the base
+    /// refused the body's copy (a dual's role, [`AtRestPolicy::roles_at_base`]),
+    /// the rays' corner beside it or not.
+    pub(crate) fn base_uncopied(&self) -> Option<&crate::copy_out::CopyOutError> {
+        match self {
+            Self::Props {
+                source: MassPropsError::BaseUncopied { source },
+                ..
+            } => Some(source),
+            Self::Corner { volume, .. } => volume.base_uncopied(),
+            _ => None,
+        }
+    }
+}
+
 impl ShellClassifyError {
     /// The refusal's data, with no key, label or ending.
     #[must_use]
@@ -7379,6 +7472,9 @@ pub(crate) fn shell_volume_role<T: AtRestPolicy>(
     quad: Option<T::QuadLane>,
 ) -> Result<ShellRole, ShellClassifyError> {
     let faces = body.get_shell(shell).map_or(&[][..], |s| &s.faces[..]);
+    if let Some(role) = role_at_base(body, faces, band, tol, crate::validate::PLUS_V_SIGN) {
+        return shell_role_of_walk(shell, role);
+    }
     let mut certificate = SignCertificate::at_round_zero(
         body,
         faces,
@@ -7398,10 +7494,18 @@ fn shell_volume_role_of<T: AtRestPolicy>(
     shell: ShellKey,
     certificate: &mut SignCertificate<'_, T>,
 ) -> Result<ShellRole, ShellClassifyError> {
-    let props = |source| ShellClassifyError::Props { shell, source };
     let Some(role) = role_walk_set(&mut [certificate], crate::validate::PLUS_V_SIGN).pop() else {
         unreachable!("a role walk over one member reads one role")
     };
+    shell_role_of_walk(shell, role)
+}
+
+/// A role walk's answer for `shell`, as a shell's role or its refusal.
+fn shell_role_of_walk(
+    shell: ShellKey,
+    role: Result<ShellRole, RoleWalkRefusal>,
+) -> Result<ShellRole, ShellClassifyError> {
+    let props = |source| ShellClassifyError::Props { shell, source };
     match role {
         Ok(role) => Ok(role),
         Err(RoleWalkRefusal::Refused(source)) => Err(props(source)),
@@ -7461,7 +7565,23 @@ pub(crate) enum RoleWalkRefusal {
 ///   walk's refusal of a face it needed (`VolumeUncomputable`);
 /// - point containment's side at infinity (`solid_contain`'s
 ///   `at_infinity_side`): the selection's faces, measured in closed form
-///   only, under its own names (`bool_point_in_solid_infinity`), so its decisions log apart.
+///   only (at a dual, at its base through its lane), under its own names
+///   (`bool_point_in_solid_infinity`), so its decisions log apart.
+///
+/// What the certificate it hands back claims, beside the role:
+///
+/// - at a certifying scalar (`f64`, the probe, `Interval`, `Sym` over
+///   one), the walk the role was read off, whose rounds' interval
+///   re-derivations ([`Round::certify`]) the role's sign was certified
+///   from;
+/// - at a dual, its own round 0 at the dual and nothing more: the role
+///   was read at the base on the body copied out
+///   ([`AtRestPolicy::roles_at_base`]), whose certificate is not kept, so
+///   its enclosure is no evidence for the role. Check 7 at a dual (the
+///   public `_structural` doors) assembles these round-0 parts into the
+///   body certificate it hands on, and reads an unresolved sign's bracket
+///   off them beside the base's refusal: there the two read as one
+///   finding (`work/dualfinish/check-7-at-a-dual-hands-on-its-own-round-zero-beside-roles-read-at-the-base.md`).
 ///
 /// # Errors
 ///
@@ -7505,6 +7625,20 @@ pub(crate) fn role_walk<'b, T: AtRestPolicy>(
 /// refusal. A member the walk runs out on with a face a later round
 /// refused outright reads that refusal ([`RoleWalkRefusal::Refused`]).
 pub(crate) fn role_walk_set<'b, T: AtRestPolicy>(
+    members: &mut [&mut SignCertificate<'b, T>],
+    names: SignNames,
+) -> Vec<Result<ShellRole, RoleWalkRefusal>> {
+    match members_at_base(members, names) {
+        Some(read) => read,
+        None => own_role_walk_set(members, names),
+    }
+}
+
+/// [`role_walk_set`] at the members' own scalar, never at its base: the
+/// walk of their sums, certified through the scalar's own lane. Its
+/// callers are [`role_walk_set`], and the rows that ask whether a dual's
+/// own walk would decide a body its base reads.
+pub(crate) fn own_role_walk_set<'b, T: AtRestPolicy>(
     members: &mut [&mut SignCertificate<'b, T>],
     names: SignNames,
 ) -> Vec<Result<ShellRole, RoleWalkRefusal>> {
@@ -7566,6 +7700,153 @@ pub(crate) fn role_walk_set<'b, T: AtRestPolicy>(
             })
         })
         .collect()
+}
+
+/// **The roles of `selections` read at the base of a dual** (the dual
+/// arm of [`AtRestPolicy::roles_at_base`]): `body` copied out
+/// ([`crate::copy_out::copied_out`]), each selection's faces read there
+/// from round 0 through the base's quadrature lane under the kernel's
+/// budget, and walked as one set, so each role or refusal is the base's
+/// and nothing of the base's certificates is kept. Where the base
+/// refuses the copy, every selection refuses with the copy's reason
+/// ([`MassPropsError::BaseUncopied`]): at a dual no copy is no role.
+///
+/// Every selection reads the whole body's copy, so each role read at a
+/// dual re-certifies every edge and chart row of its body for one sign;
+/// nothing memoises the copy across a Boolean's selections. The switch
+/// (`work/boxfinish/a-replay-finish-admits-a-body-the-builds-own-finish-refuses.md`)
+/// removes that: one copy per finish, read by the base's own passes.
+///
+/// A base refusal of the walk reaches a dual's role through the reader
+/// (a curved face whose half-edges carry no pcurve cache, which the base's
+/// quadrature refuses), but no body built through a door is known to
+/// reach it: `f64` signs every needle, tiny cube and incoherently
+/// oriented needle tried, a body it cannot sign (a pending or NaN surface)
+/// does not copy out, and a tilted split of a drum, which would leave a
+/// quadrature face, refuses at both scalars.
+fn base_roles<T>(
+    body: &Body<T>,
+    selections: &[&[FaceKey]],
+    band: Band,
+    tol: Tol,
+    names: SignNames,
+) -> Vec<Result<ShellRole, RoleWalkRefusal>>
+where
+    T: AtRestPolicy,
+    T::Value: AtRestPolicy,
+{
+    let base = match crate::copy_out::copied_out(body, tol) {
+        Ok(base) => base,
+        Err(source) => {
+            return selections
+                .iter()
+                .map(|_| {
+                    Err(RoleWalkRefusal::Refused(MassPropsError::BaseUncopied {
+                        source: Box::new(source.clone()),
+                    }))
+                })
+                .collect();
+        }
+    };
+    let mut rebuilt: Vec<Result<SignCertificate<'_, T::Value>, MassPropsError>> = selections
+        .iter()
+        .map(|faces| {
+            SignCertificate::at_round_zero(
+                &base,
+                faces,
+                band,
+                tol,
+                <T::Value as AtRestPolicy>::quad_lane(),
+                FaceWalk::Mapped,
+                Budget::KERNEL,
+            )
+        })
+        .collect();
+    let walked = {
+        let mut walking: Vec<&mut SignCertificate<'_, T::Value>> =
+            rebuilt.iter_mut().filter_map(|r| r.as_mut().ok()).collect();
+        role_walk_set(&mut walking, names)
+    };
+    let mut walked = walked.into_iter();
+    rebuilt
+        .into_iter()
+        .map(|member| match member {
+            Ok(_) => {
+                let Some(role) = walked.next() else {
+                    unreachable!("a sign walk reads every member it is handed")
+                };
+                role
+            }
+            Err(source) => Err(RoleWalkRefusal::Refused(source)),
+        })
+        .collect()
+}
+
+/// [`AtRestPolicy::roles_at_base`] of certificates already read: their
+/// one body and their faces. `None` where their scalar reads its own.
+/// Members on two bodies refuse [`MassPropsError::Corrupt`], every one,
+/// before any copy or walk: the base reads one body's copy, and another
+/// body's face keys need not name faces of it.
+fn members_at_base<T: AtRestPolicy>(
+    members: &[&mut SignCertificate<'_, T>],
+    names: SignNames,
+) -> Option<Vec<Result<ShellRole, RoleWalkRefusal>>> {
+    if !T::reads_roles_at_base(crate::lane_seal::Token(())) {
+        return None;
+    }
+    let first = members.first()?;
+    if members.iter().any(|m| !core::ptr::eq(m.body, first.body)) {
+        return Some(
+            members
+                .iter()
+                .map(|_| {
+                    Err(RoleWalkRefusal::Refused(MassPropsError::Corrupt {
+                        what: "a role walk's members on two bodies",
+                    }))
+                })
+                .collect(),
+        );
+    }
+    let faces: Vec<Vec<FaceKey>> = members
+        .iter()
+        .map(|m| m.runs.iter().map(|run| run.face).collect())
+        .collect();
+    let selections: Vec<&[FaceKey]> = faces.iter().map(Vec::as_slice).collect();
+    let crate::lane_seal::BaseRoles(read) = T::roles_at_base(
+        crate::lane_seal::Token(()),
+        first.body,
+        &selections,
+        first.band,
+        first.tol,
+        names,
+    )?;
+    Some(read)
+}
+
+/// **The role of `faces`, read before any round of it at `body`'s
+/// scalar** where that scalar reads its roles at its base
+/// ([`AtRestPolicy::roles_at_base`]), so a face the scalar's own round 0
+/// refuses does not stand between a dual and its base's read. `None`
+/// where the scalar reads its own.
+pub(crate) fn role_at_base<T: AtRestPolicy>(
+    body: &Body<T>,
+    faces: &[FaceKey],
+    band: Band,
+    tol: Tol,
+    names: SignNames,
+) -> Option<Result<ShellRole, RoleWalkRefusal>> {
+    let crate::lane_seal::BaseRoles(mut read) = T::roles_at_base(
+        crate::lane_seal::Token(()),
+        body,
+        &[faces],
+        band,
+        tol,
+        names,
+    )?;
+    let (Some(role), true) = (read.pop(), read.is_empty()) else {
+        unreachable!("the base reads one role per selection it is handed")
+    };
+    Some(role)
 }
 
 /// The refusal of a shell whose bracket `[lo, hi]` classified to neither
@@ -7713,12 +7994,16 @@ pub struct QuadLane<T: geom_core::Certifies> {
     /// A value of the walk's scalar as the interval holding it —
     /// `Interval::from_certified` (`wiring_rows` pins the pointer).
     lift: fn(T) -> Interval,
-    /// A carrier at the walk's scalar as the interval carrier holding
-    /// it, each scalar through [`lift`](Self::lift)'s crossing as the
-    /// sealed lift it is ([`geom_core::lift::Certified`]), which a
-    /// spiric's ring crosses with — `quad_lane::lift_carrier`
-    /// (`wiring_rows` pins the pointer).
-    lift_carrier: fn(&geom::Curve3<T>) -> geom::Curve3<Interval>,
+    /// A loop edge at the walk's scalar read as each number's bracket, by
+    /// one read of the whole record
+    /// ([`geom_core::scalar_map::Reads::read_brackets`]), a spiric's ring
+    /// read with it — `quad_lane::certified_edge` (`wiring_rows` pins the
+    /// pointer).
+    lift_edge: fn(&LoopEdge<T>) -> LoopEdge<Interval>,
+    /// A traversed carrier and its span read the same way, by one read of
+    /// the pair — `quad_lane::certified_traversed` (`wiring_rows` pins the
+    /// pointer).
+    lift_traversed: fn(&geom::Curve3<T>, (T, T)) -> (geom::Curve3<Interval>, (Interval, Interval)),
     /// The side a cylinder or sphere face's loops encode where no
     /// closed form reads them — `quad_lane::material_sign`
     /// (`wiring_rows` pins the pointer).
@@ -7748,7 +8033,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> QuadLane<T> {
             cut_face_cells: quad_lane::cut_face_cells::<T>,
             closed_form: quad_lane::closed_form::<T>,
             lift: Interval::from_certified::<T>,
-            lift_carrier: quad_lane::lift_carrier::<T>,
+            lift_edge: quad_lane::certified_edge::<T>,
+            lift_traversed: quad_lane::certified_traversed::<T>,
             material_sign: quad_lane::material_sign::<T>,
         }
     }
@@ -7760,9 +8046,19 @@ impl<T: geom_core::Certifies> QuadLane<T> {
         (self.lift)(x)
     }
 
-    /// A carrier of the walk's scalar as the interval carrier holding it.
-    pub(crate) fn lift_carrier(self, c: &geom::Curve3<T>) -> geom::Curve3<Interval> {
-        (self.lift_carrier)(c)
+    /// A loop edge of the walk's scalar as the interval edge holding it.
+    pub(crate) fn lift_edge(self, e: &LoopEdge<T>) -> LoopEdge<Interval> {
+        (self.lift_edge)(e)
+    }
+
+    /// A traversed carrier and its span of the walk's scalar as the
+    /// interval pair holding them.
+    pub(crate) fn lift_traversed(
+        self,
+        carrier: &geom::Curve3<T>,
+        span: (T, T),
+    ) -> (geom::Curve3<Interval>, (Interval, Interval)) {
+        (self.lift_traversed)(carrier, span)
     }
 }
 
@@ -8176,10 +8472,16 @@ mod wiring_rows {
             return Err("lift is not `Interval::from_certified`");
         }
         if !std::ptr::fn_addr_eq(
-            QuadLane::<T>::certified().lift_carrier,
-            quad_lane::lift_carrier::<T> as fn(_) -> _,
+            QuadLane::<T>::certified().lift_edge,
+            quad_lane::certified_edge::<T> as fn(_) -> _,
         ) {
-            return Err("lift_carrier is not `quad_lane::lift_carrier`");
+            return Err("lift_edge is not `quad_lane::certified_edge`");
+        }
+        if !std::ptr::fn_addr_eq(
+            QuadLane::<T>::certified().lift_traversed,
+            quad_lane::certified_traversed::<T> as fn(_, _) -> _,
+        ) {
+            return Err("lift_traversed is not `quad_lane::certified_traversed`");
         }
         if !std::ptr::fn_addr_eq(
             QuadLane::<T>::certified().material_sign,
@@ -8325,29 +8627,16 @@ mod wiring_rows {
 /// so it belongs to the scalars with certification rights (`f64`,
 /// the telemetry probe, the interval scalar, and the symbolic tier
 /// over any of them), whose impls here
-/// delegate to the validation doors verbatim. At a
-/// [`Dual`](geom_core::Dual) the gate is **structurally absent**:
-/// its finished type is [`crate::Replay`], which passed tier 2 alone
-/// and carries no verdict, so nothing that reads a verdict accepts a
-/// dual's body (`[topology.tiers]`). What makes the
-/// absence sound is the PAIRING OBLIGATION: a dual evaluation rides
-/// BESIDE a base-scalar evaluation of the same recipe, whose value
-/// channel is bit-identical (the dual contract) and which these same
-/// gates validate. Nothing in the type system enforces that pairing
-/// at the public doors today; the E4/E5 report enforces it where a
-/// dual's numbers are read, binding each pass to the validated base
-/// build by build identity (DL3). That is sound because
-/// a dual evaluation's value channel is bit-identical to the base
-/// scalar's run of the same recipe (the dual contract), which the
-/// base-scalar evaluation it rides beside already validates;
-/// re-validating the same bits through the dual's refusing
-/// certification arms adds no information. Asking a dual to
-/// validate IS asking it to certify, and a dual never certifies
-/// (DL1).
+/// delegate to the validation doors verbatim. A
+/// [`Dual`](geom_core::Dual) certifies nothing (DL1) and no body at a
+/// dual is finished: its finish copies the body's base values out as a
+/// body at the base scalar and runs the base scalar's own gates on that
+/// copy, and its finished type is the pair ([`crate::OverBase`]), the
+/// base's finished body beside the dual body it was copied from. Every
+/// verdict a reader takes is the base's.
 ///
 /// This is a compile-time, per-scalar policy — never a runtime flag,
-/// and never a swallowed per-face error: the dual arm does not run
-/// validation and discard refusals, it runs nothing. The validation
+/// and never a swallowed per-face error. The validation
 /// doors themselves keep their meaning at every scalar their own
 /// bounds admit; this trait only decides which scalars'
 /// evaluation-service gates consult them.
@@ -8551,11 +8840,47 @@ pub trait AtRestPolicy:
     /// sign read at the scalar is certified through, whatever lane its
     /// door measured with ([`Round::certify`]): no door hands one in. A
     /// dual's holder has no values, so `None` is the only answer its type
-    /// has, and its roles are read off the walk's sums against their
-    /// stated rounding ([`certify_role`]). As a measuring lane a door may
+    /// has, and its roles are read at its base
+    /// ([`AtRestPolicy::roles_at_base`]). As a measuring lane a door may
     /// pass it or `None` (closed forms only); certification rights, as
     /// [`AtRestPolicy::shell_door`].
     fn quad_lane() -> Option<Self::QuadLane>;
+
+    /// Whether this scalar reads its roles at its base
+    /// ([`Self::roles_at_base`] answers `Some`), asked before a set of
+    /// certificates is handed over, so their bodies are checked first.
+    #[doc(hidden)]
+    fn reads_roles_at_base(seal: crate::lane_seal::Token) -> bool {
+        let _ = seal;
+        false
+    }
+
+    /// **The roles of `selections` of `body` read at this scalar's
+    /// base**, one per selection in their order: `None` where the
+    /// scalar's own role read is its base's. At a dual, whose lane holds
+    /// no values, a role is its base's read and never its own: `body` is
+    /// copied out and the selections walked there through the base's lane
+    /// (`base_roles`), a selection resting on certifying arithmetic at the
+    /// value scalar (geom-core README, DL5.3); where the base refuses the
+    /// copy, every selection refuses [`MassPropsError::BaseUncopied`].
+    /// Sealed by its token, so the crate's role reader is its one caller:
+    /// a shell's volume ([`shell_volume_role`]) and point containment's
+    /// side at infinity ask it before any round is read at the dual, and
+    /// a walk of certificates already read ([`role_walk_set`]: check 7, a
+    /// shell classification, a certificate's continuation) asks it with
+    /// their faces.
+    #[doc(hidden)]
+    fn roles_at_base(
+        seal: crate::lane_seal::Token,
+        body: &Body<Self>,
+        selections: &[&[FaceKey]],
+        band: Band,
+        tol: Tol,
+        names: SignNames,
+    ) -> Option<crate::lane_seal::BaseRoles> {
+        let _ = (seal, body, selections, band, tol, names);
+        None
+    }
 
     /// What this scalar holds [`AtRestPolicy::region_lane`]'s lane as: the
     /// lane where the scalar certifies, [`geom_core::NoLane`] at a dual.
@@ -8607,8 +8932,9 @@ pub trait AtRestPolicy:
     /// **This scalar's finished body** (`[topology.tiers]`): what
     /// [`AtRestPolicy::finish`] constructs and every door that returns a
     /// body returns. [`crate::AtRestBody`] at the scalars with
-    /// certification rights; [`crate::Replay`] at a dual, which carries
-    /// no verdict (DUAL-DESIGN DL3).
+    /// certification rights; at a dual the pair ([`crate::OverBase`]):
+    /// the base scalar's finished body beside the dual body it was copied
+    /// out of (DUAL-DESIGN DL3).
     type Finished: crate::FinishedBody<Scalar = Self>;
 
     /// **The one place a body's verdict is derived**: its pcurve rows
@@ -8629,7 +8955,8 @@ pub trait AtRestPolicy:
 
     /// **The verdict of a completed body**: tier 3, whose first act is
     /// tiers 1 and 2, with the verdict kept beside the body, at a
-    /// certifying scalar; tier 2 alone at a dual. Reached only through
+    /// certifying scalar; at a dual the base scalar's own finish of the
+    /// body copied out ([`crate::OverBase`]). Reached only through
     /// [`AtRestPolicy::finish`] and [`AtRestPolicy::leaf`], whose
     /// completion is the one constructor of its argument.
     ///
@@ -8648,11 +8975,11 @@ pub trait AtRestPolicy:
     /// and derived otherwise, then the census as the deciding operation,
     /// recording each touch between two arrivals on the finished body and
     /// handing back what it reports besides. Nothing the census finds
-    /// refuses. At a dual, tier 2 alone and no census.
+    /// refuses. At a dual, the base's gate over the graft copied out.
     ///
     /// # Errors
     ///
-    /// [`crate::NotFinished`]: tier 3's findings (tier 2's at a dual).
+    /// [`crate::NotFinished`]: tier 3's findings.
     /// The graft's rows are completed first, as [`AtRestPolicy::finish`]
     /// completes a body's, then [`AtRestPolicy::finish_assembled_completed`].
     fn finish_assembled(
@@ -8676,9 +9003,10 @@ pub trait AtRestPolicy:
 
     /// **This scalar's leaf** ([`crate::LeafBody`]): what a sweep door
     /// (extrude, revolve, loft, sweep) returns, and what an evaluator
-    /// holds between doors. [`Self::Finished`] at `f64`, `Probe` and a
-    /// dual; [`crate::Replay`], tier 2 alone, at the box scalars
-    /// (`Interval`, `Sym`). See [`AtRestPolicy::leaf`].
+    /// holds between doors. [`Self::Finished`] at `f64` and `Probe`;
+    /// [`crate::Replay`], tier 2 alone, at the box scalars
+    /// (`Interval`, `Sym`); at a dual the base's leaf beside the dual
+    /// body ([`crate::OverBase`]). See [`AtRestPolicy::leaf`].
     type Leaf: crate::LeafBody<Scalar = Self>;
 
     /// **Whether [`AtRestPolicy::take`] finishes a leaf**, and so logs the
@@ -8686,8 +9014,8 @@ pub trait AtRestPolicy:
     /// (`Interval`, `Sym`), whose leaf is tier 2 alone (a sweep's leaf
     /// finished at each take, a `⊔`'s gate run once per value and its
     /// record relogged at each take, [`crate::Replay`]); `false` at `f64`
-    /// and `Probe`, whose taker relogs the leaf's held finish, and at a
-    /// dual, whose taker runs nothing. A move's session-box ask
+    /// and `Probe`, whose taker relogs the leaf's held finish; the base
+    /// scalar's at a dual, whose taker is the base's. A move's session-box ask
     /// ([`crate::Replay::moved_by`]) is held off the moving node's verdict
     /// log only where the taker logs the box of the same image, so both
     /// lanes log it once; elsewhere the move logs it itself.
@@ -8727,7 +9055,8 @@ pub trait AtRestPolicy:
     /// kept on the body, and the taker door relogs them where it takes
     /// the body (`docs/predicate-dimension-audit.md` F34). So both lanes
     /// log tier 3 at the taker, once, and the `f64` witness's verdict
-    /// vector is the box leaf's. At a dual it is the finish.
+    /// vector is the box leaf's. At a dual it is the base's leaf of the
+    /// body copied out.
     ///
     /// It retires when the box scalars' tier 3 reads what the box
     /// studies build: the rows
@@ -8792,21 +9121,24 @@ pub trait AtRestPolicy:
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished>;
 
     /// **`leaf` as the finished body it is**, where the switch finishes
-    /// a leaf where it is built (`f64`, `Probe`, a dual); `None` at the
-    /// box scalars, whose leaf is tier 2 alone.
+    /// a leaf where it is built (`f64`, `Probe`); `None` at the box
+    /// scalars, whose leaf is tier 2 alone, and at a dual, whose leaf and
+    /// finished body are two pairs.
     fn leaf_as_finished(leaf: &Self::Leaf) -> Option<&Self::Finished>;
 
     /// **The one taker door** ([`crate::take`]): `leaf` as the finished
     /// body a door that takes finished bodies takes. At `f64` and `Probe`
     /// the same `Arc`, its held finish record relogged
-    /// ([`AtRestPolicy::leaf`]); at a dual the same `Arc`; at the box
+    /// ([`AtRestPolicy::leaf`]); at a dual the base's taker on the base's
+    /// leaf, beside the same dual body; at the box
     /// scalars a sweep's leaf finished here and logged, and a `⊔`'s leaf
     /// through its gate's one run per value, that run's record relogged
     /// here at every take ([`crate::Replay`]).
     ///
     /// # Errors
     ///
-    /// [`crate::NotFinished`]: the finish's findings, at the box scalars.
+    /// [`crate::NotFinished`]: the finish's findings, where the taker
+    /// finishes.
     fn take(
         leaf: &std::sync::Arc<Self::Leaf>,
         tol: Tol,
@@ -8829,9 +9161,8 @@ pub trait AtRestPolicy:
     /// **The tier-3′ census over a finished body and its contact
     /// records**: [`crate::AtRestBody::validate_pseudomanifold`]'s
     /// findings, which pays the census alone, at the scalars with
-    /// certification rights. A replay carries no verdict for a census to
-    /// extend, so at a dual it finds nothing, as [`AtRestPolicy::flush_at_rest`]
-    /// finds nothing there (DUAL-DESIGN DL3).
+    /// certification rights; at a dual the base's, over the base body
+    /// beside the dual one.
     fn census_at_rest(
         body: &Self::Finished,
         contacts: &ContactRecords,
@@ -8841,11 +9172,13 @@ pub trait AtRestPolicy:
     /// The flush pairs between the groups `group` partitions a body at
     /// rest into ([`crate::census::flush_at_rest`]), through this
     /// scalar's region doors, at the scalars that run the at-rest gate;
-    /// nothing where the gate does not run.
+    /// at a dual the base's, on the body copied out, or the copy's
+    /// refusal as its finding.
     fn flush_at_rest(
         body: &Body<Self>,
         group: &dyn Fn(crate::SolidKey) -> Option<u32>,
         band: Band,
+        tol: Tol,
     ) -> crate::FlushAtRest;
 }
 
@@ -9048,6 +9381,7 @@ impl AtRestPolicy for f64 {
         body: &Body<Self>,
         group: &dyn Fn(crate::SolidKey) -> Option<u32>,
         band: Band,
+        _tol: Tol,
     ) -> crate::FlushAtRest {
         crate::census::flush_at_rest(body, group, band, Self::region_lane())
     }
@@ -9240,6 +9574,7 @@ impl AtRestPolicy for geom_core::Probe {
         body: &Body<Self>,
         group: &dyn Fn(crate::SolidKey) -> Option<u32>,
         band: Band,
+        _tol: Tol,
     ) -> crate::FlushAtRest {
         crate::census::flush_at_rest(body, group, band, Self::region_lane())
     }
@@ -9407,6 +9742,7 @@ impl AtRestPolicy for geom_core::interval::Interval {
         body: &Body<Self>,
         group: &dyn Fn(crate::SolidKey) -> Option<u32>,
         band: Band,
+        _tol: Tol,
     ) -> crate::FlushAtRest {
         crate::census::flush_at_rest(body, group, band, Self::region_lane())
     }
@@ -9414,9 +9750,7 @@ impl AtRestPolicy for geom_core::interval::Interval {
 
 /// **The symbolic tier over a certifying scalar**: the gates are the
 /// base scalar's, run at `Sym<T>`. A leaf the driver certifies is
-/// validated at rest exactly as it was before the tier existed —
-/// demoting to the dual's replay here would quietly drop the validator
-/// from the one replay that certifies.
+/// validated at rest exactly as it was before the tier existed.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing (SYMCLEAR): the symbolic arm
 // answers where its base scalar's does; asks the base's policy and reads no bracket
 impl<T> AtRestPolicy for geom_core::Sym<T>
@@ -9593,20 +9927,18 @@ where
         body: &Body<Self>,
         group: &dyn Fn(crate::SolidKey) -> Option<u32>,
         band: Band,
+        _tol: Tol,
     ) -> crate::FlushAtRest {
         crate::census::flush_at_rest(body, group, band, Self::region_lane())
     }
 }
 
-/// The dual arm: STRUCTURALLY ABSENT — no certifying door is named, so
-/// nothing certifies and no error exists to swallow; the finished body
-/// is a [`crate::Replay`], tier 2 alone, never a claim about the
-/// geometry beyond it (trait docs). The base-scalar evaluation
-/// of the same recipe is where these bits are validated — the DL3
-/// pairing obligation.
-impl<T, D> AtRestPolicy for geom_core::Dual<T, D>
+/// The dual arm: no certifying door is named, so nothing certifies at
+/// the dual (DL1). Every finish, leaf and take copies the body's base
+/// values out and runs the base scalar's own ([`crate::OverBase`]).
+impl<T: AtRestPolicy, D> AtRestPolicy for geom_core::Dual<T, D>
 where
-    geom_core::Dual<T, D>: Decide
+    geom_core::Dual<T, D>: Decide<Value = T>
         + geom_core::TangentTransport
         + geom_brep::ScalarLanes
         + geom_brep::curve_face::StoresCrossing,
@@ -9698,6 +10030,23 @@ where
         None
     }
 
+    fn reads_roles_at_base(_: crate::lane_seal::Token) -> bool {
+        true
+    }
+
+    fn roles_at_base(
+        _: crate::lane_seal::Token,
+        body: &Body<Self>,
+        selections: &[&[FaceKey]],
+        band: Band,
+        tol: Tol,
+        names: SignNames,
+    ) -> Option<crate::lane_seal::BaseRoles> {
+        Some(crate::lane_seal::BaseRoles(base_roles(
+            body, selections, band, tol, names,
+        )))
+    }
+
     type RegionLane = geom_core::NoLane;
 
     fn region_lane() -> Option<Self::RegionLane> {
@@ -9716,85 +10065,89 @@ where
         None
     }
 
-    type Finished = crate::Replay<Self>;
+    /// The base's finished body over the dual body's copy
+    /// ([`crate::OverBase`]): no body at a dual is finished.
+    type Finished = crate::OverBase<Self, T::Finished>;
 
-    /// Tier 2 alone: a dual certifies nothing (DL1), so its finished
-    /// body is a replay's, carrying no verdict.
+    /// The completed dual body copied out to the base scalar and
+    /// finished there by the base's own finish.
     fn finish_completed(
         body: crate::Completed<Self>,
         records: crate::ContactRecords,
-        _tol: Tol,
+        tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
-        crate::Replay::of(crate::Built::completed(body, records))
+        crate::over_base::finish_completed(body, records, tol)
     }
 
-    /// Tier 2 alone, holding the records the arrivals carried: a dual
-    /// runs no census, so it records no touch between them.
+    /// The graft copied out and censused by the base's own gate; the
+    /// arrivals' verdicts are derived there.
     fn finish_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
-        _tol: Tol,
+        tol: Tol,
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
-        let assembled = assembled.into_assembled();
-        let built = crate::Built::of(assembled.body).recording(assembled.carried);
-        Ok(crate::Censused {
-            body: crate::Replay::of(built)?,
-            rows: Vec::new(),
-            findings: Vec::new(),
-        })
+        crate::over_base::finish_assembled_completed(assembled, tol)
     }
 
-    type Leaf = crate::Replay<Self>;
-    const TAKE_FINISHES: bool = false;
+    /// The base's leaf over the dual body's copy.
+    type Leaf = crate::OverBase<Self, T::Leaf>;
+    const TAKE_FINISHES: bool = T::TAKE_FINISHES;
 
     fn leaf_completed(
         body: crate::Completed<Self>,
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Leaf, crate::NotFinished> {
-        Self::finish_completed(body, records, tol)
+        crate::over_base::leaf_completed(body, records, tol)
     }
 
     fn leaf_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        Self::finish_assembled_completed(assembled, tol).map(|censused| {
-            let body = std::sync::Arc::new(censused.body);
-            crate::CensusedLeaf::Finished {
-                leaf: std::sync::Arc::clone(&body),
-                body,
-                rows: censused.rows,
-                findings: censused.findings,
-            }
-        })
+        crate::over_base::leaf_assembled_completed(assembled, tol)
     }
 
-    fn leaf_as_finished(leaf: &Self::Leaf) -> Option<&Self::Finished> {
-        Some(leaf)
+    fn leaf_as_finished(_leaf: &Self::Leaf) -> Option<&Self::Finished> {
+        None
     }
 
-    /// The leaf is the finished body: passed through as it is.
+    /// The base's taker, on the base's leaf.
     fn take(
         leaf: &std::sync::Arc<Self::Leaf>,
-        _tol: Tol,
+        tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
-        Ok(std::sync::Arc::clone(leaf))
+        crate::over_base::take(leaf, tol)
+    }
+
+    fn leaf_census(
+        leaf: &std::sync::Arc<Self::Leaf>,
+        tol: Tol,
+    ) -> Option<Result<crate::LeafCensus<Self>, crate::NotFinished>> {
+        crate::over_base::leaf_census(leaf, tol)
     }
 
     fn census_at_rest(
-        _body: &Self::Finished,
-        _contacts: &ContactRecords,
-        _tol: Tol,
+        body: &Self::Finished,
+        contacts: &ContactRecords,
+        tol: Tol,
     ) -> Vec<ValidationError> {
-        Vec::new()
+        T::census_at_rest(body.base(), contacts, tol)
     }
 
+    /// The base's, on the body copied out.
     fn flush_at_rest(
-        _body: &Body<Self>,
-        _group: &dyn Fn(crate::SolidKey) -> Option<u32>,
-        _band: Band,
+        body: &Body<Self>,
+        group: &dyn Fn(crate::SolidKey) -> Option<u32>,
+        band: Band,
+        tol: Tol,
     ) -> crate::FlushAtRest {
-        crate::FlushAtRest::default()
+        match crate::over_base::copied(body, tol) {
+            Ok(base) => T::flush_at_rest(&base, group, band, tol),
+            Err(refused) => crate::FlushAtRest {
+                findings: refused.into_findings(),
+                ..crate::FlushAtRest::default()
+            },
+        }
     }
 }
 
@@ -10110,17 +10463,17 @@ mod at_rest_policy_tests {
         certifying_arms_are_the_doors::<geom_core::interval::Interval>();
     }
 
-    /// The dual arm: its finish is tier 2 alone, a [`crate::Replay`]
-    /// carrying no verdict. The seed body's empty loop is tier 2's, so
-    /// the dual refuses it there; the overlapping pair passes tier 2, so
-    /// the dual finishes it where every certifying scalar's census
-    /// refuses it, and no verdict rides the replay to be misread.
+    /// The dual arm: its finish is the base's over the body copied out,
+    /// and its census the base's over that base body. Both are pinned on
+    /// subjects the base refuses: the seed body (refused before any copy,
+    /// as the base's own finish refuses it) and the overlapping pair (whose
+    /// census refuses at the base and so at the dual).
     ///
     /// `validate_geometric` cannot be CALLED at a dual — the composed
     /// entry carries the certified half's bound — but the `_structural`
     /// twin can, and still refuses.
     #[test]
-    fn dual_finish_is_a_replay_not_a_verdict() {
+    fn dual_finish_is_the_bases_over_its_copy() {
         type D = geom_core::Dual64;
         let tol = Tol::witness();
         let b = refusing_body::<D>();
@@ -10128,12 +10481,13 @@ mod at_rest_policy_tests {
             crate::validate::validate_geometric_structural(&b, tol).is_err(),
             "the `_structural` twin still runs, and still refuses, at a dual"
         );
-        let refused = <D as AtRestPolicy>::finish(crate::Built::of(b.clone()), tol)
-            .expect_err("a dual's finish is tier 2, which the seed body's empty loop fails");
+        let refused = <D as AtRestPolicy>::finish(crate::Built::of(b), tol)
+            .expect_err("the seed body's empty loop refuses at the dual's finish");
+        let base = <f64 as AtRestPolicy>::finish(crate::Built::of(refusing_body::<f64>()), tol)
+            .expect_err("and at the base's");
         assert_eq!(
-            refused.into_findings(),
-            crate::validate::validate_closed(&b).expect_err("tier 2 refuses the seed body"),
-            "a dual's finish refuses as tier 2, finding for finding"
+            refused, base,
+            "a dual's finish refuses as the base's, finding for finding"
         );
         let mut overlap = crate::test_support_fixtures::mapped_cube(identity_map::<D>, tol);
         crate::test_support_fixtures::cube_into(
@@ -10141,12 +10495,15 @@ mod at_rest_policy_tests {
             |x, y, z| identity_map::<D>(x + 0.5, y + 0.5, z + 0.5),
             tol,
         );
-        let replay = <D as AtRestPolicy>::finish(crate::Built::of(overlap), tol)
-            .expect("tier 2 passes the pair");
-        assert!(
-            <D as AtRestPolicy>::census_at_rest(&replay, &ContactRecords::default(), tol)
-                .is_empty(),
-            "a replay carries no verdict for a census to extend"
+        let pair = <D as AtRestPolicy>::finish(crate::Built::of(overlap), tol)
+            .expect("tier 3 alone passes the pair at the base");
+        let contacts = ContactRecords::default();
+        let door = crate::validate::validate_pseudomanifold(pair.base(), &contacts, tol)
+            .expect_err("the overlapping pair must refuse the census door at the base");
+        assert_eq!(
+            <D as AtRestPolicy>::census_at_rest(&pair, &contacts, tol),
+            door,
+            "a dual's census is the base's over its base body"
         );
         // The shell door's absence is the same fact one step earlier:
         // the call is never formed at all, so there is no refusal to

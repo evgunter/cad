@@ -264,7 +264,7 @@ pub fn surface_anchored_at<T: Real>(
 
 /// A closed ball `|x − center| ≤ radius` enclosing a consumed region
 /// (module docs).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct ExtentBall<T: Real> {
     center: Point3<T>,
     radius: T,
@@ -276,16 +276,6 @@ impl<T: Real> ExtentBall<T> {
     #[must_use]
     fn new(center: Point3<T>, radius: T) -> Self {
         Self { center, radius }
-    }
-
-    /// This ball on the value channel ([`Real::without_tangent`] of its
-    /// centre and radius), for a reading that decides there.
-    #[must_use]
-    pub fn without_tangent(self) -> ExtentBall<T::Value> {
-        ExtentBall {
-            center: self.center.map(Real::without_tangent),
-            radius: self.radius.without_tangent(),
-        }
     }
 
     /// **A ball no geometry is named for**: `radius` about `center`, a
@@ -1065,7 +1055,7 @@ pub fn box_reach<T: Real>((lo, hi): (Point3<T>, Point3<T>)) -> T {
 /// in-band reading Positive, so neither bound alone answers for it.
 /// Where they disagree the reading is the bounds' straddle of the band
 /// (`geom_core::k_stats::straddle`), refused as an in-band reading is.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub enum LeverBounds<T> {
     /// The length itself: one reading answers for it.
     Exact(Lever<T>),
@@ -1079,19 +1069,6 @@ pub enum LeverBounds<T> {
 }
 
 impl<T: Real> LeverBounds<T> {
-    /// These bounds on the value channel
-    /// ([`geom_core::Real::without_tangent`] of each).
-    #[must_use]
-    pub fn without_tangent(self) -> LeverBounds<T::Value> {
-        match self {
-            Self::Exact(x) => LeverBounds::Exact(x.without_tangent()),
-            Self::Between { below, above } => LeverBounds::Between {
-                below: below.without_tangent(),
-                above: above.without_tangent(),
-            },
-        }
-    }
-
     /// The bound at `side`.
     pub fn at(self, side: LeverSide) -> Lever<T> {
         match side {
@@ -1631,25 +1608,14 @@ impl<T: Real> Bounded for Spread<T> {
 /// positive weights' reaches from below and the negative ones' from
 /// above, least (`least`, its bound from above) the other way round.
 /// Exact where every reach is.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct Spread<T> {
     most: T,
     least: T,
     exact: bool,
 }
 
-impl<T: Real> Spread<T> {
-    /// This sum on the value channel
-    /// ([`geom_core::Real::without_tangent`] of each bound).
-    #[must_use]
-    pub fn without_tangent(self) -> Spread<T::Value> {
-        Spread {
-            most: self.most.without_tangent(),
-            least: self.least.without_tangent(),
-            exact: self.exact,
-        }
-    }
-}
+impl<T: Real> Spread<T> {}
 
 impl<T: geom_core::Decide> Spread<T> {
     /// One ray of weight 1 reaching `reach`.
@@ -2520,6 +2486,11 @@ impl<T: SpanLocate> BoundaryStations<T> {
     }
 }
 
+mod near_run;
+#[cfg(any(test, feature = "test-support"))]
+pub use near_run::with_near_run_start;
+pub use near_run::{NearRun, RunFrom, RunPart};
+
 /// **The line a closed planar curve with a centre winds once about**:
 /// through the centre of a circle, an ellipse or a spiric oval, square
 /// to its plane; `None` for any other carrier.
@@ -2618,12 +2589,17 @@ pub fn span_pieced<T: SpanLocate>(carrier: &Curve3<T>, span: (T, T)) -> (Vec<(T,
 
 /// `span` halved [`LOCUS_HALVINGS`] times: the pieces' spans, in order.
 fn span_cuts<T: Real>(span: (T, T)) -> Vec<(T, T)> {
+    halved(span, LOCUS_HALVINGS, geom::mid_param)
+}
+
+/// `span` in `2^halvings` pieces, each cut at `middle` of its ends.
+fn halved<T: Real>(span: (T, T), halvings: u32, middle: impl Fn(T, T) -> T) -> Vec<(T, T)> {
     let mut spans = vec![span];
-    for _ in 0..LOCUS_HALVINGS {
+    for _ in 0..halvings {
         spans = spans
             .into_iter()
             .flat_map(|(t0, t1)| {
-                let mid = geom::mid_param(t0, t1);
+                let mid = middle(t0, t1);
                 [(t0, mid), (mid, t1)]
             })
             .collect();
@@ -4046,7 +4022,7 @@ mod tests {
             // At `Interval`, one boxed station a carrier (the reference
             // costs milliseconds a station there), and a point station
             // more on the ellipses held at their centres.
-            let lifted = carrier.map_scalar(geom_core::lift::Stated(Interval::from_f64));
+            let lifted = carrier.fixture_at(geom_core::lift::Stated(Interval::from_f64));
             let span = (Interval::from_f64(span.0), Interval::from_f64(span.1));
             let pads: &[f64] = if index < 3 { &[1e-3, 0.0] } else { &[1e-3] };
             for (k, &pad) in pads.iter().enumerate() {
@@ -4100,7 +4076,7 @@ mod tests {
                 .iter()
                 .map(|(c, (t0, t1))| {
                     (
-                        c.map_scalar(geom_core::lift::Stated(Interval::from_f64)),
+                        c.fixture_at(geom_core::lift::Stated(Interval::from_f64)),
                         (Interval::from_f64(*t0), Interval::from_f64(*t1)),
                     )
                 })
@@ -4273,7 +4249,7 @@ mod tests {
             let run = BoundaryStations(vec![at])
                 .run_from_edge(&carrier, span)
                 .length();
-            let lifted = carrier.map_scalar(geom_core::lift::Stated(Interval::from_f64));
+            let lifted = carrier.fixture_at(geom_core::lift::Stated(Interval::from_f64));
             let boxed = BoundaryStations(vec![Point3::new(
                 Interval::from_f64(at.x),
                 Interval::from_f64(at.y),
@@ -4406,7 +4382,7 @@ mod tests {
             .iter()
             .map(|(c, (t0, t1))| {
                 (
-                    c.map_scalar(geom_core::lift::Stated(Interval::from_f64)),
+                    c.fixture_at(geom_core::lift::Stated(Interval::from_f64)),
                     (Interval::from_f64(*t0), Interval::from_f64(*t1)),
                 )
             })
@@ -4586,7 +4562,7 @@ mod anchor_rows {
     /// against the anchor taken as the origin with no foot (the set).
     #[test]
     fn a_face_anchor_is_read_at_a_point_and_keeps_the_carrier() {
-        let lift = |s: &Surface<f64>| s.map_scalar(geom_core::lift::Embed);
+        let lift = |s: &Surface<f64>| s.fixture_at(geom_core::lift::Embed);
         let at = wide(0.9, -0.7, 150.0);
         let axis = Vec3::new(0.3, -0.2, 1.0);
         let stored = Surface::Cylinder {
@@ -4731,7 +4707,7 @@ mod anchor_rows {
     /// The cylinder and the plane the rows below slide, lifted: stored
     /// 200 m down a tilted axis.
     fn stored_pair() -> (Surface<Interval>, Surface<Interval>) {
-        let lift = |s: &Surface<f64>| s.map_scalar(geom_core::lift::Embed);
+        let lift = |s: &Surface<f64>| s.fixture_at(geom_core::lift::Embed);
         let axis = Vec3::new(0.3, -0.2, 1.0);
         let u = Vec3::new(1.0, 0.0, -0.3);
         (

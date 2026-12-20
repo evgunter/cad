@@ -497,7 +497,7 @@ fn report_the_interval_loops_with_the_door_read_suppressed() {
         let embedded: Vec<Step<Interval>> = closed
             .program
             .iter()
-            .map(|s| s.map_scalar(Interval::from_f64))
+            .map(|s| s.fixture_at(geom_core::Interval::from_f64))
             .collect();
         match replay::<Interval>(&embedded, tol()) {
             Err(e) => println!(
@@ -539,7 +539,7 @@ fn report_the_interval_loops_with_the_door_read_suppressed() {
     let (_, structure) = replay_recording(&program, tol()).expect("the lens replays at f64");
     let lifted: Vec<Step<Interval>> = program
         .iter()
-        .map(|s| s.map_scalar(Interval::from_f64))
+        .map(|s| s.fixture_at(geom_core::Interval::from_f64))
         .collect();
     let d = &structure.fillets[0];
     let other = ReplayStructure {
