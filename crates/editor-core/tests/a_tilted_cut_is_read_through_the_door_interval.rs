@@ -256,7 +256,7 @@ fn parted_at_the_subtract(v: &ParamBoxVerdict, half: f64) -> Vec<(f64, f64)> {
 /// parting is still there (`review_the_cuts_root_leaf_still_parts_behind_an_undecided_volume_check`
 /// records it on the ± 0.05 root leaf), latent behind the volume check,
 /// and belongs to the pair walk's row
-/// (`work/boxfinish/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`).
+/// (`work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`).
 /// This row reads the drive's outcome only: ± 0.05 whole in 3 leaves,
 /// ± 0.1 in 6, ± 0.2 in 12. A parting that bisects shows here only as
 /// those leaf counts moving; one the drive compares shows as a refused
@@ -492,7 +492,7 @@ fn review_where_the_cuts_whole_box_leaf_stops() {
 /// leaf with the witness, the narrower leaves do not hold the extra
 /// pair, and the drive certifies the cut whole in three leaves (the last
 /// assertion). The parting is latent: the pair walk's row
-/// (`work/boxfinish/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`)
+/// (`work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`)
 /// still owns it. Red where the pair walk hands on the witness's pairs
 /// over this box (the parting gone), and where the volume check is
 /// decided over it (the parting back in the drive's verdict).

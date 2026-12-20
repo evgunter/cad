@@ -87,7 +87,7 @@ fn a_one_segment_circle_validates_with_its_carrier_verbatim() {
 #[test]
 fn a_one_segment_circle_validates_at_interval_and_lifts_verbatim() {
     let lp = circle(0.25, -0.5, 1.5, TAU);
-    let at_i = lp.map_scalar(Interval::from_f64);
+    let at_i = lp.fixture_at(geom_core::Interval::from_f64);
     let vi = validate(vec![at_i]).expect("the lifted circle validates at Interval");
     assert_eq!(vi.loops()[0].segments().len(), 1);
     let vf = validate(vec![lp]).expect("the circle validates at f64");
@@ -108,7 +108,7 @@ fn a_one_segment_circle_validates_at_interval_and_lifts_verbatim() {
 }
 
 /// **The prerequisite**: every crossing that used to re-lower a segment
-/// from its chord and kept bulge (`map_scalar`, `reversed`) now copies
+/// from its chord and kept bulge (a walk, `reversed`) now copies
 /// the stored carrier, so a one-segment circle — chord zero — comes
 /// back with its own centre and radius, never a NaN one.
 #[test]
@@ -127,7 +127,7 @@ fn crossings_copy_a_one_segment_circles_carrier() {
     );
     assert_eq!(r.radius.to_bits(), f.radius.to_bits(), "and the radius");
     assert_eq!(r.sweep.to_bits(), (-TAU).to_bits(), "and negates the sweep");
-    let at_i = lp.map_scalar(Interval::from_f64);
+    let at_i = lp.fixture_at(geom_core::Interval::from_f64);
     let Segment::Arc(i) = at_i.segments()[0] else {
         panic!("an arc");
     };
@@ -155,7 +155,7 @@ fn a_one_segment_circle_is_a_hole_and_holds_one() {
 
     let at_i: Vec<ProfileLoop<Interval>> = [square(2.0), circle(0.0, 0.0, 1.0, TAU)]
         .iter()
-        .map(|l| l.map_scalar(Interval::from_f64))
+        .map(|l| l.fixture_at(geom_core::Interval::from_f64))
         .collect();
     validate(at_i).expect("the holed square validates at Interval");
 }

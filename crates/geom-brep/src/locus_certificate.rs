@@ -422,8 +422,8 @@ mod tests {
     /// read at a scalar whose derivations mint fresh unknowns.
     #[test]
     fn nothing_is_read_at_the_symbolic_tier() {
-        let lift = |c: &Curve3<f64>| c.map_scalar::<Sym<f64>>(geom_core::lift::Embed);
-        let lift_s = |s: &Surface<f64>| s.map_scalar(geom_core::lift::Embed);
+        let lift = |c: &Curve3<f64>| c.fixture_at::<Sym<f64>>(geom_core::lift::Embed);
+        let lift_s = |s: &Surface<f64>| s.fixture_at(geom_core::lift::Embed);
         let budget = geom_core::SymBudget {
             max_terms: 64,
             max_degree: 8,

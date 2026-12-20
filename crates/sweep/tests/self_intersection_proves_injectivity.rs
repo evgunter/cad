@@ -62,6 +62,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::TAU;
+use geom_core::scalar_map::Included as _;
 use topo::LeafBody as _;
 
 use geom::{NurbsCurve3, Surface};
@@ -130,7 +131,7 @@ fn validated<T: Scalar>(loops: &[ProfileLoop<f64>]) -> ValidatedProfile<T> {
 
 /// Sketch loops lifted to `T`.
 fn lifted<T: Real>(loops: &[ProfileLoop<f64>]) -> Vec<ProfileLoop<T>> {
-    loops.iter().map(|l| l.map_scalar(T::from_f64)).collect()
+    loops.iter().map(|l| l.fixture_at(T::from_f64)).collect()
 }
 
 /// A sketch plane lifted to `T`.
@@ -2128,7 +2129,7 @@ fn a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement() {
     fn placed<T: Scalar + geom_core::Certifies>(phi: f64, scalar: &str) {
         let hollow = two_arc_lune_hollow::<T>(phi, 0.05);
         let moved = |m: &Affine3<f64>| {
-            let rigid = geom_core::test_support::rigid(m, tol()).map_scalar(T::from_f64);
+            let rigid = geom_core::test_support::rigid(m, tol()).fixture_at(T::from_f64);
             topo::transform_rigid(&hollow, &rigid).expect("the hollow moves")
         };
         let turned = moved(&Affine3::rotation_about_axis(
@@ -2572,7 +2573,7 @@ fn lune_twin_turned(body: &Body<Interval>, axis: [f64; 3], angle: f64) -> Body<I
         geom_core::Vec3::new(axis[0] / n, axis[1] / n, axis[2] / n),
         angle,
     );
-    let rigid = geom_core::test_support::rigid(&m, tol()).map_scalar(Interval::from_f64);
+    let rigid = geom_core::test_support::rigid(&m, tol()).included::<geom_core::Interval>();
     topo::transform_rigid(body, &rigid).expect("the lune's twin moves")
 }
 
@@ -5308,7 +5309,7 @@ fn moved<T: Scalar>(b: &topo::AtRestBody<T>, m: &geom_core::Affine3<f64>) -> top
     use sweep::test_support::finished;
     // The motion stated at `f64` and lifted as the type lifts a stated
     // frame (its polar enclosure at `Interval`).
-    let rigid = geom_core::test_support::rigid(m, tol()).map_scalar(T::from_f64);
+    let rigid = geom_core::test_support::rigid(m, tol()).fixture_at(T::from_f64);
     finished("moved", topo::transform_rigid(b, &rigid).unwrap(), tol())
 }
 
@@ -10808,7 +10809,7 @@ fn try_split_cone<T: Scalar>(
     };
     // `moved`, with the finish's refusal handed back.
     let try_moved = |m: &Affine3<f64>| -> Result<Body<T>, SplitConeRefusal> {
-        let rigid = geom_core::test_support::rigid(m, tol()).map_scalar(T::from_f64);
+        let rigid = geom_core::test_support::rigid(m, tol()).fixture_at(T::from_f64);
         let image = topo::transform_rigid(&body, &rigid).map_err(SplitConeRefusal::Map)?;
         T::finish(topo::Built::of(image), tol())
             .map(topo::AtRestBody::into_body)
@@ -12858,7 +12859,7 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
             ("the torus", tube_torus_at::<T>(thin)),
             ("the rod", thin_rod_at::<T>(thin)),
         ];
-        let rigid = geom_core::test_support::rigid(&turn, tol()).map_scalar(T::from_f64);
+        let rigid = geom_core::test_support::rigid(&turn, tol()).fixture_at(T::from_f64);
         for (what, body) in bodies {
             let turned = topo::transform_rigid(&body, &rigid).expect("the turn moves the body");
             let turned = match topo::finish(topo::Built::of(turned), tol()) {

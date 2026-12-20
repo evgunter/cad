@@ -338,7 +338,7 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
                 d: v(dir.get()),
             },
             Curve3::Circle(_) | Curve3::Ellipse(_) => Self::Conic {
-                curve: Box::new(carrier.map_scalar(geom_core::lift::Certified)),
+                curve: Box::new(geom_core::scalar_map::Reads::read_brackets(carrier)),
             },
             Curve3::Nurbs(_) => {
                 return sheet.map(|s| Self::Spline {
