@@ -8,6 +8,7 @@ priority: P1
 cost: M
 closed: 2026-12-20
 branch: doors/mirror-of-copy-repoint
+pr: 9636
 ---
 
 
