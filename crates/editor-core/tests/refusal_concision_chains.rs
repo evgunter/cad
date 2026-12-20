@@ -852,7 +852,7 @@ mod kernel {
             JunctionTurnWithinTolerance, JunctionCusp, CuspDoublesBackOverLeg,
             SeamTurnWithinTolerance, SeamArrivalOffDirection,
             SeamArrivalLeverTooShort, ContinuationTargetOffRay, NoCornerForFillet,
-            NoCornerOfPair, FilletOffsetLeverTooShort, FilletArcFlattenedInStorage,
+            NoCornerOfPair, FilletArcFlattenedInStorage,
             FilletCarrierBelowSceneResolution, ArcLegOnOpenFillet, ArcLegOnBoundArrival,
             SeamRetrimsArcFirstSide, NonpositiveLeg, NonpositiveFilletRadius,
             NonpositiveCircleRadius, NonpositiveRectangleSide, DegenerateArcSpec, ArcSweepNotShortOfFullTurn,
@@ -4694,16 +4694,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "FilletOffsetLeverTooShort",
-            P::FilletOffsetLeverTooShort {
-                side: FilletLeg::Incoming,
-                carrier_radius: l(0.2),
-                offset_radius: l(0.3),
-                least_lever: l(1e-12),
-                margin: l(1e-3),
-            },
-        ),
-        (
             "FilletArcFlattenedInStorage",
             P::FilletArcFlattenedInStorage {
                 turn: a(1e-9),
@@ -5087,7 +5077,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         (EscalatedAt::Door, Gate::FilletCornerArm),
         (EscalatedAt::Door, Gate::FilletLegReach),
         (EscalatedAt::Door, Gate::FilletLegFit),
-        (EscalatedAt::Door, Gate::FilletOffsetLever),
         (EscalatedAt::Door, Gate::FilletEnclosingCarrier),
         (EscalatedAt::Door, Gate::PathContinuationTargetOffset),
         (EscalatedAt::Door, Gate::PathSeamArrivalTurn),

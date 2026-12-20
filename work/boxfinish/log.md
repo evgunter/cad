@@ -4414,3 +4414,17 @@ The list's other fourteen items:
 - refusals decided on the dual body before the copy are named.
 
 Fix list: `probe/briefs/fix-replay-switch.md` @ `7b093778bd`. The class: a guard argued "by type" in a PR body can rest on a door that reaches the dual body through `Deref`. The P2 Deref row is where that class closes.
+## 2026-12-20 01:30 UTC: line pair lands (PR 9083)
+
+I read the second fix pass's delta (`c03d65762e..30a022676c`):
+- The seam retrim takes `Along` for the line×line fillet, and the chord for the mixed one.
+- The dead `Reached` write is gone, and `set_leaving` has no unset arm.
+- The door's read-back has a row, which forges a stride.
+
+Item 8 (one rule for `Along` and a trimmed hop) was argued with a measurement, and I accept it. Under that rule, hosted run 50533812022 refused a pinned hairpin at ε 1e-12. The separating sentence is now in the code.
+
+Item 10 (no new error kind for an unreachable state) is accepted.
+
+Hosted run 50543962795 is green in every job, and closure passes 11,931 of 11,931. `sym_9`'s two pins are main's own move, and this unit moves neither; the main-red row carries the measurement. Inherited reds are filed on GREEN.
+
+Merged with main brought in, and the second-reviewer row as the last commit.
