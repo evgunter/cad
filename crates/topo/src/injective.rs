@@ -14565,7 +14565,7 @@ fn present_plane_corner<'a>(
         OnShared::Alone
             if x.0 < vx
                 && vx < x.1
-                && walls_read(piece, &beside, band, &past)
+                && walls_read(piece, &beside, band, past)
                 && second.as_ref().is_none_or(|f| past(&f.path, f.span))
                 && leaves((Axis::U, if vertex_first { 1.0 } else { -1.0 }), None).is_ok() =>
         {
