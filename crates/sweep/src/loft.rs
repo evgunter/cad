@@ -1315,7 +1315,7 @@ fn describe_section_rim<T: Decide + topo::AtRestPolicy>(
         }
     };
     state_junction(shared, alone, |description| {
-        body.restate_stored_edge(edge, description, tol)
+        body.restate_stored_edge(edge, description, tol).map(drop)
     })?;
     Ok(())
 }
@@ -1783,6 +1783,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                         },
                         tol,
                     )
+                    .map(drop)
                 })?;
             }
         }
