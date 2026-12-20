@@ -2,11 +2,13 @@
 id: a-scalar-crossing-has-three-spellings-and-method-syntax-picks-the-one-that-carries
 kind: issue
 title: A scalar crossing has three spellings (inherent map_scalar, OverScalar/value_view, MapScalar::crossed_to), and on Surface they disagree on an approximating surface's certificate
-status: open
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: H
 branch: boxfinish/two-doors
+closed: 2026-12-20
+pr: 9104
 ---
 
 
