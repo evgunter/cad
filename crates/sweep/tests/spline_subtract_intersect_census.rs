@@ -532,14 +532,15 @@ fn a_subtracted_spline_void_carries_its_walls_reverted() {
 }
 
 /// The faces `refused` names in check 6's sense finding
-/// (`CurvedSenseInverted`), sorted.
+/// (`CurvedSenseInverted`), sorted; panics on any other finding, so a
+/// row reading it holds that the refusal is check 6's alone.
 fn sense_refused(refused: &topo::NotFinished) -> Vec<topo::FaceKey> {
     let mut faces: Vec<topo::FaceKey> = refused
         .as_slice()
         .iter()
-        .filter_map(|e| match e {
-            topo::ValidationError::CurvedSenseInverted { face } => Some(*face),
-            _ => None,
+        .map(|e| match e {
+            topo::ValidationError::CurvedSenseInverted { face } => *face,
+            other => panic!("only check 6's sense finding refuses here; got {other:?}"),
         })
         .collect();
     faces.sort();
@@ -1174,5 +1175,27 @@ fn one_walls_flipped_bit_turns_its_four_creases_and_no_other_edge() {
             4
         ],
         "wall 1's four edges, concave honest and convex flipped"
+    );
+}
+
+/// **A wall with a window wider than half its face reads its side off
+/// the outer loop less the ring.** `prism ∖ brick`, the brick through
+/// one wall of the loft prism leaving a frame of it: the wall's ring
+/// bounds most of the chart area its outer loop does. The gate's sense
+/// check reads the wall's side with the ring taken off once and passes
+/// it; the body stops only at check 7, which reads no ring on a curved
+/// face. A ring taken off twice would turn the wall's side and the sense
+/// check would name it.
+#[test]
+fn a_walls_wide_window_is_taken_off_its_side_once() {
+    let t = tol();
+    let prism = finished("the loft prism", loft_prism(t), t);
+    let (b, _) = brick((-0.9, 0.9), (0.5, 1.6), (0.1, 1.9));
+    let window = finished("the brick through a wall", b, t);
+    let refused = topo::subtract(&prism, &window, t).expect_err("check 7 reads no ring on a wall");
+    let shown = format!("{refused:?}");
+    assert!(
+        shown.contains("RingOnCurvedFace") && !shown.contains("CurvedSenseInverted"),
+        "the framed wall passes the sense check and stops at the volume: {shown}"
     );
 }

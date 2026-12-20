@@ -2,12 +2,13 @@
 //! every loop's chain of rational Bézier pieces, each ring moved into its
 //! outer loop's cover by the ring rule, a query read against it by ray
 //! parity ([`crate::chain_parity`]), and the chart's Bézier cells that
-//! meter the reading. Three doors read it: the containment door's spline
+//! meter the reading. Four doors read it: the containment door's spline
 //! arm ([`crate::spline_region`]), which places its feet and cells by
 //! [`Trim::place`] and walks the cells for the carrier; the ray test
-//! (`solid_contain`'s spline face geometry), which crosses the trim; and
-//! the ring door ([`crate::Body::face_lift`]), which reads a spline
-//! face's ring decks through [`ring_decks`].
+//! (`solid_contain`'s spline face geometry), which crosses the trim; the
+//! ring door ([`crate::Body::face_lift`]), which reads a spline face's
+//! ring decks through [`ring_decks`]; and check 6's spline reading
+//! ([`chart_side`]), which reads the side the loops' chains encode.
 //!
 //! # The trim, in the chart
 //!
@@ -896,6 +897,11 @@ fn halvings(pieces: usize) -> u32 {
 /// take (`quad_lane`'s rectangle `Turn`, the trimmed lane's chord
 /// polygon), which read it uncertified and refuse a ring.
 ///
+/// The reader is here because its input is this module's: the loops as
+/// the trim's chains of chart pieces, not `loop_winding`'s 3-D carriers.
+/// The decision is `loop_winding`'s; the flux lanes' own readers of the
+/// same sign are QUAD's `a-loops-signed-chart-area-is-read-in-three-homes`.
+///
 /// Each closed chain's area is the same wherever its pieces are held, so
 /// the rings need no move into the outer loop's cover. The nodes are read
 /// as their scalar states them, `f64` values as real numbers, and every
@@ -971,7 +977,7 @@ fn area_terms(piece: &Piece<Interval>) -> Option<(Interval, Option<Interval>, In
     let ([au, av], [bu, bv]) = (*points.first()?, *points.last()?);
     let chord = (au * bv - bu * av) * Interval::from_f64(0.5);
     let step = |[pu, pv]: [Interval; 2], [qu, qv]: [Interval; 2]| {
-        ((qu - pu) * (qu - pu) + (qv - pv) * (qv - pv)).sqrt()
+        ((qu - pu).powi(2) + (qv - pv).powi(2)).sqrt()
     };
     let degree = u32::try_from(points.len() - 1).ok()?;
     if degree < 2 {
@@ -997,7 +1003,7 @@ fn area_terms(piece: &Piece<Interval>) -> Option<(Interval, Option<Interval>, In
         (w_min, w_max) = (w_min.min(lo), w_max.max(hi));
     }
     let ratio = Interval::from_bounds(w_max, w_max) / Interval::from_bounds(w_min, w_min);
-    let length = Interval::integer(degree) * ratio * ratio * longest;
+    let length = Interval::integer(degree) * ratio.powi(2) * longest;
     Some((chord, Some(lune), length))
 }
 
@@ -1681,7 +1687,7 @@ mod refine_rows {
 mod chart_side_rows {
     use geom_core::{Interval, Sign};
 
-    use super::{ChartSideUnread, Node, Piece, SplineTrimGap};
+    use super::{ChartSideUnread, Node, Piece};
     use geom_core::Decide;
 
     /// [`super::chart_winding`] on a chart whose unit is a metre, at the
@@ -1827,14 +1833,13 @@ mod chart_side_rows {
 
     /// **What reads no side says why, and is never a sign**: a chain
     /// that bounds no area is thinner than the band where it is straight
-    /// (out and back), and undecided where it is curved (an arc and its
-    /// reverse, halved to the finest cut); a weight not shown positive
-    /// has no box.
+    /// (out and back, or collinear), and undecided where it is curved (an
+    /// arc and its reverse, halved to the finest cut). A weight not shown
+    /// positive is `area_rows`' row.
     ///
-    /// *Breaks if* an enclosure holding zero is answered as a sign, or
-    /// a zero weight is divided by.
+    /// *Breaks if* an enclosure holding zero is answered as a sign.
     #[test]
-    fn a_chain_bounding_no_area_and_a_zero_weight_read_no_side() {
+    fn a_chain_bounding_no_area_reads_no_side() {
         let back = vec![seg([0.0, 0.0], [1.0, 0.5]), seg([1.0, 0.5], [0.0, 0.0])];
         assert_eq!(signed_area_sign(back), Err(ChartSideUnread::Thin));
         let arc = conic([0.0, 0.0], [1.0, 1.0], [2.0, 0.0], 0.75);
@@ -1843,13 +1848,11 @@ mod chart_side_rows {
             signed_area_sign(there_and_back),
             Err(ChartSideUnread::Undecided)
         );
-        let unweighted = vec![
-            conic([0.0, 0.0], [1.0, 1.0], [2.0, 0.0], 0.0),
-            seg([2.0, 0.0], [0.0, 0.0]),
+        let collinear = vec![
+            seg([0.0, 0.0], [1.0, 1.0]),
+            seg([1.0, 1.0], [2.0, 2.0]),
+            seg([2.0, 2.0], [0.0, 0.0]),
         ];
-        assert_eq!(
-            signed_area_sign(unweighted),
-            Err(ChartSideUnread::Chain(SplineTrimGap::NoBox))
-        );
+        assert_eq!(signed_area_sign(collinear), Err(ChartSideUnread::Thin));
     }
 }

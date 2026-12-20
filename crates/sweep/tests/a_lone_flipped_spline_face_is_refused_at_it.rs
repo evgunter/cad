@@ -14,11 +14,10 @@
 //! area reader's).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Band, Point2, Tol};
+use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop};
 use sweep::test_support::{lofted_cylinder, stacked_at, swept_elbow};
-use topo::BooleanResult;
 
 fn tol() -> Tol {
     Tol::witness()
@@ -134,46 +133,6 @@ fn every_spline_face_reads_its_side_and_a_lone_flip_is_refused_at_it() {
                 vec![face],
                 "{name}, {face:?} flipped: refused at it and at no other: {errs:?}"
             );
-        }
-    }
-}
-
-/// **Check 4 cannot see a lone flipped spline wall** (the reviewer's
-/// re-take of the PR's measured claim): on the census cavity, every edge
-/// of a wall reads a definite crease honest and the crease of the other
-/// convexity with that wall's bit flipped.
-#[test]
-fn a_lone_flipped_wall_turns_each_of_its_creases_to_the_other_convexity() {
-    let t = tol();
-    let band = Band::linear(t).unwrap();
-    let prism =
-        topo::test_support::finished("the loft prism", sweep::test_support::loft_prism(t), t);
-    let around = topo::test_support::finished(
-        "the brick around",
-        sweep::test_support::brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (-1.0, 3.0), t),
-        t,
-    );
-    let Ok(BooleanResult::Body(cavity)) = topo::subtract(&around, &prism, t) else {
-        panic!("brick ∖ prism builds");
-    };
-    let cavity = topo::Body::clone(&cavity.body);
-    let walls = spline_faces(&cavity);
-    assert_eq!(walls.len(), 4);
-    for &wall in &walls {
-        let flipped = cavity.flipped_face_sense_for_tests(wall, t).unwrap();
-        let edges: Vec<topo::EdgeKey> = cavity
-            .edges()
-            .map(|(e, _)| e)
-            .filter(|&e| topo::edge_faces(&cavity, e).contains(&wall))
-            .collect();
-        assert_eq!(edges.len(), 4, "{wall:?}: a wall's four edges");
-        for e in edges {
-            let convexity = |b: &topo::Body<f64>| match topo::edge_wedge(b, e, band) {
-                Some(geom_brep::WedgeVerdict::Crease { convexity, .. }) => convexity,
-                other => panic!("{wall:?}, {e:?}: a crease, got {other:?}"),
-            };
-            let (honest, lied) = (convexity(&cavity), convexity(&flipped));
-            assert_ne!(honest, lied, "{wall:?}, {e:?}: the flip turns the crease");
         }
     }
 }

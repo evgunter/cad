@@ -143,8 +143,11 @@ Closed 2026-12-20 into
 designers' ruling recorded on `analysis/design-fork/shell-role-before-its-winding`:
 the role reader stays as it is, and a wrong-sense shell is refused
 face by face at check 6, before check 10 counts roles. Every face kind
-now has its sense read against its traversal there, spline walls
-included, so a shell wound the wrong way reaches check 10 only through
-a face whose side does not certify, which that row lists. The needle
+now has an arm of check 6 that reads its sense against its traversal,
+spline walls included, and each arm has a residue it exempts: the
+planar arm's is RESTFRONT's `check-6-planar-arm-skips-ellipse-and-nurbs-loops`,
+the spline reading's is RESTFRONT's
+`a-wrong-sense-spline-wall-whose-loops-wind-a-closed-channel-passes-check-6`.
+A shell wound the wrong way reaches check 10 only through such a face. The needle
 row above is on, its every ray still set aside, and refused at check 6
 by each flipped wall.

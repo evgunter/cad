@@ -63,33 +63,6 @@ fn at_both_scalars(row: impl Fn(&str, &dyn Fn(Vec<Piece<f64>>) -> Result<Sign, C
     });
 }
 
-/// **A counterclockwise loop reads `Positive` and its reverse
-/// `Negative`**: the orientation check 6 holds against the sense bit.
-#[test]
-fn a_counterclockwise_loop_reads_positive_and_its_reverse_negative() {
-    at_both_scalars(|scalar, sign| {
-        assert_eq!(sign(polygon(&SQUARE)), Ok(Sign::Positive), "{scalar}");
-        assert_eq!(
-            sign(reversed(polygon(&SQUARE))),
-            Ok(Sign::Negative),
-            "{scalar}"
-        );
-    });
-}
-
-/// **A ring enters once, with its own sign.** A square of area 4 with a
-/// clockwise ring of area 3 inside it reads the outer loop's side on
-/// the area 1 left; a ring counted twice would read the other.
-#[test]
-fn a_ring_takes_its_area_off_the_outer_loop_once() {
-    let ring = [[0.25, 0.25], [0.25, 1.75], [2.25, 1.75], [2.25, 0.25]];
-    at_both_scalars(|scalar, sign| {
-        let mut chains = polygon(&SQUARE);
-        chains.extend(polygon(&ring));
-        assert_eq!(sign(chains), Ok(Sign::Positive), "{scalar}");
-    });
-}
-
 /// **A curved piece's lune is part of the area.** The chords of this
 /// loop run counterclockwise round an area of `0.1`; its one curved
 /// side, a parabola over the chord from `(0, 0)` to `(1, 0)` with its
@@ -180,28 +153,6 @@ fn rational_arcs_read_their_discs_side() {
         let mut holed = disc();
         holed.extend(reversed(polygon(&square)));
         assert_eq!(sign(holed), Ok(Sign::Negative), "{scalar}");
-    });
-}
-
-/// **A chain that bounds no area reads no side**: a curve run out and
-/// back escalates (its lune bounds at the finest cut still straddle zero
-/// wider than the band), and a polygon of collinear points is thinner
-/// than any band (`Thin`, the winding decided `Zero`).
-#[test]
-fn a_chain_of_no_area_is_undecided() {
-    at_both_scalars(|scalar, sign| {
-        let out = curve(&[[0.0, 0.0, 1.0], [0.5, 4.0, 1.0], [1.0, 0.0, 1.0]]);
-        let back = out.clone().reversed();
-        assert_eq!(
-            sign(vec![out, back]),
-            Err(ChartSideUnread::Undecided),
-            "{scalar}"
-        );
-        assert_eq!(
-            sign(polygon(&[[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]])),
-            Err(ChartSideUnread::Thin),
-            "{scalar}"
-        );
     });
 }
 

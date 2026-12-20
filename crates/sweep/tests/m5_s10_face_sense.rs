@@ -683,7 +683,7 @@ fn spline_walls(body: &Body<f64>) -> Vec<FaceKey> {
 /// the arc premise. The runtime values are the error vectors from
 /// `validate_geometric` and the stored carrier discriminants.
 #[test]
-fn a_whole_body_sense_inversion_refuses_at_every_planar_cap_arcs_included() {
+fn a_whole_body_sense_inversion_refuses_at_every_cap_and_wall() {
     let tol = Tol::witness();
     for (name, body) in [
         ("square prism", crate::common::square_prism()),
@@ -952,7 +952,7 @@ fn an_inverted_ellipse_bounded_planar_face_refuses_by_name() {
 /// fails its refusal-set assertion. The runtime values are the two
 /// error vectors and the per-face `sense` bits.
 #[test]
-fn the_public_sense_door_inversion_of_an_arc_loft_is_refused_at_its_caps() {
+fn the_public_sense_door_inversion_of_an_arc_loft_is_refused_at_its_caps_and_walls() {
     let tol = Tol::witness();
     let arc = crate::common::arc_prism();
     let inverted = sense_inverted_everywhere(&arc);

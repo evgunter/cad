@@ -758,8 +758,9 @@ enum Kept<V> {
 /// The side a ray reads is the same for every ray from outside the body,
 /// on a shell whose every face's sense agrees with its traversal: check 6
 /// refuses a face where the two disagree, before any role is read, and a
-/// face whose side it cannot read is the premise's one gap
-/// (`ValidationError::CurvedSenseInverted`'s exemptions). So where one
+/// face whose side it cannot read is the premise's gap (each arm's
+/// exemptions: `ValidationError::LoopRoleInverted`'s and
+/// `ValidationError::CurvedSenseInverted`'s). So where one
 /// ray reads and another reads differently is a tie-break
 /// the band forbids the instrument to represent (`[verdicts]`). One
 /// verdict is no tie-break: `side_at_infinity_order` is a pair's gap,

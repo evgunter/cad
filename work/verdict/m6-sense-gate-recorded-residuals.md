@@ -225,6 +225,7 @@ A tracker, not a unit; each residual now has its own disposition.
    naming half moved onto RESTFRONT's
    `same-surface-faces-sharing-an-edge-need-not-carry-one-sense-bit`.
 3. NURBS faces bit-free — still open; filed as RESTFRONT's
-   `a-spline-faces-material-side-is-read-by-no-sense-gate`.
+   `a-spline-faces-material-side-is-read-by-no-sense-gate`, since claimed
+   into `work/boxfinish/`.
 4. Arc-bounded planar caps — closed for circles and ellipses; the rest
    is RESTFRONT's `check-6-planar-arm-skips-ellipse-and-nurbs-loops`.
