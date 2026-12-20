@@ -341,7 +341,8 @@ pub(crate) fn graft_solids_disjoint<T: geom_brep::ScalarLanes>(
     graft_staged(dst, Targets::Existing(dst_solids), src, Bridge::RemapKeys).map(|(map, _)| map)
 }
 
-/// **Why a placed source did not graft** ([`graft_placed`]).
+/// **Why a placed source did not graft** ([`crate::Assembled::graft_finished`],
+/// [`crate::Assembled::graft_leaf`]).
 #[derive(Debug)]
 pub enum PlacedGraftError {
     /// The source's data did not map through its motion, its image

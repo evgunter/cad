@@ -350,7 +350,7 @@ impl<T: AtRestPolicy> CompletedAssembled<T> {
 /// **Why an arrival did not join an [`Assembled`]**.
 #[derive(Debug)]
 pub enum AssembleError {
-    /// It did not graft ([`crate::boolean::graft_placed`]).
+    /// It did not graft: its placed image refused, or the graft did.
     Graft(crate::boolean::PlacedGraftError),
     /// A record it holds has no image through the graft's key bridge:
     /// the bridge's defect, since a graft maps every cell of its source.
@@ -1414,8 +1414,8 @@ impl HeldKind {
 /// ([`asked_after_isometry`]), the ask bracketed and relogged onto the
 /// node's verdict log where `logged`, and on a refusal always (a refusal
 /// has no taker to log it). Every move of a finished value, and every
-/// graft of a placed copy ([`crate::boolean::graft_placed`]), asks
-/// through it, each passing the rule of the kind it moves
+/// placed image a graft takes ([`FinishedBody::placed_image`]), asks
+/// through it (a dual's pair through its base's), each passing the rule of the kind it moves
 /// ([`HeldKind::move_logs_its_ask`]).
 ///
 /// A move keeps every row it can map, and derives again, here, the rows
