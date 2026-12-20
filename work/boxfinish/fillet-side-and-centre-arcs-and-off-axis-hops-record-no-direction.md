@@ -4,6 +4,7 @@ kind: issue
 title: Fillet, side and Center arcs and off-axis hops record no direction, so they still reach the doors as a quotient with width
 status: dispatched
 branch: boxfinish/side-arcs-record-radials
+pr: 9646
 opened: 2026-11-14
 priority: P1
 cost: M
