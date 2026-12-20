@@ -2,10 +2,11 @@
 id: placement-decides-at-the-trims-certified-error-in-both-steps
 kind: unit
 title: Placement decides a chart cell against a face's trim at the trim's certified error, not the band, in both of cell_region's steps (the ball's clearance and the centre's placement), as PR 8521 approved
-status: open
+status: dispatched
 opened: 2026-12-20
 priority: P1
 cost: H
+branch: embed/placement-at-certified-error
 ---
 
 

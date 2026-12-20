@@ -6008,6 +6008,15 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
         );
     }
     let singular = singular_lines(stored, &surface, (u, v));
+    // A boundary read through a motion is still the stored one, beside a
+    // moved carrier: its chart readings at the pair are the stored
+    // plane's, so they do not carry (as a pose's do not).
+    let mut boundary = boundary;
+    if placed.is_some() {
+        for rim in &mut boundary.edges {
+            rim.pair_chart = Default::default();
+        }
+    }
     Ok(Window {
         face,
         cap,
@@ -6396,6 +6405,10 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             sense: f.sense(),
             ..Boundary::default()
         };
+        let plane = match f.surface() {
+            Ok(Surface::Plane { frame }) => Some(*frame),
+            _ => None,
+        };
         let mut halves: BTreeMap<EdgeKey, Vec<HalfEdgeKey>> = BTreeMap::new();
         let mut images: BTreeMap<HalfEdgeKey, Image> = BTreeMap::new();
         // Each half-edge's start vertex: the joint the chain enters it at.
@@ -6526,6 +6539,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 })
                 .collect();
             out.edges.push(Rim {
+                pair_chart: pair_chart(plane.as_ref(), curve.carrier(), (t0, t1)),
                 key: ek,
                 stated: (T::WITNESS == geom_core::Witness::Inexact)
                     .then(|| stated_carrier(curve.carrier()))
@@ -6549,6 +6563,63 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         Some((region, out))
     })
     .flatten()
+}
+
+/// [`boundary_of`]'s lifted boundary of `face`, for the rows.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door;
+// reads no bracket of T and carries the bound to call boundary_of, which does
+#[cfg(test)]
+pub(crate) fn boundary_for_rows<T: Decide + CertifiedBounds>(
+    body: &Body<T>,
+    face: FaceKey,
+) -> Option<Boundary> {
+    boundary_of(body, face).map(|(_, b)| b)
+}
+
+/// Each window's rims as the sweep reads them, `side`'s faces read
+/// through `at`, for the rows.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door;
+// reads no bracket of T and carries the bound to call windows_at, which does
+#[cfg(test)]
+pub(crate) fn window_rims_for_rows<T: geom_core::Certifies + CertifiedBounds>(
+    body: &Body<T>,
+    faces: Vec<FaceKey>,
+    at: Option<&RigidMotion<T>>,
+) -> Option<Vec<Vec<Rim>>> {
+    let windows = Side { body, faces }.windows_at(Which::First, at).ok()?;
+    Some(windows.of.into_iter().map(|w| w.boundary.edges).collect())
+}
+
+/// **A plane line edge's chart image at the pair** ([`Rim::pair_chart`]):
+/// its carrier's ends at `t0` and `t1`, each chart coordinate
+/// `(p − origin)·u_ref`, `·v_ref` computed in the body's scalar, so a
+/// parameter the point and the plane's origin both carry enters the
+/// coordinate once, and read through the read door
+/// ([`geom_core::CertifiedEnclosure::door_bracket`]). A coordinate that
+/// does not move over the box reads `None`, and the lifted carrier's
+/// chart image is its read; at a scalar with no door
+/// ([`geom_core::CertifiedEnclosure::DOOR`]) nothing is computed.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door,
+// reading a chart coordinate over a box through E12's read door (Ev, PR 8421: a lift at the pair
+// reads the door's bracket); the bracket is an enclosure the lift meets, and decides nothing here
+fn pair_chart<T: Decide + CertifiedBounds>(
+    plane: Option<&geom::Frame<T>>,
+    carrier: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+) -> [[Option<Interval>; 2]; 2] {
+    let Some(frame) = plane.filter(|_| T::DOOR && !carrier.is_curved()) else {
+        return Default::default();
+    };
+    let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
+    let read = |x: T| {
+        x.door_bracket()
+            .map(|(lo, hi)| Interval::from_bounds(lo, hi))
+    };
+    let chart = |t: T| {
+        let d = carrier.eval(t) - origin;
+        [read(d.dot(u_ref)), read(d.dot(v_ref))]
+    };
+    [chart(t0), chart(t1)]
 }
 
 /// **Each row's two chart ends, in its edge's forward order**: at each

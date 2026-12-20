@@ -2018,3 +2018,146 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **Two smaller results:**
   - The leaning-square red at ε 1e-6 is not a wrong answer: the faces are 4.2 bands apart and cleared by box separation. The pin is stale at that ε; the row is lowered to P3 on `embed/p1-remeasure`.
   - A parity measurement is out (`embed/census-question-parity`): the question against every in-solid touch the census finds today.
+
+## 2026-12-20 05:26Z — the edge fork back to Ev; the placement mend dispatched (orchestrator)
+
+- **The lane's re-run under placement at ε** (`embed/rest-of-an-edge` @`68fde6ed2d`, a test-only switch):
+  - no valid rest reads InBand;
+  - the pyramid's head ratio goes from 0.7071 to 1.0000;
+  - the pinch at 0.5 bands is still refused;
+  - a rest starting at band + ε/2 costs 1.0–3.3× one starting at two bands;
+  - about 98% of today's cuts were fringe, a window the mend closes.
+- **The neck failure was the lane's own head bug.** The head took the foot on a curved boundary arc by chord projection; a Gauss-Newton foot fixes it.
+- **Pyramid s=1e-6:** 4 rests end at RUN_CUTS. They clear from two bands, so they are stalls.
+- **Both designers hold two levels** (round 5, `draw.md`). Designer A asks for the sign check on those 4 rests before feasibility is claimed.
+- **PR 9619 is back to Ev with `[ev]`.** Its body names the dependency on the placement mend and three open items: the loose-trim fixture, the 4 budget rests, and the EMBEDCORNER witnesses. The fork-log row now records rounds 3–5.
+- **`placement-decides-at-the-trims-certified-error-in-both-steps` is dispatched** to the same lane on `embed/placement-at-certified-error`, cut from main.
+  - The margin is each edge's own certified error, never an assumed ε.
+  - The loose-trim fixture is in its scope.
+  - Review will be dual-tier.
+  - rest-of-an-edge merges it once it lands, then owes the stall stop and the sign check on the 4.
+
+## 2026-12-20 05:43Z — share-nothing built; its review tier (orchestrator)
+
+- **The lane's build** (`embed/share-nothing-parts` @`7ed4e2f4d9`): on a cylinder, `bounded_side_loops` takes a face whose one loop closes in the chart as the loop's bounded side, and reads no area.
+  - The argument: the chart is unbounded along the axis, so a non-winding closed loop's complement is unbounded, and a face is bounded.
+  - 9v1's window becomes its loop's span, so no cell past its trim is walked. The leaning square's body reads Embedded in both orders: 0.34 s, against Budget at 1.9 s before.
+  - A brick-across-the-ruling soundness pin is added. A mutant window cut 0.1 rad short goes red on it.
+- **Not reached by the fix:**
+  - the cone (no chart channel; the whole turn);
+  - the hollows (a spline-bounded cone).
+- **Filed:** the spindle part-ask budget row.
+- **Review tier: dual, letter M** (sequential under `docs/SECOND-REVIEWER-PROTOCOL.md`). The change is small, but it moves which cells every walk on a cylinder face reads. The window is a superset the embedding verdict's soundness rests on, so a wrong window is a silent wrong Embedded.
+
+## 2026-12-20 06:20Z — the re-measure landed; the class (c) rows dispatched (orchestrator)
+
+- **PR 9630 merged.** It carries the re-measure and closes four rows on it:
+  - the tongue at a sine of 5e-5;
+  - the straight-angle corner;
+  - the mirrored notch;
+  - the mirrored notch at Interval and 1e-12.
+- **The four (c) rows**, each measure-first:
+  - sphere × torus and the strut → the re-measure lane, `embed/section-edge-point`;
+  - the turned flat cone → a new lane, `embed/flat-cone-routed`;
+  - the collapsed side → a new lane, `embed/collapsed-side-certificate`. If the blow-up needs a reading `[topology.tiers]` does not have, it stops for designers.
+- **The document box** (d) is not dispatched: its refusing reading is named, and its remedy is not yet chosen.
+- **PR 9629** (share-nothing) is red on its merged head: two side-reader tilted-cap rows fail. The lane is diagnosing, and R1 has been told.
+
+## 2026-12-20 07:05Z — PR 9619 ruled and merged (orchestrator)
+
+- **Ev approved PR 9619** ("sounds good!"): two levels for the rest of an edge. Its fork-log row is filled, with A = Fable 5.2 and B = Opus 5.5.
+- **The rest-of-an-edge row's `design` flag is cleared.** It stays blocked on the placement mend.
+- **Ev asked on PR 9621** why the census and the question both read within one solid, and whether the census is much slower.
+  - Answered: history, since the census predates PRs 7068 and 7673 and was never narrowed.
+  - A timing lane is measuring both.
+- **The section-edge lane split its row into two units:** the ring (a curve read through its own straight-angle vertex) and the strut (a cylinder seam corner).
+
+## 2026-12-20 08:33Z — share-nothing's red is its own; the ring's means; the slab built; its review tier (orchestrator)
+
+- **PR 9629** (share-nothing): the slow set's red is the PR's own. `walls_read_through_a_motion_are_parted_as_built_in_place` passes on main and fails on the head.
+  - The open-chart branch gives a face its loop's patch without reading which side the face is. A face that is the loop's complement (the `cyl_wall_sheet` fixture) gets the patch, and two crossing walls read Holds.
+  - Back to the lane: decide the side on the open chart too, and give the whole tube where undecided.
+  - That MAJOR came after R1. Under the drawn arm (FF), a fresh Fable reviews the whole unit on the fix head.
+- **The ring** (`embed/section-edge-point`): 6v1 is undecided because the continued piece re-enters the previous lap as a one-ulp sliver. The lap is carried as a float offset.
+  - Approved: carry the lap exactly. This is a means fix with no new text.
+  - The stuck-pair row is filed. The strut is measured, not fixed.
+- **The slab's unit** (`embed/docbox-pair-chart`) is built. All 24 of editor-core's slab asks are Embedded, where main refuses one.
+  - Filed: the round-hole notch row (P1) and the along-span residue (P2).
+  - **Review tier: dual, letter H** (a concurrent pair under `docs/SECOND-REVIEWER-PROTOCOL.md`).
+  - Why H: the change adds a door to geom-core's `CertifiedEnclosure`, which every scalar implements and PR 9104 also extends. Plane presentations' chart images become a meet of two enclosures of one real. If either enclosure is wrong, the result is a silent wrong Embedded.
+
+## 2026-12-20 08:53Z — the placement mend built; its review tier (orchestrator)
+
+- **The placement mend** (`embed/placement-at-certified-error`, 5631090e17) is built.
+  - Both placement steps decide at the trim's certified error, where the edge carries one: an `Intersection` between analytic surfaces, whose locus band is stored on its certificate. Every other stop keeps the band.
+  - Against it, the rest-of-an-edge table reads:
+    - cube 48/48;
+    - pyramid s=1e-3 144/144 (head ratio 1.0000);
+    - pyramid s=1e-6 140 + 4 Undecided at the run cap;
+    - tongue 84/84;
+    - the neck's pinch refused as before.
+  - The slot row reads Embedded on main too. It is kept as a pin.
+  - **Review tier: dual, letter H** (a concurrent pair under `docs/SECOND-REVIEWER-PROTOCOL.md`).
+  - Why H: it moves the margin every chart-cell placement decides at. A margin narrower than the trim's true error places a cell wrong, which is a silent wrong Embedded, and the argument that the stored error bounds the trim is subtle (the locus band, the vertex's residuals, which edges carry one).
+
+## 2026-12-20 10:12Z — reviews in; the P0 traced; the moving corner to designers; the lap fix built (orchestrator)
+
+- **PR 9642** (placement mend): both reviews returned APPROVE-WITH-FIXES, with no wrong placement and no Embedded crossing. A 14-item fix list is with the lane.
+- **PR 9639** (the slab's pair chart): R1 returned NOT-MERGEABLE-AS-IS (`door_bracket` across a moved bracket; `pair_vertices` never written). R2 is still out.
+- **The tilted-cap P0** on main was traced by an EMBED lane.
+  - The turn is PR 8459's read door (`opens`), and the three rows' new readings are correct.
+  - The fix moves the rows' witnesses; it is being built on `embed/main-red-tilted-cap-trace`.
+- **The round hole** is a design fork: a corner that moves across a family by more than the band.
+  - Three designers are out, with first reports recorded.
+  - A measurement all three asked for is running before reconciliation.
+- **The lap fix** (`embed/section-edge-point`, 44f4ac769d) is built as its own unit.
+  - A closed row's lap is now whole laps through `reduced`'s deck shift, not a rounded float offset.
+  - The ring stays open (120 of 141 deep pairs are offered only a plane separator). The graph at the join is the next unit, stacked.
+  - **Review tier: dual, letter H**, as set at dispatch. It changes how every closed row's continuation is read in `injective`'s presentations and runs; a wrong lap reads a wrong rate, which is a silent wrong sign.
+
+## 2026-12-20 10:40Z — share-nothing refixed; the moving corner reconciling; the flat cone built (orchestrator)
+
+- **PR 9629** (share-nothing): hosted CI's slow set found a soundness defect the first review did not raise. The open-chart branch presumed a face is its loop's bounded side, and a complement-encoded wall read Holds against a crossing.
+  - The fix (f05ff0a342) reads the loop's area against the face's sense on every chart, with curved harmonic images enclosed piece by piece.
+  - A fresh reviewer reviews the whole unit on the fix head.
+- **The moving corner** (design fork, three designers): the measurement found the stopping read. It is the corner's value off a separator built through the shared edge, about 2× the motion wide, while zero at every member.
+  - Two rounds of reconciliation have converged on a two-part read: the part along the edge is zero by the separator's construction, and the residual is read from the gate's check 5 or by value. No principle changes.
+  - Round 3 confirms. A trace measurement is first in a lane's queue.
+- **The graph at a closed spline's join**: `edge_piece` reads a closed edge cyclically only for a conic. A lap reader for closed non-conic carriers is being built, stacked on the lap fix.
+- **The flat cone** (`embed/flat-cone-routed`, d74ad080b3) is built.
+  - Surface rates along a direction are now read in the presentation's frame (`Surface::jet_along`) at every rate site the shape sweep found.
+  - The turned flat cone holds in 39 splits, where it refused on the budget.
+  - **Review tier: dual, letter H** (a concurrent pair). Why H: it replaces the rate read under every departure, side and monotone decision in `injective`. A rate enclosure that misses the true rate is a silent wrong sign, and the leg-sign mutant survives both body rows (only the geom fuzz row kills it).
+
+## 2026-12-20 11:20Z — the collapsed side built; the moving corner reconciled (orchestrator)
+
+- **The moving corner** (design fork, three designers, three rounds) is reconciled, with no question for Ev, so it opens no `[ev]` PR and records no fork-log row.
+  - The order-zero offset is read in two parts. The part along the carrier the separator is built through is zero by its construction. The rest is decided at the band, from check 5 where the corner is presented from that same carrier on a plane, and by value elsewhere.
+  - The principle is unchanged; the order-zero "Today's means" sentence changes with the code.
+  - A restricted-switch measurement decides whether that case alone cures the measured asks, or whether the vertex-alone plane (most of the failing reads) is in the unit too.
+- **The collapsed side** (`embed/collapsed-side-certificate`, PR 9654) is built: two certificates in the side's blow-up (a parting plane, and a P-matrix Jacobian, by Gale–Nikaido). The f64 pinned corner and lune read Embedded in every pose.
+  - **Review tier: dual, letter H** (a concurrent pair). Why H: it adds certificates where two distinct cells of one face meet at one point. A certificate that holds a folded wall one-to-one is a silent wrong Embedded, and its argument (the blow-up, the order-zero concession at the pole) is subtle.
+
+## 2026-12-20 11:53Z — the slab's pair chart lands (orchestrator)
+
+- **PR 9639** (the slab's pair chart): the fix pass took all 11 items on the list at `3ac85552b0`. `door_bracket` declines across a moved bracket and every scalar declares it; `pair_vertices` is gone; `plane_point` is the one chart map, meeting through `meet_readings`.
+  - Hosted CI is green (`gate ok`). The second-reviewer row is recorded with the PR; it is merged by the orchestrator.
+  - The document-box row closes on its slab half. The round hole's moving V notch and the notch plates still refuse on the pair budget: the moving-corner unit.
+  - Filed by the pass: `door_bracket` and `bracket_read` as one read (READREACH, P2), and `chord_on`'s and the `Harmonic` map's own chart spellings (P3).
+
+## 2026-12-20 12:42Z — the moving corner converged (orchestrator)
+
+- **The moving corner** (design fork, three designers, six rounds) has converged. It raises no question for Ev in its means, so it opens no `[ev]` PR and records no fork-log row.
+  - The scope measure (`embed/moving-corner-scope-measure` @ `c0ecaaeb46`) withdrew the round-3 means, the line plane through the listed edge alone. That means certifies none of the measured asks:
+    - the round hole needs the corner spelled from the edge's end or from the stored vertex;
+    - the slot needs the stored vertex;
+    - the notch needs both.
+  - The means agreed:
+    - Each piece is presented once, from its near-set: from a shared edge's carrier end, with check 5's residual; or, where only the vertex is shared, at the stored vertex, with check 3's residual.
+    - Where that leaves a read unsettled, recorded residuals are composed by how each was decided (an identity counts 0, a value its upper end, a band pass the band), and the sum is decided at the read's level. So two band passes never decide.
+    - Whether that fallback is built is measured first, by counting the two-fact reads on each ask's certifying path.
+  - The principle is unchanged. The order-zero "Today's means" sentence changes with the code.
+  - Filed:
+    - `the-two-edge-frame-concedes-an-unstated-sliver-past-its-second-rim` (P2 M; pre-existing);
+    - `order-zero-is-decided-within-eps-in-the-principle-and-at-the-band-in-its-means` (P2 E, design: true; the question for Ev).
+- **Friction:** messages to lanes have arrived up to about 70 minutes after they were sent, so a lane can act on an older instruction. Key instructions are resent, and a lane's report is checked against the instruction it answers.

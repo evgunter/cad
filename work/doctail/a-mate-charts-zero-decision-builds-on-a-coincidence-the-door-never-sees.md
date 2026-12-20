@@ -19,7 +19,7 @@ Found by `doctail/the-least-turn-and-aligned-read-exactness-off-the-nominal-at-s
 
 That meaning is logged to `k_stats` alone, and no coincidence row records it (`NamedCoincidence`). So the door (`coincide::prove`) never asks whether the read direction lies in what the mate leaves for every value, or only at the nominal.
 
-`mate_chart_slides_span` is the other mate-chart predicate with a `Zero` outcome. On `Zero` it refuses (`SlidesDoNotSpan`), so nothing builds on it; it needs no row.
+`MATE_SLIDES_INDEPENDENT`, the slides' span decided through `Chart::span` (`span`'s determinant, for every set that is not one frame's carried axes), is the other mate-chart predicate with a `Zero` outcome. On `Zero` it refuses (`SlidesDoNotSpan`, or `ReadSlidesDoNotSpan` beside a read direction), so nothing builds on it; it needs no row.
 
 ## Owed
 

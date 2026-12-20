@@ -1300,7 +1300,7 @@ impl<R> Unanswered<R> {
 /// drops: the attempt does not see it, and an answer may stand past it.
 /// Such a nesting is a reading taken inside a choice, which the door
 /// cannot tell from a choice's own decision
-/// (`work/boxfinish/a-check-unlogged-nested-in-a-choice-scope-inside-an-attempt-is-dropped-with-that-scope.md`).
+/// (`work/attempts/a-check-unlogged-nested-in-a-choice-scope-inside-an-attempt-is-dropped-with-that-scope.md`).
 ///
 /// An attempt that returns `Err(fault)` stops the door with that fault:
 /// a refusal of the question itself (a corrupt input), not a reading.
@@ -3099,6 +3099,13 @@ impl Bounds for Probe {
 /// D9 forbids of this scalar.
 #[cfg(feature = "probe")]
 impl crate::real::CertifiedEnclosure for Probe {
+    const DOOR: bool = false;
+
+    /// No door: the enclosure is its read.
+    fn door_bracket(self) -> Option<(f64, f64)> {
+        None
+    }
+
     fn certified_bracket(self) -> Option<(f64, f64)> {
         crate::real::CertifiedEnclosure::certified_bracket(self.0)
     }
