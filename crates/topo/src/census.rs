@@ -5088,11 +5088,11 @@ fn edge_in_own_face<T: geom_brep::ScalarLanes>(
         Err(WedgeRefusal::Undecided(_)) => return unread(TouchUnread::InBand),
         Err(WedgeRefusal::Unread(_, why)) => return unread(why),
     };
-    // Unsourced lever: the wedge's arm, the edge's length; it waits on
-    // that record (the metering-arm family).
     let behind = |sheet: Vec3<T>| {
         decide(
             "pm_census_ef_wall_side",
+            // Unsourced lever: the wedge's arm, the edge's length; it waits
+            // on that record (the metering-arm family).
             Margin::levered(sheet.dot(floor), geom_core::Lever::unsourced(w.arm)),
             band,
         )
