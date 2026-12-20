@@ -67628,8 +67628,11 @@ mod lens_reading_rows {
         let face = move |p: (f64, f64)| {
             let (dx, dy) = (p.0 - v.0, p.1 - v.1);
             let y = s * (-dx * phi_r.sin() + dy * phi_r.cos());
+            // Past `V` along `E`: behind `V` the region between the line's
+            // continuation and the circle is outside the face.
+            let x = dx * phi_r.cos() + dy * phi_r.sin();
             let inside = (p.0 - c.0).powi(2) + (p.1 - c.1).powi(2) < r * r;
-            y > 0.0 && (inside == toward)
+            x > 0.0 && y > 0.0 && (inside == toward)
         };
         Some((piece, face))
     }
