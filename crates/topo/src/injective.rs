@@ -3591,11 +3591,20 @@ impl<'a> Presented<'a> {
     /// read in the carrier's frame ([`geom::Surface::jet_along`]): `None`
     /// on a chart with no frame.
     fn jet_along(&self, n: Vec3<Interval>, x: (f64, f64), y: (f64, f64)) -> Option<[Interval; 5]> {
+        if geom::surfaces::along::review_mutant("world") {
+            return None;
+        }
         let (u, v) = self.chart(iv(x), iv(y));
         let j = self
             .surface
             .jet_along(n, (u.lo(), u.hi()), (v.lo(), v.hi()))?;
-        Some(match self.map {
+        let map = match self.map {
+            Map::Affine { o, a, b } if geom::surfaces::along::review_mutant("transposed") => {
+                Map::Affine { o, a: [a[0], b[0]], b: [a[1], b[1]] }
+            }
+            m => m,
+        };
+        Some(match map {
             Map::Chart => [j.du, j.dv, j.duu, j.duv, j.dvv],
             Map::Affine { a, b, .. } => [
                 j.du * a[0] + j.dv * a[1],
@@ -18551,6 +18560,18 @@ fn rates_on<const N: usize>(
         && let Some([fx, fy, fxx, fxy, fyy]) = p.jet_along(n, x, y)
         && let Some([mx, my, ..]) = p.jet_along(n, (xm, xm), (ym, ym))
     {
+        if geom::surfaces::along::review_mutant("no_meet") {
+            return axes.map(|axis| match axis {
+                Axis::U => fx,
+                Axis::V => fy,
+            });
+        }
+        if geom::surfaces::along::review_mutant("centred_only") {
+            return axes.map(|axis| match axis {
+                Axis::U => mx + fxx * sx + fxy * sy,
+                Axis::V => my + fxy * sx + fyy * sy,
+            });
+        }
         return axes.map(|axis| match axis {
             Axis::U => meet(fx, mx + fxx * sx + fxy * sy),
             Axis::V => meet(fy, my + fxy * sx + fyy * sy),
@@ -21487,6 +21508,27 @@ fn plane_side(
         n: plane.1,
         q: plane.0,
     };
+    if std::env::var_os("CAD_REVIEW_PLANE_SIDE").is_some() {
+        let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+        const G: u32 = 80;
+        for i in 0..=G {
+            for j in 0..=G {
+                let x = q.x.0 + (q.x.1 - q.x.0) * f64::from(i) / f64::from(G);
+                let y = q.y.0 + (q.y.1 - q.y.0) * f64::from(j) / f64::from(G);
+                let (f, _) = q.along_twice_on(s.axis(), (x, x), (y, y));
+                let r = plane.1.dot(f) * at(Side::into(*s));
+                let m = 0.5 * (r.lo() + r.hi());
+                lo = lo.min(m);
+                hi = hi.max(m);
+            }
+        }
+        eprintln!(
+            "[review-plane-side] cell x {:?} y {:?}: the rate sampled at points runs [{lo:e}, {hi:e}]; read {:?}",
+            q.x,
+            q.y,
+            rate_on(&psi, q, s.axis(), q.x, q.y) * at(Side::into(*s))
+        );
+    }
     departing(rate_on(&psi, q, s.axis(), q.x, q.y) * at(Side::into(*s)))
         .map(|d| d.side())
         .ok_or(Unsided::Undecided)

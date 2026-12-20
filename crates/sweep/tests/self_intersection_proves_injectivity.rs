@@ -12928,3 +12928,288 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "each tube reads as pinned: {wrong:#?}");
 }
+
+/// **Reviewer probe (PR 9652): a plane face tipped through a sphere wall
+/// or a torus wall beside the arc they share never reads embedded, as
+/// built or turned, at either scalar.** Two bodies revolved a quarter
+/// turn about `y`:
+/// - a ball's cap above `y = 0.1` (radius 0.5): its floor is the sector
+///   of the plane `y = 0.1`, between two radial lines and the latitude
+///   arc it shares with the sphere wall. Tipped about one radial line by
+///   `θ`, the arc's far end moves to `|p|² = r² + 2hρ·sin θ`, so one sign
+///   of `θ` carries the floor out through the wall beside the arc;
+/// - the inner half of a tube (major 1, minor 0.3: the half disc left of
+///   the chord `x = 1`): each end cap is that half disc, between the
+///   chord and the meridian arc it shares with the torus wall. Tipped
+///   about the chord by `θ` into the swept quarter, the arc's middle
+///   moves to the axial distance `√(R² − 2Rr·cos θ + r²) > R − r`,
+///   inside the ring of the tube's inner equator, out through the wall.
+///
+/// Which sign of `θ` crosses is read here off the moved point's distance
+/// from the wall's carrier, in the body as built, and not off the
+/// certificate. A crossing told `Holds` is the defect; each verdict is
+/// printed.
+#[test]
+fn reviewer_probe_a_face_tipped_through_a_sphere_or_torus_wall_never_reads_embedded() {
+    const H: f64 = 0.1;
+    const BALL: f64 = 0.5;
+    const MAJOR: f64 = 1.0;
+    const MINOR: f64 = 0.3;
+    fn cap<T: Scalar>() -> Body<T> {
+        let rho = (BALL * BALL - H * H).sqrt();
+        let sweep = core::f64::consts::FRAC_PI_2 - (H / BALL).asin();
+        let p = |x: f64, y: f64, b: f64| (Point2::new(x, y).map(T::from_f64), T::from_f64(b));
+        revolved_about_y_at(
+            vec![
+                p(0.0, H, 0.0),
+                p(rho, H, (sweep / 4.0).tan()),
+                p(0.0, BALL, 0.0),
+            ],
+            Revolution::Partial(T::from_f64(core::f64::consts::FRAC_PI_2)),
+            tol(),
+        )
+    }
+    fn tube<T: Scalar>() -> Body<T> {
+        let p = |x: f64, y: f64, b: f64| (Point2::new(x, y).map(T::from_f64), T::from_f64(b));
+        revolved_about_y_at(
+            vec![p(MAJOR, -MINOR, 0.0), p(MAJOR, MINOR, 1.0)],
+            Revolution::Partial(T::from_f64(core::f64::consts::FRAC_PI_2)),
+            tol(),
+        )
+    }
+    fn at<T: Scalar>(body: &Body<T>, he: topo::HalfEdgeKey) -> [f64; 3] {
+        let v = body.get_half_edge(he).unwrap().start;
+        let p = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+        [mid(p.x), mid(p.y), mid(p.z)]
+    }
+    // Rodrigues' rotation of `x` about the line through `p` and `q`, as
+    // `tipped_about` turns the face's plane.
+    fn turned_about(p: [f64; 3], q: [f64; 3], angle: f64, x: [f64; 3]) -> [f64; 3] {
+        let w = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+        let n = (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt();
+        let d = [w[0] / n, w[1] / n, w[2] / n];
+        let v = [x[0] - p[0], x[1] - p[1], x[2] - p[2]];
+        let (c, s) = (angle.cos(), angle.sin());
+        let along = d[0] * v[0] + d[1] * v[1] + d[2] * v[2];
+        let across = [
+            d[1] * v[2] - d[2] * v[1],
+            d[2] * v[0] - d[0] * v[2],
+            d[0] * v[1] - d[1] * v[0],
+        ];
+        [0, 1, 2].map(|i| p[i] + v[i] * c + across[i] * s + d[i] * along * (1.0 - c))
+    }
+    // The tipped face, its hinge, and whether the tip carries the face out
+    // through the wall: (the body, the face, the wall's kind, crosses).
+    fn tipped<T: Scalar>(which: &str, angle: f64) -> (Body<T>, FaceKey, bool) {
+        let body = if which == "cap" { cap::<T>() } else { tube::<T>() };
+        let kind = |f| match surface(&body, f) {
+            Surface::Plane { frame } => {
+                if mid(frame.axis().y).abs() > 0.99 {
+                    "level"
+                } else {
+                    "upright"
+                }
+            }
+            Surface::Cylinder { .. } => "cylinder",
+            Surface::Sphere { .. } => "sphere",
+            Surface::Torus { .. } => "torus",
+            _ => "other",
+        };
+        // The hinge: a line edge between the tipped plane and its
+        // straight neighbour (the cap's floor and an upright end; the
+        // tube's end and its cylinder).
+        let (want, beside) = if which == "cap" {
+            ("level", "upright")
+        } else {
+            ("upright", "cylinder")
+        };
+        let (face, hinge) = body
+            .edges()
+            .find_map(|(ek, _)| {
+                let [f, g] = topo::edge_faces(&body, ek);
+                match (kind(f), kind(g)) {
+                    (a, b) if a == want && b == beside => Some((f, ek)),
+                    (a, b) if a == beside && b == want => Some((g, ek)),
+                    _ => None,
+                }
+            })
+            .unwrap_or_else(|| panic!("{which}: a hinge between a {want} and a {beside} face"));
+        let e = body.edges().find(|&(k, _)| k == hinge).unwrap().1;
+        let (p, q) = (at(&body, e.he_plus), at(&body, e.he_minus));
+        let out = if which == "cap" {
+            // The arc's end off the hinge: the vertex at the floor's
+            // height on the sphere that is not a hinge end.
+            let far = body
+                .vertices()
+                .map(|(_, v)| {
+                    let x = *body.get_point(v.point).unwrap();
+                    [mid(x.x), mid(x.y), mid(x.z)]
+                })
+                .find(|x| {
+                    let off = |a: [f64; 3]| {
+                        ((x[0] - a[0]).powi(2) + (x[1] - a[1]).powi(2) + (x[2] - a[2]).powi(2))
+                            .sqrt()
+                    };
+                    (x[1] - H).abs() < 1e-9
+                        && (x[0] * x[0] + x[2] * x[2]).sqrt() > 0.1
+                        && off(p) > 1e-6
+                        && off(q) > 1e-6
+                })
+                .expect("the latitude arc's far end");
+            let m = turned_about(p, q, angle, far);
+            (m[0] * m[0] + m[1] * m[1] + m[2] * m[2]).sqrt() - BALL
+        } else {
+            // The meridian arc's middle, on the tube's inner equator at
+            // this end's azimuth; and the tip must go into the swept
+            // quarter, where the wall is.
+            let radial = {
+                let n = (p[0] * p[0] + p[2] * p[2]).sqrt();
+                [p[0] / n, 0.0, p[2] / n]
+            };
+            let middle = [radial[0] * (MAJOR - MINOR), 0.0, radial[2] * (MAJOR - MINOR)];
+            let m = turned_about(p, q, angle, middle);
+            let rho = (m[0] * m[0] + m[2] * m[2]).sqrt();
+            let into = m[0] > 1e-9 && m[2].abs() > 1e-9 && {
+                // The quarter the revolve swept holds every vertex.
+                let side = body
+                    .vertices()
+                    .map(|(_, v)| mid(body.get_point(v.point).unwrap().z))
+                    .fold(0.0, |a: f64, z| if z.abs() > a.abs() { z } else { a });
+                let other = body
+                    .vertices()
+                    .map(|(_, v)| mid(body.get_point(v.point).unwrap().x))
+                    .fold(0.0, |a: f64, x| if x.abs() > a.abs() { x } else { a });
+                m[2] * side > 0.0 && m[0] * other > 0.0
+            };
+            let off = ((rho - MAJOR).powi(2) + m[1] * m[1]).sqrt() - MINOR;
+            if into { off } else { -1.0 }
+        };
+        (tipped_about(&body, face, hinge, angle), face, out > 1e-7)
+    }
+    fn asked<T: Scalar>(scalar: &str, which: &str, angle: f64, pose: usize) -> (bool, String) {
+        let (body, face, crosses) = tipped::<T>(which, angle);
+        let body = match pose {
+            0 => body,
+            n => {
+                let m = if n == 1 {
+                    generic_turn()
+                } else {
+                    geom_core::Affine3::rotation_about_axis(
+                        Point3::new(-0.4, 0.25, 0.6),
+                        geom_core::Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt()),
+                        -1.3,
+                    )
+                };
+                let rigid = geom_core::test_support::rigid(&m, tol()).map_scalar(T::from_f64);
+                topo::transform_rigid(&body, &rigid).expect("the tipped body turns")
+            }
+        };
+        let of = match topo::geometric(&body, tol()) {
+            Ok(_) => panic!("{which} tipped by {angle}: tier 3 passes it"),
+            Err(_) => topo::Geometric::fixture(&body),
+        };
+        let report = injective_on(&of, None, BUDGET);
+        let line = format!(
+            "[reviewer-tipped] {which} {scalar} by {angle}, pose {pose}, crosses {crosses}, \
+             face {face:?}: {} {:?}",
+            class(&report.verdict),
+            report.receipt
+        );
+        println!("{line}");
+        (
+            crosses && matches!(report.verdict, BoundVerdict::Holds),
+            line,
+        )
+    }
+    let mut wrong = Vec::new();
+    let mut crossings = 0;
+    for which in ["cap", "tube"] {
+        for pose in 0..3 {
+            for angle in [-0.05, -0.01, -1e-4, 1e-4, 0.01, 0.05] {
+                let (_, _, crosses) = tipped::<f64>(which, angle);
+                crossings += usize::from(crosses);
+                for (bad, line) in [
+                    asked::<f64>("f64", which, angle, pose),
+                    asked::<Interval>("Interval", which, angle, pose),
+                ] {
+                    if bad {
+                        wrong.push(line);
+                    }
+                }
+            }
+        }
+    }
+    assert!(crossings >= 12, "the probe built crossings: {crossings}");
+    assert!(wrong.is_empty(), "a crossing read Holds: {wrong:#?}");
+}
+
+/// **Reviewer probe (PR 9652): a quarter of a tube's inner half, and a
+/// ball's cap a quarter turn round, hold as built and turned twice, at
+/// both scalars.** Each end cap of the tube is a plane through the axis,
+/// so its normal is square to the torus wall's axis and the wall's
+/// departure off it is the tangential leg's sign, `n·S_u = n·T(u)·reach`
+/// with `|n·T| = 1` at the cap. The ball cap's ends are the same against
+/// its sphere wall. Red if a frame leg's sign is wrong in the framed
+/// rate (`Surface::jet_along`).
+#[test]
+fn reviewer_probe_a_quarter_tube_and_a_ball_cap_hold_as_built_and_turned() {
+    fn cap<T: Scalar>() -> Body<T> {
+        let (h, ball) = (0.1_f64, 0.5_f64);
+        let rho = (ball * ball - h * h).sqrt();
+        let sweep = core::f64::consts::FRAC_PI_2 - (h / ball).asin();
+        let p = |x: f64, y: f64, b: f64| (Point2::new(x, y).map(T::from_f64), T::from_f64(b));
+        revolved_about_y_at(
+            vec![
+                p(0.0, h, 0.0),
+                p(rho, h, (sweep / 4.0).tan()),
+                p(0.0, ball, 0.0),
+            ],
+            Revolution::Partial(T::from_f64(core::f64::consts::FRAC_PI_2)),
+            tol(),
+        )
+    }
+    fn tube<T: Scalar>() -> Body<T> {
+        let p = |x: f64, y: f64, b: f64| (Point2::new(x, y).map(T::from_f64), T::from_f64(b));
+        revolved_about_y_at(
+            vec![p(1.0, -0.3, 0.0), p(1.0, 0.3, 1.0)],
+            Revolution::Partial(T::from_f64(core::f64::consts::FRAC_PI_2)),
+            tol(),
+        )
+    }
+    fn posed<T: Scalar>(body: Body<T>, pose: usize) -> Body<T> {
+        let m = match pose {
+            0 => return body,
+            1 => generic_turn(),
+            _ => geom_core::Affine3::rotation_about_axis(
+                Point3::new(-0.4, 0.25, 0.6),
+                geom_core::Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt()),
+                -1.3,
+            ),
+        };
+        let rigid = geom_core::test_support::rigid(&m, tol()).map_scalar(T::from_f64);
+        topo::transform_rigid(&body, &rigid).expect("the body turns")
+    }
+    fn asked<T: Scalar>(scalar: &str, which: &str, pose: usize, wrong: &mut Vec<String>) {
+        let body = posed(if which == "cap" { cap::<T>() } else { tube::<T>() }, pose);
+        let started = std::time::Instant::now();
+        let report = injective(&body, None, BUDGET);
+        let line = format!(
+            "[reviewer-holds] {which} {scalar} pose {pose}: {} {:?} in {:.2?}",
+            class(&report.verdict),
+            report.receipt,
+            started.elapsed()
+        );
+        println!("{line}");
+        if !matches!(report.verdict, BoundVerdict::Holds) {
+            wrong.push(line);
+        }
+    }
+    let mut wrong = Vec::new();
+    for which in ["cap", "tube"] {
+        for pose in 0..3 {
+            asked::<f64>("f64", which, pose, &mut wrong);
+            asked::<Interval>("Interval", which, pose, &mut wrong);
+        }
+    }
+    assert!(wrong.is_empty(), "a valid body did not hold: {wrong:#?}");
+}
