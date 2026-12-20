@@ -13,7 +13,7 @@
 //! first, the point-in-solid ray decides an extra advance
 //! (`bool_point_in_solid_advance`) where the witness's ray decides an
 //! edge. Both are readers that try readings in turn outside the reader
-//! door (`work/boxfinish/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`,
+//! door (`work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`,
 //! a known cause on `a-parted-leaf-panics-once-its-known-causes-are-closed`).
 //! When they record their answers alone these leaves should certify, and
 //! this row goes red: the lane that lands that re-cuts it to say so.
