@@ -128,3 +128,7 @@
     - the other edge (all three: present the corner from the listed edge, a presentation choice to be shown to hold the face's part);
     - the vertex-alone plane's off-edge piece (A: a chain of residuals whose sum is decided at the band, with check 5 keeping its margin; B and C: by value, or the door, the larger unit).
 - **Outcome: reconciled with no question for Ev.** Rule 1 makes a row only for a fork that goes to Ev as an `[ev]` PR, so this fork is not a row. The unit is built from the agreed means once the measurement says which arm and route the measured asks take, and its PR tells Ev of the means change.
+- **10:41Z, the docbox lane's additions** (f4ef9708fc): ask 11's failing `Zero::Point` reads by source.
+  - About 286k come from `one_shared_vertex` planes (the vertex-alone arm, A's round-3 gap), about 120k from the shared edge's line plane, about 120k from Graph reads, and about 78k from carrier-arm corners with no On (cap plane z = 1 against the wall's corner, presented through the wall's tilting frame).
+  - The corner is read off a corner edge's lifted carrier at its span end (`Rim::plane_chart`). The offset is exactly 0 only when that edge is the separator's own; off the other edge, it holds only to within tolerance.
+  - **The decisive run is dispatched** (the share-nothing lane): restricted switches (S1) the line plane with the same edge only (the agreed means), (S2) the line plane with either edge, and (S3) the vertex-alone plane only, at asks 11 and 17.
