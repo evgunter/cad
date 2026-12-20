@@ -9,3 +9,4 @@
 - **Dispatched 2026-12-20T16:31Z**, brief `briefs/review-rest-of-an-edge.md` @ 6d691923b91 (`embed/w3-briefs`). Both get the same brief, concurrently, on the same frozen head:
   - R1 Fable 5.2 (`claude-fable-5-2`), `session_018u3gVHjcxUzQEpB2hngxwN`, 16:31:08Z;
   - R2 Opus 5.5 (configured `opus`, arm FO), `session_018u3gVGq2rtoyfy27SSy93u`, 16:31:11Z.
+- 2026-12-20T17:16Z: after the frozen head, the orchestrator pushed `9327654f551` on the branch: the slotted-pyramid rest row skips half-widths under 1e3·ε (hosted kernel CI at ε 1e-6 failed it at `269709f2a1`: the s = 1e-6 slot is 2ε, no body). The pair reviews `b1804a8b4e` as briefed.
