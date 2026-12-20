@@ -70,3 +70,11 @@
   - `c643906a5d` re-keys the cache on n's certified cut. Hosted CI is green there (`gate ok`, the slow set, `test (kernel)`, lint).
   - The lane's own report had not arrived at dispatch.
 - **R1 delta 2** dispatched 2026-12-20T23:53Z to `session_018u3gVG3GJ2W9F9ZoAChBRj`, on `57d388b5ed..c643906a5d`. Its three OPEN items, plus the new cache key, the first-order type and the flat-cone row and pin.
+- **Fix pass 2 report** arrived 2026-12-20T23:53:40Z from `session_018u3gVG7z3e3YKJUsZkN87F` at `c643906a5d`. It came after R1 delta 2 was dispatched and is forwarded to R1 as data.
+  - The spline centred meet is removed. Measured: never narrowed in 79 calls over the topo and sweep fast sets (all `Map::Chart`). Argued: a spline is presented only in its own chart, where the centred middle reads the whole rectangle's jet. `c1_chart` is gone.
+  - The stale text is fixed and two rows are renamed.
+  - The `jet_on` guard row is added.
+  - No row was written for the speed divisor under a curved ψ: no case moved a verdict.
+  - `FirstPartials` is added and `Dotted` collapses to `Partials<Interval>`.
+  - The cache key is each component's (lo bits, hi bits, `is_certified()`).
+  - Topo fast set 5503/5503; the new rows take 0.005–0.006 s each.
