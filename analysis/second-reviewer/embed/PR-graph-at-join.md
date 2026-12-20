@@ -39,3 +39,9 @@
   - The first commit turned two sweep kernel rows red on the cell-pair budget. The lane's second commit reads a zero-width part by its closed form, not the whole line. That is the likely cause; hosted CI on dd5803a5af is pending.
   - Mutant `float_width` survives; the lane argues it is now redundant.
 - **R1 delta** dispatched 2026-12-20T21:12Z to `session_018u3gVFra7PCHVv1riyJw4g` on fed0546f94..dd5803a5af, with the kernel rows to re-run.
+- **R1 delta** returned 2026-12-20T21:39:13Z: **CLOSED**, 0 MAJOR. Items 1–7 are closed with demonstrations: d1, 312 exact-rational readings with 0 misses (the frozen head gave 2 misses and 41 refusals); d2, no graph through a cusp. The two kernel rows pass at dd5803a5af (0.145 s and 0.154 s).
+  - m1 MINOR, demonstrated: `float_width` survives the carrier rows (7 misses in 312 under it). Sent to the lane: a carrier row at `t0 + 2w`.
+  - m2: an in-span range touching an end now reads the far end too (conservative). It goes in the PR body.
+  - N1–N4: N1 (the concessions list) and N3 (the `lap` binding) sent to the lane.
+  - R1 notes the frozen head was 4de44b4752b; fed0546f94 is a main merge on it, so the delta base is unchanged.
+  - Report verbatim: `PR-graph-at-join/R1-delta.md`.
