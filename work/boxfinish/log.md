@@ -4523,3 +4523,18 @@ With the reader door, line pair and read door landed, `work.py status` put BOXFI
 ## 2026-12-20 06:40 UTC: the successors wait
 
 Ev, in chat: READREACH, ATTEMPTS and DUALFINISH get no orchestrator for now. This account's usage goes to the rest of BOXFINISH, and this sitting keeps BOXFINISH rather than handing it back mid-flight.
+
+## 2026-12-20 07:25 — the switch's first delta report is in; a sweep red on main
+
+The first of the switch's two delta reports (PR 9610, head
+`4e15dd6914`) is in: approve with fixes, no MAJOR. It is held until
+the second arrives, so the fix list is one, off both. It also
+reports a red on main that no green row names: sweep
+`pi_seam_and_kiss_through_the_boolean::a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders`
+fails on `b7d49949f8` and passed at the nightly on `819bd42a26` (it
+was fixed once before, `work/green/main-red-two-pi-seam-slow-rows-at-the-default-eps.md`,
+closed). The nightly running on `3cee88e99a` will file it on GREEN's
+slate; not filed twice here. BOXFINISH's PRs 9083 (line-pair, which
+touches sweep's src), 9127 and 9608 are among the 25 merges in its
+window, so once the nightly names it, BOXFINISH checks whether the
+red is its own.
