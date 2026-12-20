@@ -1,0 +1,103 @@
+   Compiling proc-macro2 v1.0.106
+   Compiling quote v1.0.46
+   Compiling unicode-ident v1.0.24
+   Compiling autocfg v1.5.1
+   Compiling crossbeam-utils v0.8.22
+   Compiling version_check v0.9.5
+   Compiling libm v0.2.16
+   Compiling num-traits v0.2.19
+   Compiling crossbeam-epoch v0.9.20
+   Compiling crossbeam-deque v0.8.7
+   Compiling syn v2.0.119
+   Compiling rayon-core v1.13.0
+   Compiling heck v0.5.0
+   Compiling libc v0.2.186
+   Compiling num-integer v0.1.46
+   Compiling either v1.16.0
+   Compiling cfg-if v1.0.4
+   Compiling num-bigint v0.4.8
+   Compiling rayon v1.12.0
+   Compiling interval-transcendentals v0.1.0 (/home/user/cad/interval-transcendentals)
+   Compiling quantity v0.0.0 (/home/user/cad/crates/quantity)
+   Compiling slotmap v1.1.1
+   Compiling generic-array v0.14.7
+   Compiling getrandom v0.3.4
+   Compiling typenum v1.20.1
+   Compiling serde_core v1.0.229
+   Compiling rustix v1.1.4
+   Compiling zerocopy v0.8.54
+   Compiling getrandom v0.4.3
+   Compiling rand_core v0.9.5
+   Compiling zmij v1.0.23
+   Compiling linux-raw-sys v0.12.1
+   Compiling equivalent v1.0.2
+   Compiling bitflags v2.13.1
+   Compiling foldhash v0.2.0
+   Compiling allocator-api2 v0.2.21
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling hashbrown v0.16.1
+   Compiling syn v3.0.3
+   Compiling robust v1.2.0
+   Compiling once_cell v1.21.4
+   Compiling fastrand v2.4.1
+   Compiling serde v1.0.229
+   Compiling smallvec v1.15.2
+   Compiling serde_json v1.0.151
+   Compiling verbs v0.0.0 (/home/user/cad/crates/verbs)
+   Compiling spade v2.15.1
+   Compiling ppv-lite86 v0.2.21
+   Compiling tempfile v3.27.0
+   Compiling digest v0.10.7
+   Compiling wait-timeout v0.2.1
+   Compiling memchr v2.8.3
+   Compiling itoa v1.0.18
+   Compiling bit-vec v0.8.0
+   Compiling cpufeatures v0.2.17
+   Compiling quick-error v1.2.3
+   Compiling fnv v1.0.7
+   Compiling rusty-fork v0.3.1
+   Compiling sha2 v0.10.9
+   Compiling bit-set v0.8.0
+   Compiling rand_chacha v0.9.0
+   Compiling rand v0.9.5
+   Compiling rand_xorshift v0.4.0
+   Compiling unarray v0.1.4
+   Compiling regex-syntax v0.8.11
+   Compiling proptest v1.11.0
+   Compiling test-utils v0.0.0 (/home/user/cad/crates/test-utils)
+   Compiling serde_derive v1.0.229
+   Compiling strum_macros v0.28.0
+   Compiling scalar-map-derive v0.0.0 (/home/user/cad/crates/scalar-map-derive)
+   Compiling strum v0.28.0
+   Compiling geom-core v0.0.0 (/home/user/cad/crates/geom-core)
+warning: unreachable `pub` item
+    --> crates/geom-core/src/sym/read.rs:1358:1
+     |
+1358 | pub fn scratch_expression(node: SymId, n: usize) -> Option<(Option<Interval>, Vec<(Vec<f64>, Option<f64>)>)> {
+     | ---^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     | |
+     | help: consider restricting its visibility: `pub(super)`
+     |
+     = help: or consider exporting it for use by other crates
+     = note: requested on the command line with `-W unreachable-pub`
+
+   Compiling bvh v0.0.0 (/home/user/cad/crates/bvh)
+   Compiling profile v0.0.0 (/home/user/cad/crates/profile)
+   Compiling geom v0.0.0 (/home/user/cad/crates/geom)
+   Compiling geom-brep v0.0.0 (/home/user/cad/crates/geom-brep)
+warning: `geom-core` (lib) generated 1 warning (run `cargo fix --lib -p geom-core` to apply 1 suggestion)
+   Compiling topo v0.0.0 (/home/user/cad/crates/topo)
+   Compiling sweep v0.0.0 (/home/user/cad/crates/sweep)
+   Compiling mesh v0.0.0 (/home/user/cad/crates/mesh)
+   Compiling editor-core v0.0.0 (/home/user/cad/crates/editor-core)
+    Finished `test` profile [optimized + debuginfo] target(s) in 12m 03s
+────────────
+ Nextest run ID 31ec434f-090a-42c2-ace3-87b03d746a4d with nextest profile: default
+    Starting 2 tests across 2 binaries (4314 tests skipped)
+        PASS [   3.998s] (1/2) editor-core::all a_taken_slab_over_a_box_is_never_refused_as_a_flip::a_slab_under_a_taker_over_wider_boxes_is_never_refused_as_a_flip
+        SLOW [> 60.000s] (───) editor-core::all witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named
+        SLOW [>120.000s] (───) editor-core::all witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named
+        PASS [ 141.690s] (2/2) editor-core::all witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named
+────────────
+     Summary [ 141.699s] 2 tests run: 2 passed (1 slow), 4314 skipped

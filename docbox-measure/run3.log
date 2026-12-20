@@ -1,0 +1,26 @@
+warning: unreachable `pub` item
+    --> crates/geom-core/src/sym/read.rs:1358:1
+     |
+1358 | pub fn scratch_expression(node: SymId, n: usize) -> Option<(Option<Interval>, Vec<(Vec<f64>, Option<f64>)>)> {
+     | ---^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     | |
+     | help: consider restricting its visibility: `pub(super)`
+     |
+     = help: or consider exporting it for use by other crates
+     = note: requested on the command line with `-W unreachable-pub`
+
+warning: `geom-core` (lib) generated 1 warning (run `cargo fix --lib -p geom-core` to apply 1 suggestion)
+   Compiling topo v0.0.0 (/home/user/cad/crates/topo)
+   Compiling sweep v0.0.0 (/home/user/cad/crates/sweep)
+   Compiling mesh v0.0.0 (/home/user/cad/crates/mesh)
+   Compiling verbs v0.0.0 (/home/user/cad/crates/verbs)
+   Compiling editor-core v0.0.0 (/home/user/cad/crates/editor-core)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1m 19s
+────────────
+ Nextest run ID d9bde953-3559-45f4-ab48-157b2193880f with nextest profile: default
+    Starting 1 test across 2 binaries (4315 tests skipped)
+        SLOW [> 60.000s] (───) editor-core::all witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named
+        SLOW [>120.000s] (───) editor-core::all witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named
+        PASS [ 155.506s] (1/1) editor-core::all witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named
+────────────
+     Summary [ 155.512s] 1 test run: 1 passed (1 slow), 4315 skipped
