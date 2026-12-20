@@ -687,9 +687,13 @@ fn the_certification_width_is_no_longer_bounded_by_epsilon() {
         v.receipt().certified > 0
             && v.receipt().splits > 0
             && v.refused().len() == 1
-            && v.refused()
-                .iter()
-                .all(|l| format!("{:?}", l.reason).starts_with("Budget(Depth")),
+            && v.refused().iter().all(|l| matches!(
+                l.reason,
+                RefusalReason::Budget {
+                    kind: BudgetKind::Depth { .. },
+                    ..
+                }
+            )),
         "past the ceiling the drive certifies after bisection and refuses only the sliver's \
          leaf, at the depth budget: {:?} refused={:?}",
         v.receipt(),
