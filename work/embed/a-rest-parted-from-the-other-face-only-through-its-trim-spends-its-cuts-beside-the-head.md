@@ -124,18 +124,25 @@ Both are edge `9v1` from `(-1, -1, 0)` to the apex, read against face
 - At `f64`, and at `Interval` at 1e-9 and 1e-6, every rest clears.
 - **Traced (2026-12-20).** The guess that the stops carry no certified
   error at `Interval` was wrong: face `6v1`'s stops carry `Certified`
-  ≈ 1.0017e-12 there. The rests' trim distance (1.09998e-11) passes the
-  band, and the projection placement is asked. It answers `Undecided`
-  because the set's reach `within` came out at 4.8e-12 to 6.7e-12.
-  - That reach is the station's distance from the projected segment,
-    read off `NearRun`'s high end before any refinement, so it is loose
-    by orders of magnitude.
-  - The station is the projection's own foot, so the true offset is at
-    rounding level.
-  - Refining that run (`while run.cuts() < NEAR_CUTS && run.step() {}`
-    before `run.high()`, in `cell_region::near_region_lifted`) clears
-    every rest of the pyramid at 1e-12 at both scalars. The fix is held
-    until the orchestrator says where it lands.
-  - It is not row D's matter.
+  ≈ 1.0017e-12 there.
+  - The rests' trim distance (1.09998e-11) passes the band, and the
+    projection placement is asked. It answers `Undecided`.
+  - The projection's distance to the failing stops is 4.49e-12, against
+    the set's reach of 3.8e-12 to 6.3e-12 plus the stop's error.
+  - That reach is the station's distance from the projection. It is not
+    a loose reading: refining the near run, or reading it against the
+    projection's own middle, leaves it where it is.
+  - It is the projection's own width. The part's ends are tight (at most
+    3e-15), but their projections onto `6v1`'s plane are 4.4e-12 to
+    6.4e-12 wide.
+  - The projection runs through the `Interval` plane's frame, where the
+    normal's width, times the lever from the frame's origin, comes to
+    about the margin these rests have past the error.
+  - So at ε = 1e-12 the carrier is resolved only to about that width at
+    `Interval`. A first report called this a station-offset defect,
+    which it is not.
+  - A projection taken about a point of the plane near the part would
+    shorten the lever, but it needs that point decided on the plane.
+    That is a means question, not settled here.
 - `rest_rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width`
   stands down under ε = 1e-10 and says why.

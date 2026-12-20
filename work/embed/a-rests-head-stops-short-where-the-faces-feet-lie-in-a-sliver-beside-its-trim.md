@@ -209,7 +209,7 @@ leave at the floor (2.2e-4). This is not the "near 1.1e-5" the
 decision expected.
 
 **(e) The pyramid at `s = 1e-4`, ε = 1e-12, at `Interval`.** Its two
-undecided rests have heads that finished at the floor. They are the
-placement's station-offset defect, not a stop with no error and not
-row D's: see
+undecided rests have heads that finished at the floor. They are not a stop with no error and not row D's. The projection
+onto the `Interval` plane is about 5e-12 wide there, about their
+margin. See
 `a-rest-parted-from-the-other-face-only-through-its-trim-spends-its-cuts-beside-the-head`.
