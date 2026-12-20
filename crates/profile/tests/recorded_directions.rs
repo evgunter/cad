@@ -94,7 +94,7 @@ fn arc_radials<T: Real>(k: profile::SegmentKind<T>) -> (Vec2<T>, Vec2<T>) {
 /// A validated line's director.
 fn line_director<T: Real>(k: profile::SegmentKind<T>) -> Vec2<T> {
     match k {
-        profile::SegmentKind::Line { director } => director.get(),
+        profile::SegmentKind::Line { stride } => stride.director().get(),
         profile::SegmentKind::Arc { .. } => panic!("a line's direction is its director"),
     }
 }
@@ -102,7 +102,7 @@ fn line_director<T: Real>(k: profile::SegmentKind<T>) -> Vec2<T> {
 /// A constructed line's recorded director.
 fn director<T: Real>(s: ConstructedSegment<T>) -> Vec2<T> {
     match s {
-        ConstructedSegment::Line { director: Some(d) } => d.get(),
+        ConstructedSegment::Line { stride } => stride.director().get(),
         _ => panic!("a line that records its director: {s:?}"),
     }
 }
@@ -632,7 +632,7 @@ type Rec = Option<Vec<u64>>;
 /// One recorded direction's bits, for an exact comparison.
 fn recorded_bits(s: ConstructedSegment<f64>) -> Rec {
     match s {
-        ConstructedSegment::Line { director } => director.map(|v| bits(v.get()).to_vec()),
+        ConstructedSegment::Line { stride } => Some(bits(stride.director().get()).to_vec()),
         ConstructedSegment::Arc { radials, .. } => {
             radials.map(|[start, end]| [bits(start.get()), bits(end.get())].concat())
         }
@@ -660,13 +660,13 @@ fn records(lp: &ConstructedLoop<f64>, want: &[Rec], what: &str) {
 }
 
 /// **What each verb records on its loop**, before validation reads it:
-/// the exact direction where the verb holds one, a hop's minted
-/// director (at `f64` its chord over its length, [`hop`]), and `None`
-/// where a verb holds only points and no mint of its own (validation
-/// then mints it). A verb that stopped recording, or one that recorded
-/// where it holds no direction, goes red here; the validated rows above
-/// cannot see either, since validation mints a missing direction to the
-/// same value.
+/// the exact direction where the verb holds one, and on every other line
+/// its chord's minted director (at `f64` its chord over its length,
+/// [`hop`]); `None` on an arc that holds only points (validation then
+/// mints its radials). A verb that stopped recording, or one that
+/// recorded where it holds no direction, goes red here; the validated
+/// rows above cannot see either, since validation mints a missing
+/// direction to the same value.
 #[test]
 fn each_verb_records_what_it_holds_on_the_loop() {
     let x = |x: f64, y: f64| Vec2::new(x, y);
@@ -705,8 +705,8 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         ],
         "rectangle",
     );
-    // A leg along a director records it and a hop its minted director;
-    // a leg to a point target continuing a director records nothing.
+    // A leg along a director records it, and a hop and a leg to a point
+    // target continuing a director each its chord's minted director.
     let legs = Open
         .at(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, tol())
@@ -723,7 +723,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         &legs.loop_,
         &[
             line_rec(1.0, 0.0),
-            None,
+            hop((2.0, 0.0), (3.0, 0.0)),
             hop((3.0, 0.0), (3.0, 1.0)),
             hop((3.0, 1.0), (0.0, 0.0)),
         ],
@@ -866,8 +866,9 @@ fn each_verb_records_what_it_holds_on_the_loop() {
     }
     // A line×line fillet records the radials it holds: each leg's
     // director turned a quarter away from the centre, the leg's own unit
-    // and no root. Its run in records the incoming leg's director, the
-    // unit `angle` built (`of_angle`, no axis decided: `π/2` at `f64`
+    // and no root. Its run in records the incoming leg's director beside
+    // its length along it (the first side's too, retrimmed at the seam),
+    // the unit `angle` built (`of_angle`, no axis decided: `π/2` at `f64`
     // is not the axis, so neither is its director). The arc_fillet's
     // side arc holds its tangency points, not a direction: nothing
     // recorded.
@@ -941,7 +942,10 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         &[
             None,
             None,
-            None,
+            hop(
+                (side.loop_.vertices()[2].x, side.loop_.vertices()[2].y),
+                (4.0, 0.0),
+            ),
             hop((4.0, 0.0), (4.0, 3.0)),
             hop((4.0, 3.0), (-1.0, 3.0)),
             hop((-1.0, 3.0), (0.0, 2.0)),
@@ -1367,8 +1371,8 @@ fn at_f64_a_minted_direction_is_the_quotient_with_its_zeros_sign() {
         for (k, s) in vp.loops()[0].segments().iter().enumerate() {
             let want = |v: Vec2<f64>| v / v.norm();
             match s.kind {
-                profile::SegmentKind::Line { director: d } => {
-                    let d = d.get();
+                profile::SegmentKind::Line { stride } => {
+                    let d = stride.director().get();
                     let stored = s.end - s.start;
                     let drawn = if reversed { s.start - s.end } else { stored };
                     let minted = if reversed { -want(drawn) } else { want(drawn) };
@@ -1975,21 +1979,14 @@ fn a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds() {
                 "{what} segment {k}: the vertices retraced"
             );
             match (c.segments()[(n - k - 1) % n], s.kind) {
-                (
-                    ConstructedSegment::Line { director: Some(d) },
-                    profile::SegmentKind::Line { director },
-                ) => {
+                (ConstructedSegment::Line { stride: d }, profile::SegmentKind::Line { stride }) => {
                     directors += 1;
                     assert_eq!(
-                        enclosure_bits(director.get()),
-                        enclosure_bits((-d).get()),
+                        enclosure_bits(stride.director().get()),
+                        enclosure_bits((-d.director()).get()),
                         "{what} segment {k}: the director negated"
                     );
                 }
-                (
-                    ConstructedSegment::Line { director: None },
-                    profile::SegmentKind::Line { .. },
-                ) => {}
                 (
                     ConstructedSegment::Arc {
                         arc: recorded,
@@ -2117,9 +2114,7 @@ fn fillets<T: Real>(
 )> {
     let segs = lp.segments();
     let director = |k: usize| match segs[k % segs.len()] {
-        ConstructedSegment::Line {
-            director: Some(d), ..
-        } => d,
+        ConstructedSegment::Line { stride } => stride.director(),
         other => panic!("segment {k} is a run in recording its director: {other:?}"),
     };
     (0..segs.len() / 2)

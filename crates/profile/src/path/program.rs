@@ -3877,20 +3877,40 @@ impl<T: geom_core::spline::SpanLocate> ConstructedLoop<T> {
 }
 
 /// **The fixture door for a constructed loop**: a table read as if the
-/// lattice had built it, its constructors having made `joints` tangent
-/// and recorded no direction. It exists for the rows that pin what
-/// validation does with a constructor's joint the geometry
-/// contradicts, which the lattice itself never builds. Absent from
-/// every shipped build.
+/// lattice had built it, its constructors having made `joints` tangent,
+/// recorded no arc's radials, and minted each line's stride from its
+/// chord as the chain does for a line whose verb measured none
+/// (`seg::mint_stride`). It exists for the rows that pin what validation
+/// does with a constructor's joint the geometry contradicts, which the
+/// lattice itself never builds. Absent from every shipped build.
 #[cfg(any(test, feature = "test-support"))]
-impl<T: Real> ConstructedLoop<T> {
+impl<T: geom_core::Decide> ConstructedLoop<T> {
     /// The fixture (type docs).
+    ///
+    /// # Panics
+    ///
+    /// Where a side lies along an axis and which way is undecided over
+    /// the box: the mint's refusal, which a fixture does not carry.
+    #[must_use]
+    #[expect(
+        clippy::panic,
+        reason = "a fixture door, absent from every shipped build, whose callers hand it tables"
+    )]
     pub fn fixture(loop_: ProfileLoop<T>, joints: Vec<usize>) -> Self {
+        let vertices = loop_.vertices();
+        let n = vertices.len();
         let segments = loop_
             .segments()
             .iter()
-            .map(|&segment| match segment {
-                crate::Segment::Line => ConstructedSegment::Line { director: None },
+            .enumerate()
+            .map(|(k, &segment)| match segment {
+                crate::Segment::Line => {
+                    let chord = vertices[(k + 1) % n] - vertices[k];
+                    let Ok(stride) = crate::seg::mint_stride(chord) else {
+                        panic!("the fixture's side {k} lies along an axis with its sense undecided")
+                    };
+                    ConstructedSegment::Line { stride }
+                }
                 crate::Segment::Arc(arc) => ConstructedSegment::Arc { arc, radials: None },
             })
             .collect();

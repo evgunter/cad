@@ -1665,7 +1665,7 @@ impl<T: Real> RigidMotion<T> {
         let along = Vec3::new(c.x, c.y, T::zero());
         // `0 − y`, not `UnitVec2::quarter_turn`'s `−y`: the turned `v` is
         // the placed left normal bit for bit, signed zero included, as
-        // the sweep spells a sketch normal (`swept::sketch_right_vector`).
+        // a difference of two placed points would.
         let left = Vec3::new(T::zero() - c.y, c.x, T::zero());
         Self::measured_frame(
             self.origin,
