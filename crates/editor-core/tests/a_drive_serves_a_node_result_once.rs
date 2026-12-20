@@ -37,12 +37,14 @@ fn table() -> Arc<DriveMemo> {
 /// Read at [`RETRY_TERMS`]: with the normal form in lowest terms
 /// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`) nothing of
 /// the pad retries at the drive's default budget; at 64 terms its forms
-/// outgrow the budget. Below `3e4·ε` the read door certifies the pad
-/// whole at its root box; at `3e4·ε` the three-leaf drive splits into two
-/// leaves and retries 24 decisions (measured, the test profile). So the
-/// pad sits at the first scale that splits, a threshold: a change that
-/// lets the door certify it whole at `3e4·ε` turns the premise below
-/// red (`leaves > 1`), and the scale is re-cut.
+/// outgrow the budget. Since the tangent touch reads its fillet seams'
+/// identity over a box, the read door certifies the pad whole at its
+/// root box up to `3e6·ε`; at `1e7·ε` the three-leaf drive splits into
+/// two leaves and retries 15 decisions, and at `3e7·ε` it refuses
+/// (measured, the test profile). So the pad sits at the first scale that
+/// splits, a threshold: a change that lets the door certify it whole at
+/// `1e7·ε` turns the premise below red (`leaves > 1`), and the scale is
+/// re-cut.
 fn retrying(scale: f64, tol: Tol) -> ProfileDoc {
     crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(scale * tol.eps(), tol).0
 }
@@ -50,14 +52,12 @@ fn retrying(scale: f64, tol: Tol) -> ProfileDoc {
 /// The term budget the retrying fixture's drives run at ([`retrying`]).
 const RETRY_TERMS: usize = 64;
 
-/// R2's filleted bracket at `1e4·ε`, past the box it certifies whole, so
-/// a drive splits it: its assertion (node 87) keys alike over boxes
-/// whose records differ in what they were built over. With the normal
-/// form in lowest terms
-/// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`), its line×line
-/// fillets recording their radials and the read door, the drive
-/// certifies it whole at its root box up to `3e3·ε` and in eight leaves
-/// at `1e4·ε` (measured, the test profile).
+/// R2's filleted bracket at `1e4·ε`: its assertion (node 87) keys alike
+/// over boxes whose records differ in what they were built over. Since
+/// the tangent touch reads its fillet seams' identity over a box, the
+/// drive certifies it whole at its root box at every scale up to
+/// `1e8·ε` and at 16 to 64 terms (measured, the test profile), so no
+/// row here splits it.
 fn bracket(tol: Tol) -> ProfileDoc {
     crate::m10_7_r2_probes_interval::bracket(1.0e4 * tol.eps(), tol).0
 }
@@ -119,7 +119,7 @@ fn a_drive_is_the_same_with_its_node_store_on_or_off_on_one_thread_or_many() {
     let tol = Tol::witness();
     // The pad's leaves are the costliest here, so three of them.
     for (label, doc, (max_leaves, terms)) in [
-        ("retrying", retrying(3.0e4, tol), (3, RETRY_TERMS)),
+        ("retrying", retrying(1.0e7, tol), (3, RETRY_TERMS)),
         (
             "registering",
             registering(tol),
@@ -783,7 +783,7 @@ fn two_nodes_with_one_records_content_read_as_one_record_on_every_schedule() {
 }
 
 /// **The suite's parallel drives read the same with every held entry
-/// forced into a duplicate**: the retrying bracket, the registering
+/// forced into a duplicate**: the retrying pad, the registering
 /// plate, the planted notch, the plate's row of holes and the banded
 /// plate of `m10_4_stackup_interval` (where a record by address first
 /// showed two identities for one content), on many
@@ -793,8 +793,8 @@ fn two_nodes_with_one_records_content_read_as_one_record_on_every_schedule() {
 /// to the drive's with no store.
 ///
 /// Mutant: a key without its brackets serves a node a record built over
-/// other upstream records (R2's bracket's assertion), and the check
-/// fails. Every leaf here computes every node itself, so no node is
+/// other upstream records, and the check fails (R2's bracket's assertion
+/// showed it while the bracket split; the pad stands in for it). Every leaf here computes every node itself, so no node is
 /// built over another leaf's records: records by address do not red it
 /// (the mixed row below does).
 #[test]
@@ -809,7 +809,7 @@ fn every_held_entry_forced_into_a_duplicate_changes_nothing_a_reader_sees() {
         5.0e-3,
     );
     for (label, doc) in [
-        ("bracket", bracket(tol)),
+        ("pad", retrying(1.0e7, tol)),
         ("registering", registering(tol)),
         ("notch", refusing().0),
         ("row", row),
