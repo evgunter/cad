@@ -61,3 +61,5 @@ Signed: (BOXFINISH orchestrator)
   not measured); the point half
   keeps `a_drives_store_serves_a_clearance_only_at_its_own_box`. Whether
   the side keys stay is still this row's question.
+
+- 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).

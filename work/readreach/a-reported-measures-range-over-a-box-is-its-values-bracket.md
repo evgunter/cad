@@ -43,3 +43,5 @@ Signed: (BOXFINISH orchestrator)
 - `pncad-py` has no box measure door.
 The census prices this P1 H; the band here stands on M26 part 2's
 number (how far a reported range is from its members' spread).
+
+- 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).

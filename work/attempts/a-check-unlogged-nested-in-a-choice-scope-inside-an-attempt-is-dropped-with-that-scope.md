@@ -32,3 +32,5 @@ names it, so the frame stack can carry which frame each attempt opened
 and the forward can skip the scopes above it. A row: a
 `check_unlogged` inside a `choose` inside an attempt that answers
 leaves its escalation beside the answer.
+
+- 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).

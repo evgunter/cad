@@ -4,6 +4,7 @@ kind: issue
 title: E12's read door reads a margin's sign; a value's validity and a selection's arm are still read on the value alone
 status: open
 priority: P1
+cost: M
 opened: 2026-12-13
 ---
 
@@ -29,3 +30,5 @@ alone:
 
 This row is the first two: each read through the door with its own
 row, as the sign is. (BOXFINISH read-door lane, from the fix list)
+
+- 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).

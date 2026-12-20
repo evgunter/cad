@@ -39,3 +39,5 @@ the door's refusal and this escape are one: no spelling for either.
 Today a session is ambient (`geom_core::sym`'s private thread-local,
 entered only through `with_session` and its siblings). A design
 question, so `design: true`; no item is scheduled for it.
+
+- 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).

@@ -78,3 +78,5 @@ dropped, it leaves nothing at all (the unlogged door's shape).
 Each site through the door, or argued at the site why the kept rung's
 verdicts cannot differ between a box and its witness. The census's
 register lowers as each goes. (BOXFINISH reader-door lane)
+
+- 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).

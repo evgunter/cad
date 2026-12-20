@@ -69,3 +69,5 @@ So for these two the unit's first question has its answer on these
 populations (no leaf's class moves); what is left before either is
 removed is whether the plain spelling moves an `f64` bit, and the same
 run with the door itself in place of the prototype.
+
+- 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).

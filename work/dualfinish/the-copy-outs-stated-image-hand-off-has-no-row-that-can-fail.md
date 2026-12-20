@@ -21,3 +21,5 @@ cost: M
 ## What would close it
 
 Candidates: a split child of an arc rim, whose parent's image covers it (named in `EdgeCurve::recertify_stated`'s doc as the case the stated image exists for), or an `OnPair` rim whose stored image is a `General` net.
+
+- 2026-12-20 — moved from BOXFINISH to DUALFINISH by the track split (BOXFINISH log, 2026-12-20).

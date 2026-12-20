@@ -42,3 +42,5 @@ So this row waits on the switch. Its review is asked to falsify that a
 document whose base refuses an edge at checks 3 to 6 refuses at the
 dual's finish (a note is on the switch's row). If the switch lands and
 that holds, this row closes with it.
+
+- 2026-12-20 — moved from BOXFINISH to DUALFINISH by the track split (BOXFINISH log, 2026-12-20).

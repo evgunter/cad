@@ -30,3 +30,5 @@ would see a bisection for a node.
 **What settles it.** One rule for what a refusal hands the drive: its
 decisions and its escalations together, for a family as for a node.
 Related: `a-failed-nodes-record-and-a-built-nodes-are-two-sets-of-fields`.
+
+- 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).

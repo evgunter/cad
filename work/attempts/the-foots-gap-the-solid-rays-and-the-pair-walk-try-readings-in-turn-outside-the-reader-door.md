@@ -326,3 +326,5 @@ comparison is not identified: the candidates `27383bda07`,
 `c847ccb5d1`, `8c656e40ff`, `ef6bde9b94` and `dd3031e8da` all lie
 between main `231e87eb8c` and `eb7d6574d6`, and the 829 merges between
 them were not bisected. (BOXFINISH read-door lane)
+
+- 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).

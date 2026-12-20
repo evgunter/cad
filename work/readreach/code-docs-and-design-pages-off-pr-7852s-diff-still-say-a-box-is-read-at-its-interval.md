@@ -74,3 +74,5 @@ the rest land with the unit that makes each false.
   re-association" reason (a site still receives values; the door reads
   at the decision, not at the site). The rest of this row's list is
   untouched by the door.
+
+- 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).

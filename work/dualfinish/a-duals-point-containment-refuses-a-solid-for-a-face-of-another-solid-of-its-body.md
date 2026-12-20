@@ -30,3 +30,5 @@ The switch (`a-replay-finish-admits-a-body-the-builds-own-finish-refuses`) makes
 ## The shape of a fix
 
 Copy out only the selection's solid (its shells, faces, loops, edges and their links) for a role read, or read the role on a sub-body. The copy-out map has no per-solid entry today (`copy_out::copied_out`). The same per-solid copy would also cut the cost the switch row records: a copy per role read re-certifies the whole body.
+
+- 2026-12-20 — moved from BOXFINISH to DUALFINISH by the track split (BOXFINISH log, 2026-12-20).

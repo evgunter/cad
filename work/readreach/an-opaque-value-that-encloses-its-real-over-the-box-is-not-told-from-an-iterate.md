@@ -41,4 +41,4 @@ its node (a kind in the content key, minted by a door that takes an
 enclosure, apart from `from_computed`), and the walk reads that kind as
 its interval. No document is measured that this costs.
 
-
+- 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).

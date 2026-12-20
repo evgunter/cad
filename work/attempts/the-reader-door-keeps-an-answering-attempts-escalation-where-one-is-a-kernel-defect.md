@@ -32,3 +32,5 @@ holds no escalation by construction, and one there is a kernel defect
 - Clear `design` on
   `the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`
   when PR 9097 is answered.
+
+- 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).

@@ -4,6 +4,7 @@ kind: issue
 title: Check 7 at a dual hands on its own round-0 parts as the body certificate, beside roles read at the base
 status: parked
 opened: 2026-12-12
+cost: M
 priority: P1
 blocked_on: [a-replay-finish-admits-a-body-the-builds-own-finish-refuses]
 ---
@@ -39,3 +40,5 @@ Any bound that excludes a dual stops these compiling, so the switch re-states or
 ## How it closes
 
 By bound, in the switch (`a-replay-finish-admits-a-body-the-builds-own-finish-refuses`, unit 5). The dual finish becomes copy-out-and-run-the-base, so nothing runs tier 3 at a dual, and the structural doors' bound then excludes a dual. It is not closed by a check, and not by handing the base's brackets back with the roles, which would make a second finding look like one.
+
+- 2026-12-20 — moved from BOXFINISH to DUALFINISH by the track split (BOXFINISH log, 2026-12-20).

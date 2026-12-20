@@ -51,3 +51,5 @@ Signed: (BOXFINISH orchestrator)
   question); this row takes the sites once it is decided.
 - Sign reads on a bracket outside the door are
   `bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand`.
+
+- 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).

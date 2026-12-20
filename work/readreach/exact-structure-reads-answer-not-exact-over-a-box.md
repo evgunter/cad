@@ -21,3 +21,5 @@ the class, taken through the read door's zero where a leaf pays for
 the general path.
 
 Signed: (BOXFINISH orchestrator)
+
+- 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).

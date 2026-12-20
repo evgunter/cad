@@ -51,3 +51,5 @@ carrier coefficient's `lo()` as the composition's common centre and
 re-enters it as `Interval::point(center)` in every spatial channel. That
 is one operation whose residual is shift-invariant in exact arithmetic,
 the same shape, and it is listed nowhere either.
+
+- 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).

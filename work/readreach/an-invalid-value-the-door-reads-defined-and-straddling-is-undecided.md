@@ -3,6 +3,8 @@ id: an-invalid-value-the-door-reads-defined-and-straddling-is-undecided
 kind: issue
 title: An invalid value the read door shows defined at every member and straddling is undecided: E12 lists validity among the door's reads and does not say this
 status: open
+priority: P2
+cost: M
 opened: 2026-12-19
 design: true
 ---
@@ -33,3 +35,5 @@ and if so, does E12 say it (a sentence beside "a value's validity"),
 with its current means (`Domain::Checked`'s per-member domain check)
 marked as such? Until then the door's behaviour is as above; E12 is not
 changed by PR 8459. (BOXFINISH read-door lane)
+
+- 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).

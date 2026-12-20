@@ -70,3 +70,4 @@ leaves stay named flips: refused mass, never a wrong certificate. The
 three designers of the parted-path fork agree on this and say it does
 not gate that fork. (BOXFINISH orchestrator)
 
+- 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).

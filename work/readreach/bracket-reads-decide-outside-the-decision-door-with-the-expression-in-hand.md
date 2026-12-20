@@ -47,3 +47,4 @@ Signed: (BOXFINISH orchestrator)
 - **Who reads** (corpus, of 56.0 M): `within_band` 12.4 M, `pcurve_cache` 9.8 M, `real.rs`'s generic defaults 8.8 M, `carrier_net` 8.1 M, the linear algebra's vectors 6.7 M, `edge_nurbs` 6.0 M. Pruning readers (`bvh`, `topo::boxes`, separation) are 9,912, under 0.02 %: the load is the incidence lanes and the linear algebra under them, not the box tree.
 - By kind: `is_poison` 12.9 M, `certified_bracket` 11.0 M, `lo` and `hi` 7.6 M each, `is_bounded` 7.2 M, lifts 6.7 M, `told` 3.1 M.
 
+- 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).

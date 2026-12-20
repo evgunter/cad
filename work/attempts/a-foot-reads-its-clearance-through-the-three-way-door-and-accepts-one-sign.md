@@ -25,3 +25,5 @@ Fix as written: read through `decide_positive`, and sweep for the shape
 (a `decide`/`decide_reported` whose `match` passes one sign) in the
 same crate. Ground is CONIC's and ONECOPY's; filed here because the
 box drive's cost found it. (BOXFINISH orchestrator)
+
+- 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).

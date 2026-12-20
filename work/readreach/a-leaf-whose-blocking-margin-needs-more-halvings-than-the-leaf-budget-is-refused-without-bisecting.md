@@ -3,6 +3,8 @@ id: a-leaf-whose-blocking-margin-needs-more-halvings-than-the-leaf-budget-is-ref
 kind: issue
 title: A leaf whose blocking margin's first-order form centres in the band and needs more halvings than the leaf budget has leaves could be refused without bisecting
 status: open
+priority: P2
+cost: M
 opened: 2026-12-19
 design: true
 ---
@@ -33,3 +35,5 @@ zero-budget bracket this is one refusal in place of 512.
 sound as a verdict (it names a margin no member decides within the
 budget, not a defect), how the halvings are counted per axis, and what
 the refusal's reason names. (BOXFINISH read-door lane)
+
+- 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).

@@ -47,3 +47,5 @@ its owner's question.
 An arm choice is one of the reads ERROR-DESIGN E12 (Ev, PR 7852) sends
 through the value's expression; this row's two instances are taken
 with `a-validity-check-an-arm-choice-and-an-off-log-check-stop-at-the-values-non-answer`.
+
+- 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).

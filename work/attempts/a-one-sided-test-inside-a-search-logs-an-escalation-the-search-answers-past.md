@@ -38,3 +38,5 @@ lane choice, "A lane choice records nothing".
   reads "not proved" as "false" is silent, as a lane choice is today.
 - Acceptance: every `nested` line but `vertex`, `edge_meets` (gap) and
   `fold` is gone from `scripts/gates/reader-door-catches.counts`.
+
+- 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).

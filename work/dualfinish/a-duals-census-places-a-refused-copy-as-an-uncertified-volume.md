@@ -15,3 +15,5 @@ Found by the review of `the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-
 **Why it stays for now:** no census runs at a dual (a dual's `census_at_rest` and `flush_at_rest` are empty), so nothing reaches this arm. The switch (`a-replay-finish-admits-a-body-the-builds-own-finish-refuses`) runs the base's census on the body copied out, where the copy has already been made, so no copy refusal can arise there either.
 
 **What would close it:** carry the copy's reason through `Undecided` as an arm of its own, the day a census runs at a dual; or delete the arm by bound once the switch makes a dual census impossible.
+
+- 2026-12-20 — moved from BOXFINISH to DUALFINISH by the track split (BOXFINISH log, 2026-12-20).

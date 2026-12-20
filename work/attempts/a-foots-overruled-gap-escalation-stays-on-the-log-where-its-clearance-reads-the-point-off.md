@@ -68,3 +68,5 @@ a slot across a sunk boss, a shell over a revolved ball), at
   a wide read with no box to blame.
 
 (BOXFINISH orchestrator)
+
+- 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).

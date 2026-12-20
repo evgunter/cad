@@ -33,3 +33,5 @@ within gives one meeting, past gives two grazes, a straddle sets the
 ray aside. The row that shows it: a curved rim whose passage spread
 straddles Kε over the leaf, comparing the leaf's answer with its
 members'.
+
+- 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).

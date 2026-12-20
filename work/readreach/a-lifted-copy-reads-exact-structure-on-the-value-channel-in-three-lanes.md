@@ -132,3 +132,5 @@ corner is met on (the mover's end there becomes the overlap of the two
 rows' end enclosures).
 
 So this row's exact-zero concern now gates the corner meet as well: a channel whose zero is exact only as a form reads as not held, and its corner is not met (the extent keeps the rows' own ends, wider, never narrower). `monotone_axes` reads `exactly(lift(a|b), 0.0)` as `monotone_line` did.
+
+- 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).

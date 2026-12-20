@@ -31,3 +31,5 @@ step for a decision's margin). Weighed with the read door's shape in
 hand.
 
 Signed: (BOXFINISH orchestrator)
+
+- 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).

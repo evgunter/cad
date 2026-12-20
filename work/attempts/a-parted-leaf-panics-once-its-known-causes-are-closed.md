@@ -82,3 +82,5 @@ blockers: the f64 cavity gate (`vessel`, `cup`); after PR 8474,
 `die_composed`'s in-span reading (ovoid); the narrow phase's axis key, with the
 pose's clear screen behind it (`axis_projection`).
 (BOXFINISH lane-partings)
+
+- 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).

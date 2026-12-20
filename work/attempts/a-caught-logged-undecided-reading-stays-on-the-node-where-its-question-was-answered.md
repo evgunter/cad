@@ -53,3 +53,5 @@ Each catch that answers its question by another reading goes through
 the door; each that ends in a refusal says so at the site; the
 register's per-file counts lower as they go. (BOXFINISH reader-door
 lane)
+
+- 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).

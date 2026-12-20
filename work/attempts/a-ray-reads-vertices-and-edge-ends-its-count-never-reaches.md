@@ -50,3 +50,5 @@ four certifies at width 0.025: 2 and 4 leaves against today's 4 and 8.
 No answer kept a terminal escalation, and none was of another kind.
 So this unit is the one that moves the tilted cut's leaf counts; its
 acceptance adds those two counts.
+
+- 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).
