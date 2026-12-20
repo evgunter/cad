@@ -208,3 +208,15 @@ poses read `Embedded`. Pose 0's deepest wall/top split is then at depth
 
 `review_curved`'s `A ∪ B` refusal (plane `1v1` against cylinder `6v1`
 at `Edge(1v1)`) does not move under the switch. Its cause is another.
+
+## The strut, built (2026-12-20, `embed/strut-departure`)
+
+`on_vertex` now measures a corner's vertex gap by the first fundamental
+form: the length of `Φ_u·d_u + Φ_v·d_v`, with the chart's partials
+enclosed over the rectangle. That is `√(dᵀ G d)`, sharp on every chart,
+and it no longer sums the two axes' levered gaps.
+- The strut's pin is now
+  `a_split_through_a_wrap_edges_vertex::the_strut_unions_are_embedded_through_their_seam_vertex`.
+  All six poses are `Embedded`, at ε 1e-6, 1e-9 and 1e-12.
+- `review_curved`'s `A ∪ B` does not move. It is filed as
+  `review-curveds-union-refuses-departure-at-its-plane-and-wall-cylinders-section-edge-unmoved-by-the-vertex-gaps-length`.
