@@ -1,0 +1,48 @@
+---
+id: main-red-three-corpus-placements-bits-moved-between-2370d1df-and-819bd42a
+kind: issue
+title: Main red: edit_placement_corpus_bits places hollow_tube_ring 14, axis_projection 53 and revolves_on_one_axis 69 by unpinned bits, moved between 2370d1df and 819bd42a
+status: open
+opened: 2026-12-20
+priority: P1
+cost: E
+---
+
+
+Found by the implementer lane taking the review's folds on PR 9624
+(`msolve/one-slides-span-decision`), whose branch shows the same red.
+
+## What
+
+`crates/editor-core/tests/edit_placement_corpus_bits.rs` (in the `all` binary),
+`every_corpus_placement_places_its_body_by_the_pinned_bits` (slow set),
+is red on main for three placements no row names:
+
+| document | node | computed | pinned |
+|---|---|---|---|
+| `hollow_tube_ring` | 14 | `0x9968a61c2c469842` | `0x8b217b2f615476e6` |
+| `axis_projection` | 53 | `0x6fd065ed5992c7d0` | `0x2b7f3260d977f7d0` |
+| `revolves_on_one_axis` | 69 | `0xd6e7211bf41fe6d8` | `0x9adda604796f1eb8` |
+
+Every other row of the table matches its pin.
+
+- Red: nightly run 50448586029 on main at `819bd42a26` (2026-12-19), job
+  155702210756, `full suite (eps default, shard 2of3)`; identically on
+  `msolve/one-slides-span-decision`.
+- Green: nightly run 49857756573 on main at `2370d1df84` (2026-12-16),
+  where the row passes (30 s).
+- The nightlies between built nothing for the full suite (run
+  50231795263's archive build failed), and run 50585610945 at
+  `3cee88e99a` was still running when this was filed.
+
+So the move landed in the 177 first-parent merges `2370d1df84..819bd42a26`;
+those touching `editor-core`, `geom-core` or `topo` source are mostly
+`oneround/*`, `sectcone/*`, `embedchart/*` and `census/*` merges (PR 9446,
+9032, 9015, 9012, 9413, 8333, …). None is traced.
+
+## Owed
+
+Find the merge that moved the three bits (a probe of
+`edit_placement_corpus_bits` across the range), decide whether the new
+placements are right, and re-pin or fix the kernel; say in the PR what
+moved and why.
