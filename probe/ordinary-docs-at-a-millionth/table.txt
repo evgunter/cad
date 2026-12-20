@@ -1,0 +1,32 @@
+emit_boolean_vertex_keys 37213 Union curve_carrier_gap ('0.0', '4.000008002158496e-6') 
+      -1e-06:1.9e-14/Nume | -5e-07:1.9e-14/Nume | -1e-08:1.9e-14/Nume | -1e-09:1.9e-14/Nume | +0e+00:0/Nume | +1e-09:1.2e-14/Nume | +1e-08:1.2e-14/Nume | +5e-07:1.3e-14/Nume | +1e-06:1.3e-14/Nume
+emit_boolean_vertex_keys 33367 Intersect curve_carrier_gap ('0.0', '2.0000000002795564e-6') 
+      -1e-06:4.7e-15/Nume | -5e-07:4.4e-15/Nume | -1e-08:4.2e-15/Nume | -1e-09:4.2e-15/Nume | +0e+00:0/Nume | +1e-09:4.2e-15/Nume | +1e-08:4.2e-15/Nume | +5e-07:4.4e-15/Nume | +1e-06:4.7e-15/Nume
+emit_boolean_vertex_keys 5514 Union bool_contact_vertex ('0.0', '1.0000000000000004e-6') 
+      -1e-06:1e-06/Defi,Symb | -5e-07:5e-07/Defi,Symb | -1e-08:1e-08/Inde FAIL2 | -1e-09:1e-09/Inde FAIL2 | +0e+00:0/Nume,Symb | +1e-09:1e-09/Inde FAIL2 | +1e-08:1e-08/Inde FAIL2 | +5e-07:5e-07/Defi,Symb | +1e-06:1e-06/Defi,Symb
+emit_boolean_vertex_keys 5514 Union bool_contact_vertex ('0.0', '1.0000000000000004e-6') 
+      -1e-06:1e-06/Defi,Symb | -5e-07:5e-07/Defi,Symb | -1e-08:1e-08/Inde FAIL2 | -1e-09:1e-09/Inde FAIL2 | +0e+00:0/Nume,Symb | +1e-09:1e-09/Inde FAIL2 | +1e-08:1e-08/Inde FAIL2 | +5e-07:5e-07/Defi,Symb | +1e-06:1e-06/Defi,Symb
+emit_boolean_vertex_keys 5514 Intersect bool_contact_vertex ('0.0', '1.0000000000000004e-6') 
+      -1e-06:1e-06/Defi,Symb | -5e-07:5e-07/Defi,Symb | -1e-08:1e-08/Inde FAIL2 | -1e-09:1e-09/Inde FAIL2 | +0e+00:0/Nume,Symb | +1e-09:1e-09/Inde FAIL2 | +1e-08:1e-08/Inde FAIL2 | +5e-07:5e-07/Defi,Symb | +1e-06:1e-06/Defi,Symb
+emit_boolean_vertex_keys 5514 Intersect bool_contact_vertex ('0.0', '1.0000000000000004e-6') 
+      -1e-06:1e-06/Defi,Symb | -5e-07:5e-07/Defi,Symb | -1e-08:1e-08/Inde FAIL2 | -1e-09:1e-09/Inde FAIL2 | +0e+00:0/Nume,Symb | +1e-09:1e-09/Inde FAIL2 | +1e-08:1e-08/Inde FAIL2 | +5e-07:5e-07/Defi,Symb | +1e-06:1e-06/Defi,Symb
+lib_sel1_geoselect 3064 Subtract curve_carrier_gap ('0.0', '5.656941962644005e-6') 
+      -1e-06:2.8e-15/Nume | -5e-07:2.8e-15/Nume | -1e-08:2.8e-15/Nume | -1e-09:2.8e-15/Nume | +0e+00:9.3e-16/Nume | +1e-09:2.1e-15/Nume | +1e-08:2.2e-15/Nume | +5e-07:2.1e-15/Nume | +1e-06:2.1e-15/Nume
+lib_sel1_geoselect 3064 Subtract curve_carrier_gap ('0.0', '5.656941962644005e-6') 
+      -1e-06:4.4e-15/Nume | -5e-07:4.3e-15/Nume | -1e-08:4.3e-15/Nume | -1e-09:4.3e-15/Nume | +0e+00:3.2e-15/Nume | +1e-09:4.3e-15/Nume | +1e-08:4.3e-15/Nume | +5e-07:4.3e-15/Nume | +1e-06:4.4e-15/Nume
+emit_shared_rim_several 81224 Union curve_carrier_gap ('0.0', '1.1000014676021411e-5') 
+      -1e-06:2.8e-14/Nume | -5e-07:2.8e-14/Nume | -1e-08:2.8e-14/Nume | -1e-09:2.8e-14/Nume | +0e+00:0/Nume | +1e-09:2.5e-14/Nume | +1e-08:2.5e-14/Nume | +5e-07:2.4e-14/Nume | +1e-06:2.8e-14/Nume
+emit_shared_rim_several 83350 Union curve_carrier_gap ('0.0', '1.1000014676021411e-5') 
+      -1e-06:2.5e-14/Nume | -5e-07:2.4e-14/Nume | -1e-08:2.4e-14/Nume | -1e-09:2.4e-14/Nume | +0e+00:0/Nume | +1e-09:2.4e-14/Nume | +1e-08:2.4e-14/Nume | +5e-07:2.4e-14/Nume | +1e-06:2.4e-14/Nume
+emit_shared_rim_several 81426 Union curve_carrier_gap ('0.0', '1.1000014676021411e-5') 
+      -1e-06:2.8e-14/Nume | -5e-07:2.8e-14/Nume | -1e-08:2.8e-14/Nume | -1e-09:2.8e-14/Nume | +0e+00:0/Nume | +1e-09:2.5e-14/Nume | +1e-08:2.5e-14/Nume | +5e-07:2.4e-14/Nume | +1e-06:2.8e-14/Nume
+emit_shared_rim_several 83734 Union curve_carrier_gap ('0.0', '4.666672892561509e-6') 
+      -1e-06:2.8e-14/Nume | -5e-07:2.8e-14/Nume | -1e-08:2.8e-14/Nume | -1e-09:2.8e-14/Nume | +0e+00:0/Nume | +1e-09:2.5e-14/Nume | +1e-08:2.5e-14/Nume | +5e-07:2.4e-14/Nume | +1e-06:2.8e-14/Nume
+emit_shared_rim_several 83403 Union curve_carrier_gap ('0.0', '1.1000014676021411e-5') 
+      -1e-06:2.5e-14/Nume | -5e-07:2.4e-14/Nume | -1e-08:2.4e-14/Nume | -1e-09:2.4e-14/Nume | +0e+00:0/Nume | +1e-09:2.4e-14/Nume | +1e-08:2.4e-14/Nume | +5e-07:2.4e-14/Nume | +1e-06:2.4e-14/Nume
+emit_shared_rim_several 83036 Union curve_carrier_gap ('0.0', '1.1000014676021411e-5') 
+      -1e-06:2.8e-14/Nume | -5e-07:2.8e-14/Nume | -1e-08:2.8e-14/Nume | -1e-09:2.8e-14/Nume | +0e+00:0/Nume | +1e-09:2.5e-14/Nume | +1e-08:2.5e-14/Nume | +5e-07:2.4e-14/Nume | +1e-06:2.8e-14/Nume
+emit_union_borders 29448 Subtract ssi_hull_sup ('0.0', '8.000000003782759e-6') 
+      -1e-06:6.3e-14/Nume,Symb | -5e-07:6.3e-14/Nume,Symb | -1e-08:6.3e-14/Nume,Symb | -1e-09:6.3e-14/Nume,Symb | +0e+00:6.3e-14/Nume,Symb | +1e-09:6.3e-14/Nume,Symb | +1e-08:6.3e-14/Nume,Symb | +5e-07:6.3e-14/Nume,Symb | +1e-06:6.3e-14/Nume,Symb
+emit_union_borders 26257 Subtract ssi_hull_sup ('0.0', '8.000000003560714e-6') 
+      -1e-06:5.8e-14/Nume,Symb | -5e-07:5.8e-14/Nume,Symb | -1e-08:5.8e-14/Nume,Symb | -1e-09:5.8e-14/Nume,Symb | +0e+00:5.8e-14/Nume,Symb | +1e-09:5.8e-14/Nume,Symb | +1e-08:5.8e-14/Nume,Symb | +5e-07:5.8e-14/Nume,Symb | +1e-06:5.8e-14/Nume,Symb

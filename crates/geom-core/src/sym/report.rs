@@ -165,6 +165,18 @@ pub(super) fn record(
     if !active() {
         return;
     }
+    if crate::k_stats::current_predicate() == "<unnamed>"
+        && let Some((lo, hi)) = enclosure
+        && lo < 0.0
+        && hi > 0.0
+        && std::env::var_os("MP_BT").is_some()
+    {
+        thread_local! { static ONCE: Cell<u32> = const { Cell::new(0) }; }
+        if ONCE.get() < 2 {
+            ONCE.set(ONCE.get() + 1);
+            eprintln!("MP_BT unnamed straddle [{lo:e}, {hi:e}]\n{}", std::backtrace::Backtrace::force_capture());
+        }
+    }
     let outcome = match (symbolic, numeric) {
         (true, _) => ShapeOutcome::Symbolic,
         (

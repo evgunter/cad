@@ -5678,6 +5678,7 @@ where
     if opts.pin {
         ev.pin = Some(crate::persist::content_pin(doc, tol));
     }
+    crate::member_probe::hook(doc, &ev, opts, tol);
     ev
 }
 
