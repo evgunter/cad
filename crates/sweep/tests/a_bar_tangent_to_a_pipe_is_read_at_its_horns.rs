@@ -16,10 +16,11 @@
 //! At a vertex two of the bar's coplanar faces share alone their horns
 //! meet tip to tip: as built, `10v3 × 16v1` at `14v1` and `16v1`, and
 //! `14v1 × 15v1` at `18v1` and `20v1`. Each horn there is read as the
-//! wedge between its line and its arc's chord (`topo`'s
-//! `present_plane_corner`), and a plane square to the lines parts the two
-//! wedges; the corner whose quadrant a rounding of the tangent would call
-//! reflex is left to that reading, its edges being tier 3's tie
+//! wedge between its line and the ray rising at the greatest slope its
+//! arc climbs over the cell (`topo`'s `present_plane_corner`), and a
+//! plane square to the lines parts the two wedges; the corner whose
+//! quadrant a rounding of the tangent would call reflex is left to that
+//! reading, tier 3's tie parting its arc onto the face's side
 //! (`present_vertex_corner`). The whole body and every pair of its faces
 //! are embedded: in the program's five poses, at `f64` and at `Interval`.
 

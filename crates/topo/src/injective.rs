@@ -193,7 +193,10 @@
 //! - **the vertex** ([`on_vertex`]): at a corner the two edges' points at
 //!   the vertex, decided within the band of each other, are read as one,
 //!   so a face point between the two edges within the band of the corner's
-//!   other edge goes unread. A plane's lens reads its curve's far end at
+//!   other edge goes unread. The wedge under a plane corner's curve
+//!   ([`present_plane_corner`]) starts its rising side at the vertex by
+//!   the same decision, so a face point above that side within the band
+//!   of the curve's start goes unread. A plane's lens reads its curve's far end at
 //!   the corner's point by the same decision, and the edge running on
 //!   from it as on the read line where both its ends are decided within
 //!   the band of it ([`chord_on`]): a face point between that edge and
@@ -14632,6 +14635,9 @@ fn present_plane_corner<'a>(
         _ => None,
     };
     if let Some(k) = wedge {
+        // Each side as long as `R`'s reach from `V` along the line, the
+        // rising side's run with it.
+        let reach = x.1 - x.0;
         let run = [a[0] * at(along), a[1] * at(along)];
         return Ok(Presentation::Of(Box::new(Presented {
             surface,
@@ -14640,8 +14646,8 @@ fn present_plane_corner<'a>(
                 a: run,
                 b: [run[0] + bv[0] * at(k), run[1] + bv[1] * at(k)],
             },
-            x: (0.0, x.1 - x.0),
-            y: (0.0, x.1 - x.0),
+            x: (0.0, reach),
+            y: (0.0, reach),
             zero: Zero::Point(Side::XLo, Side::YLo, c.vertex),
             corner: true,
             cache: Cache::default(),
@@ -14894,12 +14900,16 @@ fn vertex_corner_in(
 /// A curve leaving into the edge's other side is a reflex corner, which
 /// this reads at no depth: `Structural`.
 ///
-/// **A corner tier 3 tied is reflex by no rounding** ([`Tie`]): its two
-/// edges leave `V` along one ray, to the band, so a side `B` read
-/// across the line is a rounding's, and a `Structural` typed off it
-/// would stand over the line's reading from the tie ([`after_quadrant`],
-/// [`present_plane_corner`]). It is `Local`, which leaves the corner to
-/// that reading.
+/// **A horn's side `B` reads across the line by a rounding alone**:
+/// where tier 3 tied the corner's own two ends at `V`
+/// ([`LensVertex::tied`]) and its parting puts the curve past the
+/// straight edge onto the face's side, the two edges leave `V` along one
+/// ray, to the band, with the face between them. That corner is a horn,
+/// so a `Structural` typed off `B` would stand over the line's reading
+/// from the tie ([`after_quadrant`], [`present_plane_corner`]); it is
+/// `Local`, which leaves the corner to that reading. A tied corner whose
+/// parting is not decided onto the face's side may be the full turn about
+/// `V`, truly reflex, and is `Structural` as an untied one is.
 fn present_vertex_corner<'a>(
     piece: &Piece<'a>,
     v: VertexKey,
@@ -14961,9 +14971,18 @@ fn present_vertex_corner<'a>(
     let hull = Interval::from_bounds(LEANS[0], LEANS[LEANS.len() - 1]);
     let bv = lean_dir(hull);
     let side = (n[0] * bv[0] + n[1] * bv[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt();
+    // A horn, by the doc: tier 3's tie of these two ends parts the curve
+    // past the straight edge onto the face's side, in space.
+    let horn = || {
+        let end = LensVertex::tied(b, v, vc, (e.key, o.key), [End::of(e, v), Some(end)])?;
+        let across = jet.du * n[0] + jet.dv * n[1];
+        let past = (end.tie.parting_dir * at(end.past)).dot(across);
+        (enclosure_sign_as(past, SELF_INTERSECTION_DEPARTURE_SIDE) == Some(Sign::Positive))
+            .then_some(())
+    };
     match enclosure_sign_as(side, SELF_INTERSECTION_CORNER) {
         Some(Sign::Positive) => {}
-        Some(Sign::Negative) if tie_between(b, v, |k| k == e.key, |k| k == o.key).is_none() => {
+        Some(Sign::Negative) if horn().is_none() => {
             return Err(Unpresented::Structural(Stuck::at(v)));
         }
         _ => return Err(Unpresented::Local(None)),
@@ -66401,8 +66420,8 @@ mod lens_reading_rows {
     /// decided. [`plane_horn`]'s cell through [`present_plane`], the whole
     /// dispatch: the quadrant refuses the horn `Local`, the line reads it
     /// from the tie. Tied toward the face, at a vertex shared alone, it is
-    /// the line's face side cut at `V`, which the horn leaves forward along
-    /// the line, `V` its corner; with nothing shared, the line's face side
+    /// the wedge under its curve at `V`, which the horn leaves forward
+    /// along the line, `V` its corner; with nothing shared, the line's face side
     /// whole, with no zero. Tied away, or with no tie kept, nothing reads it
     /// at either share. Red if the tie is read at only one share, if the
     /// zero names the line's side off a shared line, or if a horn the tie
@@ -66420,20 +66439,20 @@ mod lens_reading_rows {
                 ..horn_piece([1, 2], 1.0, parting)
             };
             match present_plane(&piece, &[], near, band()) {
-                Ok(Presentation::Of(q)) => Ok(((q.x.0, q.y.0), q.zero)),
+                Ok(Presentation::Of(q)) => Ok(((q.x.0, q.y.0), is_wedge(&q), q.zero)),
                 Ok(_) => Err(None),
                 Err(e) => Err(Some(e)),
             }
         };
         let alone = read(1.0, &[key(11)]);
         assert!(
-            matches!(&alone, Ok(((x, y), Zero::Point(Side::XLo, Side::YLo, v)))
+            matches!(&alone, Ok(((x, y), true, Zero::Point(Side::XLo, Side::YLo, v)))
                 if *x == 0.0 && *y == 0.0 && *v == key(11)),
-            "tied toward the face, the vertex shared alone: the quadrant at V: {alone:?}"
+            "tied toward the face, the vertex shared alone: the wedge at V: {alone:?}"
         );
         let nothing = read(1.0, &[]);
         assert!(
-            matches!(&nothing, Ok(((x, y), Zero::None)) if *x < 0.0 && *y == 0.0),
+            matches!(&nothing, Ok(((x, y), false, Zero::None)) if *x < 0.0 && *y == 0.0),
             "tied toward the face, nothing shared: the line's face side, no zero: {nothing:?}"
         );
         for (parting, what) in [(-1.0, "tied away"), (0.0, "no tie kept")] {
@@ -66842,13 +66861,26 @@ mod lens_reading_rows {
         plane_corner_on(piece, vertex, edges, OnShared::Alone).map(|r| (r.x, r.zero))
     }
 
-    /// Whether a line corner read at a vertex shared alone is cut at it:
-    /// its reach along the line ends at `V` on `E`'s side (`0` where the
-    /// line leaves `V` in the loop's order, `1` where it arrives), and its
-    /// zero is `V` as that corner of what is left.
+    /// Whether a line corner read at a vertex shared alone is cut at it,
+    /// or read as the wedge under its curve there ([`is_wedge`]): its reach
+    /// along the line ends at `V` on `E`'s side (`0` where the line leaves
+    /// `V` in the loop's order, `1` where it arrives; a wedge's own frame
+    /// starts at `V`, so `0`), and its zero is `V` as that corner of what
+    /// is left.
     fn cut_at_vertex(read: &Result<((f64, f64), Zero), Unpresented>) -> bool {
         matches!(read, Ok(((x, _), Zero::Point(Side::XLo, Side::YLo, _))) if *x == 0.0)
             || matches!(read, Ok(((_, x), Zero::Point(Side::XHi, Side::YLo, _))) if *x == 1.0)
+    }
+
+    /// Whether `r` is the wedge under a corner's curve
+    /// ([`present_plane_corner`]): its two axes are not square, as the
+    /// line's affine frame's are.
+    fn is_wedge(r: &Presented<'_>) -> bool {
+        let Map::Affine { a, b, .. } = r.map else {
+            return false;
+        };
+        let (a, b) = (a.map(mid), b.map(mid));
+        (a[0] * b[0] + a[1] * b[1]).abs() > 1e-9 * a[0].hypot(a[1]) * b[0].hypot(b[1])
     }
 
     /// Whether `read` keeps `R`'s reach past `V` along the line, `V` a
@@ -67166,16 +67198,19 @@ mod lens_reading_rows {
         assert!(red.is_empty(), "{red:#?}");
     }
 
-    /// **The wedge under `O` is not read with a wall beside**
-    /// ([`present_plane_corner`]): the horn with the wall `y = 0.006`
-    /// across `R` past `V`, the face over it too, its cell's reach along
-    /// the line starting at `V`, so `V` is a corner of `R` with no cut.
-    /// It is presented with `V` its zero, and every sampled point of its
-    /// face lies in what it presents. Red if the wedge is read with a wall
-    /// beside: the face over the wall stands over the wedge's rising
-    /// side.
+    /// **The wedge under `O` is read with no wall beside and no second
+    /// corner** ([`present_plane_corner`]): the horn with the wall
+    /// `y = 0.006` across `R` past `V`, the face over it too, its cell's
+    /// reach along the line starting at `V`, so `V` is a corner of `R` with
+    /// no cut. It is presented with `V` its zero, and every sampled point
+    /// of its face lies in what it presents. A horn on a short line read in
+    /// the cell holding its face whole ([`far_horn_piece`]), its line's far
+    /// corner in reach, is cut to the quadrant at `V`, not the wedge: the
+    /// wedge's scope, which no face point needs. Red if the wedge is read
+    /// with a wall beside, where the face over the wall stands over the
+    /// wedge's rising side, or with a second corner.
     #[test]
-    fn the_wedge_under_a_curve_is_not_read_with_a_wall_beside() {
+    fn the_wedge_under_a_curve_is_read_with_no_wall_beside_and_no_second_corner() {
         use super::margin_rows::key;
         let horn = horn_piece([1, 2], 1.0, 1.0);
         let mut walled = horn.boundary.clone();
@@ -67205,39 +67240,24 @@ mod lens_reading_rows {
             off <= 1e-12,
             "the walled horn: a face point off what is presented by {off:e}"
         );
+        let far = plane_corner_on(&far_horn_piece(true), 11, [0, 2], OnShared::Alone);
+        assert!(
+            far.as_ref().is_ok_and(|r| !is_wedge(r)),
+            "a second corner in reach: the quadrant, not the wedge: {:?}",
+            far.map(|r| (r.x, r.y, r.zero))
+        );
     }
 
     /// **A horn and a coplanar sector meeting at a vertex alone**: the
     /// horn's face as `horn` ([`horn_piece`] or [`arriving_horn_piece`],
     /// face 1), and the two-line sector from heading `from` round to `to`
     /// (degrees, counter-clockwise) about `V` on the same plane (face 2),
-    /// the pair sharing `V` and no edge, the cell the horn's. Each face
-    /// keeps the runs tier 3 keeps, from its edges and from `V`, a vertex
-    /// more than three edges meet at, as the pinch's fillet joint is; the
-    /// horn keeps its tie too. Whether [`departure`] certifies the pair,
-    /// asked either way (red if the two ways differ).
+    /// the pair sharing `V` and no edge, the cell the horn's: whether
+    /// [`coplanar_at_v`] certifies the pair.
     fn horn_against_sector(horn: &Piece<'static>, from: f64, to: f64) -> bool {
-        use super::margin_rows::key;
-        let runs = |b: &'static Boundary| -> &'static Boundary {
-            let mut kept = b.clone().with_runs().with_vertex_runs(&[key(11)]);
-            if let (Some(f), Some(g)) = (kept.facts.as_mut(), b.facts.as_ref()) {
-                f.ties = g.ties.clone();
-            }
-            Box::leak(Box::new(kept))
-        };
-        let local: &'static Local = Box::leak(Box::new(Local {
-            edges: vec![0, 1],
-            vertices: vec![key(11)],
-        }));
         let ray = |deg: f64| {
             let r = deg.to_radians();
             (0.1 * r.cos(), 0.1 * r.sin())
-        };
-        let horn = Piece {
-            face: key(1),
-            local,
-            boundary: runs(horn.boundary),
-            ..*horn
         };
         let sector = plane_piece(
             vec![
@@ -67248,26 +67268,7 @@ mod lens_reading_rows {
             Vec::new(),
             (horn.u, horn.v),
         );
-        let sector = Piece {
-            face: key(2),
-            local,
-            boundary: runs(sector.boundary),
-            ..sector
-        };
-        let near = Near {
-            edges: Vec::new(),
-            vertices: vec![key(11)],
-        };
-        let none = FacePoses::default();
-        let certified = |x: &Piece<'_>, y: &Piece<'_>| {
-            matches!(
-                departure(x, y, &near, band(), true, (&none, &none)),
-                Outcome::Certified { .. }
-            )
-        };
-        let (a, b) = (certified(&horn, &sector), certified(&sector, &horn));
-        assert_eq!(a, b, "either face first, sector {from}° to {to}°");
-        a
+        coplanar_at_v(horn, &sector)
     }
 
     /// **A horn and a coplanar sector at a vertex alone are parted by the
@@ -67305,7 +67306,7 @@ mod lens_reading_rows {
                 let (from, to) = mirrored(from, to);
                 assert!(
                     horn_against_sector(&horn, from, to),
-                    "the sector {from}° to {to}°, off the horn's quadrant: parted"
+                    "the sector {from}° to {to}°, off the horn's wedge: parted"
                 );
             }
             for (from, to) in [(-30.0, 30.0), (-90.0, 10.0), (1.6, 2.6)] {
@@ -67366,9 +67367,10 @@ mod lens_reading_rows {
     }
 
     /// Whether [`departure`] certifies two coplanar faces sharing `V`
-    /// alone, `x` as face 1 and `y` as face 2, each keeping tier 3's runs
-    /// and its own ties as [`horn_against_sector`]'s do, asked either way
-    /// (red if the two ways differ).
+    /// alone, `x` as face 1 and `y` as face 2, each keeping the runs tier
+    /// 3 keeps, from its edges and from `V`, a vertex more than three edges
+    /// meet at, as the pinch's fillet joint is, and its own ties; asked
+    /// either way (red if the two ways differ).
     fn coplanar_at_v(x: &Piece<'static>, y: &Piece<'static>) -> bool {
         use super::margin_rows::key;
         let runs = |b: &'static Boundary| -> &'static Boundary {
@@ -67446,6 +67448,50 @@ mod lens_reading_rows {
                 "tip to tip, turned {dip:e} off the line: parted"
             );
         }
+    }
+
+    /// **A tied full turn is reflex, whatever its tie**
+    /// ([`present_vertex_corner`]): [`horn_dipping`]'s horn, its circle
+    /// turned `10⁻¹⁵` off the face so the quadrant reads its side across
+    /// the line, is `Local` there and left to its tie. The same two edges,
+    /// the circle turned as far the other way, run the other way round are
+    /// the face all about `V` but the horn, its side read across the line
+    /// too, tied by tier 3 just the same, its parting off the face. That
+    /// corner is truly reflex and is refused `Structural`. Red if a tie
+    /// excuses a reflex reading whichever side of the line the tie parts
+    /// the curve to, or excuses none.
+    #[test]
+    fn a_tied_full_turn_at_a_vertex_alone_is_refused_structural() {
+        use super::margin_rows::key;
+        let local: &'static Local = Box::leak(Box::new(Local {
+            edges: vec![0, 1],
+            vertices: vec![key(11)],
+        }));
+        let read = |full_turn: bool| {
+            let base = horn_dipping(1.0, [1, 2], if full_turn { -1e-15 } else { 1e-15 });
+            let mut b = base.boundary.clone();
+            if full_turn {
+                for e in &mut b.edges {
+                    e.uses[0].plus = !e.uses[0].plus;
+                }
+            }
+            let piece = Piece {
+                local,
+                boundary: Box::leak(Box::new(b)),
+                ..base
+            };
+            present_plane(&piece, &[], &[key(11)], band()).map(|_| ())
+        };
+        let horn = read(false);
+        assert!(
+            !matches!(horn, Err(Unpresented::Structural(_))),
+            "the horn: left to its tie, {horn:?}"
+        );
+        let turn = read(true);
+        assert!(
+            matches!(turn, Err(Unpresented::Structural(_))),
+            "the full turn: reflex, {turn:?}"
+        );
     }
 
     /// A plane horn at the far end `V′` of a short line: on `z = 0`, `E`
