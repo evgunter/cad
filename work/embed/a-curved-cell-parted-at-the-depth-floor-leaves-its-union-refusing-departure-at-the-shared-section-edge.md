@@ -123,3 +123,16 @@ part ask. `review_curved`'s half has the same shape and refusal, and
 belongs with it once its pose is traced.
 
 **Same-base reading against no-run-gate (2026-12-20).** `embed/no-run-gate` head `72682e4ba2` alone, against its merge-base with main, `c91b10709d` (2026-12-13), both in the gate profile with the same scratch probes: the strut reads the same on both: 6/6 `Uncertified { 2v1, 5v3, Edge 7v1, Departure }`, 1,470 certificate splits on that pair over the six poses, and the deepest pair (depth 80) is the same cell at the seam corner, to the bit. The lever is not its cause.
+
+## Traced (2026-12-20, `embed/section-edge-point`, main `820041f762`)
+
+The same scratch logs, the strut's six poses. On the refusing pair, at
+cylinder `2v1` cells narrower than 1e-4 around the seam corner, the
+cylinder is `Err(Local(None))` in every pair. The site is
+`present_chart_in` → `present_curved_as` → `graph`/`graph_read` failing
+on both axes (≈10502), the same site as the sphere × torus ring. Here it
+is joined by `line_onward` (≈13880: the run along the seam's line from
+the vertex does not pass the columns' far end) and the two axes'
+`Structural` failures meeting nowhere (≈10373). The plane `5v3` is
+`Err(Structural(Vertices([4v1])))` or `Local` in the same cells. 4v1 is
+the plane's corner at the strut vertex, which it passes 0.6–0.9 ε off.
