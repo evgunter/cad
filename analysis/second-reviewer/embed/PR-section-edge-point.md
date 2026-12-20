@@ -5,3 +5,8 @@
 - Frozen head: `44f4ac769d`.
 - Draw: byte 217 at 2026-12-20T10:12Z → arm **FF**.
 - Blinding byte (rule 7, A/B): 150.
+- PR: 9647.
+- Brief: `briefs/review-lap-fix.md` at d5aee36663a on `embed/w3-briefs`. Both reviewers get the same brief.
+- R1 (Fable): `session_018u3gVJh4SiemEHLv6yjhHK`, configured `claude-fable-5-2`, dispatched 2026-12-20T10:13:51Z.
+- R2 (Fable, arm FF, a separate agent): `session_018u3gVEzW5KeBSRUY3cZE1u`, configured `claude-fable-5-2`, dispatched 2026-12-20T10:13:54Z.
+- The two were dispatched concurrently on the same frozen head.
