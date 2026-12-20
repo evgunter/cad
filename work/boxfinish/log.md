@@ -4862,3 +4862,11 @@ Class (s9), noted: a `from_*_parts` / `into_parts` pair on a witness type is a d
 PR 9693 (an undecided same-side overlap), head `b27eb98244`, green at every step. The trace: on main, the four aligned pairs of two cubes pushed in by a mid-band `d` (or by a box of both signs at `Sym<Interval>`) were named by no arm. Only anonymous escalations and one solid-pair refusal kept the census loud. The arm now records an undecided overlap on a decided carrier as an unread pair, with `UnreadOf::{Carrier, Area}`. The editor-core gather (BORDERS territory, announced in the PR) drops the census's duplicate where the flush door names the pair.
 
 The lane filed `an-opposed-pair-door-one-reads-undecided-over-a-box-is-called-thin-in-band` (P2 M): `in_band_reading` treats every `Undecided` as in band, which exempts vertices from arm 2's probe. The review is asked whether that lets a real overlap pass; if so, it is a soundness hole on main and its priority rises. The FULL review on Fable is dispatched on that head (brief `probe/briefs/review-same-side-overlap-undecided.md`).
+
+## 2026-12-20 23:30 — PR 9698 to its dual review
+
+PR 9698 (a collapsed-side spline wall reads its side), head `891a4f3e68`, `gate ok` green. The lever over the whole window is replaced by tiles of the chart's Bézier cells, quartered where the area element is not shown positive. A layer-cake floor on the metric area sits over a per-channel bound on the metric perimeter (Floater's bound), decided through the same predicate.
+- `NoLever` over the sweep fast set went 39 → 0 at `f64` and 4 → 0 at `Interval`; no read changed sign.
+- The wedge row is un-ignored, and each flipped wall is refused by name.
+- The body argues that the old gauge `2λA/P` was not a lower bound in general.
+The concurrent pair is dispatched on that frozen head, per `docs/SECOND-REVIEWER-PROTOCOL.md` (letter H, logged 21:08). The brief is `probe/briefs/review-collapsed-side-lever.md`. The record is on `analysis/second-reviewer/boxfinish-collapsed-side-lever`.
