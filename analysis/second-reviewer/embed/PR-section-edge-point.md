@@ -53,3 +53,5 @@
     - (c2), split, would be one A-only and one B-only style finding.
   - Unblinding: A = R1 (Fable), B = R2 (Fable, arm FF).
   - Blind coder tokens: 92,182 (as the harness reports them), 5 tool uses, 92 s.
+- Fix pass delivered 2026-12-20T14:10Z at head `cd272fd0b6` (verbatim in `PR-9647/fix-pass-report.md`). It covers all 11 items, except that item 7 drops the stuck-pair classification instead of measuring it and the body-level crossing companion is still unbuilt. All 5 mutants go red. main is not merged yet.
+- Delta check on M1 (bilateral MAJOR): R1, on `44f4ac769d..cd272fd0b6`.
