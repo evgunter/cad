@@ -3706,3 +3706,9 @@ Times in this entry are clock readings where given. The first three items happen
   - **Every non-finite variant is refused typed** (108 variants × 4 doors), except pair_section with a plane at z = ±inf along its own normal, which counts 0 components. That case predates the PR (the same on merge base `0f447bee6e`) and is to be filed in green/.
   - The assert still catches an inexact finite origin under every switch. CI run 50555466055 on `52274bd133` is all green.
   - **A last small commit is asked:** file the MINOR; extend the new row to z, −inf and two axes; `Band::linear_at` at three more sites. Then the SR row last, and the main merge after 9580.
+- 00:31Z — **Check-in.** No new comment from Ev on 9594, 9588, 9580, 9599, 9607, 9031 or 7948 since 22:30Z.
+  - **9580:** the floor lane is finishing its least-ε run.
+  - **U1b:** its head tallies are running at 1e-9, about 50 minutes left.
+  - **9607:** both reviewers approve, and CI on `52274bd133` is all green. A last small commit, then its SR row; the record so far is on `analysis/second-reviewer/oneround/PR-9607` @ `825a800ab7`.
+  - **Corner landing** (`b2a010f7b7`): topo's unit rows are restated and four mutants are red. The wedge through a collar is being bisected.
+  - Re-armed for 02:30Z.
