@@ -261,7 +261,15 @@ fn placement_band(boundary: &[BoundaryStop], band: Band) -> Band {
         }
     }
     if worst > 0.0 && worst < band.escalate() {
-        Band::new(worst / 2.0, worst).unwrap_or(band)
+        Band::new(
+            if mutant() == 6 {
+                f64::MIN_POSITIVE
+            } else {
+                worst / 2.0
+            },
+            worst,
+        )
+        .unwrap_or(band)
     } else {
         band
     }
@@ -438,6 +446,18 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
     stops
 }
 
+/// Reviewer's mutant switch: `PLACEMENT_MUTANT=n` in a test build.
+fn mutant() -> u8 {
+    if cfg!(test) {
+        std::env::var("PLACEMENT_MUTANT")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0)
+    } else {
+        0
+    }
+}
+
 /// **How far a stop of a face's trim may lie from the face's carrier**,
 /// as the edge certifies it: the margin placement decides the stop at.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -466,17 +486,29 @@ impl Trim {
         surface: &geom::Surface<T>,
     ) -> Self {
         let certificate = T::held(curve.certificate());
+        if mutant() == 1 {
+            return Self::Band;
+        }
         let Some(locus) = certificate.locus() else {
+            if mutant() == 7 {
+                return Self::Certified(1e-9);
+            }
             return Self::Band;
         };
-        if !locus
-            .pair()
-            .iter()
-            .any(|s| s.shares_content_by(surface, T::same_value))
+        if mutant() != 8
+            && mutant() != 7
+            && !locus
+                .pair()
+                .iter()
+                .any(|s| s.shares_content_by(surface, T::same_value))
         {
             return Self::Band;
         }
-        Self::Certified(locus.band().zero())
+        match mutant() {
+            3 => Self::Certified(2.0 * locus.band().zero()),
+            4 => Self::Certified(0.5 * locus.band().zero()),
+            _ => Self::Certified(locus.band().zero()),
+        }
     }
 
     /// The margin of the vertex that starts `curve`: this one plus the
@@ -487,6 +519,7 @@ impl Trim {
     fn pinned<T: Decide + CertifiedBounds>(self, curve: &geom_brep::EdgeCurve<T>) -> Self {
         match self {
             Self::Band => Self::Band,
+            Self::Certified(_) if mutant() == 5 => self,
             Self::Certified(miss) => {
                 let pin = Interval::from_certified(T::held(curve.certificate()).max_residual);
                 let pin = geom_core::CertifiedEnclosure::certified_bracket(pin).map(|(_, hi)| hi);
@@ -506,7 +539,7 @@ impl Trim {
         match self {
             Self::Band => band_clear(distance),
             Self::Certified(miss) => geom_core::CertifiedEnclosure::certified_bracket(distance)
-                .is_some_and(|(lo, _)| lo > miss),
+                .is_some_and(|(lo, _)| lo > if mutant() == 2 { 0.0 } else { miss }),
         }
     }
 }
