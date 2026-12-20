@@ -352,6 +352,29 @@ pub enum PlacedGraftError {
     Graft(BooleanError),
 }
 
+impl From<crate::MoveError> for PlacedGraftError {
+    fn from(error: crate::MoveError) -> Self {
+        Self::Move(error)
+    }
+}
+
+impl TryFrom<PlacedGraftError> for crate::MoveError {
+    type Error = PlacedGraftError;
+
+    fn try_from(error: PlacedGraftError) -> Result<Self, PlacedGraftError> {
+        match error {
+            PlacedGraftError::Move(moved) => Ok(moved),
+            graft @ PlacedGraftError::Graft(_) => Err(graft),
+        }
+    }
+}
+
+impl From<BooleanError> for PlacedGraftError {
+    fn from(error: BooleanError) -> Self {
+        Self::Graft(error)
+    }
+}
+
 /// **The one door that grafts a placed source into an aggregate**:
 /// `src`'s body where its seat is the aggregate's frame, else its data
 /// moved through the seat's motion and the session box asked of the

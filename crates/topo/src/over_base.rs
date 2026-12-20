@@ -165,6 +165,7 @@ type LeafOver<S> = OverBase<S, <<S as Real>::Value as AtRestPolicy>::Leaf>;
 /// The copy's refusal ([`copied`]), or the base's finish's.
 pub(crate) fn finish_completed<S>(
     body: crate::Completed<S>,
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     records: ContactRecords,
     tol: Tol,
 ) -> Result<FinishedOver<S>, NotFinished>
@@ -185,6 +186,7 @@ where
 /// The copy's refusal ([`copied`]), or the base's leaf's.
 pub(crate) fn leaf_completed<S>(
     body: crate::Completed<S>,
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     records: ContactRecords,
     tol: Tol,
 ) -> Result<LeafOver<S>, NotFinished>
@@ -741,9 +743,12 @@ mod rows {
         };
         let mut gather = crate::Assembled::<T>::new();
         let grafted = match gather.graft_finished(&finished, Some(far), tol()) {
-            Err(crate::AssembleError::Graft(crate::boolean::PlacedGraftError::Move(
-                crate::MoveError::NotFinished(found),
-            ))) => found.into_findings(),
+            Err(crate::AssembleError::Graft(refused)) => {
+                match crate::MoveError::try_from(refused) {
+                    Ok(crate::MoveError::NotFinished(found)) => found.into_findings(),
+                    other => panic!("the graft refuses in the box: {other:?}"),
+                }
+            }
             other => panic!("the graft refuses in the box: {:?}", other.map(drop)),
         };
         (asked, grafted)

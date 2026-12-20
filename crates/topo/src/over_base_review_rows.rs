@@ -220,15 +220,24 @@ fn a_far_body_at_a_duals_finish_refuses_by_its_copys_edge_door() {
 #[test]
 fn a_brick_past_the_session_box_stops_at_the_edge_door_at_every_scalar() {
     fn stops<T: Decide + AtRestPolicy>() -> String {
-        let built = std::panic::catch_unwind(|| {
-            brick::<T>((0.0, 2.0), (0.0, 2.0), (1e30, 2e30), Tol::witness())
-        });
-        match built {
+        let (p0, p1) = (
+            Point3::new(T::zero(), T::zero(), T::from_f64(1e30)),
+            Point3::new(T::from_f64(2.0), T::zero(), T::from_f64(1e30)),
+        );
+        let mut body = Body::<T>::new();
+        let seed = body
+            .mvfs(p0, geom_brep::FaceSense::ALONG)
+            .expect("mvfs has no preconditions");
+        match body.mev(
+            crate::construction::MevSite::Lone {
+                r#loop: seed.r#loop,
+            },
+            p1,
+            crate::test_support_fixtures::line(p0, p1),
+            Tol::witness(),
+        ) {
             Ok(_) => "builds".to_owned(),
-            Err(panic) => panic
-                .downcast_ref::<String>()
-                .cloned()
-                .unwrap_or_else(|| "a panic with no message".to_owned()),
+            Err(refused) => format!("{refused:?}"),
         }
     }
     for (what, door) in [
@@ -279,6 +288,7 @@ fn a_duals_finish_keeps_the_records_it_was_handed() {
         plain.solids().map(|(s, _)| s).zip(0..).collect();
     let recorded = crate::record_at_rest(
         &plain,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         &crate::ContactRecords::default(),
         |records| {
             crate::validate_pseudomanifold(&plain, records, tol())
@@ -314,12 +324,14 @@ fn a_duals_finish_keeps_the_records_it_was_handed() {
 }
 
 /// The seat's contact records, read at `f64`.
+// engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 fn seat_records() -> crate::ContactRecords {
     let plain = seat::<f64>();
     let groups: std::collections::BTreeMap<crate::SolidKey, u32> =
         plain.solids().map(|(s, _)| s).zip(0..).collect();
     let recorded = crate::record_at_rest(
         &plain,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         &crate::ContactRecords::default(),
         |records| {
             crate::validate_pseudomanifold(&plain, records, tol())

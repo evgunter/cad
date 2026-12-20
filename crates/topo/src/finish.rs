@@ -451,7 +451,7 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         let image = motion
             .map(|m| arrival.placed_image(&m, HeldKind::Finished.move_logs_its_ask::<T>(), tol))
             .transpose()
-            .map_err(|e| AssembleError::Graft(crate::boolean::PlacedGraftError::Move(e)))?;
+            .map_err(|e| AssembleError::Graft(e.into()))?;
         let keys = self.graft(image.as_ref().unwrap_or(&**arrival), arrival.records())?;
         self.keep(arrival, arrival.kept_verdict(KernelOnly(())), motion, &keys);
         Ok(keys)
@@ -477,7 +477,7 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         let image = motion
             .map(|m| arrival.placed_image(&m, HeldKind::Leaf.move_logs_its_ask::<T>(), tol))
             .transpose()
-            .map_err(|e| AssembleError::Graft(crate::boolean::PlacedGraftError::Move(e)))?;
+            .map_err(|e| AssembleError::Graft(e.into()))?;
         let keys = self.graft(image.as_ref().unwrap_or(&**arrival), arrival.records())?;
         // Carried only where every lane's leaf is a finished body, so
         // every lane carries it; its held finish record is relogged here,
@@ -537,7 +537,7 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
             .max()
             .map_or(0, |last| last.saturating_add(1));
         let keys = crate::graft_disjoint_all_keyed(&mut self.body, body)
-            .map_err(|e| AssembleError::Graft(crate::boolean::PlacedGraftError::Graft(e)))?;
+            .map_err(|e| AssembleError::Graft(e.into()))?;
         let carried = records
             .carried_from(arrival)
             .rekeyed(&self.body, |cell| match cell {
