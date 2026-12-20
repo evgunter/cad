@@ -9090,7 +9090,11 @@ pub(crate) fn tier3_local_checks_marked<
         // and must — a crease's sign and a tangency's material side ARE
         // the face orientation. Its class reads neither, and is
         // revert-invariant; reverting a body maps `Cusp` ↔ `Slit` and
-        // convex ↔ concave, the ruling's own symmetry.
+        // convex ↔ concave, the ruling's own symmetry. So a lone face's
+        // flipped bit turns each crease it borders into the crease of
+        // the other convexity, a legal wedge beside a spline face as
+        // beside any other: this check cannot see the flip, and check 6
+        // refuses it.
         let spline_beside = s_plus.spline_chart().is_some() || s_minus.spline_chart().is_some();
         // The must-carry rule's demand keys on the description's FORM:
         // a conventional form claims the pair under-determines the

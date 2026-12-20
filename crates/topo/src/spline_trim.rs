@@ -912,9 +912,10 @@ pub(crate) fn chart_side<T: Decide>(
 }
 
 /// A piece's two terms of the signed area ([`chart_side`]): its chord's,
-/// enclosed, and the bound on its lune's magnitude. `None` where a node's
-/// weight is not shown positive or a coordinate has no finite bracket.
-fn area_terms<S: Decide<Value = S>>(piece: &Piece<S>) -> Option<(Interval, f64)> {
+/// enclosed, and, for a curved piece, a bound on its lune's magnitude.
+/// `None` where a node's weight is not shown positive or a coordinate has
+/// no finite bracket.
+fn area_terms<S: Decide<Value = S>>(piece: &Piece<S>) -> Option<(Interval, Option<Interval>)> {
     let at = |[x, y, w]: Node<S>| -> Option<[Interval; 2]> {
         if !w.structure_positive() {
             return None;
@@ -927,21 +928,21 @@ fn area_terms<S: Decide<Value = S>>(piece: &Piece<S>) -> Option<(Interval, f64)>
     };
     let ([au, av], [bu, bv]) = (at(piece.first())?, at(piece.last())?);
     let chord = (au * bv - bu * av) * Interval::from_f64(0.5);
-    let degree = piece.net.len() - 1;
+    let degree = u32::try_from(piece.net.len() - 1).ok()?;
     if degree < 2 {
-        return Some((chord, 0.0));
+        return Some((chord, None));
     }
     let r = piece.bbox()?;
-    let side = |(lo, hi): (f64, f64)| Interval::from_f64(hi) - Interval::from_f64(lo);
-    let crossings = Interval::from_f64(((degree + 1) / 2) as f64);
-    Some((chord, (side(r.u) * side(r.v) * crossings).hi()))
+    let side = |(lo, hi): (f64, f64)| Interval::from_bounds(hi, hi) - Interval::from_bounds(lo, lo);
+    let crossings = Interval::integer(degree.div_ceil(2));
+    Some((chord, Some(side(r.u) * side(r.v) * crossings)))
 }
 
 /// The sign of the signed area of the closed chains `pieces` hold
 /// ([`chart_side`]), every curved piece halved until it decides.
 fn signed_area_sign<S: Decide<Value = S>>(pieces: Vec<Piece<S>>) -> Result<Sign, ChartSideUnread> {
     let gap = ChartSideUnread::Chain(SplineTrimGap::NoBox);
-    let mut work: Vec<(Piece<S>, Interval, f64)> = pieces
+    let mut work: Vec<(Piece<S>, Interval, Option<Interval>)> = pieces
         .into_iter()
         .map(|p| area_terms(&p).map(|(c, l)| (p, c, l)))
         .collect::<Option<_>>()
@@ -951,21 +952,26 @@ fn signed_area_sign<S: Decide<Value = S>>(pieces: Vec<Piece<S>>) -> Result<Sign,
         let mut lunes = Interval::zero();
         for (_, chord, lune) in &work {
             area = area + *chord;
-            lunes = lunes + Interval::from_f64(*lune);
+            if let Some(lune) = lune {
+                lunes = lunes + *lune;
+            }
         }
-        let total = area + Interval::from_bounds(-lunes.hi(), lunes.hi());
+        // Each lune lies within `±` its bound, so their sum within `±` the
+        // bounds' sum, whose upper end is outward.
+        let reach = lunes.hi();
+        let total = area + Interval::from_bounds(-reach, reach);
         if total.lo() > 0.0 {
             return Ok(Sign::Positive);
         }
         if total.hi() < 0.0 {
             return Ok(Sign::Negative);
         }
-        if work.len() >= AREA_PIECES || work.iter().all(|&(_, _, lune)| lune == 0.0) {
+        if work.len() >= AREA_PIECES || work.iter().all(|(_, _, lune)| lune.is_none()) {
             return Err(ChartSideUnread::Undecided);
         }
         let mut next = Vec::with_capacity(2 * work.len());
         for (p, chord, lune) in work {
-            if lune == 0.0 {
+            if lune.is_none() {
                 next.push((p, chord, lune));
                 continue;
             }
