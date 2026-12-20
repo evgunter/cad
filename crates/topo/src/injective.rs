@@ -10906,18 +10906,25 @@ impl ChartCurve {
         if lap.n == 0 {
             return self.reduced(lap.t);
         }
+        if lap_mutant() == 6 {
+            return self.reduced(lap.place());
+        }
         if self.extends_past_span() {
+            if lap_mutant() == 7 {
+                let (s0, s1) = self.span;
+                return Some(vec![(lap.t + (at(s1) - at(s0)) * lap.laps(), [at(0.0); 2])]);
+            }
             return Some(vec![(lap.place(), [at(0.0); 2])]);
         }
         let (s0, s1) = self.span;
         let own = at(s1) - at(s0);
-        if !(lap.width.lo() <= own.hi() && own.lo() <= lap.width.hi()) {
+        if lap_mutant() != 8 && !(lap.width.lo() <= own.hi() && own.lo() <= lap.width.hi()) {
             return None;
         }
         let [Some((_, du)), Some((_, dv))] = [Axis::U, Axis::V].map(|axis| self.deck(axis)) else {
             return None;
         };
-        let n = lap.laps();
+        let n = if lap_mutant() == 1 { at(0.0) } else { lap.laps() };
         Some(vec![(lap.t, [du * n, dv * n])])
     }
 
@@ -16541,6 +16548,12 @@ fn walk_from_vertex(
     Walked::Holds
 }
 
+/// REVIEW PROBE: which mutant of the lap fix is armed (`LAPMUT`).
+fn lap_mutant() -> u8 {
+    static M: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("LAPMUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0))
+}
+
 /// One lift of an edge's chart curve the cell's columns may meet: the
 /// curve moved by `k` turns along the column axis, over piece `i`.
 type Node = (i64, usize);
@@ -16594,7 +16607,7 @@ impl<'c> Pieces<'c> {
         if i + 1 < PIECES {
             Some(((k, i + 1), 0))
         } else {
-            self.continued.then_some(((k + self.wind, 0), 1))
+            self.continued.then_some(((k + self.wind, 0), if lap_mutant() == 2 { -1 } else { 1 }))
         }
     }
 
@@ -16672,6 +16685,14 @@ impl Lap {
     /// rounds outward, so the enclosure holds the member's exact parameters
     /// `t + n·(t₁ − t₀)`.
     fn place(self) -> Interval {
+        if lap_mutant() == 5 {
+            #[allow(clippy::cast_precision_loss)]
+            let o = (self.width.hi()) * self.n as f64;
+            return Interval::from_bounds(self.t.lo() + o, self.t.hi() + o);
+        }
+        if lap_mutant() == 9 {
+            return self.t + at(self.width.hi()) * self.laps();
+        }
         self.t + self.width * self.laps()
     }
 }
@@ -17867,7 +17888,9 @@ impl<'p, 'c> Ends<'p, 'c> {
         #[allow(clippy::cast_precision_loss)]
         let lift = run
             .first()
-            .map_or(0.0, |&((k, _), laps)| (k - laps * p.wind) as f64);
+            .map_or(0.0, |&((k, _), laps)| {
+                (if lap_mutant() == 4 { k + laps * p.wind } else { k - laps * p.wind }) as f64
+            });
         Self {
             p,
             lift: turns(lift),
@@ -70526,3 +70549,8 @@ mod lap_review_rows {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[path = "lap_review_through.rs"]
+mod lap_review_through;
