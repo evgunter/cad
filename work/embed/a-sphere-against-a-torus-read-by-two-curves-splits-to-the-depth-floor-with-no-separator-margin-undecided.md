@@ -181,3 +181,18 @@ rounding: a continued piece carried as a float offset re-enters the
 previous lap by an ulp, and that sliver's rate is unbounded by
 construction. A cell size cannot fix it, since the sliver is at the join
 at every depth.
+
+## After the exact lap (2026-12-20, `embed/section-edge-point`)
+
+The lap fix (a run member carries whole laps and is read on its own
+piece, moved by the lap's deck shift; `ChartCurve::lapped`) removes the
+sliver. At 6v1 no cell is `Local` any more: all 141 deep pairs (cells
+under 1e-4) have both faces presented by the curve. The ring still
+refuses `Uncertified { 3v3, 5v1, Edge 10v1, Departure }`, after 2,243
+splits (2,170 before; f64, ε 1e-9, gate profile). In 120 of the 141 the
+only separator read is a plane (`Psi::Linear`), which signs neither face
+(`sign_on` gives `None` on both). In the other 21 the shared edge's graph
+separator is also offered, and it parts them. Why `graphs_of` offers the
+graph in only some cells at the join is the next unit,
+`embed/section-edge-graph-at-join`. The three stuck-pair unions are
+unchanged.

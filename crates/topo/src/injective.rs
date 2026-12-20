@@ -63988,7 +63988,7 @@ mod lap_rows {
         assert!(
             read.as_ref().is_some_and(|(_, rising)| *rising),
             "the run across the join: {:?}",
-            read.map(|(r, rising)| (r, rising))
+            read
         );
     }
 
