@@ -162,10 +162,12 @@ fn a_dual_builds_gate_refuses_where_its_record_does_node_for_node() {
 /// bodies, the copy-out and the base's finish of the copy run again
 /// alone, for their share. That half copies and gates every node's body,
 /// where the build gates each at its own finish, so its shares are a
-/// ceiling. A measurement, not a gate:
+/// ceiling. A measurement, not a gate: timing on a shared runner moves
+/// with its load, so no bar on it could hold; the figure the unit reports
+/// is re-taken with, at the dev profile and one rayon thread,
 ///
-/// `cargo nextest run -p editor-core --release --run-ignored only -E
-/// 'test(the_cost_of_a_dual_build)' --no-capture`
+/// `RAYON_NUM_THREADS=1 cargo nextest run -p editor-core --all-features
+/// --run-ignored only -E 'test(the_cost_of_a_dual_build)' --no-capture`
 #[test]
 #[ignore = "a measurement for the report; asserts nothing"]
 fn the_cost_of_a_dual_build_at_one_slot() {
