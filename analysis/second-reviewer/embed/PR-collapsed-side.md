@@ -34,3 +34,6 @@
     - S15: no must-refuse row varies t.
   - **UNILATERAL, R2 only:** NOTE 7, the no-shared-edge gate in `certify_self` (mutant M11), which survives every row (liveness only), and the "each scaled by (D·c)²" nit.
   - **Tally candidates:** none.
+- **Adjudication** (UNBLINDED, by the orchestrator, from the union of both reports), 13:5xZ. Fix brief `briefs/fix-collapsed-side.md` @ 0bbc513787b, sent to the unit's lane (…rs).
+  - Taken: every MINOR from both reports, the bilateral style items, and R1's unilateral NOTEs and style items (the dome pin, `Approx`, the fourth reader, the step-import header, cost) along with R2's M11.
+  - The determinant divergence is resolved by the lane checking R1's mean-value argument on `turn`. If it holds, the argument replaces Gale–Nikaido and the determinant is dropped. R1 delta-checks the result either way.
