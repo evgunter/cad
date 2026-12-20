@@ -138,3 +138,9 @@
   - **B:** compose the recorded residuals on every arm (check 5 plus the carrier-end residuals, as recorded values summed at the band), with no re-presentation. B argues that re-presenting moves the face's sector and needs its validity re-proved, and that S3 lists no edge. B reads "not summed" as not forbidding the composition, which needs tier 3 to record bound values, not passes.
   - All three flag ε against the band (to be filed as its own row).
 - **Round 5** dispatched: each designer is shown the other two's round-4 reports.
+
+- Round 5 sent 12:39Z (brief `briefs/design-moving-corner-round5.md` @ f7e4fa25c05). A in at 12:40Z: **moves to B's means**. Recorded residuals are composed and the sum decided at the read's level. The value read stays the first attempt, and the composed bound is read only where it leaves the read unsettled. A's grounds:
+  - `two_edges` already treats e2 as passing through e1's end, so the sector is symmetric in the origin spelling.
+  - "not summed" binds the conceded crossing against the shared part's own error, not parts of one offset; this was read from PR 9439.
+
+  A finds nothing for Ev. A asks for a row on the frame's unread second-edge end residual.
