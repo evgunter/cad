@@ -1,0 +1,648 @@
+diff --git a/crates/editor-core/tests/witness_premises_rows.rs b/crates/editor-core/tests/witness_premises_rows.rs
+index dabbdfb65b..90b4ace4e5 100644
+--- a/crates/editor-core/tests/witness_premises_rows.rs
++++ b/crates/editor-core/tests/witness_premises_rows.rs
+@@ -310,6 +310,105 @@ fn members_of_the_plates_certified_leaf_build_as_the_witness_did() {
+     }
+ }
+ 
++/// SCRATCH (embed/round-hole-notch-measure): the notched square driven at
++/// depth 0 over each offset range in `CAD_LEAVES` (`lo:hi,lo:hi,…`), one
++/// leaf each, the gate's embedding ask logged (`CAD_GATE_LOG`).
++#[test]
++#[ignore]
++fn scratch_notch_leaves() {
++    use crate::fixture::{Recorder, len};
++    use editor_core::{Formula, LoopProgram, Node, ProfileProgram};
++    let mut r = Recorder::new();
++    r.push(DocEdit::DeclareVar {
++        name: VarName::from_static("height"),
++        def: editor_core::VarDecl::Free(FreeVar::continuous(Dimension::Length, -0.125)),
++    });
++    let height = Formula::named(VarName::from_static("height"), Dimension::Length);
++    let p = r.insert(Node::Profile(ProfileProgram {
++        loops: vec![
++            LoopProgram::polygon_expr([
++                [len(0.0), len(0.0)],
++                [len(0.5), height],
++                [len(1.0), len(0.0)],
++                [len(1.0), len(1.0)],
++                [len(0.0), len(1.0)],
++            ]),
++            LoopProgram::Circle {
++                centre: [len(0.5), len(0.625)],
++                radius: len(0.125),
++            },
++        ],
++        ids: Vec::new(),
++        on: None,
++    }));
++    let block = r.insert(Node::Extrude {
++        profile: p.into(),
++        distance: len(1.0),
++    });
++    // A taker, as the plate has: a body no node takes is finished off
++    // the node's log at `f64` and never at a leaf, so its mass
++    // properties' decisions reach neither vector (measured: without the
++    // union this row is green with the lifted pass logged too).
++    let tab_p = r.insert(Node::Profile(ProfileProgram {
++        loops: vec![
++            LoopProgram::polygon([(0.75, 0.75), (1.25, 0.75), (1.25, 1.25), (0.75, 1.25)])
++                .expect("finite tab corners"),
++        ],
++        ids: Vec::new(),
++        on: None,
++    }));
++    let tab = r.insert(Node::Extrude {
++        profile: tab_p.into(),
++        distance: len(0.5),
++    });
++    let placed = r.against(
++        block,
++        tab,
++        &editor_core::Frame::translation([0.0, 0.0, 0.25]),
++    );
++    r.insert(Node::Union {
++        members: editor_core::Bodies::spelled(vec![block.into(), placed.into()]),
++    });
++    let doc = r.doc;
++    let leaves = std::env::var("CAD_LEAVES").expect("CAD_LEAVES");
++    for range in leaves.split(',') {
++        let (lo, hi) = range.split_once(':').unwrap();
++        let (lo, hi): (f64, f64) = (lo.parse().unwrap(), hi.parse().unwrap());
++        // `lo`, `hi`: the height itself; the nominal set at `lo`.
++        let at = apply(
++            &doc,
++            &DocEdit::DefineVar {
++                var: VarName::from_static("height").into(),
++                def: editor_core::VarDecl::Free(FreeVar::continuous(Dimension::Length, lo)),
++                fresh: Vec::new(),
++            },
++            Tol::witness(),
++        )
++        .expect("DefineVar does not refuse")
++        .doc;
++        let field = RangeField::Param(at.var_named("height").unwrap());
++        let derived = derive(&at, &field, RangeSeed { lo: 0.0, hi: hi - lo }, tol()).expect("admitted");
++        let analyzed = analyzed_box(&derived.doc, &AnalysisPolicy::default());
++        let level = DriveConfig {
++            max_depth: 0,
++            ..DriveConfig::default()
++        };
++        let t0 = std::time::Instant::now();
++        let v = editor_core::drive::drive(&derived.doc, &analyzed, &level, &editor_core::Stop::default(), tol());
++        let line = format!(
++            "LEAF\t{lo}\t{hi}\t{:.2}s\t{}",
++            t0.elapsed().as_secs_f64(),
++            v.as_ref().map(|v| format!("{} certified, {} refused", v.certified().len(), v.refused().len())).unwrap_or_else(|e| format!("{e:?}").chars().take(100).collect())
++        );
++        if let Some(path) = std::env::var_os("CAD_DOCBOX_OUT") {
++            use std::io::Write as _;
++            let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
++            writeln!(f, "scratch\t{line}").unwrap();
++        }
++    }
++}
++
++
+ /// **A flip on a body with a curved face is still refused, named**: a
+ /// unit square whose bottom side carries a vertex at a parameter height
+ /// (convex below zero, a notch above), with a round hole, extruded. The
+diff --git a/crates/sweep/tests/all.rs b/crates/sweep/tests/all.rs
+index ebe1bcdc82..b46cb390f1 100644
+--- a/crates/sweep/tests/all.rs
++++ b/crates/sweep/tests/all.rs
+@@ -1565,6 +1565,8 @@ mod a_near_right_angle_drum_pair;
+ mod a_revolved_wall_arc_join_reads_its_reach;
+ #[path = "a_seam_inside_a_face_is_no_boundary_of_it.rs"]
+ mod a_seam_inside_a_face_is_no_boundary_of_it;
++#[path = "review_notch_over_a_box.rs"]
++mod review_notch_over_a_box;
+ #[path = "a_slab_over_a_box_is_embedded.rs"]
+ mod a_slab_over_a_box_is_embedded;
+ #[path = "an_aimed_ray_from_far_reads_a_split_side_right.rs"]
+diff --git a/crates/topo/src/clearance/part_distance.rs b/crates/topo/src/clearance/part_distance.rs
+index dbb75821b8..c421c600f7 100644
+--- a/crates/topo/src/clearance/part_distance.rs
++++ b/crates/topo/src/clearance/part_distance.rs
+@@ -1350,6 +1350,7 @@ pub(super) fn ask(
+                     });
+                 }
+                 Read::Undecided(stop) => {
++                    crate::docbox_probe::count(|| format!("RUNSTOP {stop:?} {:?}/{:?} part {stranger:?}", x.face, y.face));
+                     return Some(EngineRefusal::Budget {
+                         stop: match stop {
+                             RunStop::Cuts => CellBudget::RunCuts {
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index 7151b7df7e..9e62c1cfd2 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -7978,7 +7978,7 @@ fn present_plane<'a>(
+         let zero = if near_vertices.is_empty() {
+             Zero::None
+         } else {
+-            return Err(Unpresented::Local(None));
++            return Err({ crate::docbox_probe::count(|| format!("LOCAL L{} {:?}", line!(), piece.face)); Unpresented::Local(None) });
+         };
+         return Ok(Presentation::Of(Box::new(Presented {
+             surface: piece.surface,
+@@ -8066,8 +8066,15 @@ fn present_plane<'a>(
+         let ((x0, y0), (x1, y1)) = (coords(o, a, bv, pf), coords(o, a, bv, qf));
+         let nf = toward_face([qf.x - pf.x, qf.y - pf.y], orientation);
+         let base = lean(nf, [o.x - pf.x, o.y - pf.y]) + x * lean(nf, a);
++        if crate::docbox_probe::on() && !positive(base, SELF_INTERSECTION_CORNER) {
++            let i = |v: Interval| (v.lo(), v.hi());
++            crate::docbox_probe::log(|| format!(
++                "BASE\tface={:?}\tcell=({:?},{:?})\to=({:?},{:?})\ta=({:?},{:?})\tpf=({:?},{:?})\tqf=({:?},{:?})\tx={:?}\tbase={:?}",
++                piece.face, piece.u, piece.v, i(o.x), i(o.y), i(a[0]), i(a[1]), i(pf.x), i(pf.y), i(qf.x), i(qf.y), i(x), i(base)
++            ));
++        }
+         if !positive(base, SELF_INTERSECTION_CORNER) {
+-            return Err(Unpresented::Local(None));
++            return Err({ crate::docbox_probe::count(|| format!("LOCAL L{} {:?}", line!(), piece.face)); Unpresented::Local(None) });
+         }
+         let h = y0 + (y1 - y0) / (x1 - x0) * (x - x0);
+         Ok(h.is_certified().then_some(h))
+@@ -8085,7 +8092,7 @@ fn present_plane<'a>(
+     // the cap's height.
+     let along = |e: usize, cap: Option<usize>| -> Result<Presentation<'a>, Unpresented> {
+         if !piece.local.vertices.is_empty() {
+-            return Err(Unpresented::Local(None));
++            return Err({ crate::docbox_probe::count(|| format!("LOCAL L{} {:?}", line!(), piece.face)); Unpresented::Local(None) });
+         }
+         let ((p, ta), (q, tb)) = segment(e)?;
+         let a = [q.x - p.x, q.y - p.y];
+@@ -8104,13 +8111,13 @@ fn present_plane<'a>(
+                 let xf = ((cell_u - pf.x) * af[0] + (cell_v - pf.y) * af[1]) / lf2;
+                 let lf = lf2.sqrt();
+                 if !positive((xf * lf).min((at(1.0) - xf) * lf), SELF_INTERSECTION_SPAN) {
+-                    return Err(Unpresented::Local(None));
++                    return Err({ crate::docbox_probe::count(|| format!("LOCAL L{} {:?}", line!(), piece.face)); Unpresented::Local(None) });
+                 }
+                 let Some(h) = capped(f, (p, a, bv), x)? else {
+-                    return Err(Unpresented::Local(None));
++                    return Err({ crate::docbox_probe::count(|| format!("LOCAL L{} {:?}", line!(), piece.face)); Unpresented::Local(None) });
+                 };
+                 if !positive(h * len, SELF_INTERSECTION_CORNER) {
+-                    return Err(Unpresented::Local(None));
++                    return Err({ crate::docbox_probe::count(|| format!("LOCAL L{} {:?}", line!(), piece.face)); Unpresented::Local(None) });
+                 }
+                 h.hi().min(y.hi())
+             }
+@@ -8124,7 +8131,7 @@ fn present_plane<'a>(
+         }
+         let inside = (x * len).min((at(1.0) - x) * len);
+         if !positive(inside, SELF_INTERSECTION_SPAN) {
+-            return Err(Unpresented::Local(None));
++            return Err({ crate::docbox_probe::count(|| format!("LOCAL L{} {:?}", line!(), piece.face)); Unpresented::Local(None) });
+         }
+         let zero = if near_edges.contains(&e) {
+             Zero::Side(
+@@ -8164,7 +8171,7 @@ fn present_plane<'a>(
+     }
+     let two_edges = |e1: usize, e2: usize, vtx: VertexKey| -> Result<TwoEdges, Unpresented> {
+         let (Some(r1), Some(r2)) = (b.edges.get(e1), b.edges.get(e2)) else {
+-            return Err(Unpresented::Local(None));
++            return Err({ crate::docbox_probe::count(|| format!("LOCAL L{} {:?}", line!(), piece.face)); Unpresented::Local(None) });
+         };
+         let ((p1, s1), (q1, f1)) = segment(e1)?;
+         let ((p2, s2), (q2, f2)) = segment(e2)?;
+@@ -8250,7 +8257,7 @@ fn present_plane<'a>(
+      -> Result<Presentation<'a>, Unpresented> {
+         let at_a_corner = |w: VertexKey| w == vtx || w == cap.1;
+         if !piece.local.vertices.iter().all(|&w| at_a_corner(w)) {
+-            return Err(Unpresented::Local(None));
++            return Err({ crate::docbox_probe::count(|| format!("LOCAL L{} {:?}", line!(), piece.face)); Unpresented::Local(None) });
+         }
+         let frame = two_edges(e1, e2, vtx)?;
+         let TwoEdges {
+@@ -8261,8 +8268,15 @@ fn present_plane<'a>(
+             n2,
+             ..
+         } = frame;
++        if crate::docbox_probe::on() && !(leans_in(lean(n1, bv)) && leans_in(lean(n2, a))) {
++            let i = |v: Interval| (v.lo(), v.hi());
++            crate::docbox_probe::log(|| format!(
++                "CONVEX\tface={:?}\tcell=({:?},{:?})\to=({:?},{:?})\ta=({:?},{:?})\tbv=({:?},{:?})\tn1=({:?},{:?})\tn2=({:?},{:?})\tl1={:?}\tl2={:?}",
++                piece.face, piece.u, piece.v, i(o.x), i(o.y), i(a[0]), i(a[1]), i(bv[0]), i(bv[1]), i(n1[0]), i(n1[1]), i(n2[0]), i(n2[1]), i(lean(n1, bv)), i(lean(n2, a))
++            ));
++        }
+         if !(leans_in(lean(n1, bv)) && leans_in(lean(n2, a))) {
+-            return Err(Unpresented::Local(None));
++            return Err({ crate::docbox_probe::count(|| format!("LOCAL L{} {:?}", line!(), piece.face)); Unpresented::Local(None) });
+         }
+         let det = a[0] * bv[1] - a[1] * bv[0];
+         let d = [cell_u - o.x, cell_v - o.y];
+@@ -8271,7 +8285,7 @@ fn present_plane<'a>(
+         let (f, end) = cap;
+         // A shared vertex at the far corner is on no zero side.
+         if near_vertices.contains(&end) && !near_edges.contains(&e2) {
+-            return Err(Unpresented::Local(None));
++            return Err({ crate::docbox_probe::count(|| format!("LOCAL L{} {:?}", line!(), piece.face)); Unpresented::Local(None) });
+         }
+         // The cap's line, at height 1 at `x = 0` and kept off the base's
+         // line over the reach by its lean, stands above the base there
+@@ -8284,7 +8298,7 @@ fn present_plane<'a>(
+         }
+         let la = (a[0].powi(2) + a[1].powi(2)).sqrt();
+         if !positive((at(1.0) - x) * la, SELF_INTERSECTION_SPAN) {
+-            return Err(Unpresented::Local(None));
++            return Err({ crate::docbox_probe::count(|| format!("LOCAL L{} {:?}", line!(), piece.face)); Unpresented::Local(None) });
+         }
+         // A capped end's side runs to the cap's height, which its key
+         // places through the far end but not along `e1`, so a face whose
+@@ -8298,7 +8312,7 @@ fn present_plane<'a>(
+     // face into two convex pieces, whatever its angle.
+     let pieces = |e1: usize, e2: usize, vtx: VertexKey| -> Result<Presentation<'a>, Unpresented> {
+         if piece.local.vertices.iter().any(|&w| w != vtx) {
+-            return Err(Unpresented::Local(None));
++            return Err({ crate::docbox_probe::count(|| format!("LOCAL L{} {:?}", line!(), piece.face)); Unpresented::Local(None) });
+         }
+         let TwoEdges {
+             o,
+@@ -8415,14 +8429,14 @@ fn present_plane<'a>(
+         };
+         if acute && let Some((e, ev, nv, on)) = shared {
+             if !(short_of_the_far_end(a) && short_of_the_far_end(bv)) {
+-                return Err(Unpresented::Local(None));
++                return Err({ crate::docbox_probe::count(|| format!("LOCAL L{} {:?}", line!(), piece.face)); Unpresented::Local(None) });
+             }
+             let len2 = ev[0].powi(2) + ev[1].powi(2);
+             let d = [cell_u - o.x, cell_v - o.y];
+             let x = (d[0] * ev[0] + d[1] * ev[1]) / len2;
+             let y = (d[0] * nv[0] + d[1] * nv[1]) / len2;
+             if !(x.is_certified() && y.is_certified()) {
+-                return Err(Unpresented::Local(None));
++                return Err({ crate::docbox_probe::count(|| format!("LOCAL L{} {:?}", line!(), piece.face)); Unpresented::Local(None) });
+             }
+             if x.hi() <= 0.0 || y.hi() <= 0.0 {
+                 return Ok(Presentation::Vacuous);
+@@ -8479,7 +8493,7 @@ fn present_plane<'a>(
+         }
+         let ray = unit(ray);
+         if !(short_of_the_far_end(a) && short_of_the_far_end(bv)) {
+-            return Err(Unpresented::Local(None));
++            return Err({ crate::docbox_probe::count(|| format!("LOCAL L{} {:?}", line!(), piece.face)); Unpresented::Local(None) });
+         }
+         // One piece: the cone of an edge's vector `e` and the ray, as the
+         // image of `[0, x] × [0, y]`; `None` where the cell lies wholly
+@@ -8512,10 +8526,14 @@ fn present_plane<'a>(
+                 coords(o, e, r, Point2::new(cell_u, cell_v))
+             };
+             if !(x.is_certified() && y.is_certified()) {
+-                return Err(Unpresented::Local(None));
++                return Err({ crate::docbox_probe::count(|| format!("LOCAL L{} {:?}", line!(), piece.face)); Unpresented::Local(None) });
+             }
+             if !positive((at(1.0) - x) * l, SELF_INTERSECTION_SPAN) {
+-                return Err(Unpresented::Local(None));
++                crate::docbox_probe::count(|| {
++                    let b = |w: f64| if w > 0.0 { format!("{:.0}", w.log10().floor()) } else { "0".into() };
++                    format!("L8532 xw=1e{} xlo={:.2} cellw=1e{} l={:.2}", b(x.hi() - x.lo()), x.lo(), b((cell_u.hi() - cell_u.lo()).max(cell_v.hi() - cell_v.lo())), l.lo())
++                });
++                return Err({ crate::docbox_probe::count(|| format!("LOCAL L{} {:?}", line!(), piece.face)); Unpresented::Local(None) });
+             }
+             if x.hi() <= 0.0 || y.hi() <= 0.0 {
+                 return Ok(None);
+@@ -8653,7 +8671,7 @@ fn present_plane<'a>(
+         }
+         let read = || -> Result<Presentation<'a>, Unpresented> {
+             if piece.local.vertices.iter().any(|&w| w != vtx) {
+-                return Err(Unpresented::Local(None));
++                return Err({ crate::docbox_probe::count(|| format!("LOCAL L{} {:?}", line!(), piece.face)); Unpresented::Local(None) });
+             }
+             let len2 = a[0].powi(2) + a[1].powi(2);
+             let (len, len1) = (len2.sqrt(), (to1[0].powi(2) + to1[1].powi(2)).sqrt());
+@@ -8661,7 +8679,7 @@ fn present_plane<'a>(
+             let x = (d[0] * a[0] + d[1] * a[1]) / len2;
+             let y = (d[0] * bv[0] + d[1] * bv[1]) / len2;
+             if !(x.is_certified() && y.is_certified()) {
+-                return Err(Unpresented::Local(None));
++                return Err({ crate::docbox_probe::count(|| format!("LOCAL L{} {:?}", line!(), piece.face)); Unpresented::Local(None) });
+             }
+             if y.hi() <= 0.0 {
+                 return Ok(Presentation::Vacuous);
+@@ -8669,7 +8687,7 @@ fn present_plane<'a>(
+             if !(positive((at(1.0) - x) * len, SELF_INTERSECTION_SPAN)
+                 && positive(x * len + len1, SELF_INTERSECTION_SPAN))
+             {
+-                return Err(Unpresented::Local(None));
++                return Err({ crate::docbox_probe::count(|| format!("LOCAL L{} {:?}", line!(), piece.face)); Unpresented::Local(None) });
+             }
+             // The side's parameters on a shared edge's carrier: `x` on
+             // `e2`'s coordinate, and on `e1`'s, which runs from `vtx` the
+@@ -8862,7 +8880,7 @@ fn present_plane<'a>(
+             // Of a sliver triangle whose short side's ends are not both
+             // in the cell, only the first such edge is read.
+             let Some(&(m, (n1, v1), (n2, v2))) = ends.first() else {
+-                return Err(Unpresented::Local(None));
++                return Err({ crate::docbox_probe::count(|| format!("LOCAL L{} {:?}", line!(), piece.face)); Unpresented::Local(None) });
+             };
+             // Each corner decides its own convexity, so where the first
+             // refuses locally the other is read. A structural refusal is
+@@ -19506,17 +19524,28 @@ fn sign_on(
+         departing(rate / (grad_norm * p.leaving(s).norm()))
+     };
+     match &p.zero {
+-        Zero::None => interval_sign_as(
+-            centred(psi, p, p.x, p.y)?,
+-            SELF_INTERSECTION_DEPARTURE,
+-            band,
+-        )
+-        .map(Departs::Clear),
++        Zero::None => {
++            let got = interval_sign_as(
++                centred(psi, p, p.x, p.y)?,
++                SELF_INTERSECTION_DEPARTURE,
++                band,
++            )
++            .map(Departs::Clear);
++            if got.is_none() {
++                crate::docbox_probe::count(|| format!("signNone {} centred", scratch_psi(psi)));
++            }
++            got
++        }
+         Zero::Side(s, a) => {
+             if !zero_on(*s, a, false) {
++                crate::docbox_probe::count(|| format!("signSide {} zero_on", scratch_psi(psi)));
+                 return None;
+             }
+-            departs(*s)
++            let d = departs(*s);
++            if d.is_none() {
++                crate::docbox_probe::count(|| format!("signSide {} departs", scratch_psi(psi)));
++            }
++            d
+         }
+         Zero::Past(s, a) => {
+             if !(past_read(p, against) && zero_on(*s, a, true)) {
+@@ -19603,10 +19632,25 @@ fn sign_on(
+             let zero = match on {
+                 Some(on) => {
+                     let at_v = Along::at(*v);
+-                    (on.holds(&at_v, false) || on.banded(&at_v))
+-                        && psi
+-                            .corner_value(p.corner(*s, *t))
+-                            .is_some_and(|x| is_zero(x / psi.gradient_norm(), band))
++                    let held = on.holds(&at_v, false);
++                    let banded = on.banded(&at_v);
++                    let cv = psi.corner_value(p.corner(*s, *t)).map(|x| x / psi.gradient_norm());
++                    let forced = held && std::env::var_os("CAD_ORDER_ZERO").is_some();
++                    let ok = (held || banded)
++                        && (forced || cv.is_some_and(|x| is_zero(x, band)));
++                    if !ok {
++                        crate::docbox_probe::count(|| format!(
++                            "signPt {} held={held} banded={banded} cv={}",
++                            scratch_psi(psi),
++                            cv.map_or("none".to_string(), |x| if is_zero(x, band) { "zero".into() } else { "nonzero".into() })
++                        ));
++                        if let Some(x) = cv {
++                            crate::docbox_probe::last(format!("signPt width {}", scratch_psi(psi)), || {
++                                format!("cv [{:e}, {:e}] width {:e} | {}", x.lo(), x.hi(), x.hi() - x.lo(), crate::docbox_probe::cur())
++                            });
++                        }
++                    }
++                    ok
+                 }
+                 None => psi
+                     .value(p.corner(*s, *t))
+@@ -19616,11 +19660,14 @@ fn sign_on(
+                 return None;
+             }
+             // Both axes leave to one side; the lesser sine is the face's.
+-            match (departs(*s)?, departs(*t)?) {
+-                (Departs::At(a, ra), Departs::At(b, rb)) if a == b => {
++            match (departs(*s), departs(*t)) {
++                (Some(Departs::At(a, ra)), Some(Departs::At(b, rb))) if a == b => {
+                     Some(Departs::At(a, ra.min(rb)))
+                 }
+-                _ => None,
++                (x, y) => {
++                    crate::docbox_probe::count(|| format!("signPt departs {} s={} t={}", scratch_psi(psi), x.is_some(), y.is_some()));
++                    None
++                }
+             }
+         }
+     }
+@@ -19820,6 +19867,7 @@ fn passes(
+         return None;
+     }
+     let along = |t: f64| (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
++    WIM_CALLS.with(|c| c.set(0));
+     let (s0, s1) = where_it_meets(x, &psi, (p, q), (0.0, 1.0), band)
+         .ok()
+         .flatten()?;
+@@ -19851,6 +19899,10 @@ fn passes(
+ /// not decided is kept whole where its value lies within the band (all
+ /// of it can meet the carrier) or spans no more than the band, and is
+ /// halved otherwise, until its parameters no longer halve.
++thread_local! {
++    static WIM_CALLS: core::cell::Cell<u64> = const { core::cell::Cell::new(0) };
++}
++
+ fn where_it_meets(
+     x: &Piece<'_>,
+     psi: &Psi,
+@@ -19858,6 +19910,18 @@ fn where_it_meets(
+     s: (f64, f64),
+     band: Band,
+ ) -> Result<Option<(f64, f64)>, ()> {
++    if std::env::var_os("CAD_WIM_CAP").is_some() {
++        let n = WIM_CALLS.with(|c| {
++            c.set(c.get() + 1);
++            c.get()
++        });
++        if n > 100_000 {
++            if n == 100_001 {
++                crate::docbox_probe::count(|| "WIM cap (where_it_meets past 100k calls)".to_string());
++            }
++            return Err(());
++        }
++    }
+     let (p, q) = ends;
+     let at = |t: f64| (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
+     let (a, b) = (at(s.0), at(s.1));
+@@ -20411,6 +20475,7 @@ fn first_order(
+             arm: CertificateArm::Departure,
+         });
+     }
++    crate::docbox_probe::set_cur(|| format!("{:?}/{:?} x u{:?} v{:?} y u{:?} v{:?}", x.face, y.face, x.u, x.v, y.u, y.v));
+     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
+     let px = present(x, &ex, &near.vertices, band, &sx);
+     let py = present(y, &ey, &near.vertices, band, &sy);
+@@ -20627,6 +20692,16 @@ fn first_order(
+         if let Some(corner) = seamed() {
+             return Outcome::Certified { corner };
+         }
++        crate::docbox_probe::count(|| {
++            let r = |p: &Result<Presentation<'_>, Unpresented>| match p {
++                Ok(p) => p.pieces().iter().map(|q| scratch_brief(q)).collect::<Vec<_>>().join("+"),
++                Err(e) => format!("{e:?}").chars().take(40).collect(),
++            };
++            format!("depA {:?}/{:?} [{}] [{}]", x.face, y.face, r(&px), r(&py))
++        });
++        crate::docbox_probe::last(format!("depA {:?}/{:?}", x.face, y.face), || {
++            format!("x u{:?} v{:?} y u{:?} v{:?}", x.u, x.v, y.u, y.v)
++        });
+         return Outcome::Split {
+             arm: CertificateArm::Departure,
+             shared,
+@@ -20753,6 +20828,13 @@ fn first_order(
+     if let Some(corner) = seamed() {
+         return Outcome::Certified { corner };
+     }
++    crate::docbox_probe::count(|| {
++        let r = |qs: &[&Presented<'_>]| qs.iter().map(|q| scratch_brief(q)).collect::<Vec<_>>().join("+");
++        format!("depB {:?}/{:?} shared {:?} [{}] [{}]", x.face, y.face, shared, r(&qxs), r(&qys))
++    });
++    crate::docbox_probe::last(format!("depB {:?}/{:?}", x.face, y.face), || {
++        format!("x u{:?} v{:?} y u{:?} v{:?} shared {:?} near e{:?} v{:?}", x.u, x.v, y.u, y.v, shared, near.edges, near.vertices)
++    });
+     Outcome::Split {
+         arm: CertificateArm::Departure,
+         shared,
+@@ -20967,6 +21049,38 @@ fn parted_at_its_vertex(
+ /// pair's `extent` ([`parts`]). A plane or the graph holds the faces of
+ /// a wedge `θ` and of `2π − θ` apart alike, so it carries no turn and
+ /// none is checked.
++/// SCRATCH (embed/round-hole-notch-measure): a presented piece in brief.
++fn scratch_brief(q: &Presented<'_>) -> String {
++    let z = match &q.zero {
++        Zero::None => "none".to_string(),
++        Zero::Side(s, _) => format!("side{s:?}"),
++        Zero::Past(s, _) => format!("past{s:?}"),
++        Zero::Corner(..) => "corner2".to_string(),
++        Zero::Point(_, _, v) => format!("pt{v:?}"),
++        Zero::Through(..) => "through".to_string(),
++        Zero::Curve(..) => "curve".to_string(),
++    };
++    format!("{z}{}", if q.corner { "/c" } else { "" })
++}
++
++fn scratch_map(q: &Presented<'_>) -> String {
++    match &q.map {
++        Map::Affine { o, a, b } => format!(
++            "o({:?},{:?}) a({:?},{:?}) b({:?},{:?})",
++            (o[0].lo(), o[0].hi()), (o[1].lo(), o[1].hi()), (a[0].lo(), a[0].hi()), (a[1].lo(), a[1].hi()), (b[0].lo(), b[0].hi()), (b[1].lo(), b[1].hi())
++        ),
++        _ => "chart".to_string(),
++    }
++}
++
++fn scratch_psi(p: &Psi) -> &'static str {
++    match p {
++        Psi::Linear { .. } => "Linear",
++        Psi::Carrier(_) => "Carrier",
++        Psi::Graph { .. } => "Graph",
++    }
++}
++
+ fn read_apart(
+     qx: &Presented<'_>,
+     qy: &Presented<'_>,
+@@ -20974,18 +21088,35 @@ fn read_apart(
+     extent: Option<Lever<Interval>>,
+     band: Band,
+ ) -> bool {
+-    match (
++    let kind = scratch_psi(&psi);
++    let got = match (
+         sign_on(&psi, Some(&on), qx, Some(qy), band),
+         sign_on(&psi, Some(&on), qy, Some(qx), band),
+     ) {
+         (Some(a), Some(b)) if a.side() == flip(b.side()) => match (a, b) {
+-            // One face is more than the band off the separator and the
+-            // other on its far side.
+-            (Departs::Clear(_), _) | (_, Departs::Clear(_)) => true,
+-            (Departs::At(_, ra), Departs::At(_, rb)) => parts([ra, rb], &psi, extent, band),
++            (Departs::Clear(_), _) | (_, Departs::Clear(_)) => Ok(()),
++            (Departs::At(_, ra), Departs::At(_, rb)) => {
++                if parts([ra, rb], &psi, extent, band) { Ok(()) } else { Err("rates do not part") }
++            }
+         },
+-        _ => false,
++        (None, None) => Err("neither side signed"),
++        (None, Some(_)) => Err("first side unsigned"),
++        (Some(_), None) => Err("second side unsigned"),
++        _ => Err("same side"),
++    };
++    if let Err(why) = got {
++        crate::docbox_probe::count(|| format!("sep {kind}: {why}"));
++        if let Psi::Linear { n, q } = &psi {
++            let cur = crate::docbox_probe::cur();
++            let faces = cur.split(' ').next().unwrap_or("").to_string();
++            crate::docbox_probe::last(format!("sepfail Linear {why} {faces}"), || {
++                format!("{cur} | n {:?} q {:?} | qx map {:?} x {:?} y {:?} | qy map {:?} x {:?} y {:?}",
++                    [n.x, n.y, n.z].map(|c| (c.lo(), c.hi())), [q.x, q.y, q.z].map(|c| (c.lo(), c.hi())),
++                    scratch_map(qx), qx.x, qx.y, scratch_map(qy), qy.x, qy.y)
++            });
++        }
+     }
++    got.is_ok()
+ }
+ 
+ /// **Two pieces read apart under one of the shared edge's graphs**
+@@ -21019,7 +21150,7 @@ fn needs_smaller(
+     shared: &[usize],
+     read: &Result<Presentation<'_>, Unpresented>,
+ ) -> Option<Option<Axis>> {
+-    match read {
++    let got = match read {
+         Err(Unpresented::Local(axis)) => Some(*axis),
+         Ok(p) => {
+             let pieces = p.pieces();
+@@ -21029,7 +21160,11 @@ fn needs_smaller(
+             .then_some(None)
+         }
+         Err(_) => None,
++    };
++    if got.is_some() {
++        crate::docbox_probe::count(|| format!("NS {:?} {}", piece.face, if matches!(read, Ok(_)) { "straddle-shared" } else { "local" }));
+     }
++    got
+ }
+ 
+ /// **Every piece of a face, and at least one.** A face presented in two
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index 275e65b47a..82819b724d 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -169,6 +169,14 @@ pub mod chart_iso;
+ pub mod chart_region;
+ pub(crate) mod chart_window;
+ pub(crate) mod chord_join;
++mod docbox_probe;
++#[cfg(test)]
++mod scratch_slot_probe;
++/// SCRATCH: the probe's counts since the last take.
++#[doc(hidden)]
++pub fn scratch_take_counts() -> String {
++    docbox_probe::take_counts()
++}
+ pub mod clearance;
+ pub mod coincidence;
+ pub mod construction;
+diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
+index e87eb63543..282463244f 100644
+--- a/crates/topo/src/validate.rs
++++ b/crates/topo/src/validate.rs
+@@ -12398,6 +12398,20 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+         if !read.refused.is_empty() {
+             return Err(read.refused);
+         }
++        if std::env::var_os("CAD_GATE_LOG").is_some() && records.is_empty() {
++            if let Ok(g) = crate::geometric(&body, tol) {
++                let _ = crate::docbox_probe::take_counts();
++                let solids: Vec<_> = body.solids().map(|(k, _)| k).collect();
++                for solid in solids {
++                    let faces = body.faces_of_solid(solid).unwrap_or_default();
++                    let t0 = std::time::Instant::now();
++                    let r = crate::clearance::embedded(&g, faces, band, crate::clearance::Budgets { max_cell_depth: crate::clearance::DEFAULT_MAX_CELL_DEPTH, max_cell_pairs: 65_536 });
++                    let dt = t0.elapsed().as_secs_f64();
++                    let splits = crate::docbox_probe::take_counts();
++                    crate::docbox_probe::log(|| format!("GATE\t{}\t{dt:.2}s\t{:?}\t{:?}\t{splits}", std::any::type_name::<T>(), r.verdict, r.receipt));
++                }
++            }
++        }
+         let bar = Bar::of_gate(records.is_empty(), &read);
+         Ok(Self {
+             body,

@@ -1,0 +1,75 @@
+warning: Missing auto-load script at offset 0 in section .debug_gdb_scripts
+of file /home/user/moving-corner-target/debug/deps/all-1dd6bb40d0ff9cf5.
+Use `info auto-load python-scripts [REGEXP]' to list them.
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+
+running 1 test
+test review_notch_over_a_box::scratch_notch_family ... [New Thread 0x7ffff7bff6c0 (LWP 5558)]
+memory allocation of 17179869184 bytes failed
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+Thread 2 "review_notch_ov" received signal SIGABRT, Aborted.
+[Switching to Thread 0x7ffff7bff6c0 (LWP 5558)]
+__pthread_kill_implementation (no_tid=0, signo=6, threadid=<optimized out>) at ./nptl/pthread_kill.c:44
+warning: 44	./nptl/pthread_kill.c: No such file or directory
+#0  __pthread_kill_implementation (no_tid=0, signo=6, threadid=<optimized out>) at ./nptl/pthread_kill.c:44
+#1  __pthread_kill_internal (signo=6, threadid=<optimized out>) at ./nptl/pthread_kill.c:78
+#2  __GI___pthread_kill (threadid=<optimized out>, signo=signo@entry=6) at ./nptl/pthread_kill.c:89
+#3  0x00007ffff7c4527e in __GI_raise (sig=sig@entry=6) at ../sysdeps/posix/raise.c:26
+#4  0x00007ffff7c288ff in __GI_abort () at ./stdlib/abort.c:79
+#5  0x000055556147c31a in std::sys::pal::unix::abort_internal ()
+#6  0x0000555561478bb9 in std::process::abort ()
+#7  0x000055556145e0fc in std::alloc::rust_oom::{closure#0} ()
+#8  0x0000555561455929 in std::sys::backtrace::__rust_end_short_backtrace::<std::alloc::rust_oom::{closure#0}, !> ()
+#9  0x0000555561478a3a in std::alloc::rust_oom ()
+#10 0x000055556145f153 in __rustc::__rust_alloc_error_handler ()
+#11 0x00005555614925cc in alloc::alloc::handle_alloc_error ()
+#12 0x00005555614925e1 in alloc::raw_vec::handle_error ()
+#13 0x00005555613a0ede in <alloc::raw_vec::RawVec<geom_core::k_stats::Escalation>>::grow_one ()
+#14 0x00005555613fa84a in <std::thread::local::LocalKey<core::cell::RefCell<alloc::vec::Vec<geom_core::k_stats::Frame>>>>::with::<geom_core::k_stats::record_escalation::{closure#0}, ()> ()
+#15 0x00005555613ffda7 in geom_core::k_stats::record_escalation ()
+#16 0x00005555612ec662 in geom_core::k_stats::classify_quoting::<geom_core::interval::Interval, (), geom_core::k_stats::classify<geom_core::interval::Interval, ()>::{closure#0}> ()
+#17 0x00005555612ec815 in geom_core::k_stats::decide::<geom_core::interval::Interval, (), &str> ()
+#18 0x000055556044f584 in topo::injective::where_it_meets ()
+#19 0x000055556044f723 in topo::injective::where_it_meets ()
+#20 0x000055556044f723 in topo::injective::where_it_meets ()
+#21 0x000055556044f6da in topo::injective::where_it_meets ()
+#22 0x000055556044f6da in topo::injective::where_it_meets ()
+#23 0x000055556044f6da in topo::injective::where_it_meets ()
+#24 0x000055556044f6da in topo::injective::where_it_meets ()
+#25 0x000055556044f6da in topo::injective::where_it_meets ()
+#26 0x000055556044f723 in topo::injective::where_it_meets ()
+#27 0x000055556044f6da in topo::injective::where_it_meets ()
+#28 0x000055556044f723 in topo::injective::where_it_meets ()
+#29 0x000055556044f6da in topo::injective::where_it_meets ()
+#30 0x000055556044f6da in topo::injective::where_it_meets ()
+#31 0x000055556044f6da in topo::injective::where_it_meets ()
+#32 0x000055556044f6da in topo::injective::where_it_meets ()
+#33 0x000055556044f6da in topo::injective::where_it_meets ()
+#34 0x000055556044f6da in topo::injective::where_it_meets ()
+#35 0x000055556044f6da in topo::injective::where_it_meets ()
+#36 0x000055556044f6da in topo::injective::where_it_meets ()
+#37 0x000055556044f6da in topo::injective::where_it_meets ()
+#38 0x000055556044f723 in topo::injective::where_it_meets ()
+#39 0x000055556044f6da in topo::injective::where_it_meets ()
+#40 0x000055556044f723 in topo::injective::where_it_meets ()
+#41 0x000055556044f723 in topo::injective::where_it_meets ()
+#42 0x000055556044f6da in topo::injective::where_it_meets ()
+#43 0x000055556044f723 in topo::injective::where_it_meets ()
+#44 0x000055556044f723 in topo::injective::where_it_meets ()
+#45 0x000055556044f6da in topo::injective::where_it_meets ()
+#46 0x000055556044f6da in topo::injective::where_it_meets ()
+#47 0x000055556044f723 in topo::injective::where_it_meets ()
+#48 0x000055556044f6da in topo::injective::where_it_meets ()
+#49 0x000055556044f6da in topo::injective::where_it_meets ()
+#50 0x000055556044f6da in topo::injective::where_it_meets ()
+#51 0x000055556044f723 in topo::injective::where_it_meets ()
+#52 0x000055556044f6da in topo::injective::where_it_meets ()
+#53 0x000055556044f6da in topo::injective::where_it_meets ()
+#54 0x000055556044f723 in topo::injective::where_it_meets ()
+#55 0x000055556044f723 in topo::injective::where_it_meets ()
+#56 0x000055556044f723 in topo::injective::where_it_meets ()
+#57 0x000055556044f723 in topo::injective::where_it_meets ()
+#58 0x000055556044f723 in topo::injective::where_it_meets ()
+#59 0x000055556044f6da in topo::injective::where_it_meets ()
