@@ -505,7 +505,10 @@ fn a_window_past_the_charts_cells_holds_back_what_no_tile_covers() {
     };
     let tiling = super::Tiling::of(&cells, window).unwrap();
     let held: f64 = tiling.read.iter().map(|t| t.area.hi()).sum();
-    assert!((held - 1.0).abs() < 1e-12, "the tiles hold the chart: {held}");
+    assert!(
+        (held - 1.0).abs() < 1e-12,
+        "the tiles hold the chart: {held}"
+    );
     assert!(
         (0.5..0.5 + 1e-12).contains(&tiling.uncovered),
         "the rest of the window: {}",
