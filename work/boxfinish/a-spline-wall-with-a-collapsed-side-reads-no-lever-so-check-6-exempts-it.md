@@ -7,6 +7,7 @@ opened: 2026-12-20
 priority: P1
 cost: H
 refs: [a-spline-faces-material-side-is-read-by-no-sense-gate]
+pr: 9698
 branch: boxfinish/collapsed-side-lever
 ---
 
