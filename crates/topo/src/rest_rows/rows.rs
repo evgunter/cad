@@ -159,11 +159,14 @@ fn base(s: f64) -> [[f64; 3]; 8] {
 /// within the band ends between the two lengths at which they reach the
 /// band. Red past the plane's length (a point read within the band that
 /// is not), or short of the edge's by more than a tenth (the reading
-/// stops short of a stretch its boundary bounds).
+/// stops short of a stretch its boundary bounds). A half-width under a
+/// thousand ε is skipped: under a coarse tolerance (the ε sweep's 1e-6)
+/// the slot is a few ε wide and the pyramid is no body at all.
 #[test]
 fn walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_they_part() {
     let level = head_level(band());
-    for s in [1e-3, 1e-4, 1e-5, 1e-6] {
+    let widths = [1e-3, 1e-4, 1e-5, 1e-6];
+    for s in widths.into_iter().filter(|&s| s >= 1e3 * tol().eps()) {
         let finished = crate::test_support_meeting::posed_pyramid_at::<T>(
             &base(s),
             [0.0, 0.0, 1.0],
