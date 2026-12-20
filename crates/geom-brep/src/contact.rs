@@ -223,6 +223,9 @@ pub(crate) struct Bern<T>(Vec<T>);
 /// `C(n, k)` at `T` ([`geom_core::spline::pieces::binomial`]): exact for
 /// every degree a Bernstein product forms ([`Bern::times`]).
 fn binomial<T: Real>(n: usize, k: usize) -> T {
+    // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a count held as f64:
+    //   an exact binomial integer (a Bernstein product's weight; `row_product`'s degree cap
+    //   keeps every one below 2^53)
     T::from_f64(geom_core::spline::pieces::binomial(n, k))
 }
 
