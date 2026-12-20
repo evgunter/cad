@@ -2,11 +2,10 @@
 id: compensators-built-for-wide-reads-are-not-re-measured-once-a-read-encloses-the-expression
 kind: issue
 title: The point refuter, the split budgets, registrations added because a value read wide and hand slacks compensate for reads the door now settles: none is re-measured
-status: parked
+status: open
 opened: 2026-12-06
 priority: P2
 cost: M
-blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 

@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-06
 priority: P2
 cost: E
-rides_with: a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice
 ---
 
 
@@ -62,3 +61,16 @@ the rest land with the unit that makes each false.
   test docs that named the off mode. `real.rs` and the design pages
   listed above are not touched there.
 
+## What the read door re-worded (2026-12-06, `boxfinish/read-door`)
+
+- `crates/editor-core/src/drive.rs`'s leaf-protocol paragraph said one
+  thing changes at the wrapper (an identity decides `Zero`); it now
+  says a margin the value leaves undecided or invalid is read on the
+  value's enclosure met with its expression's.
+- Read and left: `real.rs`'s `meet_readings` doc (the value is the
+  meet, the expression `first`'s: still what the code does, and the
+  door reads that expression); `crates/geom-core/README.md` DL5 (it
+  states no decision's read over a box); E12's "per-site
+  re-association" reason (a site still receives values; the door reads
+  at the decision, not at the site). The rest of this row's list is
+  untouched by the door.

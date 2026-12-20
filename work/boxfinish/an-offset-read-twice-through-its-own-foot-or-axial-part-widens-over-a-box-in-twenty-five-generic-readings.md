@@ -2,9 +2,8 @@
 id: an-offset-read-twice-through-its-own-foot-or-axial-part-widens-over-a-box-in-twenty-five-generic-readings
 kind: issue
 title: Twenty-five generic readings take a norm or dot of an offset built from a box input and a parameter derived from that input (x − a·(x·a), x + d·t at a foot), so over a box the input is read twice
-status: parked
+status: open
 opened: 2026-11-28
-blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 priority: P2
 cost: M
 ---
