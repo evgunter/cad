@@ -12,7 +12,7 @@
 //! by identity (`edge_wedge`'s `one_surface_seam`); the third edge's
 //! stored description, a transverse `Intersection` (a crease) or a
 //! `TangentIntersection` (a tangency); and only then the whole-edge
-//! fold ([`crate::edge_wedge`]), whose class must be a decided crease
+//! fold ([`crate::edge_wedge()`]), whose class must be a decided crease
 //! or seam. A stored tangency is a seam or an end, and an end is a cusp
 //! of the loop, no tangent joint: where the fold decides one, the read
 //! refuses.
@@ -41,7 +41,7 @@ pub enum JointRead {
     /// The third edge's stored description states it: `Intersection` a
     /// crease, `TangentIntersection` a tangency. No margin read.
     Stored,
-    /// The whole-edge fold decided it ([`crate::edge_wedge`]), on a
+    /// The whole-edge fold decided it ([`crate::edge_wedge()`]), on a
     /// margin.
     Fold(geom_brep::WedgeClass),
 }
