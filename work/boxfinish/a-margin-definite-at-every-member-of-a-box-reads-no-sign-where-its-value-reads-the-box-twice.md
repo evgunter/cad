@@ -2,13 +2,14 @@
 id: a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice
 kind: issue
 title: Over a box a read encloses the value's expression: the read door, signs first, with its cost measured as part of what it shows
-status: dispatched
+status: done
 opened: 2026-11-28
 priority: P1
 cost: H
 refs: [real-margin-dependency-widening, a-margin-whose-form-is-a-nonzero-constant-escalates-over-a-box]
-pr: 7852
+pr: 8459
 branch: boxfinish/read-door
+closed: 2026-12-20
 ---
 
 
