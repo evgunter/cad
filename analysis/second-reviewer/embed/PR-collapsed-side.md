@@ -46,3 +46,4 @@
   - The growth step and `turn` are pinned. All 5 mutants go red.
   - Certified hulls on R1's probes: P5 325 → 999, P2 1,983 → 2,976.
 - Delta check: R1, on `e989e91be6..2eba1df1cb`.
+- **Delta check delivered 2026-12-20T17:13Z** (R1, `R1-delta.md`): `e989e91be6..2eba1df1cb` (the main merge left out). No MAJOR, no MINOR, 4 NOTE. CLOSED. Turn-only argument held line by line; growth and turn pinned (mutants red); six probes reproduce the fix pass's numbers; fast sets 11,824 / 11,824; slow rows of the edited files 10 / 10.
