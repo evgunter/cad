@@ -14694,7 +14694,7 @@ fn rise_from_vertex(
         if !slope.is_finite() {
             return None;
         }
-        k = k.max(slope);
+        k = k.max(slope * 0.9);
         Some(Sign::Positive)
     };
     match walk_from_vertex(h, span, end, ([false; 2], [0.0; 2]), r, read) {
