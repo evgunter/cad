@@ -259,7 +259,9 @@ feature (an end, a trim edge, another root), searched or closed form, is
 asked of the model in a form the crossing's sine does not enter (today:
 whether the curve comes within the band of the trim edge; whether the
 end's point lies within the band of the surface; whether the curve
-between the two roots stays within the band). Where the model puts the
+between the two roots stays within the band; whether a fillet ended at
+its leg's end, tangent there, stays within the band of the other leg).
+Where the model puts the
 two within the band of each other, the root and the feature are one
 meeting, which is the answer and where the body is split. Where it shows
 them apart, the side is read at the stored number, which stands on the
