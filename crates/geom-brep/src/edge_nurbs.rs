@@ -2552,11 +2552,11 @@ fn limb2_enclosure_as<T: Decide>(
     }
 }
 
-/// **Limb 2's and the touch's symbolic identity**
-/// ([`limb2_enclosure_as`], [`tangent_touch_limb`]): the residual of the carrier's own description against each of
-/// `operands`, with the carrier's parameter free (`free` mints it).
-/// Each operand is read as the composite reads it, its frame made
-/// orthonormal ([`crate::pcurve_cache::orthonormal_chart`]), so each
+/// **Limb 2's and the touch's symbolic identity** ([`limb2_enclosure_as`],
+/// [`tangent_touch_limb`]): the residual of the carrier's own description
+/// against each of `operands`, with the carrier's parameter free (`free`
+/// mints it). Each operand is read as the composite reads it, its frame
+/// made orthonormal ([`crate::pcurve_cache::orthonormal_chart`]), so each
 /// residual is of the surface the margin bounds the distance from; its
 /// implicit form ([`crate::implicit::implicit_residual`]) vanishes
 /// exactly on that surface.
@@ -2567,18 +2567,20 @@ fn limb2_enclosure_as<T: Decide>(
 /// edge's interval needs — the free parameter minted at each span's
 /// middle so the span's own polynomial is the one read. One residual is
 /// returned as itself; several (spans, operands, or both) are joined as
-/// a sum of squares, which is the zero form only where each of them is
-/// if every term is real at every member. Every term is: each is built
-/// from the carrier's and the operand's data, a root of a radicand
-/// negative at some member has no certified bracket, and the reading
-/// whose margin carries this identity refuses such data first (the
-/// carrier's enclosing net in the operand's frame,
-/// [`crate::pcurve_cache::touch_enclosure`] and limb 2's reader alike;
-/// a radius is decided positive where it is minted). Zero means the carrier lies on every operand at every
-/// parameter, for every member of the box: limb 2's distance is zero,
-/// and so is the touch's separation `c₁·d₁ + c₂·d₂`. The converse need
-/// not hold for the touch (a carrier off both surfaces by one signed
-/// amount has `s = 0` and a nonzero form), and there the number decides.
+/// a sum of squares, which is the zero form only where each of them is,
+/// provided every term is real at every member. Each term is built from
+/// the carrier's and the operands' data, and a root of a radicand
+/// negative at some member has no certified bracket: the net both
+/// readers read the carrier through, in the operand's frame
+/// (`pcurve_cache::Limb2Net`), refuses such data before any margin
+/// carries this identity, and a radius is decided positive where it is
+/// minted.
+///
+/// Zero means the carrier lies on every operand at every parameter, for
+/// every member of the box: limb 2's distance is zero there, and so is
+/// the touch's separation `c₁·d₁ + c₂·d₂`. The converse need not hold
+/// for the touch (a carrier off both surfaces by one signed amount has
+/// `s = 0` and a nonzero form), and there the number decides.
 fn free_residual<T: Decide>(
     carrier: &Curve3<T>,
     params: (T, T),
