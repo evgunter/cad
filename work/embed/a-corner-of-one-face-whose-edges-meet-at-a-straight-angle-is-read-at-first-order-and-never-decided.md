@@ -2,11 +2,12 @@
 id: a-corner-of-one-face-whose-edges-meet-at-a-straight-angle-is-read-at-first-order-and-never-decided
 kind: issue
 title: A corner of one face whose two edges meet at a straight angle (a smooth joint) is read at first order, where the rate is zero at the vertex, so no cell decides it and a valid filleted corner refuses
-status: open
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: M
 refs: [a-curve-tangent-to-an-axiss-columns-at-a-vertex-is-graphed-over-it-in-no-cell, five-more-injectivity-margins-are-levered-at-a-cell-of-the-sweep, a-line-tangent-to-an-arc-at-their-vertex-is-read-by-no-corner-presentation, a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving, a-cylinder-or-cone-reflex-line-corner-is-read-by-no-run]
+closed: 2026-12-20
 ---
 
 
@@ -146,3 +147,7 @@ at 1e-9.
 **(3) Cause.** Nothing of this row's witness refuses at any ε measured.
 
 **(4) Class (a)**, closed by what landed: the pin above.
+
+## Closed (2026-12-20, EMBED orchestrator)
+
+Closed on the re-measure above: on main the witness reads `Embedded` at every ε and scalar measured, by what landed. Any refusal still standing in the same body is another row's, named in that section.

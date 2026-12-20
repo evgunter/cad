@@ -2,10 +2,11 @@
 id: a-mirrored-revolved-notch-spends-the-pair-budget-between-its-plate-and-its-flat-cone
 kind: issue
 title: The revolved notch mirrored across a generic plane is refused on the pair budget between its plate P and its flat cone S, which share an arc and leave it at a sine of 5e-5
-status: open
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: E
+closed: 2026-12-20
 ---
 
 
@@ -171,3 +172,7 @@ does not recur: the whole mirrored body is `Embedded` at Interval,
 1e-12.
 
 **(4) Class (a)**, closed by what landed: the pin above passes.
+
+## Closed (2026-12-20, EMBED orchestrator)
+
+Closed on the re-measure above: on main the witness reads `Embedded` at every ε and scalar measured, by what landed. Any refusal still standing in the same body is another row's, named in that section.

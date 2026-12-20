@@ -2,10 +2,11 @@
 id: a-clear-plane-tongue-whose-faces-leave-a-shared-edge-at-a-sine-of-5e-5-is-refused-at-depth
 kind: issue
 title: A clear plane body whose two faces leave their shared edge at a sine of 5e-5 is refused at the depth floor (the tongue, y0 <= 1e-3)
-status: open
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: M
+closed: 2026-12-20
 ---
 
 ## Finding
@@ -192,3 +193,7 @@ same refusal as a known wrong one, and it stays open on EMBEDCORNER's
 `the-departure-levers-a-corners-edge-sine-at-the-run-across-its-shared-edge`.
 
 **(4) Class (a)**, closed by what landed: the witness above.
+
+## Closed (2026-12-20, EMBED orchestrator)
+
+Closed on the re-measure above: on main the witness reads `Embedded` at every ε and scalar measured, by what landed. Any refusal still standing in the same body is another row's, named in that section.
