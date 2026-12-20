@@ -13,7 +13,9 @@
 //! row of its own says so.
 #![allow(clippy::expect_used, clippy::panic)]
 
-use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded};
+use crate::clearance::{
+    Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, StrangerPart, Which, embedded,
+};
 use crate::entity::FaceKey;
 use crate::test_support_fixtures::{FaceGeometry, describe_as_intersections, prism_ops};
 use geom_core::{Band, Point3, Real, Tol};
@@ -146,28 +148,51 @@ fn caps_at_band(got: &Embedding, caps: [FaceKey; 2], holds: impl Fn((f64, f64)) 
 
 /// **A turned slab whose caps share nothing and stand a hair over the
 /// band's width apart refuses at its caps by one bracket across the
-/// band's edge.** `2 × 1` cm at the default band ([`rect`]), `K·ε·(1 + 10⁻⁹)` thick, turned `0.7` rad:
-/// the turn rounds the caps' gap to either side of `K·ε`, so no
+/// band's edge, and whole, at a strut's edge with no rest.** `2 × 1` cm
+/// at the default band ([`rect`]), `K·ε·(1 + 10⁻⁹)` thick, turned `0.7`
+/// rad: the turn rounds the caps' gap to either side of `K·ε`, so no
 /// enclosure of it parts them, and the bracket holds the edge and stops
-/// narrowing. The question refuses [`EngineRefusal::BandGap`] naming the
-/// caps, with a bracket across `K·ε` and above `ε`, at its first level:
-/// the walk splits nothing. Asked of the caps alone and of the whole
-/// slab, at `f64` (the turned slab is not built at `Interval`: its
+/// narrowing. Asked of the caps alone, the question refuses
+/// [`EngineRefusal::BandGap`] naming the caps, with a bracket across
+/// `K·ε` and above `ε`, at its first level: the walk splits nothing.
+/// Asked of the whole slab, a strut's edge across the slab meets the
+/// edge its strut shares with a cap, and every point of it is within
+/// the band of that cap to ε, so it has no rest and refuses
+/// (`docs/DESIGN.md` `[topology.tiers]`, "An edge with no rest
+/// refuses"): a [`EngineRefusal::Sliver`] naming the edge, beside a cap,
+/// with the head's level as its distance from above, before any cell is
+/// read. At `f64` (the turned slab is not built at `Interval`: its
 /// struts round into the band). Red where the bracket parts the caps,
-/// or where they are split on toward the pair budget.
+/// where the strut's edge is read as having a rest, or where either is
+/// split on toward the pair budget.
 #[test]
 fn a_turned_slab_a_hair_over_the_band_refuses_at_its_caps_across_the_edge() {
     let (zero, k) = (band().zero(), band().escalate());
+    let level = crate::clearance::head_level(band());
     for only_caps in [true, false] {
         let which = if only_caps { Asked::Caps } else { Asked::Whole };
         let (got, receipt, caps) = asked!(f64, rect(), k * (1.0 + 1e-9), Pose::Turned, which);
-        assert!(
-            caps_at_band(&got, caps, |(lo, hi)| zero < lo && lo <= k && k <= hi),
-            "caps only {only_caps}: the caps refuse by a bracket across the band's edge: {got:?}"
-        );
+        if only_caps {
+            assert!(
+                caps_at_band(&got, caps, |(lo, hi)| zero < lo && lo <= k && k <= hi),
+                "the caps refuse by a bracket across the band's edge: {got:?}"
+            );
+        } else {
+            assert!(
+                matches!(
+                    &got,
+                    Embedding::Refused(EngineRefusal::Sliver { a, b, near: Some(near), .. })
+                        if matches!(near.stranger, StrangerPart::Edge(_))
+                            && near.length == (0.0, level)
+                            && caps.contains(if near.of == Which::First { b } else { a })
+                            && !caps.contains(if near.of == Which::First { a } else { b })
+                ),
+                "the whole slab refuses at a strut's edge with no rest, beside a cap: {got:?}"
+            );
+        }
         assert_eq!(
             receipt.splits, 0,
-            "caps only {only_caps}: the caps' bracket spends none of the pair budget: {receipt:?}"
+            "caps only {only_caps}: the refusal spends none of the pair budget: {receipt:?}"
         );
     }
 }
