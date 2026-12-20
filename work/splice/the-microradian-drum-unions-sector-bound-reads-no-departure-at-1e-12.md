@@ -2,11 +2,12 @@
 id: the-microradian-drum-unions-sector-bound-reads-no-departure-at-1e-12
 kind: issue
 title: The drum union a microradian short of square refuses CurvedSectorSideUnsupported at ε 1e-12 (charge 1.05e-13 Zero, the bound reaching the charged reading), where the default band builds it SOUND; red since PR 8579
-status: open
+status: closed
 opened: 2026-12-09
 priority: P2
 cost: M
 refs: [a-held-pierces-charge-zero-refuses-with-no-second-order-reading, a-near-right-angle-cylinder-pair-stops-at-a-first-order-sector-side]
+closed: 2026-12-20
 ---
 
 
@@ -112,3 +113,38 @@ pins are re-written to say why.
 
   Reproduce:
   `CAD_TOLERANCE_EPS=1e-12 cargo nextest run --profile ci -p sweep --ignore-default-filter -E 'binary_id(sweep::all) & test(a_near_right_angle_drum_pair::)'`
+
+## Closed (SPLICE, `splice/drum-pins`, 2026-12-20)
+
+Closed on its first "Done when": both orders build SOUND at the closed
+form at ε 1e-12. Hosted `probe.yml` (run 50655230147, ε 1e-12, slow set,
+the file, on main `12dd46912b` with the pins lifted and a probe row that
+prints the lines):
+
+- `A ∪ B`: `OK SOUND t2=true t3p=true cert=true operand=true`,
+  v 2.6601517908013226 against the closed form 2.660151790801323
+  (|Δ| 0), pad 3.28e-12, stop `Met`;
+- `B ∪ A`: the same checks, v 2.6601517908013217 (|Δ| 8.9e-16), pad
+  3.28e-12, stop `Met`.
+
+Each order is one solid of eight faces, and each one's embedding ask
+refuses early at an edge on the departure arm, in 230 and 221 splits,
+under the row's 512. The two lifted rows pass there (1390 s and 1338 s,
+run in parallel).
+
+What moved it is PR 9591's merge (`ab8d774cae`), by BOXFINISH's
+first-parent probes (in the note above): the stops hold at
+`e1534e48d7` (run 50632443621), whose only successor before the merge is
+a `[skip ci]` render of `work/STATUS.md`, and pass at the merge (run
+50632449887). Which reading 9591 changed for this bound (its departure
+now reading a side, or its charge no longer tying it) is not traced;
+9591 rewrote `geom_brep::curve_face`'s run and crossing readings,
+`carrier_distance` among them, which `departure_side` reads through.
+
+The pins are lifted: the microradian row keeps its 1e-6 pin (SPIRICARM's
+pad row) and the ask row runs at every ε. `boolean::sectors::datum_code`'s
+doc and `BooleanError::CurvedSectorSideUnsupported`'s now say what the
+code does since PR 8579: a vertex-pair reading of a bound no departure
+reads refuses a charge-made tie as it stands (`side_read`,
+`charged_read`, `charge_tie`), and only a side handed to a cone (and
+`datum_code` itself) descends it by its jet.
