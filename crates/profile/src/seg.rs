@@ -729,6 +729,10 @@ fn check_carrier<T: Decide>(
 ///
 /// [`AxisUnsigned`] where the sign reading escalates: the direction is
 /// along an axis and which way is undecided over the box.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F43): a direction component read at the least band only where the other component proves zero"
+)]
 fn axis_of<T: Decide>(w: Vec2<T>) -> Result<Option<(UnitVec2<T>, T)>, AxisUnsigned<T>> {
     let proved = |c: T| {
         let of = c.expression()?;
@@ -898,6 +902,10 @@ pub(crate) fn mint_radial<T: Decide>(
 ///
 /// `None` where the miss reads past the band, `Some` with the
 /// escalation where the reading is undecided.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, refusal (ledger row F24): a stored line's stride read back once off the log; an undecided miss hands its escalation to the door that built the line, which refuses on it"
+)]
 pub(crate) fn read_back_line<T: Decide>(
     stride: Stride<T>,
     a: Point2<T>,
@@ -1041,6 +1049,10 @@ fn sagitta<T: Real>(bow: T, len: T) -> Margin<T> {
 /// authored is read and refused. An exact scalar's stored arc encloses
 /// the arc its construction proved, and its registered identities are
 /// its check, so nothing is read there.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: F24, a poisoned straightness reading falls through to the carrier's checks"
+)]
 pub(crate) fn read_back_arc<T: Decide>(
     built: &crate::BuiltArc<T>,
     a: Point2<T>,
@@ -1187,6 +1199,10 @@ enum Reading<T> {
 /// classification's [`MarginDiag`] (`decide_reported`), and these are
 /// unlogged cross-checks at the witness lane, whose door reports a
 /// sign.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: F24, a poisoned straightness reading falls through to the carrier's checks"
+)]
 fn read_back<T: Decide>(
     read: ArcRead,
     reading: Reading<T>,

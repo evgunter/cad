@@ -2,10 +2,11 @@
 id: two-plane-horns-meeting-tip-to-tip-at-a-vertex-shared-alone-are-not-parted
 kind: issue
 title: Two coplanar plane faces whose horns meet tip to tip at a vertex they share alone (a bar's face cut by a pipe tangent to the bar's side) are not parted, so the pair refuses Departure at that vertex
-status: dispatched
+status: closed
 opened: 2026-12-17
 priority: P0
 cost: M
+closed: 2026-12-20
 ---
 
 

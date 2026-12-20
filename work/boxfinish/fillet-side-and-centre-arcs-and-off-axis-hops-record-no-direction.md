@@ -178,3 +178,42 @@ and `sweep/src`. What each stores on `boxfinish/fillet-radials`:
   validation by construction of the type.
 - **`sweep`'s `revolve::tube` half turn**: records its caller's radial
   and its negation.
+
+## 2026-12-20: re-taken after the two doors
+
+**STANDS** for what it still holds (the side arcs of fused verbs, the
+arc-carrier fillets, the mixed fillet's straight end, `Center` arcs);
+its line×line half closed with PR 9119 on 2026-12-13, before either
+door. Neither door changes what a construction records.
+
+The closing test was taken on main `3cee88e99a`, ε 1e-9
+(`sweep` `remeasure_after_the_doors::remeasure_filleted_rectangle_wall_u_ref`,
+`#[ignore]`d, added by this re-take). The fixture is a rectangle
+`[0, w] × [0, 1]`, every corner filleted at `r` by the path verbs.
+`w = 2 ± h` and `r = 0.25 ± h/5`. It is validated guided by the `f64`
+record, as a drive does, and extruded by `1` at `Sym<Interval>`:
+
+| `h` | result |
+|---|---|
+| 0 | builds; every wall's `u_ref` and normal `4.4e-16` wide (the four fillet cylinders' `u_ref` along the axes) |
+| 1e-6 | the door refuses: `DescriptionUncertified` on edge `9v1`, `TangentHull` `[−4.0e-7, 4.0e-7]` |
+| 0.01, 0.05, 0.1 | validation refuses: `LineSpan` between segments 0 and 1, `[−0.0016, …]` at 0.01 |
+
+So the row's test cannot be taken over a macroscopic box: the profile's
+own validation stops first, at a line's span against its fillet. That
+stop is not this row's (a recorded radial does not change a line's
+span); it is filed nowhere yet, and it is not measured whether it is
+the fixture or the verb. The other half of the test,
+`ProfileLoop::directions` being `Some` on a line×line fillet, holds
+since PR 9119 (`profile`
+`recorded_directions::each_verb_records_what_it_holds_on_the_loop`).
+
+**The smallest unit that would close it:** record the side arcs'
+radials (the unit `spoke/‖spoke‖` that `sugar::Leg::tangent_point`
+builds and drops), carried through `ArcFilletCandidate`,
+`ArcFilletTrims` and each emission site, as the row's second section
+lays out; the mixed fillet's straight end waits on
+`one-end-of-a-mixed-line-arc-fillet-holds-its-radial-and-records-none`.
+Its closing test needs a fixture that validates over a macroscopic box
+first. No design fork in the recording; whether the radials stay a
+pair (the mixed end) is that row's fork.

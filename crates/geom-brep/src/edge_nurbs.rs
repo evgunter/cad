@@ -2590,6 +2590,10 @@ fn free_residual<T: Decide>(
 /// enters, and no round-to-nearest product: at `f64` a dot product at
 /// kilometre scale rounds past a 1e-12 band, so a point reading could
 /// pass a line that is off its plane.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the ends are read again only to name the refusal the identity made, so the log stays the identity's own"
+)]
 fn measured_ends(
     operand: geom::SurfaceKind,
     ends: [(geom_core::Interval, geom_core::Interval); 2],

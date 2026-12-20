@@ -1761,6 +1761,10 @@ fn piece_sector<T: Decide>(
 /// the tube channel. A SELECTION of structure, read off the candidates
 /// with nothing recorded; the chosen pair is then decided as a verdict
 /// ([`piece_sector`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the projected image's heuristic pick, sound either way, kept off the record"
+)]
 fn choose_quarters<T: Decide>(image: &mut ProjectedImage<T>, k: usize, t0: T, t1: T, band: Band) {
     let clear = |x: T| {
         geom_core::k_stats::detached(|| positive_as("pcurve_projected_sector", Margin::of(x), band))
@@ -2177,6 +2181,10 @@ enum Refine {
 /// interval `edge`, by more than the band: a SELECTION of the
 /// partition, read with nothing recorded, an undecided answer reading
 /// as inside.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the projected image's heuristic pick, sound either way, kept off the record"
+)]
 fn outside<T: Decide>((a, b): (T, T), edge: Option<(T, T)>, band: Band) -> bool {
     let Some((t0, t1)) = edge else {
         return false;
@@ -3398,6 +3406,10 @@ pub(crate) fn line_off_cone_form<T: Real>(q0: Vec3<T>, q1: Vec3<T>, sin: T, cos:
 /// `met` of `[t0, t1]`, read off each piece's box, each piece's sector
 /// (its azimuth, and on a torus its tube channel) decided first; with
 /// the piece the floor is read at.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the projected image's heuristic pick, sound either way, kept off the record"
+)]
 fn met_floors<T: Decide>(
     image: &ProjectedImage<T>,
     met: &[usize],
@@ -3487,6 +3499,10 @@ fn closed_form_meters<T: Decide>(
 /// the part (`piece_of`, read off the part's fractions `(s_a, s_b)` of the
 /// segment, which is affine in `t`; a part is the conversion's, not the
 /// image's), and so is a lever not shown positive on a part.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the projected image's heuristic pick, sound either way, kept off the record"
+)]
 fn line_off_cone_sup<T: Decide>(
     meters: Meters<T>,
     (sin, cos): (T, T),
@@ -3989,6 +4005,10 @@ pub(super) fn check_4_terms<T: Decide>(
 /// `lane` is read by a net's row only, at check 4: its hull terms are
 /// certification arithmetic.
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: limb 2's first reading is spliced whole where it passes and dropped with its Sym logs where it does not (work/pcert/limb-2s-set-aside-first-reading-leaves-its-decisions-on-the-trail.md)"
+)]
 pub(super) fn run_projected_checks<T: Decide>(
     pcurve: &Pcurve<T>,
     t0: T,

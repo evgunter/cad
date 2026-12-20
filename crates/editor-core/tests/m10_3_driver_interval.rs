@@ -299,7 +299,7 @@ fn the_parameter_door_widens_exactly_the_declared_axes() {
     // A span of width binds at the pair inside a symbolic session, and
     // is read there: a value read after its session ends is read as
     // plain `Interval`
-    // (`work/boxfinish/a-sym-value-bound-in-a-session-is-read-after-it-as-plain-interval.md`).
+    // (`work/readreach/a-sym-value-bound-in-a-session-is-read-after-it-as-plain-interval.md`).
     let (radius, depth) = fixture::in_session(|| {
         let env =
             var_env_over::<Sym<Interval>, _>(&doc, &box_).expect("the box binds at Sym<Interval>");

@@ -2,10 +2,11 @@
 id: the-embedding-census-is-undecided-on-a-tilted-moving-cap
 kind: issue
 title: Tier 3′'s embedding census is undecided on a brick whose moving cap is tilted, from a box of ± 0.05
-status: open
+status: closed
 opened: 2026-11-24
 priority: P1
 cost: M
+closed: 2026-12-20
 ---
 
 
@@ -59,3 +60,36 @@ The class has its own row, with the design question:
 This row waits on it.
 (BOXFINISH orchestrator)
 
+
+## 2026-12-20: re-taken after the two doors
+
+**CLOSED** by the two doors (read door PR 8459, reader door PR 8457);
+the read door closed the class row this one waited on
+(`a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice`).
+
+Measured on main `3cee88e99a`, ε 1e-9: the census by itself
+(`census::census_and_certify`, no contact records, tiers 1 to 3 not
+run), at `Sym<Interval>`, each body as M14 built it
+(`side_reader_remeasure_rows.rs::remeasure_census_by_itself`,
+`#[ignore]`d, added by this re-take):
+
+| body | ± 0 | ± 0.05 | ± 0.1 | ± 0.25 | ± 0.45 |
+|---|---|---|---|---|---|
+| `brick_at` (lines minted from two ends) | passes | passes | passes | passes | passes (row: 8 findings) |
+| `lined_brick` | passes | passes | passes | passes | passes |
+| tilt `(0.3, 0.2)` | passes | passes (row: 6 findings) | passes | passes | passes |
+| tilt `(−0.45, 0.6)` | passes | passes (row: 6 findings) | passes | passes | passes |
+
+"Passes" is no finding at all. The tier decided 297 sites on each
+tilted brick at every width, with no numeric fallback past what the
+nominal takes (171), and froze nothing. The row's
+`pm_census_ef_residual` (a constant of rounding size, read through
+two stored vertices) is read on its expression.
+
+**What closed it, measured.** The same measurement rows were run at
+`38b58a5266^1`, main just before the read door. No code landed
+between the two doors (`38b58a5266`, `c038b6a58b`) but those two
+merges. That tree gives the row's own numbers back: 6 findings on each tilt at `± 0.05`, 14 at `± 0.45`, and 8 on `brick_at` at `± 0.45`. Main gives
+the numbers above. The two doors were not taken apart, so which of
+the two lifts the row is inferred from what each does: the read door
+reads a sign on the margin's expression.

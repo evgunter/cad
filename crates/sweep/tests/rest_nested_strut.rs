@@ -380,7 +380,13 @@ impl Pinned {
 /// scalars. As built and a hundred units out at `Interval` the horn is
 /// read only in its face's root cell, which holds its line whole, its
 /// line's far corner in reach; the edge leaving that corner lies past the
-/// joint's line across the horn's, so the cut is made there too. At ε
+/// joint's line across the horn's, so the cut is made there too. Either
+/// change alone embeds those two cells: without the cut there, its
+/// corner, whose quadrant side a rounding reads across its line, is left
+/// to the line's reading from the tie (`present_vertex_corner`), and with
+/// the horn presented as its wedge the walk parts the pair in a smaller
+/// cell. Measured with the wedge on in both runs, not with the tie's
+/// reading alone. At ε
 /// 1e-12, at `Interval`, three cells are pinned, none this pair's: a
 /// horn and the prism's back face refuse `Uncertified` across their edge
 /// ([`horn_back`]), at the left joint turned and a hundred units out, at
@@ -390,7 +396,8 @@ impl Pinned {
 /// pinned embedded, where the horn is read as its line's whole face
 /// side through the joint, which the sector overlaps; and on `89ff4c4324`
 /// as built and a hundred units out at `Interval`, where a far corner in
-/// reach keeps the horn's reach past the joint.
+/// reach keeps the horn's reach past the joint and the tied corner's
+/// rounding is refused `Structural`.
 #[test]
 fn a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose() {
     // At ε 1e-12 three cells refuse, none by this pair.

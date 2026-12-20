@@ -2,11 +2,12 @@
 id: a-corner-of-one-face-whose-edges-meet-at-a-straight-angle-is-read-at-first-order-and-never-decided
 kind: issue
 title: A corner of one face whose two edges meet at a straight angle (a smooth joint) is read at first order, where the rate is zero at the vertex, so no cell decides it and a valid filleted corner refuses
-status: open
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: M
 refs: [a-curve-tangent-to-an-axiss-columns-at-a-vertex-is-graphed-over-it-in-no-cell, five-more-injectivity-margins-are-levered-at-a-cell-of-the-sweep, a-line-tangent-to-an-arc-at-their-vertex-is-read-by-no-corner-presentation, a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving, a-cylinder-or-cone-reflex-line-corner-is-read-by-no-run]
+closed: 2026-12-20
 ---
 
 
@@ -120,3 +121,33 @@ contact. At this corner the first-order rate vanishes at the vertex, so
 the side is read one order up: the second derivative's one sign over
 the piece, and a depth within ε. Tier 3 keeps no fact. The unit is
 `a-straight-angle-corner-of-one-face-is-read-one-order-up`.
+
+## Re-measured (2026-12-20, EMBED measurement lane)
+
+On `origin/main` `faae27bf1b` (near-run in), gate profile (dev,
+opt-level 1).
+
+**(1) The witness.** The box corner leaning square, both fillet orders,
+plane `2v1` against the fillet's cylinder `12v1` alone through
+`clearance::embedded` (depth 40, 65,536 pairs):
+`sweep::all band_turn_overrun_fillet_model::the_box_corner_leaning_square_reads_its_straight_angle_corner_at_order_two`
+asserts it `Embedded`, and passes at ε 1e-9 and 1e-12 (2.6 s). At 1e-6
+the pair's assertion passes too, and the row then fails on its second
+assertion: the whole body reads `Embedded` where the row pins
+`Budget` on `6v1`/`9v1`. That half belongs to
+`two-faces-sharing-nothing-52-bands-apart-across-a-sliver-arc-are-not-parted-by-the-cell-walk`,
+not to this row: at 1e-6 the pin is red on main, reading better than it
+pins. `the_model_reads_the_box_corner_by_hand_and_every_witness` passes
+at 1e-9.
+
+**(2) What moved.** `embed/corner-order-up` (PR 9110, closed
+`a-straight-angle-corner-of-one-face-is-read-one-order-up` on
+2026-12-14): the corner at `14v1` is read one order up.
+
+**(3) Cause.** Nothing of this row's witness refuses at any ε measured.
+
+**(4) Class (a)**, closed by what landed: the pin above.
+
+## Closed (2026-12-20, EMBED orchestrator)
+
+Closed on the re-measure above: on main the witness reads `Embedded` at every ε and scalar measured, by what landed. Any refusal still standing in the same body is another row's, named in that section.

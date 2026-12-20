@@ -5,8 +5,8 @@ title: The rest of an edge that meets what two faces share is asked past where i
 status: dispatched
 opened: 2026-12-14
 priority: P1
-design: true
 branch: embed/rest-of-an-edge
+blocked_on: [placement-decides-at-the-trims-certified-error-in-both-steps]
 ---
 
 
@@ -60,3 +60,12 @@ Measured on `0989f6cd3b`:
 - The whole body is refused through another pair's part ask.
 - An isolated return needs a free-form edge or a non-convex curved face.
 - EMBEDCORNER's three witnesses read no `Crosses` on either tree.
+
+## Ruled (2026-12-20, EMBED orchestrator)
+
+Ev approved two levels on PR 9619 ("sounds good!"), merged 2026-12-20. Beside what two faces share, an unshared edge is read as a head within the band to the model's precision (today's means: greatest distance at most K·ε + ε, from above by points decided on the face) and a rest more than the band. Nothing locates the cut. An edge with no rest refuses, and an edge of no extent is asked nothing.
+
+The build waits on `placement-decides-at-the-trims-certified-error-in-both-steps`. After it lands, this unit also owes:
+- the stall stop for rests that end at RUN_CUTS;
+- the sign check Designer A asked for on the 4 pyramid s=1e-6 budget rests;
+- the EMBEDCORNER witnesses.
