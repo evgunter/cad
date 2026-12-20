@@ -3666,9 +3666,13 @@ fn reauthor<T: Decide>(
             let (a, b) = (flat(p_start), flat(p_end));
             geom_brep::MappedCurve::whole(geom_brep::MappedSource::PlacedSegment {
                 segment: match segment {
-                    geom_brep::SketchSegment::Line { .. } => {
-                        geom_brep::SketchSegment::line_through(a, b)
-                    }
+                    geom_brep::SketchSegment::Line(_) => geom_brep::SketchSegment::Line(
+                        geom_brep::SketchLine::through(a, b).map_err(
+                            |geom_brep::CoincidentEnds| ReplaceFaceError::DeclaredLineCollapses {
+                                edge,
+                            },
+                        )?,
+                    ),
                     geom_brep::SketchSegment::Arc { arc: was, .. } => {
                         let Curve3::Circle(circle) = carrier else {
                             return Err(refuse(
@@ -4912,6 +4916,47 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// **A sketch line re-authored between two ends that coincide is
+    /// refused, typed** ([`ReplaceFaceError::DeclaredLineCollapses`]):
+    /// the line between them has no direction. Two ends apart re-author
+    /// a whole line through them, the start verbatim.
+    #[test]
+    fn a_line_re_authored_onto_one_point_is_refused() {
+        let line = geom_brep::MappedCurve::whole(geom_brep::MappedSource::PlacedSegment {
+            segment: geom_brep::SketchSegment::Line(
+                geom_brep::SketchLine::through(
+                    geom_core::Point2::new(1.0, 0.0),
+                    geom_core::Point2::new(1.0, 2.0),
+                )
+                .expect("two distinct points"),
+            ),
+            place: Affine3::identity(),
+        });
+        let carrier = Curve3::line(Point3::new(1.5, 0.0, 0.0), geom_core::UnitVec3::exact_y());
+        let p = Point3::new(1.5, 1.0, 0.0);
+        let edge = EdgeKey::default();
+        assert!(
+            matches!(
+                reauthor(line, &carrier, (p, p), edge, band()),
+                Err(ReplaceFaceError::DeclaredLineCollapses { .. })
+            ),
+            "both ends on one point"
+        );
+        let q = Point3::new(1.5, 2.5, 0.0);
+        let moved = reauthor(line, &carrier, (p, q), edge, band())
+            .expect("two ends apart re-author a line");
+        let start = moved.eval(0.0);
+        assert_eq!(
+            [start.x, start.y, start.z],
+            [p.x, p.y, p.z],
+            "the start, verbatim"
+        );
+        assert!(
+            moved.eval(1.0).distance(q) <= 4.0 * f64::EPSILON * 2.5,
+            "the end, to its rounding"
+        );
     }
 
     /// **A restricted arc re-authors on the turn its edge covers.** A

@@ -31,13 +31,13 @@
 //! - [`MappedSource::RevolvedPoint`] — a sketch point's trajectory under
 //!   a rotation family: revolve latitude arcs (circles).
 //!
-//! Sketch segments use the profile's canonical segment form: the
-//! start stored verbatim; a line's director and signed length, the
-//! stride its profile side records; and an arc's end, carrier and
-//! signed sweep as the one arc value the `profile` crate's segments
-//! also hold ([`geom_core::Arc2`]). So the sweep hands a validated
-//! side across whole, and a line edge's description and its carrier
-//! read one line. The
+//! Sketch segments use the profile's canonical segment form: a line
+//! held once, its start and the stride its profile side records
+//! ([`SketchLine`]), so a line edge's description and its carrier read
+//! one line; and an arc's endpoints stored verbatim, its carrier and
+//! signed sweep the one arc value the `profile` crate's segments also
+//! hold ([`geom_core::Arc2`]), so the sweep hands a validated arc
+//! across whole. The
 //! **line/arc split is structural** ([`SketchSegment`]), mirroring the
 //! upstream trilean classification: by the time a description exists,
 //! straightness was already *decided* (profile validation), so
@@ -53,38 +53,140 @@
 //! is a construction invariant — and certification is exactly what
 //! makes it checked rather than trusted.
 
+use geom_core::spline::SpanLocate;
 use geom_core::{Affine3, Arc2, Point2, Point3, Real, UnitVec2, Vec3};
 
-/// A 2-D sketch-plane segment in the canonical form (module docs): the
-/// verbatim endpoints, a line's stride, and an arc's carrier and signed
-/// sweep. The line/arc split is structural — decided upstream, never
-/// re-decided here.
+/// **A sketch line, held once**: its start and the stride from it, a
+/// unit director and a signed length, so its point at `s ∈ [0, 1]` is
+/// `start + (s·length)·director` ([`SketchLine::eval`]) and its far end
+/// is that at `s = 1`. The fields are private and two makers write
+/// them, so no line holds a far vertex beside a stride that could part
+/// from it:
+///
+/// - [`SketchLine::along`]: a side whose stride its profile minted, as
+///   the mint made it (a sweep's swept side; an importer's line laid on
+///   an axis it states). The carrier a sweep lays beside the
+///   description reads the same two values, so the two are one line.
+/// - [`SketchLine::through`]: a line stated from two points, its stride
+///   the chord's unit and norm from one read ([`UnitVec2::chord`]),
+///   refused where the two points are not decided apart
+///   ([`CoincidentEnds`]).
+///
+/// The far end is the stride's: to rounding of the far vertex at `f64`,
+/// enclosed at `Interval` (a box wherever the director is a chord's
+/// quotient), as a form at `Sym`. A reader that wants the vertex as a
+/// point reads its own vertex: the skin lays its wall nets on the
+/// profile side's two vertices (`sweep::skin`).
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub struct SketchLine<T: Real> {
+    start: Point2<T>,
+    director: UnitVec2<T>,
+    length: T,
+}
+
+impl<T: Real> SketchLine<T> {
+    /// **The line from `start` along a minted stride**: `director` and
+    /// `length` as one mint wrote them together (a profile side's
+    /// `profile::Stride`, or an axis and an extent the caller states as
+    /// exact). The caller holds the pair; this maker re-derives
+    /// nothing.
+    #[must_use]
+    pub fn along(start: Point2<T>, director: UnitVec2<T>, length: T) -> Self {
+        Self {
+            start,
+            director,
+            length,
+        }
+    }
+
+    /// The start (`s = 0`), verbatim.
+    #[must_use]
+    pub fn start(self) -> Point2<T> {
+        self.start
+    }
+
+    /// The unit director, start to end.
+    #[must_use]
+    pub fn director(self) -> UnitVec2<T> {
+        self.director
+    }
+
+    /// The signed length along the director, start to end.
+    #[must_use]
+    pub fn length(self) -> T {
+        self.length
+    }
+
+    /// `start + (s·length)·director`: the start itself at `s = 0`, the
+    /// stride's far end at `s = 1`.
+    #[must_use]
+    pub fn eval(self, s: T) -> Point2<T> {
+        self.start + self.director.get() * (s * self.length)
+    }
+}
+
+impl<T: SpanLocate> SketchLine<T> {
+    /// **The line from `a` to `b`**: its stride the chord `b − a`'s unit
+    /// and norm from one read ([`UnitVec2::chord`]), the quotient arm,
+    /// for a description stated from two points. Its `s = 1` is `b` to
+    /// the chord's rounding.
+    ///
+    /// # Errors
+    ///
+    /// [`CoincidentEnds`] where the chord's length is not positive for
+    /// every value the scalar stands for (two equal points; an
+    /// enclosure whose box holds zero; poison): such a chord has no
+    /// direction, and its unit would be NaN, or unbounded at
+    /// `Interval`, at every `s`.
+    pub fn through(a: Point2<T>, b: Point2<T>) -> Result<Self, CoincidentEnds> {
+        let (director, length) = UnitVec2::chord(b - a);
+        if !length.structure_positive() {
+            return Err(CoincidentEnds);
+        }
+        Ok(Self::along(a, director, length))
+    }
+}
+
+/// **A line stated from two points that are not decided apart**
+/// ([`SketchLine::through`]): the chord has no direction to run along.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CoincidentEnds;
+
+impl core::fmt::Display for CoincidentEnds {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "a sketch line's two ends are not decided apart, so it has no direction to run along; {}",
+            geom_core::COINCIDENCE_RECOURSE
+        )
+    }
+}
+
+impl std::error::Error for CoincidentEnds {}
+
+/// A 2-D sketch-plane segment in the canonical form (module docs): a
+/// line held once ([`SketchLine`]), or an arc's verbatim endpoints,
+/// carrier and signed sweep. The line/arc split is structural — decided
+/// upstream, never re-decided here.
 ///
 /// This is the profile's segment as authored, and only that: a split
 /// edge's restriction lives on the description ([`MappedCurve::range`]),
 /// never in these fields, so they always state the authored side.
 ///
-/// Both variants' fields are redundant by design — a line's stride
-/// reaches `b` from `a`; an arc's endpoints lie on the carrier, and the
-/// sweep turns `a` into `b` about the centre — and nothing re-decides
-/// that redundancy at this type's door.
+/// An arc's fields are redundant by design — the endpoints lie on the
+/// carrier, and the sweep turns `a` into `b` about the centre — and
+/// nothing re-decides that redundancy at this type's door: every
+/// reader of the locus reads the same fields, so no reader can see a
+/// different circle from the one certification meters.
 ///
-/// - A line's [`SketchSegment::eval`] (and so certification) reads `a`
-///   and the stride only, the two values the carrier a sweep lays
-///   beside it reads, so the description and the carrier are one line.
-///   `sweep::skin::segment_curve` gates on the length and lays its
-///   degree-1 control net on `a` and `b`, which are points where the
-///   profile's vertices are: the stride's far end is a box at
-///   `Interval` wherever the director is a chord's quotient. That net
-///   and the stride agree at `s = 1` as the stride's mint makes it.
-/// - An arc's [`SketchSegment::eval`] reads `a`, the centre and the
-///   sweep only, through [`Arc2::point_from`]: the locus is `a` turned
-///   about the centre. `sweep::skin::segment_curve`, public through
-///   `sweep` and `pncad`, converts that same locus: its on-arc control
-///   points are `eval`'s own points and its others the spoke
-///   `a − centre` turned about the centre. It never reads `b` or the
-///   radius, so no reader can see a different circle from the one
-///   certification meters.
+/// - [`SketchSegment::eval`] (and so certification, which meters the
+///   description against its carrier through it) reads `a`, the centre
+///   and the sweep only, through [`Arc2::point_from`]: the locus is `a`
+///   turned about the centre.
+/// - `sweep::skin::segment_curve`, public through `sweep` and `pncad`,
+///   converts that same locus: its on-arc control points are `eval`'s
+///   own points and its others the spoke `a − centre` turned about the
+///   centre. It never reads `b` or the radius.
 ///
 /// The radius is read by the carrier a sweep builds beside the
 /// description, and certification meters the one against the other. A
@@ -94,23 +196,8 @@ use geom_core::{Affine3, Arc2, Point2, Point3, Real, UnitVec2, Vec3};
 /// `crates/profile/README.md`, "Where an arc's consistency is decided").
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub enum SketchSegment<T: Real> {
-    /// The line from `a` along `director` for `length`; `s` sweeps it
-    /// affinely, `a + (s·length)·director`. The director and length
-    /// are the side's stride as its profile minted it, so `s = 1` is
-    /// the far vertex as the mint makes it (to rounding at `f64`,
-    /// enclosed at `Interval`, as a form at `Sym`), and the carrier a
-    /// sweep lays beside this description reads the same two values.
-    Line {
-        /// Start point (s = 0), sketch-plane meters.
-        a: Point2<T>,
-        /// The far vertex, stored verbatim; [`SketchSegment::eval`]
-        /// never reads it.
-        b: Point2<T>,
-        /// The unit direction, start to end.
-        director: UnitVec2<T>,
-        /// The signed length along `director`, start to end.
-        length: T,
-    },
+    /// The line ([`SketchLine`]); `s` sweeps it affinely.
+    Line(SketchLine<T>),
     /// The circular arc from `a` to `b` on `arc`'s carrier, turning
     /// through its signed sweep (positive counterclockwise), with
     /// 0 < |Δθ| ≤ 2π — a full turn closes on its start, `b = a` (D1).
@@ -125,43 +212,22 @@ pub enum SketchSegment<T: Real> {
 }
 
 impl<T: Real> SketchSegment<T> {
-    /// **The line from `a` to `b`**, its director and length the chord
-    /// `b − a`'s unit and norm from one read ([`UnitVec2::chord`]): for
-    /// a description stated from two points, where no profile side
-    /// recorded a stride. Its `s = 1` is `b` to the chord's rounding.
-    #[must_use]
-    pub fn line_through(a: Point2<T>, b: Point2<T>) -> Self {
-        let (director, length) = UnitVec2::chord(b - a);
-        SketchSegment::Line {
-            a,
-            b,
-            director,
-            length,
-        }
-    }
-
     /// The point at normalized parameter `s ∈ [0, 1]` (module docs).
     ///
-    /// Line: `a + (s·length)·director`, exact at `s = 0`, the far
-    /// vertex as the stride's mint makes it at `s = 1`. Arc: `a` rotated
-    /// about the centre by `s·sweep`, [`Arc2::point_from`] — exact at
-    /// `s = 0`, within the rotation's rounding of `b` at `s = 1`. Those
-    /// are the AUTHORED
+    /// Line: [`SketchLine::eval`], the start itself at `s = 0` and the
+    /// stride's far end at `s = 1`. Arc: `a` rotated about the centre
+    /// by `s·sweep`, [`Arc2::point_from`] — exact at `s = 0`, within the
+    /// rotation's rounding of `b` at `s = 1`. Those are the AUTHORED
     /// ends: a split edge evaluates this at its range's `u`
     /// ([`MappedCurve::eval`]), so its own ends carry that parameter's
     /// rounding (`work/nurbs/revolved-point-eval-levers-angle-width-by-the-coordinates.md`).
-    /// Endpoint authority is
-    /// held elsewhere: the topology's endpoints are the vertices, never
-    /// this evaluation, and certification meters the evaluation
-    /// against the carrier at every sample, `s = 1` included.
+    /// Endpoint authority is held elsewhere: the topology's endpoints
+    /// are the vertices, never this evaluation, and certification
+    /// meters the evaluation against the carrier at every sample,
+    /// `s = 1` included.
     pub fn eval(&self, s: T) -> Point2<T> {
         match *self {
-            SketchSegment::Line {
-                a,
-                director,
-                length,
-                ..
-            } => a + director.get() * (s * length),
+            SketchSegment::Line(line) => line.eval(s),
             SketchSegment::Arc { a, arc, .. } => arc.point_from(a, s),
         }
     }
@@ -477,12 +543,11 @@ mod tests {
 
     #[test]
     fn line_segment_sweeps_its_stride() {
-        let seg = SketchSegment::Line {
-            a: Point2::new(1.0, 2.0),
-            b: Point2::new(1.0, -2.0),
-            director: geom_core::UnitVec2::exact_y_sensed(geom_core::ArcSweep::Cw),
-            length: 4.0,
-        };
+        let seg = SketchSegment::Line(SketchLine::along(
+            Point2::new(1.0, 2.0),
+            geom_core::UnitVec2::exact_y_sensed(geom_core::ArcSweep::Cw),
+            4.0,
+        ));
         let p0 = seg.eval(0.0);
         let p1 = seg.eval(1.0);
         assert_eq!((p0.x, p0.y), (1.0, 2.0), "the start is `a`");
@@ -497,9 +562,40 @@ mod tests {
             (1.0, 0.0),
             "the middle is half the length along"
         );
-        let chord = SketchSegment::line_through(Point2::new(1.0, 2.0), Point2::new(4.0, 6.0));
+        let chord = SketchLine::through(Point2::new(1.0, 2.0), Point2::new(4.0, 6.0))
+            .expect("two distinct points");
         let p1 = chord.eval(1.0);
         assert_eq!((p1.x, p1.y), (4.0, 6.0), "a 3-4-5 chord's end, bit for bit");
+    }
+
+    /// **A line through two points not decided apart is refused at its
+    /// maker**: equal points at `f64`, and at `Interval` a pair whose
+    /// chord's box holds zero, where the chord's unit is NaN (or
+    /// unbounded) at every `s`, `s = 0` included. Two points apart by
+    /// one ulp, and two boxes decided apart, make a line.
+    #[test]
+    fn a_line_through_coincident_points_is_refused() {
+        let p = Point2::new(0.3, -1.7);
+        assert_eq!(SketchLine::through(p, p).map(|_| ()), Err(CoincidentEnds));
+        let q = Point2::new(f64::from_bits(0.3_f64.to_bits() + 1), -1.7);
+        assert!(SketchLine::through(p, q).is_ok(), "one ulp apart is apart");
+        let poisoned = Point2::new(f64::NAN, -1.7);
+        assert_eq!(
+            SketchLine::through(p, poisoned).map(|_| ()),
+            Err(CoincidentEnds),
+            "a poisoned end names no direction"
+        );
+        use geom_core::Interval;
+        let at = |lo: f64, hi: f64| Interval::from_bounds(lo, hi);
+        let a = Point2::new(at(0.0, 0.0), at(0.0, 0.0));
+        let straddles = Point2::new(at(-1e-9, 1e-9), at(0.0, 0.0));
+        assert_eq!(
+            SketchLine::through(a, straddles).map(|_| ()),
+            Err(CoincidentEnds),
+            "a box whose chord holds zero"
+        );
+        let apart = Point2::new(at(1.0, 1.0 + 1e-9), at(0.0, 0.0));
+        assert!(SketchLine::through(a, apart).is_ok(), "a box decided apart");
     }
 
     /// The quarter circle from (1, 0) to (0, 1) on the unit circle,
@@ -590,7 +686,10 @@ mod tests {
         // keep the check exact.
         let place = Affine3::translation(Vec3::new(0.0, 0.0, 3.0));
         let mc = MappedCurve::whole(MappedSource::PlacedSegment {
-            segment: SketchSegment::line_through(Point2::new(0.0, 0.0), Point2::new(1.0, 0.0)),
+            segment: SketchSegment::Line(
+                SketchLine::through(Point2::new(0.0, 0.0), Point2::new(1.0, 0.0))
+                    .expect("two distinct points"),
+            ),
             place,
         });
         let p = mc.eval(0.5);

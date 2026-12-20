@@ -259,7 +259,7 @@ pub use locus::{
     tangent_locus_of_faces,
 };
 pub use locus_certificate::{Certified, LocusCertificate};
-pub use mapped::{MappedCurve, MappedSource, SketchSegment, SubRange};
+pub use mapped::{CoincidentEnds, MappedCurve, MappedSource, SketchLine, SketchSegment, SubRange};
 #[cfg(any(test, feature = "test-support"))]
 pub use newell::{NewellError, newell_plane};
 pub use nurbs_iso::{

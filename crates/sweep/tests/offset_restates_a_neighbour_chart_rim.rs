@@ -24,7 +24,7 @@ use crate::common::approx::band;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3, Surface};
 use geom_brep::{
     EdgeCurve, EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, MappedCurve, MappedSource,
-    Pcurve, SketchSegment, SurfacePair,
+    Pcurve, SketchLine, SketchSegment, SurfacePair,
 };
 use geom_core::spline::KnotVector;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec2, Vec3};
@@ -307,7 +307,10 @@ fn cube_with_the_top_edge_in_the_sides_chart(
     let chart = EdgeDescriptionSpec::chart(side);
     spec.description = if declared {
         chart.declared_by(MappedCurve::whole(MappedSource::PlacedSegment {
-            segment: SketchSegment::line_through(Point2::new(p0.x, p0.y), Point2::new(p1.x, p1.y)),
+            segment: SketchSegment::Line(
+                SketchLine::through(Point2::new(p0.x, p0.y), Point2::new(p1.x, p1.y))
+                    .expect("two distinct points"),
+            ),
             place: Affine3::translation(Vec3::new(0.0, 0.0, 1.0)),
         }))
     } else {
