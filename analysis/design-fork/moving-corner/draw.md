@@ -106,3 +106,12 @@
     - A moves to "compose tier 3's measured residuals, decided within ε, never assumed zero", and holds that summing residuals is not conceded. C's cross-edge case falls back to a value read, which answers that.
   - **Text:** A says no change. B and C reword the order-zero "Today's means" sentence (differently). All three say the principle is unchanged.
   - **The measurement all three name** (C's §1): at asks 11 and 17, which `planes_through` arm built ψ, which route presented the corner and from which edge, and the widths of the two terms separately.
+
+## Round 3 (dispatched 2026-12-20 10:39Z)
+
+- **Shown to A, B and C:** the three round-2 answers verbatim, the candidate agreed means, and four questions (`briefs/design-moving-corner-round3.md` @ 8bc7f9e289b):
+  1. agreement with the candidate means, as C's two-part read;
+  2. text, and whether anything needs Ev;
+  3. what the unit is if the corner is presented from the other edge;
+  4. confidence.
+- **The trace measurement** is the first item on the share-nothing lane's scope job.
