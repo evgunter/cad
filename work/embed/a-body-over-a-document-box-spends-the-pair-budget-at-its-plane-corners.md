@@ -2,10 +2,12 @@
 id: a-body-over-a-document-box-spends-the-pair-budget-at-its-plane-corners
 kind: issue
 title: A body built over a document box at Sym<Interval> spends the pair budget at its plane corners: present_plane's frame coordinates are uncertified at an enclosure vertex, or both sides present and no separator certifies
-status: review
+status: closed
 opened: 2026-12-10
 priority: P1
 branch: embed/docbox-pair-chart
+closed: 2026-12-20
+pr: 9639
 ---
 
 
@@ -209,3 +211,23 @@ it. The field and its reader are removed in the fix pass. The
 convex-face arm reads its vertices through the one chart map
 (`injective::plane_point`), with no pair reading. Only the line edges'
 ends are read at the pair (`Rim::pair_chart`).
+
+## Closed (2026-12-20, EMBED orchestrator)
+
+PR 9639 lands the slab's half. A plane line edge's chart ends are
+computed in the body's scalar and read through the read door
+(`CertifiedEnclosure::door_bracket`, which declines across a moved
+bracket and which every scalar now declares), and `injective::plane_point`
+is the one chart-map spelling, meeting the lifted image with that reading
+through `Real::meet_readings`. All 24 of editor-core's slab asks are
+`Embedded`; at f64 and `Interval` no pair reading is taken.
+
+What still refuses on the pair budget: the round hole's moving V notch,
+and the notch and slot plates the review built, whose corner moves across
+the box by more than the band. That is the moving-corner unit,
+`a-round-hole-over-a-document-box-spends-the-pair-budget-on-the-departure-at-its-notch-corners`.
+The residue the review raised is filed:
+`present-planes-along-span-reads-a-moving-end-twice` (P2),
+`chord-on-place-and-the-harmonic-plane-map-chart-plane-points-off-the-one-spelling`
+(P3) and READREACH's
+`door-bracket-and-bracket-read-are-two-reads-of-one-boxed-value` (P2).
