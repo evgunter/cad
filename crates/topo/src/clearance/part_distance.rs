@@ -2081,10 +2081,10 @@ mod rows {
             ),
             ring: geom::RingTorus::fixture(1.0, 0.3, tol),
         };
-        let lifted = torus.map_scalar(geom_core::lift::Certified);
+        let lifted = torus.fixture_at(geom_core::lift::Certified);
         let start = Point3::new(-1.5, 0.0, 0.3 + over);
         let part = Curve3::line(start, UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0)))
-            .map_scalar(geom_core::lift::Certified);
+            .fixture_at(geom_core::lift::Certified);
         let boundary = crate::injective::Boundary::default();
         let w = FaceRead {
             face: crate::FaceKey::default(),
@@ -2157,7 +2157,7 @@ mod rows {
             ),
             sheet: geom::SpindleSheet::fixture(-0.4, 1.0, Tol::witness()),
         };
-        let lifted = lemon.map_scalar(geom_core::lift::Certified);
+        let lifted = lemon.fixture_at(geom_core::lift::Certified);
         let mut wrong = Vec::new();
         for i in 0..16 {
             for j in 1..16 {
@@ -2190,7 +2190,7 @@ mod rows {
     fn every_carrier_floor_is_a_distance_from_below_across_its_singular_sets() {
         let mut wrong = Vec::new();
         for (name, surface) in carriers() {
-            let lifted = surface.map_scalar(geom_core::lift::Certified);
+            let lifted = surface.fixture_at(geom_core::lift::Certified);
             for (k, (curve, (t0, t1))) in pieces(&surface).into_iter().enumerate() {
                 const N: usize = 4000;
                 let step = (t1 - t0) / N as f64;
@@ -2201,7 +2201,7 @@ mod rows {
                     .map(|i| curve.deriv(t0 + (t1 - t0) * i as f64 / 8.0).norm())
                     .fold(0.0_f64, f64::max);
                 let slack = 2.0 * speed * step + 1e-12;
-                let icurve = curve.map_scalar(geom_core::lift::Certified);
+                let icurve = curve.fixture_at(geom_core::lift::Certified);
                 let enc = icurve.eval(Interval::from_bounds(t0, t1));
                 let floors = [
                     ("box", carrier_floor(&lifted, &enc)),
@@ -2250,7 +2250,7 @@ mod rows {
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
             }
-            .map_scalar(geom_core::lift::Certified)
+            .fixture_at(geom_core::lift::Certified)
         };
         let boundary = crate::injective::Boundary::default();
         let keyed = Keyed::of(&boundary);
@@ -2380,7 +2380,7 @@ mod rows {
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
             }
-            .map_scalar(geom_core::lift::Certified)
+            .fixture_at(geom_core::lift::Certified)
         };
         let boundary = crate::injective::Boundary::default();
         fn face<'a>(

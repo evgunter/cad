@@ -293,11 +293,11 @@ fn a_refused_bending_image_ends_as_the_lanes_gap<
     T: geom_core::Certifies + geom_core::CertifiedBounds,
 >() {
     let lift = |x: f64| T::from_f64(x);
-    let wall = Surface::Nurbs(Arc::new(fixture::quarter_cylinder_wall().map_scalar(lift)));
+    let wall = Surface::Nurbs(Arc::new(fixture::quarter_cylinder_wall().fixture_at(lift)));
     for (name, carrier) in [("the circle", circle(0.5)), ("the ellipse", ellipse())] {
         let span = (0.1, 1.4);
-        let image = Arc::new(chorded_image(&carrier, span, 9).map_scalar(lift));
-        let carrier = carrier.map_scalar(geom_core::lift::Stated(lift));
+        let image = Arc::new(chorded_image(&carrier, span, 9).fixture_at(lift));
+        let carrier = carrier.fixture_at(geom_core::lift::Stated(lift));
         let (t0, t1) = (lift(span.0), lift(span.1));
         let refused = PcurveCache::certify_stated_image(
             &geom_brep::Pcurve::General(Arc::clone(&image)),
@@ -481,10 +481,10 @@ fn a_curved_carriers_image_bowed_between_samples_refuses_at_the_hull_at_every_sc
     let lift = Interval::from_f64;
     let at_interval = |image: &NurbsCurve2<f64>, carrier: &Curve3<f64>| {
         PcurveCache::certify_stated_image(
-            &geom_brep::Pcurve::General(Arc::new(image.map_scalar(lift))),
+            &geom_brep::Pcurve::General(Arc::new(image.fixture_at(lift))),
             (lift(span.0), lift(span.1)),
-            &carrier.map_scalar(geom_core::lift::Stated(lift)),
-            &wall.map_scalar(geom_core::lift::Stated(&lift)),
+            &carrier.fixture_at(geom_core::lift::Stated(lift)),
+            &wall.fixture_at(geom_core::lift::Stated(&lift)),
             band(),
             Some(FittedLane::<Interval>::certified()),
         )
@@ -691,8 +691,8 @@ fn derived_route_certifies<T: geom_core::Certifies + geom_core::CertifiedBounds>
 ) {
     let lane = FittedLane::<T>::certified();
     let lift = |x: f64| T::from_f64(x);
-    let carrier = carrier.map_scalar(geom_core::lift::Stated(lift));
-    let wall = wall.map_scalar(lift);
+    let carrier = carrier.fixture_at(geom_core::lift::Stated(lift));
+    let wall = wall.fixture_at(lift);
     let (t0, t1) = (lift(span.0), lift(span.1));
     let got = lane.general_image(&carrier, (t0, t1), &Surface::Nurbs(Arc::new(wall)), band());
     match got {

@@ -128,7 +128,7 @@ pub fn cell_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
         face,
         (
             stored,
-            &stored.map_scalar(geom_core::lift::Certified),
+            &geom_core::scalar_map::Reads::read_brackets(stored),
             &lift_boundary(body, face),
         ),
         u,
@@ -409,7 +409,7 @@ fn clear_of_singular(
 }
 
 /// One stop of a face's boundary walk, lifted to the interval scalar:
-/// what [`clear_of_boundary_as`] decides, in the order it decides it.
+/// what [`clear_of_boundary`] decides, in the order it decides it.
 #[derive(Debug, Clone)]
 pub(crate) enum BoundaryStop {
     /// A vertex's point, and the trim's certified error there
@@ -498,7 +498,7 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         let (t0, t1) = curve.params();
         stops.push(BoundaryStop::Arc(
             Box::new((
-                curve.carrier().map_scalar(geom_core::lift::Certified),
+                geom_core::scalar_map::Reads::read_brackets(curve.carrier()),
                 (Interval::from_certified(t0), Interval::from_certified(t1)),
             )),
             error,

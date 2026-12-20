@@ -1286,7 +1286,7 @@ fn at_a_dual_the_carrier_walk_is_the_f64_one_across_the_band() {
         vec![1.0, 1.25, 1.0, 1.25, 1.0, 1.25, 1.0, 1.25],
     )
     .unwrap();
-    let dual = chart.map_scalar(Dual64::variable);
+    let dual = chart.fixture_at(Dual64::variable);
     let on_dual = dual.value_view();
     let (plain_cells, dual_cells) = (
         bezier_cells(&chart).unwrap(),
@@ -1572,7 +1572,7 @@ fn an_interval_pieces_boxes_hold_its_member_curves() {
             lo_w.clone(),
         )
         .unwrap()
-        .map_scalar(|x| {
+        .fixture_at(|x| {
             #[allow(clippy::float_cmp)] // a stored value, found again
             let hit = |list: &[f64]| list.contains(&x);
             if hit(&lo_w) {
@@ -1714,7 +1714,7 @@ fn a_query_on_a_wide_interval_trim_image_is_given_no_side() {
         vec![0.09375, 32.40625, 0.078125, 68.78125],
     )
     .unwrap()
-    .map_scalar(|x| {
+    .fixture_at(|x| {
         #[allow(clippy::float_cmp)] // the image's one far coordinate
         if x == c {
             geom_core::Interval::from_bounds(x - w, x + w)
@@ -1723,7 +1723,7 @@ fn a_query_on_a_wide_interval_trim_image_is_given_no_side() {
         }
     });
     let trim = sheet.trim(&image, lift);
-    let cells = bezier_cells(&sheet.chart.map_scalar(lift)).unwrap();
+    let cells = bezier_cells(&sheet.chart.fixture_at(lift)).unwrap();
     let sided = (0..64)
         .filter(|k| {
             let [u, v] = sheet.at(0.25 + 0.5 * (f64::from(*k) + 0.5) / 64.0, 1.0 + 3e-11);
@@ -1798,7 +1798,7 @@ fn a_halving_is_the_kernels_cut_at_the_half_bit_for_bit() {
             &format!("case {case}, degree {p}, f64, {replay}"),
         );
         agrees(
-            &image.map_scalar(lift),
+            &image.fixture_at(lift),
             origin.map(lift),
             &format!("case {case}, degree {p}, Interval, {replay}"),
         );
@@ -1864,7 +1864,7 @@ fn a_cell_with_a_weight_not_shown_positive_has_no_floor_and_its_chart_no_cells()
             vec![1.0, 0.7, 1.0, 1.0],
         )
         .unwrap()
-        .map_scalar(|x| {
+        .fixture_at(|x| {
             #[allow(clippy::float_cmp)] // the chart's one weight of 0.7
             if x == 0.7 { w } else { lift(x) }
         })
@@ -1888,7 +1888,7 @@ fn a_cell_with_a_weight_not_shown_positive_has_no_floor_and_its_chart_no_cells()
     // keeps its cell's floor the poison.
     let mut plain = bezier_cells(
         &chart(lift(0.7))
-            .map_scalar(<geom_core::Interval as geom_core::spline::SpanLocate>::value_channel),
+            .fixture_at(<geom_core::Interval as geom_core::spline::SpanLocate>::value_channel),
     )
     .unwrap();
     plain[0].net[1][3] = -0.7;

@@ -95,6 +95,62 @@ Ev: "the concept is good, and i'm glad that the early numbers look alright!", wi
 
 The design question on this row is closed. What it waits on is the bracket unit (`bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand`), which brings the lanes' lifts to the door's bracket as a named interim; the lanes computing at the pair is `param-box-certification-of-implicit-quantities` and this row together.
 
+## Built census of the lanes' bracket reads (2026-12-13, two-doors)
+
+Built, not read or swept: `boxfinish/two-doors` sealed the bound of the 22 generic sites that read stored geometry's brackets as `Interval` (then `lift::Certified` and `Interval::from_certified` through `map_scalar`) to `f64` and `Interval` only, and propagated it up through every generic caller, one `cargo check --workspace --all-targets --all-features` per round, until it stopped at concrete trait impls. It stops at `Sym` and at the probe, through these impls:
+
+- geom-brep `within_band.rs`: `ScalarLanes for Sym<T>` (`edge_operand`, then `stages`, then `read`).
+- geom-brep `certify.rs`: `NurbsLane<Sym<T>>::admit_stored`; `curve_face/store.rs`: `NurbsLane<Probe>::admit_stored`.
+- topo `props.rs`: `AtRestPolicy for Sym<T>` and `for Probe` (`quad_lane()`, `QuadLane::certified()`); `FinishedBody::Scalar` into the clearance engine; `validate.rs` `CertifiedLanes::held` (seven sites).
+
+The functions the bound reached (42 functions and impls: 33 in geom-brep, 9 in topo), by file:
+
+  - `geom-brep/src/carrier_net.rs`: `carrier_net`, `enclosing_net`, `framed_carrier_net`, `framed_span_net`
+  - `geom-brep/src/certify.rs`: `at`, `impl NurbsLane<T>`, `run_checks`
+  - `geom-brep/src/curve_face/spline_face.rs`: `isolate`
+  - `geom-brep/src/edge_nurbs.rs`: `analytic_edge_limbs`, `analytic_rung3`, `curved_nurbs_limbs`, `nurbs_pair_limbs`, `plane_nurbs_incidence`, `plane_nurbs_limbs`, `residual_nurbs_limbs`, `tangent_touch_limb`, `tangent_witness_limb`
+  - `geom-brep/src/fitted_lane.rs`: `impl FittedLane<T>`
+  - `geom-brep/src/intersect/section_bounds.rs`: `tube_bounds`
+  - `geom-brep/src/pcurve_cache.rs`: `impl Limb2Net<'c, T>`, `impl geom_core::CertifyHalf<T> for RowAtRest<'_, T>`, `limb2_offset_sup`, `read`, `touch_enclosure`
+  - `geom-brep/src/ssi.rs`: `certify_rung3`
+  - `geom-brep/src/ssi/certify.rs`: `analytic_limbs`, `carrier_chart_round`, `certify_branch`, `incidence_limbs`, `nurbs_limbs`
+  - `geom-brep/src/within_band.rs`: `edge_operand`, `read`, `stages`
+  - `topo/src/clearance.rs`: `ask`, `impl Question<T> for Bracket`, `lifted_rows`, `run`, `window_of`
+  - `topo/src/props.rs`: `classify_body`, `impl QuadLane<T>`
+  - `topo/src/props/quad_lane.rs`: `cut_face_lane`, `material_sign`
+
+The 22 sites, which now read through one named read, `geom_core::scalar_map::Reads::read_brackets` (`CertifiedEnclosure::bracket_read`: the inclusion's point at `f64`, itself at `Interval`, the probe's `f64` point, and at `Sym` the value's own enclosure, marked owed to this row at its definition):
+
+- topo `clearance.rs`: `carrier_lifted`, `posed_extents_holding`, `boundary_of`, `row_of`, `row_at_interval`, `iso_of` (through `certified_lift`'s `Lift::brackets`).
+- topo `cell_region.rs`: `cell_region`, `lift_boundary`.
+- topo `props/quad_lane.rs`: `closed_form` (2), `rotational_face` (2), `rim_face`, `lift_carrier`.
+- geom-brep `carrier_net.rs`: `harmonic` (3); `pcurve_cache.rs`: `projected_hull_lane`, `fitted_lane`; `intersect/section_bounds.rs`: `witness`; `curve_face/spline_face.rs`: `Path::of`; `props/quad/projected_edge.rs`: `of_image`.
+
+Nothing moved: this unit names the read and leaves every lane where it was; the lanes reading at the pair is this row and `param-box-certification-of-implicit-quantities`.
+
+## The lanes' bracket reads, re-listed on the merged tree (2026-12-19, two-doors fix pass)
+
+The list above is from 2026-12-13. This is the same census on PR 9104's head after it merged main at `4e3fa7b13b`. Each site reads through `geom_core::scalar_map::Reads::read_brackets` (or `_whole`), which is now opt-in per record. A loop edge and a traversed carrier are each read by one read of the whole record, no longer the carrier by its brackets beside a closure for the rest.
+
+- topo `clearance.rs`: `carrier_lifted` (2), `posed_extents_holding`, `boundary_of`, `row_of`, `row_at_interval`, `iso_of`, all through `certified_lift`'s `Lift::brackets`.
+- topo `cell_region.rs`: `cell_region`, `lift_boundary`.
+- topo `props/quad_lane.rs`:
+  - `closed_form` (the surface, and its loop edges through `certified_edge`);
+  - `rotational_face` (a net, and its spiric and loop edges through `certified_edge`);
+  - `rim_face` (its edges through `certified_edge`), which no longer reads a carrier itself;
+  - `certified_edge` (one read of a `LoopEdge`), new with main's `certified_edge`;
+  - `certified_traversed` (one read of a carrier and its span: the loop winding's, through `QuadLane::lift_traversed`).
+  - `lift_carrier` is gone.
+- topo `props.rs`: `region_carries`, through `QuadLane::lift_edge`.
+- geom-brep:
+  - `carrier_net.rs`: `harmonic` (2: a conic carrier, a spiric's frame);
+  - `pcurve_cache.rs`: `projected_hull_lane`, `fitted_lane`;
+  - `intersect/section_bounds.rs`: `witness`;
+  - `curve_face/spline_face.rs`: `Path::of`;
+  - `props/quad/projected_edge.rs`: `of_image`;
+  - `ssi/certify.rs:2837`: `chart_partner_form` (`read_brackets_whole` of a frame at an `Exact` scalar).
+- geom `curves/boxes.rs:172`: `lifted`, a conic carrier projected and then read as its brackets.
+
 ## `injective` is crossed at width (2026-12-20, EMBED)
 
 M29 found `injective` never crossed at width. Two `editor-core`
@@ -122,3 +178,5 @@ documents cross it: `a_taken_slab_over_a_box_is_never_refused_as_a_flip`
   `door_bracket` is the door's, read only where the value moves. When
   both are in, the bracket read at `Sym` is the place this row's
   interim lands, and the two should be one read.
+
+- 2026-12-20 — moved from BOXFINISH to READREACH now that PR 9104 (the two doors) has landed (READREACH plan, "stays on BOXFINISH while PR 9104 edits that row").

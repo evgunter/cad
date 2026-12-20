@@ -624,7 +624,7 @@ mod tests {
         use geom_core::interval::certification::Certification;
         let iv = super::super::bracket::pt;
         let lane = super::super::rational_rim::rational_edge_q(
-            &rational.map_scalar(iv),
+            &rational.fixture_at(iv),
             iv(0.1),
             iv(0.9),
             true,

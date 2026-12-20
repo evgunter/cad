@@ -473,7 +473,8 @@ pub mod test_support {
         };
         let spec = approx
             .surface()
-            .spec_at(geom_core::test_support::fixture::<T>);
+            .fixture_at(geom_core::test_support::fixture::<T>)
+            .spec();
         crate::SurfaceSlot::stale_for_tests(spec, held, classified)
     }
 

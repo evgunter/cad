@@ -4063,6 +4063,7 @@ fn refusal(e: SsiError) -> PlaneNurbsRefusal {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use geom_core::FileCoincidence;
+    use geom_core::scalar_map::Included as _;
     use geom_core::spline::KnotVector;
 
     use crate::exact_q::Q;
@@ -4771,7 +4772,7 @@ mod tests {
             vec![w; ctl.len()],
         )
         .unwrap()
-        .map_scalar(Interval::from_f64);
+        .included::<geom_core::Interval>();
         let (a, b) = (0.1, 0.55);
         let piece = edge_piece(&carrier, a, b).unwrap();
         assert_eq!(piece.domain(), (a, b));
@@ -4820,7 +4821,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         }
-        .map_scalar(geom_core::lift::Stated(&lift));
+        .fixture_at(geom_core::lift::Stated(&lift));
         let wall = Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
@@ -4828,13 +4829,13 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         }
-        .map_scalar(geom_core::lift::Stated(&lift));
+        .fixture_at(geom_core::lift::Stated(&lift));
         let edge = |d: f64| {
             let line = Curve3::line(
                 Point3::new(0.0, 0.0, 0.0),
                 geom::stated_direction(Vec3::new(1.0, d, 0.0)),
             )
-            .map_scalar(geom_core::lift::Stated(lift));
+            .fixture_at(geom_core::lift::Stated(lift));
             analytic_edge_limbs(&line, (lift(0.0), lift(1.0)), &floor, &wall, band)
         };
         assert_eq!(edge(0.0), Ok(()));
@@ -4883,12 +4884,12 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         }
-        .map_scalar(geom_core::lift::Stated(&lift));
+        .fixture_at(geom_core::lift::Stated(&lift));
         // Off the wall by 1e-6 at its start and by 3e-6 at its end: the
         // chord between them, its span in metres.
         let (chord, len) =
             geom::Line::chord(Point3::new(0.0, 1e-6, 0.0), Point3::new(1.0, 3e-6, 0.0));
-        let line = Curve3::Line(chord).map_scalar(geom_core::lift::Stated(lift));
+        let line = Curve3::Line(chord).fixture_at(geom_core::lift::Stated(lift));
         let ends = line_plane_ends(&line, (lift(0.0), lift(len)), &wall).unwrap();
         let reach = |got: Option<Result<MarginDiag, AnalyticRung3Refusal>>| match got {
             Some(Err(AnalyticRung3Refusal::Limb { margin, .. })) => margin.readable().to_string(),
@@ -4970,10 +4971,10 @@ mod tests {
         assert!(at_f64.is_err(), "f64: {at_f64:?}");
         let lift = geom_core::Interval::from_f64;
         let at_iv = analytic_edge_limbs(
-            &line.map_scalar(geom_core::lift::Stated(lift)),
+            &line.fixture_at(geom_core::lift::Stated(lift)),
             (lift(0.0), lift(10.0)),
-            &tilted.map_scalar(geom_core::lift::Stated(&lift)),
-            &floor.map_scalar(geom_core::lift::Stated(&lift)),
+            &tilted.fixture_at(geom_core::lift::Stated(&lift)),
+            &floor.fixture_at(geom_core::lift::Stated(&lift)),
             band,
         );
         assert!(at_iv.is_err(), "Interval: {at_iv:?}");
@@ -5031,10 +5032,10 @@ mod tests {
         assert!(escalates(&at_f64), "f64: {at_f64:?}");
         let lift = geom_core::Interval::from_f64;
         let at_iv = analytic_edge_limbs(
-            &line.map_scalar(geom_core::lift::Stated(lift)),
+            &line.fixture_at(geom_core::lift::Stated(lift)),
             (lift(0.0), lift(1.0)),
-            &wall.map_scalar(geom_core::lift::Stated(&lift)),
-            &floor.map_scalar(geom_core::lift::Stated(&lift)),
+            &wall.fixture_at(geom_core::lift::Stated(&lift)),
+            &floor.fixture_at(geom_core::lift::Stated(&lift)),
             band,
         );
         assert!(escalates(&at_iv), "Interval: {at_iv:?}");
@@ -5062,7 +5063,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         }
-        .map_scalar(geom_core::lift::Stated(&lift));
+        .fixture_at(geom_core::lift::Stated(&lift));
         let floor = Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
@@ -5070,7 +5071,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         }
-        .map_scalar(geom_core::lift::Stated(&lift));
+        .fixture_at(geom_core::lift::Stated(&lift));
         let line = Curve3::line(
             Point3::new(lift(0.0), Interval::from_bounds(-2e-9, 2e-9), lift(0.0)),
             geom_core::UnitVec3::exact_x(),

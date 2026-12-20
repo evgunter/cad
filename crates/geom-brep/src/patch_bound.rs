@@ -1275,6 +1275,7 @@ fn on_window<X>(su: Span<'_>, sv: Span<'_>, at: impl Fn(usize, usize) -> X) -> V
 #[allow(clippy::expect_used, clippy::panic)]
 pub(crate) mod tests {
     use super::*;
+    use geom_core::scalar_map::Included as _;
     use geom_core::spline::weight_scale::pow2_scaled;
 
     /// **The rational arm reads a crease as the end of one span and the
@@ -1717,7 +1718,7 @@ pub(crate) mod tests {
             // piece, so the cell there reads the conservative zero.
             ("rational strong v", strong_v(), RATIONAL_CERT_SPLITS, false),
         ] {
-            let lifted = n.map_scalar(<Interval as geom_core::Real>::from_f64);
+            let lifted = n.included::<geom_core::Interval>();
             let cells = patch_cells_refined(&n, splits).expect("covered");
             let mut worst = f64::INFINITY;
             for c in &cells {
