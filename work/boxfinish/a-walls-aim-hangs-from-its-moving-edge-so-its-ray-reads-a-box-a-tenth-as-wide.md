@@ -105,19 +105,22 @@ So of the row's three readings the advance and the turn are lifted to
 edge gap is now the first stop past `± 0.12`. The span test of an
 upright edge (`side_at_infinity_edge_span`) is not reached.
 
-**The smallest unit that would close it.** Pose the ray's gap from a
-line edge as a form the read door can certify. Today it is
-`census::ee_lines_closest`'s gap: `|e·n|/s` (`gap_from_ends`, with `s`
-the root of `|d × e|²`) less a hand rounding charge (marked
-`bare-rounding: re-pose`), taken from each of four end pairs and
-intersected by `max`/`min` (`both_enclose`), then clipped at `0`. The
-absolute value, the root, the charge and the four-way intersection each
-keep the read from seeing what every member has: a gap of `0.19`. The
-box encloses `[0, 0.88]` at `± 0.25`. Read the decision "the ray passes
-in band of the edge" as the sign of `(e·n)² − (band·s)²`, one end pair,
-no charge. That is a polynomial in the parameters whose expression the
-read door encloses. Then re-take the winding at `± 0.12`, which is the
-next stop. No design fork: comparing a distance's square against the
-band's square is an arithmetic identity. The row's other arm, a wall's
-aim stepped from an edge that does not move, is HONEJOIN's ground and
-still open as an alternative.
+**The smallest unit that would close it.** The gap is
+`census::ee_lines_closest`'s: `|e·n|/s` (`gap_from_ends`, `s` the root
+of `|d × e|²`) less a hand rounding charge (marked
+`bare-rounding: re-pose`), taken from four end pairs and intersected by
+`max`/`min` (`both_enclose`), clipped at `0`. Every member's gap is
+`0.19`, and the read encloses `[0, 0.88]` at `± 0.25`. Under ERROR-DESIGN
+E12 (no site re-spelled for the box's sake) the site is not to be
+re-posed into a form the door reads. The unit is therefore the door's.
+Trace which part of this expression the read's certified enclosure does
+not carry (the absolute value, the root, the four-way `max`/`min`, or
+the charge, which is owed a re-posing on its own account and is
+probably not the box's), and make the tier enclose it. Then re-take the
+winding at `± 0.12`, which is the next stop. The trace is not taken
+here.
+The design fork, stated and not weighed: whether the read door's
+expression enclosure carries piecewise operations (`abs`, `max`, `min`)
+and roots, or such a margin is read as opaque. The row's other arm, a
+wall's aim stepped from an edge that does not move, is HONEJOIN's
+ground and is still an alternative; it changes where aims land at `f64`.
