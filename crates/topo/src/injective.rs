@@ -7240,6 +7240,7 @@ fn beside_line<'a>(
     };
     let alone = Piece {
         local: &local,
+        toward: piece.toward.filter(|&i| i != w),
         ..*piece
     };
     let read = present_chart_in(&alone, near_edges, near_vertices, band, posed).ok()?;

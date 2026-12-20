@@ -150,8 +150,18 @@ fn posed<T: Scalar>(body: &topo::AtRestBody<T>) -> Vec<(&'static str, topo::AtRe
     ]
 }
 
-/// Every solid of `op`'s result, in every pose, is `Embedded`.
-fn every_pose_is_embedded<T: Scalar>(scalar: &str, op: &str) {
+/// A verdict, as a row pins it: `Embedded`, or the refusal's two faces,
+/// its shared cell and its arm.
+fn read(verdict: &Embedding) -> String {
+    match verdict {
+        Embedding::Embedded => "Embedded".into(),
+        other => format!("{other:?}"),
+    }
+}
+
+/// Every solid of `op`'s result in every pose is `Embedded`, but for
+/// those `pinned` names, `(pose, the refusal)`, which refuse as named.
+fn every_pose_holds<T: Scalar>(scalar: &str, op: &str, pinned: &[(&str, &str)]) {
     let (a, b) = operands::<T>();
     let got = match op {
         "∪" => topo::union(&a, &b, tol()),
@@ -162,6 +172,7 @@ fn every_pose_is_embedded<T: Scalar>(scalar: &str, op: &str) {
         panic!("{scalar}, {op}: builds, got {got:?}");
     };
     let band = geom_core::Band::linear(tol()).unwrap();
+    let mut refused: Vec<(&str, String)> = Vec::new();
     for (pose, body) in posed(&res.body) {
         let of = body.geometric();
         for (solid, _) in of.body().solids() {
@@ -170,41 +181,45 @@ fn every_pose_is_embedded<T: Scalar>(scalar: &str, op: &str) {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 1 << 16,
             };
-            let verdict = topo::clearance::embedded(&of, faces, band, budgets).verdict;
-            assert!(
-                matches!(verdict, Embedding::Embedded),
-                "{scalar}, {op}, {pose}, {solid:?}: embedded, got {verdict:?}"
-            );
+            let verdict = read(&topo::clearance::embedded(&of, faces, band, budgets).verdict);
+            if verdict != "Embedded" {
+                refused.push((pose, verdict));
+            }
         }
     }
+    let want: Vec<(&str, String)> = pinned.iter().map(|&(p, v)| (p, v.to_string())).collect();
+    assert_eq!(
+        refused, want,
+        "{scalar}, {op}: every solid in every pose is Embedded but those pinned"
+    );
 }
 
 #[test]
-fn the_union_is_embedded_in_every_pose_at_f64() {
-    every_pose_is_embedded::<f64>("f64", "∪");
+fn the_union_holds_in_every_pose_at_f64() {
+    every_pose_holds::<f64>("f64", "∪", &[]);
 }
 
 #[test]
-fn the_union_is_embedded_in_every_pose_at_interval() {
-    every_pose_is_embedded::<Interval>("Interval", "∪");
+fn the_union_holds_in_every_pose_at_interval() {
+    every_pose_holds::<Interval>("Interval", "∪", &[]);
 }
 
 #[test]
-fn the_intersection_is_embedded_in_every_pose_at_f64() {
-    every_pose_is_embedded::<f64>("f64", "∩");
+fn the_intersection_holds_in_every_pose_at_f64() {
+    every_pose_holds::<f64>("f64", "∩", &[]);
 }
 
 #[test]
-fn the_intersection_is_embedded_in_every_pose_at_interval() {
-    every_pose_is_embedded::<Interval>("Interval", "∩");
+fn the_intersection_holds_in_every_pose_at_interval() {
+    every_pose_holds::<Interval>("Interval", "∩", &[]);
 }
 
 #[test]
-fn the_difference_is_embedded_in_every_pose_at_f64() {
-    every_pose_is_embedded::<f64>("f64", "∖");
+fn the_difference_holds_in_every_pose_at_f64() {
+    every_pose_holds::<f64>("f64", "∖", &[]);
 }
 
 #[test]
-fn the_difference_is_embedded_in_every_pose_at_interval() {
-    every_pose_is_embedded::<Interval>("Interval", "∖");
+fn the_difference_holds_in_every_pose_at_interval() {
+    every_pose_holds::<Interval>("Interval", "∖", &[]);
 }
