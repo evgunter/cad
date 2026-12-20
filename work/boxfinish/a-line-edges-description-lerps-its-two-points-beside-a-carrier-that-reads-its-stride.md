@@ -85,3 +85,26 @@ The description of a swept line holds the line's stride
 as `a + (s·length)·director`, with each reader above moved; a row that
 reads a line edge's description and its carrier at one parameter over a
 box and finds them one form.
+
+## 2026-12-20: re-taken after the two doors
+
+**STANDS.** Neither door touches it: from the line pair's merge
+(`e60d1d2db0`) to main `3cee88e99a`, `geom_brep::mapped`
+(`SketchSegment::Line { a, b } => a.lerp(b, s)`, mapped.rs:123) and
+`sweep::swept` (`sketch_segment`, swept.rs:658, writes `{ a, b }`;
+`placed_segment_spec_about`, swept.rs:839, lays the carrier on the
+stride) have no diff. The read door changes what a read of the two
+spellings' difference answers, not that the edge holds the line twice.
+The closing row (a description and a carrier read at one parameter
+over a box and found one form) is not written, so there is no number to
+re-take.
+
+**The smallest unit that would close it** is the row's own: a
+`SketchSegment::Line` that holds the stride (`{ a, stride }` or a
+variant beside it), evaluated as `a + (s·length)·director`, with the
+readers in the row's table moved (`sweep::skin::segment_curve` is the
+one that derives from the two points; the rest pass or interpolate),
+and the closing row. No design fork beyond the row's: the endpoint
+authority moves from the lerp's exactness at `s = 1` to the stride's
+mint, which the line pair already pins
+(`a_placed_lines_carrier_ends_at_its_far_vertex_from_the_minted_stride`).

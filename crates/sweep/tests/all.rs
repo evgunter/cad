@@ -72,6 +72,8 @@ mod a_blend_names_a_line_contact_as_its_site;
 mod a_blend_reads_the_wedge_through_the_one_fold;
 #[path = "a_body_on_a_rods_cap_glues_as_its_rim_reads.rs"]
 mod a_body_on_a_rods_cap_glues_as_its_rim_reads;
+#[path = "a_boxed_filleted_rectangle_keeps_its_fillet_axes.rs"]
+mod a_boxed_filleted_rectangle_keeps_its_fillet_axes;
 #[path = "a_carried_record_no_reading_covers.rs"]
 mod a_carried_record_no_reading_covers;
 #[path = "a_circle_of_one_radius_elsewhere_is_no_rim.rs"]
@@ -1573,6 +1575,8 @@ mod an_aimed_ray_keeps_its_line_over_a_box;
 mod an_aimed_ray_over_boxed_door_bodies;
 #[path = "join_lever_is_the_joined_edge.rs"]
 mod join_lever_is_the_joined_edge;
+#[path = "remeasure_after_the_doors.rs"]
+mod remeasure_after_the_doors;
 #[path = "review_4737_span_probes.rs"]
 mod review_4737_span_probes;
 #[path = "side_reader_aims_ask_nothing.rs"]

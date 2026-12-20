@@ -57,6 +57,8 @@ mod common;
 mod a_boxed_rectangle_validates;
 #[path = "a_far_arcs_lens_reads_its_own_width.rs"]
 mod a_far_arcs_lens_reads_its_own_width;
+#[path = "a_filleted_rectangle_along_its_axes_validates_over_a_box.rs"]
+mod a_filleted_rectangle_along_its_axes_validates_over_a_box;
 #[path = "a_fillets_run_in_reaches_its_end.rs"]
 mod a_fillets_run_in_reaches_its_end;
 #[path = "a_lifted_direction_encloses_a_unit.rs"]
