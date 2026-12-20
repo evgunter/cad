@@ -178,6 +178,9 @@ mod contain_loop;
 pub mod containment;
 pub mod copy_out;
 mod over_base;
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+mod over_base_review_rows;
 pub use over_base::OverBase;
 pub mod cover;
 pub mod entity;

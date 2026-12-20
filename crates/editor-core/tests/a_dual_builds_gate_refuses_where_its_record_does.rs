@@ -66,7 +66,7 @@ fn copies_apart(name: &'static str, x: [f64; 2], op: Option<u8>) -> (&'static st
 }
 
 /// The documents compared: the corpus, and the refusing ones.
-fn documents() -> Vec<(&'static str, ProfileDoc)> {
+pub(crate) fn documents() -> Vec<(&'static str, ProfileDoc)> {
     let mut docs: Vec<_> = corpus::documents()
         .into_iter()
         .map(|d| (d.name, d.doc))
