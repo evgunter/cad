@@ -14067,6 +14067,35 @@ mod lens_pencil_rows {
         );
     }
 
+    /// Reviewer probe (flat-cone review): arc 0's plane side over the
+    /// lens's cells, re-posed and as built, against the side's rate
+    /// sampled at f64 over the presented rectangle.
+    #[test]
+    fn review_lens_plane_side_against_its_sampled_rate() {
+        let (posed, node) = re_posed_lens();
+        let built = node_lens(1.0, 0.5, 0.0);
+        for (what, done, at) in [
+            ("re-posed", &posed, node),
+            ("as built", &built, Point3::new(1.0, 0.0, 0.0)),
+        ] {
+            for s in [0.75, 1.5, 1.6, 1.7, 1.8] {
+                let got = on_node_in(
+                    done,
+                    1.0,
+                    at,
+                    band(),
+                    None,
+                    [[0.0, s], [0.0, s]],
+                    [[-s, 0.0], [0.0, s]],
+                    |x, y, near, poses| {
+                        injective::review_pencil_plane_truth(x, y, near, 0, band(), poses.0)
+                    },
+                );
+                println!("[review-lens] {what} s {s}: {got:?}");
+            }
+        }
+    }
+
     fn certified(what: &str, o: &Outcome) {
         assert!(
             matches!(o, Outcome::Certified { .. }),

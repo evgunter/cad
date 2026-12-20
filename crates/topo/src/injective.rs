@@ -3595,7 +3595,25 @@ impl<'a> Presented<'a> {
         let j = self
             .surface
             .jet_along(n, (u.lo(), u.hi()), (v.lo(), v.hi()))?;
-        Some(match self.map {
+        let mut map = self.map;
+        if geom::surfaces::along::review_mut("transpose")
+            && let Map::Affine { o, a, b } = map
+        {
+            map = Map::Affine {
+                o,
+                a: [a[0], b[0]],
+                b: [a[1], b[1]],
+            };
+        }
+        let j = if geom::surfaces::along::review_mut("xterm") {
+            geom::surfaces::JetAlong {
+                duv: at(0.0),
+                ..j
+            }
+        } else {
+            j
+        };
+        Some(match map {
             Map::Chart => [j.du, j.dv, j.duu, j.duv, j.dvv],
             Map::Affine { a, b, .. } => [
                 j.du * a[0] + j.dv * a[1],
@@ -18551,6 +18569,18 @@ fn rates_on<const N: usize>(
         && let Some([fx, fy, fxx, fxy, fyy]) = p.jet_along(n, x, y)
         && let Some([mx, my, ..]) = p.jet_along(n, (xm, xm), (ym, ym))
     {
+        if geom::surfaces::along::review_mut("framedonly") {
+            return axes.map(|axis| match axis {
+                Axis::U => fx,
+                Axis::V => fy,
+            });
+        }
+        if geom::surfaces::along::review_mut("centredx") {
+            return axes.map(|axis| match axis {
+                Axis::U => meet(fx, mx + fxx * sx),
+                Axis::V => meet(fy, my + fyy * sy),
+            });
+        }
         return axes.map(|axis| match axis {
             Axis::U => meet(fx, mx + fxx * sx + fxy * sy),
             Axis::V => meet(fy, my + fxy * sx + fyy * sy),
@@ -18981,7 +19011,9 @@ pub(crate) mod rates_on_rows {
 /// restricted weight not certified positive, or a cone's lever not
 /// certified positive), the centred form.
 fn on_side(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option<Interval> {
-    if let Map::Chart = p.map {
+    if let Map::Chart = p.map
+        && !geom::surfaces::along::review_mut("onside")
+    {
         let circle = match (x.0 == x.1, y.0 == y.1) {
             (true, false) => iso_circle(p.surface, Axis::U, x.0).map(|c| (c, y)),
             (false, true) => iso_circle(p.surface, Axis::V, y.0).map(|c| (c, x)),
@@ -21877,6 +21909,69 @@ pub(crate) fn pencil_plane_read(
         return None;
     };
     Some(plane_side(&q, rim, arc_plane(rim)?))
+}
+
+/// Reviewer probe (flat-cone review): [`pencil_plane_read`], and the
+/// side's rate `n·Φ_w·s` sampled at `f64` mids over the presented
+/// rectangle's 41×41 grid, `(min, max)`.
+#[cfg(test)]
+pub(crate) fn review_pencil_plane_truth(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    arc: usize,
+    band: Band,
+    faces: &FacePoses,
+) -> Option<(Result<Sign, Unsided>, (f64, f64), String)> {
+    let v = lens(x, y, near, band)?;
+    let arcs: Vec<usize> = near
+        .side(false)
+        .into_iter()
+        .filter(|&i| x.boundary.edges[i].ends.contains(&v))
+        .collect();
+    let rim = &x.boundary.edges[*arcs.get(arc)?];
+    let ends: Vec<VertexKey> = rim
+        .ends
+        .into_iter()
+        .filter(|w| near.vertices.contains(w))
+        .collect();
+    let poses = Poses::of(faces);
+    let Ok(Presentation::Of(q)) = present(x, &[arcs[arc]], &ends, band, &poses) else {
+        return None;
+    };
+    let plane = arc_plane(rim)?;
+    let read = plane_side(&q, rim, plane);
+    let Zero::Curve(s, _) = &q.zero else {
+        return None;
+    };
+    let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+    const N: u32 = 40;
+    for i in 0..=N {
+        for k in 0..=N {
+            let xx = q.x.0 + (q.x.1 - q.x.0) * f64::from(i) / f64::from(N);
+            let yy = q.y.0 + (q.y.1 - q.y.0) * f64::from(k) / f64::from(N);
+            let (u, v) = q.chart(at(xx), at(yy));
+            let j = q.surface.jet(u, v);
+            let (a, b) = match q.map {
+                Map::Chart => ([at(1.0), at(0.0)], [at(0.0), at(1.0)]),
+                Map::Affine { a, b, .. } => (a, b),
+            };
+            let d = match s.axis() {
+                Axis::U => a,
+                Axis::V => b,
+            };
+            let f = j.du * d[0] + j.dv * d[1];
+            let r = plane.1.dot(f) * at(Side::into(*s));
+            let m = geom::mid_param(r.lo(), r.hi());
+            lo = lo.min(m);
+            hi = hi.max(m);
+        }
+    }
+    let shape = format!(
+        "map {:?} x {:?} y {:?} side {:?} surface {:?}",
+        q.map, q.x, q.y, s, q.surface
+    );
+    Some((read, (lo, hi), shape))
 }
 
 /// **Whether two stuck parts are stuck at a common point both cells

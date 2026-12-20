@@ -12928,3 +12928,98 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "each tube reads as pinned: {wrong:#?}");
 }
+
+// ---- Reviewer probe (flat-cone review) ---------------------------------
+
+/// Half bodies of revolution (a cone, a quarter ball, a half torus tube),
+/// Partial(π) about y, with one plane face tipped about a line edge it shares
+/// with another plane face, by each angle, as built and turned, at both scalars.
+/// Prints each verdict class; asserts only that a tip of zero holds. Read by hand.
+#[test]
+fn review_tipped_half_revolutions() {
+    use core::f64::consts::PI;
+    fn half<T: Scalar>(kind: &str) -> Body<T> {
+        let p = |x: f64, y: f64, b: f64| (Point2::new(T::from_f64(x), T::from_f64(y)), T::from_f64(b));
+        let verts = match kind {
+            "cone" => vec![p(0.0, 0.0, 0.0), p(1.1, 0.0, 0.0), p(0.0, 0.9, 0.0)],
+            "ball" => vec![p(0.0, 0.0, 0.0), p(1.0, 0.0, (PI / 8.0).tan()), p(0.0, 1.0, 0.0)],
+            _ => vec![p(0.9, 0.0, 0.0), p(1.7, 0.0, 1.0)],
+        };
+        revolved_about_y_at::<T>(verts, Revolution::Partial(T::from_f64(PI)), tol())
+    }
+    fn posed<T: Scalar>(body: Body<T>, pose: usize) -> Body<T> {
+        let m = match pose {
+            0 => return body,
+            1 => geom_core::Affine3::rotation_about_axis(
+                Point3::new(0.3, -0.2, 0.1),
+                geom_core::Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+                0.7,
+            ),
+            _ => geom_core::Affine3::rotation_about_axis(
+                Point3::new(0.0, 0.0, 0.0),
+                geom_core::Vec3::new(0.0, 0.0, 1.0),
+                0.3,
+            ),
+        };
+        let rigid = geom_core::test_support::rigid(&m, tol()).map_scalar(T::from_f64);
+        topo::transform_rigid(&body, &rigid).expect("turns")
+    }
+    // (plane face, its line hinge shared with another plane face)
+    fn hinges<T: Scalar>(body: &Body<T>) -> Vec<(FaceKey, topo::EdgeKey)> {
+        let mut out = Vec::new();
+        for (f, _) in body.faces() {
+            if !matches!(surface(body, f), Surface::Plane { .. }) {
+                continue;
+            }
+            for (ek, _) in body.edges() {
+                let [fa, fb] = topo::edge_faces(body, ek);
+                let other = if fa == f { fb } else if fb == f { fa } else { continue };
+                if other == f || !matches!(surface(body, other), Surface::Plane { .. }) {
+                    continue;
+                }
+                out.push((f, ek));
+            }
+        }
+        out
+    }
+    fn ask<T: Scalar>(kind: &str, scalar: &str, which: usize, angle: f64, pose: usize) {
+        let body = half::<T>(kind);
+        let hs = hinges(&body);
+        let Some(&(f, e)) = hs.get(which) else {
+            println!("[review-tip] {kind} hinge {which}: none ({} hinges)", hs.len());
+            return;
+        };
+        let report = if angle == 0.0 {
+            injective(&posed(body, pose), None, BUDGET)
+        } else {
+            let tipped = posed(tipped_about(&body, f, e, angle), pose);
+            injective_on(&topo::Geometric::fixture(&tipped), None, BUDGET)
+        };
+        println!(
+            "[review-tip] {kind} hinge {which}/{} angle {angle} pose {pose} {scalar}: {} {:?}",
+            hs.len(),
+            class(&report.verdict),
+            report.receipt
+        );
+        if angle == 0.0 {
+            assert!(matches!(report.verdict, BoundVerdict::Holds), "{kind} untipped pose {pose} {scalar} holds");
+        }
+    }
+    let only = std::env::var("REVIEW_TIP").ok();
+    for kind in ["cone", "ball", "torus"] {
+        if only.as_deref().is_some_and(|o| o != kind) {
+            continue;
+        }
+        for which in 0..2 {
+            for angle in [0.0, 0.05, -0.05, 0.002, -0.002] {
+                if angle == 0.0 && which > 0 {
+                    continue;
+                }
+                for pose in 0..3 {
+                    ask::<f64>(kind, "f64", which, angle, pose);
+                    ask::<Interval>(kind, "Interval", which, angle, pose);
+                }
+            }
+        }
+    }
+}
