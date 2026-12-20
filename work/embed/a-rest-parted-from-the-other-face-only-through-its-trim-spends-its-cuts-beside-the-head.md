@@ -143,6 +143,8 @@ Both are edge `9v1` from `(-1, -1, 0)` to the apex, read against face
     which it is not.
   - A projection taken about a point of the plane near the part would
     shorten the lever, but it needs that point decided on the plane.
-    That is a means question, not settled here.
+    That is a means question, not settled here: filed as
+    `the-projection-onto-an-interval-plane-is-as-wide-as-its-normals-width-times-the-lever`
+    (P3).
 - `rest_rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width`
   stands down under ε = 1e-10 and says why.
