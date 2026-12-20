@@ -848,8 +848,11 @@ pub(crate) fn ring_decks<T: Decide>(
 /// Why [`chart_side`] reads no side off a spline face's loops.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum ChartSideUnread {
-    /// A loop's lift or chain is not read ([`TrimChart::chain`]): a loop
-    /// that winds a closed channel bounds no chart polygon.
+    /// A loop's stored rows do not lift ([`Lift::read`]): a row unstored,
+    /// or a joint element missing.
+    Unlifted,
+    /// A loop's chain is not read ([`TrimChart::chain`]): a loop that
+    /// winds a closed channel bounds no chart polygon.
     Chain(SplineTrimGap),
     /// The signed area's enclosure holds zero at the finest cut
     /// ([`AREA_PIECES`]).
@@ -881,10 +884,11 @@ const AREA_PIECES: usize = 1 << 12;
 ///
 /// # Errors
 ///
+/// [`ChartSideUnread::Unlifted`] where a loop's rows do not lift;
 /// [`ChartSideUnread::Chain`] where the face is pending, the chart states
-/// no period where it is decided closed, or a loop's lift or chain is not
-/// read; [`ChartSideUnread::Undecided`] where the enclosure still holds
-/// zero at the finest cut.
+/// no period where it is decided closed, or a loop's chain is not read;
+/// [`ChartSideUnread::Undecided`] where the enclosure still holds zero at
+/// the finest cut.
 pub(crate) fn chart_side<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
@@ -900,8 +904,7 @@ pub(crate) fn chart_side<T: Decide>(
     let sheet = TrimChart::of(surface, chart, band).map_err(ChartSideUnread::Chain)?;
     let mut pieces = Vec::new();
     for (lk, _, role) in view.loops() {
-        let lift = Lift::read(body, lk)
-            .map_err(|_| ChartSideUnread::Chain(SplineTrimGap::NoClosedLift))?;
+        let lift = Lift::read(body, lk).map_err(|_| ChartSideUnread::Unlifted)?;
         // A ring with no row is a point and bounds no area.
         if lift.is_empty() && !role.is_outer() {
             continue;
