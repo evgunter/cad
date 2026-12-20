@@ -110,6 +110,21 @@ impl<T: Real> LocusCertificate<T> {
         }))
     }
 
+    /// **The band its limbs decided at**: limb 2 passed each operand only
+    /// where the carrier's distance bound from it was decided coincident
+    /// with zero there, so `band.zero()` bounds the carrier's distance
+    /// from both surfaces of its support over its whole interval.
+    #[must_use]
+    pub fn band(&self) -> Band {
+        self.0.band
+    }
+
+    /// The two surfaces of its support, in its order.
+    #[must_use]
+    pub fn pair(&self) -> &[Surface<T>; 2] {
+        &self.0.pair
+    }
+
     /// The decisions its derivation recorded.
     pub(crate) fn recorded(&self) -> &Replayable {
         &self.0.recorded
@@ -234,6 +249,13 @@ impl<R> Got<R> {
 #[cfg_attr(
     not(any(test, feature = "read-pins-testing")),
     allow(unused_variables, clippy::needless_pass_by_value)
+)]
+#[cfg_attr(
+    any(test, feature = "read-pins-testing"),
+    expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped: a re-derivation checked against the stored certificate; its decisions are discarded with its Sym logs"
+    )
 )]
 pub(crate) fn read_or_derive<R, E>(
     kind: Certified,

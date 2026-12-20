@@ -6445,6 +6445,10 @@ pub(crate) fn is_span_precision(predicate: Option<&str>) -> bool {
 /// precisely the census reads, and states nothing about the body. Logged,
 /// an in-band threshold would record an escalation beside a reading that
 /// went on to decide.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: F25, an undecided room reads the spans charged"
+)]
 fn span_charge<T: Decide>(noise: T, band: Band) -> Option<T> {
     // The charge and the room it leaves, read back in metres of summed
     // span length through the charge's own rate: a margin the band can

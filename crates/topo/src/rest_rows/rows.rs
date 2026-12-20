@@ -365,11 +365,9 @@ fn print_lines(
     );
 }
 
-/// **The hand-over with placement at certified error** (measurement,
-/// rest-of-an-edge WIP): each body's rests read at the head level
-/// `K·ε + ε/2`, the corner sectors off, without and then with both
-/// placement steps deciding at ε instead of the band
-/// ([`crate::cell_region::placement_switch`]). Per body: the readings,
+/// **The hand-over** (measurement, rest-of-an-edge WIP): each body's
+/// rests read at the head level `K·ε + ε/2`, the corner sectors off,
+/// with placement at the trim's certified error. Per body: the readings,
 /// the heads' and the rests' seconds, the rests' seconds again from a
 /// head at two bands, where the rests' cuts went, and the head's chord
 /// on the edges whose true leave is known in closed form. Ignored: it
@@ -454,16 +452,14 @@ fn the_hand_over_under_placement_at_certified_error() {
             }
         }
         println!(
-            "SWITCH {name} {how} at {SCALAR}: {} rests {outcomes:?}; heads {heads:.3} s; rests {rests:.3} s; \
+            "TABLE {name} {how} at {SCALAR}: {} rests {outcomes:?}; heads {heads:.3} s; rests {rests:.3} s; \
              from two bands {two:?} {rests2:.3} s; cuts [inside far, near, fringe far, near] {cuts:?}",
             lines.len()
         );
     };
     crate::clearance::part_distance_probe_set(Some(|b: Band| b.escalate() + b.zero() / 2.0), true);
     for (name, body) in &bodies {
-        summary(name, "band", &rest_census(body, band()));
-        let lines = crate::cell_region::placement_switch::at_error(|| rest_census(body, band()));
-        summary(name, "switch", &lines);
+        summary(name, "mend", &rest_census(body, band()));
     }
     if SCALAR == "f64" {
         let t = crate::tongue_rows::at_f64::rows::the_tongue(
@@ -472,8 +468,7 @@ fn the_hand_over_under_placement_at_certified_error() {
             0.2,
             1.5,
         );
-        let lines = crate::cell_region::placement_switch::at_error(|| rest_census(&t.body, band()));
-        summary("control tongue", "switch", &lines);
+        summary("control tongue", "mend", &rest_census(&t.body, band()));
     }
     crate::clearance::part_distance_probe_set(None, false);
 }

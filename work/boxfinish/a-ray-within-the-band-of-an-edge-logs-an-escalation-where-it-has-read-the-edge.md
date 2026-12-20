@@ -2,11 +2,10 @@
 id: a-ray-within-the-band-of-an-edge-logs-an-escalation-where-it-has-read-the-edge
 kind: issue
 title: a ray within the band of an edge logs an escalation where it has read the edge
-status: parked
+status: open
 opened: 2026-12-13
 priority: P1
 cost: H
-blocked_on: [an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log]
 ---
 
 
