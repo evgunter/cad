@@ -3716,3 +3716,16 @@ Times in this entry are clock readings where given. The first three items happen
   - The predating MINOR is filed in green/ (`pair-section-answers-no-section-for-a-plane-whose-origin-is-infinite-along-its-normal`). The cause: the spline/implicit hull refuses only a NaN height, so an infinite one reads Apart and counts nothing.
   - The non-finite row runs 36 origins, and `Band::linear_at` is used at three more sites.
   - **The SR row is drafted** (from the record @ `825a800ab7`, with tokens from each session) and goes on as the PR's last commit once run 50562579625 is green.
+- 01:15Z — **Corner fork: the wedge through a collar is N1's own reading, not a landing defect** (lane note `lane/wedge-cause-0103.md` @ `efd5df689b`).
+  - **The probe masked it.** Round 13 replaced the probe's two asserts on this test with prints, so every N1 leg "passed" it, and the round-21 report "N1 green on every leg" was false for this test.
+    - **Class, logged:** a probe that turns asserts into prints reports green for whatever the prints show. The lane is listing every test so changed and re-reading them, against main.
+  - **The bisect:** main's text is clear. Within N1 it is `CORNER_MODE=encl` (and `CR_SEAMNARROW`); within `encl`, the `line_on_side` site or the departure's past reading.
+  - **The mechanism:** on the collar's cylinder, a line at u = 5π/2 is held 1.1e-14 wide at Interval. The walk splits cells toward its corner with the rim, each cell's side at the line's high bound.
+    - The exact reading reads the line as on the side. Main's touch reads it as a clip inside the cell.
+    - Departure never certifies the corner, and refuses at the depth floor.
+    - The pair is mid-window, not at a seam start or a window end.
+  - **This is natural geometry** (Ev's word on PR 8299 does not cover it), so the agreed landing state does not land as it stands.
+  - **Round 23 sent to A and B** (`briefs/corner-r23.md` @ `e27d87b648`):
+    - what a cell's side at or inside a line's enclosure reads, and whether PR 9588's bullet reads it rightly;
+    - where the fault sits (the reading, the walk, the presentation, or Departure's past reading);
+    - the landing state.
