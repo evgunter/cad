@@ -2081,9 +2081,9 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
 /// `g_aa, g_bb` are positive, so `L⁻ < 0` and it is `L/(|∇ψ|·S)`; the
 /// other way about it is `−L⁻/(|∇ψ|·S)`; and where neither is positive
 /// it holds zero, which [`curves_off`] reads as no curvature. Under a
-/// linear `ψ` on a chart with a frame each coefficient is `n·Φ_ab` read in
-/// the carrier's frame ([`Presented::dotted`]). Elsewhere `g_ab` is
-/// read by polarization, `(ψ∘Φ)″` along the diagonal less the two axes',
+/// linear `ψ` each coefficient is `n·Φ_ab` ([`Presented::dotted`]), in
+/// the carrier's frame where the chart has one. Under a curved `ψ`
+/// `g_ab` is read by polarization, `(ψ∘Φ)″` along the diagonal less the two axes',
 /// each enclosed over `R` on its own: sound, but looser than `g_ab`'s
 /// own enclosure, so a wide rectangle may leave a corner undecided that
 /// a narrower one decides.
@@ -19585,10 +19585,11 @@ impl On {
 /// magnitude is the face's share of how the pair parts, which the
 /// caller sums and bands ([`parts`]). A face with no zero side is read
 /// by `ψ`'s value over it, a distance, at the band. Under a linear `ψ`
-/// the numerator is read in the carrier's frame ([`rate_on`],
-/// [`Presented::dotted`]) and the divisor `|Φ_a|` (at a corner,
-/// `|Φ_xy|`) off the world jets, so the sine's sign is a rigid invariant
-/// and its magnitude, an under-reading where the norm is wide, is not.
+/// on an analytic chart the numerator is read in the carrier's frame
+/// ([`rate_on`], [`Presented::dotted`]) and the divisor `|Φ_a|` (at a
+/// corner, `|Φ_xy|`) off the world jets, so the sine's sign is a rigid
+/// invariant and its magnitude, an under-reading where the norm is
+/// wide, is not.
 ///
 /// With the other face's carrier as `ψ` and the zero side on the shared
 /// edge, `Φ_a` is the face's direction across the edge, and the sine is

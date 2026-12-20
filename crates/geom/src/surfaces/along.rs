@@ -59,6 +59,10 @@ impl Surface<Interval> {
     /// per world component and then dotted keep each component's
     /// `cos u`/`sin u` swing.
     ///
+    /// The rectangle is given by its `f64` ends, as a cell holds it: the
+    /// azimuth window runs from `u.0` to `u.1` either way, and `v` is
+    /// read between its two ends.
+    ///
     /// The harmonic's range is re-minted by [`Interval::from_bounds`]
     /// once it certifies, so a reading carries only the certified cut of
     /// its inputs, not their decoration. `None` on a spline or
