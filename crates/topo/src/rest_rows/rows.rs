@@ -365,9 +365,9 @@ fn print_lines(
     );
 }
 
-/// **The hand-over** (measurement, rest-of-an-edge WIP): each body's
-/// rests read at the head level `K·ε + ε/2`, the corner sectors off,
-/// with placement at the trim's certified error. Per body: the readings,
+/// **The hand-over** (measurement): each body's rests read at the head
+/// level the rest ask reads at ([`crate::clearance::head_level`]), with
+/// placement at the trim's certified error. Per body: the readings,
 /// the heads' and the rests' seconds, the rests' seconds again from a
 /// head at two bands, where the rests' cuts went, and the head's chord
 /// on the edges whose true leave is known in closed form. Ignored: it
@@ -377,8 +377,7 @@ fn print_lines(
 fn the_hand_over_under_placement_at_certified_error() {
     use crate::clearance::{RestLine, rest_census};
     let k = band().escalate();
-    let eps = band().zero();
-    let level = k + eps / 2.0;
+    let level = crate::clearance::head_level(band());
     let mut cube = crate::test_support_fixtures::geometric_cube::<T>(tol()).body;
     crate::test_support_fixtures::describe_as_intersections(&mut cube, tol());
     let pyramid = |s: f64| -> Body<T> {
@@ -413,8 +412,8 @@ fn the_hand_over_under_placement_at_certified_error() {
             }
             heads += l.secs.0;
             rests += l.secs.1;
-            for i in 0..4 {
-                cuts[i] += l.cuts[i];
+            for (sum, c) in cuts.iter_mut().zip(l.cuts) {
+                *sum += c;
             }
             if l.rest != "Clear" {
                 println!(
@@ -457,9 +456,8 @@ fn the_hand_over_under_placement_at_certified_error() {
             lines.len()
         );
     };
-    crate::clearance::part_distance_probe_set(Some(|b: Band| b.escalate() + b.zero() / 2.0), true);
     for (name, body) in &bodies {
-        summary(name, "mend", &rest_census(body, band()));
+        summary(name, "wired", &rest_census(body, band()));
     }
     if SCALAR == "f64" {
         let t = crate::tongue_rows::at_f64::rows::the_tongue(
@@ -468,7 +466,6 @@ fn the_hand_over_under_placement_at_certified_error() {
             0.2,
             1.5,
         );
-        summary("control tongue", "mend", &rest_census(&t.body, band()));
+        summary("control tongue", "wired", &rest_census(&t.body, band()));
     }
-    crate::clearance::part_distance_probe_set(None, false);
 }

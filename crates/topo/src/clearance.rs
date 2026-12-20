@@ -411,7 +411,7 @@ macro_rules! asks_of_at {
 
 /// **What the rest reading reads of one edge** (test support): the
 /// edge, its span, its heads per end ([`Within`], `None` for an end off
-/// what they share), the hand-over ([`part_distance::Split`]), the
+/// what they share), the
 /// rest's reading where it has one, and the seconds of the heads and of
 /// the rest.
 #[cfg(any(test, feature = "test-support"))]
@@ -420,7 +420,6 @@ pub(crate) struct RestRead {
     pub(crate) edge: EdgeKey,
     pub(crate) span: (f64, f64),
     pub(crate) heads: [Option<Within>; 2],
-    pub(crate) split: part_distance::Split,
     pub(crate) rest: Option<part_distance::Read>,
     pub(crate) secs: (f64, f64),
     /// The rest read again from a head at two bands: its reading and
@@ -435,13 +434,9 @@ pub(crate) struct RestRead {
 }
 
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) use part_distance::{Within, head_level};
-
-/// Sets the part reading's measurement switches ([`part_distance::probe`]).
+pub(crate) use part_distance::Within;
 #[cfg(test)]
-pub(crate) fn part_distance_probe_set(level: Option<fn(Band) -> f64>, sectors_off: bool) {
-    part_distance::probe::set(level, sectors_off);
-}
+pub(crate) use part_distance::head_level;
 
 /// Each face's [`RestRead`]s against the other.
 #[cfg(any(test, feature = "test-support"))]
@@ -512,7 +507,7 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
                 band,
             );
             let head_secs = start.elapsed().as_secs_f64();
-            let mut rest_of = |split: part_distance::Split, regions: &mut Regions<'_>| match split {
+            let rest_of = |split: part_distance::Split, regions: &mut Regions<'_>| match split {
                 part_distance::Split::Rest((a, b)) => Some(part_distance::distance_to_face(
                     &crate::injective::near_run::PartAt::Edge(
                         rest.carrier,
@@ -535,8 +530,7 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
             #[cfg(test)]
             let at_two_bands = {
                 let kept = part_distance::probe::current();
-                let off = part_distance::probe::sectors_off();
-                part_distance::probe::set(Some(|b: Band| 2.0 * b.escalate()), off);
+                part_distance::probe::set(Some(|b: Band| 2.0 * b.escalate()));
                 let (split2, _) = part_distance::split(
                     rest.carrier,
                     span,
@@ -549,7 +543,7 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
                 let start = std::time::Instant::now();
                 let read2 = rest_of(split2, &mut regions);
                 let secs2 = start.elapsed().as_secs_f64();
-                part_distance::probe::set(kept, off);
+                part_distance::probe::set(kept);
                 Some((read2, secs2))
             };
             #[cfg(not(test))]
@@ -576,7 +570,6 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
                 edge: rest.key,
                 span,
                 heads,
-                split,
                 rate,
                 rest: read,
                 at_two_bands,
