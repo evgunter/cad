@@ -172,3 +172,51 @@ fn quarters_part(path: &str, motion: Option<Isometry<f64>>) {
         "{path}: two opposite pairs, four sharing an edge"
     );
 }
+
+/// REVIEW PROBE (PR 9654): the dome's embedding question, whole and each
+/// quarter against itself, printed. Asserts nothing.
+#[test]
+fn review_probe_the_domes_whole_question() {
+    let tol = Tol::witness();
+    for path in ["spline-pole/dome.step", "spline-pole/dome30.step"] {
+        let imported = import_step(&fixture(path), &ImportOptions::default(), tol)
+            .unwrap_or_else(|e| panic!("{path} imports: {}", e.render()));
+        let StepImport::Solid { body, .. } = imported else {
+            panic!("{path} is a solid");
+        };
+        let b = &*body;
+        let of = match topo::geometric(b, tol) {
+            Ok(of) => of,
+            Err(e) => {
+                println!("REVIEW {path}: tier 3 refuses {:.200}", format!("{e:?}"));
+                continue;
+            }
+        };
+        let ask = |faces: Vec<FaceKey>| {
+            let t = std::time::Instant::now();
+            let got = topo::clearance::embedded(
+                &of,
+                faces,
+                Band::linear(tol).unwrap(),
+                Budgets {
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 65_536,
+                },
+            )
+            .verdict;
+            (format!("{got:?}"), t.elapsed())
+        };
+        let all: Vec<FaceKey> = b.faces().map(|(k, _)| k).collect();
+        let walls: Vec<FaceKey> = all
+            .iter()
+            .copied()
+            .filter(|&f| matches!(b.face_surface(f), Ok(geom::Surface::Nurbs(_))))
+            .collect();
+        let (got, dt) = ask(all.clone());
+        println!("REVIEW {path}: whole body ({} faces): {got:.300} in {dt:?}", all.len());
+        for &w in &walls {
+            let (got, dt) = ask(vec![w]);
+            println!("REVIEW {path}: quarter {w:?} alone: {got:.300} in {dt:?}");
+        }
+    }
+}
