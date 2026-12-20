@@ -494,7 +494,9 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     // touch's identity (PR 9656) adds 8: the pad's eight fillet seams,
     // each touch an enclosure within `±4.0e-13` that was decided at
     // `Interval` outside this tally, are decided at `Sym` and proved
-    // `Zero` by the tier; no verdict moves.
+    // `Zero` by the tier, and some of its forms freeze on the way
+    // (`frozen` 104 -> 108, measured with the identity on and off); no
+    // verdict moves.
     // Once that row closes, this pin narrows to the general form above.
     assert_eq!(
         d.symbolic, LADDER_THEOREMS,

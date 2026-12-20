@@ -25,11 +25,12 @@ such `panic!`s on PR 9656. `edge_nurbs::limb2` reuses the same branch
 
 **The change.** Choose the touch's margin type and limb 2's enclosure
 arm by the scalar's trait, so a consumer at a known scalar names the
-one type it holds. One possible form is an associated type on the
+one type it holds. The one form PR 9656 considered is an associated type on the
 certification trait, the enclosure scalar's being `T` and a point
-scalar's `Interval`. Neither the review nor PR 9656 found a form that
-was clean beside `Certifies`' seal and `topo`'s "no `Bounds` in default
-signatures" (`edge_nurbs.rs`'s module docs), so it was not taken there.
+scalar's `Interval`. It was not taken, for want of a clean fit beside
+`Certifies`' seal and `topo`'s "no `Bounds` in default signatures"
+(`edge_nurbs.rs`'s module docs). No other form was looked for, and the
+review did not look.
 PR 9656's `TouchMargin::decide` keeps both consumers to one decision
 each, so this costs readability and tests only, not correctness.
 
