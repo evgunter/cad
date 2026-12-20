@@ -2,13 +2,14 @@
 id: a-spline-faces-material-side-is-read-by-no-sense-gate
 kind: issue
 title: validate's sense gate skips every spline face, so an inverted NURBS wall is invisible at rest
-status: dispatched
+status: closed
 opened: 2026-12-09
 priority: P1
 cost: H
 refs: [m6-sense-gate-recorded-residuals, a-shell-whose-rays-read-nothing-takes-its-role-off-its-own-volume-so-a-wrong-sense-cavity-can-pass-check-10, step-import-adopts-an-inverted-same-sense-outside-the-cylinder-cone-guard]
 branch: boxfinish/spline-sense-gate
 pr: 9650
+closed: 2026-12-20
 ---
 
 Residual 3 of VERDICT's `m6-sense-gate-recorded-residuals` (closed
