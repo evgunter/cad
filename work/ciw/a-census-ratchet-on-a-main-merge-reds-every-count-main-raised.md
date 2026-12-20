@@ -5,7 +5,7 @@ title: A gate's base ratchet compares only with the PR's base, so a merge of mai
 status: open
 opened: 2026-12-20
 priority: P1
-cost: S
+cost: M
 refs: [9587, 9689]
 ---
 
