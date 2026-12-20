@@ -245,7 +245,7 @@ impl Pose {
             .unwrap();
             return finished("mirrored", topo::mirror_body(b, &across).unwrap(), tol());
         };
-        let rigid = geom_core::test_support::rigid(&m, tol()).map_scalar(T::from_f64);
+        let rigid = geom_core::test_support::rigid(&m, tol()).fixture_at(T::from_f64);
         finished("moved", topo::transform_rigid(b, &rigid).unwrap(), tol())
     }
 }

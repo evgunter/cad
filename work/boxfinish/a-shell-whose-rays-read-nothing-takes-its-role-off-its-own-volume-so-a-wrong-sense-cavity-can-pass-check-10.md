@@ -85,3 +85,51 @@ winding. It needs a design fork, which the row names: may the volume
 answer a shell's role at all before the shell's winding is checked
 (the volume reads orientation, the rays read geometry), or must check
 10 or check 7 read the winding against the role another way?
+
+## 2026-12-20: exhibited through the public doors
+
+Built and pinned red by `sweep`
+`spline_subtract_intersect_census::a_wrong_sense_cavity_whose_rays_are_all_set_aside_is_refused_at_the_gate`
+(`#[ignore]`d, its run command in the attribute). `brick ∖ needle`:
+the loft prism's sections scaled to a needle `60ε` across, cut from the
+brick `[−1, 1]² × [−1, 3]`, builds a cavity whose four NURBS walls carry
+`sense = false`; flipping each back with
+`Body::flipped_face_sense_for_tests` (as the sibling row does) winds the
+cavity's shell the wrong way. On main `69edb32daf`, at ε 1e-6, 1e-9 and
+1e-12 alike:
+
+- `topo::test_support::shell_aims` reads the cavity's shell
+  `Unread { aimed: 6, .. }`: every aimed ray at its six faces is set
+  aside (the first is `Crossing(Escalated ..)`, a crossing in band of a
+  face's boundary).
+- The shell's volume reads `Void`: `topo::test_support::volume_role_reading`
+  of the whole body is bit-identical before and after the flip (read at
+  ε 1e-9), because a
+  spline face's flux is winding-derived and reads no `sense`.
+- `topo::finish` ACCEPTS the body.
+
+The window is the width alone: needles `20ε` to `200ε` across are accepted
+at each ε, and from `600ε` across the rays read the flipped walls and the
+gate refuses `SolidOuterShells`, as the thick sibling is refused.
+
+Two things the reasoning above did not say, measured on the same probe:
+
+- **Check 6 is no backstop on a spline face.** Flipping one wall of a
+  cylinder, a cone or a torus cavity refuses `CurvedSenseInverted`, and a
+  flipped planar face refuses `LoopRoleInverted`, whatever the rays read;
+  check 6 skips spline charts (RESTFRONT's
+  `a-spline-faces-material-side-is-read-by-no-sense-gate`), so on a NURBS
+  wall check 10's role count is the gate's only reading.
+- **A spindle shell is not this hole.** A lemon cavity casts no ray (its
+  spindle face is a limit), but its volume reads the spindle's `sense`, so
+  flipping it reads the role `Outer` and the gate refuses. A spindle face
+  cannot share a shell with a NURBS face through the boolean doors: the
+  operand gate refuses spindle × plane and spindle × NURBS
+  (`CurvedPairUnsupported`).
+
+**Over a box** the needle is not admitted yet: at `Sym<Interval>` the
+needle and the brick finish but the subtract runs past 10 GB
+(`a-box-scalar-subtract-of-a-needle-loft-out-of-a-brick-runs-past-ten-gigabytes`).
+At a point `Interval` (the needle `200ε` across, ε 1e-9) it builds
+and the gate accepts the wrong-sense cavity as at `f64`. A 0.6-wide prism at `Sym<Interval>` builds and its
+wrong-sense twin is refused (its rays read).

@@ -2257,7 +2257,7 @@ mod tests {
                         panic!("the first segment is the authored arc");
                     };
                     let (a, e) = (a.map(lit), e.map(lit));
-                    let arc = arc.map(lit);
+                    let arc = arc.fixture_at(lit);
                     // Minted as validation mints a carrier that records
                     // no radial: each vertex's offset over its own length.
                     let radials = [

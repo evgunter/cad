@@ -54,6 +54,7 @@ use super::{BooleanError, BooleanOp, Coincide, DeclarationRead, Operand, SideCod
 use crate::body::Body;
 use crate::entity::EntityId;
 use crate::live::{Proven, proven};
+use geom_core::scalar_map::MapScalar as _;
 
 /// **The carrier identity of a sector on another's plane at an edge**,
 /// which is the glue door's alone: a pair it glued one carrier reads the
@@ -528,8 +529,8 @@ fn sheet_side<T: Decide>(
     use super::sectors::Unparted;
     super::sectors::given_side_read(
         dir.map(geom_core::Real::without_tangent),
-        reach.without_tangent(),
-        sheet.datum().without_tangent(),
+        reach.projected(),
+        sheet.datum().projected(),
         rd,
         Unparted::OnTheFace,
     )
@@ -1428,8 +1429,8 @@ impl<T: Decide> Folded<T> {
         (sector.bend.shape() == FaceShape::Plane).then(|| Self {
             wedge: w,
             datum: super::vtxfac::PierceDatum {
-                normal: sector.tangent().without_tangent(),
-                bend: sector.bend.without_tangent(),
+                normal: sector.tangent().projected(),
+                bend: sector.bend.projected(),
                 lever: super::sectors::PierceLever::Everywhere(super::sectors::NO_CURVATURE()),
             },
         })
@@ -1709,7 +1710,8 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         // Read on the value channel, where a held face's datum is.
         let cone = crate::link::Cone::gathered(
             points[1 - slot].map(geom_core::Real::without_tangent),
-            fans.into_iter().map(crate::link::Fan::without_tangent),
+            fans.into_iter()
+                .map(|x| geom_core::scalar_map::MapScalar::projected(&x)),
             holding[slot].map(|face| face.datum.normal.vec()),
         )
         .map_err(|_| BooleanError::ClassificationInvariant {
@@ -1891,7 +1893,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         };
         let at = crate::link::Dir::of_bound(
             dir.map(geom_core::Real::without_tangent),
-            reach.without_tangent(),
+            reach.projected(),
         )
         .map_err(unreached)?;
         match cone.reads_tied_departed(at, &given, &departed, band) {

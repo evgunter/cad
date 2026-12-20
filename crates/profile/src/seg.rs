@@ -229,7 +229,7 @@ impl<T: Real> ChordFrame<T> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Consistency {
     /// Decide the three checks (a table: data no construction produced
-    /// — the fixture door, a hand-built loop, `map_scalar`, a pinned
+    /// — the fixture door, a hand-built loop, a walk, a pinned
     /// lift).
     Decide,
     /// The arc is the construction's own output, proved over the reals

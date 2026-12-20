@@ -81,7 +81,7 @@ mod carrier_touch;
 pub(crate) mod combine;
 mod face_reading;
 mod stretch_reading;
-pub use combine::{PlacedGraftError, graft_placed};
+pub use combine::PlacedGraftError;
 /// **A pierce's refusal as a rung of the pierce pass's ladder**, by its
 /// own standing ([`BooleanError::refusal`]): kept by its kind, or, where
 /// it refuses the whole query, stopping the pass with the refusal itself.

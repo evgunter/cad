@@ -7,6 +7,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{PI, TAU};
+use geom_core::scalar_map::Included as _;
 
 use geom::Curve3;
 use geom_core::{Bounds, Point3, Real, Vec3, interval::Interval};
@@ -183,7 +184,7 @@ fn the_line_arm_has_no_cut_to_widen_at() {
     let line = Curve3::line(
         Point3::new(0.5, -1.0, 2.0).map(Interval::from_f64),
         geom::stated_direction(Vec3::new(2.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0))
-            .map_scalar(Interval::from_f64),
+            .included::<geom_core::Interval>(),
     );
     let p = line.eval(Interval::from_f64(3.25));
     let first = line.param_near(p, Interval::from_f64(0.0)).unwrap();

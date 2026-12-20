@@ -61,7 +61,7 @@ fn stadium() -> ProfileLoop<f64> {
 #[test]
 fn the_materialization_door_reproduces_the_table_bit_for_bit() {
     let source = stadium();
-    let crossed: ProfileLoop<f64> = source.map_scalar(<f64 as Real>::from_f64);
+    let crossed: ProfileLoop<f64> = source.fixture_at(<f64 as Real>::from_f64);
 
     assert_eq!(crossed.vertices().len(), source.vertices().len());
     for (i, (a, b)) in source
@@ -92,7 +92,7 @@ fn the_materialization_door_does_not_re_adjudicate_the_table() {
         (Point2::new(1.0, 0.0), 0.0),
         (Point2::new(1.0, 1.0), 0.0),
     ]);
-    let crossed: ProfileLoop<f64> = odd.map_scalar(<f64 as Real>::from_f64);
+    let crossed: ProfileLoop<f64> = odd.fixture_at(<f64 as Real>::from_f64);
     assert_eq!(crossed.vertices().len(), 4);
     assert_eq!(crossed.vertices()[2].x.to_bits(), 1.0f64.to_bits());
 }

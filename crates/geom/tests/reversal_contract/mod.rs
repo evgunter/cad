@@ -9,6 +9,7 @@
 //! the mounting module names the five items below.
 
 use super::{Bounds as _, Interval, NurbsSurface, Point3, Real as _};
+use geom_core::scalar_map::Included as _;
 
 /// One chart's stored values as bit patterns: `knots_u`, `knots_v`,
 /// and the net with its weights in storage order.
@@ -136,7 +137,7 @@ fn one_door(s: &NurbsSurface<f64>, in_v: bool, what: &str) {
         "{what}: {door} twice is the source"
     );
 
-    let lift = |n: &NurbsSurface<f64>| n.map_scalar(Interval::from_f64);
+    let lift = |n: &NurbsSurface<f64>| n.included::<geom_core::Interval>();
     let lifted_bits = |n: &NurbsSurface<Interval>| {
         let scalars: Vec<_> = n
             .knot_values_u()

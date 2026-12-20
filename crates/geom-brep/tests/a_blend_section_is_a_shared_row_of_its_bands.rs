@@ -40,8 +40,8 @@ impl Row<f64> {
             walls: self
                 .walls
                 .clone()
-                .map(|s| s.map_scalar(geom_core::lift::Stated(&lift))),
-            carrier: self.carrier.map_scalar(geom_core::lift::Stated(lift)),
+                .map(|s| s.fixture_at(geom_core::lift::Stated(&lift))),
+            carrier: self.carrier.fixture_at(geom_core::lift::Stated(lift)),
             span: (lift(self.span.0), lift(self.span.1)),
         }
     }

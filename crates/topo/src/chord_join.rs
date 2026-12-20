@@ -147,6 +147,7 @@ use crate::ring_path::{Carrier, CarrierPath, LoopArc, LoopSplit, PathRefusal, Qu
 use crate::unresolved::Unresolved;
 use crate::validate::decide;
 use geom_core::Tol;
+use geom_core::scalar_map::MapScalar as _;
 
 /// Why a curved face's crossings could not be paired along the face's
 /// section (`splitting::join`'s conic and ruling pairings): the
@@ -2292,17 +2293,14 @@ fn arc_leaving_as<T: Decide>(
     // Decided on the value channel, where the departure is.
     let tangent = conic.tangent(conic.param(p1)).map(Real::without_tangent);
     let along = leave.dir.dot(tangent) / tangent.norm();
-    let conic_lever = conic.lever().without_tangent();
+    let conic_lever = conic.lever().projected();
     const CHORD_LEAVE_GERM: &str = "chord_arc_leave_germ";
     const CHORD_LEAVE_SECTION: &str = "chord_arc_leave_section";
     let (name, margin) = match leave.datum {
         Datum::Germ => (CHORD_LEAVE_GERM, Margin::levered(along, conic_lever)),
         Datum::Section => (
             CHORD_LEAVE_SECTION,
-            Margin::levered(
-                along,
-                geom_brep::curvature_lever_arm(wall, p1).without_tangent(),
-            ),
+            Margin::levered(along, geom_brep::curvature_lever_arm(wall, p1).projected()),
         ),
     };
     match decide(name, margin, band).map_err(escalated)? {
@@ -3355,7 +3353,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         let leaving = |n: usize, node: &geom_brep::SectionNode<T>| match component.shape {
             geom_brep::ComponentShape::Open { ends } if ends.nodes.nodes() == [Some(n); 2] => {
                 Ok(node
-                    .ray_running(leave.dir, ctx.lever.without_tangent(), band)?
+                    .ray_running(leave.dir, ctx.lever.projected(), band)?
                     .map(|j| geom_brep::SectionNode::<T>::RAYS[j]))
             }
             _ => Ok(None),
@@ -3373,7 +3371,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             let along = leave.dir.dot(tangent) / tangent.norm();
             match decide(
                 "chord_carried_leave",
-                Margin::levered(along, ctx.lever.without_tangent()),
+                Margin::levered(along, ctx.lever.projected()),
                 band,
             )
             .map_err(escalated)?

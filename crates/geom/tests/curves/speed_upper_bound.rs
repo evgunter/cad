@@ -9,6 +9,7 @@
 test_utils::gated_to!["crates/geom/src/curves/", "crates/geom-core/src/spline/",];
 
 use geom::NurbsCurve3;
+use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::{Bounds, Interval, Point3, Real};
 use test_utils::fuzz;
@@ -27,7 +28,7 @@ fn curve(knots: Vec<f64>, p: usize, pts: &[(f64, f64)], w: Vec<f64>) -> NurbsCur
 /// greatest lower end — at most the true sup, so a bound below it is
 /// unsound with certainty.
 fn sampled_sup_floor(c: &NurbsCurve3<f64>, n: usize) -> f64 {
-    let ci = c.map_scalar(<Interval as Real>::from_f64);
+    let ci = c.included::<geom_core::Interval>();
     let (lo, hi) = c.domain();
     #[allow(clippy::cast_precision_loss)]
     (0..=n)
@@ -74,7 +75,7 @@ fn recipe_a(c: &NurbsCurve3<f64>) -> f64 {
 fn check(name: &str, c: &NurbsCurve3<f64>) -> f64 {
     let (m, mi) = (
         c.speed_upper_bound().get(),
-        c.map_scalar(<Interval as Real>::from_f64)
+        c.included::<geom_core::Interval>()
             .speed_upper_bound()
             .get(),
     );
@@ -332,7 +333,7 @@ fn each_spans_bound_is_its_own() {
         vec![1.0, 2.0, 1.0, 3.0, 1.0 / 3.0, 1.0, 0.5, 1.0],
     )
     .unwrap();
-    let ci = c.map_scalar(<Interval as Real>::from_f64);
+    let ci = c.included::<geom_core::Interval>();
     let spans = ci.span_speed_upper_bounds().expect("the statement holds");
     assert_eq!(spans.len(), breaks.len() - 1, "one entry per nonempty span");
     let whole = ci.speed_upper_bound().get().hi();

@@ -28,3 +28,5 @@ its site with the file's remainder note, and the pin moved in the PR that
 does it (the test's own message). Found by the BOXFINISH read-door lane,
 whose merge of this main reads the same seven moves; its own file
 (`crates/geom-core/src/sym/read.rs`) is not among them.
+
+- 2026-12-20 (BOXFINISH, PR 9104): the same seven files at the same counts were seen on PR 9104's hosted run 50511687591, whose slow-set step ran the census because the diff edits its file. The census was green on run 50582050292, PR 9104's head `c3927d9bbd` merged with main. So main has re-taken the pins since. PR 9104's duplicate row (`main-red-the-endpoint-census-drifts-in-seven-files-since-the-crossing-and-ruling-reads`) is closed into this one.
