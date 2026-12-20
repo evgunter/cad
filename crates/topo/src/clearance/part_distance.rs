@@ -1,0 +1,1901 @@
+//! **The two asks beside what two faces share** (`docs/DESIGN.md`
+//! `[topology.tiers]`), asked of each pair of faces that share an edge or
+//! a vertex before any cell of the pair is read:
+//!
+//! - each part of either face's boundary that does not meet what they
+//!   share ([`Keyed::parts_beside`]) is asked its least distance to the
+//!   other face as trimmed ([`distance_to_face`]): more than the band
+//!   clears it, and a reading inside the band refuses naming the part,
+//!   the face and the gap;
+//! - a face with no such part is asked for a point certified more than
+//!   the band from the other face ([`a_point_clear_of`]): that is what
+//!   "neither face lies wholly within the band of the other" asks.
+//!
+//! **A distance to the face, never to its surface run on.** The low end
+//! is the least, over pairs of a piece of the part and a cell of the
+//! other face's window, of their enclosures' separation, every cell its
+//! window's region decides [`CellRegion::Outside`] dropped: the window
+//! holds the face ([`window_of`](super::window_of)), a cell decided
+//! outside holds no point of it, so every point of the face lies in a
+//! kept cell, and a kept cell's enclosure holds its points. Cells neither decided are kept,
+//! which only lowers the bound. A kept undecided cell of a plane face is
+//! also read as the face's part of it, the walk's own reading
+//! (`super::part_gap`, over `injective::plane_part_corners`): every point
+//! of the face in the cell lies in the convex hull of each of its
+//! piece's quadrilaterals' corners, so a gap between a piece's support
+//! and the part's along any direction (`super::support_gap`) is a
+//! distance to the face's points in the cell from below, and a part with
+//! no piece drops the cell. Nothing curved is read as a part. Each piece
+//! is also read off the face's whole carrier where it has a closed form
+//! (a plane, a sphere, a cylinder, a torus, a spindle sheet's outer side,
+//! a cone), a distance to the whole carrier and so to any part of it from
+//! below; off a plane a straight piece is read exactly in any pose, where
+//! its box is as thick as it is long. The high end is a distance between a
+//! point of the part and a point certainly on the face: a point of the
+//! face's boundary ([`NearRun`]'s high end, over every boundary edge and
+//! vertex of the face, each over its own span), or the centre station
+//! of a cell decided [`CellRegion::Inside`], every point of which is a
+//! point of the face. A station of a cell not decided inside is never
+//! taken as on the face. Nothing asks where on the face the least is
+//! attained.
+//!
+//! Each reading is refined best-first (the pair holding the least low,
+//! its wider side halved) until its low end passes the band or its high
+//! end falls inside it, under [`RUN_CUTS`]; the boundary's bracket is
+//! first cut to where it decides, under a quarter of that.
+
+use geom::cover::{Cover, least_magnitude};
+use geom_brep::curve_face::carrier_distance::{self, MedialDistance};
+use geom_brep::{NearRun, RunFrom, RunPart};
+use geom_core::{CertifiedEnclosure as _, Real as _};
+
+use super::{
+    Band, Cell, CellBudget, CellRegion, EngineRefusal, FaceContainment, FaceRead, Interval, Margin,
+    NearPart, PartGap, Point3, Regions, SELF_INTERSECTION_GAP, Shared, SharedCell, Sign,
+    StrangerPart, Which, separation,
+};
+use crate::cell_region::centre;
+use crate::injective::near_run::{Keyed, PartAt, RUN_CUTS};
+
+/// **The carrier's signed distances at `p`, with their gradients**: the
+/// one a plane, a sphere, a cylinder or a ring torus has in closed form
+/// (`carrier_distance::distance`, its unit normal the gradient), else a
+/// cone's two lines ([`geom::cover::cone_lines`]), the distance the
+/// lesser magnitude. `None` for any other carrier.
+fn signed_forms(
+    surface: &geom::Surface<Interval>,
+    p: &Point3<Interval>,
+) -> Option<Vec<(Interval, geom_core::Vec3<Interval>)>> {
+    carrier_distance::distance(surface, *p)
+        .map(|(d, _, n)| vec![(d, n)])
+        .or_else(|| geom::cover::cone_lines(surface, p).map(Vec::from))
+}
+
+/// The carrier's reach, from below (`carrier_distance::reach`): a
+/// plane's unbounded; `None` where it has none or none above zero.
+fn carrier_reach(surface: &geom::Surface<Interval>) -> Option<f64> {
+    let r = match carrier_distance::reach(surface)? {
+        MedialDistance::Unbounded => f64::INFINITY,
+        MedialDistance::Bounded(r) => lo_signed(r),
+    };
+    (r > 0.0).then_some(r)
+}
+
+/// **How far the region `piece` stands off a carrier at a level, from
+/// below** ([`geom::Surface::level_over`]): about each of the level's
+/// sites, the piece's nearest less the level's farthest, or the level's
+/// nearest less the piece's farthest. Zero where the carrier lies at no
+/// level.
+fn off_level(surface: &geom::Surface<Interval>, piece: &Cover<Interval>) -> f64 {
+    let Some(level) = surface.level_over(piece) else {
+        return 0.0;
+    };
+    level
+        .about()
+        .iter()
+        .map(|site| {
+            let (near, far) = piece.range_about(site);
+            let (level_near, level_far) = level.range_about(site);
+            // Each is a difference of distances from a site, true values in
+            // every operation's domain: a clamped bracket's ends are a
+            // reading here, the exception `geom::cover::low_end` states.
+            // (Cost, beside that reason: read as none, the turned bracket
+            // spends its cuts, `the_bracket_a_hair_short_of_its_bands_…`.)
+            lo_signed(near - level_far)
+                .max(lo_signed(level_near - far))
+                .max(0.0)
+        })
+        .fold(0.0, f64::max)
+}
+
+/// **How far the region `piece` stands off a plane, from below**: a
+/// plane's distance is affine (`carrier_distance::reach` unbounded), so
+/// over the piece it is the distance at `at` plus the piece's support
+/// along the normal less `at`'s (a line's ends, an arc's harmonic). Zero
+/// for any other carrier.
+fn off_flat(
+    surface: &geom::Surface<Interval>,
+    piece: &Cover<Interval>,
+    at: &Point3<Interval>,
+) -> f64 {
+    let (Some(MedialDistance::Unbounded), Some((d, _, n))) = (
+        carrier_distance::reach(surface),
+        carrier_distance::distance(surface, *at),
+    ) else {
+        return 0.0;
+    };
+    let (down, up) = piece.range_along(n);
+    let base = n.x * at.x + n.y * at.y + n.z * at.z;
+    // An affine form of the piece's points: a clamped bracket's ends are
+    // a reading here, the exception `geom::cover::low_end` states.
+    let (low, high) = (lo_signed(d + down - base), hi(d + up - base));
+    if low > 0.0 {
+        low
+    } else if high < 0.0 {
+        -high
+    } else {
+        0.0
+    }
+}
+
+/// **The box `b`'s distance to the whole carrier, from below**: the
+/// least magnitude of its signed forms ([`signed_forms`]), and its range
+/// off a carrier at a level ([`off_level`]), the greater. Zero for any
+/// other carrier.
+fn carrier_floor(surface: &geom::Surface<Interval>, b: &Point3<Interval>) -> f64 {
+    let forms = signed_forms(surface, b).map_or(0.0, |forms| {
+        forms
+            .iter()
+            .map(|(g, _)| least_magnitude(*g))
+            .fold(f64::INFINITY, f64::min)
+    });
+    let level = Cover::points(vec![*b]).map_or(0.0, |point| off_level(surface, &point));
+    forms.max(level)
+}
+
+/// What one reading of a distance to a face came to.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Read {
+    /// More than the band: the low end passed.
+    Clear,
+    /// A distance found within the band: the two points' distance.
+    InBand(Interval),
+    /// Neither, where the reading stopped ([`RunStop`]).
+    Undecided(RunStop),
+}
+
+/// **Where a part's reading stopped undecided** ([`Read::Undecided`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum RunStop {
+    /// At [`RUN_CUTS`] cuts, its budget.
+    Cuts,
+    /// At the cutter's floor: neither the piece nor the cell it was read
+    /// against halves, the `f64` grid itself the bound.
+    Floor,
+}
+
+/// A piece of a part: its parameter range (`None` for a point), its
+/// enclosure, and a point of the part in it.
+#[derive(Clone, Debug)]
+struct Piece {
+    t: Option<(f64, f64)>,
+    enc: Point3<Interval>,
+    on: Point3<Interval>,
+    /// Its distance from the other face's whole carrier, from below:
+    /// zero where no reading holds one.
+    floor: f64,
+}
+
+/// A live pair: a piece and a kept cell, and their separation's low end.
+#[derive(Clone, Debug)]
+struct Pair {
+    piece: Piece,
+    cell: Cell,
+    low: f64,
+}
+
+/// The low end of a distance's enclosure, from below: zero where it is
+/// poison.
+///
+/// **Why a value's ends here are read off its bracket, certified or
+/// not**: the exception `geom::cover::low_end` (crate-private there)
+/// states. Every enclosure [`lo`], [`lo_signed`] and [`hi`] take the
+/// ends of is a distance or a signed distance: a norm, a square root of a sum of squares, an affine
+/// form of a point, whose true value lies in the domain of every
+/// operation that computes it, so the bracket of the values that were
+/// defined still holds it ([`Interval::is_certified`]). That is the
+/// reason, and it is soundness; that reading such a value as nothing
+/// would only weaken the reading, which then spends its cuts, is cost.
+/// Poison, which brackets nothing, reads nothing. `off_level` and
+/// `off_flat` read their ranges so too, with the reason at each site; the
+/// carrier's signed forms and the mean value's range are read by the
+/// certified ends ([`least_magnitude`]).
+fn lo(x: Interval) -> f64 {
+    use geom_core::spline::SpanLocate as _;
+    x.structure_bracket().map_or(0.0, |(l, _)| l.max(0.0))
+}
+
+/// **The bracket of a place**: a parameter, or a point to read the
+/// surface or the curve at, where any point of the bracket serves and no
+/// value is decided from it, so it is read whether or not the enclosure
+/// certifies. A value's ends are read by [`lo`], [`lo_signed`] and
+/// [`hi`].
+fn place(x: Interval) -> (f64, f64) {
+    use geom_core::spline::SpanLocate as _;
+    x.structure_bracket().unwrap_or((f64::NAN, f64::NAN))
+}
+
+/// The middle of a place's bracket ([`place`]).
+fn place_mid(x: Interval) -> f64 {
+    let (a, b) = place(x);
+    geom::mid_param(a, b)
+}
+
+/// The diameter of an enclosure's box.
+fn width(enc: &Point3<Interval>) -> f64 {
+    let d = |x: Interval| hi(x) - lo_signed(x);
+    (d(enc.x).powi(2) + d(enc.y).powi(2) + d(enc.z).powi(2)).sqrt()
+}
+
+/// The low end of a value's enclosure, `−∞` where it is poison ([`lo`]
+/// says why a clamped enclosure's is read).
+fn lo_signed(x: Interval) -> f64 {
+    use geom_core::spline::SpanLocate as _;
+    x.structure_bracket().map_or(f64::NEG_INFINITY, |(l, _)| l)
+}
+
+/// The high end of a value's enclosure, `+∞` where it is poison
+/// ([`lo`]).
+fn hi(x: Interval) -> f64 {
+    use geom_core::spline::SpanLocate as _;
+    x.structure_bracket().map_or(f64::INFINITY, |(_, h)| h)
+}
+
+/// Whether `d` is decided more than the band, at the gap's site. An
+/// unbounded `d` (a plane's reach, a bound not yet read) is past it,
+/// which the site's bracket of an infinite end does not decide.
+fn past_the_band(d: f64, band: Band) -> bool {
+    d == f64::INFINITY
+        || matches!(
+            crate::validate::decide(
+                SELF_INTERSECTION_GAP,
+                // from_f64: concrete — a bound decided at f64, entered as the value it is
+                Margin::of(Interval::from_f64(d)),
+                band
+            ),
+            Ok(Sign::Positive)
+        )
+}
+
+/// **A point of `cell` near `p`**, in its chart: a guess, three
+/// Gauss-Newton steps toward the foot of `p` from the cell's centre, each
+/// clamped to the cell. Every point of a cell decided inside is a point
+/// of the face, so the distance to whatever this returns is a distance
+/// to the face; nothing rests on its being the nearest.
+fn nearest_in(surface: &geom::Surface<Interval>, cell: Cell, p: &Point3<Interval>) -> (f64, f64) {
+    let mid = place_mid;
+    let target = p.map(mid);
+    let (mut u, mut v) = centre(cell.u, cell.v);
+    for _ in 0..3 {
+        let jet = surface.point_jet(u, v);
+        let (s, su, sv) = (jet.point.map(mid), jet.du.map(mid), jet.dv.map(mid));
+        let r = s - target;
+        let (a, b, c) = (su.dot(su), su.dot(sv), sv.dot(sv));
+        let (g, h) = (su.dot(r), sv.dot(r));
+        let det = a * c - b.powi(2);
+        if !(det.is_finite() && det > 0.0) {
+            break;
+        }
+        let du = (c * g - b * h) / det;
+        let dv = (a * h - b * g) / det;
+        let next = (
+            (u - du).clamp(cell.u.0, cell.u.1),
+            (v - dv).clamp(cell.v.0, cell.v.1),
+        );
+        if !(next.0.is_finite() && next.1.is_finite()) {
+            break;
+        }
+        (u, v) = next;
+    }
+    (u, v)
+}
+
+/// **A point of the part in `piece` near `toward`**: on an edge, the
+/// curve at the parameter where `toward`'s foot on the piece's chord
+/// falls, clamped to the piece; a point part is itself. A point of the
+/// part whichever parameter is taken.
+fn point_on(
+    at: &PartAt<'_, Interval>,
+    piece: &Piece,
+    toward: &Point3<Interval>,
+) -> Point3<Interval> {
+    let (PartAt::Edge(carrier, _), Some((t0, t1))) = (at, piece.t) else {
+        return piece.on;
+    };
+    let mid = place_mid;
+    let (a, b) = (
+        // from_f64: concrete — a parameter place the reading chose, an exact f64
+        carrier.eval(Interval::from_f64(t0)).map(mid),
+        // from_f64: concrete — a parameter place the reading chose, an exact f64
+        carrier.eval(Interval::from_f64(t1)).map(mid),
+    );
+    let d = b - a;
+    let dd = d.dot(d);
+    let f = if dd > 0.0 {
+        ((toward.map(mid) - a).dot(d) / dd).clamp(0.0, 1.0)
+    } else {
+        0.5
+    };
+    // from_f64: concrete — a parameter place the reading chose, an exact f64
+    carrier.eval(Interval::from_f64(t0 + (t1 - t0) * f))
+}
+
+/// **How many pieces of a part [`by_placement`] reads**: each is one
+/// enclosure and one closed-form distance, with a placement only where a
+/// run of pieces near the carrier starts.
+const PLACEMENT_PIECES: u32 = 1 << 16;
+
+/// **The part read by placement beside a trim it is clear of**
+/// (`docs/DESIGN.md` `[topology.tiers]`): `trim_low` is a distance from the part
+/// to the face's trim from below, past the band.
+///
+/// Let `L` be the lesser of `trim_low` and a quarter of the carrier's
+/// reach. No carrier point within `L` of the part is a trim point, so
+/// each connected set of such points lies wholly on the face or wholly
+/// off it.
+///
+/// **Why one placement answers for a run of pieces.** The part is read in
+/// pieces, in order along it. For a piece every point of which lies
+/// within `L` of the carrier, the carrier points within `L` of the piece
+/// are the union, over its points `c`, of the ball of radius `L` about
+/// `c` cut by the carrier: each cut is one disc (its radius is under the
+/// carrier's reach and its centre nearer the carrier than its radius),
+/// and the discs move continuously along the connected piece, so the
+/// union is one connected set. Two consecutive pieces share an end, whose
+/// disc lies in both sets, so a run of consecutive such pieces is one
+/// connected set too, on the face or off it as a whole. The number of
+/// connected sets of carrier points within the band of the part is never
+/// counted: each is met by a run, and each run is placed.
+///
+/// A piece's carrier distance is bounded above by its middle's plus the
+/// piece's reach about its middle (the distance to the carrier moves no
+/// faster than the point), and below by its enclosure's. A piece more
+/// than the band off the carrier holds nothing near the face and ends a
+/// run. A piece within `L`: at a run's start, ONE station, the foot of
+/// its middle on the carrier, is placed by the face's point door as it
+/// stands (`RegionMemo::station`). `Out`: the run is off the face; its
+/// pieces clear. `In`: the face near the run is the carrier near it, so
+/// the piece refuses where a station within the band of it is found, and
+/// is cut where its carrier distance straddles the band. Any other piece
+/// is cut, which ends the run. `None` where this reading does not decide:
+/// a carrier with no closed form or reach here, a quarter of the reach
+/// not past the band (the caller holds the trim's share past it), a
+/// station on the chart's singular set or not within `L` of the piece,
+/// the door answering neither `In` nor `Out`, a window read through a
+/// motion, or [`PLACEMENT_PIECES`] read; the cell reading then runs.
+fn by_placement(
+    at: &PartAt<'_, Interval>,
+    w: &FaceRead<'_>,
+    trim_low: f64,
+    region: &mut Regions<'_>,
+    band: Band,
+) -> Option<Read> {
+    if w.posed {
+        return None;
+    }
+    let surface = w.surface;
+    let reach = carrier_reach(surface)?;
+    // The caller asks only where `trim_low` is past the band
+    // ([`distance_to_face`]); what is left to check is the reach's share.
+    if !past_the_band(0.25 * reach, band) {
+        return None;
+    }
+    // Every ball the argument below cuts the carrier with has radius `l`,
+    // under a quarter of the reach, and a centre on a piece wholly within
+    // `l` of the carrier (`top < l` below): the one-disc premise, read
+    // here and at each piece. It is not asserted here: given a true
+    // reach it holds by `l`'s construction, so an assertion of it would
+    // read nothing, and whether the reach is true is
+    // `carrier_distance::reach`'s own, which no check at this site can
+    // read. The row `each_run_of_a_part_is_placed_on_its_own` varies it:
+    // its two-unit trim reads a reach taken as unbounded as one run.
+    let l = trim_low.min(0.25 * reach);
+    let mut pieces: Vec<Option<(f64, f64)>> = vec![match at {
+        PartAt::Edge(_, span) => Some((place(span.0).0, place(span.1).1)),
+        PartAt::Point(_) => None,
+    }];
+    // The run the last piece read belongs to: its end parameter and
+    // where its station was placed.
+    let mut run: Option<(Option<f64>, FaceContainment)> = None;
+    let mut read = 0u32;
+    while let Some(t) = pieces.pop() {
+        read += 1;
+        if read > PLACEMENT_PIECES {
+            return None;
+        }
+        let (enc, mid) = match (at, t) {
+            (PartAt::Edge(carrier, _), Some((t0, t1))) => (
+                match carrier {
+                    geom::Curve3::Nurbs(n) => n.span_enclosure(t0, t1)?,
+                    _ => carrier.eval(Interval::from_bounds(t0, t1)),
+                },
+                // from_f64: concrete — a parameter place the reading chose, an exact f64
+                carrier.eval(Interval::from_f64(geom::mid_param(t0, t1))),
+            ),
+            (PartAt::Point(p), _) => (*p, *p),
+            (PartAt::Edge(..), None) => return None,
+        };
+        let adjacent = match (run, t) {
+            (Some((Some(end), _)), Some((t0, _))) => end == t0,
+            _ => false,
+        };
+        let split = |pieces: &mut Vec<Option<(f64, f64)>>| -> bool {
+            let Some((t0, t1)) = t else { return false };
+            let tm = geom::mid_param(t0, t1);
+            if !(t0 < tm && tm < t1) {
+                return false;
+            }
+            pieces.push(Some((tm, t1)));
+            pieces.push(Some((t0, tm)));
+            true
+        };
+        // question-mark: not-a-search — `None` hands the part to the cell reading, which reads it
+        // whole: a fallback, never a refusal ahead of a later reading that could answer
+        if past_the_band(lo(carrier_distance::distance(surface, enc)?.0.abs()), band) {
+            run = None;
+            continue;
+        }
+        // The piece's reach about its middle, and so its carrier distance
+        // from above.
+        let spread = [enc.x, enc.y, enc.z]
+            .iter()
+            .zip([mid.x, mid.y, mid.z])
+            .map(|(&e, m)| (hi(e) - lo_signed(m)).max(hi(m) - lo_signed(e)).powi(2))
+            .sum::<f64>()
+            .sqrt();
+        let top = hi(carrier_distance::distance(surface, mid)?.0.abs()) + spread;
+        if top.partial_cmp(&l) != Some(core::cmp::Ordering::Less) {
+            run = None;
+            if !split(&mut pieces) {
+                return None;
+            }
+            continue;
+        }
+        let placed = match run {
+            Some((_, placed)) if adjacent => placed,
+            _ => {
+                // question-mark: not-a-search — `None` hands the part to the cell reading, which
+                // reads it whole: a fallback, never a refusal ahead of a later reading that could
+                // answer
+                let foot = surface.chart_point(mid, band).ok()?;
+                if foot.singular {
+                    return None;
+                }
+                let uv = (place_mid(foot.uv.x), place_mid(foot.uv.y));
+                let station = surface.point_jet(uv.0, uv.1).point;
+                if hi(separation(&mid, &station)).partial_cmp(&l) != Some(core::cmp::Ordering::Less)
+                {
+                    return None;
+                }
+                match region.station(w, uv)? {
+                    p @ (FaceContainment::In | FaceContainment::Out) => p,
+                    _ => return None,
+                }
+            }
+        };
+        run = Some((t.map(|(_, t1)| t1), placed));
+        if placed == FaceContainment::In {
+            // The face near the piece is the carrier near it: a foot of
+            // its middle within the band refuses; a piece whose carrier
+            // distance straddles the band is cut.
+            // question-mark: not-a-search — `None` hands the part to the cell reading, which reads
+            // it whole: a fallback, never a refusal ahead of a later reading that could answer
+            let foot = surface.chart_point(mid, band).ok()?;
+            if foot.singular {
+                return None;
+            }
+            let uv = (place_mid(foot.uv.x), place_mid(foot.uv.y));
+            let gap = separation(&mid, &surface.point_jet(uv.0, uv.1).point);
+            if !past_the_band(hi(gap), band) {
+                return Some(Read::InBand(gap));
+            }
+            run = None;
+            if !split(&mut pieces) {
+                return None;
+            }
+        }
+    }
+    Some(Read::Clear)
+}
+
+/// **A piece's distance to the whole carrier from below, by the mean
+/// value**: each signed form `g` over the piece lies in
+/// `g(c(tm)) + (∇g(box) · c′(T)) (T − tm)`, `box` the piece's enclosure
+/// and `T` its parameter range; the distance is the least magnitude over
+/// the forms. A piece running along the carrier (an arc concentric with a
+/// cone, a line in a parallel plane) reads its distance however long it
+/// is, where its box, as thick as it is long once posed, reads none.
+/// Zero where it does not certify.
+fn off_carrier_along(
+    surface: &geom::Surface<Interval>,
+    carrier: &geom::Curve3<Interval>,
+    (t0, t1): (f64, f64),
+    enc: &Point3<Interval>,
+) -> f64 {
+    let tm = geom::mid_param(t0, t1);
+    let d1 = match carrier {
+        geom::Curve3::Nurbs(n) => match n.span_deriv(t0, t1) {
+            Some(d) => d,
+            None => return 0.0,
+        },
+        _ => carrier.deriv(Interval::from_bounds(t0, t1)),
+    };
+    let (Some(at_mid), Some(over_box)) = (
+        // from_f64: concrete — a parameter place the reading chose, an exact f64
+        signed_forms(surface, &carrier.eval(Interval::from_f64(tm))),
+        signed_forms(surface, enc),
+    ) else {
+        return 0.0;
+    };
+    let step = Interval::from_bounds(t0 - tm, t1 - tm);
+    let least = at_mid
+        .iter()
+        .zip(&over_box)
+        .map(|((g, _), (_, grad))| least_magnitude(*g + grad.dot(d1) * step))
+        .fold(f64::INFINITY, f64::min);
+    if least.is_finite() { least } else { 0.0 }
+}
+
+/// `h` kept where it is the least distance found yet.
+fn keep_least(h: Interval, high: &mut Option<Interval>) {
+    if high.is_none_or(|best| hi(h) < hi(best)) {
+        *high = Some(h);
+    }
+}
+
+/// **The piece of `carrier` over `t`, enclosed, with its floor**: its
+/// distance to the WHOLE carrier of `surface` from below, the greatest
+/// of five readings, each a distance from below wherever it applies and
+/// zero elsewhere, so their max is one too:
+/// - [`carrier_floor`], the box's: the least magnitude of the carrier's
+///   signed forms (plane, sphere, cylinder, ring torus; a cone's two
+///   lines), and its range off a carrier at a level;
+/// - [`off_level`] and [`off_flat`], the piece's cover's: its range about
+///   a level's sites, and its support along a plane's normal from its
+///   middle's distance, which read an arc or a segment as it runs rather
+///   than as its box;
+/// - [`geom::cover::arc_off_cone_or_torus`], an arc read jointly in
+///   `(ρ, h)` off a cone or a ring torus;
+/// - [`off_carrier_along`], the mean value along the piece, which reads a
+///   piece running along the carrier however long it is.
+fn piece_of(
+    carrier: &geom::Curve3<Interval>,
+    (t0, t1): (f64, f64),
+    surface: &geom::Surface<Interval>,
+) -> Piece {
+    let enc = match carrier {
+        geom::Curve3::Nurbs(n) => n.span_enclosure(t0, t1).unwrap_or_else(|| {
+            let line = Interval::from_bounds(f64::NEG_INFINITY, f64::INFINITY);
+            Point3::new(line, line, line)
+        }),
+        _ => carrier.eval(Interval::from_bounds(t0, t1)),
+    };
+    // from_f64: concrete — a parameter place the reading chose, an exact f64
+    let on = carrier.eval(Interval::from_f64(geom::mid_param(t0, t1)));
+    let along = carrier
+        .cover_over(geom::cover::ParamWindow::new(
+            // from_f64: concrete — a parameter place the reading chose, an exact f64
+            Interval::from_f64(t0),
+            // from_f64: concrete — a parameter place the reading chose, an exact f64
+            Interval::from_f64(t1),
+        ))
+        .map_or(0.0, |piece| {
+            off_level(surface, &piece).max(off_flat(surface, &piece, &on))
+        });
+    let floor = carrier_floor(surface, &enc)
+        .max(along)
+        .max(geom::cover::arc_off_cone_or_torus(
+            surface,
+            carrier,
+            (t0, t1),
+        ))
+        .max(off_carrier_along(surface, carrier, (t0, t1), &enc));
+    Piece {
+        t: Some((t0, t1)),
+        enc,
+        on,
+        floor,
+    }
+}
+
+/// **The cells the wholeness ask reads, at most**: the budget of its
+/// search for a point away from the face's boundary, spent one cell's
+/// region at a time ([`a_point_clear_of`]). Spent with no point found,
+/// the ask refuses as [`CellBudget::WitnessCells`].
+pub(crate) const WITNESS_CELLS: u32 = RUN_CUTS;
+
+/// **How far the part `at` stands from the face of window `face`**,
+/// bounded from below over the face's kept cells and from above by
+/// points certainly on it ([module docs](self)). `boundary` is that
+/// face's boundary by key; `(side_b, index)` the window's place in the
+/// region memo.
+pub(super) fn distance_to_face(
+    at: &PartAt<'_, Interval>,
+    w: &FaceRead<'_>,
+    boundary: &Keyed<Interval>,
+    region: &mut Regions<'_>,
+    band: Band,
+) -> Read {
+    let (from, first) = match at {
+        PartAt::Edge(carrier, span) => {
+            let t = (place(span.0).0, place(span.1).1);
+            (
+                RunFrom::Span(carrier, *span),
+                piece_of(carrier, t, w.surface),
+            )
+        }
+        PartAt::Point(p) => (
+            RunFrom::Point(*p),
+            Piece {
+                t: None,
+                enc: *p,
+                on: *p,
+                floor: carrier_floor(w.surface, p),
+            },
+        ),
+    };
+    // The whole part past the band from the face's whole carrier (its
+    // floor, a distance from below to every point of the carrier) is
+    // past it from the face, before the boundary is read.
+    if past_the_band(first.floor, band) {
+        return Read::Clear;
+    }
+    let targets: Vec<RunPart<'_, Interval>> = boundary.all_parts();
+    // The least distance found between a point of the part and a point
+    // of the face's boundary, and its enclosure.
+    let mut high = None;
+    if let Some(mut run) = NearRun::of(from, &targets) {
+        // The face's boundary, read to where its own bracket decides: a
+        // point of it within the band of the part, or its low end past
+        // the band (the boundary is clear, and the surface decides).
+        while run.cuts() < RUN_CUTS / 4 {
+            let near = run.high().is_some_and(|(h, _)| !past_the_band(hi(h), band));
+            if near || past_the_band(lo(run.low()), band) || !run.step() {
+                break;
+            }
+        }
+        high = run.high().map(|(h, _)| h);
+        if let Some(h) = high
+            && !past_the_band(hi(h), band)
+        {
+            return Read::InBand(h);
+        }
+        // **Beside a trim it is clear of, by placement** ([`by_placement`]):
+        // the low end of the part's distance to the trim, which is the
+        // whole boundary's where the face has no seam.
+        let (trim, seams) = boundary.trim_parts();
+        let trim_low = if seams {
+            NearRun::of(from, &trim).map(|mut trim_run| {
+                while trim_run.cuts() < RUN_CUTS / 4
+                    && !past_the_band(lo(trim_run.low()), band)
+                    && trim_run.step()
+                {}
+                lo(trim_run.low())
+            })
+        } else {
+            Some(lo(run.low()))
+        };
+        if let Some(trim_low) = trim_low
+            && past_the_band(trim_low, band)
+            && let Some(read) = by_placement(at, w, trim_low, region, band)
+        {
+            return read;
+        }
+    }
+    let root = w.root;
+    let mut live: Vec<Pair> = Vec::new();
+    let place = |cell: Cell,
+                 piece: &Piece,
+                 floor: f64,
+                 region: &mut Regions<'_>,
+                 high: &mut Option<Interval>,
+                 live: &mut Vec<Pair>| {
+        let undecided = match region.ask(w, cell) {
+            CellRegion::Outside => return,
+            CellRegion::Inside => {
+                let (cu, cv) = centre(cell.u, cell.v);
+                let toward = w.surface.point_jet(cu, cv).point;
+                let on = point_on(at, piece, &toward);
+                let (u, v) = nearest_in(w.surface, cell, &on);
+                let station = w.surface.point_jet(u, v).point;
+                keep_least(separation(&on, &station), high);
+                false
+            }
+            CellRegion::Undecided => {
+                // A cell the region does not decide (one across the
+                // trim, or capped at a chart's pole) still has points of
+                // the face: its station near the piece, where the face's
+                // point door places it on the face, is one, and its
+                // distance bounds the reading from above as an inside
+                // cell's does.
+                let (cu, cv) = centre(cell.u, cell.v);
+                let toward = w.surface.point_jet(cu, cv).point;
+                let on = point_on(at, piece, &toward);
+                let (u, v) = nearest_in(w.surface, cell, &on);
+                if region.station(w, (u, v)) == Some(FaceContainment::In) {
+                    let station = w.surface.point_jet(u, v).point;
+                    keep_least(separation(&on, &station), high);
+                }
+                true
+            }
+        };
+        let mut low = lo(separation(&piece.enc, &cell.enc))
+            .max(piece.floor)
+            .max(floor);
+        // An undecided cell of a plane face is read as the face's part of
+        // it where the box does not part the pair ([`Regions::part`]):
+        // every point of the face in the cell lies in that part, so the
+        // gap to it is a distance to the face's points in the cell from
+        // below, and a part with no piece holds none of them.
+        if undecided && !past_the_band(low, band) {
+            match region.part(w, cell, piece.enc, band) {
+                PartGap::Vacant => return,
+                PartGap::Low(gap) => low = low.max(gap),
+                PartGap::Unread => {}
+            }
+        }
+        live.push(Pair {
+            piece: piece.clone(),
+            cell,
+            low,
+        });
+    };
+    place(root, &first, 0.0, region, &mut high, &mut live);
+    let mut cuts = 0u32;
+    loop {
+        if let Some(h) = high
+            && !past_the_band(hi(h), band)
+        {
+            return Read::InBand(h);
+        }
+        let high_at = high.map_or(f64::INFINITY, hi);
+        live.retain(|p| p.low < high_at);
+        let least = live
+            .iter()
+            .enumerate()
+            .fold(None, |best: Option<(usize, f64)>, (k, p)| match best {
+                Some((_, b)) if b <= p.low => best,
+                _ => Some((k, p.low)),
+            });
+        let low = least.map_or(high_at, |(_, l)| l.min(high_at));
+        if past_the_band(low, band) {
+            return Read::Clear;
+        }
+        // With no pair live the low is `high_at`: unbounded where no
+        // point was found, past the band; else a found distance not
+        // inside the band (the first test of the loop), so past it.
+        let Some((k, _)) = least else {
+            unreachable!("no pair live and the low not past the band: {low}")
+        };
+        if cuts >= RUN_CUTS {
+            return Read::Undecided(RunStop::Cuts);
+        }
+        let pair = live.remove(k);
+        let piece_wide = pair.piece.t.is_some() && width(&pair.piece.enc) >= width(&pair.cell.enc);
+        let cut = match (piece_wide, &pair.piece.t, at) {
+            (true, Some((t0, t1)), PartAt::Edge(carrier, _)) => {
+                let tm = geom::mid_param(*t0, *t1);
+                if !(*t0 < tm && tm < *t1) {
+                    false
+                } else {
+                    for half in [(*t0, tm), (tm, *t1)] {
+                        let piece = piece_of(carrier, half, w.surface);
+                        place(pair.cell, &piece, pair.low, region, &mut high, &mut live);
+                    }
+                    true
+                }
+            }
+            _ => {
+                let (u, v) = (pair.cell.u, pair.cell.v);
+                let halves = if u.1 - u.0 >= v.1 - v.0 {
+                    let m = geom::mid_param(u.0, u.1);
+                    (m > u.0 && m < u.1).then_some([((u.0, m), v), ((m, u.1), v)])
+                } else {
+                    let m = geom::mid_param(v.0, v.1);
+                    (m > v.0 && m < v.1).then_some([(u, (v.0, m)), (u, (m, v.1))])
+                };
+                match halves {
+                    Some(halves) => {
+                        for (u, v) in halves {
+                            let cell = (w.cell_on)(u, v);
+                            place(cell, &pair.piece, pair.low, region, &mut high, &mut live);
+                        }
+                        true
+                    }
+                    None => false,
+                }
+            }
+        };
+        if !cut {
+            // At the floor of both: keep it read, cut nothing more.
+            return Read::Undecided(RunStop::Floor);
+        }
+        cuts += 1;
+    }
+}
+
+/// **What the wholeness search came to** ([`a_point_clear_of`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Whole {
+    /// A point of the face decided more than the band from the other
+    /// face.
+    Found,
+    /// Every cell of the face dropped with its bound not past the band:
+    /// every point of the face is decided no farther than the band from
+    /// the other face. `(lo, hi)` brackets how far its farthest point
+    /// stands: the greatest floor read at a station on it, and the
+    /// greatest bound a cell was dropped with.
+    WithinBand((f64, f64)),
+    /// A cell whose bound is past the band could not be halved: the
+    /// `f64` grid itself the bound.
+    Floor,
+    /// [`WITNESS_CELLS`] cells read, its budget, with cells still live.
+    Spent,
+}
+
+/// **What the wholeness search met**, each cell's leaving, reported to
+/// its [`Tally`].
+#[derive(Clone, Copy, Debug)]
+enum Met {
+    /// A cell its region decides outside the face.
+    Outside,
+    /// A station off the face whose reading clears.
+    ClearOff,
+    /// A station the point door places off the face.
+    StationOut,
+    /// A station the point door does not place.
+    StationUnplaced,
+    /// A station whose reading is undecided.
+    Undecided,
+    /// A station on the face read within the band.
+    InBandOn,
+    /// A station off the face read within the band.
+    InBandOff,
+    /// A cell dropped by its bound.
+    DroppedBound,
+    /// A cell halved.
+    Halved,
+    /// A cell that does not halve.
+    Unhalvable,
+}
+
+/// **The wholeness search's tally**, in a test build: the counts a row
+/// reads ([`witness_stats`]) and the budget a row may set.
+#[cfg(test)]
+use witness_stats::Search as Tally;
+
+/// **The wholeness search's tally**, in a build without tests: nothing,
+/// each report an empty call and the budget [`WITNESS_CELLS`], so the
+/// search reads the same in either build.
+#[cfg(not(test))]
+struct Tally;
+
+#[cfg(not(test))]
+impl Tally {
+    const fn start() -> Self {
+        Self
+    }
+    fn budget() -> u32 {
+        WITNESS_CELLS
+    }
+    fn met(&mut self, _: Met) {}
+    fn live(&mut self, _: usize) {}
+    fn best(&mut self, _: f64, _: (f64, f64), _: f64) {}
+    fn stop(self, _: &'static str, _: u32, _: usize) {}
+}
+
+/// **Whether the face of `mine` has a point certified more than the band
+/// from the face of `other`** ([`Whole`]): its boundary's vertices and
+/// edge middles, then stations of cells of its own window that its
+/// point door places [`FaceContainment::In`] (points certainly on it),
+/// each read as a part ([`distance_to_face`]) until one clears.
+///
+/// **The search is a branch and bound on how far the face stands from
+/// the other.** Each live cell carries a bound from above on how far any
+/// point of the face in it stands from the other face, taken least
+/// along its ancestry ([`stands_within`]), and a cell whose bound is
+/// not past the band holds no witness and is dropped: a face all of
+/// whose cells are dropped so is decided within the band, the finding
+/// DESIGN's `[topology.tiers]` refuses as ("a face refuses as within
+/// the band only where every point of it is decided so"). The search
+/// reads first the live cell whose parent's station stood farthest from
+/// the other face's carrier ([`carrier_floor`], a distance from below,
+/// read where the station is on the face), the widest among equals, and
+/// halves it across its wider side, so it climbs toward where the face
+/// stands off the other. A cell whose station is not on the face is
+/// read after every cell read on it, nearest the face's own boundary
+/// first, so a face small in its window (a cap on a whole sphere's
+/// chart) is found where its boundary is rather than by gridding the
+/// window. No width stops it: a
+/// cell is dropped only by its bound, by its region
+/// ([`CellRegion::Outside`]), or not halved at the `f64` grid, which
+/// refuses as [`Whole::Floor`]. A capped cell, which the region never
+/// decides, is read by its station like any other.
+///
+/// **What keeps a count from deciding is the bound and the order on
+/// and off the face, together**, as the mutants show (the cap scan's
+/// seventeen charts, `near_run_bodies::cap_rows`):
+/// - **The bound** drops every cell that holds no witness. Without it
+///   the hole row spends its budget on cells over the solid face; read
+///   from below instead of above, it drops cells that hold the witness,
+///   and caps 1.1 bands deep refuse.
+/// - **Every cell on the face is read before any cell off it.** Order
+///   the cells on the face toward the boundary, as the cells off it
+///   are, and caps 1.1 to 1.2 bands deep refuse at the budget on eleven
+///   of the seventeen charts.
+/// - **The order among the cells on the face**, by their stations'
+///   floors, only saves cells: kept at the parent's key, every cap still
+///   clears, the most cells read before a witness rising from 228 to
+///   282 on the worst chart.
+///
+/// The search stops at a station that clears ([`Whole::Found`]), with
+/// every cell dropped by its bound ([`Whole::WithinBand`]), at a cell it
+/// cannot halve ([`Whole::Floor`]), or at [`WITNESS_CELLS`] cells read
+/// ([`Whole::Spent`]).
+fn a_point_clear_of(
+    mine: (&Keyed<Interval>, &FaceRead<'_>),
+    shared: &[Point3<Interval>],
+    other: &FaceRead<'_>,
+    other_keyed: &Keyed<Interval>,
+    region: &mut Regions<'_>,
+    band: Band,
+) -> Whole {
+    let (mine, mine_w) = mine;
+    let mid = |p: &Point3<Interval>| p.map(place_mid);
+    let reach = |p: &Point3<Interval>| {
+        let p = mid(p);
+        shared
+            .iter()
+            .map(|q| (p - mid(q)).norm())
+            .fold(f64::INFINITY, f64::min)
+    };
+    let clears = |p: Point3<Interval>, region: &mut Regions<'_>| {
+        distance_to_face(&PartAt::Point(p), other, other_keyed, region, band)
+    };
+    // The boundary's vertices and edge middles first, farthest from what
+    // the two share first.
+    let mut boundary: Vec<Point3<Interval>> = mine.vertices.values().copied().collect();
+    for part in mine.edges.values() {
+        if let Some((carrier, span)) = &part.arc {
+            let t = geom::mid_param(place(span.0).0, place(span.1).1);
+            // from_f64: concrete — a parameter place the reading chose, an exact f64
+            boundary.push(carrier.eval(Interval::from_f64(t)));
+        }
+    }
+    boundary.sort_by(|a, b| reach(b).total_cmp(&reach(a)));
+    // A cell whose station is not on the face is ordered by how near it
+    // comes to the face's own boundary, nearest first and behind every
+    // cell read on the face: a face small in its window lies where its
+    // boundary is.
+    let toward_the_face = |cell: &Cell| {
+        -boundary
+            .iter()
+            .map(|p| lo(separation(&cell.enc, p)))
+            .fold(f64::INFINITY, f64::min)
+    };
+    if boundary
+        .iter()
+        .any(|&p| matches!(clears(p, region), Read::Clear))
+    {
+        return Whole::Found;
+    }
+    // Then stations away from the boundary, which a face whose boundary
+    // lies wholly within the band of the other (a cap on a rim it
+    // shares) needs, climbing toward its farthest point.
+    // (the floor its station stood at, its bound, its width, the cell)
+    let mut live = vec![(0.0_f64, f64::INFINITY, width(&mine_w.root.enc), mine_w.root)];
+    // How far the face's farthest point stands, as read so far.
+    let mut farthest = (0.0_f64, 0.0_f64);
+    let mut floored = false;
+    let mut read = 0;
+    let mut tally = Tally::start();
+    let budget = Tally::budget();
+    while let Some(k) = live
+        .iter()
+        .enumerate()
+        .max_by(|(_, a), (_, b)| a.0.total_cmp(&b.0).then(a.2.total_cmp(&b.2)))
+        .map(|(k, _)| k)
+    {
+        tally.live(live.len());
+        if read >= budget {
+            tally.stop("budget", read, live.len());
+            return Whole::Spent;
+        }
+        read += 1;
+        let (key, bound, w, cell) = live.swap_remove(k);
+        let placed = region.ask(mine_w, cell);
+        if placed == CellRegion::Outside {
+            tally.met(Met::Outside);
+            continue;
+        }
+        let uv = centre(cell.u, cell.v);
+        let station = mine_w.surface.point_jet(uv.0, uv.1).point;
+        let at_station = if placed == CellRegion::Inside {
+            Some(FaceContainment::In)
+        } else {
+            region.station(mine_w, uv)
+        };
+        let on = matches!(at_station, Some(FaceContainment::In));
+        if at_station.is_none() {
+            tally.met(Met::StationUnplaced);
+        } else if !on {
+            tally.met(Met::StationOut);
+        }
+        let bound = match clears(station, region) {
+            Read::Clear if on => {
+                tally.stop("found", read, live.len());
+                return Whole::Found;
+            }
+            Read::InBand(length) => {
+                if on {
+                    tally.met(Met::InBandOn);
+                } else {
+                    tally.met(Met::InBandOff);
+                }
+                bound.min(hi(length) + w)
+            }
+            Read::Clear => {
+                tally.met(Met::ClearOff);
+                bound
+            }
+            Read::Undecided(_) => {
+                tally.met(Met::Undecided);
+                bound
+            }
+        };
+        let bound = bound.min(stands_within(cell, other, region, band));
+        let key = if on {
+            let floor = carrier_floor(other.surface, &station);
+            farthest.0 = farthest.0.max(floor);
+            tally.best(floor, uv, w);
+            floor
+        } else {
+            key.min(toward_the_face(&cell))
+        };
+        if !past_the_band(bound, band) {
+            tally.met(Met::DroppedBound);
+            farthest.1 = farthest.1.max(bound);
+            continue;
+        }
+        let Some(halves) = across_its_longer_side(mine_w.surface, cell.u, cell.v) else {
+            tally.met(Met::Unhalvable);
+            floored = true;
+            continue;
+        };
+        tally.met(Met::Halved);
+        for (u, v) in halves {
+            let cell = (mine_w.cell_on)(u, v);
+            live.push((key, bound, width(&cell.enc), cell));
+        }
+    }
+    if floored {
+        tally.stop("floor", read, 0);
+        return Whole::Floor;
+    }
+    tally.stop("within", read, 0);
+    Whole::WithinBand(farthest)
+}
+
+/// **How far any point of a face's cell stands from the face of
+/// `other`, from above, by its foot**: where the foot on `other`'s
+/// carrier of every point of the cell's enclosure lies in a cell of
+/// `other`'s window its region decides [`CellRegion::Inside`], every
+/// such foot is a point of that face, so each point of the cell stands
+/// from the face no farther than from its foot: the greatest magnitude
+/// of the carrier's signed distance over the enclosure
+/// (`carrier_distance::distance`). Unbounded where the carrier has no
+/// foot or no signed distance in closed form, where its chart reads
+/// the foot singular, or where the foot's chart box does not lie in a
+/// cell of the window the region decides inside.
+fn stands_within(cell: Cell, other: &FaceRead<'_>, region: &mut Regions<'_>, band: Band) -> f64 {
+    let surface = other.surface;
+    let Some((d, _, _)) = carrier_distance::distance(surface, cell.enc) else {
+        return f64::INFINITY;
+    };
+    let Some(foot) = surface.foot(cell.enc) else {
+        return f64::INFINITY;
+    };
+    let Ok(at) = surface.chart_point(foot, band) else {
+        return f64::INFINITY;
+    };
+    if at.singular {
+        return f64::INFINITY;
+    }
+    let (Some(u), Some(v)) = (at.uv.x.certified_bracket(), at.uv.y.certified_bracket()) else {
+        return f64::INFINITY;
+    };
+    let root = other.root;
+    // A periodic channel's chart reads the foot in its canonical turn;
+    // the window may hold it a turn along.
+    let within = |(lo, hi): (f64, f64), (r0, r1): (f64, f64)| {
+        [0.0, crate::injective::TURN, -crate::injective::TURN]
+            .into_iter()
+            .map(|turn| (lo + turn, hi + turn))
+            .find(|&(lo, hi)| r0 <= lo && hi <= r1)
+    };
+    let (Some(u), Some(v)) = (within(u, root.u), within(v, root.v)) else {
+        return f64::INFINITY;
+    };
+    if region.ask(other, (other.cell_on)(u, v)) != CellRegion::Inside {
+        return f64::INFINITY;
+    }
+    hi(d).max(-lo_signed(d))
+}
+
+/// **What the wholeness search met, counted** (test support): per
+/// search, the cells read and how each was left, and why the search
+/// stopped, so a row can name what decided a refusal.
+#[cfg(test)]
+pub(crate) mod witness_stats {
+    use std::cell::RefCell;
+
+    /// One search's counts.
+    #[derive(Clone, Debug, Default)]
+    pub(crate) struct Search {
+        pub read: u32,
+        pub outside: u32,
+        pub clear_off: u32,
+        pub station_out: u32,
+        pub station_unplaced: u32,
+        pub undecided: u32,
+        pub in_band_on: u32,
+        pub in_band_off: u32,
+        pub dropped_bound: u32,
+        pub halved: u32,
+        pub unhalvable: u32,
+        pub most_live: usize,
+        pub stop: &'static str,
+        pub live_at_stop: usize,
+        pub best: (f64, (f64, f64), f64),
+    }
+
+    thread_local! {
+        static SEARCHES: RefCell<Vec<Search>> = const { RefCell::new(Vec::new()) };
+        static BUDGET: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+    }
+
+    /// The search's budget on this thread: `WITNESS_CELLS`, or the
+    /// count a row set with [`with_budget`].
+    pub(crate) fn budget() -> u32 {
+        BUDGET.with(|b| b.get()).unwrap_or(super::WITNESS_CELLS)
+    }
+
+    /// Runs `f` with the search's budget at `cells`.
+    pub(crate) fn with_budget<R>(cells: u32, f: impl FnOnce() -> R) -> R {
+        let was = BUDGET.with(|b| b.replace(Some(cells)));
+        let out = f();
+        BUDGET.with(|b| b.set(was));
+        out
+    }
+
+    impl Search {
+        pub(super) fn start() -> Self {
+            Self::default()
+        }
+
+        pub(super) fn budget() -> u32 {
+            budget()
+        }
+
+        pub(super) fn met(&mut self, met: super::Met) {
+            use super::Met as M;
+            let n = match met {
+                M::Outside => &mut self.outside,
+                M::ClearOff => &mut self.clear_off,
+                M::StationOut => &mut self.station_out,
+                M::StationUnplaced => &mut self.station_unplaced,
+                M::Undecided => &mut self.undecided,
+                M::InBandOn => &mut self.in_band_on,
+                M::InBandOff => &mut self.in_band_off,
+                M::DroppedBound => &mut self.dropped_bound,
+                M::Halved => &mut self.halved,
+                M::Unhalvable => &mut self.unhalvable,
+            };
+            *n += 1;
+        }
+
+        pub(super) fn live(&mut self, live: usize) {
+            self.most_live = self.most_live.max(live);
+        }
+
+        pub(super) fn best(&mut self, floor: f64, uv: (f64, f64), w: f64) {
+            if floor > self.best.0 {
+                self.best = (floor, uv, w);
+            }
+        }
+
+        /// Ends the search's count, `read` cells read and `live` still
+        /// live, and keeps it for [`take`].
+        pub(super) fn stop(mut self, why: &'static str, read: u32, live: usize) {
+            self.read = read;
+            self.stop = why;
+            self.live_at_stop = live;
+            SEARCHES.with(|v| v.borrow_mut().push(self));
+        }
+    }
+
+    /// The searches since the last take, in order.
+    pub(crate) fn take() -> Vec<Search> {
+        SEARCHES.with(|v| std::mem::take(&mut *v.borrow_mut()))
+    }
+}
+
+/// A cell's `u` and `v` spans.
+type CellSpan = ((f64, f64), (f64, f64));
+
+/// **The two halves of the cell `u` × `v` of `surface`, across its side
+/// longer in model space**: the two half-chords across `u` through the
+/// cell's middle against the two across `v` (two, so a whole turn's side
+/// is not read as its closed chord's nothing), so that a cell at a pole,
+/// whose `u` side the pole shrinks to nothing, is halved toward the pole.
+/// `None` where the longer side's middle is one of its ends.
+fn across_its_longer_side(
+    surface: &geom::Surface<Interval>,
+    u: (f64, f64),
+    v: (f64, f64),
+) -> Option<[CellSpan; 2]> {
+    let (um, vm) = (geom::mid_param(u.0, u.1), geom::mid_param(v.0, v.1));
+    let at = |a: f64, b: f64| surface.point_jet(a, b).point;
+    let chord = |p: Point3<Interval>, q: Point3<Interval>| hi(separation(&p, &q));
+    let mid = at(um, vm);
+    let across_u = chord(at(u.0, vm), mid) + chord(mid, at(u.1, vm));
+    let across_v = chord(at(um, v.0), mid) + chord(mid, at(um, v.1));
+    if across_u >= across_v {
+        (um > u.0 && um < u.1).then_some([((u.0, um), v), ((um, u.1), v)])
+    } else {
+        (vm > v.0 && vm < v.1).then_some([(u, (v.0, vm)), (u, (vm, v.1))])
+    }
+}
+
+/// **The two asks of the pair of windows `x` and `y`**, which share `sh`
+/// ([module docs](self)): `None` where every part of each clears and
+/// each face with no part has a point clear of the other; else the
+/// first finding, typed by what stopped it:
+/// - a part read inside the band: an [`EngineRefusal::Sliver`] naming
+///   the shared cell, the part's side and key and the distance found;
+/// - a face with no part, every point of it decided within the band of
+///   the other ([`Whole::WithinBand`]): a `Sliver` naming the face as
+///   its part ([`StrangerPart::Face`]) and how far its farthest point
+///   stands. `[topology.tiers]` mandates the refusal; that it is a
+///   `Sliver` naming the face is this module's shape, not the clause's;
+/// - a part's reading undecided at its budget ([`CellBudget::RunCuts`])
+///   or at the cutter's floor ([`CellBudget::RunFloor`]), on the two
+///   faces, which names no part;
+/// - a face with no part whose search for a point clear of the other
+///   spent its budget ([`CellBudget::WitnessCells`]) or met a cell it
+///   cannot halve ([`CellBudget::WitnessFloor`]).
+pub(super) fn ask(
+    (x, y): (&FaceRead<'_>, &FaceRead<'_>),
+    sh: &Shared,
+    region: &mut Regions<'_>,
+    band: Band,
+) -> Option<EngineRefusal> {
+    // A shared cell no rule names (an edge index that does not resolve)
+    // is named by the face, as the walk names it; the asks are asked all
+    // the same.
+    let shared = sh.cell(x.boundary).unwrap_or(SharedCell::Face(x.face));
+    let (kx, ky) = (Keyed::of(x.boundary), Keyed::of(y.boundary));
+    let sides = [
+        (&kx, x, y, &ky, Which::First),
+        (&ky, y, x, &kx, Which::Second),
+    ];
+    for (mine, w, face, theirs, of) in sides {
+        let own = (mine, w);
+        // A part with no geometry and no point to read it at is one no
+        // reading can read: the pair refuses, as an enclosure that did
+        // not evaluate.
+        let Ok(parts) = mine.parts_beside(theirs) else {
+            return Some(EngineRefusal::PoisonEnclosure {
+                a: x.face,
+                b: y.face,
+            });
+        };
+        if parts.is_empty() {
+            let at: Vec<Point3<Interval>> = mine
+                .vertices
+                .iter()
+                .filter(|(v, _)| theirs.vertices.contains_key(v))
+                .map(|(_, &p)| p)
+                .collect();
+            let stop = match a_point_clear_of(own, &at, face, theirs, region, band) {
+                Whole::Found => continue,
+                Whole::WithinBand(length) => {
+                    return Some(EngineRefusal::Sliver {
+                        predicate: SELF_INTERSECTION_GAP,
+                        a: x.face,
+                        b: y.face,
+                        near: Some(Box::new(NearPart {
+                            shared,
+                            of,
+                            stranger: StrangerPart::Face(w.face),
+                            length,
+                        })),
+                    });
+                }
+                Whole::Floor => CellBudget::WitnessFloor,
+                Whole::Spent => CellBudget::WitnessCells {
+                    max_witness_cells: WITNESS_CELLS,
+                },
+            };
+            return Some(EngineRefusal::Budget {
+                stop,
+                a: x.face,
+                b: y.face,
+            });
+        }
+        for (stranger, at) in parts {
+            match distance_to_face(&at, face, theirs, region, band) {
+                Read::Clear => {}
+                Read::InBand(length) => {
+                    return Some(EngineRefusal::Sliver {
+                        predicate: SELF_INTERSECTION_GAP,
+                        a: x.face,
+                        b: y.face,
+                        near: Some(Box::new(NearPart {
+                            shared,
+                            of,
+                            stranger,
+                            length: (lo(length), hi(length)),
+                        })),
+                    });
+                }
+                Read::Undecided(stop) => {
+                    return Some(EngineRefusal::Budget {
+                        stop: match stop {
+                            RunStop::Cuts => CellBudget::RunCuts {
+                                max_run_cuts: RUN_CUTS,
+                            },
+                            RunStop::Floor => CellBudget::RunFloor,
+                        },
+                        a: x.face,
+                        b: y.face,
+                    });
+                }
+            }
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod rows {
+    use geom::{Curve3, Surface};
+    use geom_core::{Interval, Point3, Tol, UnitVec3, Vec3};
+
+    use super::{carrier_floor, lo_signed, off_carrier_along, piece_of};
+
+    /// The carriers a floor reads, posed about a generic axis and off the
+    /// origin: a plane, a sphere, a cylinder, a cone and a ring torus.
+    fn carriers() -> Vec<(&'static str, Surface<f64>)> {
+        let o = Point3::new(0.3, -0.2, 0.1);
+        let axis = Vec3::new(1.0, 2.0, 3.0);
+        let u = Vec3::new(3.0, 0.0, -1.0);
+        let frame = || geom::Frame::new(o, axis, u);
+        let tol = Tol::witness();
+        vec![
+            ("plane", Surface::Plane { frame: frame() }),
+            (
+                "sphere",
+                Surface::Sphere {
+                    frame: frame(),
+                    radius: geom::Radius::fixture(0.7, tol),
+                },
+            ),
+            (
+                "cylinder",
+                Surface::Cylinder {
+                    frame: frame(),
+                    radius: geom::Radius::fixture(0.7, tol),
+                },
+            ),
+            (
+                "cone",
+                Surface::Cone {
+                    frame: frame(),
+                    half_angle: geom::HalfAngle::fixture(0.4),
+                },
+            ),
+            (
+                "torus",
+                Surface::Torus {
+                    frame: frame(),
+                    ring: geom::RingTorus::fixture(1.0, 0.3, tol),
+                },
+            ),
+        ]
+    }
+
+    /// The distance from `p` to the whole carrier, in closed form at
+    /// `f64` (a cone: the double cone).
+    fn distance(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
+        let around = |frame: &geom::Frame<f64>| {
+            let a = frame.axis_unit().get();
+            let w = p - frame.origin();
+            let h = w.dot(a);
+            ((w - a * h).norm(), h)
+        };
+        match surface {
+            Surface::Plane { frame } => (p - frame.origin()).dot(frame.axis_unit().get()).abs(),
+            Surface::Sphere { frame, radius } => ((p - frame.origin()).norm() - radius.get()).abs(),
+            Surface::Cylinder { frame, radius } => (around(frame).0 - radius.get()).abs(),
+            Surface::Cone { frame, half_angle } => {
+                let (rho, h) = around(frame);
+                let (s, c) = half_angle.get().sin_cos();
+                (rho * c - h * s).abs().min((rho * c + h * s).abs())
+            }
+            Surface::Torus { frame, ring } => {
+                let (rho, h) = around(frame);
+                (((rho - ring.major_radius()).powi(2) + h * h).sqrt() - ring.minor_radius()).abs()
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    /// The pieces read: chords through each carrier's singular set (the
+    /// axis, the centre, the apex and its plane, the torus's spine) and
+    /// a spread of segments and arcs about it.
+    fn pieces(surface: &Surface<f64>) -> Vec<(Curve3<f64>, (f64, f64))> {
+        let frame = match surface {
+            Surface::Plane { frame }
+            | Surface::Sphere { frame, .. }
+            | Surface::Cylinder { frame, .. }
+            | Surface::Cone { frame, .. }
+            | Surface::Torus { frame, .. } => *frame,
+            _ => unreachable!(),
+        };
+        let (o, a, u) = (frame.origin(), frame.axis_unit().get(), frame.u_ref());
+        let v = a.cross(u);
+        let mut out = Vec::new();
+        let seg = |p: Point3<f64>, q: Point3<f64>| {
+            let d = q - p;
+            let len = d.norm();
+            (
+                Curve3::line(p, UnitVec3::squared(d * (1.0 / len))),
+                (0.0, len),
+            )
+        };
+        // Through the axis and the centre, across the apex plane, along
+        // the axis through the apex, and through the torus's spine.
+        out.push(seg(o - u * 0.2 + a * 0.5, o + u * 0.2 + a * 0.5));
+        out.push(seg(o - u * 0.3 - v * 0.1, o + u * 0.3 + v * 0.1));
+        out.push(seg(o + u * 0.4 - a * 0.3, o + u * 0.4 + a * 0.3));
+        out.push(seg(o - a * 0.2, o + a * 0.2));
+        out.push(seg(o + u * 0.8 - a * 0.1, o + u * 1.2 + a * 0.1));
+        // A spread of segments and arcs.
+        let mut x = 0.123_f64;
+        let mut next = || {
+            x = (x * 3.917 + 0.31).fract();
+            2.0 * x - 1.0
+        };
+        for _ in 0..40 {
+            let p = o + u * (1.5 * next()) + v * (1.5 * next()) + a * (1.5 * next());
+            let q = p + u * (0.6 * next()) + v * (0.6 * next()) + a * (0.6 * next());
+            out.push(seg(p, q));
+            let n = Vec3::new(next(), next(), next() + 0.01);
+            let (r, span) = (0.2 + 0.4 * (next() + 1.0), 1.0 + next());
+            let w = n.cross(Vec3::new(1.0, 0.0, 0.0));
+            let circle = Curve3::circle(p, n, geom_core::Size::fixture(r), w);
+            let t0 = 3.0 * next();
+            out.push((circle, (t0, t0 + 0.1 + span)));
+        }
+        out
+    }
+
+    /// **Each run of a part is placed on its own** ([`super::by_placement`]):
+    /// a segment a metre and a half either side of a ring torus's axis
+    /// (`R = 1`, `r = 0.3`), half a band over the top of the tube at both
+    /// `x = −1` and `x = 1`, and far from the torus between, so its
+    /// pieces near the carrier form two runs. The face's point door is a
+    /// fixture that places a station on the face where `x > 0` and off it
+    /// where `x < 0`: the first run is off the face, the second on it, half
+    /// a band under the part, so the reading refuses in the band. Red if
+    /// one station answers for the whole part (the first run's `Out` would
+    /// clear it). The trim is read half a unit off and two units off: red
+    /// also if the balls the runs are cut by grow past a quarter of the
+    /// carrier's reach (the reach read as unbounded), where the two-unit
+    /// trim's ball holds the whole line as one run.
+    #[test]
+    fn each_run_of_a_part_is_placed_on_its_own() {
+        use super::super::{Cell, CellRegion, FaceRead, RegionAnswer, RegionAsk, Regions};
+        use super::{Read, by_placement};
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let over = 0.5 * band.escalate();
+        let torus = Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            ring: geom::RingTorus::fixture(1.0, 0.3, tol),
+        };
+        let lifted = torus.map_scalar(geom_core::lift::Certified);
+        let start = Point3::new(-1.5, 0.0, 0.3 + over);
+        let part = Curve3::line(start, UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0)))
+            .map_scalar(geom_core::lift::Certified);
+        let boundary = crate::injective::Boundary::default();
+        let w = FaceRead {
+            face: crate::FaceKey::default(),
+            surface: &lifted,
+            boundary: &boundary,
+            root: Cell {
+                u: (0.0, 1.0),
+                v: (0.0, 1.0),
+                enc: super::super::enclosure(&lifted, (0.0, 1.0), (0.0, 1.0)),
+                capped: false,
+            },
+            posed: false,
+            side_b: true,
+            // No cell is read: the reading under test places stations only.
+            cell_on: Box::new(|_, _| unreachable!("by_placement reads no cell")),
+        };
+        let mut read = |of: &FaceRead<'_>, ask: RegionAsk| match ask {
+            RegionAsk::Station((u, v)) => {
+                let x = of.surface.point_jet(u, v).point.x;
+                RegionAnswer::Station(Some(if lo_signed(x) > 0.0 {
+                    crate::FaceContainment::In
+                } else {
+                    crate::FaceContainment::Out
+                }))
+            }
+            RegionAsk::Cell(_) => RegionAnswer::Cell(CellRegion::Undecided),
+            RegionAsk::Part(..) => RegionAnswer::Part(super::super::PartGap::Unread),
+        };
+        // A trim half a unit off, and two units off: past a quarter of
+        // the torus's reach (its minor radius, 0.3) either way, so the
+        // balls the reading cuts the carrier with stay at a quarter of
+        // the reach; read at the trim's distance (the reach read as
+        // unbounded), the two-unit ball holds the whole line, one run
+        // placed once at its start off the face.
+        for trim_low in [0.5, 2.0] {
+            let got = by_placement(
+                &crate::injective::near_run::PartAt::Edge(
+                    &part,
+                    (
+                        Interval::from_bounds(0.0, 0.0),
+                        Interval::from_bounds(3.0, 3.0),
+                    ),
+                ),
+                &w,
+                trim_low,
+                &mut Regions { read: &mut read },
+                band,
+            );
+            assert!(
+                matches!(got, Some(Read::InBand(_))),
+                "trim {trim_low} off: {got:?}"
+            );
+        }
+    }
+
+    /// **A lemon's own points stand at no floor**: a spindle sheet's
+    /// lemon lies nearer its core circle than its minor radius, so a
+    /// floor read as `|d_core − r|` (true of a ring torus and an apple,
+    /// whose points stand at `r` from the core) clears a point of the
+    /// lemon itself. Points of a lemon (`R = −0.4`, `r = 1`), posed off
+    /// the origin, each read a floor within rounding of zero. Red if the
+    /// spindle's floor reads the inner side of the tube.
+    #[test]
+    fn a_lemons_own_points_stand_at_no_floor() {
+        let lemon = Surface::Spindle {
+            frame: geom::Frame::new(
+                Point3::new(0.3, -0.2, 0.1),
+                Vec3::new(1.0, 2.0, 3.0),
+                Vec3::new(3.0, 0.0, -1.0),
+            ),
+            sheet: geom::SpindleSheet::fixture(-0.4, 1.0, Tol::witness()),
+        };
+        let lifted = lemon.map_scalar(geom_core::lift::Certified);
+        let mut wrong = Vec::new();
+        for i in 0..16 {
+            for j in 1..16 {
+                let (u, v) = (
+                    std::f64::consts::TAU * f64::from(i) / 16.0,
+                    -1.0 + 2.0 * f64::from(j) / 16.0,
+                );
+                let p = lifted.point_jet(u, v).point;
+                let floor = carrier_floor(&lifted, &p);
+                if floor > 1e-12 {
+                    wrong.push(format!("({u}, {v}): floor {floor:e}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// **Every carrier floor is a distance to the carrier from below, its
+    /// singular sets included**: over chords through a cylinder's or
+    /// cone's axis, a sphere's centre, a cone's apex and apex plane and a
+    /// torus's spine, and a spread of posed segments and arcs, each
+    /// floor (the box's, the mean value's, a circle's exact height off a
+    /// plane) is no more than the piece's sampled least distance to the
+    /// carrier, less what the samples' spacing may hide. Read at
+    /// `Interval`, where the floors are taken. Red if a floor encloses
+    /// a gradient that does not hold on its box (the axis, the centre,
+    /// where the cone's two lines are equally near), or reads a
+    /// circle's coefficients wrongly.
+    #[test]
+    fn every_carrier_floor_is_a_distance_from_below_across_its_singular_sets() {
+        let mut wrong = Vec::new();
+        for (name, surface) in carriers() {
+            let lifted = surface.map_scalar(geom_core::lift::Certified);
+            for (k, (curve, (t0, t1))) in pieces(&surface).into_iter().enumerate() {
+                const N: usize = 4000;
+                let step = (t1 - t0) / N as f64;
+                let least = (0..=N)
+                    .map(|i| distance(&surface, curve.eval(t0 + step * i as f64)))
+                    .fold(f64::INFINITY, f64::min);
+                let speed = (0..=8)
+                    .map(|i| curve.deriv(t0 + (t1 - t0) * i as f64 / 8.0).norm())
+                    .fold(0.0_f64, f64::max);
+                let slack = 2.0 * speed * step + 1e-12;
+                let icurve = curve.map_scalar(geom_core::lift::Certified);
+                let enc = icurve.eval(Interval::from_bounds(t0, t1));
+                let floors = [
+                    ("box", carrier_floor(&lifted, &enc)),
+                    (
+                        "mean value",
+                        off_carrier_along(&lifted, &icurve, (t0, t1), &enc),
+                    ),
+                    ("piece", piece_of(&icurve, (t0, t1), &lifted).floor),
+                ];
+                for (which, floor) in floors {
+                    if floor.is_nan() || floor > least + slack {
+                        wrong.push(format!(
+                            "{name} piece {k}: {which} floor {floor:e} past the least {least:e}"
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// **The wholeness search finds the point over a hole**: a plateau
+    /// face 0.9 bands over a plane face with a square hole 2 mm wide
+    /// (one in 500 of the window), on a dyadic centre and between
+    /// stations. Every point of the plateau but those over the hole is
+    /// within the band of the face below, so the search's one witness
+    /// is over the hole: read alone, the point over its middle clears.
+    /// Red where the search grids the plateau to its budget instead of
+    /// going to the hole (R1's fixture: it gave up after 20,497 cell
+    /// asks).
+    #[test]
+    fn the_witness_search_finds_the_point_over_a_hole() {
+        use super::super::{
+            Cell, CellRegion, FaceRead, RegionAnswer, RegionAsk, Regions, enclosure,
+        };
+        use super::{Read, a_point_clear_of, distance_to_face};
+        use crate::injective::near_run::{Keyed, PartAt};
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let b = band.escalate();
+        let plane_at = |z: f64| {
+            Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, z),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+            }
+            .map_scalar(geom_core::lift::Certified)
+        };
+        let boundary = crate::injective::Boundary::default();
+        let keyed = Keyed::of(&boundary);
+        fn face<'a>(
+            s: &'a Surface<Interval>,
+            b: &'a crate::injective::Boundary,
+            side_b: bool,
+        ) -> FaceRead<'a> {
+            FaceRead {
+                face: crate::FaceKey::default(),
+                surface: s,
+                boundary: b,
+                root: Cell {
+                    u: (0.0, 1.0),
+                    v: (0.0, 1.0),
+                    enc: enclosure(s, (0.0, 1.0), (0.0, 1.0)),
+                    capped: false,
+                },
+                posed: false,
+                side_b,
+                cell_on: Box::new(move |u, v| Cell {
+                    u,
+                    v,
+                    enc: enclosure(s, u, v),
+                    capped: false,
+                }),
+            }
+        }
+        let (lower, upper) = (plane_at(0.0), plane_at(0.9 * b));
+        for (cx, cy) in [(0.75, 0.25), (0.7131, 0.2987)] {
+            let hw = 0.001;
+            let hole = move |u: f64, v: f64| (u - cx).abs() < hw && (v - cy).abs() < hw;
+            let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
+                // The plateau is whole; the face below is the window less
+                // the hole.
+                if !of.side_b {
+                    return match ask {
+                        RegionAsk::Cell(_) => RegionAnswer::Cell(CellRegion::Inside),
+                        RegionAsk::Station(_) => {
+                            RegionAnswer::Station(Some(crate::FaceContainment::In))
+                        }
+                        RegionAsk::Part(..) => RegionAnswer::Part(super::super::PartGap::Unread),
+                    };
+                }
+                match ask {
+                    RegionAsk::Cell(c) => {
+                        let within = c.u.0 > cx - hw
+                            && c.u.1 < cx + hw
+                            && c.v.0 > cy - hw
+                            && c.v.1 < cy + hw;
+                        let apart = c.u.1 < cx - hw
+                            || c.u.0 > cx + hw
+                            || c.v.1 < cy - hw
+                            || c.v.0 > cy + hw;
+                        RegionAnswer::Cell(if within {
+                            CellRegion::Outside
+                        } else if apart {
+                            CellRegion::Inside
+                        } else {
+                            CellRegion::Undecided
+                        })
+                    }
+                    RegionAsk::Station((u, v)) => RegionAnswer::Station(Some(if hole(u, v) {
+                        crate::FaceContainment::Out
+                    } else {
+                        crate::FaceContainment::In
+                    })),
+                    RegionAsk::Part(..) => RegionAnswer::Part(super::super::PartGap::Unread),
+                }
+            };
+            let at = |x: f64| Interval::from_bounds(x, x);
+            let over = Point3::new(at(cx), at(cy), at(0.9 * b));
+            let alone = distance_to_face(
+                &PartAt::Point(over),
+                &face(&lower, &boundary, true),
+                &keyed,
+                &mut Regions { read: &mut read },
+                band,
+            );
+            assert!(
+                matches!(alone, Read::Clear),
+                "over the hole at ({cx}, {cy}): {alone:?}"
+            );
+            super::witness_stats::take();
+            let found = a_point_clear_of(
+                (&keyed, &face(&upper, &boundary, false)),
+                &[],
+                &face(&lower, &boundary, true),
+                &keyed,
+                &mut Regions { read: &mut read },
+                band,
+            );
+            let searches = super::witness_stats::take();
+            assert_eq!(
+                found,
+                super::Whole::Found,
+                "the hole at ({cx}, {cy}): {searches:?}"
+            );
+        }
+    }
+
+    /// **A face every point of which stands within the band of the other
+    /// refuses as within the band, by name**: the hole row's plateau with
+    /// no hole, half a band over a whole face. Every cell's foot lands on
+    /// the face below, so the search drops each by its bound and the pair
+    /// refuses as a `Sliver` naming the face as its part
+    /// ([`StrangerPart::Face`]), never clearing it. The two faces have
+    /// their own keys, and either way round the pair names the face asked
+    /// first, as the first ([`Which::First`](super::super::Which)).
+    #[test]
+    fn a_face_wholly_within_the_band_of_the_other_refuses_naming_it() {
+        use super::super::EngineRefusal;
+        use super::super::{
+            Cell, CellRegion, FaceRead, NearPart, RegionAnswer, RegionAsk, Regions, StrangerPart,
+            enclosure,
+        };
+        use crate::injective::Shared;
+        use geom_core::Interval;
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let b = band.escalate();
+        let plane_at = |z: f64| {
+            Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, z),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+            }
+            .map_scalar(geom_core::lift::Certified)
+        };
+        let boundary = crate::injective::Boundary::default();
+        fn face<'a>(
+            key: crate::FaceKey,
+            s: &'a Surface<Interval>,
+            b: &'a crate::injective::Boundary,
+            side_b: bool,
+        ) -> FaceRead<'a> {
+            FaceRead {
+                face: key,
+                surface: s,
+                boundary: b,
+                root: Cell {
+                    u: (0.0, 1.0),
+                    v: (0.0, 1.0),
+                    enc: enclosure(s, (0.0, 1.0), (0.0, 1.0)),
+                    capped: false,
+                },
+                posed: false,
+                side_b,
+                cell_on: Box::new(move |u, v| Cell {
+                    u,
+                    v,
+                    enc: enclosure(s, u, v),
+                    capped: false,
+                }),
+            }
+        }
+        let key =
+            |n: u64| -> crate::FaceKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let (lower, upper) = (plane_at(0.0), plane_at(0.5 * b));
+        let (below, above) = (key(1), key(2));
+        // Both faces are their whole windows.
+        let mut read = |_: &FaceRead<'_>, ask: RegionAsk| match ask {
+            RegionAsk::Cell(_) => RegionAnswer::Cell(CellRegion::Inside),
+            RegionAsk::Station(_) => RegionAnswer::Station(Some(crate::FaceContainment::In)),
+            RegionAsk::Part(..) => RegionAnswer::Part(super::super::PartGap::Unread),
+        };
+        // Asked either way round, the first face is searched first and
+        // named, as the first.
+        for (first, second) in [
+            ((above, &upper), (below, &lower)),
+            ((below, &lower), (above, &upper)),
+        ] {
+            let found = super::ask(
+                (
+                    &face(first.0, first.1, &boundary, false),
+                    &face(second.0, second.1, &boundary, true),
+                ),
+                &Shared::default(),
+                &mut Regions { read: &mut read },
+                band,
+            );
+            let Some(EngineRefusal::Sliver {
+                a,
+                b: other,
+                near: Some(near),
+                ..
+            }) = &found
+            else {
+                panic!("half a band over a whole face: {found:?}");
+            };
+            let NearPart {
+                stranger,
+                of,
+                length,
+                ..
+            } = near.as_ref();
+            assert!(
+                (*a, *other) == (first.0, second.0)
+                    && matches!(stranger, StrangerPart::Face(f) if *f == first.0)
+                    && matches!(of, super::super::Which::First)
+                    && length.1 <= b,
+                "half a band over a whole face, {:?} first: {found:?}",
+                first.0
+            );
+        }
+    }
+}
