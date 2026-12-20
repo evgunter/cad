@@ -456,11 +456,13 @@ fn the_bar_on_the_meridian_plane_at_f64() {
 /// At the default ε and at 1e-6 the mirrored two are embedded with the
 /// meridian `u = π` enclosed a few ulps wide: the walk cuts the band's
 /// window at the reflex corner's line, on that enclosure's far bound
-/// (`topo::clearance`'s `corner_cut`), and the off-face half beside the
+/// (`topo::injective`'s `corner_cut`), and the off-face half beside the
 /// convex vertex where the meridian meets the band's parallel `v = π/2`
-/// holds the parallel's edge stored starting a rounding inside it. Read
-/// from the meridian's bound, where it leaves their shared vertex, that
-/// edge reaches none of the cell, which holds none of the face
+/// holds the parallel's edge stored starting a rounding inside it. The
+/// cell lies outside the meridian (past it, off its face side). Read
+/// from the meridian's bound, where it leaves their shared vertex, its
+/// stored end meeting the meridian's enclosure, that edge reaches none
+/// of the cell, which holds none of the face
 /// (`topo::injective`'s `reaching_ranges`). Red if the edge is read
 /// from its own end: no cell there presents, and the pair splits to the
 /// depth floor
@@ -554,8 +556,9 @@ fn the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex() {
 /// (`work/embedsmooth/the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again.md`).
 /// Where the parallel leaves that vertex onto the meridian's face side,
 /// the reach reads it from the meridian's bound there
-/// (`topo::injective`'s `reaching_ranges`), so it reaches no cell the
-/// touch reads the meridian outside of. Red if the parallel is read from
+/// (`topo::injective`'s `reaching_ranges`), so it reaches no cell that
+/// lies outside the meridian (no more than the touch onto its face
+/// side, or any distance past it). Red if the parallel is read from
 /// its own end: every pose but the mirrored then refuses, the parallel
 /// clipping a cell it does not cover. The mirrored pose is parted by the
 /// torus's carrier, but at 1e-12.
