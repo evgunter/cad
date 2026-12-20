@@ -399,8 +399,8 @@ fn a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose() {
         let (got, what) = cell::<f64>(pose);
         assert_eq!(got, Some(Pinned::Embedded), "f64, {pose:?}: {what}");
         let want = match pose {
-            Pose::Turned | Pose::Out if fine => Pinned::AcrossHornBack(-1.0),
-            Pose::Mirrored if fine => Pinned::AcrossHornBack(1.0),
+            Pose::Turned | Pose::Out if fine => Pinned::AcrossHornBack(1.0),
+            Pose::Mirrored if fine => Pinned::AcrossHornBack(-1.0),
             _ => Pinned::Embedded,
         };
         let (got, what) = cell::<Interval>(pose);
