@@ -151,14 +151,14 @@ fn and_proven<T: Real>(cover: FaceCovered<T>, constraint: Option<Cover<T>>) -> F
 /// constraint stands, and spliced superseded where it is absent, since
 /// nothing the cover answers rests on them.
 fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
-    let (read, log) = geom_core::k_stats::detached(read);
+    let (read, log) = geom_core::scope::detached(read);
     match read {
         Ok(x) => {
-            geom_core::k_stats::splice(log);
+            geom_core::scope::splice(log);
             Some(x)
         }
         Err(_) => {
-            geom_core::k_stats::splice_superseded(log);
+            geom_core::scope::splice_superseded(log);
             None
         }
     }
@@ -1121,11 +1121,11 @@ fn sphere_window<T: geom_brep::ScalarLanes>(
     // With no window the face's cover is the sphere's whole cover, true
     // and looser: what the read failed to decide narrowed nothing, and
     // its escalations are not logged as a cause; its verdicts are.
-    let (window, log) = geom_core::k_stats::detached(|| sphere_window_read(body, f, surface, band));
+    let (window, log) = geom_core::scope::detached(|| sphere_window_read(body, f, surface, band));
     if window.is_some() {
-        geom_core::k_stats::splice(log);
+        geom_core::scope::splice(log);
     } else {
-        geom_core::k_stats::splice_superseded(log);
+        geom_core::scope::splice_superseded(log);
     }
     window
 }
@@ -2025,7 +2025,7 @@ pub const COVER_HOLDS_POINT: &str = "cover_holds_point";
 /// passes ε from about 560 units out, and is about 3ε at the session
 /// box's corner.
 /// That reading decides nothing, so its escalation is not logged
-/// ([`geom_core::k_stats::splice_superseded`]); its verdicts are.
+/// ([`geom_core::scope::splice_superseded`]); its verdicts are.
 ///
 /// For a cover read off a surface alone against a face's stored
 /// vertices, where a vertex off its face's surface is input a body can
@@ -2037,14 +2037,14 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
         let scale = (p - Point3::origin()).norm() + far;
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let near = geom_core::running::distance_toward_zero(near, scale);
-        let (read, log) = geom_core::k_stats::detached(|| {
+        let (read, log) = geom_core::scope::detached(|| {
             geom_core::k_stats::decide_reported(
                 COVER_HOLDS_POINT,
                 geom_core::Margin::of(near),
                 band,
             )
         });
-        geom_core::k_stats::splice_superseded(log);
+        geom_core::scope::splice_superseded(log);
         !matches!(
             read,
             Ok(geom_core::Decided {

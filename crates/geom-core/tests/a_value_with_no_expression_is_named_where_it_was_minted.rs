@@ -233,7 +233,7 @@ fn outside_a_session_a_thread_gives_no_name_twice() {
 fn two_detached_maps_under_one_scope_share_no_name() {
     let (ids, got) = fresh(|| {
         let run = |n: usize| -> Vec<Sym<Interval>> {
-            geom_core::k_stats::map_detached(&vec![(); n], |()| mint())
+            geom_core::scope::map_detached(&vec![(); n], |()| mint())
                 .into_iter()
                 .map(|(v, _)| v)
                 .collect()
@@ -287,7 +287,7 @@ fn the_two_arms_of_a_walk_share_no_name() {
     let (outside, inside) = fresh(|| {
         let faces = || -> Vec<SymId> {
             if geom_core::sym::decisions_are_thread_portable() {
-                geom_core::k_stats::map_detached(&[(); 3], |()| mint().node())
+                geom_core::scope::map_detached(&[(); 3], |()| mint().node())
                     .into_iter()
                     .map(|(id, _)| id)
                     .collect()

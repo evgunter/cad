@@ -4307,7 +4307,7 @@ mod tests {
     /// lever-arm gates, so the log sees every refusal the Boolean raises.
     #[test]
     fn a_direction_senses_refusal_is_on_the_escalation_log() {
-        use geom_core::k_stats::Bracket;
+        use geom_core::scope::Bracket;
         let b = band();
         let u = Vec3::new(1.0, 0.0, 0.0);
         for (arm, decided) in [

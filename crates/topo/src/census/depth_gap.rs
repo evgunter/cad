@@ -660,7 +660,7 @@ mod tests {
             );
         }
         let (unit, record) =
-            geom_core::k_stats::detached(|| geom_core::UnitVec3::new(offset, DEPTH_TOWARD, band()));
+            geom_core::scope::detached(|| geom_core::UnitVec3::new(offset, DEPTH_TOWARD, band()));
         assert!(unit.is_ok(), "the offset reads as a direction: {unit:?}");
         let logged: Vec<_> = record
             .recorded()

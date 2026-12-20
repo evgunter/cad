@@ -31,7 +31,7 @@
 
 use crate::common::{anchor_fit_at, anchor_fit_payload_at, arc_arc, close, grid_a, line_arc};
 use geom_core::Sign;
-use geom_core::k_stats;
+use geom_core::scope;
 use profile::path::CornerReason;
 use profile::{ArcSweep, FilletLeg, FilletLegCarrier, OverrunLegs, PathError, ProfileLoop};
 
@@ -404,7 +404,7 @@ fn grid_a_census_of_the_reports_that_changed() {
 #[test]
 fn the_verdict_sequence_is_unchanged_by_the_pick() {
     fn sequence(work: impl FnOnce()) -> (Vec<(&'static str, Sign)>, usize) {
-        let ((), rec) = k_stats::detached(work);
+        let ((), rec) = scope::detached(work);
         let r = rec.recorded();
         (
             r.verdicts.iter().map(|v| (v.predicate, v.sign)).collect(),

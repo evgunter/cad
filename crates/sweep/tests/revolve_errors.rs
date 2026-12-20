@@ -421,7 +421,7 @@ fn a_sheet_arc_dipping_across_the_axis_crosses_it() {
 #[test]
 fn a_revolved_cylinders_radius_is_decided_once_at_its_vertex() {
     let vp = validated(vec![washer()]);
-    let log = geom_core::k_stats::Bracket::open();
+    let log = geom_core::scope::Bracket::open();
     let built = revolve(&vp, axis_y(), Revolution::Full, Tol::witness());
     let recorded = log.finish();
     let body = built.expect("the washer revolves").body;

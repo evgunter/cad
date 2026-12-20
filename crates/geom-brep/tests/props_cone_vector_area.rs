@@ -375,7 +375,7 @@ fn a_sector_reaching_the_apex_measures_exactly() {
 
 /// The `(predicate, sign)` verdicts one `curved_face_loops` call records.
 fn verdicts(loops: &[Vec<LoopEdge<f64>>]) -> Vec<(String, Sign)> {
-    let bracket = geom_core::k_stats::Bracket::open();
+    let bracket = geom_core::scope::Bracket::open();
     let _ = measure(loops, true);
     bracket
         .finish()

@@ -367,7 +367,7 @@ fn the_pip_rims_ring_is_minted_from_predicate_3s_decision() {
             meets: sweep::blend::Meet::edges(edges.clone()),
             size: geom_core::Size::fixture(r),
         };
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         let got = run_battery(&req, band());
         let trail = bracket.finish();
         let decided = |name: &str| {

@@ -158,12 +158,12 @@ use crate::props::AtRestPolicy;
 use crate::solid_contain::{SolidContainment, SolidFaces, point_in_solid_faces};
 
 /// [`Separation`]'s query, a placed instance's faces against another's.
-const PLACED_FACES: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const PLACED_FACES: geom_core::scope::QuerySite = geom_core::scope::QuerySite::new(
     "separation_placed_faces",
     "the prototype faces whose boxes meet another placement's face box",
 );
 /// [`SolidSeparation::certify`]'s query.
-const SOLID_FACES: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const SOLID_FACES: geom_core::scope::QuerySite = geom_core::scope::QuerySite::new(
     "separation_solid_faces",
     "the other solid's faces whose boxes meet a face's",
 );

@@ -471,7 +471,7 @@ where
                 // The first pass's chain is the value, and the node logs
                 // what the second pass it skips decides.
                 PathForm::FirstPass(first) => {
-                    geom_core::k_stats::relog(&pre.decided);
+                    geom_core::scope::relog(&pre.decided);
                     first.clone()
                 }
                 // The second pass: the program resolved at the lane
@@ -1941,7 +1941,7 @@ pub(crate) fn prepare_profile(
     tol: Tol,
 ) -> Result<ProfilePre, NodeErrorKind> {
     let plane = profile::SketchPlane::xy();
-    let (elaborated, recording) = geom_core::k_stats::detached(|| {
+    let (elaborated, recording) = geom_core::scope::detached(|| {
         let mut loops = Vec::with_capacity(resolved.loops.len());
         let mut replay_records = Vec::with_capacity(resolved.loops.len());
         // The kernel's loops are numbered as names number loops.
@@ -1966,7 +1966,7 @@ pub(crate) fn prepare_profile(
         Ok::<_, NodeErrorKind>((replay_records, validated_f64, canonical))
     });
     let decided = unpinned(recording.recorded());
-    geom_core::k_stats::splice(recording);
+    geom_core::scope::splice(recording);
     let (replay_records, validated_f64, canonical) = elaborated?;
     let naming = anchor::validated_naming(&canonical);
     let pieces = super::ProfilePieces::publish(&naming, &replay_records, &resolved.written, ids);
@@ -2006,7 +2006,7 @@ pub(crate) fn written_loops<T: crate::mate::SolveScalar>(
 ) -> Option<super::WrittenLoops> {
     use super::{WrittenLoop, WrittenPlace};
     use profile::path::prefix::{drawable_prefix, loop_anchor};
-    let (written, _aside) = geom_core::k_stats::detached(|| {
+    let (written, _aside) = geom_core::scope::detached(|| {
         let written: Vec<WrittenLoop> = (loops.iter())
             .map(|steps| {
                 let steps = match steps {
@@ -2124,7 +2124,7 @@ fn kernel_loops_named(error: &profile::ProfileError) -> Vec<usize> {
 /// first pass's decisions less those guidance pins
 /// ([`profile::PINNED_UNDER_GUIDANCE`]), each mark kept in its place
 /// among the verdicts that stay.
-fn unpinned(all: &geom_core::k_stats::Recorded) -> geom_core::k_stats::Recorded {
+fn unpinned(all: &geom_core::scope::Recorded) -> geom_core::scope::Recorded {
     let pinned = |name: &str| profile::PINNED_UNDER_GUIDANCE.contains(&name);
     let kept_before = |k: usize| {
         all.verdicts[..k.min(all.verdicts.len())]
@@ -2132,7 +2132,7 @@ fn unpinned(all: &geom_core::k_stats::Recorded) -> geom_core::k_stats::Recorded 
             .filter(|v| !pinned(v.predicate))
             .count()
     };
-    geom_core::k_stats::Recorded {
+    geom_core::scope::Recorded {
         verdicts: (all.verdicts.iter())
             .filter(|v| !pinned(v.predicate))
             .copied()
@@ -2142,7 +2142,7 @@ fn unpinned(all: &geom_core::k_stats::Recorded) -> geom_core::k_stats::Recorded 
             .copied()
             .collect(),
         marks: (all.marks.iter())
-            .map(|m| geom_core::k_stats::Mark {
+            .map(|m| geom_core::scope::Mark {
                 before: kept_before(m.before),
                 ..*m
             })
@@ -2163,7 +2163,7 @@ pub(crate) fn prepare_path(
     let [written] = resolved.written.loops() else {
         unreachable!("a path's one chain lowers to one kernel loop")
     };
-    let (replayed, recording) = geom_core::k_stats::detached(|| {
+    let (replayed, recording) = geom_core::scope::detached(|| {
         profile::replay_open_recording(steps, tol).map_err(|error| NodeErrorKind::ProfileReplay {
             loop_: 0,
             member: Box::default(),
@@ -2171,7 +2171,7 @@ pub(crate) fn prepare_path(
         })
     });
     let decided = unpinned(recording.recorded());
-    geom_core::k_stats::splice(recording);
+    geom_core::scope::splice(recording);
     let (chain_f64, structure) = replayed?;
     Ok(PathPre {
         chain_f64,
@@ -2193,7 +2193,7 @@ pub(crate) struct PathPre {
     pub written: crate::LoopWrittenAt,
     /// What the second pass logs at `f64` over the nominal
     /// ([`unpinned`]), logged in its place where it is skipped.
-    pub decided: geom_core::k_stats::Recorded,
+    pub decided: geom_core::scope::Recorded,
 }
 
 /// The one chain a path's resolved program holds.
@@ -2289,7 +2289,7 @@ fn wire_profile<T: crate::mate::SolveScalar + geom_core::Bounds + super::Profile
         // profile's own `xy`, and the node logs what the second pass it
         // skips decides.
         ProfileForm::FirstPass(first) => {
-            geom_core::k_stats::relog(&pre.decided);
+            geom_core::scope::relog(&pre.decided);
             first.clone().on_plane(plane)
         }
         ProfileForm::Lane(resolved) => lane_profile::<T>(resolved, plane, pre, tol)?,
@@ -6481,7 +6481,7 @@ mod written_loops_tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::{NodeErrorKind, written_loops};
-    use geom_core::{Point2, RigidMotion, Tol, k_stats::Bracket};
+    use geom_core::{Point2, RigidMotion, Tol, scope::Bracket};
     use profile::{Step, Target};
 
     /// A square of side 1 at `(x, 0)`.

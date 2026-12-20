@@ -33,8 +33,8 @@ use geom_core::{Point3, Vec3};
 use test_utils::{fuzz, vacuity::Exposure};
 
 /// The query site every call in this file marks under.
-const SITE: geom_core::k_stats::QuerySite =
-    geom_core::k_stats::QuerySite::new("bvh_test", "the test's query");
+const SITE: geom_core::scope::QuerySite =
+    geom_core::scope::QuerySite::new("bvh_test", "the test's query");
 
 /// An exact rational `n / d` with `d > 0`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

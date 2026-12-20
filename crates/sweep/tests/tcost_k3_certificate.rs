@@ -364,7 +364,7 @@ fn bits(m: &MassProperties<f64>) -> [u64; 4] {
 /// there — a nonzero `volume_pad` is a certified enclosure and nothing
 /// else produces one.
 ///
-/// **ONE CERTIFICATE.** Counted, not timed. `k_stats`' verdict log
+/// **ONE CERTIFICATE.** Counted, not timed. `scope`'s verdict log
 /// records every classification the kernel's one funnel makes, so the
 /// `props_quad_*` verdicts of a call are a deterministic function of
 /// the rounds it ran: one measurement's count is the unit. The gate

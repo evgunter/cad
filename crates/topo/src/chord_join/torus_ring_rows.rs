@@ -15,7 +15,7 @@ use crate::ring_path::cone_islands::{Frame, band, frames, plane, scales};
 use crate::ring_path::torus_islands::{
     Island, IslandEdge, crest_islands, islands, meridian, on_torus, parallel, spiric_islands, torus,
 };
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 
 fn tol() -> Tol {
     Tol::witness()

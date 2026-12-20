@@ -125,6 +125,7 @@
 use geom::cover::Cover;
 use geom::{CarrierEscalation, CarrierRefusal, Clearance, Curve3, Foot, OnCarrier};
 use geom_core::k_stats::{self, decide_reported, straddle};
+use geom_core::scope;
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, MarginDiag, Point3, Real, Sign};
 use geom_core::{Decided, SupSpeed};
 
@@ -275,7 +276,7 @@ pub enum AtFoot {
 /// walk. Its record is spliced by a step whose answer rests on it
 /// ([`Self::rests`]) and superseded otherwise ([`Self::done`]).
 struct Walk {
-    read: Option<(Result<Clearance, CarrierRefusal>, Option<k_stats::Detached>)>,
+    read: Option<(Result<Clearance, CarrierRefusal>, Option<scope::Detached>)>,
 }
 
 impl Walk {
@@ -293,7 +294,7 @@ impl Walk {
         self.read
             .get_or_insert_with(|| {
                 let (got, record) =
-                    k_stats::detached(|| span.carrier.clear_of(q, (span.t0, span.t1), band));
+                    scope::detached(|| span.carrier.clear_of(q, (span.t0, span.t1), band));
                 (got, Some(record))
             })
             .0
@@ -307,14 +308,14 @@ impl Walk {
     /// The answer rests on the walk: its record is spliced.
     fn rests(&mut self) {
         if let Some(record) = self.read.as_mut().and_then(|(_, r)| r.take()) {
-            k_stats::splice(record);
+            scope::splice(record);
         }
     }
 
     /// The reading is done: a record no answer rested on is superseded.
     fn done(mut self) {
         if let Some(record) = self.read.as_mut().and_then(|(_, r)| r.take()) {
-            k_stats::splice_superseded(record);
+            scope::splice_superseded(record);
         }
     }
 }
@@ -635,7 +636,7 @@ impl<'a, T: Decide> Span<'a, T> {
             return (lo, hi);
         }
         let mut kept: Option<(T, T)> = None;
-        let walked = self.carrier.point_walk(centre, (lo, hi), self.hi, |p| {
+        let walked = self.carrier.point_walk(centre, (lo, hi), |p| {
             if positive("curve_pair_window_clear", p.gap - p.reach - reach) {
                 return geom::PieceStep::Settled;
             }
@@ -735,7 +736,7 @@ impl<'a, T: Decide> Span<'a, T> {
             return false;
         }
         let q = foot.point();
-        let (gap, gap_record) = k_stats::detached(|| {
+        let (gap, gap_record) = scope::detached(|| {
             decide_reported("curve_pair_span_foot_gap", Margin::of(foot.gap()), band)
         });
         if !matches!(
@@ -745,12 +746,12 @@ impl<'a, T: Decide> Span<'a, T> {
                 ..
             })
         ) {
-            k_stats::splice_superseded(gap_record);
+            scope::splice_superseded(gap_record);
             return false;
         }
         let mut records = vec![gap_record];
         let on = walk.clears(self, q, band) && {
-            let (on, carrier) = k_stats::detached(|| {
+            let (on, carrier) = scope::detached(|| {
                 matches!(
                     self.carrier.on_carrier(q, near, band),
                     Ok(OnCarrier::On { .. })
@@ -764,9 +765,9 @@ impl<'a, T: Decide> Span<'a, T> {
         }
         for record in records {
             if on {
-                k_stats::splice(record);
+                scope::splice(record);
             } else {
-                k_stats::splice_superseded(record);
+                scope::splice_superseded(record);
             }
         }
         on
@@ -786,21 +787,21 @@ impl<'a, T: Decide> Span<'a, T> {
         }
         let at = |end: T| {
             let (order, record) =
-                k_stats::detached(|| k_stats::param_order("curve_pair_span_held_end", t, end));
+                scope::detached(|| k_stats::param_order("curve_pair_span_held_end", t, end));
             match order {
                 Ok(Sign::Zero) => {
-                    k_stats::splice(record);
+                    scope::splice(record);
                     true
                 }
                 Ok(_) => {
-                    k_stats::splice(record);
+                    scope::splice(record);
                     false
                 }
                 // Undecided apart from the end, the foot is held there:
                 // the held arm's answers rest on the chord or the walk,
                 // never on the order.
                 Err(_) => {
-                    k_stats::splice_superseded(record);
+                    scope::splice_superseded(record);
                     true
                 }
             }
@@ -1083,12 +1084,12 @@ impl<'a, T: Decide> Span<'a, T> {
             return false;
         }
         let (got, record) =
-            k_stats::detached(|| self.carrier.clear_by(q, (self.t0, self.t1), radius, band));
+            scope::detached(|| self.carrier.clear_by(q, (self.t0, self.t1), radius, band));
         let clear = matches!(got, Ok(Clearance::Clear));
         if clear {
-            k_stats::splice(record);
+            scope::splice(record);
         } else {
-            k_stats::splice_superseded(record);
+            scope::splice_superseded(record);
         }
         clear
     }
@@ -1190,10 +1191,10 @@ impl<'a, T: Decide> Span<'a, T> {
         T: geom::StoresFoot,
     {
         let foot = self.foot(q, near, band);
-        let (on, carrier) = k_stats::detached(|| foot.on_carrier(band));
+        let (on, carrier) = scope::detached(|| foot.on_carrier(band));
         let on = match on {
             Ok(OnCarrier::Off) => {
-                k_stats::splice(carrier);
+                scope::splice(carrier);
                 return Ok(Reading::Off(OffBy::Carrier));
             }
             Ok(OnCarrier::On { t, margin, .. }) => Ok((t, margin)),
@@ -1204,7 +1205,7 @@ impl<'a, T: Decide> Span<'a, T> {
         let mut walk = Walk::new();
         if on.is_err() && self.ended && foot.nearest().is_none() && walk.clears(self, q, band) {
             walk.rests();
-            k_stats::splice_superseded(carrier);
+            scope::splice_superseded(carrier);
             return Ok(Reading::Off(OffBy::Span {
                 carrier: AtFoot::Undecided,
             }));
@@ -1215,9 +1216,9 @@ impl<'a, T: Decide> Span<'a, T> {
         // decide: its escalation is superseded. Past the span, a decided
         // `On` is spliced, since `AtFoot::On` carries it.
         if matches!(place, Ok(Place::End(_))) || (matches!(place, Ok(Place::Past)) && on.is_err()) {
-            k_stats::splice_superseded(carrier);
+            scope::splice_superseded(carrier);
         } else {
-            k_stats::splice(carrier);
+            scope::splice(carrier);
         }
         Ok(match place {
             Ok(Place::End(which)) => Reading::End(which),

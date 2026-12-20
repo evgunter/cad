@@ -970,7 +970,7 @@ fn edge_face_read<T: crate::props::AtRestPolicy>(
 }
 
 /// [`sweep_direction`]'s query.
-const REDUCE_EDGE_FACES: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const REDUCE_EDGE_FACES: geom_core::scope::QuerySite = geom_core::scope::QuerySite::new(
     "bool_reduce_edge_faces",
     "the faces whose boxes meet an edge's, read for the sweep direction",
 );
@@ -2001,7 +2001,7 @@ fn settle_in_plane<T: geom_brep::ScalarLanes>(
             // a corner read that decides is the outcome, and one that
             // does not hands the piece to the midpoint read, which logs
             // its own.
-            let (at_corners, log) = geom_core::k_stats::detached(|| {
+            let (at_corners, log) = geom_core::scope::detached(|| {
                 if super::one_vertex_at(mid, p0, band).is_ok() {
                     return Ok(None);
                 }
@@ -2010,7 +2010,7 @@ fn settle_in_plane<T: geom_brep::ScalarLanes>(
                 };
                 held_at_corners(y, lie.face, [(c0, p0, p1), (c1, p1, p0)], band)
             });
-            geom_core::k_stats::splice_superseded(log);
+            geom_core::scope::splice_superseded(log);
             let held = [w0, w1]
                 .into_iter()
                 .any(|w| contacts.rests_in(lie.x_is, w, lie.face))

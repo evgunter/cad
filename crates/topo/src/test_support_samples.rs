@@ -2628,6 +2628,12 @@ fn embedding_refusals(face: FaceKey) -> Vec<(&'static str, crate::clearance::Eng
                 max_cell_pairs: crate::clearance::GATE_MAX_CELL_PAIRS,
             }),
         ),
+        (
+            "Decisions",
+            budget(CellBudget::Decisions {
+                max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
+            }),
+        ),
         ("Resolution", budget(CellBudget::Resolution)),
         (
             "Unsupported",

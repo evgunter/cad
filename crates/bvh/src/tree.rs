@@ -8,7 +8,7 @@
 
 use crate::aabb::{Aabb, Axis};
 use crate::ray::{Ray, RayCandidate};
-use geom_core::k_stats::QuerySite;
+use geom_core::scope::QuerySite;
 
 /// The fixed leaf-size constant (C10: named, fixed, not tuned): a
 /// range of at most this many items becomes a leaf.
@@ -159,7 +159,7 @@ impl Bvh {
     /// always candidates.
     ///
     /// `site` is the caller's: the candidates are marked under it
-    /// ([`geom_core::k_stats::mark_candidates`]), so a reader of a
+    /// ([`geom_core::scope::mark_candidates`]), so a reader of a
     /// verdict log can tell which query handed them on. Every query
     /// below takes one alike.
     pub fn overlapping(&self, site: QuerySite, query: &Aabb) -> Vec<usize> {
@@ -199,7 +199,7 @@ impl Bvh {
         // Each item lives in exactly one leaf, so this is a
         // permutation sort, never a dedup.
         out.sort_unstable();
-        geom_core::k_stats::mark_candidates(site, out.iter().copied());
+        geom_core::scope::mark_candidates(site, out.iter().copied());
         out
     }
 
@@ -268,7 +268,7 @@ impl Bvh {
         // Each item lives in exactly one leaf, so this is a permutation
         // sort, never a dedup.
         out.sort_unstable();
-        geom_core::k_stats::mark_candidates(site, out.iter().copied());
+        geom_core::scope::mark_candidates(site, out.iter().copied());
         out
     }
 
@@ -355,7 +355,7 @@ impl Bvh {
             }
         }
         out.sort_unstable_by(|a, b| a.t_enter.total_cmp(&b.t_enter).then(a.item.cmp(&b.item)));
-        geom_core::k_stats::mark_candidates(site, out.iter().map(|c| c.item));
+        geom_core::scope::mark_candidates(site, out.iter().map(|c| c.item));
         out
     }
 }

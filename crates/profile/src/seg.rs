@@ -733,7 +733,7 @@ fn axis_or<T: Decide>(w: Vec2<T>, quotient: UnitVec2<T>) -> Result<UnitVec2<T>, 
         Some((of, of.proves_zero()?))
     };
     let sense = |zero: T::Expression, other: T| {
-        let read = geom_core::k_stats::unlogged("F43", || axis_sign(other, Band::least()));
+        let read = geom_core::scope::unlogged("F43", || axis_sign(other, Band::least()));
         match read {
             Ok(Sign::Positive) => Ok(Some(geom_core::ArcSweep::Ccw)),
             Ok(Sign::Negative) => Ok(Some(geom_core::ArcSweep::Cw)),

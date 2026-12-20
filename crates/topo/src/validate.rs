@@ -2996,11 +2996,13 @@ impl fmt::Display for CensusContact {
 /// has no reading for yet, each retiring as it gets one, or a record the
 /// census holds on its citation alone. The question reads two vertices
 /// at one point as one shared vertex, a vertex inside a planar face, or
-/// inside a line edge between planar faces, as one shared vertex with the
-/// point it rests on, two line edges end to end on one segment as one
-/// shared edge, two line edges between planar faces along part of one
-/// line as one shared edge over the span they share, and two such edges
-/// crossing at a point a decision names as one shared vertex there.
+/// inside an edge it can cut (a line or a circle whose faces are planes,
+/// or cylinders on which it is a coordinate line), as one shared vertex
+/// with the point it rests on, two line edges end to end on one segment
+/// as one shared edge, two line edges between planar faces along part of
+/// one line as one shared edge over the span they share, and two edges
+/// it can cut, meeting at a point a record names and crossing there at
+/// first order, as one shared vertex there.
 ///
 /// **Not carried to the façade's curated list, by decision**
 /// (`scripts/payload-rung-sweep.py` names this rung, and its
@@ -3016,8 +3018,9 @@ pub enum UnreadTie {
     /// The census has no lane that reads the record: held on its
     /// citation, it states no tie.
     Held,
-    /// A vertex on the interior of an edge that is no line between two
-    /// planar faces: the question cuts only such an edge's rim.
+    /// A vertex on the interior of an edge the question cannot cut: one
+    /// that is neither a line nor a circle, or bounds a face that is
+    /// neither a plane nor a cylinder on which it is a coordinate line.
     VertexEdgeOffPlanes,
     /// A vertex on a curved face's interior: the question punctures only
     /// a planar face.
@@ -3026,21 +3029,23 @@ pub enum UnreadTie {
     /// end to another: the edge is read as one with the other, and is
     /// not cut.
     VertexTiedEdge,
-    /// A point meeting of two edge interiors (a crossing, or a touch: a
-    /// line tangent to an arc, say) whose record cites no decision of the
-    /// operation that carries it, only records carried in: nothing names
-    /// the point.
-    EdgeMeetingUndecided,
-    /// A decided point meeting of two edge interiors where either edge is
-    /// no line between two planar faces: the question cuts only such an
-    /// edge's rim at the point.
+    /// A point meeting of two edge interiors where the question
+    /// cannot cut either edge (as for [`Self::VertexEdgeOffPlanes`]).
     EdgePointOffPlanes,
-    /// A decided point meeting of two edge interiors the census's reading
+    /// A point meeting of two edge interiors the census's reading
     /// finds more than once, or cannot show is its only meeting (a curved
     /// pair whose walk does not settle): no one point to name. A kernel
     /// limit of the reading, not a stale decision.
     EdgeMeetingNotOne,
-    /// A decided point meeting of two line edges where either is tied end
+    /// A point meeting of two edge interiors, either of them curved,
+    /// that the census cannot show crosses at first order: the two
+    /// edges' tangents there are not certified apart over their extents
+    /// (a line tangent to a rim circle, say). The question reads a shared
+    /// vertex by its first order, where two faces meeting along a line of
+    /// both tangent cones do not part, so it would name a crossing that
+    /// is not there; the tie refuses instead.
+    EdgeMeetingTangent,
+    /// A point meeting of two line edges where either is tied end
     /// to end, along a span or as a slit: the edge is read as pieces of a
     /// class, and is not cut at the point.
     EdgeMeetingOnTiedEdge,
@@ -3102,21 +3107,20 @@ impl UnreadTie {
     pub const fn words(self) -> &'static str {
         match self {
             Self::Held => "a contact no census lane reads, held on its citation",
-            Self::VertexEdgeOffPlanes => "a vertex on an edge that is no line between planar faces",
+            Self::VertexEdgeOffPlanes => "a vertex on an edge the question cannot cut",
             Self::VertexCurvedFace => "a vertex on a curved face",
             Self::VertexTiedEdge => "a vertex on an edge tied end to end to another",
-            Self::EdgeMeetingUndecided => {
-                "a point meeting of two edge interiors whose record cites no decision of the \
-                 operation that carries it"
-            }
             Self::EdgePointOffPlanes => {
-                "a decided point meeting of two edges where an edge is no line between planar faces"
+                "a point meeting of two edges where an edge is one the question cannot cut"
             }
             Self::EdgeMeetingNotOne => {
-                "a decided point meeting of two edges the census does not read at exactly one point"
+                "a point meeting of two edges the census does not read at exactly one point"
+            }
+            Self::EdgeMeetingTangent => {
+                "a point meeting of two edges not shown to cross at first order"
             }
             Self::EdgeMeetingOnTiedEdge => {
-                "a decided point meeting of two edges where an edge is already tied to another"
+                "a point meeting of two edges where an edge is already tied to another"
             }
             Self::EdgeSpan => {
                 "two edges along part of one line whose records name more than two ends of it"
@@ -10177,10 +10181,8 @@ pub(crate) fn joinable_at_rest_errors<T: geom_brep::ScalarLanes>(
 }
 
 /// [`ring_pairs`]' query.
-const RING_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
-    "validate_ring_pairs",
-    "the rings whose boxes meet a ring's",
-);
+const RING_PAIRS: geom_core::scope::QuerySite =
+    geom_core::scope::QuerySite::new("validate_ring_pairs", "the rings whose boxes meet a ring's");
 
 /// The pairs `(i, j)`, `j < i`, of `rings` whose padded certified
 /// boxes meet, ascending in `i` and then `j`: the order a loop over
@@ -12258,7 +12260,7 @@ pub struct AtRestBody<T: crate::props::AtRestPolicy> {
     sign: std::sync::Arc<crate::props::KeptSign<T>>,
     /// Tier 3's per-entity facts ([`crate::Tier3Facts`]).
     facts: std::sync::Arc<crate::Tier3Facts<T>>,
-    held: Option<std::sync::Arc<geom_core::k_stats::Recorded>>,
+    held: Option<std::sync::Arc<geom_core::scope::Recorded>>,
 }
 
 // bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
@@ -12268,7 +12270,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
 {
     /// **[`validate_geometric`] over `body`, keeping the verdict** — the
     /// certifying scalars' [`crate::AtRestPolicy::finish`]. Every decision
-    /// it takes is a check ([`geom_core::k_stats::checking`]): it reads a
+    /// it takes is a check ([`geom_core::scope::checking`]): it reads a
     /// body already built, so another sign can only refuse it.
     ///
     /// # Errors
@@ -12285,7 +12287,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             records,
             operands,
         } = built;
-        let (sign, facts, handed) = geom_core::k_stats::checking(|| {
+        let (sign, facts, handed) = geom_core::scope::checking(|| {
             kept_via(
                 structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
                 || validate_geometric_certified(&body, tol),
@@ -12298,7 +12300,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // on is backed by a record, whose confirmation reads its sides,
         // or refuses. The confirm is a check like tier 3's.
         let band = linear_band(tol)?;
-        let mut read = geom_core::k_stats::checking(|| {
+        let mut read = geom_core::scope::checking(|| {
             crate::census::confirm_only(
                 &body,
                 &records,
@@ -12496,7 +12498,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             Some(verdict) => verdict,
             None => {
                 crate::finish::count_finish();
-                let (sign, facts, handed) = geom_core::k_stats::checking(|| {
+                let (sign, facts, handed) = geom_core::scope::checking(|| {
                     kept_via(
                         structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
                         || validate_geometric_certified(&body, tol),
@@ -12518,7 +12520,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // as a deciding door's gate confirms its own: a record that does
         // not confirm here is the graft's defect, and refuses. A check,
         // as there.
-        let read = geom_core::k_stats::checking(|| {
+        let read = geom_core::scope::checking(|| {
             crate::census::confirm_only(&body, &carried, band, Some(region))
         });
         if !read.refused.is_empty() {
@@ -12735,7 +12737,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     /// **This finished body holding its finish's record** for the taker
     /// that takes it ([`crate::take`]): the sweep leaf's switch at the
     /// point scalars (F34).
-    pub(crate) fn holding(self, record: geom_core::k_stats::Recorded) -> Self {
+    pub(crate) fn holding(self, record: geom_core::scope::Recorded) -> Self {
         Self {
             held: Some(std::sync::Arc::new(record)),
             ..self
@@ -12811,7 +12813,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     /// held.
     pub(crate) fn relog_held(&self) {
         if let Some(record) = &self.held {
-            geom_core::k_stats::relog(record);
+            geom_core::scope::relog(record);
         }
     }
 
@@ -13149,6 +13151,10 @@ fn embedding_refusal_words(refusal: &crate::clearance::EngineRefusal) -> Cow<'st
             stop: CellBudget::Pairs { max_cell_pairs },
             ..
         } => format!("the question examined {max_cell_pairs} cell pairs, its budget").into(),
+        R::Budget {
+            stop: CellBudget::Decisions { max_decisions },
+            ..
+        } => format!("the question took {max_decisions} decisions, its work bound").into(),
         R::Budget {
             stop: CellBudget::Resolution,
             ..

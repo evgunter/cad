@@ -6,7 +6,7 @@
 //! (`geom_brep::conic_bend_side`, the boolean's reading too).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::{Point2, Point3, Sign, Tol, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::{ExtrudeSide, Extrusion, extrude};
@@ -82,7 +82,7 @@ fn lands_whole_below(
     apex: Point3<f64>,
     normal: Vec3<f64>,
     tol: Tol,
-) -> Vec<geom_core::k_stats::Verdict> {
+) -> Vec<geom_core::scope::Verdict> {
     let plane = topo::test_support::split_plane(apex, normal, tol);
     let bracket = Bracket::open();
     let out = split(piece, &plane, tol);

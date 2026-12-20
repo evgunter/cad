@@ -745,7 +745,7 @@ mod tests {
     fn a_set_aside_ray_ahead_of_a_verdict_is_superseded() {
         let in_band = 5e-9;
         let run = |rays: &[Option<f64>]| {
-            let bracket = geom_core::k_stats::Bracket::open();
+            let bracket = geom_core::scope::Bracket::open();
             let got = walk(
                 rays.iter().copied(),
                 |ray| match ray {
@@ -776,7 +776,7 @@ mod tests {
     /// before the fatal ray was reached, so the refusal rests on it.
     #[test]
     fn a_fatal_after_a_set_aside_ray_keeps_its_escalation_live() {
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         let got: Result<Sign, &str> = walk(
             [Some(5e-9), None],
             |ray| match ray {

@@ -382,8 +382,8 @@ impl<T: Real> RingTorus<T> {
 mod tests {
     use super::{NotARing, NotARingTorus, RingTorus};
     use crate::rows::{RING_ROW, RadiusMint};
-    use geom_core::k_stats::Bracket;
     use geom_core::lift::{Certified, CertifiedPoint, Embed, Stated};
+    use geom_core::scope::Bracket;
     use geom_core::{Band, Bounds, Dual64, Indeterminate, Interval, Real, Sign, SizeRefusal, Tol};
 
     fn band() -> Band {

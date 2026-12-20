@@ -32,9 +32,10 @@
 use geom_core::NonzeroSign;
 use geom_core::Tol;
 use geom_core::k_stats::{
-    Bracket, Escalation, Magnitude, Role, Verdict, decide, decide_flagged, decide_magnitude,
-    decide_negative, decide_nonzero, decide_positive, decide_reported, gate_measured,
+    Magnitude, decide, decide_flagged, decide_magnitude, decide_negative, decide_nonzero,
+    decide_positive, decide_reported, gate_measured,
 };
+use geom_core::scope::{Bracket, Escalation, Role, Verdict};
 use geom_core::{
     Band, Decided, ErrorTextReading, Indeterminate, Interval, Margin, MarginDiag, Sign,
 };

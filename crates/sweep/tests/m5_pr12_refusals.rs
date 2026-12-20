@@ -523,7 +523,7 @@ fn trio_convexity_sign() {
         meets: sweep::blend::Meet::edges(vec![e]),
         size: geom_core::Size::fixture(0.1),
     };
-    let bracket = geom_core::k_stats::Bracket::open();
+    let bracket = geom_core::scope::Bracket::open();
     let verdict = run_battery(&req, band()).expect("a cube edge resolves");
     let recorded = bracket.finish();
     let link = verdict.chains[0].first();
@@ -541,11 +541,11 @@ fn trio_convexity_sign() {
             .count()
     };
     assert!(
-        named(geom_core::k_stats::Role::Choice) > 0,
+        named(geom_core::scope::Role::Choice) > 0,
         "the blend's sign is on the verdict log as a choice"
     );
     assert_eq!(
-        named(geom_core::k_stats::Role::Check),
+        named(geom_core::scope::Role::Check),
         0,
         "and not as a check"
     );

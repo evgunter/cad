@@ -149,7 +149,7 @@ fn probe_needles_point_in_solid() {
             ("far", Point3::new(0.5, 0.5 * w, 3.0 * w + 30.0 * e)),
             ("beyond", Point3::new(1.5, 0.5 * w, 0.5 * w)),
         ] {
-            let bracket = geom_core::k_stats::Bracket::open();
+            let bracket = geom_core::scope::Bracket::open();
             let got = topo::point_in_solid(&body, q, band, tol);
             let log = bracket.finish();
             let mut in_band: Vec<&str> = log

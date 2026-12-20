@@ -905,7 +905,7 @@ fn a_mapped_edges_locus_is_derived_again_where_the_map_moved_it() {
 fn a_read_records_what_a_derivation_records() {
     use geom_brep::Certified;
     use geom_brep::locus_certificate::counts;
-    use geom_core::k_stats::Bracket;
+    use geom_core::scope::Bracket;
     let carrier = bulged(8, 0.0);
     let flat = certify(&carrier, cylinder_z(), plane()).expect("the flat quarter");
     let locus = flat.certificate();

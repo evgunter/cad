@@ -142,6 +142,8 @@ mod curves_param_near;
 mod curves_param_near_interval;
 #[path = "curves/piece_coverage_meter.rs"]
 mod curves_piece_coverage_meter;
+#[path = "curves/point_walk_piece_speed.rs"]
+mod curves_point_walk_piece_speed;
 #[path = "curves/projection.rs"]
 mod curves_projection;
 #[path = "curves/quotient_bound.rs"]

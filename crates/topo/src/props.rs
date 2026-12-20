@@ -46,7 +46,7 @@ use geom_brep::props::{
 };
 use geom_brep::recourse::{Classified, RefusedArm, RefusedSide, SizedDecision, SizedPass};
 use geom_core::interval::{self, Interval};
-use geom_core::k_stats::Detached;
+use geom_core::scope::Detached;
 use geom_core::{
     Band, BandError, Bounds, Decide, Decided, Indeterminate, Margin, Point3, Real, Sign, Tol,
 };
@@ -2220,7 +2220,7 @@ fn lifted_closed_form<T: geom_core::Certifies>(
     lane: QuadLane<T>,
     run: &FaceRun<T>,
 ) -> Result<((Interval, Interval), bool), MassPropsError> {
-    geom_core::k_stats::unlogged("F48", || {
+    geom_core::scope::unlogged("F48", || {
         let face = body.proven_face(run.face);
         let (c, moved) = closed_form_or_carried(
             |surface, loops, points, same_sense, band, about, cap| {
@@ -2623,7 +2623,7 @@ impl<T: AtRestPolicy + geom_core::Bounds> SignCertificate<'_, T> {
     /// **Its refusal is the door's too** — [`SignCertificate`]'s refusal
     /// rule: each batch is resumed by an indexed parallel map into one
     /// slot per face in arena order (D9's addendum idiom 1, through
-    /// [`geom_core::k_stats::map_detached`], each resumption under a
+    /// [`geom_core::scope::map_detached`], each resumption under a
     /// K-funnel frame of its own) and the walk over those slots is
     /// sequential in that order (idiom 2), so the verdict log, the
     /// escalation log and the `probe` sample population are the serial
@@ -2891,7 +2891,7 @@ enum LaneReading {
 /// The recording rides WITH the answer because the funnel is
 /// thread-local: a face decided on a rayon worker records into that
 /// worker's frame and sink, and only a value handed back to the fold
-/// can reach the caller's (`geom_core::k_stats::detached`). The serial
+/// can reach the caller's (`geom_core::scope::detached`). The serial
 /// arm of [`decide_faces`] never builds one — its decisions land in the
 /// caller's own frame and sink, because they are taken there.
 type FaceDecision<T> = (Result<FaceRun<T>, MassPropsError>, Detached);
@@ -2921,7 +2921,7 @@ fn decide_faces<I: Sync, T: Decide>(
     run: impl Fn(&I) -> Result<FaceRun<T>, MassPropsError> + Send + Sync,
 ) -> Result<Vec<FaceRun<T>>, MassPropsError> {
     if geom_core::sym::decisions_are_thread_portable() {
-        splice_in_arena_order(geom_core::k_stats::map_detached(items, run))
+        splice_in_arena_order(geom_core::scope::map_detached(items, run))
     } else {
         decide_faces_serially(items, run)
     }
@@ -2969,10 +2969,10 @@ fn decide_faces_serially<I, T: Decide>(
 /// [`decide_faces_serially`]'s reason.
 fn decide_each<I: Sync, R: Send>(items: &[I], run: impl Fn(&I) -> R + Send + Sync) -> Vec<R> {
     if geom_core::sym::decisions_are_thread_portable() {
-        geom_core::k_stats::map_detached(items, run)
+        geom_core::scope::map_detached(items, run)
             .into_iter()
             .map(|(run, recording)| {
-                geom_core::k_stats::splice(recording);
+                geom_core::scope::splice(recording);
                 run
             })
             .collect()
@@ -3004,7 +3004,7 @@ fn splice_in_arena_order<T: Decide>(
 ) -> Result<Vec<FaceRun<T>>, MassPropsError> {
     let mut runs = Vec::with_capacity(decided.len());
     for (run, recording) in decided {
-        geom_core::k_stats::splice(recording);
+        geom_core::scope::splice(recording);
         runs.push(run?);
     }
     Ok(runs)
@@ -3026,7 +3026,7 @@ mod face_walk_composition_tests {
     #![allow(clippy::expect_used, clippy::panic)]
 
     use super::*;
-    use geom_core::k_stats::{Bracket, detached};
+    use geom_core::scope::{Bracket, detached};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("the witness band builds")
@@ -8870,13 +8870,13 @@ impl AtRestPolicy for f64 {
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Leaf, crate::NotFinished> {
-        let scope = geom_core::k_stats::Bracket::open();
+        let scope = geom_core::scope::Bracket::open();
         let finished = Self::finish_completed(body, records, tol);
         let record = scope.finish();
         match finished {
             Ok(body) => Ok(body.holding(record)),
             Err(refused) => {
-                geom_core::k_stats::relog(&record);
+                geom_core::scope::relog(&record);
                 Err(refused)
             }
         }
@@ -8886,7 +8886,7 @@ impl AtRestPolicy for f64 {
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        let scope = geom_core::k_stats::Bracket::open();
+        let scope = geom_core::scope::Bracket::open();
         let finished = Self::finish_assembled_completed(assembled, tol);
         let record = scope.finish();
         match finished {
@@ -8900,7 +8900,7 @@ impl AtRestPolicy for f64 {
                 })
             }
             Err(refused) => {
-                geom_core::k_stats::relog(&record);
+                geom_core::scope::relog(&record);
                 Err(refused)
             }
         }
@@ -9062,13 +9062,13 @@ impl AtRestPolicy for geom_core::Probe {
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Leaf, crate::NotFinished> {
-        let scope = geom_core::k_stats::Bracket::open();
+        let scope = geom_core::scope::Bracket::open();
         let finished = Self::finish_completed(body, records, tol);
         let record = scope.finish();
         match finished {
             Ok(body) => Ok(body.holding(record)),
             Err(refused) => {
-                geom_core::k_stats::relog(&record);
+                geom_core::scope::relog(&record);
                 Err(refused)
             }
         }
@@ -9078,7 +9078,7 @@ impl AtRestPolicy for geom_core::Probe {
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        let scope = geom_core::k_stats::Bracket::open();
+        let scope = geom_core::scope::Bracket::open();
         let finished = Self::finish_assembled_completed(assembled, tol);
         let record = scope.finish();
         match finished {
@@ -9092,7 +9092,7 @@ impl AtRestPolicy for geom_core::Probe {
                 })
             }
             Err(refused) => {
-                geom_core::k_stats::relog(&record);
+                geom_core::scope::relog(&record);
                 Err(refused)
             }
         }
@@ -11129,7 +11129,7 @@ mod lifted_pass_rows {
         let tol = Tol::witness();
         let (body, band, lane, runs) = drum_runs(tol);
         let (read, log) =
-            geom_core::k_stats::detached(|| rederive(&body, band, tol, lane, &runs, true));
+            geom_core::scope::detached(|| rederive(&body, band, tol, lane, &runs, true));
         let recorded = log.recorded();
         assert!(
             recorded.verdicts.is_empty() && recorded.escalations.is_empty(),

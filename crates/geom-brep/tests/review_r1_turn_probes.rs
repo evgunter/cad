@@ -323,7 +323,8 @@ fn r1_spiric_whole_ovals_certify_whole() {
 /// and decide the same, over a band-edge sweep at three bands.
 #[test]
 fn r1_circle_check_two_records_the_same_stream() {
-    use geom_core::k_stats::{Bracket, decide, decide_reported};
+    use geom_core::k_stats::{decide, decide_reported};
+    use geom_core::scope::Bracket;
     use geom_core::{Margin, Sign};
     let mut n = 0;
     for eps in [1e-6, 1e-9, 1e-12] {

@@ -55,7 +55,7 @@ fn the_tangent_graze_resolves_past_first_order() {
     // no ConsecutiveOnSectors (the arcs' in-plane departures resolve
     // at second order — conic_bend_side), no SliverSector on
     // those predicates.
-    use geom_core::k_stats::Bracket;
+    use geom_core::scope::Bracket;
     let body = cylinder_body();
     let body = sweep::test_support::finished("the body", body, Tol::witness());
     let plane = topo::test_support::split_plane(

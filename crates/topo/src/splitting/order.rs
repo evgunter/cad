@@ -475,7 +475,7 @@ mod tests {
     /// points and points spread within the band.
     #[test]
     fn points_at_the_origin_refuse_the_frame_once_on_a_decided_arm() {
-        use geom_core::k_stats::Bracket;
+        use geom_core::scope::Bracket;
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let exact = exact_band().unwrap();

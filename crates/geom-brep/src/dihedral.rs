@@ -589,7 +589,7 @@ fn signed_wedge<T: Real>(
 /// side, [`crate::WedgeClass`]). The
 /// blend builds from it, since the sign picks the side its ball rolls on,
 /// and records it as a choice. Which one a verdict is, the verdict says
-/// (`geom_core::k_stats::Role`); the name does not.
+/// (`geom_core::scope::Role`); the name does not.
 pub const DIHEDRAL_SIGN: &str = "dihedral_sign";
 
 /// The name a dihedral's class is decided under ([`classify_dihedral`]):

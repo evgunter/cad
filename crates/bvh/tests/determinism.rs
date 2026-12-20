@@ -24,8 +24,8 @@ use bvh::{Aabb, Bvh};
 use proptest::prelude::*;
 
 /// The query site every call in this file marks under.
-const SITE: geom_core::k_stats::QuerySite =
-    geom_core::k_stats::QuerySite::new("bvh_test", "the test's query");
+const SITE: geom_core::scope::QuerySite =
+    geom_core::scope::QuerySite::new("bvh_test", "the test's query");
 
 /// The idealized candidate set: brute-force filter, input order.
 fn brute(boxes: &[Aabb], query: &Aabb) -> Vec<usize> {

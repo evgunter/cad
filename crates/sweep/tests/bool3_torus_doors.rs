@@ -729,7 +729,7 @@ fn a_boolean_on_a_torus_decides_no_ring() {
     // enclosure whose bounds may sit a rounding off it, and the readers
     // at `Interval` have rows at their own doors.
     let watched = [ring.major_radius() - ring.minor_radius()];
-    let ring_rows = |log: geom_core::k_stats::Bracket| -> Vec<&'static str> {
+    let ring_rows = |log: geom_core::scope::Bracket| -> Vec<&'static str> {
         log.finish()
             .verdicts
             .iter()
@@ -750,7 +750,7 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         ),
     ] {
         let b = turned(what, b);
-        let log = geom_core::k_stats::Bracket::open();
+        let log = geom_core::scope::Bracket::open();
         let watch = margin_watch::watch(&watched);
         let out = if crossing {
             topo::subtract(&a, &b, Tol::witness())
@@ -763,7 +763,7 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         let result = out.body().expect("the boolean is not empty");
         // Tier 3 over the result alone, check 1 with it, asks nothing of
         // the ring.
-        let log = geom_core::k_stats::Bracket::open();
+        let log = geom_core::scope::Bracket::open();
         let watch = margin_watch::watch(&watched);
         assert_eq!(
             topo::validate_geometric(&result.body, Tol::witness()),
@@ -1006,6 +1006,7 @@ fn the_spindle_profiles_two_bands_are_embedded_within_a_small_budget() {
     let budgets = topo::clearance::Budgets {
         max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 256,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     let of = topo::geometric(&body, Tol::witness()).unwrap_or_else(|findings| {
         panic!("tier 3 refuses the body, so it is not asked: {findings:?}")
@@ -1108,6 +1109,7 @@ fn a_spindle_copy_crossing_beside_the_rim_reads_its_crossing() {
     let budgets = topo::clearance::Budgets {
         max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 65_536,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     let of = topo::geometric(&body, Tol::witness()).unwrap_or_else(|findings| {
         panic!("tier 3 refuses the body, so it is not asked: {findings:?}")

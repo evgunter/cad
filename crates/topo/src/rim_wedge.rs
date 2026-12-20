@@ -1367,7 +1367,7 @@ const RIM_PHASES: core::num::NonZeroU32 = match core::num::NonZeroU32::new(geom_
 /// same fold tier 3's check 4 reads an edge by, so a new wedge row cannot
 /// reach one and miss the other. The routing reads the class and never
 /// the side, so the crease's sign and the end are recorded as checks
-/// ([`geom_brep::edge_wedge_over_as`] at [`geom_core::k_stats::Role::Check`]):
+/// ([`geom_brep::edge_wedge_over_as`] at [`geom_core::scope::Role::Check`]):
 /// another sign there can only refuse.
 ///
 /// The fold reads the class at every station before anything material:

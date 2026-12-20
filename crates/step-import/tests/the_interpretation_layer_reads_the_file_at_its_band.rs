@@ -575,7 +575,7 @@ fn a_torus_the_files_band_does_not_read_a_ring_refuses_at_its_record() {
             other => panic!("{what}: a length the band cannot tell from zero, got {other:?}"),
         }
     }
-    let log = geom_core::k_stats::Bracket::open();
+    let log = geom_core::scope::Bracket::open();
     import(&freecad_fixture("torus")).expect("the ring torus imports");
     let rows: Vec<&str> = log.finish().verdicts.iter().map(|v| v.predicate).collect();
     let at = rows

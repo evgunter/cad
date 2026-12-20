@@ -4667,7 +4667,7 @@ mod tests {
                     ..entry(false, On, 0.0)
                 };
                 let mut one_sided = [entry(true, side, 0.0), bisector, entry(true, side, 0.0)];
-                let bracket = geom_core::k_stats::Bracket::open();
+                let bracket = geom_core::scope::Bracket::open();
                 let got = resolve_on_entries(&mut one_sided, band);
                 let log = bracket.finish();
                 let Err(BooleanError::Escalated {

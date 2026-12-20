@@ -2768,7 +2768,7 @@ mod tests {
             )
         }];
         let one_sided = twins([1.0, 0.0, 0.5], [-1.0, 0.0, 0.5]);
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         let got = resolve_bisector_graze(&[], &one_sided, &reference, band, Some(0), Some(0));
         let log = bracket.finish();
         let Err(BooleanError::Escalated {
@@ -2969,7 +2969,7 @@ mod tests {
         use crate::entity::FaceKey;
         use crate::test_support_fixtures::prism_z;
         use geom_brep::OutwardNormal;
-        use geom_core::k_stats::Bracket;
+        use geom_core::scope::Bracket;
         use geom_core::{Point3, Tol};
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();

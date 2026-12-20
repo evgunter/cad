@@ -350,7 +350,7 @@ fn short(s: &str) -> String {
 /// junction turns are not in its share.
 #[test]
 fn the_stored_form_read_costs_a_fixed_k_count_per_fillet() {
-    use geom_core::k_stats::Bracket;
+    use geom_core::scope::Bracket;
     use std::collections::BTreeMap;
     type Door = fn() -> Result<ConstructedLoop<f64>, PathError<f64>>;
     let cases: [(&str, Door); 3] = [

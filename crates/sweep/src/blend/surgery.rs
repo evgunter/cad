@@ -219,8 +219,8 @@ use geom::{Conic as _, Curve3};
 use geom_brep::{
     EdgeCurveSpec, EdgeDescriptionSpec, SmoothJoin, SurfacePair, must_carry_description,
 };
-use geom_core::k_stats::TestSite;
 use geom_core::period::Within;
+use geom_core::scope::TestSite;
 use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Sign, Vec3};
 use topo::construction::{FaceSurface, MefSite, MekrSite};
 use topo::{

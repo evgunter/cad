@@ -366,23 +366,28 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
     }
 }
 
-/// **A decided touch off planar faces refuses as what it is.** The rod
-/// on the plate ([`a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it`]),
+/// **A decided tangent touch refuses typed as what it is.** The rod on
+/// the plate ([`a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it`]),
 /// bridged holding only its face–face record ([`bridge_posed`]): the
 /// bridge's floor `z = 0.6`, pinched where the rod's wall meets the
 /// plate's face, has two rim edges tangent at (0, 2, 0.6), the plate's line
 /// and the rod's arc, inside both and at no vertex. The bridge's door
 /// decides that meeting and its record cites the decision
-/// (`DecisionSite::MintedEdgesMeet`), so the point is named; but the arc
-/// bounds the rod's cylinder wall, and the question cuts only a line
-/// between planar faces, so the gate refuses it
-/// `SelfContactUnread { kind: EdgePointOffPlanes }`
-/// (`work/embedgate/the-question-cuts-no-circle-rim-on-a-curved-face-at-a-tied-point.md`).
+/// (`DecisionSite::MintedEdgesMeet`), so the point is named, and the
+/// question can cut both edges there (the arc is a circle on the floor's
+/// plane and a coordinate line of the rod's cylinder). But the two edges
+/// are tangent, so the meeting is not shown to cross at first order, and
+/// the question would read the faces' second-order parting there as a
+/// crossing (`work/embedgate/a-line-tangent-to-a-rim-circle-at-a-tied-point-reads-crosses-on-a-valid-body.md`):
+/// tier 3′ refuses it `SelfContactUnread { kind: EdgeMeetingTangent }`.
+/// Behind it, tier 3′'s link at the point would not read the floor
+/// holding both edges there
+/// (`work/embedgate/tier-three-primes-link-cannot-read-a-line-and-an-arc-meeting-inside-one-planar-face.md`).
 /// The gate reports one finding per solid: this asserts the reported
 /// one, not the full set, behind which the landed touch line's `FaceFace`
 /// is unread too.
 #[test]
-fn a_bridges_floor_pinched_at_the_rods_touch_refuses_its_decided_meeting_off_planes() {
+fn a_bridges_floor_pinched_at_the_rods_touch_refuses_its_decided_tangent_typed() {
     let got = bridge_posed(1.0, 0.0, 0.0, false, true);
     let kinds: Vec<topo::UnreadTie> = match &got {
         Err(topo::BooleanError::ResultInvalid { findings }) => findings
@@ -400,8 +405,8 @@ fn a_bridges_floor_pinched_at_the_rods_touch_refuses_its_decided_meeting_off_pla
     };
     assert_eq!(
         kinds,
-        [topo::UnreadTie::EdgePointOffPlanes],
-        "∪ bridge: the decided tangent touch refuses off planes: {:?}",
+        [topo::UnreadTie::EdgeMeetingTangent],
+        "∪ bridge: the decided tangent touch refuses typed: {:?}",
         got.as_ref().map(|_| ())
     );
 }

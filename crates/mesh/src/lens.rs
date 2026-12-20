@@ -310,7 +310,7 @@ fn faces_read<'a>(
 
 /// The query site of a face's boundary points under a chord's lens
 /// region ([`read_face`]).
-const LENS_SITE: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const LENS_SITE: geom_core::scope::QuerySite = geom_core::scope::QuerySite::new(
     "mesh::lens::read_face",
     "the boundary points of a face whose boxes meet a chord's lens region",
 );

@@ -18,7 +18,7 @@
 //! same band produces the same four fields bit for bit. Only a COUNT
 //! sees it. So this row counts.
 //!
-//! The counter is `geom_core::k_stats`' verdict log, the kernel's own
+//! The counter is `geom_core::scope`'s verdict log, the kernel's own
 //! recording channel, exactly as the `sweep` half uses it: the
 //! `props_quad_*` verdicts of a call are a deterministic function of
 //! the certificates it ran, so one measurement's count is the unit.

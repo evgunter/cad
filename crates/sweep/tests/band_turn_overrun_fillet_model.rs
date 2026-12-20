@@ -550,6 +550,7 @@ fn the_box_corner_leaning_square_reads_its_straight_angle_corner_at_order_two() 
     let budgets = topo::clearance::Budgets {
         max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 65_536,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     for order in [[0, 1], [1, 0]] {
         let ord = [edges[order[0]], edges[order[1]]];

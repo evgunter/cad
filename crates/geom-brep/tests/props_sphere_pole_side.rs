@@ -389,7 +389,7 @@ fn a_face_whose_rims_run_the_same_way_has_a_pole_on_each_side() {
 
 /// The `(predicate, sign)` multiset one `curved_face` call records.
 fn verdict_multiset(edges: &[LoopEdge<f64>]) -> Vec<(String, usize)> {
-    let bracket = geom_core::k_stats::Bracket::open();
+    let bracket = geom_core::scope::Bracket::open();
     let _ = curved_face(&sphere(), edges, true, band());
     let log = bracket.finish();
     let mut got: Vec<(String, usize)> = Vec::new();

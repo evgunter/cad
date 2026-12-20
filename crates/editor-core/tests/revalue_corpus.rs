@@ -212,14 +212,14 @@ fn compare_prefix(doc: &ProfileDoc) -> Found {
 }
 
 /// `decisions` split into the choices and the checks
-/// ([`geom_core::k_stats::Role`]): another sign of a check can only make
+/// ([`geom_core::scope::Role`]): another sign of a check can only make
 /// the build refuse, and both builds built, so a check cannot part or
 /// flip a document's row.
 fn streams(decisions: &[Decision]) -> (Vec<Decision>, Vec<Decision>) {
     decisions
         .iter()
         .cloned()
-        .partition(|d| d.role == geom_core::k_stats::Role::Choice)
+        .partition(|d| d.role == geom_core::scope::Role::Choice)
 }
 
 /// The two builds' decisions compared: the choices aligned
@@ -885,7 +885,7 @@ fn a_planted_laundering_is_seen_and_from_computed_is_opaque() {
 
 /// **The checks align apart, and a laundering among them is still
 /// caught.** Each build decides a document's predicate, then in a check
-/// scope (`k_stats::checking`, as the side reader casts its rays) a
+/// scope (`scope::checking`, as the side reader casts its rays) a
 /// margin laundered through `from_f64`, a tie exact at `p0` that `p1`
 /// answers `Positive`, and, at `p1` only, one more; then the document's
 /// next. The choices align and nothing flips or parts, while the
@@ -902,7 +902,7 @@ fn a_check_laundering_is_caught_and_its_flips_part_nothing() {
         let x = Sym::<f64>::from_f64(2.0) + Sym::param(w, d);
         record(|| {
             let _ = decide("revalue_doc", x);
-            geom_core::k_stats::checking(|| {
+            geom_core::scope::checking(|| {
                 let xx = x * x;
                 let _ = decide("revalue_reader_laundered", xx - Sym::from_f64(xx.value()));
                 let _ = decide("revalue_reader_tie", Sym::param(w, d) - Sym::from_f64(0.25));
@@ -918,7 +918,7 @@ fn a_check_laundering_is_caught_and_its_flips_part_nothing() {
     let found = session(|| {
         let p0 = build(0.25);
         assert!(
-            p0.iter().any(|d| d.role == geom_core::k_stats::Role::Check),
+            p0.iter().any(|d| d.role == geom_core::scope::Role::Check),
             "the recorder tags the checks"
         );
         compare_decisions(&p0, &p1, false, &|s| (s == w).then_some(0.25), &|s| {
@@ -1156,7 +1156,7 @@ fn reader_ties_at_the_nominal() {
         let checks: Vec<(usize, &Decision)> = decisions
             .iter()
             .enumerate()
-            .filter(|(_, d)| d.role == geom_core::k_stats::Role::Check)
+            .filter(|(_, d)| d.role == geom_core::scope::Role::Check)
             .collect();
         let ties: Vec<(usize, &'static str)> = checks
             .iter()

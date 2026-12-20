@@ -3529,9 +3529,9 @@ pub fn session_counts() -> Option<SymCounts> {
 /// the third bullet below.
 ///
 /// The K-funnel's frame and sample sink are thread-local too, but they
-/// compose back: a unit run under `k_stats::detached` hands its
+/// compose back: a unit run under `scope::detached` hands its
 /// recording back as a value and the caller's fold splices it
-/// (`k_stats::map_detached`). The two thread-locals read here do not,
+/// (`scope::map_detached`). The two thread-locals read here do not,
 /// and three things follow. The first is about the answer, not about
 /// what is recorded; the other two are about recording:
 ///
@@ -3601,7 +3601,7 @@ pub fn session_installed() -> bool {
 /// the re-valuation recorder's). [`Aside::discard`] cuts both back to
 /// the mark, so a reading its caller drops leaves no decision in them;
 /// [`Aside::keep`] keeps what `work` recorded. The k_stats
-/// channels have their own door (`k_stats::detached`).
+/// channels have their own door (`scope::detached`).
 ///
 /// The profile (`sym-profile-testing`) is not a decision log: it charges
 /// the forms walked and the time spent, and a dropped reading's work was
@@ -3657,8 +3657,8 @@ impl Aside {
 /// For a run the caller makes to learn something it then states in its
 /// own words, at a size or a place nobody asked for (the blend door's
 /// tries of sizes under a refused one): its decisions are not the
-/// node's. The k_stats channels have their own frame
-/// (`k_stats::trial` holds both).
+/// node's. The `scope` channels have their own frame
+/// (`scope::trial` holds both).
 pub fn trial<R>(words: &[u64], work: impl FnOnce() -> R) -> R {
     /// Closes a trial's node state on every way out, unwinding included.
     struct Close(Option<usize>);

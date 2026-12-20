@@ -220,7 +220,7 @@
 //! Both of the tessellation's thread-local recording channels survive
 //! the map: the budget meter ([`budget`]) and the K-funnel's verdicts,
 //! escalations and `probe` samples
-//! (`geom_core::k_stats::detached`/`splice`). Each face's lane records
+//! (`geom_core::scope::detached`/`splice`). Each face's lane records
 //! into a channel of its own and the arena-order fold hands both on, so
 //! a `Bracket` or an armed meter around [`tessellate()`] reads what a
 //! serial walk would have written, element for element

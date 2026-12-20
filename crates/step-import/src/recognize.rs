@@ -1737,7 +1737,7 @@ mod review_probes {
             "and no later kind poses the patch"
         );
         let apart = 5e-2;
-        let log = geom_core::k_stats::Bracket::open();
+        let log = geom_core::scope::Bracket::open();
         assert_eq!(
             file.radius(7, "a cylinder's radius", apart).unwrap().get(),
             apart

@@ -2062,7 +2062,7 @@ mod tests {
     #[test]
     fn a_point_at_an_arc_end_clear_of_its_corners_is_a_finding() {
         use crate::test_support_fixtures::half_disc_cap;
-        use geom_core::{ErrorTextReading, k_stats::Bracket};
+        use geom_core::{ErrorTextReading, scope::Bracket};
         let tol = Tol::witness();
         let run = Band::linear(tol).unwrap();
         let zero = run.zero();

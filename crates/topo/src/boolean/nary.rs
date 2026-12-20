@@ -1282,8 +1282,8 @@ fn lift<T: Decide + crate::AtRestPolicy>(
 }
 
 /// [`judged_pairs`]' hull test.
-const HULLS_MEET: geom_core::k_stats::TestSite =
-    geom_core::k_stats::TestSite::new("nary_hulls_meet", "two members' hulls meet");
+const HULLS_MEET: geom_core::scope::TestSite =
+    geom_core::scope::TestSite::new("nary_hulls_meet", "two members' hulls meet");
 
 /// **The member pairs judged, as (operand A, operand B), in the order
 /// judged**: each pair whose boxes `hulls` meet, in list order, its
@@ -1301,7 +1301,7 @@ fn judged_pairs<'h>(
             // pruning differs part there rather than at a pair's
             // decisions about another pair.
             .filter(move |&q| {
-                geom_core::k_stats::mark_outcome(HULLS_MEET, hulls[p].overlaps(&hulls[q]))
+                geom_core::scope::mark_outcome(HULLS_MEET, hulls[p].overlaps(&hulls[q]))
             })
             .map(move |q| if ranks[q] < ranks[p] { (q, p) } else { (p, q) })
     })

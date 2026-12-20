@@ -3381,7 +3381,7 @@ fn a_shell_selection_reads_the_material_that_shell_alone_bounds() {
     // material, hence `In` — and never off its volume. Pinned by the
     // verdict log, so a far point that a ray happened to reach through a
     // face could not pass for it.
-    let bracket = geom_core::k_stats::Bracket::open();
+    let bracket = geom_core::scope::Bracket::open();
     assert_eq!(probe(void, far), In);
     let log = bracket.finish();
     let read: Vec<_> = log.verdicts.iter().map(|v| v.predicate).collect();
@@ -4286,13 +4286,13 @@ fn the_wedge_door_signs_an_l_prisms_corners() {
 }
 
 /// **Tier 3 and tier 2 record every decision as a check**
-/// (`geom_core::k_stats::Role`): each reads a body already built, so
+/// (`geom_core::scope::Role`): each reads a body already built, so
 /// another sign can only refuse it. A decision either recorded as a
 /// choice would be read by the first-turn reading as a turn that built
 /// something.
 #[test]
 fn tier_three_and_tier_two_record_every_decision_as_a_check() {
-    use geom_core::k_stats::{Bracket, Role};
+    use geom_core::scope::{Bracket, Role};
     let tol = Tol::witness();
     let body = crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 2.0), (0.0, 3.0), tol);
     let bracket = Bracket::open();
@@ -4330,13 +4330,13 @@ fn tier_three_and_tier_two_record_every_decision_as_a_check() {
 /// that built it. The `⊔`'s census of the touches between arrivals is
 /// its deciding operation, a choice, and is not this row's.
 ///
-/// Red where either confirm runs outside `k_stats::checking`: the
+/// Red where either confirm runs outside `scope::checking`: the
 /// finish's records its confirm as choices, and the `⊔`'s records no
 /// check more with its arrival's records than without them.
 #[test]
 fn the_gate_confirms_a_bodys_records_as_checks() {
     use crate::test_support_meeting::{Pose, posed_boxes};
-    use geom_core::k_stats::{Bracket, Recorded, Role};
+    use geom_core::scope::{Bracket, Recorded, Role};
     let tol = Tol::witness();
     let body = crate::AtRestBody::into_body(posed_boxes(
         "a bolt on a plate",

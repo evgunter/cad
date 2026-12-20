@@ -727,6 +727,7 @@ fn the_door_refuses_the_bodies_whose_faces_meet_off_the_shared_edge() {
             topo::clearance::Budgets {
                 max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 1 << 16,
+                max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
             },
         )
         .verdict
