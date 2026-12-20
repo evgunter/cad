@@ -32,7 +32,10 @@ fn oblique() -> ValidatedProfile<f64> {
 fn a_lifted_direction_holds_a_unit_vector() {
     let vp = oblique();
     let rounded = vp.loops()[0].segments().iter().any(|s| match s.kind {
-        SegmentKind::Line { director } => gram_sign(director.get().x, director.get().y) != 0.0,
+        SegmentKind::Line { stride } => {
+            let d = stride.director().get();
+            gram_sign(d.x, d.y) != 0.0
+        }
         SegmentKind::Arc { .. } => false,
     });
     assert!(
@@ -44,7 +47,7 @@ fn a_lifted_direction_holds_a_unit_vector() {
         .expect("the lift");
     for (k, s) in lifted.loops()[0].segments().iter().enumerate() {
         let dirs = match s.kind {
-            SegmentKind::Line { director } => vec![director.get()],
+            SegmentKind::Line { stride } => vec![stride.director().get()],
             SegmentKind::Arc { radials, .. } => radials.iter().map(|r| r.get()).collect(),
         };
         for d in dirs {

@@ -212,6 +212,8 @@ gates! {
     PathJunctionTurn => "path_junction_turn", Lever(JUNCTION_TURN_LEVER), "whether the path turns at this junction";
     /// An authored leg's extent metered against zero.
     PathLegLength => "path_leg_length", Sized(LEG_LENGTH_LEVER), "whether an authored leg has any length";
+    /// A stored line's miss of its own segment's end, `‖a + length·director − b‖`, read back outside the log by the door that built it (`seg::read_back_line`).
+    PathLineReach => "path_line_reach", Sized(COINCIDENCE_RECOURSE), "whether a stored line's stride reaches its segment's end";
     /// A rectangle's width or height metered against zero.
     PathRectangleSide => "path_rectangle_side", Sized(COINCIDENCE_RECOURSE), "whether a rectangle's side is zero or negative";
     /// The lever arm the seam arrival's own turn and side gates are metered through.

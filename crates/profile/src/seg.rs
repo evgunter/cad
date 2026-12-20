@@ -32,7 +32,7 @@ use geom_core::{
 };
 
 use crate::validate::{ArcCheck, SegmentKind};
-use crate::{Segment, StoredSegment};
+use crate::{Segment, StoredSegment, Stride};
 
 /// The left normal: `v` rotated +90° counterclockwise, (−y, x).
 pub(crate) fn perp<T: Real>(v: Vec2<T>) -> Vec2<T> {
@@ -698,11 +698,13 @@ fn check_carrier<T: Decide>(
     Ok(())
 }
 
-/// **A direction minted from the vector `w`**: the axis it lies along
+/// **The axis the vector `w` lies along, with `w`'s length along it**,
 /// where one component's expression is proved zero
 /// ([`geom_core::Expression::proves_zero`], ERROR-DESIGN E12's
-/// structural question), signed by one reading of the other component
-/// as a literal ±1; otherwise `quotient`, `w` over its length. The two
+/// structural question): the axis signed by one reading of the other
+/// component as a literal ±1, and that component signed by the same
+/// sense, so `axis·length` is `w` as a formula; `None` otherwise, where
+/// the caller takes `w` over its length. The two
 /// are spellings of one real direction, and the axis carries no width
 /// the geometry lacks, which a quotient of two values that share a
 /// parameter does (`W − W` over a box).
@@ -716,11 +718,11 @@ fn check_carrier<T: Decide>(
 /// audit row F43) is a decision, taken at the least band: which way a
 /// chord points is its sign, and how long a chord must be is the
 /// question of the gates that own its length. Where it reads Zero the
-/// quotient stands.
+/// answer is `None`.
 ///
 /// **A chord with no length** (both components proved zero, or one
-/// proved and the other reading Zero) is given no axis: it takes the
-/// quotient, which is no direction there, and the verb's junction gate
+/// proved and the other reading Zero) is given no axis: its caller takes
+/// the quotient, which is no direction there, and the verb's junction gate
 /// or validation's `vertex_separation` refuses it on that.
 ///
 /// # Errors
@@ -731,7 +733,7 @@ fn check_carrier<T: Decide>(
     clippy::disallowed_methods,
     reason = "reader door, dropped (ledger row F43): a direction component read at the least band only where the other component proves zero"
 )]
-fn axis_or<T: Decide>(w: Vec2<T>, quotient: UnitVec2<T>) -> Result<UnitVec2<T>, AxisUnsigned<T>> {
+fn axis_of<T: Decide>(w: Vec2<T>) -> Result<Option<(UnitVec2<T>, T)>, AxisUnsigned<T>> {
     let proved = |c: T| {
         let of = c.expression()?;
         Some((of, of.proves_zero()?))
@@ -745,31 +747,34 @@ fn axis_or<T: Decide>(w: Vec2<T>, quotient: UnitVec2<T>) -> Result<UnitVec2<T>, 
             Err(source) => Err(AxisUnsigned { zero, source }),
         }
     };
+    let signed = |s: geom_core::ArcSweep, other: T| match s {
+        geom_core::ArcSweep::Ccw => other,
+        geom_core::ArcSweep::Cw => -other,
+    };
     // The proof is given up where the axis is chosen on it: the zero
     // component is the axis's literal.
-    let axis = match (proved(w.x), proved(w.y)) {
+    Ok(match (proved(w.x), proved(w.y)) {
         (Some((of, zero)), None) => {
             drop(zero);
-            sense(of, w.y)?.map(UnitVec2::exact_y_sensed)
+            sense(of, w.y)?.map(|s| (UnitVec2::exact_y_sensed(s), signed(s, w.y)))
         }
         (None, Some((of, zero))) => {
             drop(zero);
-            sense(of, w.x)?.map(UnitVec2::exact_x_sensed)
+            sense(of, w.x)?.map(|s| (UnitVec2::exact_x_sensed(s), signed(s, w.x)))
         }
         (None, None) | (Some(_), Some(_)) => None,
-    };
-    Ok(axis.unwrap_or(quotient))
+    })
 }
 
 /// The sign of the component an axis points along
 /// (`segment_direction_axis`), read against `band`: the least band
-/// [`axis_or`] hands it.
+/// [`axis_of`] hands it.
 fn axis_sign<T: Decide>(other: T, band: Band) -> Result<Sign, Escalation> {
     decide(Gate::SegmentDirectionAxis, Margin::of(other), band)
 }
 
 /// **A minted direction lies along an axis and its sign is undecided**
-/// ([`axis_or`]). It names the expression proved zero, so at a numeric
+/// ([`axis_of`]). It names the expression proved zero, so at a numeric
 /// scalar, which carries none, this error has no values and the mint's
 /// result is read with no arm for it (`validate.rs`'s `f64` witness).
 #[derive(Clone, Copy, Debug)]
@@ -815,9 +820,9 @@ pub(crate) fn validated_kind<T: Decide, S: StoredSegment<T>>(
     };
     Ok(match &s.kind {
         SegKind::Line => SegmentKind::Line {
-            director: match stored.director() {
-                Some(director) => director,
-                None => mint_director(s.chord, UnitVec2::normalized(s.chord))?,
+            stride: match stored.stride() {
+                Some(stride) => stride,
+                None => mint_stride(s.chord)?,
             },
         },
         SegKind::Arc(g) => arc(
@@ -830,22 +835,39 @@ pub(crate) fn validated_kind<T: Decide, S: StoredSegment<T>>(
     })
 }
 
-/// **The chord's director, minted**: the axis the chord `b − a` lies
-/// along, or `unit`, the chord over its length ([`axis_or`]). The one
-/// mint of a line's direction from its points.
+/// **The chord's stride, minted**: the one mint of a line's director
+/// and length from its points. Along an axis proved as an expression
+/// ([`axis_of`]), the sensed axis and the other component signed by
+/// the same literal sense; otherwise the chord's unit and norm from one
+/// read ([`UnitVec2::chord`]). Either way `a + length·director` is `b`
+/// over the reals, and as a form along an axis.
 ///
 /// # Errors
 ///
-/// [`AxisUnsigned`], as [`axis_or`] answers it.
-pub(crate) fn mint_director<T: Decide>(
+/// [`AxisUnsigned`], as [`axis_of`] answers it.
+pub(crate) fn mint_stride<T: Decide>(chord: Vec2<T>) -> Result<Stride<T>, AxisUnsigned<T>> {
+    mint_stride_with(chord, || {
+        let (unit, length) = UnitVec2::chord(chord);
+        Stride::new(unit, length)
+    })
+}
+
+/// [`mint_stride`] with `quotient` making the stride where no axis is
+/// proved, read only there: for a verb whose chord may name no
+/// direction and that hands its own stand-in for one.
+///
+/// # Errors
+///
+/// [`AxisUnsigned`], as [`axis_of`] answers it.
+pub(crate) fn mint_stride_with<T: Decide>(
     chord: Vec2<T>,
-    unit: UnitVec2<T>,
-) -> Result<UnitVec2<T>, AxisUnsigned<T>> {
-    axis_or(chord, unit)
+    quotient: impl FnOnce() -> Stride<T>,
+) -> Result<Stride<T>, AxisUnsigned<T>> {
+    Ok(axis_of(chord)?.map_or_else(quotient, |(axis, length)| Stride::new(axis, length)))
 }
 
 /// **The radial at `p`, minted**: the axis `p − centre` lies along, or
-/// that vector over its own length ([`UnitVec2::normalized`], [`axis_or`]). The
+/// that vector over its own length ([`UnitVec2::normalized`], [`axis_of`]). The
 /// one mint of an arc's direction from its points. The divisor is the
 /// offset's own measured length, so a minted radial is a unit by
 /// construction: a vertex that holds only its points is on the carrier
@@ -858,13 +880,53 @@ pub(crate) fn mint_director<T: Decide>(
 ///
 /// # Errors
 ///
-/// [`AxisUnsigned`], as [`axis_or`] answers it.
+/// [`AxisUnsigned`], as [`axis_of`] answers it.
 pub(crate) fn mint_radial<T: Decide>(
     arc: Arc2<T>,
     p: Point2<T>,
 ) -> Result<UnitVec2<T>, AxisUnsigned<T>> {
     let w = p - arc.centre;
-    axis_or(w, UnitVec2::normalized(w))
+    Ok(axis_of(w)?.map_or_else(|| UnitVec2::normalized(w), |(axis, _)| axis))
+}
+
+/// **A stored line's stride read back against its own segment**, by
+/// the door that built it (`path::Core::checked`): the miss
+/// `‖a + length·director − b‖`, read against the band outside the log,
+/// at a point scalar. A stride is its segment's by how it reaches the
+/// chain (`path::held::HeadStride`), so a miss is that construction's
+/// defect. An exact scalar's stride is its mint's form, which reaches
+/// its end over the reals, so nothing is read there, as for an arc; nor
+/// is a miss that leaves the format, a chord validation refuses typed.
+///
+/// # Errors
+///
+/// `None` where the miss reads past the band, `Some` with the
+/// escalation where the reading is undecided.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, refusal (ledger row F24): a stored line's stride read back once off the log; an undecided miss hands its escalation to the door that built the line, which refuses on it"
+)]
+pub(crate) fn read_back_line<T: Decide>(
+    stride: Stride<T>,
+    a: Point2<T>,
+    b: Point2<T>,
+    band: Band,
+) -> Result<(), Option<Escalation>> {
+    if T::WITNESS == geom_core::Witness::Exact {
+        return Ok(());
+    }
+    let miss = (stride.end_from(a) - b).norm();
+    // A miss that leaves the format is a chord past it, which validation
+    // refuses typed (`vertex_separation`, a length out of format): not
+    // this read's to refuse.
+    if !miss.is_bounded() {
+        return Ok(());
+    }
+    match check_unlogged(Gate::PathLineReach, miss, band, "F24") {
+        Ok(Sign::Zero) => Ok(()),
+        Ok(Sign::Positive | Sign::Negative) => Err(None),
+        Err(source) => Err(Some(source)),
+    }
 }
 
 /// One read-back of a constructed arc against what was authored, past

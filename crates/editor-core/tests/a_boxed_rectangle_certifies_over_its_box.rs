@@ -176,7 +176,8 @@ fn directors_under(
             .iter()
             .flat_map(|l| l.segments())
             .filter_map(|seg| match seg.kind {
-                profile::SegmentKind::Line { director } => {
+                profile::SegmentKind::Line { stride } => {
+                    let director = stride.director();
                     let (dx, dy) = (
                         seg.end.x.value() - seg.start.x.value(),
                         seg.end.y.value() - seg.start.y.value(),

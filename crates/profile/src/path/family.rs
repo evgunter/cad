@@ -139,7 +139,7 @@ use super::arc_fillet::{self, ArcCarrierScalar, carrier_tangent};
 use super::program::{ArcData, ClosedLoop, Step, Target};
 use super::verbs::{self, ArcLen, Center, DirectedPoint, PendingArc, Radius, Sweep, Via};
 use super::{
-    Core, Emitted, Flavor, HasAng, HasPos, Incoming, Leaving, NoAng, NoPos, Open, PAIRED,
+    Core, Drawn, Emitted, Flavor, HasAng, HasPos, Incoming, NoAng, NoPos, Open, PAIRED,
     PartialPath, PathError, Plain, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state,
     leg_end_tip, linear_band, seam_joint,
 };
@@ -270,11 +270,7 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
             crate::Held::ByConstruction,
         )
         .through(through);
-        core.push(
-            anchor,
-            Emitted::ArcLeg(Leaving::Arc(arc)),
-            PieceRole::RunOut,
-        )?;
+        core.push(anchor, Emitted::ArcLeg(Drawn::Arc(arc)), PieceRole::RunOut)?;
         let chord = (anchor - head).norm_squared().sqrt();
         leg_end_tip(anchor, dir, radius.min(chord))
     } else {
@@ -362,7 +358,7 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
             crate::Held::ByConstruction,
         )
         .through(through);
-        core.close_leaving(Emitted::ArcLeg(Leaving::Arc(arc)), PieceRole::RunOut)?;
+        core.close_leaving(Emitted::ArcLeg(Drawn::Arc(arc)), PieceRole::RunOut)?;
         let chord = (start_pos - head).norm_squared().sqrt();
         seam_joint(
             core,
@@ -381,7 +377,7 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
         let leaving = core.resolving(bound_at, true, |core| {
             let leaving = core.record_fillet_arc(trims.arc.radius, bound_at)?;
             core.close_leaving(
-                Emitted::ArcLeg(Leaving::Arc(trims.fillet().decided())),
+                Emitted::ArcLeg(Drawn::Arc(trims.fillet().decided())),
                 PieceRole::Arc,
             )?;
             core.not_drawn(PieceRole::RunOut)?;
@@ -1490,7 +1486,7 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         // ([`crate::radial_from_tangent`]).
         self.core.push(
             leg.end,
-            Emitted::ArcLeg(Leaving::Arc(
+            Emitted::ArcLeg(Drawn::Arc(
                 crate::BuiltArc::new(
                     leg.arc,
                     crate::Facts::Registered {
