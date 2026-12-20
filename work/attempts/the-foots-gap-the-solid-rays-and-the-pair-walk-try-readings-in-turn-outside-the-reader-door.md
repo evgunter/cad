@@ -328,3 +328,19 @@ between main `231e87eb8c` and `eb7d6574d6`, and the 829 merges between
 them were not bisected. (BOXFINISH read-door lane)
 
 - 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).
+- 2026-12-20 — **The read door (PR 8459) sends the pocket's certified
+  leaves into this row's parting.** Measured by BOXFINISH's nightly-1220
+  lane (`boxfinish/nightly-1220`) on main `984fda1259`, at every ε
+  row: `editor-core`'s
+  `a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip` drive (lift
+  `-0.1 ± 0.2`, 64 leaves) certifies 16 leaves with the read door shut
+  (`SymRules::read_door` off) and none with it open. With it open the
+  leaves part at the glue query (`Parted … Mark bool_glue_pairs`): 55 at
+  the pocket's subtract and 3 at the cut's at the default ε and 1e-12,
+  where with it shut 20 and 10 part. No leaf is a flip in either
+  session. The door decides margins the interval reading left
+  undecided, so those leaves read on into the pair walk and meet the
+  extra candidates this row names. The row is re-cut to pin both
+  sessions (door shut: the old 16/32/16; door open: no leaf certified,
+  at least 32 parted). Its module doc already says it goes red when the
+  pair walk records its answers alone. (BOXFINISH nightly-1220 lane)

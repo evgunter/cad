@@ -2,11 +2,11 @@
 id: the-tangency-certificate-reads-its-normals-parallel-only-at-its-samples
 kind: issue
 title: The TangentIntersection certificate reads the faces' normals parallel only at its samples, so a small-angle crossing between them passes
-status: parked
+status: closed
 opened: 2026-12-15
 priority: P1
 cost: M
-blocked_on: [9374]
+closed: 2026-12-20
 ---
 
 
@@ -33,3 +33,9 @@ class over the span in one whole-edge reader the certificate would call.
 A probe (a tangency certificate passing a pair that crosses between its
 samples), then a first-order argument over the span, or C7 narrowed to
 what is proven.
+
+**Closed 2026-12-20 by PR 9514.** The certificate's contact is now read
+by the whole-edge reader (`certify::edge_contact`). What remains is an
+unread edge, which still passes on its samples. That case moves into
+`an-unread-edge-is-left-unmarked-not-refused-at-rest`, whose refusal
+patch adds `CertifyError::ContactUnread`.

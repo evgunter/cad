@@ -918,7 +918,8 @@ mod kernel {
             SectionInvariant, SectionUnwalked, SectionUnarmed, RunImageNotYet,
             SingularTurn, RunImageIncidence, RingIslandUnread, DegeneratePath,
             RunEdgeCarrierUnsupported,
-            TangentChordEscalated, TangentChordBendEscalated, TangentChordRefuted,
+            TangentChordEscalated, TangentChordBendEscalated, TangentChordUnspanned,
+            TangentChordRefuted,
             SectionCrossings, SectionDepartureGrazes, SectionArcTangent,
         ];
     }
@@ -2847,6 +2848,10 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             (
                 "TangentChordBendEscalated",
                 J::TangentChordBendEscalated { face, diag: diag() },
+            ),
+            (
+                "TangentChordUnspanned",
+                J::TangentChordUnspanned { face, diag: diag() },
             ),
             (
                 "TangentChordRefuted",
