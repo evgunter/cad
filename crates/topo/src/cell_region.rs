@@ -155,6 +155,7 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     v: (f64, f64),
     band: Band,
 ) -> CellRegion {
+    let band = placement_switch::band(band);
     let (mu, mv) = centre(u, v);
     let station = surface.eval_at(mu, mv);
     let ball = Ball::holding(station, surface.rect_enclosure(u, v));
@@ -209,6 +210,7 @@ fn place<T: geom_brep::ScalarLanes>(
     station: Point3<T>,
     band: Band,
 ) -> Option<FaceContainment> {
+    let band = placement_switch::band(band);
     crate::held::Held::constructed(station, "a station of the face's own stored chart")
         .check(surface, band);
     match *surface {
@@ -240,6 +242,40 @@ fn place<T: geom_brep::ScalarLanes>(
                 )
             }
         },
+    }
+}
+
+/// **MEASUREMENT ONLY (rest-of-an-edge, WIP): placement decided at the
+/// trim's certified error.** Inside [`placement_switch::at_error`], on
+/// this thread, both placement steps ([`Ball::clear_as`] through
+/// [`cell_region_lifted`], and [`place`]'s point door) decide against a
+/// band whose top is ε (the band's own zero) instead of `K·ε`: ε stands
+/// for the trim's certified error, which no edge carries here.
+pub(crate) mod placement_switch {
+    use geom_core::Band;
+
+    #[cfg(test)]
+    std::thread_local! {
+        static AT_ERROR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    /// The band placement decides at: `band`, or under the switch the
+    /// band `(ε/2, ε)`.
+    pub(crate) fn band(band: Band) -> Band {
+        #[cfg(test)]
+        if AT_ERROR.with(std::cell::Cell::get) {
+            return Band::new(band.zero() / 2.0, band.zero()).unwrap_or(band);
+        }
+        band
+    }
+
+    /// `f` with placement at certified error, on this thread.
+    #[cfg(test)]
+    pub(crate) fn at_error<R>(f: impl FnOnce() -> R) -> R {
+        AT_ERROR.with(|a| a.set(true));
+        let out = f();
+        AT_ERROR.with(|a| a.set(false));
+        out
     }
 }
 

@@ -423,10 +423,22 @@ pub(crate) struct RestRead {
     pub(crate) split: part_distance::Split,
     pub(crate) rest: Option<part_distance::Read>,
     pub(crate) secs: (f64, f64),
+    /// The rest read again from a head at two bands: its reading and
+    /// seconds (test builds; `None` elsewhere).
+    pub(crate) at_two_bands: Option<(Option<part_distance::Read>, f64)>,
+    /// The rest's cuts: `[inside far, inside near, fringe far, fringe
+    /// near]` (test builds; zero elsewhere).
+    pub(crate) cuts: [u64; 4],
 }
 
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use part_distance::{Within, head_level};
+
+/// Sets the part reading's measurement switches ([`part_distance::probe`]).
+#[cfg(test)]
+pub(crate) fn part_distance_probe_set(level: Option<fn(Band) -> f64>, sectors_off: bool) {
+    part_distance::probe::set(level, sectors_off);
+}
 
 /// Each face's [`RestRead`]s against the other.
 #[cfg(any(test, feature = "test-support"))]
@@ -495,8 +507,7 @@ fn rest_reads<T: Real + geom_brep::ScalarLanes + CertifiedBounds>(
                 band,
             );
             let head_secs = start.elapsed().as_secs_f64();
-            let start = std::time::Instant::now();
-            let read = match split {
+            let mut rest_of = |split: part_distance::Split, regions: &mut Regions<'_>| match split {
                 part_distance::Split::Rest((a, b)) => Some(part_distance::distance_to_face(
                     &crate::injective::near_run::PartAt::Edge(
                         rest.carrier,
@@ -504,18 +515,48 @@ fn rest_reads<T: Real + geom_brep::ScalarLanes + CertifiedBounds>(
                     ),
                     face,
                     theirs,
-                    &mut regions,
+                    regions,
                     band,
                 )),
                 part_distance::Split::NoRest => None,
             };
+            let start = std::time::Instant::now();
+            #[cfg(test)]
+            let (read, cuts) = part_distance::probe::counted(|| rest_of(split, &mut regions));
+            #[cfg(not(test))]
+            let (read, cuts) = (rest_of(split, &mut regions), [0; 4]);
+            let rest_secs = start.elapsed().as_secs_f64();
+            #[cfg(test)]
+            let at_two_bands = {
+                let kept = part_distance::probe::current();
+                let off = part_distance::probe::sectors_off();
+                part_distance::probe::set(Some(|b: Band| 2.0 * b.escalate()), off);
+                let (split2, _) = part_distance::split(
+                    rest.carrier,
+                    span,
+                    rest.on,
+                    face,
+                    theirs,
+                    &mut regions,
+                    band,
+                );
+                let start = std::time::Instant::now();
+                let read2 = rest_of(split2, &mut regions);
+                let secs2 = start.elapsed().as_secs_f64();
+                part_distance::probe::set(kept, off);
+                Some((read2, secs2))
+            };
+            #[cfg(not(test))]
+            let at_two_bands = None;
             out[k].push(RestRead {
                 edge: rest.key,
                 span,
                 heads,
                 split,
                 rest: read,
-                secs: (head_secs, start.elapsed().as_secs_f64()),
+                at_two_bands,
+                cuts,
+                secs: (head_secs, rest_secs),
             });
         }
     }
@@ -543,6 +584,12 @@ pub struct RestLine {
     pub head: [Option<f64>; 2],
     /// The rest's reading.
     pub rest: String,
+    /// The rest read again from a head at two bands, and its seconds
+    /// (test builds).
+    pub two_bands: Option<(String, f64)>,
+    /// The rest's cuts: `[inside far, inside near, fringe far, fringe
+    /// near]` (test builds).
+    pub cuts: [u64; 4],
     /// The heads' seconds and the rest's.
     pub secs: (f64, f64),
 }
@@ -589,7 +636,7 @@ pub fn rest_census<T: geom_core::Certifies + CertifiedBounds + geom_brep::Scalar
                         r.heads[0].map(|h| chord(carrier, r.span.0, h.reached)),
                         r.heads[1].map(|h| chord(carrier, h.reached, r.span.1)),
                     ];
-                    let rest = match r.rest {
+                    let says = |read: Option<part_distance::Read>| match read {
                         None => "NoRest".to_owned(),
                         Some(part_distance::Read::Clear) => "Clear".to_owned(),
                         Some(part_distance::Read::InBand(d)) => {
@@ -597,6 +644,8 @@ pub fn rest_census<T: geom_core::Certifies + CertifiedBounds + geom_brep::Scalar
                         }
                         Some(part_distance::Read::Undecided(stop)) => format!("Undecided {stop:?}"),
                     };
+                    let rest = says(r.rest);
+                    let two_bands = r.at_two_bands.map(|(read, secs)| (says(read), secs));
                     let end = |t: f64| {
                         let p = carrier.eval(Interval::from_f64(t));
                         [p.x.lo(), p.y.lo(), p.z.lo()]
@@ -619,6 +668,8 @@ pub fn rest_census<T: geom_core::Certifies + CertifiedBounds + geom_brep::Scalar
                         kinds,
                         head,
                         rest,
+                        two_bands,
+                        cuts: r.cuts,
                         secs: r.secs,
                     });
                 }

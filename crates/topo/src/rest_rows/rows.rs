@@ -364,3 +364,116 @@ fn print_lines(
         door.1
     );
 }
+
+/// **The hand-over with placement at certified error** (measurement,
+/// rest-of-an-edge WIP): each body's rests read at the head level
+/// `K·ε + ε/2`, the corner sectors off, without and then with both
+/// placement steps deciding at ε instead of the band
+/// ([`crate::cell_region::placement_switch`]). Per body: the readings,
+/// the heads' and the rests' seconds, the rests' seconds again from a
+/// head at two bands, where the rests' cuts went, and the head's chord
+/// on the edges whose true leave is known in closed form. Ignored: it
+/// asserts nothing.
+#[test]
+#[ignore = "a measurement: prints each body's rests under placement at certified error"]
+fn the_hand_over_under_placement_at_certified_error() {
+    use crate::clearance::{RestLine, rest_census};
+    let k = band().escalate();
+    let eps = band().zero();
+    let level = k + eps / 2.0;
+    let mut cube = crate::test_support_fixtures::geometric_cube::<T>(tol()).body;
+    crate::test_support_fixtures::describe_as_intersections(&mut cube, tol());
+    let pyramid = |s: f64| -> Body<T> {
+        (*crate::test_support_meeting::posed_pyramid_at::<T>(
+            &base(s),
+            [0.0, 0.0, 1.0],
+            &crate::test_support_meeting::Pose::rest(),
+            tol(),
+        ))
+        .clone()
+    };
+    let bodies: Vec<(&str, Body<T>)> = vec![
+        ("cube", cube),
+        ("pyramid s=1e-3", pyramid(1e-3)),
+        ("pyramid s=1e-6", pyramid(1e-6)),
+        ("neck 100 band", neck::<T>(100.0 * k).body),
+        ("neck 0.5 band", neck::<T>(0.5 * k).body),
+    ];
+    let summary = |name: &str, how: &str, lines: &[RestLine]| {
+        let mut outcomes = std::collections::BTreeMap::<String, usize>::new();
+        let mut two = std::collections::BTreeMap::<String, usize>::new();
+        let (mut heads, mut rests, mut rests2) = (0.0, 0.0, 0.0);
+        let mut cuts = [0u64; 4];
+        for l in lines {
+            *outcomes
+                .entry(l.rest.split(' ').next().unwrap_or("").to_owned())
+                .or_default() += 1;
+            if let Some((r2, s2)) = &l.two_bands {
+                *two.entry(r2.split(' ').next().unwrap_or("").to_owned())
+                    .or_default() += 1;
+                rests2 += s2;
+            }
+            heads += l.secs.0;
+            rests += l.secs.1;
+            for i in 0..4 {
+                cuts[i] += l.cuts[i];
+            }
+            if l.rest != "Clear" {
+                println!(
+                    "    {name} {how} at {SCALAR}: {:?} {:?} {:?} head {:?} rest {}",
+                    l.kinds, l.ends, l.edge, l.head, l.rest
+                );
+            }
+            let (a, b) = (l.ends[0], l.ends[1]);
+            // The neck's B→C edges against the cylinder: their distance
+            // to it is s·sin 45°.
+            let neck_bc = name.starts_with("neck 100")
+                && l.kinds.1.starts_with("Cylinder")
+                && (a[0] + 1.0).abs() < 1e-12
+                && (b[0] + 2.0).abs() < 1e-9;
+            // The pyramid's lateral edge from (−1, −1, 0) against the base:
+            // its height is s/√3.
+            let base_corner = name.starts_with("pyramid")
+                && a == [-1.0, -1.0, 0.0]
+                && b[2] > 0.9
+                && l.kinds.1.starts_with("Plane")
+                && l.head[0].is_some()
+                && l.secs.0 > 0.0;
+            if neck_bc || base_corner {
+                let truth = if neck_bc {
+                    level / core::f64::consts::FRAC_1_SQRT_2
+                } else {
+                    level * 3f64.sqrt()
+                };
+                if let Some(h) = l.head[0] {
+                    println!(
+                        "    {name} {how} at {SCALAR}: head {h:e}, true leave {truth:e}, ratio {:.4}",
+                        h / truth
+                    );
+                }
+            }
+        }
+        println!(
+            "SWITCH {name} {how} at {SCALAR}: {} rests {outcomes:?}; heads {heads:.3} s; rests {rests:.3} s; \
+             from two bands {two:?} {rests2:.3} s; cuts [inside far, near, fringe far, near] {cuts:?}",
+            lines.len()
+        );
+    };
+    crate::clearance::part_distance_probe_set(Some(|b: Band| b.escalate() + b.zero() / 2.0), true);
+    for (name, body) in &bodies {
+        summary(name, "band", &rest_census(body, band()));
+        let lines = crate::cell_region::placement_switch::at_error(|| rest_census(body, band()));
+        summary(name, "switch", &lines);
+    }
+    if SCALAR == "f64" {
+        let t = crate::tongue_rows::at_f64::rows::the_tongue(
+            5.0 * crate::tongue_rows::at_f64::rows::band(),
+            1e-2,
+            0.2,
+            1.5,
+        );
+        let lines = crate::cell_region::placement_switch::at_error(|| rest_census(&t.body, band()));
+        summary("control tongue", "switch", &lines);
+    }
+    crate::clearance::part_distance_probe_set(None, false);
+}

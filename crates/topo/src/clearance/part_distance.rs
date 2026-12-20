@@ -192,6 +192,9 @@ struct Pair {
     piece: Piece,
     cell: Cell,
     low: f64,
+    /// Whether its cell's region was left undecided: a cell of the face's
+    /// trim fringe.
+    fringe: bool,
 }
 
 /// The low end of a distance's enclosure, from below: zero where it is
@@ -748,6 +751,7 @@ pub(super) fn distance_to_face(
             piece: piece.clone(),
             cell,
             low,
+            fringe: undecided,
         });
     };
     place(root, &first, 0.0, region, &mut high, &mut live);
@@ -781,6 +785,11 @@ pub(super) fn distance_to_face(
             return Read::Undecided(RunStop::Cuts);
         }
         let pair = live.remove(k);
+        #[cfg(test)]
+        if let (PartAt::Edge(_, span), Some((t0, _))) = (at, pair.piece.t) {
+            let (s0, s1) = (self::place(span.0).0, self::place(span.1).1);
+            probe::cut(pair.fringe, (t0 - s0) <= 0.01 * (s1 - s0));
+        }
         let piece_wide = pair.piece.t.is_some() && width(&pair.piece.enc) >= width(&pair.cell.enc);
         let cut = match (piece_wide, &pair.piece.t, at) {
             (true, Some((t0, t1)), PartAt::Edge(carrier, _)) => {
@@ -844,7 +853,67 @@ pub(crate) enum Split {
 /// **The level every point of a head is within**: the band to ε, today
 /// `K·ε + ε`.
 pub(crate) fn head_level(band: Band) -> f64 {
+    #[cfg(test)]
+    if let Some(level) = probe::level(band) {
+        return level;
+    }
     band.escalate() + band.zero()
+}
+
+/// **MEASUREMENT ONLY (rest-of-an-edge, WIP)**: scratch switches and a
+/// tally, on this thread: the head's level overridden, the corner
+/// sectors turned off, and the cuts a distance reading makes counted by
+/// whether the pair's cell was of the face's trim fringe and whether its
+/// piece lay within the first hundredth of the part.
+#[cfg(test)]
+pub(crate) mod probe {
+    use std::cell::{Cell, RefCell};
+
+    use geom_core::Band;
+
+    std::thread_local! {
+        static LEVEL: Cell<Option<fn(Band) -> f64>> = const { Cell::new(None) };
+        static SECTORS_OFF: Cell<bool> = const { Cell::new(false) };
+        static CUTS: RefCell<Option<[u64; 4]>> = const { RefCell::new(None) };
+    }
+
+    pub(crate) fn level(band: Band) -> Option<f64> {
+        LEVEL.with(Cell::get).map(|f| f(band))
+    }
+
+    /// The head's level override now set.
+    pub(crate) fn current() -> Option<fn(Band) -> f64> {
+        LEVEL.with(Cell::get)
+    }
+
+    pub(crate) fn sectors_off() -> bool {
+        SECTORS_OFF.with(Cell::get)
+    }
+
+    /// Sets the head's level (`None`: today's) and whether sectors are off.
+    pub(crate) fn set(level: Option<fn(Band) -> f64>, sectors_off: bool) {
+        LEVEL.with(|l| l.set(level));
+        SECTORS_OFF.with(|s| s.set(sectors_off));
+    }
+
+    pub(crate) fn cut(fringe: bool, near_start: bool) {
+        CUTS.with(|c| {
+            if let Some(counts) = c.borrow_mut().as_mut() {
+                counts[usize::from(fringe) * 2 + usize::from(near_start)] += 1;
+            }
+        });
+    }
+
+    /// `f` with its cuts counted: `[inside far, inside near, fringe far,
+    /// fringe near]`.
+    pub(crate) fn counted<R>(f: impl FnOnce() -> R) -> (R, [u64; 4]) {
+        CUTS.with(|c| *c.borrow_mut() = Some([0; 4]));
+        let out = f();
+        (
+            out,
+            CUTS.with(|c| c.borrow_mut().take()).unwrap_or_default(),
+        )
+    }
 }
 
 /// **An edge's heads and its rest** ([`Split`]): `on` says which of its
@@ -1160,6 +1229,10 @@ fn corner_sectors(
     region: &mut Regions<'_>,
     band: Band,
 ) -> Vec<Sector> {
+    #[cfg(test)]
+    if probe::sectors_off() {
+        return Vec::new();
+    }
     if !matches!(w.surface, geom::Surface::Plane { .. }) {
         return Vec::new();
     }
@@ -1287,8 +1360,27 @@ fn foot_on(
     } else {
         0.5
     };
+    // From the chord's foot, Gauss-Newton steps toward the curve's own,
+    // each held to the span: a guess, so any parameter it ends at is a
+    // point of the edge.
+    let target = p.map(mid);
+    let mut t = t0 + (t1 - t0) * f;
+    for _ in 0..8 {
+        // from_f64: concrete — a parameter place the reading chose, an exact f64
+        let at = Interval::from_f64(t);
+        let (c, dc) = (edge.eval(at).map(mid), edge.deriv(at).map(mid));
+        let g = dc.dot(dc);
+        if !(g.is_finite() && g > 0.0) {
+            break;
+        }
+        let next = (t - (c - target).dot(dc) / g).clamp(t0.min(t1), t0.max(t1));
+        if !next.is_finite() {
+            break;
+        }
+        t = next;
+    }
     // from_f64: concrete — a parameter place the reading chose, an exact f64
-    edge.eval(Interval::from_f64(t0 + (t1 - t0) * f))
+    edge.eval(Interval::from_f64(t))
 }
 
 /// **A point of the face near `p`, where the face's point door places it
