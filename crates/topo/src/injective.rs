@@ -941,7 +941,11 @@ impl Facts {
                     (v, ties)
                 })
                 .collect(),
-            on_plane: kept.on_plane(face).iter().copied().collect(),
+            on_plane: if review::mutant() == "m7" {
+                BTreeSet::new()
+            } else {
+                kept.on_plane(face).iter().copied().collect()
+            },
         }
     }
 
@@ -8183,7 +8187,8 @@ fn present_plane<'a>(
     // presents its corner off that edge ([`CornerEdge`]).
     let corner_edge = |e: usize| {
         let edge = b.edges.get(e)?.key;
-        let on_plane = b.facts.as_ref().is_some_and(|f| f.on_plane.contains(&edge));
+        let on_plane = b.facts.as_ref().is_some_and(|f| f.on_plane.contains(&edge))
+            || review::mutant() == "m1";
         Some(CornerEdge { edge, on_plane })
     };
     // **The quadrant at `vtx`** of the frame `f`, `e1` along `x` and `e2`
@@ -8225,7 +8230,7 @@ fn present_plane<'a>(
             zero,
             corner: false,
             cache: Cache::default(),
-            corner_edge: corner_edge(e1),
+            corner_edge: corner_edge(if review::mutant() == "m5" { e2 } else { e1 }),
         }))
     };
     // A strip's end: two line edges at a convex corner `vtx` as the
@@ -8435,7 +8440,7 @@ fn present_plane<'a>(
                 zero: zero(e, on)(x),
                 corner: false,
                 cache: Cache::default(),
-                corner_edge: corner_edge(e1),
+                corner_edge: corner_edge(if review::mutant() == "m5" { e2 } else { e1 }),
             })));
         }
         // The ray into the face, bisecting the corner: at a corner
@@ -8529,7 +8534,7 @@ fn present_plane<'a>(
                 zero: zero(x),
                 corner: false,
                 cache: Cache::default(),
-                corner_edge: corner_edge(e1),
+                corner_edge: corner_edge(if review::mutant() == "m5" { e2 } else { e1 }),
             }))
         };
         let first = cone(a, &zero(e1, (v1, w1)))?;
@@ -19622,11 +19627,14 @@ fn sign_on(
             let zero = match on {
                 Some(on) => {
                     let at_v = Along::at(*v);
-                    (on.holds(&at_v, false) || on.banded(&at_v))
-                        && (psi
+                    (on.holds(&at_v, false) || on.banded(&at_v)) && {
+                        let by_value = psi
                             .corner_value(p.corner(*s, *t))
-                            .is_some_and(|x| is_zero(x / psi.gradient_norm(), band))
-                            || corner_on_its_edge(psi, on, p, (*s, *t), band))
+                            .is_some_and(|x| is_zero(x / psi.gradient_norm(), band));
+                        let by_parts = corner_on_its_edge(psi, on, p, (*s, *t), band);
+                        review::note(by_value, by_parts);
+                        by_value || by_parts
+                    }
                 }
                 None => psi
                     .value(p.corner(*s, *t))
@@ -19683,17 +19691,31 @@ fn corner_on_its_edge(
     (s, t): (Side, Side),
     band: Band,
 ) -> bool {
-    let (Some(built), Some(from)) = (on.built, p.corner_edge) else {
+    let m = review::mutant();
+    if m == "off" {
+        return false;
+    }
+    let Some(from) = p.corner_edge else {
         return false;
     };
-    let at_origin = matches!((s, t), (Side::XLo, Side::YLo)) && p.x.0 == 0.0 && p.y.0 == 0.0;
+    let built_edge = on.built.map(through_one_line::BuiltThrough::edge);
+    if built_edge.is_none() && m != "a1" {
+        return false;
+    }
+    let at_origin = (matches!((s, t), (Side::XLo, Side::YLo)) && p.x.0 == 0.0 && p.y.0 == 0.0)
+        || m == "m2";
     let (Psi::Linear { n, .. }, Map::Affine { o, .. }, Surface::Plane { frame }) =
         (*psi, p.map, p.surface)
     else {
         return false;
     };
-    if built.edge() != from.edge || !from.on_plane || !at_origin {
+    let same = built_edge == Some(from.edge) || m == "a1" || m == "a4";
+    let read_on = from.on_plane || m == "a2";
+    if !same || !read_on || !at_origin {
         return false;
+    }
+    if m == "a3" {
+        return true;
     }
     let (u, v) = (frame.u_ref(), frame.v_ref());
     let (g11, g12, g22) = (u.dot(u), u.dot(v), v.dot(v));
@@ -19702,7 +19724,38 @@ fn corner_on_its_edge(
     // frame however wide the corner's chart point is.
     let (m11, m12, m22) = (at(1.0) - g22 / det, g12 / det, at(1.0) - g11 / det);
     let z = [m11 * o[0] + m12 * o[1], m12 * o[0] + m22 * o[1]];
-    is_zero(n.dot(u * z[0] + v * z[1]) / n.norm(), band)
+    let slack = n.dot(u * z[0] + v * z[1]);
+    let slack = if m == "m3" { slack } else { slack / n.norm() };
+    is_zero(slack, band)
+}
+
+/// REVIEW PROBE (not for merge): runtime mutants and fire counters.
+#[allow(dead_code)]
+pub(crate) mod review {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    pub(crate) static BOTH: AtomicUsize = AtomicUsize::new(0);
+    pub(crate) static PARTS_ONLY: AtomicUsize = AtomicUsize::new(0);
+    pub(crate) static VALUE_ONLY: AtomicUsize = AtomicUsize::new(0);
+    pub(crate) static NEITHER: AtomicUsize = AtomicUsize::new(0);
+    pub(crate) fn mutant() -> &'static str {
+        static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        M.get_or_init(|| std::env::var("CAD_REVIEW_MUT").unwrap_or_default())
+    }
+    pub(crate) fn note(by_value: bool, by_parts: bool) {
+        let c = match (by_value, by_parts) {
+            (true, true) => &BOTH,
+            (false, true) => &PARTS_ONLY,
+            (true, false) => &VALUE_ONLY,
+            (false, false) => &NEITHER,
+        };
+        c.fetch_add(1, Ordering::Relaxed);
+        if mutant() == "count" {
+            eprintln!("REVIEW-FIRE value={by_value} parts={by_parts}");
+        }
+    }
+    pub(crate) fn counts() -> [usize; 4] {
+        [&BOTH, &PARTS_ONLY, &VALUE_ONLY, &NEITHER].map(|c| c.load(Ordering::Relaxed))
+    }
 }
 
 /// **Whether a zero side or curve that runs past the shared cell is
@@ -22435,10 +22488,20 @@ fn planes_through(
             && rest.iter().all(|(_, e)| one_line(first.1, *e))
             && chained(&rims)
         {
-            let (psi, _) = about(*first, r0)?;
+            let (psi, on0) = about(*first, r0)?;
             let (exact, other): (Vec<&Rim>, Vec<&Rim>) =
                 rims.iter().partition(|s| one_stored_line(r0, s));
-            return Some((psi, banded_on(through(&exact), &other)));
+            let kept = if review::mutant() == "m4" { on0.built } else { None };
+            return Some((
+                psi,
+                banded_on(
+                    On {
+                        built: kept,
+                        ..through(&exact)
+                    },
+                    &other,
+                ),
+            ));
         }
         match (lines.as_slice(), rims.as_slice()) {
             ([], []) => {
@@ -57374,6 +57437,8 @@ mod presentation_rows {
             );
         }
     }
+
+    mod review_corner_presentation_probes;
 }
 
 /// **`Psi::rate` against a finite difference of `Psi::value`**, member by
@@ -70104,3 +70169,7 @@ mod narrows_rows {
 #[cfg(test)]
 #[path = "injective_corner_on_its_edge_rows.rs"]
 mod corner_on_its_edge_rows;
+
+#[cfg(test)]
+#[path = "review_corner_sign_probes.rs"]
+mod review_corner_sign_probes;
