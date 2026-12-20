@@ -2664,6 +2664,114 @@ mod tests {
         );
     }
 
+    /// **Under the identity placement a line's description is its
+    /// carrier, bit for bit, at `f64` and at `Interval`**: on every side
+    /// of a pentagon with no side along an axis, traversed either way,
+    /// at parameters between the ends, the two evaluate
+    /// `a + director·(s·length)` in the same order, so their bits are
+    /// one. Under a placement that turns off every axis they are one
+    /// point to rounding. Red where the description lerps its two
+    /// points, or reads a stride its carrier does not.
+    #[test]
+    fn a_placed_lines_description_is_its_carrier_bit_for_bit_unplaced() {
+        let tol = Tol::witness();
+        fn sides<T: Decide>(lit: impl Fn(f64) -> T) -> Vec<SweptSeg<T>> {
+            let z = T::zero();
+            let lp = profile::test_support::bulge_loop(
+                [(0.0, 0.0), (1.3, 0.2), (1.7, 1.1), (0.4, 1.9), (-0.3, 0.7)]
+                    .into_iter()
+                    .map(|(x, y)| (Point2::new(lit(x), lit(y)), z))
+                    .collect(),
+            );
+            let vp = profile::Profile::new(profile::SketchPlane::xy(), vec![lp])
+                .validate(Tol::witness())
+                .expect("the pentagon validates");
+            [false, true]
+                .into_iter()
+                .flat_map(|reverse| swept_segments(&vp.loops()[0], reverse))
+                .collect()
+        }
+        let stations = [0.0, 0.1, 1.0 / 3.0, 0.5, 0.7, 0.9, 1.0];
+        // f64, unplaced: the bits.
+        let place = RigidMotion::<f64>::identity();
+        let at_f64 = sides(|x| x);
+        assert_eq!(at_f64.len(), 10, "five sides each way");
+        for (k, seg) in at_f64.iter().enumerate() {
+            let q_from = Point3::new(seg.a.x, seg.a.y, 0.0);
+            let spec = placed_segment_spec(seg, place, q_from, tol);
+            let (Curve3::Line(line), EdgeDescriptionSpec::Scaffold(mapped)) =
+                (spec.carrier, spec.description)
+            else {
+                panic!("a placed line is a line carrier under a sketch segment");
+            };
+            for s in stations {
+                let on = line.at(spec.param_start + s * (spec.param_end - spec.param_start));
+                let described = mapped.eval(s);
+                assert_eq!(
+                    [described.x, described.y, described.z].map(f64::to_bits),
+                    [on.x, on.y, on.z].map(f64::to_bits),
+                    "f64 side {k} at {s}: {described:?} against {on:?}"
+                );
+            }
+        }
+        // f64, turned off every axis: one point to rounding.
+        let axis = geom_core::UnitVec3::new(
+            Vec3::new(0.48, -0.6, 0.64),
+            "test_axis",
+            Band::linear(tol).expect("the witness band"),
+        )
+        .expect("a unit axis");
+        let turned = RigidMotion::translation(Vec3::new(12.5, -3.25, 7.0))
+            .and_then(|shift| {
+                shift.compose(RigidMotion::rotation_about_axis(
+                    Point3::origin(),
+                    axis,
+                    0.83,
+                )?)
+            })
+            .expect("a rigid placement");
+        for (k, seg) in at_f64.iter().enumerate() {
+            let q_from = turned.transform_point(Point3::new(seg.a.x, seg.a.y, 0.0));
+            let spec = placed_segment_spec(seg, turned, q_from, tol);
+            let (Curve3::Line(line), EdgeDescriptionSpec::Scaffold(mapped)) =
+                (spec.carrier, spec.description)
+            else {
+                panic!("a placed line is a line carrier under a sketch segment");
+            };
+            for s in stations {
+                let on = line.at(spec.param_start + s * (spec.param_end - spec.param_start));
+                let miss = (mapped.eval(s) - on).norm();
+                assert!(
+                    miss <= 16.0 * f64::EPSILON * 16.0,
+                    "f64 side {k} at {s}, placed: the description is {miss:e} off its carrier"
+                );
+            }
+        }
+        // Interval, unplaced: the two enclosures, end for end.
+        let place = RigidMotion::<Interval>::identity();
+        for (k, seg) in sides(Interval::from_f64).iter().enumerate() {
+            let q_from = Point3::new(seg.a.x, seg.a.y, Interval::zero());
+            let spec = placed_segment_spec(seg, place, q_from, tol);
+            let (Curve3::Line(line), EdgeDescriptionSpec::Scaffold(mapped)) =
+                (spec.carrier, spec.description)
+            else {
+                panic!("a placed line is a line carrier under a sketch segment");
+            };
+            for s in stations.map(Interval::from_f64) {
+                let on = line.at(spec.param_start + s * (spec.param_end - spec.param_start));
+                let described = mapped.eval(s);
+                let ends = |p: Point3<Interval>| {
+                    [p.x, p.y, p.z].map(|c| (c.lo().to_bits(), c.hi().to_bits()))
+                };
+                assert_eq!(
+                    ends(described),
+                    ends(on),
+                    "Interval side {k} at {s:?}: {described:?} against {on:?}"
+                );
+            }
+        }
+    }
+
     fn budget() -> SymBudget {
         SymBudget {
             max_terms: 4096,
