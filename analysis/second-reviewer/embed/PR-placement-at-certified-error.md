@@ -47,3 +47,11 @@
     - F14: B found step 2's band unpinned, where A's `Band(least, m)` mutant panics three rows through `Held::check`. Both are true: different mutants of the same band.
     - F21: B measured apex and pole caps at the narrow band, while A says, by reading only, that the singular test keeps the band. B's measurement stands, to be checked in the fix pass.
   - Rule 6(e) cannot be assessed from the reports alone.
+- Fix pass: the adjudicated list (13 items, sent 10:04Z) plus item 14 (step 2 at apex and pole caps), sent by message. The lane reported at 12:38Z, head `35afdbad5f` (fix `37c88afcbd`, roster `35afdbad5f`), and its report is verbatim at `PR-placement-at-certified-error/fix-pass-report.md`. Item 12 landed on `embed/rest-of-an-edge` (894a70fe01 plus a row commit) by design: that row lives there.
+- Item 1 (R2's M1) is answered by a cell-level row, not a verdict row: `a_cell_across_the_doors_trim_is_never_decided`. The lane gives the reason. R2 was sent a delta check on items 1–5 at 12:39Z, in parallel with CI, and returned at 12:52Z: **CLOSED**. Verbatim at `PR-placement-at-certified-error/R2-delta.md`.
+  - R2 ran nine mutants over topo's lib fast set, and all were red.
+  - It corrects the lane's attribution: `a_stop_is_cleared_…` does not pin m/2. `a_line_trim_…` and `placement_decides_…` do.
+  - It leaves:
+    - the substitution of a cell row for the unit row's letter, to be stated in the PR body;
+    - a literal pin of step 2's zero (ε/2), a value the doc calls immaterial (minor);
+    - sphere, torus, spindle and cone faces now placed at the verdict band whatever their trims carry. This narrows the mend's reach and is not in the scope issue.
