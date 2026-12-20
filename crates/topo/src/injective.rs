@@ -146,7 +146,16 @@
 //!   `at`), so where an image's map runs past the meet the reach can
 //!   read the edge into a cell whose side the touch reads that line
 //!   outside of
-//!   (`work/embedsmooth/the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again.md`);
+//!   (`work/embedsmooth/the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again.md`).
+//!   Where the cell lies outside that line (it reaches no more than
+//!   [`few_ulps`] onto the line's face side, and the line may lie any
+//!   distance past it) and the edge leaves the vertex it shares with the
+//!   line's edge, by key, onto the line's face side, its stored end
+//!   meeting the line's enclosure, the reach reads the edge from the
+//!   line's bound on that side instead ([`reaching_ranges`]): that rests
+//!   on the joint, below, as the cover's run-on does. An edge leaving the
+//!   vertex the other way, into the cell, or whose end is read off the
+//!   line, is read from its joint's enclosure;
 //! - **the joint** ([`joints`], read by [`vacuous`], [`run_on`] and
 //!   [`present_chart`]'s merge and zero side): two edges of one family
 //!   of coordinate lines, the face on the same side of each, the one
@@ -6126,23 +6135,103 @@ fn run_through(joints: &[(usize, usize, Interval)], ei: usize) -> Vec<usize> {
 
 /// **The ranges a line's edges cover together**: each edge's
 /// ([`edge_ranges`]) and, across each joint, the range between its two
-/// readings ([`joints`]). Of `edges`, the ones joined to `through`
-/// where it is given ([`run_through`]), else all of them.
-fn line_ranges(
+/// readings ([`joints`]). [`reaching_ranges`] of all of `edges`, with no
+/// line to stop at.
+fn line_ranges(b: &Boundary, lines: Lines, edges: &[usize], held: Axis) -> Option<Vec<Interval>> {
+    reaching_ranges(b, lines, edges, held, None, &[])
+}
+
+/// **The ranges a near line's edges reach a cell over** ([`meets`]):
+/// each edge's own range ([`edge_ranges`]) and, across each joint, the
+/// range between its two readings ([`joints`]), of the edges joined to
+/// `through` where it is given ([`run_through`]), else of all of
+/// `edges`. Each edge's own range is stopped where it leaves a corner
+/// onto the face side of a line the cell lies outside of (`outside`, on
+/// the other axis: the cell reaches no more than [`few_ulps`] onto the
+/// line's face side, and the line may lie any distance past the cell's
+/// side, [`within_touch`]). An edge with an end at a vertex, by key, of
+/// that line's edge, which runs from that end onto the line's face side,
+/// and whose stored reading of that end meets the line's enclosure, is
+/// read from the line's bound on its face side on, not from its own
+/// reading of the vertex.
+///
+/// The edge's end and the line are two readings of one vertex, read by
+/// its key, which no cell narrows, as [`run_on`] reads them the other
+/// way: the stretch between them is the joint concession's (the module
+/// docs). The stop compares them twice, and neither comparison decides
+/// which reading is the vertex's: it reads the edge from the larger of
+/// its start and the line's face-side bound (or to the smaller of its
+/// end and the line's other bound), and it is read only where the end's
+/// enclosure meets the line's. A joint's one enclosure holds the meet,
+/// the other line's own value (`clearance::image_ends`), so a body's
+/// edge whose end is that vertex meets that line there; an edge whose
+/// stored end lies off the line, keyed to the vertex or not, is read
+/// whole, as its own range says, and no key is trusted past its own
+/// reading. Read so, the edge runs from the line onto its face side,
+/// away from the cell, which lies on the line's other side: where the
+/// edge starts within the line's enclosure it does not reach the cell,
+/// though its own reading lies inside the cell's span past [`meets`]'s
+/// concession.
+///
+/// No convexity is read: the end is the guard. At a corner of two edges
+/// whose quadrant opens off the cell, the edge leaves the vertex onto the
+/// line's face side, and is stopped; at a reflex corner it leaves the
+/// other way, into the cell, and keeps its whole range. An edge used
+/// twice or a whole turn's image has no one end along its line
+/// ([`line_ends`]) and is read whole, as are the joints' ranges. On a
+/// periodic axis the line is read on the sheet of the edge's end
+/// ([`wrap`]), as the edge's range is stored: the line comes placed on
+/// the cell's sheet.
+///
+/// **On every chart**: the stop, like [`run_on`], is not gated on
+/// [`Lines::joined`], though the joints it reads are ([`joints`]).
+fn reaching_ranges(
     b: &Boundary,
     lines: Lines,
     edges: &[usize],
     held: Axis,
     through: Option<usize>,
+    outside: &[(Side, Interval, usize)],
 ) -> Option<Vec<Interval>> {
     let joints = joints(b, lines, edges, held);
-    let run = through.map(|ei| run_through(&joints, ei));
-    let on = |e: &usize| run.as_ref().is_none_or(|run| run.contains(e));
-    let mut out = edge_ranges(b, run.as_deref().unwrap_or(edges), held)?;
+    let run = through.map_or_else(|| edges.to_vec(), |ei| run_through(&joints, ei));
+    let periodic = lines.periodic[held.other().index()];
+    let mut out = Vec::new();
+    for &ei in &run {
+        let ends = line_ends(b.edges.get(ei)?, held);
+        for r in edge_ranges(b, &[ei], held)? {
+            let (mut lo, mut hi) = (r.lo(), r.hi());
+            for &(side, line, oi) in outside.iter().filter(|&&(s, ..)| s.axis() != held) {
+                let (Some([low, high]), Some(o)) = (ends, b.edges.get(oi)) else {
+                    continue;
+                };
+                // The end from which the edge runs onto the line's face
+                // side, and its stored reading.
+                let (v, end) = if side.low() { low } else { high };
+                if !o.ends.contains(&v) {
+                    continue;
+                }
+                let line = if periodic { wrap(line, mid(end)) } else { line };
+                // An end keyed to the vertex but read off the line is not
+                // read as the vertex.
+                if !meets_range(end, (line.lo(), line.hi())) {
+                    continue;
+                }
+                if side.low() {
+                    lo = lo.max(line.hi());
+                } else {
+                    hi = hi.min(line.lo());
+                }
+            }
+            if lo <= hi {
+                out.push(Interval::from_bounds(lo, hi));
+            }
+        }
+    }
     out.extend(
         joints
             .iter()
-            .filter(|(i, j, _)| on(i) && on(j))
+            .filter(|(i, j, _)| run.contains(i) && run.contains(j))
             .map(|&(.., r)| r),
     );
     Some(out)
@@ -6325,7 +6414,7 @@ fn corners(b: &Boundary, c: &Clip, d: &Clip) -> BTreeSet<VertexKey> {
 fn run_on(b: &Boundary, lines: Lines, c: &Clip, merged: &[Clip]) -> Option<Vec<Interval>> {
     let held = c.side.axis();
     let periodic = lines.periodic[held.other().index()];
-    let mut out = line_ranges(b, lines, &c.edges, held, None)?;
+    let mut out = line_ranges(b, lines, &c.edges, held)?;
     // The end `k` of the edge `ei`, run on to `d`'s line's far bound.
     let mut run = |ei: usize, k: usize, d: &Clip| -> Option<()> {
         let e = b.edges.get(ei)?;
@@ -6472,7 +6561,8 @@ fn whole_space() -> Vec3<Interval> {
 ///   earlier line clipped, and on a periodic axis every line is placed
 ///   on the one sheet of the face's own extent the cell meets
 ///   ([`sheets`]). A line's reach reads the lines on its side through
-///   their joints ([`line_ranges`]), all of them, never the ones read
+///   their joints, and the lines the cell lies outside of at its
+///   corners ([`reaching_ranges`]), all of them, never the ones read
 ///   before it, so the result does not depend on the order of
 ///   [`Boundary::edges`].
 /// - A line the cell lies on the face side of bounds it there where its
@@ -6629,14 +6719,15 @@ fn present_chart_in<'a>(
         }
     }
     // A line bounds the cell, or has it on its face side, only along its
-    // edges: one whose edges, run through their joints, reach the cell's
-    // span along the line at most at an end bounds none of it.
+    // edges: one whose edges, run through their joints and stopped at a
+    // corner with a line the cell is outside of, reach the cell's span
+    // along the line at most at an end bounds none of it.
     let lines = Lines::of(piece.surface);
     for &(side, line, ei, clips_it) in &beside {
         let held = side.axis();
         let along = held.other();
         let same = same_side(side, beside.iter().map(|&(s, _, e, _)| (s, e)));
-        let Some(ranges) = line_ranges(b, lines, &same, held, Some(ei)) else {
+        let Some(ranges) = reaching_ranges(b, lines, &same, held, Some(ei), &outside) else {
             return Err(Unpresented::Local(None));
         };
         if !meets(along.of((x, y)), &ranges, lines.periodic[along.index()]) {
@@ -6792,7 +6883,7 @@ fn present_chart_in<'a>(
     let on_edges = |side: Side| {
         let held = side.axis();
         merged.iter().find(|c| c.side == side).is_some_and(|c| {
-            line_ranges(b, lines, &c.edges, held, None).is_some_and(|ranges| {
+            line_ranges(b, lines, &c.edges, held).is_some_and(|ranges| {
                 covered(
                     held.other().of((x, y)),
                     &ranges,
@@ -26473,6 +26564,169 @@ mod presentation_rows {
                 chart(&s, &l_short(0.1, false), &[2, 3, 4], u, v),
                 Read::Local,
                 "{turn} round: the edge ends a tenth short, at no shared vertex"
+            );
+        }
+    }
+
+    /// [`notched_rectangle`] with its extent's `v` starting at the bottom
+    /// edge `v = 0`, as a band's hull bounds it at its parallel, and that
+    /// edge stored running `into` past one of its corners, `(1, 0)` where
+    /// `low`, else `(2, 0)`: at the vertex it shares there with the side
+    /// edge `u = 1` or `u = 2` where `shared`, else at a vertex of its
+    /// own. Where `joint`, that end's stored reading is the hull of the
+    /// corner's `u` and its own, as a joint's one enclosure holds the meet
+    /// (`clearance::image_ends`); else its own reading alone.
+    fn bottom_into(into: f64, low: bool, shared: bool, joint: bool) -> Boundary {
+        let mut b = notched_rectangle();
+        b.extent = Some([(0.5, 2.5), (0.0, 1.5)]);
+        let (corner, past) = if low {
+            (1.0, 1.0 - into)
+        } else {
+            (2.0, 2.0 + into)
+        };
+        let end = if joint {
+            Interval::from_bounds(corner.min(past), corner.max(past))
+        } else {
+            iv0(past)
+        };
+        let own = if shared { if low { 1 } else { 2 } } else { 9 };
+        let mut e = rim(1, [1, 2], Axis::V, 0.0, (1.0, 0.0), (2.0, 0.0));
+        let u = &mut e.uses[0];
+        let [p, q] = u.image.as_mut().expect("an image");
+        if low {
+            e.ends[0] = vertex(own);
+            p.x = end;
+        } else {
+            e.ends[1] = vertex(own);
+            q.x = end;
+        }
+        b.edges[0] = e;
+        b.with_runs()
+    }
+
+    /// **A cell beside a convex corner holds none of the face though the
+    /// corner's other edge is stored running a rounding into it**
+    /// ([`reaching_ranges`]): the cell `(1/2, 1) × (-1/4, 1/2)` lies on the
+    /// edge `u = 1`'s non-face side, at it, and across the bottom edge
+    /// `v = 0`, whose face side it reaches only past the corner `(1, 0)`;
+    /// and the cell `(2, 5/2) × (-1/4, 1/2)` the same at the corner
+    /// `(2, 0)` and the edge `u = 2`, where the bottom edge's high end is
+    /// the one stopped. The bottom edge is stored running four
+    /// [`few_ulps`] of `3 + 2π` past its corner, its end the hull of the
+    /// corner and its own reading as a joint's enclosure is, past
+    /// [`meets`]'s concession at both corners on the stored sheet and a
+    /// turn round: read from its own end it reaches the cell and clips it
+    /// at `v = 0`, a side its edges do not cover, at every depth, as the
+    /// mirrored bar's torus band did at the meridian
+    /// (`work/sectcone/the-bar-mirrored-on-the-donuts-meridian-plane-refuses-its-departure-at-every-eps.md`).
+    /// Read from the side line's face-side bound, where it leaves the
+    /// shared vertex, it does not, and the side edge covers the cell's
+    /// side within the extent. On the stored sheet and a turn round,
+    /// where the side line comes placed on the cell's sheet and is read
+    /// on the edge's.
+    ///
+    /// Red, each at both corners and both sheets, if the edge is read
+    /// from its own end (the cell is then `Local`), or at the high corner
+    /// if only the low end is stopped; if it is stopped at a line whose
+    /// edge shares no vertex with it (a bottom edge that runs a tenth
+    /// into the cell at a vertex of its own, its end held to the line,
+    /// brings the face into it); or if it is stopped where its end, keyed
+    /// to the vertex, is stored off the line (an edge stored `0.4` into
+    /// the `0.5`-wide cell is read as it is stored, and does not read
+    /// `Vacuous`).
+    #[test]
+    fn a_cell_beside_a_convex_corner_its_other_edge_is_stored_into_is_vacuous() {
+        let s = cylinder();
+        let rounding = 4.0 * few_ulps(3.0 + TURN);
+        let mut wrong = Vec::new();
+        for (low, cell, local) in [
+            (true, ((0.5, 1.0), (-0.25, 0.5)), [0, 3]),
+            (false, ((2.0, 2.5), (-0.25, 0.5)), [0, 1]),
+        ] {
+            for turn in [0.0, TURN] {
+                let (u, v) = turned(cell, turn);
+                for (into, shared, joint, want) in [
+                    (0.0, true, true, true),
+                    (rounding, true, true, true),
+                    (0.1, false, true, false),
+                    (0.4, true, false, false),
+                ] {
+                    let read = chart(&s, &bottom_into(into, low, shared, joint), &local, u, v);
+                    if (read == Read::Vacuous) != want {
+                        wrong.push(format!(
+                            "low {low}, {turn} round: the bottom edge runs {into} in, \
+                             shared {shared}, joint {joint}: {read:?}"
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// **An edge stopped at a corner still reaches a cell a turn round**
+    /// ([`reaching_ranges`] on a periodic axis): a face nearly a turn
+    /// long, `u ∈ [1, 1 + 2π − 0.3]`, under a whole-turn extent, as a
+    /// band's window is. Its bottom edge `v = 0` leaves the corner
+    /// `(1, 0)` onto the edge `u = 1`'s face side and comes round into the
+    /// cell `(1/2, 1) × (-1/4, 1/2)` from the other side, ending at the
+    /// far edge, which lies at `0.7` on the cell's sheet. The cell lies
+    /// outside `u = 1`, which comes placed on the cell's sheet, and the
+    /// bottom edge is stopped at it read on the edge's own sheet: the
+    /// cell holds the face's far end and presents it, a turn back, on the
+    /// stored sheet and a turn on, the bottom edge exact and stored a
+    /// rounding past the corner. Red, the cell then `Local`, if a stopped
+    /// edge is read as reaching nothing (the stop drops it whole), or if
+    /// the line is read on the cell's sheet and the edge is stopped there
+    /// whether or not its end meets it (a turn on, the stop then drops the
+    /// whole edge).
+    #[test]
+    fn an_edge_stopped_at_a_corner_reaches_a_cell_a_turn_round() {
+        let s = cylinder();
+        let far = 1.0 + TURN - 0.3;
+        let mut wrong = Vec::new();
+        for into in [0.0, 4.0 * few_ulps(1.0 + TURN)] {
+            let mut b = unit_face(vec![
+                rim(1, [1, 2], Axis::V, 0.0, (1.0, 0.0), (far, 0.0)),
+                rim(2, [2, 3], Axis::U, far, (far, 0.0), (far, 1.0)),
+                rim(3, [3, 4], Axis::V, 1.0, (far, 1.0), (1.0, 1.0)),
+                rim(4, [4, 1], Axis::U, 1.0, (1.0, 1.0), (1.0, 0.0)),
+            ]);
+            if let Some([p, _]) = b.edges[0].uses[0].image.as_mut() {
+                p.x = Interval::from_bounds(1.0 - into, 1.0);
+            }
+            b.extent = Some([(0.5, 0.5 + TURN), (0.0, 1.0)]);
+            let b = b.with_runs();
+            for turn in [-TURN, 0.0, TURN] {
+                let (u, v) = turned(((0.5, 1.0), (-0.25, 0.5)), turn);
+                let read = chart(&s, &b, &all(4), u, v);
+                if !matches!(read, Read::Of(..)) {
+                    wrong.push(format!("{turn} round, {into} past the corner: {read:?}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// **An edge leaving a reflex corner into a cell keeps its whole
+    /// range** ([`reaching_ranges`]'s end): the L's notch corner `(1, 1/2)`,
+    /// the cell `(1, 3/2) × (1/4, 3/4)` on the edge `u = 1`'s non-face side,
+    /// at it, and across the edge `v = 1/2`, which leaves the corner's
+    /// vertex toward `u > 1`, into the cell, with the face below it. The
+    /// cell holds the face below `v = 1/2` and presents it. On the stored
+    /// sheet and a turn round. Red if an edge sharing a vertex with the
+    /// line the cell lies outside of is stopped at it whichever way it
+    /// leaves: the edge
+    /// then reaches none of the cell, which reads `Local`.
+    #[test]
+    fn an_edge_leaving_a_reflex_corner_into_a_cell_keeps_its_range() {
+        let s = cylinder();
+        for turn in [0.0, TURN] {
+            let (u, v) = turned(((1.0, 1.5), (0.25, 0.75)), turn);
+            assert_eq!(
+                chart(&s, &l_shape(), &[2, 3], u, v),
+                Read::Of(u, (0.25, 0.5)),
+                "{turn} round: the cell past the reflex corner"
             );
         }
     }
