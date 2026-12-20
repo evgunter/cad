@@ -29,3 +29,15 @@ Two closed rows name the file for other tests and other causes (`work/onehome/ma
 ## What would close this
 
 Run the one row as the nightly builds it. Red: it is a main red, and this row takes its panic and its owner. Green: it is one more row that differs by build profile, and its evidence belongs with `platform-dependent-test-pins-from-std-transcendentals-in-fixtures` or the optimized-dev-build row above.
+
+## 2026-12-20: its panic, in a debug build
+
+BOXFINISH (`boxfinish/spline-sense-gate`, a branch whose change adds an
+error to the at-rest gate and reads no volume), the `ci` profile's
+debug build with `--ignore-default-filter`, one container: the row
+fails at its bit pin, `a_lofted_lens_blade_certifies_its_sign.rs:171`,
+`the blade's bits at the default ε`: `volume` bits
+`4585148064831112139` against the pinned `4585148064831112160`, and
+`volume_pad` bits `4517295967773305516` against `4517295967774266710`
+(`0.034605955568629186 ± 9.929642616849739e-7`, stop `Met`). The sign
+and the bracket assertions above it pass. Not run at that branch's base.
