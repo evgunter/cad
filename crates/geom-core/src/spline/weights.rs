@@ -15,6 +15,15 @@
 //! admits only point weights for now
 //! ([`SplineError::CarrierWeightNotAPoint`]): its knot algebra and
 //! certificates read that vector.
+//!
+//! **Every door that mints weights certifies them or keeps a
+//! certification**: [`Weights::new`] and [`Weights::from_point_parts`]
+//! check each weight; a selection ([`Weights::selected`]) and the
+//! sealed crossings keep one. The crossings are the knots' (the
+//! [`super::Knots`] module docs, which hold the `compile_fail` pins for
+//! both): the record walk, the inclusion, the named reads and a fitted
+//! net's entry ([`crate::solved::NetLift::weights`]), and a test build's
+//! `fixture_at`.
 
 use super::knots::{SplineError, check_weight_value};
 use super::locate::SpanLocate;
@@ -260,8 +269,8 @@ impl<T: Real> Weights<T> {
 /// **Weights at another scalar by a record walk** ([`MapScalar`]): each
 /// weight through the walk, the `f64` vector carried over. Every
 /// shipped walk keeps a point a point, so a weight certified positive
-/// stays so; the walk is sealed, so no caller's closure reaches held
-/// weights.
+/// stays so; the walk is sealed, so in a shipped build no caller's
+/// closure reaches held weights.
 impl<T: Real> MapScalar<T> for Weights<T> {
     type At<U: Real> = Weights<U>;
 

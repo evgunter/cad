@@ -13,9 +13,15 @@
 //! is that vector's tie-break, bit for bit as before.
 //!
 //! **Held knots and weights cross scalars by the sealed record walk
-//! only** ([`crate::scalar_map::MapScalar`], [`crate::scalar_map::Included`]):
-//! its walk keeps every point, so the structure stays the values' value
-//! channel, and no caller's closure reaches it.
+//! only** ([`crate::scalar_map::MapScalar`], [`crate::scalar_map::Included`],
+//! [`crate::scalar_map::Reads`]), and a fitted net's enter `T` by the
+//! entry that admits it ([`crate::solved::NetLift`]). Each keeps every point, so the
+//! structure stays the values' value channel. In a shipped build no
+//! caller's closure reaches them: the one closure door, each type's
+//! `fixture_at`, compiles in test builds only. A caller whose map may
+//! move a value builds anew through the checked doors ([`Knots::map`],
+//! [`Knots::new`], [`super::Weights::new`],
+//! [`super::Weights::from_point_parts`]).
 //!
 //! ```compile_fail,E0277
 //! use geom_core::scalar_map::MapScalar;
@@ -622,7 +628,7 @@ impl From<KnotVector> for Knots<f64> {
 /// breakpoint through the walk, the structure carried over. Every
 /// shipped walk keeps a point a point (`crate::lift`'s module docs),
 /// so the structure stays the values' value channel; the walk is
-/// sealed, so no caller's closure reaches held knots.
+/// sealed, so in a shipped build no caller's closure reaches held knots.
 impl<T: Real> MapScalar<T> for Knots<T> {
     type At<U: Real> = Knots<U>;
 
