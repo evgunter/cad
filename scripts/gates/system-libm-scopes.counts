@@ -1,7 +1,8 @@
 # Every allow/expect of clippy::disallowed_methods, per file: each hides a
 # listed call from a plain clippy run (scripts/gates/system-libm-calls.sh).
 # A new scope, or one gone, moves its line here in the PR that moves it.
-crates/editor-core/src/eval/mod.rs 2
+crates/editor-core/src/eval/memo.rs 1
+crates/editor-core/src/eval/mod.rs 7
 crates/editor-core/src/eval/wire.rs 3
 crates/editor-core/src/mate/reach.rs 1
 crates/editor-core/src/mate/solve.rs 1
@@ -35,6 +36,7 @@ crates/geom-brep/src/reach.rs 1
 crates/geom-brep/src/ssi/certify.rs 1
 crates/geom-brep/src/tangent.rs 1
 crates/geom-brep/src/within_band.rs 1
+crates/geom-core/src/bit_identity.rs 1
 crates/geom-core/src/k_stats.rs 5
 crates/geom-core/src/ladder.rs 2
 crates/geom-core/src/linalg/rigid_motion.rs 5

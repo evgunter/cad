@@ -271,3 +271,59 @@ form, `--profile ci`):
   abandoned where the tilt answers, so they leave nothing.
 
 - 2026-12-13 — behind the tilted cut's Boolean parting there is a census difference too (gather-taker-census lane, logging every `Parted` leaf of `a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip` on main `35c989ba91`). At the second subtract (node #96) the leaves' records hold 58 `pm_census_*` entries against the witness's 48. The parting is still read at `bool_vertex_face_side` / `plane_eq_parallel` (record index 864), before any census entry. At the first subtract (#57) the census counts agree (24 and 24). So once this row's readers record their answers alone, #96 may still part, at the census. Whether those 10 entries are the census's own attempts under each sign (`censusread`'s `a-census-edge-face-pair-leaves-its-attempts-under-each-sign-of-an-undecided-residual-on-the-record`) or a question the box lane asks and `f64` does not, nobody has read yet.
+
+## The tilted cut with both doors (traced, 2026-12-13)
+
+On `boxfinish/read-door` (main with the parted gate, `d455d5381b`)
+merged with the reader door's `653fe28eb3`, the tilted cut
+(`a_tilted_cut_is_read_through_the_door_interval::tilted_cut`, lift 0.5)
+is refused `Parted` at the subtract (node 57), step 1658, at ± 0.05 (the
+root) and in both halves at ± 0.1; with the read door shut on the same
+tree the reader door alone certifies both whole (8 and 16 leaves). At
+step 1658 the Boolean's glue query `bool_glue_pairs` hands on one more
+face pair (candidate 2) over the leaf's box than at the witness's
+point; the leaf's record then runs 16 steps longer and agrees again
+(`plane_eq_parallel` …). Every step before it agrees: the read door
+decided 18 asks on the root's path (`bool_join_nearest` 6,
+`side_at_infinity_edge` 5, `side_at_infinity_winding` 4,
+`curve_face_end_run_at` 2, `point_in_loop_advance` 1), each first-order
+and definite, each the witness's sign, every member agreeing. The door
+carries the root leaf to the glue query; with it shut the root splits
+on an undecided margin first and the narrower boxes miss the pair. This
+row's pair walk is the cause. The same holds on `boxfinish/read-door`
+alone at main `231e87eb8c`: ± 0.1 parts in both halves, ± 0.2 in three
+leaves (three certify), and the ± 0.4 drive's leaves `[-0.1, 0]`, `[0,
+0.1]`, `[0.1, 0.2]`, `[0.2, 0.3]` each part at step 1718 at the same
+query, where main certifies all of them.
+
+**Acceptance for this row's pair walk**: the tilted cut certifies whole
+at ± 0.05, ± 0.1 and ± 0.2 and the four ± 0.4 leaves certify, with the
+read door open (`editor-core`'s
+`a_tilted_cut_is_read_through_the_door_interval::the_cut_parts_at_the_subtracts_glue_query_where_the_door_carries_it`
+and the `± 0.4` row's `parted_at_the_subtract` assertion, which pin
+today's `Parted` leaves and turn red when the walk stops parting them).
+(BOXFINISH read-door lane)
+
+**Masked, not met, on main `eb7d6574d6` merged into
+`boxfinish/read-door` (2026-12-19)**: with the read door open the
+drive certifies the tilted cut whole at ± 0.05 (3 leaves), ± 0.1 (6)
+and ± 0.2 (12), and no leaf is refused `Parted`, but the parting is
+still there. Built once over its whole ± 0.05 box, the subtract's row
+holds 4,475 decisions against the witness's 4,467, first differing at
+1739 (one face pair more, this row's parting), and the subtract now
+also carries an undecided `positive_volume_exact` over the box. The
+drive reads a leaf's escalations before it compares its vector, so it
+bisects that leaf and never compares it, and the narrower leaves do not
+hold the extra pair. The acceptance above is therefore **not** met: the
+pair walk still hands on the extra pair. `editor-core`'s
+`a_tilted_cut_is_read_through_the_door_interval::review_the_cuts_root_leaf_still_parts_behind_an_undecided_volume_check`
+records the latent parting (red when the walk stops handing on the pair,
+or when the volume check is decided and the parting reaches the
+verdict again); `the_cut_certifies_whole_where_the_door_carries_it_to_the_subtract`
+and the ± 0.4 row's `parted_at_the_subtract(..) == []` pin the drive's
+outcome only, so a parting that bisects shows there only as their leaf
+counts moving. Which change on main put the volume check ahead of the
+comparison is not identified: the candidates `27383bda07`,
+`c847ccb5d1`, `8c656e40ff`, `ef6bde9b94` and `dd3031e8da` all lie
+between main `231e87eb8c` and `eb7d6574d6`, and the 829 merges between
+them were not bisected. (BOXFINISH read-door lane)

@@ -40,6 +40,7 @@ disallowed-methods = [
     { path = "geom_core::k_stats::detached", reason = "a run held as a value: say at the site whether its recording is spliced whole, superseded or dropped, and why" },
     { path = "profile::gate::check_unlogged", reason = "the profile crate's unlogged door under a gate's name: say at the site why the census must not see it (its ledger row)" },
     { path = "geom_core::k_stats::map_detached", reason = "runs held as values: say at the site whether their recordings are spliced whole, superseded or dropped, and why" },
+    { path = "geom_core::Sym::value", reason = "a box value's interval without its expression: a sign over a box is read through the read door (Sym's sign_within); each use names its class and why it reads no sign" },
     { path = "geom::Conic::frame", reason = "a conic's centre frame: read where the conic is through its readings (point_at, extent_along, cover_over, azimuth, axis, plane_basis, semi_diameters)" },
     # The centre form's transitional doors: a reader that states the conic
     # about its centre in its principal frame turns a parameter or a

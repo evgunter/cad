@@ -387,6 +387,23 @@ pub fn seamless_cone_band_on(
 ///
 /// Where the fixture's own construction refuses (a kernel bug).
 pub fn sphere_cap(z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
+    sphere_cap_framed(
+        z,
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        tol,
+    )
+}
+
+/// **A sphere cap on a sphere charted by `frame`** (about the origin):
+/// [`sphere_cap`]'s body, the cap below the rim at height `z`, its
+/// sphere's longitude and latitude read in `frame`. With `frame`'s
+/// reference direction `−z` the cap's middle lies on the chart's seam at
+/// its equator.
+///
+/// # Panics
+///
+/// Where the fixture's own construction refuses (a kernel bug).
+pub fn sphere_cap_framed(z: f64, frame: geom::Frame<f64>, tol: Tol) -> (Body<f64>, FaceKey) {
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom_brep::CurveSelector;
     let r = (1.0 - z.powi(2)).sqrt();
@@ -405,7 +422,7 @@ pub fn sphere_cap(z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
     )
     .unwrap();
     let carrier = body.add_surface(Surface::Sphere {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        frame,
         radius: geom::Radius::fixture(1.0, tol),
     });
     let half = |u0: f64| EdgeCurveSpec {
