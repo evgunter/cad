@@ -52,7 +52,7 @@
 #
 # 3. A DEBT, counted against the merge base: each catch of a LOGGED
 #    door's outcome (`decide` and its kin) not propagated
-#    (`work/boxfinish/a-caught-logged-undecided-reading-stays-on-the-node-where-its-question-was-answered.md`).
+#    (`work/attempts/a-caught-logged-undecided-reading-stays-on-the-node-where-its-question-was-answered.md`).
 #    The same counter runs on the base's tree (`GATE_BASE`) and this
 #    one's; red when a file's count rises (`census_ratchet.py`: a moved
 #    file keeps its count). A fall edits nothing. A logged catch may

@@ -989,7 +989,7 @@ fn door_then_rest<T: geom_core::Decide>(
 /// The dual's half pins today's shape (geom-core DL5.3: a dual runs no
 /// certify half). Whether a dual's edge door runs checks 3–6 on its value
 /// channel, or a finish repeats them, is BOXFINISH's design row
-/// (`work/boxfinish/a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six.md`);
+/// (`work/dualfinish/a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six.md`);
 /// a ruling there that the dual refuses inverts the dual's assertions,
 /// and that inversion is the ruling's, not a regression.
 #[test]
