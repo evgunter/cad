@@ -67533,6 +67533,242 @@ mod lens_reading_rows {
         );
     }
 
+    // ---- MEASUREMENT ONLY: second review's probe rows (not for merge) ----
+
+    /// One corner of the probe family: `E` from `V` along heading `phi`
+    /// (degrees) of length `len`; the face on `E`'s left (`s = +1`, `E`
+    /// leaving `V` in the loop's order) or right (`s = −1`, arriving);
+    /// `O` a circle of radius `r` leaving `V` at `theta` degrees off `E`
+    /// toward the face, bending away from `E` (`toward = false`) or
+    /// toward it; tied at `V` where `theta == 0` (a horn). `dip` turns
+    /// `O`'s start by that many radians off the face (the rounding
+    /// probe). `cell` is the chart box about `V` (offsets). `None` where
+    /// the fixture's far end would sit in the cell.
+    #[allow(clippy::too_many_arguments)]
+    fn review2_corner(
+        v: (f64, f64),
+        phi: f64,
+        len: f64,
+        s: f64,
+        theta: f64,
+        toward: bool,
+        r: f64,
+        dip: f64,
+        cell: ((f64, f64), (f64, f64)),
+    ) -> Option<(Piece<'static>, impl Fn((f64, f64)) -> bool)> {
+        let d = |a: f64| (a.cos(), a.sin());
+        let phi_r = phi.to_radians();
+        let th = theta.to_radians() - dip;
+        let psi = phi_r + s * th;
+        // CCW where it bends away from `E` on the left face, and so on.
+        let normal = if toward { -s } else { s };
+        let c = {
+            let k = d(psi + normal * core::f64::consts::FRAC_PI_2);
+            (v.0 + r * k.0, v.1 + r * k.1)
+        };
+        let span = if toward {
+            if th <= 0.0 {
+                return None;
+            }
+            1.5 * th
+        } else {
+            (0.25 / r).min(2.5)
+        };
+        // `F`, the circle's point at `span` from `V`.
+        let w = (v.0 - c.0, v.1 - c.1);
+        let (cs, sn) = ((normal * span).cos(), (normal * span).sin());
+        let far = (c.0 + w.0 * cs - w.1 * sn, c.1 + w.0 * sn + w.1 * cs);
+        let chord = ((far.0 - v.0).powi(2) + (far.1 - v.1).powi(2)).sqrt();
+        let reach = [cell.0 .0.abs(), cell.0 .1.abs(), cell.1 .0.abs(), cell.1 .1.abs()]
+            .into_iter()
+            .fold(0.0_f64, f64::max);
+        if chord < 1.6 * reach || len < 1.6 * reach {
+            return None;
+        }
+        let e_far = (v.0 + len * d(phi_r).0, v.1 + len * d(phi_r).1);
+        let edges = vec![
+            rim(1, [11, 13], segment(v, e_far), s > 0.0),
+            rim(
+                2,
+                [11, 12],
+                (circle_from(c, v, r, normal), (iv0(0.0), iv0(span))),
+                s < 0.0,
+            ),
+        ];
+        let ties = if theta == 0.0 && !toward {
+            let (rx, ry) = d(phi_r);
+            let (px, py) = d(phi_r + s * core::f64::consts::FRAC_PI_2);
+            vec![(
+                11,
+                Tie {
+                    edges: [1, 2].map(super::margin_rows::key),
+                    ends: [End::Start; 2],
+                    ray: v3(rx, ry, 0.0),
+                    parting_dir: v3(px, py, 0.0),
+                    arm: fixture_lever(iv0(r.min(0.5))),
+                },
+            )]
+        } else {
+            Vec::new()
+        };
+        let piece = plane_piece(
+            edges,
+            &[(11, v), (12, far), (13, e_far)],
+            ties,
+            (
+                (v.0 + cell.0 .0, v.0 + cell.0 .1),
+                (v.1 + cell.1 .0, v.1 + cell.1 .1),
+            ),
+        );
+        let face = move |p: (f64, f64)| {
+            let (dx, dy) = (p.0 - v.0, p.1 - v.1);
+            let y = s * (-dx * phi_r.sin() + dy * phi_r.cos());
+            let inside = (p.0 - c.0).powi(2) + (p.1 - c.1).powi(2) < r * r;
+            y > 0.0 && (inside == toward)
+        };
+        Some((piece, face))
+    }
+
+    /// The family, each read by `present_plane_corner` at a vertex shared
+    /// alone and by the whole `present_plane` dispatch: every presented
+    /// region holds the face's sampled points. Returns the tally lines and
+    /// the worst offence.
+    fn review2_family() -> (Vec<String>, f64, usize, usize) {
+        use super::margin_rows::key;
+        let local: &'static Local = Box::leak(Box::new(Local {
+            edges: vec![0, 1],
+            vertices: vec![key(11)],
+        }));
+        let cells = [
+            ((-0.01, 0.05), (-0.01, 0.01)),
+            ((-0.03, 0.03), (-0.03, 0.03)),
+            ((0.0, 0.04), (0.0, 0.04)),
+            ((-0.04, 0.0), (0.0, 0.04)),
+            ((-0.01, 0.05), (-0.002, 0.003)),
+            ((0.001, 0.05), (-0.01, 0.05)),
+        ];
+        let mut lines = Vec::new();
+        let (mut worst, mut wedges, mut read) = (0.0_f64, 0, 0);
+        for (vi, v) in [(0.0, 0.0), (0.3, -0.2)].into_iter().enumerate() {
+            for phi in [0.0, 37.0, 200.0] {
+                for len in [1.0, 0.3, 2.5] {
+                    for s in [1.0, -1.0] {
+                        for (theta, toward) in [
+                            (0.0, false),
+                            (3.0, false),
+                            (20.0, false),
+                            (45.0, false),
+                            (80.0, false),
+                            (20.0, true),
+                            (45.0, true),
+                            (80.0, true),
+                        ] {
+                            for r in [0.5, 0.1] {
+                                for (ci, cell) in cells.iter().enumerate() {
+                                    let Some((piece, face)) = review2_corner(
+                                        v, phi, len, s, theta, toward, r, 0.0, *cell,
+                                    ) else {
+                                        continue;
+                                    };
+                                    let piece = Piece { local, ..piece };
+                                    let what = format!(
+                                        "v{vi} phi {phi} len {len} s {s} theta {theta} toward {toward} r {r} cell {ci}"
+                                    );
+                                    for path in ["corner", "plane"] {
+                                        let got: Result<Box<Presented<'static>>, Unpresented> =
+                                            if path == "corner" {
+                                                plane_corner_on(&piece, 11, [0, 1], OnShared::Alone)
+                                            } else {
+                                                match present_plane(&piece, &[], &[key(11)], band()) {
+                                                    Ok(Presentation::Of(r)) => Ok(r),
+                                                    Ok(_) => Err(Unpresented::Local(None)),
+                                                    Err(e) => Err(e),
+                                                }
+                                            };
+                                        match got {
+                                            Ok(r) => {
+                                                read += 1;
+                                                let w = is_wedge(&r);
+                                                wedges += usize::from(w);
+                                                let off = outside_by(&piece, &r, &face);
+                                                worst = worst.max(off);
+                                                if off > 1e-9 || !off.is_finite() {
+                                                    lines.push(format!(
+                                                        "OFF {what} {path}: wedge {w} off {off:e} x {:?} y {:?} zero {:?}",
+                                                        r.x, r.y, r.zero
+                                                    ));
+                                                }
+                                            }
+                                            Err(e) => lines.push(format!("refused {what} {path}: {e:?}")),
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        (lines, worst, wedges, read)
+    }
+
+    #[test]
+    fn review2_probe_holds() {
+        let (lines, worst, _, _) = review2_family();
+        let off: Vec<_> = lines.iter().filter(|l| l.starts_with("OFF")).collect();
+        assert!(off.is_empty() && worst <= 1e-9, "worst {worst:e}: {off:#?}");
+    }
+
+    #[test]
+    fn review2_probe_tally() {
+        let (lines, worst, wedges, read) = review2_family();
+        for l in &lines {
+            println!("{l}");
+        }
+        let refused = lines.iter().filter(|l| l.starts_with("refused")).count();
+        // The rounding probe: the tied horns turned ±1e-15, rotated, through the dispatch.
+        use super::margin_rows::key;
+        let local: &'static Local = Box::leak(Box::new(Local {
+            edges: vec![0, 1],
+            vertices: vec![key(11)],
+        }));
+        for phi in [0.0, 37.0, 200.0] {
+            for s in [1.0, -1.0] {
+                for dip in [1e-15, -1e-15, 1e-12, -1e-12, 1e-9, -1e-9] {
+                    let Some((piece, face)) = review2_corner(
+                        (0.3, -0.2),
+                        phi,
+                        1.0,
+                        s,
+                        0.0,
+                        false,
+                        0.5,
+                        dip,
+                        ((-0.01, 0.05), (-0.01, 0.01)),
+                    ) else {
+                        continue;
+                    };
+                    let piece = Piece { local, ..piece };
+                    let got = present_plane(&piece, &[], &[key(11)], band());
+                    let say = match &got {
+                        Ok(Presentation::Of(r)) => format!(
+                            "presented wedge {} off {:e}",
+                            is_wedge(r),
+                            outside_by(&piece, r, &face)
+                        ),
+                        Ok(_) => "presented (no region)".to_string(),
+                        Err(e) => format!("{e:?}"),
+                    };
+                    println!("DIP phi {phi} s {s} dip {dip:e}: {say}");
+                }
+            }
+        }
+        println!("read {read}, wedges {wedges}, refused {refused}, worst {worst:e}");
+        panic!("probe: always red, prints the tally");
+    }
+
+    // ---- end MEASUREMENT ONLY ----
+
     /// A plane horn at the far end `V′` of a short line: on `z = 0`, `E`
     /// from `V` at the origin to `V′ = (0.04, 0)`; `O′` the circle of
     /// radius a half tangent to `E` at `V′`, leaving it back along `E`'s
