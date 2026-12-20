@@ -75,6 +75,8 @@ mod a_check_carries_the_assertion_that_quiets_it;
 mod a_document_sweeps_along_its_path;
 #[path = "a_driven_leaf_holds_its_members_wall_normals.rs"]
 mod a_driven_leaf_holds_its_members_wall_normals;
+#[path = "a_dual_builds_gate_refuses_where_its_record_does.rs"]
+mod a_dual_builds_gate_refuses_where_its_record_does;
 #[path = "a_dual_corpus_copies_out_to_its_plain_build.rs"]
 mod a_dual_corpus_copies_out_to_its_plain_build;
 #[path = "a_dual_is_bound_to_its_build_of_record.rs"]
@@ -359,6 +361,8 @@ mod resolve_upstream_scope;
 mod revalue_corpus;
 #[path = "review_gather_taker_census.rs"]
 mod review_gather_taker_census;
+#[path = "review_replay_switch_rows.rs"]
+mod review_replay_switch_rows;
 #[path = "rv_dm7_probes.rs"]
 mod rv_dm7_probes;
 #[path = "set_drawn_on_doors.rs"]

@@ -2,9 +2,12 @@
 id: a-body-over-a-document-box-spends-the-pair-budget-at-its-plane-corners
 kind: issue
 title: A body built over a document box at Sym<Interval> spends the pair budget at its plane corners: present_plane's frame coordinates are uncertified at an enclosure vertex, or both sides present and no separator certifies
-status: open
+status: closed
 opened: 2026-12-10
 priority: P1
+branch: embed/docbox-pair-chart
+closed: 2026-12-20
+pr: 9639
 ---
 
 
@@ -167,3 +170,64 @@ box those ends are 0.1 to 0.3 wide in the chart. The departure's sines
 are never reached. This is the (d) question above in concrete form: a
 cell narrower than the shared edge's end enclosures cannot be placed
 inside the edge.
+
+## Lost correlation on the slab, real spread on the round hole (2026-12-20)
+
+Measured on `embed/document-box-measure` (`docbox-measure/REPORT.md`),
+main `3c66131e17`, gate profile, default ε.
+
+- **The slab.** The leaf has one parameter, `δ ∈ [−0.1, 0.1]`, depth
+  `1 + δ`, and each wall's plane has its origin at mid-depth. The
+  shared edge's top end reads chart `v ∈ [0.35, 0.65]` on the value
+  channel, `[0.45, 0.55]` through its expression, `0.45 … 0.55` at five
+  members: `d − d/2`, the vertex and the plane's origin each lifted
+  with the depth on them and subtracted at `present_plane`'s chart
+  (`injective.rs`, `let d = p - origin;`). The refusing ask's 234
+  distinct `along` refusals and 278 corner `short_of_the_far_end`
+  refusals decide at every member (least margins `0.325` m and `0.5` m),
+  and with the ends read through the expression. Lifting each value
+  through the door's bracket (a scratch switch on the clearance
+  engine's lift) moves nothing: the width re-forms at the subtraction.
+- **The round hole** is not the same reading and is its own row now:
+  `a-round-hole-over-a-document-box-spends-the-pair-budget-on-the-departure-at-its-notch-corners`.
+
+## The slab's half, built (2026-12-20)
+
+`embed/docbox-pair-chart`: each plane line edge's chart ends, and each
+plane face's vertices' chart coordinates, are computed in the body's
+scalar, `(p − origin)·u_ref` and `·v_ref`, and read through the read
+door (`CertifiedEnclosure::door_bracket`, `sym::read::bracket`) where
+they move; `present_plane`, `straight`, `chart_line`, `strip_rect` and
+`wall_paths` meet the lifted carrier's chart image with that reading.
+At a scalar with no door the reading is today's. The slab's 24 asks are
+all `Embedded`; the round hole is still 10 of 20 (its row).
+
+## Correction to "the slab's half, built" (2026-12-20)
+
+That section says each plane face's vertices' chart coordinates are
+read at the pair. They were not: `Boundary::pair_vertices` was never
+written (both reviewers of PR 9639), and the slab certifies without
+it. The field and its reader are removed in the fix pass. The
+convex-face arm reads its vertices through the one chart map
+(`injective::plane_point`), with no pair reading. Only the line edges'
+ends are read at the pair (`Rim::pair_chart`).
+
+## Closed (2026-12-20, EMBED orchestrator)
+
+PR 9639 lands the slab's half. A plane line edge's chart ends are
+computed in the body's scalar and read through the read door
+(`CertifiedEnclosure::door_bracket`, which declines across a moved
+bracket and which every scalar now declares), and `injective::plane_point`
+is the one chart-map spelling, meeting the lifted image with that reading
+through `Real::meet_readings`. All 24 of editor-core's slab asks are
+`Embedded`; at f64 and `Interval` no pair reading is taken.
+
+What still refuses on the pair budget: the round hole's moving V notch,
+and the notch and slot plates the review built, whose corner moves across
+the box by more than the band. That is the moving-corner unit,
+`a-round-hole-over-a-document-box-spends-the-pair-budget-on-the-departure-at-its-notch-corners`.
+The residue the review raised is filed:
+`present-planes-along-span-reads-a-moving-end-twice` (P2),
+`chord-on-place-and-the-harmonic-plane-map-chart-plane-points-off-the-one-spelling`
+(P3) and READREACH's
+`door-bracket-and-bracket-read-are-two-reads-of-one-boxed-value` (P2).

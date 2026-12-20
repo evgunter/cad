@@ -830,19 +830,27 @@ impl<T: Real> NurbsSurface<T> {
         }
     }
 
+    /// **A test's fixture built at `U`**, every number through `f`, by
+    /// the walk its record map takes: test builds only.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> NurbsSurface<U> {
+        self.walk_by(f)
+    }
+
     /// The same surface read at another scalar: `f` applied to every
     /// control coordinate, every weight and once per knot breakpoint
     /// in each direction, both knot structures and the weights' value
     /// channel carried over. Construction goes through
     /// [`Self::from_validated_parts`], which states why no
     /// re-validation is run. The contract is
-    /// [`NurbsCurve3::map_scalar`]'s one dimension up: `f` is a lift
+    /// `NurbsCurve3`'s walk's one dimension up: `f` is a lift
     /// that keeps every value's point, so a net that is not finite lifts
     /// to one that is not finite (`crate::scalar_lift`'s module docs).
     ///
-    /// [`NurbsCurve3::map_scalar`]: crate::curves::NurbsCurve3::map_scalar
+    /// `NurbsCurve3`'s walk: crate::curves::NurbsCurve3::the walk
     #[must_use]
-    pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> NurbsSurface<U> {
+    pub(crate) fn walk_by<U: Real>(&self, f: impl Fn(T) -> U) -> NurbsSurface<U> {
         NurbsSurface::from_validated_parts(
             self.knots_u.lift(&f),
             self.knots_v.lift(&f),
@@ -2278,7 +2286,7 @@ mod memo_tests {
             vec![1.0, 2.0, 1.5, 1.0],
         )
         .unwrap()
-        .map_scalar(Sym::<f64>::from_f64);
+        .fixture_at(Sym::<f64>::from_f64);
         let budget = SymBudget {
             max_terms: 64,
             max_degree: 8,
@@ -2413,7 +2421,7 @@ mod a_collapsed_side_through_the_knot_algebra {
         ] {
             assert!(v_low_one(&t), "f64 {what}");
         }
-        let sym = s.map_scalar(geom_core::Sym::<f64>::from_f64);
+        let sym = s.fixture_at(geom_core::Sym::<f64>::from_f64);
         for (what, t) in [
             ("insert", sym.insert_knot_u(0.37, 1).unwrap()),
             ("refine", sym.refine_knots_u(&[0.2, 0.61]).unwrap()),

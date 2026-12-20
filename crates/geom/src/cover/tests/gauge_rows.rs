@@ -913,7 +913,7 @@ fn the_gauges_coordinates_read_a_point_back_off_its_foot_and_height() {
     let ell = Ellipse::new(frame, Size::fixture(2.0), Size::fixture(0.7));
     let gauge = ell.gauge_at(0.9);
     let iell = Ellipse::new(
-        frame.map_scalar(iv),
+        frame.fixture_at(iv),
         Size::fixture(iv(2.0)),
         Size::fixture(iv(0.7)),
     );

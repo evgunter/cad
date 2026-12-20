@@ -513,7 +513,7 @@ fn settled(
     let plane = Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     }
-    .map_scalar(geom_core::lift::Stated(|x| Interval::from_bounds(x, x)));
+    .fixture_at(geom_core::lift::Stated(|x| Interval::from_bounds(x, x)));
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
     let found = Proposal::stated_at(&carrier, Interval::from_bounds(candidate, candidate));
     let span = Span::new(&carrier, (Interval::zero(), Interval::one()));
