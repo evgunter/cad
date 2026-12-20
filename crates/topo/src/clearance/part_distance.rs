@@ -1,4 +1,4 @@
-//! **The three asks beside what two faces share** (`docs/DESIGN.md`
+//! **The two asks beside what two faces share** (`docs/DESIGN.md`
 //! `[topology.tiers]`), asked of each pair of faces that share an edge or
 //! a vertex before any cell of the pair is read:
 //!
@@ -7,17 +7,9 @@
 //!   other face as trimmed ([`distance_to_face`]): more than the band
 //!   clears it, and a reading inside the band refuses naming the part,
 //!   the face and the gap;
-//! - each edge that meets what they share and is not shared
-//!   ([`Keyed::rests_beside`]) is read as a head from each of its ends
-//!   on what they share, every point of which is within the band of the
-//!   other face to ε, read from above, and a rest between them
-//!   ([`split`]), asked as a part is; an edge the heads hold whole has no
-//!   rest, and refuses;
-//! - a face with no such part and no such edge is asked for a point
-//!   certified more than the band from the other face
-//!   ([`a_point_clear_of`]): that is what "neither face lies wholly
-//!   within the band of the other" asks. A part or a rest that cleared
-//!   is such a point.
+//! - a face with no such part is asked for a point certified more than
+//!   the band from the other face ([`a_point_clear_of`]): that is what
+//!   "neither face lies wholly within the band of the other" asks.
 //!
 //! **A distance to the face, never to its surface run on.** The low end
 //! is the least, over pairs of a piece of the part and a cell of the
@@ -62,7 +54,6 @@ use super::{
     NearPart, PartGap, Point3, Regions, SELF_INTERSECTION_GAP, Shared, SharedCell, Sign,
     StrangerPart, Which, separation,
 };
-use crate::FaceKey;
 use crate::cell_region::centre;
 use crate::injective::near_run::{Keyed, PartAt, RUN_CUTS};
 
@@ -874,6 +865,13 @@ pub(super) fn distance_to_face(
 /// is the part the rest reading asks past the band. The cut is the
 /// furthest point the head reading reached, a point where both hold if
 /// the rest clears; it is not kept.
+#[cfg_attr(
+    not(any(test, feature = "test-support")),
+    expect(
+        dead_code,
+        reason = "read by the rest ask, wired beside the part ask in a follow-up"
+    )
+)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Split {
     /// The rest, over this span of the edge's parameter.
@@ -884,6 +882,13 @@ pub(crate) enum Split {
 
 /// **The level every point of a head is within**: the band to ε, today
 /// `K·ε + ε`.
+#[cfg_attr(
+    not(any(test, feature = "test-support")),
+    expect(
+        dead_code,
+        reason = "read by the rest ask, wired beside the part ask in a follow-up"
+    )
+)]
 pub(crate) fn head_level(band: Band) -> f64 {
     #[cfg(test)]
     if let Some(level) = probe::level(band) {
@@ -990,6 +995,13 @@ pub(crate) mod probe {
 /// **An edge's heads and its rest** ([`Split`]): `on` says which of its
 /// ends (its curve's start, then its end) lie on what the two faces
 /// share; the heads read from those ends against the face `w`.
+#[cfg_attr(
+    not(any(test, feature = "test-support")),
+    expect(
+        dead_code,
+        reason = "read by the rest ask, wired beside the part ask in a follow-up"
+    )
+)]
 pub(super) fn split(
     carrier: &geom::Curve3<Interval>,
     span: (f64, f64),
@@ -1018,6 +1030,13 @@ pub(super) fn split(
 /// of a face** ([`within_band_from`]): the parameter reached, and where
 /// the reading stopped short of the edge's other end (`None` where it
 /// reached it).
+#[cfg_attr(
+    not(any(test, feature = "test-support")),
+    expect(
+        dead_code,
+        reason = "read by the rest ask, wired beside the part ask in a follow-up"
+    )
+)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Within {
     pub(crate) reached: f64,
@@ -1042,6 +1061,13 @@ pub(crate) struct Within {
 /// - **any piece, about its middle**: the middle's least distance to
 ///   those points, plus the piece's reach about its middle (the distance
 ///   to a set moves no faster than the point).
+#[cfg_attr(
+    not(any(test, feature = "test-support")),
+    expect(
+        dead_code,
+        reason = "read by the rest ask, wired beside the part ask in a follow-up"
+    )
+)]
 #[expect(
     clippy::too_many_arguments,
     reason = "the edge and the end read from, the face read against with its boundary, and the level"
@@ -1098,6 +1124,13 @@ pub(super) fn within_band_from(
 
 /// **Whether every point of `carrier` over `t` is within `level` of the
 /// face**, by one of [`within_band_from`]'s two readings.
+#[cfg_attr(
+    not(any(test, feature = "test-support")),
+    expect(
+        dead_code,
+        reason = "read by the rest ask, wired beside the part ask in a follow-up"
+    )
+)]
 fn piece_within(
     carrier: &geom::Curve3<Interval>,
     (t0, t1): (f64, f64),
@@ -1186,6 +1219,13 @@ fn piece_within(
 /// where `p`'s foot on the span's chord falls, clamped to the span. A
 /// point of the edge, so of the face, whichever parameter is taken; on a
 /// straight edge, its foot.
+#[cfg_attr(
+    not(any(test, feature = "test-support")),
+    expect(
+        dead_code,
+        reason = "read by the rest ask, wired beside the part ask in a follow-up"
+    )
+)]
 fn foot_on(
     edge: &geom::Curve3<Interval>,
     span: (Interval, Interval),
@@ -1232,6 +1272,13 @@ fn foot_on(
 /// inside**: the foot of `p` on the face's carrier where it has one in
 /// closed form, else a point of the root cell near it
 /// ([`nearest_in`]); `None` where the door does not place it in.
+#[cfg_attr(
+    not(any(test, feature = "test-support")),
+    expect(
+        dead_code,
+        reason = "read by the rest ask, wired beside the part ask in a follow-up"
+    )
+)]
 fn station_near(
     w: &FaceRead<'_>,
     p: &Point3<Interval>,
@@ -1247,6 +1294,13 @@ fn station_near(
 /// **The chart place of `p`'s foot on the face's carrier**, where the
 /// carrier has one in closed form and it is off the chart's singular
 /// set: a place, any point of whose bracket serves.
+#[cfg_attr(
+    not(any(test, feature = "test-support")),
+    expect(
+        dead_code,
+        reason = "read by the rest ask, wired beside the part ask in a follow-up"
+    )
+)]
 fn foot_uv(w: &FaceRead<'_>, p: &Point3<Interval>, band: Band) -> Option<(f64, f64)> {
     let foot = w.surface.foot(*p)?;
     let at = w.surface.chart_point(foot, band).ok()?;
@@ -1569,7 +1623,7 @@ fn stands_within(cell: Cell, other: &FaceRead<'_>, region: &mut Regions<'_>, ban
     hi(d).max(-lo_signed(d))
 }
 
-/// **Where the asks' time goes** (test support): inside [`armed`], each
+/// **Where the asks' time goes** (test support): inside `armed`, each
 /// reading [`ask`] makes (a part's distance, a wholeness search) is
 /// timed and tallied by its kind, on this thread. Off the test build, a
 /// reading is only run.
@@ -1578,7 +1632,6 @@ pub(crate) mod ask_times {
     #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
     pub(crate) enum Kind {
         Part,
-        Rest,
         Whole,
     }
 
@@ -1588,7 +1641,7 @@ pub(crate) mod ask_times {
             const { std::cell::RefCell::new(None) };
     }
 
-    /// `f`, timed into the tally where [`armed`] runs it.
+    /// `f`, timed into the tally where `armed` runs it.
     pub(crate) fn timed<R>(kind: Kind, f: impl FnOnce() -> R) -> R {
         #[cfg(test)]
         if TALLY.with(|t| t.borrow().is_some()) {
@@ -1748,29 +1801,23 @@ fn across_its_longer_side(
     }
 }
 
-/// **The three asks of the pair of windows `x` and `y`**, which share
-/// `sh` ([module docs](self)): `None` where every part and every rest of
-/// each clears and each face with neither has a point clear of the
-/// other; else the first finding, typed by what stopped it:
-/// - a part, or the rest of an edge that meets what they share ([`split`]),
-///   read inside the band: an [`EngineRefusal::Sliver`] naming the shared
-///   cell, the part's or the edge's side and key and the distance found;
-/// - an edge that meets what they share with no rest ([`Split::NoRest`]):
-///   a `Sliver` naming the edge, its distance from above the heads'
-///   level ([`head_level`]);
-/// - a face with no part and no rest, every point of it decided within
-///   the band of the other ([`Whole::WithinBand`]): a `Sliver` naming the
-///   face as its part ([`StrangerPart::Face`]) and how far its farthest
-///   point stands. `[topology.tiers]` mandates the refusal; that it is a
+/// **The two asks of the pair of windows `x` and `y`**, which share `sh`
+/// ([module docs](self)): `None` where every part of each clears and
+/// each face with no part has a point clear of the other; else the
+/// first finding, typed by what stopped it:
+/// - a part read inside the band: an [`EngineRefusal::Sliver`] naming
+///   the shared cell, the part's side and key and the distance found;
+/// - a face with no part, every point of it decided within the band of
+///   the other ([`Whole::WithinBand`]): a `Sliver` naming the face as
+///   its part ([`StrangerPart::Face`]) and how far its farthest point
+///   stands. `[topology.tiers]` mandates the refusal; that it is a
 ///   `Sliver` naming the face is this module's shape, not the clause's;
-/// - a part's or a rest's reading undecided at its budget
-///   ([`CellBudget::RunCuts`]) or at the cutter's floor
-///   ([`CellBudget::RunFloor`]), on the two faces, which names no part;
-///   or stalled with its low end in the band
-///   ([`EngineRefusal::BandGap`]);
-/// - a face with no part and no rest whose search for a point clear of
-///   the other spent its budget ([`CellBudget::WitnessCells`]) or met a
-///   cell it cannot halve ([`CellBudget::WitnessFloor`]).
+/// - a part's reading undecided at its budget ([`CellBudget::RunCuts`])
+///   or at the cutter's floor ([`CellBudget::RunFloor`]), on the two
+///   faces, which names no part;
+/// - a face with no part whose search for a point clear of the other
+///   spent its budget ([`CellBudget::WitnessCells`]) or met a cell it
+///   cannot halve ([`CellBudget::WitnessFloor`]).
 pub(super) fn ask(
     (x, y): (&FaceRead<'_>, &FaceRead<'_>),
     sh: &Shared,
@@ -1797,135 +1844,83 @@ pub(super) fn ask(
                 b: y.face,
             });
         };
-        let rests = mine.rests_beside(theirs);
-        // A part or a rest that clears is a point of the face more than
-        // the band from the other: the wholeness search is asked only of
-        // a face with neither.
-        let whole = parts.is_empty() && rests.is_empty();
-        for (stranger, at) in parts {
-            let read = ask_times::timed(ask_times::Kind::Part, || {
-                distance_to_face(&at, face, theirs, region, band)
-            });
-            if let Some(refusal) = refused(read, (x.face, y.face), (shared, of, stranger)) {
-                return Some(refusal);
-            }
-        }
-        // Each edge that meets what the two share: its heads from its
-        // ends on it, and the rest between, asked past the band as a part
-        // is. An edge the heads hold whole has no rest, and refuses.
-        for rest in rests {
-            let stranger = StrangerPart::Edge(rest.key);
-            let span = (place(rest.span.0).0, place(rest.span.1).1);
-            let read = ask_times::timed(ask_times::Kind::Rest, || {
-                match split(rest.carrier, span, rest.on, face, theirs, region, band).0 {
-                    Split::Rest((a, b)) => Some(distance_to_face(
-                        // from_f64: concrete — the cut's parameters, exact f64 places
-                        &PartAt::Edge(rest.carrier, (Interval::from_f64(a), Interval::from_f64(b))),
-                        face,
-                        theirs,
-                        region,
-                        band,
-                    )),
-                    Split::NoRest => None,
+        if parts.is_empty() {
+            let at: Vec<Point3<Interval>> = mine
+                .vertices
+                .iter()
+                .filter(|(v, _)| theirs.vertices.contains_key(v))
+                .map(|(_, &p)| p)
+                .collect();
+            let stop = match ask_times::timed(ask_times::Kind::Whole, || {
+                a_point_clear_of(own, &at, face, theirs, region, band)
+            }) {
+                Whole::Found => continue,
+                Whole::WithinBand(length) => {
+                    return Some(EngineRefusal::Sliver {
+                        predicate: SELF_INTERSECTION_GAP,
+                        a: x.face,
+                        b: y.face,
+                        near: Some(Box::new(NearPart {
+                            shared,
+                            of,
+                            stranger: StrangerPart::Face(w.face),
+                            length,
+                        })),
+                    });
                 }
-            });
-            let refusal = match read {
-                Some(read) => refused(read, (x.face, y.face), (shared, of, stranger)),
-                None => Some(EngineRefusal::Sliver {
-                    predicate: SELF_INTERSECTION_GAP,
-                    a: x.face,
-                    b: y.face,
-                    near: Some(Box::new(NearPart {
-                        shared,
-                        of,
-                        stranger,
-                        length: (0.0, head_level(band)),
-                    })),
-                }),
+                Whole::Floor => CellBudget::WitnessFloor,
+                Whole::Spent => CellBudget::WitnessCells {
+                    max_witness_cells: WITNESS_CELLS,
+                },
             };
-            if refusal.is_some() {
-                return refusal;
+            return Some(EngineRefusal::Budget {
+                stop,
+                a: x.face,
+                b: y.face,
+            });
+        }
+        for (stranger, at) in parts {
+            match ask_times::timed(ask_times::Kind::Part, || {
+                distance_to_face(&at, face, theirs, region, band)
+            }) {
+                Read::Clear => {}
+                Read::InBand(length) => {
+                    return Some(EngineRefusal::Sliver {
+                        predicate: SELF_INTERSECTION_GAP,
+                        a: x.face,
+                        b: y.face,
+                        near: Some(Box::new(NearPart {
+                            shared,
+                            of,
+                            stranger,
+                            length: (lo(length), hi(length)),
+                        })),
+                    });
+                }
+                Read::Undecided(stop) => {
+                    return Some(EngineRefusal::Budget {
+                        stop: match stop {
+                            RunStop::Cuts => CellBudget::RunCuts {
+                                max_run_cuts: RUN_CUTS,
+                            },
+                            RunStop::Floor => CellBudget::RunFloor,
+                        },
+                        a: x.face,
+                        b: y.face,
+                    });
+                }
+                Read::AtBand(separation) => {
+                    return Some(EngineRefusal::BandGap {
+                        predicate: SELF_INTERSECTION_GAP,
+                        a: x.face,
+                        b: y.face,
+                        separation,
+                    });
+                }
             }
         }
-        if !whole {
-            continue;
-        }
-        let at: Vec<Point3<Interval>> = mine
-            .vertices
-            .iter()
-            .filter(|(v, _)| theirs.vertices.contains_key(v))
-            .map(|(_, &p)| p)
-            .collect();
-        let stop = match ask_times::timed(ask_times::Kind::Whole, || {
-            a_point_clear_of(own, &at, face, theirs, region, band)
-        }) {
-            Whole::Found => continue,
-            Whole::WithinBand(length) => {
-                return Some(EngineRefusal::Sliver {
-                    predicate: SELF_INTERSECTION_GAP,
-                    a: x.face,
-                    b: y.face,
-                    near: Some(Box::new(NearPart {
-                        shared,
-                        of,
-                        stranger: StrangerPart::Face(w.face),
-                        length,
-                    })),
-                });
-            }
-            Whole::Floor => CellBudget::WitnessFloor,
-            Whole::Spent => CellBudget::WitnessCells {
-                max_witness_cells: WITNESS_CELLS,
-            },
-        };
-        return Some(EngineRefusal::Budget {
-            stop,
-            a: x.face,
-            b: y.face,
-        });
     }
     None
-}
-
-/// **What a part's or a rest's distance refuses** ([`ask`]): nothing
-/// where it cleared; a sliver naming the stranger where it read inside
-/// the band; the budget where it stopped undecided; the band's gap
-/// where it stalled at the band.
-fn refused(
-    read: Read,
-    (a, b): (FaceKey, FaceKey),
-    (shared, of, stranger): (SharedCell, Which, StrangerPart),
-) -> Option<EngineRefusal> {
-    match read {
-        Read::Clear => None,
-        Read::InBand(length) => Some(EngineRefusal::Sliver {
-            predicate: SELF_INTERSECTION_GAP,
-            a,
-            b,
-            near: Some(Box::new(NearPart {
-                shared,
-                of,
-                stranger,
-                length: (lo(length), hi(length)),
-            })),
-        }),
-        Read::Undecided(stop) => Some(EngineRefusal::Budget {
-            stop: match stop {
-                RunStop::Cuts => CellBudget::RunCuts {
-                    max_run_cuts: RUN_CUTS,
-                },
-                RunStop::Floor => CellBudget::RunFloor,
-            },
-            a,
-            b,
-        }),
-        Read::AtBand(separation) => Some(EngineRefusal::BandGap {
-            predicate: SELF_INTERSECTION_GAP,
-            a,
-            b,
-            separation,
-        }),
-    }
 }
 
 #[cfg(test)]
