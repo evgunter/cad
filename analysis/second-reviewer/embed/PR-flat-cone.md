@@ -43,3 +43,13 @@
     - `Psi::rate`'s doc is stale.
     - The decoration is not carried through `from_bounds` (NOTE).
   - **Tally candidates** (UNILATERAL and MAJOR and demonstrated): none. Neither report has a MAJOR.
+- **Adjudication** (UNBLINDED, by the orchestrator, from the union of both reports), 13:24Z. Fix brief `briefs/fix-flat-cone.md` @ 8d2405f1140 on `embed/w3-briefs`. The fix pass goes to a fresh Opus lane, `session_018u3gVG7z3e3YKJUsZkN87F`, because the unit's author is building the moving corner.
+  - Taken:
+    - every MINOR from both reports;
+    - the bilateral NOTEs that ask for a change (the body's account of what moved);
+    - the style items about one spelling, cost and pins (the fork, the positional array, the chain-rule copies, the discarded world jets, the uncached framed jet);
+    - zero-slack fuzz, `gated_to`, and restating the looseness assertions.
+  - The divergent title claim is taken on R2's side (the narrower title).
+  - The framed centred meet is decided by measurement: pin it if any body needs it, otherwise remove it.
+  - Not taken, stated in the brief: the `(f64, f64)` cell vocabulary and `JetAlong`'s visibility (leave them, or state the convention); the sweep witness in the slow set; the refusals without a witness for the ball and torus crossings (a known gap).
+  - Main merged first, with the `map_scalar` port that PR 9104 forced.
