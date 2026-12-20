@@ -232,18 +232,18 @@ The residue the review raised is filed:
 (P3) and READREACH's
 `door-bracket-and-bracket-read-are-two-reads-of-one-boxed-value` (P2).
 
-## The corner off its own edge, read in two parts (embed/moving-corner-order-zero, 2026-12-20)
+## The corner off its own edge, read in three parts (embed/moving-corner-order-zero, 2026-12-20)
 
 Built from the means three designers agreed: the order-zero read of
 `a-round-hole-over-a-document-box-spends-the-pair-budget-on-the-departure-at-its-notch-corners`
 (on `embed/round-hole-notch-measure`), in its line-plane case (S1).
 
-- A plane built through one line edge carries that edge
-  (`injective::through_one_line::BuiltThrough`). Only the function that
-  forms its normal square to the edge and its point on the edge's line
-  mints it.
+- A plane built through one line edge is one value with that edge
+  (`injective::anchored::Anchored`, `Anchor::Through`). Only the
+  constructor that forms its normal square to the edge and its point on
+  the edge's line mints it.
 - A plane face's corner presentation (`present_plane`'s two-line corner
-  and quadrant) carries the edge whose chart end it was read from, and
+  and quadrant) carries the edge whose chart end is its origin, and
   whether tier 3's check 5 read that edge on the face's plane. That is a
   new fact, `Tier3Facts::on_plane`.
 - `sign_on`'s `Zero::Point` arm reads such a corner in parts
@@ -255,7 +255,8 @@ Built from the means three designers agreed: the order-zero read of
 
 **Asks 11 and 17 on main (`27fb180960`) do not certify with it.** Gate
 profile, the measurement lane's gate-ask harness (`instrument3/4.patch`)
-ported onto this branch, with the read on and off:
+ported onto this branch, with the read on and off. The harness is not
+committed, so nothing here re-takes these numbers:
 
 | leaf | read off | read on |
 |---|---|---|
@@ -274,11 +275,8 @@ asks refused on `1v1`/`4v1`.
 - about 51k under a line plane, with the corner read off the corner's
   other edge;
 - about 37k read zero in parts;
-- about 19k refused on the frame's departure. These are corners on a
-  wall whose frame turns with `h`. The Gram matrix of the frame's
-  enclosure reads off the identity by the family's motion, though each
-  member's frame is orthonormal: the correlation lost again, one level
-  down.
+- about 19k refused on the frame's departure. Only the refusing reading
+  was counted, not why the frame's enclosure reads off orthonormal.
 
 **The `where_it_meets` blow-up** found on the way is filed:
 `shown-to-cross-halves-a-path-without-end-where-a-familys-value-never-narrows`.

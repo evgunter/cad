@@ -18,7 +18,8 @@ the band, spans no more than the band, or its parameters no longer
 halve. Over a family held as enclosures (a body at `Sym<Interval>`),
 the value's width is the family's spread, which halving the path does
 not narrow. So the recursion runs to where `f64` stops halving, in
-both halves at every level: on the order of `2^50` calls. Each call
+both halves at every level: by estimate, from the 55-frame depth below
+and not counted, on the order of `2^50` calls. Each call
 decides through the `k_stats` funnel, whose open frame records every
 verdict, and the log runs out of memory.
 
@@ -41,3 +42,9 @@ example, keep a piece whole when its halves' values are no narrower
 than its own by some fraction, or cap the depth at the walk's
 `max_cell_depth`. Either keeps the hull a superset, so no crossing is
 told that was not.
+
+**Owed once it clears**: the body-level row of
+`injective::corner_on_its_edge` at `Sym`, a notched or boxed body
+whose plane corners are read in parts through `embedded`, which every
+such body asked at body level aborts on today. Its fixture-level rows
+are `injective::presentation_rows::corner_on_its_edge_rows`.

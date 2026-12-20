@@ -16,6 +16,8 @@
 //! - **A vertex's ties** ([`TiedVertex`]): each pair of its edges that
 //!   leave it along one ray, decided apart one order down
 //!   ([`crate::tied_vertex`]).
+//! - **A plane face's line edges on its plane**: each that check 5 read
+//!   within ε of the face's plane over its span.
 //!
 //! Every fact is keyed by entity and is a fact of the shape up to
 //! isometry, so a finished body moved by one keeps them, a tie's
@@ -181,10 +183,9 @@ pub struct Tier3Facts<T: geom_core::Real> {
     vertex_runs: SecondaryMap<FaceKey, BTreeMap<VertexKey, Lever<T>>>,
     singular: SecondaryMap<FaceKey, Vec<VertexKey>>,
     ties: SecondaryMap<VertexKey, Vec<TiedVertex<T>>>,
-    /// **Each plane face's line edges check 5 read on its plane** (the
-    /// edge's carrier over its span, within the band of the plane,
-    /// `geom_brep::read_edge_incidence`): a fact of every member at the
-    /// body's scalar.
+    /// **Each plane face's line edges check 5 read on its plane**
+    /// (`crate::validate::edge_on_plane`): each within ε of the plane over
+    /// its span, at every member at the body's scalar.
     on_plane: SecondaryMap<FaceKey, Vec<EdgeKey>>,
 }
 
@@ -294,23 +295,11 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     }
 
     pub(crate) fn keep_singular(&mut self, face: FaceKey, vertex: VertexKey) {
-        if !self.singular.contains_key(face) {
-            self.singular.insert(face, Vec::new());
-        }
-        let held = &mut self.singular[face];
-        if !held.contains(&vertex) {
-            held.push(vertex);
-        }
+        keep_once(&mut self.singular, face, vertex);
     }
 
     pub(crate) fn keep_on_plane(&mut self, face: FaceKey, edge: EdgeKey) {
-        if !self.on_plane.contains_key(face) {
-            self.on_plane.insert(face, Vec::new());
-        }
-        let held = &mut self.on_plane[face];
-        if !held.contains(&edge) {
-            held.push(edge);
-        }
+        keep_once(&mut self.on_plane, face, edge);
     }
 
     pub(crate) fn keep_tie(&mut self, vertex: VertexKey, tie: TiedVertex<T>) {
@@ -364,33 +353,41 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             let image = &dst.edges[edge(on)];
             if plus { image.he_plus } else { image.he_minus }
         };
+        let Self {
+            classes,
+            edge_runs,
+            vertex_runs,
+            singular,
+            ties,
+            on_plane,
+        } = self;
         let mut grafted = Self::default();
-        for (e, class) in &self.classes {
+        for (e, class) in classes {
             grafted.classes.insert(edge(e), *class);
         }
-        for (f, runs) in &self.edge_runs {
+        for (f, runs) in edge_runs {
             grafted.edge_runs.insert(
                 face(f),
                 runs.iter().map(|(&e, &run)| (edge(e), run)).collect(),
             );
         }
-        for (f, runs) in &self.vertex_runs {
+        for (f, runs) in vertex_runs {
             grafted.vertex_runs.insert(
                 face(f),
                 runs.iter().map(|(&v, &run)| (vertex(v), run)).collect(),
             );
         }
-        for (f, at) in &self.singular {
+        for (f, at) in singular {
             grafted
                 .singular
                 .insert(face(f), at.iter().map(|&v| vertex(v)).collect());
         }
-        for (f, edges) in &self.on_plane {
+        for (f, edges) in on_plane {
             grafted
                 .on_plane
                 .insert(face(f), edges.iter().map(|&e| edge(e)).collect());
         }
-        for (v, ties) in &self.ties {
+        for (v, ties) in ties {
             let ties = ties
                 .iter()
                 .map(|tie| TiedVertex {
@@ -523,8 +520,8 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         self.ties.get(vertex).map_or(&[], Vec::as_slice)
     }
 
-    /// The line and conic edges check 5 read on `face`'s plane; empty for
-    /// a face that is no plane.
+    /// The line edges check 5 read within ε of `face`'s plane; empty for a
+    /// face that is no plane.
     #[must_use]
     pub fn on_plane(&self, face: FaceKey) -> &[EdgeKey] {
         self.on_plane.get(face).map_or(&[], Vec::as_slice)
@@ -558,6 +555,17 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     #[must_use]
     pub fn singular(&self, face: FaceKey) -> &[VertexKey] {
         self.singular.get(face).map_or(&[], Vec::as_slice)
+    }
+}
+
+/// `item` kept under `key` once: a second keeping of it is the first.
+fn keep_once<K: slotmap::Key, V: PartialEq>(map: &mut SecondaryMap<K, Vec<V>>, key: K, item: V) {
+    if !map.contains_key(key) {
+        map.insert(key, Vec::new());
+    }
+    let held = &mut map[key];
+    if !held.contains(&item) {
+        held.push(item);
     }
 }
 
