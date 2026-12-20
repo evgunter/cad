@@ -918,7 +918,8 @@ mod kernel {
             SectionInvariant, SectionUnwalked, SectionUnarmed, RunImageNotYet,
             SingularTurn, RunImageIncidence, RingIslandUnread, DegeneratePath,
             RunEdgeCarrierUnsupported,
-            TangentChordEscalated, TangentChordBendEscalated, TangentChordRefuted,
+            TangentChordEscalated, TangentChordBendEscalated, TangentChordUnspanned,
+            TangentChordRefuted,
             SectionCrossings, SectionDepartureGrazes, SectionArcTangent,
         ];
     }
@@ -959,7 +960,7 @@ mod kernel {
             CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
             IsoRow, VertexDisagreement, VertexBeyondRange, EdgeSection, CornerSection,
             DeclaredEdgeTilted, MixedEdge, ReanchorPastCarrierEnd, ReanchorCollapse,
-            ReanchorInconclusive, NurbsLaneUnsupported, TogetherNonPlanar,
+            DeclaredLineCollapses, DeclaredLineBeyondRange, ReanchorInconclusive, NurbsLaneUnsupported, TogetherNonPlanar,
             TogetherPartialSet, TogetherCorner, TogetherChartMixed,
             TogetherFaceRepeated, TogetherEdgeDisagreement, TogetherAxialUnsupported,
             TogetherNotAxial, TogetherAxialCorner, TogetherAxialEdge, TogetherConicArc,
@@ -2847,6 +2848,10 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             (
                 "TangentChordBendEscalated",
                 J::TangentChordBendEscalated { face, diag: diag() },
+            ),
+            (
+                "TangentChordUnspanned",
+                J::TangentChordUnspanned { face, diag: diag() },
             ),
             (
                 "TangentChordRefuted",
@@ -6636,6 +6641,11 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
             (
                 "ReanchorCollapse",
                 R::ReanchorCollapse { edge, offset: -1.0 },
+            ),
+            ("DeclaredLineCollapses", R::DeclaredLineCollapses { edge }),
+            (
+                "DeclaredLineBeyondRange",
+                R::DeclaredLineBeyondRange { edge },
             ),
             (
                 "ReanchorInconclusive",
