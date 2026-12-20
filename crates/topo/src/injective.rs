@@ -1984,7 +1984,12 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
         }
     };
     let (fw, fww) = p.along_twice(axis);
-    let second = psi.second(p.whole(), fw, fww)?;
+    let framed = psi.linear().and_then(|n| p.jet_along(n, p.x, p.y));
+    let second = match (framed, axis) {
+        (Some([_, _, xx, ..]), Axis::U) => xx,
+        (Some([.., yy]), Axis::V) => yy,
+        (None, _) => psi.second(p.whole(), fw, fww)?,
+    };
     Some(second / (psi.gradient_norm() * fw.norm_squared()))
 }
 
@@ -2616,9 +2621,9 @@ fn tied_read(
         Axis::U => p.x.1 - p.x.0,
         Axis::V => p.y.1 - p.y.0,
     };
-    let Some(Departs::At(side, sine)) =
-        departing(psi.rate(p.whole(), f) / (psi.gradient_norm() * f.norm()))
-    else {
+    let Some(Departs::At(side, sine)) = departing(
+        rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into()) / (psi.gradient_norm() * f.norm()),
+    ) else {
         return None;
     };
     let (r, a) = (tie.ray, tie.parting_dir);
@@ -3572,6 +3577,26 @@ impl<'a> Presented<'a> {
                 j.duu * (a[0] * b[0]) + j.duv * (a[0] * b[1] + a[1] * b[0]) + j.dvv * (a[1] * b[1]),
             ),
         }
+    }
+
+    /// **`(Φ_x, Φ_y, Φ_xx, Φ_xy, Φ_yy)` dotted with `n` over `x × y`**,
+    /// read in the carrier's frame ([`geom::Surface::jet_along`]): `None`
+    /// on a chart with no frame.
+    fn jet_along(&self, n: Vec3<Interval>, x: (f64, f64), y: (f64, f64)) -> Option<[Interval; 5]> {
+        let (u, v) = self.chart(iv(x), iv(y));
+        let j = self
+            .surface
+            .jet_along(n, (u.lo(), u.hi()), (v.lo(), v.hi()))?;
+        Some(match self.map {
+            Map::Chart => [j.du, j.dv, j.duu, j.duv, j.dvv],
+            Map::Affine { a, b, .. } => [
+                j.du * a[0] + j.dv * a[1],
+                j.du * b[0] + j.dv * b[1],
+                j.duu * a[0].powi(2) + j.duv * (at(2.0) * a[0] * a[1]) + j.dvv * a[1].powi(2),
+                j.duu * (a[0] * b[0]) + j.duv * (a[0] * b[1] + a[1] * b[0]) + j.dvv * (a[1] * b[1]),
+                j.duu * b[0].powi(2) + j.duv * (at(2.0) * b[0] * b[1]) + j.dvv * b[1].powi(2),
+            ],
+        })
     }
 
     fn bound(&self, side: Side) -> f64 {
@@ -18490,18 +18515,21 @@ fn centred(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option
 }
 
 /// **`ψ`'s rate along each chart axis of `axes` over `x × y`**,
-/// `∇ψ·Φ_w`: [`Psi::rate`] over the image's box, and for a linear `ψ` on
-/// a chart that is C¹ inside every cell ([`c1_chart`]) [`meet`] with
-/// its centred form, `n·Φ_w` at the middle plus `n·Φ_wx` and `n·Φ_wy`
-/// over the rectangle times the half-spans (the mean value theorem on
-/// `n·Φ_w`, the rectangle being convex). The box reads `Φ_w`'s components
-/// apart, so where `n·Φ_w` is the small difference of large parts, as a
-/// cone's ruling direction against a plane through its apex near a graze
-/// is (its axial part against its radial), the box's width swamps it; the
-/// centred form's width is `n·Φ_w`'s own variation over the rectangle.
-/// On a cone `Φ_vv` is zero, so along a ruling the cross term
-/// `n·Φ_uv·Δu` is the only second-order one. The jets are read once for
-/// every axis asked.
+/// `∇ψ·Φ_w`. For a linear `ψ` (`n·p`) on a chart with a frame it is read
+/// in the carrier's frame ([`Presented::jet_along`]): `n·Φ_w` over the
+/// rectangle, [`meet`] with its centred form, `n·Φ_w` at the middle plus
+/// `n·Φ_wx` and `n·Φ_wy` over the rectangle times the half-spans (the
+/// mean value theorem on `n·Φ_w`, the rectangle being convex). So the
+/// reading is a rigid invariant of the carrier and `ψ` together: a body
+/// turned reads what it reads as built, to a rounding.
+///
+/// On a chart with no frame (a spline) it is [`Psi::rate`] over the
+/// image's box, and for a linear `ψ` on a chart that is C¹ inside every
+/// cell ([`c1_chart`]) met with the same centred form, the partials read
+/// in world coordinates. The box reads `Φ_w`'s components apart, so
+/// where `n·Φ_w` is the small difference of large parts the box's width
+/// swamps it, and the centred form's width is `n·Φ_w`'s own variation
+/// over the rectangle.
 fn rates_on<const N: usize>(
     psi: &Psi,
     p: &Presented<'_>,
@@ -18509,6 +18537,17 @@ fn rates_on<const N: usize>(
     x: (f64, f64),
     y: (f64, f64),
 ) -> [Interval; N] {
+    let (xm, ym) = (geom::mid_param(x.0, x.1), geom::mid_param(y.0, y.1));
+    let (sx, sy) = (iv((x.0 - xm, x.1 - xm)), iv((y.0 - ym, y.1 - ym)));
+    if let Some(n) = psi.linear()
+        && let Some([fx, fy, fxx, fxy, fyy]) = p.jet_along(n, x, y)
+        && let Some([mx, my, ..]) = p.jet_along(n, (xm, xm), (ym, ym))
+    {
+        return axes.map(|axis| match axis {
+            Axis::U => meet(fx, mx + fxx * sx + fxy * sy),
+            Axis::V => meet(fy, my + fxy * sx + fyy * sy),
+        });
+    }
     let whole = x == p.x && y == p.y;
     let (fx, fy, fxy) = if whole { p.jet() } else { p.jet_on(x, y) };
     let image = if whole { p.whole() } else { p.image(x, y) };
@@ -18520,9 +18559,7 @@ fn rates_on<const N: usize>(
     let Some(n) = psi.linear().filter(|_| c1_chart(p.surface)) else {
         return boxed;
     };
-    let (xm, ym) = (geom::mid_param(x.0, x.1), geom::mid_param(y.0, y.1));
     let (mx, my, _) = p.jet_on((xm, xm), (ym, ym));
-    let (sx, sy) = (iv((x.0 - xm, x.1 - xm)), iv((y.0 - ym, y.1 - ym)));
     let mut out = boxed;
     for (read, axis) in out.iter_mut().zip(axes) {
         let (_, fww) = p.along_twice_on(axis, x, y);
@@ -19408,7 +19445,10 @@ fn sign_on(
             if !((side(*s, a) && side(*t, b)) || banded()) {
                 return None;
             }
-            let sine = n.dot(fxy) / (n.norm() * fxy.norm());
+            let along = p
+                .jet_along(n, p.x, p.y)
+                .map_or_else(|| n.dot(fxy), |[.., xy, _]| xy);
+            let sine = along / (n.norm() * fxy.norm());
             departing(sine * at(Side::into(*s) * Side::into(*t)))
         }
         Zero::Curve(s, c) => {
@@ -21439,7 +21479,7 @@ fn plane_side(
         n: plane.1,
         q: plane.0,
     };
-    departing(psi.rate(q.whole(), q.leaving(*s)))
+    departing(rate_on(&psi, q, s.axis(), q.x, q.y) * at(Side::into(*s)))
         .map(|d| d.side())
         .ok_or(Unsided::Undecided)
 }
@@ -23024,9 +23064,19 @@ pub(crate) fn monotone(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)
     let (i11, i12, i22) = (r22 / rdet, -r12 / rdet, r11 / rdet);
     let l1 = lift(a * i11 + b * i12);
     let l2 = lift(a * i12 + b * i22);
-    let (ju, jv, _) = rect_jet(surface, u, v);
-    let (su, sv) = (ju * at(du), jv * at(dv));
-    let (m11, m12, m21, m22) = (l1.dot(su), l1.dot(sv), l2.dot(su), l2.dot(sv));
+    let (m11, m12, m21, m22) = match (surface.jet_along(l1, u, v), surface.jet_along(l2, u, v)) {
+        (Some(j1), Some(j2)) => (
+            j1.du * at(du),
+            j1.dv * at(dv),
+            j2.du * at(du),
+            j2.dv * at(dv),
+        ),
+        _ => {
+            let (ju, jv, _) = rect_jet(surface, u, v);
+            let (su, sv) = (ju * at(du), jv * at(dv));
+            (l1.dot(su), l1.dot(sv), l2.dot(su), l2.dot(sv))
+        }
+    };
     let half = at(0.5);
     let p12 = (m12 + m21) * half;
     let least = (m11 + m22) * half - (((m11 - m22) * half).powi(2) + p12.powi(2)).sqrt();
