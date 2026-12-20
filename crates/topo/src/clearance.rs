@@ -6241,6 +6241,15 @@ fn boundary_of<T: Decide + CertifiedBounds>(
     .flatten()
 }
 
+/// [`boundary_of`]'s lifted boundary of `face`, for the rows.
+#[cfg(test)]
+pub(crate) fn boundary_for_rows<T: Decide + CertifiedBounds>(
+    body: &Body<T>,
+    face: FaceKey,
+) -> Option<Boundary> {
+    boundary_of(body, face).map(|(_, b)| b)
+}
+
 /// **A plane line edge's chart image at the pair** ([`Rim::pair_chart`]):
 /// its carrier's ends at `t0` and `t1`, each chart coordinate
 /// `(p − origin)·u_ref`, `·v_ref` computed in the body's scalar, so a

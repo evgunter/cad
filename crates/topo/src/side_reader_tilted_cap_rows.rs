@@ -493,3 +493,6 @@ fn review_a_box_answering_on_another_aim_holds_its_witness_record() {
         "boxes that answer on another aim than their witness: {rerouted}"
     );
 }
+
+#[path = "pair_chart_rows.rs"]
+mod pair_chart_rows;

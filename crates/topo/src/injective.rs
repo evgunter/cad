@@ -616,7 +616,10 @@ impl Rim {
     /// chart, each coordinate met with its pair-level reading
     /// ([`Self::pair_chart`]), two enclosures of one real. `None` where
     /// the edge is no line.
-    fn plane_chart(&self, frame: &geom::Frame<Interval>) -> Option<[Point2<Interval>; 2]> {
+    pub(crate) fn plane_chart(
+        &self,
+        frame: &geom::Frame<Interval>,
+    ) -> Option<[Point2<Interval>; 2]> {
         let (carrier, (t0, t1)) = self.arc.as_ref().filter(|(c, _)| !c.is_curved())?;
         let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
         let chart = |p: Point3<Interval>, [u, v]: [Option<Interval>; 2]| {
@@ -6665,7 +6668,7 @@ fn posed_boundary(
             .iter()
             .map(|e| Rim {
                 pair_chart: Default::default(),
-key: e.key,
+                key: e.key,
                 arc: e.arc.clone(),
                 stated: e.stated.clone(),
                 ends: e.ends,
@@ -14306,8 +14309,7 @@ fn chart_line(surface: &Surface<Interval>, b: &Boundary, e: &Rim) -> Option<Char
     let &Surface::Plane { frame } = surface else {
         return None;
     };
-    let ([u], Some((_, (t0, t1)))) =
-        (e.uses.as_slice(), e.arc.as_ref().filter(|_| line_edge(e)))
+    let ([u], Some((_, (t0, t1)))) = (e.uses.as_slice(), e.arc.as_ref().filter(|_| line_edge(e)))
     else {
         return None;
     };
@@ -23621,7 +23623,7 @@ mod presentation_rows {
     fn a_closed_edge_stored_over_a_whole_turn_is_not_under_a_turn() {
         let circle = |t0: f64, t1: f64| Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(1),
             arc: Some((
                 Curve3::circle(origin(), ez(), geom_core::Size::fixture(iv0(1.0)), ex()),
@@ -23797,9 +23799,9 @@ stated: None,
     /// An edge of one use, from `a` to `b` in its loop, whose chart image
     /// holds `held` at `at`.
     fn rim(n: u64, ends: [u64; 2], held: Axis, at: f64, a: (f64, f64), b: (f64, f64)) -> Rim {
-Rim {
+        Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(n),
             arc: Some((
                 Curve3::line(origin(), geom_core::UnitVec3::exact_x()),
@@ -24250,7 +24252,7 @@ stated: None,
     /// The seam `u = 0` of a torus face, both its uses: up at `u = 2π`
     /// from `v = lo` to `v = hi`, and back down at `u = 0`.
     fn torus_seam(n: u64, ends: [u64; 2], (lo, hi): (f64, f64)) -> Rim {
-let mut seam = rim(n, ends, Axis::U, TURN, (TURN, lo), (TURN, hi));
+        let mut seam = rim(n, ends, Axis::U, TURN, (TURN, lo), (TURN, hi));
         let mut back = seam.uses[0].clone();
         back.image = Some([p2((0.0, hi)), p2((0.0, lo))]);
         back.iso = Some(Iso {
@@ -26072,7 +26074,7 @@ let mut seam = rim(n, ends, Axis::U, TURN, (TURN, lo), (TURN, hi));
         let mut b = stepped([0.5, up()], [5, 5], 0.5);
         b.edges[0] = Rim {
             pair_chart: Default::default(),
-uses: vec![Use {
+            uses: vec![Use {
                 plus: false,
                 ..rim(1, [5, 1], Axis::V, 0.5, (0.5, 0.5), (0.2, 0.5)).uses[0].clone()
             }],
@@ -26770,19 +26772,19 @@ uses: vec![Use {
                 iso_rim(3, [2, 3], Axis::V, (0.0, 0.5), (1.0, 0.5)),
                 Rim {
                     pair_chart: Default::default(),
-arc: None,
+                    arc: None,
                     ..iso_rim(4, [5, 5], Axis::U, (0.0, 0.35), (0.0, 0.35))
                 },
                 // A carrier that contradicts its chart line: a circle on
                 // a ruling's line, and a line on a circle's.
                 Rim {
                     pair_chart: Default::default(),
-arc: iso_rim(0, [0, 0], Axis::V, (0.0, 0.0), (1.0, 0.0)).arc,
+                    arc: iso_rim(0, [0, 0], Axis::V, (0.0, 0.0), (1.0, 0.0)).arc,
                     ..iso_rim(5, [5, 6], Axis::U, (0.0, 0.35), (0.0, 0.4))
                 },
                 Rim {
                     pair_chart: Default::default(),
-arc: iso_rim(0, [0, 0], Axis::U, (0.0, 0.0), (0.0, 1.0)).arc,
+                    arc: iso_rim(0, [0, 0], Axis::U, (0.0, 0.0), (0.0, 1.0)).arc,
                     ..iso_rim(6, [5, 7], Axis::V, (0.0, 0.35), (1.0, 0.35))
                 },
                 // A circle on its own circle's line, ending at vertex 5.
@@ -27123,7 +27125,7 @@ arc: iso_rim(0, [0, 0], Axis::U, (0.0, 0.0), (0.0, 1.0)).arc,
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![Rim {
                 pair_chart: Default::default(),
-stated: None,
+                stated: None,
                 key: edge(1),
                 arc: Some((
                     Curve3::line(origin(), geom_core::UnitVec3::exact_x()),
@@ -27193,7 +27195,7 @@ stated: None,
         };
         let line = |d: geom_core::UnitVec3<Interval>, far: u64, plus: bool| Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(far),
             arc: Some((Curve3::line(origin(), d), (iv0(0.0), iv0(4.0)))),
             ends: [vertex(1), vertex(far)],
@@ -27305,7 +27307,7 @@ stated: None,
         let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
         let rim = |key: u64, d: [f64; 3], plus: bool| Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(key),
             arc: Some(chord_segment(origin(), origin() + v3(d) * iv0(reach))),
             ends: [vertex(1), vertex(key + 100)],
@@ -27589,7 +27591,7 @@ stated: None,
         let far = |d: [f64; 3]| origin() + v3(d) * iv0(reach);
         let rim = |key: u64, d: [f64; 3], plus: bool| Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(key),
             arc: Some(chord_segment(origin(), far(d))),
             ends: [vertex(1), vertex(key + 100)],
@@ -30673,7 +30675,7 @@ stated: None,
         };
         let rim = |&(key, p, q, [s, e]): &Seg| Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(key),
             arc: Some(chord_segment(at(p), at(q))),
             ends: [vertex(s), vertex(e)],
@@ -32652,9 +32654,9 @@ stated: None,
         ends: [u64; 2],
         plus: bool,
     ) -> Rim {
-Rim {
+        Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(key),
             arc: Some((
                 Curve3::line(
@@ -32745,7 +32747,7 @@ stated: None,
     /// curve run from chart point `a` to `b`, the loop running it
     /// backward.
     fn iso_rim(key: u64, ends: [u64; 2], held: Axis, a: (f64, f64), b: (f64, f64)) -> Rim {
-let (carrier, span) = match held {
+        let (carrier, span) = match held {
             Axis::U => (
                 Curve3::line(origin(), geom_core::UnitVec3::exact_z()),
                 (a.1, b.1),
@@ -32762,7 +32764,7 @@ let (carrier, span) = match held {
         };
         Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(key),
             arc: Some((carrier, (iv0(span.0), iv0(span.1)))),
             ends: ends.map(vertex),
@@ -33257,7 +33259,7 @@ stated: None,
             let t0 = held.other().of((u0, v0));
             let arc = |key: u64, ends: [u64; 2], a: f64, b: f64| Rim {
                 pair_chart: Default::default(),
-stated: None,
+                stated: None,
                 key: edge(key),
                 arc: Some((
                     Curve3::circle(
@@ -33655,7 +33657,7 @@ stated: None,
     fn glued_wall(above: bool) -> Boundary {
         let arc = |key: u64, ends: [u64; 2], (a, b): (f64, f64)| Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(key),
             arc: Some((
                 Curve3::circle(
@@ -33766,7 +33768,7 @@ stated: None,
         let ruling = rim(31, [2, 9], Axis::U, 0.3, (0.3, 1.0), (0.3, 1.5));
         climbing.edges[1] = Rim {
             pair_chart: Default::default(),
-arc: Some((
+            arc: Some((
                 Curve3::line(on_cyl(0.3, 0.0), geom_core::UnitVec3::exact_z()),
                 (iv0(1.0), iv0(1.5)),
             )),
@@ -33879,7 +33881,7 @@ arc: Some((
             sense,
             edges: vec![Rim {
                 pair_chart: Default::default(),
-stated: None,
+                stated: None,
                 key: edge(1),
                 arc: Some((
                     Curve3::circle(
@@ -34491,10 +34493,10 @@ stated: None,
     /// A line edge of a face on [`floor`], from `from` to `to`, run
     /// forward.
     fn segment(n: u64, ends: [u64; 2], from: (f64, f64), to: (f64, f64)) -> Rim {
-let p = |(x, y): (f64, f64)| Point3::new(iv0(x), iv0(y), iv0(0.0));
+        let p = |(x, y): (f64, f64)| Point3::new(iv0(x), iv0(y), iv0(0.0));
         Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(n),
             // The segment is its chord, its span in metres: the chord's
             // unit direction and its length, both enclosures
@@ -34522,7 +34524,7 @@ stated: None,
     /// [`geom_core::UnitVec3::checked`] answers for a box that holds no
     /// unit vector.
     fn poisoned_segment(n: u64, ends: [u64; 2], from: (f64, f64), len: f64) -> Rim {
-let dir = geom_core::UnitVec3::checked(Vec3::new(iv0(0.6), iv0(0.6), iv0(0.0)));
+        let dir = geom_core::UnitVec3::checked(Vec3::new(iv0(0.6), iv0(0.6), iv0(0.0)));
         assert!(
             dir.get().x.lo().is_nan(),
             "the fixture's direction is poison"
@@ -34764,7 +34766,7 @@ let dir = geom_core::UnitVec3::checked(Vec3::new(iv0(0.6), iv0(0.6), iv0(0.0)));
         let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
         let arc = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(10),
             arc: Some((
                 Curve3::circle(
@@ -34940,7 +34942,7 @@ stated: None,
             .insert(vertex(2), Point3::new(iv0(1.0), iv0(0.0), iv0(0.0)));
         let r = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(1),
             arc: Some((
                 Curve3::line(origin(), geom_core::UnitVec3::exact_x()),
@@ -36197,7 +36199,7 @@ stated: None,
         len: f64,
         plus: bool,
     ) -> Rim {
-let mut rim = segment(n, ends, from, (from.0 + len, from.1));
+        let mut rim = segment(n, ends, from, (from.0 + len, from.1));
         rim.arc = Some((
             Curve3::line(
                 Point3::new(iv0(from.0), iv0(from.1), iv0(0.0)),
@@ -36370,7 +36372,7 @@ let mut rim = segment(n, ends, from, (from.0 + len, from.1));
         ));
         let arc = Rim {
             pair_chart: Default::default(),
-stated: Some(circle.clone()),
+            stated: Some(circle.clone()),
             key: edge(20),
             arc: Some((
                 circle.clone().map_scalar(geom_core::lift::Embed),
@@ -36424,7 +36426,7 @@ stated: Some(circle.clone()),
         let tv = (-0.3f64).atan2(-1.0).rem_euclid(TURN);
         let o = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(20),
             arc: Some((
                 Curve3::circle(
@@ -36496,7 +36498,7 @@ stated: None,
         );
         let curve = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(30),
             arc: Some((
                 Curve3::line(
@@ -36515,7 +36517,7 @@ stated: None,
         };
         let ruling = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(31),
             arc: Some((
                 Curve3::line(on_cyl(1.0, 0.0), geom_core::UnitVec3::exact_z()),
@@ -36641,7 +36643,7 @@ stated: None,
             let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
             let curve = Rim {
                 pair_chart: Default::default(),
-stated: None,
+                stated: None,
                 key: edge(30),
                 arc: Some((
                     Curve3::line(on(0.6, 0.5), geom_core::UnitVec3::exact_x()),
@@ -36657,7 +36659,7 @@ stated: None,
             };
             let iso = Rim {
                 pair_chart: Default::default(),
-stated: None,
+                stated: None,
                 key: edge(31),
                 arc: Some((
                     Curve3::line(
@@ -36761,7 +36763,7 @@ stated: None,
             let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
             Rim {
                 pair_chart: Default::default(),
-stated: None,
+                stated: None,
                 key: edge(key),
                 arc: Some((
                     Curve3::line(on(0.5, 0.5), geom_core::UnitVec3::exact_x()),
@@ -36844,7 +36846,7 @@ stated: None,
         let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
         let rim = |key: u64, ends: [VertexKey; 2], span: (f64, f64)| Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(key),
             arc: Some((
                 Curve3::line(on(0.5, 0.5), geom_core::UnitVec3::exact_x()),
@@ -37158,9 +37160,9 @@ stated: None,
     /// An arc of the circle about `(cx, 0)` of radius `r` on [`floor`],
     /// over the angles `span` from `+x`, between `ends`.
     fn circle_arc(n: u64, ends: [u64; 2], (cx, r): (f64, f64), span: (f64, f64)) -> Rim {
-Rim {
+        Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(n),
             arc: Some((
                 Curve3::circle(
@@ -37633,7 +37635,7 @@ stated: None,
         let half = (iv0(0.0), iv0(core::f64::consts::PI));
         let rim = |key: u64, carrier: Curve3<Interval>, span, plus: bool| Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(key),
             arc: Some((carrier, span)),
             ends: [vertex(1), vertex(2)],
@@ -38594,7 +38596,7 @@ stated: None,
         };
         let line = |key: u64, ends: [u64; 2], from: (f64, f64), dir: (f64, f64)| Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(key),
             arc: Some((
                 Curve3::line(
@@ -38682,7 +38684,7 @@ stated: None,
         };
         let ruling = |key: u64, ends: [u64; 2], v: (f64, f64)| Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(key),
             arc: Some((
                 Curve3::line(on_cyl(1.0, v.0), geom_core::UnitVec3::exact_z()),
@@ -38730,7 +38732,7 @@ stated: None,
         assert_eq!(on_cylinder(&rulings), Vec::new(), "two collinear rulings");
         let parallel = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(11),
             arc: Some((
                 Curve3::circle(
@@ -39641,7 +39643,7 @@ stated: None,
         let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
         let arc = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(10),
             arc: Some((
                 Curve3::circle(
@@ -39893,7 +39895,7 @@ stated: None,
         let v = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
         let rim = |c: Curve3<Interval>| Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(1),
             arc: Some((c, (iv0(0.0), iv0(1.0)))),
             ends: [vertex(1), vertex(2)],
@@ -40013,7 +40015,7 @@ stated: None,
         );
         let other_circle = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(20),
             arc: Some((
                 Curve3::circle(
@@ -40128,7 +40130,7 @@ stated: None,
         let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
         let arc = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(10),
             arc: Some((
                 Curve3::circle(
@@ -41834,9 +41836,9 @@ stated: None,
     /// A cylinder face's edge of one use whose chart image is the
     /// harmonic `h` over `t`, from vertex `ends[0]` to `ends[1]`.
     fn harmonic_rim(n: u64, ends: [u64; 2], h: Harmonic, t: (f64, f64)) -> Rim {
-Rim {
+        Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(n),
             arc: Some((
                 Curve3::line(
@@ -41876,7 +41878,7 @@ stated: None,
     fn ruling_corner(other: Rim, extra: Vec<Rim>, far: (f64, f64)) -> Boundary {
         let ruling = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(10),
             arc: Some((
                 Curve3::line(on_cyl(1.0, 0.5), geom_core::UnitVec3::exact_z()),
@@ -42294,7 +42296,7 @@ stated: None,
         curve.uses[0].plus = false;
         let rim_line = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(11),
             arc: Some((
                 Curve3::line(
@@ -42485,7 +42487,7 @@ stated: None,
         span: (f64, f64),
         up: f64,
     ) -> Rim {
-floor_arc(n, ends, (cx, 0.0), r, span, (up, 1.0, 0.0))
+        floor_arc(n, ends, (cx, 0.0), r, span, (up, 1.0, 0.0))
     }
 
     /// An arc of the circle about `c` of radius `r` on [`floor`], over
@@ -42498,9 +42500,9 @@ floor_arc(n, ends, (cx, 0.0), r, span, (up, 1.0, 0.0))
         span: (f64, f64),
         (up, rx, ry): (f64, f64, f64),
     ) -> Rim {
-Rim {
+        Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(n),
             arc: Some((
                 Curve3::circle(
@@ -43134,7 +43136,7 @@ stated: None,
     /// A wall of [`ruling_corner`]'s cylinder, edge 12: the chart ellipse
     /// `u = c₀ + a₀·cos t`, `v = c₁ + a₁·sin t` over `t`.
     fn ellipse_wall(c: [f64; 2], a: [f64; 2], t: (f64, f64)) -> Rim {
-let zero = iv0(0.0);
+        let zero = iv0(0.0);
         let mut rim = harmonic_rim(12, [5, 6], harmonic([0.0, 0.0], 0.0, (0.0, 0.0, 0.0)), t);
         rim.uses[0].curve = Some(ChartCurve::harmonic_for_tests(Harmonic {
             p0: [iv0(c[0]), iv0(c[1])],
@@ -43937,7 +43939,7 @@ let zero = iv0(0.0);
         cw: bool,
         sweep: f64,
     ) -> Rim {
-// The centre is on the side the arc turns to; the circle's point at
+        // The centre is on the side the arc turns to; the circle's point at
         // `t` is `c + r·(cos t, ±sin t)`, `−` about `−z`.
         let (side, up) = if cw {
             ((d.1, -d.0), -1.0)
@@ -44136,9 +44138,9 @@ let zero = iv0(0.0);
     /// A ruling of [`cylinder`] at `u` from `v.0` up to `v.1`, between
     /// `ends`.
     fn ruling_at(n: u64, ends: [u64; 2], u: f64, v: (f64, f64)) -> Rim {
-Rim {
+        Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(n),
             arc: Some((
                 Curve3::line(on_cyl(u, v.0), geom_core::UnitVec3::exact_z()),
@@ -44481,7 +44483,7 @@ stated: None,
         v: (f64, f64, f64),
         t: (f64, f64),
     ) -> Rim {
-let zero = iv0(0.0);
+        let zero = iv0(0.0);
         let mut rim = harmonic_rim(n, ends, harmonic([0.0, 0.0], 0.0, (0.0, 0.0, 0.0)), t);
         rim.uses[0].curve = Some(ChartCurve::harmonic_for_tests(Harmonic {
             p0: [iv0(u.0), iv0(v.0)],
@@ -44982,7 +44984,7 @@ let zero = iv0(0.0);
         let beside = |r: f64| {
             let wall = Rim {
                 pair_chart: Default::default(),
-stated: None,
+                stated: None,
                 key: edge(21),
                 arc: Some((
                     Curve3::circle(
@@ -45125,7 +45127,7 @@ stated: None,
         let r = 0.999;
         let wall = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(21),
             arc: Some((
                 Curve3::circle(
@@ -45177,7 +45179,7 @@ stated: None,
         let du = if left { 1.0 } else { -1.0 };
         let ruling = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(n),
             arc: Some((
                 Curve3::line(
@@ -45510,7 +45512,7 @@ stated: None,
     /// over `t`, from vertex `ends[0]` to `ends[1]`, its loop running it
     /// forward where `plus`.
     fn node_arc(n: u64, ends: [u64; 2], s: f64, t: (f64, f64), plus: bool) -> Rim {
-let c = 0.5 - s * 1f64.sin();
+        let c = 0.5 - s * 1f64.sin();
         let b2 = 1.0 + s * s;
         let section = Curve3::ellipse(
             Point3::new(iv0(0.0), iv0(0.0), iv0(c)),
@@ -45522,7 +45524,7 @@ let c = 0.5 - s * 1f64.sin();
         .expect("the node's ellipse");
         Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(n),
             arc: Some((section, (iv0(t.0), iv0(t.1)))),
             ends: ends.map(vertex),
@@ -46048,7 +46050,7 @@ stated: None,
         };
         let line = |d: [f64; 3], far: u64, plus: bool| Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(far),
             // The segment is its chord, its span in metres.
             arc: Some({
@@ -46435,7 +46437,7 @@ stated: None,
     fn parallel_quadrant(s: f64) -> Boundary {
         let parallel = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(10),
             arc: Some((
                 Curve3::circle(
@@ -46469,7 +46471,7 @@ stated: None,
         .expect("the section's ellipse");
         let curve = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(11),
             arc: Some((section, (iv0(0.3), iv0(1.0)))),
             ends: [vertex(3), vertex(1)],
@@ -46620,7 +46622,7 @@ stated: None,
     fn rim_corner(curve: Rim, far: (f64, f64)) -> Boundary {
         let rim_line = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(10),
             arc: Some((
                 Curve3::circle(
@@ -46708,7 +46710,7 @@ stated: None,
         let slot = |a: f64| {
             let rim_line = Rim {
                 pair_chart: Default::default(),
-stated: None,
+                stated: None,
                 key: edge(10),
                 arc: Some((
                     Curve3::circle(
@@ -46824,7 +46826,7 @@ stated: None,
         curve.uses[0].plus = false;
         let rim_line = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(11),
             arc: Some((
                 Curve3::line(
@@ -47253,7 +47255,7 @@ stated: None,
     fn wall_past_the_corner() -> Boundary {
         let arc = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(30),
             arc: Some((
                 Curve3::line(
@@ -47276,7 +47278,7 @@ stated: None,
         };
         let ruling = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(31),
             arc: Some((
                 Curve3::line(
@@ -47502,7 +47504,7 @@ stated: None,
             other(),
             vec![Rim {
                 pair_chart: Default::default(),
-stated: None,
+                stated: None,
                 key: edge(12),
                 arc: Some((
                     Curve3::line(on_cyl(1.015, -0.5), geom_core::UnitVec3::exact_z()),
@@ -47620,7 +47622,7 @@ stated: None,
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![Rim {
                 pair_chart: Default::default(),
-stated: None,
+                stated: None,
                 key: edge(1),
                 arc: Some((
                     Curve3::Ellipse(geom::Ellipse::new(
@@ -47700,7 +47702,7 @@ stated: None,
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![Rim {
                 pair_chart: Default::default(),
-stated: None,
+                stated: None,
                 key: edge(1),
                 arc: Some((
                     Curve3::Ellipse(geom::Ellipse::new(
@@ -47756,7 +47758,7 @@ stated: None,
         let lip = |u: f64| Point3::new(iv0(u), iv0(0.6985), iv0(0.0));
         b.edges.push(Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(2),
             arc: Some((
                 Curve3::line(lip(0.0502), geom_core::UnitVec3::exact_x()),
@@ -48094,7 +48096,7 @@ stated: None,
                 sense,
                 edges: vec![Rim {
                     pair_chart: Default::default(),
-stated: None,
+                    stated: None,
                     key: edge(1),
                     arc: Some((line.clone(), (iv0(0.0), iv0(4.0)))),
                     ends: [vertex(1), vertex(2)],
@@ -48342,7 +48344,7 @@ stated: None,
             });
             Rim {
                 pair_chart: Default::default(),
-key: edge(k),
+                key: edge(k),
                 arc: Some((
                     line.clone().map_scalar(geom_core::lift::Embed),
                     (iv0(0.0), iv0(1.0)),
@@ -48513,7 +48515,7 @@ key: edge(k),
                 On::default(),
                 &[&Rim {
                     pair_chart: Default::default(),
-key: edge(1),
+                    key: edge(1),
                     arc: None,
                     stated: None,
                     ends: [vertex(6), vertex(pole)],
@@ -48609,7 +48611,7 @@ key: edge(1),
             let c = Curve3::Circle(geom::Circle::new(f, geom_core::Size::fixture(1.0)));
             Rim {
                 pair_chart: Default::default(),
-key: edge(1),
+                key: edge(1),
                 arc: Some((c.map_scalar(geom_core::lift::Embed), (iv0(0.0), iv0(1.0)))),
                 stated: stated.then_some(c),
                 ends: [vertex(1), vertex(2)],
@@ -48658,7 +48660,7 @@ key: edge(1),
         }
         let wider = Rim {
             pair_chart: Default::default(),
-stated: Some(Curve3::Circle(geom::Circle::new(
+            stated: Some(Curve3::Circle(geom::Circle::new(
                 frame(o, u, -v, -w),
                 geom_core::Size::fixture(2.0),
             ))),
@@ -48759,10 +48761,10 @@ stated: Some(Curve3::Circle(geom::Circle::new(
     /// A stored ellipse as an edge's rim, over the parameters `span`
     /// between `ends`, with one use.
     fn ellipse_rim(e: geom::Ellipse<f64>, span: (f64, f64), ends: [u64; 2]) -> Rim {
-let c = Curve3::Ellipse(e);
+        let c = Curve3::Ellipse(e);
         Rim {
             pair_chart: Default::default(),
-key: edge(1),
+            key: edge(1),
             arc: Some((
                 c.map_scalar(geom_core::lift::Embed),
                 (iv0(span.0), iv0(span.1)),
@@ -49159,7 +49161,7 @@ key: edge(1),
         );
         let rim = |radius: Interval, span: (f64, f64), ends: [u64; 2]| Rim {
             pair_chart: Default::default(),
-key: edge(1),
+            key: edge(1),
             arc: Some((
                 Curve3::circle(
                     Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
@@ -49208,7 +49210,7 @@ key: edge(1),
         );
         let rim = |at_vertex: Interval, end: f64, ends: [u64; 2]| Rim {
             pair_chart: Default::default(),
-key: edge(1),
+            key: edge(1),
             arc: Some((
                 Curve3::circle(
                     Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
@@ -50142,9 +50144,9 @@ key: edge(1),
     /// The spiric over `t`, a wall rim of [`ring`] run forward (`plus`)
     /// or backward, from vertex `ends[0]` at `t.0`.
     fn wall_rim(n: u64, ends: [u64; 2], t: (f64, f64), plus: bool) -> Rim {
-Rim {
+        Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(n),
             arc: Some((spiric(), (iv0(t.0), iv0(t.1)))),
             ends: ends.map(vertex),
@@ -50160,7 +50162,7 @@ stated: None,
     /// The parallel `v` of [`ring`]`(2)` from azimuth `u.0` (vertex
     /// `ends[0]`) to `u.1`, a coordinate line of its chart.
     fn parallel(n: u64, ends: [u64; 2], v: f64, u: (f64, f64), plus: bool) -> Rim {
-let circle = Curve3::circle(
+        let circle = Curve3::circle(
             Point3::new(iv0(0.0), iv0(0.0), iv0(0.5 * v.sin())),
             ez(),
             geom_core::Size::fixture(iv0(2.0 + 0.5 * v.cos())),
@@ -50168,7 +50170,7 @@ let circle = Curve3::circle(
         );
         Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(n),
             arc: Some((circle, (iv0(u.0), iv0(u.1)))),
             ends: ends.map(vertex),
@@ -50192,7 +50194,7 @@ stated: None,
     /// The meridian `u` of [`ring`]`(2)` from `v.0` (vertex `ends[0]`)
     /// to `v.1`, a coordinate line of its chart.
     fn meridian(n: u64, ends: [u64; 2], u: f64, v: (f64, f64)) -> Rim {
-let circle = Curve3::circle(
+        let circle = Curve3::circle(
             Point3::new(iv0(2.0 * u.cos()), iv0(2.0 * u.sin()), iv0(0.0)),
             Vec3::new(iv0(u.sin()), iv0(-u.cos()), iv0(0.0)),
             geom_core::Size::fixture(iv0(0.5)),
@@ -50200,7 +50202,7 @@ let circle = Curve3::circle(
         );
         Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(n),
             arc: Some((circle, (iv0(v.0.min(v.1)), iv0(v.0.max(v.1))))),
             ends: ends.map(vertex),
@@ -51107,14 +51109,14 @@ stated: None,
     /// The second spiric over `t` as a wall rim of [`ring`], from vertex
     /// `ends[0]` at `t.0`.
     fn second_rim(n: u64, ends: [u64; 2], t: (f64, f64), plus: bool) -> Rim {
-let (carrier, w) = second_spiric();
+        let (carrier, w) = second_spiric();
         let at = |t: f64| {
             let [u, v] = ChartCurve::wall_for_tests(w).at(iv0(t));
             p2((mid(u), mid(v)))
         };
         Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(n),
             arc: Some((carrier, (iv0(t.0), iv0(t.1)))),
             ends: ends.map(vertex),
@@ -51483,7 +51485,7 @@ stated: None,
         };
         let rim = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(n),
             arc: Some((carrier, (iv0(t.0), iv0(t.1)))),
             ends: ends.map(vertex),
@@ -51771,13 +51773,13 @@ stated: None,
             t: (f64, f64),
             plus: bool,
         ) -> Rim {
-let at = |t: f64| {
+            let at = |t: f64| {
                 let [u, v] = ChartCurve::wall_for_tests(w).at(iv0(t));
                 (mid(u), mid(v))
             };
             Rim {
                 pair_chart: Default::default(),
-stated: None,
+                stated: None,
                 key: edge(n),
                 arc: Some((c, (iv0(t.0), iv0(t.1)))),
                 ends: ends.map(vertex),
@@ -51838,7 +51840,7 @@ stated: None,
             };
             let e = Rim {
                 pair_chart: Default::default(),
-stated: None,
+                stated: None,
                 key: edge(1),
                 arc: Some((end().0, (iv0(-b), iv0(-a)))),
                 ends: [vertex(2), vertex(1)],
@@ -51851,7 +51853,7 @@ stated: None,
             };
             let l = Rim {
                 pair_chart: Default::default(),
-stated: None,
+                stated: None,
                 key: edge(5),
                 arc: Some((
                     Curve3::line(p(W, ye(), W), geom_core::UnitVec3::checked(-ez())),
@@ -52259,7 +52261,7 @@ stated: None,
                 sense: geom_brep::FaceSense::ALONG,
                 edges: vec![Rim {
                     pair_chart: Default::default(),
-stated: None,
+                    stated: None,
                     key: edge(1),
                     arc: Some((self.carrier(), (iv0(0.0), iv0(TURN)))),
                     ends: [vertex(1), vertex(1)],
@@ -52601,7 +52603,7 @@ stated: None,
                 sense: geom_brep::FaceSense::ALONG,
                 edges: vec![Rim {
                     pair_chart: Default::default(),
-stated: None,
+                    stated: None,
                     key: edge(1),
                     arc: Some((
                         Curve3::line(origin(), geom_core::UnitVec3::exact_x()),
@@ -52893,7 +52895,7 @@ stated: None,
         let (s1, c1) = 1.0f64.sin_cos();
         let meridian = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(12),
             arc: Some((
                 Curve3::circle(
@@ -53135,7 +53137,7 @@ stated: None,
         );
         let r = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(1),
             arc: Some((
                 Curve3::circle(
@@ -53308,7 +53310,7 @@ stated: None,
         };
         let upper = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(10),
             arc: Some((
                 Curve3::circle(origin(), z, geom_core::Size::fixture(iv0(1.0)), x),
@@ -53319,7 +53321,7 @@ stated: None,
         };
         let small = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(11),
             arc: Some((
                 Curve3::circle(
@@ -53521,7 +53523,7 @@ stated: None,
         };
         let upper = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(10),
             arc: Some((
                 Curve3::circle(
@@ -53558,7 +53560,7 @@ stated: None,
         };
         let next = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(11),
             arc: Some((carrier, (iv0(0.0), iv0(o.sweep)))),
             ends: [vertex(1), vertex(3)],
@@ -54087,7 +54089,7 @@ stated: None,
         };
         let arc = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(10),
             arc: Some((
                 Curve3::circle(
@@ -54103,7 +54105,7 @@ stated: None,
         };
         let inner = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(11),
             arc: Some((
                 Curve3::circle(
@@ -54895,7 +54897,7 @@ stated: None,
         let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
         let arc = |axis: Vec3<Interval>, span: (f64, f64), ends: [u64; 2]| Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(10),
             arc: Some((
                 Curve3::circle(origin(), axis, geom_core::Size::fixture(iv0(1.0)), x),
@@ -54958,7 +54960,7 @@ stated: None,
         let b = Boundary {
             edges: vec![Rim {
                 pair_chart: Default::default(),
-stated: None,
+                stated: None,
                 key: edge(10),
                 arc: Some((circle(), (iv0(0.0), iv0(core::f64::consts::FRAC_PI_2)))),
                 ends: [vertex(1), vertex(2)],
@@ -55011,7 +55013,7 @@ stated: None,
         let yd = Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0));
         let rim = |c: Curve3<Interval>, span: (f64, f64), ends: [u64; 2]| Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(10),
             arc: Some((c, (iv0(span.0), iv0(span.1)))),
             ends: ends.map(vertex),
@@ -55385,7 +55387,7 @@ stated: None,
         curve.uses[0].plus = false;
         let rim_line = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(11),
             arc: Some((
                 Curve3::line(
@@ -55747,7 +55749,7 @@ stated: None,
         c.edges[2].uses[0].plus = false;
         let unread = |n: u64, ends: [u64; 2], arc, plus| Rim {
             pair_chart: Default::default(),
-key: edge(n),
+            key: edge(n),
             arc,
             stated: None,
             ends: ends.map(vertex),
@@ -56031,7 +56033,7 @@ key: edge(n),
         c.edges[2].uses[0].plus = false;
         let unread = |n: u64, ends: [u64; 2], arc, plus| Rim {
             pair_chart: Default::default(),
-key: edge(n),
+            key: edge(n),
             arc,
             stated: None,
             ends: ends.map(vertex),
@@ -56603,7 +56605,7 @@ key: edge(n),
     fn reflex_ruling_corner() -> Boundary {
         let ruling = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(10),
             arc: Some((
                 Curve3::line(on_cyl(1.0, 0.5), -geom_core::UnitVec3::exact_z()),
@@ -56623,7 +56625,7 @@ stated: None,
         };
         let parallel = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(12),
             arc: Some((
                 Curve3::circle(
@@ -56870,7 +56872,7 @@ stated: None,
     ) -> Boundary {
         let rim = |(key, ends): (u64, (u64, u64)), ((carrier, span), row): SeamArc| Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(key),
             arc: Some((carrier, (iv0(span.0), iv0(span.1)))),
             ends: [vertex(ends.0), vertex(ends.1)],
@@ -57071,7 +57073,7 @@ stated: None,
             );
             Rim {
                 pair_chart: Default::default(),
-stated: None,
+                stated: None,
                 key: edge(key),
                 arc: Some((carrier, span)),
                 ends: [vertex(1), vertex(end)],
@@ -57148,7 +57150,7 @@ stated: None,
                     .insert(vertex(2), on_cyl(core::f64::consts::PI, 0.75));
                 b.edges[1] = Rim {
                     pair_chart: Default::default(),
-stated: None,
+                    stated: None,
                     key: edge(11),
                     arc: Some((
                         Curve3::circle(
@@ -57865,9 +57867,9 @@ mod posed_rows {
         span: (f64, f64),
         u: Use,
     ) -> Rim {
-Rim {
+        Rim {
             pair_chart: Default::default(),
-key: edge(n),
+            key: edge(n),
             arc: Some((
                 Curve3::circle(centre, axis, geom_core::Size::fixture(iv0(radius)), u_ref),
                 (iv0(span.0), iv0(span.1)),
@@ -58871,7 +58873,7 @@ key: edge(n),
             let (p, q) = (vmid_point(on(u, v0)), vmid_point(on(u, v1)));
             Rim {
                 pair_chart: Default::default(),
-key: edge(n),
+                key: edge(n),
                 arc: Some(chord_segment(lift3(p), lift3(q))),
                 stated: None,
                 ends: ends.map(vertex),
@@ -59155,7 +59157,7 @@ key: edge(n),
         let ps = lonlat(sp);
         b.edges[0] = Rim {
             pair_chart: Default::default(),
-key: edge(1),
+            key: edge(1),
             arc: Some((c.clone(), (t0, iv0(tm)))),
             stated: None,
             ends: [vertex(1), vertex(4)],
@@ -59163,7 +59165,7 @@ key: edge(1),
         };
         b.edges.push(Rim {
             pair_chart: Default::default(),
-key: edge(4),
+            key: edge(4),
             arc: Some((c, (iv0(tm), t1))),
             stated: None,
             ends: [vertex(4), vertex(3)],
@@ -59461,7 +59463,7 @@ key: edge(4),
         let u = b.edges[0].uses[0].clone();
         b.edges[0] = Rim {
             pair_chart: Default::default(),
-key: edge(1),
+            key: edge(1),
             arc: Some((c.clone(), (t0, iv0(at_t)))),
             stated: None,
             ends: [vertex(1), vertex(3)],
@@ -59469,7 +59471,7 @@ key: edge(1),
         };
         b.edges.push(Rim {
             pair_chart: Default::default(),
-key: edge(3),
+            key: edge(3),
             arc: Some((c, (iv0(at_t), t1))),
             stated: None,
             ends: [vertex(3), vertex(2)],
@@ -59709,7 +59711,7 @@ key: edge(3),
         let tip = Point3::new(corner.x * 1.001, corner.y * 1.001, corner.z * 1.001);
         b.edges.push(Rim {
             pair_chart: Default::default(),
-key: edge(9),
+            key: edge(9),
             arc: Some(chord_segment(lift3(corner), lift3(tip))),
             stated: None,
             ends: [vertex(7), vertex(8)],
@@ -60586,7 +60588,7 @@ mod margin_rows {
                 .iter()
                 .map(|&(k, arc, ends)| Rim {
                     pair_chart: Default::default(),
-key: key(k),
+                    key: key(k),
                     arc: arc
                         .map(|(a, b)| chord_segment(p3(a[0], a[1], a[2]), p3(b[0], b[1], b[2]))),
                     stated: None,
@@ -60729,9 +60731,9 @@ mod margin_reach_rows {
 
     /// A line edge from `a` to `b`, used once, forward.
     fn line(k: u64, ends: [u64; 2], a: [f64; 3], b: [f64; 3]) -> Rim {
-Rim {
+        Rim {
             pair_chart: Default::default(),
-key: key(k),
+            key: key(k),
             arc: Some(chord_segment(pa(a), pa(b))),
             stated: None,
             ends: ends.map(key),
@@ -61798,9 +61800,9 @@ key: key(k),
     /// plane over `span`, used once by its face, its carrier held as the
     /// enclosures `r ± slack` so that it is no stored point.
     fn arc(k: u64, ends: [u64; 2], r: f64, slack: f64, span: (f64, f64)) -> Rim {
-Rim {
+        Rim {
             pair_chart: Default::default(),
-key: key(k),
+            key: key(k),
             arc: Some((
                 Curve3::Circle(geom::Circle::new(
                     geom::Frame::new(pa([0.0; 3]), va([0.0, 0.0, 1.0]), va([1.0, 0.0, 0.0])),
@@ -61871,7 +61873,7 @@ key: key(k),
     /// A whole circle of radius `r` about the `z` axis at height `z`,
     /// used once.
     fn ring(k: u64, v: u64, r: f64, z: f64) -> Rim {
-let mut rim = arc(k, [v, v], r, 0.0, (0.0, core::f64::consts::TAU));
+        let mut rim = arc(k, [v, v], r, 0.0, (0.0, core::f64::consts::TAU));
         rim.arc = Some((
             Curve3::Circle(geom::Circle::new(
                 geom::Frame::new(pa([0.0, 0.0, z]), va([0.0, 0.0, 1.0]), va([1.0, 0.0, 0.0])),
@@ -62553,9 +62555,9 @@ mod focal_rows {
     /// `t`, from vertex `ends[0]` to `ends[1]`; its carrier a stand-in
     /// out of every cell's reach, as the cylinder rows' is.
     fn section_rim(n: u64, ends: [u64; 2], image: &FocalImage<f64>, t: (f64, f64)) -> Rim {
-Rim {
+        Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(n),
             arc: Some((
                 Curve3::line(
@@ -62579,7 +62581,7 @@ stated: None,
     /// a rim's arc where it is `V`. Its carrier runs toward the greater
     /// moving coordinate, so the loop runs it forward only where `b`'s is.
     fn line_rim(n: u64, ends: [u64; 2], held: Axis, a: (f64, f64), b: (f64, f64)) -> Rim {
-let (s, c) = ALPHA.sin_cos();
+        let (s, c) = ALPHA.sin_cos();
         let plus = match held {
             Axis::U => b.1 > a.1,
             Axis::V => b.0 > a.0,
@@ -62613,7 +62615,7 @@ let (s, c) = ALPHA.sin_cos();
         };
         Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(n),
             arc: Some((carrier, span)),
             ends: ends.map(vertex),
@@ -62945,7 +62947,7 @@ stated: None,
         };
         let bare = |key, carrier, span, ends: [u64; 2]| Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key,
             arc: Some((carrier, span)),
             ends: ends.map(vertex),
@@ -63157,7 +63159,7 @@ stated: None,
         let f = (corner.0, corner.1 + 0.01);
         let w = Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: edge(12),
             arc: Some((
                 Curve3::line(origin(), geom_core::UnitVec3::exact_x()),
@@ -64923,7 +64925,7 @@ mod tied_rows {
             let boundary = Boundary {
                 edges: vec![Rim {
                     pair_chart: Default::default(),
-key: key(1),
+                    key: key(1),
                     arc: None,
                     stated: None,
                     ends: [key(ends[0]), key(ends[1])],
@@ -65581,10 +65583,10 @@ mod lens_reading_rows {
         arc: (Curve3<Interval>, (Interval, Interval)),
         plus: bool,
     ) -> Rim {
-use super::margin_rows::key;
+        use super::margin_rows::key;
         Rim {
             pair_chart: Default::default(),
-key: key(k),
+            key: key(k),
             arc: Some(arc),
             stated: None,
             ends: ends.map(key),
@@ -65861,7 +65863,7 @@ key: key(k),
         let p = |(x, y): (f64, f64)| Point3::new(iv0(x), iv0(y), iv0(0.0));
         let rim = |k: u64, ends: [u64; 2], arc| Rim {
             pair_chart: Default::default(),
-key: key(k),
+            key: key(k),
             arc: Some(arc),
             stated: None,
             ends: ends.map(key),
@@ -66211,7 +66213,7 @@ key: key(k),
         let whole = (iv0(0.0), iv0(TURN));
         let parallel = Rim {
             pair_chart: Default::default(),
-key: key(1),
+            key: key(1),
             arc: Some((
                 Curve3::Circle(geom::Circle::new(
                     geom::Frame::new(
@@ -66239,7 +66241,7 @@ key: key(1),
         };
         let section = Rim {
             pair_chart: Default::default(),
-key: key(2),
+            key: key(2),
             arc: Some((
                 Curve3::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(
@@ -67858,7 +67860,7 @@ mod crease_rows {
         let p = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
         let circle = |r: f64, n: u64| Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: key(n),
             arc: Some((
                 Curve3::circle(
@@ -68022,7 +68024,7 @@ stated: None,
         };
         let rim = |delta: f64| Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: key(2),
             arc: Some((
                 Curve3::circle(
@@ -68143,7 +68145,7 @@ stated: None,
         };
         let rim = |ends: [VertexKey; 2], span: f64, pa: f64, pb: f64| Rim {
             pair_chart: Default::default(),
-stated: None,
+            stated: None,
             key: key(2),
             arc: Some((
                 Curve3::circle(
