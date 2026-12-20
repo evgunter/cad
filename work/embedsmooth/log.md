@@ -487,3 +487,9 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
     - two gates;
     - a cone-apex `SliverRim` regression in mesh and editor-core, likely from bounding the arm over the whole edge.
 - 2026-12-17 — (GREEN, lane B, PR 9519) Pinned `a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval` at every ε on the departure refusal PR 8893 turned it to, and filed `the-departure-arm-refuses-a-pinned-corners-pole-pair-at-interval-where-f64-holds-it` (P2) here: hold the pair at `Interval` as `f64` does, or re-state the row. Take the pin out in that PR.
+- 2026-12-20 — PR 9514's census and the split of 9374's question 2.
+  - **Census at 2064dd0176:** applying the Span refusal broke 3 demos (lily, klein, projectbox), over Ev's threshold of 2.
+  - **One cause:** all 10 edges were loft/sweep wall junctions whose two walls held the junction column a few ulps apart, so no identity reached them.
+  - **Fixed in 9514** (cff9c20579, `pin_strips` in `sweep/src/skin.rs`). Those 3 demos now pass.
+  - **The refusal itself** then still breaks 1 demo (skinned) and 28 kernel rows, which are lofts that build today.
+  - **Decision:** the reader merges without the refusal. I took C7's refusal paragraph out of 9374 (30336892f3), noted on 9374 that Ev's answer stands and only its timing moves, and filed `an-unread-edge-is-left-unmarked-not-refused-at-rest` (P1, parked on 9514).
