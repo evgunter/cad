@@ -738,3 +738,47 @@ fn review_every_nodes_form_encloses_its_members() {
     assert!(forms > 0 && checks > 0, "the probe read no form");
     assert!(fails.is_empty(), "{}", fails.join("\n"));
 }
+
+/// **The read the review found lost under one chosen band stays settled
+/// under the meet**: the graph the review's differential drew as g901
+/// (seed `0x1234`), over `h` in `[−1.623, −0.623]`, less `−2.0119…`,
+/// reads `Positive`, as it does with the form's parts' band alone. Red
+/// where the range's band replaces the parts' band wherever its remainder
+/// is the smaller (the margin then reads `[−0.147, 3.012]`, undecided).
+#[test]
+fn review_the_read_one_chosen_band_lost_stays_settled() {
+    use Op::*;
+    let g = [
+        P(0),
+        Pi,
+        L(1.0),
+        Atan2(0, 1),
+        Sqrt(1),
+        L(-1.728_545_679_708_294e-6),
+        Sub(4, 0),
+        Cos(2),
+        Min(4, 5),
+        Floor(5),
+        Min(0, 0),
+        Mul(0, 0),
+        Add(7, 0),
+        LessSin(8),
+        Sqrt(12),
+        Sin(0),
+        Div(10, 15),
+        Sub(16, 12),
+        L(1.0),
+        Add(16, 0),
+        Atan2(0, 17),
+        Pi,
+        Neg(19),
+        L(-2.011_907_271_930_087_2),
+        Sub(22, 23),
+    ];
+    let bx = [(-1.623_026_583_541_980_4, -0.623_026_583_541_980_4)];
+    let (out, _) = with_session_rules(budget(), SymRules::shipped(), || {
+        let v = eval::<S>(&g, &params(&bx));
+        v[g.len() - 1].sign_within(band()).map(|d| d.sign)
+    });
+    assert_eq!(out.ok(), Some(Sign::Positive));
+}
