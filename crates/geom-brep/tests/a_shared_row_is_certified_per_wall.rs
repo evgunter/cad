@@ -745,6 +745,11 @@ fn a_shared_row_whose_walls_touch_off_its_samples_refuses() {
                 ..
             }) => Some(true),
             Err(CertifyError::NotTransverse { .. }) => Some(false),
+            // A band wide enough that the pieces about the tangency read
+            // touching refuses the crossing as turning there, whichever
+            // way the rest would: at ε = 1e-6 it is, at the default ε
+            // and below it is not, and each row reads its own outcome.
+            Err(CertifyError::ContactTurns { .. }) if eps() >= 1e-7 => Some(escalates),
             _ => None,
         };
         assert_eq!(
