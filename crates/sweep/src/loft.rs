@@ -1592,7 +1592,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         surface: Surface::Nurbs(Arc::clone(&walls[li][j][s])),
         // The skinned chart's normal points out of the material
         // (module docs).
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
 
     // ---- Phases 1–2: the bottom lamina and its hole rings, extrude's
@@ -1608,7 +1608,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     let mut body = built.begin_surgery();
     let bottom_cap = FaceSurface::New {
         surface: cap_plane(place_bottom.frame(), false, CapEnd::Start),
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let lamina_loops: Vec<&[SweptSeg<T>]> = bloops.iter().map(|segs| &segs[..]).collect();
     let lamina = crate::swept::lay_lamina(
@@ -1705,7 +1705,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         top_face,
         FaceSurface::New {
             surface: cap_plane(place_top.frame(), false, CapEnd::End),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )?;
 

@@ -68,7 +68,7 @@ fn tilted<T: Decide + crate::props::AtRestPolicy>(
                 surface: Surface::Plane {
                     frame: geom::Frame::new(origin, normal.map(|x| iv(sign * x)), u_ref.map(iv)),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the face takes its plane");

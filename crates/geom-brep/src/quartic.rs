@@ -112,6 +112,7 @@ fn cbrt<T: geom_core::Real>(x: T) -> T {
         u = u.sqrt().sqrt();
         acc = acc * u;
     }
+    // copysign-mint: asked — the real cube root takes its argument's sign
     acc.copysign(x)
 }
 
@@ -247,6 +248,8 @@ fn cubic_largest_real_root<T: geom_core::Real>(c2: T, c1: T, c0: T, three_real: 
     let big_b = p / (three * big_a);
     // `A − B` vanishes at `Q = 0`, so its sign transfer is continuous
     // there (the doc above).
+    // copysign-mint: asked — the Cardano root's sign transfer from Q; measured on the nominal
+    // documents
     let x = (big_a - big_b).copysign(T::zero() - q);
     let d = x - shift;
     let pair = (x / two + shift).powi(2) + T::from_f64(0.75) * (big_a + big_b).powi(2);
@@ -433,6 +436,7 @@ pub fn depressed_quartic_roots<T: Decide>(
     let mut found = 0usize;
     for (a, c) in [f0, f1] {
         let inner = a.powi(2) - four * c;
+        // question-mark: not-a-search — both quadratic factors' splits; every root is needed.
         match decide(rows.split(), Margin::over_lever(inner, lever), band)? {
             Sign::Negative => continue,
             Sign::Zero => return Err(Unsettled::Tangency.into()),

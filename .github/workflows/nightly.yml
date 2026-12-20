@@ -240,7 +240,7 @@ jobs:
         if: '!cancelled()'
         run: python3 scripts/nightly-attribution.py --selftest
   any-first-mutant:
-    # Every pin scripts/gates/any-climb-pins.counts names, run under the
+    # Every pin an `// any-climb: pin` marker names (scripts/gates/any-climb-pins.sh), run under the
     # first-refusal mutant (`--cfg any_first_mutant`): a pin that stays
     # green does not reach the answer past a kept rung, which the gate,
     # reading names only, cannot see. Its own build, so nightly.

@@ -84,10 +84,11 @@
 //!   or write fields tier 1 does not constrain. **The closure property
 //!   is the claim; a count of the doors is not** — an enumeration
 //!   frozen into this sentence is what rots as doors are added, and
-//!   `review_m1_pr5_internal::every_public_mutation_path_preserves_tier1`
-//!   checks the property against the real surface rather than against
-//!   this list, both spellings included, and a scope opened and never
-//!   closed fails there by name. `ring_move`'s case is the least
+//!   `scripts/gates/mutation-doors.sh` checks the property against the
+//!   real surface rather than against this list, both spellings
+//!   included (a door that does neither says why tier 1 survives it,
+//!   `// tier1: survives — WHY`), and a scope opened and never closed
+//!   fails there by name. `ring_move`'s case is the least
 //!   obvious of the asserting doors: it re-glues the per-shell
 //!   component partition, and the separating-curve argument lives in
 //!   its docs.
@@ -214,7 +215,7 @@
 //! let tol = Tol::witness();
 //! let mut body = Body::<f64>::new();
 //! // The skeletal body: one face whose outer loop is a lone vertex.
-//! let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true)?;
+//! let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)?;
 //! // Grow the lone vertex into a segment edge v → w (chord-line sugar;
 //! // a sweep would pass its own EdgeCurveSpec).
 //! let seg = body.mev_line(
@@ -285,7 +286,7 @@ pub enum FaceSurface<T: Real> {
         /// ([`EulerOpError::ApproxUncertified`]; [`FaceSurface::Slot`]).
         surface: Surface<T>,
         /// The material side against `surface`'s chart normal.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// Mint the new face's surface slot as `slot`, which its own door
     /// made ([`crate::SurfaceSlot`]): the one way an approximating
@@ -294,7 +295,7 @@ pub enum FaceSurface<T: Real> {
         /// The slot to mint.
         slot: SurfaceSlot<T>,
         /// The material side against the slot's chart normal.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// Mint a pending surface slot for the new face
     /// ([`crate::SurfaceSlot::pending`]): the face
@@ -303,7 +304,7 @@ pub enum FaceSurface<T: Real> {
     Pending {
         /// The provisional material side; a pending slot has no chart
         /// normal to state it against.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// Share an existing surface key (identical-by-construction
     /// surfaces keep one key — the ratified no-face-merging story's
@@ -312,7 +313,7 @@ pub enum FaceSurface<T: Real> {
         /// The existing surface key.
         key: SurfaceKey,
         /// The material side against `key`'s chart normal.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
 }
 
@@ -525,7 +526,7 @@ pub(crate) struct ResolvedFace {
     /// ([`Body::same_chart`]) — the answer the pcurve rows take too.
     pub(crate) on_parent_chart: bool,
     /// The bit the face carries.
-    pub(crate) sense: bool,
+    pub(crate) sense: geom_brep::FaceSense,
 }
 
 /// Where [`Body::mev`](crate::construction::Construct::mev) acts: the site addressing for "make edge,
@@ -849,7 +850,7 @@ impl EdgeSubject {
 impl fmt::Display for EdgeSubject {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Keyed(edge) => write!(f, "edge {edge:?}"),
+            Self::Keyed(edge) => write!(f, "edge {edge}"),
             Self::Minted => f.write_str("the minted edge"),
         }
     }
@@ -1704,6 +1705,8 @@ impl EulerOpError {
                 // A stored row re-certified over a child is the
                 // split's own construction, ended at a build at every
                 // door that reports the split.
+                // reads-at: build — a stored row re-certified over a child is the split's
+                // construction, ended at a build
                 read_at(error, geom_brep::recourse::at_build(at))
             ),
             Self::SplitJointUndecided {
@@ -1817,7 +1820,7 @@ impl fmt::Display for BadArgument {
             }
             Self::NotMates { he1, he2 } => write!(
                 f,
-                "half-edges {he1:?} and {he2:?} are not the two halves of one edge"
+                "half-edges {he1} and {he2} are not the two halves of one edge"
             ),
         }
     }
@@ -2214,10 +2217,11 @@ fn is_endpoint_residual(error: CertifyError) -> bool {
 impl<T: Decide> Body<T> {
     /// The door [`Construct::mvfs`](crate::construction::Construct::mvfs) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — Euler operator
     pub(crate) fn mvfs(
         &mut self,
         point: Point3<T>,
-        sense: bool,
+        sense: geom_brep::FaceSense,
     ) -> Result<MvfsCreated, EulerOpError> {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
@@ -2299,6 +2303,14 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mev`](crate::construction::Construct::mev) forwards to;
     /// documented there.
+    // pcurve-posture: Maintains — Euler operator: on every face that its two new halves join whose
+    // rows were complete, or whose only gaps a null edge holds open, re-mints the loops it rewires
+    // that run through no null edge before it mutates and keeps the rest (`pcurves::site_rows`), so
+    // no row it could have staled survives; the face leaves as it was found — complete, or complete
+    // but for the loops a null edge holds open — or rowless where the closed-form lane cannot mint
+    // it; where the pass would refuse, this clears and returns `Ok`. An unminted face, or one
+    // half-minted any other way, which the pass would mint, is left as found; a spline chart
+    // refuses typed on a complete face and leaves a held-open one as found
     pub(crate) fn mev(
         &mut self,
         site: MevSite,
@@ -2338,6 +2350,7 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mev_line`](crate::construction::Construct::mev_line) forwards to;
     /// documented there.
+    // pcurve-posture: Maintains — Euler operator (sugar over `mev`)
     pub(crate) fn mev_line(
         &mut self,
         site: MevSite,
@@ -2423,6 +2436,12 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mef`](crate::construction::Construct::mef) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — Euler operator, and a run re-parenting: the run `[he1 .. he2)` it
+    // moves onto the new face keeps its rows where that face is on the old face's chart
+    // (`Body::same_chart`) and the same side of it (`Body::sides_agree`) and loses them where it is
+    // not (`Body::drop_rows`). The two halves it mints get their rows at the site, as `mev`'s do:
+    // the old face is re-minted when the site mint selects it, and so is the new face, its run
+    // walked in the new face's chart; a spline chart other than the old face's keeps the drop
     pub(crate) fn mef(
         &mut self,
         site: MefSite,
@@ -2462,6 +2481,7 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mef_chord`](crate::construction::Construct::mef_chord) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — Euler operator (sugar over `mef`)
     pub(crate) fn mef_chord(&mut self, site: MefSite, tol: Tol) -> Result<MefCreated, EulerOpError>
     where
         T: crate::props::AtRestPolicy,
@@ -2854,6 +2874,9 @@ impl<T: Decide> Body<T> {
         loop_key: LoopKey,
     ) -> Result<(VertexKey, PointKey), EulerOpError> {
         let loop_data = lookup(&self.loops, loop_key, EntityId::Loop, Arg("loop"))?;
+        // loop-discard: audited — a precondition refused by name, not a discard — the operator acts
+        // on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the
+        // loop
         let LoopBoundary::Empty { vertex: v } = loop_data.boundary else {
             return Err(EulerOpError::LoopNotEmpty { r#loop: loop_key });
         };
@@ -3191,6 +3214,9 @@ impl<T: Decide> Body<T> {
     {
         // ---- Preconditions. ----
         let loop_data = lookup(&self.loops, loop_key, EntityId::Loop, Arg("loop"))?;
+        // loop-discard: audited — a precondition refused by name, not a discard — the operator acts
+        // on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the
+        // loop
         let LoopBoundary::Empty { vertex: v } = loop_data.boundary else {
             return Err(EulerOpError::LoopNotEmpty { r#loop: loop_key });
         };
@@ -4130,7 +4156,7 @@ impl<T: Decide> Body<T> {
         &self,
         spec: &FaceSurface<T>,
         parent: FaceKey,
-        (parent_surface, parent_sense): (SurfaceKey, bool),
+        (parent_surface, parent_sense): (SurfaceKey, geom_brep::FaceSense),
         side: ParentSide,
     ) -> Result<ResolvedFace, EulerOpError> {
         if let FaceSurface::Shared { key, .. } = spec
@@ -4159,8 +4185,8 @@ impl<T: Decide> Body<T> {
                 if on_parent_chart && sense != derived {
                     return Err(EulerOpError::SenseContradictsChart {
                         face: parent,
-                        stated: sense,
-                        derived,
+                        stated: sense.same_sense(),
+                        derived: derived.same_sense(),
                     });
                 }
                 sense
@@ -4514,7 +4540,7 @@ impl<T: Decide> Body<T> {
     fn mint_loop_and_face(
         &mut self,
         surface: SurfaceKey,
-        sense: bool,
+        sense: geom_brep::FaceSense,
         shell: ShellKey,
         provenance: &Provenance,
     ) -> (LoopKey, FaceKey) {
@@ -5018,7 +5044,9 @@ mod tests {
     #[test]
     fn mvfs_creates_the_skeletal_body() {
         let mut body = Body::<f64>::new();
-        let c = body.mvfs(Point3::new(1.0, 2.0, 3.0), true).unwrap();
+        let c = body
+            .mvfs(Point3::new(1.0, 2.0, 3.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         assert_eq!(validate(&body), Ok(()));
 
         let vertex = body.get_vertex(c.vertex).unwrap();
@@ -5057,7 +5085,7 @@ mod tests {
     #[test]
     fn lone_mev_grows_a_segment() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let site = MevSite::Lone {
             r#loop: seed.r#loop,
         };
@@ -5114,7 +5142,7 @@ mod tests {
     #[test]
     fn strut_mev_splices_plus_then_minus_before_he1() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -5167,7 +5195,7 @@ mod tests {
     /// the plus half of one spoke, minted in that order).
     fn four_spoke_star() -> (Body<f64>, MvfsCreated, [MevCreated; 4]) {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let a = body
             .mev_line(
                 MevSite::Lone {
@@ -5285,7 +5313,9 @@ mod tests {
     /// body that can hold a `Chart` or an `Intersection` description.
     fn described_pillow(tol: Tol) -> (Body<f64>, MevCreated, crate::construction::MefCreated) {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -5314,7 +5344,7 @@ mod tests {
                 ),
                 FaceSurface::New {
                     surface: plane,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )
@@ -5411,7 +5441,9 @@ mod tests {
     fn the_gate_carries_and_refuses_a_circle_under_a_scaffold_description() {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let circ = body
             .mef_chord(
                 MefSite::Lone {
@@ -5430,7 +5462,9 @@ mod tests {
     fn null_strut_on_a_segment() -> (Body<f64>, MevCreated, MevCreated) {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -5536,7 +5570,7 @@ mod tests {
         let tol = Tol::witness();
         let here = Point3::new(1.0, 2.0, 3.0);
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(here, true).unwrap();
+        let seed = body.mvfs(here, geom_brep::FaceSense::ALONG).unwrap();
         let nul = body
             .mev_null(
                 MevSite::Lone {
@@ -6207,7 +6241,7 @@ mod tests {
         // doctest): at the seed vertex v the orbit is [p, hp2] with p in
         // the new face's loop and hp2 in the old loop.
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -6272,7 +6306,7 @@ mod tests {
     #[test]
     fn self_loop_mef_makes_a_one_edge_circular_face() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -6322,7 +6356,7 @@ mod tests {
         // Mäntylä Fig. 9.8(b): lone dot ⇒ circle through the dot — one
         // self-loop edge, two one-half-edge loops, two faces.
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let circ = body
             .mef_chord(
                 MefSite::Lone {
@@ -6466,7 +6500,7 @@ mod tests {
         let surface_c = body.add_pending_surface();
         let face_c = body.add_face(
             Face {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 surface: surface_c,
                 outer: loop_c,
                 rings: vec![],
@@ -6747,7 +6781,7 @@ mod tests {
     /// vertex, through `seg+`, which starts at the segment's other end.
     fn torn_strutted_segment() -> (Body<f64>, MevCreated, MevCreated) {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -7133,7 +7167,7 @@ mod tests {
         body: &mut Body<f64>,
         with_failures: bool,
     ) -> (MvfsCreated, MevCreated, MefCreated, MevCreated, MefCreated) {
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         if with_failures {
             // Stale loop key.
             let err = body

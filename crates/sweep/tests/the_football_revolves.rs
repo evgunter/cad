@@ -594,7 +594,7 @@ fn a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it() {
             };
             let got = geom_brep::props::boundary_material_sign_holding(s, &loops, &held, band);
             let want = if encodes {
-                geom_brep::props::MaterialSign::Encoded(if f.sense {
+                geom_brep::props::MaterialSign::Encoded(if f.sense.same_sense() {
                     geom_core::Sign::Positive
                 } else {
                     geom_core::Sign::Negative
@@ -602,7 +602,7 @@ fn a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it() {
             } else {
                 geom_brep::props::MaterialSign::Unencoded
             };
-            assert_eq!(got, Ok(want), "{what}: sense {}", f.sense);
+            assert_eq!(got, Ok(want), "{what}: sense {}", f.sense.same_sense());
         }
         assert_eq!(sheets, 1, "{what}: one sheet face");
     }

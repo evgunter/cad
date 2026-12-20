@@ -351,13 +351,13 @@ pub(crate) fn split_faces_at_equator(body: &mut Body<f64>, tol: Tol) {
         let p = pole;
         let w = p.cross(a);
         let mut ang = b.dot(w).atan2(b.dot(a));
-        if !face.sense {
+        if !face.sense.same_sense() {
             ang = -ang;
         }
         if ang <= 0.0 {
             ang += std::f64::consts::TAU;
         }
-        let axis = if face.sense { p } else { -p };
+        let axis = face.sense.signed(p);
         let circle = Curve3::circle(center, axis, geom_core::Size::fixture(radius), a);
         let spec = EdgeCurveSpec::arc_of_circle(circle, 0.0, ang)
             .unwrap()

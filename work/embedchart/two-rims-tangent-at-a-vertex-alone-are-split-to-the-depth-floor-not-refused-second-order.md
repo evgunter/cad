@@ -95,3 +95,23 @@ This witness was carried by
 measure. The plane's four walls at `V` are unread in every refused ask, to
 depth 11 or so, but never refuse: the carrier arm certifies each of their
 pairs by the plane's carrier once the partner is presented.
+
+## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
+
+CHANGED. Through the census door of `embedchart/run-junction-measure-final` `a9195069a8` (clearance.rs and validate.rs only), dev opt-level 1, on `embedchart/p2-triage-measure`, `f64`. The first witness no longer refuses.
+The second refuses half as often, and it also reads `Crosses`:
+
+| test | before (refused / asked) | now |
+|---|---|---|
+| `a_cylinder_through_a_hole_tangent_to_its_wall::…_by_pose` | 48 / 416 | 392 E / 24 C / 0 R |
+| `a_cylinder_through_a_hole_tangent_to_its_wall::…_beside_other_holes` | 12 / 112 | 100 E / 12 C / 0 R |
+| `a_cylinder_through_a_hole_tangent_to_its_wall::…_turned` | 18 / 150 | 144 E / 6 C / 0 R |
+| `a_closed_conic_in_the_partners_face::a_boss_over_two_holes_tangent_outside_with_no_vertex_at_either_touch` | 16 / 80 | 80 E / 0 R |
+| `sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op` | 18 / 180 (6 `Departure` at `V`, 12 `Budget`) | 162 E / 9 C / 9 R (8 `Budget(Depth 40)`, 1 `Departure` at `10v1`) |
+
+The `Crosses` on the cylinder tests are the 24, 12 and 6 that the row
+calls honest. The 9 `Crosses` on the slanted rims are
+`Coincidence` at 1.8e-15 to 5.7e-10, on `2v3` × `4v1`, `4v1` × `9v1`,
+`3v1` × `8v15` and `4v1` × `6v7`. The row's account of that test does not
+mention them, and they were not traced. What moved the counts was not
+bisected.

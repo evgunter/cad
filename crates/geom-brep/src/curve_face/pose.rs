@@ -847,7 +847,7 @@ fn reaches<T: Decide>(
     let in_band = PoseRefusal::in_band(PoseRung::Kappa);
     let reach = graze_reach(&g, band);
     let place = span.place_root(g.at, |_, run| on(run), band);
-    if place.map_err(&in_band)? == crate::curve_pair::RootPlace::Past {
+    if matches!(place.map_err(&in_band)?, crate::curve_pair::RootPlace::Past) {
         // The reach's overlap with the span, `h + r − |at − m|` where it
         // is partial (`m`, `h` the span's middle and half-length): largest
         // at the copy of the reach nearest the middle, which is where a

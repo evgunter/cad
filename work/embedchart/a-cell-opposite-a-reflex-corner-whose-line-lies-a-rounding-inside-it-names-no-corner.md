@@ -2,10 +2,13 @@
 id: a-cell-opposite-a-reflex-corner-whose-line-lies-a-rounding-inside-it-names-no-corner
 kind: issue
 title: A cell opposite a reflex chart corner whose line lies a rounding of the grid inside it names no corner and is split to the depth floor
-status: open
+status: closed
 opened: 2026-12-05
 priority: P2
 cost: M
+closed: 2026-12-17
+branch: embedchart/p2-triage
+pr: 9544
 ---
 
 
@@ -92,3 +95,17 @@ reading): a corner is cut only where the cut line's enclosure is within
 the touch of the cut (`line_on_side` on the face-side half), else the
 cell is halved; that restored `the_vertex_on_the_box_face_at_interval`,
 which the ungated side cut refused, and kept this row's pose `Embedded`.
+
+## Closed by `embedchart/p2-triage` (2026-12-17)
+
+Re-measured on main `bf4bee2c0d` through the census door of `embedchart/run-junction-measure-final` `a9195069a8` (clearance.rs and validate.rs only), dev opt-level 1, on `embedchart/p2-triage-measure`.
+`sweep::all a_reflex_corner_on_a_cells_side::the_notched_half_donut_is_embedded_at_f64`
+passes. At `f64` all 6 asks are `Embedded`, the mirrored pose among them,
+so the witness's refusal on `4v1` × `7v5` across `18v1` is gone. At
+`Interval`, 2 asks are `Embedded` and 4 are refused
+`Uncertified { 4v1, 7v5, Edge(18v1), Departure }`. Those 4 are the
+test's own `Interval` pins, and its docs put them on EMBEDSMOOTH's
+reach-and-touch row, not this one. The section above dated 2026-12-10
+records `embedsmooth/iso-mint`'s `corner_cut` as the change. That was not
+bisected. The `zero_of` reading the row describes (no corner named for a
+line a rounding inside the cell) is unchanged, by inspection.

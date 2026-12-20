@@ -2,11 +2,12 @@
 id: a-cell-holding-its-faces-whole-closed-boundary-is-never-halved-past-the-lean-bound
 kind: issue
 title: A cell holding its face's whole closed boundary is never halved past the lean bound, so its partner is halved to the pair budget (the cut funnels)
-status: open
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: M
 refs: [a-needle-funnel-cut-at-its-apex-runs-out-of-pairs-between-a-cone-stuck-at-an-edge-and-a-plane-local-beside-the-apex, lean-is-re-derived-under-the-per-cell-depth-floor]
+closed: 2026-12-15
 ---
 
 
@@ -118,3 +119,35 @@ a `Local` failure on any face. A disc differs only in that leaning past
 the bound on it keeps the notched rod green, where leaning on every face
 turns it red. A narrower rule, such as the cell holding the whole closed
 edge, did not move the funnel (above).
+
+## Closed (2026-12-15, `embedwalk/funnel-rest`)
+
+The remaining refusals were traced on main `2bc8597ba0`. The harness was
+the gate-log harness (EMBEDWALK's `embedwalk/budget-remeasure-instrument`,
+cherry-picked) plus a census of every touching split: faces, arm,
+`Refine`, both sides' readings, each cell's size against the band, and
+the halved cell's reach and axis. Both ran on probe branches only. The
+`1e-12` needle cone, which ran past the old 900 s cap, was traced in
+full under a 3,000 s cap. None of what refuses is this row's class, a
+side the lean bound starves. Each part is filed where it belongs:
+
+- **The cut needle cone below the cut** (`2v1`/`4v3`): `Budget(Pairs)`
+  at the default ε (3°, tilt 1.5, spin 0) and on all 8 poses at
+  `1e-12`. Every split has `refine` `None`, so no lean rule reaches it.
+  Its long cone cells are halved round the cone by window fraction.
+  Halving them by reach embeds them at the default ε, but it turns five
+  cone-apex rows red. Filed P1 with `design`:
+  `a-cone-cell-whose-speed-varies-eightfold-is-halved-by-window-fraction-so-a-long-cell-beside-a-cut-near-the-apex-is-halved-round-the-cone`.
+- **The cut tips** (`1v3`/`5v1`): `Budget(Pairs)` at 3°, tilt 1.5,
+  spin 0 at the default ε and `1e-6`, and on 7 of 8 poses at `1e-12`.
+  The cells are one to ten bands across, both presented, and halved
+  evenly. Filed on EMBEDCONE:
+  `a-needle-cone-cut-a-hundred-thousand-eps-from-its-apex-is-refused-against-its-cut-ellipse-in-cells-a-few-bands-across`.
+- **The needle funnel at `1e-6`**: the unit funnel now embeds all 127
+  asks. The needle funnel is cut where it is a few bands across. Its
+  refusals are dominated by the disc lean, which halves disc cells to
+  10⁻⁴ bands, but bounding the lean at the band does not move them. A
+  dated section is on EMBEDCONE's
+  `a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget`.
+- PR 9027's `Sliver` on the tip at the default ε now reads
+  `Budget(Pairs)` on main. It is the tip row's pair.

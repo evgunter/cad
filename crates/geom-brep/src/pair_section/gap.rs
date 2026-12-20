@@ -128,8 +128,8 @@ use geom_core::{
     rounding_charge,
 };
 
-use crate::ladder::{Answering, Climb, Rung, climb};
 use crate::piece::{Side, Taylor, sign_change};
+use geom_core::ladder::{Answering, Climb, Rung, climb};
 
 /// The cells the first cut makes of the turn.
 const GAP_START: usize = 32;

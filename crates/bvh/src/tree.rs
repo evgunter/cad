@@ -119,6 +119,8 @@ impl Bvh {
     ///
     /// Deterministic (D9): the item order is the iterator's order, and
     /// that is the input index every query answers in.
+    // sole-bounds: payload — the `T: Bounds` construction door: it reads brackets only through
+    // `Aabb::from_points` above, so the endpoints land in an f64 `Aabb` and stop
     pub fn build_bounded<T: geom_core::Bounds, P, I>(items: I, pad: f64) -> Self
     where
         P: IntoIterator<Item = geom_core::Point3<T>>,

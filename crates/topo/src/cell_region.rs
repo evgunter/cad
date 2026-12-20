@@ -10,7 +10,7 @@
 //!    station whose radius bounds the patch's enclosure. Every
 //!    non-seam boundary edge, and every vertex of the face, is decided
 //!    clear of that ball in metres, each on its own carrier
-//!    (`splitting::containment::arc_distance_floor`: a line or a
+//!    (`containment::arc_distance_floor`: a line or a
 //!    circle by its cover's nearest distance, any other carrier by that
 //!    and then piece by piece). An edge's 3-D box is never read: a
 //!    long diagonal edge's box covers every cell beside it. So is every
@@ -51,9 +51,9 @@ use geom_core::{Band, CertifiedBounds, Decide, Margin, Point3, Sign};
 
 use crate::Body;
 use crate::contain::{CurvedPlacement, FaceContainment, Station, contfp, station_placement};
+use crate::containment::arc_distance_floor;
 use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
-use crate::splitting::containment::arc_distance_floor;
 use crate::validate::decide;
 
 /// The rows a feature is decided clear of a patch's ball on: metres
@@ -74,7 +74,7 @@ const ARC_ROWS: FloorRows = FloorRows {
 };
 
 /// **The rows an arc's distance floor is decided on**, one per carrier
-/// it reads ([`crate::splitting::containment::ArcFloor::clears_as`]).
+/// it reads ([`crate::containment::ArcFloor::clears_as`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FloorRows {
     /// A line edge's.
@@ -377,6 +377,8 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         stops.push(BoundaryStop::Vertex(
             body.member_point(&member).map(Interval::from_certified),
         ));
+        // loop-discard: audited — the lone vertex's point is a stop already, pushed on the line
+        // before, and it has no edge to lift
         let BoundaryMember::Edge { edge: e, .. } = member else {
             continue;
         };

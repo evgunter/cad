@@ -53,8 +53,8 @@ impl PolygonOrientation {
     /// `sense` is a `Face::sense` the caller resolved, never a decided
     /// sign.
     #[must_use]
-    pub fn of_face(sense: bool) -> Self {
-        if sense {
+    pub fn of_face(sense: crate::FaceSense) -> Self {
+        if sense.same_sense() {
             Self::CounterClockwise
         } else {
             Self::Clockwise
@@ -304,7 +304,11 @@ mod tests {
             ];
             let cw = [ccw[3], ccw[2], ccw[1], ccw[0]];
             for sense in [true, false] {
-                let outward = OutwardNormal::from_chart(surface.normal(u, v), sense).vec();
+                let outward = OutwardNormal::from_chart(
+                    surface.normal(u, v),
+                    crate::FaceSense::of_same_sense(sense),
+                )
+                .vec();
                 for (polygon, drawn) in [
                     (ccw, PolygonOrientation::CounterClockwise),
                     (cw, PolygonOrientation::Clockwise),
@@ -324,7 +328,8 @@ mod tests {
                     );
                     assert_eq!(
                         interior_left > 0.0,
-                        drawn == PolygonOrientation::of_face(sense),
+                        drawn
+                            == PolygonOrientation::of_face(crate::FaceSense::of_same_sense(sense)),
                         "{name}, sense {sense}: a {drawn:?} polygon bounds the face \
                          exactly when the rule names that orientation ({interior_left:e})"
                     );
@@ -345,9 +350,17 @@ mod tests {
                 continue;
             }
             for sense in [true, false] {
-                let chart = OutwardNormal::from_chart(surface.normal(u, v), sense).vec();
-                let implicit =
-                    crate::implicit_outward_normal(&surface, sense, surface.eval(u, v)).vec();
+                let chart = OutwardNormal::from_chart(
+                    surface.normal(u, v),
+                    crate::FaceSense::of_same_sense(sense),
+                )
+                .vec();
+                let implicit = crate::implicit_outward_normal(
+                    &surface,
+                    crate::FaceSense::of_same_sense(sense),
+                    surface.eval(u, v),
+                )
+                .vec();
                 assert!(
                     chart.dot(implicit) > 0.99,
                     "{name}, sense {sense}: chart {chart:?} against implicit {implicit:?}"

@@ -2,10 +2,11 @@
 id: geom-brep-ladder-re-export-awaits-its-callers
 kind: issue
 title: geom_brep::ladder is a transitional re-export of geom_core::ladder: two paths to one item until its callers move
-status: open
+status: closed
 opened: 2026-11-09
 priority: P3
 cost: C
+closed: 2026-12-16
 ---
 
 
@@ -56,3 +57,7 @@ gate reads `crates/` only, so these are listed here):
 
 `a-walk-refusals-standing-lives-on-the-ladder-not-its-type` names the
 old path only in its record of what was moved.
+
+## Closed (CIW, branch `census/ladder-re-export`, 2026-12-16)
+
+The move is finished. Every `geom_brep::ladder` spelling under `crates/` now reads `geom_core::ladder`: topo 116, sweep 2, and geom-brep's integration tests 1. geom-brep's own `crate::ladder` spellings were changed the same way. The re-export in `crates/geom-brep/src/lib.rs` is deleted, along with `scripts/gates/ladder-re-export-callers.sh` and its register, and `rung-holds-one-home.sh`'s `LADDER` no longer accepts `geom_brep::`. The open rows listed above were re-spelled to the new path. The closed rows are left as they were.

@@ -466,7 +466,11 @@ the other face's carrier to the other, each side decided past the
 band, the path inside its face and every point where it can meet
 that carrier inside the other face; `[topology.tiers]`). A pair that is
 neither certified, separated nor shown to cross is split, and refuses
-typed at the walk's budgets. The clearance question between two scopes is metric only:
+typed at the walk's budgets; under the injectivity question two faces
+that share nothing are first read as one bracket of their least
+distance, refined against the band, which parts them past it, refuses
+typed, unsplit, at the band or at the bracket's own budget, and leaves
+them to the walk otherwise. The clearance question between two scopes is metric only:
 scopes that meet are at distance 0, with the witness named on the
 shared cell.
 

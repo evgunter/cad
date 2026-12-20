@@ -123,8 +123,7 @@ use geom_core::Tol;
 /// payload-free tag enum, that tag's `ALL` (every variant, in
 /// declaration order), and the payload → tag read-back method. The tag
 /// is spelled as an `enum` item at each call site so that a reader
-/// searching for its declaration — and `pncad-py`'s prose census, which
-/// resolves `profile::Verb` by one — finds it under its own name.
+/// searching for its declaration finds it under its own name.
 ///
 /// Its callers are `target_forms!`, `arc_modes!` and
 /// `transition_table!`. Each declares its payload enum from the same

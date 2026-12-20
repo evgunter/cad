@@ -731,6 +731,7 @@ pub(crate) struct FrameBox<T> {
 /// are exact for a box clear of the cut; a box reaching `x ≤ 0` answers
 /// the whole period, through the selection rather than a branch.
 fn atan2_range<T: Real>(x: (T, T), y: (T, T)) -> (T, T) {
+    // atan2: chart — the chart's own closed form
     let corners = [
         y.0.atan2(x.0),
         y.0.atan2(x.1),
@@ -1161,6 +1162,7 @@ impl<T: SpanLocate> ProjectedImage<T> {
                         add(scale(b.z, cos), scale(scale(rho, self.chart.sigma()), sin))
                     }
                     ProjectedChart::Sphere => {
+                        // atan2: chart — the chart's own closed form
                         let c = [
                             b.z.0.atan2(rho.0),
                             b.z.0.atan2(rho.1),

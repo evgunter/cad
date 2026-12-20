@@ -2437,3 +2437,11 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - the far end's `leaves_curve` check is pinned only by the slow fuzzer;
   - the rows' "Red if" lines, and "both faces" (the cylinder alone carries the needle);
   - the needle's stand-down.
+- 2026-12-16 (EMBEDWALK's orchestrator) — **PR 9420 merged** at `cdf3086430` (H/DUAL, FF). The fix pass took every adjudicated item:
+  - R2's `S_ret60`, `S_curl` and `S_reflex_curved` as rows;
+  - a periodic-chart row;
+  - every "Red if" matched to a red mutant;
+  - `far_end_of` shared by `far_through` and `far_read`;
+  - the needle's stand-down narrowed.
+
+  Measurement settled the order-two contradiction for R1. The gate is green on `2aec542d79`. The second-reviewer row rode last (`faeae02642`). The 1° needle is `Embedded`, and its row is closed. The residue is P3 `a-short-curved-edge-read-as-a-wall-image-or-a-run-is-read-from-one-end-only`.

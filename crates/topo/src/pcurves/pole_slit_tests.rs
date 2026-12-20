@@ -46,7 +46,7 @@ fn slit_cap_with(
     let tol = Tol::witness();
     let v0 = 0.5;
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(at(0.0, v0), true).unwrap();
+    let seed = body.mvfs(at(0.0, v0), geom_brep::FaceSense::ALONG).unwrap();
     let sphere = body
         .set_face_surface(
             seed.face,
@@ -59,7 +59,7 @@ fn slit_cap_with(
                     ),
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -105,7 +105,7 @@ fn slit_cap_with(
             rim(PI, 2.0 * PI),
             FaceSurface::Shared {
                 key: sphere,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -174,7 +174,7 @@ fn slit_cap_with(
             },
             FaceSurface::Shared {
                 key: sphere,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -336,7 +336,7 @@ pub(crate) fn cylinder_patch_turned(
     let tol = Tol::witness();
     let p = |u: f64, z: f64| Point3::new(u.cos(), u.sin(), z);
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(p(0.0, 0.0), true).unwrap();
+    let seed = body.mvfs(p(0.0, 0.0), geom_brep::FaceSense::ALONG).unwrap();
     let cylinder = body
         .set_face_surface(
             seed.face,
@@ -349,7 +349,7 @@ pub(crate) fn cylinder_patch_turned(
                     ),
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -439,7 +439,7 @@ pub(crate) fn cone_patch_turned(turn: f64) -> Result<Body<f64>, super::PcurveMin
     let tol = Tol::witness();
     let p = |u: f64, z: f64| Point3::new(z * alpha.tan() * u.cos(), z * alpha.tan() * u.sin(), z);
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(p(0.0, z0), true).unwrap();
+    let seed = body.mvfs(p(0.0, z0), geom_brep::FaceSense::ALONG).unwrap();
     let cone = body
         .set_face_surface(
             seed.face,
@@ -452,7 +452,7 @@ pub(crate) fn cone_patch_turned(turn: f64) -> Result<Body<f64>, super::PcurveMin
                     ),
                     half_angle: geom::HalfAngle::fixture(alpha),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -564,13 +564,13 @@ pub(crate) fn prism_patch_across_the_seam() -> Result<(Body<f64>, FaceKey), supe
         .collect();
     let net = geom::NurbsSurface::new(ku, kv, control, vec![1.0; 8]).unwrap();
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(at(c2, 0.0), true).unwrap();
+    let seed = body.mvfs(at(c2, 0.0), geom_brep::FaceSense::ALONG).unwrap();
     let wall = body
         .set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: Surface::Nurbs(std::sync::Arc::new(net)),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -726,13 +726,13 @@ pub(crate) fn prism_patch_across_the_v_seam() -> Result<(Body<f64>, FaceKey), su
         .collect();
     let net = geom::NurbsSurface::new(ku, around(), control, vec![1.0; 8]).unwrap();
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(at(c2, 0.0), true).unwrap();
+    let seed = body.mvfs(at(c2, 0.0), geom_brep::FaceSense::ALONG).unwrap();
     let wall = body
         .set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: Surface::Nurbs(std::sync::Arc::new(net)),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1103,7 +1103,7 @@ fn a_sphere_patch_anywhere_in_latitude_reads_in_the_charts_region() {
         let (flip, sh) = if far { (-1.0, PI) } else { (1.0, 0.0) };
         let (u0, u1) = (0.0_f64, 1.0_f64);
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(u0, va), true).unwrap();
+        let seed = body.mvfs(p(u0, va), geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
@@ -1111,7 +1111,7 @@ fn a_sphere_patch_anywhere_in_latitude_reads_in_the_charts_region() {
                     frame: geom::Frame::new(o, z, Vec3::unit_x()),
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1267,12 +1267,14 @@ fn a_one_edge_loops_split_closes_on_its_children() {
     for (name, surface, carrier) in cases {
         for t in [1.0, 3.0, 5.0, 5.5, 6.0] {
             let mut body = Body::<f64>::new();
-            let seed = body.mvfs(carrier.eval(0.0), true).unwrap();
+            let seed = body
+                .mvfs(carrier.eval(0.0), geom_brep::FaceSense::ALONG)
+                .unwrap();
             body.set_face_surface(
                 seed.face,
                 FaceSurface::New {
                     surface: surface.clone(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();

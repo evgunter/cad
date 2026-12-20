@@ -31,3 +31,18 @@ Reproduce with `CAD_FUZZ_SEED=0x2f2f352d9c50d36d CAD_FUZZ_EFFORT=1` at
 `CAD_TOLERANCE_EPS=1e-12`. The pose sits 3.4 times the must-answer floor
 from every degeneracy, and the section refuses there instead of answering.
 Pin it as a deterministic row beside the fix (discipline §8).
+
+## 2026-12-16 — another seed at 1e-12, on main (`heldrecords/mirrored-cross`)
+
+PR 9336's hosted slow-set probe at ε 1e-12 drew seed `0xe64b3234af3f3fde`
+(`CAD_FUZZ_SEED=0xe64b3234af3f3fde CAD_FUZZ_EFFORT=1`). It fails with one
+mismatch on a "cone near an apex" pose:
+- the apex is about `(-213.5, -548.5, 195.9)` at a scale of about 673 m,
+  α ≈ 0.313;
+- the partner's apex is about `(8.9, -801.3, 479.6)`, α ≈ 0.349;
+- the margin is about −0.26.
+
+It reproduces locally on `origin/main` at that seed and ε 1e-12, so it
+predates PR 9336, which changes no code this fuzzer reads. Unclassified
+beyond that: whether it is this row's straddle or a new mismatch is not
+traced.

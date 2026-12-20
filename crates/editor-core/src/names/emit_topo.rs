@@ -4145,6 +4145,8 @@ impl<T: Decide> Track<T> {
     ) -> Result<Self, NamingError> {
         let period = match carrier {
             geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) | geom::Curve3::Spiric { .. } => {
+                // period: owed — should read its carrier's or chart's period; filed in
+                // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
                 Some(T::from_f64(std::f64::consts::TAU))
             }
             _ => None,
@@ -5486,7 +5488,7 @@ mod tests {
     fn segment(p: [f64; 3], q: [f64; 3]) -> (Body<f64>, EdgeKey) {
         let mut body = Body::<f64>::new();
         let born = body
-            .mvfs(Point3::from_array(p), true)
+            .mvfs(Point3::from_array(p), geom_brep::FaceSense::ALONG)
             .expect("mvfs births a lone vertex");
         let edge = body
             .mev_line(
@@ -7343,7 +7345,7 @@ mod track_cover {
         let tol = Tol::witness();
         let c = circle();
         let mut body = Body::<f64>::new();
-        let born = body.mvfs(c.eval(t0), true).unwrap();
+        let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
         let spec = geom_brep::EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap();
         let e = if (t1 - t0 - TAU).abs() < 1e-12 {
             let made = body
@@ -8274,7 +8276,7 @@ mod rim_holding_rows {
     /// parameter `t0` to `t1`, and that edge.
     fn arc_on(c: &geom::Curve3<f64>, t0: f64, t1: f64) -> (Body<f64>, EdgeKey) {
         let mut body = Body::<f64>::new();
-        let born = body.mvfs(c.eval(t0), true).unwrap();
+        let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
         let spec = geom_brep::EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap();
         let e = body
             .mev(
@@ -8299,7 +8301,7 @@ mod rim_holding_rows {
     /// A body whose one edge is the segment from `p` to `q`.
     fn chord_line(p: Point3<f64>, q: Point3<f64>) -> (Body<f64>, EdgeKey) {
         let mut body = Body::<f64>::new();
-        let born = body.mvfs(p, true).unwrap();
+        let born = body.mvfs(p, geom_brep::FaceSense::ALONG).unwrap();
         let e = body
             .mev_line(
                 topo::construction::MevSite::Lone {

@@ -214,7 +214,7 @@ impl<T: Copy> Banked<T> {
                 BranchEnd::Rim { from, to } => [Some(from), Some(to)],
                 BranchEnd::Node { from, to } => [from, to].map(|t| match t {
                     BranchTip::Rim(at) => Some(at),
-                    BranchTip::Node(_) => None,
+                    BranchTip::Node(_) | BranchTip::Cut => None,
                 }),
                 BranchEnd::Closed | BranchEnd::Cut => [None, None],
             })

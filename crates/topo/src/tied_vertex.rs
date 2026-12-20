@@ -179,6 +179,7 @@ impl TieRefused {
     ///
     /// [`geom_core::ladder::Aborts`] for a curvature that did not read.
     pub fn refusal(&self) -> geom_brep::recourse::Standing {
+        // reads-at: at_rest — a tied vertex is a finding of the body at rest
         self.end().standing(geom_brep::recourse::Reading::AtRest)
     }
 }

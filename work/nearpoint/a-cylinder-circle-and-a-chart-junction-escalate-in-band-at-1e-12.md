@@ -2,10 +2,11 @@
 id: a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12
 kind: issue
 title: Main red at ε 1e-12: props_cylinder_circle_off_axis (since PR 6505) and props_chart_junction_closed (since PR 6466) read a few e-12 in band, so two far-origin rods and every boolean of the 3° slanted bores refuse VolumeUncomputable
-status: open
+status: dispatched
 opened: 2026-11-14
 priority: P1
 cost: M
+branch: nearpoint/circle-off-axis
 ---
 
 

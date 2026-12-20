@@ -5,18 +5,22 @@ priority-seam cut across the infra group (`work/green/log.md`).
 
 ## State
 
-No orchestrator holds the track (`status: ready`, 2026-12-09). The sitting
-of 2026-12-09 closed every P0 and P1 row, including a P0 filed mid-sitting
-(the near-square rod minus a box): the tiered closure gate (seen
-firing with its scope), three closure.yml reds (one pncad doctest, fixed
-on main), and four sweep reds, by re-pin where main's new reading is
-right and by `pinned_red::row` with the fix filed on its owner where it
-is a miss (PRs 8793, 8802, 8805, 8845). What a pin of a typed escalation owes:
+An orchestrator holds the track (`status: active`, sitting opened
+2026-12-17 on Ev's word, with a daily read of the nightly). The 12-10
+sitting never closed; nothing ran on the track between 12-10 and 12-17,
+while PICKUP took and closed about ten of its main-red rows. Open P1s at
+opening: the three 1e-6 rows (cone-pair cut end, far origin, Morse count),
+the pinned corner's `Interval` wall (PR 8893), the rational wall's limb-2
+refusal, the thin lemon's lune at 1e-12 (PR 9167), the lily lantern's
+table (PR 9335) and the window-oracle fuzzer at 1e-12.
+
+The sitting before it (2026-12-09) closed every P0 and P1 row then open
+(PRs 8793, 8802, 8805, 8845). What a pin of a typed escalation owes:
 its margin and band, not the decision's name alone
 (`crates/sweep/tests/common/escalation.rs`, `in_band_on`); the rows
 still pinned by name are `three-pierce-curvature-pins-read-the-decision-and-not-its-margin`.
 
-**Open at handback:**
+**Open at the 12-09 handback:**
 - **P2 and below only.** The board has them; the nightly-health rows
   (`the-nightly-is-red-on-nineteen-of-twenty-scheduled-runs`, the full
   suite's build budget) are the ones that hide new reds.

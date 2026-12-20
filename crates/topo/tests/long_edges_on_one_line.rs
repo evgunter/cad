@@ -29,7 +29,7 @@ fn a_bar_past_the_box_along_one_axis_is_refused_by_the_session_box() {
     let (near, far) = (pose.at([0.0, 0.0, 0.0]), pose.at([1500.0, 0.0, 0.0]));
     assert!(far.x > 1.0e3 && far.y.abs() < 1.0e3, "{far:?}");
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(near, true).unwrap();
+    let seed = body.mvfs(near, geom_brep::FaceSense::ALONG).unwrap();
     let got = body.mev(
         MevSite::Lone {
             r#loop: seed.r#loop,

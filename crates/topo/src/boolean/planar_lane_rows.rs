@@ -463,25 +463,28 @@ fn left(
     }
 }
 
-/// **A dip within the band beside an end is that end's touch, by the
-/// span's end rule** (`short_arcs_at_a_crescents_tip`'s tip, read here on
-/// `cross`'s own answer): the long arc of [`crescent`] dips `0.03ζ` past
-/// the plane between azimuths `±2s`, which `cross` cannot tell from a
-/// touch. The touch's in-band arc holds the arc's stop, so the run from
-/// the touch to the stop is on the plane and the touch is the stop's
-/// meeting (`geom_brep::curve_pair::Span::place_root`): `cross` answers
-/// it, with no window left. [`super::end_owned_tangencies`] sets that
-/// meeting aside beside an end on the face, as it set the window aside,
-/// and leaves it beside an end off the face.
+/// **A dip within the band in a closed span's gap is each end's touch,
+/// by the span's end rule** (`short_arcs_at_a_crescents_tip`'s tip, read
+/// here on `cross`'s own answer): the long arc of [`crescent`] dips
+/// `0.03ζ` past the plane between azimuths `±2s`, which `cross` cannot
+/// tell from a touch. The touch lies in the gap the arc leaves, and its
+/// in-band arc holds both the arc's ends, so its runs to each end through
+/// the gap are on the plane and it is the meeting of each
+/// (`geom_brep::curve_pair::Span::place_root`; C5): `cross` answers a
+/// touch at the start and one at the stop, with no window left.
+/// [`super::end_owned_tangencies`] sets those meetings aside beside an end
+/// on the face, as it set the window aside, and leaves them beside an end
+/// off the face.
 ///
 /// Red where the touch's place is read by its chord alone (the tip is a
-/// tangency window), and where the planar lane hands a joined touch on
-/// to the face reading beside an end on the face: the tip's vertex is on
-/// the face's boundary, the run is not read through the trim, and the
-/// crescent's union, which main builds, refuses (`sweep`'s
-/// `short_arcs_at_a_crescents_tip`).
+/// tangency window); where its runs are read from its copy about the
+/// arc's middle (one end's meeting, the one rounding picks); and where
+/// the planar lane hands a joined touch on to the face reading beside an
+/// end on the face: the tip's vertex is on the face's boundary, the run
+/// is not read through the trim, and the crescent's union refuses
+/// (`sweep`'s `short_arcs_at_a_crescents_tip`).
 #[test]
-fn a_dip_within_the_band_beside_an_end_is_the_ends_touch() {
+fn a_dip_within_the_band_in_the_gap_is_each_ends_touch() {
     use geom_brep::curve_face::{MeetingKind, OnSpan};
     let (circle, params, origin, normal) = crescent(0.0);
     let span = geom_brep::curve_pair::Span::new(&circle, params);
@@ -494,23 +497,33 @@ fn a_dip_within_the_band_beside_an_end_is_the_ends_touch() {
             &answer,
             Ok(found) if matches!(
                 found.meetings[..],
-                [geom_brep::curve_face::Meeting {
-                    on_span: OnSpan::Joined {
-                        end: geom_brep::curve_pair::SpanEnd::Stop,
+                [
+                    geom_brep::curve_face::Meeting {
+                        on_span: OnSpan::Joined {
+                            end: geom_brep::curve_pair::SpanEnd::Start,
+                            ..
+                        },
+                        kind: MeetingKind::Touch { .. },
                         ..
                     },
-                    kind: MeetingKind::Touch { .. },
-                    ..
-                }]
+                    geom_brep::curve_face::Meeting {
+                        on_span: OnSpan::Joined {
+                            end: geom_brep::curve_pair::SpanEnd::Stop,
+                            ..
+                        },
+                        kind: MeetingKind::Touch { .. },
+                        ..
+                    }
+                ]
             )
         ),
-        "the crescent's tip is its stop's touch, by its run: {answer:?}"
+        "the crescent's tip is each end's touch, by its runs: {answer:?}"
     );
     // The planar lane sets the dip aside beside an end on the face, as it
     // did the window: the conic's belly is within the band, so nothing
     // pierces. Beside an end off the face the meeting stands, for the
     // face reading.
-    for (on_face, kept) in [(false, 1), (true, 0)] {
+    for (on_face, kept) in [(false, 2), (true, 0)] {
         let read = super::end_owned_tangencies(
             &span,
             (origin, normal),

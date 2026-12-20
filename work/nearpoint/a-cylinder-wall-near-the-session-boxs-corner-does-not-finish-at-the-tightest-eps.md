@@ -2,11 +2,12 @@
 id: a-cylinder-wall-near-the-session-boxs-corner-does-not-finish-at-the-tightest-eps
 kind: issue
 title: A unit rod notched across its rim, moved to the session box's corner (998, −998, 998) or turned and moved there, does not finish at ε 1e-12: its wall's volume reads props_cylinder_circle_off_axis undecided
-status: open
+status: dispatched
 opened: 2026-11-22
 priority: P2
 cost: M
 refs: [main-red-a-carrier-whose-origin-stands-far-off-leaves-the-union-unevaluated]
+branch: nearpoint/circle-off-axis
 ---
 
 

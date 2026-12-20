@@ -13,7 +13,7 @@
 //! spuriously. The sort key is therefore the pair of **in-plane
 //! coordinates** `(w·u, w·v)`, `w = p − origin`, against a
 //! deterministic in-plane frame built from the plane alone: a member
-//! of the fixed [`containment schedule`](super::containment) whose
+//! of the fixed [`containment schedule`](crate::containment) whose
 //! projection into the plane has a definitely-positive length
 //! (**`split_join_frame_arm`**) gives `u`; `v = n × u`. Which members
 //! are eligible depends on the plane:
@@ -98,8 +98,8 @@ use super::SplitPlane;
 use crate::chord_join::OrderDecision;
 use crate::validate::decide;
 use geom_brep::ExtentBall;
-use geom_brep::ladder::{Answering, Climb, Rung, climb};
 use geom_brep::order::insertion_sort_by;
+use geom_core::ladder::{Answering, Climb, Rung, climb};
 
 /// The exact-order band (module docs; identical to profile's).
 ///
@@ -125,7 +125,7 @@ pub(crate) fn exact_band() -> Result<Band, BandError> {
 /// A frame search, not a ray walk: no member is cast from a point, so
 /// nothing grazes and nothing is crossed, and it is not
 /// [`crate::ray_walk::walk`]'s to drive. It is a ladder
-/// ([`geom_brep::ladder::climb`]) whose answer is the first member that
+/// ([`geom_core::ladder::climb`]) whose answer is the first member that
 /// projects ([`Answering::First`]): a member within the band of the
 /// normal is passed over; one in band of it is kept as the refusal
 /// should no member project definitely, and stays live where a later
@@ -147,7 +147,7 @@ pub(super) fn in_plane_frame<T: Decide>(
     exact: Band,
 ) -> Result<(Vec3<T>, Vec3<T>), Indeterminate> {
     let n = plane.normal.get();
-    let (axes, oblique) = super::containment::SCHEDULE.split_at(3);
+    let (axes, oblique) = crate::containment::SCHEDULE.split_at(3);
     let members = if axis_plane(n, arm, exact)? {
         axes
     } else {
@@ -437,7 +437,7 @@ mod tests {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let exact = exact_band().unwrap();
-        let (_, oblique) = super::super::containment::SCHEDULE.split_at(3);
+        let (_, oblique) = crate::containment::SCHEDULE.split_at(3);
         for tilt in [0.0, 1e-3, 3e-2] {
             let n = (oblique[0] + Vec3::new(tilt, -tilt, 0.0)).normalize();
             let plane = crate::test_support::split_plane(Point3::new(0.0, 0.0, 0.0), n, tol);
@@ -663,7 +663,7 @@ mod tests {
     /// (each has at most one zero component).
     #[test]
     fn the_schedule_opens_with_the_three_axes_and_only_them() {
-        let (axes, oblique) = super::super::containment::SCHEDULE.split_at(3);
+        let (axes, oblique) = crate::containment::SCHEDULE.split_at(3);
         let unit = [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)];
         for (a, want) in axes.iter().zip(unit) {
             assert_eq!((a.x, a.y, a.z), want, "an axis member");
@@ -679,7 +679,7 @@ mod tests {
     /// most one of them and the oblique search always finds a member.
     #[test]
     fn no_two_oblique_schedule_members_lie_near_one_line() {
-        let oblique = &super::super::containment::SCHEDULE[3..];
+        let oblique = &crate::containment::SCHEDULE[3..];
         for (i, a) in oblique.iter().enumerate() {
             for b in &oblique[i + 1..] {
                 let cos = a.dot(*b).abs() / (a.norm() * b.norm());

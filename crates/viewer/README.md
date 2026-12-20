@@ -1454,16 +1454,14 @@ row; `pane::properties`' `verdict_tests` pin that every verdict is
 drawn quiet. `pane::status`' `a_failure_is_said_once_in_its_status`
 fails if the status paints one of a failed row's words other than
 once, `pane::graph`'s `every_box_is_named_and_no_failure_is_said` if
-a box paints any, and `tree_badges`'
-`a_failures_words_have_one_drawer` censuses the production code that
-reads them. **A link followed is navigation, not a pick**: every
+a box paints any, and `scripts/gates/viewer-rosters.sh`'s
+`failure-read` census marks the production code that reads them. **A link followed is navigation, not a pick**: every
 mention, pointer, badge and offer link hands the frame
 `SessionOp::Follow`, which the session performs as a select and
 `tools::Tools::feed` passes over, so only a viewport pick or a
-click on a graph box seats an open tool. `tree_badges`'
-`every_select_in_the_viewer_is_a_pick_and_every_link_follows` holds
-the census of every production `SessionOp::Select`, each admitted as a
-pick.
+click on a graph box seats an open tool. `scripts/gates/viewer-rosters.sh`'s
+`select-pick` census holds every production `SessionOp::Select`, each
+marked at its site as a pick.
 
 Notices — a tool's declined pick, a survival drop, a
 `frame::Withdrawal`, an accepted edit's `Maintenance` row (a name
@@ -1849,9 +1847,10 @@ operation failed, half filled for one poisoned upstream, hollow for
 one never run. The shape says which; the row's tone, through
 `app::toned`, says how loud, so a failed node's is also the actionable
 colour. Its words
-are the status section's (`pane::status`), and `tree_badges`'
-`a_failures_words_have_one_drawer` admits the pane's one read of a
-failure, the glyph's, and holds the badge word to `pane::status`.
+are the status section's (`pane::status`), and
+`scripts/gates/viewer-rosters.sh`'s `failure-read` census admits the
+pane's one read of a failure, the glyph's, and holds the badge word to
+`pane::status`.
 
 **An arrow** is drawn solid for a read of material or shape, dashed
 for a reference seat's, dotted for an observed read

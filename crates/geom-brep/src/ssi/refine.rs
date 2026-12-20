@@ -60,7 +60,7 @@ use super::march::{
 use super::section::{BandVerdict, band_verdict};
 use super::system::LocalSystem;
 use super::{BranchBound, SSI_FIT_DEGREE, SsiError};
-use crate::ladder::{Answering, Climb, Rung, climb};
+use geom_core::ladder::{Answering, Climb, Rung, climb};
 
 /// Where refinement stopped short of a certificate
 /// ([`SsiError::RefinementExhausted`]).
@@ -211,6 +211,7 @@ where
             }
         }
         // The fit just read these same points, so this does not refuse.
+        // question-mark: not-a-search — each round's read is the next one's premise.
         let Some(halved) = halve_spans(sys, &states, &at.spans, ctx, band)? else {
             return Err(error);
         };
