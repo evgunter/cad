@@ -4715,3 +4715,12 @@ To RESTFRONT: one of your rows is claimed by BOXFINISH in
 ## 2026-12-20 16:58 — PR 9650 delta reads, fix list 2
 
 Both delta reads of PR 9650's fix pass (frozen head `07c9569ec6`) are APPROVE-WITH-FIXES, with no MAJOR. Both confirm that no honest body is refused. Both measured the same gap: the lever that meters the chart margin into metres is one floor over the loops' window. A wall with a collapsed side has a zero arm at its apex, so it reads `NoLever` and is exempt. Every pinned-corner wall read and agreed before the fix, and a flipped one now passes check 6 (one reviewer's wedge row, ignored and red). Decided without Ev: the gap is filed as its own boxfinish row with the measured size and a closing means, not closed in this PR. It is a coverage loss, never a refusal, and main reads no spline face at all. Fix list 2 (`probe/briefs/fix-spline-sense-gate-2.md` @ `1c3cdd10d2`) also restores a total cap on the ladder's work per face (it was per piece, unbounded), corrects the body's numbers, and re-runs the too-large-lever mutants against the new body row. Class (one instance, noted): a fix that converts a decided quantity to new units can lose a whole class of faces through the conversion's own gate. Both reviewers found it only by counting reads over the whole fast set; the author's count came from a name-filtered slice.
+
+## 2026-12-20 17:46 — PR 9641 delta read APPROVE
+
+The delta read of PR 9641 (frozen `bae0796c50`) is APPROVE, with 0 MAJOR and 2 MINOR, and every mutant is seen, including four new ones. The last small commit set went to the implementer:
+- `SketchLine::through` gets a finite-chord refusal: it returned Ok with a NaN director where the chord's length overflows (DEMONSTRATED);
+- `DeclaredLineCollapses` gets a message naming the undecided margin as well as the collapse;
+- the duplicate GREEN thin-slabs row is folded into EMBED's;
+- the adopt row's `64·ε` is counted.
+I merge on my own read once `gate ok` is green; the reviewer is archived.
