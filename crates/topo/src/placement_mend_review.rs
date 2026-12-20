@@ -514,3 +514,50 @@ fn review_p6_the_held_check_reads_the_placement_band() {
         println!("{line}");
     }
 }
+
+fn top_trims<T>() -> (Vec<Trim>, Vec<CellRegion>)
+where
+    T: geom_brep::ScalarLanes + geom_core::CertifiedBounds + crate::props::AtRestPolicy,
+{
+    let mut body = crate::test_support_fixtures::geometric_cube::<T>(tol()).body;
+    describe_as_intersections(&mut body, tol());
+    let face = body
+        .faces()
+        .map(|(k, _)| k)
+        .find(|&k| match body.face(k).unwrap().surface().unwrap() {
+            geom::Surface::Plane { frame } => {
+                let n = frame.axis_unit().get().map(|x| x.lo());
+                n.z.abs() > 0.9 && (frame.origin().z.lo() - 1.0).abs() < 1e-12
+            }
+            _ => false,
+        })
+        .unwrap();
+    let geom::Surface::Plane { frame } = *body.face(face).unwrap().surface().unwrap() else {
+        unreachable!()
+    };
+    let eps = band().zero();
+    let lo = |v: Vec3<T>| Vec3::new(v.x.lo(), v.y.lo(), v.z.lo());
+    let o = frame.origin();
+    let regions = [-3.0 * eps, 3.0 * eps]
+        .map(|y| {
+            let p = Point3::new(0.5, y, 1.0) - Point3::new(o.x.lo(), o.y.lo(), o.z.lo());
+            let (u, v) = (p.dot(lo(frame.u_ref())), p.dot(lo(frame.v_ref())));
+            let h = 5e-14;
+            cell_region(&body, face, (u - h, u + h), (v - h, v + h), band())
+        })
+        .to_vec();
+    (arcs(&body, face), regions)
+}
+
+/// P7. The described cube's top at each scalar that builds here: its
+/// arcs' trims, and the cells 3ε outside and inside its edge.
+#[test]
+fn review_p7_the_trim_at_each_scalar() {
+    println!("P7 f64: {:?}", top_trims::<f64>());
+    println!("P7 Interval: {:?}", top_trims::<geom_core::interval::Interval>());
+    println!("P7 Sym<f64>: {:?}", top_trims::<geom_core::Sym<f64>>());
+    #[cfg(feature = "probe")]
+    println!("P7 Probe: {:?}", top_trims::<geom_core::Probe>());
+    #[cfg(not(feature = "probe"))]
+    println!("P7 Probe: the feature is off in this build");
+}
