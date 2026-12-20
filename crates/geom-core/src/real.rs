@@ -601,9 +601,11 @@ pub trait Real:
     ///
     /// Which code may call it is DL5.2 (the crate README, "Reading a
     /// bracket where nothing certifies"): the solved-value door
-    /// ([`crate::solved::decide_admit`]) and a scalar's own impl. The
-    /// calls the rule does not yet allow are owed, each listed with the
-    /// work item that retires it (`scripts/gates/from-computed-sites.sh`).
+    /// ([`crate::solved::decide_admit`]), a scalar's own impl, and an
+    /// evaluator's private step for a value found by iteration that it
+    /// only reads at (a foot, an iterate). The calls the rule does not
+    /// yet allow are owed, each listed with the work item that retires it
+    /// (`scripts/gates/from-computed-sites.sh`).
     fn from_computed(x: f64) -> Self;
 
     /// Embeds a **place**: an `f64` the code chose to evaluate at (DL5.2),

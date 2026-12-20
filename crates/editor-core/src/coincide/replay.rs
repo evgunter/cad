@@ -447,13 +447,14 @@ fn axis_in_sketch(face: &crate::TracedFace<Lane>) -> Option<geom_core::Vec3<Lane
 /// A form the tier read and did not discharge: a coincidence of values
 /// as far as the door can tell, its recourse one construction where the
 /// tier read the form whole, the budget where the form outgrew it, and
-/// the assertion where it keeps a value computed apart from the
-/// variables.
+/// the assertion where it keeps a value apart from the variables
+/// (computed, or a place the code chose), which no construction of them
+/// exposes.
 fn numeric(why: deferred::Undischarged) -> Left {
     (
         Unreplayed::Numeric,
         match why {
-            deferred::Undischarged::KeepsAnOpaqueAtom => Recourse::Assert,
+            deferred::Undischarged::KeepsAnUnknown => Recourse::Assert,
             deferred::Undischarged::OverTheBudget => Recourse::Budget,
             deferred::Undischarged::Otherwise => Recourse::OneConstruction,
         },

@@ -83,7 +83,7 @@ const _: () = assert!(core::mem::size_of::<MarginDiag>() == 24);
 /// the first that fails decides. Reds if a parameter reads as opaque,
 /// or an opaque value as a parameter.
 #[test]
-fn an_open_margin_says_whether_it_keeps_an_opaque_atom() {
+fn an_open_margin_says_whether_it_keeps_an_unknown() {
     let (got, _) = with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
         let x = p("x", 1.0);
         let thm = zero(x - x);
@@ -102,9 +102,9 @@ fn an_open_margin_says_whether_it_keeps_an_opaque_atom() {
         [
             Ok(()),
             Err(Undischarged::Otherwise),
-            Err(Undischarged::KeepsAnOpaqueAtom),
+            Err(Undischarged::KeepsAnUnknown),
             Err(Undischarged::Otherwise),
-            Err(Undischarged::KeepsAnOpaqueAtom),
+            Err(Undischarged::KeepsAnUnknown),
         ]
     );
 }
@@ -115,12 +115,12 @@ fn an_open_margin_says_whether_it_keeps_an_opaque_atom() {
 /// form. Red where the reason reads a place as a parameter (the place's
 /// indeterminate missing from the opaque set).
 #[test]
-fn an_open_margin_through_a_place_keeps_an_opaque_atom() {
+fn an_open_margin_through_a_place_keeps_an_unknown() {
     use geom_core::Real;
     let (got, _) = with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
         discharge_or_why(zero(Sym::<f64>::from_place(1.0) - p("z", 1.0)))
     });
-    assert_eq!(got, Err(Undischarged::KeepsAnOpaqueAtom));
+    assert_eq!(got, Err(Undischarged::KeepsAnUnknown));
 }
 
 /// **A form too big for the budget is no opaque value, and says the

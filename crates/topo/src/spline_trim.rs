@@ -223,7 +223,13 @@ impl<T: Decide<Value = T>> Patch<T> {
         let mut right = self.clone();
         // The split point is a place: the step to the scalar is this
         // evaluator's own.
-        let st = T::from_place(s);
+        // A halving's `½` is the constant its twin `Cell::split_at` holds
+        // (`Fraction::Half`); any other cut point is a place.
+        let st = if s == 0.5 {
+            T::from_f64(0.5)
+        } else {
+            T::from_place(s)
+        };
         for k in 0..=m {
             let mut row: Vec<Control<T, 4>> = (0..=n)
                 .map(|i| {

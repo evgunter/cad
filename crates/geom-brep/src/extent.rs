@@ -223,9 +223,12 @@ fn anchor_step<T: CertifiedBounds>(x: f64) -> T {
 /// point of the same axis, so the carrier is the same set whichever
 /// place of `at`'s enclosure anchors it, and `at`'s width would only
 /// widen the anchored datum by its lever along the orbit. The place is
-/// chosen and used here and nowhere else (`geom_core`'s README, DL5.2's
-/// place row). With no door (a point scalar, a scalar that carries a
-/// tangent), the anchor is `at` itself.
+/// chosen here, and leaves only inside the anchored datum, which carries
+/// it (`geom_core`'s README, DL5.2's place row): a reader of that datum
+/// as a point reads the place (the cylinder face's flux does,
+/// `work/nearpoint/a-cylinder-faces-flux-reads-its-slid-axis-point-as-a-point.md`).
+/// With no door (a point scalar, a scalar that carries a tangent), the
+/// anchor is `at` itself.
 #[must_use]
 pub fn surface_anchored_at<T: Real>(
     surface: &geom::Surface<T>,
@@ -4985,7 +4988,8 @@ mod anchor_rows {
     /// the anchor 2e-9 wide. Slid with no door, every coordinate of the
     /// slid point re-values at other values of the parameters
     /// (`geom_core::sym::revalue::revalue`); slid through the door, none
-    /// does, because each reaches the place's own unknown. Red against
+    /// does, because each reaches a place, which re-values to nothing
+    /// ([`Real::from_place`]). Red against
     /// the place stepped back as a literal, which re-values to the foot
     /// of the place the first values chose.
     #[test]

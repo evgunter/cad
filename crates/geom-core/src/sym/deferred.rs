@@ -128,11 +128,12 @@ pub fn discharge(margin: MarginDiag) -> bool {
 /// **Why a margin is not proven** ([`discharge_or_why`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Undischarged {
-    /// The Zero that did not discharge keeps an opaque value in its
-    /// early form: a value computed apart from the parameter symbols
-    /// ([`super::SymOp::Opaque`]), which no rebuilding of the variables
-    /// exposes.
-    KeepsAnOpaqueAtom,
+    /// The Zero that did not discharge keeps an unknown of its own in its
+    /// early form, a value apart from the parameter symbols: an opaque
+    /// value ([`super::SymOp::Opaque`]), computed apart from them, or a
+    /// place ([`super::SymOp::Place`]), a number the code chose. No
+    /// rebuilding of the variables exposes either.
+    KeepsAnUnknown,
     /// The Zero that did not discharge is over the parameter symbols
     /// alone, and its early form froze a node on the session's budget
     /// (a term or degree bound): the tier did not read the whole form,
@@ -167,8 +168,8 @@ fn discharged(margin: MarginDiag, why: bool) -> Result<(), Undischarged> {
             Pending::Proven => {}
             Pending::Zero(node, enclosure) => match super::discharge_checked(node, enclosure) {
                 Some(_) => {}
-                None if why && super::keeps_an_opaque_atom(node) == Some(true) => {
-                    return Err(Undischarged::KeepsAnOpaqueAtom);
+                None if why && super::keeps_an_unknown(node) == Some(true) => {
+                    return Err(Undischarged::KeepsAnUnknown);
                 }
                 None if why && super::froze_on_its_budget(node) == Some(true) => {
                     return Err(Undischarged::OverTheBudget);

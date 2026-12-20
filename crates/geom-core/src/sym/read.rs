@@ -62,7 +62,14 @@
 //!   enclosure where the lift is one (`Bracket`, `Certified`, a dual's
 //!   value part). An opaque value (a proposal admitted within the band of
 //!   its point, an iterate) is no expression of its real: the door
-//!   declines on it.
+//!   declines on it. A place ([`SymOp::Place`]) is a number the build
+//!   chose and computed with at every member, so both methods read it
+//!   at that number, taken from its node; what the door then certifies
+//!   is the margin at that place. That stands for each member's own
+//!   build only where the margin's sign does not depend on which place
+//!   was chosen (a quantity of the set the place represents, as a turn
+//!   about an axis is the same from any point of it): the condition a
+//!   place step's callers answer for (DL5.2's place row).
 //!   Where the value is invalid, there is no value enclosure to meet,
 //!   and the expression's own reading is required to stay inside every
 //!   operation's domain at every member ([`Domain::Checked`]); where the

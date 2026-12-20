@@ -20,9 +20,12 @@
 //! punned, no feature is gated, no bound is added. The enclosure goes
 //! through the session's atoms (`enclose_deep`): a `sqrt`, `abs`, `min`
 //! or `max` atom is entered and its argument enclosed in turn, to
-//! `ENCLOSE_DEPTH` levels. An opaque real, a frozen node, any other
-//! atom, or an atom past that depth is not enclosable, and the read
-//! declines.
+//! `ENCLOSE_DEPTH` levels. An opaque real, a place, a frozen node, any
+//! other atom, or an atom past that depth is not enclosable, and the
+//! read declines: a place is an unknown to the identity test, which
+//! asks this read. The read door's form enclosure (`enclose_form`,
+//! the module's other reader) encloses a place at the number its node
+//! carries, noted where the form takes the place from its node.
 //!
 //! # Why a zero through it is E12's claim
 //!

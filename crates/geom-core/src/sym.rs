@@ -5106,7 +5106,7 @@ fn reaches(id: SymId, hit: impl FnMut(SymOp) -> bool) -> bool {
 /// value instead. A frozen node over the parameter symbols alone is no
 /// opaque value: it is a form too big for this budget. `None` outside a
 /// session.
-fn keeps_an_opaque_atom(id: SymId) -> Option<bool> {
+fn keeps_an_unknown(id: SymId) -> Option<bool> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
