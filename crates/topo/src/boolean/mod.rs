@@ -365,7 +365,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "bool_vertex_face_side" => Coincide::VertexOnFace.subject(),
         reduce::factored_crossing::FACTORED_PLANE_SIDE => Coincide::VertexOnCurvedFace.subject(),
         reduce::factored_crossing::FACTORED_IN_BISECTOR => Coincide::EdgeOnCurvedFace.subject(),
-        reduce::PLANE_END_TANGENCY => Coincide::EdgeOnPlane.subject(),
         crate::vertex_section::VERTEX_SECTION_SIDE => Coincide::VertexOnSection.subject(),
         crate::vertex_section::VERTEX_SECTION_SINE
         | crate::vertex_section::VERTEX_SECTION_SINE_STRADDLE => {

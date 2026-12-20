@@ -19,7 +19,7 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign};
 use super::carrier_distance::RunReading;
 use super::pose::{Formed, Pose, PoseRefusal, Touch};
 use super::{Door, Undecided, route};
-use crate::curve_pair::{MeetFault, Place as Standing, RootPlace, Span, SpanEnd};
+use crate::curve_pair::{MeetFault, RootPlace, Span, SpanEnd};
 use crate::roots::{RootRefusal, Unsettled};
 
 /// **How the span reads a meeting**: strictly inside it, or at one of
@@ -53,10 +53,9 @@ pub enum OnSpan<V> {
         /// root's, which holds no `T`.
         run: (V, V),
         /// Whether the run joins several roots. Where it joins one, the
-        /// meeting's [`Place`] is that root's: a reader of a trim that
-        /// cannot read the trim over the run reads the root at its own
-        /// place instead ([`own_place`]), which several roots leave it no
-        /// way to do.
+        /// meeting's [`Place`] is that root's; where it joins several, the
+        /// place is the first one placed and stands for none of them, and
+        /// `run` is the meeting's extent.
         several: bool,
     },
 }
@@ -716,18 +715,9 @@ impl<T: Real> Place<T> {
         }
     }
 
-    /// **The one reading of which places have a reach**: a searched
-    /// root's bracket ([`Along`]); a root in closed form has none.
-    #[must_use]
-    pub(crate) fn along(&self) -> Option<Along<T>> {
-        match self {
-            Self::Solved { .. } => None,
-            Self::Proposed(found) => Some(found.along()),
-        }
-    }
-
     /// How far along the carrier another candidate could stand from this
-    /// place, in metres at `T`: [`Self::along`]'s arc, `None` for a root
+    /// place, in metres at `T`: a searched root's bracket's arc
+    /// ([`Along`]), `None` for a root
     /// in closed form or a span end proved the root itself.
     #[must_use]
     pub(crate) fn reach(&self) -> Option<T> {
@@ -952,165 +942,6 @@ pub enum MeetingKind<T> {
         /// ([`super::pose::Touch::arc`]).
         arc: (T, T),
     },
-}
-
-/// **Which meeting a joined end holds**, for a reader that reads its one
-/// root at its own place ([`own_place`]).
-#[derive(Clone, Copy, Debug)]
-pub enum JoinedKind<T> {
-    /// A crossing.
-    Cross,
-    /// A `Tangent` pose's touch, with its in-band arc and its reach at
-    /// the band's escalation ([`super::pose::Touch`]).
-    Touch {
-        /// The in-band arc.
-        arc: (T, T),
-        /// The reach.
-        reach: (T, T),
-    },
-    /// A touch found beside refused windows. A refusal carries no pose,
-    /// so the touch's reach is not known: past the span, it is read over
-    /// the whole span.
-    TouchBesideARefusal {
-        /// The in-band arc.
-        arc: (T, T),
-    },
-}
-
-impl<T: Real> JoinedKind<T> {
-    /// The kind of a meeting of `kind`, `pose` its answer's where the
-    /// answer has one ([`Crossings::pose`]; a [`CrossRefusal`] has none).
-    pub fn of(kind: MeetingKind<T>, pose: Option<&Pose<T>>) -> Self {
-        match (kind, pose) {
-            (MeetingKind::Cross, _) => Self::Cross,
-            (MeetingKind::Touch { arc }, Some(Pose::Tangent(touch))) => Self::Touch {
-                arc,
-                reach: touch.reach,
-            },
-            (MeetingKind::Touch { arc }, _) => Self::TouchBesideARefusal { arc },
-        }
-    }
-}
-
-/// **A joined end's root, read at its own place** ([`own_place`]).
-#[derive(Clone, Debug)]
-pub enum OwnPlace<T: Real> {
-    /// Strictly inside the span, past the band from both ends by its
-    /// chord: a meeting there, at the root's place. A reader that splits
-    /// there stores it through the storing door
-    /// ([`super::StoresCrossing`]).
-    Inside(Place<T>),
-    /// Past the span: no meeting of the span's.
-    Past,
-    /// Not placed: the stretches of the span on which the meeting may
-    /// lie, ascending, and why, as [`cross()`](super::cross())'s refusal
-    /// would name a window. A reader of a face's trim reads them off the
-    /// face or refuses; one with no trim refuses.
-    Window(Vec<(T, T)>, MeetFault),
-    /// The run joins several roots, and its meeting is no one of them
-    /// ([`OnSpan::Joined`]'s `several`): not read.
-    Several,
-}
-
-/// **The run's one root, read at its own place on the span: the reading
-/// it has with no run** ([`Span::place_param`]), for a reader that cannot
-/// take a joined end ([`OnSpan::Joined`], `place` the meeting's and
-/// `several` the run's) as its vertex's. It answers what [`place`]
-/// answers a root no run joins to an end, and the pose a touch past the
-/// span.
-///
-/// A searched root is read for every candidate, by the reading `place`
-/// takes ([`clear_of_ends`]): inside, or past, only where its point is
-/// apart from both ends by more than its reach, and otherwise a window
-/// over its candidates ([`Unsettled::Reach`]).
-///
-/// - Inside the span, past the band from both ends: a meeting there.
-/// - Past the span: none for a crossing. A touch reaches into the span
-///   along its reach at the band's escalation, and that stretch is a
-///   tangency window; where the reach is not known
-///   ([`JoinedKind::TouchBesideARefusal`]), the whole span is.
-/// - Its chord to an end in the band's gap: a window of the band's
-///   escalation about the root ([`super::escalation_reach`]), with a
-///   touch's in-band arc where it is one, held to the span, on that
-///   chord's escalation.
-///
-/// A window that misses the span holds no meeting of it
-/// ([`OwnPlace::Past`]).
-///
-/// # Panics
-///
-/// Where the root's chord puts it at an end: a run joins only a root its
-/// chord puts at none ([`Span::place_root`]).
-pub fn own_place<T: Decide>(
-    span: &Span<'_, T>,
-    place: &Place<T>,
-    several: bool,
-    kind: JoinedKind<T>,
-    band: Band,
-) -> OwnPlace<T> {
-    if several {
-        return OwnPlace::Several;
-    }
-    // The root's parameter at `T`, for the span's decisions and its
-    // windows, as `cross` places every root; a meeting inside is handed
-    // back as its place.
-    let t = match *place {
-        Place::Solved { t, .. } => t,
-        Place::Proposed(found) => found.t,
-    };
-    let window = |stretch: (T, T), fault| match super::on_span(span, stretch, band) {
-        held if held.is_empty() => OwnPlace::Past,
-        held => OwnPlace::Window(held, fault),
-    };
-    let tangency = MeetFault::Unsettled(Unsettled::Tangency);
-    // A searched root's reach: its standing is decided for every
-    // candidate, as `place` decides it (`clear_of_ends`).
-    let stated = place.along();
-    let about = {
-        let reach = super::escalation_reach(span, band);
-        let (lo, hi) = stated.map_or((t, t), Along::over);
-        (lo.min(t) - reach, hi.max(t) + reach)
-    };
-    let standing = span
-        .place_param(t, band)
-        .and_then(|standing| match (standing, stated) {
-            (Standing::Inside | Standing::Past, Some(along)) => {
-                clear_of_ends(span, t, along, band).map(|clear| clear.then_some(standing))
-            }
-            _ => Ok(Some(standing)),
-        });
-    let standing = match standing {
-        Ok(Some(standing)) => Ok(standing),
-        // Inside at some candidates and an end's, or past it, at others.
-        Ok(None) => {
-            let reach = MeetFault::Unsettled(Unsettled::Reach);
-            return match kind {
-                JoinedKind::Cross => window(about, reach),
-                JoinedKind::Touch { arc, .. } | JoinedKind::TouchBesideARefusal { arc } => {
-                    window((about.0.min(arc.0), about.1.max(arc.1)), reach)
-                }
-            };
-        }
-        Err(diag) => Err(diag),
-    };
-    match (standing, kind) {
-        (Ok(Standing::Inside), _) => OwnPlace::Inside(*place),
-        (Ok(Standing::Past), JoinedKind::Cross) => OwnPlace::Past,
-        (Ok(Standing::Past), JoinedKind::Touch { reach, .. }) => window(reach, tangency),
-        (Ok(Standing::Past), JoinedKind::TouchBesideARefusal { .. }) => {
-            OwnPlace::Window(vec![super::ascending(span.params())], tangency)
-        }
-        (Ok(Standing::End(end)), _) => {
-            unreachable!("a root joined to an end by its run reads at {end:?} by its chord")
-        }
-        (Err(diag), JoinedKind::Cross) => window(about, MeetFault::Escalated(diag)),
-        (Err(diag), JoinedKind::Touch { arc, .. } | JoinedKind::TouchBesideARefusal { arc }) => {
-            window(
-                (about.0.min(arc.0), about.1.max(arc.1)),
-                MeetFault::Escalated(diag),
-            )
-        }
-    }
 }
 
 /// **One meeting of a span with a surface.**
@@ -1468,30 +1299,84 @@ impl<T: Decide> Walked<T> {
     }
 }
 
-/// **Whether a crossing window is an end's**, for a reader that holds
-/// that end's own record of the meeting: the plane-crossing door's
-/// placement window (a root in band of an end, or two roots in band of
-/// each other there), a band's reach about a root, whose centre the span
-/// reads at an end or in band of one. No other door's window is: the
-/// ring composite's at an end is the end's run, which runs past the
-/// band's escalation into the span (`composite`'s `end_run`), and holds
-/// a meeting no end's record reads.
-pub fn window_at_an_end<T: Decide>(
+/// The predicate a disagreement at an end is typed by ([`ends_agree`]):
+/// the carrier's end's distance from the surface, in metres.
+const END_AGREEMENT: &str = "curve_face_end_agreement";
+
+/// **What `cross` gives an end and what a reader's vertex rows decide of
+/// that end's vertex, checked against each other** (C5's curve × face
+/// clause). What an end owns is [`cross()`]'s answer, by the span's end
+/// rule; whether the end's vertex lies on the surface is the vertex rows'.
+/// A reader that holds both combines them here and decides neither by the
+/// other, whatever the carrier:
+///
+/// - a meeting `cross` gives an end (by its chord or its run), or the span
+///   lying on the surface, stands on a vertex not decided off it;
+/// - a vertex decided on the surface stands on a meeting at its end, or
+///   on the span lying on it.
+///
+/// `on` is each end's vertex as the reader decided it, the start's first:
+/// `Some(true)` on the surface, `Some(false)` off it, `None` not read.
+/// Where `one_vertex`, both ends are one vertex (a closed edge), and a
+/// meeting at either end is its. A refusal's windows may hold an end's
+/// meeting, so of a refused answer only the meetings found are read, and
+/// only the first way.
+///
+/// # Errors
+///
+/// Where the two disagree, the carrier's own end read against the surface
+/// ([`END_AGREEMENT`]): in the band's gap, [`MeetFault::Escalated`] on it;
+/// decided past it, or the vertex decided off beside a carrier's end on
+/// the surface, [`MeetFault::Contradiction`]. A vertex on the surface whose
+/// carrier's end is decided on it too, with no meeting at that end, is no
+/// disagreement: a root inside the span that runs on the surface join to
+/// both ends is neither end's.
+pub fn ends_agree<T: Decide>(
     span: &Span<'_, T>,
-    w: &Undecided<T, CrossWhy>,
+    surface: &geom::Surface<T>,
+    answer: &Result<Crossings<T>, CrossRefusal<T>>,
+    (on, one_vertex): ([Option<bool>; 2], bool),
     band: Band,
-) -> bool {
-    let CrossWhy::Method {
-        door: Door::PlaneCrossing,
-        fault: MeetFault::Escalated(_) | MeetFault::Unsettled(Unsettled::Tangency),
-    } = w.why
-    else {
-        return false;
+) -> Result<(), MeetFault> {
+    let (meetings, whole, lies) = match answer {
+        Ok(found) => (
+            &found.meetings[..],
+            true,
+            matches!(found.pose, Pose::Lies(_)),
+        ),
+        Err(refusal) => (&refusal.found[..], false, false),
     };
-    matches!(
-        span.place_param(geom::mid_param(w.window.0, w.window.1), band),
-        Ok(Standing::End(_)) | Err(_)
-    )
+    let met = |end: SpanEnd| {
+        lies || meetings
+            .iter()
+            .any(|m| m.on_span.end().is_some_and(|at| at == end || one_vertex))
+    };
+    for ((end, vertex), (t, _)) in [SpanEnd::Start, SpanEnd::Stop]
+        .into_iter()
+        .zip(on)
+        .zip(span.ends())
+    {
+        let (off, unmet) = match vertex {
+            Some(false) if met(end) => (true, false),
+            Some(true) if whole && !met(end) => (false, true),
+            _ => continue,
+        };
+        let carrier_end = super::carrier_distance::distance(surface, span.carrier().eval(t))
+            .map(|(dist, ..)| decide(END_AGREEMENT, Margin::of(dist), band));
+        return Err(match carrier_end {
+            Some(Err(diag)) => MeetFault::Escalated(diag),
+            Some(Ok(Sign::Zero)) if unmet => continue,
+            _ if off => MeetFault::Contradiction {
+                readings: "a meeting the crossing reading gives an edge's end, and that end's \
+                           vertex decided off the surface",
+            },
+            _ => MeetFault::Contradiction {
+                readings: "an edge's end vertex decided on the surface, and its carrier's end \
+                           decided off it with no meeting there",
+            },
+        });
+    }
+    Ok(())
 }
 
 /// **The pose, then the door's one method** ([`super::cross()`]).
@@ -2511,7 +2396,7 @@ const END_REACH: &str = "curve_face_cross_end_reach";
 /// ([`Along::decide_every`]). A candidate reaches an end, or passes it,
 /// only along the carrier through that end's point, so a root this
 /// clears stands where the proposed one does, inside or past, at every
-/// candidate. The one reading of it, [`place`]'s and [`own_place`]'s.
+/// candidate. The one reading of it, [`place`]'s.
 ///
 /// # Errors
 ///

@@ -539,7 +539,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("ahead_of"),
     NameCarrier::Call("on_the_sheet"),
     NameCarrier::Call("enclosure_sign_as"),
-    NameCarrier::Const("PLANE_END_TANGENCY"),
     NameCarrier::Const("RIDER_CLOSED_DISC"),
     NameCarrier::Const("SELF_INTERSECTION_PENCIL"),
     NameCarrier::Const("MOVED_RADIUS"),

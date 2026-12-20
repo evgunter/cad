@@ -1540,7 +1540,7 @@ a reach with no finite bound refusing at the door; at a dual the reach
 the base scalar's side stated when it admitted the value is kept beside
 the lifted value. A searched crossing is placed on
 its span
-(`curve_face::cross`, `curve_face::own_place`) and in a face's trim (the
+(`curve_face::cross`) and in a face's trim (the
 face reading's containment) for every candidate within the reach, or
 the reading refuses (`Unsettled::Reach`). A run of a spline span
 within the band of the surface over part of the span is an undecided
@@ -1661,11 +1661,17 @@ selection (a verdict, a `CrossWhy`, or a fault's words); a run joining
 several roots, whose far end the meeting does not carry, refuses as
 unbuilt there
 (`work/germ/a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading.md`);
-the planar lane sets a joined touch aside by its own tangency
-reading; the covered posture and the bisector planes read the root at
-its own place; the split plane takes the end by that end's vertex's
-record; and a reader of an untrimmed plane or carrier takes it as the
-end's), the boundary pass
+and a reader of an untrimmed plane or carrier (the split plane, the
+bisector planes, the covered posture) takes it as the end's. What an
+end owns is `cross`'s answer and nothing else, and whether the end's
+vertex lies on the object is the vertex rows' (the boolean's
+`vertex_on_face` and `vertex_on_curved_face_at`, the endpoint posture,
+the split's record): a reader that holds both checks them against each
+other once (`curve_face::ends_agree`), a meeting at an end standing on
+a vertex not decided off the object and a vertex decided on it on its
+end's meeting, and decides neither by the other; where they disagree
+it refuses, escalating where the carrier's end reads in the band's
+gap), the boundary pass
 (`curve_face::boundary`), which the boolean's sweep reads ahead of the
 carrier for a spline face and through which its on-carrier crossing
 reading reads every face's boundary, each meeting's stretch

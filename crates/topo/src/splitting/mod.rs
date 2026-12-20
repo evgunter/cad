@@ -426,8 +426,8 @@ impl ReducedRows {
 /// plane**, its ends `ends`: a curved edge's crossing reading, the
 /// carrier decided lying in the plane over its span at the within-band
 /// reader's margin (`Pose::Lies`, `lies`); a line's (`line`) two ends' ON verdicts (`margins`), the worse
-/// of the two, since its residual is affine and the crossing reading
-/// takes it as decided by its ends ([`classify::insert_crossings`]).
+/// of the two, since its residual is affine and its ends' records agree
+/// with the crossing reading's `Lies` ([`classify::insert_crossings`]).
 /// `None` where that decision was not taken: a curved edge the crossing
 /// reading did not read `Lies` (a window at an end, a touch) though the
 /// neighbourhood put it in the plane, or a line with an end not ON. The

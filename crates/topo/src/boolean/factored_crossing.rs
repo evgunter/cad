@@ -331,9 +331,12 @@ struct PlaneReads<T> {
 /// # Errors
 ///
 /// [`BooleanError::Escalated`]: two crossings whose distance is in band
-/// (`VertexOnVertex`); `on_face`'s and `refused`'s;
+/// (`VertexOnVertex`); `on_face`'s, and `refused`'s, among them an end's
+/// meeting and its vertex's distance disagreeing
+/// ([`geom_brep::curve_face::ends_agree`]);
 /// [`BooleanError::ClassificationInvariant`] for a line whose ends
-/// straddle a plane with no crossing strictly inside it.
+/// straddle a plane exactly where its reading has no crossing strictly
+/// inside it.
 #[allow(clippy::type_complexity)]
 fn plane_reads<T: geom_brep::ScalarLanes>(
     (carrier, (t0, t1)): (&geom::Curve3<T>, (T, T)),
@@ -372,7 +375,28 @@ fn plane_reads<T: geom_brep::ScalarLanes>(
                 axis - normal * axis.dot(normal),
             )),
         };
-        let inside: Vec<T> = match geom_brep::curve_face::cross(&span, &plane, band) {
+        let answer = geom_brep::curve_face::cross(&span, &plane, band);
+        // What an end owns is `cross`'s answer, and whether its vertex is
+        // on the plane is `ends`' reading: the two agree, or the read
+        // refuses.
+        let vertex_on = |end: usize| Some(ends[end][i].sign == Sign::Zero);
+        if let Err(fault) = geom_brep::curve_face::ends_agree(
+            &span,
+            &plane,
+            &answer,
+            ([vertex_on(0), vertex_on(1)], false),
+            band,
+        ) {
+            let why = geom_brep::curve_face::CrossWhy::Method {
+                door: geom_brep::curve_face::Door::PlaneCrossing,
+                fault,
+            };
+            return match refused(why) {
+                Some(e) => Err(e),
+                None => Ok(None),
+            };
+        }
+        roots[i] = match answer {
             Ok(Crossings {
                 pose: Pose::Apart, ..
             }) => Vec::new(),
@@ -389,60 +413,20 @@ fn plane_reads<T: geom_brep::ScalarLanes>(
                 Vec::new()
             }
             // A line's and a conic's plane crossings are closed forms: each
-            // root is solved.
-            Ok(Crossings { pose, meetings }) => {
-                let solved = |place: &geom_brep::curve_face::Place<T>| {
-                    place
+            // root is solved. A meeting at an end, by its chord or by its
+            // run, is that end's, and the endpoint posture reads it.
+            Ok(Crossings { meetings, .. }) => meetings
+                .iter()
+                .filter(|m| matches!(m.on_span, OnSpan::Inside))
+                .map(|m| {
+                    m.place
                         .solved()
                         .map(|(t, _)| t)
                         .ok_or(BooleanError::ClassificationInvariant {
                             what: "the factored reading was handed a searched plane crossing",
                         })
-                };
-                let mut inside = Vec::with_capacity(meetings.len());
-                for m in meetings {
-                    match m.on_span {
-                        OnSpan::Inside => inside.push(solved(&m.place)?),
-                        // At an end by its chord: the endpoint posture
-                        // reads it.
-                        OnSpan::End(_) => {}
-                        // An end's by a run on the bisector plane. This
-                        // read holds each end to its own vertex's
-                        // distance (`ends`), not to the run, so it reads
-                        // the run's one root at its own place on the
-                        // span, as with no run
-                        // (`geom_brep::curve_face::own_place`).
-                        OnSpan::Joined { several, .. } => {
-                            use geom_brep::curve_face::{JoinedKind, OwnPlace, own_place};
-                            use geom_brep::curve_pair::MeetFault;
-                            let kind = JoinedKind::of(m.kind, Some(&pose));
-                            let fault = match own_place(&span, &m.place, several, kind, band) {
-                                OwnPlace::Inside(place) => {
-                                    inside.push(solved(&place)?);
-                                    continue;
-                                }
-                                OwnPlace::Past => continue,
-                                // The plane is no face whose trim could
-                                // set a window aside.
-                                OwnPlace::Window(_, fault) => fault,
-                                OwnPlace::Several => MeetFault::Unsupported {
-                                    pose: "several roots joined to an edge's end by a run on a \
-                                           bisector plane",
-                                },
-                            };
-                            let why = geom_brep::curve_face::CrossWhy::Method {
-                                door: geom_brep::curve_face::Door::PlaneCrossing,
-                                fault,
-                            };
-                            match refused(why) {
-                                Some(e) => return Err(e),
-                                None => return Ok(None),
-                            }
-                        }
-                    }
-                }
-                inside
-            }
+                })
+                .collect::<Result<_, _>>()?,
             // Every window refuses: the plane is no face whose trim could
             // set one aside.
             Err(refusal) => match refused(refusal.leading().why) {
@@ -450,29 +434,20 @@ fn plane_reads<T: geom_brep::ScalarLanes>(
                 None => return Ok(None),
             },
         };
-        roots[i] = if line {
-            // **A line's ends decide its posture against the plane**, as on
-            // the planar lane: a crossing strictly inside the span exactly
-            // where they straddle it. An end the record puts on the plane
-            // owns the meeting there, so a root just inside that end is the
-            // end's, never a split beside it.
+        // A line's offset is affine: it crosses the plane strictly inside
+        // the span exactly where its ends straddle it.
+        if line {
             let straddle = matches!(
                 (ends[0][i].sign, ends[1][i].sign),
                 (Sign::Positive, Sign::Negative) | (Sign::Negative, Sign::Positive)
             );
-            if !straddle {
-                Vec::new()
-            } else if inside.is_empty() {
+            if straddle == roots[i].is_empty() {
                 return Err(BooleanError::ClassificationInvariant {
-                    what: "a line whose ends straddle a bisector plane was answered with no \
-                           crossing strictly inside it",
+                    what: "a line's ends straddle a bisector plane exactly where its crossing \
+                           reading has no crossing strictly inside it",
                 });
-            } else {
-                inside
             }
-        } else {
-            inside
-        };
+        }
     }
     let mut at_node = vec![false; roots[0].len()];
     let mut merged = vec![false; roots[1].len()];
