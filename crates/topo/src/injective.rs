@@ -231,12 +231,16 @@
 //! shared cell or through a shared vertex alone, or a conic's own plane or
 //! sphere listing its arcs' ends, [`planes_through`]) the corner is read
 //! zero by `ψ`'s value at the corner as presented, over `|∇ψ|`, decided
-//! within ε ([`sign_on`]), never by membership: DESIGN's "A side, and the
-//! order it is read at", in which order zero is among the lower orders.
-//! Each piece leaves its corner by a decided sign, so it lies on its side
-//! of the separator but where it dips across by at most the corner's own
-//! offset, under ε. Two faces may then meet unread only within a slab no
-//! deeper than ε off the separator, about the presented corner, held
+//! within ε ([`sign_on`]); or, under the plane built through a line edge
+//! and at a corner presented off that edge's end, in three parts, its
+//! offset off the face check 5's decision within ε
+//! ([`corner_on_its_edge`]). Never by membership: DESIGN's "A side, and
+//! the order it is read at", in which order zero is among the lower
+//! orders. Each piece leaves its corner by a decided sign, so it lies on
+//! its side of the separator but where it dips across by at most the
+//! corner's own offset, within ε at every member. Two faces may then
+//! meet unread only within a slab no deeper than ε off the separator,
+//! about the presented corner, held
 //! within ε on its own and not summed with the vertex's residual; along
 //! the separator it reaches no farther than ε over the lesser departure
 //! sine from that corner. The vertex must still be listed, or held to the
@@ -396,6 +400,16 @@ pub(crate) const SELF_INTERSECTION_SECOND_ORDER: &str = "self_intersection_secon
 /// Jacobian over the rectangle taken to the unit square, read off its
 /// enclosure (a sign, not a side).
 pub(crate) const SELF_INTERSECTION_MONOTONE: &str = "self_intersection_monotone";
+/// The funnel site of a spline face's two cells at its collapsed side
+/// ([`parted_at_collapse`]): the blow-up `D` of each cell against a plane
+/// through the side's point, `D·n`, the order-one rate at which the cell
+/// leaves the plane from the vertex, read for its sign alone.
+pub(crate) const SELF_INTERSECTION_COLLAPSE_SIDE: &str = "self_intersection_collapse_side";
+/// The funnel site of the monotone arm at a collapsed side
+/// ([`monotone_blown`]): the turn, the determinant of the hulls of `S_t`
+/// and `S_tr` over the rectangle grown to the side, projected on a plane,
+/// read for its sign alone (a sign, not a side).
+pub(crate) const SELF_INTERSECTION_COLLAPSE_MONOTONE: &str = "self_intersection_collapse_monotone";
 
 // ------------------------------------------------- the lifted boundary
 
@@ -893,6 +907,11 @@ pub(crate) struct Facts {
     /// presentation fixture holds one (`Boundary::with_tie`); what
     /// [`departure`] does with it is a fail-closed defence.
     ties: BTreeMap<VertexKey, Vec<Tie>>,
+    /// **The face's line edges tier 3's check 5 read on its plane**
+    /// ([`crate::Tier3Facts::on_plane`]): each within ε of the face's
+    /// plane over its span, at every member. Empty off a plane and in a
+    /// fixture's facts that read no check.
+    on_plane: BTreeSet<EdgeKey>,
 }
 
 /// **A tie tier 3 kept at a vertex of the face** ([`crate::TiedVertex`]),
@@ -997,6 +1016,7 @@ impl Facts {
                     (v, ties)
                 })
                 .collect(),
+            on_plane: kept.on_plane(face).iter().copied().collect(),
         }
     }
 
@@ -1086,6 +1106,7 @@ impl Boundary {
             vertex_runs: BTreeMap::new(),
             singular: BTreeSet::new(),
             ties: BTreeMap::new(),
+            on_plane: BTreeSet::new(),
         });
         self
     }
@@ -1435,6 +1456,11 @@ pub(crate) struct Piece<'a> {
 }
 
 impl<'a> Piece<'a> {
+    /// The piece's chart rectangle.
+    fn rect(&self) -> ((f64, f64), (f64, f64)) {
+        (self.u, self.v)
+    }
+
     /// This piece's face over the rectangle `u × v`, with that
     /// rectangle's `local` boundary and `ball`.
     fn grown<'b>(&self, (u, v): ((f64, f64), (f64, f64)), local: &'b Local, ball: Ball) -> Piece<'b>
@@ -1610,16 +1636,40 @@ pub(crate) fn certify_self(
     face: &FacePoses,
 ) -> Outcome {
     // Before the departure, which reads no collapsed side: past it such
-    // a pair would split at every depth. Refused, never certified, so a
-    // crossing near the vertex is not hidden by reading the vertex as
-    // shared; only a meeting at the vertex itself is not a crossing.
+    // a pair would split at every depth. Certified only where a plane
+    // through the side's point parts the two cells off it
+    // ([`parted_at_collapse`]), so a crossing near the vertex is not
+    // hidden by reading the vertex as shared; elsewhere split, or refused.
     let collapsed = x.boundary.collapsed();
     if let Some(&v) = near.vertices.iter().find(|v| collapsed.contains(v)) {
-        return Outcome::Refuse(EngineRefusal::CollapsedChart {
+        let refused = Outcome::Refuse(EngineRefusal::CollapsedChart {
             face: x.face,
             side: Which::First,
             vertex: v,
         });
+        // Scope, not proof: the plane reads no edge, but a pair holding
+        // a shared edge meets along it, which no plane through `x` parts,
+        // so it is refused here rather than split at every depth.
+        let [] = near.edges.as_slice() else {
+            return refused;
+        };
+        let Some(end) = collapse_end(x.surface, x.boundary, v, band) else {
+            return refused;
+        };
+        if parted_at_collapse(x.surface, x.rect(), y.rect(), &end) {
+            return Outcome::Certified { corner: false };
+        }
+        if [x.rect(), y.rect()]
+            .into_iter()
+            .any(|r| unled_at_collapse(x.surface, r, &end))
+        {
+            return refused;
+        }
+        return Outcome::Split {
+            arm: CertificateArm::CollapsedSide,
+            shared: SharedCell::Vertex(v),
+            refine: None,
+        };
     }
     match near.edges.as_slice() {
         [_] => departure(x, y, near, band, false, (face, face)),
@@ -1629,6 +1679,233 @@ pub(crate) fn certify_self(
             refine: None,
         },
     }
+}
+
+// ------------------------------------------- at a collapsed side
+
+/// **The blow-up's one gate: the spline chart's collapsed side the
+/// vertex `v` is**, the one end [`singular_ends`] reads for `v`'s stored
+/// point at `band`, on a spline net's chart. Both readings at a
+/// collapsed side ([`parted_at_collapse`], [`monotone_blown`]) are asked
+/// only past it. The incidence is the blow-up's order-zero reading: the
+/// side's image is the net's one stored point `x`, and `v` lies on any
+/// separator through `x` to within its offset `|x − V|`, decided within
+/// the band ([`geom_brep::chart_singularity::vertex_at_singular_point`]).
+///
+/// `None` on every chart but a spline net's: an analytic chart's
+/// self-pairs its kind discharges, and an approximating face's chart is
+/// a fit the blow-up does not read. `None` too wherever `singular_ends`
+/// reads no one side at `v`.
+fn collapse_end(
+    surface: &Surface<Interval>,
+    b: &Boundary,
+    v: VertexKey,
+    band: Band,
+) -> Option<SingularEnd> {
+    if !matches!(surface, Surface::Nurbs(_)) {
+        return None;
+    }
+    match singular_ends(surface, b, *b.vertices.get(&v)?, band)?.as_slice() {
+        [end] => Some(*end),
+        _ => None,
+    }
+}
+
+/// The chart line a collapsed side lies on: the knot domain's own bound,
+/// at its low end on a low side and its high end on a high one.
+fn side_line(&(side, line, _): &SingularEnd) -> f64 {
+    if side.low() { line.lo() } else { line.hi() }
+}
+
+/// **The blow-up's partials over `rect` grown to the collapsed side**:
+/// `(S_t, S_tr)`, enclosed, with `t` the chart coordinate across the
+/// side, measured from it, and `r` the one along it.
+///
+/// The side's image is the one point `x` ([`singular_ends`]), so `S` is
+/// `x` all along the side and `S_r` is zero there. On the rectangle
+/// grown along `t` to the side every point's segment to the side lies in
+/// it, so `S − x = t·D` with `D = ∫₀¹ S_t(τt, r) dτ` in the hull of `S_t`
+/// over it, and `S_r = t·D_r` with `D_r = ∫₀¹ S_tr(τt, r) dτ` in the hull
+/// of `S_tr`. That holds across a knot of either axis, where the
+/// partials jump: [`geom::NurbsSurface::rect_jet`] hulls every knot cell the
+/// rectangle meets. The growth is what puts `D` and `D_r` in the hulls: a
+/// cell's own hull holds `S_t` over the cell, not its averages from the
+/// side.
+///
+/// The partials are the chart's own, so on a high side they are `−S_t`
+/// and `−S_tr`; every reading of them below takes its plane and frame
+/// from the hulls themselves and is even in that sign. What the side's
+/// end decides is the way the rectangle is grown. `None` where it lies
+/// past the side.
+fn blown_jet(
+    surface: &Surface<Interval>,
+    rect: ((f64, f64), (f64, f64)),
+    end: &SingularEnd,
+) -> Option<(Vec3<Interval>, Vec3<Interval>)> {
+    let axis = end.0.axis();
+    let (lo, hi) = axis.of(rect);
+    let line = side_line(end);
+    let grown = if end.0.low() { (line, hi) } else { (lo, line) };
+    if grown.0 >= grown.1 {
+        return None;
+    }
+    let rect = match axis {
+        Axis::U => (grown, rect.1),
+        Axis::V => (rect.0, grown),
+    };
+    let (su, sv, suv) = rect_jet(surface, rect.0, rect.1);
+    Some((
+        match axis {
+            Axis::U => su,
+            Axis::V => sv,
+        },
+        suv,
+    ))
+}
+
+/// **Two cells of one spline face parted at its collapsed side** but at
+/// the side's point: the plane through `x` square to `n` has the two
+/// cells' `D` strictly on its two sides, so off the side
+/// `(S − x)·n = t·(D·n)` is strictly positive over the one cell and
+/// strictly negative over the other, and the two meet at most on the
+/// side, which is `x`. `D` is read as the hull of `S_t` over the cell
+/// grown to the side, which holds it ([`blown_jet`]). Each sign is the
+/// order-one reading of the plane's value along the cell leaving the
+/// vertex ([`SELF_INTERSECTION_COLLAPSE_SIDE`]), read off its enclosure;
+/// `n` is the difference of the two hulls' middle headings, a choice the
+/// signs then decide.
+fn parted_at_collapse(
+    surface: &Surface<Interval>,
+    x: ((f64, f64), (f64, f64)),
+    y: ((f64, f64), (f64, f64)),
+    end: &SingularEnd,
+) -> bool {
+    let (Some((dx, _)), Some((dy, _))) = (blown_jet(surface, x, end), blown_jet(surface, y, end))
+    else {
+        return false;
+    };
+    let Some(n) = unit(vmid(dx))
+        .zip(unit(vmid(dy)))
+        .and_then(|(a, b)| unit(a - b))
+    else {
+        return false;
+    };
+    let n = lift(n);
+    enclosure_sign_as(dx.dot(n), SELF_INTERSECTION_COLLAPSE_SIDE) == Some(Sign::Positive)
+        && enclosure_sign_as(dy.dot(n), SELF_INTERSECTION_COLLAPSE_SIDE) == Some(Sign::Negative)
+}
+
+/// **The chart leaves its collapsed side at no first order at the
+/// middle of `rect`'s reach along it**: `S_t` there, at the side, is
+/// enclosed holding the zero vector. `D` at that point is that `S_t`, and
+/// every cell holding the point holds it, so no smaller cell decides a
+/// sign of `D` there.
+///
+/// It reads that one point. A zero of `S_t` elsewhere on the side is no
+/// cell's middle at most depths, so such a pair splits until the walk's
+/// budget refuses it
+/// (`work/embed/a-first-order-zero-off-a-cells-middle-at-a-collapsed-side-ends-at-the-budget.md`).
+fn unled_at_collapse(
+    surface: &Surface<Interval>,
+    rect: ((f64, f64), (f64, f64)),
+    end: &SingularEnd,
+) -> bool {
+    let axis = end.0.axis();
+    let along = axis.other().of(rect);
+    let r = geom::mid_param(along.0, along.1);
+    let t = side_line(end);
+    let jet = match axis {
+        Axis::U => surface.point_jet(t, r),
+        Axis::V => surface.point_jet(r, t),
+    };
+    let st = match axis {
+        Axis::U => jet.du,
+        Axis::V => jet.dv,
+    };
+    [st.x, st.y, st.z]
+        .iter()
+        .all(|c| !c.is_certified() || (c.lo() <= 0.0 && 0.0 <= c.hi()))
+}
+
+/// **A spline face one-to-one over `rect` but at its collapsed side**:
+/// `turn`, the determinant of the hulls of `S_t` and `S_tr` over `rect`
+/// grown to the side ([`blown_jet`]), projected on a plane `(c, e)`, is
+/// decided one sign ([`SELF_INTERSECTION_COLLAPSE_MONOTONE`]).
+///
+/// The proof, for `p = (t₁, r₁)` and `q = (t₂, r₂)` in the grown
+/// rectangle, along `(t₁, r₁) → (t₂, r₁) → (t₂, r₂)`, which stays in it:
+/// `S(p) − S(q) = Δt·A + Δr·S̄_r`, `A` the average of `S_t` on the first
+/// leg and `S̄_r` that of `S_r` on the second. `S_r = t·D_r`
+/// ([`blown_jet`]), so `S̄_r = t₂·B`, with `A` in the hull of `S_t` and
+/// `B` in that of `S_tr`: averages of a piecewise smooth chart, so a knot
+/// either way is covered. Projected on `(c, e)`,
+/// `P(S(p) − S(q)) = [P(A), P(B)]·(Δt, t₂·Δr)`, and the matrix's
+/// determinant is `turn` at that `A` and `B`, which its enclosure holds.
+/// So `turn` one sign makes `S(p) = S(q)` force `Δt = 0` and
+/// `t₂·Δr = 0`: `p = q`, or both are on the side, whose image is `x`
+/// (with `t₂ = 0`, swap `p` and `q`). It also keeps `S_t` off zero, and
+/// every point off the side off `x`.
+///
+/// `c` is the middle heading of `S_t`'s hull and `e` the part of
+/// `S_tr`'s middle square to it, choices `turn`'s sign then decides; any
+/// plane would be sound.
+fn monotone_blown(
+    surface: &Surface<Interval>,
+    rect: ((f64, f64), (f64, f64)),
+    end: &SingularEnd,
+) -> bool {
+    let Some((st, str_)) = blown_jet(surface, rect, end) else {
+        return false;
+    };
+    let Some(c) = unit(vmid(st)) else {
+        return false;
+    };
+    let Some(e) = unit(perp(vmid(str_), c)) else {
+        return false;
+    };
+    let (c, e) = (lift(c), lift(e));
+    let turn = st.dot(c) * str_.dot(e) - st.dot(e) * str_.dot(c);
+    enclosure_sign_as(turn, SELF_INTERSECTION_COLLAPSE_MONOTONE) == Some(Sign::Positive)
+}
+
+/// **The monotone arm at a collapsed side** ([`monotone_blown`]), for a
+/// pair of one spline face's cells that meet, over their hull `rect`,
+/// where [`monotone`] has not held: each vertex of
+/// [`Boundary::collapsed`] whose side ([`collapse_end`]) `rect` reaches
+/// is tried, a null edge's vertex among them where it is at a spline
+/// net's collapsed side. The reading is of the face alone, so no edge
+/// the two cells share bars it. `Certified` where it holds at one;
+/// `CollapsedChart` naming the vertex where the chart leaves that side
+/// at no first order at `rect`'s middle ([`unled_at_collapse`]); `None`
+/// where `rect` reaches no such side, or none decides, and the pair is
+/// split as before.
+pub(crate) fn monotone_at_collapse(
+    surface: &Surface<Interval>,
+    b: &Boundary,
+    face: FaceKey,
+    rect: ((f64, f64), (f64, f64)),
+    band: Band,
+) -> Option<Outcome> {
+    let reached = b.collapsed().into_iter().filter_map(|v| {
+        let end = collapse_end(surface, b, v, band)?;
+        let (lo, hi) = end.0.axis().of(rect);
+        let line = side_line(&end);
+        (lo <= line && line <= hi).then_some((v, end))
+    });
+    let mut refused = None;
+    for (v, end) in reached {
+        if monotone_blown(surface, rect, &end) {
+            return Some(Outcome::Certified { corner: false });
+        }
+        if unled_at_collapse(surface, rect, &end) {
+            refused.get_or_insert(Outcome::Refuse(EngineRefusal::CollapsedChart {
+                face,
+                side: Which::First,
+                vertex: v,
+            }));
+        }
+    }
+    refused
 }
 
 /// **A touching pair of two faces**: the departure arm, its separators
@@ -3392,6 +3669,22 @@ struct Presented<'a> {
     corner: bool,
     /// The rectangle's jet and image, read once.
     cache: Cache,
+    /// **The line edge whose chart end at a vertex is the rectangle's
+    /// origin** ([`OriginEdge`]): set on a plane face's two-line corner
+    /// pieces whose zero may be that vertex, `None` on every other piece.
+    origin_edge: Option<OriginEdge>,
+}
+
+/// **The edge a plane face's piece has its origin on**
+/// ([`Presented::origin_edge`]): the line edge whose carrier's end at the
+/// vertex, placed in the plane's chart, is the rectangle's origin, and
+/// whether tier 3's check 5 read that edge on this face's plane
+/// ([`Facts::on_plane`]). The corner at the origin is that end placed
+/// through the plane's frame ([`corner_on_its_edge`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct OriginEdge {
+    edge: EdgeKey,
+    on_plane: bool,
 }
 
 /// What a presentation reads of its whole rectangle, once.
@@ -3543,6 +3836,7 @@ impl<'a> Presented<'a> {
             zero: Zero::None,
             corner: true,
             cache: Cache::default(),
+            origin_edge: None,
         }
     }
 
@@ -5597,7 +5891,10 @@ fn placed_line(
 }
 
 /// The smallest rectangle holding the rectangles `a` and `b`.
-fn hull_of(a: ((f64, f64), (f64, f64)), b: ((f64, f64), (f64, f64))) -> ((f64, f64), (f64, f64)) {
+pub(crate) fn hull_of(
+    a: ((f64, f64), (f64, f64)),
+    b: ((f64, f64), (f64, f64)),
+) -> ((f64, f64), (f64, f64)) {
     let hull = |p: (f64, f64), q: (f64, f64)| (p.0.min(q.0), p.1.max(q.1));
     (hull(a.0, b.0), hull(a.1, b.1))
 }
@@ -6590,6 +6887,7 @@ fn present_chart_in<'a>(
         zero,
         corner: false,
         cache: Cache::default(),
+        origin_edge: None,
     })))
 }
 
@@ -7385,6 +7683,7 @@ fn rebind<'a>(read: Presentation<'_>, surface: &'a Surface<Interval>) -> Present
             zero: p.zero,
             corner: p.corner,
             cache: p.cache,
+            origin_edge: p.origin_edge,
         })
     };
     match read {
@@ -8000,6 +8299,7 @@ fn present_plane<'a>(
             zero,
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         })));
     }
     // A line edge's chart image, in traversal order: its two ends read
@@ -8160,13 +8460,16 @@ fn present_plane<'a>(
             zero,
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         })))
     };
     // Two line edges at their common vertex `vtx`, read in the chart:
-    // the vertex, each edge's vector to its far end (`to1`, `to2`) and its
-    // toward-face normal, and each edge's parameters at the vertex and at its far end.
+    // the vertex, `e1`'s end there (`from`, [`OriginEdge`]), each edge's
+    // vector to its far end (`to1`, `to2`) and its toward-face normal,
+    // and each edge's parameters at the vertex and at its far end.
     struct TwoEdges {
         o: Point2<Interval>,
+        from: OriginEdge,
         to1: [Interval; 2],
         to2: [Interval; 2],
         n1: [Interval; 2],
@@ -8195,6 +8498,13 @@ fn present_plane<'a>(
         };
         Ok(TwoEdges {
             o,
+            from: OriginEdge {
+                edge: r1.key,
+                on_plane: b
+                    .facts
+                    .as_ref()
+                    .is_some_and(|f| f.on_plane.contains(&r1.key)),
+            },
             to1: [far1.x - o.x, far1.y - o.y],
             to2: [far2.x - o.x, far2.y - o.y],
             n1: toward_face([q1.x - p1.x, q1.y - p1.y], orientation),
@@ -8242,6 +8552,7 @@ fn present_plane<'a>(
             zero,
             corner: false,
             cache: Cache::default(),
+            origin_edge: Some(f.from),
         }))
     };
     // A strip's end: two line edges at a convex corner `vtx` as the
@@ -8314,6 +8625,7 @@ fn present_plane<'a>(
         }
         let TwoEdges {
             o,
+            from,
             to1: a,
             to2: bv,
             n1,
@@ -8451,6 +8763,7 @@ fn present_plane<'a>(
                 zero: zero(e, on)(x),
                 corner: false,
                 cache: Cache::default(),
+                origin_edge: None,
             })));
         }
         // The ray into the face, bisecting the corner: at a corner
@@ -8544,6 +8857,7 @@ fn present_plane<'a>(
                 zero: zero(x),
                 corner: false,
                 cache: Cache::default(),
+                origin_edge: Some(from),
             }))
         };
         let first = cone(a, &zero(e1, (v1, w1)))?;
@@ -8721,6 +9035,7 @@ fn present_plane<'a>(
                 zero,
                 corner: false,
                 cache: Cache::default(),
+                origin_edge: None,
             })))
         };
         Some(read())
@@ -9148,6 +9463,7 @@ impl Trig {
             (perp(self.c - o), perp(self.a), perp(self.b))
         };
         match *psi {
+            Psi::Anchored(a) => self.psi(&a.bare(), t),
             Psi::Linear { n, q } => Some(linear(n, q)),
             Psi::Carrier(Implicit::Plane { o, n }) => Some(linear(n, o)),
             Psi::Carrier(Implicit::Cylinder { o, axis, r }) => {
@@ -10471,6 +10787,7 @@ fn present_curved_as<'a>(
                     ),
                     corner: true,
                     cache: Cache::default(),
+                    origin_edge: None,
                 };
                 return Ok(Presentation::Pair(Box::new(first), Box::new(second)));
             }
@@ -10554,6 +10871,7 @@ fn present_curved_as<'a>(
                 zero,
                 corner: through.is_some(),
                 cache: Cache::default(),
+                origin_edge: None,
             })));
         }
         Err(unread.unwrap_or(Unpresented::Local(None)))
@@ -11343,6 +11661,7 @@ impl CapImage {
         let rho_c = major + minor * c;
         let f = (rho_c.powi(2) - offset.powi(2)).max(at(0.0)).sqrt();
         match *psi {
+            Psi::Anchored(a) => self.psi(&a.bare(), t),
             Psi::Linear { n, q } | Psi::Carrier(Implicit::Plane { o: q, n }) => {
                 Some(n.dot(self.q - q) + n.dot(self.m) * f + n.dot(self.a) * s)
             }
@@ -11428,6 +11747,7 @@ impl WallImage {
     /// ([`WallImage`]'s closed form); `None` for any other.
     fn psi(&self, psi: &Psi, t: Interval) -> Option<Interval> {
         let (n, q) = match *psi {
+            Psi::Anchored(a) => return self.psi(&a.bare(), t),
             Psi::Linear { n, q } => (n, q),
             Psi::Carrier(Implicit::Plane { o, n }) => (n, o),
             Psi::Carrier(
@@ -11690,6 +12010,7 @@ fn present_wall<'a>(
         zero,
         corner: through.is_some(),
         cache: Cache::default(),
+        origin_edge: None,
     })))
 }
 
@@ -11893,6 +12214,7 @@ fn present_walls<'a>(
         zero,
         corner: true,
         cache: Cache::default(),
+        origin_edge: None,
     })))
 }
 
@@ -14384,6 +14706,7 @@ fn present_line_corner<'a>(
         ),
         corner: true,
         cache: Cache::default(),
+        origin_edge: None,
     })))
 }
 
@@ -14612,6 +14935,7 @@ fn present_plane_corner<'a>(
             ),
             corner: true,
             cache: Cache::default(),
+            origin_edge: None,
         })))
     };
     // The lens's zero names `E` and `W`. At a vertex alone it would be
@@ -14773,6 +15097,7 @@ fn present_plane_corner<'a>(
             zero: Zero::Point(Side::XLo, Side::YLo, c.vertex),
             corner: true,
             cache: Cache::default(),
+            origin_edge: None,
         })));
     }
     Ok(Presentation::Of(Box::new(Presented {
@@ -14783,6 +15108,7 @@ fn present_plane_corner<'a>(
         zero,
         corner: true,
         cache: Cache::default(),
+        origin_edge: None,
     })))
 }
 
@@ -15769,6 +16095,7 @@ fn quadrant<'a>(
         zero: Zero::Point(Side::XLo, Side::YLo, v),
         corner: true,
         cache: Cache::default(),
+        origin_edge: None,
     })))
 }
 
@@ -18390,6 +18717,10 @@ enum Psi {
         n: Vec3<Interval>,
         q: Point3<Interval>,
     },
+    /// `n·(p − q)` holding a piece of the boundary by its construction
+    /// ([`anchored::Anchored`]); read as [`Self::Linear`] everywhere but
+    /// [`corner_on_its_edge`].
+    Anchored(anchored::Anchored),
     /// An implicit surface: a face's carrier, or a sphere through a
     /// circle ([`planes_through`]).
     Carrier(Implicit),
@@ -18434,6 +18765,7 @@ impl Psi {
     /// `ψ` over a box, where it has a closed form.
     fn value(&self, p: Point3<Interval>) -> Option<Interval> {
         Some(match *self {
+            Self::Anchored(a) => return a.bare().value(p),
             Self::Linear { n, q } => n.dot(p - q),
             Self::Carrier(Implicit::Plane { o, n }) => n.dot(p - o),
             Self::Carrier(Implicit::Cylinder { o, axis, r }) => {
@@ -18514,6 +18846,7 @@ impl Psi {
     /// within ε.
     fn corner_value(&self, p: Point3<Interval>) -> Option<Interval> {
         match *self {
+            Self::Anchored(a) => a.bare().corner_value(p),
             Self::Graph {
                 m,
                 t,
@@ -18573,6 +18906,7 @@ impl Psi {
     fn rate(&self, p: Point3<Interval>, v: Vec3<Interval>) -> Interval {
         let radial = |w: Vec3<Interval>| w * (at(1.0) / w.norm());
         match *self {
+            Self::Anchored(a) => a.bare().rate(p, v),
             Self::Linear { n, .. } | Self::Carrier(Implicit::Plane { n, .. }) => n.dot(v),
             Self::Carrier(Implicit::Cylinder { o, axis, .. }) => {
                 let line = geom::Line {
@@ -18631,6 +18965,7 @@ impl Psi {
     /// would bring back the slop `rate` keeps out.
     fn gradient_norm(&self) -> Interval {
         match *self {
+            Self::Anchored(a) => a.bare().gradient_norm(),
             Self::Linear { n, .. } | Self::Carrier(Implicit::Plane { n, .. }) => n.norm(),
             Self::Carrier(
                 Implicit::Cylinder { .. } | Implicit::Sphere { .. } | Implicit::Torus { .. },
@@ -18676,6 +19011,7 @@ impl Psi {
             (v.norm_squared() - (w.dot(v) / rho).powi(2)) / rho
         };
         Some(match *self {
+            Self::Anchored(plane) => return plane.bare().second(p, v, a),
             Self::Linear { n, .. } | Self::Carrier(Implicit::Plane { n, .. }) => n.dot(a),
             Self::Carrier(Implicit::Cylinder { o, axis, .. }) => {
                 let line = geom::Line {
@@ -18723,6 +19059,7 @@ impl Psi {
     /// certify, since its ends are then no bounds.
     fn lipschitz(&self) -> Option<Interval> {
         match *self {
+            Self::Anchored(a) => a.bare().lipschitz(),
             Self::Linear { .. }
             | Self::Carrier(
                 Implicit::Plane { .. }
@@ -18741,6 +19078,7 @@ impl Psi {
     /// The constant gradient of a linear separator.
     fn linear(&self) -> Option<Vec3<Interval>> {
         match *self {
+            Self::Anchored(a) => a.bare().linear(),
             Self::Linear { n, .. } | Self::Carrier(Implicit::Plane { n, .. }) => Some(n),
             Self::Carrier(
                 Implicit::Cylinder { .. }
@@ -18959,6 +19297,7 @@ pub(crate) mod rates_on_rows {
             zero: Zero::None,
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         }
     }
 
@@ -19552,11 +19891,12 @@ impl On {
 /// the conceded strip of the shared edge.
 ///
 /// **Where `ψ` is zero.** A separator the engine builds carries the
-/// cells it vanishes on (`on`). A corner point ([`Zero::Point`]) is read
-/// by its value under every separator: zero where it lies at a vertex
-/// the separator lists, or holds to the band, and `ψ`'s value at the
-/// corner as presented, over `|∇ψ|`, is decided zero within ε
-/// ([`is_zero`]); the graph's value is read off its root at that vertex,
+/// cells it vanishes on (`on`). A corner point ([`Zero::Point`]) is
+/// zero where it lies at a vertex the separator lists, or holds to the
+/// band, and `ψ`'s value at the corner as presented, over `|∇ψ|`, is
+/// decided zero within ε ([`is_zero`]), or, under a plane built through
+/// the line edge the corner is presented off, its three parts are
+/// ([`corner_on_its_edge`]); the graph's value is read off its root at that vertex,
 /// and across a run's junction off the next edge's root too
 /// ([`Psi::corner_value`]; the module docs, "A corner at a listed
 /// vertex"). A zero side or curve
@@ -19740,16 +20080,18 @@ fn sign_on(
         }
         Zero::Point(s, t, v) => {
             // The corner as presented, by `ψ`'s value over `|∇ψ|` decided
-            // within ε, at a vertex the separator lists; the graph's read
-            // off its roots at that vertex (the module docs, "A corner at a
-            // listed vertex").
+            // within ε, or in three parts off the edge an anchored plane
+            // holds ([`corner_on_its_edge`]), at a vertex the separator
+            // lists; the graph's read off its roots at that vertex (the
+            // module docs, "A corner at a listed vertex").
             let zero = match on {
                 Some(on) => {
                     let at_v = Along::at(*v);
                     (on.holds(&at_v, false) || on.banded(&at_v))
-                        && psi
+                        && (psi
                             .corner_value(p.corner(*s, *t))
                             .is_some_and(|x| is_zero(x / psi.gradient_norm(), band))
+                            || corner_on_its_edge(psi, p, (*s, *t), band))
                 }
                 None => psi
                     .value(p.corner(*s, *t))
@@ -19767,6 +20109,58 @@ fn sign_on(
             }
         }
     }
+}
+
+/// **A corner presented off the line edge its separator was built
+/// through, read in three parts** ([`sign_on`]'s [`Zero::Point`] arm,
+/// beside the corner's value): whether the plane `ψ = n·(x − q)` holds
+/// the corner `c` at order zero, at every member.
+///
+/// It applies where the separator is the plane through the line edge `E`
+/// ([`anchored::Anchor::Through`]), the piece's origin is `E`'s end on a
+/// plane face whose check 5 read `E` on it ([`OriginEdge`]), and the
+/// corner asked is that origin. There `c = P(L(t_e))`: `E`'s lifted line
+/// `L` at its end at the vertex, placed in the plane's chart and back
+/// through its frame, `P(x) = O + A·Aᵀ(x − O)` with `A = [u v]` the
+/// frame's legs and `Aᵀ(x − O)` the chart point `o` the map's origin
+/// holds. So
+///
+/// `ψ(c) = n·(L(t_e) − q) + n·(Q(L(t_e)) − L(t_e)) + n·(P − Q)(L(t_e))`,
+///
+/// `Q` the orthogonal projection onto the plane:
+/// - **along the edge**, `n·(L(t_e) − q)`, zero at every member by the
+///   separator's construction, and not read: its enclosures carry the
+///   family's motion twice;
+/// - **the edge's offset off its face**, `Q(L(t_e)) − L(t_e)`, `t_e` an end
+///   of the span check 5 read: within ε of the plane at every member,
+///   tier 3's decision ([`Facts::on_plane`]). It is the error of the
+///   shared edge itself, held beside the order-zero concession and not
+///   summed with it (`[topology.tiers]`, "A side, and the order it is
+///   read at"), so it is not decided again over the cell;
+/// - **the frame's departure from orthonormal**, `(P − Q)(x) = A·(I − G⁻¹)·o`,
+///   `G = AᵀA`: zero for an orthonormal frame, read here at its value over
+///   `|n|` and decided within ε.
+///
+/// `false` anywhere else: the corner is then read by its value alone.
+fn corner_on_its_edge(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band: Band) -> bool {
+    let (Psi::Anchored(plane), Some(from), Map::Affine { o, .. }, Surface::Plane { frame }) =
+        (*psi, p.origin_edge, p.map, p.surface)
+    else {
+        return false;
+    };
+    let at_origin = matches!((s, t), (Side::XLo, Side::YLo)) && p.x.0 == 0.0 && p.y.0 == 0.0;
+    if plane.anchor() != anchored::Anchor::Through(from.edge) || !from.on_plane || !at_origin {
+        return false;
+    }
+    let n = plane.n();
+    let (u, v) = (frame.u_ref(), frame.v_ref());
+    let (g11, g12, g22) = (u.dot(u), u.dot(v), v.dot(v));
+    let det = g11 * g22 - g12.powi(2);
+    // `I − G⁻¹`, formed before `o` multiplies it: zero for an orthonormal
+    // frame however wide the corner's chart point is.
+    let (m11, m12, m22) = (at(1.0) - g22 / det, g12 / det, at(1.0) - g11 / det);
+    let z = [m11 * o[0] + m12 * o[1], m12 * o[0] + m22 * o[1]];
+    is_zero(n.dot(u * z[0] + v * z[1]) / n.norm(), band)
 }
 
 /// **Whether a zero side or curve that runs past the shared cell is
@@ -22458,27 +22852,22 @@ fn planes_through(
         }
         return held;
     }
-    // A point of a line edge's line, and its stored direction.
-    let line_of = |r: &Rim| match r.arc.as_ref()? {
-        (line @ Curve3::Line(geom::Line { dir, .. }), (t0, t1)) => {
-            Some((line.eval(at(geom::mid_param(t0.lo(), t1.hi()))), dir.get()))
-        }
-        _ => None,
-    };
     let lines: Option<Vec<(Point3<Interval>, Vec3<Interval>)>> =
-        rims.iter().map(|r| line_of(r)).collect();
+        rims.iter().map(|r| anchored::line(r)).collect();
     let plane = || {
         let headings = || {
             let q0 = pmid(anchor(x, near)?);
             Some((heading(px, q0)?, heading(py, q0)?))
         };
         // The plane through one line edge: the bisector's direction less
-        // its part along the line, at a point of the line.
-        let about = |(q, d): (Point3<Interval>, Vec3<Interval>), r: &Rim| {
-            let (hx, hy) = headings()?;
-            let m = lift(bisector(hx, hy, unit(vmid(d))?)?);
-            let n = m - d * (m.dot(d) / d.dot(d));
-            Some((Psi::Linear { n, q }, through(&[r])))
+        // its part along the line, at a point of the line
+        // ([`anchored::Anchored::through`]).
+        let about = |r: &Rim| {
+            let plane = anchored::Anchored::through(r, |d| {
+                let (hx, hy) = headings()?;
+                Some(lift(bisector(hx, hy, unit(vmid(d))?)?))
+            })?;
+            Some((plane, through(&[r])))
         };
         let lines = lines?;
         // A chain of line edges on one line, each meeting the next at a
@@ -22490,10 +22879,12 @@ fn planes_through(
             && rest.iter().all(|(_, e)| one_line(first.1, *e))
             && chained(&rims)
         {
-            let (psi, _) = about(*first, r0)?;
+            // It claims no rim's line ([`anchored::Anchored::bare`]): a
+            // corner off any of them is read by its value.
+            let (plane, _) = about(r0)?;
             let (exact, other): (Vec<&Rim>, Vec<&Rim>) =
                 rims.iter().partition(|s| one_stored_line(r0, s));
-            return Some((psi, banded_on(through(&exact), &other)));
+            return Some((plane.bare(), banded_on(through(&exact), &other)));
         }
         match (lines.as_slice(), rims.as_slice()) {
             ([], []) => {
@@ -22517,7 +22908,7 @@ fn planes_through(
                 };
                 Some((Psi::Linear { n: lift(n), q }, on))
             }
-            ([line], [r]) => about(*line, r),
+            ([_], [r]) => about(r).map(|(plane, on)| (Psi::Anchored(plane), on)),
             ([(q, d), (_, e)], [r, s])
                 if !near.vertices.is_empty() && r.ends.iter().any(|v| s.ends.contains(v)) =>
             {
@@ -22549,6 +22940,86 @@ fn planes_through(
         }
     };
     plane().into_iter().collect()
+}
+
+/// **A plane separator that holds a piece of the boundary by its
+/// construction**, and the one mint of that claim.
+mod anchored {
+    use geom_core::Bounds;
+
+    use super::{Curve3, EdgeKey, Interval, Point3, Psi, Rim, Vec3, at};
+
+    /// **A plane `ψ = n·(x − q)` and what it holds by construction**, one
+    /// value: its fields are private to this module, so the claim cannot
+    /// be read off one plane and paired with another, and a plane read
+    /// out of it ([`Self::bare`]) carries none. Each kind of claim is a
+    /// constructor here; its reader is [`super::corner_on_its_edge`].
+    #[derive(Clone, Copy, Debug)]
+    pub(super) struct Anchored {
+        n: Vec3<Interval>,
+        q: Point3<Interval>,
+        anchor: Anchor,
+    }
+
+    /// What an [`Anchored`] plane holds by its construction.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(super) enum Anchor {
+        /// **The line edge `E`'s line, at every member** ([`Anchored::through`]).
+        /// The plane is `q = L(t_m)`, the edge's lifted line
+        /// `L(t) = o + t·d` at the middle of its span, and
+        /// `n = m − d·(m·d)/(d·d)` for a direction `m`. At every member of
+        /// the line's family `n·d = 0`, so for any parameter `t`,
+        /// `ψ(L(t)) = (t − t_m)·(n·d) = 0`. The enclosures of `n`, `q` and
+        /// `L(t)` are each as wide as the family moves, and their product
+        /// reads that motion twice; the zero is a fact of the
+        /// construction, not of a value.
+        Through(EdgeKey),
+    }
+
+    /// **The line edge `r`'s line**: its point at its span's middle and
+    /// its stored direction; `None` where `r` is no line edge.
+    pub(super) fn line(r: &Rim) -> Option<(Point3<Interval>, Vec3<Interval>)> {
+        let (line @ Curve3::Line(geom::Line { dir, .. }), (t0, t1)) = r.arc.as_ref()? else {
+            return None;
+        };
+        Some((line.eval(at(geom::mid_param(t0.lo(), t1.hi()))), dir.get()))
+    }
+
+    impl Anchored {
+        /// The plane through the line edge `r` ([`line()`]) along `lean`
+        /// of its direction, less its part along the line;
+        /// [`Anchor::Through`] `r`. `None` where `r` is no line edge or
+        /// `lean` names no direction.
+        pub(super) fn through(
+            r: &Rim,
+            lean: impl FnOnce(Vec3<Interval>) -> Option<Vec3<Interval>>,
+        ) -> Option<Self> {
+            let (q, d) = line(r)?;
+            let m = lean(d)?;
+            let n = m - d * (m.dot(d) / d.dot(d));
+            Some(Self {
+                n,
+                q,
+                anchor: Anchor::Through(r.key),
+            })
+        }
+
+        pub(super) fn n(self) -> Vec3<Interval> {
+            self.n
+        }
+
+        pub(super) fn anchor(self) -> Anchor {
+            self.anchor
+        }
+
+        /// The same plane holding nothing by construction.
+        pub(super) fn bare(self) -> Psi {
+            Psi::Linear {
+                n: self.n,
+                q: self.q,
+            }
+        }
+    }
 }
 
 /// `on` holding `banded` to the band too ([`Banded`]): their edges, and
@@ -24046,6 +24517,7 @@ mod presentation_rows {
                 zero: Zero::Side(side, Along::default()),
                 corner: false,
                 cache: Cache::default(),
+                origin_edge: None,
             };
             let q = Point3::new(u.cos(), u.sin(), 0.0);
             let h = super::heading(&sliver, q).expect("a heading");
@@ -29940,6 +30412,7 @@ mod presentation_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let on = On {
             vertices: vec![vertex(1)],
@@ -30019,6 +30492,7 @@ mod presentation_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let listing = |v: u64| On {
             edges: vec![edge(10)],
@@ -30116,6 +30590,7 @@ mod presentation_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let on = On {
             edges: vec![edge(10)],
@@ -30479,7 +30954,9 @@ mod presentation_rows {
     /// millimetre off the first's line, its direction kept: the plane
     /// through the first's line lists the first and holds the second to
     /// the band ([`banded_on`]), so a side on it is read by its value,
-    /// never by membership. Red if every rim of a chain is listed.
+    /// never by membership; it claims neither rim's line
+    /// ([`anchored::Anchored::bare`]). Red if every rim of a chain is
+    /// listed, or the chain's plane carries a claim.
     #[test]
     fn a_chain_rim_off_the_first_rims_line_is_held_to_the_band() {
         let (surface, mut boundary) = sector_at_vertex_1(PZ, PX, MX, (1, 2));
@@ -33935,8 +34412,11 @@ mod presentation_rows {
             planes_through(&x, &y, &near, &px, &pz),
             planes_through(&y, &x, &near, &pz, &px),
         ] {
-            let [(Psi::Linear { n, q }, on)] = planes.as_slice() else {
-                panic!("one plane: {planes:?}");
+            let [(Psi::Anchored(plane), on)] = planes.as_slice() else {
+                panic!("one plane, built through the line: {planes:?}");
+            };
+            let Psi::Linear { n, q } = plane.bare() else {
+                unreachable!("a plane")
             };
             assert!(exactly(n.z, 0.0), "normal to the ruling: {n:?}");
             assert!(
@@ -35016,6 +35496,7 @@ mod presentation_rows {
             ),
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let near = Near {
             edges: vec![(0, 0)],
@@ -37673,6 +38154,7 @@ mod presentation_rows {
             ),
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let near = Near {
             edges: vec![(0, 0)],
@@ -38534,6 +39016,7 @@ mod presentation_rows {
             zero: Zero::Side(Side::XLo, Along::of(&s, &disc, &[0])),
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let (x, y) = (
             Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
@@ -39515,6 +39998,7 @@ mod presentation_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let parted = |q: &Presented<'_>| {
             graph_of(&x, &x, &near, &p, q).is_some_and(|(psi, on)| {
@@ -39594,6 +40078,7 @@ mod presentation_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let parted = |q: &Presented<'_>| {
             graph_of(&x, &x, &near, &p, q).is_some_and(|(psi, on)| {
@@ -39671,6 +40156,7 @@ mod presentation_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let parted = |q: &Presented<'_>| {
             graph_of(&x, &x, &near, &p, q).is_some_and(|(psi, on)| {
@@ -39808,6 +40294,7 @@ mod presentation_rows {
                 zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
                 corner: true,
                 cache: Cache::default(),
+                origin_edge: None,
             };
             let disc = disc_at(d);
             let x = piece_on(&s, &disc, &local, 1);
@@ -40136,6 +40623,7 @@ mod presentation_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let parted = |q: &Presented<'_>| {
             graph_of(&x, &x, &near, &p, q).is_some_and(|(psi, on)| {
@@ -40671,14 +41159,35 @@ mod presentation_rows {
         extent: Option<[(f64, f64); 2]>,
         tip: u64,
     ) -> (Surface<Interval>, Boundary) {
+        net_face_of_degree([1, 1], knots, lift, control, corners, points, extent, tip)
+    }
+
+    /// [`net_face`] at the degrees `degrees` per axis, each end clamped.
+    #[allow(clippy::too_many_arguments)]
+    fn net_face_of_degree(
+        degrees: [usize; 2],
+        knots: [&[f64]; 2],
+        lift: impl Fn(f64) -> Interval + Copy,
+        control: Vec<Point3<Interval>>,
+        corners: &[((f64, f64), u64)],
+        points: &[(u64, Point3<Interval>)],
+        extent: Option<[(f64, f64); 2]>,
+        tip: u64,
+    ) -> (Surface<Interval>, Boundary) {
         use geom_core::spline::{KnotVector, Knots};
-        let clamp = |k: &[f64]| {
-            let clamped = [&[k[0]], k, &[k[k.len() - 1]]].concat();
-            Knots::from(KnotVector::clamped(clamped, 1).unwrap()).lift(lift)
+        let clamp = |k: &[f64], p: usize| {
+            let clamped = [&vec![k[0]; p][..], k, &vec![k[k.len() - 1]; p][..]].concat();
+            Knots::from(KnotVector::clamped(clamped, p).unwrap()).lift(lift)
         };
         let weights = vec![iv0(1.0); control.len()];
         let s = Surface::Nurbs(std::sync::Arc::new(
-            geom::NurbsSurface::new(clamp(knots[0]), clamp(knots[1]), control, weights).unwrap(),
+            geom::NurbsSurface::new(
+                clamp(knots[0], degrees[0]),
+                clamp(knots[1], degrees[1]),
+                control,
+                weights,
+            )
+            .unwrap(),
         ));
         let mut edges = Vec::new();
         for (k, &(from, a)) in corners.iter().enumerate() {
@@ -41110,6 +41619,423 @@ mod presentation_rows {
                             && c.collapsed() == Some(vertex(3)))),
                 "the bottom reaching {reach} below its vertex: on its edge {on_edges}"
             );
+        }
+    }
+
+    /// **A spline wall collapsing its side `side` to the origin**, vertex
+    /// 3: `S = ρ(t)·F(r)`, `t` across the side from it. `ρ` is the
+    /// Bernstein polynomial whose coefficients from the side are
+    /// `profile`, the first 0, so its degree across the side is
+    /// `profile.len() − 1`; `F` runs through `fan` piecewise linearly, one
+    /// point per knot along the side. Its loop is the two regular sides'
+    /// corners, vertices 1 and 2, with no edge on the side.
+    fn blown_net(
+        side: Side,
+        profile: &[f64],
+        fan: &[Point3<Interval>],
+    ) -> (Surface<Interval>, Boundary) {
+        let tip = pt3(0.0, 0.0, 0.0);
+        let deg = profile.len() - 1;
+        let n = fan.len();
+        let along: Vec<f64> = (0..n).map(|k| k as f64 / (n - 1) as f64).collect();
+        let scaled = |p: Point3<Interval>, k: usize| p.map(|c| c * iv0(profile[k]));
+        let row = |a: usize, b: usize| scaled(fan[b], if side.low() { a } else { deg - a });
+        let control: Vec<Point3<Interval>> = match side.axis() {
+            Axis::U => (0..=deg)
+                .flat_map(|a| (0..n).map(move |b| (a, b)))
+                .map(|(a, b)| row(a, b))
+                .collect(),
+            Axis::V => (0..n)
+                .flat_map(|b| (0..=deg).map(move |a| (a, b)))
+                .map(|(a, b)| row(a, b))
+                .collect(),
+        };
+        let (knots, degrees) = match side.axis() {
+            Axis::U => ([&[0.0, 1.0][..], &along[..]], [deg, 1]),
+            Axis::V => ([&along[..], &[0.0, 1.0][..]], [1, deg]),
+        };
+        let on = |c: (f64, f64)| side.axis().of(c) == if side.low() { 0.0 } else { 1.0 };
+        let mut regular = [1, 2].into_iter();
+        let corners: Vec<((f64, f64), u64)> = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+            .into_iter()
+            .map(|c| (c, if on(c) { 3 } else { 0 }))
+            .collect();
+        // The regular corners in loop order take 1 and 2 at `fan`'s ends.
+        let corners: Vec<((f64, f64), u64)> = corners
+            .into_iter()
+            .map(|(c, k)| (c, if k == 3 { 3 } else { regular.next().unwrap() }))
+            .collect();
+        let point = |k: u64| {
+            let c = corners.iter().find(|c| c.1 == k).unwrap().0;
+            let b = if side.axis().other().of(c) == 0.0 {
+                0
+            } else {
+                n - 1
+            };
+            scaled(fan[b], deg)
+        };
+        net_face_of_degree(
+            degrees,
+            [knots[0], knots[1]],
+            Interval::from_f64,
+            control,
+            &corners,
+            &[(1, point(1)), (2, point(2)), (3, tip)],
+            Some([(0.0, 1.0), (0.0, 1.0)]),
+            3,
+        )
+    }
+
+    /// The cell of `blown_net(side, ..)` at `depth` reaching the side,
+    /// `k`-th along it.
+    fn at_side(side: Side, depth: u32, k: usize) -> ((f64, f64), (f64, f64)) {
+        let h = 0.5f64.powi(depth as i32);
+        let across = if side.low() { (0.0, h) } else { (1.0 - h, 1.0) };
+        let along = (k as f64 * h, (k + 1) as f64 * h);
+        match side.axis() {
+            Axis::U => (across, along),
+            Axis::V => (along, across),
+        }
+    }
+
+    /// `certify_self` on two cells of the face `(s, b)`, near its vertex 3.
+    fn self_pair(
+        s: &Surface<Interval>,
+        b: &Boundary,
+        x: ((f64, f64), (f64, f64)),
+        y: ((f64, f64), (f64, f64)),
+    ) -> Outcome {
+        let local = Local {
+            edges: Vec::new(),
+            vertices: vec![vertex(3)],
+        };
+        let piece = |(u, v)| Piece {
+            face: FaceKey::default(),
+            surface: s,
+            whole: false,
+            boundary: b,
+            u,
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        let near = Near::of(&Shared::of(b, b, true), &local, &local);
+        assert_eq!(
+            near.vertices,
+            vec![vertex(3)],
+            "the collapse vertex is shared"
+        );
+        certify_self(&piece(x), &piece(y), &near, band(), &FacePoses::default())
+    }
+
+    /// **A spline wall against itself at its collapsed side is certified
+    /// by the blow-up**, on each of the four sides: a wall whose fan of
+    /// headings along the side turns one way, at depth 3, every pair of
+    /// its cells reaching the side apart along it is parted by a plane
+    /// through the side's point ([`parted_at_collapse`]), and every pair
+    /// that meets is one-to-one in the blown-up chart
+    /// ([`monotone_at_collapse`]), where the chart's own Jacobian is
+    /// singular ([`monotone`] does not hold). Red if the rectangle is
+    /// grown away from the side rather than to it, on the high sides or
+    /// the low; if the `v` axis's side is read as the `u` axis's; or if a
+    /// pair at the side is refused as the chart's collapse.
+    #[test]
+    fn a_spline_walls_cells_at_its_collapsed_side_are_certified_by_the_blow_up() {
+        let fan = [pt3(1.0, 0.0, 0.0), pt3(1.0, 0.5, 0.2), pt3(1.0, 1.0, 0.6)];
+        for side in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
+            let (s, b) = blown_net(side, &[0.0, 1.0], &fan);
+            let depth = 3;
+            let m = 1usize << depth;
+            for i in 0..m {
+                for j in i + 2..m {
+                    let got = self_pair(&s, &b, at_side(side, depth, i), at_side(side, depth, j));
+                    assert!(
+                        matches!(got, Outcome::Certified { .. }),
+                        "{side:?}: cells {i} and {j} apart along the side are parted: {got:?}"
+                    );
+                }
+                if i + 1 < m {
+                    let h = hull_of(at_side(side, depth, i), at_side(side, depth, i + 1));
+                    assert!(
+                        !monotone(&s, h.0, h.1),
+                        "{side:?}: the chart is singular at the side"
+                    );
+                    let got = monotone_at_collapse(&s, &b, FaceKey::default(), h, band());
+                    assert!(
+                        matches!(got, Some(Outcome::Certified { .. })),
+                        "{side:?}: cells {i} and {} meeting at the side are one-to-one: {got:?}",
+                        i + 1
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A wall folding back through itself at its collapsed side is
+    /// never certified there**: a flat wall whose fan of headings turns
+    /// from `(1, 0)` to `(1, 1)` and back to `(1, 0.2)`, so its second
+    /// half lies on its first. At depths 2 and 3, a pair of
+    /// cells reaching the side apart along it is certified only where
+    /// their headings' ranges are apart, as is such a pair of a cell two
+    /// depths finer against a coarse one, and no hull of two meeting
+    /// cells across the fold is. Red if the turn of the hulls of `S_t` and
+    /// `S_tr` is not read, or if a plane is taken to part two cells it
+    /// signs on one side only.
+    #[test]
+    fn a_wall_folding_back_through_itself_at_its_collapsed_side_is_never_certified() {
+        let fan = [pt3(1.0, 0.0, 0.0), pt3(1.0, 1.0, 0.0), pt3(1.0, 0.2, 0.0)];
+        // The heading's slope along the side, piecewise linear.
+        let slope = |r: f64| {
+            if r <= 0.5 {
+                2.0 * r
+            } else {
+                1.0 - 1.6 * (r - 0.5)
+            }
+        };
+        let range = |(lo, hi): (f64, f64)| {
+            let mut at = vec![slope(lo), slope(hi)];
+            if lo < 0.5 && 0.5 < hi {
+                at.push(slope(0.5));
+            }
+            (
+                at.iter().copied().fold(f64::INFINITY, f64::min),
+                at.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+            )
+        };
+        let side = Side::XLo;
+        let (s, b) = blown_net(side, &[0.0, 1.0], &fan);
+        let (mut overlapping, mut parted) = (0, 0);
+        for depth in 2..=3 {
+            let m = 1usize << depth;
+            for i in 0..m {
+                for j in i + 2..m {
+                    let (x, y) = (at_side(side, depth, i), at_side(side, depth, j));
+                    let (a, c) = (range(x.1), range(y.1));
+                    let apart = a.1 < c.0 || c.1 < a.0;
+                    overlapping += usize::from(!apart);
+                    let got = self_pair(&s, &b, x, y);
+                    parted += usize::from(matches!(got, Outcome::Certified { .. }));
+                    assert!(
+                        apart || !matches!(got, Outcome::Certified { .. }),
+                        "depth {depth}: cells {i} and {j}, whose headings overlap, are not parted: {got:?}"
+                    );
+                }
+            }
+            // A cell two depths finer against a coarse one it does not
+            // meet: the walk pairs cells of different depths, and a
+            // narrow heading range inside a wide one is signed on one
+            // side alone. Read at the coarsest depth, where the coarse
+            // cell's range is widest.
+            for k in (0..4 * m).filter(|_| depth == 2) {
+                for j in 0..m {
+                    let (x, y) = (at_side(side, depth + 2, k), at_side(side, depth, j));
+                    if rects_meet(x, y) {
+                        continue;
+                    }
+                    let (a, c) = (range(x.1), range(y.1));
+                    let apart = a.1 < c.0 || c.1 < a.0;
+                    overlapping += usize::from(!apart);
+                    for (p, q) in [(x, y), (y, x)] {
+                        let got = self_pair(&s, &b, p, q);
+                        assert!(
+                            apart || !matches!(got, Outcome::Certified { .. }),
+                            "depth {depth}: cell {k} two depths finer and cell {j}, whose \
+                             headings overlap, are not parted: {got:?}"
+                        );
+                    }
+                }
+            }
+            let fold = m / 2;
+            let h = hull_of(at_side(side, depth, fold - 1), at_side(side, depth, fold));
+            let got = monotone_at_collapse(&s, &b, FaceKey::default(), h, band());
+            assert!(
+                !matches!(got, Some(Outcome::Certified { .. })),
+                "depth {depth}: the two cells meeting at the fold are not one-to-one: {got:?}"
+            );
+        }
+        assert!(
+            overlapping > 0 && parted > 0,
+            "pairs over the fold were asked ({overlapping}), and pairs apart were parted ({parted})"
+        );
+    }
+
+    /// The cell of a net over `[0, 1]²` at `depth`, `k` cells across
+    /// `side` from it and `j` along it.
+    fn off_side(side: Side, depth: u32, k: usize, j: usize) -> ((f64, f64), (f64, f64)) {
+        let h = 0.5f64.powi(depth as i32);
+        let (a, b) = (k as f64 * h, (k + 1) as f64 * h);
+        let across = if side.low() {
+            (a, b)
+        } else {
+            (1.0 - b, 1.0 - a)
+        };
+        let along = (j as f64 * h, (j + 1) as f64 * h);
+        match side.axis() {
+            Axis::U => (across, along),
+            Axis::V => (along, across),
+        }
+    }
+
+    /// **A wall folding back on itself away from its collapsed side is
+    /// never certified**, on a low side and a high one: the flat fan
+    /// `S = ρ(t)·F(r)` with `ρ = 2t − 1.8t²`, which runs out from the
+    /// vertex to `t = 5/9` and back, so the sheet past the fold lies on
+    /// the sheet before it. `S_t` changes with `t`, so a cell's own hull of
+    /// `S_t` is not the hull of its average from the side, `D`. At depths
+    /// 2 and 3, a pair of cells apart in the chart whose ranges along the
+    /// side overlap, and whose ranges of `ρ` overlap, holds a point of the
+    /// wall twice and is never certified; some pair of cells near the
+    /// side's two ends is (a non-vacuity count). Red if `D` is read off the
+    /// cell rather than
+    /// the cell grown to the side.
+    #[test]
+    fn a_wall_folding_back_on_itself_away_from_its_collapsed_side_is_never_certified() {
+        let fan = [pt3(1.0, 0.0, 0.0), pt3(1.0, 0.5, 0.0), pt3(1.0, 1.0, 0.0)];
+        let rho = |t: f64| 2.0 * t - 1.8 * t * t;
+        let range = |(a, b): (f64, f64)| {
+            let mut at = vec![rho(a), rho(b)];
+            if a < 5.0 / 9.0 && 5.0 / 9.0 < b {
+                at.push(rho(5.0 / 9.0));
+            }
+            let lo = at.iter().copied().fold(f64::INFINITY, f64::min);
+            (lo, at.iter().copied().fold(f64::NEG_INFINITY, f64::max))
+        };
+        let overlap = |a: (f64, f64), b: (f64, f64)| a.0 <= b.1 && b.0 <= a.1;
+        for side in [Side::XLo, Side::YHi] {
+            let (s, b) = blown_net(side, &[0.0, 1.0, 0.2], &fan);
+            let (mut twice, mut parted) = (0, 0);
+            for depth in [2, 3] {
+                let m = 1usize << depth;
+                let cells: Vec<(usize, usize)> =
+                    (0..m).flat_map(|k| (0..m).map(move |j| (k, j))).collect();
+                for (n, &(k, j)) in cells.iter().enumerate() {
+                    for &(k2, j2) in &cells[n + 1..] {
+                        // At depth 3, pairs over the side's first stretch, and
+                        // pairs near the side from its two ends, which part.
+                        let ends = j.abs_diff(j2) >= 6 && k < 2 && k2 < 2;
+                        if depth == 3 && !(j == 0 && j2 == 0) && !ends {
+                            continue;
+                        }
+                        let (x, y) = (off_side(side, depth, k, j), off_side(side, depth, k2, j2));
+                        if rects_meet(x, y) {
+                            continue;
+                        }
+                        let h = 0.5f64.powi(depth as i32);
+                        let t = |k: usize| (k as f64 * h, (k + 1) as f64 * h);
+                        let r = |j: usize| (j as f64 * h, (j + 1) as f64 * h);
+                        let meets = overlap(r(j), r(j2)) && overlap(range(t(k)), range(t(k2)));
+                        twice += usize::from(meets);
+                        let got = self_pair(&s, &b, x, y);
+                        parted += usize::from(matches!(got, Outcome::Certified { .. }));
+                        assert!(
+                            !meets || !matches!(got, Outcome::Certified { .. }),
+                            "{side:?}, depth {depth}: cells ({k}, {j}) and ({k2}, {j2}) hold a \
+                             point of the wall twice and are not parted: {got:?}"
+                        );
+                    }
+                }
+            }
+            assert!(
+                twice > 0 && parted > 0,
+                "{side:?}: pairs over the fold were asked ({twice}), and pairs apart parted ({parted})"
+            );
+        }
+    }
+
+    /// **A wall folding inside a cell at its collapsed side is not
+    /// certified there, and is past the fold**: the flat wall
+    /// `S = (t(1 + 3r), t(1 + 3r)(r + 20t), 0)`, degree 2 each way, whose
+    /// Jacobian's determinant `x·(1 + 3r − 60t)` turns sign at
+    /// `t = (1 + 3r)/60`, so it folds over itself there, inside the cells
+    /// at the side down to depth 4. Hulls of two cells meeting at the side
+    /// that the fold crosses are not certified at depths 2 to 4, and at
+    /// depth 9, a quarter of the way to it, every such hull of the first
+    /// sixteen is
+    /// ([`monotone_at_collapse`]). Red if the turn is not read.
+    #[test]
+    fn a_wall_folding_inside_a_cell_at_its_collapsed_side_is_not_certified_there() {
+        // Monomials `t^i·r^j` of each coordinate, to the Bernstein net of
+        // degree 2 each way: `t^i` is `β_i` at the net's three rows.
+        let beta = |i: usize, a: usize| match i {
+            0 => 1.0,
+            1 => a as f64 / 2.0,
+            _ => f64::from(u8::from(a == 2)),
+        };
+        let x: &[(usize, usize, f64)] = &[(1, 0, 1.0), (1, 1, 3.0)];
+        let y: &[(usize, usize, f64)] = &[(1, 1, 1.0), (2, 0, 20.0), (1, 2, 3.0), (2, 1, 60.0)];
+        let at = |m: &[(usize, usize, f64)], a: usize, b: usize| {
+            m.iter()
+                .map(|&(i, j, c)| c * beta(i, a) * beta(j, b))
+                .sum::<f64>()
+        };
+        let control: Vec<Point3<Interval>> = (0..3)
+            .flat_map(|a| (0..3).map(move |b| (a, b)))
+            .map(|(a, b)| pt3(at(x, a, b), at(y, a, b), 0.0))
+            .collect();
+        let (s, b) = net_face_of_degree(
+            [2, 2],
+            [&[0.0, 1.0], &[0.0, 1.0]],
+            Interval::from_f64,
+            control,
+            &[
+                ((0.0, 0.0), 3),
+                ((1.0, 0.0), 1),
+                ((1.0, 1.0), 2),
+                ((0.0, 1.0), 3),
+            ],
+            &[
+                (1, pt3(1.0, 20.0, 0.0)),
+                (2, pt3(4.0, 84.0, 0.0)),
+                (3, pt3(0.0, 0.0, 0.0)),
+            ],
+            Some([(0.0, 1.0), (0.0, 1.0)]),
+            3,
+        );
+        let side = Side::XLo;
+        for depth in [2, 3, 4, 9] {
+            let m = 1usize << depth;
+            let h = 0.5f64.powi(depth as i32);
+            for i in (0..m - 1).take(16) {
+                let hull = hull_of(at_side(side, depth, i), at_side(side, depth, i + 1));
+                let folds = h > (1.0 + 3.0 * hull.1.0) / 60.0;
+                let got = monotone_at_collapse(&s, &b, FaceKey::default(), hull, band());
+                let certified = matches!(got, Some(Outcome::Certified { .. }));
+                assert!(
+                    if folds { !certified } else { certified },
+                    "depth {depth}, cells {i} and {}: the fold {} the hull, got {got:?}",
+                    i + 1,
+                    if folds { "crosses" } else { "is past" }
+                );
+            }
+        }
+    }
+
+    /// **A wall leaving its collapsed side at no first order refuses
+    /// there**: a net of degree 2 across the side whose first two rows
+    /// are the side's point, so `S_t` is zero along the whole side and
+    /// `D` holds zero at every cell reaching it. Two cells apart along
+    /// the side and two that meet each refuse `CollapsedChart` naming the
+    /// vertex ([`unled_at_collapse`]), never certified and never split
+    /// at depth after depth. Red if the zero of `S_t` at the side is not
+    /// read.
+    #[test]
+    fn a_wall_leaving_its_collapsed_side_at_no_first_order_refuses() {
+        let fan = [pt3(1.0, 0.0, 0.0), pt3(1.0, 0.5, 0.2), pt3(1.0, 1.0, 0.6)];
+        for side in [Side::XLo, Side::YHi] {
+            let (s, b) = blown_net(side, &[0.0, 0.0, 1.0], &fan);
+            for depth in [2, 5] {
+                let got = self_pair(&s, &b, at_side(side, depth, 0), at_side(side, depth, 2));
+                assert!(
+                    matches!(got, Outcome::Refuse(EngineRefusal::CollapsedChart { vertex: v, .. }) if v == vertex(3)),
+                    "{side:?}, depth {depth}: two cells apart refuse at the collapse: {got:?}"
+                );
+                let h = hull_of(at_side(side, depth, 0), at_side(side, depth, 1));
+                let got = monotone_at_collapse(&s, &b, FaceKey::default(), h, band());
+                assert!(
+                    matches!(got, Some(Outcome::Refuse(EngineRefusal::CollapsedChart { vertex: v, .. })) if v == vertex(3)),
+                    "{side:?}, depth {depth}: two cells meeting refuse at the collapse: {got:?}"
+                );
+            }
         }
     }
 
@@ -42248,6 +43174,7 @@ mod presentation_rows {
             zero: Zero::None,
             corner: true,
             cache: Cache::default(),
+            origin_edge: None,
         };
         leaves_line(
             vertex(1),
@@ -42493,6 +43420,7 @@ mod presentation_rows {
             zero: Zero::None,
             corner: true,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let (a, c) = (0.1, 1.0);
         let d = (2.0 * a * m * band().zero()).sqrt();
@@ -43067,6 +43995,7 @@ mod presentation_rows {
                 zero: Zero::None,
                 corner: true,
                 cache: Cache::default(),
+                origin_edge: None,
             };
             let leaves = |start: f64| {
                 let h = ChartCurve::harmonic_for_tests(Harmonic {
@@ -43123,6 +44052,7 @@ mod presentation_rows {
             zero: Zero::None,
             corner: true,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let leaves = |rise: f64, sigma: f64| {
             let h = ChartCurve::harmonic_for_tests(Harmonic {
@@ -46535,6 +47465,7 @@ mod presentation_rows {
             zero,
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let third = quadrant(
             (-0.02, 0.0),
@@ -46575,6 +47506,7 @@ mod presentation_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let (d1, d2) = (Vec3::new(0.0, -0.6, 0.4), Vec3::new(-0.9, -0.1, 0.8));
         let (n, u) = (
@@ -46597,6 +47529,7 @@ mod presentation_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let on = On {
             edges: Vec::new(),
@@ -48250,6 +49183,7 @@ mod presentation_rows {
             zero,
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let line = Along {
             edges: vec![edge(1)],
@@ -48443,9 +49377,17 @@ mod presentation_rows {
             vertices: Vec::new(),
         };
         let planes = planes_through(&x, &y, &near, &px, &py);
-        let [(psi @ Psi::Linear { n, q }, on)] = planes.as_slice() else {
+        let [(psi @ Psi::Anchored(plane), on)] = planes.as_slice() else {
             panic!("one plane through the line: {planes:?}");
         };
+        let Psi::Linear { n, q } = plane.bare() else {
+            unreachable!("a plane")
+        };
+        assert_eq!(
+            plane.anchor(),
+            anchored::Anchor::Through(edge(1)),
+            "it is built through the edge"
+        );
         assert_eq!(on.edges, [edge(1)], "it lists the edge");
         assert!(
             on.vertices.contains(&vertex(1)) && on.vertices.contains(&vertex(2)),
@@ -48454,7 +49396,7 @@ mod presentation_rows {
         for k in [-1.0, -0.5, 0.0, 0.5, 1.0] {
             let d = Vec3::new(iv0(1.0), iv0(k * w), iv0(0.0));
             let p = Point3::new(iv0(3.0), iv0(3.0 * k * w), iv0(0.0));
-            for (what, v) in [("n·d", n.dot(d)), ("n·(p − q)", n.dot(p - *q))] {
+            for (what, v) in [("n·d", n.dot(d)), ("n·(p − q)", n.dot(p - q))] {
                 assert!(
                     v.lo() <= 0.0 && 0.0 <= v.hi(),
                     "the member at s = {}: {what} = {v:?}",
@@ -48656,6 +49598,7 @@ mod presentation_rows {
             zero,
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let side = presented(Zero::Side(
             Side::YLo,
@@ -48773,6 +49716,7 @@ mod presentation_rows {
                 zero: Zero::Corner((Side::XLo, meridian), (Side::YHi, Along::at(vertex(7)))),
                 corner: false,
                 cache: Cache::default(),
+                origin_edge: None,
             }
         };
         let banded = |pole: u64| {
@@ -49672,6 +50616,7 @@ mod presentation_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, v),
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         };
         assert!(
             signed(psi, Some(on), &at(vertex(1)), None, arm(1.0), band()).is_some(),
@@ -49737,6 +50682,7 @@ mod presentation_rows {
             zero: Zero::Side(Side::YLo, Along::default()),
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         };
         on_side(psi, &p, x, (0.0, 0.0)).expect("a linear separator has a value")
     }
@@ -49773,6 +50719,7 @@ mod presentation_rows {
             zero: Zero::Side(Side::YLo, Along::default()),
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let first_order = centred(&flat, &p, cell, (0.0, 0.0)).unwrap();
         assert!(
@@ -50922,6 +51869,7 @@ mod presentation_rows {
             zero: Zero::Side(Side::XHi, Along::default()),
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let along = on_side(&meridian, &p, (u0, u0), sv).unwrap();
         assert!(is_zero(along, band()), "the meridian reads zero: {along:?}");
@@ -53044,6 +53992,7 @@ mod presentation_rows {
             zero: corner.zero.clone(),
             corner: true,
             cache: Cache::default(),
+            origin_edge: None,
         };
         if let Zero::Side(_, a) = &mut off_line.zero {
             a.whole = false;
@@ -54665,6 +55614,7 @@ mod presentation_rows {
             ),
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let near = Near {
             edges: vec![(0, 0)],
@@ -54759,6 +55709,7 @@ mod presentation_rows {
             ),
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let near = Near {
             edges: vec![(0, 0)],
@@ -54890,6 +55841,7 @@ mod presentation_rows {
             ),
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let near = Near {
             edges: vec![(0, 0)],
@@ -54941,6 +55893,7 @@ mod presentation_rows {
             zero: Zero::Side(Side::YLo, Along::default()),
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         }
     }
 
@@ -55001,6 +55954,7 @@ mod presentation_rows {
             ),
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         }
     }
 
@@ -55407,6 +56361,7 @@ mod presentation_rows {
             ),
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let near = Near {
             edges: vec![(0, 0)],
@@ -55725,6 +56680,7 @@ mod presentation_rows {
             zero: Zero::None,
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let under_run = signed(&plane, Some(&on), &p, Some(&exact), arm(1.0), band());
         // The same side with its run forgotten is read: the fixture
@@ -55735,6 +56691,7 @@ mod presentation_rows {
         c.run = None;
         let p = Presented {
             cache: Cache::default(),
+            origin_edge: None,
             ..*p
         };
         let without = signed(&plane, Some(&on), &p, Some(&exact), arm(1.0), band());
@@ -55807,6 +56764,7 @@ mod presentation_rows {
                 ),
                 corner: false,
                 cache: Cache::default(),
+                origin_edge: None,
             };
             assert!(
                 graph_of(&x, &x, &near, &p, &wall).is_none(),
@@ -55864,6 +56822,7 @@ mod presentation_rows {
                 ),
                 corner: false,
                 cache: Cache::default(),
+                origin_edge: None,
             };
             assert!(
                 graph_of(&x, &x, &near, &p, &wall).is_some(),
@@ -57506,6 +58465,9 @@ mod presentation_rows {
             );
         }
     }
+
+    #[cfg(test)]
+    mod corner_on_its_edge_rows;
 }
 
 /// **`Psi::rate` against a finite difference of `Psi::value`**, member by
@@ -57820,6 +58782,7 @@ mod rate_rows {
                 zero: Zero::None,
                 corner: false,
                 cache: Cache::default(),
+                origin_edge: None,
             };
             let crossing = cell((-0.3 * k, 1.7 * k));
             let value = centred(&psi, &crossing, crossing.x, crossing.y);
@@ -60586,6 +61549,7 @@ mod margin_rows {
             zero,
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         }
     }
 
@@ -61093,6 +62057,7 @@ mod margin_reach_rows {
                 zero: Zero::Side(Side::YLo, along(1)),
                 corner: false,
                 cache: Cache::default(),
+                origin_edge: None,
             };
             signed(&psi, Some(&on(&[1], &[])), &p, None, Some(arm), band())
         };
@@ -62001,6 +62966,7 @@ mod margin_reach_rows {
             zero: Zero::Side(Side::XHi, along(1)),
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let psi = Psi::Carrier(Implicit::Plane { o: pa(foot), n });
         let read = |extent| signed(&psi, None, &p, None, Some(extent), band());
@@ -62265,6 +63231,7 @@ mod margin_reach_rows {
                 zero: Zero::Side(Side::XLo, along(1)),
                 corner: false,
                 cache: Cache::default(),
+                origin_edge: None,
             };
             signed(&psi, Some(&on(&[1], &[])), &p, None, arm(1.0), band())
         };
@@ -62312,6 +63279,7 @@ mod margin_reach_rows {
                 zero: Zero::Side(Side::YLo, along(1)),
                 corner: false,
                 cache: Cache::default(),
+                origin_edge: None,
             };
             signed(&psi, Some(&on(&[1], &[])), &p, None, Some(arm), band())
         };
@@ -64599,6 +65567,7 @@ mod tied_rows {
             zero,
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         }
     }
 
@@ -65187,6 +66156,7 @@ mod tied_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, key(2)),
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         }
     }
 
@@ -65267,6 +66237,7 @@ mod tied_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, key(2)),
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let psi = Psi::Carrier(Implicit::Plane {
             o: p3(1.0, 0.0, 0.0),
@@ -66138,6 +67109,7 @@ mod lens_reading_rows {
             zero: Zero::None,
             corner: true,
             cache: Cache::default(),
+            origin_edge: None,
         };
         let point = |(x, y): (f64, f64)| [iv0(x), iv0(y)];
         let ends = [
@@ -68281,6 +69253,7 @@ mod crease_rows {
             zero: Zero::Point(Side::YLo, Side::XLo, key(1)),
             corner: true,
             cache: Cache::default(),
+            origin_edge: None,
         }
     }
 
@@ -68327,6 +69300,7 @@ mod crease_rows {
             ),
             corner: true,
             cache: Cache::default(),
+            origin_edge: None,
         }
     }
 
@@ -69733,6 +70707,7 @@ mod torus_carrier_rows {
             zero: Zero::None,
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         }
     }
 
@@ -69952,6 +70927,7 @@ mod torus_carrier_rows {
             ),
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         }
     }
 

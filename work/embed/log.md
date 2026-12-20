@@ -2185,3 +2185,40 @@ still calls the bar less the ring untraced — the carrier moves it.
 
 - **Rest-of-an-edge** (`embed/rest-of-an-edge`, b1804a8b4e) opens as a PR: the reading alone (`rests_beside`, `split`'s head and rest, the stall stop), with the ask unwired. The trial wiring and its three blockers are recorded on the unit's item.
   - **Review tier: dual, letter H.** It reads the second distance of `[topology.tiers]`. A head decided within the band from above, wrongly, would concede a stretch of an edge that comes closer than the band, and that is silent once the ask is wired. Its stall stop also changes what `distance_to_face` returns for every part ask.
+
+## 2026-12-20 17:20Z — the collapsed side merged; the short head decided; the moving corner's fix pass (orchestrator)
+
+- **PR 9654** (the collapsed side) MERGED at 17:14Z. R1's delta check of the fix pass closed with no MAJOR or MINOR. The body now states the turn-only proof, the loft crossing that reaches the gate and reads `Crosses`, and the dome that reads `Embedded`.
+- **The short head (row C) was weighed by designers** (unilateral: the row left open whether the reach is a new means or a fork; unsure, so treated as a fork). Two designers, drawn; record on `analysis/design-fork/embed-rest-head-sliver`. They converged in two rounds on a means under PR 9619's ruling, not a question for Ev; the design is in the row.
+  - A designer's probe corrected the premise: the EMBEDCORNER rests that read in the band lie in the end plane both faces end on, so their feet lie on the other face's boundary edge, not in a sliver of its interior. The taper and those rests are one gap: the head's arms are instances of one reading that is complete only at a vertex.
+  - Decided: a head stopped on its budget refuses as a budget, never `Sliver`; one placement of a connected set of a face's carrier in `cell_region` (Inside, Outside, Undecided), with a piece's feet covered by their own distance to a stop where they are a curve in hand; the head reads three strata (the surface, each boundary edge, each vertex). The trim lower bound being built (row B) is the same placement read from below, so the lane re-orders: the refusal, the placement, then B on it; the head's strata go to a second lane once the placement lands.
+  - `a-trims-certified-error-is-the-locus-band-not-the-edges-measured-miss` raised to P2: fillet junction edges are tangent intersections, whose stops clear only at the band.
+  - Open: whether the `[topology.tiers]` sentence on the bound from below needs re-wording once B reads the placement (it would assert where the least is attained). Decided with B's PR.
+- **PR 9669's** kernel CI at ε 1e-6 failed its own slotted-pyramid row (the s = 1e-6 slot is 2ε there, no body). The row now skips half-widths under 1e3·ε, pushed after the frozen head; the pair reviews the frozen head.
+- **PR 9666** (the moving corner, S1): both reviews approve with fixes. The one MAJOR (R1; R2 raised it as MINOR): the read is pinned by no row through its production wiring (check 5 → the fact → the presentation → the gate). A fix pass on the branch takes every MAJOR and MINOR, and ties the plane's provenance to the plane, so part 2's anchor is a second constructor of the same value.
+
+## 2026-12-20 18:15Z — the graph at the join, ready for review (orchestrator)
+
+- **The graph at the join** (`embed/section-edge-graph-at-join`, 4de44b4752) is ready as its own unit, with main merged.
+  - `edge_piece` read a closed edge cyclically through its seam only when the edge was a conic. So a closed spline's piece at its join was its whole span, and the graph separator was never offered there. Now a closed carrier that is not a conic is read past its span by whole laps (`CarrierLaps`), and a zero's parameters on a closed spline repeat by the span (`Params::lap`).
+  - The ring (ball ∪ donut) reads `Embedded` in 540 s, alone, at the gate profile. The strut is unchanged (6/6 Departure); it is the next unit.
+  - **Review tier: dual, letter H.** It decides which pieces of a closed spline edge are offered the graph separator through its join, and the derivative across a kinked join. A run read as a graph through a cusp would sign a separator that does not hold, and that is a silent wrong `Embedded`.
+
+## 2026-12-20 18:30Z — the moving corner's delta closed; its part 2 steps off a per-member read; fix passes (orchestrator)
+
+- **PR 9666** (the moving corner, S1): the fix pass landed at 0287786c09, and R1's delta check closed it with no MAJOR.
+  - The claim that a plane was built through an edge now rides the plane: `Psi::Anchored` has private fields and one constructor. A corner's origin is built from the same edge whose end it is, and the rows read check 5 through the presentation.
+  - One fence is unpinned: dropping the line-only filter in `edge_on_plane` turns nothing red, because the reader needs a line on both sides. Recorded, not filed: no sign can follow from it.
+- **The moving corner, part 2: step 0** (J2R, on `embed/moving-corner-anchored`).
+  - The vertex-alone anchor makes the round hole's asks 11 and 17 `Embedded` in 0.1 s; they were Budget at 8 to 25 s.
+  - The slot and the notch need two more things, and with both they are `Embedded` in about 0.15 s: the frame's slack read per member, and the two-fact reads.
+  - **Decided (unilateral):** the frame's part is read per member only where the frame's type contracts orthonormality at every member, and the chart uses exactly that frame. Elsewhere it is read over the family, as S1 reads it. The rounding term is a certified a-priori bound, never a value read at a point. Rows go both ways: a frame that is orthonormal per member clears, and one whose type does not contract it is read over the family.
+    - Why not Ev's: it is a means under the order-zero principle ("each part read by what already decided it"). The frame's orthonormality is decided by its type at every member, and the family's enclosure loses that correlation.
+    - The DESIGN means sentence is written principle first.
+- **PR 9669** (the rest of an edge): the fix pass is in flight. Its rows read rests, `NoRest` and the level against an oracle, and `Split::Rest` and `RestLine` carry the head's stop.
+- **PR 9629** (share-nothing): fix pass 2 is at 3dcb562595, and R2 is checking its delta.
+  - Hosted kernel CI went red only on the slow-row cost bar: a row in a file the diff edits ran 0.36 s, over the 0.25 s bar for edited rows. It joined the slow set (cafff91d7e).
+- **PR 9652** (the flat cone): its fix-pass head conflicts with main in `injective.rs`, after 9654 merged. The lane merges main before it reports.
+- **PR 9679** (the graph at the join) is reviewed by a concurrent pair, as logged. Its branch has main merged after the frozen head, with the conflict in `.config/nextest.toml` only. The strut is traced next, stacked on it.
+- **Friction:** one message to a lane arrived 5 hours after it was sent (the share-nothing lane got a 12:35Z message at 17:45Z). The earlier worst was about 70 minutes. Key instructions are resent in full, and a lane's report is checked against the instruction it answers.
+
