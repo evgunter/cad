@@ -73,6 +73,8 @@ mod a_census_row_is_among_the_values_coincidences;
 mod a_check_carries_the_assertion_that_quiets_it;
 #[path = "a_document_sweeps_along_its_path.rs"]
 mod a_document_sweeps_along_its_path;
+#[path = "a_driven_leaf_holds_its_members_wall_normals.rs"]
+mod a_driven_leaf_holds_its_members_wall_normals;
 #[path = "a_dual_corpus_copies_out_to_its_plain_build.rs"]
 mod a_dual_corpus_copies_out_to_its_plain_build;
 #[path = "a_dual_is_bound_to_its_build_of_record.rs"]
@@ -95,10 +97,16 @@ mod a_path_node;
 mod a_pipes_end_loops_revolve_into_an_elbow;
 #[path = "a_symbolic_nodes_key_is_its_expression_and_its_number.rs"]
 mod a_symbolic_nodes_key_is_its_expression_and_its_number;
+#[path = "a_tilted_cut_is_read_through_the_door_interval.rs"]
+mod a_tilted_cut_is_read_through_the_door_interval;
 #[path = "a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs"]
 mod a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip;
 #[path = "a_turned_discs_union_refuses_on_the_widened_copy.rs"]
 mod a_turned_discs_union_refuses_on_the_widened_copy;
+#[path = "a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval.rs"]
+mod a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval;
+#[path = "a_zero_width_replay_records_alike_with_the_read_door_open_or_shut_interval.rs"]
+mod a_zero_width_replay_records_alike_with_the_read_door_open_or_shut_interval;
 #[path = "aligned_overlap_quiets.rs"]
 mod aligned_overlap_quiets;
 #[path = "asm1_identity_pins.rs"]
@@ -321,6 +329,8 @@ mod named_source;
 mod placement_values_direction;
 #[path = "reach_slab_cut_sector_side.rs"]
 mod reach_slab_cut_sector_side;
+#[path = "read_door_cost_interval.rs"]
+mod read_door_cost_interval;
 #[path = "recourse_roster.rs"]
 mod recourse_roster;
 #[path = "refactor_pose_definitions.rs"]

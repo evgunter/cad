@@ -2,9 +2,8 @@
 id: a-select-arm-read-over-the-whole-box-leaves-its-domain-in-half-exp-and-a-ruled-regions-aim
 kind: issue
 title: Two value selections read an arm over the whole box that is bounded only on its own side of the selector: a hyperbola's half_exp and a ruled region's aim
-status: parked
+status: open
 opened: 2026-11-24
-blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 priority: P2
 cost: M
 ---

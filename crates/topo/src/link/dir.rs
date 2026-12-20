@@ -60,6 +60,47 @@ impl<T: Decide> Dir<T> {
         }
     }
 
+    /// **A Boolean sector's bound leaving the vertex along `dir`**, as its
+    /// support stands behind it (`boolean::sectors::BoolSector`): a line
+    /// edge's chord at its exact reach, its far vertex held, its unit the
+    /// chord's own (`dir` is the chord's direction, read off the same two
+    /// points); a curved edge's tangent at its reach from the vertex, from
+    /// below and from above; a divider over the extent the walk drew it
+    /// in (`star::walk::Divider`). Refuses with why for a divider that has
+    /// none ([`crate::bound_side::NoReach`]).
+    pub(crate) fn of_bound(
+        dir: Vec3<T>,
+        support: crate::bound_side::BoundSupport<T>,
+    ) -> Result<Self, crate::bound_side::NoReach> {
+        use crate::bound_side::BoundSupport;
+        Ok(match support {
+            BoundSupport::Chord { base, far } => Self {
+                far: Some(far),
+                ..Self::one(
+                    UnitVec3::chord(far - base).0,
+                    geom_brep::LeverBounds::Exact(support.lever()),
+                )
+            },
+            BoundSupport::Conic { reach, .. } => Self::one(UnitVec3::squared(dir), reach),
+            BoundSupport::Bisector { reach, .. } => {
+                Self::one(UnitVec3::squared(dir), reach.over()?)
+            }
+            BoundSupport::Extent(l) => {
+                Self::one(UnitVec3::squared(dir), geom_brep::LeverBounds::Exact(l))
+            }
+        })
+    }
+
+    /// **The ray opposite this ray**, at its extent: a line cone's
+    /// half-plane, parted by the line, holds the line's two rays, the
+    /// line's own bound and the one turned half a turn from it, which runs
+    /// as far as the bound it mirrors (`boolean::sectors::line_fans`).
+    /// For a ray, a bound of weight one: it keeps no far vertex and remakes
+    /// its spread from its extent, so a drawn direction's sum is not kept.
+    pub(crate) fn opposite(self) -> Self {
+        Self::one(self.unit().reversed(), self.extent)
+    }
+
     /// **A direction of a face's half or whole tangent plane**, read at
     /// the face's reach from the point, its far side in every direction.
     pub(crate) fn on_face(u: UnitVec3<T>, face_reach: geom_brep::LeverBounds<T>) -> Self {
@@ -183,6 +224,18 @@ impl<T: Decide> Dir<T> {
         Self {
             far: Some(apex + v),
             ..Self::row(v)
+        }
+    }
+}
+
+impl<T: Real> Dir<T> {
+    /// This direction on the value channel.
+    pub(crate) fn without_tangent(self) -> Dir<T::Value> {
+        Dir {
+            v: self.v.map(Real::without_tangent),
+            spread: self.spread.without_tangent(),
+            extent: self.extent.without_tangent(),
+            far: self.far.map(|f| f.map(Real::without_tangent)),
         }
     }
 }

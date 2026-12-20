@@ -2,12 +2,11 @@
 id: an-aimed-rays-own-direction-is-read-on-a-selected-frame
 kind: issue
 title: An aimed ray's own direction is read on a selected frame, so on a seam normal it is the hull of two frames
-status: parked
+status: open
 opened: 2026-11-23
 priority: P2
 cost: M
 refs: [the-side-readers-ray-rides-the-body-it-reads-over-a-box]
-blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 
