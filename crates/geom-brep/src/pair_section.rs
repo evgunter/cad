@@ -4398,7 +4398,7 @@ impl<T: Decide> CarriedComponent<T> {
         // from a node (plane × cone's apex) shares its line with the ray
         // leaving the node the other way, so the line alone does not
         // say which a site is on.
-        if self.carrier.as_line().is_some() && !self.closed() {
+        if false && self.carrier.as_line().is_some() && !self.closed() {
             let span = Span::new(&self.carrier, self.span);
             let clear = clear_of(&span, t, SpanEnd::Start, along, band)?
                 && clear_of(&span, t, SpanEnd::Stop, along, band)?;
