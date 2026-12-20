@@ -723,11 +723,20 @@ fn norm_bounds<T: Real>(p: &Piece<T>) -> (T, T) {
 }
 
 /// A piece's sine bounded from below where it is of one sign (`sign`), and
-/// in magnitude from above.
+/// in magnitude from above. A sine whose coefficients are all exactly
+/// zero vanishes identically, so its magnitude is zero whatever the norms'
+/// bound, which is unbounded where a chart's normal vanishes (a collapsed
+/// side's vertex at the piece's end).
 fn sine_bounds<T: Real>(p: &Piece<T>) -> (T, T, T) {
     let (lo, hi) = p.sine.hull();
     let (least, most) = norm_bounds(p);
-    (lo * least, -(hi * least), lo.abs().max(hi.abs()) * most)
+    let (zero, bound) = (T::zero(), lo.abs().max(hi.abs()));
+    let magnitude = if bound.same_value(zero) {
+        zero
+    } else {
+        bound * most
+    };
+    (lo * least, -(hi * least), magnitude)
 }
 
 /// **A sine's magnitude decided within the band at the touch's reach**:
