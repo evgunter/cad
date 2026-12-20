@@ -1350,3 +1350,44 @@ mod tests {
 )]
 #[path = "read_review_probe_rows.rs"]
 mod review_probe;
+
+/// SCRATCH (embed/document-box-measure), measurement only: `node`'s
+/// first-order enclosure over the leaf's brackets, and its value
+/// re-valued at `n` members spread jointly along every moving bracket
+/// (`t = i/(n−1)`), each as `(params at t, value)`.
+pub fn scratch_expression(node: SymId, n: usize) -> Option<(Option<Interval>, Vec<(Vec<f64>, Option<f64>)>)> {
+    SESSION.with(|s| {
+        let mut slot = s.borrow_mut();
+        let sess = slot.as_mut()?;
+        let fo = first_order(sess, node, Domain::Checked);
+        let mut members = Vec::new();
+        for i in 0..n {
+            let t = if n > 1 { i as f64 / (n - 1) as f64 } else { 0.5 };
+            let at = |symbol: u64| -> Option<f64> {
+                let &(lo, hi) = sess.params.get(&indet_param(symbol))?;
+                Some(lo + t * (hi - lo))
+            };
+            let brackets: Vec<f64> = {
+                let mut v: Vec<(u128, f64)> = sess
+                    .params
+                    .iter()
+                    .filter(|(_, b)| b.0 < b.1)
+                    .map(|(k, b)| (*k, b.0 + t * (b.1 - b.0)))
+                    .collect();
+                v.sort_by_key(|(k, _)| *k);
+                v.into_iter().map(|(_, x)| x).collect()
+            };
+            let arms = |d: Option<f64>| -> &'static [usize] {
+                match d {
+                    None => &[],
+                    Some(d) if d <= 0.0 => &[1],
+                    Some(d) if d > 0.0 => &[2],
+                    Some(_) => &[1, 2],
+                }
+            };
+            let v = super::point::evaluate(&*sess, &mut Default::default(), node, &at, &arms);
+            members.push((brackets, v));
+        }
+        Some((fo, members))
+    })
+}

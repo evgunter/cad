@@ -8082,6 +8082,10 @@ fn present_plane<'a>(
         }
         let inside = (x * len).min((at(1.0) - x) * len);
         if !positive(inside, SELF_INTERSECTION_SPAN) {
+            crate::docbox_probe::log(|| format!(
+                "ALONG\tface={:?}\tedge={:?}\tcell_u={:?}\tcell_v={:?}\tp=({:?},{:?})\tq=({:?},{:?})\tx={:?}\tlen={:?}\tinside={:?}",
+                piece.face, b.edges.get(e).map(|r| (r.key, r.ends)), piece.u, piece.v, p.x, p.y, q.x, q.y, x, len, inside
+            ));
             return Err(Unpresented::Local(None));
         }
         let zero = if near_edges.contains(&e) {
@@ -8298,7 +8302,14 @@ fn present_plane<'a>(
         let short_of_the_far_end = |e: [Interval; 2]| {
             let l = length(e);
             let along = ((cell_u - o.x) * e[0] + (cell_v - o.y) * e[1]) / l;
-            positive(l - along, SELF_INTERSECTION_SPAN)
+            let ok = positive(l - along, SELF_INTERSECTION_SPAN);
+            if !ok {
+                crate::docbox_probe::log(|| format!(
+                    "FAREND\tface={:?}\tvtx={:?}\tcell_u={:?}\tcell_v={:?}\to=({:?},{:?})\te=({:?},{:?})\tl={:?}\talong={:?}",
+                    piece.face, vtx, piece.u, piece.v, o.x, o.y, e[0], e[1], l, along
+                ));
+            }
+            ok
         };
         // A piece's zero: its edge where the pair shares it, else the
         // vertex where the pair shares that, else none. An off-edge

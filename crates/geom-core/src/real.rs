@@ -2473,6 +2473,13 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     /// whereas a `None` the caller must destructure cannot be ignored.
     fn certified_bracket(self) -> Option<(f64, f64)>;
 
+    /// SCRATCH (embed/document-box-measure): this value's expression read
+    /// over the leaf, where it has one; `None` elsewhere.
+    #[doc(hidden)]
+    fn scratch_expression(self, _n: usize) -> Option<(Option<crate::interval::Interval>, Vec<(Vec<f64>, Option<f64>)>)> {
+        None
+    }
+
     /// `record`, held as this scalar holds a certifying door's record
     /// ([`Real::Carries`]): a constructor of a held record on the trait
     /// a dual does not implement. The other is the bridge

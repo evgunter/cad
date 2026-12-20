@@ -5722,6 +5722,10 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
         self.own_number().certified_bracket()
     }
 
+    fn scratch_expression(self, n: usize) -> Option<(Option<crate::interval::Interval>, Vec<(Vec<f64>, Option<f64>)>)> {
+        read::scratch_expression(self.node(), n)
+    }
+
     fn carried<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
         record: C,
     ) -> <Self as Real>::Carries<C> {

@@ -6074,6 +6074,28 @@ fn boundary_of<T: Decide + CertifiedBounds>(
 ) -> Option<(Cover<Interval>, Boundary)> {
     certified_lift(|lift: Lift<'_, T>| -> Option<(Cover<Interval>, Boundary)> {
         let f = body.face(face)?;
+        if std::env::var_os("CAD_DOCBOX_OUT").is_some() {
+            if let Ok(geom::Surface::Plane { frame }) = f.surface() {
+                let (o, ur, vr) = (frame.origin(), frame.u_ref(), frame.v_ref());
+                for (_, members, _) in f.boundary_by_loop() {
+                    for m in &members {
+                        let p = body.member_point(m);
+                        let d = p - o;
+                        let (cu, cv) = (d.dot(ur), d.dot(vr));
+                        let show = |x: T| {
+                            format!(
+                                "val={:?} expr={:?}",
+                                geom_core::CertifiedEnclosure::certified_bracket(x),
+                                geom_core::CertifiedEnclosure::scratch_expression(x, 5)
+                            )
+                        };
+                        crate::docbox_probe::log(|| {
+                            format!("VERTEX\tface={face:?}\tvertex={:?}\tu: {}\tv: {}", m.vertex(), show(cu), show(cv))
+                        });
+                    }
+                }
+            }
+        }
         let point = |p: &Point3<T>| p.map(|x| lift.of(x));
         let mut pts: Vec<Point3<Interval>> = Vec::new();
         let mut arcs: Vec<Cover<Interval>> = Vec::new();
