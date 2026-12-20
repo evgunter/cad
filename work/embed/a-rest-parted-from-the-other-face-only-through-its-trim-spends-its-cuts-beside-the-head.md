@@ -2,9 +2,10 @@
 id: a-rest-parted-from-the-other-face-only-through-its-trim-spends-its-cuts-beside-the-head
 kind: issue
 title: A rest parted from the other face only through its trim spends its cuts beside the head, where it stands ε past the band
-status: open
+status: closed
 opened: 2026-12-20
 priority: P1
+closed: 2026-12-20
 ---
 
 Found by `embed/rest-of-an-edge` while it wired the rest ask
@@ -60,3 +61,39 @@ boundary edges; curved edges are read by their pieces' enclosures.
 - At the slit, it decides the rest at its start.
 - It is a new means beside "the face's surface less what is decided
   outside its trim", not a new principle.
+
+## Built (2026-12-20, `embed/rest-trim-bound`)
+
+`part_distance::by_projection` (`crates/topo/src/clearance/part_distance.rs`)
+reads a straight part, or a point, beside a plane face by projecting it
+onto the face's plane.
+- **When it is asked.** Where the part's distance to the trim is past
+  the band (`trim_low`, which the caller already reads), it is asked
+  ahead of `by_placement`.
+- **Deciding the side.** The projection `S′`'s distance to the trim is
+  read by `NearRun`. Where it is decided above zero, `S′` meets no
+  boundary of the face, so it lies wholly on the face or wholly off it.
+  One station, placed within that distance of `S′`'s middle, says which.
+- **Off the face.** Every point's nearest point of the face is then on
+  its boundary, so the part's distance to the face is its trim
+  distance: `Clear`.
+- **On the face**, or not decided: `None`, and the cells read as before.
+- **Scope.** It serves the part ask today and the rest ask once wired.
+
+Measured with the rest ask wired locally (not committed), f64, opt
+level 1:
+- `topo::all` `the_fin_crown_is_embedded_at_the_gates_budgets`: green,
+  1.9 s.
+- `clearance::vertex_alone_rows` (the pyramid at `s = 1e-5`): green,
+  1.9 s.
+- The hand-over table:
+
+| Body | Rests | Rests' time, before → after |
+|---|---|---|
+| pyramid s=1e-6 | 144/144 Clear (was 140 + 4 Undecided Cuts) | 4.54 s → 0.009 s |
+| pyramid s=1e-3 | 144/144 Clear | 1.77 s → 0.013 s |
+| tongue | 84/84 Clear | 1.11 s → 0.002 s |
+| neck 0.5 band | still 8 `InBand` (the pinch) | — |
+
+Unwired, on `embed/rest-trim-bound`: topo ci 5465/5465, sweep ci
+3051/3051, and the diff's slow set 66/66, all at opt-level 1.
