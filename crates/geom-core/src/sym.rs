@@ -1404,12 +1404,14 @@ impl SymNode {
         }
     }
 
-    /// The indeterminate a [`SymOp::Place`] node is: keyed by its name
-    /// and its number together, so it is this node's alone. Two places
-    /// are two unknowns whatever their numbers, and one name that two
-    /// sessions bound to two numbers is two unknowns too.
+    /// The indeterminate a [`SymOp::Place`] node is: the node's own id,
+    /// which hashes its name and its number together, so it is this
+    /// node's alone and a reader holding the indeterminate finds the node
+    /// (and its number) in the expression table. Two places are two
+    /// unknowns whatever their numbers, and one name that two sessions
+    /// bound to two numbers is two unknowns too.
     fn place_indet(&self) -> u128 {
-        indet_place(self.kids[0].0, self.payload, self.kids[1].0)
+        self.id().bits()
     }
 
     fn id(&self) -> SymId {
@@ -2455,14 +2457,6 @@ struct Session {
     /// by [`Sym::param_over`] and read by the decision read
     /// ([`signed`]) and the point reading ([`point`]).
     params: IndetMap<(f64, f64)>,
-    /// The number of each place a form of this session holds, by the
-    /// place's indeterminate, noted where the form takes the place from
-    /// its node. The indeterminate hashes the number ([`indet_place`]),
-    /// so an entry holds its own node's number and no other. Read by
-    /// the read door's form enclosure alone ([`signed::enclose_form`]),
-    /// never by the identity test. A form served from the drive's memo
-    /// notes nothing here, and its place is then not enclosed.
-    place_numbers: IndetMap<f64>,
     /// The count each closed mint scope stopped at, by the scope's
     /// name, so a scope opened again in this session mints on from
     /// there and no name is minted twice ([`mint`]).
@@ -3240,7 +3234,6 @@ impl Session {
             forms: warm.forms,
             forms_early: IdMap::default(),
             params: IndetMap::default(),
-            place_numbers: IndetMap::default(),
             mints: IndetMap::default(),
             atoms: warm.atoms,
             witness: None,
@@ -3825,18 +3818,6 @@ fn indet_opaque(scope: u128, ordinal: u64) -> u128 {
         .finish()
 }
 
-/// The indeterminate ONE PLACE enters the form as ([`SymOp::Place`]),
-/// keyed by the name it was minted under and by its number's bits,
-/// apart from every opaque value's.
-fn indet_place(scope: u128, ordinal: u64, number: u128) -> u128 {
-    Hash128::new()
-        .word(0x504c_4143_455f_5f5f)
-        .wide(scope)
-        .word(ordinal)
-        .wide(number)
-        .finish()
-}
-
 /// The indeterminate a limb identity's free parameter enters the form
 /// as ([`SymOp::Free`]): keyed apart from every parameter symbol and
 /// opaque value, and recorded in no session's brackets.
@@ -4044,16 +4025,10 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
         // the node carries (`SymOp::Opaque`'s docs).
         SymOp::Opaque => Some(Form::poly(Poly::indet(node.opaque_indet()))),
         // A place: its OWN indeterminate too, so no identity is proved
-        // through the number this run chose (`SymOp::Place`'s docs). Its
-        // number is noted for the read door's form enclosure alone
-        // (`signed::enclose_form`).
-        SymOp::Place => {
-            let id = node.place_indet();
-            if let Some(x) = node.held_number() {
-                sess.place_numbers.insert(id, x);
-            }
-            Some(Form::poly(Poly::indet(id)))
-        }
+        // through the number this run chose (`SymOp::Place`'s docs). The
+        // indeterminate is the node's id, through which the read door's
+        // form enclosure alone finds its number (`signed::enclose_form`).
+        SymOp::Place => Some(Form::poly(Poly::indet(node.place_indet()))),
         SymOp::Lit => {
             Rat::of_f64(f64::from_bits(node.payload)).map(|c| Form::poly(Poly::constant(c)))
         }

@@ -25,7 +25,7 @@
 //! read declines: a place is an unknown to the identity test, which
 //! asks this read. The read door's form enclosure (`enclose_form`,
 //! the module's other reader) encloses a place at the number its node
-//! carries, noted where the form takes the place from its node.
+//! carries, finding the node by the indeterminate, which is its id.
 //!
 //! # Why a zero through it is E12's claim
 //!
@@ -262,8 +262,10 @@ fn enclose_indet(
     if let Some(&(lo, hi)) = params.get(&id) {
         return Some(Interval::from_bounds(lo, hi));
     }
-    if let Places::Read(numbers) = places
-        && let Some(&x) = numbers.get(&id)
+    if let Places::Read(sess) = places
+        && let Some(node) = sess.node_of(super::SymId(id))
+        && node.op == SymOp::Place
+        && let Some(x) = node.held_number()
     {
         return Some(Interval::from_bounds(x, x));
     }
@@ -369,23 +371,17 @@ fn enclose_form_deep(
 /// the identity test asks, finds it unbracketed; `None` where an atom
 /// is not enclosable.
 pub(super) fn enclose_form(f: &Form, sess: &Session) -> Option<Interval> {
-    enclose_form_deep(
-        f,
-        &sess.params,
-        &sess.atoms,
-        Places::Read(&sess.place_numbers),
-        0,
-    )
+    enclose_form_deep(f, &sess.params, &sess.atoms, Places::Read(sess), 0)
 }
 
-/// Whether an enclosure reads a place ([`SymOp::Place`]) as its number
-/// (the session's `place_numbers`): the read door's form enclosure does,
-/// over the box whose build chose it; the decision read, which the
-/// identity test asks, does not, so the identity test reads no value of
-/// a place.
+/// Whether an enclosure reads a place ([`SymOp::Place`]) as its number:
+/// the read door's form enclosure does, finding the node by its
+/// indeterminate (the node's id) in the session's expression table, which
+/// the drive's memo serves too; the decision read, which the identity
+/// test asks, does not, so the identity test reads no value of a place.
 #[derive(Clone, Copy)]
 enum Places<'a> {
-    Read(&'a IndetMap<f64>),
+    Read(&'a Session),
     Unknown,
 }
 

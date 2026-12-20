@@ -40,7 +40,7 @@
 //!
 //! **A place's node carries its number beside its name**
 //! ([`crate::Real::from_place`]), and its indeterminate is keyed by both
-//! (`indet_place`). So a name two sessions bound to two numbers is two
+//! (the node's own id). So a name two sessions bound to two numbers is two
 //! nodes and two unknowns wherever they meet, and every reading of a
 //! place's number (the read door's first-order walk, its form
 //! enclosure, the point reading) takes it from the node, never from
