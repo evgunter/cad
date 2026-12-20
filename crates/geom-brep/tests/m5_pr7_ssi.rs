@@ -3009,7 +3009,7 @@ fn far_plane_wall(x: f64) -> (Surface<f64>, NurbsSurface<f64>) {
 
 /// The run's band shape at tolerance `eps`: the same `K`.
 fn band_at(eps: f64) -> geom_core::Band {
-    geom_core::Band::new(eps, eps * band().escalate() / band().zero()).unwrap()
+    geom_core::Band::linear_at(geom_core::Tol::witness(), eps).unwrap()
 }
 
 /// **A quadric pair far from the origin certifies where the march keeps

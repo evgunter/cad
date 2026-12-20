@@ -110,8 +110,7 @@ fn derived(
     e: f64,
     at: &str,
 ) -> Curve3<f64> {
-    let base = Band::linear(Tol::witness()).expect("the run's band forms");
-    let band = Band::new(e, e * base.escalate() / base.zero()).expect("a band at ε");
+    let band = Band::linear_at(Tol::witness(), e).expect("a band at ε with the run's K");
     let span = (0.0, 1.0);
     let region = geom_brep::Reach::of_span(seed, span).expect("the seed has a region");
     match topo::section_near(

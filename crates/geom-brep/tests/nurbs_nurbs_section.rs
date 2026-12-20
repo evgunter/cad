@@ -490,7 +490,7 @@ fn the_seven_rows_read_through_the_spline_pair_doors_certify_where_the_pair_is()
     use std::sync::Arc;
     let moved = |s: &NurbsSurface<f64>, d: f64| s.map_points(|p| p + Vec3::new(0.0, d, d));
     for (e, d) in crate::shared::tol::FAR_ROWS {
-        let band = geom_core::Band::new(e, e * band().escalate() / band().zero()).unwrap();
+        let band = geom_core::Band::linear_at(geom_core::Tol::witness(), e).unwrap();
         let shift = Vec3::new(0.0, d, d);
         let off = |p: Point3<f64>| p.distance(crease(p.y - d) + shift);
         let (s1, s2) = (moved(&saddle(), d), moved(&upright(), d));

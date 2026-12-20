@@ -499,29 +499,42 @@ fn whole_at(partner: &Surface<f64>, wall: &NurbsSurface<f64>, d: SsiDomain) -> S
 
 /// **A far plane whose origin has a coordinate that is not finite is
 /// refused typed at every door, before it is read.** The plane `z = 0.35`
-/// across the far strip, its frame's origin with `x` or `y` replaced by
-/// NaN or infinity: the anchor reads that axis about zero and the strip's
-/// other axes about points of their own, nothing is subtracted on the
-/// poisoned axis, and each door refuses the operand
-/// (`SsiError::OperandNotFinite` from `plane_nurbs_ssi`, the section and
-/// the reading at a seed; a typed refusal from `pair_section`), where a
-/// re-posing that checked the poisoned axis would panic.
+/// across the far strip, its frame's origin with one axis, or two, replaced
+/// by NaN, `+inf` or `−inf`: the anchor reads each such axis about zero and
+/// the strip's other axes about points of their own, nothing is subtracted
+/// on a poisoned axis, and `plane_nurbs_ssi`, the section and the reading
+/// at a seed each refuse the operand (`SsiError::OperandNotFinite`), where
+/// a re-posing that checked a poisoned axis would panic. `pair_section`
+/// refuses it as a degenerate operand too, except a plane whose origin is
+/// infinite along its own normal (`z`) and finite elsewhere, which it
+/// answers with no section and which this row leaves out
+/// (`work/green/pair-section-answers-no-section-for-a-plane-whose-origin-is-infinite-along-its-normal.md`).
 #[test]
 fn a_far_plane_with_an_origin_coordinate_not_finite_is_refused_typed_at_every_door() {
     let o = far();
     let wall = strip().map_points(|q| q + o);
     let d = domain_about(o);
-    let at = Point3::new(0.0, 0.0, 0.0) + o;
-    for (axis, bad) in [
-        (0, f64::NAN),
-        (1, f64::NAN),
-        (0, f64::INFINITY),
-        (1, f64::INFINITY),
-    ] {
+    let at = Point3::new(0.0, 0.0, 0.35) + o;
+    let bad = [f64::NAN, f64::INFINITY, f64::NEG_INFINITY];
+    let mut cases: Vec<Vec<(usize, f64)>> = (0..3)
+        .flat_map(|axis| bad.map(|b| vec![(axis, b)]))
+        .collect();
+    for (a1, a2) in [(0, 1), (0, 2), (1, 2)] {
+        for b1 in bad {
+            for b2 in bad {
+                cases.push(vec![(a1, b1), (a2, b2)]);
+            }
+        }
+    }
+    for poison in cases {
         let mut origin = at.to_array();
-        origin[axis] = bad;
-        let plane = level_plane(o, Point3::from_array(origin));
-        let what = format!("origin axis {axis} = {bad}");
+        for &(axis, b) in &poison {
+            origin[axis] = b;
+        }
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::from_array(origin), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let what = format!("origin {origin:?}");
         let not_finite =
             |r: &Result<_, SsiError>| matches!(r, Err(SsiError::OperandNotFinite { .. }));
         let door = geom_brep::ssi::plane_nurbs_ssi(&plane, &wall, d, band());
@@ -546,7 +559,15 @@ fn a_far_plane_with_an_origin_coordinate_not_finite_is_refused_typed_at_every_do
             ),
             "{what}: the reading at the seed: {at_seed:?}"
         );
-        let pair = pair_section_components(&plane, &wall, d.center, band());
-        assert!(pair.is_err(), "{what}: pair_section refuses: {pair:?}");
+        // Infinite along the normal alone: the filed issue above.
+        let along_normal_only = poison.len() == 1 && poison[0].0 == 2 && poison[0].1.is_infinite();
+        if !along_normal_only {
+            let pair = pair_section_components(&plane, &wall, d.center, band());
+            assert!(
+                pair.as_ref()
+                    .is_err_and(|e| e.contains("DegenerateOperand")),
+                "{what}: pair_section refuses a degenerate operand: {pair:?}"
+            );
+        }
     }
 }
