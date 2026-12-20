@@ -4498,3 +4498,14 @@ With the reader door, line pair and read door landed, `work.py status` put BOXFI
   - `topo` `side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side`: no tilted box reroutes any more.
 - Each door's CI was green alone. The orchestrator merged the reader door (PR 8457) over a main that already had the read door, and ran only every gate, clippy and the census on the combination, not the two crates' fast sets. **The class, for the orchestrator's own merges:** a PR merged over a main that moved under it in the same readers lands untested in that combination. When I merge main into a PR myself, I run the fast sets of the crates both sides touch, not only the gates.
 - A fix lane is dispatched: `session_013QoYWUQHzYrBUA2ogvx8dD` (Opus 5.5), branch `boxfinish/two-doors-main-red`. It bisects, finds the cause at file:line, and re-states each row where its premise is gone. It stops and reports if the new answer is unsound.
+
+## 2026-12-20 06:25 UTC: the switch's fix pass is in; the delta read is out
+
+- PR 9610's fix pass reported at 06:18Z, head `4e15dd6914`, every one of the 16 items taken.
+  - The session box at a dual is asked of the base by type (`FinishedBody::asked_at` / `placed_image`).
+  - Refusals are compared whole, with a mutant → row table; `skip_box` has no red row, and the reason is at the far-body row.
+  - Every `CopyOutError::finding` arm is pinned, and cost is one figure with its command.
+  - Three residue rows are filed.
+  - Hosted CI 50576118749 and closure are green.
+- The implementer force-pushed two scratch refs of its own (`boxfinish/replay-switch-probe-{a,b}`, which point `probe.yml` at a head). It never touched the PR branch, but the merge-only rule has no scratch-ref exception, and the next brief says so.
+- The delta read went out to both first reviewers, one identical message (`probe/briefs/review-replay-switch-delta.md` @ `4bb8140de4`).
