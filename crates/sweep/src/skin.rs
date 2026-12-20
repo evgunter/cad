@@ -686,8 +686,13 @@ pub(crate) fn crease_columns<T: SpanLocate>(knots: &Knots<T>) -> Option<Vec<(f64
 
 /// One profile segment as a NURBS curve in WORLD space, exactly.
 ///
-/// - **Line** → degree 1, two control points, unit weights: the chord,
-///   with the segment's own affine parameter.
+/// - **Line** → degree 1, two control points, unit weights: the start
+///   and the stride's far end ([`geom_brep::SketchLine::eval`] at 1), gated on the
+///   stride's length, with the segment's own affine parameter. A
+///   profile's own walls take the side's two vertices instead
+///   ([`side_curve`]): the stride's far end is a box at `Interval`
+///   wherever its director is a chord's quotient, and a wall's net is
+///   points where the profile's vertices are.
 /// - **Arc** → the standard rational-quadratic circular representation
 ///   (Book §7.5 / A7.1), split into `⌈|θ| / ((π/2)(1+η))⌉` equal
 ///   sub-arcs, η = 1/16 (`MAX_SUB_ARC`), so every tangent-intersection
@@ -709,7 +714,8 @@ pub(crate) fn crease_columns<T: SpanLocate>(knots: &Knots<T>) -> Option<Vec<(f64
 ///
 /// # Errors
 ///
-/// [`SegmentError::Degenerate`] for a line of zero length, a zero
+/// [`SegmentError::Degenerate`] for a line whose length is not
+/// decided positive, a zero
 /// or non-finite sweep, an arc whose start is not a finite, positive
 /// distance from its centre, an arc between two points sweeping a full
 /// turn or more, or an arc back to its own start that is not one full
@@ -733,14 +739,7 @@ pub fn segment_curve<T: SpanLocate>(seg: SketchSegment<T>) -> Result<NurbsCurve3
         NonZeroUsize::MIN.saturating_add(2),
     );
     match seg {
-        SketchSegment::Line { a, b } => {
-            if !a.distance(b).structure_positive() {
-                return Err(degenerate("zero-length chord"));
-            }
-            let knots = Knots::new(vec![(T::zero(), two), (T::one(), two)], 1).map_err(built)?;
-            NurbsCurve3::new(knots, vec![sketch(a), sketch(b)], vec![T::one(), T::one()])
-                .map_err(built)
-        }
+        SketchSegment::Line(line) => line_net(line.start(), line.eval(T::one()), line.length()),
         SketchSegment::Arc { a, b, arc } => {
             let Arc2 {
                 centre,
@@ -1755,8 +1754,43 @@ pub(crate) type CurveGrid<T> = Vec<Vec<Vec<NurbsCurve3<T>>>>;
 /// Walls three levels deep, `[loop][segment][slab]`.
 pub(crate) type WallGrid<T> = Vec<Vec<Vec<Arc<NurbsSurface<T>>>>>;
 
+/// **A line's degree-1 net from `a` to `b`**, gated on the stride's
+/// `length`: the one spelling [`segment_curve`] and [`side_curve`] share.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
+fn line_net<T: SpanLocate>(
+    a: Point2<T>,
+    b: Point2<T>,
+    length: T,
+) -> Result<NurbsCurve3<T>, SegmentError> {
+    if !length.abs().structure_positive() {
+        return Err(SegmentError::Degenerate {
+            what: "line length not decided positive",
+        });
+    }
+    let built = |e| SegmentError::Structure(Built::new(e));
+    let two = NonZeroUsize::MIN.saturating_add(1);
+    let sketch = |p: Point2<T>| Point3::new(p.x, p.y, T::zero());
+    let knots = Knots::new(vec![(T::zero(), two), (T::one(), two)], 1).map_err(built)?;
+    NurbsCurve3::new(knots, vec![sketch(a), sketch(b)], vec![T::one(), T::one()]).map_err(built)
+}
+
+/// **Side `j` of a validated loop as a wall's curve**: a line's net on
+/// the side's own two vertices, which are points where the profile's
+/// are, gated on its stride's length ([`line_net`]); an arc through
+/// [`segment_curve`].
+fn side_curve<T: SpanLocate>(
+    lp: &profile::ValidatedLoop<T>,
+    j: usize,
+) -> Result<NurbsCurve3<T>, SegmentError> {
+    let side = &lp.segments()[j];
+    match side.kind {
+        profile::SegmentKind::Line { stride } => line_net(side.start, side.end, stride.length()),
+        profile::SegmentKind::Arc { .. } => segment_curve(vertex_segment(lp, j)),
+    }
+}
+
 /// A profile's curves, `[loop][segment]`, in its sketch coordinates:
-/// each canonical segment converted ([`segment_curve`]).
+/// each canonical segment converted ([`side_curve`]).
 fn sketch_curves<T: SpanLocate>(
     profile: &ValidatedProfile<T>,
 ) -> Result<Vec<Vec<NurbsCurve3<T>>>, SegmentError> {
@@ -1765,7 +1799,7 @@ fn sketch_curves<T: SpanLocate>(
         .iter()
         .map(|lp| {
             (0..lp.vertices().len())
-                .map(|j| segment_curve(vertex_segment(lp, j)))
+                .map(|j| side_curve(lp, j))
                 .collect()
         })
         .collect()
