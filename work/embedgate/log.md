@@ -712,3 +712,9 @@ Two designers weighed this and agree. A face–face record inside one solid is r
     - certified_endpoint_census (EMBED P0);
     - reader-door-catches against the gate base (CIW P1: base ratchets lack the carried refs).
 - 2026-12-20 22:25Z: PR 9694 merged to main. It files two rows: the endpoint census red (an EMBED P0) and the base ratchets missing the carried refs (a CIW P1). Both dual reviews of 9689 found no MUST. B's SHOULDs and both reviewers' NITs went to the gate lane: a P2 row for pieced rims' pair_chart, and re-reading the 9 collapsed-side reds under the closed row.
+- 2026-12-20 23:05Z: the 9689 fix pass is in. Three reds from the main merge:
+  - The sub-arc joint is gate-carried: red on the gate tip, moving from CollapsedChart to Departure.
+  - Two are new gate×main interactions, each filed as a P1:
+    - a_joint_pinned_in_one_slab_only went from failing in 0.6 s to hanging. It spins in main's area_floor/stretch_pieces under the at-rest walk.
+    - tess-meter's thin-frustum revolve refuses the at-rest question on main's RunCuts budget.
+  - Ruling: merge 9689 if the kernel diff is otherwise within the 90. The two P1s block the gate's landing, not this merge. Next units: the hang to the implementer lane, the frustum to the gate lane.
