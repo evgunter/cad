@@ -76,14 +76,23 @@ straight wedge of its tangent plane, a wall behind that plane a crossing
 (`pm_census_ef_wall_side`, read for its sign). A wall ON the plane
 descends to second order: against a planar face, the touch analysis as
 before (`rest::judge`, a ruled wall as `Link::chord_on_edge`); against a
-curved face, in band, as before. `edge_in_curved_face` is gone; the
+curved face, in band, as before. An edge with a cylinder or cone face
+it is a ruling of, lying in a planar face, stays whole on the touch
+analysis (the chord reading): the wedge reads such a face by its
+tangent levered at the edge's length, which the review found reads a
+wall tilted inside `K·z/L < |α| ≤ z/ℓ` the wrong way both ways (a wall
+bending back into the face passed, one bending off it refused).
+`edge_in_curved_face` is gone; the
 curved sweep finds cells and calls `edge_in_own_face`. The gate stays on
 `line_wedges`, which is the reading chosen.
 
 **Pinned by.** `census::edge_in_face_agreement::the_wedge_reading_and_the_touch_analysis_agree`
 (the old planar site and the new one answer alike on nine bodies: four
 rests, three crossings among them a narrow wedge hanging into the face
-beside no face probe, two keels); the row's two witnesses
+beside no face probe, two keels);
+`a_cylinder_wall_tilted_inside_the_window_reads_by_its_bend` (the
+window both ways); `a_narrow_wedge_hanging_aslant_into_a_drum_crosses`
+(the curved miss, red on main's reader); the row's two witnesses
 (`a_doubled_line_does_not_revert`, `a_face_inside_an_edges_wedge_refuses_at_tier_3_prime`,
 20 rows) and `sweep`'s `an_edge_on_a_ruling_lying_in_its_own_face`,
 `a_keel_on_a_bores_ruling`, `near_tangent_pierce_poses` (15 rows,

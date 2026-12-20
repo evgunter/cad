@@ -150,8 +150,8 @@
 //! backed overlap still refuses where the face passes through the
 //! edge's material wedge, read at each cell as pass 5 reads two
 //! coincident edges' wedges ([`wedge`], [`strictly_inside`]), a wall on
-//! the face's plane one order down by the touch analysis's one test
-//! ([`rest::judge`]). The third is the
+//! a planar face's plane, or a ruled wall against one, by the touch
+//! analysis's one test ([`rest::judge`]). The third is the
 //! reading of a point where a solid touches itself
 //! ([`sweep_self_touch_points`]): passes 1–3 back such a touch on its
 //! position alone, and the solid's whole link at the point is read once
@@ -4905,9 +4905,7 @@ fn order_cuts<X: Copy, T: Decide>(
 /// meeting a line in three points holds it; a sphere and a torus hold
 /// none); it is cut at the face's vertices on its interior, and each
 /// cell whose midpoint the face holds `In` is read at that midpoint as
-/// pass 4 reads its cells ([`edge_in_own_face`]). A wedge clear of the
-/// face's material is a touch from outside, which this arm leaves to the
-/// records.
+/// pass 4 reads its cells ([`edge_in_own_face`]).
 fn sweep_edge_in_curved_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -5016,32 +5014,27 @@ fn curved_overlap_cells<T: geom_brep::ScalarLanes>(
 }
 
 /// **An edge lying in a face of its own solid**, read for sides at `p`,
-/// inside both, whatever the face's kind. Where more than two sheets
-/// meet on a line, each creased material sector between two consecutive
-/// sheets is one edge, and the sectors are disjoint (D1,
-/// `crates/topo/README.md` tier 3): the face's two sheets through the
-/// line lie outside the edge's material wedge, and that wedge outside the
-/// face's material. It is the question pass 5 asks of two coincident
-/// edges ([`line_wedges`]), asked of an edge and a face, by the same
-/// reading: the edge's wedge as [`wedge`] reads it at `p`, and whether a
-/// direction lies strictly inside it by [`strictly_inside`]. The face is
-/// the straight wedge its tangent plane makes there, its two sheets
-/// `±(n × d)` and its material `−n`: a direction lies strictly inside it
-/// where it stands decidedly behind the plane, one sign, since a turn of
-/// exactly π is not a wedge [`strictly_inside`] reads.
+/// inside both, whatever the face's kind: pass 5's question of two
+/// coincident edges ([`line_wedges`]), asked of an edge and a face by
+/// the same reading. The face is the straight wedge its tangent plane
+/// makes, sheets `±(n × d)` and material `−n`, and a direction lies
+/// strictly inside it where it stands decidedly behind that plane, one
+/// sign, since a turn of exactly π is not a wedge [`strictly_inside`]
+/// reads. A sheet of the edge behind the plane is a crossing, as a face
+/// sheet or `−n` strictly inside the edge's wedge is.
 ///
-/// Two arcs of a circle share an interior point exactly where one holds
-/// an end or a middle of the other, so a crossing is a face sheet or the
-/// face's material direction strictly inside the edge's wedge, or a sheet
-/// of the edge behind the face's plane; the wedge's middle adds nothing
-/// once both its sheets stand off the plane. A sheet of the edge on the
-/// plane, a wall tangent to the face, leaves its side to second order:
-/// against a planar face, the edge's faces and the face as the touch
-/// analysis's links ([`rest::judge`]), a face of the edge that is a
-/// cylinder or cone the edge is a ruling of standing in as its chord
-/// across the edge ([`Link::chord_on_edge`]); against a curved face, in
-/// band. `None` for a rest, or for an edge of another solid, whose touch
-/// arm 2 reads.
+/// A sheet on the plane, a wall tangent to the face, leaves its side to
+/// second order: against a planar face, the touch analysis reads it
+/// ([`touch_reading`]); against a curved face, in band. The touch
+/// analysis also reads every edge with a cylinder or cone face it is a
+/// ruling of, lying in a planar face: [`wedge`] reads that face by its
+/// tangent, levered at the edge's length, which says nothing of where
+/// the arc bends back across the plane, while the chord reading takes
+/// the arc's side at the face's own lever and bounds what lies short of
+/// it (`crates/topo/README.md` tier 3′, the chord reading). `None` for a
+/// rest, a wedge clear of the face's material, which is a touch from
+/// outside that the records answer for; and for an edge of another
+/// solid, whose touch arm 2 reads.
 fn edge_in_own_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -5054,6 +5047,10 @@ fn edge_in_own_face<T: geom_brep::ScalarLanes>(
     if solid.is_none() || census_entity_solid(body, EntityId::Edge(e.key)) != solid {
         return None;
     }
+    let planar = planar_face(geo, face).is_some();
+    let ruled = [e.f_plus, e.f_minus]
+        .iter()
+        .any(|&f| planar_face(geo, f).is_none());
     let found = |verdict| match verdict {
         TouchVerdict::Rest(_) => None,
         TouchVerdict::Crossing => Some(ValidationError::FaceThroughEdgeWedge {
@@ -5069,6 +5066,9 @@ fn edge_in_own_face<T: geom_brep::ScalarLanes>(
         }),
     };
     let unread = |why| found(TouchVerdict::Unread(why));
+    if planar && ruled {
+        return found(touch_reading(body, geo, e.key, face, p, band));
+    }
     let floor = match crate::face_normal::face_outward_normal_at(body, face, p, band) {
         Ok(_) if is_pending(body, face) => return unread(TouchUnread::PendingFace),
         Ok(Some(n)) => n.vec(),
@@ -5117,35 +5117,50 @@ fn edge_in_own_face<T: geom_brep::ScalarLanes>(
             None
         };
     }
-    if planar_face(geo, face).is_none() {
+    if !planar {
         return unread(TouchUnread::InBand);
     }
-    found(
-        match (
-            Link::touch_on_edge(body, geo, e.key, p, band),
-            Link::touch_in_face(body, geo, face, p, band),
-        ) {
-            (Ok(a), Ok(b)) => rest::judge(&a, &b, band),
-            (Err(why), Ok(b)) if why.curved_unread() => {
-                match Link::chord_on_edge(body, geo, e.key, face, p, band) {
-                    Ok(a) => rest::judge(&a, &b, band),
-                    Err(v) => v.into(),
-                }
-            }
-            (Err(v), _) | (_, Err(v)) => v.into(),
-        },
-    )
+    found(touch_reading(body, geo, e.key, face, p, band))
 }
 
-/// **Pass 4's wedge reading agrees with the touch analysis's**, which
-/// read an edge in a planar face of its own solid before it: a slab
-/// `[0, 4]² × [0, 1]` and a prism along `x` over a triangle whose apex
-/// `(y, z) = (2, 1)` lies in the slab's top, one solid. On each, the
-/// touch analysis's two links ([`rest::judge`] over the edge's and the
-/// face's) and [`edge_in_own_face`] answer alike, and as the geometry
-/// says: a wedge above the top rests, one with a sheet below it or
-/// hanging into the slab crosses, and so does the reflex wedge of a
-/// keel that the top runs through.
+/// **The touch analysis's reading of edge `edge` lying in planar face
+/// `face` at `p`**: the edge's faces and the face as two links
+/// ([`rest::judge`]), a face of the edge that is a cylinder or cone the
+/// edge is a ruling of standing in as its chord across the edge
+/// ([`Link::chord_on_edge`]).
+fn touch_reading<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    edge: EdgeKey,
+    face: FaceKey,
+    p: Point3<T>,
+    band: Band,
+) -> TouchVerdict {
+    match (
+        Link::touch_on_edge(body, geo, edge, p, band),
+        Link::touch_in_face(body, geo, face, p, band),
+    ) {
+        (Ok(a), Ok(b)) => rest::judge(&a, &b, band),
+        (Err(why), Ok(b)) if why.curved_unread() => {
+            match Link::chord_on_edge(body, geo, edge, face, p, band) {
+                Ok(a) => rest::judge(&a, &b, band),
+                Err(v) => v.into(),
+            }
+        }
+        (Err(v), _) | (_, Err(v)) => v.into(),
+    }
+}
+
+/// **Pass 4 reads an edge lying in a face of its own solid as the
+/// geometry says**, on a slab `[0, 4]² × [0, 1]` and a prism along `x`
+/// over a triangle whose apex `(y, z) = (2, 1)` lies in the slab's top,
+/// one solid: the wedge reading and the touch analysis
+/// ([`touch_reading`]) answer alike, a wedge above the top resting, one
+/// with a sheet below it or hanging into the slab crossing, and so the
+/// reflex wedge of a keel the top runs through; a cylinder wall the apex
+/// is a ruling of, its tangent off the top by an angle the edge's length
+/// decides and the wall's own lever does not, reads by its bend; and a
+/// narrow wedge hanging aslant into a curved face crosses.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod edge_in_face_agreement {
@@ -5241,14 +5256,131 @@ mod edge_in_face_agreement {
         let [face] = faces[..] else {
             panic!("one face on z = 1 holding the point: {faces:?}");
         };
-        let old = match (
-            Link::touch_on_edge(body, &geo, edge.key, p, band),
-            Link::touch_in_face(body, &geo, face, p, band),
-        ) {
-            (Ok(a), Ok(b)) => rest::judge(&a, &b, band),
-            (Err(v), _) | (_, Err(v)) => v.into(),
+        (
+            touch_reading(body, &geo, edge.key, face, p, band),
+            edge_in_own_face(body, &geo, edge, face, p, band),
+        )
+    }
+
+    /// The slab and a spike over the apex `(2, 1)`, `a`, `b`, its wall
+    /// from the apex to `a` the cylinder of radius `rho` the apex edge
+    /// is a ruling of, leaving it along `(cos t, sin t)` in `(y, z)` and
+    /// bending toward `−z` where `down`, a quarter turn to `a`.
+    fn slab_and_ruled_spike(t: f64, rho: f64, down: bool, b: (f64, f64)) -> Body<f64> {
+        let tol = Tol::witness();
+        let mut body = Body::<f64>::new();
+        along_x(
+            &mut body,
+            &[(0.0, 0.0), (4.0, 0.0), (4.0, 1.0), (0.0, 1.0)],
+            (0.0, 4.0),
+        );
+        let (h, bend) = {
+            let (s, c) = t.sin_cos();
+            ((c, s), if down { (s, -c) } else { (-s, c) })
         };
-        (old, edge_in_own_face(body, &geo, edge, face, p, band))
+        let centre = (2.0 + rho * bend.0, 1.0 + rho * bend.1);
+        let a = (centre.0 + rho * h.0, centre.1 + rho * h.1);
+        let mut spike = Body::<f64>::new();
+        let ops = prism_ops(
+            &mut spike,
+            &[(2.0, 1.0), a, b],
+            (1.0, 3.0),
+            |y, z, x| Point3::new(x, y, z),
+            FaceGeometry::Certified,
+            tol,
+        );
+        let cylinder = geom::Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.0, centre.0, centre.1),
+                Vec3::new(1.0, 0.0, 0.0),
+                Vec3::new(0.0, -bend.0, -bend.1),
+            ),
+            radius: geom::Radius::fixture(rho, tol),
+        };
+        let sense = if down {
+            geom_brep::FaceSense::AGAINST
+        } else {
+            geom_brep::FaceSense::ALONG
+        };
+        spike
+            .set_face_surface_unvouched_for_tests(
+                ops.sides[0].face,
+                crate::euler::FaceSurface::New {
+                    surface: cylinder,
+                    sense,
+                },
+            )
+            .unwrap();
+        crate::instance::graft_disjoint(&mut body, &spike).unwrap();
+        body.merge_all_solids().unwrap();
+        body
+    }
+
+    /// **A cylinder wall leaving the top at a tilt inside the window
+    /// reads by its bend**: the apex's wall a cylinder of radius `0.1`
+    /// (its lever `ℓ = 0.05`), tilted off the top by `α` with
+    /// `K·z/L < α ≤ z/ℓ` (`L = 2` the edge's length, `z` the band's
+    /// zero), so its tangent reads off the plane at the edge's length and
+    /// on it at the wall's lever. Tilted up and bending down, the arc
+    /// is back under the top within `2ρα` of the edge and crosses;
+    /// tilted down and bending up, it dips under the top by `ρα²/2`,
+    /// inside the band, and rests. Red if a ruled wall's side is taken
+    /// at the edge's length: up rests, down crosses.
+    #[test]
+    fn a_cylinder_wall_tilted_inside_the_window_reads_by_its_bend() {
+        let tol = Tol::witness();
+        let (z, k, length, lever) = (tol.eps(), tol.k(), 2.0, 0.05);
+        assert!(k * lever < length, "the window is open at K = {k}");
+        let tilt = z * (k / length + 1.0 / lever) / 2.0;
+        for (what, t, down, crosses) in [
+            ("tilted up, bending down", tilt, true, true),
+            ("tilted down, bending up", -tilt, false, false),
+        ] {
+            let body = slab_and_ruled_spike(t, 0.1, down, (1.8, 1.6));
+            let (_, got) = both(&body);
+            match got {
+                None => assert!(!crosses, "{what}: rests"),
+                Some(ValidationError::FaceThroughEdgeWedge { .. }) => {
+                    assert!(crosses, "{what}: crosses");
+                }
+                Some(other) => panic!("{what}: pass 4 reads it, got {other:?}"),
+            }
+        }
+    }
+
+    /// **A narrow wedge hanging aslant into a drum crosses**: a prism
+    /// along `z` whose apex edge lies on the drum's wall, its wedge
+    /// pointing in between the wall's tangent plane and its inward
+    /// normal, so no direction of the face lies inside the wedge and
+    /// both its sheets stand behind the face's plane. Red if the sheets
+    /// are not read against the plane (the wedge rests).
+    #[test]
+    fn a_narrow_wedge_hanging_aslant_into_a_drum_crosses() {
+        let tol = Tol::witness();
+        let mut body = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 4.0, tol);
+        let mut spike = Body::<f64>::new();
+        prism_ops(
+            &mut spike,
+            &[(0.0, 1.0), (0.3, 0.75), (0.45, 0.8)],
+            (1.0, 3.0),
+            Point3::new,
+            FaceGeometry::Certified,
+            tol,
+        );
+        describe_as_intersections(&mut spike, tol);
+        crate::instance::graft_disjoint(&mut body, &spike).unwrap();
+        body.merge_all_solids().unwrap();
+        let (band, geo) = (Band::linear(tol).unwrap(), snapshot(&body));
+        let on = |p: Point3<f64>| p.x.abs() < 1e-12 && (p.y - 1.0).abs() < 1e-12;
+        let edge = geo.edges.iter().find(|e| on(e.p0) && on(e.p1)).unwrap();
+        let [wall] = geo.curved_faces[..] else {
+            panic!("one curved face: {:?}", geo.curved_faces);
+        };
+        let got = edge_in_own_face(&body, &geo, edge, wall, Point3::new(0.0, 1.0, 2.0), band);
+        assert!(
+            matches!(got, Some(ValidationError::FaceThroughEdgeWedge { .. })),
+            "{got:?}"
+        );
     }
 
     #[test]

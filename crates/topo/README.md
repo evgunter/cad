@@ -1543,11 +1543,14 @@ the Boolean's result gate takes too), and an edge lying in a face of its
 own solid, planar or curved (pass 4, `edge_in_own_face`), each edge's
 wedge from its two faces' sheets at a point, a direction strictly inside
 it by tier 3's pinch-corner reading under names of its own, and a face
-as the straight wedge its tangent plane makes. A wall on a planar
-face's plane is read one order down by `rest::judge`, a cylinder or cone
-face the edge is a ruling of read as its chord across the edge
-(`FaceSector::chord`); a wall on a curved face's tangent plane refuses
-in band. The other two places read through the touch analysis's `rest` module: arm 2's
+as the straight wedge its tangent plane makes. Against a planar face,
+a wall on its plane is read one order down by `rest::judge`, and so is
+every edge with a cylinder or cone face it is a ruling of, that face
+read as its chord across the edge (`FaceSector::chord`): the wedge
+reading would take such a face's side from its tangent at the edge's
+length, where the arc may already have bent back across the plane, and
+the chord reading takes it at the face's own lever. A wall on a curved
+face's tangent plane refuses in band. The other two places read through the touch analysis's `rest` module: arm 2's
 touches between two solids (`TouchSite::verdict`, by `rest::judge`);
 and every point where one
 solid touches itself, its whole link there (`sweep_self_touch_points`,
