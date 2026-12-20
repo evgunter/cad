@@ -53,3 +53,42 @@ stop, builds at `h = 0.01` and `0.1`; un-ignore it.
 BOXFINISH's P1 `fillet-side-and-centre-arcs-and-off-axis-hops-record-no-direction` is parked on this row: its closing test stops
 here and nowhere else. A blocker takes the band of what waits on it
 (`work/README.md`).
+
+## 2026-12-20: traced; the fix is a design fork (BOXFINISH lane, boxfinish/fillet-seam-touch-hull)
+
+Measured on main `d86c590da1`, ε 1e-9, the closing test un-ignored, at
+`h = 0.01`, with `touch_enclosure` (`geom-brep` `pcurve_cache.rs`) and
+`limb2_enclosure_as` (`edge_nurbs.rs`) printing what they read.
+
+- **The edge** is the bottom-left fillet's seam: a line from
+  `(r, 0, 0)` along `+z`, `x` read `[0.248, 0.252]`. Operand 1 is the
+  plane `y = 0`, operand 2 the cylinder, centre `(r, r)`, radius `r`,
+  each `[0.248, 0.252]`; sides `+1`, `−1`.
+- **The plane carries none of the width.** Its signed distance reads
+  exactly `[0, 0]` on every part.
+- **The cylinder carries all of it**, `[−4.06e-3, 4.06e-3]` on every
+  part at every round (halving moves nothing). The point's distance
+  from the axis reads `|0 − r|` and the radius reads `r`, two enclosures
+  of one parameter subtracted in certification arithmetic: `0.252 −
+  0.248` per side, the net's divisor adding 1.6%. So it is neither
+  spelling through the construction (the start tangent point against
+  the centre): it is the reader, the carrier and the surface each
+  lifted through their `Bounds` before anything is combined.
+- **Limb 2 already decides the same distance `Zero`.** The witness
+  limb against the cylinder reads the same enclosure, `[0, 4.06e-3]`,
+  and decides `Zero` through its free identity
+  (`free_residual`: the line composed into the cylinder's implicit
+  form, the carrier parameter free, is the zero form over the box).
+  The touch decides the same number as a bare `Interval`, with no
+  identity, and refuses.
+
+**Why it stops here.** Reading the separation in the construction's
+algebra at this door means either (a) a second `Decide::free_identity`
+site, the touch's margin carrying an identity zero where the carrier
+lies on both operands (`scripts/gates/free-identity-allowlist.sh`:
+"Adding a site is a design decision"; `predicate.rs` "the door's one
+caller is limb 2"), or (b) the touch decided from the two witness
+limbs' identity verdicts rather than read, which changes C7's touch
+clause in `crates/geom-brep/README.md` ("the touch by one signed
+reading of the pair's separation ... decided at ε"). Either is a fork,
+so nothing is built.
