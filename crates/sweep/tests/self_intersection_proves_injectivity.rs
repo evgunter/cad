@@ -11273,7 +11273,10 @@ fn tipped_about<T: Scalar>(
 /// clear them; the crossing is neither cleared nor certified, and a pair
 /// of their cells is shown to cross by a change of side: the lifted base
 /// is told `Crossed` on the base and the wall, with the side change, at both
-/// scalars.
+/// scalars. It is asked as built and turned ([`SplitPose::Turned`]'s
+/// motion after the tip), where neither face's frame lies along the
+/// world's axes, so a rate read off the base's plane over a wall cell
+/// keeps no cancellation the axes give it as built.
 /// No reading convicts
 /// it yet (`work/embed/` "a real crossing between faces that meet is
 /// refused without a witness"). Tipped the other way the base leaves
@@ -11284,7 +11287,7 @@ fn tipped_about<T: Scalar>(
 /// Red if a pair of parts stuck at different vertices is certified
 /// where it is to be split, or if the carrier arm certifies a presented
 /// partner without signing it: either way the lifted base reads `Holds`;
-/// or if the base tipped down is told a crossing.
+/// or if the base tipped down is told a crossing, in either pose.
 ///
 /// No second such body is built on the lune's hollow: its pair stuck at
 /// different vertices is first asked at depth 5, in cells about one

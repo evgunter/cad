@@ -2,10 +2,12 @@
 id: a-turned-flat-cone-on-its-base-is-refused-by-budget-where-as-built-it-holds
 kind: issue
 title: a valid flat cone on its base disc holds as built and is refused Budget { Pairs 65536 } turned, at both scalars: its verdict depends on its pose
-status: open
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: H
+branch: embed/flat-cone-routed
+closed: 2026-12-20
 ---
 
 
@@ -77,3 +79,32 @@ certificate's lever gate, but the stuck reading here is a sign whose
 enclosure does not narrow, and that branch was not run on this body.
 
 **Same-base reading against no-run-gate (2026-12-20).** `embed/no-run-gate` head `72682e4ba2` alone, against its merge-base with main, `c91b10709d` (2026-12-13), both in the gate profile with the same scratch probes: at 25ε, turned 0.3 about z, both refuse `Budget { Pairs 65536 }` on cone × disc at f64 and Interval. Certificate splits on the pair fall from 414 to 182; the rest are distance splits, which the base does not log, so where the walk stops was not compared further. At 500ε all four turns hold on both. The verdict does not move, so the lever is not its cause.
+
+## Closed (embed/flat-cone-routed, 2026-12-20)
+
+**The cause, measured.** Probe: an env-gated trace in `first_order`'s carrier
+arm, on the gate profile. As built, the root pair (the disc's carrier
+against the cone, presented by its side on the base circle) reads
+`n·Φ_u = [0, 0]` and `n·Φ_v = 2.5e-8` to a rounding, and certifies with
+0 splits. Turned 0.3 about z, both read `±0.5646`. That is
+`2·sin 0.3·cos 0.3`: the `cos u`/`sin u` terms of `n·radial(u)` read per
+world component over the whole turn, which do not cancel. So it never
+signs, and the walk splits.
+
+The routed cells it then makes are inside the disc's band. Over the
+last 0.4 of the run the cone stands under the 1e-8 band, about 7e-9 at
+the cells sampled. With no zero there, those cells are read by value
+against the band and certify in no frame. A reading grown to the rim
+would certify them, but the strip is built for lines only
+(`a-curved-pair-parting-within-two-bands-of-a-shared-edge-is-not-read-on-the-strip`).
+It is not needed here, because the root certifies.
+
+**The fix.** A linear separator's partials over an analytic cell are read
+in the carrier's frame, `geom::Surface::jet_along`, through `rates_on` and
+the sites listed in
+`a-presentations-rate-along-a-cell-reads-the-charts-partials-in-world-coordinates-before-the-separators-gradient`,
+which stays open for the norm shape and curved separators. The witness
+is `self_intersection_proves_injectivity::a_flat_cone_on_its_base_holds_in_every_pose`:
+`Holds` at four turns, f64 and Interval, 1.2 s in the gate profile.
+Turned 0.3 about z it certifies after 39 splits (0 as built). At 500ε,
+turned, it takes 31.

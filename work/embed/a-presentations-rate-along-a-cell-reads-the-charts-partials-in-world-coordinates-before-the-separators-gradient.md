@@ -1,7 +1,7 @@
 ---
 id: a-presentations-rate-along-a-cell-reads-the-charts-partials-in-world-coordinates-before-the-separators-gradient
 kind: issue
-title: The injectivity certificate's rates over a cell (the departure's leaving rate and the centred form of a separator) dot the separator's gradient with the chart's partials enclosed over the cell in world coordinates, so they depend on the body's pose
+title: The injectivity certificate's speed bounds over a cell (|Φ_w|, the norm shape) and its rates off a curved separator still read the chart's partials enclosed in world coordinates, so they depend on the body's pose; a linear separator's rates no longer do
 status: open
 opened: 2026-12-06
 priority: P2
@@ -68,3 +68,37 @@ region in the cover (`geom::cover`, beside `Surface::cover_over`'s
 rectangle), each frame leg dotted with the direction before the
 parameters' functions multiply it, and the rate and speed readers
 reading that region's support and reach through its methods.
+
+## The linear separator's rates, read in the carrier's frame (embed/flat-cone-routed, 2026-12-20)
+
+Measured first on `a-turned-flat-cone-on-its-base-is-refused-by-budget-where-as-built-it-holds`:
+the root pair's `n·Φ_v` (the disc's plane against the cone) read
+`2.5e-8` to a rounding as built and `±0.5646` (`sin 0.6`) turned 0.3
+about z, so the turned cone refused on its pair budget.
+
+Now `geom::Surface::jet_along` (`crates/geom/src/surfaces/along.rs`)
+reads an analytic chart's first and second partials dotted with a
+direction over a cell, each frame leg dotted first and each harmonic's
+range read by `ArcWindow::extent`; a spline or approximated chart has
+none. In `crates/topo/src/injective.rs` it is read, through
+`Presented::jet_along`, by `rates_on` (so `rate_on`, `centred` and
+`sign_on`'s departure), by `tied_read` and `plane_side` through
+`rate_on`, by `sign_on`'s `Zero::Corner` numerator, by `curving`'s
+second derivative, and by `monotone`'s four dots. That answers this
+row's rates and `monotone`.
+
+What remains, each sound and pose-dependent, not measured to refuse
+anything:
+- **The norm shape**: `speeds(rect_jet(..))` at the six sites listed
+  above, and the divisors `|Φ_w|` of `sign_on`'s departure and
+  `tied_read` and `|Φ_xy|` of the corner's sine. Each is an upper bound
+  on a speed, read per world component. `|Φ_w|` is a rigid invariant
+  that the frame gives exactly (`|S_v| = 1` on a cone), so a reading
+  there would need no direction. The turned flat cone now certifies
+  only after 39 splits where as built it certifies at its root; this
+  divisor is the likely cause and was not traced.
+- **A curved separator's rate** (`Psi::rate` for a cylinder, sphere,
+  cone or torus carrier): its gradient at the image box dotted with the
+  world-component partials. `jet_along` takes one direction, and a
+  curved separator's gradient varies over the cell, so this is not the
+  same fix.

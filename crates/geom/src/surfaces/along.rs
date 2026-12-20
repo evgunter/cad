@@ -123,7 +123,7 @@ impl Surface<Interval> {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
+    #![allow(clippy::unwrap_used, clippy::panic)]
 
     use core::f64::consts::TAU;
 
