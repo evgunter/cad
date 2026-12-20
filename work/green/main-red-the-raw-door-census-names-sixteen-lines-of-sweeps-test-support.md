@@ -35,3 +35,10 @@ it names the same sixteen sites, at main's lines there:
 308, 338, 339 and `crates/sweep/src/test_support.rs` 128, 1059, 1179,
 1217, 1293, 1345, 1455, 2180, 2242. PR 8258's hosted kernel job (run
 47498182891, merged with that commit) reds on it in its slow-set step.
+
+**Still red at `4e91ffa08` (2026-12-12),** at all three ε rows locally,
+on the merge base of PR 9017 and on its heads. Its hosted PR runs are
+green because it is in the slow set (`.config/nextest.toml`'s `ci`
+filter): the per-PR gate runs a slow test only when the diff spells its
+name or edits its file, so it reds only in the nightly and on a PR that
+edits `raw_door_census.rs`.
