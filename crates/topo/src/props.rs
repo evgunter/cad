@@ -9730,9 +9730,13 @@ impl AtRestPolicy for geom_core::interval::Interval {
     }
 }
 
-/// **The symbolic tier over a certifying scalar**: the gates are the
-/// base scalar's, run at `Sym<T>`. A leaf the driver certifies is
-/// validated at rest exactly as it was before the tier existed.
+/// **The symbolic tier over a certifying scalar**: every door is the
+/// base scalar's, run at `Sym<T>`. The tier changes how an
+/// identically-zero margin decides and nothing else, so wrapping a
+/// scalar neither adds a derivation nor demotes a certifying door to an
+/// absent one (the driver's leaf replay would otherwise stop hollowing
+/// the bodies it certifies). A leaf the driver certifies is validated at
+/// rest exactly as it was before the tier existed.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing (SYMCLEAR): the symbolic arm
 // answers where its base scalar's does; asks the base's policy and reads no bracket
 impl<T> AtRestPolicy for geom_core::Sym<T>
@@ -9743,18 +9747,13 @@ where
 {
     type OffsetFitLane = geom_brep::OffsetFitLane<Self>;
 
-    /// The fit is derived at `f64` only. The tier changes how a margin
-    /// DECIDES, not which derivations exist, so wrapping a scalar
-    /// cannot add one.
+    /// The fit is derived at `f64` only.
     fn offset_fit_lane() -> Option<Self::OffsetFitLane> {
         None
     }
 
     type FittedLane = geom_brep::FittedLane<Self>;
 
-    /// Every door is the base scalar's, run at `Sym<T>`: the tier
-    /// alters one decision rule inside the scalar, so a `Sym`-wrapped
-    /// certifying scalar still mints and re-derives fitted caches.
     fn fitted_lane() -> Option<Self::FittedLane> {
         Some(geom_brep::FittedLane::certified())
     }
@@ -9801,11 +9800,6 @@ where
 
     type ShellDoor = ShellDoor<Self>;
 
-    /// For the reason [`QuadLane`] gives at the symbolic tier: the
-    /// tier changes how an identically-zero margin decides and
-    /// nothing else, so wrapping a certifying base must not demote a
-    /// certifying door to an absent one — the driver's leaf replay
-    /// would otherwise stop hollowing the bodies it certifies.
     fn shell_door() -> Option<Self::ShellDoor> {
         Some(ShellDoor::certified())
     }
@@ -9824,9 +9818,7 @@ where
 
     type ClearanceLane = crate::ClearanceLane<Self>;
 
-    /// Exactly where the base scalar's engine answers: the tier
-    /// changes how a margin decides, not whether a bracket has
-    /// somewhere to go.
+    /// Exactly where the base scalar's engine answers.
     fn clearance_lane() -> Option<Self::ClearanceLane> {
         T::clearance_lane().map(|_| crate::ClearanceLane::certified())
     }
