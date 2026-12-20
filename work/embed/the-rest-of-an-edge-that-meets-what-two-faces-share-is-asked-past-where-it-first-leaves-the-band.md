@@ -66,15 +66,22 @@ Measured on `0989f6cd3b`:
 Ev approved two levels on PR 9619 ("sounds good!"), merged 2026-12-20. Beside what two faces share, an unshared edge is read as a head within the band to the model's precision (today's means: greatest distance at most K·ε + ε, from above by points decided on the face) and a rest more than the band. Nothing locates the cut. An edge with no rest refuses, and an edge of no extent is asked nothing.
 
 The build waits on `placement-decides-at-the-trims-certified-error-in-both-steps`. After it lands, this unit also owes:
-- the stall stop for rests that end at RUN_CUTS;
-- the sign check Designer A asked for on the 4 pyramid s=1e-6 budget rests;
+- the stall stop for readings whose cuts stop paying with the low end
+  in the band (built: `part_distance::STALL_CUTS`, refusing as
+  `BandGap`). It does not stop the 4 pyramid rests at s = 1e-6 (4 at
+  s = 1e-5 at ε 1e-9) that run to `RUN_CUTS`: their high end keeps
+  creeping, so their cuts pay. Those rests are coplanar with the face
+  and parted from it only through its trim, the case of
+  `a-rest-parted-from-the-other-face-only-through-its-trim-spends-its-cuts-beside-the-head`;
+- the sign check on those 4 pyramid budget rests;
 - the EMBEDCORNER witnesses.
 
 ## Wired once, measured, unwired (2026-12-20)
 
 The reading lands without the ask. `Keyed::rests_beside`, `split` and
 `within_band_from` are built, and the stall stop is in
-`distance_to_face`. `part_distance::ask` does not yet ask rests. A
+`distance_to_face` (it stops the slit ring's edge at the band; the
+pyramid's budget rests are the trim row's). `part_distance::ask` does not yet ask rests. A
 trial wiring (commit `c4894d83d8` on `embed/rest-of-an-edge`) asked
 them beside the part ask and the wholeness ask. Run on that head:
 topo ci 5451/5453, sweep ci 3054/3055, the diff's slow set 63/70 in

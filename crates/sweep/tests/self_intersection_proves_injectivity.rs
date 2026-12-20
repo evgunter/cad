@@ -9072,6 +9072,7 @@ fn two_bricks_a_band_apart_refuse_by_their_bracket_and_end_the_ask() {
         a,
         b,
         separation: (lo, _),
+        near: None,
     }) = report.verdict
     else {
         panic!("the gap refuses by its bracket: {:?}", report.verdict)

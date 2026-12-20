@@ -409,45 +409,41 @@ macro_rules! asks_of_at {
     };
 }
 
-/// **What the rest reading reads of one edge** (test support): the
-/// edge, its span, its heads per end ([`Within`], `None` for an end off
-/// what they share), the
-/// rest's reading where it has one, and the seconds of the heads and of
-/// the rest.
-#[cfg(any(test, feature = "test-support"))]
+/// **One rest of a pair, read** (test support, `docs/DESIGN.md`
+/// `[topology.tiers]`): the face the edge bounds and the face it is read
+/// against, the edge and its carrier over its span, its heads per end
+/// ([`Within`], `None` for an end off what they share), the split they
+/// make ([`part_distance::Split`], which carries how each head ended),
+/// the rest's reading where it has one with the longest run of idle cuts
+/// a paying cut ended in it (`part_distance::STALL_CUTS`), and the
+/// seconds of the heads and of the rest.
+#[cfg(test)]
 #[derive(Clone, Debug)]
-pub(crate) struct RestRead {
+pub(crate) struct RestLine {
+    pub(crate) faces: (FaceKey, FaceKey),
     pub(crate) edge: EdgeKey,
+    pub(crate) carrier: geom::Curve3<Interval>,
     pub(crate) span: (f64, f64),
     pub(crate) heads: [Option<Within>; 2],
+    pub(crate) split: part_distance::Split,
     pub(crate) rest: Option<part_distance::Read>,
+    pub(crate) paid_run: u32,
     pub(crate) secs: (f64, f64),
-    /// The rest read again from a head at two bands: its reading and
-    /// seconds (test builds; `None` elsewhere).
-    pub(crate) at_two_bands: Option<(Option<part_distance::Read>, f64)>,
-    /// The rest's cuts: `[inside far, inside near, fringe far, fringe
-    /// near]` (test builds; zero elsewhere).
-    pub(crate) cuts: [u64; 4],
-    /// The edge's rate off the other face's carrier over the rest's first
-    /// stretch, as long as the head before it (test builds).
-    pub(crate) rate: Option<Vec<(f64, f64)>>,
 }
 
-#[cfg(any(test, feature = "test-support"))]
-pub(crate) use part_distance::Within;
 #[cfg(test)]
-pub(crate) use part_distance::head_level;
+pub(crate) use part_distance::{Read, STALL_CUTS, Split, Within, head_level};
 
-/// Each face's [`RestRead`]s against the other.
-#[cfg(any(test, feature = "test-support"))]
-pub(crate) type RestReads = Vec<RestRead>;
-
-/// The door of [`RestReads`], one per scalar.
+/// The door of [`rest_reads`], one per scalar.
 #[cfg(test)]
 pub(crate) trait RestsOf {
     /// The rests of `faces[0]` against `faces[1]`, then of `faces[1]`
     /// against `faces[0]`, at `band`.
-    fn rests_of(&self, faces: [FaceKey; 2], band: Band) -> Result<[RestReads; 2], EngineRefusal>;
+    fn rests_of(
+        &self,
+        faces: [FaceKey; 2],
+        band: Band,
+    ) -> Result<[Vec<RestLine>; 2], EngineRefusal>;
 }
 
 #[cfg(test)]
@@ -458,7 +454,7 @@ macro_rules! rests_of_at {
                 &self,
                 faces: [FaceKey; 2],
                 band: Band,
-            ) -> Result<[RestReads; 2], EngineRefusal> {
+            ) -> Result<[Vec<RestLine>; 2], EngineRefusal> {
                 let x = window_of(self, faces[0], Which::First, None)?;
                 let y = window_of(self, faces[1], Which::Second, None)?;
                 Ok(rest_reads(&x, &y, band))
@@ -467,16 +463,15 @@ macro_rules! rests_of_at {
     };
 }
 
-/// `RestsOf` over two windows.
-// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: measurement support that reads no
-// bracket; the bound carries the windows to the region memo, which reads them
-#[cfg(any(test, feature = "test-support"))]
+/// Each face's rests against the other, over two windows: the heads by
+/// [`part_distance::split`], and the rest asked as a part is.
+#[cfg(test)]
 fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
     x: &Window<'_, T>,
     y: &Window<'_, T>,
     band: Band,
-) -> [RestReads; 2] {
-    use crate::injective::near_run::Keyed;
+) -> [Vec<RestLine>; 2] {
+    use crate::injective::near_run::{Keyed, PartAt};
     let mut memo = RegionMemo::at(band);
     let mut locals = LocalMemo::default();
     let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
@@ -492,8 +487,11 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
     let mut regions = Regions { read: &mut read };
     let (kx, ky) = (Keyed::of(&x.boundary), Keyed::of(&y.boundary));
     let (fx, fy) = (x.face_read(false), y.face_read(true));
-    let mut out: [RestReads; 2] = [Vec::new(), Vec::new()];
-    for (k, mine, theirs, face) in [(0, &kx, &ky, &fy), (1, &ky, &kx, &fx)] {
+    let mut out: [Vec<RestLine>; 2] = [Vec::new(), Vec::new()];
+    for (k, mine, theirs, face, of) in [
+        (0, &kx, &ky, &fy, (x.face, y.face)),
+        (1, &ky, &kx, &fx, (y.face, x.face)),
+    ] {
         for rest in mine.rests_beside(theirs) {
             let span = (rest.span.0.lo(), rest.span.1.hi());
             let start = std::time::Instant::now();
@@ -507,122 +505,46 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
                 band,
             );
             let head_secs = start.elapsed().as_secs_f64();
-            let rest_of = |split: part_distance::Split, regions: &mut Regions<'_>| match split {
-                part_distance::Split::Rest((a, b)) => Some(part_distance::distance_to_face(
-                    &crate::injective::near_run::PartAt::Edge(
-                        rest.carrier,
-                        // from_f64: concrete — the cut's parameters, exact f64 places
-                        (Interval::from_f64(a), Interval::from_f64(b)),
-                    ),
-                    face,
-                    theirs,
-                    regions,
-                    band,
-                )),
-                part_distance::Split::NoRest => None,
-            };
             let start = std::time::Instant::now();
-            #[cfg(test)]
-            let (read, cuts) = part_distance::probe::counted(|| rest_of(split, &mut regions));
-            #[cfg(not(test))]
-            let (read, cuts) = (rest_of(split, &mut regions), [0; 4]);
-            let rest_secs = start.elapsed().as_secs_f64();
-            #[cfg(test)]
-            let at_two_bands = {
-                let kept = part_distance::probe::current();
-                part_distance::probe::set(Some(|b: Band| 2.0 * b.escalate()));
-                let (split2, _) = part_distance::split(
-                    rest.carrier,
-                    span,
-                    rest.on,
-                    face,
-                    theirs,
-                    &mut regions,
-                    band,
-                );
-                let start = std::time::Instant::now();
-                let read2 = rest_of(split2, &mut regions);
-                let secs2 = start.elapsed().as_secs_f64();
-                part_distance::probe::set(kept);
-                Some((read2, secs2))
-            };
-            #[cfg(not(test))]
-            let at_two_bands = None;
-            #[cfg(test)]
-            let rate = match split {
-                part_distance::Split::Rest((a, b)) => {
-                    let head = match heads {
-                        [Some(h), _] => h.reached - span.0,
-                        _ => b - a,
-                    };
-                    part_distance::probe::rate(
-                        face.surface,
-                        rest.carrier,
-                        (a, b.min(a + head.max(0.0))),
-                    )
-                    .map(|r| r.iter().map(|x| (x.lo(), x.hi())).collect())
+            let (read, paid_run) = match split {
+                Split::Rest { span: (a, b), .. } => {
+                    let (read, run) = part_distance::read_to_face(
+                        &PartAt::Edge(
+                            rest.carrier,
+                            // from_f64: concrete — the cut's parameters, exact f64 places
+                            (Interval::from_f64(a), Interval::from_f64(b)),
+                        ),
+                        face,
+                        theirs,
+                        &mut regions,
+                        band,
+                        part_distance::STALL_CUTS,
+                    );
+                    (Some(read), run)
                 }
-                part_distance::Split::NoRest => None,
+                Split::NoRest => (None, 0),
             };
-            #[cfg(not(test))]
-            let rate = None;
-            out[k].push(RestRead {
+            out[k].push(RestLine {
+                faces: of,
                 edge: rest.key,
+                carrier: rest.carrier.clone(),
                 span,
                 heads,
-                rate,
+                split,
                 rest: read,
-                at_two_bands,
-                cuts,
-                secs: (head_secs, rest_secs),
+                paid_run,
+                secs: (head_secs, start.elapsed().as_secs_f64()),
             });
         }
     }
     out
 }
 
-/// **One rest of a pair of a body, read** ([`rest_census`]): plain data
-/// for a measurement. `head` is each end's head as the chord from that
-/// end to where it reached (`None` for an end off what they share);
-/// `rest` the rest's reading (`Clear`, `InBand lo hi`, `Undecided …`) or
-/// `NoRest`; `secs` the heads' seconds and the rest's.
-#[cfg(any(test, feature = "test-support"))]
-#[derive(Clone, Debug)]
-pub struct RestLine {
-    /// The face the edge bounds, then the face it is read against.
-    pub faces: (FaceKey, FaceKey),
-    /// The edge.
-    pub edge: EdgeKey,
-    /// The edge's two ends, at its curve's start and end, and the kinds
-    /// of the two faces' carriers.
-    pub ends: [[f64; 3]; 2],
-    /// The kinds of the two faces' carriers.
-    pub kinds: (String, String),
-    /// Each end's head, as a chord length.
-    pub head: [Option<f64>; 2],
-    /// The rest's reading.
-    pub rest: String,
-    /// The rest read again from a head at two bands, and its seconds
-    /// (test builds).
-    pub two_bands: Option<(String, f64)>,
-    /// The rest's cuts: `[inside far, inside near, fringe far, fringe
-    /// near]` (test builds).
-    pub cuts: [u64; 4],
-    /// The edge's rate off the other face's carrier over the rest's first
-    /// stretch, per signed form (test builds).
-    pub rate: Option<Vec<(f64, f64)>>,
-    /// The heads' seconds and the rest's.
-    pub secs: (f64, f64),
-}
-
-/// **Every rest of every pair of `body`'s faces that share a vertex,
-/// read** (measurement support, `docs/DESIGN.md` `[topology.tiers]`):
-/// each pair's windows built as the walk builds them, at `band`. A pair
-/// whose window is not built is skipped.
-// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: measurement support that reads no
-// bracket; the bound carries the body to window_of and the region memo, which read it
-#[cfg(any(test, feature = "test-support"))]
-pub fn rest_census<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes>(
+/// **Every rest of every pair of `body`'s faces that share an edge or a
+/// vertex, read** (test support): each pair's windows built as the walk
+/// builds them, at `band`. A pair whose window is not built is skipped.
+#[cfg(test)]
+pub(crate) fn rest_census<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
 ) -> Vec<RestLine> {
@@ -639,70 +561,7 @@ pub fn rest_census<T: geom_core::Certifies + CertifiedBounds + geom_brep::Scalar
             if Shared::of(&x.boundary, &y.boundary, false).is_empty() {
                 continue;
             }
-            let chord = |carrier: &geom::Curve3<Interval>, from: f64, to: f64| {
-                // from_f64: concrete — parameter places the reading reached, exact f64s
-                (carrier.eval(Interval::from_f64(from)) - carrier.eval(Interval::from_f64(to)))
-                    .norm()
-                    .hi()
-            };
-            let reads = rest_reads(&x, &y, band);
-            let (kx, ky) = (
-                crate::injective::near_run::Keyed::of(&x.boundary),
-                crate::injective::near_run::Keyed::of(&y.boundary),
-            );
-            for (k, of, mine) in [(0, (a, b), &kx), (1, (b, a), &ky)] {
-                for r in &reads[k] {
-                    let Some((carrier, _)) = mine.edges.get(&r.edge).and_then(|p| p.arc.as_ref())
-                    else {
-                        continue;
-                    };
-                    let head = [
-                        r.heads[0].map(|h| chord(carrier, r.span.0, h.reached)),
-                        r.heads[1].map(|h| chord(carrier, h.reached, r.span.1)),
-                    ];
-                    let says = |read: Option<part_distance::Read>| match read {
-                        None => "NoRest".to_owned(),
-                        Some(part_distance::Read::Clear) => "Clear".to_owned(),
-                        Some(part_distance::Read::InBand(d)) => {
-                            format!("InBand {:e} {:e}", d.lo(), d.hi())
-                        }
-                        Some(part_distance::Read::Undecided(stop)) => format!("Undecided {stop:?}"),
-                        Some(part_distance::Read::AtBand((lo, hi))) => {
-                            format!("AtBand {lo:e} {hi:e}")
-                        }
-                    };
-                    let rest = says(r.rest);
-                    let two_bands = r.at_two_bands.map(|(read, secs)| (says(read), secs));
-                    let end = |t: f64| {
-                        // from_f64: concrete — a parameter place, an exact f64
-                        let p = carrier.eval(Interval::from_f64(t));
-                        [p.x.lo(), p.y.lo(), p.z.lo()]
-                    };
-                    let kind = |w: &Window<'_, T>| {
-                        format!("{:?}", w.surface)
-                            .chars()
-                            .take(8)
-                            .collect::<String>()
-                    };
-                    let kinds = if k == 0 {
-                        (kind(&x), kind(&y))
-                    } else {
-                        (kind(&y), kind(&x))
-                    };
-                    out.push(RestLine {
-                        faces: of,
-                        edge: r.edge,
-                        ends: [end(r.span.0), end(r.span.1)],
-                        kinds,
-                        head,
-                        rest,
-                        two_bands,
-                        cuts: r.cuts,
-                        rate: r.rate.clone(),
-                        secs: r.secs,
-                    });
-                }
-            }
+            out.extend(rest_reads(&x, &y, band).into_iter().flatten());
         }
     }
     out
@@ -1269,19 +1128,23 @@ pub enum EngineRefusal {
         /// refusal stays the size the walk's own sliver is.
         near: Option<Box<NearPart>>,
     },
-    /// **Two faces that share nothing, their least distance at the
-    /// band**: one bracket of it, refined against the band
-    /// ([`least_distance`]), that sits wholly in the band, or whose lower
-    /// end is in the band when its refinement stalls. A stall is two
-    /// levels running that did not narrow the bracket, each halving one
-    /// cell of one pair on one axis, or no pair left to halve: weak
-    /// evidence that it would not narrow further, so a bracket whose upper
+    /// **A least distance read at the band**: a bracket of it, refined
+    /// against the band, that sits wholly in the band, or whose lower end
+    /// is in the band when its refinement stalls, so a bracket whose upper
     /// end is past the band may hold a pair a deeper bracket would part.
-    /// The band decided nothing of the two faces at the bracket shown.
-    ///
-    /// The asks beside what two faces share read it too: a part's
-    /// distance whose bracket's low end is in the band when
-    /// `part_distance::STALL_CUTS` cuts in a row moved neither end.
+    /// The band decided nothing at the bracket shown. Two readings raise
+    /// it:
+    /// - **two faces that share nothing** (`near` is `None`), their least
+    ///   distance ([`least_distance`]). Its stall is two levels running
+    ///   that did not narrow the bracket, each halving one cell of one
+    ///   pair on one axis, or no pair left to halve: weak evidence that
+    ///   it would not narrow further.
+    /// - **two faces that share an edge or a vertex** (`near` names the
+    ///   part), a part of one face's boundary off what they share against
+    ///   the other face ([`NearPart`]), whose reading stalled with its low
+    ///   end in the band (`part_distance::STALL_CUTS` idle cuts in a row).
+    ///   The two faces' own least distance is zero there; the bracket is
+    ///   the part's.
     BandGap {
         /// The funnel site the bracket was read at.
         predicate: &'static str,
@@ -1289,11 +1152,16 @@ pub enum EngineRefusal {
         a: FaceKey,
         /// Its face on the second side.
         b: FaceKey,
-        /// The bracket of the two faces' least distance, `(lo, hi)` in
-        /// metres, as it stood when it was wholly in the band or stalled:
-        /// its lower end in the band, its upper end the least witnessed,
-        /// which may be far past it.
+        /// The bracket of the distance read, `(lo, hi)` in metres, as it
+        /// stood when it was wholly in the band or stalled: its lower end
+        /// in the band, its upper end the least witnessed, which may be
+        /// far past it. The two faces' least distance where `near` is
+        /// `None`; else the named part's least distance to the other face.
         separation: (f64, f64),
+        /// The part read, where the two faces share an edge or a vertex:
+        /// its [`NearPart::length`] is `separation`. `None` for two faces
+        /// that share nothing. Boxed, as [`Self::Sliver`]'s is.
+        near: Option<Box<NearPart>>,
     },
     /// **Two faces that share nothing, their least distance undecided at
     /// the bracket's own budget** (`[tolerance.measure]`: a deciding
@@ -1497,10 +1365,16 @@ impl EngineRefusal {
                 a,
                 b,
                 separation,
-            } => format!(
-                "{predicate} first={a:?} second={b:?} [{}, {}]",
-                separation.0, separation.1
-            ),
+                near,
+            } => {
+                let near = near.as_ref().map_or_else(String::new, |n| {
+                    format!(" {} {} {:?}", n.shared.payload(), n.of.name(), n.stranger)
+                });
+                format!(
+                    "{predicate} first={a:?} second={b:?} [{}, {}]{near}",
+                    separation.0, separation.1
+                )
+            }
             Self::BracketBudget {
                 predicate,
                 a,
@@ -1639,7 +1513,30 @@ impl EngineRefusal {
                 predicate,
                 a,
                 b,
+                near: Some(n),
+                ..
+            } => {
+                write!(f, "beside {} of face {a:?} of ", n.shared.payload())?;
+                first(f)?;
+                write!(f, " and face {b:?} of ")?;
+                second(f)?;
+                write!(
+                    f,
+                    ", the least distance of the part {:?} of the {} face to the other face lies \
+                     in [{:e}, {:e}] m, its lower end inside {predicate}'s ambiguity band when its \
+                     refinement stalled, so the band decided nothing of it",
+                    n.stranger,
+                    n.of.name(),
+                    n.length.0,
+                    n.length.1
+                )
+            }
+            Self::BandGap {
+                predicate,
+                a,
+                b,
                 separation: (lo, hi),
+                near: None,
             } => {
                 write!(f, "the least distance between face {a:?} of ")?;
                 first(f)?;
@@ -4033,6 +3930,7 @@ where
                         a: x.face,
                         b: y.face,
                         separation,
+                        near: None,
                     }),
                     Least::Undecided(separation) => Some(EngineRefusal::BracketBudget {
                         predicate: bound.predicate(),
