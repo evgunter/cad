@@ -931,6 +931,82 @@ mod tests {
         );
     }
 
+    /// **A dip beside a vertex on the plane is that vertex's only where
+    /// the end rule gives it the vertex's end; past the band it refuses
+    /// the split.** An ellipse square to the split plane, semi-axis `1`
+    /// along the plane's normal, its centre the dip's depth short of the
+    /// axis's length above the plane, so its belly dips that far across
+    /// the plane, the other semi-axis set so its two roots stand `0.6Kε`
+    /// apart, in the band's gap. The edge runs from `V`, recorded on the
+    /// plane at the first root, through the dip to past the second.
+    ///
+    /// - A dip of `0.5ε`: the belly in the zero band is a touch, `V`'s by
+    ///   its chord. Nothing is inserted, at `V`'s end.
+    /// - `4ε`: the belly in the gap refuses at the pose.
+    /// - `K + 2` bands: the belly decided across. The second root's chord
+    ///   to `V` is in the gap, and its run back to `V` passes the dip, so
+    ///   no end owns it: the split refuses on that chord. Red where a
+    ///   window at an end with its vertex recorded is that vertex's (the
+    ///   dip's crossings lost, nothing inserted).
+    #[test]
+    fn a_dip_beside_a_vertex_on_the_plane_is_its_only_by_the_end_rule() {
+        use geom_brep::curve_face::{Door, PoseRefusal, PoseRung};
+        use geom_brep::curve_pair::MeetFault;
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let e = band.zero();
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let read = |dip: f64| {
+            let delta = (1.0 - dip * e).acos();
+            let across = 0.6 * band.escalate() / (2.0 * delta.sin());
+            let ellipse = geom::Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(
+                    Point3::new(0.0, 0.0, 1.0 - dip * e),
+                    Vec3::unit_x(),
+                    Vec3::unit_z(),
+                ),
+                geom_core::Size::fixture(1.0),
+                geom_core::Size::fixture(across),
+            ));
+            let pi = core::f64::consts::PI;
+            let span = (pi - delta, pi + 3.0 * delta);
+            assert!(
+                ellipse.eval(span.0).z.abs() <= 1e-3 * e,
+                "dip {dip}: V on the plane, at {:?}",
+                ellipse.eval(span.0)
+            );
+            super::edge_roots(&ellipse, span, &plane, (true, false), band)
+        };
+        let touch = read(0.5);
+        assert!(
+            matches!(&touch, Ok(Ok((roots, true))) if roots.is_empty()),
+            "a dip in the zero band is V's: {touch:?}"
+        );
+        let gap = read(4.0);
+        assert!(
+            matches!(
+                gap,
+                Err(CrossWhy::Pose(PoseRefusal::InBand {
+                    rung: PoseRung::BellyGraze,
+                    ..
+                }))
+            ),
+            "a dip in the gap refuses at the pose: {gap:?}"
+        );
+        let past = read(band.k() + 2.0);
+        assert!(
+            matches!(
+                past,
+                Err(CrossWhy::Method {
+                    door: Door::PlaneCrossing,
+                    fault: MeetFault::Escalated(_),
+                })
+            ),
+            "a dip past the band beside V refuses on the second root's chord: {past:?}"
+        );
+    }
+
     /// **A graze's side is read on its far extreme, and a belly in the
     /// gap keeps its margin, each door that reads the fault ending on it.**
     /// A circle in a plane square to the query plane, at K = 2.
