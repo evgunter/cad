@@ -2,11 +2,10 @@
 id: a-validity-check-an-arm-choice-and-an-off-log-check-stop-at-the-values-non-answer
 kind: issue
 title: A validity check, a selection's arm and an off-log check over a box each stop at the value's own non-answer, where the expression would settle them
-status: parked
+status: open
 opened: 2026-12-06
 priority: P1
 cost: M
-blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 

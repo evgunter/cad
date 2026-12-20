@@ -4309,3 +4309,9 @@ The last push closed the bare-parameter gap. A value minted by `Sym::param` with
 The implementer did not take the 00:20Z message literally ("any bracket recorded in a session that already read something"), since that would count every `param_over` parameter's first bracket as a move and drop every mixed-end zero after it. That reading is right: the gap was the bare mint, and the mark closes it.
 
 Hosted run 50566371578 on `4d369e134f` is green in every job. The kernel passes 15,452 of 15,452 at three ε; the slow set 208 of 208, the census passing since main re-pinned it. Merged with main, and the second-reviewer row as the last commit. The final tally is 2, both R2 over R1 (the reasons are in the row).
+
+Closing the door fires its triggers. The 23 rows parked on it alone open. Of its two passengers:
+- `nothing-stops-a-new-reader-...-outside-the-read-door` closes with it: `scripts/gates/read-door.sh` marks every sign read in the tier and holds the value channel (`Sym::value`) behind clippy's `disallowed-methods` with a class per site. The fix pass named the gate's blind spots.
+- `code-docs-and-design-pages-off-pr-7852s-diff-...` stands on its own, open: the PR changed no design page, so those re-wordings are still owed.
+
+The merged tree (main `c9c9097097`'s merge) passes the door's 33 rows and `certified_endpoint_census` locally.

@@ -2,7 +2,7 @@
 id: a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice
 kind: issue
 title: Over a box a read encloses the value's expression: the read door, signs first, with its cost measured as part of what it shows
-status: done
+status: closed
 opened: 2026-11-28
 priority: P1
 cost: H

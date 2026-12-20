@@ -2,11 +2,13 @@
 id: nothing-stops-a-new-reader-from-consulting-a-box-values-bracket-outside-the-read-door
 kind: issue
 title: Nothing stops a new reader from consulting a box value's bracket outside the read door: no gate counts raw bracket reads of a Sym<Interval> value
-status: open
+status: closed
 opened: 2026-12-06
 priority: P2
 cost: M
 rides_with: a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice
+closed: 2026-12-20
+pr: 8459
 ---
 
 
