@@ -4739,3 +4739,14 @@ Class (noted, not new): the census GREEN row is the fourth row of one family, ea
 PR 9656's fix pass is in at `b7ac6497af`, green, and its reviewer is doing the delta read. Main moved the same `sym_9` pins again, by a merge nobody has named, between `cc6194288e` and `8c379f2334`. The PR pins main's reading plus its own +8, and the implementer noted the move on GREEN's open row. The forced-duplicates row now costs 351 s hosted against 58 s on main. The reviewer settles whether that stands.
 
 The implementer reported seven editor-core `Dual` rows red on main. They were a probe artifact. `probe.yml` builds the test binaries at opt-level 0 like the gate, but did not set the gate's `RUST_MIN_STACK`, so the rows overflowed their stack only in probes. PR 9681 sets it. The same seven rows pass in probe run 50664797734 on its branch. Class (noted): a probe that shares the gate's build but not its runtime environment reports reds the gate does not have. One lane spent time on them.
+
+## 2026-12-20 19:12 — PR 9641 merged
+
+PR 9641 (a line edge holds its line once) merged as `b3ca1af9cf`, on the orchestrator's read of the last small commit set. `gate ok` was green at `b9e945fb7c`. In that set:
+- `SketchLine::through` now refuses with a `ChordRefusal` enum: `NotApart`, or `Unbounded` for an infinite end or an overflowing difference.
+- Both production callers map it through one function, `ReplaceFaceError::declared_line`. A new `DeclaredLineBeyondRange` is a limit, row 1(b).
+- `DeclaredLineCollapses` names the undecided margin.
+- The adopt row's bound is counted (16ε of the scale).
+- The duplicate GREEN thin-slab row's evidence moved onto EMBED's row.
+- An `engine-leaves` name clash was renamed.
+It was a single review, so it has no experiment row. Five follow-up rows are filed open under boxfinish. The implementer's and reviewer's sessions are archived.
