@@ -8743,15 +8743,25 @@ pub(crate) fn edge_on_plane<T: Decide>(
         .map_err(|e| geom_brep::IncidenceRead::of(&e))
     {
         Ok(()) => {
-            if matches!(carrier, geom::Curve3::Line(_)) {
+            if matches!(carrier, geom::Curve3::Line(_))
+                || crate::injective::review::mutant() == "m8"
+            {
                 facts.keep_on_plane(face, edge);
             }
             None
         }
         Err(Some(geom_brep::IncidenceRead::Undecided(cause))) => {
+            if crate::injective::review::mutant() == "m6" {
+                facts.keep_on_plane(face, edge);
+            }
             Some(ValidationError::PlanarBoundaryEscalated { face, edge, cause })
         }
-        Err(_) => Some(ValidationError::PlanarBoundaryResidual { face, edge }),
+        Err(_) => {
+            if crate::injective::review::mutant() == "m6" {
+                facts.keep_on_plane(face, edge);
+            }
+            Some(ValidationError::PlanarBoundaryResidual { face, edge })
+        }
     }
 }
 

@@ -1005,7 +1005,11 @@ impl Facts {
                     (v, ties)
                 })
                 .collect(),
-            on_plane: kept.on_plane(face).iter().copied().collect(),
+            on_plane: if review::mutant() == "m7" {
+                BTreeSet::new()
+            } else {
+                kept.on_plane(face).iter().copied().collect()
+            },
         }
     }
 
@@ -8228,12 +8232,16 @@ fn present_plane<'a>(
         };
         Ok(TwoEdges {
             o,
-            from: OriginEdge {
-                edge: r1.key,
-                on_plane: b
-                    .facts
-                    .as_ref()
-                    .is_some_and(|f| f.on_plane.contains(&r1.key)),
+            from: {
+                let named = if review::mutant() == "m5" { r2 } else { r1 };
+                OriginEdge {
+                    edge: named.key,
+                    on_plane: b
+                        .facts
+                        .as_ref()
+                        .is_some_and(|f| f.on_plane.contains(&named.key))
+                        || review::mutant() == "m1",
+                }
             },
             to1: [far1.x - o.x, far1.y - o.y],
             to2: [far2.x - o.x, far2.y - o.y],
@@ -19878,9 +19886,17 @@ fn corner_on_its_edge(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band: 
     else {
         return false;
     };
-    let at_origin = matches!((s, t), (Side::XLo, Side::YLo)) && p.x.0 == 0.0 && p.y.0 == 0.0;
-    if plane.anchor() != anchored::Anchor::Through(from.edge) || !from.on_plane || !at_origin {
+    let m = review::mutant();
+    let at_origin = (matches!((s, t), (Side::XLo, Side::YLo)) && p.x.0 == 0.0 && p.y.0 == 0.0)
+        || m == "m2";
+    if (plane.anchor() != anchored::Anchor::Through(from.edge) && m != "a1")
+        || (!from.on_plane && m != "a2")
+        || !at_origin
+    {
         return false;
+    }
+    if m == "a3" {
+        return true;
     }
     let n = plane.n();
     let (u, v) = (frame.u_ref(), frame.v_ref());
@@ -19890,7 +19906,18 @@ fn corner_on_its_edge(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band: 
     // frame however wide the corner's chart point is.
     let (m11, m12, m22) = (at(1.0) - g22 / det, g12 / det, at(1.0) - g11 / det);
     let z = [m11 * o[0] + m12 * o[1], m12 * o[0] + m22 * o[1]];
-    is_zero(n.dot(u * z[0] + v * z[1]) / n.norm(), band)
+    let slack = n.dot(u * z[0] + v * z[1]);
+    let slack = if m == "m3" { slack } else { slack / n.norm() };
+    is_zero(slack, band)
+}
+
+/// REVIEW PROBE (not for merge): runtime mutants.
+#[allow(dead_code)]
+pub(crate) mod review {
+    pub(crate) fn mutant() -> &'static str {
+        static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        M.get_or_init(|| std::env::var("CAD_REVIEW_MUT").unwrap_or_default())
+    }
 }
 
 /// **Whether a zero side or curve that runs past the shared cell is
@@ -22614,7 +22641,12 @@ fn planes_through(
             let (plane, _) = about(r0)?;
             let (exact, other): (Vec<&Rim>, Vec<&Rim>) =
                 rims.iter().partition(|s| one_stored_line(r0, s));
-            return Some((plane.bare(), banded_on(through(&exact), &other)));
+            let psi = if review::mutant() == "m4" {
+                Psi::Anchored(plane)
+            } else {
+                plane.bare()
+            };
+            return Some((psi, banded_on(through(&exact), &other)));
         }
         match (lines.as_slice(), rims.as_slice()) {
             ([], []) => {
