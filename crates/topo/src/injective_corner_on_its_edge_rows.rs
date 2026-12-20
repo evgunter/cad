@@ -257,19 +257,20 @@ fn a_corner_read_off_the_other_edge_is_read_by_its_value() {
 
 /// **A frame's departure from orthonormal is read, not assumed** (the
 /// frame's slack): the face's frame held as an enclosure, its first leg
-/// `x·[1 − 10⁻⁷, 1 + 10⁻⁷]` before it is squared, as a family's frame
-/// is; squared, its legs read about `4·10⁻¹⁴` off unit. Its origin stands
-/// `10⁵` m out, so edge 1's end lies about `1.4·10⁵` m from it, and the
-/// chart placement could move the corner by that times the frame's
-/// departure, several ε off the edge's line. The corner, read off edge 1
-/// which check 5 read on the plane, is refused, at `δ = 10⁻³` and at one
-/// member; the same frame with its origin near the corner signs it, its
-/// slack a rounding. Red if the frame is taken as orthonormal without
-/// reading it.
+/// `x·[1 − w, 1 + w]` before it is squared, as a family's frame is;
+/// squared, its legs read about `4·w²` off unit. With `w = 4·10⁻³·√ε`
+/// that is about `6·10⁻⁵·ε`. Its origin stands `10⁵` m out, so edge 1's
+/// end lies about `1.4·10⁵` m from it, and the chart placement could move
+/// the corner by that times the frame's departure, several ε off the
+/// edge's line. The corner, read off edge 1 which check 5 read on the
+/// plane, is refused, at `δ = 10⁻³` and at one member. The same frame with
+/// its origin near the corner signs it, its slack about `10⁻⁴·ε`. Red if
+/// the frame is taken as orthonormal without reading it.
 #[test]
 fn a_corner_placed_through_a_frame_not_read_orthonormal_reads_its_slack() {
+    let w = 4e-3 * eps().sqrt();
     for (origin, signs) in [((-1e5, -1e5), false), ((-0.5, -1.0), true)] {
-        let surface = plane_at(origin, 1e-7);
+        let surface = plane_at(origin, w);
         for delta in [1e-3, 0.0] {
             let rim = edge_one(delta, 0.0);
             let (psi, on) = built_through(&rim);
