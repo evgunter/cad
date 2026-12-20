@@ -71,3 +71,16 @@ probe runs 49874311384 default, 49874379425 1e-6, 49874426253 1e-9,
 So `review_curved`'s half of this row no longer refuses. The strut's
 half still does.
 
+
+## Traced (2026-12-20, `embed/section-edge-point`, main `820041f762`)
+
+The same scratch logs, the strut's six poses. On the refusing pair, at
+cylinder `2v1` cells narrower than 1e-4 around the seam corner, the
+cylinder is `Err(Local(None))` in every pair. The site is
+`present_chart_in` → `present_curved_as` → `graph`/`graph_read` failing
+on both axes (≈10502), the same site as the sphere × torus ring. Here it
+is joined by `line_onward` (≈13880: the run along the seam's line from
+the vertex does not pass the columns' far end) and the two axes'
+`Structural` failures meeting nowhere (≈10373). The plane `5v3` is
+`Err(Structural(Vertices([4v1])))` or `Local` in the same cells. 4v1 is
+the plane's corner at the strut vertex, which it passes 0.6–0.9 ε off.
