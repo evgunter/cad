@@ -18,7 +18,7 @@ The box scalars' tier-3 readers can read a sweep leaf over a box, at a cost a re
 ### In flight
 
 - **The replay-finish switch** (PR 9610, `a-replay-finish-admits-a-body-the-builds-own-finish-refuses`). DUALFINISH's three P1 rows are parked on it, and 9610's branch edits rows that moved there. `a-move-at-a-dual-asks-the-session-box-where-the-dual-finish-asks-none-of-tier-3` rides with it and stays here.
-- **Two-doors** (PR 9104, `a-scalar-crossing-has-three-spellings-and-method-syntax-picks-the-one-that-carries`). Its coupling notes with approx-slot are in the log (2026-12-13 22:15Z). Its branch edits `tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it`, so that row, with `an-incidence-certificate-lifts-an-edges-residual-to-plain-interval-over-a-box` and `chart-windows-are-bounded-by-box-values-read-operation-by-operation`, stays here until 9104 lands and then moves to READREACH.
+- **Two-doors** (PR 9104, `a-scalar-crossing-has-three-spellings-and-method-syntax-picks-the-one-that-carries`). Its coupling notes with approx-slot are in the log (2026-12-13 22:15Z). Merged 2026-12-20 (`dd29cf80a5`); `tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it`, `an-incidence-certificate-lifts-an-edges-residual-to-plain-interval-over-a-box` and `chart-windows-are-bounded-by-box-values-read-operation-by-operation` moved to READREACH then.
 
 ### The P1 slate (load 27 of 30)
 

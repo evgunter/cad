@@ -198,7 +198,7 @@ fn unit_chart<T: Real>() -> Surface<T> {
         .map(|(x, y)| Point3::new(x, y, 0.0))
         .to_vec();
     let net = NurbsSurface::new(k(), k(), control, vec![1.0; 4]).unwrap();
-    Surface::Nurbs(Arc::new(net.map_scalar(T::from_f64)))
+    Surface::Nurbs(Arc::new(net.fixture_at(T::from_f64)))
 }
 
 /// The line `(t, 0, 0)`: the unit chart's row `v = 0` at unit speed.
@@ -235,7 +235,7 @@ fn chart_knotted_at_seven_eighths<T: Real>() -> Surface<T> {
         .flat_map(|x| [Point3::new(x, 0.0, 0.0), Point3::new(x, 1.0, 0.0)])
         .collect();
     let net = NurbsSurface::new(ku, kv, control, vec![1.0; 6]).unwrap();
-    Surface::Nurbs(Arc::new(net.map_scalar(T::from_f64)))
+    Surface::Nurbs(Arc::new(net.fixture_at(T::from_f64)))
 }
 
 /// The row `v = 0` of [`chart_knotted_at_seven_eighths`] in that row's
@@ -254,7 +254,7 @@ fn row_carrier_ending_at<T: Real>(end: f64) -> Curve3<T> {
         vec![1.0; 3],
     )
     .unwrap();
-    Curve3::Nurbs(Arc::new(c.map_scalar(T::from_f64)))
+    Curve3::Nurbs(Arc::new(c.fixture_at(T::from_f64)))
 }
 
 /// **An image whose carrier misses its edge's end is refused.** The row
@@ -375,7 +375,7 @@ fn a_map_that_leaves_its_charts_domain_in_band_is_gated() {
                 vec![1.0, 1.0],
             )
             .unwrap();
-            Curve3::Nurbs(Arc::new(c.map_scalar(T::from_f64)))
+            Curve3::Nurbs(Arc::new(c.fixture_at(T::from_f64)))
         };
         for along_u in [true, false] {
             for (carrier_name, carrier) in [("line", line(along_u)), ("spline", spline(along_u))] {

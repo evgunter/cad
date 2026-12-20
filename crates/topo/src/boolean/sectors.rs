@@ -84,6 +84,7 @@ use geom_brep::LeverBounds;
 use geom_brep::enters_material;
 use geom_brep::{EntersMaterial, OutwardNormal, PlaneDesc};
 use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
+use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Decided, Lever, Margin, Point3, Sign, Vec3};
 
 use super::refusal_routes::{BOUNDS_PARALLEL, Parallelism};
@@ -3127,7 +3128,7 @@ fn cut_ray<T: Decide>(
         .is_ok_and(|read| read.sign == Sign::Zero);
     if !within_band {
         // The charge is read on the value channel, where its lever is.
-        let arm = arm.without_tangent();
+        let arm = arm.projected();
         let charge = arm.length() / charge_lever(other, arm.length())?;
         let off = k_stats::decide_reported(
             "bool_cut_on_ray",
@@ -3281,16 +3282,12 @@ fn charged_read<T: Decide>(
     rd: Reading<T::Value>,
 ) -> Result<BoundRead, BooleanError> {
     let band = rd.band;
-    let reach = reach.without_tangent();
+    let reach = reach.projected();
     let lever = charge_lever(other, reach.lever().length())?;
     let read = bound_read(
         dir.map(geom_core::Real::without_tangent),
         reach,
-        FaceDatum::of_face(
-            normal.without_tangent(),
-            other.bend.without_tangent(),
-            lever,
-        ),
+        FaceDatum::of_face(normal.projected(), other.bend.projected(), lever),
         rd,
     )?;
     charge_tie(
@@ -3370,7 +3367,7 @@ pub(super) fn departure_side<T: geom_brep::ScalarLanes>(
     let face = other.carried.as_deref().and_then(|c| c.face.as_ref());
     match (edge, face, other.at_vertex) {
         (Some(edge), Some(surface), StarFace::Tangent(normal)) => {
-            departure_code(edge, surface, normal.without_tangent(), band)
+            departure_code(edge, surface, normal.projected(), band)
         }
         _ => Ok(None),
     }
@@ -6908,7 +6905,7 @@ mod spline_charge_dual_rows {
         lift: impl Fn(f64) -> T + Copy,
         theta: f64,
     ) -> Result<SideCode, BooleanError> {
-        let surface = bump().map_scalar(geom_core::lift::Stated(lift));
+        let surface = bump().fixture_at(geom_core::lift::Stated(lift));
         let at = Point3::new(0.5, 0.5, 1.1).map(lift);
         let lever = ChartLever::new(
             (Operand::B, FaceKey::default()),

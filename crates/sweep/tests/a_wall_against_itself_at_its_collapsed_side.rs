@@ -90,7 +90,7 @@ fn loft<T: Scalar>(
 
 /// `b` moved rigidly by `m`, stated at `f64`.
 fn moved<T: Scalar>(b: &Body<T>, m: &Affine3<f64>) -> Body<T> {
-    let rigid = geom_core::test_support::rigid(m, tol()).map_scalar(T::from_f64);
+    let rigid = geom_core::test_support::rigid(m, tol()).fixture_at(T::from_f64);
     topo::transform_rigid(b, &rigid).unwrap()
 }
 

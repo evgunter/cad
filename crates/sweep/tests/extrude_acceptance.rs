@@ -837,7 +837,7 @@ fn dual_lane_value_channel_matches_f64_bitwise() {
     .unwrap();
     let dp = Profile::new(
         SketchPlane::<Dual64>::xy(),
-        vec![l_loop().map_scalar(Dual::constant)],
+        vec![l_loop().fixture_at(Dual::constant)],
     )
     .validate(Tol::witness())
     .unwrap();

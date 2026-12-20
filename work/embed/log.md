@@ -2128,3 +2128,36 @@ still calls the bar less the ring untraced — the carrier moves it.
   - Surface rates along a direction are now read in the presentation's frame (`Surface::jet_along`) at every rate site the shape sweep found.
   - The turned flat cone holds in 39 splits, where it refused on the budget.
   - **Review tier: dual, letter H** (a concurrent pair). Why H: it replaces the rate read under every departure, side and monotone decision in `injective`. A rate enclosure that misses the true rate is a silent wrong sign, and the leg-sign mutant survives both body rows (only the geom fuzz row kills it).
+
+## 2026-12-20 11:20Z — the collapsed side built; the moving corner reconciled (orchestrator)
+
+- **The moving corner** (design fork, three designers, three rounds) is reconciled, with no question for Ev, so it opens no `[ev]` PR and records no fork-log row.
+  - The order-zero offset is read in two parts. The part along the carrier the separator is built through is zero by its construction. The rest is decided at the band, from check 5 where the corner is presented from that same carrier on a plane, and by value elsewhere.
+  - The principle is unchanged; the order-zero "Today's means" sentence changes with the code.
+  - A restricted-switch measurement decides whether that case alone cures the measured asks, or whether the vertex-alone plane (most of the failing reads) is in the unit too.
+- **The collapsed side** (`embed/collapsed-side-certificate`, PR 9654) is built: two certificates in the side's blow-up (a parting plane, and a P-matrix Jacobian, by Gale–Nikaido). The f64 pinned corner and lune read Embedded in every pose.
+  - **Review tier: dual, letter H** (a concurrent pair). Why H: it adds certificates where two distinct cells of one face meet at one point. A certificate that holds a folded wall one-to-one is a silent wrong Embedded, and its argument (the blow-up, the order-zero concession at the pole) is subtle.
+
+## 2026-12-20 11:53Z — the slab's pair chart lands (orchestrator)
+
+- **PR 9639** (the slab's pair chart): the fix pass took all 11 items on the list at `3ac85552b0`. `door_bracket` declines across a moved bracket and every scalar declares it; `pair_vertices` is gone; `plane_point` is the one chart map, meeting through `meet_readings`.
+  - Hosted CI is green (`gate ok`). The second-reviewer row is recorded with the PR; it is merged by the orchestrator.
+  - The document-box row closes on its slab half. The round hole's moving V notch and the notch plates still refuse on the pair budget: the moving-corner unit.
+  - Filed by the pass: `door_bracket` and `bracket_read` as one read (READREACH, P2), and `chord_on`'s and the `Harmonic` map's own chart spellings (P3).
+
+## 2026-12-20 12:42Z — the moving corner converged (orchestrator)
+
+- **The moving corner** (design fork, three designers, six rounds) has converged. It raises no question for Ev in its means, so it opens no `[ev]` PR and records no fork-log row.
+  - The scope measure (`embed/moving-corner-scope-measure` @ `c0ecaaeb46`) withdrew the round-3 means, the line plane through the listed edge alone. That means certifies none of the measured asks:
+    - the round hole needs the corner spelled from the edge's end or from the stored vertex;
+    - the slot needs the stored vertex;
+    - the notch needs both.
+  - The means agreed:
+    - Each piece is presented once, from its near-set: from a shared edge's carrier end, with check 5's residual; or, where only the vertex is shared, at the stored vertex, with check 3's residual.
+    - Where that leaves a read unsettled, recorded residuals are composed by how each was decided (an identity counts 0, a value its upper end, a band pass the band), and the sum is decided at the read's level. So two band passes never decide.
+    - Whether that fallback is built is measured first, by counting the two-fact reads on each ask's certifying path.
+  - The principle is unchanged. The order-zero "Today's means" sentence changes with the code.
+  - Filed:
+    - `the-two-edge-frame-concedes-an-unstated-sliver-past-its-second-rim` (P2 M; pre-existing);
+    - `order-zero-is-decided-within-eps-in-the-principle-and-at-the-band-in-its-means` (P2 E, design: true; the question for Ev).
+- **Friction:** messages to lanes have arrived up to about 70 minutes after they were sent, so a lane can act on an older instruction. Key instructions are resent, and a lane's report is checked against the instruction it answers.

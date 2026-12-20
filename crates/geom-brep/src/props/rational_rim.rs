@@ -480,7 +480,7 @@ mod tests {
     /// a reference independent of the lane's algebra (it reads `P` and
     /// `P′` off the carrier's own evaluator, not `B × B′/w²`).
     fn simpson(c: &NurbsCurve3<Interval>) -> f64 {
-        let f = c.map_scalar(|x: Interval| x.lo());
+        let f = c.fixture_at(|x: Interval| x.lo());
         let r = f.control()[0];
         let (lo, hi) = domain(c);
         let g = |t: f64| {
@@ -677,7 +677,7 @@ mod tests {
         let r = c.control()[0];
         let e = rational_edge_q(&c, iv(0.0), iv(0.5), true, r).unwrap();
         let (va, _) = rational_vector_area_split(&e, 128);
-        let f = c.map_scalar(|x: Interval| x.lo());
+        let f = c.fixture_at(|x: Interval| x.lo());
         let p = f.eval(0.5);
         // About the start, the region between the chord to `P(0.5)` and
         // the arc: the circular segment of the angle it subtends.

@@ -51,7 +51,7 @@ fn validated(p: &Profile<f64>) -> (ValidatedProfile<f64>, ValidatedProfile<Inter
         SketchPlane::xy(),
         p.loops
             .iter()
-            .map(|lp| lp.map_scalar(Interval::from_f64))
+            .map(|lp| lp.fixture_at(geom_core::Interval::from_f64))
             .collect(),
     )
     .validate(tol)

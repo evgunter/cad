@@ -786,14 +786,15 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-core/src/lift.rs",
-        4,
+        5,
         0,
         "none certification reads, blind spot 1: each is a `T: Bounds` read of the value a \
          lift is handed. `Bracket::of`'s 2 read a bracket into an enclosure without certifying \
-         it, as its docs say, for `geom`'s conic boxes at the evaluation scalar; \
-         `LowerEnd::try_of`'s 2 take a stored size's lower end, refusing a bracket across \
-         zero, for `clearance`'s `stated_carrier`, which reads it only at a point scalar \
-         (`Witness::Inexact`), where the two ends are the one stored value",
+         it, as its docs say, in test builds' fixture maps; `LowerEnd::try_of`'s 2 take a \
+         stored size's lower end, refusing a bracket across zero, and `LowerEnds::of`'s 1 a \
+         number's, for `geom::Curve3::stated_lower_ends` (`clearance`'s stated rims), which \
+         reads them only at a point scalar (`Witness::Inexact`), where the two ends are the \
+         one stored value",
     ),
     ("crates/geom-core/src/spline/algebra.rs", 1, 1, ""),
     ("crates/geom-core/src/spline/blossom.rs", 2, 2, ""),

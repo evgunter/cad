@@ -2782,6 +2782,7 @@ pub(crate) fn refused_box() -> Box3 {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(super) mod tests {
     use super::*;
+    use geom_core::scalar_map::Included as _;
 
     std::thread_local! {
         /// Whole-cell nets built on this thread ([`NurbsBoxes`]' `cell`).
@@ -2847,9 +2848,9 @@ pub(super) mod tests {
     fn a_refused_crease_reads_as_not_continuous() {
         let refused = geom_core::test_support::refused_point;
         let w = win((0.0, 0.3, 0.0, 1.0));
-        let certified = multiplicity_2_patch().map_scalar(geom_core::Interval::point);
+        let certified = multiplicity_2_patch().included::<geom_core::Interval>();
         assert!(NurbsBoxes::new(&certified).first_order_continuous_in(w));
-        let s = multiplicity_2_patch().map_scalar(refused);
+        let s = multiplicity_2_patch().fixture_at(refused);
         assert!(!NurbsBoxes::new(&s).first_order_continuous_in(w));
     }
 
@@ -4136,7 +4137,7 @@ pub(super) mod tests {
                 })
                 .unzip();
             let net = NurbsSurface::new(ku, kv, control, weights).expect("a valid net");
-            let lifted = net.map_scalar(Interval::from_certified);
+            let lifted = net.fixture_at(Interval::from_certified);
             let boxes = NurbsBoxes::new(&net);
             for shape in 0..8 {
                 let side = |rng: &mut fuzz::Rng| {

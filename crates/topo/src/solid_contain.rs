@@ -919,7 +919,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         /// a sense; asking the representative is asking the group, and
         /// it is the representative that the arms act for. (Agreement
         /// across the group is a tier-3 obligation, not re-checked
-        /// here (at a dual, [`crate::Replay`]'s "A tier-3 premise at a dual").) `false` swaps the
+        /// here (at a dual, [`crate::OverBase`]'s "A tier-3 premise at a dual").) `false` swaps the
         /// near/far crossing pair below.
         sense: geom_brep::FaceSense,
     },
@@ -969,7 +969,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         /// The major radius `R` (centre to tube centre).
         major_radius: T,
         /// The minor radius `r` (the tube), `R > r` by the ring-torus
-        /// convention tier-3 check 1 enforces at rest (at a dual, [`crate::Replay`]'s "A tier-3
+        /// convention tier-3 check 1 enforces at rest (at a dual, [`crate::OverBase`]'s "A tier-3
         /// premise at a dual").
         minor_radius: T,
         /// The group's first face in the selection's order. Arms no-op
@@ -6623,7 +6623,7 @@ mod spline_crossing_rows {
                 geom_core::UnitVec3::new(Vec3::new(lift(1.0), lift(0.0), lift(0.0)), "row", band)
                     .unwrap(),
             ),
-            &wall().map_scalar(geom_core::lift::Stated(&lift)),
+            &wall().fixture_at(geom_core::lift::Stated(&lift)),
             lift(5.0),
             band,
             FaceKey::default(),

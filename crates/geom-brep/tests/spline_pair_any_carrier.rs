@@ -943,10 +943,10 @@ fn the_closed_forms_reach_the_same_verdict_at_interval() {
                 band(),
             ),
             plane_nurbs_limbs(
-                &line.map_scalar(geom_core::lift::Stated(itv)),
+                &line.fixture_at(geom_core::lift::Stated(itv)),
                 lifted((0.0, 1.0)),
-                &diagonal_plane().map_scalar(geom_core::lift::Stated(&itv)),
-                &flat_wall().map_scalar(itv),
+                &diagonal_plane().fixture_at(geom_core::lift::Stated(&itv)),
+                &flat_wall().fixture_at(itv),
                 fixture_lever(one),
                 band(),
             ),
@@ -962,10 +962,10 @@ fn the_closed_forms_reach_the_same_verdict_at_interval() {
                 band(),
             ),
             nurbs_pair_limbs(
-                &line.map_scalar(geom_core::lift::Stated(itv)),
+                &line.fixture_at(geom_core::lift::Stated(itv)),
                 lifted((0.0, 1.0)),
-                &flat_wall().map_scalar(itv),
-                &diagonal_wall().map_scalar(itv),
+                &flat_wall().fixture_at(itv),
+                &diagonal_wall().fixture_at(itv),
                 fixture_lever(one),
                 band(),
             ),
@@ -981,10 +981,10 @@ fn the_closed_forms_reach_the_same_verdict_at_interval() {
                 band(),
             ),
             plane_nurbs_limbs(
-                &circle(0.5).map_scalar(geom_core::lift::Stated(itv)),
+                &circle(0.5).fixture_at(geom_core::lift::Stated(itv)),
                 lifted(short_arc),
-                &horizontal(0.5).map_scalar(geom_core::lift::Stated(&itv)),
-                &quarter_cylinder_wall().map_scalar(itv),
+                &horizontal(0.5).fixture_at(geom_core::lift::Stated(&itv)),
+                &quarter_cylinder_wall().fixture_at(itv),
                 fixture_lever(one),
                 band(),
             ),
@@ -1014,10 +1014,10 @@ fn the_closed_forms_reach_the_same_verdict_at_interval() {
         band(),
     );
     let at_itv = plane_nurbs_limbs(
-        &circle(0.5).map_scalar(geom_core::lift::Stated(itv)),
+        &circle(0.5).fixture_at(geom_core::lift::Stated(itv)),
         lifted((0.1, 1.4)),
-        &horizontal(0.5).map_scalar(geom_core::lift::Stated(&itv)),
-        &quarter_cylinder_wall().map_scalar(itv),
+        &horizontal(0.5).fixture_at(geom_core::lift::Stated(&itv)),
+        &quarter_cylinder_wall().fixture_at(itv),
         fixture_lever(one),
         band(),
     );
@@ -1027,9 +1027,9 @@ fn the_closed_forms_reach_the_same_verdict_at_interval() {
     let feet = (
         carrier_foot_sup(&circle(0.5), (0.1, 1.4), &quarter_cylinder_wall()),
         carrier_foot_sup(
-            &circle(0.5).map_scalar(geom_core::lift::Stated(itv)),
+            &circle(0.5).fixture_at(geom_core::lift::Stated(itv)),
             (0.1, 1.4),
-            &quarter_cylinder_wall().map_scalar(itv),
+            &quarter_cylinder_wall().fixture_at(itv),
         ),
     );
     println!(

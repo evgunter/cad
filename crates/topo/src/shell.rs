@@ -19,8 +19,7 @@
 //!
 //! The door reads no second gate: what it takes is the scalar's finished
 //! body ([`crate::AtRestPolicy::Finished`]), and it is bounded on the
-//! certification right a dual, whose finished body is a [`crate::Replay`]
-//! carrying no verdict, does not hold.
+//! certification right a dual does not hold.
 //!
 //! **The offset doors this verb steps through take construction state.**
 //! A door whose argument means something about material — this verb's
