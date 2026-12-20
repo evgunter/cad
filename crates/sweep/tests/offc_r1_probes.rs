@@ -73,12 +73,12 @@ const TWISTED_REATTACH_RESIDUAL: f64 = 2.847541864867139e-11;
 /// The same quantity for the `d = −D` arm. The pull-back translates the
 /// net along `−d·n₀`, so the two signs put the base on opposite sides
 /// of the saddle and the normal drift `d·(n(u,v) − n₀)` CAN peak at a
-/// different sample; on this fixture, twisted by the `0.05` its section
-/// is written at, the two arms measure the same value bit for bit. The
-/// rows pin PER SIGN all the same — a single constant would have to be
-/// the max of the two, which would let the smaller arm drift by the
-/// difference in silence the day they part.
-const TWISTED_REATTACH_RESIDUAL_NEG: f64 = 2.847541864867139e-11;
+/// different sample. On this fixture, twisted by the `0.05` its section
+/// is written at, the two arms differ in their last digits. The rows
+/// pin PER SIGN, as a single
+/// constant would have to be the max of the two, which would let the
+/// smaller arm drift by the difference in silence.
+const TWISTED_REATTACH_RESIDUAL_NEG: f64 = 2.847_549_645_329_683_6e-11;
 
 /// The measured threshold for the sign in play.
 fn residual_for(d: f64) -> f64 {

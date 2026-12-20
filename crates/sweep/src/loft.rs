@@ -1237,8 +1237,10 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
 /// rows are the section's own curve.
 ///
 /// A line rim the two nets hold value for value ([`one_row`]) is stated
-/// as that row of both (D2's structural selector), each image a line
-/// along the row's own parameter, which is linear in a placed line's.
+/// as that row of both (D2's structural selector) where its certificate
+/// reads the walls' contact along it ([`state_junction`]), each image a
+/// line along the row's own parameter, which is linear in a placed
+/// line's.
 /// Any other rim is stated as its image on the wall below: a line so, or
 /// a circle through the row's rational-quadratic parameter
 /// (`geom_brep::pick_arc_rim`, the mint's own pick), with the sketch
@@ -1278,34 +1280,80 @@ fn describe_section_rim<T: Decide + topo::AtRestPolicy>(
         geom_brep::boundary_iso_v(wall, end).map_err(|source| LoftError::SeamStructure { source })
     };
     let line = |v: T| geom_brep::Pcurve::iso_row(v, (T::zero(), T::one()), (t0, t1));
-    let description = match spec.carrier {
+    let alone = |image| EdgeDescriptionSpec::chart_image(kb, image).declared_by(declared);
+    let (shared, alone) = match spec.carrier {
         Curve3::Circle(..) => match geom_brep::pick_arc_rim(
             &spec.carrier,
             (t0, t1 - t0),
             &Surface::Nurbs(Arc::clone(below)),
             band,
         ) {
-            Ok(Some(image)) => EdgeDescriptionSpec::chart_image(kb, image).declared_by(declared),
+            Ok(Some(image)) => (None, alone(image)),
             Ok(None) | Err(_) => return Err(LoftError::SectionRim { section }),
         },
-        _ if one_row(&row(below, true)?, &row(above, false)?) => {
-            let pair = geom_brep::SurfacePair::new(kb, ka);
-            let Some(shared) =
-                geom_brep::SharedRow::new(pair, (kb, line(T::one())), (ka, line(T::zero())))
-            else {
-                unreachable!("a section rim's images are rows of two walls' charts")
-            };
-            EdgeDescriptionSpec::Intersection {
-                pair,
-                selector: geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(
-                    shared,
-                )),
-            }
+        _ => {
+            let shared = one_row(
+                (below, &row(below, true)?),
+                (above, &row(above, false)?),
+                geom_brep::ChartAxis::U,
+            )
+            .then(|| {
+                let pair = geom_brep::SurfacePair::new(kb, ka);
+                let Some(shared) =
+                    geom_brep::SharedRow::new(pair, (kb, line(T::one())), (ka, line(T::zero())))
+                else {
+                    unreachable!("a section rim's images are rows of two walls' charts")
+                };
+                EdgeDescriptionSpec::Intersection {
+                    pair,
+                    selector: geom_brep::CurveSelector::Structural(
+                        geom_brep::Structural::SharedRow(shared),
+                    ),
+                }
+            });
+            (shared, alone(line(T::one())))
         }
-        _ => EdgeDescriptionSpec::chart_image(kb, line(T::one())).declared_by(declared),
     };
-    body.restate_stored_edge(edge, description, tol)?;
+    state_junction(shared, alone, |description| {
+        body.restate_stored_edge(edge, description, tol)
+    })?;
     Ok(())
+}
+
+/// **A junction stated as the row of both walls it is, where its
+/// certificate reads the walls' contact along it**, else as `alone`, its
+/// image on one wall: `write` stores a description on the edge. The
+/// shared row's certificate reads one contact class over the whole row,
+/// the walls crossing or touching along all of it. A junction whose
+/// contact turns along it (a crease at one section, smooth at the next)
+/// has no such class. Where the reader does not read the two nets as one
+/// at this scalar, only the crease reading runs, which reads no touch, so
+/// a smooth junction has no class shown. Neither refusal is a defect of
+/// the junction, so the junction keeps its one wall's image, which the
+/// fold reads through the faces' own images. Any other refusal is the
+/// setter's finding.
+fn state_junction<T: Real>(
+    shared: Option<EdgeDescriptionSpec<T>>,
+    alone: EdgeDescriptionSpec<T>,
+    mut write: impl FnMut(EdgeDescriptionSpec<T>) -> Result<(), EulerOpError>,
+) -> Result<(), EulerOpError> {
+    use geom_brep::CertifyError;
+    let Some(shared) = shared else {
+        return write(alone);
+    };
+    match write(shared) {
+        Err(EulerOpError::DescriptionUncertified {
+            error:
+                CertifyError::ContactTurns { .. }
+                | CertifyError::NotTransverse { .. }
+                | CertifyError::Escalated {
+                    check: geom_brep::CertCheck::Transversality,
+                    ..
+                },
+            ..
+        }) => write(alone),
+        written => written,
+    }
 }
 
 /// **A strut, stated as the column it is of both walls it parts** (D2's
@@ -1313,7 +1361,8 @@ fn describe_section_rim<T: Decide + topo::AtRestPolicy>(
 /// starts at its corner and the last column of the wall `before`, on
 /// `kb`, that ends there, the strut's carrier
 /// (`geom_brep::boundary_iso_u`) on `v ∈ [0, 1]`. Stated where the two
-/// nets hold that column value for value ([`one_row`]).
+/// nets hold that column value for value ([`one_row`]) and its
+/// certificate reads the walls' contact along it ([`state_junction`]).
 fn strut_row<T: Real>(
     ka: topo::SurfaceKey,
     (kb, before): (topo::SurfaceKey, &NurbsSurface<T>),
@@ -1334,28 +1383,52 @@ fn strut_row<T: Real>(
     }
 }
 
-/// **Whether two walls' boundary curves `a` and `b` are one row of both
-/// nets, value for value**: one knot vector, control net and weights.
-/// That is the row the shared row's contact reader reads both walls'
-/// contact along (`geom_brep`'s net identity, C7). The skin shares every
-/// junction's points between the nets it parts (`skin::pin_strips`), not
-/// its weights: a rational strip refined at another section's joint can
-/// end on a weight that is not its neighbour's, the same curve held in
-/// other homogeneous coordinates, which the reader does not read as one
-/// row. Such a junction keeps its one wall's image, which the fold reads
+/// **Whether walls `a` and `b` hold one junction as one row of both
+/// nets**: their boundary curves `row_a` and `row_b` carry one knot
+/// vector, control net and weights, and neither wall collapses a side
+/// the junction ends on (`across`, the sides it runs between). That is
+/// the row the shared row's contact reader reads both walls' contact
+/// along (`geom_brep`'s net identity, C7), from end to end.
+///
+/// Each value is read on its structure bracket
+/// (`SpanLocate::structure_bracket`), so the choice is the structure's,
+/// which a value scalar and its wrappers take alike (module docs,
+/// "Scalar posture"). The skin shares every junction's points between
+/// the nets it parts (`skin::pin_strips`), not its weights: a rational
+/// strip refined at another section's joint can end on a weight that is
+/// not its neighbour's, the same curve held in other homogeneous
+/// coordinates, which the reader does not read as one row. A junction
+/// that ends on a collapsed side (a pinned corner) ends on its chart's
+/// singular point, where the wall has no normal for the reader to read.
+/// Either junction keeps its one wall's image, which the fold reads
 /// through the faces' own images.
-fn one_row<T: Real>(a: &geom::NurbsCurve3<T>, b: &geom::NurbsCurve3<T>) -> bool {
-    let same =
-        |x: &[T], y: &[T]| x.len() == y.len() && x.iter().zip(y).all(|(&p, &q)| p.same_value(q));
-    let (ka, kb) = (a.knot_values(), b.knot_values());
-    ka.structure() == kb.structure()
-        && same(ka.values(), kb.values())
-        && same(a.weights(), b.weights())
-        && a.control().len() == b.control().len()
-        && a.control()
+fn one_row<T: geom_core::spline::SpanLocate>(
+    (a, row_a): (&NurbsSurface<T>, &geom::NurbsCurve3<T>),
+    (b, row_b): (&NurbsSurface<T>, &geom::NurbsCurve3<T>),
+    across: geom_brep::ChartAxis,
+) -> bool {
+    let same = |p: T, q: T| match (p.structure_bracket(), q.structure_bracket()) {
+        (Some((a, b)), Some((c, d))) => a.to_bits() == c.to_bits() && b.to_bits() == d.to_bits(),
+        _ => false,
+    };
+    let all = |x: &[T], y: &[T]| x.len() == y.len() && x.iter().zip(y).all(|(&p, &q)| same(p, q));
+    let clear = |wall: &NurbsSurface<T>| {
+        geom_brep::chart_singularity::collapsed_sides(wall)
             .iter()
-            .zip(b.control())
-            .all(|(p, q)| p.x.same_value(q.x) && p.y.same_value(q.y) && p.z.same_value(q.z))
+            .all(|(side, _)| side.fixed != across)
+    };
+    let (ka, kb) = (row_a.knot_values(), row_b.knot_values());
+    ka.structure() == kb.structure()
+        && all(ka.values(), kb.values())
+        && all(row_a.weights(), row_b.weights())
+        && row_a.control().len() == row_b.control().len()
+        && row_a
+            .control()
+            .iter()
+            .zip(row_b.control())
+            .all(|(p, q)| same(p.x, q.x) && same(p.y, q.y) && same(p.z, q.z))
+        && clear(a)
+        && clear(b)
 }
 
 /// **A hinge's edge at rest**, between the two caps that hold it: the
@@ -1679,28 +1752,38 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                 let ending = geom_brep::boundary_iso_u(walls[li][prev][s].as_ref(), true)
                     .map_err(|source| LoftError::SeamStructure { source })?;
                 let wall_key = face_surface_key(&body, wall);
-                let description = if one_row(&carrier, &ending) {
+                let shared = one_row(
+                    (&walls[li][j][s], &carrier),
+                    (&walls[li][prev][s], &ending),
+                    geom_brep::ChartAxis::V,
+                )
+                .then(|| {
                     strut_row(
                         wall_key,
                         (face_surface_key(&body, before), &walls[li][prev][s]),
                     )
-                } else {
-                    EdgeDescriptionSpec::iso(
-                        wall_key,
-                        T::zero(),
-                        T::zero(),
-                        T::one(),
-                        T::zero(),
-                        T::one(),
+                });
+                let alone = EdgeDescriptionSpec::iso(
+                    wall_key,
+                    T::zero(),
+                    T::zero(),
+                    T::one(),
+                    T::zero(),
+                    T::one(),
+                );
+                let carrier = Curve3::Nurbs(Arc::new(carrier));
+                state_junction(shared, alone, |description| {
+                    body.set_edge_curve(
+                        strut,
+                        EdgeCurveSpec {
+                            description,
+                            carrier: carrier.clone(),
+                            param_start: T::zero(),
+                            param_end: T::one(),
+                        },
+                        tol,
                     )
-                };
-                let spec = EdgeCurveSpec {
-                    description,
-                    carrier: Curve3::Nurbs(Arc::new(carrier)),
-                    param_start: T::zero(),
-                    param_end: T::one(),
-                };
-                body.set_edge_curve(strut, spec, tol)?;
+                })?;
             }
         }
     }

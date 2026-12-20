@@ -400,24 +400,54 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
                     matches!(c.carrier(), Curve3::Line(_) | Curve3::Circle(..)),
                     "{what}: section {s}'s rim {rim:?} is its placed sketch segment"
                 );
-                // Described in the row `v = 1` of the wall BELOW it. The
-                // slab above holds the rim too, on its row `v = 0`, so a
-                // description there would also certify; this pins the
-                // choice (one-segment loops included).
-                let chart = c.description().chart().unwrap_or_else(|| {
-                    panic!("{what}: section {s}'s rim {rim:?} is a chart image")
-                });
-                assert_eq!(
-                    chart.surface,
+                // The row `v = 1` of the wall BELOW it and `v = 0` of the
+                // wall above: stated as that row of both where the loft
+                // states it so, else in the wall below.
+                let (below_key, above_key) = (
                     body.get_face(below).unwrap().surface,
-                    "{what}: section {s}'s rim {rim:?} is described in the wall below it"
+                    body.get_face(above).unwrap().surface,
                 );
-                let (t0, t1) = c.params();
-                assert_eq!(
-                    chart.pcurve.eval(0.5 * (t0 + t1)).y,
-                    1.0,
-                    "{what}: section {s}'s rim {rim:?} lies on the row v = 1"
-                );
+                let mid = {
+                    let (t0, t1) = c.params();
+                    0.5 * (t0 + t1)
+                };
+                match c.description() {
+                    geom_brep::EdgeDescription::Intersection {
+                        pair,
+                        selector:
+                            geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(row)),
+                    } => {
+                        for (key, v, side) in [(below_key, 1.0, "below"), (above_key, 0.0, "above")]
+                        {
+                            let image = row.image_on(*pair, key).unwrap_or_else(|| {
+                                panic!("{what}: section {s}'s rim {rim:?} names the wall {side}")
+                            });
+                            assert_eq!(
+                                image.eval(mid).y,
+                                v,
+                                "{what}: section {s}'s rim {rim:?} lies on the row v = {v} of \
+                                 the wall {side}"
+                            );
+                        }
+                    }
+                    description => {
+                        let chart = description.chart().unwrap_or_else(|| {
+                            panic!(
+                                "{what}: section {s}'s rim {rim:?} is a shared row or a chart \
+                                 image"
+                            )
+                        });
+                        assert_eq!(
+                            chart.surface, below_key,
+                            "{what}: section {s}'s rim {rim:?} is described in the wall below it"
+                        );
+                        assert_eq!(
+                            chart.pcurve.eval(mid).y,
+                            1.0,
+                            "{what}: section {s}'s rim {rim:?} lies on the row v = 1"
+                        );
+                    }
+                }
             }
         }
         let (v, e, f) = (

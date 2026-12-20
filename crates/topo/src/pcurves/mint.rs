@@ -916,6 +916,10 @@ impl RowSpace {
 ///   boundary-iso schedule below, as an `Intersection` seam does, down
 ///   to its `General` image. Every pick is then CERTIFIED by the full
 ///   iso lane.
+/// - A shared row (D2's structural selector) states its image on this
+///   chart, which leads the same schedule: a column with its `v` map at
+///   each chart boundary and at the foot's column, as the wall-seam
+///   arm's, and a row as stated.
 ///
 /// **The chart's own domain, not the unit square (#327).** Every
 /// boundary above is the payload's KNOT domain end. On a chart whose
@@ -1173,6 +1177,25 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         // ---- Nothing exact holds: the general image, admitted. ----
         general()
     };
+    // A wall–wall seam's stated column, its `v` map verbatim, as a column
+    // of this chart: at each chart boundary, then at the column the
+    // start's measured foot names (a chart wider than the face it trims).
+    // They lead the boundary-iso schedule, which judges every candidate at
+    // the probe, so a stated map this chart does not share is passed over
+    // rather than trusted. A foot that will not converge places no column:
+    // that candidate is dropped, and the schedule goes on.
+    let seam_columns = |at0: T, rate: T| -> Vec<Pcurve<T>> {
+        let column = |x: T| Pcurve::IsoLine {
+            line: geom_brep::ChartLine::column(x),
+            at0,
+            rate,
+        };
+        let at_foot = derive_chart_foot(carrier.eval(t0), surface)
+            .ok()
+            .flatten()
+            .map(|foot| column(computed_foot::<T>(foot).x));
+        [cu0, cu1].map(column).into_iter().chain(at_foot).collect()
+    };
     let own = half_edge_surface_key(body, half_edge);
     match half_edge_description(body, half_edge)? {
         // **This face's OWN chart image is the answer.** Since the
@@ -1220,28 +1243,32 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
             pcurve: Pcurve::IsoLine { line, at0, rate },
             ..
         }) => {
-            // The neighbour's column, its `v` map verbatim, as a column
-            // of this chart: at each chart boundary, then at the column
-            // the start's measured foot names (a chart wider than the
-            // face it trims). They lead the boundary-iso schedule, which
-            // judges every candidate at the probe, so a stated map this
-            // chart does not share is passed over rather than trusted;
-            // a neighbour's ROW states no column. A foot that will not
-            // converge places no column: that candidate is dropped, and
-            // the schedule goes on.
-            let column = |x: T| Pcurve::IsoLine {
-                line: geom_brep::ChartLine::column(x),
-                at0,
-                rate,
-            };
             let stated = if line.axis == geom_brep::ChartAxis::U {
-                let at_foot = derive_chart_foot(carrier.eval(t0), surface)
-                    .ok()
-                    .flatten()
-                    .map(|foot| column(computed_foot::<T>(foot).x));
-                [cu0, cu1].map(column).into_iter().chain(at_foot).collect()
+                seam_columns(at0, rate)
             } else {
                 Vec::new()
+            };
+            iso_schedule("pcurve_iso_wall_seam", stated)
+        }
+        // **A row of both walls' charts, stated as one** (D2's
+        // structural selector). Its image on this chart leads the
+        // schedule as the wall-seam arm's columns do, a column's `v` map
+        // offered at each chart boundary and at the column the start's
+        // foot names too, so a chart that moved under the description is
+        // judged at the probe rather than trusted.
+        geom_brep::EdgeDescription::Intersection {
+            pair,
+            selector:
+                geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(ref row)),
+        } => {
+            let stated = match row.image_on(pair, own) {
+                Some(&Pcurve::IsoLine { line, at0, rate })
+                    if line.axis == geom_brep::ChartAxis::U =>
+                {
+                    seam_columns(at0, rate)
+                }
+                Some(image) => vec![image.clone()],
+                None => Vec::new(),
             };
             iso_schedule("pcurve_iso_wall_seam", stated)
         }
