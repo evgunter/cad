@@ -85,3 +85,11 @@
   - C: construction plus tier 3's fact, because the door does not settle the measured read unless it cancels exactly.
   - A says it need not cancel (the corner is spelled from the piece's frame). Together with C's remainder estimate, that would mean the door does not cure asks 11 and 17. This is the question beneath the split.
   - On text: A none; B and C each reword the means sentence, differently.
+
+## Round 2 (dispatched 2026-12-20 10:44Z)
+
+- **Shown to A, B and C:** the three round-1 answers verbatim, the orchestrator's reading of the split, and four questions (`briefs/design-moving-corner-round2.md` @ 9403addf32c):
+  1. trace the corner's and the anchor's spellings at ask 11 (do they reach one normal form, and what is the first-order enclosure);
+  2. whether tier 3 holds a per-face, per-vertex residual fact for the presented point;
+  3. answer the other side;
+  4. the recommendation now.
