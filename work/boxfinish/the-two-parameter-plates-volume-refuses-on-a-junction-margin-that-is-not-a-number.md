@@ -84,3 +84,52 @@ the nominal's decisions. What then bisects is `positive_volume_exact`
 (111) and `carrier_endpoint_start` (4). Not measured: which
 sub-expression is invalid; whether it is face 7v1. (BOXFINISH
 orchestrator)
+
+## 2026-12-20: re-taken after the two doors
+
+**MOVED.** The plate still certifies nothing over two parameters with
+the switch's box arm off. The junction's margin is still not a number
+in most replays, and the root now stops at the profile, not at the
+ring's locus gap.
+
+Re-taken as M12 took it, on main `3cee88e99a`, ε 1e-9. The switch's
+box arm was turned off as the probe does: `impl AtRestPolicy for
+Interval` and `for Sym<T>` take the `f64` arm's `Leaf`, `TAKE_FINISHES`,
+`leaf_completed`, `leaf_assembled_completed`, `leaf_as_finished` and
+`take`, so a leaf is finished at the door. Editor-core compiled with
+nothing else changed. A print at `drive::classify_replay`'s deciding
+node named each replay's first escalation. Both edits were local and
+reverted, with no production code left.
+
+`editor-core` `m10_3_driver_interval::the_two_parameter_drive_certifies_after_bisection_and_accounts_for_all_of_it`:
+
+| | M12 (2026-11-24) | M22b (2026-12-05) | main now |
+|---|---|---|---|
+| receipt | 31 replays, certified 0, refused 16, splits 15 | the same | the same: certified 0, refused 16 (`Budget(Leaves { max_leaves: 16 })`), splits 15 |
+| the root | `ring_outer_locus_gap` `[0, 1.04]` | the same | `carrier_line_circle` (node 13, the profile), `[−0.308, 0.0118]` |
+| `props_chart_junction_closed`, `MarginDiag(Invalid)`, face `7v1`, check `Inventory` | 21 | 21 | 17 |
+| `props_meridian_on_surface` | 9, `[0, 32.3]` | 9 | 9, e.g. `[0, 0.363]` on `x ∈ [−0.16, 0]` |
+| `carrier_line_circle` | none | none | 5 (the root and four leaves) |
+
+So the read door does not lift the junction: its margin is no number
+(an `atan2` of a rounding-size box holding the origin, M22b), and the
+door reads a margin's sign on the intersection of its value's
+enclosure and its expression's (`sym/read.rs`), which an invalid
+value does not reach. The test is red with the box arm off. It was not re-run here with
+the switch on.
+
+The stop: `geom_brep::props::closure::require_junction_closed`
+(closure.rs:94), `decide("props_chart_junction_closed", gap.hi, band)`,
+over the whole box `x, y ∈ [−0.16, 0.16]` and every leaf down to a
+quarter of it.
+
+**The smallest unit that would close it:** read an invalid margin on
+its expression (M22e2's arm A3, which certified the plate in 2 leaves
+and passed this test), or have the junction not ask an angle of a zero
+vector (M22b: the two directions are the same at every member). The
+first is the read door's own open question ("validity" in ERROR-DESIGN
+E12's sentence, `[ev]` PR 7852), so it needs a design fork. The second
+needs none: it is the junction's spelling, a turn asked only where the
+two directions differ. Then re-take: M22e2 says what bisects next
+(`positive_volume_exact`, `carrier_endpoint_start`), and now
+`carrier_line_circle` at the root.

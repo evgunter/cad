@@ -2018,3 +2018,56 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **Two smaller results:**
   - The leaning-square red at ε 1e-6 is not a wrong answer: the faces are 4.2 bands apart and cleared by box separation. The pin is stale at that ε; the row is lowered to P3 on `embed/p1-remeasure`.
   - A parity measurement is out (`embed/census-question-parity`): the question against every in-solid touch the census finds today.
+
+## 2026-12-20 05:26Z — the edge fork back to Ev; the placement mend dispatched (orchestrator)
+
+- **The lane's re-run under placement at ε** (`embed/rest-of-an-edge` @`68fde6ed2d`, a test-only switch):
+  - no valid rest reads InBand;
+  - the pyramid's head ratio goes from 0.7071 to 1.0000;
+  - the pinch at 0.5 bands is still refused;
+  - a rest starting at band + ε/2 costs 1.0–3.3× one starting at two bands;
+  - about 98% of today's cuts were fringe, a window the mend closes.
+- **The neck failure was the lane's own head bug.** The head took the foot on a curved boundary arc by chord projection; a Gauss-Newton foot fixes it.
+- **Pyramid s=1e-6:** 4 rests end at RUN_CUTS. They clear from two bands, so they are stalls.
+- **Both designers hold two levels** (round 5, `draw.md`). Designer A asks for the sign check on those 4 rests before feasibility is claimed.
+- **PR 9619 is back to Ev with `[ev]`.** Its body names the dependency on the placement mend and three open items: the loose-trim fixture, the 4 budget rests, and the EMBEDCORNER witnesses. The fork-log row now records rounds 3–5.
+- **`placement-decides-at-the-trims-certified-error-in-both-steps` is dispatched** to the same lane on `embed/placement-at-certified-error`, cut from main.
+  - The margin is each edge's own certified error, never an assumed ε.
+  - The loose-trim fixture is in its scope.
+  - Review will be dual-tier.
+  - rest-of-an-edge merges it once it lands, then owes the stall stop and the sign check on the 4.
+
+## 2026-12-20 05:43Z — share-nothing built; its review tier (orchestrator)
+
+- **The lane's build** (`embed/share-nothing-parts` @`7ed4e2f4d9`): on a cylinder, `bounded_side_loops` takes a face whose one loop closes in the chart as the loop's bounded side, and reads no area.
+  - The argument: the chart is unbounded along the axis, so a non-winding closed loop's complement is unbounded, and a face is bounded.
+  - 9v1's window becomes its loop's span, so no cell past its trim is walked. The leaning square's body reads Embedded in both orders: 0.34 s, against Budget at 1.9 s before.
+  - A brick-across-the-ruling soundness pin is added. A mutant window cut 0.1 rad short goes red on it.
+- **Not reached by the fix:**
+  - the cone (no chart channel; the whole turn);
+  - the hollows (a spline-bounded cone).
+- **Filed:** the spindle part-ask budget row.
+- **Review tier: dual, letter M** (sequential under `docs/SECOND-REVIEWER-PROTOCOL.md`). The change is small, but it moves which cells every walk on a cylinder face reads. The window is a superset the embedding verdict's soundness rests on, so a wrong window is a silent wrong Embedded.
+
+## 2026-12-20 06:20Z — the re-measure landed; the class (c) rows dispatched (orchestrator)
+
+- **PR 9630 merged.** It carries the re-measure and closes four rows on it:
+  - the tongue at a sine of 5e-5;
+  - the straight-angle corner;
+  - the mirrored notch;
+  - the mirrored notch at Interval and 1e-12.
+- **The four (c) rows**, each measure-first:
+  - sphere × torus and the strut → the re-measure lane, `embed/section-edge-point`;
+  - the turned flat cone → a new lane, `embed/flat-cone-routed`;
+  - the collapsed side → a new lane, `embed/collapsed-side-certificate`. If the blow-up needs a reading `[topology.tiers]` does not have, it stops for designers.
+- **The document box** (d) is not dispatched: its refusing reading is named, and its remedy is not yet chosen.
+- **PR 9629** (share-nothing) is red on its merged head: two side-reader tilted-cap rows fail. The lane is diagnosing, and R1 has been told.
+
+## 2026-12-20 07:05Z — PR 9619 ruled and merged (orchestrator)
+
+- **Ev approved PR 9619** ("sounds good!"): two levels for the rest of an edge. Its fork-log row is filled, with A = Fable 5.2 and B = Opus 5.5.
+- **The rest-of-an-edge row's `design` flag is cleared.** It stays blocked on the placement mend.
+- **Ev asked on PR 9621** why the census and the question both read within one solid, and whether the census is much slower.
+  - Answered: history, since the census predates PRs 7068 and 7673 and was never narrowed.
+  - A timing lane is measuring both.
+- **The section-edge lane split its row into two units:** the ring (a curve read through its own straight-angle vertex) and the strut (a cylinder seam corner).
