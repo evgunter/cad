@@ -147,3 +147,37 @@ section's vertices where its curves meet: spline union at `{9v1, 12v1,
 presents it. So they are not the ring's ground (a walk to the floor on
 `Local`). They are the same kind of vertex, a junction of the section's
 curves on two curved faces, read by a different exit.
+
+## Why no cell holding 6v1 presents the curve (2026-12-20, `embed/section-edge-point`)
+
+Main `7051ca621e`+ merged; scratch tags on every `None` exit of
+`graph_read`/`monotone_run` and on `present_curved_as`'s `continued`
+(`~/.local/share/cad-work/p1-remeasure/probes-se2.patch`).
+
+- At the deep cells holding 6v1, edge 10v1 (on both faces) has
+  `continued = true`: `closed`, `lap` (its row does not extend past its
+  span), `lattice` (deck element 0 turns on both axes). So the curve is
+  already read across its own join. That is the continuation
+  `[topology.tiers]` "A side" names for a straight-angle corner, here a
+  closed edge meeting itself. No corner (`through`) is involved.
+- `graph_read` fails at `monotone_run` on both axes. On `v` the run turns
+  (the section runs nearly along a torus `v`-line). On `u` the run is
+  `[…, (−0.5325, −0.5169) Positive, (−0.5169, −0.5013) None]`. The
+  continued piece's `advance` is undecided.
+- The undecided piece is the next lap. `Pieces::params` continues it as
+  `t[i] + at(width)`, which rounds outward, so it starts one ulp below
+  the span's end `s1 = −0.5168784302420323`. `ChartCurve::reduced` reads
+  it as two parts: the next lap's start `[s0, s0 + 0.0156]`, with a tight
+  positive `u` rate `[4.5077, 4.6238]`, and a one-ulp sliver of the
+  current lap, `[s1 − ulp, s1]`. The row is a NURBS net (not
+  `extends_past_span`). Over a one-ulp span `net2_rate_box`
+  (`geom-brep` `pcurve_cache/rate.rs`) reads the rate "as wide as its
+  difference quotient makes it", by its own comment: `u` rate
+  `[−10.9, 19.9]`. The hull straddles zero, the run is not monotone, and
+  every cell holding the join is `Local`.
+
+So the reading the design asks for is there. It is lost to the lap's
+rounding: a continued piece carried as a float offset re-enters the
+previous lap by an ulp, and that sliver's rate is unbounded by
+construction. A cell size cannot fix it, since the sliver is at the join
+at every depth.
