@@ -59,3 +59,9 @@
   3. the soundness of the narrow means;
   4. ratified text;
   5. falsified premises.
+- **B, round 1** (`B-report-r1.md`, 10:30Z):
+  - Moves to the narrow means: the order-zero corner value read at `T` through E12's door, keyed on the anchor's provenance rather than the vertex key. It withdraws the frame-relative presentation as this unit.
+  - Ratified text: none in principle; the order-zero "Today's means" sentence is reworded with the code. B withdraws its E7 sentence until the wide-range trace.
+  - Holds the door over "zero by construction", which overclaims by the vertex residual.
+  - Confidence: the means likely; the final state sure.
+- **Further measurement, dispatched 10:36Z** (B's §2; the share-nothing lane, `embed/moving-corner-scope-measure`): the V notch at ±0.05/±0.1 with the switch on, classified by stop; the plate V tip and the slot floor, with the switch off and on.
