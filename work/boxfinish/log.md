@@ -4387,3 +4387,30 @@ PR 9610 is frozen at `2b53c40b38`. Since `f30e38d5b7` it adds the Deref row (rul
 The PR body now lists the readers of the dual body through `Deref` in three groups (topology; geometry on the value channel and tangent; certificate-kind fields, `Uncertified` by type at a dual) and the guards that hold, by type and by convention. Tier H, dual, as logged at the cut. Two reviewers were dispatched concurrently on the frozen head with brief `probe/briefs/review-replay-switch.md` @ `55972710b4`. The implementer holds.
 
 On the side, the implementer counted copy-outs once with a scratch counter, since reverted. Far brick ∪ needle at `Dual64` copies three times inside the union (two role reads and the result's finish), plus once per operand's own finish. The P2 role-read row says 6. So that row's figure may be stale or counted differently; it goes on that row with the fix pass.
+
+## 2026-12-20 00:15 UTC: the switch's reviews are in; one fix list
+
+Both reviews of PR 9610 (frozen `2b53c40b38`) are APPROVE-WITH-FIXES, and neither found a wrong verdict.
+
+What both found, demonstrated:
+- **The session-box ask is still decided on the dual body.** A placement (`Framed::asked_where_it_stands`) and a placed graft (`graft_placed`) still ask it of the dual body through `Deref`. The unit's central guard and its "deleted here" therefore hold by convention, not by type.
+- **The node-for-node comparison cannot fail on the finish gate.** Its 5 refusing nodes are all session-box asks or a poisoning, and it compares a variant name only. Mutants that skip a gate check or drop the records a finish is handed are green on it and on both crates' fast sets.
+
+Both are ruled must-fix:
+- The ask goes through the finished-body trait, so the pair answers from its base.
+- The comparison gains documents that refuse at the finish gate at `f64`, compares refusals whole, and every named mutant goes red under some row.
+
+The list's other fourteen items:
+- "finding for finding" is stated as one finding, among the base's;
+- the far brick's premise is corrected (the edge door refuses it at every scalar; my brief was wrong);
+- the copy's refusal arms are pinned;
+- the census assertion, which compared empty lists, is fixed;
+- the Deref count is re-taken with a wider pattern;
+- the cost is one figure at CI's profile, with the tour measured or filed;
+- the coverage the hosted run skipped (tour, sweep's slow dual rows, the binaries with doors at a dual) is run;
+- nine stale passages are fixed;
+- residue rows are filed (a traced profile's nested nominal build, the gather's double copy-out, two untraced claims);
+- the pair gets one maker;
+- refusals decided on the dual body before the copy are named.
+
+Fix list: `probe/briefs/fix-replay-switch.md` @ `7b093778bd`. The class: a guard argued "by type" in a PR body can rest on a door that reaches the dual body through `Deref`. The P2 Deref row is where that class closes.
