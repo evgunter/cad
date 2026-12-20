@@ -12351,11 +12351,18 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 Some(CertifiedLanes::<T>::held().region),
             )
         });
-        read.refused.extend(crate::census::unbacked(
+        let handed_pairs = handed.into_pairs();
+        let unbacked_now = crate::census::unbacked(
             &body,
-            &handed.into_pairs(),
+            &handed_pairs,
             &records.edge_edge().collect::<Vec<_>>(),
-        ));
+        );
+        if std::env::var_os("CAD_PARITY_FINISH").is_some() && !unbacked_now.is_empty() {
+            crate::census::parity_probe::VIA_FINISH.with(|f| f.set(true));
+            T::parity_probe(&body, &unbacked_now, tol);
+            crate::census::parity_probe::VIA_FINISH.with(|f| f.set(false));
+        }
+        read.refused.extend(unbacked_now);
         if !read.refused.is_empty() {
             return Err(read.refused);
         }

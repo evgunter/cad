@@ -8,6 +8,7 @@ use crate::validate::ValidationError;
 use geom_core::{Band, Tol};
 
 thread_local! {
+    static ONE_BODY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(crate) static VIA_FINISH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static INSIDE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static COUNT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
@@ -48,7 +49,30 @@ pub(crate) fn probe<
     let scalar = format!("{}/{via}", std::any::type_name::<T>());
     let mut asked: std::collections::BTreeMap<crate::SolidKey, String> = Default::default();
     for e in errors {
-        let Some((a, b)) = crate::census_finding_solids(body, e) else {
+        let placed = crate::census_finding_solids(body, e).or_else(|| {
+            use ValidationError as E;
+            let pair = match e {
+                E::CuspEdgesMissing { a, b, .. } | E::MaterialOnBothSides { a, b, .. } => Some((*a, *b)),
+                E::UnrecordedContact {
+                    contact:
+                        crate::CensusContact::FaceFaceTangent { finding }
+                        | crate::CensusContact::ConformalPatch { finding },
+                    ..
+                } => Some((finding.pair.a, finding.pair.b)),
+                _ => None,
+            };
+            if let Some((x, y)) = pair {
+                return Some((body.solid_of_face(x)?, body.solid_of_face(y)?));
+            }
+            let solids: Vec<_> = body.solids().map(|(k, _)| k).collect();
+            if solids.len() == 1 && !matches!(e, E::StaleContactDeclaration { .. }) {
+                ONE_BODY.with(|f| f.set(true));
+                return Some((solids[0], solids[0]));
+            }
+            None
+        });
+        let one_body = ONE_BODY.with(|f| f.replace(false));
+        let Some((a, b)) = placed else {
             emit(format!("PARITY\t{test}\t{scalar}\t{:e}\tOTHER\t-\t{}", tol.eps(), short(format!("{e:?}"), 300)));
             continue;
         };
@@ -92,8 +116,9 @@ pub(crate) fn probe<
             })
             .clone();
         emit(format!(
-            "PARITY\t{test}\t{scalar}\t{:e}\tONE-SOLID\t{verdict}\t{}",
+            "PARITY\t{test}\t{scalar}\t{:e}\t{}\t{verdict}\t{}",
             tol.eps(),
+            if one_body { "ONE-SOLID-BODY" } else { "ONE-SOLID" },
             short(format!("{e:?}"), 300)
         ));
     }
