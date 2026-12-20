@@ -1,4 +1,4 @@
-//! **The raw scalar-lift door**: `ProfileLoop::map_scalar`.
+//! **The raw scalar-lift door**: `ProfileLoop`'s walk.
 //!
 //! The claim under test is that the lift is STRUCTURAL — every stored
 //! scalar goes through `f` and nothing is computed, every count and
@@ -71,7 +71,7 @@ fn is_lift_of(got: Dual64, want: f64, what: &str) {
 
 #[test]
 fn the_loop_rung_carries_the_vertex_order() {
-    let lifted: ProfileLoop<Dual64> = source_loop().map_scalar(Dual64::from_f64);
+    let lifted: ProfileLoop<Dual64> = source_loop().fixture_at(Dual64::from_f64);
     assert_eq!(lifted.vertices().len(), VERTS.len());
     for (k, (v, &(x, y, _))) in lifted.vertices().iter().zip(VERTS.iter()).enumerate() {
         is_lift_of(v.x, x, "x");
@@ -86,7 +86,7 @@ fn the_loop_rung_carries_the_vertex_order() {
 
 #[test]
 fn the_lift_to_f64_is_the_identity_down_to_the_sign_of_a_zero() {
-    let lp: ProfileLoop<f64> = source_loop().map_scalar(f64::from_f64);
+    let lp: ProfileLoop<f64> = source_loop().fixture_at(f64::from_f64);
     for (k, (v, &(x, y, _))) in lp.vertices().iter().zip(VERTS.iter()).enumerate() {
         assert!(v.x.to_bits() == x.to_bits(), "x");
         assert!(
@@ -108,7 +108,7 @@ fn the_lift_to_f64_is_the_identity_down_to_the_sign_of_a_zero() {
 #[test]
 fn the_lift_to_interval_is_point_wide() {
     use geom_core::{Bounds, Interval};
-    let lp: ProfileLoop<Interval> = source_loop().map_scalar(Interval::from_f64);
+    let lp: ProfileLoop<Interval> = source_loop().fixture_at(geom_core::Interval::from_f64);
     for (k, (v, &(x, y, _))) in lp.vertices().iter().zip(VERTS.iter()).enumerate() {
         let mut pairs = vec![(v.x, x), (v.y, y)];
         if let Some((got, want)) = arc_fields(&lp.segments()[k], k) {

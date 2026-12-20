@@ -541,7 +541,7 @@ mod tests {
         let Curve3::Nurbs(net) = c else {
             return Vec::new();
         };
-        let lifted = net.map_scalar(lift);
+        let lifted = net.fixture_at(lift);
         let g = Interval::from_bounds(-pad, pad);
         let knots: Vec<f64> = net.knot_values().breakpoints().collect();
         knots

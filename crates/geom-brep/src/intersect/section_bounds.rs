@@ -792,7 +792,7 @@ fn witness<T: CertifiedBounds>(carrier: &NurbsCurve3<T>, params: (T, T)) -> Opti
     if !(lo < hi) {
         return None;
     }
-    let lifted = carrier.map_scalar(Interval::from_certified);
+    let lifted = geom_core::scalar_map::Reads::read_brackets(carrier);
     let p = lifted.eval(Interval::point(geom::mid_param(lo, hi)));
     [p.x, p.y, p.z]
         .iter()

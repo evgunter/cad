@@ -148,7 +148,7 @@ fn a_samples_floor_is_below_a_chart_points_distance() {
     let (mut f64s, mut intervals) = (Tally::default(), Tally::default());
     for case in 0..test_utils::fuzz::scaled(400) {
         let (chart, mode) = patch(&mut rng);
-        let lifted = chart.map_scalar(lift);
+        let lifted = chart.fixture_at(lift);
         let ((u0, u1), (v0, v1)) = (
             chart.knot_values_u().domain(),
             chart.knot_values_v().domain(),
@@ -293,7 +293,7 @@ fn ring<T: geom_core::Real>() -> Surface<T> {
         weights,
     )
     .unwrap();
-    Surface::Nurbs(Arc::new(net.map_scalar(T::from_f64)))
+    Surface::Nurbs(Arc::new(net.fixture_at(T::from_f64)))
 }
 
 /// A circle about the ring's axis at `z = 0.5`, of radius `r`, over the
@@ -676,7 +676,7 @@ fn a_cell_with_a_weight_not_shown_positive_has_no_floor() {
         vec![1.0; 4],
     )
     .unwrap()
-    .map_scalar(lift);
+    .fixture_at(lift);
     let net = Net::of(&chart, run_band()).expect("the patch cuts");
     let moved = Point3::new(0.5, 0.5, 9.0).map(lift) - net.centre;
     let mut cell = net.cells[0].clone();
@@ -693,7 +693,7 @@ fn a_cell_with_a_weight_not_shown_positive_has_no_floor() {
     // At `f64` a weight below zero divides cleanly, so only the check
     // keeps its cell's floor the poison.
     let plain =
-        chart.map_scalar(<geom_core::Interval as geom_core::spline::SpanLocate>::value_channel);
+        chart.fixture_at(<geom_core::Interval as geom_core::spline::SpanLocate>::value_channel);
     let net = Net::of(&plain, run_band()).expect("the patch cuts");
     let mut cell = net.cells[0].clone();
     cell.net[1][3] = -1.0;

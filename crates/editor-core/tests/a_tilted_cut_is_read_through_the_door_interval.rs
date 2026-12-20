@@ -163,7 +163,9 @@ fn the_tilted_cut_certifies_whole_through_the_door() {
 /// **Its certified set ends short of the real change, and no turn is
 /// named before it**: the cut's `f64` build takes the witness's
 /// decisions up to an offset `before` and other decisions from the next
-/// `f64` on (bisected here, between 0.399574 and 0.399576), so no
+/// `f64` on (bisected here from a bracket measured at each ε row, by a
+/// scan of offsets 1e-4 apart: between 0.399574 and 0.399576 at the
+/// default ε, 0.3865 and 0.3866 at 1e-6, 0.3999 and 0.4 at 1e-12), so no
 /// certified leaf of the ± 0.4 drive reaches the change, the members of
 /// every one rebuild the witness's decisions, and a leaf refused with a
 /// decision named as turned lies past `before`. Red where the door reads
@@ -177,7 +179,14 @@ fn the_tilted_cuts_certified_set_ends_short_of_its_real_change() {
         certifying_vector(&doc, &crate::blocks::run(&doc)).key()
     };
     let witness = at(0.0);
-    let (mut before, mut change) = (0.399_574, 0.399_576);
+    let eps = Tol::witness().eps();
+    let (mut before, mut change) = if eps.to_bits() == 1e-6f64.to_bits() {
+        (0.3865, 0.3866)
+    } else if eps.to_bits() == 1e-12f64.to_bits() {
+        (0.3999, 0.4)
+    } else {
+        (0.399_574, 0.399_576)
+    };
     assert_eq!(at(before), witness, "the build before the change");
     assert_ne!(at(change), witness, "the build after it");
     loop {

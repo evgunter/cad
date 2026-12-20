@@ -3258,11 +3258,12 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         p: Point3<T>,
         reach: T,
     ) -> Result<f64, crate::ChartArmRefusal> {
-        let point = |x: T| match x.certified_bracket() {
-            Some((lo, hi)) if lo == hi => lo,
-            _ => f64::NAN,
-        };
-        crate::offset_meters::chart_arm(&chart.map_scalar(point), p.map(point), point(reach))
+        use geom_core::scalar_map::Reads;
+        crate::offset_meters::chart_arm(
+            &chart.certified_points(),
+            p.certified_points(),
+            reach.certified_points(),
+        )
     }
 
     /// [`crate::offset_meters::window_normal_turn`] at `T`, the chart read
@@ -3275,10 +3276,6 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         windows: &[crate::pcurve_cache::ChartWindow<T>],
         resolution: crate::offset_meters::CellResolution,
     ) -> Option<f64> {
-        let point = |x: T| match x.certified_bracket() {
-            Some((lo, hi)) if lo == hi => lo,
-            _ => f64::NAN,
-        };
         let below = |x: T| x.certified_bracket().map_or(f64::NAN, |(lo, _)| lo);
         let above = |x: T| x.certified_bracket().map_or(f64::NAN, |(_, hi)| hi);
         let hulls: Vec<_> = windows
@@ -3292,7 +3289,11 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                 ]
             })
             .collect();
-        crate::offset_meters::window_normal_turn(&chart.map_scalar(point), &hulls, resolution)
+        crate::offset_meters::window_normal_turn(
+            &geom_core::scalar_map::Reads::certified_points(chart),
+            &hulls,
+            resolution,
+        )
     }
 
     /// **The storing door's admitting side**
@@ -4047,8 +4048,8 @@ impl<T: Real> EdgeCurve<T> {
     #[doc(hidden)]
     pub fn restate_carrier(&mut self, map: impl Fn(T) -> T) {
         let map = geom_core::lift::Stated(map);
-        self.stored = self.stored.map_scalar(&map);
-        self.reading = self.reading.as_ref().map(|view| view.map_scalar(&map));
+        self.stored = self.stored.fixture_at(&map);
+        self.reading = self.reading.as_ref().map(|view| view.fixture_at(&map));
     }
 
     /// The certified carrier-parameter interval `(t₀, t₁)` —
@@ -4491,8 +4492,8 @@ fn restated_description<T: Real>(
 /// the target.
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeCurve<T> {
     type At<U: Real> = EdgeCurveSpec<U>;
-    fn crossed_to<U: Real>(&self, lift: &dyn geom_core::lift::Lift<T, U>) -> EdgeCurveSpec<U> {
-        geom_core::scalar_map::MapScalar::crossed_to(&self.restated_spec(), lift)
+    fn walked<W: geom_core::lift::Walk<T>>(&self, lift: &W) -> EdgeCurveSpec<W::To> {
+        geom_core::scalar_map::MapScalar::walked(&self.restated_spec(), lift)
     }
 }
 

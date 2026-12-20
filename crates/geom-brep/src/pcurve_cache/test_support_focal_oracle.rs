@@ -37,12 +37,12 @@ pub fn cone_truth_bounds(
     // from_f64: concrete — the stored doubles and the oracle's stations, each exact as a point
     let iv = Interval::from_f64;
     let embed = geom_core::lift::Embed;
-    let chart: Surface<Interval> = surface.map_scalar(embed);
-    let curve: Curve3<Interval> = carrier.map_scalar(embed);
+    let chart: Surface<Interval> = surface.fixture_at(embed);
+    let curve: Curve3<Interval> = carrier.fixture_at(embed);
     let Channel::Along(slant) = image.second else {
         unreachable!("a cone section's slant is its height")
     };
-    let slant = slant.map_scalar(&embed);
+    let slant = slant.fixture_at(&embed);
     let beta = iv(image.beta);
     let at = |t: f64| {
         let e = iv(t) - iv(image.t0);
