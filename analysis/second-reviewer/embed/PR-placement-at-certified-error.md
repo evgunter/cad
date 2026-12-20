@@ -12,3 +12,27 @@
 - R2 (Fable, arm FF, a separate agent): `session_018u3gVK6CEB2p3G6DLeTxCk`, configured `claude-fable-5-2`, dispatched 2026-12-20T08:55:15Z.
 - The two were dispatched concurrently on the same frozen head.
 - R1 delivered 2026-12-20T09:56Z: APPROVE-WITH-FIXES, no MAJOR. Verbatim at `PR-placement-at-certified-error/R1-report.md`. Adjudication waits for R2 (concurrent pair).
+- R2 delivered 2026-12-20T10:03Z: APPROVE-WITH-FIXES. Its one MAJOR is a test gap: no crossing-near-trim pin. Verbatim at `PR-placement-at-certified-error/R2-report.md`. Neither report was interrupted or truncated. R1 gives about 1 h 05 min, R2 about 70 minutes.
+- Blind coding: byte **221** (drawn 08:53Z) → **A = R2, B = R1** (odd: A = R2).
+  - `A.md` and `B.md` are the two reports with the probe-branch names and shas removed, and the mutant switches and probe files normalised (`PM_MUTANT` / `PLACEMENT_MUTANT` → `MUTANT`; both probe files → `review_probe_rows.rs`). Neither names a slot.
+- Correspondence pre-note (the orchestrator's, UNBLINDED, written before the blind coding):
+  - **BILATERAL:**
+    - No row pins a crossing within a band of a certified trim. R1 MINOR 1; R2 MAJOR M1, adding that its own probe reads the same with the mend off. **Severity divergence.**
+    - The site argument is for the carrier, but a line edge is read as the chord between its vertices, bounded by check 3's endpoint residual. Carrying limb 2's measured miss would be unsound for line edges without the residual. R1 MINOR 3; R2 m1. Both demonstrated.
+    - A moved body loses every certified trim. R1 MINOR 4; R2 m2. Both demonstrated.
+    - The vertex term (`max_residual`) is unpinned, and the mutant survives. R1 MINOR 2; R2 m4, adding that only the starting edge's residual is read.
+    - The pair gate is unpinned, and the mutant survives. R1 MINOR 2; R2 m5.
+    - Step 2's band has no stated reason. R1 MINOR 2 (two mutants green); R2 m8 (its bottom is load-bearing through `Held::check`, where `Band(least, m)` panics three rows).
+    - The slot row pins nothing this PR changes, and its red condition is false. R1 NOTE 5; R2 m7.
+    - `band()`/`pair()`: the support is not tied to the edge. R1 claim 9; R2 n2.
+    - The f64 bound is round-to-nearest. R1 NOTE 6; R2 n3.
+    - Style: `Ball`'s "one reading" doc is stale; the module header is stale; `clears` ignores its argument and subtracts the reach twice; a certified stop is decided outside `decide`'s rows; the README row's wording; the `locus_certificate` doc.
+  - **UNILATERAL, R2 only:**
+    - m3: the mend is off at `Sym` and `Probe`, because `same_value` is always false there.
+    - m6: m halved is caught only by the author's literal.
+    - n1: a pre-existing 29–39 s budget refusal for crossings 2–9ε inside a trim.
+    - Style: `lift_boundary`'s "reads no bracket"; `slotted` as a second fixture name; `Certified(f64)` added round-to-nearest; three `push` sites.
+  - **UNILATERAL, R1 only:**
+    - Style: two types named `Trim` in topo (`cell_region`, `spline_trim`).
+    - NOTE 7 (the CI reds).
+  - **Tally candidates** (UNILATERAL and MAJOR and demonstrated): none. R2's MAJOR is bilateral, since R1 raised it as a MINOR.
