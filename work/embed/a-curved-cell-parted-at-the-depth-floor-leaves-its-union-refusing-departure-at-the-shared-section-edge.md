@@ -7,7 +7,7 @@ opened: 2026-12-10
 priority: P1
 cost: M
 refs: [the-support-test-reads-five-fixed-directions-and-misses-the-one-that-parts-a-curved-cell-from-its-partner, curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented]
-branch: embed/section-edge-point
+branch: embed/strut-departure
 ---
 
 
@@ -136,3 +136,75 @@ the vertex does not pass the columns' far end) and the two axes'
 `Structural` failures meeting nowhere (≈10373). The plane `5v3` is
 `Err(Structural(Vertices([4v1])))` or `Local` in the same cells. 4v1 is
 the plane's corner at the strut vertex, which it passes 0.6–0.9 ε off.
+
+## The strut's cause (2026-12-20, `embed/strut-departure` at `4de44b4752`)
+
+Traced with scratch logs (presentations at `first_order`, every
+`Local(None)` site, `graph_read`'s `None` exits, `leaving_edge`,
+`line_onward`), gate profile (dev, opt-level 1), the six poses one at a
+time. This supersedes the section above where they differ.
+
+**The pair.** The union's topology at pose 0 (tilt −0.4, +0.9 ε):
+
+- Face `2v1` is the cylinder's wall, and `5v3` is the brick's top.
+- Edge `7v1` is the wall's section by the top, an `Ellipse` from `5v1`
+  to `4v1`.
+- At `4v1` three edges of the wall meet: the seam `2v1` (a `Line`, the
+  wall on both sides), the bottom arc `3v1` (`Circle`, wall and disc
+  `6v1`) and `7v1`.
+- On the top, `4v1` is the tip of the hole's D: the arc `7v1` and the
+  chord `10v1` (`Line`, top and disc) meet at about 26°, so the top's
+  corner there is reflex (334°).
+- `4v1` is 0.9 ε below the top's plane (0.6 ε at the other tilts).
+
+Every refusing split is a cell of `2v1` holding `4v1` against a cell of
+`5v3` holding it. At the deepest (pair depth 78) both faces read
+`Err(Local(None))`.
+
+**Why `Departure`, at every depth.**
+
+1. *The wall*, read along `7v1` through its corner at `4v1`
+   (`present_curved_as` → `graph` → `graph_read`'s corner arm →
+   `leaving` → `leaving_edge`, `injective.rs:13804`): the corner's other
+   edge, the seam, must start at the curve's point at the vertex
+   (`on_vertex`, `injective.rs:12198`).
+   - That point lies `(Δu, Δv)` = (1.67e-10, 9.48e-10) off the vertex's
+     chart point at ±0.9 ε, and (3.01e-10, 7.23e-10) at −π/4, +0.6 ε.
+     The chart speeds are 1.
+   - `on_vertex` levers each axis's gap by the chart's speed and decides
+     their **sum** against the band (`injective.rs:12200`): 1.115e-9 and
+     1.024e-9, past ε. The gap's length is 0.96 ε and 0.78 ε.
+   - So `leaving_edge` is `None`, `graph_read` is `None` on both axes,
+     and the wall is `Local(None)` (`injective.rs:10704`).
+2. *The top* is unpresented at its reflex tip. Over `U` the arc and the
+   chord run back along each other. Over `V` the chord is flat to 2e-9
+   (the tilt is about `x`, the plane chart's `u`), so `line_onward`'s
+   run never passes the columns' far end (`injective.rs:14129`). What
+   reads a reflex tip is `notch_apart` (`injective.rs:21128`), and it
+   needs the partner presented.
+3. With both `Local`, `first_order` splits on the departure arm
+   (`injective.rs:20923`). The gap is a fixed distance at the vertex,
+   so no smaller cell changes it. The walk splits to the depth floor and
+   refuses `Uncertified { 2v1, 5v3, Edge(7v1), Departure }`.
+
+**The deciding layer** is the presentation's ε concession at a corner's
+vertex, `on_vertex` (`SELF_INTERSECTION_CORNER_VERTEX`), and how it
+turns a chart gap into metres. The walk, the separators and the top's
+reflex reading are not.
+
+**Shown, scratch switch, never committed.** With `on_vertex` deciding
+the root of the levered squares (`powi(2)`) instead of the sum, all six
+poses read `Embedded`. Pose 0's deepest wall/top split is then at depth
+19, against 78.
+- Across the whole `injective::` module the switch reds one row,
+  `presentation_rows::a_diagonal_gap_on_a_skewed_spline_chart_is_metred_by_the_sum`
+  (`injective.rs:37366`), whose doc says the root holds "only on an
+  orthogonal chart".
+- The sum was introduced for that spline chart (commit `eecd9223ab`,
+  2026-12-09). Before it, `on_vertex` decided the root on every chart.
+- A switch squaring with `*` instead of `powi(2)` poisons every exactly
+  zero gap: the product's lower bound rounds below zero and `sqrt`
+  degrades to `Trv`. It reds 56 rows.
+
+`review_curved`'s `A ∪ B` refusal (plane `1v1` against cylinder `6v1`
+at `Edge(1v1)`) does not move under the switch. Its cause is another.
