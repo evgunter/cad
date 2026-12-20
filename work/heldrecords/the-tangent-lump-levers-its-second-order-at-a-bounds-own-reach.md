@@ -46,27 +46,17 @@ states it). The injective second-order arm (`injective::extent_of`) moves
 to the same reading on its own row, if one is filed. Neither moves in
 PR 9314.
 
-## 2026-12-18 — levered at the shared run (`heldrecords/tangent-lump-shared-run`)
+## 2026-12-18 — levered at the faces' run (`heldrecords/tangent-lump-shared-run`)
 
-The glued-pair index reads each glued tangency's shared run off the
-locus the door kept, at rest, over the span both faces' extents share
-along it (`boolean::tangent_extent`, through `touch_reach_of`, the reader
-the glue door and the at-rest table call), and hands it to the sector
-readings as `sectors::SecondArm` (`GluedPairs::shared_run`,
-`GluedPairs::touch`). `sectors::tangent_relative_side` levers its second
-order there by the three-arm rule: a definite run at both ends of its
-enclosure, answering only where the two agree; a run in the sliver band
-escalates `Coincidence(TangentSide)`; a run that does not read or
-straddles refuses `TangencyUnsupported`, as the glue door refuses a run
-it cannot read. A Zero run reads no touch's second order: the bound
-reads the other carrier at its own reach, as before, and in band holds
-its first-order tie (`On`) instead of refusing. A pair the door kept no
-locus for (a rim both faces end on, read on the rim's routing) reads as
-before. The Zero-run reading is this branch's, not the ruling's: the
-three-arm text says the pair holds its tangency on the first order, and
-says nothing of where a bound goes against the other carrier, which the
-sector codes need (holding every bound `On` there leaves an all-`On`
-record, sweep `sheets_part_on_slanted_rims`).
+The glued-pair index reads each glued tangency's run off the locus the
+door kept, at rest, over the span both faces' extents share along it
+(`boolean::tangent_extent`, through `touch_reach_of`, the reader the glue
+door and the at-rest table call), and hands it to the sector readings as
+`sectors::SecondArm` (`GluedPairs::shared_run`, `GluedPairs::touch`).
+How `sectors::tangent_relative_side` levers it is the next section's: the
+first pass of this branch levered every bound at the pair's run, the
+greater side, and read a Zero run at the bound's own reach, which the
+FULL review refused.
 
 The readers it reaches: the tangent lump at its three callers (`recl.rs`
 edge–edge flank and edge–sector flanker, `vtxfac.rs` flat sector); the
@@ -108,3 +98,36 @@ the reading's level: topo
 `boolean::tests::a_bound_past_the_other_face_reads_the_sliver_escalation_at_the_shared_run`.
 Whether an oblique bound should lever at run/|sin θ| is the review's
 question to weigh. No pose was built.
+
+## 2026-12-20 — the per-side arm, and a true Zero run abstains (PR 9565, fix passes 1 and 2)
+
+After the FULL review and Ev's answer on PR 9565 (tier 3′: "A reading
+of one direction off the locus is levered at how far both faces run that
+way; a face pair that does not both run there does not decide it"):
+
+- **The per-side arm.** Each bound's direction is decided to one side
+  of the locus (`bool_tangent_bound_side_of_locus`, levered at the
+  bound's own reach), and it reads that side's run
+  (`geom_brep::shared_run_by_side`, `sectors::SideArm`). The pair's run,
+  the greater side, stays the census's and the table's.
+- **A true Zero run on the bound's side abstains**
+  (`sectors::SideRead::Abstains`). The line cone's membership hands the
+  sheet nothing and takes it as no parity reference
+  (`link::Cone::reads_given_departed`'s `unreferenced`). It still
+  crosses the sheet, since parity needs every face. The other readers
+  hold `On` as a marked interim
+  (`a-zero-run-bound-holds-on-where-its-reader-cannot-reach-the-neighbouring-cell`).
+- **Case N** (faces that share no length of the locus,
+  `SharedRun::NoLength`) and pairs with no kept locus read at the
+  bound's own reach as a stand-in (`SecondArm::OwnReach`;
+  `a-touch-at-a-point-of-the-locus-levers-its-sector-readings-at-a-bounds-own-reach`,
+  `a-tangency-the-door-keeps-no-locus-for-levers-its-sector-readings-at-a-bounds-own-reach`).
+- **Introduced by the per-side arm**, filed as
+  `an-oblique-bound-is-levered-short-at-the-bare-run`: an oblique
+  bound is levered at the bare run, and the lean is decided at the
+  bound's own reach.
+
+Pins: topo `boolean::tests::a_bound_reads_its_own_sides_run`,
+`boolean::tests::a_true_zero_run_gives_a_bound_no_side_at_any_reach`,
+geom-brep `shared_run::tests::each_side_reads_its_own_run_and_the_pair_the_greater`,
+and the rewritten `sectors` `tangent_lump_is_three_outcome_honest_on_the_arm`.

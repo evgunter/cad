@@ -328,8 +328,10 @@ pub struct TouchReach<T: geom_core::Real> {
 enum SecondArm<T: geom_core::Real> {
     /// A sagitta levered at this length off the locus.
     Beside(geom_core::Lever<T>),
-    /// The faces meet only on the locus: no second order is read, and
-    /// the pair holds its tangency on the first-order readings.
+    /// No second order along the locus is read, and the pair holds its
+    /// tangency on the first-order readings: the faces' run off it is
+    /// Zero, or their interiors share no length of it and cross it at a
+    /// point (`SharedRun::NoLength`).
     LocusOnly,
     /// The faces' run off the locus is in the band: the second order
     /// reads in band.

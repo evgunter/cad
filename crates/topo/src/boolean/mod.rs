@@ -2634,7 +2634,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
             return None;
         }
         let run = self.shared_run(o1, f1, o2, f2)?;
-        if matches!(run.pair, geom_brep::SharedRun::NoLength) {
+        if matches!(run, GluedRun::NoLength) {
             return None;
         }
         Some(sectors::TangentTouch {
@@ -9201,13 +9201,7 @@ fn tangent_extent<T: geom_brep::ScalarLanes>(
     let faces = faces_meet((a, fa), (b, fb), band)?;
     let reach = meet_ball(&faces.meet)?;
     let across = match kept {
-        Some((locus, span)) => {
-            let read = touch_reach_of(&faces, (&locus, span), band)?;
-            Some(GluedRun {
-                pair: read.across,
-                sides: read.sides,
-            })
-        }
+        Some((locus, span)) => Some(GluedRun::of(&touch_reach_of(&faces, (&locus, span), band)?)),
         None => None,
     };
     Ok(carrier_pair::PairExtent { reach, across })
@@ -9384,16 +9378,34 @@ pub(in crate::boolean) fn touch_reach_of<T: geom_brep::ScalarLanes>(
 }
 
 /// **How far a glued tangency's two faces both run off the locus the door
-/// kept** ([`GluedPairs::shared_run`]): the pair's run, the greater side
-/// ([`geom_brep::shared_run()`]), which its census and table read, and
-/// each side's, where the faces' runs read, which a reading of one
-/// direction off the locus is levered at.
+/// kept, side by side** ([`GluedPairs::shared_run`]): the arm a sector
+/// reading of one direction off the locus is levered at
+/// ([`sectors::SecondArm`]). The pair's own run, the greater side, is
+/// the census's and the table's ([`contact_verify::TouchReach`]).
 #[derive(Clone, Copy, Debug)]
-pub(in crate::boolean) struct GluedRun<T: geom_core::Real> {
-    /// The pair's run.
-    pub(in crate::boolean) pair: geom_brep::SharedRun<T>,
-    /// Each side's run.
-    pub(in crate::boolean) sides: Option<RunSides<T>>,
+pub(in crate::boolean) enum GluedRun<T: geom_core::Real> {
+    /// The faces' runs read: each side's run.
+    Sides(RunSides<T>),
+    /// The faces share no length of the locus
+    /// ([`geom_brep::SharedRun::NoLength`]).
+    NoLength,
+    /// The pair's run is in the sliver band where the faces' runs, or the
+    /// line's crossings, are read.
+    InBand(Indeterminate),
+    /// The run does not read, or straddles.
+    Unread,
+}
+
+impl<T: geom_core::Real> GluedRun<T> {
+    /// The glued run a touch's reach reads ([`touch_reach_of`]).
+    pub(in crate::boolean) fn of(reach: &contact_verify::TouchReach<T>) -> Self {
+        match (reach.sides, reach.across) {
+            (Some(sides), _) => Self::Sides(sides),
+            (None, geom_brep::SharedRun::NoLength) => Self::NoLength,
+            (None, geom_brep::SharedRun::InBand(diag)) => Self::InBand(diag),
+            (None, _) => Self::Unread,
+        }
+    }
 }
 
 /// **How far two faces both run off a locus on each side of it**
@@ -11286,10 +11298,7 @@ mod tests {
             dir: geom_core::UnitVec3::exact_z(),
         });
         let reach = touch_reach_of(&faces, (&line, (0.2, 0.8)), band).unwrap();
-        let run = GluedRun {
-            pair: reach.across,
-            sides: reach.sides,
-        };
+        let run = GluedRun::of(&reach);
         let read = DeclarationRead::Spent(GlueClass::Tangent);
         let second = sectors::SecondArm::of(Some(run), read).expect("a definite run");
         let sectors::SecondArm::Sides { runs, .. } = second else {
@@ -11345,6 +11354,61 @@ mod tests {
         );
     }
 
+    /// **A bound reads its own side's run** (tier 3′; the delta review of
+    /// PR 9565's probe). The near-equal bore at δ ten thousand bands, the
+    /// wall on one side of the ruling only (u ∈ [0, 0.5]), the bore's sheet
+    /// on both (±0.5): the sagitta at a half-radian run is definite. Across
+    /// the ruling toward the wall's side both faces run: a side. Toward the
+    /// other only the bore runs: the touch abstains. A swap of the two
+    /// sides of `geom_brep::shared_run_by_side` turns both round.
+    #[test]
+    fn a_bound_reads_its_own_sides_run() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let d = 1e4 * band.escalate();
+        let ((a, fa), (b, fb)) = near_equal_bore(d, ((0.0, 0.5), (-0.5, 0.5)), 0.0);
+        let faces = faces_meet((&a, fa), (&b, fb), band).unwrap();
+        let line = geom::Curve3::Line(geom::Line {
+            origin: Point3::new(1.0, 0.0, 0.0),
+            dir: geom_core::UnitVec3::exact_z(),
+        });
+        let reach = touch_reach_of(&faces, (&line, (0.2, 0.8)), band).unwrap();
+        let read = DeclarationRead::Spent(GlueClass::Tangent);
+        let second =
+            sectors::SecondArm::of(Some(GluedRun::of(&reach)), read).expect("the run reads");
+        let wall = a.proven_face(fa).surface().unwrap();
+        let bore = b.proven_face(fb).surface().unwrap();
+        let bore_out = geom_brep::OutwardNormal::from_chart(
+            geom_core::Vec3::new(1.0, 0.0, 0.0),
+            geom_brep::FaceSense::of_same_sense(false),
+        );
+        let p = Point3::new(1.0, 0.0, 0.5);
+        let at = |dir: f64| {
+            sectors::tangent_relative_side(
+                wall,
+                bore,
+                bore_out,
+                p,
+                geom_core::Vec3::new(0.0, dir, 0.0),
+                (second, geom_core::test_support::fixture_lever(0.5)),
+                read,
+                band,
+            )
+        };
+        assert!(
+            matches!(
+                at(1.0),
+                Ok(sectors::SideRead::Side(SideCode::In | SideCode::Out))
+            ),
+            "+y: both faces run that way: {:?}",
+            at(1.0)
+        );
+        assert_eq!(
+            at(-1.0).unwrap(),
+            sectors::SideRead::Abstains,
+            "-y: only the bore runs"
+        );
+    }
+
     /// **A true Zero run gives a bound no side** (tier 3′; the FULL review
     /// of PR 9565's probe). The near-equal bore at δ ten thousand bands,
     /// the wall on one side of the ruling and the bore's sheet on the
@@ -11370,14 +11434,8 @@ mod tests {
             reach.across
         );
         let read = DeclarationRead::Spent(GlueClass::Tangent);
-        let second = sectors::SecondArm::of(
-            Some(GluedRun {
-                pair: reach.across,
-                sides: reach.sides,
-            }),
-            read,
-        )
-        .expect("the run reads");
+        let second =
+            sectors::SecondArm::of(Some(GluedRun::of(&reach)), read).expect("the run reads");
         let wall = a.proven_face(fa).surface().unwrap();
         let bore = b.proven_face(fb).surface().unwrap();
         let bore_out = geom_brep::OutwardNormal::from_chart(

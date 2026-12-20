@@ -19,9 +19,11 @@ pair that does not both run there does not decide it"). The side comes
 from the other body's cell that does lie beside the bound. The line
 cone's membership (`recl.rs`, `resolve_edge_edge`) has that cell in hand
 and hands the cone nothing for the abstaining sheet. If every sheet
-abstains, it refuses `ClassificationInvariant`. The tangent lump
-(`sectors::tangent_lump`) passes an abstaining bound and refuses
-`ClassificationInvariant` where both abstain.
+abstains, it refuses `ClassificationInvariant`. It also takes the sheet as no parity reference.
+It cannot drop the sheet from the cone: the parity reading crosses every
+face of the cone, and a dropped face would change the count. An `On` or
+in-band reading the cone leaves on an abstained sheet refuses, naming
+the abstention.
 
 Where the reader cannot yet reach that cell, the bound holds `On` as an
 interim (`sectors::TouchSide::FirstOrder`'s doc). Its departure, read
@@ -33,6 +35,10 @@ after it, is a stand-in that holds in band:
   germ); and `recl.rs` `flank_keys` (edge–sector site and bisector graze).
 - `recl.rs` `recl_sectors`'s coincident-record descent, which holds the
   bound `On` and reads no departure.
+- `sectors::tangent_lump` (at its three callers, `recl.rs` ×2 and
+  `vtxfac.rs`). It holds one face, so it passes the bound as `On`: a
+  sector whose bounds all abstain lumps on its senses, as an exact zero
+  does (delta review of PR 9565, m4).
 
 ## Owed
 

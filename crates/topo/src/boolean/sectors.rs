@@ -1039,9 +1039,10 @@ pub(super) type LumpBounds<T> = ([(Vec3<T>, Lever<T>); 2], Result<SecondArm<T>, 
 /// Verdicts: a bound definitely curving into the other body's
 /// material ⇒ `In`; definitely away ⇒ `Out`; otherwise an in-band
 /// bound escalates (an osculating pair is a sliver at this ε — F6),
-/// and both bounds at an EXACT second-order zero, or held at first order
-/// where the faces meet only on the locus ([`tangent_relative_side`]),
-/// are an osculating sector, locally conformal to every order the kernel
+/// and both bounds at an EXACT second-order zero, or held `On` where the
+/// touch does not decide them ([`SideRead::Abstains`], an interim: the
+/// lump holds one face and cannot reach the other body's cell beside the
+/// bound), are an osculating sector, locally conformal to every order the kernel
 /// measures over its reach, so it lumps as a one-carrier pair does under
 /// the pair's sense bit (`sector_outward` against `other_outward`, levered at
 /// `arm`: opposed the Eq. 15.3 ⁻ lump, aligned the ⁺).
@@ -1098,9 +1099,6 @@ pub(super) fn tangent_lump<T: Decide>(
     // Both bounds are read, and every bound that shows a side must show
     // one side ([`climb_agreeing`]); an in-band bound is kept, refusing
     // only where neither shows one.
-    // A bound the touch does not decide passes; where it decides
-    // neither, nothing here gives the sector a side.
-    let abstained = core::cell::Cell::new(0_usize);
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let climbed = climb_agreeing(
         bounds,
@@ -1114,22 +1112,16 @@ pub(super) fn tangent_lump<T: Decide>(
             read,
             band,
         ) {
-            Ok(SideRead::Abstains) => {
-                abstained.set(abstained.get() + 1);
-                Rung::Passes
-            }
-            Ok(SideRead::Side(SideCode::On)) => Rung::Passes,
+            // An interim: at a Zero run, On means this face does not
+            // decide the bound, and the lump, holding one face, cannot
+            // reach the other body's cell that does (row
+            // `a-zero-run-bound-holds-on-where-its-reader-cannot-reach-the-neighbouring-cell`).
+            Ok(SideRead::Abstains | SideRead::Side(SideCode::On)) => Rung::Passes,
             Ok(SideRead::Side(code)) => Rung::Answers(code),
             Err(escalation) => Rung::InBand(escalation),
         },
         PartialEq::eq,
     );
-    if abstained.get() == bounds.len() {
-        return Err(BooleanError::ClassificationInvariant {
-            what: "a tangent sector's touch decides neither of its bounds: its faces do not \
-                   both run off the locus on either bound's side",
-        });
-    }
     match climbed {
         Err(_) => Err(BooleanError::ClassificationInvariant {
             what: "a tangent sector's two bounds curve to opposite sides",
@@ -1372,7 +1364,7 @@ pub(super) fn tangent_relative_side<T: Decide>(
     };
     // Which side of the locus the direction leaves to, over its reach.
     let lean = crate::validate::decide(
-        "tangent_bound_side_of_locus",
+        "bool_tangent_bound_side_of_locus",
         Margin::levered(d_hat.dot(across), reach),
         band,
     )
@@ -1495,23 +1487,17 @@ impl<T: geom_core::Real> SecondArm<T> {
         run: Option<super::GluedRun<T>>,
         read: DeclarationRead,
     ) -> Result<Self, BooleanError> {
-        let Some(run) = run else {
-            return Ok(Self::OwnReach);
-        };
-        if let Some(sides) = run.sides {
-            return Ok(Self::Sides {
+        use super::GluedRun;
+        match run {
+            Some(GluedRun::Sides(sides)) => Ok(Self::Sides {
                 across: sides.across,
                 runs: sides.runs.map(SideArm::of),
-            });
-        }
-        match run.pair {
-            geom_brep::SharedRun::NoLength => Ok(Self::OwnReach),
-            geom_brep::SharedRun::InBand(diag) => {
+            }),
+            None | Some(GluedRun::NoLength) => Ok(Self::OwnReach),
+            Some(GluedRun::InBand(diag)) => {
                 Err(BooleanError::coincidence(Coincide::TangentSide, read, diag))
             }
-            geom_brep::SharedRun::Arm(_)
-            | geom_brep::SharedRun::Straddles
-            | geom_brep::SharedRun::Unread(_) => Err(BooleanError::TangencyUnsupported),
+            Some(GluedRun::Unread) => Err(BooleanError::TangencyUnsupported),
         }
     }
 
@@ -3640,10 +3626,13 @@ pub(super) enum TouchSide {
     /// ([`InBandDeparture::Holds`]).
     ///
     /// At a Zero run, On means this face does not decide the bound; the
-    /// departure read after it is a stand-in until the touch abstains: a
+    /// departure read after it is a stand-in until the touch abstains. A
     /// reader that cannot yet reach the other body's cell beside the bound
-    /// takes [`TouchSide::Abstains`] as this (rows
-    /// `a-zero-run-bound-holds-on-where-its-reader-cannot-reach-the-neighbouring-cell`).
+    /// takes [`TouchSide::Abstains`] as this: [`side_read`] reads the
+    /// bound's curve departure after it, holding in band, while
+    /// `recl_sectors`'s coincident-record descent holds the bound `On`
+    /// and reads no departure; the tangent lump passes the bound. Row
+    /// `a-zero-run-bound-holds-on-where-its-reader-cannot-reach-the-neighbouring-cell`.
     FirstOrder,
     /// The bound tied at first order, on a side of the locus the two faces
     /// do not both run on: the touch does not decide it
@@ -6511,19 +6500,19 @@ mod tests {
             "the bound along −x reads its own side's run, which shows"
         );
         // A side the faces do not both run on reads no second order: a
-        // bound there is not decided by the touch, and a sector whose
-        // bounds are all there has no side from it.
+        // bound there is not decided by the touch. The lump holds it On
+        // as an interim, so a sector whose bounds are all there lumps on
+        // its senses, as an exact zero does.
         let diagonal = Vec3::new(1.0, 1.0, 0.0);
-        assert!(
-            matches!(
-                lump_at(
-                    [(x, lever(1.0)), (diagonal, lever(1.0))],
-                    sides([SideArm::Zero, beside(0.5)]),
-                    0.5
-                ),
-                Err(BooleanError::ClassificationInvariant { .. })
-            ),
-            "a sector whose touch decides neither bound refuses typed"
+        assert_eq!(
+            lump_at(
+                [(x, lever(1.0)), (diagonal, lever(1.0))],
+                sides([SideArm::Zero, beside(0.5)]),
+                0.5
+            )
+            .unwrap(),
+            SideCode::In,
+            "a sector whose touch decides neither bound lumps on its senses (interim)"
         );
         assert_eq!(
             lump_at(
@@ -6550,10 +6539,7 @@ mod tests {
         );
         // A run that does not read: refused typed, no bound's reach
         // standing in.
-        let unread = super::super::GluedRun {
-            pair: geom_brep::SharedRun::Unread(geom_brep::RunUnread::Kind),
-            sides: None,
-        };
+        let unread = super::super::GluedRun::Unread;
         assert!(
             matches!(
                 lump(

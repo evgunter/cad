@@ -5,8 +5,11 @@
 //! Two faces tangent along a line, or round a coaxial circle, part where
 //! they run beside each other off the locus. On each side of it, the
 //! lesser of the two faces' runs across it, in the plane they share
-//! there, is how far both run that way, and the arm is the greater of the
-//! two sides ([`shared_run()`]).
+//! there, is how far both run that way. The pair's arm, which its
+//! census and table read, is the greater of the two sides
+//! ([`shared_run()`]); a reading of one direction off the locus is
+//! levered at its own side's run ([`shared_run_by_side()`]), decided from
+//! the same ends and allowances.
 //!
 //! A face's run on a side is its **first exit**: how far its own sheet
 //! runs from the locus, square to it in the chart, before it crosses its
@@ -83,7 +86,9 @@ impl<T: Real> SagittaArm<T> {
     }
 }
 
-/// **What [`shared_run()`] read.**
+/// **What [`shared_run()`] read**, and what a reader of the locus's runs
+/// reads before it: [`SharedRun::NoLength`], minted by the caller that
+/// reads where the two faces' boundaries cross a tangent line.
 #[derive(Clone, Copy, Debug)]
 pub enum SharedRun<T: Real> {
     /// The run, decided alike at both ends of its enclosure.
@@ -100,7 +105,8 @@ pub enum SharedRun<T: Real> {
     /// The two faces' interiors share no length of a tangent line: they
     /// meet only where they cross it, at a point. Not a run that is Zero,
     /// which is two faces sharing a length of the locus and running off
-    /// it on opposite sides.
+    /// it on opposite sides. Never minted here: the caller that reads the
+    /// line's runs through both faces mints it, as it reads none.
     NoLength,
 }
 
@@ -2252,6 +2258,76 @@ mod tests {
             "a run of 0.6·Kε off the line is in band: {:?}",
             line_run(&sliver, &sliver_up)
         );
+    }
+
+    /// **Each side reads its own run** ([`shared_run_by_side`]): across
+    /// the line along `y`, a face running 0.5 one way and 0.3 the other
+    /// against one running 0.2 one way and 0.4 the other share 0.2 along
+    /// `across` and 0.3 against it, and the pair's run is the greater,
+    /// 0.3. A face on one side only leaves the other side Zero. A swap of
+    /// the two sides reads 0.3 along and 0.2 against.
+    #[test]
+    fn each_side_reads_its_own_run_and_the_pair_the_greater() {
+        let line = Line {
+            origin: Point3::new(0.0, 0.0, 0.0),
+            dir: UnitVec3::exact_z(),
+        };
+        let locus = RunLocus::line(line, Vec3::new(1.0, 0.0, 0.0));
+        let t = locus.across();
+        let sides = |a: &Cover<f64>, b: &Cover<f64>| {
+            shared_run_by_side(
+                (
+                    FaceRun::of_support(a, t, 0.0),
+                    FaceRun::of_support(b, t, 0.0),
+                ),
+                &locus,
+                band(),
+            )
+        };
+        let length = |run: SharedRun<f64>| match run {
+            SharedRun::Arm(arm) => arm.beside().map(|(near, _)| near.length()),
+            other => panic!("a run that reads: {other:?}"),
+        };
+        // `t` points along −y or +y; read each slab's runs that way.
+        let sign = t.y.signum();
+        let slab_runs = |along: f64, against: f64| {
+            let (lo, hi) = if sign > 0.0 {
+                (-against, along)
+            } else {
+                (-along, against)
+            };
+            slab([0.0, lo, -1.0], [0.0, hi, 1.0])
+        };
+        let a = slab_runs(0.5, 0.3);
+        let b = slab_runs(0.2, 0.4);
+        let [along, against] = sides(&a, &b);
+        assert!(
+            (length(along).unwrap() - 0.2).abs() < 1e-12,
+            "along: {along:?}"
+        );
+        assert!(
+            (length(against).unwrap() - 0.3).abs() < 1e-12,
+            "against: {against:?}"
+        );
+        let pair = shared_run(
+            (
+                FaceRun::of_support(&a, t, 0.0),
+                FaceRun::of_support(&b, t, 0.0),
+            ),
+            &locus,
+            band(),
+        );
+        assert!(
+            (length(pair).unwrap() - 0.3).abs() < 1e-12,
+            "pair: {pair:?}"
+        );
+        let one_side = slab_runs(0.5, 0.0);
+        let [along, against] = sides(&one_side, &b);
+        assert!(
+            (length(along).unwrap() - 0.2).abs() < 1e-12,
+            "along: {along:?}"
+        );
+        assert_eq!(length(against), None, "against: Zero, {against:?}");
     }
 
     /// **An exact torus kiss reads Zero, not refusing on its boundaries'

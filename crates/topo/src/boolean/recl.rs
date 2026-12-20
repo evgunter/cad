@@ -1872,7 +1872,9 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         let mut given = Vec::with_capacity(from.len());
         let mut departed = Vec::new();
         let mut on = vec![None; from.len()];
-        let mut abstained = 0;
+        // The sheets whose glued touch does not decide the bound: crossed
+        // by the cone's parity as every sheet is, never its reference.
+        let mut abstained = Vec::new();
         for (k, sheet) in from.iter().enumerate() {
             let side = match sheet {
                 Sheet::Sector(oi) => {
@@ -1893,10 +1895,11 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                         super::sectors::Departed::Touch(read) => Some(read.code),
                         super::sectors::Departed::Curve(departure) => departure,
                         // The glued touch does not decide the bound: the
-                        // sheet is handed nothing, and the cells beside the
-                        // bound decide it.
+                        // sheet is handed nothing and is no parity
+                        // reference, and the cells beside the bound decide
+                        // it.
                         super::sectors::Departed::Abstains => {
-                            abstained += 1;
+                            abstained.push(k);
                             continue;
                         }
                     };
@@ -1917,7 +1920,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
             };
             given.extend(side.map(|side| (k, side)));
         }
-        if abstained == from.len() {
+        if abstained.len() == from.len() {
             return Err(BooleanError::ClassificationInvariant {
                 what: "every sheet of a line cone abstains on a flanker's bound: no cell of the \
                        other solid lies beside it",
@@ -1931,8 +1934,32 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         // that limit; and where no gate's margin refused (a reference a
         // tighter band may give, an unplaced crossing), the line's faces
         // too close to place it.
+        // The cone left the representative on, or in band of, a sheet
+        // whose glued touch abstained: that touch does not decide the
+        // bound, and no cell beside it did.
+        let abstained_on = |k: usize, diag: Option<geom_core::Indeterminate>| {
+            let Sheet::Sector(oi) = from[k] else {
+                unreachable!("only a sheet of the other solid's sectors abstains")
+            };
+            let (own_face, other_face) = (secs_of(own)[own_idx].face, secs_of(other)[oi].face);
+            let read = declared.read(
+                &[(operand_of(own), own_face, operand_of(other), other_face)],
+                Coincide::TangentSide,
+                &[],
+            );
+            match diag {
+                Some(diag) => BooleanError::coincidence(Coincide::TangentSide, read, diag),
+                None => BooleanError::ClassificationInvariant {
+                    what: "a line cone read a representative on a sheet whose glued touch does \
+                           not decide it, and no cell beside it decided it",
+                },
+            }
+        };
         let unread_of = |cause: crate::link::Unread<T::Value>| {
             use crate::link::Unread;
+            if let Some(k) = cause.sector().filter(|k| abstained.contains(k)) {
+                return abstained_on(k, cause.escalation_as(band));
+            }
             let sheet = cause.sector().map(|k| from[k]);
             let escalation = cause.escalation_as(band);
             if let Some(why) = line_unread_of(&cause, escalation.is_some()) {
@@ -1956,7 +1983,8 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
             reach.projected(),
         )
         .map_err(unreached)?;
-        match cone.reads_tied_departed(at, &given, &departed, band) {
+        match cone.reads_tied_departed(at, &given, (&departed, &abstained), band) {
+            Ok(Material::On(k)) if abstained.contains(&k) => Err(abstained_on(k, None)),
             Ok(Material::In) => Ok(true),
             Ok(Material::Out) => Ok(false),
             Ok(Material::Boundary) => Err(unread(super::LineUnread::Along)),
