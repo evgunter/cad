@@ -4776,3 +4776,13 @@ PR 9657 (the form's remainder bound) merged as `64090b2716`, on the orchestrator
 - the meet's second-seed loss in the body;
 - the differential re-run on one ask set per seed: single band 14 and 11 lost, meet 0 and 0, on the implementer's draws.
 The implementer also found that an overflowed natural enclosure does certify, and corrected two docs that said it does not. `gate ok` was red on main's census drift only (annotated on the PR). It was a single review, so it has no experiment row. The sessions are archived.
+
+## 2026-12-20 20:40 — PR 9650 merged
+
+PR 9650 (check 6 reads spline faces) merged as `06ac8be789`, with its second-reviewer row `docs/second-reviewer-log/rows/PR-9650.md` as the last commit (arm FF, final tally 0: no MAJOR in any round). The orchestrator read the last small commit set at `ee4be5859e`, green at every step including `gate ok`. In it:
+- the piece cap reads the stored chains first and counts only curved pieces;
+- a rung is cut whole or not at all, and past the cap the finest rung reached answers;
+- the 5000-gon row is on, and a row holds a face still in band at the cap to `Undecided`;
+- the mutant table names the rows that see the lever mutants;
+- the collapsed-side row gains the band-scale chart as a third way to lose the lever.
+The collapsed-side gap stays open as `work/boxfinish/a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it.md` (P1). All three sessions are archived.
