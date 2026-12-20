@@ -2731,6 +2731,20 @@ pub(crate) mod must_carry_fixtures {
         )
     }
 
+    /// The stations' class with no bound carrying it across the edge:
+    /// the reading the rule gives a span it cannot carry.
+    pub(crate) fn span() -> MustCarryEscalation {
+        MustCarryEscalation::at(
+            MustCarryRung::Span,
+            Indeterminate {
+                margin: MarginDiag::value(-0.5),
+                band: band(),
+                predicate: Some("wedge_chart_span"),
+                terminal_sliver: false,
+            },
+        )
+    }
+
     fn z_axis() -> Curve3<f64> {
         Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_z())
     }

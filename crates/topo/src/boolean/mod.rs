@@ -4934,6 +4934,15 @@ pub enum BooleanError {
         /// reads a corner.
         stations: Option<geom_brep::MixedStations>,
     },
+    /// A smooth seam of the result reads smooth at every station of the
+    /// must-carry rule, and the kernel holds no bound that carries that
+    /// class across the seam between them
+    /// ([`geom_brep::MustCarryRung::Span`]): a limit of the kernel, which
+    /// no move of the operands reaches.
+    SeamUnspanned {
+        /// The reading's diagnostic.
+        diag: Indeterminate,
+    },
     /// One distributed component carries section faces of both sides
     /// (kernel bug, loudly).
     ///
@@ -5416,6 +5425,8 @@ pub enum BooleanErrorKind {
     EdgeUndescribed,
     /// [`BooleanError::MixedSeam`].
     MixedSeam,
+    /// [`BooleanError::SeamUnspanned`].
+    SeamUnspanned,
     /// [`BooleanError::TornComponent`].
     TornComponent,
     /// [`BooleanError::ShellWitnessExhausted`].
@@ -5692,6 +5703,7 @@ impl BooleanError {
             Self::SplitLineage(_) => BooleanErrorKind::SplitLineage,
             Self::EdgeUndescribed { .. } => BooleanErrorKind::EdgeUndescribed,
             Self::MixedSeam { .. } => BooleanErrorKind::MixedSeam,
+            Self::SeamUnspanned { .. } => BooleanErrorKind::SeamUnspanned,
             Self::TornComponent { .. } => BooleanErrorKind::TornComponent,
             Self::ShellWitnessExhausted { .. } => BooleanErrorKind::ShellWitnessExhausted,
             Self::CoincidentShell { .. } => BooleanErrorKind::CoincidentShell,
@@ -5831,7 +5843,8 @@ impl BooleanError {
             | Self::SlitFaceClosesMidSlit { .. }
             | Self::LineWedges { .. }
             | Self::TouchesItself { .. }
-            | Self::ToolSeatUnread { .. } => Ok(Refusal::Limit),
+            | Self::ToolSeatUnread { .. }
+            | Self::SeamUnspanned { .. } => Ok(Refusal::Limit),
             Self::Band(_)
             | Self::NonManifoldResult { .. }
             | Self::UnrepresentableResult
@@ -6880,6 +6893,18 @@ impl BooleanError {
                 "a seam of the result reads smooth at its witness but a corner at every \
                  station along it. Recourse: {}",
                 refusal_routes::SEAM_WEDGE.lever
+            ),
+            Self::SeamUnspanned { diag } => write!(
+                f,
+                "{}",
+                geom_brep::recourse::undecided_at(
+                    diag,
+                    "whether a seam of the result stays smooth between the points it is read at",
+                    at.map(|at| geom_brep::recourse::not_yet(
+                        geom_brep::recourse::RefusedArm::Undecided(diag),
+                        at,
+                    )),
+                )
             ),
             Self::TornComponent { operand, shell } => write!(
                 f,
@@ -12964,6 +12989,14 @@ mod tests {
                 edge: EdgeKey::default(),
                 stations: None,
             },
+            BooleanError::SeamUnspanned {
+                diag: Indeterminate {
+                    margin: geom_core::MarginDiag::value(-0.5),
+                    band: Band::new(1e-9, 1e-8).unwrap(),
+                    predicate: Some("wedge_chart_span"),
+                    terminal_sliver: false,
+                },
+            },
             BooleanError::TornComponent {
                 operand: Operand::A,
                 shell: ShellKey::default(),
@@ -13123,6 +13156,7 @@ mod tests {
                 BooleanErrorKind::SplitLineage => "SplitLineage",
                 BooleanErrorKind::EdgeUndescribed => "EdgeUndescribed",
                 BooleanErrorKind::MixedSeam => "MixedSeam",
+                BooleanErrorKind::SeamUnspanned => "SeamUnspanned",
                 BooleanErrorKind::TornComponent => "TornComponent",
                 BooleanErrorKind::ShellWitnessExhausted => "ShellWitnessExhausted",
                 BooleanErrorKind::CoincidentShell => "CoincidentShell",

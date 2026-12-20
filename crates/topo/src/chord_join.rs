@@ -599,6 +599,17 @@ pub enum JoinError {
         /// The sagitta's diagnostic.
         diag: Indeterminate,
     },
+    /// Every station of the must-carry rule over the ruling reads the
+    /// split plane tangent to the face, and the kernel holds no bound that
+    /// carries that class across the ruling between them
+    /// ([`geom_brep::MustCarryRung::Span`]): a limit of the kernel, which
+    /// no move of the cut reaches.
+    TangentChordUnspanned {
+        /// The curved face the ruling divides.
+        face: FaceKey,
+        /// The reading's diagnostic.
+        diag: Indeterminate,
+    },
     /// A station of the must-carry rule read the tangent ruling a
     /// corner ([`geom_brep::MustCarryRefusal::Refuted`]), against the
     /// section table's tangent verdict: the two readings disagree, so
@@ -696,7 +707,8 @@ impl JoinError {
             | Self::OpenConicChord { .. }
             | Self::RunEdgeCarrierUnsupported { .. }
             | Self::SectionArcTangent { .. }
-            | Self::SingleSiteSectionLoop { .. } => Ok(Refusal::Limit),
+            | Self::SingleSiteSectionLoop { .. }
+            | Self::TangentChordUnspanned { .. } => Ok(Refusal::Limit),
             // A kernel fault, a corruption, two readings that disagree.
             Self::SectionLoopMixed { .. }
             | Self::CutInvariant { .. }
@@ -1121,6 +1133,15 @@ impl JoinError {
                 diag.undecided(
                     "whether a cut is tangent to a curved face along a ruling",
                     diag.ending(JOIN_RECOURSE)
+                )
+            ),
+            Self::TangentChordUnspanned { diag, .. } => write!(
+                f,
+                "{}",
+                diag.undecided(
+                    "whether a cut is tangent to a curved face along all of a ruling, between \
+                     the points it is read at",
+                    geom_core::NOT_YET_ENDING
                 )
             ),
             Self::TangentChordBendEscalated { diag, .. } => write!(
@@ -2709,10 +2730,11 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
                         geom_brep::MustCarryRung::Bend => {
                             JoinError::TangentChordBendEscalated { face, diag }
                         }
-                        geom_brep::MustCarryRung::Arm
-                        | geom_brep::MustCarryRung::Wedge
-                        | geom_brep::MustCarryRung::Span => {
+                        geom_brep::MustCarryRung::Arm | geom_brep::MustCarryRung::Wedge => {
                             JoinError::TangentChordEscalated { face, diag }
+                        }
+                        geom_brep::MustCarryRung::Span => {
+                            JoinError::TangentChordUnspanned { face, diag }
                         }
                     }
                 },
