@@ -11049,7 +11049,7 @@ impl ChartCurve {
     }
 
     /// The row's box over `t` on both axes, before any frame: the hull
-    /// of each lap's box, moved by that lap's shift ([`Self::laps`]).
+    /// of each lap's box, moved by that lap's shift ([`Self::reduced`]).
     /// `None` past its span where it is not read there, or where a box's
     /// ends do not certify ([`bounds`]).
     fn raw(&self, t: Interval) -> Option<[Interval; 2]> {
