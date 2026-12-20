@@ -153,22 +153,44 @@ fn vertices_at<T: Scalar>(body: &Body<T>, at: &[Point3<f64>]) -> Vec<topo::Verte
         .collect()
 }
 
-/// Every pose of `body` is embedded. `body` holds a vertex at each of
-/// `collapse`'s points as built, so the row reads a collapsed side.
-fn embedded_at_its_side<T: Scalar>(shape: &str, body: &Body<T>, collapse: &[Point3<f64>]) {
+/// Every pose of `body` named in `only` (every pose where it is empty)
+/// is embedded, each pose asked and every one that is not named in the
+/// one failure. `body` holds a vertex at each of `collapse`'s points as
+/// built, so the row reads a collapsed side.
+fn embedded_at_its_side<T: Scalar>(
+    shape: &str,
+    body: &Body<T>,
+    collapse: &[Point3<f64>],
+    only: &[&str],
+) {
     assert_eq!(
         vertices_at(body, collapse).len(),
         collapse.len(),
         "{shape}: the loft holds its collapse vertices"
     );
-    for (pose, posed) in poses(body) {
-        let what = format!("{shape}, {pose}");
-        let got = verdict(&what, &posed);
-        assert!(
-            matches!(got, Embedding::Embedded),
-            "{what}: a wall against itself at its collapsed side is embedded: {got:?}"
-        );
-    }
+    let mut asked = 0;
+    let not: Vec<String> = poses(body)
+        .into_iter()
+        .filter(|(pose, _)| only.is_empty() || only.contains(pose))
+        .filter_map(|(pose, posed)| {
+            asked += 1;
+            let what = format!("{shape}, {pose}");
+            match verdict(&what, &posed) {
+                Embedding::Embedded => None,
+                got => Some(format!("{what}: {got:?}")),
+            }
+        })
+        .collect();
+    assert_eq!(
+        asked,
+        if only.is_empty() { 5 } else { only.len() },
+        "{shape}: every pose named is one of the five"
+    );
+    assert!(
+        not.is_empty(),
+        "a wall against itself at its collapsed side is embedded, in every pose:\n{}",
+        not.join("\n")
+    );
 }
 
 #[test]
@@ -177,28 +199,52 @@ fn a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_f64() {
         "a pinned corner",
         &pinned_corner::<f64>(),
         &[Point3::new(-1.0, -1.0, 0.0)],
+        &[],
     );
 }
 
-/// Pinned red at every ε: turned about a generic axis, the pinned
+/// The two poses where the pinned corner at `Interval` is embedded.
+#[test]
+fn a_pinned_corners_wall_is_embedded_at_interval_as_built_and_far_out() {
+    embedded_at_its_side(
+        "a pinned corner",
+        &pinned_corner::<Interval>(),
+        &[Point3::new(-1.0, -1.0, 0.0)],
+        &["as built", "a hundred units out"],
+    );
+}
+
+/// Pinned red at every ε, in each of the other three poses: the pinned
 /// corner's two walls at the pole refuse `Uncertified` on the departure
 /// arm (`work/embedsmooth/the-departure-arm-refuses-a-pinned-corners-pole-pair-at-interval-where-f64-holds-it.md`).
 #[test]
 fn a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval() {
+    let refused = "Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(6v1), \
+                   shared: Vertex(VertexKey(1v1)), arm: Departure })";
+    let says: Vec<String> = [
+        "turned about a generic axis",
+        "on non-dyadic coordinates",
+        "mirrored across a generic plane",
+    ]
+    .iter()
+    .map(|pose| format!("a pinned corner, {pose}: {refused}"))
+    .collect();
+    let says: Vec<&str> = says.iter().map(String::as_str).collect();
     test_utils::pinned_red::row(
         tol().eps(),
         &test_utils::pinned_red::EVERY_ROW,
         "a pinned corner's wall at Interval",
-        &[
-            "a pinned corner, turned about a generic axis:",
-            "Refused(Uncertified { a: FaceKey(3v1), b: FaceKey(6v1), \
-             shared: Vertex(VertexKey(1v1)), arm: Departure })",
-        ],
+        &says,
         || {
             embedded_at_its_side(
                 "a pinned corner",
                 &pinned_corner::<Interval>(),
                 &[Point3::new(-1.0, -1.0, 0.0)],
+                &[
+                    "turned about a generic axis",
+                    "on non-dyadic coordinates",
+                    "mirrored across a generic plane",
+                ],
             );
         },
     );
@@ -210,6 +256,7 @@ fn a_lunes_wall_is_embedded_at_its_collapsed_sides_at_f64() {
         "a lune",
         &lune::<f64>().unwrap_or_else(|e| panic!("the loft builds: {e}")),
         &[Point3::new(-1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)],
+        &[],
     );
 }
 
@@ -229,5 +276,57 @@ fn a_lune_is_refused_at_the_loft_door_at_interval() {
         ),
         Err(e) => panic!("the lune refuses at its arc's weight, not: {e:?}"),
         Ok(_) => panic!("the lune lofts at Interval: ask it in its five poses"),
+    }
+}
+
+/// `section` lofted through its images turned `angles` about the axis
+/// through `at` along `about`.
+fn wrapped(section: &sweep::Section, at: [f64; 3], about: [f64; 3], angles: &[f64]) -> Body<f64> {
+    let ms: Vec<Affine3<f64>> = angles
+        .iter()
+        .map(|&a| {
+            if a == 0.0 {
+                Affine3::identity()
+            } else {
+                turn_about(at, about, a)
+            }
+        })
+        .collect();
+    loft::<f64>(section, &ms).unwrap_or_else(|e| panic!("the wrapped loft builds: {e}"))
+}
+
+/// **A loft turning forward past a full turn crosses itself, and the
+/// question says so**: the lune and the pinned square lofted through
+/// their images turned 2.2, 4.4 and 6.6 about their hinges pass the loft
+/// door and tier 3, and their walls cross. The question reads `Crosses`,
+/// never `Embedded`: a certificate at the collapsed side lets the walk
+/// past the side to the crossing.
+#[test]
+fn a_loft_turning_past_a_full_turn_crosses_itself() {
+    let turns = [0.0, 2.2, 4.4, 6.6];
+    let section = vec![profile::test_support::bulge_loop(vec![
+        (Point2::new(-1.0, 0.0), 0.0),
+        (Point2::new(1.0, 0.0), core::f64::consts::FRAC_PI_8.tan()),
+    ])];
+    for (shape, body) in [
+        (
+            "a lune",
+            wrapped(&section, [0.0; 3], [1.0, 0.0, 0.0], &turns),
+        ),
+        (
+            "a pinned square",
+            wrapped(
+                &pinned_square(),
+                [-1.0, -1.0, 0.0],
+                [1.0, -1.0, 0.0],
+                &turns,
+            ),
+        ),
+    ] {
+        let got = verdict(shape, &body);
+        assert!(
+            matches!(got, Embedding::Crosses(..)),
+            "{shape} turned past a full turn crosses itself: {got:?}"
+        );
     }
 }

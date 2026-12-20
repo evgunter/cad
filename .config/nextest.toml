@@ -513,6 +513,9 @@ failure-output = "immediate-final"
 #    1.54 s  step-import::all a_spline_walls_pole_is_read_where_its_half_bands_meet::a_spline_domes_quarters_part_at_their_pole
 #    1.56 s  step-import::all a_spline_walls_pole_is_read_where_its_half_bands_meet::a_spline_dome_turned_off_its_quadrants_parts_at_its_pole
 #    1.61 s  step-import::all a_spline_walls_pole_is_read_where_its_half_bands_meet::a_moved_spline_dome_parts_at_its_pole
+# The whole dome, as imported and turned 30°, walked to `Embedded`
+# (fastest alone of two in the gate profile, locally):
+#    7.36 s  step-import::all a_spline_walls_pole_is_read_where_its_half_bands_meet::a_spline_dome_is_embedded_whole
 # The chamfer over rounded outlines, its strips and frustums meeting at
 # junctions: closed rims turned, moved and drawn in arc pieces, pockets,
 # open runs and the plate at the certified scalar, the adversarial rows,
@@ -1165,12 +1168,16 @@ failure-output = "immediate-final"
 # contacts, each read through the f64 measure five times and the stackup
 # once; the CI gate's alone time 0.252 s (a runner at 1.000x):
 #    0.25 s  editor-core::all gap_reads_vertex_and_edge_cells::real_bodies::a_gap_across_a_ridge_differentiates_between_its_sides
-# A loft wall against itself at its collapsed side, the pinned corner at
-# both scalars and the lune at f64, each in five poses (a local dev-profile
-# run):
-#    0.47 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_f64
-#    0.87 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval
-#    4.31 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_lunes_wall_is_embedded_at_its_collapsed_sides_at_f64
+# A loft wall against itself at its collapsed side walked to `Embedded`:
+# the pinned corner at f64 in five poses and at Interval in the three it
+# refuses (pinned red), the lune at f64 in five, and two lofts turned past
+# a full turn walked to their crossing. Fastest alone of two in the gate
+# profile, locally (the pinned corner at Interval's two embedded poses read
+# 0.15 s and stay in the default gate):
+#    0.26 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_f64
+#    0.28 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval
+#    2.86 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_lunes_wall_is_embedded_at_its_collapsed_sides_at_f64
+#    4.12 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_loft_turning_past_a_full_turn_crosses_itself
 # The class across a fold's members: seven scenes of three or four slabs,
 # each folded in every member order (13.15 s alone, a local debug run):
 #   13.15 s  topo::all a_class_across_members_is_read_in_no_order::every_member_order_of_each_scene_builds_or_refuses_alike
@@ -1575,7 +1582,7 @@ not (
   (binary_id(stl::all) & test(=review_m2_pr7::the_acceptance_exports_parse_back_honestly_and_never_drift)) |
   (binary_id(topo) & test(=review_d18_probes::d18_no_unreachable_message_can_impersonate_the_postcondition)) |
   (binary_id(sweep::all) & (test(=m5_pr12_fix_pass::f1_the_clearance_screen_is_conservative_by_direction_on_the_hexagon) | test(=pinch_faces_tessellate::a_face_through_two_vertices_on_one_point_tessellates) | test(=m5_pr12_fix_pass::the_oblique_corners_mesh) | test(=m5_pr12_fix_pass::f2_every_corner_face_of_a_hexagonal_prism_is_tier3_valid) | test(=m5_pr12_fix_pass::f4_an_oblique_trihedron_builds_and_passes_tier_3) | test(=a_loft_computes_its_walls_in_t::a_turning_sweep_at_interval_encloses_its_f64_sweep) | test(=self_intersection_proves_injectivity::a_flush_union_mirrored_across_a_generic_plane_holds))) |
-  (binary_id(sweep::all) & (test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_f64) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval) | test(=a_wall_against_itself_at_its_collapsed_side::a_lunes_wall_is_embedded_at_its_collapsed_sides_at_f64))) |
+  (binary_id(sweep::all) & (test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_f64) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval) | test(=a_wall_against_itself_at_its_collapsed_side::a_lunes_wall_is_embedded_at_its_collapsed_sides_at_f64) | test(=a_wall_against_itself_at_its_collapsed_side::a_loft_turning_past_a_full_turn_crosses_itself))) |
   (binary_id(sweep::all) & test(=bool1_r1_probes::near_coplanar_notch_floor_outcome_table)) |
   (binary_id(sweep::all) & test(=band_apart_partners_on_a_steep_ellipse::band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form)) |
   (binary_id(editor-core::all) & test(=m5_pr12_fillet_node::the_interval_lane_evaluates_the_fillet_green)) |
@@ -2053,7 +2060,7 @@ not (
   (binary_id(sweep::all) & test(=snowman::a_pole_to_pole_cut_of_a_ball_wedge_builds)) |
   (binary_id(sweep::all) & test(=split_through_a_ruling::a_near_tangent_cut_through_a_frustum_ruling_never_answers_wrongly)) |
   (binary_id(step-import::all) & test(=an_edge_is_read_on_its_description_whatever_recognition_says::a_straight_rim_recognition_declines_is_carried_on_its_column)) |
-  (binary_id(step-import::all) & (test(=a_spline_walls_pole_is_read_where_its_half_bands_meet::a_spline_domes_quarters_part_at_their_pole) | test(=a_spline_walls_pole_is_read_where_its_half_bands_meet::a_spline_dome_turned_off_its_quadrants_parts_at_its_pole) | test(=a_spline_walls_pole_is_read_where_its_half_bands_meet::a_moved_spline_dome_parts_at_its_pole))) |
+  (binary_id(step-import::all) & (test(=a_spline_walls_pole_is_read_where_its_half_bands_meet::a_spline_domes_quarters_part_at_their_pole) | test(=a_spline_walls_pole_is_read_where_its_half_bands_meet::a_spline_dome_turned_off_its_quadrants_parts_at_its_pole) | test(=a_spline_walls_pole_is_read_where_its_half_bands_meet::a_moved_spline_dome_parts_at_its_pole) | test(=a_spline_walls_pole_is_read_where_its_half_bands_meet::a_spline_dome_is_embedded_whole))) |
   (binary_id(editor-core::all) & (test(=a_symbolic_nodes_key_is_its_expression_and_its_number::a_nodes_values_with_no_expression_keep_their_names_whatever_was_minted_before) | test(=a_symbolic_nodes_key_is_its_expression_and_its_number::every_replay_of_one_document_has_one_key_per_node))) |
   (binary_id(viewer::all) & test(=tree_badges::read_by_is_the_inverse_of_reads_over_the_corpus)) |
   (binary_id(viewer::all) & test(=cascade_delete::a_saved_cascade_reopens_as_its_document)) |

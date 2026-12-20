@@ -160,7 +160,9 @@ The "walk past the self-pair" table above was read before PR 8893
 the departure now presents a wall's collapsed side at `V` as a side of the
 chart. The trace's premise "the premises that read a collapse … never for a
 NURBS chart" no longer holds. Re-read on main with the self-pair let
-through (an env-gated probe at `certify_pair_in`, f64, every pose): on the
+through (an env-gated probe at `certify_pair_in`, f64, every pose; run
+locally on `embed/p1-remeasure` at `7051ca621e`, main plus PR 9630's rows,
+and never pushed; its diff is in the lane's scratch only): on the
 pinned corner all five two-face pairs at `V`, wall against wall (3, 6)
 included, certify at the root; on the lune each cap-against-wall pair at
 each `V` certifies at once or one level down. None is split to the budget.

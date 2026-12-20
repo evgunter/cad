@@ -207,15 +207,25 @@ The candidate, with every precondition a decided check:
   where `S_t` at the side holds zero at the cell's middle
   (`unled_at_collapse`, flaw (e)) it refuses `CollapsedChart`.
 - **Cells that meet** (`monotone_at_collapse`, from the meet branch of
-  `clearance`): the blown-up chart `(β, γ) = ((S − x)·c,
-  ((S − x)·e)/((S − x)·c))` has a P-matrix Jacobian over the rectangle:
-  `D·c`, the turn along the side (the fold, flaw (c)) and the
-  determinant, all positive. One-to-one by Gale–Nikaido. It needs no
-  `S_uu`, since `∂β/∂r = t·(D_r·c)` lends its `t` to `∂γ/∂t`.
+  `clearance`): the turn, the determinant of the hulls of `S_t` and
+  `S_tr` over the rectangle grown to the side, projected on a plane, is
+  decided one sign. For two points of the rectangle, `S(p) − S(q)`
+  projected is that matrix, at averages in the two hulls, times
+  `(Δt, t·Δr)`. So the face is one-to-one off the side, across a knot
+  too, and `S_t` is kept off zero (flaws (c) and (e)). This replaced a
+  Gale–Nikaido reading in the fix pass (R1's m4): that theorem needs a
+  differentiable map, which a hull across a C⁰ knot is not.
 - **Flaw (b)** is not load-bearing: each reading takes its plane and frame
   from `D` itself, so it is even in `D`'s sign. What the side's end
   decides is which way the rectangle grows.
-- **Flaw (d)**: both readings settle the fixtures at depth 2 or 3.
+- **Flaw (d)**: both readings settle the PR's own fixtures, which are
+  degree 1 across the side, at depth 2 or 3. That says nothing of a wall
+  whose `S_t` varies across the side: the sheared wall of the fix pass
+  certifies its side's hulls only once they are a quarter of the way to
+  its fold (depth 9).
+- **Growing the cell to the side** is what puts `D` in the hull, and is
+  pinned by
+  `a_wall_folding_back_on_itself_away_from_its_collapsed_side_is_never_certified`.
 - **Measured:** the f64 pinned corner and lune are `Embedded` in all
   five poses. The pinned corner at `Interval` is `Embedded` as built and
   a hundred units out, and refuses EMBEDSMOOTH's pair in the other three.

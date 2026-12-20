@@ -1085,10 +1085,12 @@ pub enum EngineRefusal {
     },
     /// A face whose chart collapses a side to a point (a null edge's
     /// vertex, or one tier 3 placed on the chart's singular set) near a
-    /// touching pair that no reading at the side decides: the blow-up
-    /// reads a spline chart that leaves its side at first order, with no
-    /// shared edge in the pair; a chart that leaves it at no first order,
-    /// an analytic chart's side and a null edge's are read by none.
+    /// touching pair that no reading at the side decides. The blow-up
+    /// reads a spline net's collapsed side, of two cells apart along it
+    /// that share no edge, and of two cells that meet, a null edge's
+    /// vertex included. It refuses here where the chart leaves the side
+    /// at no first order at a cell's middle, for two cells apart that
+    /// share an edge, and at the side of any chart but a spline net's.
     CollapsedChart {
         /// The face.
         face: FaceKey,
@@ -1606,6 +1608,10 @@ pub enum CertificateArm {
     /// no run, a stuck face, or the vertex of a lens its pencil does not
     /// read.
     SecondOrder,
+    /// Within one spline face, at a side its chart collapses to a
+    /// vertex: the blow-up `S − x = t·D`, a plane through the side's point
+    /// parting two cells apart along it.
+    CollapsedSide,
 }
 
 impl CertificateArm {
@@ -1616,6 +1622,7 @@ impl CertificateArm {
             Self::Monotone => "monotone",
             Self::Departure => "departure",
             Self::SecondOrder => "second_order",
+            Self::CollapsedSide => "collapsed_side",
         }
     }
 }
@@ -3382,10 +3389,7 @@ where
             };
             if meet || near.is_some() {
                 let outcome = if meet {
-                    let hull = (
-                        (pair.a.u.0.min(pair.b.u.0), pair.a.u.1.max(pair.b.u.1)),
-                        (pair.a.v.0.min(pair.b.v.0), pair.a.v.1.max(pair.b.v.1)),
-                    );
+                    let hull = injective::hull_of((pair.a.u, pair.a.v), (pair.b.u, pair.b.v));
                     if injective::monotone(&x.surface, hull.0, hull.1) {
                         Outcome::Certified { corner: false }
                     } else {

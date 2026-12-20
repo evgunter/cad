@@ -65,12 +65,17 @@ the row was re-stated to expect `Embedded` in every pose and renamed
 stays pinned red on this refusal, which is now the only stop. Measured with
 the self-pair and the side's monotone pairs certified: at `Interval` the
 pinned corner is `Embedded` as built and a hundred units out, and refuses
-this payload turned, on non-dyadic coordinates and mirrored.
+this payload turned, on non-dyadic coordinates and mirrored. Since PR 9654's
+fix pass each pose is its own assertion: the two embedded poses in
+`a_pinned_corners_wall_is_embedded_at_interval_as_built_and_far_out`, the
+three refusing ones pinned red by name in
+`a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval`.
 
-For whoever takes this: the blow-up's plane would also part the pair
-(3, 6). Each wall's `D` (the hull of `S_t` over a cell grown to the side)
-signs one way against a plane through `V`: the two walls' fans of headings
-at `V` are each about 20° wide and about 90° apart, so a plane square to
-the turn's axis `(1, −1, 0)` has one fan on each side
-(`parted_at_collapse` reads one face's two cells; a two-face pair would
-need the departure to read it).
+For whoever takes this, **unmeasured**: the blow-up's plane may also part the pair (3, 6). No run
+read a plane on that pair.
+- Measured: each wall's fan of headings at `V` is 20.15° wide. That is a probe of `S_u` along each
+  wall's collapsed side on the f64 pinned corner as built and turned.
+- Computed by hand, not run: the two fans are about 90° apart, on either side of a plane through
+  `V` square to the turn's axis `(1, −1, 0)`.
+- `parted_at_collapse` reads one face's two cells; a two-face pair would need the departure to read
+  it.
