@@ -8,6 +8,7 @@
 use geom_core::{Band, Point3, Tol, Vec3};
 
 use super::{SCALAR, Scalar as T};
+use crate::clearance::head_level;
 use crate::clearance::{RestReads, RestsOf as _, Within};
 use crate::rest_rows::neck::{Built, neck};
 use crate::{Body, EdgeKey, VertexKey};
@@ -46,8 +47,8 @@ fn at(body: &Body<T>, v: VertexKey) -> Point3<f64> {
 fn read_of(reads: &RestReads, e: EdgeKey) -> ((f64, f64), [Option<Within>; 2]) {
     reads
         .iter()
-        .find(|(k, ..)| *k == e)
-        .map(|&(_, span, ends)| (span, ends))
+        .find(|r| r.edge == e)
+        .map(|r| (r.span, r.heads))
         .unwrap_or_else(|| panic!("{e:?} is a rest: {reads:?}"))
 }
 
@@ -68,6 +69,7 @@ fn read_of(reads: &RestReads, e: EdgeKey) -> ((f64, f64), [Option<Within>; 2]) {
 #[test]
 fn the_necks_rests_are_read_within_the_band_only_beside_the_end_they_leave() {
     let k = band().escalate();
+    let level = head_level(band());
     for (what, d) in [("in band", 0.5 * k), ("clear", 100.0 * k)] {
         let Built {
             body,
@@ -78,7 +80,7 @@ fn the_necks_rests_are_read_within_the_band_only_beside_the_end_they_leave() {
             .rests_of([faces["X"], faces["Z"]], band())
             .unwrap_or_else(|e| panic!("{what} at {SCALAR}: {e:?}"));
         let keys = |reads: &RestReads| {
-            let mut k: Vec<EdgeKey> = reads.iter().map(|(e, ..)| *e).collect();
+            let mut k: Vec<EdgeKey> = reads.iter().map(|r| r.edge).collect();
             k.sort();
             k
         };
@@ -126,8 +128,8 @@ fn the_necks_rests_are_read_within_the_band_only_beside_the_end_they_leave() {
             "{what}: unit speed"
         );
         assert!(
-            (0.9 * k..=1.05 * k).contains(&len),
-            "{what} at {SCALAR}: read within the band {len:e} from A, the band {k:e}"
+            (0.9 * level..=1.05 * level).contains(&len),
+            "{what} at {SCALAR}: a head {len:e} from A, the head's level {level:e}"
         );
     }
 }
@@ -160,7 +162,7 @@ fn base(s: f64) -> [[f64; 3]; 8] {
 /// stops short of a stretch its boundary bounds).
 #[test]
 fn walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_they_part() {
-    let k = band().escalate();
+    let level = head_level(band());
     for s in [1e-3, 1e-4, 1e-5, 1e-6] {
         let finished = crate::test_support_meeting::posed_pyramid_at::<T>(
             &base(s),
@@ -198,7 +200,8 @@ fn walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_
         let (o, pb, fb) = (at(body, apex), at(body, near_b), at(body, far_b));
         let normal = (pb - o).cross(fb - o);
         let normal = normal * (1.0 / normal.norm());
-        for (e, span, ends) in &reads {
+        for r in &reads {
+            let (e, span, ends) = (&r.edge, &r.span, &r.heads);
             let (start, end) = crate::query::edge_ends(body, *e);
             let (read, len) = match (start == apex, ends) {
                 (true, [Some(r), None]) => (r, r.reached - span.0),
@@ -207,10 +210,10 @@ fn walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_
             };
             let far = at(body, if start == apex { end } else { start });
             let dir: Vec3<f64> = (far - o) * (1.0 / (far - o).norm());
-            let plane = k / normal.dot(dir).abs();
+            let plane = level / normal.dot(dir).abs();
             let along = pb - o;
             let along = along * (1.0 / along.norm());
-            let to_edge = k / dir.cross(along).norm();
+            let to_edge = level / dir.cross(along).norm();
             assert!(
                 read.stop.is_some(),
                 "s = {s}: the edge leaves the band: {read:?}"
@@ -225,4 +228,136 @@ fn walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_
             );
         }
     }
+}
+
+/// **Whether the head and the rest hand over, and what they cost**
+/// (measurement, `docs/DESIGN.md` `[topology.tiers]`'s proposed two
+/// levels): every rest of every pair that shares a vertex, on the cube,
+/// the slotted pyramid, the neck prism in band and clear, and the
+/// control tongue, beside the verdict door's time over the body. Ignored:
+/// it asserts nothing.
+#[test]
+#[ignore = "a measurement: prints each body's rests"]
+fn the_head_and_the_rest_hand_over() {
+    let k = band().escalate();
+    let level = head_level(band());
+    let mut cube = crate::test_support_fixtures::geometric_cube::<T>(tol()).body;
+    crate::test_support_fixtures::describe_as_intersections(&mut cube, tol());
+    let pyramid = |s: f64| -> Body<T> {
+        let f = crate::test_support_meeting::posed_pyramid_at::<T>(
+            &base(s),
+            [0.0, 0.0, 1.0],
+            &crate::test_support_meeting::Pose::rest(),
+            tol(),
+        );
+        (*f).clone()
+    };
+    let bodies: Vec<(String, Body<T>)> = vec![
+        ("cube".into(), cube),
+        ("pyramid s=1e-3".into(), pyramid(1e-3)),
+        ("pyramid s=1e-6".into(), pyramid(1e-6)),
+        ("neck 0.5 band".into(), neck::<T>(0.5 * k).body),
+        ("neck 100 band".into(), neck::<T>(100.0 * k).body),
+    ];
+    let tongue = if SCALAR == "f64" {
+        let t = crate::tongue_rows::at_f64::rows::the_tongue(
+            5.0 * crate::tongue_rows::at_f64::rows::band(),
+            1e-2,
+            0.2,
+            1.5,
+        );
+        // The tongue is built at f64 alone here.
+        Some(t.body)
+    } else {
+        None
+    };
+    for (name, body) in bodies {
+        report(&name, &body, level);
+    }
+    if let Some(t) = tongue {
+        report_f64("control tongue", &t, level);
+    }
+}
+
+fn report(name: &str, body: &Body<T>, level: f64) {
+    let start = std::time::Instant::now();
+    let lines = crate::clearance::rest_census(body, band());
+    let census = start.elapsed().as_secs_f64();
+    print_lines(name, &lines, level, census, door_secs(body));
+}
+
+fn report_f64(name: &str, body: &Body<f64>, level: f64) {
+    let start = std::time::Instant::now();
+    let lines = crate::clearance::rest_census(body, band());
+    let census = start.elapsed().as_secs_f64();
+    let g = crate::geometric(body, tol()).unwrap();
+    let all: Vec<_> = body.faces().map(|(k, _)| k).collect();
+    let start = std::time::Instant::now();
+    let tally = crate::clearance::ask_times::armed(|| {
+        let _ = crate::clearance::embedded(&g, all, band(), budgets());
+    });
+    let door = (
+        start.elapsed().as_secs_f64(),
+        tally.iter().map(|t| t.2).sum(),
+    );
+    print_lines(name, &lines, level, census, door);
+}
+
+fn budgets() -> crate::clearance::Budgets {
+    crate::clearance::Budgets {
+        max_cell_depth: crate::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 1 << 16,
+    }
+}
+
+/// The verdict door over the whole body: its seconds, and those of its
+/// asks' readings.
+fn door_secs(body: &Body<T>) -> (f64, f64) {
+    let Ok(g) = crate::geometric(body, tol()) else {
+        return (f64::NAN, f64::NAN);
+    };
+    let all: Vec<_> = body.faces().map(|(k, _)| k).collect();
+    let start = std::time::Instant::now();
+    let tally = crate::clearance::ask_times::armed(|| {
+        let _ = crate::clearance::embedded(&g, all, band(), budgets());
+    });
+    (
+        start.elapsed().as_secs_f64(),
+        tally.iter().map(|t| t.2).sum(),
+    )
+}
+
+fn print_lines(
+    name: &str,
+    lines: &[crate::clearance::RestLine],
+    level: f64,
+    census: f64,
+    door: (f64, f64),
+) {
+    let mut outcomes = std::collections::BTreeMap::<String, usize>::new();
+    let (mut lo, mut hi) = (f64::INFINITY, 0.0_f64);
+    let (mut heads, mut rests) = (0.0, 0.0);
+    for l in lines {
+        let kind = l.rest.split(' ').next().unwrap_or("").to_owned();
+        *outcomes.entry(kind).or_default() += 1;
+        for h in l.head.iter().flatten() {
+            lo = lo.min(*h / level);
+            hi = hi.max(*h / level);
+        }
+        heads += l.secs.0;
+        rests += l.secs.1;
+        if l.rest != "Clear" {
+            println!(
+                "  {name} at {SCALAR}: {:?} {:?} {:?} {:?} head {:?} rest {}",
+                l.faces, l.kinds, l.edge, l.ends, l.head, l.rest
+            );
+        }
+    }
+    println!(
+        "REST {name} at {SCALAR}: {} rests {outcomes:?}; heads {lo:.3}..{hi:.3} of the level; \
+         heads {heads:.3} s, rests {rests:.3} s, census {census:.3} s; the door {:.3} s, its part asks {:.3} s",
+        lines.len(),
+        door.0,
+        door.1
+    );
 }

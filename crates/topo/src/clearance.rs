@@ -409,17 +409,28 @@ macro_rules! asks_of_at {
     };
 }
 
-/// **What [`part_distance::within_band_from`] reads of a pair's rests**
-/// (test support): for each face of the pair, each unshared edge that
-/// meets what the two share ([`Keyed::rests_beside`]), read from each of
-/// its ends on what they share against the other face: its key, its
-/// span, and per end the [`part_distance::Within`] reached (`None` for
-/// an end off what they share).
-#[cfg(test)]
-pub(crate) use part_distance::Within;
+/// **What the rest reading reads of one edge** (test support): the
+/// edge, its span, its heads per end ([`Within`], `None` for an end off
+/// what they share), the hand-over ([`part_distance::Split`]), the
+/// rest's reading where it has one, and the seconds of the heads and of
+/// the rest.
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Clone, Debug)]
+pub(crate) struct RestRead {
+    pub(crate) edge: EdgeKey,
+    pub(crate) span: (f64, f64),
+    pub(crate) heads: [Option<Within>; 2],
+    pub(crate) split: part_distance::Split,
+    pub(crate) rest: Option<part_distance::Read>,
+    pub(crate) secs: (f64, f64),
+}
 
-#[cfg(test)]
-pub(crate) type RestReads = Vec<(EdgeKey, (f64, f64), [Option<Within>; 2])>;
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use part_distance::{Within, head_level};
+
+/// Each face's [`RestRead`]s against the other.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) type RestReads = Vec<RestRead>;
 
 /// The door of [`RestReads`], one per scalar.
 #[cfg(test)]
@@ -438,57 +449,183 @@ macro_rules! rests_of_at {
                 faces: [FaceKey; 2],
                 band: Band,
             ) -> Result<[RestReads; 2], EngineRefusal> {
-                use crate::injective::near_run::Keyed;
                 let x = window_of(self, faces[0], Which::First, None)?;
                 let y = window_of(self, faces[1], Which::Second, None)?;
-                let mut memo = RegionMemo::at(band);
-                let mut locals = LocalMemo::default();
-                let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
-                    let w = if of.side_b { &y } else { &x };
-                    match ask {
-                        RegionAsk::Cell(cell) => {
-                            RegionAnswer::Cell(memo.ask(of.side_b, 0, w, cell))
-                        }
-                        RegionAsk::Station(uv) => {
-                            RegionAnswer::Station(memo.station(of.side_b, 0, w, uv))
-                        }
-                        RegionAsk::Part(cell, enc, band) => RegionAnswer::Part(part_gap(
-                            &mut locals,
-                            (of.side_b, 0),
-                            w,
-                            cell,
-                            enc,
-                            band,
-                        )),
-                    }
-                };
-                let mut regions = Regions { read: &mut read };
-                let (kx, ky) = (Keyed::of(&x.boundary), Keyed::of(&y.boundary));
-                let (fx, fy) = (x.face_read(false), y.face_read(true));
-                let mut out: [RestReads; 2] = [Vec::new(), Vec::new()];
-                for (k, mine, theirs, face) in [(0, &kx, &ky, &fy), (1, &ky, &kx, &fx)] {
-                    for rest in mine.rests_beside(theirs) {
-                        let span = (rest.span.0.lo(), rest.span.1.hi());
-                        let read = [false, true].map(|from_end| {
-                            rest.on[usize::from(from_end)].then(|| {
-                                part_distance::within_band_from(
-                                    rest.carrier,
-                                    span,
-                                    from_end,
-                                    face,
-                                    theirs,
-                                    &mut regions,
-                                    band,
-                                )
-                            })
-                        });
-                        out[k].push((rest.key, span, read));
-                    }
-                }
-                Ok(out)
+                Ok(rest_reads(&x, &y, band))
             }
         }
     };
+}
+
+/// [`RestsOf`] over two windows.
+#[cfg(any(test, feature = "test-support"))]
+fn rest_reads<T: Real + geom_brep::ScalarLanes + CertifiedBounds>(
+    x: &Window<'_, T>,
+    y: &Window<'_, T>,
+    band: Band,
+) -> [RestReads; 2] {
+    use crate::injective::near_run::Keyed;
+    let mut memo = RegionMemo::at(band);
+    let mut locals = LocalMemo::default();
+    let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
+        let w = if of.side_b { y } else { x };
+        match ask {
+            RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(of.side_b, 0, w, cell)),
+            RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(of.side_b, 0, w, uv)),
+            RegionAsk::Part(cell, enc, band) => {
+                RegionAnswer::Part(part_gap(&mut locals, (of.side_b, 0), w, cell, enc, band))
+            }
+        }
+    };
+    let mut regions = Regions { read: &mut read };
+    let (kx, ky) = (Keyed::of(&x.boundary), Keyed::of(&y.boundary));
+    let (fx, fy) = (x.face_read(false), y.face_read(true));
+    let mut out: [RestReads; 2] = [Vec::new(), Vec::new()];
+    for (k, mine, theirs, face) in [(0, &kx, &ky, &fy), (1, &ky, &kx, &fx)] {
+        for rest in mine.rests_beside(theirs) {
+            let span = (rest.span.0.lo(), rest.span.1.hi());
+            let start = std::time::Instant::now();
+            let (split, heads) = part_distance::split(
+                rest.carrier,
+                span,
+                rest.on,
+                face,
+                theirs,
+                &mut regions,
+                band,
+            );
+            let head_secs = start.elapsed().as_secs_f64();
+            let start = std::time::Instant::now();
+            let read = match split {
+                part_distance::Split::Rest((a, b)) => Some(part_distance::distance_to_face(
+                    &crate::injective::near_run::PartAt::Edge(
+                        rest.carrier,
+                        (Interval::from_f64(a), Interval::from_f64(b)),
+                    ),
+                    face,
+                    theirs,
+                    &mut regions,
+                    band,
+                )),
+                part_distance::Split::NoRest => None,
+            };
+            out[k].push(RestRead {
+                edge: rest.key,
+                span,
+                heads,
+                split,
+                rest: read,
+                secs: (head_secs, start.elapsed().as_secs_f64()),
+            });
+        }
+    }
+    out
+}
+
+/// **One rest of a pair of a body, read** ([`rest_census`]): plain data
+/// for a measurement. `head` is each end's head as the chord from that
+/// end to where it reached (`None` for an end off what they share);
+/// `rest` the rest's reading (`Clear`, `InBand lo hi`, `Undecided …`) or
+/// `NoRest`; `secs` the heads' seconds and the rest's.
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Clone, Debug)]
+pub struct RestLine {
+    /// The face the edge bounds, then the face it is read against.
+    pub faces: (FaceKey, FaceKey),
+    /// The edge.
+    pub edge: EdgeKey,
+    /// The edge's two ends, at its curve's start and end, and the kinds
+    /// of the two faces' carriers.
+    pub ends: [[f64; 3]; 2],
+    /// The kinds of the two faces' carriers.
+    pub kinds: (String, String),
+    /// Each end's head, as a chord length.
+    pub head: [Option<f64>; 2],
+    /// The rest's reading.
+    pub rest: String,
+    /// The heads' seconds and the rest's.
+    pub secs: (f64, f64),
+}
+
+/// **Every rest of every pair of `body`'s faces that share a vertex,
+/// read** (measurement support, `docs/DESIGN.md` `[topology.tiers]`):
+/// each pair's windows built as the walk builds them, at `band`. A pair
+/// whose window is not built is skipped.
+#[cfg(any(test, feature = "test-support"))]
+pub fn rest_census<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    band: Band,
+) -> Vec<RestLine> {
+    let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
+    let mut out = Vec::new();
+    for (i, &a) in faces.iter().enumerate() {
+        for &b in &faces[i + 1..] {
+            let (Ok(x), Ok(y)) = (
+                window_of(body, a, Which::First, None),
+                window_of(body, b, Which::Second, None),
+            ) else {
+                continue;
+            };
+            if Shared::of(&x.boundary, &y.boundary, false).is_empty() {
+                continue;
+            }
+            let chord = |carrier: &geom::Curve3<Interval>, from: f64, to: f64| {
+                (carrier.eval(Interval::from_f64(from)) - carrier.eval(Interval::from_f64(to)))
+                    .norm()
+                    .hi()
+            };
+            let reads = rest_reads(&x, &y, band);
+            let (kx, ky) = (
+                crate::injective::near_run::Keyed::of(&x.boundary),
+                crate::injective::near_run::Keyed::of(&y.boundary),
+            );
+            for (k, of, mine) in [(0, (a, b), &kx), (1, (b, a), &ky)] {
+                for r in &reads[k] {
+                    let Some((carrier, _)) = mine.edges.get(&r.edge).and_then(|p| p.arc.as_ref())
+                    else {
+                        continue;
+                    };
+                    let head = [
+                        r.heads[0].map(|h| chord(carrier, r.span.0, h.reached)),
+                        r.heads[1].map(|h| chord(carrier, h.reached, r.span.1)),
+                    ];
+                    let rest = match r.rest {
+                        None => "NoRest".to_owned(),
+                        Some(part_distance::Read::Clear) => "Clear".to_owned(),
+                        Some(part_distance::Read::InBand(d)) => {
+                            format!("InBand {:e} {:e}", d.lo(), d.hi())
+                        }
+                        Some(part_distance::Read::Undecided(stop)) => format!("Undecided {stop:?}"),
+                    };
+                    let end = |t: f64| {
+                        let p = carrier.eval(Interval::from_f64(t));
+                        [p.x.lo(), p.y.lo(), p.z.lo()]
+                    };
+                    let kind = |w: &Window<'_, T>| {
+                        format!("{:?}", w.surface)
+                            .chars()
+                            .take(8)
+                            .collect::<String>()
+                    };
+                    let kinds = if k == 0 {
+                        (kind(&x), kind(&y))
+                    } else {
+                        (kind(&y), kind(&x))
+                    };
+                    out.push(RestLine {
+                        faces: of,
+                        edge: r.edge,
+                        ends: [end(r.span.0), end(r.span.1)],
+                        kinds,
+                        head,
+                        rest,
+                        secs: r.secs,
+                    });
+                }
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]
