@@ -18,3 +18,13 @@
   - One line of argument: the invalid `atan2` is dependency loss in an operand whose real value is bounded away from zero at every member, not a domain that fails; the door has no means to establish definedness beyond first order.
   - Confidence: likely. Rejected the framing: yes (the vector is not rounding-size; the junction's question is well posed). Ratified text: yes, an addition to E12 saying what a validity read concludes (READREACH's design row).
   - Measurement it took: with the box arm off, `atan2` calls on origin-holding operands: the junction's dot arm `[−0.64, 0.87]` where its real value is `r² ≥ 0.0081`; the same invalid `atan2` in the edges' carried sweeps (98 of 400 logged).
+- **B**, 2026-12-20T09:05:03Z (about 47 min after dispatch). `round-1/B.md`; A's beside it, `round-1/A.md` (both as delivered, with second-person address to Ev re-worded).
+  - Answer: the junction and the door's rule for invalid values stay; a place the code chooses (`anchor_step`'s midpoint) stops entering the expression as an unknown, and enters as a constant.
+  - One line of argument: the door already reads an invalid value on its expression (`Domain::Checked`); every junction ask that stays invalid declines at exactly two opaque nodes, all minted by `anchor_step`.
+  - Confidence: likely. Rejected the framing: yes (the door does read invalid values; no member asks an angle of a zero vector). Ratified text: none for this row (leans yes on READREACH's E12 row; flags DL5.2's place row as a wording question).
+  - Measurement it took: with `anchor_step` returning a literal, 440 of 440 junction asks read Zero, 90 of 90 loop-whole Zero, 90 of 90 loop-turn decide, none invalid; the plate still certifies nothing.
+- **Agreement on the final state: no.** Both: the junction stays, it is well posed at every member, re-spelling it loses, A3 is unsound. They differ on the mechanism (A: the door cannot establish definedness beyond first order; B: the decline is at the place's opaque nodes) and so on the change (A: validity as a three-outcome read in the door, with an E12 addition; B: a place enters as a constant, no ratified text).
+
+## Round 2
+
+- Dispatched 2026-12-20T09:08Z to both, the same message but for which report is "yours": `probe/briefs/fork-junction/round-2.md` @ `6d56bfa4ca` on `boxfinish/briefs`, with both first reports beside it (labels only). Five points: the mechanism (with a run that decides it, if under an hour), what this row needs, the place's soundness (`anchor_step`'s comment, DL5.2, PR 7852's (a)), ratified text, and what moved each.
