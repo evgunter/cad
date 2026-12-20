@@ -2222,3 +2222,23 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **PR 9679** (the graph at the join) is reviewed by a concurrent pair, as logged. Its branch has main merged after the frozen head, with the conflict in `.config/nextest.toml` only. The strut is traced next, stacked on it.
 - **Friction:** one message to a lane arrived 5 hours after it was sent (the share-nothing lane got a 12:35Z message at 17:45Z). The earlier worst was about 70 minutes. Key instructions are resent in full, and a lane's report is checked against the instruction it answers.
 
+## 2026-12-20 22:25Z — the join's fix pass closed; the strut built; B reads the placement; the head's strata dispatched (orchestrator)
+
+- **PR 9679** (the graph at the join): the fix pass took the pair's one MAJOR. The lap count was a rounded f64 floor, so at an ulp from a lap boundary a lap was lost and a graph was read through a cusp.
+  - The count now reaches outward at both ends, with the lap width enclosed.
+  - The pass's first commit read a range that only touches a lap boundary through the net doors, which read the whole line. Two sweep rows then ran 45 s and 35 s, against 0.18 s and 0.12 s, and refused on the cell-pair budget. The second commit reads such a part by the curve's closed form.
+  - R1's delta closed it (312 readings within 6 ulps of a lap boundary, checked exactly: no misses). Its one ask, a row at a lap boundary, landed.
+- **The strut** (stacked on 9679, `embed/strut-departure`): built at 5b00df0aa3, Embedded in all 6 poses. Its PR opens after 9679 merges.
+  - Ruled: the departure read at a vertex is a means, not a principle, so it was changed without asking. `on_vertex` decides the sign of |Φ_u d_u + Φ_v d_v|, where it read each term apart.
+  - A curved case the rows do not reach is filed (P2).
+- **The moving corner, part 2: the residual's kind** (J2R). Ruled: the residual and its kind ride only at `T: Certifies`; the other option was rejected.
+  - DL5.3 (`crates/geom-core/README.md`) keeps a dual number's derivative out of every certificate, so a reading that goes through a dual's value can only select.
+  - The S1 branch it removes becomes a named refusal where the rounding is not zero.
+- **The rest's placement, B** (`embed/rest-trim-bound`, stacked on 9669): built at 48f75dc8b6.
+  - `cell_region` places the connected set near the trim once (`near_region_lifted`), and B reads that placement from below.
+  - The slotted pyramid at ε 1e-6 reads 144 of 144 in 0.008 s, and the mutants are red.
+  - **Ruled: `[topology.tiers]` is unchanged.** Its sentence ("bounded from below over the face's surface less what is decided outside its trim") states the principle, and B is a means under it. This closes the question the 17:20Z entry left open.
+- **The head's three strata** (surface, edges, vertices; row C's third item) go to a fresh lane, briefed in `briefs/build-head-strata.md`.
+- **PR 9652** (the flat cone): main's contact reader refuses a 25ε turned cone at Interval, so this is not a red on main the PR causes. The row now reads k = 100, and a pin holds the refusal at the thin cone. Filed to EMBEDSMOOTH (P2).
+- **PR 9669** (the rest of an edge): R1's delta closed M1, with every survivor red on a committed row. One MINOR stays open (the idle definition is unpinned at the default ε) and goes to the lane with a style item.
+  - The control tongue at ε 1e-12 refuses `Uncertified`/`Departure` on the merge base too, so it is not this diff's. Filed (P2).
