@@ -117,13 +117,19 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
     }
 }
 
+/// How many pieces [`chart_arm_over`] cuts an edge into where its whole
+/// span reads no arm.
+const ARM_PIECES: u32 = 16;
+
 /// **A spline chart's curvature arm bounded from below over an edge**:
 /// `read` (the lane's [`crate::NurbsLane::chart_arm`]) once, at the
 /// middle of `carrier` over `span`, every cell counted at its distance
 /// from there less the carrier's length from the middle to its farther
 /// end ([`crate::ChartArmCells::arm_within`]): no cell is nearer any point
 /// of the edge than that, so the arm bounds the chart's at every point of
-/// the edge from below. At an enclosure scalar the middle is read as its
+/// the edge from below. Where that reads none, the edge is read again in
+/// [`ARM_PIECES`] pieces, each the same way, and the least of their arms
+/// bounds the edge's. At an enclosure scalar the middle is read as its
 /// box, the box's centre with its widths added to that slack, and the
 /// reach as its bracket's lower end, so the arm bounds every member's
 /// from below. `None` where the read refuses.
@@ -136,27 +142,43 @@ pub(crate) fn chart_arm_over<T: geom_core::Decide>(
     reach: Lever<T>,
 ) -> Option<Lever<T>> {
     let (cells, bracket) = read(chart).ok()?;
-    let m = geom::mid_param(a, b);
-    let far = geom::carrier_speed::length_hi(carrier, a, m)
-        .max(geom::carrier_speed::length_hi(carrier, m, b));
-    let mid = carrier.eval(m);
-    let [x, y, z] = [mid.x, mid.y, mid.z].map(bracket);
-    let [(x0, x1), (y0, y1), (z0, z1)] = [x?, y?, z?];
-    let centre = |lo: f64, hi: f64| lo + (hi - lo) * 0.5;
-    // Each width is at least twice the centre's farthest offset from its
-    // ends, so their sum bounds the box's half-diagonal with room for the
-    // sum's own rounding.
-    let widths = (x1 - x0) + (y1 - y0) + (z1 - z0);
-    let slack = (bracket(far)?.1 + widths) * (1.0 + 4.0 * f64::EPSILON);
-    let (p, reach) = (
-        geom_core::Point3::new(centre(x0, x1), centre(y0, y1), centre(z0, z1)),
-        bracket(reach.length())?.0,
-    );
-    // The span cells first; where one of them bounds no curvature (a
-    // collapsed side's), the cells cut finer.
-    let arm = cells
-        .arm_within(p, slack, reach)
-        .or_else(|_| cells.refined()?.arm_within(p, slack, reach))
+    let reach = bracket(reach.length())?.0;
+    // The cells' arm over the edge from `s` to `e`, read at its middle.
+    let over = |cells: &crate::ChartArmCells, (s, e): (T, T)| {
+        let poisoned = crate::ChartArmRefusal::Poisoned;
+        let m = geom::mid_param(s, e);
+        let far = geom::carrier_speed::length_hi(carrier, s, m)
+            .max(geom::carrier_speed::length_hi(carrier, m, e));
+        let mid = carrier.eval(m);
+        let [x, y, z] = [mid.x, mid.y, mid.z].map(bracket);
+        let [(x0, x1), (y0, y1), (z0, z1)] =
+            [x.ok_or(poisoned)?, y.ok_or(poisoned)?, z.ok_or(poisoned)?];
+        let centre = |lo: f64, hi: f64| lo + (hi - lo) * 0.5;
+        // Each width is at least twice the centre's farthest offset from
+        // its ends, so their sum bounds the box's half-diagonal with room
+        // for the sum's own rounding.
+        let widths = (x1 - x0) + (y1 - y0) + (z1 - z0);
+        let slack = (bracket(far).ok_or(poisoned)?.1 + widths) * (1.0 + 4.0 * f64::EPSILON);
+        let p = geom_core::Point3::new(centre(x0, x1), centre(y0, y1), centre(z0, z1));
+        cells.arm_within(p, slack, reach)
+    };
+    // The span cells over the whole edge first; where one of them bounds
+    // no curvature (a collapsed side's, or a cell too coarse to bound a
+    // twisted wall's), the cells cut finer; and where a cell bounding none
+    // still lies within the whole edge's slack, the edge cut into
+    // `ARM_PIECES` pieces, each read at its own middle with its own
+    // slack, the least of their arms bounding the edge's.
+    let arm = over(&cells, (a, b))
+        .or_else(|_| {
+            let finer = cells.refined()?;
+            over(&finer, (a, b)).or_else(|_| {
+                let n = T::integer(ARM_PIECES);
+                let at = |k: u32| a + (b - a) * (T::integer(k) / n);
+                (0..ARM_PIECES)
+                    .map(|k| over(&finer, (at(k), at(k + 1))))
+                    .try_fold(f64::INFINITY, |least, arm| arm.map(|arm| least.min(arm)))
+            })
+        })
         .ok()?;
     // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm_over:
     //   the lane's f64 arm entering T
