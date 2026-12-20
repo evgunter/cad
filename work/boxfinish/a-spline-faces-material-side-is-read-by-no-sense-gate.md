@@ -30,6 +30,23 @@ row is the import consequence.
 
 Filed by VERDICT's triage, which closed the carrying tracker.
 
+## 2026-12-20: one flipped wall passes the gate, rays reading (BOXFINISH)
+
+Measured on main `69edb32daf`, ε 1e-9, by the probe behind
+`boxfinish/wrong-sense-fixture`: SPLICE's cavity reproducer is refused
+only when **every** wall is flipped. `brick ∖ loft_prism` (the brick
+`[−3, 3]² × [−3, 4]`), one of its four NURBS walls flipped back with
+`Body::flipped_face_sense_for_tests`: for two of the four walls
+`topo::finish` ACCEPTS the body. The side reader answers on the first
+aimed ray that decides, and that ray reads the cavity's side
+(`shell_aims`: `Side(In)`) off a first crossing whose face's `sense` is
+right. The other two single-wall flips are refused (`SolidOuterShells`):
+there the deciding ray's first crossing is the flipped wall. The same holds on the loft prism scaled to a needle `2·10⁻⁴`
+across. So check 10 is not a sense gate for spline walls: it reads the
+sense of whichever face its first deciding ray meets. The bodies with all
+rays set aside are BOXFINISH's
+`a-shell-whose-rays-read-nothing-takes-its-role-off-its-own-volume-so-a-wrong-sense-cavity-can-pass-check-10`.
+
 ## 2026-12-20: claimed by BOXFINISH
 
 Decided, no longer a design question: two designers weighed it
@@ -40,7 +57,8 @@ face's, and check 6 refuses it. The second encoding this row says is
 missing is the sign of the face's loops' signed area in its own chart,
 the Green form the spline flux lane integrates
 (`spline_trim::chart_side`). Re-banded P1: one rule (interior on the
-left about the outward normal) read on every face kind but one.
+left about the outward normal), until now read on every face kind but
+the spline ones.
 
 It carries `a-shell-whose-rays-read-nothing-takes-its-role-off-its-own-volume-so-a-wrong-sense-cavity-can-pass-check-10`,
 closed into it.
