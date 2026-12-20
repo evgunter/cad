@@ -7,6 +7,7 @@ opened: 2026-11-24
 priority: P1
 cost: M
 branch: boxfinish/place-node
+pr: 9653
 ---
 
 
@@ -145,7 +146,7 @@ two directions differ. Then re-take: M22e2 says what bisects next
 
 ## 2026-12-20: the place node kind lands, and the junction no longer stops the plate
 
-`boxfinish/place-node` (PR below) enters a place (DL5.2) as a node of
+`boxfinish/place-node` (PR 9653) enters a place (DL5.2) as a node of
 its own, `SymOp::Place` through `Real::from_place`: its point at the
 read door, the point reading and the value channel; an unknown of its
 own to the identity test; no value to re-valuation. The designers'
