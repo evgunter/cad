@@ -29,3 +29,10 @@
 
 - **Agreement after round 1: no.** Same premise and the same ratified-text answer; different mechanisms and different measured reach (B moves the ±0.12 turn stop, A does not).
 - Round 2 dispatched 2026-12-20T09:09Z to both, brief `probe/briefs/fork-gap/round-2.md` on `boxfinish/briefs` @ `a76d72bd0f` (copied here as `round-2.md`).
+- **B**, 2026-12-20T09:31:32Z. `round-2/B.md`. Unchanged. Ran both changes side by side on `lined_brick`: main, the walls read to ±0.1; A only, ±0.1 (the turn stops them at ±0.12, an `atan2` the exact method cannot enclose); B only, **±0.25** (turn at ±0.3, gap from ±0.45); both together, ±0.25 with the gap never stopping. The turn and the gap are wide for one reason, the step's remainder, which B bounds at the node where it arises. Cost on 105 side reads: main 5.52 s, B 5.58 s, A 6.99 s, both 6.45 s. A is a real, separate reach for READREACH; `forms_early` staleness is latent in the identity test today.
+- **A**, 2026-12-20T09:54:10Z. `round-2/A.md`. **Changed:** B's invariant closes the row and should be taken; A withdrawn as this row's answer and kept as a candidate READREACH row. Measured independently on both fixtures (`lined_brick` and the extrude door's slab): the same table. The geom-core suite is unchanged by B (1506 of 1507 both ways; the one failure is A's scratch edits).
+- **Agreement after round 2: yes.** The first-order form's remainder is bounded by its range's half-width plus `Σ|kᵢ|` at `make`, re-centring on the range's midpoint. No ratified text changes; the work is in `sym/read.rs`. A's box-resolved normal form, the `forms_early` staleness, and the turn at ±0.3 are filed separately.
+
+## Outcome
+
+Decided without an `[ev]` PR: both designers agree, and neither change alters ratified text (E12's door sentence names no method). Per the protocol's rule 1, this is not a row. The unit is `boxfinish/form-remainder-bound`.
