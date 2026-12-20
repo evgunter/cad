@@ -4286,3 +4286,75 @@ I read the diff myself (orchestrator's-read tier). Hosted run 49199949950 is gre
 - ONEROUND's PR 9016 merged 2026-12-15; PR 9127 was retargeted to main and the lane merged main (`f4a0f3d9b7`). I read what the merge wrote by hand and accepted it, including one move: `assert_copies_alike` went from `src` to the test helper module `crates/topo/tests/dual_copies/mod.rs`. The new `CertifiedEnclosure` bound on `copy_out::stored_differences` made it a compound bound the bounds allowlist refuses, and its only callers are integration rows. Also `CopyStop::NullScaffold` → `NoCarrier`, after main's renames.
 - 9016's final form changed nothing for this unit. `rounding_bound` is no longer reached by production code and stays for ONEROUND's row (it needs Ev's sign-off on a README clause).
 - The review tier was a single review, delivered and adjudicated on 12-13; the closing list was taken then. Hosted run 50509117531 is green at every job. Merged with today's main (doc and tracker changes only since that head).
+
+## 2026-12-20 01:30 UTC: line pair lands (PR 9083)
+
+I read the second fix pass's delta (`c03d65762e..30a022676c`):
+- The seam retrim takes `Along` for the line×line fillet, and the chord for the mixed one.
+- The dead `Reached` write is gone, and `set_leaving` has no unset arm.
+- The door's read-back has a row, which forges a stride.
+
+Item 8 (one rule for `Along` and a trimmed hop) was argued with a measurement, and I accept it. Under that rule, hosted run 50533812022 refused a pinned hairpin at ε 1e-12. The separating sentence is now in the code.
+
+Item 10 (no new error kind for an unreachable state) is accepted.
+
+Hosted run 50543962795 is green in every job, and closure passes 11,931 of 11,931. `sym_9`'s two pins are main's own move, and this unit moves neither; the main-red row carries the measurement. Inherited reds are filed on GREEN.
+
+Merged with main brought in, and the second-reviewer row as the last commit.
+
+## 2026-12-20 03:40 UTC: read door lands (PR 8459)
+
+The last push closed the bare-parameter gap. A value minted by `Sym::param` with no bracket, and bracketed later, counts as a move (`Memo::minted_bare`). The door then answers `Zero` only where the new enclosure alone reads it. A new row is red under the mutant that ignores the mark. No production caller mints a bare parameter, and the corpus cost is unchanged. The orchestrator read the delta (`78e43d8685..4d369e134f`) and found it sound.
+
+The implementer did not take the 00:20Z message literally ("any bracket recorded in a session that already read something"), since that would count every `param_over` parameter's first bracket as a move and drop every mixed-end zero after it. That reading is right: the gap was the bare mint, and the mark closes it.
+
+Hosted run 50566371578 on `4d369e134f` is green in every job. The kernel passes 15,452 of 15,452 at three ε; the slow set 208 of 208, the census passing since main re-pinned it. Merged with main, and the second-reviewer row as the last commit. The final tally is 2, both R2 over R1 (the reasons are in the row).
+
+Closing the door fires its triggers. The 23 rows parked on it alone open. Of its two passengers:
+- `nothing-stops-a-new-reader-...-outside-the-read-door` closes with it: `scripts/gates/read-door.sh` marks every sign read in the tier and holds the value channel (`Sym::value`) behind clippy's `disallowed-methods` with a class per site. The fix pass named the gate's blind spots.
+- `code-docs-and-design-pages-off-pr-7852s-diff-...` stands on its own, open: the PR changed no design page, so those re-wordings are still owed.
+
+The merged tree (main `c9c9097097`'s merge) passes the door's 33 rows and `certified_endpoint_census` locally.
+
+## 2026-12-20 05:30 UTC: reader door lands (PR 8457)
+
+The third pass came in at 05:05Z (head `cc3bf2640f`). M1 and M5 were re-measured over 86 rows on the final head, 16 and 11 red; the ±0.2 row is green under both at its new pin, so it needs no new row. `k_stats::unlogged_but_escalations` joined the named items. The read-back merge is sound: `seg::read_back_line`'s `check_unlogged` is marked a refusal (F24), since an undecided miss goes to path's door as an escalation, which refuses on it.
+
+Hosted run 50568271561: every job green but the slow set, 292 of 294. Both reds are main's, each with an open GREEN row.
+
+Main had moved under it again (PR 8459), so the orchestrator merged main. In `clippy.toml` both sides' named items were kept; `system-libm-scopes.counts` was recounted from the merged tree (`crates/editor-core/src/eval/mod.rs` 7 = main's 5 + the door's 2). Every gate, and clippy at `--all-targets --all-features -D warnings`, were run on the result before merging.
+
+Tracker:
+- The three rows parked on it alone are open: the one-sided test inside a search, the ray within an edge's band, and the foot's gap with the solid rays and the pair walk.
+- `a-parted-leaf-panics-once-its-known-causes-are-closed` keeps waiting on its three causes still live.
+- PR 9097's kinds 2 and 3 are no longer waiting on this unit.
+
+The tally is 1, R1 over R2 (the acceptance row that could not fail), as the blind coding confirms. The orchestrator's pre-note had read it as bilateral; the row says so.
+
+## 2026-12-20 05:27 UTC: BOXFINISH splits (91 of 30)
+
+With the reader door, line pair and read door landed, `work.py status` put BOXFINISH at 91 load points against its budget of 30. Splitting a track is a sitting's work (`work/README.md`, Track size), so the track splits along its seams. Every row moved by `git mv` with its id and body unchanged, and carries a dated note at the end of its body. Each successor is `ready` in `kernel/boolean/one-home` and shares territory with this track.
+
+- **READREACH** (`work/readreach/`), the read door's reach. Load 17 of 30.
+  - P1: `a-values-validity-and-a-selections-arm-are-not-read-through-the-door` (priced M), `a-validity-check-an-arm-choice-and-an-off-log-check-stop-at-the-values-non-answer`, `bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand`, `sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression`.
+  - Banded P2 M: the two read-door design rows (the leaf budget's halvings, the invalid value read defined and straddling).
+  - Tail: ten rows of the reach census and the read door's own findings (a selection's hull, a select arm, a reported range, a lifted copy's value channel, a Sym value read after its session, an opaque value, points chosen out of an enclosure, the compensators, PR 7852's code docs, exact-structure reads).
+- **ATTEMPTS** (`work/attempts/`), the reader door's tail. Load 27 of 30.
+  - P1: `a-one-sided-test-inside-a-search-logs-an-escalation-the-search-answers-past`, `a-ray-within-the-band-of-an-edge-logs-an-escalation-where-it-has-read-the-edge`, `the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`, `a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node`.
+  - Parked P1: `a-ray-reads-vertices-and-edge-ends-its-count-never-reaches`, `the-reader-door-keeps-an-answering-attempts-escalation-where-one-is-a-kernel-defect`, `a-parted-leaf-panics-once-its-known-causes-are-closed`.
+  - Tail: eight rows (a nested check_unlogged, a caught logged reading, a foot's overruled gap, a lane choice logged as a choice, a family's refusal, a foot's clearance through the three-way door, the three revalue rows red on main, and the curved edge's two passages, which rides with the band row).
+- **DUALFINISH** (`work/dualfinish/`), what a dual finish leaves once the switch lands. Load 0 of 30: every P1 is parked on the switch.
+  - Parked P1: `a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six`, `a-sensitivity-request-is-one-gated-build-and-the-record-goes`, `check-7-at-a-dual-hands-on-its-own-round-zero-beside-roles-read-at-the-base` (priced M).
+  - Tail: four rows (the dual corpus's stored crossing, a dual's point containment, a dual's census, the copy-out's stated image).
+
+**BOXFINISH keeps its charter.** Load 27 of 30: nine open M rows, the deletion and the moved gather leaf parked behind them, and the switch.
+- `a-replay-finish-admits-a-body-the-builds-own-finish-refuses` read `open` by mistake. It is now `dispatched` on `boxfinish/replay-switch`, PR 9610.
+- The two remaining unbanded rows are banded P2: the mixed line×arc fillet's radial (M), and the at-rest arms' copied bodies (E).
+
+**Left here on purpose:**
+- `a-move-at-a-dual-asks-the-session-box-where-the-dual-finish-asks-none-of-tier-3` rides with the switch, and 9610 closes it.
+- `tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it` is edited by PR 9104's branch. It stays with the two rows tied to it (`an-incidence-certificate-lifts-...`, `chart-windows-are-bounded-...`) and moves to READREACH once 9104 lands.
+
+**Path citations** of moved rows were updated where a file named the old path: one row on SECTARMS, two rows here, twelve code comments in eleven files, and one gate script's comment. Logs and `docs/` keep the path they were written with.
+
+**For PR 9610:** its branch edits the rows that moved to DUALFINISH (and `a-replay-finish-...`'s header). Its next merge of main resolves those moves, at the end of `a-dual-edge-door-...` and in the switch row's `status` line.

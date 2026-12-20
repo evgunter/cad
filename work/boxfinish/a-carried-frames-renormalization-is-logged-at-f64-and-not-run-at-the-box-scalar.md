@@ -36,3 +36,12 @@ decision is for at `f64` and why the box scalars skip it; read that
 first. Ground: `editor-core`'s mate values (MSOLVE's and COINCIDE's
 rows live there); filed here because the box drive found it.
 (BOXFINISH orchestrator)
+
+**2026-12-20 (MSOLVE, `msolve/one-slides-span-decision`, PR 9624):**
+`mate_chart_slides_span` is gone. The settle decides the slides' span
+once, before the spin, through `Chart::span`: as
+`mate_slides_independent` (`span`'s determinant) for a set that is not
+one frame's carried axes, and with no decision for one that is (read
+exactly). So the 625 builds above now part at `mate_slides_independent`
+where the box lane decides it there, and otherwise at whichever
+decision follows; re-count them before working this row.

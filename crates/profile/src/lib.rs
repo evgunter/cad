@@ -154,6 +154,7 @@ mod gate;
 pub mod lift;
 pub mod path;
 mod seg;
+mod stride;
 // `seg`'s randomized pair sweep, in a module of its own so the per-file test
 // gate can skip it without skipping that file's deterministic pair rows.
 #[cfg(test)]
@@ -202,6 +203,7 @@ pub use seg::ArcRead;
 /// answer against them rather than restating them.
 #[cfg(any(test, feature = "test-support"))]
 pub use seg::{LANDING_ULPS as READ_BACK_LANDING_ULPS, READ_BACK_RIM_ULPS, resolution_headroom};
+pub use stride::Stride;
 pub use structure::{
     CIRCLE_PIECES, CanonicalStructure, CornerGate, Decision, DecisionValue, FilletDecision,
     LoopCanonical, Piece, PieceRole, ProfileStructure, RECTANGLE_PIECES, RadiusEmission,
@@ -248,8 +250,10 @@ pub enum Segment<T: Real> {
 /// segment holds them in the arms of its [`SegmentKind`]. Each is a
 /// [`UnitVec2`], a unit by the maker that made it.
 ///
-/// `None` is "this construction recorded none": validation decides it
-/// from the points, as it decides every direction of a table.
+/// An arc's `None` is "this construction recorded none": validation
+/// decides its radials from the points, as it decides every direction of
+/// a table. A line always holds its stride ([`Stride`]): the chain that
+/// stores it mints one from its chord where its verb measured none.
 ///
 /// Readable, not writable into a loop: a loop of these is minted only
 /// by the lattice's closings, and nothing outside this crate takes one
@@ -259,13 +263,13 @@ pub enum Segment<T: Real> {
 /// use profile::{ConstructedLoop, ConstructedSegment};
 /// let _ = ConstructedLoop::<f64> {
 ///     vertices: Vec::new(),
-///     segments: vec![ConstructedSegment::Line { director: None }],
+///     segments: Vec::new(),
 ///     joints: Vec::new(),
 /// };
 /// ```
 ///
 /// A line's segment holds no radials, and no direction is held apart
-/// from its segment:
+/// from its segment and its length:
 ///
 /// ```compile_fail,E0559
 /// use geom_core::UnitVec2;
@@ -280,13 +284,21 @@ pub enum Segment<T: Real> {
 /// use profile::ConstructedSegment;
 /// let _: ConstructedSegment<f64> = UnitVec2::exact_x();
 /// ```
+///
+/// ```compile_fail,E0308
+/// use geom_core::UnitVec2;
+/// use profile::ConstructedSegment;
+/// let _ = ConstructedSegment::<f64>::Line {
+///     stride: UnitVec2::exact_x(),
+/// };
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub enum ConstructedSegment<T: Real> {
-    /// A straight segment, with the unit director, start to end, its
-    /// verb drew it along.
+    /// A straight segment, with the director its verb drew it along
+    /// and its signed length, minted together ([`Stride`]).
     Line {
-        /// The director.
-        director: Option<UnitVec2<T>>,
+        /// The director and the length.
+        stride: Stride<T>,
     },
     /// A circular arc ([`Segment::Arc`]), with its unit radials, centre
     /// to vertex, at the start and at the end.
@@ -309,14 +321,14 @@ impl<T: Real> ConstructedSegment<T> {
     }
 
     /// The same segment traversed the other way: a line's director
-    /// negated; an arc reversed ([`Arc2::reversed`]) with its two
+    /// negated and its length kept; an arc reversed ([`Arc2::reversed`]) with its two
     /// radials swapped. Nothing turns, so reversal is an involution bit
     /// for bit.
     #[must_use]
     pub fn reversed(self) -> Self {
         match self {
-            Self::Line { director } => Self::Line {
-                director: director.map(|d| -d),
+            Self::Line { stride } => Self::Line {
+                stride: stride.reversed(),
             },
             Self::Arc { arc, radials } => Self::Arc {
                 arc: arc.reversed(),
@@ -334,8 +346,8 @@ impl<T: Real> ConstructedSegment<T> {
         T: SpanLocate,
     {
         match self {
-            Self::Line { director } => ConstructedSegment::Line {
-                director: director.map(UnitVec2::value_channel),
+            Self::Line { stride } => ConstructedSegment::Line {
+                stride: stride.value_channel(),
             },
             Self::Arc { arc, radials } => ConstructedSegment::Arc {
                 arc: arc.map(SpanLocate::value_channel),
@@ -358,9 +370,9 @@ pub(crate) trait StoredSegment<T: Real>: Copy {
     fn segment(self) -> Segment<T>;
     /// The same segment traversed the other way.
     fn retraced(self) -> Self;
-    /// The director its construction recorded, where it is a line that
-    /// recorded one.
-    fn director(self) -> Option<UnitVec2<T>>;
+    /// The director and length its construction recorded, where it is
+    /// a line that recorded them.
+    fn stride(self) -> Option<Stride<T>>;
     /// The radials its construction recorded, where it is an arc that
     /// recorded them.
     fn radials(self) -> Option<[UnitVec2<T>; 2]>;
@@ -378,7 +390,7 @@ impl<T: Real> StoredSegment<T> for Segment<T> {
         }
     }
 
-    fn director(self) -> Option<UnitVec2<T>> {
+    fn stride(self) -> Option<Stride<T>> {
         None
     }
 
@@ -396,9 +408,9 @@ impl<T: Real> StoredSegment<T> for ConstructedSegment<T> {
         self.reversed()
     }
 
-    fn director(self) -> Option<UnitVec2<T>> {
+    fn stride(self) -> Option<Stride<T>> {
         match self {
-            Self::Line { director } => director,
+            Self::Line { stride } => Some(stride),
             Self::Arc { .. } => None,
         }
     }

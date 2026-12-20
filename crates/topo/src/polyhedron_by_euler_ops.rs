@@ -16,6 +16,8 @@ pub(crate) type P = [f64; 3];
 pub(crate) struct Built<T: Real> {
     pub(crate) body: Body<T>,
     pub(crate) faces: BTreeMap<&'static str, FaceKey>,
+    /// Its corners by name.
+    pub(crate) vertices: BTreeMap<&'static str, VertexKey>,
 }
 
 /// Faces by name, each a CCW cycle of corner names about its outward
@@ -158,6 +160,7 @@ pub(crate) fn topology<T: Decide + crate::AtRestPolicy>(
         Built {
             body,
             faces: closed,
+            vertices: verts,
         },
         made,
     )
