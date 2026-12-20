@@ -787,6 +787,7 @@ fn certify_errors() -> Vec<CertifyError> {
         },
         CertifyError::ContactContrary { crossing: true },
         CertifyError::ContactContrary { crossing: false },
+        CertifyError::ContactUnread { cause: diag() },
         CertifyError::Escalated {
             check: CertCheck::Transversality,
             sample: 4,

@@ -80,8 +80,9 @@ pub(crate) fn principal_radius<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
 /// distance from its axis ([`crate::contact::parallel_radii_along`]),
 /// except along a ruling, where the cone's normal is one vector and the
 /// cone bounds no arm, as a plane does.
-/// `None` for a spline face, or a cone along a carrier that is neither a
-/// line nor a conic.
+/// A spline face whose chart lies in a plane by its net ([`flat_net`])
+/// bounds no arm either. `None` for any other spline face, or a cone
+/// along a carrier that is neither a line nor a conic.
 #[must_use]
 pub(crate) fn arms_along<T: geom_core::Decide>(
     s: &Surface<T>,
@@ -89,6 +90,10 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
     span: (T, T),
 ) -> Option<(Lever<T>, Lever<T>)> {
     match *s {
+        Surface::Nurbs(ref net) if flat_net(net) => {
+            let flat = Lever::curvature_radius(T::from_f64(f64::MAX));
+            Some((flat, flat))
+        }
         Surface::Nurbs(_) | Surface::Approx(_) => None,
         // Along a ruling the cone's normal holds still, as a plane's does:
         // its parallel's bend levers no turn of the dihedral along the
@@ -118,7 +123,10 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
 /// from there less the carrier's length from the middle to its farther
 /// end ([`crate::ChartArmCells::arm_within`]): no cell is nearer any point
 /// of the edge than that, so the arm bounds the chart's at every point of
-/// the edge from below. `None` where the read refuses.
+/// the edge from below. At an enclosure scalar the middle is read as its
+/// box, the box's centre with its widths added to that slack, and the
+/// reach as its bracket's lower end, so the arm bounds every member's
+/// from below. `None` where the read refuses.
 #[must_use]
 pub(crate) fn chart_arm_over<T: geom_core::Decide>(
     read: crate::ArmReader<T>,
@@ -127,20 +135,55 @@ pub(crate) fn chart_arm_over<T: geom_core::Decide>(
     (a, b): (T, T),
     reach: Lever<T>,
 ) -> Option<Lever<T>> {
-    let (cells, point, above) = read(chart).ok()?;
+    let (cells, bracket) = read(chart).map_err(|e| if std::env::var_os("UR_PROBE").is_some() { eprintln!("UR armcells {e:?}") }).ok()?;
+    if std::env::var_os("UR_PROBE").is_some() { let mid = carrier.eval(geom::mid_param(a, b)); eprintln!("UR arm mid {:?} {:?} {:?} reach {:?} far {:?}", bracket(mid.x), bracket(mid.y), bracket(mid.z), bracket(reach.length()), bracket(geom::carrier_speed::length_hi(carrier, a, geom::mid_param(a, b)))); }
     let m = geom::mid_param(a, b);
     let far = geom::carrier_speed::length_hi(carrier, a, m)
         .max(geom::carrier_speed::length_hi(carrier, m, b));
+    let mid = carrier.eval(m);
+    let [x, y, z] = [mid.x, mid.y, mid.z].map(bracket);
+    let [(x0, x1), (y0, y1), (z0, z1)] = [x?, y?, z?];
+    let centre = |lo: f64, hi: f64| lo + (hi - lo) * 0.5;
+    // Each width is at least twice the centre's farthest offset from its
+    // ends, so their sum bounds the box's half-diagonal with room for the
+    // sum's own rounding.
+    let widths = (x1 - x0) + (y1 - y0) + (z1 - z0);
+    let slack = (bracket(far)?.1 + widths) * (1.0 + 4.0 * f64::EPSILON);
+    let (p, reach) = (
+        geom_core::Point3::new(centre(x0, x1), centre(y0, y1), centre(z0, z1)),
+        bracket(reach.length())?.0,
+    );
+    // The span cells first; where one of them bounds no curvature (a
+    // collapsed side's), the cells cut finer.
     let arm = cells
-        .arm_within(
-            carrier.eval(m).map(point),
-            above(far),
-            point(reach.length()),
-        )
-        .ok()?;
+        .arm_within(p, slack, reach)
+        .or_else(|_| cells.refined()?.arm_within(p, slack, reach))
+        .map_err(|e| if std::env::var_os("UR_PROBE").is_some() { eprintln!("UR arm_within {e:?}") }).ok()?;
     // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm_over:
     //   the lane's f64 arm entering T
     Some(Lever::curvature_radius(T::from_computed(arm)))
+}
+
+/// **A chart that lies in a plane by its net**: its control points take
+/// at most three values, so each of its points, an affine combination of
+/// them (its weights positive), lies in their plane, and its normal is one
+/// vector wherever it has one, as a plane's is. A wall collapsed at one
+/// side between two straight sections is one: a triangle, whose chart's
+/// collapsed side no cell of the chart bounds a curvature at.
+fn flat_net<T: Real>(net: &NurbsSurface<T>) -> bool {
+    let same = |a: &Point3<T>, b: &Point3<T>| {
+        a.x.same_value(b.x) && a.y.same_value(b.y) && a.z.same_value(b.z)
+    };
+    let mut seen: Vec<&Point3<T>> = Vec::with_capacity(3);
+    for p in net.control() {
+        if !seen.iter().any(|q| same(p, q)) {
+            if seen.len() == 3 {
+                return false;
+            }
+            seen.push(p);
+        }
+    }
+    true
 }
 
 /// **A circle's curvature arm**: its radius, the arm of a turn of its
@@ -234,7 +277,7 @@ mod tests {
     fn read(
         chart: &geom::NurbsSurface<f64>,
     ) -> Result<crate::ArmCells<f64>, crate::ChartArmRefusal> {
-        Ok((crate::ChartArmCells::spans(chart)?, |x| x, |x| x))
+        Ok((crate::ChartArmCells::spans(chart)?, |x| Some((x, x))))
     }
 
     /// **An edge's arm bounds the chart's arm at every point of the edge

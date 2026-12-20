@@ -417,6 +417,26 @@ pub(crate) enum ParamMap<T> {
     Affine(T, T),
     /// `t = c + 2·atan(τ·(2x − 1))`: a conic's half-angle about `c`.
     HalfAngle(T, T),
+    /// An arc rim's sub-arc map read back ([`RowRun::Arc`]): the chart
+    /// parameter `g` runs `from + (to − from)·x` within sub-arc `k`.
+    SubArc(SubArc<T>),
+}
+
+/// One sub-arc of an arc rim's map ([`crate::Pcurve::IsoArc`]), with a
+/// stretch of its chart parameter `g`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SubArc<T> {
+    from: T,
+    to: T,
+    /// The sub-arc's index and the sub-arc count.
+    k: T,
+    m: T,
+    /// The carrier parameter at the sub-arc's middle.
+    middle: T,
+    /// `tan(h/4)`, `h` the sub-arc's sweep.
+    tan_q: T,
+    /// The sub-arc's skew, where the row's end weights differ.
+    skew: Option<T>,
 }
 
 impl<T: Real> ParamMap<T> {
@@ -426,6 +446,124 @@ impl<T: Real> ParamMap<T> {
             Self::HalfAngle(c, tau) => {
                 let s = tau * (x + x - T::one());
                 c + (s.atan() + s.atan())
+            }
+            Self::SubArc(arc) => {
+                let sigma = (arc.from + (arc.to - arc.from) * x) * arc.m - arc.k;
+                let s = arc.skew.map_or(sigma, |l| {
+                    sigma / (l * (T::one() - sigma) + sigma)
+                });
+                arc.middle + crate::edge_nurbs::sub_arc_angle_at_fraction(s, arc.tan_q)
+            }
+        }
+    }
+}
+
+/// **How a row image runs along its chart's row**: its moving
+/// coordinate as a function of the carrier's parameter. An iso line's is
+/// affine in it; an arc rim's is the arc's own sub-arc map
+/// ([`crate::Pcurve::IsoArc`]), increasing with it on every sub-arc.
+#[derive(Clone, Copy)]
+enum RowRun<'a, T: Real> {
+    Line {
+        at0: T,
+        rate: T,
+    },
+    Arc {
+        g0: T,
+        gd: T,
+        t0: T,
+        angle: T,
+        breaks: &'a geom_core::spline::KnotVector,
+        ends: &'a [T],
+    },
+}
+
+impl<'a, T: Real> RowRun<'a, T> {
+    /// The image's run, where it is an iso row.
+    fn of(image: &'a crate::Pcurve<T>) -> Option<Self> {
+        match image {
+            crate::Pcurve::IsoLine { at0, rate, .. } => Some(Self::Line {
+                at0: *at0,
+                rate: *rate,
+            }),
+            crate::Pcurve::IsoArc {
+                g0,
+                gd,
+                t0,
+                angle,
+                breaks,
+                ends,
+                ..
+            } => Some(Self::Arc {
+                g0: *g0,
+                gd: *gd,
+                t0: *t0,
+                angle: *angle,
+                breaks,
+                ends,
+            }),
+            _ => None,
+        }
+    }
+
+    /// The moving coordinate at the carrier's `t`.
+    fn at(self, t: T) -> T {
+        match self {
+            Self::Line { at0, rate } => at0 + rate * t,
+            Self::Arc {
+                g0,
+                gd,
+                t0,
+                angle,
+                breaks,
+                ends,
+            } => g0 + gd * crate::pcurve_cache::iso_arc_g(t, t0, angle, breaks, ends),
+        }
+    }
+
+    /// The moving coordinate's rate along the carrier, up to a positive
+    /// factor: its sign is the way the image runs along the row.
+    fn rate(self) -> T {
+        match self {
+            Self::Line { rate, .. } => rate,
+            Self::Arc { gd, .. } => gd,
+        }
+    }
+
+    /// The carrier's map over the moving coordinate's stretch `(s, e)`.
+    fn map(self, (s, e): (T, T)) -> ParamMap<T> {
+        match self {
+            Self::Line { at0, rate } => ParamMap::Affine((s - at0) / rate, (e - at0) / rate),
+            Self::Arc {
+                g0,
+                gd,
+                t0,
+                angle,
+                breaks,
+                ends,
+            } => {
+                let (from, to) = ((s - g0) / gd, (e - g0) / gd);
+                let spans = crate::pcurve_cache::iso_arc_spans(breaks);
+                let half = T::from_f64(0.5);
+                // The stretch lies in one sub-arc: a knot span of the row
+                // is never wider than one.
+                let k = ((from + to) * half)
+                    .locate_spans(breaks)
+                    .map_or(0, |set| set.first.index().saturating_sub(breaks.degree()));
+                let (kt, m) = (T::integer(k), T::integer(spans));
+                let h = angle / m;
+                ParamMap::SubArc(SubArc {
+                    from,
+                    to,
+                    k: kt,
+                    m,
+                    middle: t0 + (kt + half) * h,
+                    tan_q: crate::edge_nurbs::sub_arc_tan_quarter(h),
+                    skew: match (ends.get(k), ends.get(k + 1)) {
+                        (Some(&a), Some(&b)) => Some(crate::pcurve_cache::iso_arc_skew(a, b)),
+                        _ => None,
+                    },
+                })
             }
         }
     }
@@ -620,6 +758,9 @@ fn classify<T: Decide>(p: &Piece<T>, arms: ContactArms<'_, T>, band: Band) -> Pi
     // arm, which is no longer than the reach's bound from below: so the
     // touch is asked first, and the crossing's arm read only past it.
     let touched = touch(magnitude, arms, band);
+    if std::env::var_os("UR_PROBE").is_some() {
+        eprintln!("UR classify d{} o{} n{} pos={:?} neg={:?} mag={:?} arm={:?} touched={:?}", p.depth, p.origin, p.num, positive, negative, magnitude, arms.crossing.get(), touched.is_ok());
+    }
     if matches!(touched, Ok(geom_core::k_stats::Magnitude::Zero)) {
         return PieceRead::Touching;
     }
@@ -672,6 +813,9 @@ fn end_read<T: Decide>(
         let lower = coefficients[..order]
             .iter()
             .fold(T::zero(), |m, b| m.max(b.abs()));
+        if std::env::var_os("UR_PROBE").is_some() {
+            eprintln!("UR end-pre {end:?} order {order} lower={lower:?} most={most:?} sine={:?} up={:?} down={:?}", p.sine, p.up, p.down);
+        }
         if !matches!(
             touch(lower * most, arms, band),
             Ok(geom_core::k_stats::Magnitude::Zero)
@@ -687,6 +831,9 @@ fn end_read<T: Decide>(
                 .collect(),
         );
         let (lo, hi) = quotient.hull();
+        if std::env::var_os("UR_PROBE").is_some() {
+            eprintln!("UR end {end:?} order {order} lower={lower:?} most={most:?} least={least:?} q=({lo:?},{hi:?}) sine={:?} up={:?} down={:?}", p.sine, p.up, p.down);
+        }
         // The quotient's sign, tried positive (its least bounded off zero)
         // and then negative (its greatest): the reader door's question,
         // which records its answer once. Every `CONTACT_END_ORDER`
@@ -1344,7 +1491,7 @@ type Forms<T> = (Bern<T>, Vec<Bern<T>>, Vec<Bern<T>>);
 /// own chart normals and to the carrier's direction (`rate`, the plus
 /// image's way along the row).
 ///
-/// `None` where an image is no iso line along a domain side of its chart,
+/// `None` where an image is no iso row ([`RowRun`]) along a domain side of its chart,
 /// or the two rows are not one net.
 ///
 /// # Errors
@@ -1356,11 +1503,7 @@ pub(crate) fn net_cover<T: Decide>(
     (t0, t1): (T, T),
     band: Band,
 ) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
-    let affine = |image: &crate::Pcurve<T>| match *image {
-        crate::Pcurve::IsoLine { at0, rate, .. } => Some((at0, rate)),
-        _ => None,
-    };
-    let ((at0, rate), _) = (affine(image_plus)?, affine(image_minus)?);
+    let (run, _) = (RowRun::of(image_plus)?, RowRun::of(image_minus)?);
     // One chart on one side of its domain for both faces is a face against
     // itself across its own seam: each side's material lies past a
     // different end of the chart, which no one row's net holds.
@@ -1384,7 +1527,7 @@ pub(crate) fn net_cover<T: Decide>(
     Some(net_pieces(
         &posed_plus,
         Partner::Row(&posed_minus),
-        (at0, rate),
+        run,
         (t0, t1),
         band,
     ))
@@ -1413,7 +1556,7 @@ enum Partner<'a, T: Real> {
 /// each knot span (`"contact_row_on_plane"`), so the plane holds them
 /// within the band too.
 ///
-/// `None` where the image is no iso line along a domain side of the
+/// `None` where the image is no iso row ([`RowRun`]) along a domain side of the
 /// wall's chart.
 ///
 /// # Errors
@@ -1427,9 +1570,7 @@ pub(crate) fn plane_cover<T: Decide>(
     span: (T, T),
     band: Band,
 ) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
-    let crate::Pcurve::IsoLine { at0, rate, .. } = *image else {
-        return None;
-    };
+    let run = RowRun::of(image)?;
     let posed = Posed::of(chart, image)?;
     Some(net_pieces(
         &posed,
@@ -1438,7 +1579,7 @@ pub(crate) fn plane_cover<T: Decide>(
             origin: Vec3::new(origin.x, origin.y, origin.z),
             plus: plane_plus,
         },
-        (at0, rate),
+        run,
         span,
         band,
     ))
@@ -1447,12 +1588,12 @@ pub(crate) fn plane_cover<T: Decide>(
 fn net_pieces<T: Decide>(
     plus: &Posed<T>,
     partner: Partner<'_, T>,
-    (at0, rate): (T, T),
+    run: RowRun<'_, T>,
     (t0, t1): (T, T),
     band: Band,
 ) -> Result<Vec<Piece<T>>, Indeterminate> {
     use geom_core::Sign;
-    let way = crate::dihedral::decide_nonzero("contact_row_way", Margin::of(rate), band)?;
+    let way = crate::dihedral::decide_nonzero("contact_row_way", Margin::of(run.rate()), band)?;
     // The sine is read as `(N₊ × N₋)·C′`: the posed charts' normals
     // turned back to the faces' own, and `C′` along the carrier. A plane
     // that is the plus face swaps the order.
@@ -1462,13 +1603,12 @@ fn net_pieces<T: Decide>(
     };
     let flip = matches!(way, NonzeroSign::Negative) != negated;
     let (ua, ub) = {
-        let (a, b) = (at0 + rate * t0, at0 + rate * t1);
+        let (a, b) = (run.at(t0), run.at(t1));
         match way {
             NonzeroSign::Positive => (a, b),
             NonzeroSign::Negative => (b, a),
         }
     };
-    let t_of = |u: T| (u - at0) / rate;
     let knots = plus.chart.knot_values_u();
     let p = knots.degree();
     let values = knots.values();
@@ -1585,7 +1725,7 @@ fn net_pieces<T: Decide>(
         let (s, e) = (b0 + span * xa, b0 + span * xb);
         pieces.push(Piece::first(
             u32::try_from(j).unwrap_or(u32::MAX),
-            ParamMap::Affine(t_of(s), t_of(e)),
+            run.map((s, e)),
             sine,
             (up, down),
         ));

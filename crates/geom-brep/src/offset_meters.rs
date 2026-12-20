@@ -823,6 +823,12 @@ pub struct ChartArmCells {
     cells: std::rc::Rc<Vec<PatchCell>>,
     crease_u: Vec<f64>,
     crease_v: Vec<f64>,
+    /// How far a point of any chart the cells enclose lies from `net`'s
+    /// at the same parameters: `0` where they enclose `net` alone.
+    spread: f64,
+    /// The control points' boxes the cells enclose, where they enclose
+    /// more than `net` ([`Self::spans_enclosing`]).
+    boxes: Option<std::rc::Rc<Vec<[Interval; 3]>>>,
 }
 
 impl core::fmt::Debug for ChartArmCells {
@@ -869,12 +875,98 @@ impl ChartArmCells {
         Ok(Self::on(net, cells))
     }
 
+    /// **[`Self::spans`] for every chart an enclosure holds**: `net` read
+    /// as its brackets, an integral chart whose knots and weights are each
+    /// one point and whose control points are boxes. The cells are bounded
+    /// over the boxes themselves, and each cell's distance is read from the
+    /// chart of the boxes' centres less how far any member's point lies
+    /// from that chart's: no more than its control points' farthest offset
+    /// from their centres, the basis summing to one.
+    ///
+    /// # Errors
+    ///
+    /// [`ChartArmRefusal::Poisoned`] where a bracket does not certify, a
+    /// knot or a weight is wider than a point, or the chart is rational;
+    /// [`ChartArmRefusal::PatchBound`] where the patch bound refuses it.
+    pub fn spans_enclosing(
+        net: &geom::surfaces::NurbsSurface<geom_core::Interval>,
+    ) -> Result<Self, ChartArmRefusal> {
+        use geom_core::CertifiedEnclosure;
+        use geom_core::scalar_map::Reads;
+        let boxes: Vec<[(f64, f64); 3]> = net
+            .control()
+            .iter()
+            .map(|p| {
+                let [x, y, z] = [p.x, p.y, p.z].map(CertifiedEnclosure::certified_bracket);
+                Some([x?, y?, z?])
+            })
+            .collect::<Option<_>>()
+            .ok_or(ChartArmRefusal::Poisoned)?;
+        let centre = |(lo, hi): (f64, f64)| lo + (hi - lo) * 0.5;
+        // The points read where every knot and weight is one point; each
+        // control point is then put at its box's centre.
+        let mid = net.certified_points().map_points_indexed(|i, _| {
+            let [x, y, z] = boxes[i];
+            geom_core::Point3::new(centre(x), centre(y), centre(z))
+        });
+        let (ku, kv) = (mid.knot_values_u(), mid.knot_values_v());
+        if !(ku.values().iter().chain(kv.values()).all(|k| k.is_finite())
+            && mid.weights().iter().all(|w| w.is_finite()))
+        {
+            return Err(ChartArmRefusal::Poisoned);
+        }
+        let control: Vec<[Interval; 3]> = net.control().iter().map(|p| [p.x, p.y, p.z]).collect();
+        let cells = crate::patch_bound::integral_cells_enclosing(&mid, &control, 1)
+            .map_err(|_| ChartArmRefusal::PatchBound)?
+            .ok_or(ChartArmRefusal::Poisoned)?;
+        // Each width is at least twice its centre's farthest offset, so the
+        // sum bounds a box's half-diagonal with room for its own rounding.
+        let spread = boxes
+            .iter()
+            .map(|b| b.iter().map(|&(lo, hi)| hi - lo).sum::<f64>())
+            .fold(0.0, f64::max);
+        Ok(Self {
+            spread,
+            boxes: Some(std::rc::Rc::new(control)),
+            ..Self::on(&mid, std::rc::Rc::new(cells))
+        })
+    }
+
+    /// **The same charts' cells cut finer**: [`Self::of`]'s, each span
+    /// of an integral chart cut into
+    /// [`crate::patch_bound::RATIONAL_CERT_SPLITS`] pieces, so a span
+    /// whose curvature its whole cell does not bound (one holding a
+    /// collapsed side) bounds it on the pieces clear of that side. A
+    /// rational chart's cells are already cut so.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::of`].
+    pub fn refined(&self) -> Result<Self, ChartArmRefusal> {
+        let Some(boxes) = &self.boxes else {
+            return Self::of(&self.net);
+        };
+        let cells = crate::patch_bound::integral_cells_enclosing(
+            &self.net,
+            boxes,
+            crate::patch_bound::RATIONAL_CERT_SPLITS,
+        )
+        .map_err(|_| ChartArmRefusal::PatchBound)?
+        .ok_or(ChartArmRefusal::Poisoned)?;
+        Ok(Self {
+            cells: std::rc::Rc::new(cells),
+            ..self.clone()
+        })
+    }
+
     fn on(net: &geom::surfaces::NurbsSurface<f64>, cells: std::rc::Rc<Vec<PatchCell>>) -> Self {
         Self {
             crease_u: net.knot_values_u().crease_values(),
             crease_v: net.knot_values_v().crease_values(),
             net: net.clone(),
             cells,
+            spread: 0.0,
+            boxes: None,
         }
     }
 
@@ -911,7 +1003,7 @@ impl ChartArmCells {
         let (net, crease_u, crease_v) = (&self.net, &self.crease_u, &self.crease_v);
         let mut near = Vec::new();
         for cell in self.cells.iter() {
-            let d = (cell_distance(net, cell, p) - slack).max(0.0);
+            let d = (cell_distance(net, cell, p) - slack - self.spread).max(0.0);
             if d > reach {
                 continue;
             }
