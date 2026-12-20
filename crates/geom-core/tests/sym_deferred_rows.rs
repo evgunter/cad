@@ -124,6 +124,19 @@ fn an_open_margin_through_a_place_keeps_a_place() {
     assert_eq!(got, Err(Undischarged::KeepsAPlace));
 }
 
+/// **A margin that keeps a place and an opaque value says the place**:
+/// a place against an opaque value of its number is a Zero by value
+/// that keeps both, and the reason read is the place's, whose recourse
+/// is not an assertion. Red where the opaque value is read first.
+#[test]
+fn an_open_margin_through_a_place_and_an_opaque_value_says_the_place() {
+    use geom_core::Real;
+    let (got, _) = with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
+        discharge_or_why(zero(Sym::<f64>::from_place(1.0) - Sym::opaque(1.0)))
+    });
+    assert_eq!(got, Err(Undischarged::KeepsAPlace));
+}
+
 /// **A form too big for the budget is no opaque value, and says the
 /// budget.** `xy + yz + zx − 3` at `x = y = z = 1` decides Zero by
 /// value; at a budget of two terms its form freezes, so it does not
