@@ -153,3 +153,17 @@ Review: APPROVE-WITH-FIXES. Both MINORs landed.
 
 Not taken: three spellings of "at a collapse" remain, at `certify_self`, at the guard, and in `Along::collapsed`. The "null edge" wording in `Boundary::collapsed`'s doc is fixture-only now, and there is no assertion at the `Region::Whole` grant. All three are logged for EMBED.
 
+## Stale since PR 8893 (2026-12-20, EMBED, `embed/collapsed-side-certificate`)
+
+The "walk past the self-pair" table above was read before PR 8893
+(`embedsmooth/spline-pole`), which gave `singular_ends` its spline arm, so
+the departure now presents a wall's collapsed side at `V` as a side of the
+chart. The trace's premise "the premises that read a collapse … never for a
+NURBS chart" no longer holds. Re-read on main with the self-pair let
+through (an env-gated probe at `certify_pair_in`, f64, every pose): on the
+pinned corner all five two-face pairs at `V`, wall against wall (3, 6)
+included, certify at the root; on the lune each cap-against-wall pair at
+each `V` certifies at once or one level down. None is split to the budget.
+The guard this row closed is unchanged and was not reached: every
+`CollapsedChart` on the three sweep pins was raised by `certify_self`,
+with every piece trimmed (`whole = false`).

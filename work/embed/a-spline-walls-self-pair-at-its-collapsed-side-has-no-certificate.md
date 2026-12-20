@@ -178,3 +178,42 @@ is to be traced first, as this row says. If the blow-up's admissibility
 (flaws (a) and (d)) turns out to need a ruling, it becomes (d).
 
 **Same-base reading against no-run-gate (2026-12-20).** `embed/no-run-gate` head `72682e4ba2` alone, against its merge-base with main, `c91b10709d` (2026-12-13), both in the gate profile with the same scratch probes: the f64 pins read `CollapsedChart` on both, and the Interval pinned corner refuses `Uncertified { 3v1, 6v1, Vertex 1v1, Departure }` on both. The lever is not its cause.
+
+## The two-face half, re-stated (2026-12-20)
+
+At f64 the two-face pairs at `V` already certify on main: since PR 8893
+the departure presents a spline wall's collapsed side, and every pinned
+corner's wall-against-wall pair and every cap-against-wall pair at `V`
+certifies in every pose (EMBEDCHART's row carries the stale note). What is
+left of that half is one refusal at `Interval`: the pinned corner's
+walls (3, 6) at `V` refuse `Uncertified { Departure }` turned, on
+non-dyadic coordinates and mirrored. That is EMBEDSMOOTH's
+`the-departure-arm-refuses-a-pinned-corners-pole-pair-at-interval-where-f64-holds-it`,
+a different arm, and not this unit's.
+
+## Built (2026-12-20, `embed/collapsed-side-certificate`)
+
+The candidate, with every precondition a decided check:
+- **Cells apart along the side** (`injective::certify_self`,
+  `parted_at_collapse`): a plane through the side's point `x` signs each
+  cell's `D` one way, `D` being the hull of `S_t` over the cell grown to
+  the side, where `S − x = t·D`. Read only for a spline chart with one
+  collapsed side at the vertex and no shared edge in the pair
+  (`collapse_end`, by `singular_ends`), so `|x − V|` is decided within
+  the band (flaw (a)). Where no plane parts them the pair splits, and
+  where `S_t` at the side holds zero at the cell's middle
+  (`unled_at_collapse`, flaw (e)) it refuses `CollapsedChart`.
+- **Cells that meet** (`monotone_at_collapse`, from the meet branch of
+  `clearance`): the blown-up chart `(β, γ) = ((S − x)·c,
+  ((S − x)·e)/((S − x)·c))` has a P-matrix Jacobian over the rectangle:
+  `D·c`, the turn along the side (the fold, flaw (c)) and the
+  determinant, all positive. One-to-one by Gale–Nikaido. It needs no
+  `S_uu`, since `∂β/∂r = t·(D_r·c)` lends its `t` to `∂γ/∂t`.
+- **Flaw (b)** is not load-bearing: each reading takes its plane and frame
+  from `D` itself, so it is even in `D`'s sign. What the side's end
+  decides is which way the rectangle grows.
+- **Flaw (d)**: both readings settle the fixtures at depth 2 or 3.
+- **Measured:** the f64 pinned corner and lune are `Embedded` in all
+  five poses. The pinned corner at `Interval` is `Embedded` as built and
+  a hundred units out, and refuses EMBEDSMOOTH's pair in the other three.
+

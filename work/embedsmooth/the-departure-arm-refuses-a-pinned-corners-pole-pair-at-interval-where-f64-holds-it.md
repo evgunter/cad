@@ -50,8 +50,27 @@ name, at the poses where it occurs).
 
 ## Reproduce
 
-`cargo nextest run -p sweep --test all --run-ignored all -E 'test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval)'`,
-or `gh workflow run probe.yml --ref <branch> -f package=sweep -f slow=true -f filter='test(/a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval/)'`.
+`cargo nextest run -p sweep --test all --run-ignored all -E 'test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval)'`,
+or `gh workflow run probe.yml --ref <branch> -f package=sweep -f slow=true -f filter='test(/a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval/)'`.
 The row is pinned red at every ε (`test_utils::pinned_red::row`) on
 that refusal, so it goes red the day the arm holds the pair or stops
 another way; take the pin out in the PR that settles this.
+
+## Note (2026-12-20, EMBED, `embed/collapsed-side-certificate`)
+
+The wall's self-pair at its collapsed side now certifies (the blow-up
+`S − x = t·D`, `injective::certify_self` and `monotone_at_collapse`), so
+the row was re-stated to expect `Embedded` in every pose and renamed
+`a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval`; it
+stays pinned red on this refusal, which is now the only stop. Measured with
+the self-pair and the side's monotone pairs certified: at `Interval` the
+pinned corner is `Embedded` as built and a hundred units out, and refuses
+this payload turned, on non-dyadic coordinates and mirrored.
+
+For whoever takes this: the blow-up's plane would also part the pair
+(3, 6). Each wall's `D` (the hull of `S_t` over a cell grown to the side)
+signs one way against a plane through `V`: the two walls' fans of headings
+at `V` are each about 20° wide and about 90° apart, so a plane square to
+the turn's axis `(1, −1, 0)` has one fan on each side
+(`parted_at_collapse` reads one face's two cells; a two-face pair would
+need the departure to read it).
