@@ -1833,6 +1833,10 @@ fn arc_deriv(c: &Curve3<Interval>, t: (f64, f64)) -> Vec3<Interval> {
 /// only the cut is a float, and it is rounded outward, so a part holds
 /// at least the parameters of its lap.
 ///
+/// `w` here is the 3D carrier's own parameter span. It is not a section
+/// chart's [`Lap::width`], the chart's lap at a [`Pieces`] cut: a carrier
+/// has no deck shift, and its `n·w` moves a parameter, not a chart point.
+///
 /// **What closed means here.** The edge's two ends are one vertex, so its
 /// carrier at the span's end and at its start lie within the edge's end
 /// tolerance of each other: the loop is closed to that tolerance, the
@@ -71357,7 +71361,7 @@ mod carrier_lap_rows {
             vec![1.0; n],
         )
         .expect("the loop");
-        Curve3::Nurbs(std::sync::Arc::new(net)).map_scalar(geom_core::lift::Embed)
+        Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed)
     }
 
     /// A loop leaving `(1, 0)` along `+y` and coming back into it along
