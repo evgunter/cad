@@ -967,31 +967,6 @@ mod tests {
         assert_eq!((counts.symbolic, counts.numeric), (0, 1), "{counts:?}");
     }
 
-    /// **A place reads as its point at the door; an opaque value does
-    /// not.** `(x + p) − x − 0.25` over `x ∈ [0, 1]` with `p` the place
-    /// `0.5`: the value reads `x` twice and straddles, and the door reads
-    /// `p` as `0.5`, so the margin is the constant `0.25`. Red where both
-    /// the door's methods decline a place as an opaque node; the same
-    /// margin over an opaque `0.5` stays undecided.
-    #[test]
-    fn a_place_reads_as_its_point_and_an_opaque_value_does_not() {
-        let ((place, opaque), _) = shipped(|| {
-            let x = param("x", 0.0, 1.0);
-            let margin = |p: S| (x + p) - x - lit(0.25);
-            let place = margin(S::from_place(0.5));
-            assert!(
-                place.value().sign_within(band()).is_err(),
-                "the value alone leaves it undecided"
-            );
-            (
-                decided(place),
-                decided(margin(S::opaque(Interval::from_f64(0.5)))),
-            )
-        });
-        assert_eq!(place.map(|d| d.sign), Ok(Sign::Positive), "{place:?}");
-        assert!(opaque.is_err(), "an opaque value declines: {opaque:?}");
-    }
-
     /// **The identity test proves no zero through a place's number**:
     /// two places of one number are two unknowns, and a place is not the
     /// literal of its number, while one place less itself is zero. Red

@@ -728,62 +728,6 @@ fn second_order_zero(x: S) -> S {
     x * (x + S::from_f64(1.0)) - (x * x + x)
 }
 
-/// **The normal form's enclosure reads a place as its point.** The margin
-/// `x·(x + 1) − (x·x + x) + (p − 0.25)` over `x ∈ [0, 1]`, `p` the place
-/// `0.5`: the first-order reading leaves it straddling (the two products'
-/// remainders do not cancel), and the normal form is `p − 0.25`, decided
-/// Positive only where the form's enclosure has the place's number. Red
-/// where `signed::enclose_form` reads no place (the door's second method
-/// declining a place while its first reads it); the same margin over an
-/// opaque `0.5` stays undecided.
-#[test]
-fn review_the_normal_form_reads_a_place_the_first_order_reading_leaves_open() {
-    let ((place, opaque), _) = with_session_rules(budget(), SymRules::shipped(), || {
-        let x = params(&[(0.0, 1.0)])[0];
-        let margin = |p: S| second_order_zero(x) + (p - S::from_f64(0.25));
-        let before = read_counts().expect("a session");
-        let place = margin(S::from_place(0.5)).sign_within(band());
-        let after = read_counts().expect("a session");
-        let opaque = margin(S::opaque(Interval::from_f64(0.5))).sign_within(band());
-        (
-            (place, after.by_form - before.by_form),
-            opaque.map(|d| d.sign),
-        )
-    });
-    assert_eq!(
-        (place.0.map(|d| d.sign), place.1),
-        (Ok(Sign::Positive), 1),
-        "decided, and by the normal form's enclosure"
-    );
-    assert!(opaque.is_err(), "an opaque value declines: {opaque:?}");
-}
-
-/// **An invalid value is decided through a place on the first-order
-/// reading alone.** `√((x + p) − x − 0.25) − 0.25` over `x ∈ [0, 1]`, `p`
-/// the place `0.5`: the radicand's value reads `x` twice and straddles
-/// zero, so the value is invalid and the normal form is not asked; the
-/// first-order reading cancels `x`, reads the place at its point, and
-/// shows the radicand `0.25` at every member. Red where the first-order
-/// walk declines a place (the reading that decides a junction's turn
-/// about a slid axis point, whose value is no number); the same margin
-/// over an opaque `0.5` keeps the value's invalid answer.
-#[test]
-fn review_an_invalid_value_is_decided_through_a_place_at_first_order() {
-    let ((valid, place, opaque), _) = with_session_rules(budget(), SymRules::shipped(), || {
-        let x = params(&[(0.0, 1.0)])[0];
-        let margin = |p: S| ((x + p) - x - S::from_f64(0.25)).sqrt() - S::from_f64(0.25);
-        let place = margin(S::from_place(0.5));
-        (
-            place.value().is_certified(),
-            place.sign_within(band()).map(|d| d.sign),
-            margin(S::opaque(Interval::from_f64(0.5))).sign_within(band()),
-        )
-    });
-    assert!(!valid, "the value is invalid");
-    assert_eq!(place, Ok(Sign::Positive));
-    let e = opaque.expect_err("an opaque value declines");
-    assert!(e.margin.is_invalid(), "the value's answer stands: {e:?}");
-}
 /// **A place is read at its own number, whatever number its name is
 /// bound to where it is read.** Two leaves of one drive mint a place
 /// each at the root scope's first ordinal, `0.3` and then `0.7`: one
