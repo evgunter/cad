@@ -2268,6 +2268,10 @@ fn walked_closed_form<T: geom_core::Certifies>(
 /// It is read off the log, for every caller: ledger row F48
 /// (`docs/predicate-dimension-audit.md`) says why, and what its
 /// decisions still steer.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F48): a closed-form face asked a second time at the interval scalar for check 7, its premises already on the log"
+)]
 fn lifted_closed_form<T: geom_core::Certifies>(
     body: &Body<T>,
     band: Band,
@@ -3015,6 +3019,10 @@ type FaceDecision<T> = (Result<FaceRun<T>, MassPropsError>, Detached);
 /// session also writes the session's receipt and the shape report in
 /// place, and a face decided past the point the serial walk stopped
 /// would inflate both with no way to take it back.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: each face's run is spliced whole, in arena order"
+)]
 fn decide_faces<I: Sync, T: Decide>(
     items: &[I],
     run: impl Fn(&I) -> Result<FaceRun<T>, MassPropsError> + Send + Sync,
@@ -3066,6 +3074,10 @@ fn decide_faces_serially<I, T: Decide>(
 /// round records the same at every thread count; under a symbolic
 /// session the items are decided on the caller's thread, for
 /// [`decide_faces_serially`]'s reason.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: each item's run is spliced whole, in order"
+)]
 fn decide_each<I: Sync, R: Send>(items: &[I], run: impl Fn(&I) -> R + Send + Sync) -> Vec<R> {
     if geom_core::sym::decisions_are_thread_portable() {
         geom_core::k_stats::map_detached(items, run)
@@ -7074,6 +7086,24 @@ impl fmt::Display for ShellClassifyPayload<'_> {
                 }
             ),
             ShellClassifyError::Ray { source, .. } => write!(f, "{source}"),
+        }
+    }
+}
+
+/// A shell role's volume refusal as the side reader's last attempt
+/// ends ([`crate::side_reader::side_at_infinity`]): a margin in band is
+/// a reading a narrower box may decide, an enclosure that straddles
+/// zero one that may settle, and every other refusal reads nothing.
+impl crate::side_reader::VolumeRefusal for ShellClassifyError {
+    fn ending(&self) -> geom_core::k_stats::AttemptEnd {
+        use geom_core::k_stats::AttemptEnd;
+        match self {
+            Self::Straddles { .. } => AttemptEnd::Unsettled,
+            other => match other.arm() {
+                Some(RefusedArm::Undecided(source)) => AttemptEnd::Undecided(*source),
+                Some(RefusedArm::Straddle) => AttemptEnd::Unsettled,
+                _ => AttemptEnd::Unread,
+            },
         }
     }
 }
