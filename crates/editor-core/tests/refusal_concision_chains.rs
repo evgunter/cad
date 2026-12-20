@@ -960,7 +960,7 @@ mod kernel {
             CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
             IsoRow, VertexDisagreement, VertexBeyondRange, EdgeSection, CornerSection,
             DeclaredEdgeTilted, MixedEdge, ReanchorPastCarrierEnd, ReanchorCollapse,
-            ReanchorInconclusive, NurbsLaneUnsupported, TogetherNonPlanar,
+            DeclaredLineCollapses, DeclaredLineBeyondRange, ReanchorInconclusive, NurbsLaneUnsupported, TogetherNonPlanar,
             TogetherPartialSet, TogetherCorner, TogetherChartMixed,
             TogetherFaceRepeated, TogetherEdgeDisagreement, TogetherAxialUnsupported,
             TogetherNotAxial, TogetherAxialCorner, TogetherAxialEdge, TogetherConicArc,
@@ -6641,6 +6641,11 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
             (
                 "ReanchorCollapse",
                 R::ReanchorCollapse { edge, offset: -1.0 },
+            ),
+            ("DeclaredLineCollapses", R::DeclaredLineCollapses { edge }),
+            (
+                "DeclaredLineBeyondRange",
+                R::DeclaredLineBeyondRange { edge },
             ),
             (
                 "ReanchorInconclusive",

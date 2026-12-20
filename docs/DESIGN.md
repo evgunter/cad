@@ -1128,6 +1128,11 @@ tiers".
     separator through it where its offset is decided within ε. Today's
     means: the value of the separator's implicit at the point the corner
     is presented from, over its gradient's length, decided zero at the
+    band; or, each part read by what already decided it, where a plane
+    face's corner is presented from the end of the line edge a plane
+    separator was built through: zero along the edge by the plane's
+    construction, off the face the edge's own error as tier 3 decided
+    it, and the frame's departure from orthonormal decided zero at the
     band.
 
   An order is not enough where its derivative's enclosure holds zero

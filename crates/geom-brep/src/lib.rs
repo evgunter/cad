@@ -261,7 +261,7 @@ pub use locus::{
     tangent_locus_of_faces,
 };
 pub use locus_certificate::{Certified, LocusCertificate};
-pub use mapped::{MappedCurve, MappedSource, SketchSegment, SubRange};
+pub use mapped::{ChordRefusal, MappedCurve, MappedSource, SketchLine, SketchSegment, SubRange};
 #[cfg(any(test, feature = "test-support"))]
 pub use newell::{NewellError, newell_plane};
 pub use nurbs_iso::{
@@ -334,7 +334,7 @@ pub use reach::{
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
 pub use shared_run::{
     AlongDomain, ChartBoundary, ChartPiece, ChartStep, FaceRun, RunLocus, RunUnread, SagittaArm,
-    SharedRun, chord_slack, loop_ends, shared_run,
+    SharedRun, chord_slack, loop_ends, shared_run, shared_run_by_side,
 };
 pub use ssi::{
     BandVerdict, BoundaryChart, BoundaryPoint, BoundarySection, ChartAxis, ChartCorner, ChartEnd,
