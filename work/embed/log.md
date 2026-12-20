@@ -2071,3 +2071,17 @@ still calls the bar less the ring untraced — the carrier moves it.
   - Answered: history, since the census predates PRs 7068 and 7673 and was never narrowed.
   - A timing lane is measuring both.
 - **The section-edge lane split its row into two units:** the ring (a curve read through its own straight-angle vertex) and the strut (a cylinder seam corner).
+
+## 2026-12-20 08:33Z — share-nothing's red is its own; the ring's means; the slab built; its review tier (orchestrator)
+
+- **PR 9629** (share-nothing): the slow set's red is the PR's own. `walls_read_through_a_motion_are_parted_as_built_in_place` passes on main and fails on the head.
+  - The open-chart branch gives a face its loop's patch without reading which side the face is. A face that is the loop's complement (the `cyl_wall_sheet` fixture) gets the patch, and two crossing walls read Holds.
+  - Back to the lane: decide the side on the open chart too, and give the whole tube where undecided.
+  - That MAJOR came after R1. Under the drawn arm (FF), a fresh Fable reviews the whole unit on the fix head.
+- **The ring** (`embed/section-edge-point`): 6v1 is undecided because the continued piece re-enters the previous lap as a one-ulp sliver. The lap is carried as a float offset.
+  - Approved: carry the lap exactly. This is a means fix with no new text.
+  - The stuck-pair row is filed. The strut is measured, not fixed.
+- **The slab's unit** (`embed/docbox-pair-chart`) is built. All 24 of editor-core's slab asks are Embedded, where main refuses one.
+  - Filed: the round-hole notch row (P1) and the along-span residue (P2).
+  - **Review tier: dual, letter H** (a concurrent pair under `docs/SECOND-REVIEWER-PROTOCOL.md`).
+  - Why H: the change adds a door to geom-core's `CertifiedEnclosure`, which every scalar implements and PR 9104 also extends. Plane presentations' chart images become a meet of two enclosures of one real. If either enclosure is wrong, the result is a silent wrong Embedded.
