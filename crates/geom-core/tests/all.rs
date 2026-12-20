@@ -59,6 +59,8 @@ mod span_fixtures;
 mod a_drives_table_and_what_is_outside_it;
 #[path = "a_nodes_answer_at_the_symbolic_scalar_is_its_own.rs"]
 mod a_nodes_answer_at_the_symbolic_scalar_is_its_own;
+#[path = "a_plane_direction_crosses_a_records_map_as_lifted_does.rs"]
+mod a_plane_direction_crosses_a_records_map_as_lifted_does;
 #[path = "a_value_with_no_expression_is_named_where_it_was_minted.rs"]
 mod a_value_with_no_expression_is_named_where_it_was_minted;
 #[path = "ambiguity_k_env.rs"]
