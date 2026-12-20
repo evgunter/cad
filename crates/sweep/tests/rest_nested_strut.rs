@@ -311,6 +311,39 @@ fn cell<T: Scalar>(pose: Pose) -> (Option<Pinned>, String) {
         }
     };
     let got = verdict(&format!("{pose:?}"), &body);
+    // MEASUREMENT ONLY: the shared edge's ends as built.
+    let mut dump = String::new();
+    if let Embedding::Refused(topo::clearance::EngineRefusal::Uncertified {
+        shared: topo::clearance::SharedCell::Edge(e),
+        ..
+    }) = &got
+    {
+        let yr = 1.5 - 0.1 * (1.0 - core::f64::consts::FRAC_1_SQRT_2);
+        let mut cands = Vec::new();
+        for (x, y) in [
+            (-1.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 1.4),
+            (0.9, 1.5),
+            (-0.9, 1.5),
+            (-1.0, 1.4),
+            (0.0, 0.0),
+            (1.0, yr),
+            (-1.0, yr),
+        ] {
+            for z in [0.0, 1.0, 2.0] {
+                cands.push(Point3::new(x, y, z));
+            }
+        }
+        let (a, b) = body.edge_vertices(*e).unwrap();
+        for v in [a, b] {
+            let p = body.vertex_points().find(|&(k, _)| k == v).unwrap().1;
+            let p = Point3::new(p.x.lo(), p.y.lo(), p.z.lo());
+            let m = cands.iter().find(|&&c| (p - pose.place(c)).norm() < 1e-6);
+            dump += &format!(" end {v:?} at {p:?} as built {m:?};");
+        }
+    }
+    let got_s = format!("{got:?}{dump}");
     let at_joint = |v| {
         body.vertex_points().any(|(k, p)| {
             let p = Point3::new(p.x.lo(), p.y.lo(), p.z.lo());
@@ -320,7 +353,7 @@ fn cell<T: Scalar>(pose: Pose) -> (Option<Pinned>, String) {
                     .any(|x| (p - pose.place(Point3::new(x, 1.4, 1.0))).norm() < 1e-6)
         })
     };
-    (Pinned::of(&got, at_joint), format!("{got:?}"))
+    (Pinned::of(&got, at_joint), got_s)
 }
 
 /// What a cell of `a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose`
@@ -392,6 +425,7 @@ impl Pinned {
 fn a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose() {
     // At ε 1e-12 three cells refuse, none by this pair.
     let fine = tol().eps() < 1e-9;
+    let mut dump = Vec::new();
     for pose in Pose::ALL {
         let (got, what) = cell::<f64>(pose);
         assert_eq!(got, Some(Pinned::Embedded), "f64, {pose:?}: {what}");
@@ -400,6 +434,8 @@ fn a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose() {
             _ => Pinned::Embedded,
         };
         let (got, what) = cell::<Interval>(pose);
-        assert_eq!(got, Some(want), "Interval, {pose:?}: {what}");
+        eprintln!("MEASURE Interval {pose:?}: {got:?} want {want:?}: {what}");
+        dump.push(format!("Interval {pose:?}: {got:?} want {want:?}: {what}"));
     }
+    panic!("MEASUREMENT ONLY dump:\n{}", dump.join("\n"));
 }

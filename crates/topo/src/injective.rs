@@ -14337,7 +14337,7 @@ struct ChartLine {
 /// away from the vertex along the line, toward `E`'s side, wherever it is
 /// in `R` ([`leaves_line`] on the line's axis), (2) every wall beside
 /// lies strictly past `V`'s line across `E`, on `E`'s side, wherever it
-/// is in `R` ([`wall_past`]), and (3) where [`corner_reach`] read `E`'s
+/// is in `R`, an end at `F` or `F′` with it ([`wall_past`]), and (3) where [`corner_reach`] read `E`'s
 /// far end `V′` as a second corner, so does its edge `O′`. What it
 /// admitted in reach is `E`, `O`, `V` and `O`'s far end `F`, and `V′`,
 /// `O′` and its far end `F′` with a second corner (`V′` otherwise only on
@@ -14355,16 +14355,13 @@ struct ChartLine {
 /// own ray, needs it: read through `V`, its region holds a coplanar
 /// sector beside it past `V`, which no plane through the line parts.
 ///
-/// (3) refuses no face that (1) and (2) pass and whose edges meet only at
-/// their ends. `O′` rises from `V′` wherever it is in `R`, so were it in
-/// `R` at or past `V`'s line it would meet that line first at a height
-/// `h > 0`, in `R`. That run of `O′`, `E` and the line's segment from `V`
-/// up to `h` bound a region `Q`, which `O` leaves `V` into. The boundary
-/// from `V` along `O` and on to `F′` cannot leave `Q`: not across `E` or
-/// `O′`, nor across the segment, which lies in `R`, where (2) keeps every
-/// other edge off it and (1) keeps `O` off it. Yet `F′` lies on `O′` past
-/// the crossing, above `h`, outside `Q` (or is the crossing, an end in
-/// `R` that (1) or (2) refuses).
+/// (3) is a guard of form, which keeps the cut sound on what lies in `R`
+/// alone: no face whose edges meet only at their ends has an `O′` that
+/// (1) and (2) pass at or past `V`'s line in `R`. Such an `O′` would meet
+/// that line above `E` ([`leaves_line`]'s rise from `V′`; for a horn tied
+/// at `V′`, [`lens_leaves`]' bend, past the band beyond the tie's arm,
+/// which `V`'s line, a whole `E` away, is), and the boundary from `V`
+/// along `O` to `F′` would have to cross it, `E` or that line's segment.
 fn present_plane_corner<'a>(
     piece: &Piece<'a>,
     c: Corner,
@@ -14552,36 +14549,23 @@ fn present_plane_corner<'a>(
             )?,
         }
     }
-    // Any path is read in the affine frame ([`ChartCurve::in_frame`]).
-    let above = |h: &ChartCurve, span| {
-        wall_past(
-            &h.in_frame(p, lin),
-            span,
-            [false; 2],
-            (x, y),
-            Side::YLo,
-            at(0.0),
-        )
+    // A path, read in the affine frame ([`ChartCurve::in_frame`]), strictly
+    // past `line` on `side`'s side wherever it is in `R`.
+    let past = move |side, line| {
+        move |h: &ChartCurve, span| {
+            wall_past(&h.in_frame(p, lin), span, [false; 2], (x, y), side, line)
+        }
     };
-    if !walls_read(piece, &beside, band, above) {
+    if !walls_read(piece, &beside, band, past(Side::YLo, at(0.0))) {
         return Err(Unpresented::Local(None));
     }
-    // The cut at a vertex shared alone, guards (1) to (3) of the doc.
-    let past = |h: &ChartCurve, span| {
-        wall_past(
-            &h.in_frame(p, lin),
-            span,
-            [false; 2],
-            (x, y),
-            if vertex_first { Side::XLo } else { Side::XHi },
-            at(vx),
-        )
-    };
+    // The cut at a vertex shared alone: the doc's guards (2), (3), then (1).
+    let past = past(if vertex_first { Side::XLo } else { Side::XHi }, at(vx));
     let x = match c.on {
         OnShared::Alone
             if x.0 < vx
                 && vx < x.1
-                && walls_read(piece, &beside, band, past)
+                && walls_read(piece, &beside, band, &past)
                 && second.as_ref().is_none_or(|f| past(&f.path, f.span))
                 && leaves((Axis::U, if vertex_first { 1.0 } else { -1.0 }), None).is_ok() =>
         {
