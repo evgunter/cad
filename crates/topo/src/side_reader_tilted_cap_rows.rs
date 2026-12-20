@@ -441,7 +441,11 @@ fn side_and_route<T: geom_brep::ScalarLanes>(
 /// the box, which some member reads the other way: an attempt that
 /// claims a side its readings did not decide, which no type stops
 /// (`read_in_turn`'s doc: the caller owes that argument). Its witnesses
-/// are `REROUTING_TILTS`' (0.6, −0.45), at ±0.25 to ±0.45 here.
+/// are `REROUTING_TILTS`' (0.6, −0.45), at ±0.25 to ±0.5 here. The ±0.5
+/// box over (−0.45, 0.6), which no aim reads, is in the grid so that a
+/// later aim that answers past its set-aside readings reaches the member
+/// check rather than only the floor: a first aim that answers so leaves
+/// nothing rerouted, and the floor is what reds.
 #[test]
 fn a_side_read_on_another_aim_is_every_members_side() {
     let tol = Tol::witness();
@@ -449,7 +453,7 @@ fn a_side_read_on_another_aim_is_every_members_side() {
     let mut rerouted = 0;
     for tilt in REROUTING_TILTS {
         let (_, witness_at) = side_and_route(&tilted::<f64>(1.0, tilt, false, tol), band);
-        for half in [0.05, 0.1, 0.15, 0.25, 0.35, 0.45] {
+        for half in [0.05, 0.1, 0.15, 0.25, 0.35, 0.45, 0.5] {
             let (side, at) = over_tilted(half, tilt, false, side_and_route);
             let Some(side) = side else { continue };
             if at == witness_at {

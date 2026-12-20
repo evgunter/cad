@@ -1032,12 +1032,12 @@ failure-output = "immediate-final"
 # where some side reads answer on a later aim (this box, opt 1, alone):
 #    3.30 s  editor-core::all a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_certifies_whole_at_narrow_widths
 #   21.0 s   editor-core::all a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_read_on_a_later_aim_certifies_whole
-# A boxed tilted cap read at six widths and four tilts, its members read
+# A boxed tilted cap read at seven widths and four tilts, its members read
 # where the box answered on another aim; its witness's record against a
 # rerouted box's at five widths; an unanswered box read nine times (this
 # box, opt 1, alone; one wide box's read is about 0.3 s, so no grid that
 # keeps their floors fits the fast set):
-#    3.94 s  topo side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side
+#    4.57 s  topo side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side
 #    3.31 s  topo side_reader::boxed_brick_rows::tilted_cap_rows::review_a_box_answering_on_another_aim_holds_its_witness_record
 #    3.37 s  topo side_reader::boxed_brick_rows::tilted_cap_rows::an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many
 # An oblique cut through a wrapped keel's tip, checked against its closed form

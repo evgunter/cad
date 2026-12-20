@@ -2,7 +2,7 @@
 id: two-side-reader-tilted-cap-rows-are-red-on-main-since-the-reader-door-merged
 kind: issue
 title: Two side-reader tilted-cap rows the reader door added are red on main: one reads a point Out where it pins an unanswered reading
-status: open
+status: review
 opened: 2026-12-20
 priority: P0
 cost: M
@@ -53,3 +53,31 @@ Two rows in `crates/topo/src/side_reader_tilted_cap_rows.rs` fail on main at `90
 **The two aim rows' floors measure a reroute the door removed.** Over `TILTS`, no box answers on another aim than its witness's once the door is open: each first aim decides over the box, so `rerouted` is 0 in both rows. Their answers are still every member's. What is gone is their witness, not their property.
 
 **The moved witnesses hold the rows' properties** (a local run, not committed). Row 1 at (−0.45, 0.6) ±0.5 is still unanswered with the door open, and its members are valid bricks (lowest corner 0.05). The two aim rows read with (0.6, −0.45) added beside `TILTS`, which answers on aim 1 against its witness's aim 0 at ±0.2 to ±0.5. The record row's widths become [0.0125, 0.05, 0.2, 0.25, 0.35]. All six rows pass. Row 1 at ±0.5 costs 3.1 s alone, against 0.18 s at ±0.45: an unanswered box is read in full by the door nine times. So it goes in the slow set, or reads fewer times.
+
+## Fixed (2026-12-20, EMBED lane)
+
+**Cause.** The read door's one condition, `opens` in `crates/geom-core/src/sym/read.rs` (PR 8459), was merged into the reader door at `ef18c0bda`. It lets the first aimed ray decide over boxes that the value's own interval left undecided. The rows' witnesses were measurements of the tier before that door: an unanswered box at ±0.45, and boxes rerouted to a later aim over `TILTS`. The door answered the first and removed the second.
+
+**The readings are correct.** Each new answer is `Out`, the side at infinity of an upright brick. The members' lowest cap corner is above the floor at every width read, and every `f64` member reads `Out` on its first aim (the Trace above). The code does not move. The rows move to new witnesses, each measured on main `597a26167` with the door open:
+
+- `an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many` reads ±0.5 over (−0.45, 0.6), which no aim answers. It now asserts its expectation before reading the box: each member at f = −1, −0.5, 0, 0.5, 1 is upright (its lowest corner > 0) and reads `Out` on aim 0.
+- `a_side_read_on_another_aim_is_every_members_side` and `review_a_box_answering_on_another_aim_holds_its_witness_record` read `REROUTING_TILTS`: `TILTS` and (0.6, −0.45), whose box answers on aim 1 at ±0.2 to ±0.5 against its witness's aim 0. The record row reads ±0.2 and ±0.25 besides its three widths. The member row reads ±0.5 besides its six: that box over (−0.45, 0.6) is unanswered, so a later aim that answers past set-aside readings meets the member check there.
+- Their docs say each witness is measured and why a sym change could remove it. The floors stay: a removed witness fails, it does not pass empty.
+- All three are in the slow set. One wide box's read costs about 0.3 s alone, so no grid that keeps a floor fits the fast set.
+
+**Mutants** (each run against the six `tilted_cap_rows`; each reverted):
+
+| mutant | site | red | green |
+|---|---|---|---|
+| a1: an abandoned attempt's escalations reach the open frame | `read_in_turn_after` | unanswered, record | member, the other three |
+| a2: an abandoned attempt's verdicts reach the open frame | `read_in_turn_after` | unanswered, record | member, the other three |
+| c1 (M1's shape): every attempt's record lands on the caller's frame | `read_in_turn_after` | unanswered, record | member, the other three |
+| c2 (M5's shape): the answering attempt's verdicts relogged beside its answer | `read_in_turn_after` | record | the other five |
+| b: the door answers an unsettled meet on its midpoint's sign | `read_in` | none | all six |
+| d: `opens` ignores `moves` | `opens` | none | all six |
+| b′: a set-aside ray answers `In` | `side_at_infinity`'s face attempt | unanswered; record and member on their floors | the other three |
+| b″: a set-aside ray answers `Out` | the same | unanswered; record and member on their floors | the other three |
+| b‴: a set-aside ray past aim 0 answers `In` | the same | unanswered; member at its ±0.5 member check (green before ±0.5 joined its grid) | record, `a_tilted_boxed_cap_reads_only_its_members_side`, the other two |
+
+b and d are pinned at their home: geom-core's `sym::read` and `sym::point` rows red nine times under b and twice under d (`at_a_zero_width_box_the_value_is_the_read`, `fixed_geometry_inside_a_wide_leaf_reads_its_plain_interval`). A midpoint guess cannot red these rows. The side at infinity of every member is `Out`, and the guessed margins here have the sign every member has (an enclosure of `[0, 0.31]`), so the guess is right. b″ is the same limit at the reader: only the unanswered row sees a guess of the right side.
+
