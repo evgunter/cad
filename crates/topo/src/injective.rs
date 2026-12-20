@@ -14955,9 +14955,7 @@ fn present_vertex_corner<'a>(
     let side = (n[0] * bv[0] + n[1] * bv[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt();
     match enclosure_sign_as(side, SELF_INTERSECTION_CORNER) {
         Some(Sign::Positive) => {}
-        Some(Sign::Negative) if tie_between(b, v, |k| k == e.key, |k| k == o.key).is_none() => {
-            return Err(Unpresented::Structural(Stuck::at(v)));
-        }
+        Some(Sign::Negative) => return Err(Unpresented::Structural(Stuck::at(v))),
         _ => return Err(Unpresented::Local(None)),
     }
     present_quadrant(
