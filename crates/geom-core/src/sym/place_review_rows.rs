@@ -81,9 +81,10 @@ fn a_margin_is_decided_through_a_place_by_the_normal_form_alone() {
 }
 
 /// **A place the session did not mint is read by neither method**: its
-/// node is in no table of the session and its number in no entry of
-/// `Session::places`, so both margins above stay undecided. Red where a
-/// place's number is read from anywhere but the session that chose it.
+/// node is in no table of the session, so neither the first-order walk
+/// nor the form reaches its number, and both margins above stay
+/// undecided. Red where a place's number is read from anywhere but its
+/// node in this session's table.
 #[test]
 fn a_place_minted_outside_the_session_is_not_read() {
     let p = S::from_place(0.5);

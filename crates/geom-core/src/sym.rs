@@ -1361,11 +1361,12 @@ impl SymNode {
         &self.kids[..self.op.arity()]
     }
 
-    /// An opaque value's node: its ordinal in the payload and its mint
-    /// scope's name in the first child slot. The slot holds no node:
-    /// the op's arity is zero, so [`Self::kids`], which is what a walk
-    /// of a node's children reads, is empty, and a reader of the raw
-    /// slots reads them by an op that has children.
+    /// An opaque value's node: its NAME (the mint scope and the ordinal
+    /// there, [`mint`]) in the one layout a named node has: the ordinal
+    /// in the payload, the scope's name in the first child slot. The
+    /// slots hold no node: the op's arity is zero, so [`Self::kids`],
+    /// which is what a walk of a node's children reads, is empty, and a
+    /// reader of the raw slots reads them by an op that has children.
     fn opaque(scope: u128, ordinal: u64) -> Self {
         SymNode {
             op: SymOp::Opaque,
@@ -1379,21 +1380,36 @@ impl SymNode {
         indet_opaque(self.kids[0].0, self.payload)
     }
 
-    /// A place's node: its number's bits in the payload, its mint
-    /// scope's name and its ordinal in the first two child slots, which
-    /// hold no node (the op's arity is zero, as for [`Self::opaque`]).
+    /// A place's node: its name in an opaque node's layout, and its
+    /// number's bits in the second child slot, which holds no node.
     fn place(scope: u128, ordinal: u64, x: f64) -> Self {
         SymNode {
             op: SymOp::Place,
-            payload: x.to_bits(),
-            kids: [SymId(scope), SymId(u128::from(ordinal)), SymId::UNRECORDED],
+            payload: ordinal,
+            kids: [
+                SymId(scope),
+                SymId(u128::from(x.to_bits())),
+                SymId::UNRECORDED,
+            ],
         }
     }
 
-    /// The indeterminate a [`SymOp::Place`] node is: keyed by its name,
-    /// never by its number.
+    /// The number a [`SymOp::Lit`] or [`SymOp::Place`] node holds; `None`
+    /// for any other node.
+    fn held_number(&self) -> Option<f64> {
+        match self.op {
+            SymOp::Lit => Some(f64::from_bits(self.payload)),
+            SymOp::Place => u64::try_from(self.kids[1].0).ok().map(f64::from_bits),
+            _ => None,
+        }
+    }
+
+    /// The indeterminate a [`SymOp::Place`] node is: keyed by its name
+    /// and its number together, so it is this node's alone. Two places
+    /// are two unknowns whatever their numbers, and one name that two
+    /// sessions bound to two numbers is two unknowns too.
     fn place_indet(&self) -> u128 {
-        indet_place(self.kids[0].0, self.kids[1].0 as u64)
+        indet_place(self.kids[0].0, self.payload, self.kids[1].0)
     }
 
     fn id(&self) -> SymId {
@@ -2439,11 +2455,14 @@ struct Session {
     /// by [`Sym::param_over`] and read by the decision read
     /// ([`signed`]) and the point reading ([`point`]).
     params: IndetMap<(f64, f64)>,
-    /// The number of each place minted in this session
-    /// ([`SymOp::Place`]), by its indeterminate id: read by the read
-    /// door's normal-form method alone ([`read`]), never by the
-    /// identity test, which keeps a place an unknown of its own.
-    places: IndetMap<f64>,
+    /// The number of each place a form of this session holds, by the
+    /// place's indeterminate, noted where the form takes the place from
+    /// its node. The indeterminate hashes the number ([`indet_place`]),
+    /// so an entry holds its own node's number and no other. Read by
+    /// the read door's form enclosure alone ([`signed::enclose_form`]),
+    /// never by the identity test. A form served from the drive's memo
+    /// notes nothing here, and its place is then not enclosed.
+    place_numbers: IndetMap<f64>,
     /// The count each closed mint scope stopped at, by the scope's
     /// name, so a scope opened again in this session mints on from
     /// there and no name is minted twice ([`mint`]).
@@ -3221,7 +3240,7 @@ impl Session {
             forms: warm.forms,
             forms_early: IdMap::default(),
             params: IndetMap::default(),
-            places: IndetMap::default(),
+            place_numbers: IndetMap::default(),
             mints: IndetMap::default(),
             atoms: warm.atoms,
             witness: None,
@@ -3807,13 +3826,14 @@ fn indet_opaque(scope: u128, ordinal: u64) -> u128 {
 }
 
 /// The indeterminate ONE PLACE enters the form as ([`SymOp::Place`]),
-/// keyed like an opaque value's by the name it was minted under, apart
-/// from every opaque value's.
-fn indet_place(scope: u128, ordinal: u64) -> u128 {
+/// keyed by the name it was minted under and by its number's bits,
+/// apart from every opaque value's.
+fn indet_place(scope: u128, ordinal: u64, number: u128) -> u128 {
     Hash128::new()
         .word(0x504c_4143_455f_5f5f)
         .wide(scope)
         .word(ordinal)
+        .wide(number)
         .finish()
 }
 
@@ -4024,8 +4044,16 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
         // the node carries (`SymOp::Opaque`'s docs).
         SymOp::Opaque => Some(Form::poly(Poly::indet(node.opaque_indet()))),
         // A place: its OWN indeterminate too, so no identity is proved
-        // through the number this run chose (`SymOp::Place`'s docs).
-        SymOp::Place => Some(Form::poly(Poly::indet(node.place_indet()))),
+        // through the number this run chose (`SymOp::Place`'s docs). Its
+        // number is noted for the read door's form enclosure alone
+        // (`signed::enclose_form`).
+        SymOp::Place => {
+            let id = node.place_indet();
+            if let Some(x) = node.held_number() {
+                sess.place_numbers.insert(id, x);
+            }
+            Some(Form::poly(Poly::indet(id)))
+        }
         SymOp::Lit => {
             Rat::of_f64(f64::from_bits(node.payload)).map(|c| Form::poly(Poly::constant(c)))
         }

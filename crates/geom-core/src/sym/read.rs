@@ -698,10 +698,10 @@ fn node(
                 }
             }
         }
-        SymOp::Lit => fresh(iv(f64::from_bits(n.payload)), np),
-        // A place is one number at every member of the box that chose
-        // it, so its point is its enclosure there.
-        SymOp::Place => fresh(iv(f64::from_bits(n.payload)), np),
+        // A literal is its number; a place is one number at every member
+        // of the box whose build chose it, so its point is its enclosure
+        // there.
+        SymOp::Lit | SymOp::Place => fresh(iv(n.held_number()?), np),
         SymOp::Pi => fresh(<Interval as Real>::pi(), np),
         // An opaque value has no expression: a proposal a check admitted
         // (within the band of its point, not enclosed by it), a value

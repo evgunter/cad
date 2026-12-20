@@ -308,11 +308,8 @@ impl<T> Sym<T> {
     pub(crate) fn place(value: T, x: f64) -> Self {
         let (scope, ordinal) = mint::take();
         let node = SymNode::place(scope, ordinal, x);
-        super::SESSION.with(|s| {
-            if let Some(sess) = s.borrow_mut().as_mut() {
-                sess.places.insert(node.place_indet(), x);
-            }
-        });
+        #[cfg(feature = "sym-profile-testing")]
+        super::profile::record_opaque(node.place_indet());
         Self {
             value,
             node: intern(node),

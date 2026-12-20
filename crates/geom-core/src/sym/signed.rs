@@ -250,6 +250,7 @@ fn enclose_indet(
     id: u128,
     params: &IndetMap<(f64, f64)>,
     atoms: &IndetMap<AtomInfo>,
+    places: Places<'_>,
     depth: usize,
 ) -> Option<Interval> {
     if id == INDET_PI {
@@ -258,6 +259,11 @@ fn enclose_indet(
     if let Some(&(lo, hi)) = params.get(&id) {
         return Some(Interval::from_bounds(lo, hi));
     }
+    if let Places::Read(numbers) = places
+        && let Some(&x) = numbers.get(&id)
+    {
+        return Some(Interval::from_bounds(x, x));
+    }
     if depth >= ENCLOSE_DEPTH {
         #[cfg(feature = "sym-profile-testing")]
         super::profile::read_note(|| "depth exhausted".into());
@@ -265,7 +271,9 @@ fn enclose_indet(
     }
     let Some(atom) = atoms.get(&id) else {
         #[cfg(feature = "sym-profile-testing")]
-        super::profile::read_note(|| format!("unbracketed@{depth} opaque"));
+        super::profile::read_note(|| {
+            format!("unbracketed@{depth} no atom (an opaque value or a place)")
+        });
         return None;
     };
     #[cfg(feature = "sym-profile-testing")]
@@ -276,7 +284,7 @@ fn enclose_indet(
             super::profile::read_note(|| format!("unbracketed@{depth} {:?} arity", atom.op));
             return None;
         };
-        enclose_form_deep(f, params, atoms, depth + 1)
+        enclose_form_deep(f, params, atoms, places, depth + 1)
     };
     let out = match atom.op {
         // A domain restriction, not an outside fact: the tier's `sqrt` is
@@ -305,13 +313,14 @@ fn enclose_deep(
     p: &Poly,
     params: &IndetMap<(f64, f64)>,
     atoms: &IndetMap<AtomInfo>,
+    places: Places<'_>,
     depth: usize,
 ) -> Option<Interval> {
     let mut acc = Interval::zero();
     for (m, c) in p.terms() {
         let mut term = rat_enclosure(c);
         for &(id, e) in m {
-            let x = enclose_indet(id, params, atoms, depth)?;
+            let x = enclose_indet(id, params, atoms, places, depth)?;
             let Ok(e) = i32::try_from(e) else {
                 #[cfg(feature = "sym-profile-testing")]
                 super::profile::read_note(|| format!("exponent@{depth}"));
@@ -332,6 +341,7 @@ fn enclose_form_deep(
     f: &Form,
     params: &IndetMap<(f64, f64)>,
     atoms: &IndetMap<AtomInfo>,
+    places: Places<'_>,
     depth: usize,
 ) -> Option<Interval> {
     if f.poisoned {
@@ -339,8 +349,8 @@ fn enclose_form_deep(
         super::profile::read_note(|| format!("poisoned argument@{depth}"));
         return None;
     }
-    let q =
-        enclose_deep(&f.num, params, atoms, depth)? / enclose_deep(&f.den, params, atoms, depth)?;
+    let q = enclose_deep(&f.num, params, atoms, places, depth)?
+        / enclose_deep(&f.den, params, atoms, places, depth)?;
     #[cfg(feature = "sym-profile-testing")]
     if !q.is_certified() {
         super::profile::read_note(|| format!("poison@{depth}"));
@@ -356,12 +366,24 @@ fn enclose_form_deep(
 /// the identity test asks, finds it unbracketed; `None` where an atom
 /// is not enclosable.
 pub(super) fn enclose_form(f: &Form, sess: &Session) -> Option<Interval> {
-    if sess.places.is_empty() {
-        return enclose_form_deep(f, &sess.params, &sess.atoms, 0);
-    }
-    let mut over = sess.params.clone();
-    over.extend(sess.places.iter().map(|(k, &x)| (*k, (x, x))));
-    enclose_form_deep(f, &over, &sess.atoms, 0)
+    enclose_form_deep(
+        f,
+        &sess.params,
+        &sess.atoms,
+        Places::Read(&sess.place_numbers),
+        0,
+    )
+}
+
+/// Whether an enclosure reads a place ([`SymOp::Place`]) as its number
+/// (the session's `place_numbers`): the read door's form enclosure does,
+/// over the box whose build chose it; the decision read, which the
+/// identity test asks, does not, so the identity test reads no value of
+/// a place.
+#[derive(Clone, Copy)]
+enum Places<'a> {
+    Read(&'a IndetMap<f64>),
+    Unknown,
 }
 
 /// `p` with every manifestly POSITIVE indeterminate of its content
@@ -424,7 +446,7 @@ fn read_decision(d: &Form, sess: &Session) -> Option<bool> {
         super::profile::read_strip(t0);
         #[cfg(feature = "sym-profile-testing")]
         let t0 = super::profile::clock();
-        let e = enclose_deep(&stripped, &sess.params, &sess.atoms, 0);
+        let e = enclose_deep(&stripped, &sess.params, &sess.atoms, Places::Unknown, 0);
         #[cfg(feature = "sym-profile-testing")]
         super::profile::read_enclose(t0);
         e
@@ -483,14 +505,14 @@ pub(super) fn order(op: SymOp, a: &Form, b: &Form, sess: &Session) -> Option<For
 mod instrument {
     use super::super::profile::{ReadClass, read_classifying, read_noted};
     use super::super::{Session, manifest};
-    use super::{Form, Interval, Poly, enclose_deep, strip_positive_content};
+    use super::{Form, Interval, Places, Poly, enclose_deep, strip_positive_content};
     use crate::real::Bounds;
 
     /// One half re-enclosed: the enclosure, the refusal it noted, and
     /// the deepest atom level it entered.
     fn half(p: &Poly, sess: &Session) -> (Option<Interval>, Option<String>, usize) {
         read_classifying(true);
-        let e = enclose_deep(p, &sess.params, &sess.atoms, 0);
+        let e = enclose_deep(p, &sess.params, &sess.atoms, Places::Unknown, 0);
         let (note, deepest) = read_noted();
         read_classifying(false);
         (e, note, deepest)
@@ -602,7 +624,7 @@ mod instrument {
             atoms: &IndetMap<AtomInfo>,
         ) -> (bool, Option<String>, usize) {
             read_classifying(true);
-            let e = enclose_deep(p, params, atoms, 0);
+            let e = enclose_deep(p, params, atoms, super::Places::Unknown, 0);
             let (note, deepest) = read_noted();
             read_classifying(false);
             (e.is_some(), note, deepest)
@@ -617,9 +639,17 @@ mod instrument {
             // first: `(depth entered or the note)`.
             let chains: [(usize, u128, Result<usize, &str>); 6] = [
                 (0, PARAM, Ok(0)),
-                (0, OPAQUE, Err("unbracketed@0 opaque")),
+                (
+                    0,
+                    OPAQUE,
+                    Err("unbracketed@0 no atom (an opaque value or a place)"),
+                ),
                 (2, PARAM, Ok(2)),
-                (2, OPAQUE, Err("unbracketed@2 opaque")),
+                (
+                    2,
+                    OPAQUE,
+                    Err("unbracketed@2 no atom (an opaque value or a place)"),
+                ),
                 (ENCLOSE_DEPTH, PARAM, Ok(ENCLOSE_DEPTH)),
                 (ENCLOSE_DEPTH, OPAQUE, Err("depth exhausted")),
             ];
@@ -665,13 +695,13 @@ mod instrument {
                     "max, opaque second",
                     SymOp::Max,
                     [x.clone(), o.clone(), None],
-                    Some("unbracketed@1 opaque"),
+                    Some("unbracketed@1 no atom (an opaque value or a place)"),
                 ),
                 (
                     "min, opaque second",
                     SymOp::Min,
                     [x.clone(), o, None],
-                    Some("unbracketed@1 opaque"),
+                    Some("unbracketed@1 no atom (an opaque value or a place)"),
                 ),
                 (
                     "min, second missing",
@@ -683,7 +713,7 @@ mod instrument {
                     "sqrt over x / opaque",
                     SymOp::Sqrt,
                     [over, None, None],
-                    Some("unbracketed@1 opaque"),
+                    Some("unbracketed@1 no atom (an opaque value or a place)"),
                 ),
                 (
                     "sqrt over poison",

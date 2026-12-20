@@ -293,7 +293,9 @@ fn explain_node(sess: &mut Session, id: SymId, depth: usize) -> String {
             .is_some_and(|(m, _)| m.as_slice() == [(id.bits(), 1)]);
     let payload = match node.op {
         SymOp::Lit => format!(" {}", f64::from_bits(node.payload)),
-        SymOp::Place => format!(" @{}", f64::from_bits(node.payload)),
+        SymOp::Place => node
+            .held_number()
+            .map_or_else(String::new, |x| format!(" @{x}")),
         SymOp::Powi => format!(" ^{}", node.payload as u32 as i32),
         SymOp::Reading => format!(" {:?}", super::scalar::Posed::of(node.payload)),
         _ => String::new(),
