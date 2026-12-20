@@ -1171,6 +1171,8 @@ mod germ_radial_hole;
 mod germ_sphere_no_crossings;
 #[path = "germ_sphere_torus_placements.rs"]
 mod germ_sphere_torus_placements;
+#[path = "lap_review_ring.rs"]
+mod lap_review_ring;
 #[path = "germ_tilted_rod.rs"]
 mod germ_tilted_rod;
 #[path = "germ_torus_components.rs"]

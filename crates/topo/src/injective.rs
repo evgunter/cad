@@ -10891,8 +10891,13 @@ impl ChartCurve {
     /// a closed form is evaluated at `t` moved on by `n` spans. `None`
     /// where a lap moves the row by no deck element.
     fn lapped(&self, t: Interval, n: i64) -> Option<Vec<(Interval, [Interval; 2])>> {
-        if n == 0 {
+        if n == 0 || lap_mutant() == 2 {
             return self.reduced(t);
+        }
+        if lap_mutant() == 1 {
+            let (s0, s1) = self.span;
+            #[allow(clippy::cast_precision_loss)]
+            return self.reduced(t + at((s1 - s0) * n as f64));
         }
         #[allow(clippy::cast_precision_loss)]
         let laps = at(n as f64);
@@ -16527,6 +16532,29 @@ fn walk_from_vertex(
     Walked::Holds
 }
 
+fn lap_mutant() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("LAP_MUTANT").ok().and_then(|s| s.parse().ok()).unwrap_or(0))
+}
+fn lap_log() -> bool {
+    static M: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("LAP_LOG").is_ok())
+}
+fn lap_tag(p: &Result<Presentation<'_>, Unpresented>) -> &'static str {
+    match p {
+        Ok(Presentation::Of(q)) => match q.zero {
+            Zero::Curve(..) => "Curve",
+            Zero::None => "NoZero",
+            _ => "OtherZero",
+        },
+        Ok(Presentation::Pair(..)) => "Pair",
+        Ok(Presentation::Vacuous) => "Vacuous",
+        Ok(_) => "OkOther",
+        Err(Unpresented::Local(_)) => "Local",
+        Err(Unpresented::Structural(_)) => "Structural",
+        Err(_) => "ErrOther",
+    }
+}
 /// One lift of an edge's chart curve the cell's columns may meet: the
 /// curve moved by `k` turns along the column axis, over piece `i`.
 type Node = (i64, usize);
@@ -16575,7 +16603,7 @@ impl<'c> Pieces<'c> {
         if i + 1 < PIECES {
             Some(((k, i + 1), 0))
         } else {
-            self.continued.then_some(((k + self.wind, 0), 1))
+            self.continued.then_some(((k + self.wind, 0), if lap_mutant() == 3 { -1 } else { 1 }))
         }
     }
 
@@ -16593,6 +16621,11 @@ impl<'c> Pieces<'c> {
     /// or a span between members reads it; a member's own image and
     /// rate are read on its piece and lap ([`Self::on`], [`Self::advance`]).
     fn params(&self, &((_, i), laps): &(Node, i64)) -> Interval {
+        if lap_mutant() == 6 {
+            #[allow(clippy::cast_precision_loss)]
+            let o = self.width * laps as f64;
+            return Interval::from_bounds(self.t[i].lo() + o, self.t[i].hi() + o);
+        }
         #[allow(clippy::cast_precision_loss)]
         let offset = at(self.width) * at(laps as f64);
         self.t[i] + offset
@@ -16600,13 +16633,44 @@ impl<'c> Pieces<'c> {
 
     /// A member's image on `axis`: its piece's image moved by its laps
     /// ([`ChartCurve::on_lap`]).
-    fn on(&self, axis: Axis, &((_, i), laps): &(Node, i64)) -> Interval {
+    fn on(&self, axis: Axis, &((k, i), laps): &(Node, i64)) -> Interval {
+        self.wm("on", &((k, i), laps));
+        if lap_mutant() == 7 {
+            return self.chart.on(axis, self.params(&((k, i), laps)));
+        }
         self.chart.on_lap(axis, self.t[i], laps)
+    }
+
+    fn wm(&self, what: &str, m: &(Node, i64)) {
+        if m.1 == 0 {
+            return;
+        }
+        let Ok(path) = std::env::var("LAP_WM") else {
+            return;
+        };
+        let (s0, s1) = self.chart.span;
+        let mismatch = (self.width - (s1 - s0)).abs() > 1e-9;
+        let closed_form = self.chart.extends_past_span();
+        let new = column_advance(self.chart.rate_lap(self.column, self.t[m.0.1], m.1));
+        let old = advance(self, self.params(m));
+        use std::io::Write as _;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let line = format!(
+                "WM {} {what} mismatch={mismatch} closed_form={closed_form} laps={} piece={} new={new:?} old={old:?} width={} span={}\n",
+                std::thread::current().name().unwrap_or("?"),
+                m.1, m.0.1, self.width, s1 - s0
+            );
+            let _ = f.write_all(line.as_bytes());
+        }
     }
 
     /// A member's advance along the column axis ([`advance`]), read on
     /// its piece and lap ([`ChartCurve::rate_lap`]).
-    fn advance(&self, &((_, i), laps): &(Node, i64)) -> Option<Sign> {
+    fn advance(&self, &((k, i), laps): &(Node, i64)) -> Option<Sign> {
+        self.wm("advance", &((k, i), laps));
+        if lap_mutant() == 7 {
+            return advance(self, self.params(&((k, i), laps)));
+        }
         column_advance(self.chart.rate_lap(self.column, self.t[i], laps))
     }
 }
@@ -17702,6 +17766,34 @@ fn runs(p: &Pieces<'_>, surface: &Surface<Interval>, (a0, a1): (f64, f64)) -> Op
 /// what lies past it.
 fn monotone_run(
     p: &Pieces<'_>,
+    run: Run,
+    a: (f64, f64),
+    stop: Option<End>,
+) -> Option<(Run, bool)> {
+    let out = monotone_run_inner(p, run, a, stop);
+    if let (Ok(path), Some((grown, rising))) = (std::env::var("LAP_WM"), &out) {
+        if grown.iter().any(|m| m.1 != 0) {
+            let want = Some(if *rising { Sign::Positive } else { Sign::Negative });
+            let old_ok = grown.iter().all(|m| advance(p, p.params(m)) == want);
+            let (s0, s1) = p.chart.span;
+            let mismatch = (p.width - (s1 - s0)).abs() > 1e-9;
+            use std::io::Write as _;
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(format!("{path}.mr")) {
+                let line = format!(
+                    "MR {} old_ok={old_ok} mismatch={mismatch} closed_form={} stop={} len={} laps={:?} cols=({:e},{:e})\n",
+                    std::thread::current().name().unwrap_or("?"),
+                    p.chart.extends_past_span(), stop.is_some(), grown.len(),
+                    (grown.first().map(|m| m.1), grown.last().map(|m| m.1)), a.0, a.1
+                );
+                let _ = f.write_all(line.as_bytes());
+            }
+        }
+    }
+    out
+}
+
+fn monotone_run_inner(
+    p: &Pieces<'_>,
     mut run: Run,
     (a0, a1): (f64, f64),
     stop: Option<End>,
@@ -17782,7 +17874,7 @@ fn monotone_run(
 /// is what is told.
 fn reaches_end(run: &Run, end: End) -> bool {
     end.pick((run.first(), run.last()))
-        .is_some_and(|&((_, i), laps)| laps == 0 && i == end.pick((0, PIECES - 1)))
+        .is_some_and(|&((_, i), laps)| (if lap_mutant() == 4 { laps <= 0 } else { laps == 0 }) && i == end.pick((0, PIECES - 1)))
 }
 
 /// Where a run's column coordinate stands against the columns' ends:
@@ -17802,7 +17894,7 @@ impl<'p, 'c> Ends<'p, 'c> {
         #[allow(clippy::cast_precision_loss)]
         let lift = run
             .first()
-            .map_or(0.0, |&((k, _), laps)| (k - laps * p.wind) as f64);
+            .map_or(0.0, |&((k, _), laps)| (if lap_mutant() == 5 { k + laps * p.wind } else { k - laps * p.wind }) as f64);
         Self {
             p,
             lift: turns(lift),
@@ -20341,6 +20433,13 @@ fn first_order(
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
     let px = present(x, &ex, &near.vertices, band, &sx);
     let py = present(y, &ey, &near.vertices, band, &sy);
+    if lap_log() {
+        eprintln!(
+            "LAPREVIEW pair x={:?} y={:?} xw=({:e},{:e}) yw=({:e},{:e}) px={} py={} edges={} verts={:?}",
+            x.face, y.face, x.u.1 - x.u.0, x.v.1 - x.v.0, y.u.1 - y.u.0, y.v.1 - y.v.0,
+            lap_tag(&px), lap_tag(&py), near.edges.len(), near.vertices
+        );
+    }
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
             return Outcome::Refuse(EngineRefusal::CollapsedChart {
@@ -20736,6 +20835,19 @@ fn pieces_parted(
     extent: Option<Lever<Interval>>,
     band: Band,
 ) -> bool {
+    if lap_log() {
+        let pl: Vec<bool> = planes_through(x, y, near, qx, qy)
+            .into_iter()
+            .map(|sep| read_apart(qx, qy, sep, extent, band))
+            .collect();
+        let gr: Vec<bool> = graphs_of(x, y, near, qx, qy)
+            .map(|sep| read_apart(qx, qy, sep, extent, band))
+            .collect();
+        eprintln!(
+            "LAPREVIEW parted x={:?} y={:?} xw=({:e},{:e}) yw=({:e},{:e}) planes={:?} graphs={:?}",
+            x.face, y.face, x.u.1 - x.u.0, x.v.1 - x.v.0, y.u.1 - y.u.0, y.v.1 - y.v.0, pl, gr
+        );
+    }
     planes_through(x, y, near, qx, qy)
         .into_iter()
         .any(|sep| read_apart(qx, qy, sep, extent, band))
@@ -69766,5 +69878,434 @@ mod narrows_rows {
             assert_eq!(narrows(arcs, true), want, "{arcs:?} in a wide cell");
             assert!(!narrows(arcs, false), "{arcs:?} inside the ball");
         }
+    }
+}
+
+/// Reviewer probes of the lap reading (PR 9647): `lapped` against
+/// `reduced`, turn-backs at and past the join, two laps, lattice decks.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod lap_review_probes {
+    use super::{Axis, ChartCurve, PIECES, Pieces, TURN, apart, at, monotone_run, narrowed, run_reach, runs};
+    use super::{Ends, Interval, Surface};
+    use geom_core::{Point3, Vec3};
+    use geom_core::spline::KnotVector;
+    use geom_core::{Bounds as _, Sign, Tol};
+
+    const RING: (f64, f64) = (-1.516_878_430_242_032_4, -0.516_878_430_242_032_3);
+
+    fn closed_row(pts: &[(f64, f64)], span: (f64, f64)) -> ChartCurve {
+        let n = pts.len();
+        let (a, b) = span;
+        #[allow(clippy::cast_precision_loss)]
+        let inner = (1..n - 2).map(|i| a + (b - a) * (i as f64 / (n - 2) as f64));
+        let kv: Vec<f64> = [a; 3].into_iter().chain(inner).chain([b; 3]).collect();
+        let net = geom::NurbsCurve2::new(
+            KnotVector::clamped(kv, 2).expect("knots"),
+            pts.iter().map(|&(x, y)| geom_core::Point2::new(x, y)).collect(),
+            vec![1.0; n],
+        )
+        .expect("a net");
+        let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
+        ChartCurve::of(row, span, true).expect("a chart curve")
+    }
+
+    fn torus() -> Surface<Interval> {
+        Surface::Torus {
+            frame: geom::Frame::new(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), Vec3::unit_x()),
+            ring: geom::RingTorus::fixture(2.0, 0.5, Tol::witness()),
+        }
+        .map_scalar(geom_core::lift::Embed)
+    }
+
+    struct Lcg(u64);
+    impl Lcg {
+        fn next(&mut self) -> f64 {
+            self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            #[allow(clippy::cast_precision_loss)]
+            let x = (self.0 >> 11) as f64 / (1u64 << 53) as f64;
+            x
+        }
+    }
+
+    fn meets(a: Interval, b: Interval) -> bool {
+        a.lo() <= b.hi() && b.lo() <= a.hi()
+    }
+
+    /// P-FUZZ. For random closed rows of every deck in {-1,0,1}^2, on four
+    /// spans, every lap n in -3..=3 and pieces at and off the join: the
+    /// member's image and rate read by `lapped` (a) hold the row's own
+    /// point reading moved by n times its ends' displacement, (b) hold the
+    /// row's own point rate, (c) lie inside the reading through `reduced`
+    /// at the continued parameter (`params`), wherever that one is bounded.
+    #[test]
+    fn probe_lapped_is_reduceds_reading_on_every_deck_and_lap() {
+        let mut g = Lcg(0x9647);
+        let spans = [RING, (0.0, 1.0), (0.1, 0.7), (-3.3, 2.9)];
+        let mut checked = 0usize;
+        let mut tighter = 0usize;
+        for trial in 0..240 {
+            let span = spans[trial % spans.len()];
+            let n_pts = 5 + trial % 4;
+            let (ku, kv) = ([-1.0, 0.0, 1.0][(trial / 4) % 3], [-1.0, 0.0, 1.0][(trial / 12) % 3]);
+            let mut pts: Vec<(f64, f64)> = (0..n_pts).map(|_| (4.0 * g.next() - 2.0, 4.0 * g.next() - 2.0)).collect();
+            let first = pts[0];
+            pts[n_pts - 1] = (first.0 + ku * TURN, first.1 + kv * TURN);
+            let c = closed_row(&pts, span);
+            let (s0, s1) = span;
+            let (e0, e1) = (c.at(at(s0)), c.at(at(s1)));
+            for column in [Axis::U, Axis::V] {
+                let p = Pieces::of(&c, column, span, true);
+                #[allow(clippy::cast_possible_truncation)]
+                let k = if column == Axis::U { ku as i64 } else { kv as i64 };
+                assert_eq!(p.wind, k, "trial {trial}: the wind is the deck");
+                for n in [-3_i64, -2, -1, 1, 2, 3] {
+                    for i in [0, 1, PIECES / 2, PIECES - 2, PIECES - 1] {
+                        let m = ((0_i64, i), n);
+                        let t = p.t[i];
+                        for axis in [Axis::U, Axis::V] {
+                            let new = p.on(axis, &m);
+                            assert!(new.lo().is_finite() && new.hi().is_finite(), "trial {trial} n {n} i {i}: bounded {new:?}");
+                            #[allow(clippy::cast_precision_loss)]
+                            let moved = (e1[axis.index()] - e0[axis.index()]) * at(n as f64);
+                            for s in [t.lo(), 0.5 * (t.lo() + t.hi()), t.hi()] {
+                                let truth = c.at(at(s))[axis.index()] + moved;
+                                assert!(meets(new, truth), "trial {trial} n {n} i {i} {axis:?}: image {new:?} misses {truth:?}");
+                            }
+                            let old = c.on(axis, p.params(&m));
+                            if old.lo().is_finite() && old.hi().is_finite() {
+                                let slack = 1e-9 * (1.0 + old.lo().abs().max(old.hi().abs()));
+                                assert!(old.lo() - slack <= new.lo() && new.hi() <= old.hi() + slack, "trial {trial} n {n} i {i} {axis:?}: new {new:?} not in old {old:?}");
+                            }
+                            let rate = c.rate_lap(axis, t, n);
+                            let mid = 0.5 * (t.lo() + t.hi());
+                            let truth = c.rate(axis, at(mid));
+                            assert!(meets(rate, truth), "trial {trial} n {n} i {i} {axis:?}: rate {rate:?} misses {truth:?}");
+                            let old_rate = c.rate(axis, p.params(&m));
+                            if old_rate.lo().is_finite() && old_rate.hi().is_finite() {
+                                let slack = 1e-9 * (1.0 + old_rate.lo().abs().max(old_rate.hi().abs()));
+                                assert!(old_rate.lo() - slack <= rate.lo() && rate.hi() <= old_rate.hi() + slack, "trial {trial} n {n} i {i} {axis:?}: rate {rate:?} not in old {old_rate:?}");
+                                if (old_rate.hi() - old_rate.lo()) > 1.5 * (rate.hi() - rate.lo()) + 1e-9 {
+                                    tighter += 1;
+                                }
+                            }
+                            checked += 1;
+                        }
+                    }
+                }
+                // The join is continuous: the first piece a lap on holds the
+                // row's end, the last a lap back its start.
+                let (last, lap) = p.next((0, PIECES - 1)).expect("on");
+                assert_eq!((last, lap), ((k, 0), 1), "trial {trial}: next across the join");
+                let (before, back) = p.prev((0, 0)).expect("back");
+                assert_eq!((before, back), ((-k, PIECES - 1), -1), "trial {trial}: prev across the join");
+                for axis in [Axis::U, Axis::V] {
+                    assert!(meets(p.on(axis, &(last, lap)), e1[axis.index()]), "trial {trial}: a lap on starts at the end");
+                    assert!(meets(p.on(axis, &(before, back)), e0[axis.index()]), "trial {trial}: a lap back ends at the start");
+                }
+            }
+        }
+        eprintln!("PROBE fuzz: {checked} member readings checked; {tighter} rates at least 1.5x tighter than through reduced");
+        assert!(checked > 10_000);
+    }
+
+    /// A closed loop (deck 0) whose `u` is greatest at the join, the row
+    /// smooth there: the end leg and the start leg both run along `v`,
+    /// `skew` apart on `u` (0: the turn is exactly at the join; > 0: the
+    /// row still rises `u` leaving the join and turns just past it; < 0: it
+    /// turns just before it).
+    fn turning(skew: f64, span: (f64, f64)) -> ChartCurve {
+        closed_row(
+            &[(0.0, 0.0), (skew, 0.5), (-1.0, 1.0), (-2.0, 0.0), (-1.0, -1.0), (-skew, -0.5), (0.0, 0.0)],
+            span,
+        )
+    }
+
+    /// P-TURN. No run across the join of a row that turns back on `u` at
+    /// the join, or 1e-15 .. 1e-2 to either side of it, is read as one
+    /// graph over `u`, on the ring's span and on (0, 1); from either end
+    /// (grown forward from the lap's last piece, backward from its first).
+    #[test]
+    fn probe_a_turn_back_at_or_beside_the_join_is_never_one_graph() {
+        for span in [RING, (0.0, 1.0)] {
+            for skew in [0.0, 1e-15, 1e-12, 1e-9, 1e-6, 1e-3, 1e-2, -1e-15, -1e-12, -1e-9, -1e-6, -1e-3, -1e-2] {
+                let c = turning(skew, span);
+                let p = Pieces::of(&c, Axis::U, span, true);
+                assert_eq!(p.wind, 0);
+                let last = ((0_i64, PIECES - 1), 0_i64);
+                let (q, lap) = p.next(last.0).expect("on");
+                let on = (q, lap);
+                let both = [p.advance(&last), p.advance(&on)];
+                assert!(
+                    !(both[0] == Some(Sign::Positive) && both[1] == Some(Sign::Positive))
+                        && !(both[0] == Some(Sign::Negative) && both[1] == Some(Sign::Negative)),
+                    "span {span:?} skew {skew:e}: both sides of the turn read one way: {both:?}"
+                );
+                for cols in [(-1e-3, 1e-3), (-1e-6, 1e-6), (-0.3, 1e-3), (-1e-9, 1e-12)] {
+                    for run in [vec![last, on], vec![last], vec![((0, 0), 0)], vec![((0, 0), 0), ((0, 1), 0)]] {
+                        let read = monotone_run(&p, run.clone(), cols, None);
+                        if let Some((grown, rising)) = &read {
+                            // A graph read must not span the join.
+                            let laps: Vec<i64> = grown.iter().map(|m| m.1).collect();
+                            assert!(
+                                laps.iter().all(|&l| l == laps[0]) && !(grown.iter().any(|m| m.0.1 == PIECES - 1) && grown.iter().any(|m| m.0.1 == 0)),
+                                "span {span:?} skew {skew:e} cols {cols:?} run {run:?}: read across the turn, rising {rising}: {grown:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The two-lap row: deck (1, 0); a lap overshoots a turn on `u` and
+    /// comes back to its end, so the next lap's start crosses it.
+    fn overshooting(span: (f64, f64)) -> ChartCurve {
+        closed_row(
+            &[(0.0, 0.0), (2.0, 1.0), (TURN + 2.0, 1.0), (TURN + 2.0, -1.0), (TURN - 1.0, -1.0), (TURN, 0.0)],
+            span,
+        )
+    }
+
+    /// P-TWO-LAPS. Where the second lap crosses the first, the columns hold
+    /// two runs whose reaches on `v` meet: `apart` refuses. Over wide
+    /// columns about the join the run through it turns back and is no
+    /// graph. Over narrow ones the run through the join is one rising
+    /// graph, its parameters hold the join's, and its lift puts the join
+    /// in the columns.
+    #[test]
+    fn probe_a_second_lap_crossing_the_first_is_two_runs() {
+        for span in [RING, (0.0, 1.0)] {
+            let c = overshooting(span);
+            let surface = torus();
+            let p = Pieces::of(&c, Axis::U, span, true);
+            assert_eq!(p.wind, 1);
+            // Find the crossing: lap 2's start against lap 1's arc, by samples.
+            let (s0, s1) = span;
+            let w = s1 - s0;
+            let pt = |t: f64, lap: f64| {
+                let x = c.at(at(t));
+                (0.5 * (x[0].lo() + x[0].hi()) + lap * TURN, 0.5 * (x[1].lo() + x[1].hi()))
+            };
+            let mut best = (f64::INFINITY, 0.0, 0.0);
+            for i in 0..=2000 {
+                for j in 0..=600 {
+                    let (a, b) = (pt(s0 + w * f64::from(i) / 2000.0, 0.0), pt(s0 + 0.3 * w * f64::from(j) / 600.0, 1.0));
+                    let d = (a.0 - b.0).hypot(a.1 - b.1);
+                    // not the join itself
+                    if d < best.0 && i < 1900 {
+                        best = (d, a.0, a.1);
+                    }
+                }
+            }
+            assert!(best.0 < 5e-3, "the premise: lap 2 crosses lap 1: {best:?}");
+            let cols = (best.1 - 0.05, best.1 + 0.05);
+            let all = runs(&p, &surface, cols).expect("runs");
+            let reaches: Vec<Interval> = all.iter().map(|r| run_reach(&p, r, Axis::V).expect("reach")).collect();
+            let holding: Vec<usize> = (0..all.len()).filter(|&i| reaches[i].lo() <= best.2 && best.2 <= reaches[i].hi()).collect();
+            eprintln!("PROBE two laps {span:?}: crossing at {best:?}; runs {:?}; reaches {reaches:?}", all.iter().map(|r| (r[0], r.len())).collect::<Vec<_>>());
+            assert!(holding.len() >= 2, "two runs hold the crossing: {holding:?}");
+            for &i in &holding {
+                let others: Vec<Interval> = holding.iter().filter(|&&j| j != i).map(|&j| reaches[j]).collect();
+                assert!(!apart((best.2 - 1e-3, best.2 + 1e-3), &others, true), "the other run is in reach");
+            }
+            // Wide columns about the join: the run through it turns back.
+            let last = ((0_i64, PIECES - 1), 0_i64);
+            let (q, lap) = p.next(last.0).expect("on");
+            assert_eq!((q, lap), ((1, 0), 1));
+            let wide = runs(&p, &surface, (TURN - 0.5, TURN + 1.9)).expect("runs");
+            let through: Vec<_> = wide.iter().filter(|r| r.iter().any(|m| m.1 != 0)).collect();
+            assert!(!through.is_empty(), "a run through the join: {wide:?}");
+            for r in through {
+                assert!(monotone_run(&p, r.clone(), (TURN - 0.5, TURN + 1.9), None).is_none(), "a run that turns back is no graph");
+            }
+            // Narrow columns: one rising graph through the join.
+            let narrow = (TURN - 1e-2, TURN + 1e-2);
+            let near = runs(&p, &surface, narrow).expect("runs");
+            let through: Vec<_> = near.iter().filter(|r| r.iter().any(|m| m.1 != 0)).cloned().collect();
+            assert_eq!(through.len(), 1, "one run through the join: {near:?}");
+            let (run, rising) = monotone_run(&p, through[0].clone(), narrow, None).expect("monotone");
+            assert!(rising);
+            let (ta, tb) = narrowed(&p, &run, rising, narrow).expect("narrowed");
+            assert!(ta < s1 && s1 < tb, "the join's parameter is in the run's: {ta} {s1} {tb}");
+            let ends = Ends::of(&p, &run, rising, narrow);
+            for t in [ta, s1, tb, 0.5 * (ta + s1), 0.5 * (s1 + tb)] {
+                let x = ends.along(t);
+                assert!(narrow.0 - 1e-6 <= x.lo() && x.hi() <= narrow.1 + 1e-6, "on the run's lift the columns hold {t}: {x:?}");
+            }
+            // The same graph from the next lap's first piece, grown back
+            // through the join (a member a lap back).
+            let (run, rising) = monotone_run(&p, vec![((1, 0), 0)], narrow, None).expect("grown back");
+            assert!(rising);
+            assert!(run.iter().any(|m| m.1 == -1) , "grown a lap back: {run:?}");
+            let (ta, tb) = narrowed(&p, &run, rising, narrow).expect("narrowed");
+            assert!(ta < s0 && s0 < tb, "the join's parameter, a lap back: {ta} {s0} {tb}");
+            let ends = Ends::of(&p, &run, rising, narrow);
+            for t in [ta, s0, tb] {
+                let x = ends.along(t);
+                assert!(narrow.0 - 1e-6 <= x.lo() && x.hi() <= narrow.1 + 1e-6, "grown back, the columns hold {t}: {x:?}");
+            }
+        }
+    }
+
+    /// P-DECK-OTHER. A lattice turn on the other axis: read over `v` (wind
+    /// 0) the run through the join reaches a turn on along `u`, and a run
+    /// of members on laps -2..=2 holds the row moved by that many turns.
+    #[test]
+    fn probe_a_lattice_turn_on_the_other_axis_moves_the_runs_reach() {
+        for span in [RING, (0.0, 1.0)] {
+            // v rises through the join and comes back (deck 0 on v); u winds a turn.
+            let c = closed_row(&[(0.0, 0.0), (1.0, 0.3), (3.0, 0.6), (5.0, -0.6), (TURN - 1.0, -0.3), (TURN, 0.0)], span);
+            let p = Pieces::of(&c, Axis::V, span, true);
+            assert_eq!(p.wind, 0);
+            assert_eq!(c.wind(Axis::U), Some(1));
+            let last = ((0_i64, PIECES - 1), 0_i64);
+            let (q, lap) = p.next(last.0).expect("on");
+            assert_eq!((q, lap), ((0, 0), 1));
+            let run = vec![last, (q, lap)];
+            let reach = run_reach(&p, &run, Axis::U).expect("reach");
+            assert!(TURN - 0.2 < reach.lo() && reach.hi() < TURN + 0.2, "the run's reach on u is about a turn: {reach:?}");
+            let read = monotone_run(&p, run, (-1e-3, 1e-3), None);
+            assert!(read.as_ref().is_some_and(|(_, rising)| *rising), "rising on v through the join: {read:?}");
+            for n in -2_i64..=2 {
+                #[allow(clippy::cast_precision_loss)]
+                let want = n as f64 * TURN;
+                let x = p.on(Axis::U, &((0, 0), n));
+                assert!(x.lo() <= want + 1e-9 && want - 1e-9 <= x.hi() && x.hi() - x.lo() < 0.2, "lap {n}: {x:?}");
+            }
+        }
+    }
+
+    /// P-CLOSED-FORM. A harmonic row (read past its span by evaluation): a
+    /// member n laps on holds the form at the parameter n turns on.
+    #[test]
+    fn probe_a_closed_form_lapped_is_the_form_evaluated_a_span_on() {
+        let h = super::Harmonic {
+            p0: [at(0.3), at(-0.2)],
+            pa: [at(0.0), at(0.7)],
+            pb: [at(0.0), at(0.4)],
+            pl: [at(1.0), at(0.0)],
+        };
+        let c = ChartCurve::harmonic_for_tests(h);
+        let p = Pieces::of(&c, Axis::U, (0.0, TURN), true);
+        assert_eq!(p.wind, 1);
+        for n in -3_i64..=3 {
+            for i in [0, 1, PIECES - 1] {
+                #[allow(clippy::cast_precision_loss)]
+                let s = 0.5 * (p.t[i].lo() + p.t[i].hi()) + n as f64 * TURN;
+                for axis in [Axis::U, Axis::V] {
+                    let x = p.on(axis, &((0, i), n));
+                    let truth = c.at(at(s))[axis.index()];
+                    assert!(meets(x, truth) && x.hi() - x.lo() < 0.2, "lap {n} piece {i} {axis:?}: {x:?} vs {truth:?}");
+                }
+                assert_eq!(p.advance(&((0, i), n)), Some(Sign::Positive));
+            }
+        }
+    }
+
+    fn ring_of(centre: [f64; 3], e1: [f64; 3], e2: [f64; 3], r: f64) -> geom::Curve3<Interval> {
+        let w = core::f64::consts::FRAC_1_SQRT_2;
+        let q = [0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0];
+        let xy = [(1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (-1.0, 1.0), (-1.0, 0.0), (-1.0, -1.0), (0.0, -1.0), (1.0, -1.0), (1.0, 0.0)];
+        let point = |(x, y): (f64, f64)| {
+            let c = |i: usize| centre[i] + r * (x * e1[i] + y * e2[i]);
+            Point3::new(c(0), c(1), c(2))
+        };
+        let net = geom::NurbsCurve3::new(
+            KnotVector::clamped(q.to_vec(), 2).expect("knots"),
+            xy.iter().copied().map(point).collect(),
+            vec![1.0, w, 1.0, w, 1.0, w, 1.0, w, 1.0],
+        )
+        .expect("a ring");
+        geom::Curve3::Nurbs(std::sync::Arc::new(net)).map_scalar(geom_core::lift::Embed)
+    }
+
+    /// P-KERNEL-ROW. A kernel-made closed row (a spline ring's projected
+    /// image on a torus: a meridian, either way round, a parallel, and a
+    /// tilted ring that winds neither axis): every member on laps -2..=2
+    /// holds the row's own point moved by that many of its ends'
+    /// displacement, and its rate the row's own; the advance agrees with
+    /// the reading through `reduced` wherever that one is decided.
+    #[test]
+    fn probe_a_kernel_made_projected_row_is_lapped_as_reduced_reads_it() {
+        let band = geom_core::Band::linear(Tol::witness()).expect("a band");
+        let parallel = 2.0 + (0.25f64 - 0.09).sqrt();
+        let mut decided_more = 0;
+        for (name, carrier) in [
+            ("meridian", ring_of([2.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.5)),
+            ("meridian reversed", ring_of([2.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0], 0.5)),
+            ("parallel", ring_of([0.0, 0.0, 0.3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], parallel)),
+        ] {
+            let row = geom_brep::chart_pcurve_over(&carrier, at(0.0), at(1.0), &torus(), band)
+                .unwrap_or_else(|e| panic!("{name}: no row: {e:?}"));
+            eprintln!("PROBE kernel row {name}: projected {}", matches!(row, geom_brep::Pcurve::Projected(_)));
+            let c = ChartCurve::of(row, (0.0, 1.0), true).expect("a chart curve");
+            let (e0, e1) = (c.at(at(0.0)), c.at(at(1.0)));
+            for column in [Axis::U, Axis::V] {
+                let p = Pieces::of(&c, column, (0.0, 1.0), true);
+                for n in -2_i64..=2 {
+                    for i in [0, 1, 17, PIECES - 2, PIECES - 1] {
+                        let m = ((0_i64, i), n);
+                        let t = p.t[i];
+                        for axis in [Axis::U, Axis::V] {
+                            let new = p.on(axis, &m);
+                            assert!(new.hi() - new.lo() < 0.5, "{name} n {n} i {i}: {new:?}");
+                            #[allow(clippy::cast_precision_loss)]
+                            let moved = (e1[axis.index()] - e0[axis.index()]) * at(n as f64);
+                            for s in [t.lo(), 0.5 * (t.lo() + t.hi()), t.hi()] {
+                                let truth = c.at(at(s))[axis.index()] + moved;
+                                assert!(meets(new, truth), "{name} n {n} i {i} {axis:?}: {new:?} misses {truth:?}");
+                            }
+                        }
+                        let (new, old) = (p.advance(&m), super::advance(&p, p.params(&m)));
+                        if let Some(o) = old {
+                            assert_eq!(new, Some(o), "{name} {column:?} n {n} i {i}: the advance");
+                        } else if new.is_some() {
+                            decided_more += 1;
+                        }
+                    }
+                }
+            }
+        }
+        eprintln!("PROBE kernel rows: {decided_more} members decided that the reading through reduced left undecided");
+    }
+
+    /// P-THROUGH. A closed conic read through its join: `through_of` hands
+    /// `Pieces` a span a thirty-second longer than a turn, centred on the
+    /// vertex, and `present_curved_as` passes `continued = true` with it.
+    /// A member a lap on is then placed by `params` one PIECES-span on
+    /// (`t + width`), and read by `on`/`advance` one chart-span on
+    /// (`t + TURN`). This row asks that the two agree.
+    #[test]
+    fn probe_a_closed_form_read_through_its_join_reads_a_member_where_params_places_it() {
+        // The unit circle in a plane's chart, u = cos t, v = sin t.
+        let h = super::Harmonic {
+            p0: [at(0.0), at(0.0)],
+            pa: [at(1.0), at(0.0)],
+            pb: [at(0.0), at(1.0)],
+            pl: [at(0.0), at(0.0)],
+        };
+        let c = ChartCurve::harmonic_for_tests(h);
+        let half = super::CONIC_HALF_SPAN;
+        let mut bad = Vec::new();
+        for j in 0..64 {
+            let t0 = TURN * f64::from(j) / 64.0;
+            let span = (t0 - half, t0 + half);
+            for column in [Axis::U, Axis::V] {
+                let p = Pieces::of(&c, column, span, true);
+                for i in 0..4 {
+                    let m = ((0_i64, i), 1_i64);
+                    let (new, old) = (p.advance(&m), super::advance(&p, p.params(&m)));
+                    let (x_new, x_old) = (p.on(column.other(), &m), c.on(column.other(), p.params(&m)));
+                    if new != old || !meets(x_new, x_old) {
+                        bad.push((j, column, i, new, old, x_new, x_old));
+                    }
+                }
+            }
+        }
+        eprintln!("PROBE through: {} of {} members a lap on read off their params; first: {:?}", bad.len(), 64 * 2 * 4, bad.first());
+        let wrong_sign: Vec<_> = bad.iter().filter(|b| b.3.is_some() && b.4.is_none()).collect();
+        eprintln!("PROBE through: {} decided where the member's own parameters hold a turn; first: {:?}", wrong_sign.len(), wrong_sign.first());
+        assert!(bad.is_empty(), "members read off their parameters: {}", bad.len());
     }
 }

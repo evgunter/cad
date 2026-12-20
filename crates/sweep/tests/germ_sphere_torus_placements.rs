@@ -301,3 +301,13 @@ fn every_op() {
     ];
     every_op_meets_once(&ops, &o, &b);
 }
+
+pub(crate) fn probe_placed_ball(t: Vec3<f64>) -> AtRestBody<f64> {
+    placed(&ball(), Vec3::unit_x(), 0.0, t)
+}
+pub(crate) fn probe_placed_donut(axis: Vec3<f64>, angle: f64, t: Vec3<f64>) -> AtRestBody<f64> {
+    placed(&donut(), axis, angle, t)
+}
+pub(crate) fn probe_moved_ball() -> AtRestBody<f64> {
+    moved_ball()
+}
