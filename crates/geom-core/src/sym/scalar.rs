@@ -309,7 +309,7 @@ impl<T> Sym<T> {
         let (scope, ordinal) = mint::take();
         let node = SymNode::place(scope, ordinal, x);
         #[cfg(feature = "sym-profile-testing")]
-        super::profile::record_opaque(node.place_indet());
+        super::profile::record_place(node.place_indet());
         Self {
             value,
             node: intern(node),

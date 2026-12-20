@@ -379,11 +379,16 @@ pub fn chart_point_normal<T: Decide>(
 /// (`the_step_to_a_chart_place_is_this_files_own` pins both). What it
 /// means at each scalar the bound admits is what `geom::places`' step
 /// means: the number itself at `f64` and the probe, the point `[x, x]`
-/// at `Interval`, a place node at `Sym`. No dual meets the bound.
-/// The bound is `Real<Value = T>`, "no tangent transport" and nothing
-/// more, as every place step's is: the step decides nothing.
+/// at `Interval`, its own unknown at `Sym` (`Real::from_computed`): every
+/// caller hands the in-trim foot a cell walk kept for a moving point,
+/// which stands in for each member's own foot, so the expression does
+/// not read it at its number (DL5.2). No dual meets the bound. The bound
+/// is `Real<Value = T>`, "no tangent transport" and nothing more: the
+/// step decides nothing.
 fn at_place<T: Real<Value = T>>(x: f64) -> T {
-    T::from_place(x)
+    // from_computed: found — dihedral_side::at_place: the in-trim foot a cell walk kept for a
+    //   point, read at and never held
+    T::from_computed(x)
 }
 
 /// **[`chart_point_normal`] at a chart point that is a place**: `(u, v)`

@@ -83,7 +83,7 @@ const _: () = assert!(core::mem::size_of::<MarginDiag>() == 24);
 /// the first that fails decides. Reds if a parameter reads as opaque,
 /// or an opaque value as a parameter.
 #[test]
-fn an_open_margin_says_whether_it_keeps_an_unknown() {
+fn an_open_margin_says_whether_it_keeps_an_opaque_atom() {
     let (got, _) = with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
         let x = p("x", 1.0);
         let thm = zero(x - x);
@@ -102,25 +102,26 @@ fn an_open_margin_says_whether_it_keeps_an_unknown() {
         [
             Ok(()),
             Err(Undischarged::Otherwise),
-            Err(Undischarged::KeepsAnUnknown),
+            Err(Undischarged::KeepsAnOpaqueAtom),
             Err(Undischarged::Otherwise),
-            Err(Undischarged::KeepsAnUnknown),
+            Err(Undischarged::KeepsAnOpaqueAtom),
         ]
     );
 }
 
-/// **A place keeps a margin open as an opaque value does**: a place
-/// against a parameter is a Zero by value that no rebuilding of the
-/// variables exposes, since the place is an unknown of its own to the
-/// form. Red where the reason reads a place as a parameter (the place's
-/// indeterminate missing from the opaque set).
+/// **A place keeps a margin open, and says so apart from an opaque
+/// value**: a place against a parameter is a Zero by value that no
+/// rebuilding of the variables exposes, since the place is an unknown of
+/// its own to the form, and the reason names the place, whose recourse
+/// is not an assertion. Red where the reason reads a place as a
+/// parameter, or as an opaque value.
 #[test]
-fn an_open_margin_through_a_place_keeps_an_unknown() {
+fn an_open_margin_through_a_place_keeps_a_place() {
     use geom_core::Real;
     let (got, _) = with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
         discharge_or_why(zero(Sym::<f64>::from_place(1.0) - p("z", 1.0)))
     });
-    assert_eq!(got, Err(Undischarged::KeepsAnUnknown));
+    assert_eq!(got, Err(Undischarged::KeepsAPlace));
 }
 
 /// **A form too big for the budget is no opaque value, and says the

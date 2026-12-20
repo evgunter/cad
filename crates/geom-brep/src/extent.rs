@@ -202,11 +202,11 @@ impl<T> core::fmt::Debug for AnchorPlace<T> {
 }
 
 /// **The step from the anchor's place to the scalar**, private to the
-/// slide's door. At `Interval` the point `[x, x]`; at `Sym` a place node
+/// slide's door. The place is chosen (the middle of the anchor's
+/// bracket). At `Interval` the point `[x, x]`; at `Sym` a place node
 /// ([`Real::from_place`]): its point to a read over the box that chose
 /// it, and to the identity test and a re-valuation an unknown, so
-/// nothing re-values a reading at a place chosen at the nominal values
-/// (`geom::places`).
+/// nothing re-values a reading at a place chosen at the nominal values.
 fn anchor_step<T: CertifiedBounds>(x: f64) -> T {
     T::from_place(x)
 }
@@ -4950,15 +4950,15 @@ mod anchor_rows {
         assert_eq!(through, without);
     }
 
-    /// **The slide's step enters a place, which the read door reads at
-    /// its number.** `(x + s) − x − 0.25` over `x ∈ [0, 1]`, `s` the step
+    /// **`anchor_step`, the slide's step, enters a place, which the read
+    /// door reads at its number** (the step alone, not the slide). `(x + s) − x − 0.25` over `x ∈ [0, 1]`, `s` the step
     /// at `0.5`: the value reads `x` twice and straddles; the door reads
     /// `s` as `0.5` and decides `0.25` positive. Red where `anchor_step`
     /// enters its number as an opaque unknown (`from_computed`), which
     /// the door declines, as on the anchor's junction before the place
     /// node kind.
     #[test]
-    fn the_slides_step_is_a_place_the_door_reads() {
+    fn anchor_step_enters_a_place_the_door_reads() {
         use geom_core::{Band, Decide, ParamSymbol, Real, Sign, Sym, Tol};
         type S = Sym<Interval>;
         let budget = geom_core::SymBudget {

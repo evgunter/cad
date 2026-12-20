@@ -639,10 +639,10 @@ pub enum Recourse {
     /// Assert the coincidence where an assertion says it, else build it
     /// as a construction the door reads: the door has no form of the
     /// row's residual to read ([`Unreplayed`] other than
-    /// [`Unreplayed::Numeric`]), or the one it read keeps a value apart
-    /// from the variables, computed or chosen, which no construction of
-    /// them exposes
-    /// ([`geom_core::sym::deferred::Undischarged::KeepsAnUnknown`]).
+    /// [`Unreplayed::Numeric`]), or the one it read keeps a value
+    /// computed apart from the variables, which no construction of them
+    /// exposes
+    /// ([`geom_core::sym::deferred::Undischarged::KeepsAnOpaqueAtom`]).
     Assert,
     /// Assert the coincidence where an assertion says it, else build it
     /// as one construction: the form the replay read outgrew the door's

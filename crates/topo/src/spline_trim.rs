@@ -136,6 +136,15 @@ impl Rect {
     }
 }
 
+/// Where [`Patch::split`] cuts a cell: its halving, a constant the type
+/// says, or a ratio of the cell's own differences, a place the cut
+/// chose.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Cut {
+    Half,
+    At(f64),
+}
+
 /// **One Bézier cell of a chart**: its parameter rectangle and its
 /// control net in homogeneous form about `centre`, row-major in `u`
 /// (*Conditioning*, module docs).
@@ -209,11 +218,11 @@ impl<T: Decide<Value = T>> Patch<T> {
         (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt()
     }
 
-    /// The cell split at the fraction `s` of its `u` range (`along_u`)
-    /// or its `v` range, by de Casteljau on each row: `s` in `(0, 1)`, a
-    /// halving's `½` or a ratio of the cell's own differences
-    /// ([`Patch::restricted`]), so every step is a convex blend.
-    pub(crate) fn split(&self, along_u: bool, s: f64) -> (Self, Self) {
+    /// The cell split at `cut` of its `u` range (`along_u`) or its `v`
+    /// range, by de Casteljau on each row: a halving's `½`, or a ratio
+    /// of the cell's own differences in `(0, 1)` ([`Patch::restricted`]),
+    /// so every step is a convex blend.
+    pub(crate) fn split(&self, along_u: bool, cut: Cut) -> (Self, Self) {
         let (n, m) = if along_u {
             (self.pu, self.pv)
         } else {
@@ -221,14 +230,11 @@ impl<T: Decide<Value = T>> Patch<T> {
         };
         let mut left = self.clone();
         let mut right = self.clone();
-        // The split point is a place: the step to the scalar is this
-        // evaluator's own.
-        // A halving's `½` is the constant its twin `Cell::split_at` holds
-        // (`Fraction::Half`); any other cut point is a place.
-        let st = if s == 0.5 {
-            T::from_f64(0.5)
-        } else {
-            T::from_place(s)
+        // A halving's `½` is a constant, as its twin `Cell::split_at`'s
+        // `Fraction::Half` is; a ratio is a place, stepped here.
+        let (s, st) = match cut {
+            Cut::Half => (0.5, T::from_f64(0.5)),
+            Cut::At(s) => (s, T::from_place(s)),
         };
         for k in 0..=m {
             let mut row: Vec<Control<T, 4>> = (0..=n)
@@ -274,8 +280,8 @@ impl<T: Decide<Value = T>> Patch<T> {
 
     /// The four quarters, `((u-lo v-lo, u-lo v-hi), (u-hi v-lo, u-hi v-hi))`.
     pub(crate) fn quartered(&self) -> ((Self, Self), (Self, Self)) {
-        let (a, b) = self.split(true, 0.5);
-        (a.split(false, 0.5), b.split(false, 0.5))
+        let (a, b) = self.split(true, Cut::Half);
+        (a.split(false, Cut::Half), b.split(false, Cut::Half))
     }
 
     /// The cell restricted to `rect`, a rectangle inside its own.
@@ -288,11 +294,11 @@ impl<T: Decide<Value = T>> Patch<T> {
                 (cell.rect.v, rect.v)
             };
             if w0 > r0 {
-                cell = cell.split(along_u, (w0 - r0) / (r1 - r0)).1;
+                cell = cell.split(along_u, Cut::At((w0 - r0) / (r1 - r0))).1;
             }
             let (r0, r1) = if along_u { cell.rect.u } else { cell.rect.v };
             if w1 < r1 {
-                cell = cell.split(along_u, (w1 - r0) / (r1 - r0)).0;
+                cell = cell.split(along_u, Cut::At((w1 - r0) / (r1 - r0))).0;
             }
         }
         cell

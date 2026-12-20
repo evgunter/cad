@@ -1175,13 +1175,14 @@ enum SymOp {
     /// exists to prevent.
     Opaque,
     /// **A place** ([`Real::from_place`]): a number the code chose to
-    /// evaluate at, carried in the payload, and minted under a name as
-    /// an opaque value is. It is a constant of the run that chose it,
-    /// so a read over that run's box takes its number as its enclosure;
-    /// it is not a function of the parameters, since a build at other
-    /// values would choose another, so the normal form keeps it an
-    /// indeterminate of its own (keyed by its name, never by its bits)
-    /// and the re-valuation instrument reads no value for it.
+    /// evaluate at, minted under a name as an opaque value is and
+    /// carrying its number beside the name ([`SymNode::place`]). It is a
+    /// constant of the run that chose it, so a read over that run's box
+    /// takes its number as its enclosure; it is not a function of the
+    /// parameters, since a build at other values would choose another,
+    /// so the normal form keeps it an indeterminate of its own (the
+    /// node's id, which hashes its name and number together) and the
+    /// re-valuation instrument reads no value for it.
     Place,
     Lit,
     Pi,
@@ -5071,42 +5072,38 @@ fn reaches(id: SymId, hit: impl FnMut(SymOp) -> bool) -> bool {
     })
 }
 
-/// **Whether the early form of `id` keeps an opaque value**
-/// ([`SymOp::Opaque`]) or a place ([`SymOp::Place`]): a value computed
-/// apart from the parameter symbols, which the tier keeps as an unknown
-/// of its own. Read off the
-/// form's indeterminates, through every atom's arguments; where the
-/// walk froze a node on its budget, or poisoned the form, the form says
-/// nothing past that node, and the node's DAG is read for an opaque
-/// value instead. A frozen node over the parameter symbols alone is no
-/// opaque value: it is a form too big for this budget. `None` outside a
-/// session.
-fn keeps_an_unknown(id: SymId) -> Option<bool> {
+/// **Whether the early form of `id` keeps a node of `op`**, an
+/// [`SymOp::Opaque`] value (computed apart from the parameter symbols)
+/// or a [`SymOp::Place`] (a number the code chose), each of which the
+/// tier keeps as an unknown of its own. Read off the form's
+/// indeterminates, through every atom's arguments; where the walk froze
+/// a node on its budget, or poisoned the form, the form says nothing
+/// past that node, and the node's DAG is read for such a node instead.
+/// A frozen node over the parameter symbols alone keeps none: it is a
+/// form too big for this budget. `None` outside a session.
+fn keeps_a(id: SymId, op: SymOp) -> Option<bool> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
-        let opaque: std::collections::HashSet<u128> = sess
+        let held: std::collections::HashSet<u128> = sess
             .nodes
             .values()
-            .filter_map(|n| match n.op {
-                SymOp::Opaque => Some(n.opaque_indet()),
-                SymOp::Place => Some(n.place_indet()),
-                _ => None,
+            .filter(|n| n.op == op)
+            .map(|n| match op {
+                SymOp::Place => n.place_indet(),
+                _ => n.opaque_indet(),
             })
             .collect();
-        if opaque.is_empty() {
+        if held.is_empty() {
             return Some(false);
         }
-        let reaches_opaque = |sess: &Session, from: SymId| {
-            sess.reaches_op(from, |op| matches!(op, SymOp::Opaque | SymOp::Place))
-        };
+        let reaches = |sess: &Session, from: SymId| sess.reaches_op(from, |o| o == op);
         let early = early_form(sess, id);
         if early.poisoned {
-            return Some(reaches_opaque(sess, id));
+            return Some(reaches(sess, id));
         }
         Some(any_indet(sess, &early, |x| {
-            opaque.contains(&x)
-                || (sess.node_of(SymId(x)).is_some() && reaches_opaque(sess, SymId(x)))
+            held.contains(&x) || (sess.node_of(SymId(x)).is_some() && reaches(sess, SymId(x)))
         }))
     })
 }

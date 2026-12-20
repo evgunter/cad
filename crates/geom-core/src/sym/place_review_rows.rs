@@ -49,8 +49,10 @@ fn through_products<T: Real>(x: T, p: T) -> T {
 /// alone**, the junction's shape: the value divides by an interval that
 /// holds zero, so it is no number, the normal form is not asked of it,
 /// and the first-order read finds the divisor `¼` with the place at its
-/// point. Red where the first-order read declines a place (the normal
-/// form's reading of one does not reach an invalid value).
+/// point. Over an opaque value of the same number the read declines.
+/// Red where the first-order read declines a place (the normal form's
+/// reading of one does not reach an invalid value), or reads an opaque
+/// value at its number.
 #[test]
 fn an_invalid_value_is_decided_through_a_place_by_the_first_order_read_alone() {
     let (valid, decided, counts) = shipped(|| {
@@ -64,12 +66,18 @@ fn an_invalid_value_is_decided_through_a_place_by_the_first_order_read_alone() {
     assert!(!valid, "the value is no number");
     assert_eq!(decided.map(|d| d.sign), Ok(Sign::Positive));
     assert_eq!((counts.decided, counts.by_form), (1, 0), "{counts:?}");
+    let opaque = shipped(|| {
+        through_a_divisor(param("x", 0.0, 1.0), S::opaque(Interval::from_f64(0.5)))
+            .sign_within(band())
+    });
+    assert!(opaque.is_err(), "over an opaque value: {opaque:?}");
 }
 
 /// **A valid value the first-order read leaves unsettled is decided
-/// through a place by the normal form alone.** Red where the normal
-/// form's enclosure finds a place unbracketed
-/// (`signed::enclose_form` without `Session::places`).
+/// through a place by the normal form alone**, and over an opaque value
+/// of the same number it stays undecided. Red where the normal form's
+/// enclosure finds a place unbracketed (`signed::enclose_form` not
+/// finding its node), or encloses an opaque value.
 #[test]
 fn a_margin_is_decided_through_a_place_by_the_normal_form_alone() {
     let (decided, counts) = shipped(|| {
@@ -78,6 +86,11 @@ fn a_margin_is_decided_through_a_place_by_the_normal_form_alone() {
     });
     assert_eq!(decided.map(|d| d.sign), Ok(Sign::Positive));
     assert_eq!((counts.decided, counts.by_form), (1, 1), "{counts:?}");
+    let opaque = shipped(|| {
+        through_products(param("x", 0.0, 1.0), S::opaque(Interval::from_f64(0.5)))
+            .sign_within(band())
+    });
+    assert!(opaque.is_err(), "over an opaque value: {opaque:?}");
 }
 
 /// **A place the session did not mint is read by neither method**: its

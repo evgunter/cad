@@ -177,7 +177,7 @@ back is sorted by what the `f64` is:
 | The `f64` is | What the code does with it |
 |---|---|
 | a bound to decide against: a floor, a rounding pad, a lever arm, a hull bound | decides at `f64`, or carries it as an `f64` allowance term of the margin. It never becomes a `T` |
-| a place the code chose to evaluate at: a sample, a station, a cell corner, the point a cell is subdivided at | hands it to the evaluator as an `f64` argument, and gets the point back on the value channel (`T::Value`: the scalar with its tangent removed, `f64` at `Dual<f64>`, `Interval` at `Dual<Interval>`, the scalar itself elsewhere). Inside the evaluator a place is a `T` that moves with nothing, a zero tangent at a dual, and no caller holds it as one; what is evaluated there can be decided on, and is not a `T` a body can hold. A place may be read off a value only inside an operation whose result is the same set at every place it could have been, and it leaves that operation only inside that result (an anchored axis point carries its place). In the expression graph a place is a node of its own carrying its number (today `Real::from_place`): a read over the box that chose it takes that number as its enclosure, and the identity test and the re-valuation instrument take it as an unknown, since a build at other values would choose another place. A value found by iteration (a foot, an iterate of a search) is no place, even where it is only evaluated at: it stands in for each member's own, and stays an unknown to every read (E12) |
+| a place the code chose to evaluate at: a sample, a station, a cell corner, the point a cell is subdivided at | hands it to the evaluator as an `f64` argument, and gets the point back on the value channel (`T::Value`: the scalar with its tangent removed, `f64` at `Dual<f64>`, `Interval` at `Dual<Interval>`, the scalar itself elsewhere). Inside the evaluator a place is a `T` that moves with nothing, a zero tangent at a dual, and no caller holds it as one; what is evaluated there can be decided on, and is not a `T` a body can hold. A place may be read off a value only inside an operation whose result is the same set at every place it could have been, and it leaves that operation only inside that result (an anchored axis point carries its place). In the expression graph a number the code chose (a sample, a station, a split point, an anchor's middle) is a node of its own carrying that number (today `Real::from_place`): it is the same number at every member, so a read of the expression over the box that chose it, by either of its methods, takes that number as its enclosure, and the identity test and the re-valuation instrument take it as an unknown, since a build at other values would choose another place. A solved value that is only evaluated at (a foot, an iterate of a search) is a place too and takes this row, but it stands in for each member's own root, so it enters the expression as an unknown, which the expression's read does not take at its number (E12); the value channel still reads it at its point |
 | data the model determines, built whole at `f64`: a wall skinned through its sections, a profile's arcs | builds it at `T`. The construction is the data's definition, so there is nothing to check a lifted copy against |
 | a constant: a number no valuation of the document's unknowns moves, the structure the run selected held fixed (`[scalars]`' continuous choice) | enters through the door that shows why it is one: a literal through a door that takes only a compile-time constant; an integer (a count, an index, a degree, a rational's part) as an integer; a share that `f64` structure holds bit for bit (a knot, a break) as the pair of integers it is the quotient of, through a door that takes that pair and never an `f64`; a setting of the run (its tolerance, an evaluation option) as the setting's own type, whose door builds the claim at `T`; an authored value through the document's parameter door; a test's number or setting (a fixture's coordinate, a second computing frame) through the test's door, which only test builds compile. A number another formula must agree with exactly (a joint's angle, an authored rational) is computed at `T` from its integers and literals, never entered as their rounded quotient. A count of the structure the run selected is a constant however that structure was selected (a refinement, a banded decision); an integer that encodes a value is that value. A door shows the source at the call and cannot check it: the source is what review reads |
 
@@ -227,11 +227,12 @@ to, two solved corners agreeing) is a decision read at the admitted
 value with its bound, not part of its admission. Where the value has a closed form it is
 not proposed: it stays in `T`. At `Sym` an admitted value is an opaque
 unknown and claims nothing. The admitting doors are bounded `Certifies`
-(DL5.3), so no number carrying a derivative reaches them. Besides a
-scalar's own impl, the rule admits two other callers of
-`Real::from_computed`: the doors, and an evaluator's private step for a
-value found by iteration that it only reads at. A step for a place the
-code chose calls `Real::from_place` instead. A call the rule does not
+(DL5.3), so no number carrying a derivative reaches them. The rule
+admits three callers of `Real::from_computed`: the doors, a scalar's
+own impl, and the private step of an evaluator that is handed a solved
+value it only evaluates at (a place by the table's row, which enters
+as an unknown). A step for a number the code chose calls
+`Real::from_place` instead. A call the rule does not
 yet admit is owed to a work item and marked where it stands (today
 `scripts/gates/from-computed-sites.sh` holds the list). A stored crossing parameter's door has a dual
 side beside the admit door: at a dual the base scalar's admit door
@@ -280,7 +281,9 @@ on, or the one drawn did not, which is the kernel's own frontier.
 The door is for a value the body stores: a parameter an edge is split
 at, an end an edge is re-anchored to. A solved value that is only
 evaluated at, to decide (a normal read at a foot, an iterate of a
-search), is a place, and takes the table's row. At an enclosure scalar
+search), is a place, and takes the table's row, where it enters the
+expression as an unknown, not at its number, since it stands in for
+each member's own root. At an enclosure scalar
 the admitted value is one number, or one net, for the whole family: a
 parameter or an image the construction states, the same for every
 member, with every member's point there, or every member's wall

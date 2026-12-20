@@ -156,6 +156,10 @@
 #     signature and body are what review reads.
 #   - `geom_core::sym`'s own `Sym::place`, `pub(super)` to the module
 #     that builds the node: the type confines it, and nothing scans it.
+#   - Which list a new step joins: FROM_PLACE_STEPS (a number the code
+#     chose) or FROM_COMPUTED_FOUND_STEPS (a value found by iteration,
+#     only evaluated at). That is a judgement about where every caller's
+#     number comes from, so review checks it; no tool here does.
 #   - An alias: `let lift = T::from_computed;` is one `<fn>` site and
 #     the calls through `lift` are not read.
 #   - A marker covers its statement: a new site written into a statement
@@ -267,7 +271,6 @@ FROM_COMPUTED_DOOR_RE='^crates/geom-core/src/solved([.]rs$|/)'
 # The place steps, `path:fn`: the only callers of `from_place` but a
 # scalar's own impl, each crate-private.
 FROM_PLACE_STEPS=(
-  crates/geom-brep/src/dihedral_side.rs:at_place
   crates/geom-brep/src/extent.rs:anchor_step
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:split_at
   crates/topo/src/spline_trim.rs:split
@@ -277,6 +280,7 @@ FROM_PLACE_STEPS=(
 # each crate-private.
 FROM_COMPUTED_FOUND_STEPS=(
   crates/geom/src/places.rs:at_place
+  crates/geom-brep/src/dihedral_side.rs:at_place
   crates/geom-brep/src/edge_nurbs.rs:station
   crates/topo/src/spline_trim.rs:refined
   crates/topo/src/ring_path/spline_wall.rs:at_place

@@ -38,7 +38,7 @@ census covered the cylinder closed form on the slid axis point
   to a literal place: `anchor_step`
   (`extent::anchor_rows::at_sym_a_reading_through_the_slid_point_does_not_revalue`)
   and `geom::places::at_place`
-  (`surfaces_value_views::at_sym_the_view_borrows_and_each_place_is_its_own_unknown`);
+  (`surfaces_value_views::at_sym_the_view_borrows_and_each_evaluated_number_is_its_own_unknown`);
   `editor-core`'s `revalue_corpus` objects to neither. The other six
   steps have no such row.
 
