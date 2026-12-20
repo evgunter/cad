@@ -711,3 +711,4 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - Its two known reds are placed as main's, both filed on main in PR 9694:
     - certified_endpoint_census (EMBED P0);
     - reader-door-catches against the gate base (CIW P1: base ratchets lack the carried refs).
+- 2026-12-20 22:25Z: PR 9694 merged to main. It files two rows: the endpoint census red (an EMBED P0) and the base ratchets missing the carried refs (a CIW P1). Both dual reviews of 9689 found no MUST. B's SHOULDs and both reviewers' NITs went to the gate lane: a P2 row for pieced rims' pair_chart, and re-reading the 9 collapsed-side reds under the closed row.
