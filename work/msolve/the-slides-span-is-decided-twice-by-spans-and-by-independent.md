@@ -97,3 +97,12 @@ sides make; `turn::aligned` is read by both through `Chart::charted`
 `turn::slides_left_along`, drops the axis `n` runs most along, so the
 pair it names has a determinant at least `1/√3` and the new verdict
 admits it wherever the old one did. No further hit.
+
+The review's folds (2026-12-20): one `Chart::carried_axes` read by the
+settle and `Chart::span`, the axis check kept in the verdict alone; one
+`Chart::frame_lane`; the two- and three-direction spans carry their
+directions (`Span::Across2`, `Span::Across3`), so `coordinates` reads
+the `Span` alone with no unreachable arm. Filed from the review:
+`work/msolve/a-lone-slides-span-verdict-is-its-headings-unlevered-mint.md`
+and
+`work/msolve/the-settle-chooses-its-slide-path-by-heading-flags-the-span-verdict-already-decided.md`.
