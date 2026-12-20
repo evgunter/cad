@@ -1,0 +1,25 @@
+You are an IMPLEMENTER lane for the BOXFINISH program of this repo (a B-rep CAD kernel in Rust), dispatched by the BOXFINISH orchestrator (session `session_013QoYWYDafoXFXBkoDoWM5w`). You are a delegated lane, NOT an orchestrator: `memories/orchestration-model.md` is not about you.
+
+**Read first, in full:** `CLAUDE.md`; `docs/prompts/implementer-discipline.md` (binding on every implementer lane); `work/README.md` (the tracker's rules).
+
+## The unit
+- **Branch:** `boxfinish/fillet-seam-touch-hull`.
+- **Row:** `work/select/a-boxed-fillets-tangent-seam-refuses-its-touch-hull-at-the-extrude-door.md` on `origin/main` (P1; read it whole). It blocks BOXFINISH's P1 `work/boxfinish/fillet-side-and-centre-arcs-and-off-axis-hops-record-no-direction.md`, parked on it alone.
+- **The stop.** A rectangle drawn along exact axes, `w = 2 ± h`, every corner filleted at `r = 0.25 ± h/5`, validates over the box (`profile` `a_filleted_rectangle_along_its_axes_validates_over_a_box`). Extruded by 1, the extrude door refuses `DescriptionUncertified` on a fillet's straight seam with its plane wall: `geom-brep` `certify.rs`'s `tangent_gap_hull_sup`, on `edge_nurbs::tangent_touch_limb`'s enclosure of the pair's signed separation over the edge, `[−4.1e-3, 4.1e-3]` at `h = 0.01`, about `0.4·h` either side of zero (a first-order width). At every member the separation is zero.
+- **The work, in this order:**
+  1. **Trace** which spelling carries the width: the cylinder's signed distance at the seam (tangent point's distance from the fillet centre, less the radius), the plane's, or the edge's own reading through a hull of its `Bounds`. The row's suspicion: the start tangent point is the corner moved back along the leg by the setback, the centre is the other tangent point moved along the normal, and they meet only through the registered tangency (`profile`'s `a_recorded_radial_points_at_its_own_vertex::sym_identity`). Say what you find with the node and the numbers.
+  2. **Fix it where the loss is**, so the seam's separation is read in the construction's own algebra (the recorded radial, the registered tangency) rather than as two spellings subtracted. No new tolerance, no widened band, no site that reads a value to pass a gate. If the fix needs a design decision (a new fact kind, a change to what a door may read, or a ratified README clause changed), stop and report before building it.
+  3. **The closing test:** un-ignore `sweep` `a_boxed_filleted_rectangle_keeps_its_fillet_axes`; it must build at `h = 0.01` and `0.1`. Show it red with your fix reverted.
+  4. **Siblings:** other `TangentIntersection` seams the same spelling reaches (a fillet against a cylinder wall, a chamfer's, a revolve's): run the ones that exist over a box, and list what you ran.
+- **The tracker, in your PR:**
+  - Claim the row by `git mv` into `work/boxfinish/`, keeping its id. Set `status: dispatched`, `branch:` and `pr:`. Add one line to `work/select/log.md`: BOXFINISH took it because its P1 row is parked on it, and what your change touches in SELECT's files.
+  - When the closing test passes, close the row, and close `fillet-side-and-centre-arcs-and-off-axis-hops-record-no-direction` too (status closed, a Closed section naming your PR; drop its `blocked_on`).
+- **Review:** single, on Fable (a certified reading's spelling at one door, with a closing test and mutants); letter M. The orchestrator dispatches it on your report. Write the PR body so it can be falsified: the trace, the fix's argument at every member, the closing test red without the fix, the sibling sweep and its blind spot.
+
+## Rules of the lane
+- Work on the branch named above, off `origin/main`. Commit and push after every coherent step. Merge-only: never rebase, never force-push any ref, scratch refs included.
+- Never arm waiters or background chains for your own builds or tests. Launch any job that outlives a 600 s foreground call `setsid`-detached, then poll it in the foreground. Never end your turn with a job running.
+- `CARGO_TARGET_DIR` outside the checkout. Private scratch under `/home/user/<branch-leaf>-scratch/`, never the session scratchpad.
+- Hosted CI is the verification of record. Open the PR with `gh api repos/evgunter/cad/pulls -f title=... -f head=<branch> -f base=main -F body=@<file>`; `gh` porcelain does not work here. Poll the run's jobs in the foreground until it concludes. Main is red today on editor-core's two `a_tilted_cut_read_on_a_later_aim_certifies_whole` rows; another BOXFINISH lane fixes those, and a red on them alone is main's.
+- File what you find outside your fence on the owning program's slate, in your PR (`python3 scripts/work.py territory --files -` says who owns a path). `python3 scripts/work.py lint` must pass.
+- Do NOT merge. Report to the orchestrator with the `send_message` tool of the claude-code-remote MCP server (load it with ToolSearch if needed), `session_id: session_013QoYWYDafoXFXBkoDoWM5w`, in at most 80 lines: what changed, the PR, its head, the hosted run, what you could not do, and the rows you filed.
