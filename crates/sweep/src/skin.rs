@@ -1942,10 +1942,10 @@ fn pin_strips<T: SpanLocate>(
         let k = lp.first().map_or(0, Vec::len);
         for j in 0..n {
             let prev = (j + n - 1) % n;
-            for section in 0..k {
-                let point = lp[j][section].control()[0];
-                let last = lp[prev][section].control().len() - 1;
-                lp[prev][section] = with_point(&lp[prev][section], last, point)?;
+            let starts: Vec<Point3<T>> = lp[j].iter().map(|c| c.control()[0]).collect();
+            for (curve, point) in lp[prev].iter_mut().zip(starts) {
+                let last = curve.control().len() - 1;
+                *curve = with_point(curve, last, point)?;
             }
             for s in 0..k.saturating_sub(1) {
                 if !pinned(l, j, s) {
