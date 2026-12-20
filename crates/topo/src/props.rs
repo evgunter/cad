@@ -8668,6 +8668,14 @@ pub trait AtRestPolicy:
     /// ([`AtRestPolicy::anchor_place`]), whose type is well-formed at
     /// every scalar and is held as itself: only its constructor is
     /// bounded, so at a dual it has no value.
+    /// SCRATCH parity probe (embed/census-question-parity).
+    #[doc(hidden)]
+    fn parity_probe(_body: &crate::Body<Self>, _errors: &[crate::ValidationError], _tol: Tol)
+    where
+        Self: Sized,
+    {
+    }
+
     fn offset_fit_lane() -> Option<Self::OffsetFitLane>;
 
     /// What this scalar holds [`AtRestPolicy::fitted_lane`]'s lane as: the
@@ -9156,6 +9164,9 @@ impl<T> CertifiedPolicy for T where
 }
 
 impl AtRestPolicy for f64 {
+    fn parity_probe(body: &crate::Body<Self>, errors: &[crate::ValidationError], tol: Tol) {
+        crate::census::parity_probe::probe(body, errors, tol);
+    }
     type OffsetFitLane = geom_brep::OffsetFitLane<Self>;
 
     /// The fit IS written here: `geom_brep::offset_fit` is an `f64`
@@ -9533,6 +9544,9 @@ impl AtRestPolicy for geom_core::Probe {
 }
 
 impl AtRestPolicy for geom_core::interval::Interval {
+    fn parity_probe(body: &crate::Body<Self>, errors: &[crate::ValidationError], tol: Tol) {
+        crate::census::parity_probe::probe(body, errors, tol);
+    }
     type OffsetFitLane = geom_brep::OffsetFitLane<Self>;
 
     /// The fit is derived at `f64` only — a fact about the scalar the

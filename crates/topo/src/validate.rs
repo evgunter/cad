@@ -12359,6 +12359,19 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         if !read.refused.is_empty() {
             return Err(read.refused);
         }
+        if std::env::var_os("CAD_PARITY_FINISH").is_some() {
+            crate::census::parity_probe::VIA_FINISH.with(|f| f.set(true));
+            let _ = geom_core::k_stats::checking(|| {
+                crate::census::census_and_certify(
+                    &body,
+                    &records,
+                    band,
+                    tol,
+                    Some(CertifiedLanes::<T>::held().region),
+                )
+            });
+            crate::census::parity_probe::VIA_FINISH.with(|f| f.set(false));
+        }
         let bar = Bar::of_gate(records.is_empty(), &read);
         Ok(Self {
             body,

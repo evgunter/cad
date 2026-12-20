@@ -1127,6 +1127,7 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         (region, Reading::Record),
         &mut errors,
     );
+    T::parity_probe(body, &errors, tol);
     errors
 }
 
@@ -8469,6 +8470,7 @@ enum Recorded {
 
 mod confirm_only;
 mod curved;
+pub(crate) mod parity_probe;
 mod finding_solids;
 #[cfg(test)]
 pub(crate) use confirm_only::decided_apart;
