@@ -3365,7 +3365,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             x.certified_bracket().map_or(f64::NAN, |(_, hi)| hi)
         }
         Ok((
-            crate::ChartArmCells::spans(&chart.map_scalar(point::<T>))?,
+            crate::ChartArmCells::spans(&geom_core::scalar_map::Reads::certified_points(chart))?,
             point::<T>,
             above::<T>,
         ))

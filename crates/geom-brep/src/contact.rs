@@ -1710,7 +1710,7 @@ mod tests {
 
     fn line<T: Decide>(o: [f64; 3], dir: [f64; 3]) -> Curve3<T> {
         let dir = geom::stated_direction(Vec3::new(dir[0], dir[1], dir[2]));
-        Curve3::line(p(o), dir.map_scalar(T::from_f64))
+        Curve3::line(p(o), dir.fixture_at(T::from_f64))
     }
 
     /// The circle of radius `r` about the z axis at height `z`.
