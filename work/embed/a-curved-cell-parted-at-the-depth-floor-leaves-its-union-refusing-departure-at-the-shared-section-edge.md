@@ -2,11 +2,12 @@
 id: a-curved-cell-parted-at-the-depth-floor-leaves-its-union-refusing-departure-at-the-shared-section-edge
 kind: issue
 title: Once the depth floor parts review_curved's and the strut's cylinder cells along a searched direction, their unions refuse Uncertified(Departure) at the cylinder's shared section edge
-status: open
+status: dispatched
 opened: 2026-12-10
 priority: P1
 cost: M
 refs: [the-support-test-reads-five-fixed-directions-and-misses-the-one-that-parts-a-curved-cell-from-its-partner, curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented]
+branch: embed/section-edge-point
 ---
 
 
