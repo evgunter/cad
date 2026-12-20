@@ -69,3 +69,51 @@ What extra boundary those cells hold was not read. So whether it is
 this row's whole small face, or another plane presentation that is
 `Local` at a vertex, is open.
 
+
+## The unit's question answered for convex line faces (2026-12-17, `embedcorner/thin-face-cap`, PR 9513)
+
+PR 9513 makes it a reading: a cell holding every edge of a one-loop
+plane face of three or more line edges, convex by sign, reads the face
+whole, in the frame of a corner on what the pair shares. The three-edge
+arm falls back to it where neither corner of an end reads, so a
+needle's sliver triangle held whole is read. A face with a curved
+edge, a ring or a reflex corner held whole is still `Local`.
+
+Measured on `embedcorner/thin-face-cap-measure` (the gate merge with
+this reading): the census red
+`join_pierce_runs_sweep::the_outer_lane_prefers_a_clean_arc_at_an_exact_tie`
+still refuses `Uncertified` on `13v…` ("ba U", probe run 50006153275),
+so it is not this row's whole face, or not only.
+This row's own witness,
+`contact9_side_codes::a_pierce_reads_a_dipping_edge_at_its_far_vertex`,
+passes on the same gate merge with the reading (probe run 50018722495).
+It was not run there without the reading, and its trace above needed
+the measure-only readings `TMP_RAY`/`TMP_QUAD`, so this does not show
+that the reading moved it.
+
+Narrowed on PR 9513: the reading is read only where the face is no
+wider than twice the band across one of its edges (a body's wide faces
+read whole in its first cell moved two pinned refusals; noted on the
+strip-middle row). Measured on the gate merge with the narrowed reading
+(probe run 50042650231): this row's witness
+`contact9_side_codes::a_pierce_reads_a_dipping_edge_at_its_far_vertex`
+refuses again ("1 mm edges: −", `Uncertified`, Departure arm), so the
+face it needs read whole is wider than twice the band across every
+edge, and the unguarded reading was what passed it. The census red
+`the_outer_lane_prefers_a_clean_arc_at_an_exact_tie` still refuses
+`Uncertified` on `13v…`. This row stays open: a wide face held whole
+needs a reading that does not certify a body in its first cell.
+
+**The factor 2 is the open design question** (PR 9513's fix pass). It
+is measured, not derived: at the band itself the slab's `1.002·Kε` end
+is decided wide yet keeps every edge in every cell walked. It is
+guarded from below by the slow-set body row
+`a_thin_slabs_end_faces_are_read_whole_in_every_pose` (red with no
+halving) and pinned from above by the unit row
+`a_whole_face_not_convex_or_shared_off_its_frame_is_local` (a face two
+and a half bands across is `Local`; red at a factor of 3). The guard
+decides only whether the arm answers, so a larger factor certifies
+nothing wrongly; it reads more faces whole in early cells, which is
+what moved the two pinned refusals. A derived bound would read the far
+side as `Local::of` does in the cells actually walked: the cell's reach
+plus rounding.

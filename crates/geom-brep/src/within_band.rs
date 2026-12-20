@@ -87,6 +87,10 @@ pub enum BandRefusal {
 /// a spline operand included.
 // bounds: within-band — PR 7898 (2026-11-30), the within-band reader at limb 2's bound, bounded on
 // certifying scalars with both bracket doors; necessity in geom-core real.rs
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: the stages' recording is spliced whole where they refuse; an answer is recorded once (scope::answered)"
+)]
 pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),

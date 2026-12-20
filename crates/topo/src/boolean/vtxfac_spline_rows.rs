@@ -269,7 +269,7 @@ fn pierce_at<T: crate::props::AtRestPolicy>(
         }
         for (_, slot) in &mut body.surfaces {
             if let Some(surface) = slot.plain_mut_for_tests() {
-                *surface = surface.map_scalar(Stated(seeded));
+                *surface = surface.fixture_at(Stated(seeded));
             }
         }
         body
@@ -286,7 +286,7 @@ fn pierce_at<T: crate::props::AtRestPolicy>(
         .set_face_surface_unvouched_for_tests(
             top,
             crate::construction::FaceSurface::New {
-                surface: geom::Surface::Nurbs(std::sync::Arc::new(chart.map_scalar(&constant))),
+                surface: geom::Surface::Nurbs(std::sync::Arc::new(chart.fixture_at(&constant))),
                 sense: geom_brep::FaceSense::ALONG,
             },
         )

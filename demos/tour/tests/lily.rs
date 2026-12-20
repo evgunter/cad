@@ -698,8 +698,17 @@ mod review_probes {
             // 1_080 -> 1_220 and 2_556 -> 3_038.
             // The lantern's curved walls are one band each, so no seam
             // meridian parts a wall into two meshed patches.
-            ("lily_lantern", 5e-3, 826),
-            ("lily_lantern", 2e-3, 1_860),
+            // RE-BASELINED (TESSLANE, `[mesh.sizing]`'s one division:
+            // a run of faces joined through rims divides the turn once,
+            // at the finest step any of them asks): the sphere zone and
+            // the pucker cone now read the mouth's torus band's division
+            // (47 chords a turn at 5e-3, 73 at 2e-3) in place of
+            // their own coarser one — sphere zone 617 -> 940 and
+            // 1_530 -> 2_336, pucker 38 -> 55 and 60 -> 86; the discs,
+            // the neck cone and the torus band are unchanged. 826 -> 1_166
+            // and 1_860 -> 2_692.
+            ("lily_lantern", 5e-3, 1_166),
+            ("lily_lantern", 2e-3, 2_692),
             // RE-BASELINED: the swept leaves are fitted at the cubic
             // degree along the path (wall 15 retired) — 6_468 -> 5_576
             // and 5_992 -> 5_164. RE-BASELINED again (PR 4984, one
@@ -782,8 +791,11 @@ mod review_probes {
         // measured 0.012769 and 0.0050019 at the δ/2 sizing and measures
         // 0.015945 and 0.0062491 now — the chords' inscribed deficit
         // grows with the coarser grid, inside the `area·δ` a mesh
-        // within δ allows.
-        for ((delta, rel), (lo, hi)) in rels.into_iter().zip([(0.0153, 0.0167), (0.0060, 0.0067)]) {
+        // within δ allows. RE-BASELINED (TESSLANE, the one division):
+        // the sphere zone and the pucker cone take the torus band's finer
+        // division of the turn, so the deficit shrinks — 0.012262 and
+        // 0.0048372.
+        for ((delta, rel), (lo, hi)) in rels.into_iter().zip([(0.0118, 0.0128), (0.0046, 0.0051)]) {
             assert!(rel > lo && rel < hi, "lantern @ {delta:e}: rel {rel}");
         }
         // A swept blade has no analytic wall to compare against, but it

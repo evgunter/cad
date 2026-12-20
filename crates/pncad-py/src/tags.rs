@@ -185,7 +185,6 @@ pub fn path_error_tag(err: &PathError<f64>) -> &'static str {
         PathErrorKind::NoCornerOfPair => "no_corner_of_pair",
         PathErrorKind::FilletArcFlattenedInStorage => "fillet_arc_flattened_in_storage",
         PathErrorKind::FilletCarrierBelowSceneResolution => "fillet_carrier_below_scene_resolution",
-        PathErrorKind::FilletOffsetLeverTooShort => "fillet_offset_lever_too_short",
         PathErrorKind::ArcLegOnOpenFillet => "arc_leg_on_open_fillet",
         PathErrorKind::ArcLegOnBoundArrival => "arc_leg_on_bound_arrival",
         PathErrorKind::SeamRetrimsArcFirstSide => "seam_retrims_arc_first_side",
@@ -242,6 +241,8 @@ pub fn corner_reason_tag(reason: &CornerReason) -> &'static str {
         },
         CornerReason::AnchorOutsideTrimmedExtent { .. } => "anchor_outside_trimmed_extent",
         CornerReason::EnclosesLegCarrier { .. } => "encloses_leg_carrier",
+        CornerReason::CoincidesWithLegCarrier { .. } => "coincides_with_leg_carrier",
+        CornerReason::NearHalfTurn { .. } => "near_half_turn",
     }
 }
 
@@ -369,10 +370,11 @@ pub fn mass_props_error_tag(err: &pncad::topo::MassPropsError) -> &'static str {
     use pncad::topo::MassPropsError as M;
     match err {
         M::Band { .. } => "band",
+        M::BaseUncopied { .. } => "base_uncopied",
         M::Face { .. } => "face",
         M::RingOnCurvedFace { .. } => "ring_on_curved_face",
         M::Corrupt { .. } => "corrupt",
-        M::NullScaffoldEdge { .. } => "null_scaffold_edge",
+        M::NoCarrierEdge { .. } => "no_carrier_edge",
         M::PendingFace { .. } => "pending_face",
         M::NoOutline(_) => "no_outline",
         M::ResolutionFinerThanEps { .. } => "resolution_finer_than_eps",
@@ -1715,6 +1717,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::SplitLineage => "split_lineage_cycle",
         BooleanErrorKind::EdgeUndescribed => "edge_undescribed",
         BooleanErrorKind::MixedSeam => "mixed_seam",
+        BooleanErrorKind::SeamUnspanned => "seam_unspanned",
         BooleanErrorKind::TornComponent => "torn_component",
         BooleanErrorKind::ShellWitnessExhausted => "shell_witness_exhausted",
         BooleanErrorKind::CoincidentShell => "coincident_shell",
@@ -1742,7 +1745,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
 /// arm of [`NodeErrorKind::Transform`].
 pub fn transform_error_tag(err: &TransformError) -> &'static str {
     match err {
-        TransformError::NullScaffold { .. } => "null_scaffold",
+        TransformError::NoCarrier { .. } => "no_carrier",
         TransformError::Corrupt { .. } => "corrupt",
         TransformError::Unrestated { .. } => "unrestated",
     }
@@ -3511,11 +3514,11 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::ScaffoldingEmptyLoop { .. } => "scaffolding_empty_loop",
         ValidationError::ScaffoldingStrutVertex { .. } => "scaffolding_strut_vertex",
         ValidationError::ShellDisconnected { .. } => "shell_disconnected",
-        ValidationError::NullScaffoldShared { .. } => "null_scaffold_shared",
+        ValidationError::NoCarrierShared { .. } => "no_carrier_shared",
         ValidationError::LeakedNullFaceRecord { .. } => "leaked_null_face_record",
         ValidationError::StaleNullFaceLoop { .. } => "stale_null_face_loop",
         ValidationError::StaleNullFaceOwnership { .. } => "stale_null_face_ownership",
-        ValidationError::NullEdgeAtRest { .. } => "null_edge_at_rest",
+        ValidationError::NoCarrierAtRest { .. } => "no_carrier_at_rest",
         ValidationError::NullFaceAtRest { .. } => "null_face_at_rest",
     }
 }

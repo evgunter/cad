@@ -62,9 +62,13 @@ pub enum BoxRefusal<U, P = MarginDiag> {
 
 /// **The margin of `reach` past the box, where it is definitely past**:
 /// `name`'s decision on the box's extent less `reach`. Geometry within
-/// the band of the box's edge is in it.
+/// the band of the box's edge is in it. Decided on `reach`'s value
+/// ([`geom_core::Real::without_tangent`]): the number itself at a scalar
+/// that carries no tangent, and at a dual its base's, so no derivative
+/// enters the decision.
 pub fn past_the_box_as<T: Decide>(name: &'static str, reach: T, band: Band) -> Option<MarginDiag> {
-    let margin = Margin::of(Lever::<T>::session_box().length() - reach);
+    let reach = reach.without_tangent();
+    let margin = Margin::of(Lever::<T::Value>::session_box().length() - reach);
     match geom_core::k_stats::decide_reported(name, margin, band) {
         Ok(geom_core::Decided {
             sign: Sign::Negative,

@@ -418,6 +418,10 @@ impl<T: Decide> Azimuth<T> {
     ///
     /// An evaluation on a branch already decided, about a whole number of
     /// quarter turns, is [`Azimuth::about`]'s, which decides nothing.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F31): the mark walk's choice of a branch, no outcome a reading"
+    )]
     pub fn near(self, reference: T) -> T {
         if !(geom_core::real::is_finite_length(self.y) && geom_core::real::is_finite_length(self.x))
         {

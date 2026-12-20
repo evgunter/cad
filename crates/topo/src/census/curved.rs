@@ -87,6 +87,7 @@ pub(super) fn decided_as<T: Decide>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<Sign> {
+    // reader_door: refusal — the escalation is pushed as the census's finding
     geom_core::k_stats::decide(name, margin, band)
         .map_err(|cause| errors.push(ValidationError::CensusEscalated { cause }))
         .ok()
@@ -612,6 +613,10 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
 /// lanes' vectors. Where the meeting refuses, its escalations are the
 /// node's undecided reading, which the subdivision driver refines; where
 /// it decides, they were superseded by its decision.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; where it refuses its escalations are the node's cue, where it decides they were superseded by the decision"
+)]
 pub(super) fn meet_unlogged<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,

@@ -111,3 +111,45 @@ refuse `FootPointInconclusive` at `t = 0.375` (last distance
 now pins 1000 m and 2000 m decided and 3000 m refused. Nothing about the
 foot changed: this is the noise the table above shows, moved by the
 seeds.
+
+## 2026-12-15 — the projector's own stop (ONEROUND `oneround/loop-stops`)
+
+`PROJECT_EPS_POINT` is gone. `geom`'s projectors settle on the cosine
+or where an iterate repeats (Newton in `f64` is a deterministic map), and
+otherwise stop short at their budget, handing back their best iterate.
+Limb 1 (`ssi::certify::nurbs_limbs`) reads a stopped foot at the band:
+within the zero it passes, past it it is the straddle `[0, d]`, an
+undecided located refusal, never a definite miss (DESIGN
+`[tolerance.recourse]` (iv)).
+
+Measured, release builds, base `e31ee4e302` against the unit's head:
+
+| pose | base | head |
+|---|---|---|
+| the sphere and strip of `implicit_chart_section` moved by `k·(1, −1, ½)`, ε 1e-9, `k` = 10, 100, 300 | 2 branches | 2 branches |
+| the same, `k` = 1000 (this row's pose) | `FootPointInconclusive { t: 0.875, 1.14e-13 }` | 2 branches, 0.56 s |
+| the same, `k` = 2000, 4000 | `FootPointInconclusive` | 2 branches |
+| the frontier row's plane × bump, `x` + 1000 m, ε 1e-6 | 1 loop | 1 loop |
+| the same, `x` + 2000 m, 4000 m | `FootPointInconclusive { t: 0.375, 9.1e-10 }` | 1 loop |
+
+The guard row is now
+`implicit_chart_section::a_sphere_cuts_the_strip_a_kilometre_out_in_the_same_two_arcs`
+(this row's pose), and the frontier row is restated as
+`plane_nurbs_readings::the_plane_reads_the_kilometre_poses_through_its_foots_own_stop`
+(1000, 2000 and 4000 m each certify). Left open for SECTARMS to close.
+
+## 2026-12-18 — the review's design round (ONEROUND `oneround/loop-stops`, PR 9446)
+
+The state the 2026-12-15 section described changed after the review: a
+repeat no longer settles and the cosine test is gone. The projectors now
+form the residual locally (on the control net translated by `−P`), hold
+no tolerance, stop on their own progress (a zero step, a repeat, the
+budget, a degenerate step) and hand back their best iterate with its
+distance and the residual along the curve or surface; one reading door,
+`geom_brep::stopped_foot`, reads that at the caller's band. Local forming
+is what carries the kilometre poses now: on the head the guard row
+(`implicit_chart_section::a_sphere_cuts_the_strip_a_kilometre_out_in_the_same_two_arcs`)
+and the frontier row
+(`plane_nurbs_readings::the_plane_reads_the_kilometre_poses_through_its_foots_own_stop`,
+1000 to 4000 m) pass, and the sphere-and-strip seed a micron off the
+strip reads a branch at 300 and 1000 m. Left open for its program.

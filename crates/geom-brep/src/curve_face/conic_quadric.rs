@@ -65,27 +65,16 @@
 //!     (`crate::CircleSphereHarmonic::frame_error`). Every circle
 //!     whose axis passes through the sphere's centre has a constant
 //!     residual, and lies ON the sphere when it is zero.
-//! - **The ladder — `A₂` definite, or in the band's gap**: the polynomial
-//!   goes to the shared half-angle ladder under the
-//!   `conic_quadric_*` ladder rows. The carrier's speed `|C′|` lies
-//!   in `[b, a]`, which the ladder's frame carries as such, so its root
-//!   variable is `τ = 2b·tan(φ/2)`; its lever is that variable's own
-//!   scale `2b` (a circle's `2ρ`), and it is not clamped by the surface's
-//!   size: the roots spread along the carrier, not across the surface (a
-//!   circle in a plane through a wall's axis meets it at points a whole
-//!   diameter apart whatever `r` is). Each root the subdivision certifies
-//!   carries its slack (`conic_quadric_sub_root_slack`): the
-//!   residual at the root with its running bound
-//!   ([`crate::conic_quadric_residual`]), over `F`'s least slope near
-//!   it, at the top speed. At a shallow crossing that slope is small, and
-//!   the `f64` residual's sign change sits that reading's rounding over
-//!   it from the true root; a root whose slack the band cannot hold is
-//!   refused.
+//! - **The walk — `A₂` definite, or in the band's gap** (the pose's
+//!   "ladder" lane): the conic is walked on its distance from the
+//!   surface ([`crate::conic_distance`]) under the `conic_quadric_sub_*`
+//!   rows, `δ = ρ − r` stepped itself, its fourth derivative bounded per
+//!   cell, a cell that may reach the axis or the centre decided on its
+//!   value, and a root admitted on its monotone piece with no test of its
+//!   steepness; its signs and bisection read the residual at the point.
 //!
-//! The two arms' meters keep their cores' postures, which differ on a
-//! reading in the band's gap: the first-harmonic arm's refuse it, the
-//! ladder's pass it (the circle root cores' module docs, "The ladder's
-//! noise meter") — which is why their rows have distinct names.
+//! The first-harmonic arm still meters its roots' slack, and refuses a
+//! reading in the band's gap (the circle root cores' module docs).
 //!
 //! # Against a cone
 //!
@@ -162,11 +151,8 @@
 //!   of the cone's residual (`conic_quadric_cone_deflated_side`), and metered
 //!   (`conic_quadric_cone_root_slack`): `|F|` at the root over a lower bound
 //!   on `|F′|` across the whole bracket, `|F′(θ)|` less its bound and
-//!   `w·sup|F″|` over the bracket, at the carrier's top speed. The
-//!   arms' meter (`RootSlack`) decides the same arc under the
-//!   same row, its slope read on a window about the root inside the
-//!   subdivision; this one reads it on its own bracket, which needs no
-//!   subdivision.
+//!   `w·sup|F″|` over the bracket, at the carrier's top speed: its slope
+//!   read on its own bracket, which needs no subdivision.
 //!
 //! Outside the spread's window `F`'s roots are `G`'s: `F` has at most four
 //! per turn, two of them the apex's.
@@ -340,8 +326,9 @@ pub fn conic_quadric_roots<T: crate::ScalarLanes>(
 /// conic from what its pose computed. On the first-harmonic lane the
 /// core's root slack and placement ([`super::circle_roots::harmonic_roots_as`]),
 /// a slack the meter refuses a window over each root ± that slack widened
-/// by `Kε`; on the ladder lane the subdivision read past its refusals
-/// ([`crate::half_angle::half_angle_roots_past`]). On a cone every root's
+/// by `Kε`; on the ladder lane, on a sphere or a wall, the walk on the
+/// conic's distance read past its refusals ([`crate::conic_distance`]),
+/// and on a cone its own ladder. On a cone every root's
 /// distance from the apex is decided after ([`off_the_apex`]): a root at
 /// the apex refuses the whole span.
 ///
@@ -399,22 +386,15 @@ pub(super) fn conic_quadric_method<T: Decide>(
                 )?
             }
             _ => {
-                let QuadricLadder { h, quadric, frame } =
-                    quadric_ladder(&conic, surface, (t0, t1)).ok_or(DESYNC)?;
+                let surface_of = crate::conic_distance::Surface::of(surface).ok_or(DESYNC)?;
                 Walked::of_walk(
                     (t0, t1),
-                    half_angle_roots_past(
-                        &h.f,
-                        |theta| crate::implicit_residual(surface, conic.point_at(theta)),
-                        frame,
-                        &LADDER_ROWS,
-                        &RootSlack {
-                            row: LADDER_ROOT_SLACK,
-                            residual: &|theta| {
-                                crate::conic_quadric_residual(&conic, quadric, theta)
-                            },
-                            f_per_metre_hi: T::one(),
-                        },
+                    crate::conic_distance::walk(
+                        &conic,
+                        surface_of,
+                        &|theta| crate::implicit_residual(surface, conic.point_at(theta)),
+                        (t0, t1),
+                        (2, LADDER_ROWS.verify()),
                         band,
                     ),
                 )?
@@ -435,14 +415,10 @@ pub(super) fn conic_quadric_method<T: Decide>(
     })
 }
 
-/// A conic against a sphere or a wall, read for the door's two arms: its
-/// form along it, the quadric as
-/// [`crate::conic_quadric_residual`] reads it, and the ladder's frame,
-/// which carries the form's whole-turn noise for the ladder's meter.
-pub(super) struct QuadricLadder<'a, T: Decide> {
+/// A conic against a sphere or a wall, read for the pose: its form along
+/// it.
+pub(super) struct QuadricLadder<T: Decide> {
     pub(super) h: crate::ConicForm<T>,
-    quadric: (geom_core::Point3<T>, Option<geom_core::UnitVec3<T>>, T),
-    pub(super) frame: HalfAngleFrame<'a, T>,
 }
 
 /// [`QuadricLadder`] for `conic` against `surface` over `[t0, t1]`, or
@@ -450,35 +426,19 @@ pub(super) struct QuadricLadder<'a, T: Decide> {
 pub(super) fn quadric_ladder<T: Decide>(
     conic: &dyn geom::Conic<T>,
     surface: &geom::Surface<T>,
-    (t0, t1): (T, T),
-) -> Option<QuadricLadder<'static, T>> {
-    let (h, quadric) = match *surface {
+) -> Option<QuadricLadder<T>> {
+    let h = match *surface {
         geom::Surface::Sphere { frame, radius, .. } => {
-            let center = frame.origin();
-            (
-                crate::conic_sphere_form(conic, center, radius.get()),
-                (center, None, radius.get()),
-            )
+            crate::conic_sphere_form(conic, frame.origin(), radius.get())
         }
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis_unit());
-            (
-                crate::conic_cylinder_form(conic, geom::Line { origin, dir: axis }, radius.get()),
-                (origin, Some(axis), radius.get()),
-            )
+            crate::conic_cylinder_form(conic, geom::Line { origin, dir: axis }, radius.get())
         }
         _ => return None,
     };
-    // The form's whole-turn rounding, in residual metres: the ladder's
-    // noise meter reads it; the subdivision reads each value's own bound.
-    let noise = h.f.noise();
-    let frame = ladder_frame(conic, (t0, t1), noise, h.floor);
-    Some(QuadricLadder { h, quadric, frame })
+    Some(QuadricLadder { h })
 }
-
-/// The ladder's root-slack row on a sphere or a wall (module docs, "Two
-/// arms"): `F` is the residual, so its ceiling per metre is `1`.
-const LADDER_ROOT_SLACK: &str = "conic_quadric_sub_root_slack";
 
 /// The ladder's frame for a conic: `F`'s ceiling on `|F|` per metre of
 /// residual is `1` on every kind ([`crate::ConicForm::floor`]),

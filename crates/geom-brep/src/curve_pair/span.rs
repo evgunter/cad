@@ -323,6 +323,10 @@ impl Walk {
     }
 
     /// The walk over `span` from `q`, run on the first ask.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: the span's clearance of a point, read once and kept for every foot read against it; held so each read splices or supersedes it as its answer falls"
+    )]
     fn of<T: Decide>(
         &mut self,
         span: &Span<'_, T>,
@@ -896,6 +900,10 @@ impl<'a, T: Decide> Span<'a, T> {
     /// met the span's early clearance first, and one it reads on at a far
     /// foot is rare. It matters through [`Self::place`], where no
     /// clearance comes first, and so for [`Self::past_by`]'s windows.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: the foot's gap, then its carrier, each read in turn: the gap's run is superseded where the carrier answers past it"
+    )]
     fn far_inside(&self, foot: &Foot<'_, T>, near: T, band: Band, walk: &mut Walk) -> bool
     where
         T: geom::StoresFoot,
@@ -949,6 +957,10 @@ impl<'a, T: Decide> Span<'a, T> {
     /// no end and on an endless span. The held end's reading rests on its
     /// chord and on the span's walk, never on the order, so an undecided
     /// order's record is superseded.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: whether a held end is the foot: an order read in turn with the walk's own end, spliced where it decides and superseded where the walk answers"
+    )]
     fn held_end(&self, t: T) -> Option<SpanEnd> {
         if !self.ended {
             return None;
@@ -1022,6 +1034,10 @@ impl<'a, T: Decide> Span<'a, T> {
     /// rule's undecided reading (`curve_pair_span_whole_turn`) where an
     /// undecided side asks whether a closed span leaves a gap; an end's
     /// chord in the band's gap where the root is not that end's.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: each midpoint's side read in turn against its chord: a side the chord answers past leaves its run superseded"
+    )]
     pub fn place_root(
         &self,
         t: T,
@@ -1398,6 +1414,10 @@ impl<'a, T: Decide> Span<'a, T> {
     /// superseded where it does not, since no answer then rests on it. An
     /// endless span is its whole carrier, which no ball about a point of
     /// it is clear of, and is not walked.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a carrier cleared by a radius: spliced where it clears, superseded where the span's next reading answers instead"
+    )]
     pub fn clear_by(&self, q: Point3<T>, radius: T, band: Band) -> bool {
         if !self.ended {
             return false;
@@ -1505,6 +1525,10 @@ impl<'a, T: Decide> Span<'a, T> {
     ///
     /// Whichever reading the answer rests on refused (module docs), with
     /// which ([`SpanRefusal`]).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: the foot read on its carrier, then off it: spliced where the carrier says off, the answer otherwise the foot's"
+    )]
     pub fn read(&self, q: Point3<T>, near: T, band: Band) -> Result<Reading<T>, SpanRefusal>
     where
         T: geom::StoresFoot,

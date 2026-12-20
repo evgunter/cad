@@ -135,6 +135,16 @@
 /// else.
 mod lane_seal {
     pub trait Sealed {}
+
+    /// The seal on [`crate::AtRestPolicy::roles_at_base`]: only this crate
+    /// can name it, so only this crate's role reader asks the base.
+    pub struct Token(pub(crate) ());
+
+    /// What [`crate::AtRestPolicy::roles_at_base`] answers: one role or
+    /// refusal per selection, in their order.
+    pub struct BaseRoles(
+        pub(crate) Vec<Result<crate::props::ShellRole, crate::props::RoleWalkRefusal>>,
+    );
     impl Sealed for geom_core::NoLane {}
     impl<T: geom_core::Certifies> Sealed for crate::QuadLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::RegionLane<T> {}
@@ -168,6 +178,14 @@ mod contain;
 mod contain_loop;
 pub mod containment;
 pub mod copy_out;
+mod over_base;
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+mod over_base_delta_rows;
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+mod over_base_review_rows;
+pub use over_base::OverBase;
 pub mod cover;
 pub mod entity;
 pub mod euler;
@@ -186,6 +204,8 @@ pub(crate) mod fuse;
 pub mod geometry;
 pub(crate) mod glue;
 pub(crate) mod injective;
+#[cfg(test)]
+mod near_run_bodies;
 pub(crate) mod order_two;
 #[cfg(test)]
 mod polyhedron_by_euler_ops;
@@ -247,6 +267,8 @@ pub(crate) mod one_region;
 pub mod pcurves;
 pub(crate) mod pieced_arc;
 pub mod pieces;
+#[cfg(test)]
+mod pieces_dual_rows;
 #[cfg(test)]
 mod point_key_ties;
 pub(crate) mod policy_lane;
@@ -454,7 +476,8 @@ pub mod test_support {
         };
         let spec = approx
             .surface()
-            .spec_at(geom_core::test_support::fixture::<T>);
+            .fixture_at(geom_core::test_support::fixture::<T>)
+            .spec();
         crate::SurfaceSlot::stale_for_tests(spec, held, classified)
     }
 
@@ -768,11 +791,13 @@ pub mod test_support {
         cyl_wall_sheet, cyl_wall_sheet_keyed, cyl_wall_sheet_tilted, declined_cube,
         describe_as_intersections, drill_hole, every_chord_stated_as_its_pair, face_facing,
         fresh_keyed_body, geometric_cube, holed_block, identity_map, kill_under_a_null_strut, line,
-        mapped_cube, plane, plane_every_face, plant_disc_face, plant_ring_face, prism, prism_ops,
-        prism_z, set_sheet_sense, split_plane, straddle_seat, tool_on_a_block_corner, turned_brick,
-        wedge_on_a_block_top,
+        mapped_cube, mef_unit_circle, plane, plane_every_face, plant_disc_face, plant_ring_face,
+        prism, prism_ops, prism_z, set_sheet_sense, split_plane, straddle_seat,
+        tool_on_a_block_corner, turned_brick, unit_circle_from, wedge_on_a_block_top,
     };
-    pub use crate::test_support_fixtures::{Stored, seamless_drum};
+    pub use crate::test_support_fixtures::{
+        Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
+    };
     pub use crate::test_support_impl::ArenaCounts;
 
     /// **A placement the census decided overlaps**: a finding
@@ -1129,11 +1154,9 @@ pub mod test_support {
         }
     }
 
-    /// A replay is a dual's finished body and a box scalar's leaf
-    /// ([`crate::AtRestPolicy::leaf`]): taken through the one taker door
-    /// ([`crate::take`]), which at a dual passes it through and at the
-    /// box scalars finishes it (a `⊔`'s gate once per value, relogged at
-    /// each take).
+    /// A replay is a box scalar's leaf ([`crate::AtRestPolicy::leaf`]):
+    /// taken through the one taker door ([`crate::take`]), which finishes
+    /// it (a `⊔`'s gate once per value, relogged at each take).
     impl<T: crate::AtRestPolicy<Leaf = crate::Replay<T>>> Finishing for crate::Replay<T>
     where
         T::Finished: Clone,
@@ -1144,6 +1167,24 @@ pub mod test_support {
         #[track_caller]
         fn finished(self, what: &str, tol: geom_core::Tol) -> T::Finished {
             match crate::take::<T>(&std::sync::Arc::new(self), tol) {
+                Ok(body) => std::sync::Arc::unwrap_or_clone(body),
+                Err(e) => panic!("{what} is not a finished body: {e:?}"),
+            }
+        }
+    }
+
+    /// A dual's leaf ([`crate::OverBase`]): taken through the one taker
+    /// door, the base's taker on its base leaf.
+    impl<S, B> Finishing for crate::OverBase<S, B>
+    where
+        S: crate::AtRestPolicy<Leaf = Self>,
+    {
+        type Scalar = S;
+
+        #[allow(clippy::panic)]
+        #[track_caller]
+        fn finished(self, what: &str, tol: geom_core::Tol) -> S::Finished {
+            match crate::take::<S>(&std::sync::Arc::new(self), tol) {
                 Ok(body) => std::sync::Arc::unwrap_or_clone(body),
                 Err(e) => panic!("{what} is not a finished body: {e:?}"),
             }
@@ -1737,6 +1778,7 @@ pub use clearance::{ClearanceLane, ClearanceLaneOf};
 pub use coincidence::{
     Backing, Cited, Cites, Coincidence, DecisionSite, Discharge, OwnRow, Relation, RowCell,
 };
+pub use fuse::{Fused, Joint};
 pub use geom::Curve3;
 pub use geom::Surface;
 pub use geom_brep::{
@@ -1755,7 +1797,7 @@ pub use merge_faces::{
     EdgeDescribeFailure, MergeCoplanarError, MergeCoplanarOutcome, MergeDecision, MergeKind,
     MergedGroup, OutlineVerdict, SkippedMerge,
 };
-pub use null::CurveGeom;
+pub use null::{CurveGeom, NoCarrier};
 pub use offset_axial::{is_axial, offset_charts_together};
 pub use offset_derive::{
     CornerVerdict, LevelRow, SectionLane, SectionLaneOf, SectionVerdict, ValueAnswer,
@@ -1815,7 +1857,7 @@ pub use props::{
     SignLimit, SignNames, Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of,
     classify_shells_structural, mass_properties, mass_properties_structural,
 };
-pub use provenance::{Provenance, SplitLineageCycle};
+pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // The query VOCABULARY rides at the root like every other type;
 // the query DOORS (materializers, predicates) keep their module
 // identity, like `readback`'s.

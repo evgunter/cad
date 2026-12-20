@@ -39,7 +39,7 @@ pub fn nurbs_wall<T: SpanLocate>() -> geom::Surface<T> {
     )
     .unwrap();
     assert!(n.is_finite(), "the wall is DESCRIBED");
-    geom::Surface::Nurbs(std::sync::Arc::new(n)).map_scalar(geom_core::lift::Embed)
+    geom::Surface::Nurbs(std::sync::Arc::new(n)).fixture_at(geom_core::lift::Embed)
 }
 
 /// The M7-8 cube at any scalar that holds the lane (module docs).
@@ -136,7 +136,7 @@ pub fn m7_8_edges<T: SpanLocate>(body: &Body<T>) -> usize {
                         geom_brep::EdgeDescription::Intersection { .. }
                     )
             }
-            topo::CurveGeom::NullScaffold(_) => false,
+            topo::CurveGeom::NoCarrier(_) => false,
         })
         .count()
 }

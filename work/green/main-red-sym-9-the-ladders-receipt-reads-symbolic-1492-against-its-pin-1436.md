@@ -32,3 +32,18 @@ branch head: symbolic unchanged, so the row stays red only on its
 1489-vs-1436 pin (`sym_9_retry_interval.rs:467`), and no assertion
 reads `frozen`. A pin re-taken here wants `frozen` pinned beside
 `symbolic`.
+
+**2026-12-19 (BOXFINISH line-pair, PR 9083): re-pinned at main's
+reading, the moving merge still unnamed.** Main had re-pinned the row
+at 1542 by then, and moved again: `origin/main` at `eb7d6574d6`, built
+in a worktree, reads `SymCounts { symbolic: 1566, numeric: 1863,
+retried: 5, frozen: 46 }` against that pin, and main's nightly
+50448586029 is red on it. The bracket's leaf beside it
+(`sym_9_the_brackets_leaf_needs_no_rung`, `BRACKET_LEAF`) is red on
+main the same way: `[1419, 1623, 0, 4]` against `[1399, 1557, 0, 4]` at
+the default budget, `[1417, 1625, 0, 20]` against `[1397, 1559, 0, 20]`
+at `LADDER_TERMS`. PR 9083 re-takes all three at main's readings; its
+change (a line records its director and signed length, `profile::Stride`)
+moves none of them, and moves `frozen` 46 → 104, which no column pins.
+The bisect owed above stands: which merge after `3220734c95` moved them
+is not known.

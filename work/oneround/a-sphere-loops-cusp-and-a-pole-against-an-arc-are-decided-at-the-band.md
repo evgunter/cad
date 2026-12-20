@@ -2,13 +2,15 @@
 id: a-sphere-loops-cusp-and-a-pole-against-an-arc-are-decided-at-the-band
 kind: unit
 title: a sphere loop's cusp and a pole against an arc are decided at the band on re-posed quantities, and import's closed-form side reading stops reading past them
-status: dispatched
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/sphere-cusp
 refs: [8299]
+closed: 2026-12-19
+pr: 9032
 ---
 
 
@@ -116,3 +118,10 @@ separation.
 **Tier:** single FULL review on Fable 5.2 (M: two decision rules move
 to the band and one arm stops defaulting; the claims are whether any
 side can still be read where the band holds it).
+
+## Closed
+
+Landed as PR 9032 (merged 2026-12-19 01:13Z as `e8deadd3d38`), after a single Fable review, a delta read and three fix passes. The last was merged on the orchestrator's read, over main's `enclosure_mints` red, which is held by `work/splice/held-gained-located-and-the-named-mints-test-was-not-told.md`.
+- A sphere loop's cusp and a pole against an arc are decided at the band.
+- An in-band premise of the loop or of a junction ends on its own lever (`SideUnread::InBand`).
+- A premise decided Zero is walked.

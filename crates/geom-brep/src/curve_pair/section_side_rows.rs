@@ -89,8 +89,8 @@ fn met_on<T: crate::ScalarLanes, L: Fn(f64) -> T + Copy>(
     lift: L,
     leg: impl Fn(&Charted<T>, L) -> SurfaceCurve<T>,
 ) -> Result<Met<T>, MeetRefusal<T>> {
-    let carrier = Curve3::Nurbs(std::sync::Arc::new(net.map_scalar(lift)));
-    let surface = surface.map_scalar(geom_core::lift::Stated(&lift));
+    let carrier = Curve3::Nurbs(std::sync::Arc::new(net.fixture_at(lift)));
+    let surface = surface.fixture_at(geom_core::lift::Stated(&lift));
     let on = Charted::record(key(), &surface);
     OnSurface::edge(key(), &carrier, (lift(at), lift(at + 1.0))).meet(
         &leg(&on, lift),

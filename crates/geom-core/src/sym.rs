@@ -1055,9 +1055,13 @@ mod trig;
 mod turn;
 
 use form::{Form, Poly, powi_form, within};
+// The read door (ERROR-DESIGN E12): what a margin over a box reads
+// where its value leaves its sign unsettled. Its docs are its own.
+mod read;
 pub use memo::{DriveMemo, MemoSize};
 pub use mint::{MintGuard, MintScope};
 use rational::Rat;
+pub use read::{LaneBox, ReadCounts, read_counts};
 pub use scalar::Sym;
 
 // ---------------------------------------------------------------- ids
@@ -1774,6 +1778,16 @@ pub struct SymRules {
     /// plain walk, the cheapest, answers what it reaches without paying
     /// for the registry.
     pub registered: bool,
+    /// **The READ DOOR** ([`read`], ERROR-DESIGN E12): a margin the value
+    /// and the identity test leave unsettled, or whose value is invalid,
+    /// over a box, is read on its expression's enclosures. Not a rewrite
+    /// and not the tier's: a read of the box, beside it, and not the
+    /// decision read ([`Self::decision_read`], which [`Self::without_the_reads`]
+    /// shuts and this does not). Off, a decision at `Sym<T>` reads its
+    /// value's interval and the identity test and nothing else, so
+    /// [`Self::none`] with a budget of no terms decides as the plain lane
+    /// does.
+    pub read_door: bool,
 }
 
 impl SymRules {
@@ -1795,6 +1809,7 @@ impl SymRules {
             root_quotient: true,
             decision_read: true,
             registered: true,
+            read_door: true,
         }
     }
 
@@ -1843,6 +1858,7 @@ impl SymRules {
             root_quotient: true,
             decision_read: true,
             registered: true,
+            read_door: true,
         }
     }
 
@@ -1865,6 +1881,7 @@ impl SymRules {
             root_quotient: false,
             decision_read: false,
             registered: false,
+            read_door: false,
         }
     }
 
@@ -1883,6 +1900,11 @@ impl SymRules {
     /// one out makes this constructor a differential against a tier
     /// that never existed, silently, while its own doc still claims
     /// M10-9's.
+    ///
+    /// **The read door stays open** ([`Self::read_door`]): it is no
+    /// form-level algebra but a read of the box beside the tier, and
+    /// M10-9's tier had none, so a row that reproduces that tier shuts it
+    /// too (`m10_10_pins_interval`'s `m10_10_the_plate_needs_no_door`).
     #[must_use]
     pub const fn without_the_algebra() -> Self {
         Self {
@@ -2079,6 +2101,7 @@ impl SymRules {
             root_quotient: self.root_quotient && mask.root_quotient,
             decision_read: self.decision_read && mask.decision_read,
             registered: self.registered && mask.registered,
+            read_door: self.read_door && mask.read_door,
         }
     }
 }
@@ -2469,6 +2492,11 @@ struct Session {
     /// brackets, so a bracket recorded or moved clears it
     /// ([`Sym::param_over`]).
     points: IdMap<Option<crate::interval::Interval>>,
+    /// **The read door's first-order enclosures** ([`read`]), one per
+    /// node and domain rule, over this leaf's brackets: a function of the
+    /// node and the brackets, so a bracket recorded or moved clears it
+    /// with `points`.
+    reads: read::Memo,
     /// Times the retry ladder's growth guard withheld an attempt (read
     /// by the contradiction instrument's report).
     #[cfg(feature = "sym-revalue-testing")]
@@ -3171,6 +3199,7 @@ impl Session {
             unknown: IdSet::default(),
             table,
             points: IdMap::default(),
+            reads: read::Memo::default(),
             #[cfg(feature = "sym-revalue-testing")]
             withheld: 0,
             #[cfg(feature = "sym-revalue-testing")]
@@ -5239,8 +5268,10 @@ impl<T> Sym<T> {
     pub fn param_over(symbol: ParamSymbol, value: T, lo: f64, hi: f64) -> Self {
         SESSION.with(|s| {
             if let Some(sess) = s.borrow_mut().as_mut() {
-                if sess.params.insert(indet_param(symbol.0), (lo, hi)) != Some((lo, hi)) {
+                let before = sess.params.insert(indet_param(symbol.0), (lo, hi));
+                if before != Some((lo, hi)) {
                     sess.points.clear();
+                    sess.reads.forget(indet_param(symbol.0), before.is_some());
                 }
                 if !sess.outer.is_empty() {
                     // One scope holds at most one environment (a part's
@@ -5369,7 +5400,7 @@ impl<T: Real> Sym<T> {
         // proof (`Interval`'s disjoint certified enclosures),
         // `Disputed` an inexact witness that could not tell (`f64`,
         // `Probe`). Both refuse identically here — nothing is recorded.
-        match self.value().register_equal(other.value(), tol) {
+        match self.own_number().register_equal(other.own_number(), tol) {
             refusal @ (SymRegistration::Contradicted | SymRegistration::Disputed) => {
                 count_registration_refused();
                 return refusal;
@@ -5463,8 +5494,8 @@ struct SymOf<F>(core::marker::PhantomData<F>);
 impl<F: crate::value_view::OverScalar> crate::value_view::OverScalar for SymOf<F> {
     type At<S: Real> = F::At<Sym<S>>;
 
-    fn map<S: Real, U: Real>(x: &F::At<Sym<S>>, f: impl crate::lift::Lift<S, U>) -> F::At<Sym<U>> {
-        F::map(x, crate::lift::Tangentless(|s: Sym<S>| s.lifted(&f)))
+    fn projected<S: Real>(x: &F::At<Sym<S>>) -> F::At<Sym<S::Value>> {
+        F::projected::<Sym<S>>(x)
     }
 }
 
@@ -5546,7 +5577,7 @@ impl<T: Real> Real for Sym<T> {
 
     /// The lane scalar's.
     fn told_reading(&self) -> crate::told::Reading {
-        self.value().told_reading()
+        self.own_number().told_reading()
     }
 
     fn zero() -> Self {
@@ -5591,11 +5622,11 @@ impl<T: Real> Real for Sym<T> {
     }
 
     fn is_poison(self) -> bool {
-        self.value().is_poison()
+        self.own_number().is_poison()
     }
 
     fn is_bounded(self) -> bool {
-        self.value().is_bounded()
+        self.own_number().is_bounded()
     }
 
     /// **The one scalar that RECORDS** rather than only witnessing —
@@ -5675,11 +5706,11 @@ impl<T: Real> Real for Sym<T> {
 // reads one — the two accessors forward and return
 impl<T: Bounds> Bounds for Sym<T> {
     fn lo(self) -> f64 {
-        Bounds::lo(self.value())
+        Bounds::lo(self.own_number())
     }
 
     fn hi(self) -> f64 {
-        Bounds::hi(self.value())
+        Bounds::hi(self.own_number())
     }
 }
 
@@ -5687,8 +5718,21 @@ impl<T: Bounds> Bounds for Sym<T> {
 /// whole box is a question about the numeric channel, and the symbolic
 /// tier neither widens nor narrows the answer.
 impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
+    fn bracket_read(self) -> crate::Interval {
+        // owed(tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it) — the value's
+        //   own enclosure, read outside E12's read door
+        crate::Interval::from_certified(self)
+    }
+
     fn certified_bracket(self) -> Option<(f64, f64)> {
-        self.value().certified_bracket()
+        self.own_number().certified_bracket()
+    }
+
+    const DOOR: bool = true;
+
+    fn door_bracket(self) -> Option<(f64, f64)> {
+        let over = read::LaneBox::over_a_box(self.own_number())?;
+        read::bracket(self.node(), over).map(|x| (x.lo(), x.hi()))
     }
 
     fn carried<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
@@ -5715,7 +5759,7 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
 /// their forms — see [`SymOp::Hull`]).
 impl<T: SpanLocate> SpanLocate for Sym<T> {
     fn locate_spans<'a>(self, knots: &'a KnotVector) -> Option<SpanSet<'a>> {
-        self.value().locate_spans(knots)
+        self.own_number().locate_spans(knots)
     }
 
     fn enclosure_hull(self, other: Self) -> Self {
@@ -5723,15 +5767,15 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
     }
 
     fn point_value(self) -> Option<f64> {
-        self.value().point_value()
+        self.own_number().point_value()
     }
 
     fn structure_positive(self) -> bool {
-        self.value().structure_positive()
+        self.own_number().structure_positive()
     }
 
     fn structure_bracket(self) -> Option<(f64, f64)> {
-        self.value().structure_bracket()
+        self.own_number().structure_bracket()
     }
 
     /// A constant only when this value's node is the literal of its
@@ -5742,7 +5786,7 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
     /// (`constant_value`): expanding a form runs the session's work and
     /// moves the `SymCounts` a digest records, from inside a meter.
     fn plain_constant(self) -> Option<f64> {
-        let v = self.value().plain_constant()?;
+        let v = self.own_number().plain_constant()?;
         (self.node() == SymNode::literal(v).id()).then_some(v)
     }
 
@@ -5760,9 +5804,10 @@ impl<T: Decide> Sym<T> {
         #[cfg(feature = "probe")]
         let mark = crate::k_stats::sink_mark();
         note_witness(T::WITNESS);
-        let numeric = self.value().sign_within(band);
+        // read-door: value — the value's own reading, asked first and never past
+        let numeric = self.own_number().sign_within(band);
         if let Some(deferred) =
-            deferred::defer(self.node(), numeric, self.value().enclosure_probe())
+            deferred::defer(self.node(), numeric, self.own_number().enclosure_probe())
         {
             count_decision(false);
             return deferred;
@@ -5775,26 +5820,27 @@ impl<T: Decide> Sym<T> {
             })
         ) {
             count_decision(false);
-            report::record(&numeric, false, None, self.value().enclosure_probe());
+            report::record(&numeric, false, None, self.own_number().enclosure_probe());
             return numeric;
         }
         let domain_violation = matches!(&numeric, Err(e) if e.margin.is_invalid());
-        // A margin the point reading refutes is no identity, and the tier
-        // is asked nothing: the numeric answer below is what a climb that
-        // proved nothing returns.
+        // A margin the point reading refutes is no identity, and the
+        // identity test is asked nothing: the numeric answer below is what
+        // a climb that proved nothing returns. The read door still reads
+        // it over a box.
         let refuted = !domain_violation
             && matches!(T::WITNESS, crate::Witness::Exact)
             && point::refutes(self.node());
         let answered = if domain_violation || refuted {
             None
         } else {
-            discharge_checked(self.node(), self.value().enclosure_probe())
+            discharge_checked(self.node(), self.own_number().enclosure_probe())
         };
         count_decision(answered.is_some());
         if answered.is_some() {
             #[cfg(feature = "probe")]
             crate::k_stats::retag_at(mark, crate::k_stats::SampleOutcome::Symbolic);
-            report::record(&numeric, true, None, self.value().enclosure_probe());
+            report::record(&numeric, true, None, self.own_number().enclosure_probe());
             // The form decided; what the numeric channel saw is still
             // the reading a refusal reports.
             let margin = match numeric {
@@ -5805,21 +5851,42 @@ impl<T: Decide> Sym<T> {
                 margin: margin.as_proven(),
             });
         }
+        // **The read door**, for a margin the value and the identity test
+        // leave unsettled, or whose value is invalid, over a box
+        // ([`read`]). A value's in-band zero stands, as a definite sign
+        // does. Its answer is the decision's: settled, it is returned; not
+        // settled, it is what the shape report records beside the
+        // residual that blocked, as the value's answer is where the door
+        // is shut. An invalid value whose expression the door shows
+        // defined at every member and straddling is undecided, not
+        // invalid (`sym::read`'s `an_invalid_value_read_defined_and_straddling_is_undecided`).
+        let outcome = if numeric.is_err()
+            && let Some(over) = self.own_number().over_a_box()
+            && let Some(read) = read::read(self.node(), over, band)
+        {
+            if read.is_ok() {
+                report::record(&read, false, None, self.own_number().enclosure_probe());
+                return read;
+            }
+            read
+        } else {
+            numeric
+        };
         // The shape report wants the residual that BLOCKED — rendered
         // only when the instrument is installed, so an ordinary replay
         // never pays for it. A refuted margin has none: no form blocked
         // it, and the report records its numeric outcome alone.
         if report::active() && refuted {
-            report::record(&numeric, false, None, self.value().enclosure_probe());
+            report::record(&outcome, false, None, self.own_number().enclosure_probe());
         } else if report::active() {
             #[cfg(feature = "sym-profile-testing")]
             let origin = profile::set_origin(profile::Origin::Report);
             let text = report::render_node(self.node());
             #[cfg(feature = "sym-profile-testing")]
             profile::set_origin(origin);
-            report::record(&numeric, false, text, self.value().enclosure_probe());
+            report::record(&outcome, false, text, self.own_number().enclosure_probe());
         }
-        numeric
+        outcome
     }
 }
 

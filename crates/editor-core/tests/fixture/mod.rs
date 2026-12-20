@@ -4440,6 +4440,16 @@ pub fn section_ids(doc: &ProfileDoc, loft: RecipeNodeId) -> Vec<editor_core::Sec
         .unwrap_or_else(|| panic!("{loft:?} is a loft whose sections carry ids"))
 }
 
+/// The pair of face points a clearance witness carries.
+///
+/// # Panics
+///
+/// When the witness is a point of one seat in the other's material.
+pub fn pair(w: &editor_core::clearance::Witness) -> &editor_core::clearance::GeometryWitness {
+    w.pair()
+        .unwrap_or_else(|| panic!("a pair of face points: {:?}", w.evidence))
+}
+
 /// **A clearance at `bounds` between two selections over `leaf`, asked
 /// the one way a document asks it**: a clearance assertion inserted
 /// between them, answered by [`editor_core::drive::assertion_at`].

@@ -96,7 +96,8 @@ use crate::predicate::{
 };
 use crate::real::Real;
 use crate::scope::{
-    Verdict, count_decision, current_role, record_escalation, record_verdict, unlogged,
+    Verdict, attempt_depth, count_decision, current_role, detached, hand_on_in_attempt,
+    record_escalation, record_verdict, unlogged, unlogged_escalations, with_attempts,
 };
 // Only `Probe`'s impls name this.
 #[cfg(feature = "probe")]
@@ -202,6 +203,135 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
     }
 }
 
+/// **A test-only watch's slot on this thread**: the `WATCH` cell, the
+/// open watch read to carry it into a parallel job (`current`), and the
+/// guard that sets a job's carried watch and restores the job thread's
+/// own on drop (`carried`). Each watch module ([`margin_watch`],
+/// [`door_watch`]) expands it over its own `Shared`, and [`Watches`]
+/// carries them all into [`par_map`]'s jobs as one value.
+#[cfg(feature = "test-support")]
+macro_rules! watch_slot {
+    () => {
+        thread_local! {
+            static WATCH: RefCell<Option<Shared>> = const { RefCell::new(None) };
+        }
+
+        /// The watch open on this thread, to carry into a parallel job.
+        pub(crate) fn current() -> Option<Shared> {
+            WATCH.with(|w| w.borrow().clone())
+        }
+
+        /// A parallel job's carried watch, restored on drop.
+        pub(crate) struct Carried(Option<Shared>);
+
+        /// Sets `shared` as this thread's watch until the guard drops.
+        pub(crate) fn carried(shared: Option<Shared>) -> Carried {
+            Carried(WATCH.with(|w| w.replace(shared)))
+        }
+
+        impl Drop for Carried {
+            fn drop(&mut self) {
+                let prev = self.0.take();
+                WATCH.with(|w| *w.borrow_mut() = prev);
+            }
+        }
+    };
+}
+#[cfg(feature = "test-support")]
+use watch_slot;
+
+/// **Every test-only watch open on the spawning thread**, carried into a
+/// parallel job as one value ([`par_map`]).
+#[cfg(feature = "test-support")]
+#[derive(Clone)]
+pub(crate) struct Watches {
+    margin: Option<margin_watch::Shared>,
+    door: Option<door_watch::Shared>,
+}
+
+#[cfg(feature = "test-support")]
+impl Watches {
+    /// The watches open on this thread.
+    pub(crate) fn current() -> Self {
+        Self {
+            margin: margin_watch::current(),
+            door: door_watch::current(),
+        }
+    }
+
+    /// Sets them as this thread's until the guards drop.
+    pub(crate) fn carry(&self) -> (margin_watch::Carried, door_watch::Carried) {
+        (
+            margin_watch::carried(self.margin.clone()),
+            door_watch::carried(self.door.clone()),
+        )
+    }
+}
+
+/// **THE DOOR WATCH** (`test-support`): which attempt answered each
+/// question [`read_in_turn`] answered, for a row that compares a leaf's
+/// route with its witness's (the record holds the answer and not the
+/// route, so only an instrument can say which attempt it was). Carried
+/// into the jobs of a recorded parallel map ([`par_map`]) as the margin
+/// watch is. With the feature off there is no watch and no branch.
+#[cfg(feature = "test-support")]
+pub mod door_watch {
+    use std::cell::RefCell;
+    use std::sync::{Arc, Mutex};
+
+    /// One answered question: its name, and the index of the attempt
+    /// that answered it in the question's order.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+    pub struct Answered {
+        /// The question's name.
+        pub name: &'static str,
+        /// The answering attempt's index.
+        pub at: usize,
+    }
+
+    pub(crate) type Shared = Arc<Mutex<Vec<Answered>>>;
+
+    super::watch_slot!();
+
+    /// **A door watch open on this thread**: dropping it closes it.
+    #[must_use = "a watch reads nothing once dropped"]
+    pub struct Watch(Shared);
+
+    /// Opens a door watch on this thread, replacing any open one.
+    pub fn watch() -> Watch {
+        let shared = Arc::new(Mutex::new(Vec::new()));
+        WATCH.with(|w| *w.borrow_mut() = Some(Arc::clone(&shared)));
+        Watch(shared)
+    }
+
+    impl Watch {
+        /// Closes the watch and hands back what it saw, in answer order
+        /// on each thread.
+        #[must_use]
+        pub fn finish(self) -> Vec<Answered> {
+            let seen = self.0.lock().map(|v| v.clone()).unwrap_or_default();
+            drop(self);
+            seen
+        }
+    }
+
+    impl Drop for Watch {
+        fn drop(&mut self) {
+            WATCH.with(|w| *w.borrow_mut() = None);
+        }
+    }
+
+    pub(super) fn note(name: &'static str, at: usize) {
+        WATCH.with(|w| {
+            if let Some(shared) = w.borrow().as_ref()
+                && let Ok(mut seen) = shared.lock()
+            {
+                seen.push(Answered { name, at });
+            }
+        });
+    }
+}
+
 /// **THE MARGIN WATCH** (`test-support`, beside the staged-ceiling dial
 /// `identity-pass-testing`): a row's reading of every margin the funnel
 /// classifies whose value is one it names, under whatever predicate
@@ -240,9 +370,7 @@ pub mod margin_watch {
 
     pub(crate) type Shared = Arc<Mutex<Inner>>;
 
-    thread_local! {
-        static WATCH: RefCell<Option<Shared>> = const { RefCell::new(None) };
-    }
+    super::watch_slot!();
 
     /// **A watch open on this thread**: its hits are read by
     /// [`Watch::finish`], and dropping it closes it.
@@ -277,26 +405,6 @@ pub mod margin_watch {
     impl Drop for Watch {
         fn drop(&mut self) {
             WATCH.with(|w| *w.borrow_mut() = None);
-        }
-    }
-
-    /// The watch open on this thread, to carry into a parallel job.
-    pub(crate) fn current() -> Option<Shared> {
-        WATCH.with(|w| w.borrow().clone())
-    }
-
-    /// A parallel job's carried watch, restored on drop.
-    pub(crate) struct Carried(Option<Shared>);
-
-    /// Sets `shared` as this thread's watch until the guard drops.
-    pub(crate) fn carried(shared: Option<Shared>) -> Carried {
-        Carried(WATCH.with(|w| w.replace(shared)))
-    }
-
-    impl Drop for Carried {
-        fn drop(&mut self) {
-            let prev = self.0.take();
-            WATCH.with(|w| *w.borrow_mut() = prev);
         }
     }
 
@@ -529,6 +637,12 @@ pub fn straddle<N: Names>(name: N, lower: Decided, upper: Decided, band: Band) -
 /// closed form at the driver's point witness and not at the box leaf
 /// (C4; ledger row F20), and limb 2's image-miss tell, which names a
 /// refusal the certificate has already made (ledger row F21).
+///
+/// A check's outcome is a reading: inside an attempt of [`read_in_turn`]
+/// its escalation is handed to the frame around it (and nothing else of
+/// it is), so the door sees an answer built past it. A choice's scope
+/// ([`choose`], an [`unlogged`] reader of choices) hands on nothing: no
+/// outcome of it is a reading.
 pub fn check_unlogged<T: Decide, N: Names>(
     name: N,
     margin: T,
@@ -536,9 +650,318 @@ pub fn check_unlogged<T: Decide, N: Names>(
     ledger_row: &'static str,
 ) -> Result<Sign, N::Escalation> {
     let key = name.predicate().name();
-    unlogged(ledger_row, || classify(key, Margin::of(margin), band))
-        .map(|d| d.sign)
+    let (read, escalations) =
+        unlogged_escalations(ledger_row, || classify(key, Margin::of(margin), band));
+    hand_on_in_attempt(escalations);
+    read.map(|d| d.sign)
         .map_err(|e| name.escalation(e, Mint(())))
+}
+
+/// **Why an attempt of [`read_in_turn`] did not answer**.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum AttemptEnd {
+    /// It met a reading the band did not decide over the run's scalar,
+    /// on this margin: a narrower box may decide it.
+    Undecided(Indeterminate),
+    /// It met a reading that did not settle and carries no margin (an
+    /// enclosure straddling zero by its own rounding): a narrower box may
+    /// settle it, and there is no margin to record.
+    Unsettled,
+    /// **A claim that the attempt read nothing at every member of the
+    /// run's box**: a graze, a limit no tolerance moves, a face that
+    /// offers no aim, each read off decisions definite over the box. The
+    /// claim stands only where the attempt's frame holds no escalation
+    /// ([`read_in_turn`]); a reader that makes it owes the argument that
+    /// nothing outside the funnel decided it.
+    Unread,
+}
+
+impl From<Indeterminate> for AttemptEnd {
+    fn from(source: Indeterminate) -> Self {
+        Self::Undecided(source)
+    }
+}
+
+/// **An attempt of [`read_in_turn`] that ended without answering**: why,
+/// and what the reader keeps of it for a refusal's payload
+/// ([`Unanswered`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Ended<R> {
+    /// Why it did not answer.
+    pub ending: AttemptEnd,
+    /// What the reader keeps of it, should no attempt answer.
+    pub report: R,
+}
+
+/// **A question no attempt of [`read_in_turn`] answered**: each
+/// attempt's ending beside its report, for a refusal's payload. It is
+/// never an answer: a caller that goes on from it by other means is a
+/// reader of the door's kind outside it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Unanswered<R> {
+    /// Some attempt ended on a reading a narrower box may decide. The
+    /// escalation is the question's own and is on the open frame.
+    Escalated {
+        /// The escalation recorded ([`read_in_turn`] says which).
+        escalation: Indeterminate,
+        /// Each attempt's ending and report, in the question's order.
+        attempts: Vec<(AttemptEnd, R)>,
+    },
+    /// No attempt ended on a margin: each read nothing, or did not
+    /// settle on no margin (an enclosure that straddles by its own
+    /// rounding). Nothing is recorded. It is no claim that the question
+    /// reads nothing at every member: an [`AttemptEnd::Unsettled`]
+    /// ending is one a narrower box may settle. The caller refuses in
+    /// its own type; a driver reads that refusal as a typed failure of
+    /// the node, which it bisects as it bisects any failure it does not
+    /// prove definite over the box (`editor_core::drive`'s
+    /// `Unsettled::Failed`), so no escalation is needed for the leaf to
+    /// be refined. Before this door the side reader's volume ran on the
+    /// node's own frame: a volume that straddled left its two decided
+    /// end checks there, and where the witness's side came from the
+    /// volume too, one of them turned against the witness's and the
+    /// drive refused the leaf as a flip (`FlipCrossing`), though a
+    /// straddle is no flip. Here those checks leave with the attempt,
+    /// nothing turns, and the leaf bisects.
+    Unrecorded {
+        /// Each attempt's ending and report, in the question's order.
+        attempts: Vec<(AttemptEnd, R)>,
+    },
+}
+
+impl<R> Unanswered<R> {
+    /// Each attempt's ending and report, in the question's order.
+    #[must_use]
+    pub fn into_attempts(self) -> Vec<(AttemptEnd, R)> {
+        match self {
+            Self::Escalated { attempts, .. } | Self::Unrecorded { attempts } => attempts,
+        }
+    }
+}
+
+/// **THE READER DOOR**: one question read off sufficient readings tried
+/// in turn, where the first that answers decides it, and the record
+/// holds the answer once and nothing of the route (ERROR-DESIGN E6). It
+/// is the one place code may catch an undecided reading and try
+/// another.
+///
+/// Each item of `attempts` is read by `attempt` under a frame of its own
+/// that is dropped whatever it ends in, so no verdict or mark of any
+/// attempt, abandoned or answering, reaches the frame open around the
+/// door, and no escalation of an abandoned one; its K samples reach the
+/// sink, which is no record.
+///
+/// **No leaf certifies on an answer read from a sign not definite over
+/// it.** Every undecided reading the funnel classifies inside an attempt
+/// is in its frame (`classify` and the gate doors mint into it;
+/// [`check_unlogged`] hands its escalation on while an attempt is open).
+/// An attempt that answers over a frame holding escalations caught an
+/// undecided reading and answered past it: its answer is the reader's,
+/// and those escalations are recorded beside it, so the node holds them
+/// and the leaf does not certify (the driver reads a node's first
+/// escalation as its reason). An attempt that ends over a frame holding
+/// one ended undecided on the first: a claim of [`AttemptEnd::Unread`]
+/// or [`AttemptEnd::Unsettled`] does not hide the reading. A reading
+/// whose escalation a definite reading superseded inside the attempt
+/// ([`splice_superseded`], a ladder answering past a kept rung) is not
+/// in the frame, and the answer does not rest on it.
+///
+/// **What is recorded**: the answer, once; of the answering attempt, its
+/// escalations and nothing else; of an abandoned attempt, nothing.
+///
+/// **The recorded answer is all the reader hands its caller.** The
+/// answer is a [`Sign`]: the door records it as one verdict under
+/// `name`, in the caller's role, and returns that sign and nothing
+/// else. Where no attempt answers, the reports are for a refusal's
+/// payload ([`Unanswered`]).
+///
+/// **Unanswered**: every attempt was read, serially on this thread,
+/// since only an answer stops the turn. Where some attempt ended
+/// [`AttemptEnd::Undecided`], ONE escalation is recorded, the question's:
+/// named `name`, on the margin of the first such ending in the
+/// question's own order, terminal (no subdivision decides it) only
+/// where every undecided ending was terminal and no attempt declared
+/// [`AttemptEnd::Unsettled`], whatever its frame held: an attempt that
+/// says it did not settle is one a narrower box may settle, though the
+/// reading its frame caught was terminal. The set of endings is the run's, not the
+/// order's, so the escalation is a function of what the run's scalar
+/// reads. Otherwise nothing is recorded ([`Unanswered::Unrecorded`]).
+///
+/// **What an attempt can carry out of the door.** `R`, an ended
+/// attempt's report, reaches the caller only inside [`Unanswered`], so
+/// only where no attempt answered: it is a refusal's payload, never an
+/// input to an answer. `F`, a fault, stops the door: the caller refuses
+/// on it. A capture the attempt writes (a `Cell`, a `&mut`) is outside
+/// what the door can see, so the door's contract is the caller's to
+/// keep there: an attempt hands nothing out through a capture that the
+/// caller builds from. The earlier attempts' endings and reports are
+/// what a later attempt may read ([`read_in_turn_after`]).
+///
+/// **Edges.** An empty `attempts` records nothing and answers
+/// [`Unanswered::Unrecorded`] with no attempt. `name` is the record's
+/// key: a `name` equal to a funnel predicate's would put the door's
+/// answer and escalation under that predicate, two questions under one
+/// name, so a caller names its question for itself (`topo`'s
+/// `side_reader::SIDE`). An attempt may end [`AttemptEnd::Undecided`]
+/// on an [`Indeterminate`] the funnel did not mint (built by hand, or
+/// carried from another run): the door takes it at its word, as the
+/// ending and, where it is the first, as the question's escalation's
+/// margin; nothing checks where it came from. A [`check_unlogged`]
+/// inside a [`choose`] or [`unlogged`] scope inside an attempt hands its
+/// escalation to that scope's bracket, the innermost, which the scope
+/// drops: the attempt does not see it, and an answer may stand past it.
+/// Such a nesting is a reading taken inside a choice, which the door
+/// cannot tell from a choice's own decision
+/// (`work/attempts/a-check-unlogged-nested-in-a-choice-scope-inside-an-attempt-is-dropped-with-that-scope.md`).
+///
+/// An attempt that returns `Err(fault)` stops the door with that fault:
+/// a refusal of the question itself (a corrupt input), not a reading.
+/// The escalations the faulting attempt met are recorded, since the
+/// fault may rest on them; nothing else of any attempt is.
+///
+/// # Errors
+///
+/// The fault an attempt stopped the door with.
+pub fn read_in_turn<I, R, F>(
+    name: &'static str,
+    attempts: impl IntoIterator<Item = I>,
+    mut attempt: impl FnMut(I) -> Result<Result<Sign, Ended<R>>, F>,
+) -> Result<Result<Sign, Unanswered<R>>, F> {
+    read_in_turn_after(name, attempts, |item, _| attempt(item))
+}
+
+/// **The earlier attempts of a [`read_in_turn_after`] question, as a
+/// later attempt may read them**: yes-or-no questions, never a value
+/// (the door's doc says why, and what the view cannot hold).
+#[derive(Clone, Copy)]
+pub struct Earlier<'a, R>(&'a [(AttemptEnd, R)]);
+
+impl<R> Earlier<'_, R> {
+    /// How many attempts ended before this one.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Whether no attempt ended before this one.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Whether some earlier attempt's ending and report answer `yes`.
+    pub fn any(&self, mut yes: impl FnMut(&AttemptEnd, &R) -> bool) -> bool {
+        self.0.iter().any(|(ending, report)| yes(ending, report))
+    }
+}
+
+/// **[`read_in_turn`], each attempt able to route on how the earlier
+/// ones ended**: the one door, for a reader whose later attempt depends
+/// on why the earlier ones did not answer (`topo`'s side reader reads
+/// the volume only where no ray kept a pair). An attempt is handed
+/// [`Earlier`], a view that answers yes-or-no questions about the
+/// earlier attempts' endings and reports and hands out no value of
+/// either. A later attempt may ROUTE on it (whether to read at all,
+/// which way to read), never answer from it: an answer read off an
+/// abandoned attempt's report rests on that attempt's readings, which
+/// the record does not hold, and condition 1 fails. The view narrows
+/// the hand-off to bits; it cannot stop an attempt from turning a bit
+/// into its answer, so that is the caller's to keep, as a capture is.
+/// The ending's kind alone does not route the side reader: a ray that
+/// kept a pair and one set aside on an unordered crossing both end
+/// undecided, and only the first skips the volume. Everything else is
+/// [`read_in_turn`]'s.
+///
+/// # Errors
+///
+/// The fault an attempt stopped the door with.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: the reader door's own attempts, each run under a frame of its own"
+)]
+pub fn read_in_turn_after<I, R, F>(
+    name: &'static str,
+    attempts: impl IntoIterator<Item = I>,
+    mut attempt: impl FnMut(I, Earlier<'_, R>) -> Result<Result<Sign, Ended<R>>, F>,
+) -> Result<Result<Sign, Unanswered<R>>, F> {
+    let mut ended: Vec<(AttemptEnd, R)> = Vec::new();
+    // Whether every ending so far is terminal: an undecided one on its
+    // margin's flag, one declared unsettled never, an unread one that
+    // caught nothing always.
+    let mut terminal = true;
+    for item in attempts {
+        let depth = attempt_depth() + 1;
+        let (read, run) = detached(|| with_attempts(depth, || attempt(item, Earlier(&ended))));
+        #[cfg(feature = "probe")]
+        SINK.with(|s| {
+            if let Some(sink) = s.borrow_mut().as_mut() {
+                sink.extend(run.samples().iter().cloned());
+            }
+        });
+        // The attempt's escalations; the rest of its record is dropped,
+        // and dropping the run charges its decisions to the frame open
+        // around the door (`scope::Detached`'s `Drop`).
+        let escalations = run.recorded().escalations.clone();
+        drop(run);
+        let read = match read {
+            Ok(read) => read,
+            Err(fault) => {
+                for escalation in &escalations {
+                    record_escalation(escalation.source);
+                }
+                return Err(fault);
+            }
+        };
+        let undecided = escalations.first().map(|e| e.source);
+        let (ending, report) = match read {
+            Err(Ended { ending, report }) => (ending, report),
+            Ok(sign) => {
+                // An answer over a reading the funnel did not decide rests
+                // on it: its escalations stand on the frame beside the
+                // answer, so no leaf certifies on it.
+                for escalation in &escalations {
+                    record_escalation(escalation.source);
+                }
+                record_verdict(Verdict {
+                    predicate: name,
+                    sign,
+                    role: current_role(),
+                });
+                #[cfg(feature = "test-support")]
+                door_watch::note(name, ended.len());
+                return Ok(Ok(sign));
+            }
+        };
+        terminal &= match (ending, undecided) {
+            (AttemptEnd::Undecided(source), _) | (AttemptEnd::Unread, Some(source)) => {
+                source.terminal_sliver
+            }
+            (AttemptEnd::Unsettled, _) => false,
+            (AttemptEnd::Unread, None) => true,
+        };
+        // A claim of `Unread` or `Unsettled` does not hide a reading
+        // its frame caught: the attempt ended undecided on the first.
+        let ending = match (ending, undecided) {
+            (AttemptEnd::Undecided(source), _) | (_, Some(source)) => AttemptEnd::Undecided(source),
+            (other, None) => other,
+        };
+        ended.push((ending, report));
+    }
+    let first = ended.iter().find_map(|(ending, _)| match ending {
+        AttemptEnd::Undecided(source) => Some(*source),
+        AttemptEnd::Unsettled | AttemptEnd::Unread => None,
+    });
+    Ok(Err(match first {
+        Some(first) => Unanswered::Escalated {
+            escalation: record_escalation(Indeterminate {
+                predicate: Some(name),
+                terminal_sliver: terminal,
+                ..first
+            }),
+            attempts: ended,
+        },
+        None => Unanswered::Unrecorded { attempts: ended },
+    }))
 }
 
 /// The one classification funnel of the kernel: notes `name` for the
@@ -683,6 +1106,10 @@ pub fn choose<T: Decide, A: MarginTerms>(
 /// read on another band than the least (`geom-brep`'s
 /// `chart_singularity` order of two distances, F53, on
 /// [`Band::enclosure_sign`]) keeps it, and reads through the one door.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: a choice's classification, which no reader rests on (its ledger row), outside the log"
+)]
 pub fn choose_at<T: Decide, A: MarginTerms>(
     name: impl Names,
     margin: Margin<T, A>,
@@ -1378,6 +1805,15 @@ impl core::ops::Neg for Probe {
     }
 }
 
+/// A point, as `f64` is: the K recorder's value is the comparison the
+/// construction makes, and no box is read.
+#[cfg(feature = "probe")]
+impl crate::sym::LaneBox for Probe {
+    fn over_a_box(self) -> Option<crate::Interval> {
+        None
+    }
+}
+
 #[cfg(feature = "probe")]
 impl Real for Probe {
     /// **Never the same**: the recording scalar's K samples are its
@@ -1581,6 +2017,17 @@ impl Bounds for Probe {
 /// D9 forbids of this scalar.
 #[cfg(feature = "probe")]
 impl crate::real::CertifiedEnclosure for Probe {
+    fn bracket_read(self) -> crate::Interval {
+        crate::real::CertifiedEnclosure::bracket_read(self.0)
+    }
+
+    const DOOR: bool = false;
+
+    /// No door: the enclosure is its read.
+    fn door_bracket(self) -> Option<(f64, f64)> {
+        None
+    }
+
     fn certified_bracket(self) -> Option<(f64, f64)> {
         crate::real::CertifiedEnclosure::certified_bracket(self.0)
     }

@@ -19,8 +19,7 @@
 //!
 //! The door reads no second gate: what it takes is the scalar's finished
 //! body ([`crate::AtRestPolicy::Finished`]), and it is bounded on the
-//! certification right a dual, whose finished body is a [`crate::Replay`]
-//! carrying no verdict, does not hold.
+//! certification right a dual does not hold.
 //!
 //! **The offset doors this verb steps through take construction state.**
 //! A door whose argument means something about material — this verb's
@@ -879,7 +878,10 @@ fn cavity_refusal_said(
 ) -> std::borrow::Cow<'static, str> {
     use crate::clearance::EngineRefusal as R;
     match refusal {
-        R::Sliver { .. } => "a separation sits wholly inside the ambiguity band".into(),
+        R::Sliver { near: None, .. } => "a separation sits wholly inside the ambiguity band".into(),
+        R::Sliver { near: Some(_), .. } => {
+            "a part of a wall's boundary was found within the band of a wall it meets".into()
+        }
         R::BandGap { .. } => {
             "two walls that share nothing may stand within the ambiguity band's width: \
              the least their distance can be is inside it"
@@ -905,7 +907,14 @@ fn cavity_refusal_said(
             arm.name()
         )
         .into(),
-        R::CollapsedChart { .. } => "a wall's chart collapses a side to a point".into(),
+        R::OpensWithinBand { .. } => {
+            "two walls meet at a corner where they open within the ambiguity band of each \
+             other, and the certificate cannot part them there"
+                .into()
+        }
+        R::CollapsedChart { .. } => {
+            "a wall's chart collapses a side to a point the certificate does not read there".into()
+        }
         R::TurnContradicted { .. } => {
             "two walls leave an edge they share the other way than the validity check read \
              there"
@@ -915,6 +924,11 @@ fn cavity_refusal_said(
         R::BoxDependent { .. } => {
             "an upper bound's pair was confirmed at one point only, which the cavity's \
              question never asks"
+                .into()
+        }
+        R::MaterialUnread { .. } => {
+            "a part of one side was not read against the other's material, which the \
+             cavity's question never asks"
                 .into()
         }
     }
@@ -935,14 +949,16 @@ fn cavity_refusal_ending(
         | R::BracketBudget { .. }
         | R::Budget { .. }
         | R::WitnessUnverified { .. } => format!("Recourse: {WALL_OR_GEOMETRY}").into(),
-        R::Unsupported { .. } | R::Uncertified { .. } | R::CollapsedChart { .. } => {
-            NOT_YET_ENDING.into()
-        }
+        R::Unsupported { .. }
+        | R::Uncertified { .. }
+        | R::OpensWithinBand { .. }
+        | R::CollapsedChart { .. } => NOT_YET_ENDING.into(),
         // The cavity asks the strict question, which has no upper bound
         // to prove, so a pointwise-only proof is the engine's defect.
         R::PoisonEnclosure { .. }
         | R::EmptyScope { .. }
         | R::BoxDependent { .. }
+        | R::MaterialUnread { .. }
         | R::TurnContradicted { .. } => KERNEL_DEFECT_ENDING.into(),
     }
 }
@@ -4366,6 +4382,8 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::MixedEdge { edge, .. }
         | ReplaceFaceError::ReanchorPastCarrierEnd { edge, .. }
         | ReplaceFaceError::ReanchorCollapse { edge, .. }
+        | ReplaceFaceError::DeclaredLineCollapses { edge }
+        | ReplaceFaceError::DeclaredLineBeyondRange { edge }
         | ReplaceFaceError::ReanchorInconclusive { edge, .. }
         | ReplaceFaceError::NurbsLaneUnsupported { edge, .. }
         | ReplaceFaceError::NeighborPoseUnroutable { edge, .. }

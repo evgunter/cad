@@ -970,13 +970,6 @@ fn closed_candidates<T: Decide>(
                 (_, false) => Err(SectionVerdict::Tangent),
             }
         }
-        ClosedSection::PlaneTorus(section) => match section {
-            c5::PlaneTorusSection::MeridianCircles { c1, c2 }
-            | c5::PlaneTorusSection::ConcentricCircles { c1, c2 }
-            | c5::PlaneTorusSection::SpiricOvals { s1: c1, s2: c2 } => Ok(vec![c1, c2]),
-            c5::PlaneTorusSection::TangentCircle(_) => Err(SectionVerdict::Tangent),
-            c5::PlaneTorusSection::Empty => Err(SectionVerdict::NoBranch),
-        },
     })
 }
 
@@ -1719,9 +1712,8 @@ fn bisect(
 /// curve's [`NurbsCurve3::speed_upper_bound`] read at `Interval`, whose
 /// upper end bounds the exact quotient bound from above.
 fn certified_speed(c: &NurbsCurve3<f64>) -> f64 {
-    // from_f64: concrete — the f64 curve's own data, each value exactly
     geom_core::Bounds::hi(
-        c.map_scalar(<geom_core::Interval as geom_core::Real>::from_f64)
+        geom_core::scalar_map::Included::included::<geom_core::Interval>(c)
             .speed_upper_bound()
             .get(),
     )

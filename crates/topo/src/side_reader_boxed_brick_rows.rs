@@ -19,7 +19,7 @@ use super::*;
 use crate::construction::FaceSurface;
 use crate::test_support_fixtures::{FaceGeometry, brick, prism_ops};
 use geom::Surface;
-use geom_core::{Interval, ParamSymbol, Real as _, Sym, SymBudget, Tol};
+use geom_core::{Interval, ParamSymbol, Real as _, Sym, SymBudget, SymRules, Tol};
 
 type Boxed = Sym<Interval>;
 
@@ -90,6 +90,17 @@ fn over_oriented<R>(
     inside_out: bool,
     read: impl FnOnce(&Body<Boxed>, Band) -> R,
 ) -> R {
+    over_oriented_in(SymRules::shipped(), top, right, inside_out, read)
+}
+
+/// [`over_oriented`] in a session of `rules`.
+fn over_oriented_in<R>(
+    rules: SymRules,
+    top: (f64, f64),
+    right: (f64, f64),
+    inside_out: bool,
+    read: impl FnOnce(&Body<Boxed>, Band) -> R,
+) -> R {
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("the witness band");
     let budget = SymBudget {
@@ -108,7 +119,7 @@ fn over_oriented<R>(
             )
         }
     };
-    geom_core::sym::with_session(budget, || {
+    geom_core::sym::with_session_rules(budget, rules, || {
         let body = brick_at(
             axis("boxed_brick_top", top),
             axis("boxed_brick_right", right),
@@ -321,35 +332,45 @@ fn beside(a: usize, c: usize, hi: f64, margin: f64) -> ([f64; 3], [f64; 3]) {
 }
 
 /// **A ray beside a silhouette edge that moves with the box is set
-/// aside at that edge, and never read for the other side.** The brick's
-/// moving face (its top cap, or its far `x` wall) lies anywhere in
-/// `[0.05, 0.3]`. One fixed ray comes in at the aimed incidence beside
-/// one of the two edges of that face it drifts toward, 0.002 to 0.01
-/// short of the wall under the edge: for every member it enters the
-/// moving face clear of that edge and leaves through the face opposite,
-/// so every member reads one side (three members are read at `f64`
-/// beside the box, as the witness). Over the box the ray's gap from the
-/// edge is an enclosure from zero up, though no member's ray comes near
-/// it. Twenty-four rays: two moving faces, two edges each, three
+/// aside at that edge while the gap is read on its interval, and is
+/// never read for the other side.** The brick's moving face (its top
+/// cap, or its far `x` wall) lies anywhere in `[0.05, 0.3]`. One fixed
+/// ray comes in at the aimed incidence beside one of the two edges of
+/// that face it drifts toward, 0.002 to 0.01 short of the wall under
+/// the edge: for every member it enters the moving face clear of that
+/// edge and leaves through the face opposite, so every member reads one
+/// side (three members are read at `f64` beside the box, as the
+/// witness). Twenty-four rays: two moving faces, two edges each, three
 /// margins, the brick upright and with every normal negated.
 ///
-/// Each ray is asserted set aside on the edge's own row
-/// (`side_at_infinity_edge`), and to read no wrong side.
+/// With the read door shut (`read_door` off in `SymRules::shipped`) the
+/// ray's gap from the edge is an enclosure from zero up over the box,
+/// though no member's ray comes near it, and each ray is set aside on
+/// the edge's own row (`side_at_infinity_edge`). With the door open (the
+/// shipped session) the gap is read on its expression, where the box's
+/// parameter cancels as it does in every member, so the gap is decided
+/// and no ray is set aside at the edge. In both sessions no ray reads
+/// the wrong side.
 ///
 /// **Red, each of the twenty-four, under
 /// `.or(Ok(Magnitude::Zero))` on the gap's decision in
 /// `solid_contain::edge_meets`** (an undecided gap handed to the door
-/// as decided, so read as the edge met): the edge is then met and stands for its faces' crossings,
-/// and the ray is set aside further on, on another row; none reads the
-/// wrong side under that change alone. With that and the edge read off
-/// its two vertices (`census::line_passes` without `on_its_line`), the
-/// tree this was found on, eighteen read the wrong side (`In` upright,
-/// `Out` inside out) and the six beside the wall's edge along `z` graze.
+/// as decided, so read as the edge met): with the door shut the edge is
+/// then met and stands for its faces' crossings, and the ray is set
+/// aside further on, on another row; none reads the wrong side under
+/// that change alone. With that and the edge read off its two vertices
+/// (`census::line_passes` without `on_its_line`), the tree this was
+/// found on, eighteen read the wrong side (`In` upright, `Out` inside
+/// out) and the six beside the wall's edge along `z` graze. Red with
+/// the door shut in the shipped session: every ray is set aside at the
+/// edge.
 #[test]
 fn a_ray_beside_a_moving_silhouette_edge_is_set_aside_at_it() {
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("the witness band");
     let (lo, hi) = (0.05, 0.3);
+    let mut shut = SymRules::shipped();
+    shut.read_door = false;
     for (a, edges) in [(2_usize, [0_usize, 1]), (0, [1, 2])] {
         for c in edges {
             for margin in [0.002, 0.004, 0.01] {
@@ -373,27 +394,33 @@ fn a_ray_beside_a_moving_silhouette_edge_is_set_aside_at_it() {
                 } else {
                     ((1.0, 1.0), (lo, hi))
                 };
-                for (inside_out, wrong) in [(false, "Side(In)"), (true, "Side(Out)")] {
-                    let boxed = over_oriented(top, right, inside_out, |body, band| {
-                        let face = body.faces().next().expect("a brick has faces").0;
-                        let iv = Boxed::from_f64;
-                        ray_at_report(
-                            body,
-                            face,
-                            Point3::new(iv(aim[0]), iv(aim[1]), iv(aim[2])),
-                            Vec3::new(iv(n[0]), iv(n[1]), iv(n[2])),
-                            band,
-                        )
-                    });
-                    assert!(
-                        !boxed.contains(wrong),
-                        "{what}, inside out {inside_out}: the side no member has: {boxed}"
-                    );
-                    assert!(
-                        boxed.starts_with("Ok(SetAside(Crossing(")
-                            && boxed.contains("side_at_infinity_edge"),
-                        "{what}, inside out {inside_out}: set aside at the moving edge: {boxed}"
-                    );
+                for (door, rules) in [("open", SymRules::shipped()), ("shut", shut)] {
+                    for (inside_out, wrong) in [(false, "Side(In)"), (true, "Side(Out)")] {
+                        let boxed =
+                            over_oriented_in(rules, top, right, inside_out, |body, band| {
+                                let face = body.faces().next().expect("a brick has faces").0;
+                                let iv = Boxed::from_f64;
+                                ray_at_report(
+                                    body,
+                                    face,
+                                    Point3::new(iv(aim[0]), iv(aim[1]), iv(aim[2])),
+                                    Vec3::new(iv(n[0]), iv(n[1]), iv(n[2])),
+                                    band,
+                                )
+                            });
+                        let what = format!("{what}, door {door}, inside out {inside_out}");
+                        assert!(
+                            !boxed.contains(wrong),
+                            "{what}: the side no member has: {boxed}"
+                        );
+                        let at_the_edge = boxed.starts_with("Ok(SetAside(Crossing(")
+                            && boxed.contains("side_at_infinity_edge");
+                        assert_eq!(
+                            at_the_edge,
+                            door == "shut",
+                            "{what}: set aside at the moving edge only with the door shut: {boxed}"
+                        );
+                    }
                 }
             }
         }
