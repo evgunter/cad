@@ -18,6 +18,8 @@ type Ends = Vec<(
     [Point2<Interval>; 2],
 )>;
 
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door;
+// the rows read boundary_of's lift, and the frame's bracket as that lift reads it
 fn ends_of<T: Decide + geom_core::CertifiedBounds>(body: &Body<T>) -> Ends {
     let mut out = Vec::new();
     for (face, _) in body.faces() {

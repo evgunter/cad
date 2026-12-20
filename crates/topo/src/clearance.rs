@@ -6082,7 +6082,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             ..Boundary::default()
         };
         let plane = match f.surface() {
-            Ok(Surface::Plane { frame }) => Some(frame.clone()),
+            Ok(Surface::Plane { frame }) => Some(*frame),
             _ => None,
         };
         let mut halves: BTreeMap<EdgeKey, Vec<HalfEdgeKey>> = BTreeMap::new();
@@ -6242,6 +6242,8 @@ fn boundary_of<T: Decide + CertifiedBounds>(
 }
 
 /// [`boundary_of`]'s lifted boundary of `face`, for the rows.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door;
+// reads no bracket of T and carries the bound to call boundary_of, which does
 #[cfg(test)]
 pub(crate) fn boundary_for_rows<T: Decide + CertifiedBounds>(
     body: &Body<T>,
@@ -6258,6 +6260,9 @@ pub(crate) fn boundary_for_rows<T: Decide + CertifiedBounds>(
 /// ([`geom_core::CertifiedEnclosure::door_bracket`]). A coordinate that
 /// does not move over the box, at every scalar with no door among them,
 /// reads `None`, and the lifted carrier's chart image is its read.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door;
+// reads a moving chart coordinate's door bracket as boundary_of's lift does a value's, and
+// decides nothing on it
 fn pair_chart<T: Decide + CertifiedBounds>(
     plane: Option<&geom::Frame<T>>,
     carrier: &geom::Curve3<T>,
