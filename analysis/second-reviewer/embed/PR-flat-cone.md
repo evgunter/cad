@@ -6,3 +6,6 @@
 - **Draw byte:** 190 (even, so FO: R1 Fable, R2 Opus 5.5).
 - **Blind byte:** 253 (odd, so A = R2).
 - Drawn 2026-12-20 10:42Z from /dev/urandom.
+- **Dispatched 2026-12-20 10:39Z**, brief `briefs/review-flat-cone.md` @ ecd93826afc:
+  - R1 Fable 5.2, `session_018u3gVG3GJ2W9F9ZoAChBRj`;
+  - R2 Opus 5.5, `session_018u3gVFHkQEh8L8EkuoB6EN`.
