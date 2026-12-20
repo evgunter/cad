@@ -63677,7 +63677,7 @@ mod chart_curve_rows {
     #[test]
     fn a_run_that_turns_back_inside_its_columns_is_not_monotone() {
         use super::{PIECES, Pieces, monotone_run};
-        let run = || -> Vec<((i64, usize), f64)> { (0..PIECES).map(|i| ((0, i), 0.0)).collect() };
+        let run = || -> Vec<((i64, usize), i64)> { (0..PIECES).map(|i| ((0, i), 0)).collect() };
         for (pts, monotone) in [
             (&[(0.0, 0.0), (1.2, 0.1), (0.3, 0.2), (2.0, 0.3)], false),
             (&[(0.0, 0.0), (0.7, 0.1), (1.3, 0.2), (2.0, 0.3)], true),
@@ -63874,6 +63874,196 @@ mod chart_curve_rows {
                 );
             }
         }
+    }
+}
+
+/// **A run member carries its laps whole** ([`Pieces`], [`ChartCurve::lapped`]):
+/// a closed row read on across its join is read on the member's own piece,
+/// moved by the lap's deck shift, never at a parameter rounded past the
+/// span's end.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod lap_rows {
+    use super::{Axis, ChartCurve, PIECES, Pieces, TURN, at, monotone_run};
+    use geom_core::spline::KnotVector;
+    use geom_core::{Bounds as _, Sign};
+
+    /// The ring's span (`germ_sphere_torus_placements`' ring, edge 10v1):
+    /// one lap is `1.0`, and its first piece moved a lap on rounds below the
+    /// span's end, `−0.5168784302420324 < −0.5168784302420323`.
+    const SPAN: (f64, f64) = (-1.516_878_430_242_032_4, -0.516_878_430_242_032_3);
+
+    /// A closed general row through `pts` over [`SPAN`], a uniform quadratic
+    /// net there, read as a closed edge's chart curve.
+    fn closed_row(pts: &[(f64, f64)]) -> ChartCurve {
+        let n = pts.len();
+        let (a, b) = SPAN;
+        #[allow(clippy::cast_precision_loss)]
+        let inner = (1..n - 2).map(|i| a + (b - a) * (i as f64 / (n - 2) as f64));
+        let kv: Vec<f64> = [a; 3].into_iter().chain(inner).chain([b; 3]).collect();
+        let net = geom::NurbsCurve2::new(
+            KnotVector::clamped(kv, 2).expect("knots"),
+            pts.iter()
+                .map(|&(x, y)| geom_core::Point2::new(x, y))
+                .collect(),
+            vec![1.0; n],
+        )
+        .expect("a net");
+        let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
+        ChartCurve::of(row, SPAN, true).expect("a chart curve")
+    }
+
+    /// A row rising a turn on `u` and back to its start on `v`, at a
+    /// straight angle through its join: its end leaves along `+u` as its
+    /// start does, a turn on.
+    fn smooth() -> ChartCurve {
+        closed_row(&[
+            (0.0, 0.0),
+            (1.0, 0.0),
+            (3.0, -0.5),
+            (TURN - 1.0, 0.0),
+            (TURN, 0.0),
+        ])
+    }
+
+    /// The last piece of the lap, and the first a lap on.
+    fn across_the_join(p: &Pieces<'_>) -> [((i64, usize), i64); 2] {
+        let last = ((0, PIECES - 1), 0);
+        let (next, laps) = p.next(last.0).expect("a closed row runs on");
+        [last, (next, laps)]
+    }
+
+    /// **A member a lap on is read on its own piece, with no sliver of the
+    /// lap before.** On the ring's span the first piece moved a lap on by
+    /// its parameter starts below the span's end, so read that way it
+    /// takes in a sliver of the lap before; read on its laps it is the
+    /// first piece itself, moved by the deck shift. Red if a member is read
+    /// at its piece's parameters plus the lap's offset.
+    #[test]
+    fn a_member_a_lap_on_is_read_on_its_own_piece_with_no_sliver() {
+        let c = smooth();
+        let p = Pieces::of(&c, Axis::U, SPAN, true);
+        let [_, on] = across_the_join(&p);
+        assert!(
+            p.params(&on).lo() < SPAN.1,
+            "the premise: the lap's offset rounds into the lap before: {:?}",
+            p.params(&on)
+        );
+        let parts = c
+            .lapped(p.t[0], on.1)
+            .expect("a closed row is read a lap on");
+        assert_eq!(parts.len(), 1, "one part, the piece itself: {parts:?}");
+        assert_eq!(
+            (parts[0].0.lo(), parts[0].0.hi()),
+            (p.t[0].lo(), p.t[0].hi()),
+            "the part is the first piece: {parts:?}"
+        );
+        assert!(
+            parts[0].1[0].lo() <= TURN && TURN <= parts[0].1[0].hi(),
+            "moved a turn on u: {parts:?}"
+        );
+    }
+
+    /// **A run across a smooth join is decided rising.** The pieces either
+    /// side of the join each advance on `u`, and the run of the two, read
+    /// over columns about the join's `u`, is monotone and rising. Red if
+    /// the member a lap on is read with a sliver of the lap before, whose
+    /// rate over one ulp is the row's difference quotient there.
+    #[test]
+    fn a_run_across_a_smooth_join_is_decided_rising() {
+        let c = smooth();
+        let p = Pieces::of(&c, Axis::U, SPAN, true);
+        let [last, on] = across_the_join(&p);
+        assert_eq!(
+            p.advance(&last),
+            Some(Sign::Positive),
+            "the lap's last piece"
+        );
+        assert_eq!(
+            p.advance(&on),
+            Some(Sign::Positive),
+            "the first piece a lap on"
+        );
+        let read = monotone_run(&p, vec![last, on], (TURN - 1e-3, TURN + 1e-3), None);
+        assert!(
+            read.as_ref().is_some_and(|(_, rising)| *rising),
+            "the run across the join: {:?}",
+            read.map(|(r, rising)| (r, rising))
+        );
+    }
+
+    /// **A kink at the join is not read as one graph.** A closed row whose
+    /// end rises on `u` and whose start falls: the curve turns back at its
+    /// join. The member a lap on advances the other way, so the run across
+    /// the join is refused. Red if a lap's member is read as rising past a
+    /// kink.
+    #[test]
+    fn a_kink_at_the_join_is_not_read_as_one_graph() {
+        let c = closed_row(&[
+            (0.0, 0.0),
+            (-0.5, 0.3),
+            (3.0, -0.5),
+            (TURN - 1.0, 0.0),
+            (TURN, 0.0),
+        ]);
+        let p = Pieces::of(&c, Axis::U, SPAN, true);
+        let [last, on] = across_the_join(&p);
+        assert_eq!(
+            p.advance(&last),
+            Some(Sign::Positive),
+            "the lap's last piece"
+        );
+        assert_eq!(
+            p.advance(&on),
+            Some(Sign::Negative),
+            "the first piece a lap on"
+        );
+        assert!(
+            monotone_run(&p, vec![last, on], (TURN - 1e-3, TURN + 1e-3), None).is_none(),
+            "a run across a kink is no graph"
+        );
+    }
+
+    /// **A run that turns back past the join is not read as one graph.** A
+    /// closed row smooth through its join that turns back on `u` early in
+    /// its next lap: the run across the join, grown into the lap's next
+    /// pieces, meets a piece advancing the other way and is refused, so a
+    /// cell there is never presented as one graph past the join (where a
+    /// second pass of the curve would lie in it). Red if a run's members
+    /// past the join are not each read for their own advance.
+    #[test]
+    fn a_run_that_turns_back_past_the_join_is_not_read_as_one_graph() {
+        let c = closed_row(&[
+            (0.0, 0.0),
+            (0.4, 0.1),
+            (0.1, 0.4),
+            (3.0, -0.5),
+            (TURN - 0.4, 0.0),
+            (TURN, 0.0),
+        ]);
+        let p = Pieces::of(&c, Axis::U, SPAN, true);
+        let [last, on] = across_the_join(&p);
+        let mut run = vec![last, on];
+        let mut at = on;
+        let mut turned = false;
+        for _ in 0..PIECES / 2 {
+            let (q, step) = p.next(at.0).expect("on");
+            at = (q, at.1 + step);
+            run.push(at);
+            if p.advance(&at) == Some(Sign::Negative) {
+                turned = true;
+                break;
+            }
+        }
+        assert!(turned, "the premise: the next lap turns back on u");
+        let hi = run
+            .iter()
+            .map(|m| p.on(Axis::U, m).hi())
+            .fold(f64::MIN, f64::max);
+        assert!(
+            monotone_run(&p, run, (TURN - 1e-3, hi), None).is_none(),
+            "a run that turns back past the join is no graph"
+        );
     }
 }
 
