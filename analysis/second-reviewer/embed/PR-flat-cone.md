@@ -10,3 +10,36 @@
   - R1 Fable 5.2, `session_018u3gVG3GJ2W9F9ZoAChBRj`;
   - R2 Opus 5.5, `session_018u3gVFHkQEh8L8EkuoB6EN`.
 - R1 delivered 2026-12-20T12:32:41Z: APPROVE-WITH-FIXES, 0 MAJOR, 6 MINOR (2 demonstrated test gaps, 1 claim, 1 filing, 1 doc, 1 by inspection), several NOTEs. Wall clock 1 h 50 min. Tour timing not done (the release build did not finish). Verbatim at `PR-flat-cone/R1-report.md`. Adjudication waits for R2.
+- R2 delivered 2026-12-20T13:22:53Z: APPROVE-WITH-FIXES, 0 MAJOR, 4 MINOR, NOTEs, and 17 style items. Verbatim at `PR-flat-cone/R2-report.md`. The report gives about 2 h 45 min (10:41–13:25 UTC), most of it builds; it ran the tour at head and base for 48 bodies.
+- Blind coding: byte **253** (odd) → **A = R2, B = R1**. `A.md` and `B.md` are the two reports with these changes:
+  - probe branches, shas and clock times removed;
+  - the mutant switches normalised to `MUTANT` and the probe switch to `PROBE_SWITCH`;
+  - probe row prefixes (`review_`, `reviewer_probe_`) normalised to `probe_`.
+- Correspondence pre-note (the orchestrator's, UNBLINDED, written before the blind coding):
+  - **BILATERAL:**
+    - The framed centred meet in `rates_on` is unpinned: R2 `framedonly`, R1 `no_meet`, both MINOR and DEMONSTRATED.
+    - The "red with the centred form off" docs (18772, 18805) are now false: R2 MINOR/S6, R1 MINOR-5. R1 adds `on_side`'s doc (18973).
+    - The PR body's "only the geom row kills the leg mutant" is false: R2 MINOR, R1 MINOR-3, both DEMONSTRATED.
+    - The filed `on_side` row carries no band or cost: R2 MINOR, R1 MINOR-4.
+    - The framed reading replaces the world one rather than meeting it: both NOTE.
+    - `tied_read` and `plane_side` on a spline chart now meet the world centred form: both NOTE.
+    - The fuzz is `gated_to` `boxes.rs` only: R1 MINOR-6, R2 style S2 (likely). **Severity divergence.**
+    - The flat-cone witness is blind to the rate mutants: R2 NOTE/S13; R1 in its table, without severity.
+    - Style: the positional `[Interval; 5]`; five hand-written framed-or-world forks; a third copy of the jet closed forms; `jet_along` recomputed and not cached; `along.rs`'s doc gives no per-kind forms; `rates_on`'s two centred forms; the `(f64, f64)` cell vocabulary; `JetAlong` as a parallel public type.
+  - **Divergent claim:** R2 says the rates row's new title overclaims, since on a spline chart the rates still depend on pose (MINOR). R1 says the two retitled rows match the code.
+  - **UNILATERAL, R2 only:**
+    - The meridian row no longer pins `on_side` (`onside` survives; MINOR, DEMONSTRATED). R1 says in passing that the dropped assertion was right.
+    - The Affine chain rule is spelled three times, and `transpose` drifts them (S1).
+    - `ask(1.5)` asserts `Some(Ok)`, not Positive (S11).
+    - The fuzz's absolute slack of 1e-12 (S12).
+    - `tied_read`'s doc is stale, and the divisors are world (S9).
+  - **UNILATERAL, R1 only:**
+    - MINOR-2: four routed sites (`curving`, `cornered`, `Zero::Corner`, `tied_read`) have no row that tells framed from world (`world` mutant; DEMONSTRATED).
+    - The rates row's stated route through the cover was not taken (style).
+    - `curving`/`cornered` compute and discard the world second derivatives.
+    - New assertions pin the world jet's looseness.
+    - The sweep row sits in the slow set.
+    - The PR body's sweep patterns miss bound-name dots.
+    - `Psi::rate`'s doc is stale.
+    - The decoration is not carried through `from_bounds` (NOTE).
+  - **Tally candidates** (UNILATERAL and MAJOR and demonstrated): none. Neither report has a MAJOR.
