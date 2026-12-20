@@ -107,3 +107,7 @@ Times in this file are from the orchestrator session's transcript (corrected 03:
   - B (05:3xZ; harness 239,596 tokens total, 0 tool uses, 5 s): **holds.** Cost is under its 5× bound and does not decide for the sign. The stall stop is still owed. The loose-trim fixture and the EMBEDCORNER witnesses could reopen the fork if either refuses a valid rest. The mend lands as its own unit first.
   - A (05:3xZ; harness 181,995 tokens total, 0 tool uses, 11 s): **holds, with one condition unmet.** It had asked for no rest ending at the budget on a valid body, and 4 do. If the reading's own means (a tighter enclosure, or the budget) cannot clear them and the sign reads positive on them, that is the sign's case. It asks for the sign check on exactly those 4, and for the loose-trim fixture and the witnesses, before feasibility is claimed.
 - **Agreed after round 5:** two levels, the `[ev]` text as sent. The open exposures are the loose-trim fixture (now in the placement mend unit), the 4 budget rests (the sign check and the stall stop, on rest-of-an-edge), and the EMBEDCORNER witnesses.
+
+## Ev's answer
+
+- 2026-12-20 06:55Z, on PR 9619: "sounds good!" That approves two levels, the text as sent. The labels are A = Fable 5.2 and B = Opus 5.5 (bytes 167, 129), recorded on the fork-log row.
