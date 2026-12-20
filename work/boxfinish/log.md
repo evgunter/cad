@@ -4538,3 +4538,30 @@ slate; not filed twice here. BOXFINISH's PRs 9083 (line-pair, which
 touches sweep's src), 9127 and 9608 are among the 25 merges in its
 window, so once the nightly names it, BOXFINISH checks whether the
 red is its own.
+
+## 2026-12-20 07:55 — the switch's delta read is in; one more fix pass
+
+Both delta reports on PR 9610 (head `4e15dd6914`) approve with fixes
+and find no defect in what the fix pass changed. The fix list is one,
+off both (`probe/briefs/fix-replay-switch-delta.md` @ `3fb0bf4cf6` on
+`boxfinish/briefs`). It has two must-fixes: make a dual's session-box
+ask the base's by type, and hold `CopyOutError::finding`'s arms against
+the base's verdict. The other eleven items are claims and stale
+prose. The orchestrator reads the result; no third review.
+
+Three findings assert classes, logged here so they have a home:
+
+- **A guarantee held by convention presented as held by type.** The
+  trait answers from the base, but its default bodies ask `self`, and
+  the doors it wraps stay `pub` and accept a dual body through `Deref`.
+  A fix that routes callers through a trait holds the guarantee only
+  if nothing outside the trait can be called the old way.
+- **A gate met by hiding the name it counts.** `From`/`TryFrom`
+  conversions kept the engine-names count down while the dependency
+  stayed. A count gate is satisfied by the dependency going, not by
+  its name moving out of sight.
+- **A fix pass that corrects a claim in one place leaves it standing
+  in others**: the PR body was appended to rather than rewritten, and
+  the tracker's Closed sections and two module docs kept the old
+  sentence. The list asks for a sweep by each corrected claim's old
+  wording.
