@@ -133,7 +133,7 @@ Where the residue is held:
 - the ray's foot reading millimetres wide over a box of hundredths:
   `work/inside/a-rays-foot-on-a-curved-edge-reads-millimetres-wide-over-a-box-of-hundredths.md`;
 - the overruled escalation left on the log at `f64` and `Interval`:
-  `work/boxfinish/a-foots-overruled-gap-escalation-stays-on-the-log-where-its-clearance-reads-the-point-off.md`.
+  `work/attempts/a-foots-overruled-gap-escalation-stays-on-the-log-where-its-clearance-reads-the-point-off.md`.
 
 No source changed and no review ran; no experiment row (dispatched
 under the concluded model comparison).

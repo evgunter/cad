@@ -8,45 +8,29 @@ The branch prefix is **`boxfinish/`**. The away-channel tag is `(BOXFINISH orche
 
 The box scalars' tier-3 readers can read a sweep leaf over a box, at a cost a replay can bear, and the switch is deleted.
 
-## Posture (2026-12-14)
+## Posture (2026-12-20)
 
-**No P0. Every P1 is in flight, held, or parked behind one that is.**
+**No P0.** The reader door (PR 8457), the line pair (PR 9083) and the read door (PR 8459) have landed, and the track split along their seams (log, 2026-12-20). Its successors, each `ready`:
+- **READREACH** (`work/readreach/`): the read door's reach. Validity, a selection's arm and a measure's range read through the door, bracket reads outside the decision door, and what was built for wide reads.
+- **ATTEMPTS** (`work/attempts/`): the reader door's tail. Readings tried in turn, and the escalations an answering attempt or a search leaves on a leaf's record.
+- **DUALFINISH** (`work/dualfinish/`): what a dual finish leaves once the replay-finish switch lands.
 
-### Held for Fable's reset (2026-12-19 15:00 UTC)
+### In flight
 
-Each of these is a dual-tier review, under SECOND-REVIEWER-PROTOCOL rule 12.
+- **The replay-finish switch** (PR 9610, `a-replay-finish-admits-a-body-the-builds-own-finish-refuses`). DUALFINISH's three P1 rows are parked on it, and 9610's branch edits rows that moved there. `a-move-at-a-dual-asks-the-session-box-where-the-dual-finish-asks-none-of-tier-3` rides with it and stays here.
+- **Two-doors** (PR 9104, `a-scalar-crossing-has-three-spellings-and-method-syntax-picks-the-one-that-carries`). Its coupling notes with approx-slot are in the log (2026-12-13 22:15Z). Its branch edits `tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it`, so that row, with `an-incidence-certificate-lifts-an-edges-residual-to-plain-interval-over-a-box` and `chart-windows-are-bounded-by-box-values-read-operation-by-operation`, stays here until 9104 lands and then moves to READREACH.
 
-- **Reader door** (PR 8457).
-- **Line-pair** (PR 9083, `a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners`). Its lane holds local fixes. The fillet-radials coupling note is in the log.
-- **Read door** (PR 8459, `a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice`). Ten parked P1 rows wait on it, along with the bracket unit, `bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand`.
-- **Two-doors** (PR 9104, `a-scalar-crossing-has-three-spellings-and-method-syntax-picks-the-one-that-carries`). Its brief at the reset carries approx-slot's three coupling notes (log, 2026-12-13 22:15Z):
-  - 9104's `copy_out` hands on `rounds`, a concept approx-slot deleted;
-  - 9104 cites `geom::SurfaceImage::Approx` in backticked prose, which goes stale silently;
-  - 9104's `SurfaceImage::geometry()` demotes Approx.
+### The P1 slate (load 27 of 30)
 
-### At Ev
+Nine open rows, each `M`: the aimed face's advance, the wall's aim, the moving face, the two-parameter plate's volume, the tilted moving cap's embedding census, the ordinary documents at a box 1e-6 wide, the shell whose rays read nothing (check 10), the line edge's description lerps, and the fillet, side and centre arcs' directions.
 
-- **PR 9097**, the E6 question: an answering attempt holds no escalation. Ev asked for the original considerations, and they are answered in a comment and at the top of the body. The parked rows `a-parted-leaf-panics-once-its-known-causes-are-closed` and `the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door` wait on it and on the reader door.
-
-### Chains
-
-These are serial, and each starts when the one before it is merged.
-
-1. **Piece-sort** (`the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel`). Waits on ONEROUND's PR 9016.
-2. **The replay-finish switch** (`a-replay-finish-admits-a-body-the-builds-own-finish-refuses`). It also wires the dual edge door's refusal, under DUAL-DESIGN DL3.
-3. **Two rows parked on the switch:** `a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six` and `a-sensitivity-request-is-one-gated-build-and-the-record-goes`.
-4. **`delete-the-box-scalar-sweep-leaf-switch`**, last. Its `blocked_on` lists the rows that stand before it.
+Then, in order:
+1. **`delete-the-box-scalar-sweep-leaf-switch`**, parked on the aimed face, the wall's aim, the moving face and the plate.
+2. **The moved gather leaf** (`a-moved-gather-leaf-is-finished-again-at-f64-without-its-census-so-the-lanes-part-at-its-taker`), parked on the deletion.
 
 ### Tail
 
-The `cost: E` rows at P2–P4 are open in `work/boxfinish/`; a lane picks them when it is idle. `a-leaf-refused-whole-speaks-through-its-first-node` adds a `DriveRefusal` arm, which is a design question, not a tail.
-
-### Model guidance
-
-Ev gives this per session; it is not a standing rule. For the outage that began 2026-12-13 it was:
-- implementers and single reviews on Opus;
-- two Opus designers on forks that are not especially tricky, recorded as no row (DESIGN-FORK-PROTOCOL rule 8);
-- dual-tier units held until the reset.
+The P2–P4 rows are open in `work/boxfinish/`; a lane picks them when it is idle. `a-leaf-refused-whole-speaks-through-its-first-node` adds a `DriveRefusal` arm, which is a design question, not a tail.
 
 ## The probe
 

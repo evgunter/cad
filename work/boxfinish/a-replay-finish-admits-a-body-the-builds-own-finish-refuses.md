@@ -6,6 +6,8 @@ status: closed
 opened: 2026-11-30
 priority: P1
 cost: H
+branch: boxfinish/replay-switch
+pr: 9610
 closed: 2026-12-19
 ---
 
@@ -431,7 +433,7 @@ Where the two cuts differed, and what I took: the door's value views ride the do
   - Copy-out: mean 5.2 ms per body (24.8 edges), about 0.11 of a plain build per dual build. Edge certification is most of it.
   - A plain build spends 0.37 of its time in its own finishes.
   - So a dual build at one slot ≈ dual arithmetic 0.47 (the probe's) + copy-out 0.11 + base gates 0.37 ≈ 0.95 of a plain build, with the record still beside it until the request unit. Measure that sum against the undertaking (a request within 1.1 to 1.5 plain builds).
-- **`topo::copy_out::CopyOutError` already has words, an ending and a classification**, through the piece sort unit's `MassPropsError::BaseUncopied`. Each arm is rendered in `MassPropsError`'s rendering, read per case by `validate::classify_mass_props`, and reaches point containment as `PointInSolidError::BaseUncopied`, or as `PendingFace` / `CorruptFace` where the copy stopped on a face pending its surface or a row with no carrier (`CopyOutError::stopped_on`). The copy is of the whole body, so a dual refuses a solid for such a face of any solid of its body, where `f64`'s walk refuses only for a face of the selection (`work/boxfinish/a-duals-point-containment-refuses-a-solid-for-a-face-of-another-solid-of-its-body.md`). `CopyOutError` itself still has no `Display`. The switch decides what a finish says when its copy refuses, and should start from those words.
+- **`topo::copy_out::CopyOutError` already has words, an ending and a classification**, through the piece sort unit's `MassPropsError::BaseUncopied`. Each arm is rendered in `MassPropsError`'s rendering, read per case by `validate::classify_mass_props`, and reaches point containment as `PointInSolidError::BaseUncopied`, or as `PendingFace` / `CorruptFace` where the copy stopped on a face pending its surface or a row with no carrier (`CopyOutError::stopped_on`). The copy is of the whole body, so a dual refuses a solid for such a face of any solid of its body, where `f64`'s walk refuses only for a face of the selection (`work/dualfinish/a-duals-point-containment-refuses-a-solid-for-a-face-of-another-solid-of-its-body.md`). `CopyOutError` itself still has no `Display`. The switch decides what a finish says when its copy refuses, and should start from those words.
 - **A copy's spline payload sharing is per call.** Two bodies that share one payload hold two after each is copied out. `chart_region::declared_chart` compares payload addresses across two bodies, which is harmless while only a finish reads a copy. A door that relates two copies has to copy them in one call, or compare payloads by content.
 - **How to compare a copy.** Certificate-kind fields compare against the plain body's own copy (`topo::copy_out` module doc).
 

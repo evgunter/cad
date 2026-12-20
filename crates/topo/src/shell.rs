@@ -878,7 +878,10 @@ fn cavity_refusal_said(
 ) -> std::borrow::Cow<'static, str> {
     use crate::clearance::EngineRefusal as R;
     match refusal {
-        R::Sliver { .. } => "a separation sits wholly inside the ambiguity band".into(),
+        R::Sliver { near: None, .. } => "a separation sits wholly inside the ambiguity band".into(),
+        R::Sliver { near: Some(_), .. } => {
+            "a part of a wall's boundary was found within the band of a wall it meets".into()
+        }
         R::BandGap { .. } => {
             "two walls that share nothing may stand within the ambiguity band's width: \
              the least their distance can be is inside it"
