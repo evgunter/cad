@@ -2765,7 +2765,7 @@ pub(crate) fn turn_moved(x: Interval, k: f64) -> Interval {
 /// ([`turns`]).
 pub(crate) fn full_turn() -> (f64, f64) {
     (
-        if corner_mode() == 2 { 0.0 } else { 0.0f64.next_down() },
+        if cm("turn") == 2 { 0.0 } else { 0.0f64.next_down() },
         if inner_turn() { turns(1.0).lo() } else { turns(1.0).hi() },
     )
 }
@@ -2862,6 +2862,12 @@ const PIECES: usize = 64;
 /// can pass a side the walk cut at another reading of the same value by
 /// a rounding. Every reading that grants it is an ε concession and says
 /// so where it does (the module docs list them).
+pub(crate) fn cm(site: &str) -> u8 {
+    match std::env::var("CR_OFF") {
+        Ok(v) if v.split(',').any(|s| s == site) => 0,
+        _ => corner_mode(),
+    }
+}
 pub(crate) fn corner_mode() -> u8 {
     static M: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
     *M.get_or_init(|| match std::env::var("CORNER_MODE").as_deref() {
@@ -2879,7 +2885,7 @@ fn trace(site: &str, msg: impl FnOnce() -> String) {
 }
 /// The touch slack, by mode.
 fn fu(x: f64) -> f64 {
-    if corner_mode() == 0 { few_ulps(x) } else { 0.0 }
+    if cm("fu") == 0 { few_ulps(x) } else { 0.0 }
 }
 pub(crate) fn few_ulps(x: f64) -> f64 {
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
@@ -3935,7 +3941,7 @@ pub(crate) fn corner_cut(
         } else {
             at
         };
-        if corner_mode() == 2 {
+        if cm("c3938") == 2 {
             lo <= at.hi() && at.lo() <= hi
         } else {
             lo - fu(lo) <= at.lo() && at.hi() <= hi + fu(hi)
@@ -5607,8 +5613,8 @@ fn sheets(
         let (clo, chi) = axis.of(cell);
         let slack = chart_slack(&[lo, hi, clo, chi]);
         let slack0 = slack;
-        let slack = if corner_mode() == 0 { slack } else { 0.0 };
-        let meets = |copy: (f64, f64)| overlaps(copy, (clo, chi), if corner_mode() == 2 { slack0 } else { slack });
+        let slack = if cm("sheet") == 0 { slack } else { 0.0 };
+        let meets = |copy: (f64, f64)| overlaps(copy, (clo, chi), if cm("sheet") == 2 { slack0 } else { slack });
         if !periodic(surface, axis) {
             if !overlaps((lo, hi), (clo, chi), 0.0) {
                 return Ok(Sheets::Missed);
@@ -5633,7 +5639,7 @@ fn sheets(
             .take_while(|&k| k <= k1)
             .filter(|&k| std::env::var("CR_MUT14").as_deref() != Ok("nocopy") || k == 0.0)
             .filter(|&k| {
-                if corner_mode() != 2 {
+                if cm("sheet") != 2 {
                     return true;
                 }
                 if cr13::on("CR_ENCLPRINT") && k == k0 {
@@ -5709,7 +5715,7 @@ fn sheets(
                 let k = if axis == Axis::U && cr13::mutant_here() { k + 1.0 } else { k };
                 (wrap_by(at(lo), k).lo(), wrap_by(at(hi), k).hi())
             })
-            .filter(|&c| corner_mode() == 2 || meets(c))
+            .filter(|&c| cm("sheet") == 2 || meets(c))
             .take(2)
             .collect();
         match copies.as_slice() {
@@ -6221,7 +6227,7 @@ fn line_on_side(line: Interval, side: Side, cell: ChartRect) -> bool {
             eprintln!("CRSIDE {k}");
         }
     }
-    if corner_mode() == 2 && cr13::on("CR_NEAR") && !cr13::POSED.with(|c| c.get()) {
+    if cm("near") == 2 && cr13::on("CR_NEAR") && !cr13::POSED.with(|c| c.get()) {
         // Round 13: on the side only where the line's near end is at the
         // side or beyond it.
         let nr = if cr13::on("CR_NEAREQ") {
@@ -6239,11 +6245,15 @@ fn line_on_side(line: Interval, side: Side, cell: ChartRect) -> bool {
         }
         return nr;
     }
-    if corner_mode() == 2 {
+    if cm("side") == 2 {
         let new = line.lo() <= at && at <= line.hi();
         let old = within_touch(line, at, -side.into(), (0.0, few_ulps(at)));
         if new != old {
             trace("on_side", || format!("old={old} line=[{:e},{:e}]-at at={at:e} side={side:?}", line.lo() - at, line.hi() - at));
+        }
+        if new != old && cr13::on("CR_WEDGE") {
+            let k = format!("on_side face={} new={new} old={old} side={side:?} at={at:e} line=[{:e},{:e}] cell={cell:?}", cr13::FACE.with(|c| c.borrow().clone()), line.lo(), line.hi());
+            if CR_SIDE_SEEN.with(|m| m.borrow_mut().insert(k.clone())) { eprintln!("CRW {k}"); }
         }
         return new;
     }
@@ -6590,7 +6600,7 @@ fn present_chart_in<'a>(
             // A cell past the line on its face side by no more than
             // [`few_ulps`] lies outside it: the touch's ε concession.
             let (far, out) = if sigma > 0.0 { (hi, 1.0) } else { (lo, -1.0) };
-            let past = if corner_mode() == 2 && cr13::on("CR_NEAR") && !posed {
+            let past = if cm("near") == 2 && cr13::on("CR_NEAR") && !posed {
                 // Round 13: every value at or past the far side.
                 let nr = if cr13::on("CR_NEAREQ") {
                     // Round 18: the equality form: past iff p.min(q) >= 0.
@@ -6605,9 +6615,13 @@ fn present_chart_in<'a>(
                     if CR_SIDE_SEEN.with(|m| m.borrow_mut().insert(k.clone())) { eprintln!("CRDIFF {k} cell u=({:e},{:e}) v=({:e},{:e})", piece.u.0, piece.u.1, piece.v.0, piece.v.1); }
                 }
                 nr
-            } else if corner_mode() == 2 {
+            } else if cm("past") == 2 {
                 let new = ((line.lo() - far) * out).max((line.hi() - far) * out) >= 0.0;
                 let old = within_touch(line, far, out, (few_ulps(far), f64::INFINITY));
+                if new != old && cr13::on("CR_WEDGE") {
+                    let k = format!("past face={:?} new={new} old={old} held={:?} line=[{:e},{:e}] far={far:e} out={out} cell u=({:e},{:e}) v=({:e},{:e})", piece.face, iso.held, line.lo(), line.hi(), piece.u.0, piece.u.1, piece.v.0, piece.v.1);
+                    if CR_SIDE_SEEN.with(|m| m.borrow_mut().insert(k.clone())) { eprintln!("CRW {k}"); }
+                }
                 if new != old {
                     trace("past", || format!("old={old} line-far=[{:e},{:e}] far={far:e} out={out} cell=({lo:e},{hi:e})", line.lo() - far, line.hi() - far));
                 }
@@ -6639,7 +6653,7 @@ fn present_chart_in<'a>(
         let Some(ranges) = line_ranges(b, lines, &same, held, Some(ei)) else {
             return Err(Unpresented::Local(None));
         };
-        let reaches = if corner_mode() == 2 {
+        let reaches = if cm("reach") == 2 {
             let Some(cores) = line_cores(b, lines, &same, held, Some(ei)) else {
                 return Err(Unpresented::Local(None));
             };
