@@ -11308,6 +11308,142 @@ mod tests {
         );
     }
 
+    /// REVIEW PROBE (delta review of PR 9565): a bound reads its OWN side's
+    /// run. The wall runs only on one side of the ruling (u in [0, 0.5]),
+    /// the bore's sheet on both (±0.5), at δ ten thousand bands so the
+    /// sagitta at either half-radian run is definite. Across the ruling
+    /// one way both faces run: a side. The other way only the bore runs:
+    /// the touch abstains. A swap of `shared_run_by_side`'s two sides
+    /// would turn both round; the PR's own pins are symmetric in the sides.
+    #[test]
+    fn review_probe_a_bound_reads_its_own_sides_run() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let d = 1e4 * band.escalate();
+        let ((a, fa), (b, fb)) = near_equal_bore(d, ((0.0, 0.5), (-0.5, 0.5)), 0.0);
+        let faces = faces_meet((&a, fa), (&b, fb), band).unwrap();
+        let line = geom::Curve3::Line(geom::Line {
+            origin: Point3::new(1.0, 0.0, 0.0),
+            dir: geom_core::UnitVec3::exact_z(),
+        });
+        let reach = touch_reach_of(&faces, (&line, (0.2, 0.8)), band).unwrap();
+        let read = DeclarationRead::Spent(GlueClass::Tangent);
+        let second = sectors::SecondArm::of(
+            Some(GluedRun {
+                pair: reach.across,
+                sides: reach.sides,
+            }),
+            read,
+        )
+        .expect("the run reads");
+        let wall = a.proven_face(fa).surface().unwrap();
+        let bore = b.proven_face(fb).surface().unwrap();
+        let bore_out = geom_brep::OutwardNormal::from_chart(
+            geom_core::Vec3::new(1.0, 0.0, 0.0),
+            geom_brep::FaceSense::of_same_sense(false),
+        );
+        let p = Point3::new(1.0, 0.0, 0.5);
+        let at = |dir: f64| {
+            sectors::tangent_relative_side(
+                wall,
+                bore,
+                bore_out,
+                p,
+                geom_core::Vec3::new(0.0, dir, 0.0),
+                (second, geom_core::test_support::fixture_lever(0.5)),
+                read,
+                band,
+            )
+        };
+        eprintln!(
+            "pair {:?}\n+y {:?}\n-y {:?}",
+            reach.across,
+            at(1.0),
+            at(-1.0)
+        );
+        assert!(
+            matches!(
+                at(1.0),
+                Ok(sectors::SideRead::Side(SideCode::In | SideCode::Out))
+            ),
+            "+y: both faces run that way: {:?}",
+            at(1.0)
+        );
+        assert_eq!(
+            at(-1.0).unwrap(),
+            sectors::SideRead::Abstains,
+            "-y: only the bore runs"
+        );
+    }
+
+    /// REVIEW PROBE (delta review of PR 9565, brief item 5): an oblique
+    /// bound levered at the bare run reads in band where the region both
+    /// faces hold along it (run/|sin θ|) reads the same sagitta the door
+    /// certified across the ruling. The wall ±0.5, the bore's sheet ±s,
+    /// δ ten thousand bands, s set so δ·s²/2 is a hundred bands: across
+    /// the ruling the side shows; at θ off the ruling with δ·sin²θ·s²/2 at
+    /// the band's middle the side escalates.
+    #[test]
+    fn review_probe_an_oblique_bound_is_levered_short_at_the_bare_run() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let d = 1e4 * band.escalate();
+        let s = (2.0 * 100.0 * band.escalate() / d).sqrt();
+        let ((a, fa), (b, fb)) = near_equal_bore(d, ((-0.5, 0.5), (-s, s)), 0.0);
+        let faces = faces_meet((&a, fa), (&b, fb), band).unwrap();
+        let line = geom::Curve3::Line(geom::Line {
+            origin: Point3::new(1.0, 0.0, 0.0),
+            dir: geom_core::UnitVec3::exact_z(),
+        });
+        let reach = touch_reach_of(&faces, (&line, (0.2, 0.8)), band).unwrap();
+        let read = DeclarationRead::Spent(GlueClass::Tangent);
+        let second = sectors::SecondArm::of(
+            Some(GluedRun {
+                pair: reach.across,
+                sides: reach.sides,
+            }),
+            read,
+        )
+        .expect("the run reads");
+        let wall = a.proven_face(fa).surface().unwrap();
+        let bore = b.proven_face(fb).surface().unwrap();
+        let bore_out = geom_brep::OutwardNormal::from_chart(
+            geom_core::Vec3::new(1.0, 0.0, 0.0),
+            geom_brep::FaceSense::of_same_sense(false),
+        );
+        let p = Point3::new(1.0, 0.0, 0.5);
+        let mid = (band.zero() * band.escalate()).sqrt();
+        let sin2 = mid / (100.0 * band.escalate());
+        let (sn, cs) = (sin2.sqrt(), (1.0 - sin2).sqrt());
+        let at = |dir: geom_core::Vec3<f64>| {
+            sectors::tangent_relative_side(
+                wall,
+                bore,
+                bore_out,
+                p,
+                dir,
+                (second, geom_core::test_support::fixture_lever(0.5)),
+                read,
+                band,
+            )
+        };
+        let across = at(geom_core::Vec3::new(0.0, 1.0, 0.0));
+        let oblique = at(geom_core::Vec3::new(0.0, sn, cs));
+        eprintln!(
+            "K {} sin θ {sn}\nacross {across:?}\noblique {oblique:?}",
+            band.k()
+        );
+        assert!(
+            matches!(
+                across,
+                Ok(sectors::SideRead::Side(SideCode::In | SideCode::Out))
+            ),
+            "across: {across:?}"
+        );
+        assert!(
+            matches!(oblique, Err(BooleanError::Escalated { .. })),
+            "the oblique bound, levered at the bare run, reads in band: {oblique:?}"
+        );
+    }
+
     /// **A true Zero run gives a bound no side** (tier 3′; the FULL review
     /// of PR 9565's probe). The near-equal bore at δ ten thousand bands,
     /// the wall on one side of the ruling and the bore's sheet on the
