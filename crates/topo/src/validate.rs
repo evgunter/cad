@@ -13466,6 +13466,7 @@ where
         unreachable!("the engine names faces of the body it was asked about")
     };
     Some(
+        // reader_door: refusal — the witness's undecided gap is the pair's WitnessUnverified refusal, no answer read past it
         match geom_core::k_stats::decide(SELF_INTERSECTION_GAP, Margin::of((pa - pb).norm()), band)
         {
             Ok(Sign::Zero | Sign::Negative) => ValidationError::BoundaryMeetsItself {
