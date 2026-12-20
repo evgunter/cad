@@ -37,14 +37,14 @@ centre with the slope `x/(x² + y²)` enclosed over the hull of the
 arguments' ranges, where `x² + y²` nears zero: one term reads
 `k = 279`, `r = 280` against an image `[−2.91, −0.006]`; another
 `k = −32`, `r = 33`. Their sum keeps those coefficients (the
-re-centring cannot help, since `Σ|k|` alone exceeds the range), and its
+range's band cannot help, since `Σ|k|` alone exceeds the range), and its
 `abs` straddles (`[−5.75, 4.37]`), so `|turn| − π` reads `[−π, 2.6]`.
 Every member's crossing lies outside the cap, where the turn is `0`.
 
 **What might lift it.** A linearisation that falls back to the image
 where the slope bound is wider than the image over the range (a form
 with no linear part, remainder the image's half-width), chosen in
-`make` beside the re-centring; or an `atan2` slope bounded over the
+`make` beside the meet of the two remainder bands; or an `atan2` slope bounded over the
 range only. Measure on the remeasure rows (`sweep`
 `remeasure_after_the_doors::remeasure_door_slab_each_aim_per_face`,
 `topo` `side_reader::boxed_brick_rows::tilted_cap_rows::remeasure::remeasure_each_aim_per_face`, both

@@ -141,7 +141,8 @@ rounds (record: `analysis/design-fork/gap-a-read-encloses`, both
 rounds' reports under it). The read door encloses every operation the
 re-take named; the width came from the first-order form never learning
 from its range. Built on `boxfinish/form-remainder-bound`: `sym::read`'s
-`make` holds the remainder at most `rad(v) + Σ|kᵢ|`.
+`make` keeps the meet of the form's own remainder band and its range's,
+`mid(v) ± (rad(v) + Σ|kᵢ|)`.
 
 **The closing test holds.** Both rows read all six aims at `± 0.25`
 (`side_reader::boxed_brick_rows::a_lined_boxed_brick_reads_by_every_faces_own_ray`,
