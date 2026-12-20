@@ -59,3 +59,28 @@ The class has its own row, with the design question:
 This row waits on it.
 (BOXFINISH orchestrator)
 
+
+## 2026-12-20: re-taken after the two doors
+
+**CLOSED** by the read door (PR 8459), which closed the class row this
+one waited on
+(`a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice`).
+
+Measured on main `3cee88e99a`, ε 1e-9: the census by itself
+(`census::census_and_certify`, no contact records, tiers 1 to 3 not
+run), at `Sym<Interval>`, each body as M14 built it
+(`side_reader_remeasure_rows.rs::remeasure_census_by_itself`,
+`#[ignore]`d, added by this re-take):
+
+| body | ± 0 | ± 0.05 | ± 0.1 | ± 0.25 | ± 0.45 |
+|---|---|---|---|---|---|
+| `brick_at` (lines minted from two ends) | passes | passes | passes | passes | passes (row: 8 findings) |
+| `lined_brick` | passes | passes | passes | passes | passes |
+| tilt `(0.3, 0.2)` | passes | passes (row: 6 findings) | passes | passes | passes |
+| tilt `(−0.45, 0.6)` | passes | passes (row: 6 findings) | passes | passes | passes |
+
+"Passes" is no finding at all. The tier decided 297 sites on each
+tilted brick at every width, with no numeric fallback past what the
+nominal takes (171), and froze nothing. The row's
+`pm_census_ef_residual` (a constant of rounding size, read through
+two stored vertices) is read on its expression.

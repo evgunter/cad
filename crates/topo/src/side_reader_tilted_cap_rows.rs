@@ -493,3 +493,7 @@ fn review_a_box_answering_on_another_aim_holds_its_witness_record() {
         "boxes that answer on another aim than their witness: {rerouted}"
     );
 }
+
+#[cfg(test)]
+#[path = "side_reader_remeasure_rows.rs"]
+mod remeasure;

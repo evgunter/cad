@@ -72,3 +72,52 @@ a first-order reading of the same asks reaches every width the fixed
 ray did and more, with no mechanism for the ray. The row now waits on
 the read door (`[ev]` PR 7852); when that is built, re-measure this
 row's fixture and close it or say what is left.
+
+## 2026-12-20: re-taken after the two doors
+
+**MOVED.** The walls' rays read twice as wide a box as the row says,
+and the closing test (all six aims at `± 0.25`) does not hold.
+
+Measured on main `3cee88e99a`, ε 1e-9, `Sym<Interval>`, each face's
+own aim (`sweep` `remeasure_after_the_doors::remeasure_door_slab_each_aim_per_face`
+and `topo` `side_reader_remeasure_rows.rs`, both `#[ignore]`d, added by
+this re-take):
+
+| body | walls read to (the row) | walls read to (main) | caps |
+|---|---|---|---|
+| the extrude door's slab | ± 0.05 | ± 0.1 | top ± 0.6, bottom ± 0.46 |
+| `lined_brick` | ± 0.05 | ± 0.1 | the same |
+
+**What stops them now**, each wall's ray across the top cap (face
+`1v1`), every wall alike:
+- at `± 0.12`: `side_at_infinity_winding`, the top cap's turn about the
+  crossing (`solid_contain::turned_inside`, solid_contain.rs:3559),
+  margin `[−4.71, 1.90]`;
+- from `± 0.15` to `± 0.46`: `side_at_infinity_edge`, the ray's gap
+  from the top cap's edges (`solid_contain::edge_meets`, the
+  `decide_magnitude` on `pass.gap[0]` from `census::line_passes`,
+  solid_contain.rs:3285), `[0, 0.657]` at `± 0.15`, `[0, 0.879]` to
+  `[0, 0.998]` at `± 0.25`;
+- at `± 0.6`: the same predicate at the wall's own face.
+
+So of the row's three readings the advance and the turn are lifted to
+`± 0.1` (the read door: the expression of `h − h` is zero), and the
+edge gap is now the first stop past `± 0.12`. The span test of an
+upright edge (`side_at_infinity_edge_span`) is not reached.
+
+**The smallest unit that would close it.** Pose the ray's gap from a
+line edge as a form the read door can certify. Today it is
+`census::ee_lines_closest`'s gap: `|e·n|/s` (`gap_from_ends`, with `s`
+the root of `|d × e|²`) less a hand rounding charge (marked
+`bare-rounding: re-pose`), taken from each of four end pairs and
+intersected by `max`/`min` (`both_enclose`), then clipped at `0`. The
+absolute value, the root, the charge and the four-way intersection each
+keep the read from seeing what every member has: a gap of `0.19`. The
+box encloses `[0, 0.88]` at `± 0.25`. Read the decision "the ray passes
+in band of the edge" as the sign of `(e·n)² − (band·s)²`, one end pair,
+no charge. That is a polynomial in the parameters whose expression the
+read door encloses. Then re-take the winding at `± 0.12`, which is the
+next stop. No design fork: comparing a distance's square against the
+band's square is an arithmetic identity. The row's other arm, a wall's
+aim stepped from an edge that does not move, is HONEJOIN's ground and
+still open as an alternative.

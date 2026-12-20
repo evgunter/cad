@@ -79,3 +79,37 @@ a first-order reading of the same asks reaches every width the fixed
 ray did and more, with no mechanism for the ray. The row now waits on
 the read door (`[ev]` PR 7852); when that is built, re-measure this
 row's fixture and close it or say what is left.
+
+## 2026-12-20: re-taken after the two doors
+
+**CLOSED** by the read door (PR 8459), with the fork unasked: the walk
+does not need to hold the incidence, because the read encloses the
+advance's expression, and there `(h − h)/(d·n̂)` is `0`.
+
+Measured on main `3cee88e99a`, ε 1e-9, `Sym<Interval>`: the extrude
+door's slab at depth `1 ± w`, each face's own aim
+(`sweep` `remeasure_after_the_doors::remeasure_door_slab_each_aim_per_face`,
+`#[ignore]`d, added by this re-take), and the same on `topo`'s lined
+and tilted bricks (`side_reader_remeasure_rows.rs`):
+
+| | the row (pre-door, with this reading) | main now (no such reading) |
+|---|---|---|
+| top cap's ray reads to | below ± 0.3 (± 0.6 with it) | ± 0.6, every width sampled |
+| bottom cap's ray | ± 0.46 | ± 0.46; set aside at ± 0.5 on `side_at_infinity_edge` at the top cap, gap `[0, 0.297]` |
+| the four walls' rays | ± 0.05 (± 0.09 with it) | ± 0.1 |
+| lined brick, all six | ± 0.025 (± 0.04 with it) | ± 0.1 |
+
+The reader reads `Side(Out)` at every width from ± 0.025 to ± 0.6.
+
+**The row it turns red has turned red.**
+`sweep` `an_aimed_ray_over_boxed_door_bodies::a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair`
+fails on main at ε 1e-9, 1e-6 and 1e-12: "depth 1 ± 0.5: the reader's
+rays read `[Ok(Side(Out))]`" (it pins `Unread` there). As this row
+said, it is to be re-stated on a box where a crossing's span still
+reaches its neighbour's, or retired with the reason. That is main's
+red, reported to the orchestrator; no `work/` row named it at the
+re-take.
+
+The closing test's second half, a row holding the top cap's own
+crossing's span against the members' `0`, is not written; the reading
+it would hold is the read door's, which its own rows hold.
