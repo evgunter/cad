@@ -2437,6 +2437,14 @@ pub struct Certificate<T: Real> {
     /// arms move in opposite directions with scale — never laundered
     /// by re-associating a meter to make a number match.
     pub max_residual: T,
+    /// **Check 3's two end pins, held** ([`Recorded`](crate::Recorded)):
+    /// the carrier's distance from the vertex at its start and at its
+    /// end, each with how its zero was decided. Certificate interior: a
+    /// certificate is built only where the scalar certifies, so no number
+    /// here carries a derivative (the `geom-core` README, DL5.3). Not in
+    /// the `Debug` form, whose bytes the replay pins read: they are
+    /// folded into [`Self::max_residual`].
+    ends: [crate::Recorded<T>; 2],
     /// The locus part of the certificate with its support
     /// ([`LocusCertificate`]), where check 6 ran: `None` on every other
     /// description.
@@ -2448,6 +2456,7 @@ impl<T: Real> core::fmt::Debug for Certificate<T> {
         let Self {
             samples,
             max_residual,
+            ends: _,
             locus: _,
         } = self;
         f.debug_struct("Certificate")
@@ -2466,6 +2475,14 @@ impl<T: Real> Certificate<T> {
     #[must_use]
     pub fn locus(&self) -> Option<&LocusCertificate<T>> {
         self.locus.as_ref()
+    }
+
+    /// **Check 3's end pins, held** (`[start, end]`, the carrier's
+    /// parameter order): each the carrier's distance from its vertex at
+    /// that end, with how its zero was decided.
+    #[must_use]
+    pub fn ends(&self) -> [crate::Recorded<T>; 2] {
+        self.ends
     }
 }
 
@@ -5045,6 +5062,40 @@ fn mapped_source<T: Decide>(
     )
 }
 
+/// **Check 3's pin of one end**, [`check_residual`]'s read with the
+/// residual held ([`Recorded`](crate::Recorded)): the carrier's distance
+/// from the vertex at that end, with how its zero was decided.
+fn end_residual<T: geom_core::Certifies>(
+    name: &'static str,
+    check: CertCheck,
+    sample: u32,
+    residual: T,
+    band: Band,
+    max_residual: &mut T,
+) -> Result<crate::Recorded<T>, CertifyError> {
+    *max_residual = max_residual.max(residual.abs());
+    let decided = match decide_reported(name, Margin::of(residual), band) {
+        Ok(decided @ Decided {
+            sign: Sign::Zero, ..
+        }) => decided,
+        Ok(Decided { margin, .. }) => {
+            return Err(CertifyError::ResidualExceeded {
+                check: crate::pcurve_cache::general(check),
+                sample,
+                margin,
+            });
+        }
+        Err(cause) => {
+            return Err(CertifyError::Escalated {
+                check: crate::pcurve_cache::general(check),
+                sample,
+                cause,
+            });
+        }
+    };
+    Ok(crate::Recorded::of(residual, &decided))
+}
+
 fn check_residual<T: Decide>(
     name: &'static str,
     check: CertCheck,
@@ -6162,22 +6213,24 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     let (t0, t1) = (spec.param_start, spec.param_end);
 
     // ---- Check 3: endpoint pinning. ----
-    check_residual(
-        "carrier_endpoint_start",
-        CertCheck::EndpointStart,
-        0,
-        Margin::of(spec.carrier.eval(t0).distance(start)),
-        band,
-        &mut max_residual,
-    )?;
-    check_residual(
-        "carrier_endpoint_end",
-        CertCheck::EndpointEnd,
-        CERT_SAMPLES - 1,
-        Margin::of(spec.carrier.eval(t1).distance(end)),
-        band,
-        &mut max_residual,
-    )?;
+    let ends = [
+        end_residual(
+            "carrier_endpoint_start",
+            CertCheck::EndpointStart,
+            0,
+            spec.carrier.eval(t0).distance(start),
+            band,
+            &mut max_residual,
+        )?,
+        end_residual(
+            "carrier_endpoint_end",
+            CertCheck::EndpointEnd,
+            CERT_SAMPLES - 1,
+            spec.carrier.eval(t1).distance(end),
+            band,
+            &mut max_residual,
+        )?,
+    ];
 
     // A stated image's bound over the span, the description's sampled
     // checks and C2's limbs.
@@ -6935,6 +6988,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     Ok(Certificate {
         samples: CERT_SAMPLES,
         max_residual,
+        ends,
         locus,
     })
 }

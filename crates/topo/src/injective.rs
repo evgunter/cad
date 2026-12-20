@@ -908,14 +908,21 @@ pub(crate) struct Facts {
     ties: BTreeMap<VertexKey, Vec<Tie>>,
     /// **The face's line edges tier 3's check 5 read on its plane**
     /// ([`crate::Tier3Facts::on_plane`]): each within ε of the face's
-    /// plane over its span, at every member. Empty off a plane and in a
-    /// fixture's facts that read no check.
-    on_plane: BTreeSet<EdgeKey>,
+    /// plane over its span, at every member, with the residual the check
+    /// held where it holds one. Empty off a plane and in a fixture's facts
+    /// that read no check.
+    on_plane: BTreeMap<EdgeKey, Option<geom_brep::Recorded<Interval>>>,
     /// **The face's vertices tier 3's check 3 read on its plane**
     /// ([`crate::Tier3Facts::vertices_on_plane`]): each within ε of the
-    /// face's plane, at every member. Empty off a plane and in a fixture's
-    /// facts that read no check.
-    vertices_on_plane: BTreeSet<VertexKey>,
+    /// face's plane, at every member, with the residual the check held
+    /// where it holds one. Empty off a plane and in a fixture's facts that
+    /// read no check.
+    vertices_on_plane: BTreeMap<VertexKey, Option<geom_brep::Recorded<Interval>>>,
+    /// **The face's edges' end pins** ([`crate::Tier3Facts::end_pins`]):
+    /// each carrier's distance from its vertex at its start and its end,
+    /// as its re-certification decided it. Empty in a fixture's facts that
+    /// read no check.
+    end_pins: BTreeMap<EdgeKey, [geom_brep::Recorded<Interval>; 2]>,
 }
 
 /// **A tie tier 3 kept at a vertex of the face** ([`crate::TiedVertex`]),
@@ -954,6 +961,14 @@ impl Tie {
         }
         self
     }
+}
+
+/// **A tier-3 check's held residual on this lane**: the record crossed
+/// onto `Interval` ([`Interval::from_certified`]), its kind kept.
+fn crossed<T: geom_core::CertifiedBounds>(
+    held: &crate::rest_facts::HeldResidual<T>,
+) -> Option<geom_brep::Recorded<Interval>> {
+    <T as geom_core::CertifiedEnclosure>::held(held).map(|r| r.crossed(Interval::from_certified))
 }
 
 impl Facts {
@@ -1020,8 +1035,33 @@ impl Facts {
                     (v, ties)
                 })
                 .collect(),
-            on_plane: kept.on_plane(face).iter().copied().collect(),
-            vertices_on_plane: kept.vertices_on_plane(face).iter().copied().collect(),
+            on_plane: kept
+                .on_plane(face)
+                .map(|(e, held)| (e, crossed::<T>(held)))
+                .collect(),
+            vertices_on_plane: kept
+                .vertices_on_plane(face)
+                .map(|(v, held)| (v, crossed::<T>(held)))
+                .collect(),
+            end_pins: edges
+                .iter()
+                .filter_map(|e| {
+                    let pins = <T as geom_core::CertifiedEnclosure>::held(kept.end_pins(e.key)?);
+                    Some((e.key, pins.map(|p| p.crossed(Interval::from_certified))))
+                })
+                .collect(),
+        }
+    }
+
+    /// **`edge`'s end pin at `v`** ([`Self::end_pins`]): `None` where none
+    /// is kept, and on a closed edge, both of whose ends are `v`.
+    fn pin(&self, edge: &Rim, v: VertexKey) -> Option<geom_brep::Recorded<Interval>> {
+        let pins = self.end_pins.get(&edge.key)?;
+        match edge.ends {
+            [a, b] if a == b => None,
+            [a, _] if a == v => Some(pins[0]),
+            [_, b] if b == v => Some(pins[1]),
+            _ => None,
         }
     }
 
@@ -1111,8 +1151,9 @@ impl Boundary {
             vertex_runs: BTreeMap::new(),
             singular: BTreeSet::new(),
             ties: BTreeMap::new(),
-            on_plane: BTreeSet::new(),
-            vertices_on_plane: BTreeSet::new(),
+            on_plane: BTreeMap::new(),
+            vertices_on_plane: BTreeMap::new(),
+            end_pins: BTreeMap::new(),
         });
         self
     }
@@ -3689,10 +3730,18 @@ struct Presented<'a> {
 /// ([`Facts::on_plane`]), check 3 for a vertex
 /// ([`Facts::vertices_on_plane`]). The corner at the origin is that point
 /// placed through the plane's frame ([`corner_on_its_anchor`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+///
+/// Beside the verdict it carries the residuals a composed read sums where
+/// the separator's anchor is another cell ([`corner_on_its_anchor`]): the
+/// residual the tier-3 check decided (`held`), and for an edge its end
+/// pin at the vertex (`pin`, its certificate's check 3), each crossed onto
+/// this lane with how it was decided ([`geom_brep::Recorded`]).
+#[derive(Clone, Copy, Debug)]
 struct Origin {
     at: anchored::Anchor,
     on_plane: bool,
+    held: Option<geom_brep::Recorded<Interval>>,
+    pin: Option<geom_brep::Recorded<Interval>>,
 }
 
 /// What a presentation reads of its whole rectangle, once.
@@ -8517,26 +8566,37 @@ fn present_plane<'a>(
         // nothing at the far end
         // (`work/embed/the-two-edge-frame-concedes-an-unstated-sliver-past-its-second-rim.md`).
         let facts = b.facts.as_ref();
-        let (o, at, on_plane) = if near_edges.contains(&e1)
+        let through = |r: &Rim| {
+            let held = facts.and_then(|f| f.on_plane.get(&r.key));
+            Origin {
+                at: anchored::Anchor::Through(r.key),
+                on_plane: held.is_some(),
+                held: held.copied().flatten(),
+                pin: facts.and_then(|f| f.pin(r, vtx)),
+            }
+        };
+        let (o, from) = if near_edges.contains(&e1)
             || !near_vertices.contains(&vtx) && !near_edges.contains(&e2)
         {
-            let on = facts.is_some_and(|f| f.on_plane.contains(&r1.key));
-            (o, anchored::Anchor::Through(r1.key), on)
+            (o, through(r1))
         } else if near_edges.contains(&e2) {
-            let on = facts.is_some_and(|f| f.on_plane.contains(&r2.key));
-            (o2, anchored::Anchor::Through(r2.key), on)
+            (o2, through(r2))
         } else {
             let at_v = b.vertices.get(&vtx).ok_or(Unpresented::Local(None))?;
-            let on = facts.is_some_and(|f| f.vertices_on_plane.contains(&vtx));
+            let held = facts.and_then(|f| f.vertices_on_plane.get(&vtx));
             (
                 plane_point(&frame, *at_v, [None; 2]),
-                anchored::Anchor::At(vtx),
-                on,
+                Origin {
+                    at: anchored::Anchor::At(vtx),
+                    on_plane: held.is_some(),
+                    held: held.copied().flatten(),
+                    pin: None,
+                },
             )
         };
         Ok(TwoEdges {
             o,
-            from: Origin { at, on_plane },
+            from,
             to1: [far1.x - o.x, far1.y - o.y],
             to2: [far2.x - o.x, far2.y - o.y],
             n1: toward_face([q1.x - p1.x, q1.y - p1.y], orientation),
@@ -20123,7 +20183,7 @@ fn sign_on(
                         && (psi
                             .corner_value(p.corner(*s, *t))
                             .is_some_and(|x| is_zero(x / psi.gradient_norm(), band))
-                            || corner_on_its_anchor(psi, p, (*s, *t)))
+                            || corner_on_its_anchor(psi, p, (*s, *t), band).ok()?)
                 }
                 None => psi
                     .value(p.corner(*s, *t))
@@ -20144,34 +20204,38 @@ fn sign_on(
 }
 
 /// **A corner spelled from its separator's own anchor, read in three
-/// parts** ([`sign_on`]'s [`Zero::Point`] arm, beside the corner's value):
-/// whether the plane `ψ = n·(x − q)` holds the corner `c` at order zero, at
-/// every member.
+/// parts** ([`sign_on`]'s [`Zero::Point`] arm, where the corner's value
+/// leaves it unsettled): whether the plane `ψ = n·(x − q)` holds the
+/// corner `c` at order zero, at every member.
 ///
 /// It applies where the separator holds a cell by its construction
 /// ([`anchored::Anchor`]): the line edge `E`'s line, or the vertex `V`'s
-/// stored point. The piece's origin is spelled from that same cell on a
-/// plane face whose tier 3 read it on the plane ([`Origin`]), and the
-/// corner asked is that origin. There `c = P(a)`, `a` the anchor's point
-/// (`E`'s lifted line `L` at its end at the vertex, or `V`'s stored
+/// stored point. The piece's origin is spelled from a cell of the pair
+/// on a plane face whose tier 3 read it on the plane ([`Origin`]), and the
+/// corner asked is that origin. There `c = P(a)`, `a` the spelled cell's
+/// point (`E`'s lifted line at its end at the vertex, or `V`'s stored
 /// point), placed in the plane's chart and back through its frame,
 /// `P(x) = O + A·Aᵀ(x − O)` with `A = [u v]` the frame's legs and
-/// `Aᵀ(x − O)` the chart point `o` the map's origin holds. So
+/// `Aᵀ(x − O)` the chart point `o` the map's origin holds. So, `p` the
+/// separator's anchor point on its own cell,
 ///
-/// `ψ(c) = n·(a − q) + n·(Q(a) − a) + n·(P − Q)(a)`,
+/// `ψ(c) = n·(p − q) + n·(a − p) + n·(Q(a) − a) + n·(P − Q)(a)`,
 ///
 /// `Q` the orthogonal projection onto the plane. Each part is read by
 /// what already decided it:
-/// - **along the anchor**, `n·(a − q)`: zero at every member by the
+/// - **along the anchor**, `n·(p − q)`: zero at every member by the
 ///   separator's construction, and not read, since its enclosures carry
 ///   the family's motion twice;
-/// - **the anchor's offset off its face**, `Q(a) − a`: within ε of the
-///   plane at every member, tier 3's decision, check 5 for an edge's end
-///   in the span it read ([`Facts::on_plane`]), check 3 for a stored vertex
-///   ([`Facts::vertices_on_plane`]). It is the error of the shared edge or
-///   vertex itself, held beside the order-zero concession and not summed
-///   with it (`[topology.tiers]`, "A side, and the order it is read at"),
-///   so it is not decided again over the cell;
+/// - **from the anchor to the spelled cell**, `a − p`: zero where the
+///   origin is spelled from the anchor itself. Where the separator is
+///   anchored at the vertex `V` and the origin is spelled from the shared
+///   edge `E`'s end, it is `E`'s carrier end from `V`'s stored point, at
+///   most `E`'s end pin at `V` (its certificate's check 3,
+///   [`Facts::end_pins`]);
+/// - **the spelled cell's offset off its face**, `Q(a) − a`: within ε of
+///   the plane at every member, tier 3's decision, check 5 for an edge's
+///   end in the span it read ([`Facts::on_plane`]), check 3 for a stored
+///   vertex ([`Facts::vertices_on_plane`]);
 /// - **the frame's part**, `(P − Q)(x) = A·(I − G⁻¹)·o`, `G = AᵀA`: decided
 ///   by the frame's type. A plane's frame is a [`geom_core::RigidMotion`],
 ///   and at an enclosure scalar every mint of one encloses a rotation at
@@ -20181,27 +20245,88 @@ fn sign_on(
 ///   ([`Surface::eval`]), and the origin's chart point is read through
 ///   the same legs ([`plane_point`]). What remains is the frame's
 ///   rounding, the type's a-priori bound on how far its stored axes may
-///   be from that rotation ([`geom::Frame::rounding`]), which is zero at
-///   an enclosure scalar; the part is read only where it is zero. No
-///   value of `G` is read: over a family whose frame turns, `G`'s
-///   enclosure is as wide as the turn, though each member's is `I`.
+///   be from that rotation ([`geom::Frame::rounding`]), zero at an
+///   enclosure scalar. No value of `G` is read: over a family whose frame
+///   turns, `G`'s enclosure is as wide as the turn, though each member's
+///   is `I`.
 ///
-/// No part is read at a point and none is composed with another. `false`
-/// anywhere else: the corner is then read by its value alone.
-fn corner_on_its_anchor(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side)) -> bool {
+/// **One fact, the origin spelled from the anchor**: the offset off the
+/// face is tier 3's verdict alone, the error of the shared edge or vertex
+/// itself, held beside the order-zero concession and not summed with it
+/// (`[topology.tiers]`, "A side, and the order it is read at"), so it is
+/// not decided again over the cell. **Two facts, the vertex's separator
+/// and the edge's spelling**: the end pin and the offset off the face
+/// are two residuals at one point, so their recorded values are summed,
+/// each counted by how its zero was decided
+/// ([`geom_brep::Recorded::charge`]: an identity nothing, a value read
+/// its enclosure, a pass at the band the band), and the sum is decided
+/// within the band once, here. Two passes at the band sum past it, so a
+/// read holding two never decides.
+///
+/// `Ok(false)` anywhere else: the corner is then read by its value
+/// alone. **Refused** ([`AnchorRefused`]) where the frame's rounding is not
+/// exactly zero, never read by value in its stead.
+fn corner_on_its_anchor(
+    psi: &Psi,
+    p: &Presented<'_>,
+    (s, t): (Side, Side),
+    band: Band,
+) -> Result<bool, AnchorRefused> {
     let (Psi::Anchored(plane), Some(from), Map::Affine { .. }, Surface::Plane { frame }) =
         (*psi, p.origin, p.map, p.surface)
     else {
-        return false;
+        return Ok(false);
     };
     let at_origin = matches!((s, t), (Side::XLo, Side::YLo)) && p.x.0 == 0.0 && p.y.0 == 0.0;
-    if plane.anchor() != from.at || !from.on_plane || !at_origin {
-        return false;
+    if !from.on_plane || !at_origin {
+        return Ok(false);
     }
+    let parts = match (plane.anchor(), from.at) {
+        (anchor, at) if anchor == at => Parts::Anchor,
+        (anchored::Anchor::At(_), anchored::Anchor::Through(_)) => {
+            match (from.pin, from.held) {
+                (Some(pin), Some(held)) => Parts::Composed([pin, held]),
+                _ => return Ok(false),
+            }
+        }
+        _ => return Ok(false),
+    };
     // The frame's part: a rotation at each member by its type, so only
-    // its rounding remains, read where it is zero.
+    // its rounding remains, read only where it is zero.
     let (axis, seam) = frame.rounding();
-    [axis, seam].iter().all(|r| r.lo() == 0.0 && r.hi() == 0.0)
+    if ![axis, seam].iter().all(|r| r.lo() == 0.0 && r.hi() == 0.0) {
+        return Err(AnchorRefused::FrameNotARotation);
+    }
+    Ok(match parts {
+        Parts::Anchor => true,
+        Parts::Composed(residuals) => is_zero(
+            residuals
+                .iter()
+                .fold(at(0.0), |sum, r| sum + r.charge(band)),
+            band,
+        ),
+    })
+}
+
+/// **How a corner spelled from a cell of the pair is read off its
+/// separator** ([`corner_on_its_anchor`]): the cell is the anchor, or two
+/// recorded residuals lie between them.
+enum Parts {
+    Anchor,
+    Composed([geom_brep::Recorded<Interval>; 2]),
+}
+
+/// **Why a corner spelled from its separator's anchor is refused** rather
+/// than read by its value ([`corner_on_its_anchor`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AnchorRefused {
+    /// The plane's frame does not hold a rotation at each member to no
+    /// rounding ([`geom::Frame::rounding`] not exactly zero), so the frame's
+    /// part of the corner is not zero by its type. No frame reaches it
+    /// today: the read is at `Interval`, an enclosure scalar, where every
+    /// mint of a [`geom_core::RigidMotion`] encloses a rotation and its
+    /// rounding is zero by its witness.
+    FrameNotARotation,
 }
 
 /// **Whether a zero side or curve that runs past the shared cell is
@@ -23060,6 +23185,8 @@ mod anchored {
             }
         }
 
+        /// The normal, for a row that reads its length.
+        #[cfg(test)]
         pub(super) fn n(self) -> Vec3<Interval> {
             self.n
         }

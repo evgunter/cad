@@ -20,6 +20,14 @@
 //!   within ε of the face's plane over its span.
 //! - **A plane face's vertices on its plane**: each that check 3 read
 //!   within ε of the face's plane.
+//! - **An edge's end pins**: the carrier's distance from its vertex at
+//!   each end, as its re-certification (check 2) decided it.
+//!
+//! The last three keep, beside the verdict and where the scalar
+//! certifies, the residual the check decided zero and how it was decided
+//! ([`HeldResidual`], [`geom_brep::Recorded`]), so a read that needs two of them
+//! at one point composes them and decides the sum once at its own level.
+//! None is decided again here.
 //!
 //! Every fact is keyed by entity and is a fact of the shape up to
 //! isometry, so a finished body moved by one keeps them, a tie's
@@ -187,13 +195,28 @@ pub struct Tier3Facts<T: geom_core::Real> {
     ties: SecondaryMap<VertexKey, Vec<TiedVertex<T>>>,
     /// **Each plane face's line edges check 5 read on its plane**
     /// (`crate::validate::edge_on_plane`): each within ε of the plane over
-    /// its span, at every member at the body's scalar.
-    on_plane: SecondaryMap<FaceKey, Vec<EdgeKey>>,
+    /// its span, at every member at the body's scalar, with the residual
+    /// the check decided where the scalar certifies ([`HeldResidual`]).
+    on_plane: SecondaryMap<FaceKey, BTreeMap<EdgeKey, HeldResidual<T>>>,
     /// **Each plane face's vertices check 3 read on its plane**
     /// (`crate::validate::vertex_on_plane`): each within ε of the plane, at
-    /// every member at the body's scalar.
-    vertices_on_plane: SecondaryMap<FaceKey, Vec<VertexKey>>,
+    /// every member at the body's scalar, with the residual the check
+    /// decided where the scalar certifies ([`HeldResidual`]).
+    vertices_on_plane: SecondaryMap<FaceKey, BTreeMap<VertexKey, HeldResidual<T>>>,
+    /// **Each edge's two end pins as its re-certification decided them**
+    /// (check 2, the certificate's check 3,
+    /// [`geom_brep::Certificate::ends`]): the carrier's distance from its
+    /// vertex at its start and at its end, held where the scalar
+    /// certifies.
+    end_pins: SecondaryMap<EdgeKey, T::Carries<[geom_brep::Recorded<T>; 2]>>,
 }
+
+/// **A residual a tier-3 check decided zero, as the body's scalar holds
+/// it** ([`geom_brep::Recorded`]): the record where the scalar certifies
+/// and `None` where the check holds none (a read on a spline chart), and
+/// nothing at a dual, which holds no certificate (the `geom-core` README,
+/// DL5.3). Kept beside the verdict, never decided again here.
+pub type HeldResidual<T> = <T as geom_core::Real>::Carries<Option<geom_brep::Recorded<T>>>;
 
 /// **Two edges leaving a vertex along one carrier**, as tier 3 found
 /// them (`crate::tied_vertex::settle`): a coincidence, not a tie, so no
@@ -243,6 +266,7 @@ impl<T: geom_core::Real> Default for Tier3Facts<T> {
             ties: SecondaryMap::new(),
             on_plane: SecondaryMap::new(),
             vertices_on_plane: SecondaryMap::new(),
+            end_pins: SecondaryMap::new(),
         }
     }
 }
@@ -305,12 +329,20 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         keep_once(&mut self.singular, face, vertex);
     }
 
-    pub(crate) fn keep_on_plane(&mut self, face: FaceKey, edge: EdgeKey) {
-        keep_once(&mut self.on_plane, face, edge);
+    pub(crate) fn keep_on_plane(&mut self, face: FaceKey, edge: EdgeKey, held: HeldResidual<T>) {
+        keep_first(&mut self.on_plane, face, edge, held);
     }
 
-    pub(crate) fn keep_vertex_on_plane(&mut self, face: FaceKey, vertex: VertexKey) {
-        keep_once(&mut self.vertices_on_plane, face, vertex);
+    pub(crate) fn keep_vertex_on_plane(&mut self, face: FaceKey, vertex: VertexKey, held: HeldResidual<T>) {
+        keep_first(&mut self.vertices_on_plane, face, vertex, held);
+    }
+
+    pub(crate) fn keep_end_pins(
+        &mut self,
+        edge: EdgeKey,
+        pins: T::Carries<[geom_brep::Recorded<T>; 2]>,
+    ) {
+        self.end_pins.insert(edge, pins);
     }
 
     pub(crate) fn keep_tie(&mut self, vertex: VertexKey, tie: TiedVertex<T>) {
@@ -372,6 +404,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             ties,
             on_plane,
             vertices_on_plane,
+            end_pins,
         } = self;
         let mut grafted = Self::default();
         for (e, class) in classes {
@@ -395,14 +428,19 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                 .insert(face(f), at.iter().map(|&v| vertex(v)).collect());
         }
         for (f, edges) in on_plane {
-            grafted
-                .on_plane
-                .insert(face(f), edges.iter().map(|&e| edge(e)).collect());
+            grafted.on_plane.insert(
+                face(f),
+                edges.iter().map(|(&e, held)| (edge(e), held.clone())).collect(),
+            );
         }
         for (f, at) in vertices_on_plane {
-            grafted
-                .vertices_on_plane
-                .insert(face(f), at.iter().map(|&v| vertex(v)).collect());
+            grafted.vertices_on_plane.insert(
+                face(f),
+                at.iter().map(|(&v, held)| (vertex(v), held.clone())).collect(),
+            );
+        }
+        for (e, pins) in end_pins {
+            grafted.end_pins.insert(edge(e), pins.clone());
         }
         for (v, ties) in ties {
             let ties = ties
@@ -448,6 +486,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             ties,
             on_plane,
             vertices_on_plane,
+            end_pins,
         } = other;
         into(&mut self.classes, classes);
         into(&mut self.edge_runs, edge_runs);
@@ -456,6 +495,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         into(&mut self.ties, ties);
         into(&mut self.on_plane, on_plane);
         into(&mut self.vertices_on_plane, vertices_on_plane);
+        into(&mut self.end_pins, end_pins);
     }
 
     /// **These facts on `body`'s image under `map`**, an isometry's
@@ -539,18 +579,29 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         self.ties.get(vertex).map_or(&[], Vec::as_slice)
     }
 
-    /// The line edges check 5 read within ε of `face`'s plane; empty for a
-    /// face that is no plane.
-    #[must_use]
-    pub fn on_plane(&self, face: FaceKey) -> &[EdgeKey] {
-        self.on_plane.get(face).map_or(&[], Vec::as_slice)
+    /// The line edges check 5 read within ε of `face`'s plane, each with
+    /// its held residual; empty for a face that is no plane.
+    pub fn on_plane(&self, face: FaceKey) -> impl Iterator<Item = (EdgeKey, &HeldResidual<T>)> {
+        self.on_plane
+            .get(face)
+            .into_iter()
+            .flat_map(|edges| edges.iter().map(|(&e, held)| (e, held)))
     }
 
-    /// The vertices check 3 read within ε of `face`'s plane; empty for a
-    /// face that is no plane.
+    /// The vertices check 3 read within ε of `face`'s plane, each with its
+    /// held residual; empty for a face that is no plane.
+    pub fn vertices_on_plane(&self, face: FaceKey) -> impl Iterator<Item = (VertexKey, &HeldResidual<T>)> {
+        self.vertices_on_plane
+            .get(face)
+            .into_iter()
+            .flat_map(|at| at.iter().map(|(&v, held)| (v, held)))
+    }
+
+    /// `edge`'s two end pins as its re-certification held them
+    /// (`[start, end]`); `None` where check 2 kept none.
     #[must_use]
-    pub fn vertices_on_plane(&self, face: FaceKey) -> &[VertexKey] {
-        self.vertices_on_plane.get(face).map_or(&[], Vec::as_slice)
+    pub fn end_pins(&self, edge: EdgeKey) -> Option<&T::Carries<[geom_brep::Recorded<T>; 2]>> {
+        self.end_pins.get(edge)
     }
 
     /// `edge`'s class; `None` where check 4 read none.
@@ -585,6 +636,20 @@ impl<T: geom_core::Real> Tier3Facts<T> {
 }
 
 /// `item` kept under `key` once: a second keeping of it is the first.
+/// `item` kept under `key` with its `held` residual, the first reading
+/// standing where one is already kept.
+fn keep_first<K: slotmap::Key, I: Ord, H>(
+    map: &mut SecondaryMap<K, BTreeMap<I, H>>,
+    key: K,
+    item: I,
+    held: H,
+) {
+    if !map.contains_key(key) {
+        map.insert(key, BTreeMap::new());
+    }
+    map[key].entry(item).or_insert(held);
+}
+
 fn keep_once<K: slotmap::Key, V: PartialEq>(map: &mut SecondaryMap<K, Vec<V>>, key: K, item: V) {
     if !map.contains_key(key) {
         map.insert(key, Vec::new());

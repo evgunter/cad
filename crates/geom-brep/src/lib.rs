@@ -143,6 +143,7 @@ pub mod plane_gap;
 pub mod polygon_orientation;
 pub mod props;
 pub mod quartic;
+pub mod recorded;
 pub mod recourse;
 pub mod roots;
 pub mod row_contact;
@@ -162,6 +163,7 @@ pub use carrier_eq::{
     ConsumedExtent, CylinderPairData, carrier_eq,
 };
 pub use carrier_net::CarrierEnclosureRefusal;
+pub use recorded::{DecidedBy, Recorded};
 pub use carrier_pose::{
     CarrierPose, CarrierPoseRefusal, Directions, Nest, POSE_AXES_PARALLEL, POSE_AXIS_ALONG_PLANE,
     POSE_PLANES_FACING, POSE_PLANES_PARALLEL, POSE_ROUND_LARGER, POSE_ROUND_SIDE, PlanePair,
@@ -319,6 +321,7 @@ pub use pcurve_cache::{
     chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_inf, chart_stretch_sup,
     chart_stretch_sup_v, chart_sup_arms_at, check_channels, harmonic_form_of, harmonic_range,
     incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal, read_edge_incidence,
+    read_edge_incidence_held, read_point_incidence_held,
     read_incidence, read_point_incidence, reads_singular_ends, ruling_miss, spline_net_closes,
 };
 pub use plane_eq::{PlaneDesc, PlaneRung, oriented_plane_eq};

@@ -99,15 +99,17 @@ fn checked(rim: &Rim, surface: &Surface<Interval>) -> Origin {
         band(),
     );
     let facts = Facts::of(&kept, face(1), std::slice::from_ref(rim), &BTreeMap::new());
-    let on_plane = facts.on_plane.contains(&rim.key);
+    let held = facts.on_plane.get(&rim.key);
     assert_eq!(
-        on_plane,
+        held.is_some(),
         finding.is_none(),
         "kept where check 5 finds nothing"
     );
     Origin {
         at: anchored::Anchor::Through(rim.key),
-        on_plane,
+        on_plane: held.is_some(),
+        held: held.copied().flatten(),
+        pin: None,
     }
 }
 
@@ -318,6 +320,13 @@ fn a_corner_that_is_not_the_origin_is_read_by_its_value() {
 /// edge 1 which check 5 reads on the plane, is signed at `δ = 10⁻³` and
 /// at one member, with the frame's origin far and near; its value alone
 /// does not settle it. Red if the frame's part is read over the family.
+///
+/// Where a frame's rounding is not exactly zero the read refuses the
+/// corner ([`AnchorRefused::FrameNotARotation`]) rather than read it by
+/// value. Nothing reaches that refusal today: the read is at `Interval`,
+/// an enclosure scalar, where every mint of a `RigidMotion` encloses a
+/// rotation at each member and its rounding is zero by its witness, a
+/// fixture's stated entries included.
 #[test]
 fn a_corner_placed_through_a_turning_frame_is_read_per_member() {
     let w = 4e-3 * eps().sqrt();
@@ -454,7 +463,7 @@ fn a_corner_read_zero_whose_sector_turns_through_the_plane_is_not_signed() {
         ];
     }
     assert!(
-        corner_on_its_anchor(&psi, &p, (Side::XLo, Side::YLo)),
+        corner_on_its_anchor(&psi, &p, (Side::XLo, Side::YLo), band()).unwrap_or(false),
         "the corner itself is read zero in parts"
     );
     assert!(
@@ -483,16 +492,19 @@ fn floor(gap: f64, lift: f64) -> (Surface<Interval>, Boundary) {
     let on_plane = boundary
         .edges
         .iter()
-        .filter(|r| checked(r, &surface).on_plane)
-        .map(|r| r.key)
+        .filter_map(|r| {
+            let read = checked(r, &surface);
+            read.on_plane.then_some((r.key, read.held))
+        })
         .collect();
     let mut kept = crate::Tier3Facts::<Interval>::default();
     for (&v, &p) in &boundary.vertices {
         crate::validate::vertex_on_plane(&mut kept, (face(1), v), p, &surface, band());
     }
+    let read = Facts::of(&kept, face(1), &[], &BTreeMap::new());
     let facts = boundary.facts.as_mut().expect("the fixture's runs");
     facts.on_plane = on_plane;
-    facts.vertices_on_plane = kept.vertices_on_plane(face(1)).iter().copied().collect();
+    facts.vertices_on_plane = read.vertices_on_plane;
     (surface, boundary)
 }
 
@@ -591,7 +603,7 @@ fn the_read_is_reached_through_the_presentation() {
             for q in py.pieces() {
                 for (psi, on) in planes_through(&x, &y, &near, p, q) {
                     at_the_vertex.push((
-                        corner_on_its_anchor(&psi, p, (s, t)),
+                        corner_on_its_anchor(&psi, p, (s, t), band()).unwrap_or(false),
                         sign_on(&psi, Some(&on), p, Some(q), band()).is_some(),
                     ));
                 }
@@ -617,4 +629,153 @@ fn the_read_is_reached_through_the_presentation() {
         read(1, 0.0).iter().all(|&(parts, signed)| parts && signed),
         "folded off rim 1: the origin is spelled from rim 1, read in parts and signed"
     );
+}
+
+/// The plane through vertex 1 alone ([`anchored::Anchored::at`]), at
+/// `rim`'s end and with the normal of the plane built through `rim`,
+/// listing the vertex alone: the separator the vertex-alone arm builds.
+fn at_the_vertex(rim: &Rim) -> (Psi, On) {
+    let (through, _) = built_through(rim);
+    let plane = anchored::Anchored::at(vertex(1), end_of(rim), through.n());
+    let on = On {
+        vertices: vec![vertex(1)],
+        ..On::default()
+    };
+    (Psi::Anchored(plane), on)
+}
+
+/// `rim`'s corner piece spelled from its own end, read under the vertex's
+/// plane with check 5's residual `held` and its end pin `pin` recorded.
+fn spelled_from_the_edge<'a>(
+    surface: &'a Surface<Interval>,
+    rim: &Rim,
+    held: geom_brep::Recorded<Interval>,
+    pin: geom_brep::Recorded<Interval>,
+) -> Presented<'a> {
+    let from = Origin {
+        at: anchored::Anchor::Through(rim.key),
+        on_plane: true,
+        held: Some(held),
+        pin: Some(pin),
+    };
+    corner_piece(surface, end_of(rim), from)
+}
+
+/// A residual recorded as `by` decided it, its value `[0, x·ε]`.
+fn recorded(x: f64, by: geom_brep::DecidedBy) -> geom_brep::Recorded<Interval> {
+    geom_brep::Recorded::stated(Interval::from_bounds(0.0, x * eps()), by)
+}
+
+/// **A corner spelled from the shared edge, under the vertex's plane, is
+/// settled by the composed bound where its value is not** (row (h)): the
+/// family of the first row, its corner spelled from edge 1's end and read
+/// under the plane through vertex 1 alone. Between them lie two recorded
+/// residuals, check 5's on the plane and edge 1's end pin at the vertex.
+/// The value reads the family's turn and does not settle at `δ = 10⁻³`.
+/// With an identity and a value read `[0, ε/2]` recorded, the sum is
+/// within the band and the corner is signed; the same plane claiming
+/// nothing ([`anchored::Anchored::bare`]) is read by its value and signs
+/// nothing. Red if the composed read is not reached, or reads its sum
+/// past the band.
+#[test]
+fn a_corner_spelled_from_the_shared_edge_under_the_vertex_plane_is_settled_by_the_composed_bound() {
+    use geom_brep::DecidedBy::{Identity, Value};
+    let surface = plane();
+    let rim = edge_one(1e-3, 0.0);
+    let (psi, on) = at_the_vertex(&rim);
+    let p = spelled_from_the_edge(&surface, &rim, recorded(0.0, Identity), recorded(0.5, Value));
+    let value = psi.corner_value(p.corner(Side::XLo, Side::YLo)).unwrap();
+    assert!(
+        !is_zero(value / psi.gradient_norm(), band()),
+        "the corner's value {value:?} does not settle it"
+    );
+    assert!(
+        sign_on(&psi, Some(&on), &p, None, band()).is_some(),
+        "the composed bound signs the corner"
+    );
+    let Psi::Anchored(plane) = psi else {
+        unreachable!("an anchored plane")
+    };
+    assert!(
+        sign_on(&plane.bare(), Some(&on), &p, None, band()).is_none(),
+        "with no claim the corner is read by its value"
+    );
+}
+
+/// **Each residual enters the sum as its decision kind counts it, and the
+/// sum is decided once at the band** (rows (h)): the composed read of the
+/// row above over check 5's residual and the end pin, each recorded `[0,
+/// x·ε]` as an identity, a value read or a pass at the band. An identity
+/// counts nothing however wide its value; a value read counts its
+/// enclosure; a pass counts the band. Two value reads of `0.4ε` sign and
+/// two of `0.6ε` do not; a pass beside an identity signs, beside a value
+/// read of `0.1ε` it does not, and two passes never do. Red if a pass
+/// counts as nothing (the last two sign), or an identity counts its
+/// value (the first refuses).
+#[test]
+fn each_recorded_residual_enters_the_sum_as_its_kind_counts_it() {
+    use geom_brep::DecidedBy::{Band, Identity, Value};
+    let surface = plane();
+    let rim = edge_one(1e-3, 0.0);
+    let (psi, on) = at_the_vertex(&rim);
+    for ((x, by), (y, also), signs) in [
+        ((2.0, Identity), (0.5, Value), true),
+        ((0.4, Value), (0.4, Value), true),
+        ((0.6, Value), (0.6, Value), false),
+        ((1.0, Band), (0.0, Identity), true),
+        ((1.0, Band), (0.1, Value), false),
+        ((1.0, Band), (1.0, Band), false),
+    ] {
+        let p = spelled_from_the_edge(&surface, &rim, recorded(x, by), recorded(y, also));
+        assert_eq!(
+            sign_on(&psi, Some(&on), &p, None, band()).is_some(),
+            signs,
+            "check 5 {x}ε as {by:?}, the pin {y}ε as {also:?}: the corner is signed"
+        );
+    }
+}
+
+/// **Check 5 keeps the residual it decided, with how it was decided**
+/// ([`crate::Tier3Facts::on_plane`]): a line on the plane `z = 0`, read by
+/// [`crate::validate::edge_on_plane`] at a point scalar and at an
+/// enclosure scalar. At `f64` its zero is a pass at the band; at
+/// `Interval` it is a value read, the enclosure of the line's farthest
+/// distance from the plane, here exactly zero. Red if the record's kind
+/// is not its scalar's, or no record is kept.
+#[test]
+fn check_five_keeps_its_residual_with_how_it_was_decided() {
+    fn kept<T: geom_core::Decide + geom_core::CertifiedEnclosure>(
+        lift: f64,
+    ) -> Option<geom_brep::Recorded<T>> {
+        let f = |x: f64| T::from_f64(x);
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(f(0.0), f(0.0), f(0.0)),
+                Vec3::new(f(0.0), f(0.0), f(1.0)),
+                Vec3::new(f(1.0), f(0.0), f(0.0)),
+            ),
+        };
+        let line = Curve3::line(
+            Point3::new(f(0.0), f(0.0), f(lift)),
+            geom_core::UnitVec3::checked(Vec3::new(f(0.6), f(0.8), f(0.0))),
+        );
+        let mut facts = crate::Tier3Facts::<T>::default();
+        let finding = crate::validate::edge_on_plane(
+            &mut facts,
+            (face(1), edge(1)),
+            &line,
+            (f(0.0), f(1.0)),
+            &plane,
+            band(),
+        );
+        assert!(finding.is_none(), "the line is on the plane");
+        let (_, held) = facts.on_plane(face(1)).next().expect("kept");
+        *<T as geom_core::CertifiedEnclosure>::held(held)
+    }
+    let at_f64 = kept::<f64>(0.0).expect("a record");
+    assert_eq!(at_f64.by(), geom_brep::DecidedBy::Band, "a pass at the band at f64");
+    let at_interval = kept::<Interval>(0.0).expect("a record");
+    assert_eq!(at_interval.by(), geom_brep::DecidedBy::Value, "a value read at Interval");
+    let charge = at_interval.charge(band());
+    assert!(charge.hi() == 0.0, "the value read's enclosure, {charge:?}");
 }
