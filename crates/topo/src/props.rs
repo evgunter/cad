@@ -9210,6 +9210,8 @@ mod certifying {
     use crate::AtRestBody;
 
     /// [`super::AtRestPolicy::finish_completed`].
+    // bounds: at-rest — 2026-09-02, the certified at-rest validator: reads no bracket, and carries
+    // the bound to call the validator's door
     pub(super) fn finish<T>(
         built: crate::Built<T>,
         tol: Tol,
@@ -9221,6 +9223,8 @@ mod certifying {
     }
 
     /// [`super::AtRestPolicy::finish_assembled_completed`].
+    // bounds: at-rest — 2026-09-02, the certified at-rest validator: reads no bracket, and carries
+    // the bound to call the validator's door
     pub(super) fn finish_assembled<T>(
         assembled: crate::CompletedAssembled<T>,
         tol: Tol,
@@ -9233,6 +9237,8 @@ mod certifying {
     }
 
     /// [`super::AtRestPolicy::census_at_rest`].
+    // bounds: at-rest — 2026-09-02, the certified at-rest validator: reads no bracket, and carries
+    // the bound to call the validator's door
     pub(super) fn census<T>(
         body: &AtRestBody<T>,
         // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
@@ -9248,6 +9254,8 @@ mod certifying {
     }
 
     /// [`super::AtRestPolicy::flush_at_rest`].
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: reads no bracket, and carries the
+    // bound to call the census's BVH pre-filter
     pub(super) fn flush<T: super::AtRestPolicy + geom_core::Bounds>(
         body: &Body<T>,
         group: &dyn Fn(crate::SolidKey) -> Option<u32>,
