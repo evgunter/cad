@@ -4998,7 +4998,12 @@ fn measured_allowance<T: geom_core::Certifies>(
 /// on, the low end of `a` moved a turn ([`injective::turned`]). Every
 /// other window, and a canonical turn on a face with no seam, is `w`,
 /// its far end outward.
-fn seam_start(surface: &Surface<Interval>, boundary: &Boundary, axis: Axis, w: (f64, f64)) -> (f64, f64) {
+fn seam_start(
+    surface: &Surface<Interval>,
+    boundary: &Boundary,
+    axis: Axis,
+    w: (f64, f64),
+) -> (f64, f64) {
     if !injective::periodic(surface, axis) || w != full_turn() {
         return w;
     }
@@ -5012,7 +5017,12 @@ fn seam_start(surface: &Surface<Interval>, boundary: &Boundary, axis: Axis, w: (
             .collect();
         (ats.len() == 2 && ats[0].is_certified()).then(|| ats[0])
     });
-    seam.map_or(w, |at| (at.hi(), injective::turned(Interval::from_bounds(at.lo(), at.lo()), 1.0).lo()))
+    seam.map_or(w, |at| {
+        (
+            at.hi(),
+            injective::turned(Interval::from_bounds(at.lo(), at.lo()), 1.0).lo(),
+        )
+    })
 }
 
 /// **Which carriers are admitted, and the argument for each window.**
@@ -5238,7 +5248,10 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
         return unsupported("a face whose carrier window is not a finite rectangle");
     }
     let (u, v) = if matches!(region, Region::Trimmed) {
-        (seam_start(&charted, &boundary, Axis::U, u), seam_start(&charted, &boundary, Axis::V, v))
+        (
+            seam_start(&charted, &boundary, Axis::U, u),
+            seam_start(&charted, &boundary, Axis::V, v),
+        )
     } else {
         (u, v)
     };

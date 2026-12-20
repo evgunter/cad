@@ -2839,8 +2839,9 @@ pub(crate) fn whole_turn(lo: f64, hi: f64) -> bool {
 /// [`lens_parts`] encloses the bend over.
 const PIECES: usize = 64;
 
-/// **A few ulps of `x`**, never less than a few of 1: the slack the
-/// touch, the cover and the reach read a cell's side with, where a line
+/// **A few ulps of `x`**, never less than a few of 1: the slack main's
+/// vacuous touch and the cover's want read a cell's side with (each
+/// kept, and named where it is read), where a line
 /// placed by whole turns, or an edge's end read as its joint's enclosure,
 /// can pass a side the walk cut at another reading of the same value by
 /// a rounding. Every reading that grants it is an ε concession and says
@@ -3838,10 +3839,10 @@ fn chart_corners(b: &Boundary) -> BTreeMap<VertexKey, [HalfLine<'_>; 2]> {
 /// where the face lies on three of its quadrants: an edge runs from the
 /// vertex away from the side of the other's line the face is on
 /// (decided). It is **in the cell** where its line on `axis`, moved by
-/// whole turns to the cell on a periodic axis, lies inside the cell past
-/// the touch ([`few_ulps`]), and its other line inside the cell or on
-/// its side up to the touch: a reflex corner on a cell's side (or a
-/// rounding inside it) is cut at its line across that side, which puts
+/// whole turns to the cell on a periodic axis, has its enclosure
+/// strictly inside the cell, and its other line's enclosure meets the
+/// cell's closed span: a reflex corner on a cell's side (or a rounding
+/// inside it) is cut at its line across that side, which puts
 /// the vertex on the halves' common side as well; whether a half then
 /// reads it as a corner is the presentation's ([`rect_corners`]), and
 /// where it does not the half is split again.
@@ -3852,14 +3853,12 @@ fn chart_corners(b: &Boundary) -> BTreeMap<VertexKey, [HalfLine<'_>; 2]> {
 /// leaves a strip of slack beside the face's edge.
 ///
 /// The bound on the face's side: the half of the cell on that side
-/// has the whole enclosure of the line at or outside its side, so the
-/// line is that side ([`on_cell_side`]), and at `f64` the bound is the
-/// stored value. The other half holds the enclosure, so it reaches past
-/// the true line onto the face's side by up to the enclosure's width.
-/// That holds only where the enclosure is within the touch of the cut
-/// ([`line_on_side`], the presentation's own test, on the face-side
-/// half); a line enclosed wider stays inside that half at every depth,
-/// so no corner of it is cut and the cell is halved at its midpoint.
+/// has the line's enclosure holding its side, so the line is that side
+/// ([`on_cell_side`]), and at `f64` the bound is the stored value. The
+/// other half has its side at that bound too, inside the enclosure, so
+/// it reads the line as its side as well, whatever the enclosure's
+/// width; it reaches past the true line onto the face's side by up to
+/// that width, which the presentation reads ([`rect_corners`]).
 ///
 /// The corner's edge along the line may run on to a convex corner the
 /// cell also holds. The half the face leaves at the line then holds
@@ -3919,17 +3918,7 @@ pub(crate) fn corner_cut(
             }
             let at = inside(held, at)?;
             let above = side? > 0.0;
-            let cut = if above { at.hi() } else { at.lo() };
-            // The half on the face's side reads the line as its side
-            // only where the line's whole enclosure is within the touch
-            // of the cut; a wider one stays inside that half at every
-            // depth, so the cell is halved instead.
-            let half = if above { (cut, hi) } else { (lo, cut) };
-            let half = match axis {
-                Axis::U => (half, cell.1),
-                Axis::V => (cell.0, half),
-            };
-            line_on_side(at, Side::of(held, above), half).then_some(cut)
+            Some(if above { at.hi() } else { at.lo() })
         })
         .min_by(|x, y| (x - middle).abs().total_cmp(&(y - middle).abs()))
 }
@@ -4052,7 +4041,7 @@ struct Clip {
     /// each an index into the boundary's edges and which end; empty for
     /// any other side.
     ends_here: Vec<(usize, usize)>,
-    /// The line is the cell's own side, at it or outside it by the touch
+    /// The line is the cell's own side, its enclosure holding the side
     /// ([`on_cell_side`]), and its edges do not cover it: the face goes on
     /// across the line there, outside the cell ([`sides_are_the_faces`]).
     /// Set once the clips are merged; such a side carries no zero read
@@ -5482,7 +5471,10 @@ fn sheets(
         let copies: Vec<(f64, f64)> = core::iter::successors(Some(k0), |k| Some(k + 1.0))
             .take_while(|&k| k <= k1)
             .filter(|&k| {
-                let (s, e) = (wrap_by(end_enclosure(surface, b, axis, lo, false, band), k), wrap_by(end_enclosure(surface, b, axis, hi, true, band), k));
+                let (s, e) = (
+                    wrap_by(end_enclosure(surface, b, axis, lo, false, band), k),
+                    wrap_by(end_enclosure(surface, b, axis, hi, true, band), k),
+                );
                 clo.max(s.hi()) < chi.min(e.lo())
             })
             .map(|k| (wrap_by(at(lo), k).lo(), wrap_by(at(hi), k).hi()))
@@ -5511,7 +5503,14 @@ fn sheets(
 /// surface's singular set (a pole, an apex), which is a hull of many
 /// readings, never one end's enclosure, whether or not tier 3's facts
 /// name the vertex singular.
-fn end_enclosure(surface: &Surface<Interval>, b: &Boundary, axis: Axis, bound: f64, high: bool, band: Band) -> Interval {
+fn end_enclosure(
+    surface: &Surface<Interval>,
+    b: &Boundary,
+    axis: Axis,
+    bound: f64,
+    high: bool,
+    band: Band,
+) -> Interval {
     if b.posed {
         return at(bound);
     }
@@ -5529,7 +5528,11 @@ fn end_enclosure(surface: &Surface<Interval>, b: &Boundary, axis: Axis, bound: f
                     let on_singular = b.vertices.get(&e.ends[*k]).is_some_and(|&p| {
                         singular_ends(surface, b, p, band).is_some_and(|v| !v.is_empty())
                     });
-                    !on_singular && !b.facts.as_ref().is_some_and(|f| f.singular.contains(&e.ends[*k]))
+                    !on_singular
+                        && !b
+                            .facts
+                            .as_ref()
+                            .is_some_and(|f| f.singular.contains(&e.ends[*k]))
                 })
                 .map(|(_, p)| match axis {
                     Axis::U => p.x,
@@ -5538,8 +5541,16 @@ fn end_enclosure(surface: &Surface<Interval>, b: &Boundary, axis: Axis, bound: f
             line.into_iter().chain(ends)
         })
         .filter(|c| c.is_certified())
-        .filter(|c| if high { c.hi() == bound } else { c.lo() == bound })
-        .fold(at(bound), |a, c| Interval::from_bounds(a.lo().min(c.lo()), a.hi().max(c.hi())))
+        .filter(|c| {
+            if high {
+                c.hi() == bound
+            } else {
+                c.lo() == bound
+            }
+        })
+        .fold(at(bound), |a, c| {
+            Interval::from_bounds(a.lo().min(c.lo()), a.hi().max(c.hi()))
+        })
 }
 
 /// **Whether a span of the face's extent meets a cell's span on an
@@ -5943,7 +5954,7 @@ fn edge_ranges(b: &Boundary, edges: &[usize], held: Axis) -> Option<Vec<Interval
 /// where they are, else `None`.
 ///
 /// **A clip on the cell's own side cuts nothing** ([`on_cell_side`]: its
-/// line at the side or outside it, by the touch), so its edges need not
+/// line's enclosure holds the side), so its edges need not
 /// cover it. Where they do not, the face goes on across the line, outside
 /// the cell, and the cell up to the side is still the face's: that clip
 /// is open. It is the cell at a reflex corner whose vertex lies on the
@@ -7603,9 +7614,9 @@ struct RectCorner {
 /// **The rectangle's corners at shared vertices**: each of
 /// `near_vertices` that is a chart corner of the face
 /// ([`chart_corners`]) whose two lines, placed in the cell as a clip's
-/// are ([`placed`]), are each the rectangle's side by [`on_cell_side`]'s
-/// touch: at the side or outside it by no more than [`few_ulps`]. A line
-/// inside the rectangle by any amount is no side.
+/// are ([`placed`]), are each the rectangle's side by [`on_cell_side`]:
+/// the line's enclosure holds the side. A line whose enclosure lies
+/// inside the rectangle, or outside it, by any amount is no side.
 ///
 /// Named where no clip holds the vertex ([`zero_of`]): the quadrant
 /// opposite a reflex corner, which the face holds whole while both its
@@ -23661,8 +23672,10 @@ mod presentation_rows {
     /// ends by the same enclosed turns [`placed`] moves the line by
     /// ([`wrap_by`]), so the copy's end and the placed line's bound are one
     /// value: a cell whose side is that bound overlaps the copy by
-    /// nothing. Red if the copy is moved by a rounding other than the
-    /// line's, or past it by more than [`chart_slack`].
+    /// nothing. A boundary with no facts takes no copy: its sheet on the
+    /// axis is [`Sheet::Unknown`]. Red if the copy is moved by a rounding
+    /// other than the line's, or past it by more than [`chart_slack`], or
+    /// if a copy is taken with no facts.
     #[test]
     fn a_cell_touching_a_line_misses_the_copy_of_an_extent_ending_on_it() {
         let surface = cylinder();
@@ -23676,10 +23689,12 @@ mod presentation_rows {
             let line = Interval::from_bounds(lo, hi);
             let above = Boundary {
                 extent: Some([(line.lo(), line.lo() + 1.5), (0.0, 1.0)]),
+                facts: Some(Facts::default()),
                 ..Boundary::default()
             };
             let below = Boundary {
                 extent: Some([(line.hi() - 1.5, line.hi()), (0.0, 1.0)]),
+                facts: Some(Facts::default()),
                 ..Boundary::default()
             };
             for k in [-3.0, -2.0, -1.0, 1.0, 2.0, 3.0] {
@@ -23694,6 +23709,17 @@ mod presentation_rows {
                 assert!(
                     missed(&above, (floor - 1e-3, floor)),
                     "the line {line:?} {k} turns out at {placed:?}: the cell up to it misses"
+                );
+                let bare = Boundary {
+                    facts: None,
+                    ..above.clone()
+                };
+                assert!(
+                    matches!(
+                        sheets(&surface, &bare, ((floor - 1e-3, floor), (0.2, 0.3)), band()),
+                        Ok(Sheets::On([Sheet::Unknown, _]))
+                    ),
+                    "the line {line:?} {k} turns out: with no facts no copy is taken"
                 );
                 assert!(
                     !missed(&above, (floor - 1e-3, floor + 1e-12)),
@@ -56082,13 +56108,14 @@ mod presentation_rows {
     /// **The walk cuts a cell at a reflex corner in it, and nowhere
     /// else** ([`corner_cut`]): the L's reflex corner `(1, 1)` on its
     /// face-side bound, on either axis; no cut where the cell holds only
-    /// a convex corner, nor along the line a cell's side holds within
-    /// the touch, which the cell is then cut across instead, at the
-    /// corner's other line, so each half holds it at a corner. Red if the
-    /// reflex test is dropped (the convex corner `(2, 1)` cuts), the
-    /// touch is (the corner a rounding inside the cell cuts it into a
-    /// sliver), a corner on a side is not cut across it, or a cut line
-    /// enclosed wider than the touch cuts.
+    /// a convex corner, nor along the line a cell's side holds, which the
+    /// cell is then cut across instead, at the corner's other line, so
+    /// each half holds it at a corner; a cut an ulp inside the cell, and
+    /// a wide line's cut at its bound on the face's side. Red if the
+    /// reflex test is dropped (the convex corner `(2, 1)` cuts), a line
+    /// on the side is read as inside the cell, a line an ulp inside it is
+    /// read as on its side, a corner on a side is not cut across it, or a
+    /// cut is taken at the line's other bound.
     #[test]
     fn a_cell_is_cut_at_a_reflex_corner_strictly_inside_it() {
         let l = staircase(&[
@@ -56117,28 +56144,33 @@ mod presentation_rows {
             None,
             "a convex corner is no cut"
         );
-        let touch = ((1.0f64.next_down(), 2.0), (0.0, 2.0));
+        let on = ((1.0, 2.0), (0.0, 2.0));
         assert_eq!(
-            corner_cut(&l, &s, Axis::U, touch),
+            corner_cut(&l, &s, Axis::U, on),
             None,
-            "a corner within the touch of the cell's side is on it"
+            "a corner on the cell's side is on it"
         );
         assert_eq!(
-            corner_cut(&l, &s, Axis::V, touch),
+            corner_cut(&l, &s, Axis::U, ((1.0f64.next_down(), 2.0), (0.0, 2.0))),
+            Some(1.0),
+            "a corner an ulp inside the cell cuts it"
+        );
+        assert_eq!(
+            corner_cut(&l, &s, Axis::V, on),
             Some(1.0),
             "a corner on the cell's side is cut across it"
         );
-        // The corner's `u` line enclosed wider than the touch: the half
-        // on the face's side would hold it inside at every depth, so
-        // the cell is halved instead; its thin `v` line still cuts.
+        // The corner's `u` line enclosed `2e-14` wide: the cut is at its
+        // bound on the face's side (below it), and both halves then read
+        // the line as their side; its thin `v` line still cuts.
         let mut wide = l.clone();
         if let Some(iso) = wide.edges[3].uses[0].iso.as_mut() {
             iso.at = Interval::from_bounds(1.0 - 1e-14, 1.0 + 1e-14);
         }
         assert_eq!(
             corner_cut(&wide, &s, Axis::U, whole),
-            None,
-            "a cut line wider than the touch is no side of the half"
+            Some(1.0 - 1e-14),
+            "a wide line is cut at its bound on the face's side"
         );
         assert_eq!(
             corner_cut(&wide, &s, Axis::V, whole),
@@ -56232,12 +56264,10 @@ mod presentation_rows {
     /// chart. Red if the corner is read only where two clips make it:
     /// there the zero is none.
     ///
-    /// A cell an ulp short of the lines on both axes names the corner
-    /// too, its rectangle moved out to the lines (red if the sides stay
-    /// where the cell has them: the corner would be an ulp off the
-    /// vertex). A line inside the cell by an ulp, or past the touch
-    /// outside it, names no zero (red if the touch is dropped, or read
-    /// both ways).
+    /// A cell an ulp short of the lines, or an ulp past them, names no
+    /// zero: the lines' enclosures hold no side of it, so neither line is
+    /// its side (red if a side within some slack of a line is read as on
+    /// it).
     #[test]
     fn a_cell_opposite_a_reflex_corner_names_the_corner() {
         let opposite = ((0.25, 0.5), (0.25, 0.5));
@@ -56250,16 +56280,13 @@ mod presentation_rows {
         }
         let s = sheet();
         let (down, up) = (0.5f64.next_down(), 0.5f64.next_up());
-        let got = notched_read(&s, ((0.25, down), (0.25, down)));
-        assert!(
-            matches!(got, Some((Zero::Point(Side::XHi, Side::YHi, _), r)) if r == opposite),
-            "an ulp short: the corner, the sides at the lines: {got:?}"
-        );
         for (what, cell) in [
+            ("an ulp short on both", ((0.25, down), (0.25, down))),
+            ("an ulp short on u", ((0.25, down), (0.25, 0.5))),
             ("an ulp inside on u", ((0.25, up), (0.25, 0.5))),
             ("an ulp inside on v", ((0.25, 0.5), (0.25, up))),
-            ("past the touch on u", ((0.25, 0.45), (0.25, 0.5))),
-            ("past the touch on both", ((0.25, 0.45), (0.25, 0.45))),
+            ("short of the line on u", ((0.25, 0.45), (0.25, 0.5))),
+            ("short of the lines on both", ((0.25, 0.45), (0.25, 0.45))),
         ] {
             let got = notched_read(&s, cell);
             assert!(
@@ -56490,14 +56517,15 @@ mod presentation_rows {
     }
 
     /// **A cell beside a reflex corner an ulp short of the shared line
-    /// names the corner, its rectangle moved out to the line**
-    /// ([`rect_corners`], [`present_chart_in`]): [`notched`]'s cell below
-    /// the notch starting an ulp past `u = ½` (edge 3's line, shared, on
-    /// the cell's `XLo` side by the touch) names the corner `(XLo, YHi)`,
-    /// and the rectangle's `XLo` side is moved out to `½`, so the corner
-    /// is the vertex. Red if the side stays where the cell has it.
+    /// names no corner** ([`rect_corners`], [`present_chart_in`]):
+    /// [`notched`]'s cell below the notch starting an ulp past `u = ½`
+    /// (edge 3's line, shared) has no side in the line's enclosure, so
+    /// the line is no side of it and the cell is presented as it stands,
+    /// with no zero. Red if a side within some slack of the line is read
+    /// as on it (the corner `(XLo, YHi)` named, the side moved out to
+    /// `½`).
     #[test]
-    fn beside_a_reflex_corner_an_ulp_short_names_the_corner_moved_out() {
+    fn beside_a_reflex_corner_an_ulp_short_names_no_corner() {
         let cell = ((0.5f64.next_up(), 0.75), (0.25, 0.5));
         let got = presented_near(
             &sheet(),
@@ -56510,10 +56538,7 @@ mod presentation_rows {
                 _ => None,
             },
         );
-        assert!(
-            matches!(got, Some((Zero::Point(Side::XLo, Side::YHi, _), r)) if r == ((0.5, 0.75), (0.25, 0.5))),
-            "{got:?}"
-        );
+        assert!(matches!(got, Some((Zero::None, r)) if r == cell), "{got:?}");
     }
 
     /// **A cylinder face's reflex corner of a ruling and a parallel**, at
@@ -60028,7 +60053,7 @@ mod posed_rows {
             ]),
             extent: Some([(phi - 1.0, phi + 1.0), (lat - 0.5, top)]),
             outer: None,
-            facts: None,
+            facts: Some(Facts::default()),
             posed: false,
         })
     }
@@ -60173,7 +60198,7 @@ mod posed_rows {
             ]),
             extent: Some([(PI - 0.1, qu + 0.1), (qv - 0.1, a + 0.1)]),
             outer: None,
-            facts: None,
+            facts: Some(Facts::default()),
             posed: false,
         });
         for cell in [
@@ -60508,7 +60533,7 @@ mod margin_rows {
                 .collect(),
             extent: None,
             outer: None,
-            facts: None,
+            facts: Some(Facts::default()),
             posed: false,
         }
         .with_runs()
@@ -60663,7 +60688,7 @@ mod margin_reach_rows {
             vertices: vertices.iter().map(|&(k, p)| (key(k), pa(p))).collect(),
             extent: None,
             outer: None,
-            facts: None,
+            facts: Some(Facts::default()),
             posed: false,
         }
         .with_runs()
@@ -62578,7 +62603,7 @@ mod focal_rows {
             ]),
             extent: Some([(corner.0, corner.0 + 1.5), (corner.1 - 0.2, corner.1 + 1.0)]),
             outer: None,
-            facts: None,
+            facts: Some(Facts::default()),
             posed: false,
         };
         (b, corner)
@@ -62752,7 +62777,7 @@ mod focal_rows {
                 ),
             ]),
             outer: None,
-            facts: None,
+            facts: Some(Facts::default()),
             posed: false,
         };
         let v = (corner.1 - 0.01, corner.1 + 0.005);
@@ -62833,7 +62858,7 @@ mod focal_rows {
                 ),
             ]),
             outer: None,
-            facts: None,
+            facts: Some(Facts::default()),
             posed: false,
         }
         .with_runs();
@@ -62891,7 +62916,7 @@ mod focal_rows {
             ]),
             extent: None,
             outer: None,
-            facts: None,
+            facts: Some(Facts::default()),
             posed: false,
         }
         .with_runs();
@@ -62962,7 +62987,7 @@ mod focal_rows {
             ]),
             extent: Some([(0.3, corner.0), (far.1, corner.1)]),
             outer: None,
-            facts: None,
+            facts: Some(Facts::default()),
             posed: false,
         };
         (b, corner)
@@ -63029,7 +63054,7 @@ mod focal_rows {
             ]),
             extent: Some([(start.0, far.0), (corner.1, far.1)]),
             outer: None,
-            facts: None,
+            facts: Some(Facts::default()),
             posed: false,
         };
         let u = (corner.0 - 0.01, corner.0 + 0.03);
@@ -63097,7 +63122,7 @@ mod focal_rows {
             ]),
             extent: Some([(start.0 - 0.3, corner.0 + 0.1), (corner.1, corner.1 + 0.5)]),
             outer: None,
-            facts: None,
+            facts: Some(Facts::default()),
             posed: false,
         };
         let s = cone();
