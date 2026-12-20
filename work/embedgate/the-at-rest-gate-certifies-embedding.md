@@ -1852,7 +1852,7 @@ They are grouped below by the first refusal their panic text names. The ε rows 
 
 **"whether the boundary meets itself is undecided", or `Budget`: 35**
 
-- `editor-core names::emit_sweep::tests::a_loft_with_pinned_corners_is_named_whole` (1E-06, 1E-12, default)
+- `editor-core names::emit_sweep::tests::a_loft_with_pinned_corners_is_named_whole` (1E-06, 1E-12, default): passes at the default ε on main's merge (PR 9689), which takes EMBED's spline-wall certificate (PR 9654)
 - `editor-core::all intent_s6_c_trace::the_union_records_the_constructed_tangency_proven_by_its_heading` (1E-06, 1E-12, default)
 - `editor-core::all intent_s6_d_tangency::a_boss_on_a_revolved_band_is_unproven` (1E-06, 1E-12, default)
 - `editor-core::all intent_s6_d_tangency::a_boss_traced_off_the_walls_axis_is_tangent_by_construction` (1E-06, 1E-12, default)
@@ -1886,7 +1886,7 @@ They are grouped below by the first refusal their panic text names. The ε rows 
 - `sweep::all band_turn_overrun_fillet_model::the_model_reads_the_box_corner_by_hand_and_every_witness` (1E-12)
 - `sweep::all blend_junction_verdict::a_band_crossing_a_period_cut_carries_on_as_one_face` (1E-12)
 - `sweep::all contact_edge_must_carry::the_contact_recourse_is_followable_at_each_site_kind` (1E-12)
-- `sweep::all pinned_corners_at_the_loft_door::a_sweep_turning_about_a_profile_edge_builds_its_wedge` (1E-12)
+- `sweep::all pinned_corners_at_the_loft_door::a_sweep_turning_about_a_profile_edge_builds_its_wedge` (1E-12): passes at the default ε on main's merge (PR 9689); its 1e-12 leg was not re-run
 
 **Held by EMBEDCORNER's concave-crease row (2026-12-20): 19 of these 35.**
 The 9 `intent_s6_d_tangency` and 10 `intent_s6_e_traced_on_a_face` rows above are the

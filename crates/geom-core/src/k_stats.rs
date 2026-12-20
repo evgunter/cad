@@ -630,8 +630,10 @@ pub fn straddle<N: Names>(name: N, lower: Decided, upper: Decided, band: Band) -
     name.escalation(source, Mint(()))
 }
 
-/// **One check named for the recorder and NOT logged**: [`unlogged`]
-/// around a single classification. Its sites are a ruled decision that
+/// **One check named for the recorder and NOT logged**: a single
+/// classification under an unlogged frame that keeps its escalations
+/// alone (`scope::unlogged_escalations`), which reach no frame of the
+/// caller's outside an attempt. Its sites are a ruled decision that
 /// is not part of what a certificate states, such as `geom_brep`'s
 /// pcurve schedule on a `Harmonic` row, which cross-checks check 4's
 /// closed form at the driver's point witness and not at the box leaf
@@ -763,7 +765,7 @@ impl<R> Unanswered<R> {
 /// one ended undecided on the first: a claim of [`AttemptEnd::Unread`]
 /// or [`AttemptEnd::Unsettled`] does not hide the reading. A reading
 /// whose escalation a definite reading superseded inside the attempt
-/// ([`splice_superseded`], a ladder answering past a kept rung) is not
+/// ([`splice_superseded`](crate::scope::splice_superseded), a ladder answering past a kept rung) is not
 /// in the frame, and the answer does not rest on it.
 ///
 /// **What is recorded**: the answer, once; of the answering attempt, its
@@ -807,9 +809,10 @@ impl<R> Unanswered<R> {
 /// carried from another run): the door takes it at its word, as the
 /// ending and, where it is the first, as the question's escalation's
 /// margin; nothing checks where it came from. A [`check_unlogged`]
-/// inside a [`choose`] or [`unlogged`] scope inside an attempt hands its
-/// escalation to that scope's bracket, the innermost, which the scope
-/// drops: the attempt does not see it, and an answer may stand past it.
+/// inside a [`choose`] or [`unlogged`] scope inside an attempt finds
+/// that scope's frame, the innermost, keeping nothing, so its hand-on is
+/// refused there (`scope::hand_on_in_attempt`): the attempt does not see
+/// the escalation, and an answer may stand past it.
 /// Such a nesting is a reading taken inside a choice, which the door
 /// cannot tell from a choice's own decision
 /// (`work/attempts/a-check-unlogged-nested-in-a-choice-scope-inside-an-attempt-is-dropped-with-that-scope.md`).

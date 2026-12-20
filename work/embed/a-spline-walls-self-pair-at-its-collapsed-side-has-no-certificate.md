@@ -165,6 +165,15 @@ side to its vertex near a touching pair"). They are this row's:
   (`crates/editor-core/src/names/emit_sweep.rs:1226`, "wedge: the loft
   builds"), in the closure job.
 
+On EMBEDGATE's merge of main into the gate (PR 9689, 2026-12-20), which
+takes this row's certificate (PR 9654), at the default ε and dev profile,
+eight of the nine pass: the six `pinned_corners_build` rows,
+`a_sweep_turning_about_a_profile_edge_builds_its_wedge`, and
+`a_loft_with_pinned_corners_is_named_whole`.
+`a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one`
+was still running after 1,020 s, and was stopped. It moved to EMBEDGATE's
+`a-joint-pinned-in-one-slab-only-runs-past-seventeen-minutes-on-the-gate-after-mains-merge`.
+The 1e-6 and 1e-12 legs were not re-run.
 
 ## Re-measured (2026-12-20, EMBED measurement lane)
 

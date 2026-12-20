@@ -59,6 +59,8 @@ the lantern reads 1166 and 2692 against the pins 826 and 1860. That is PR
 `10dca666b7` with only the demos root's `max_decisions` fix. It is this
 row's red, carried. No gate row is filed.
 
+That carry ends with EMBEDGATE's merge of main (PR 9689, 2026-12-20),
+which takes the re-bless below onto the gate.
 
 ## Closed (GREEN, lane C, `green/lily-and-window-oracle`, PR 9524, 2026-12-17): re-blessed, PR 9335 explains it
 

@@ -196,8 +196,11 @@ thread_local! {
 
 /// **What one frame keeps of the decisions taken under it.** A
 /// [`Bracket`] keeps all of them: its reader reads them. An [`unlogged`]
-/// scope drops everything it records unread, so its frame keeps nothing,
-/// and [`unlogged_but_escalations`]'s keeps the escalations it may relog.
+/// scope drops everything it records unread, so its frame keeps nothing;
+/// [`unlogged_but_escalations`]'s keeps the escalations it may relog, and
+/// [`unlogged_escalations`]'s (the one frame of
+/// [`check_unlogged`](crate::k_stats::check_unlogged)) keeps the
+/// escalations it may hand on inside an attempt of the reader door.
 /// The frame still exists, so a decision under it reaches no frame
 /// outside it either, and a [`detached`] run under it still keeps all of
 /// its own, since a caller may read its recording; spliced here, it is
