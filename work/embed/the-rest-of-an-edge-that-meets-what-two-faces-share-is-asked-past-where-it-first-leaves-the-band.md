@@ -6,7 +6,7 @@ status: dispatched
 opened: 2026-12-14
 priority: P1
 branch: embed/rest-of-an-edge
-blocked_on: [placement-decides-at-the-trims-certified-error-in-both-steps]
+blocked_on: [a-rest-parted-from-the-other-face-only-through-its-trim-spends-its-cuts-beside-the-head, a-rests-head-stops-short-where-the-faces-feet-lie-in-a-sliver-beside-its-trim, the-rest-ask-at-box-scalars-needs-the-edge-read-correlated-with-the-other-faces-carrier]
 ---
 
 
@@ -106,4 +106,9 @@ topo. The failures fall into four groups.
   what `[topology.tiers]` asks for, so those rows change with the
   wiring.
 
-The wiring waits on the first three.
+The wiring waits on the first three, each its own row (EMBED orchestrator, 2026-12-20):
+- `a-rest-parted-from-the-other-face-only-through-its-trim-spends-its-cuts-beside-the-head` (P1);
+- `a-rests-head-stops-short-where-the-faces-feet-lie-in-a-sliver-beside-its-trim` (P1, design);
+- `the-rest-ask-at-box-scalars-needs-the-edge-read-correlated-with-the-other-faces-carrier` (P2). When the wiring lands, the ask stands down at box scalars until that row is done.
+
+The fourth group's row updates (the whole turned slab, the band-thin face) ride the wiring PR.
