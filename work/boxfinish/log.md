@@ -4442,3 +4442,18 @@ Closing the door fires its triggers. The 23 rows parked on it alone open. Of its
 - `code-docs-and-design-pages-off-pr-7852s-diff-...` stands on its own, open: the PR changed no design page, so those re-wordings are still owed.
 
 The merged tree (main `c9c9097097`'s merge) passes the door's 33 rows and `certified_endpoint_census` locally.
+
+## 2026-12-20 05:30 UTC: reader door lands (PR 8457)
+
+The third pass came in at 05:05Z (head `cc3bf2640f`). M1 and M5 were re-measured over 86 rows on the final head, 16 and 11 red; the ±0.2 row is green under both at its new pin, so it needs no new row. `k_stats::unlogged_but_escalations` joined the named items. The read-back merge is sound: `seg::read_back_line`'s `check_unlogged` is marked a refusal (F24), since an undecided miss goes to path's door as an escalation, which refuses on it.
+
+Hosted run 50568271561: every job green but the slow set, 292 of 294. Both reds are main's, each with an open GREEN row.
+
+Main had moved under it again (PR 8459), so the orchestrator merged main. In `clippy.toml` both sides' named items were kept; `system-libm-scopes.counts` was recounted from the merged tree (`crates/editor-core/src/eval/mod.rs` 7 = main's 5 + the door's 2). Every gate, and clippy at `--all-targets --all-features -D warnings`, were run on the result before merging.
+
+Tracker:
+- The three rows parked on it alone are open: the one-sided test inside a search, the ray within an edge's band, and the foot's gap with the solid rays and the pair walk.
+- `a-parted-leaf-panics-once-its-known-causes-are-closed` keeps waiting on its three causes still live.
+- PR 9097's kinds 2 and 3 are no longer waiting on this unit.
+
+The tally is 1, R1 over R2 (the acceptance row that could not fail), as the blind coding confirms. The orchestrator's pre-note had read it as bilateral; the row says so.

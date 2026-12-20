@@ -5933,6 +5933,7 @@ fn sphere_boundary<T: Decide>(
                 // no great circle is either a small circle ON the sphere,
                 // which is no iso curve of the chart, or a circle off it:
                 // the incidence is decided on that path only.
+                // reader_door: refusal — any miss ends in a refusal; a decided one is read on only to name the better one
                 if let Err(miss) = require_zero(
                     "props_meridian_great",
                     Margin::of((c_c - center).norm().max((r_c - radius).abs())),
@@ -7017,6 +7018,7 @@ fn torus_classify<'a, T: Decide>(
                 // it is off the torus; decided not (a Villarceau circle), on
                 // it and no rim; undecided, the escalation is the answer.
                 let rim = || crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever();
+                // reader_door: refusal — any miss ends in a refusal; a decided one is read on only to name the better one
                 if let Err(miss) = require_zero(
                     "props_rim_fit",
                     Margin::levered((sin_v.powi(2) + cos_v.powi(2)).sqrt() - T::one(), tube_arm),
