@@ -637,9 +637,14 @@ pub(crate) fn NO_CURVATURE<T: Decide>() -> T {
 /// `vtxfac`'s on-edge resolution and `recl::resolve_bisector_graze`
 /// refuse it.
 ///
-/// A charge decided Zero ties the bound, and the tie is read one order
-/// down by its jet ([`crate::bound_side::TiedBy::Charge`]); a charge in
-/// the band escalates. Neither is a first-order guess.
+/// A charge decided Zero ties the bound
+/// ([`crate::bound_side::TiedBy::Charge`]), and here the tie descends by
+/// its jet, refusing where that reads no side; a charge in the band
+/// escalates. The vertex-pair passes do not read a bound this way: they
+/// take [`side_read`], where a bound with a curve behind it reads by its
+/// departure ([`departure_side`]), and one the departure does not read
+/// falls, against a carried face, to [`charged_read`], which refuses a
+/// tie the charge made rather than descend it ([`charge_tie`]).
 pub(super) fn datum_code<T: Decide>(
     dir: Vec3<T>,
     reach: BoundSupport<T>,
