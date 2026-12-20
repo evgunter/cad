@@ -234,7 +234,7 @@ fn prism(profile: &[(f64, f64)]) -> Body<f64> {
         &mut body,
         profile,
         (0.0, 1.0),
-        |x, y, z| Point3::new(x, y, z),
+        Point3::new,
         FaceGeometry::Certified,
         tol(),
     );

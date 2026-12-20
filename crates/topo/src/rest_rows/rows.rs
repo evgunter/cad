@@ -282,6 +282,8 @@ fn what_the_rests_come_to() {
 }
 
 /// One body's line of [`what_the_rests_come_to`].
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: a measurement that reads no
+// bracket; the bound carries the body to the census and the verdict door, which read it
 fn report<
     S: geom_core::Certifies
         + geom_core::CertifiedBounds

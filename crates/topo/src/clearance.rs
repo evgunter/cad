@@ -465,6 +465,8 @@ macro_rules! rests_of_at {
 
 /// Each face's rests against the other, over two windows: the heads by
 /// [`part_distance::split`], and the rest asked as a part is.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
+// bracket; the bound carries the windows to the region memo, which reads them
 #[cfg(test)]
 fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
     x: &Window<'_, T>,
@@ -509,11 +511,7 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
             let (read, paid_run) = match split {
                 Split::Rest { span: (a, b), .. } => {
                     let (read, run) = part_distance::read_to_face(
-                        &PartAt::Edge(
-                            rest.carrier,
-                            // from_f64: concrete — the cut's parameters, exact f64 places
-                            (Interval::from_f64(a), Interval::from_f64(b)),
-                        ),
+                        &PartAt::Edge(rest.carrier, (Interval::from_f64(a), Interval::from_f64(b))),
                         face,
                         theirs,
                         &mut regions,
@@ -543,6 +541,8 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// **Every rest of every pair of `body`'s faces that share an edge or a
 /// vertex, read** (test support): each pair's windows built as the walk
 /// builds them, at `band`. A pair whose window is not built is skipped.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
+// bracket; the bound carries the body to window_of and the region memo, which read it
 #[cfg(test)]
 pub(crate) fn rest_census<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes>(
     body: &Body<T>,

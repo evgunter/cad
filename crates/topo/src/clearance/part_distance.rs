@@ -662,10 +662,6 @@ pub(super) fn read_to_face(
     (read, longest)
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "distance_to_face's five, the stall and where the longest paid run is kept"
-)]
 fn read_with(
     at: &PartAt<'_, Interval>,
     w: &FaceRead<'_>,
