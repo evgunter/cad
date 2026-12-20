@@ -3712,3 +3712,7 @@ Times in this entry are clock readings where given. The first three items happen
   - **9607:** both reviewers approve, and CI on `52274bd133` is all green. A last small commit, then its SR row; the record so far is on `analysis/second-reviewer/oneround/PR-9607` @ `825a800ab7`.
   - **Corner landing** (`b2a010f7b7`): topo's unit rows are restated and four mutants are red. The wedge through a collar is being bisected.
   - Re-armed for 02:30Z.
+- 01:10Z — **PR 9607: the last commit is pushed and read** (`34dbfce627`).
+  - The predating MINOR is filed in green/ (`pair-section-answers-no-section-for-a-plane-whose-origin-is-infinite-along-its-normal`). The cause: the spline/implicit hull refuses only a NaN height, so an infinite one reads Apart and counts nothing.
+  - The non-finite row runs 36 origins, and `Band::linear_at` is used at three more sites.
+  - **The SR row is drafted** (from the record @ `825a800ab7`, with tokens from each session) and goes on as the PR's last commit once run 50562579625 is green.
