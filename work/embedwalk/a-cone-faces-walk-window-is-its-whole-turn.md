@@ -55,13 +55,13 @@ ruling to drive it. The arm is one more case of `cover::ChartChannels::of`, a `u
 channel on the radius floor, behind the nappe guard. The door, the
 fold and the finisher are shared.
 
-## 2026-12-20: the cylinder's bounded side no longer needs straight images
+## 2026-12-20: the bounded side no longer needs straight images
 
-`embed/share-nothing-parts` lets a cylinder face take its loop's span
-as its window whatever its images' shapes. A cylinder's chart is
-unbounded along its axis, so a bounded face is its closed loop's
-bounded side, with no area read (`bounded_side_loops`,
-`crates/topo/src/cover.rs`).
+`embed/share-nothing-parts` reads the loop's signed chart area over
+curved harmonic images as well, enclosed piece by piece
+(`bounded_side_loops`, `crates/topo/src/cover.rs`), so a cylinder face
+whose loop holds an ellipse takes its loop's span where it is the
+loop's bounded side.
 
 That does not reach the cone. The cone has no chart channel
 (`ChartChannels::of`), since its chord slack needs a radius that falls

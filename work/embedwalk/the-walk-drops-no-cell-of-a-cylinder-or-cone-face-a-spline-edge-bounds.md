@@ -72,7 +72,10 @@ From `embed/share-nothing-parts` (main `faae27bf1b`, gate `test` env,
   share nothing. Asked alone, each pair spends the pair budget in
   88–92 s, while near-run's part reading clears every part of both
   faces in 9–26 ms. Both are valid bodies.
-- A cylinder face now takes its loop's span as its window whatever its
-  images' shapes (`bounded_side_loops`, `crates/topo/src/cover.rs`).
-  The cone's window is still its whole turn, and the hollows still
-  refuse at the pair budget (92.6 s) under that change.
+- A face whose loop holds curved harmonic images now has its side read
+  (`bounded_side_loops`, `crates/topo/src/cover.rs`), so a cylinder
+  face on its loop's bounded side takes its loop's span. The cone's
+  window is still its whole turn (it does not ask that reading), and
+  the hollows still refuse at the pair budget (92.6 s, measured under
+  the branch's first form of the rule; the cone and plane faces they
+  refuse on read neither form).

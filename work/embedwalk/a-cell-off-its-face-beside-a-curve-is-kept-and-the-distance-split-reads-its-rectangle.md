@@ -70,8 +70,8 @@ Embedded (587 ms).
 
 That body is now parted by its window, not by a sharper region
 verdict: `9v1`'s window was its whole turn because its loop holds an
-ellipse image, and a cylinder now takes its loop's span whatever its
-images' shapes (`bounded_side_loops`, `crates/topo/src/cover.rs`;
+ellipse image, and the loop's side is now read over curved images,
+enclosed piece by piece (`bounded_side_loops`, `crates/topo/src/cover.rs`;
 `work/embed/two-faces-sharing-nothing-52-bands-apart-across-a-sliver-arc-are-not-parted-by-the-cell-walk.md`).
 A cell off its face beside a curved edge, inside its window, is still
 kept as this row says.

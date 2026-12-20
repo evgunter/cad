@@ -155,11 +155,14 @@ From `embed/share-nothing-parts` (main `faae27bf1b`, gate `test` env,
   every image is straight. `9v1` is bounded by the ellipse `8v3`, a
   harmonic image with a cosine term in `v`, so the cylinder fell back
   to its whole turn.
-- **The fix.** A cylinder's chart is unbounded along its axis, so the
-  complement of a loop that closes in the chart is unbounded. A face,
-  which is bounded, is then its loop's bounded side, and no area is
-  read (`bounded_side_loops`). The witness's pin now reads the whole
-  body Embedded in both orders.
+- **The fix.** `bounded_side_loops` encloses the loop's signed chart
+  area over curved harmonic images too: each is cut into pieces whose
+  ends join the polygon, and each piece adds a bound on the area
+  between it and its chord (`curved_piece_slack`). The side is decided
+  where that range keeps its sign against the face's sense, and a face
+  undecided or on its complement keeps the whole turn. `9v1` reads as
+  its loop's bounded side and takes its loop's span. The witness's pin
+  now reads the whole body Embedded in both orders.
 - **The class.** The 8 tests that held the 49 share-nothing `Depth`
   pairs of the second measurement were run again on main `faae27bf1b`,
   before the fix: 5413 share-nothing pairs asked alone. The instrument

@@ -1394,11 +1394,9 @@ pub(crate) struct WindowLoop<T: Real> {
 /// - **The face must be its loop's bounded side.** One loop that closes
 ///   in the chart is the boundary of two regions of the carrier, the one
 ///   it bounds in the chart and its complement, and the hull holds only
-///   the first. The two doors decide which the face is
-///   ([`bounded_side_loops`]): on an open chart (a cylinder's) the
-///   complement is unbounded, and on any other the loop's signed chart
-///   area is read against the face's sense; the complement gets no
-///   window. Folding loops without that reading, as a construction row
+///   the first. The two doors read the loop's signed chart area, enclosed
+///   over its curved images, against the face's sense
+///   ([`bounded_side_loops`]) and give the complement no window. Folding loops without that reading, as a construction row
 ///   does, is sound only on a face known to be the bounded side.
 /// - **A face with a RING gets no window.** Two loops can be pinned on
 ///   different branches, and their hull is then a rectangle neither
@@ -1736,11 +1734,6 @@ pub(crate) struct ChartChannels<T> {
     /// near the poles ([`PeriodicChartWindow`], "a sphere"). `false` on
     /// every other carrier.
     pub(crate) polar: bool,
-    /// Whether the chart runs unbounded across the periodic channels, as
-    /// a cylinder's does along its axis: a loop that closes in it then
-    /// leaves an unbounded complement, which no face is
-    /// ([`bounded_side_loops`]). `false` on every other carrier.
-    pub(crate) open: bool,
 }
 
 impl<T: Real> ChartChannels<T> {
@@ -1751,7 +1744,6 @@ impl<T: Real> ChartChannels<T> {
             u: Some(major - minor),
             v: Some(minor),
             polar: false,
-            open: false,
         }
     }
 
@@ -1768,19 +1760,16 @@ impl<T: Real> ChartChannels<T> {
                 u: None,
                 v: Some(sheet.minor_radius()),
                 polar: false,
-                open: false,
             }),
             Surface::Cylinder { radius, .. } => Some(Self {
                 u: Some(radius.get()),
                 v: None,
                 polar: false,
-                open: true,
             }),
             Surface::Sphere { radius, .. } => Some(Self {
                 u: Some(radius.get()),
                 v: Some(radius.get()),
                 polar: true,
-                open: false,
             }),
             _ => None,
         }
@@ -1927,35 +1916,32 @@ pub(crate) fn face_window_steps<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec
 /// that the loop bounds in the chart** — the requirement the window's
 /// superset argument names ([`PeriodicChartWindow`]). A loop that closes in
 /// the chart also bounds its complement, and the hull of its images
-/// holds only the bounded side. Which side the face is, by its carrier's
-/// chart ([`ChartChannels::of`]):
+/// holds only the bounded side. Material lies to the left of the loop
+/// seen from the face's normal, so the face is the bounded side exactly
+/// where the loop's signed chart area has the sign of its sense
+/// (positive with the chart normal, negative against it). The face is
+/// read, never presumed: a face whose loop encodes its complement (a
+/// cylinder wall on the unbounded side of its loop, say) gets no window.
 ///
-/// - **An open chart** (a cylinder's, unbounded along its axis): the
-///   complement is unbounded, and a face is bounded, so the face is the
-///   bounded side whatever its images' shapes. That a face is bounded is
-///   tier 3's (check 6, `CurvedSenseInverted`: a curved face's boundary
-///   material side against its sense); this door does not check it.
-/// - **Any other chart**: material lies to the left of the loop seen
-///   from the face's normal, so the face is the bounded side exactly
-///   where the loop's signed chart area has the sign of its sense
-///   (positive with the chart normal, negative against it).
+/// The area is enclosed, never estimated. A straight image (an iso line,
+/// an iso rim, or a harmonic image with no cosine or sine term) is its
+/// own chord, and adds its two ends to the polygon whose shoelace is
+/// read. A curved harmonic image adds the ends of [`PIECES`] equal pieces
+/// of its span, and each piece adds a bound on the area between it and
+/// its chord ([`curved_piece_slack`]). Every gap between one image's end
+/// and the next one's start is straight: a joint, where the gap is
+/// nothing, and the run a sheet face's lift makes along an apex's latitude
+/// between two meridians, which no row stores. So the loop's twice signed
+/// area lies within the polygon's shoelace, widened by twice the pieces'
+/// bounds, and its sign is decided band-free on that whole range
+/// ([`SpanLocate::structure_positive`]): at an enclosure scalar over the
+/// enclosure of every term, at a point scalar on the values its terms
+/// round to.
 ///
-///   The area is the shoelace of the polygon the images' ends make,
-///   taken in the loop's order and round. It is the region's own area
-///   where every image is a straight chart segment (an iso line, an iso
-///   rim, or a harmonic image with no cosine or sine term) and every gap
-///   between one image's end and the next one's start is straight too: a
-///   joint, where the gap is nothing, and the run a sheet face's lift
-///   makes along an apex's latitude between two meridians, which no row
-///   stores. Its sign is decided band-free
-///   ([`SpanLocate::structure_positive`]): at an enclosure scalar over
-///   the whole enclosure of the polygon's area, at a point scalar on the
-///   area of the polygon its ends round to.
-///
-/// `None` for a face with a ring, a loop that does not close, and, on a
-/// chart that is not open, an image that is not straight, an area whose
-/// sign is not decided, and a face on the complement's side: each leaves
-/// the window the whole tube, sheet or turn, which only costs cells.
+/// `None` for a face with a ring, a loop that does not close, an image
+/// that is neither straight nor harmonic, a sign the range does not
+/// decide, and a face on the complement's side: each leaves the window
+/// the whole tube, sheet or turn, which only costs cells.
 fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<WindowLoop<T>>> {
     let loops = face_window_steps(body, face);
     let [only] = loops.as_slice() else {
@@ -1964,35 +1950,75 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
     if !only.closes {
         return None;
     }
-    let surface = body.proven_face(face).surface().ok()?;
-    if ChartChannels::of(surface).is_some_and(|c| c.open) {
-        return Some(loops);
-    }
     let zero = |x: T| x.structure_bracket() == Some((0.0, 0.0));
-    let mut ends = Vec::with_capacity(2 * only.steps.len());
+    let mut corners = Vec::with_capacity(2 * only.steps.len());
+    let mut slack = T::zero();
     for step in &only.steps {
         let ((t0, t1), image, forward) = step.as_ref()?;
-        let straight = image.iso_line_form().is_some()
-            || image.iso_arc_segment().is_some()
-            || image
-                .harmonic_rates()
-                .is_some_and(|(a, b, _)| zero(a.x) && zero(a.y) && zero(b.x) && zero(b.y));
-        if !straight {
-            return None;
+        let curved = match image.harmonic_rates() {
+            _ if image.iso_line_form().is_some() || image.iso_arc_segment().is_some() => None,
+            Some((a, b, l)) if !(zero(a.x) && zero(a.y) && zero(b.x) && zero(b.y)) => {
+                Some((a, b, l))
+            }
+            Some(_) => None,
+            None => return None,
+        };
+        let mut at = match curved {
+            None => vec![image.eval(*t0), image.eval(*t1)],
+            Some(rates) => {
+                let cut = |k: u32| match k {
+                    0 => *t0,
+                    PIECES => *t1,
+                    _ => *t0 + (*t1 - *t0) * T::integer(k) / T::integer(PIECES),
+                };
+                for k in 0..PIECES {
+                    let (s0, s1) = (cut(k), cut(k + 1));
+                    slack = slack + curved_piece_slack(&image.chart_box(s0, s1), rates, s1 - s0);
+                }
+                (0..=PIECES).map(|k| image.eval(cut(k))).collect()
+            }
+        };
+        if !*forward {
+            at.reverse();
         }
-        let (a, b) = (image.eval(*t0), image.eval(*t1));
-        ends.extend(if *forward { [a, b] } else { [b, a] });
+        corners.extend(at);
     }
-    let twice = ends
+    let twice = corners
         .iter()
-        .zip(ends.iter().cycle().skip(1))
+        .zip(corners.iter().cycle().skip(1))
         .fold(T::zero(), |acc, (p, q)| acc + (p.x * q.y - q.x * p.y));
     let along_sense = if body.proven_face(face).sense().same_sense() {
         twice
     } else {
         T::zero() - twice
     };
-    along_sense.structure_positive().then_some(loops)
+    (along_sense - slack * T::integer(2))
+        .structure_positive()
+        .then_some(loops)
+}
+
+/// **How far a curved piece's area can stand from its chord's**, from
+/// above: the area between a harmonic image over a span and its chord.
+/// The closed path of the piece and its chord back lies in the piece's
+/// chart box `b`, `w` wide in one coordinate, and its area is the
+/// integral of that coordinate less the box's middle against the other
+/// coordinate's change, so it is at most `w/2` times the other
+/// coordinate's variation along the path: the piece's own, at most its
+/// rate's bound times `dt`, and the chord's, no more than that. Each
+/// coordinate's rate is `−a·sin t + b·cos t + l`, at most
+/// `√(a² + b²) + |l|`. The lesser of the two coordinates' bounds.
+fn curved_piece_slack<T: Real>(
+    b: &geom_brep::ChartWindow<T>,
+    (a, bb, l): (geom_core::Vec2<T>, geom_core::Vec2<T>, geom_core::Vec2<T>),
+    dt: T,
+) -> T {
+    let rate = |a: T, b: T, l: T| (a.powi(2) + b.powi(2)).sqrt() + l.abs();
+    let (vary_u, vary_v) = (
+        rate(a.x, bb.x, l.x) * dt.abs(),
+        rate(a.y, bb.y, l.y) * dt.abs(),
+    );
+    let (wide_u, wide_v) = ((b.u_max - b.u_min).abs(), (b.v_max - b.v_min).abs());
+    (wide_u * vary_v).min(wide_v * vary_u)
 }
 
 /// **A face's boundary in its chart, as its first exit from a locus
@@ -2767,7 +2793,6 @@ mod chart_window_slack_rows {
                     u: Some(at(radius)),
                     v: None,
                     polar: false,
-                    open: false,
                 };
                 let w = window
                     .finish(channels, RowAllowance::measured(at(envelope)))
@@ -2869,7 +2894,6 @@ mod chart_window_slack_rows {
             u: Some(0.5),
             v: None,
             polar: false,
-            open: false,
         };
         assert!(window().finish(cylinder, past).is_none());
         assert!(window().finish(cylinder, inside).is_some());
@@ -2877,7 +2901,6 @@ mod chart_window_slack_rows {
             u: None,
             v: Some(10.0),
             polar: false,
-            open: false,
         };
         assert!(window().finish(sheet, past).is_some());
     }
@@ -2913,7 +2936,6 @@ mod chart_window_slack_rows {
                 u: Some(r),
                 v: Some(r),
                 polar: true,
-                open: false,
             };
             let w = window
                 .finish(channels, RowAllowance::measured(a))
@@ -3127,5 +3149,61 @@ mod face_reach_below_rows {
             (below - apex).abs() < 1e-9,
             "the reach from below is the apex's distance {apex}, not the circle's 0.2: {below}"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod curved_piece_slack_rows {
+    use geom_brep::Pcurve;
+    use geom_core::{Point2, Vec2};
+
+    use super::curved_piece_slack;
+
+    /// **The area between a harmonic piece and its chord is within its
+    /// slack**, over a table of pieces: amplitudes in either channel or
+    /// both, with and without a linear term, over spans from a sliver to
+    /// a whole turn. The area is the closed path's (the piece, then its
+    /// chord back) shoelace over `20 000` places, against
+    /// [`curved_piece_slack`] off the piece's chart box and rates. Red if
+    /// the bound drops a factor or a term.
+    #[test]
+    fn a_harmonic_pieces_area_from_its_chord_is_within_its_slack() {
+        let pieces = [
+            ((1.0, 0.0), (0.0, 1.0), (0.0, 0.0), (0.0, 1.0)),
+            ((0.0, 0.3), (0.0, 0.0), (1.0, 0.0), (0.0, 0.5)),
+            ((0.2, -1.4), (0.7, 0.9), (0.3, 0.0), (0.2, 3.0)),
+            ((0.0, 2.0), (0.0, -1.0), (-1.0, 0.0), (-3.0, 3.0)),
+            (
+                (3.0, 0.1),
+                (-2.0, 0.4),
+                (0.0, 0.2),
+                (1.0, 1.0 + core::f64::consts::TAU),
+            ),
+            ((0.0, 0.05), (0.0, 0.0), (1.0, 0.0), (6.0, 6.00001)),
+        ];
+        for (a, b, l, (t0, t1)) in pieces {
+            let image = Pcurve::free_harmonic(
+                Point2::new(0.4, -0.2),
+                Vec2::new(a.0, a.1),
+                Vec2::new(b.0, b.1),
+                Vec2::new(l.0, l.1),
+            );
+            let n = 20_000;
+            let at = |k: i32| image.eval(t0 + (t1 - t0) * f64::from(k) / f64::from(n));
+            let mut path: Vec<Point2<f64>> = (0..=n).map(at).collect();
+            path.push(at(0));
+            let twice: f64 = path
+                .windows(2)
+                .map(|w| w[0].x * w[1].y - w[1].x * w[0].y)
+                .sum();
+            let rates = image.harmonic_rates().expect("a harmonic image");
+            let slack = curved_piece_slack(&image.chart_box(t0, t1), rates, t1 - t0);
+            assert!(
+                0.5 * twice.abs() <= slack,
+                "a {a:?} b {b:?} l {l:?} over ({t0}, {t1}): area {} past its slack {slack}",
+                0.5 * twice.abs()
+            );
+        }
     }
 }
