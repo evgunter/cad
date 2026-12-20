@@ -5147,6 +5147,7 @@ fn edge_in_own_face<T: geom_brep::ScalarLanes>(
 /// hanging into the slab crosses, and so does the reflex wedge of a
 /// keel that the top runs through.
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod edge_in_face_agreement {
     use super::*;
     use crate::test_support_fixtures::{FaceGeometry, describe_as_intersections, prism_ops};
