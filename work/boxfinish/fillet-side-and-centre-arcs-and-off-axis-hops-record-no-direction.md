@@ -2,11 +2,12 @@
 id: fillet-side-and-centre-arcs-and-off-axis-hops-record-no-direction
 kind: issue
 title: Fillet, side and Center arcs and off-axis hops record no direction, so they still reach the doors as a quotient with width
-status: open
+status: dispatched
 opened: 2026-11-14
 priority: P1
 cost: M
 refs: [6963, a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners]
+branch: boxfinish/side-arcs-record-radials
 ---
 
 

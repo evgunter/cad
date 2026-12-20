@@ -4586,3 +4586,54 @@ Two findings assert classes:
   is in neither the kernel nor the slow-set log). This is the
   silent-coverage class `memories/agent-lane-operations.md` names: the
   run record is the instrument.
+
+## 2026-12-20 08:20 — the re-take lands; three forks to designers, three units out
+
+PR 9634 (the open P1 rows re-taken after the two doors) is merged over
+a red inherited from main: its only failures are the three tilted-cap
+reader rows the doors turned red, which the main-red lane
+(`boxfinish/two-doors-main-red`) now owns with the sweep row; told it
+of the two it had not named. The re-take:
+- **Closed:** the aimed face's advance, the tilted moving face, the
+  tilted cap's embedding census.
+- **Moved:**
+  - the wall's aim (a gap margin built of `abs`, a root, `max`/`min`
+    and a hand charge, read as `[0, 0.88]` where every member's is
+    0.19);
+  - the two-parameter plate (a junction margin that is no number);
+  - the ordinary documents at 1e-6 (the Chamfer builds; the rest stop
+    on `[0, k·1e-6]` margins).
+- **Stands:** the wrong-sense cavity's role off its volume, the line
+  edge's two spellings, the side and Center arcs' radials.
+
+The switch deletion now waits on the wall's aim and the plate.
+
+**Designers**, two each (bytes on `analysis/design-fork/<name>`;
+briefs `probe/briefs/designer-*.md` @ `3ba381c804`):
+- `gap-a-read-encloses` (the wall's aim): what a read makes of a
+  margin built from piecewise operations and a root.
+- `junction-margin-not-a-number` (the plate): what the junction should
+  ask, and what a read makes of a value invalid as an enclosure while
+  every member is defined.
+- `shell-role-before-its-winding` (the wrong-sense cavity): whether a
+  shell's volume may answer its role before its winding is checked.
+  A probe lane builds the fixture concurrently (`boxfinish/wrong-sense-fixture`).
+
+**Units** (briefs @ `c0980f3fe8`), each an Opus implementer:
+- `boxfinish/line-edge-one-spelling`, letter M. Tier: single review,
+  Fable, claims and style. The reason: one spelling of a line replaces
+  two at every swept edge, so a missed reader is a wrong edge.
+- `boxfinish/side-arcs-record-radials`, letter M. Tier: single review,
+  Fable, claims and style. The reason: recorded directions change what
+  validation mints for every profile using these verbs.
+- `boxfinish/ordinary-docs-at-a-millionth`, letter M. Tier: the
+  orchestrator's read. The reason: measurement only, no production
+  code; the lane stops if it needs any.
+
+Sequencing, unilateral: rows 2 and 4 hinge on the read door's reach,
+which is READREACH's charter. BOXFINISH weighs them because they block
+its critical path (the switch deletion), and READREACH has no
+orchestrator (Ev, 2026-12-20). Should the forks' answers turn out to be
+READREACH rows (the plate's validity arm is
+`work/readreach/a-values-validity-and-a-selections-arm-are-not-read-through-the-door.md`),
+BOXFINISH claims those rows by `git mv` rather than waiting.
