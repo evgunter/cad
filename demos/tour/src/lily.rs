@@ -1138,14 +1138,18 @@ impl Plan {
 /// turn past π, because the loft's stacking statement is a fold over
 /// those pairs and a slab that turns further stacks against its own
 /// base section's normal and refuses `ReversedStacking` naming itself.
-/// So the bound is on `curl / (stations − 1)`, not on `curl`: a blade
-/// may coil as far as its sampling supports.
+/// So the bound on the stacking is on `curl / (stations − 1)`, not on
+/// `curl`. A third wall is on `curl` itself: the spine is an arc of one
+/// radius, so past a full turn it returns through its own body, and the
+/// loft's at-rest finish refuses that `SelfIntersecting`, on the wall a
+/// turn of the spine apart (the sweep crate's
+/// `bool6_per_slab_stacking::a_curl_past_a_full_turn_refuses_where_the_spine_revisits_itself`).
 ///
-/// `review_probes::the_spine_curl_wall_re_measured` pins both sides of
-/// that wall (13.0 rad coils at 17 stations; 10.0 rad refuses at 4).
-/// Past a full turn the spine returns through its own body and the
-/// kernel has no gate that says so — see the sweep crate's
-/// `bool6_per_slab_stacking::a_curl_past_a_full_turn_builds_a_spine_that_revisits_itself`.
+/// `review_probes::the_spine_curl_wall_re_measured` pins the two walls
+/// on `curl`, the per-slab stacking and the full turn: 6.0 rad coils at
+/// 17 stations, 9.0 and 13.0 refuse where the blade revisits itself,
+/// and 10.0 rad refuses `ReversedStacking` at 4; it does not pin the
+/// tip wall.
 #[allow(clippy::too_many_arguments)] // the 8th is the run-tolerance witness
 pub fn lofted_blade<S: Scalar>(
     base: Point3<f64>,

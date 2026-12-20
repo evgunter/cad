@@ -10,7 +10,7 @@
 //! counts reaches.
 //!
 //! Two of these rows are not here: `a_spine_curled_past_pi_still_faces_out_everywhere`
-//! and `a_curl_past_a_full_turn_builds_a_spine_that_revisits_itself`
+//! and `a_curl_past_a_full_turn_refuses_where_the_spine_revisits_itself`
 //! were taken into the unit's own suite at the fix pass, on the
 //! ruling that the accept side's orientation and the self-overlap the
 //! fold newly reaches are acceptance facts and not review probes.
@@ -41,7 +41,8 @@ fn sq_rotated() -> sweep::Section {
     quad([(0.05, -0.05), (0.05, 0.05), (-0.05, 0.05), (-0.05, -0.05)])
 }
 
-fn arc_spine_loft(curl: f64, stations: usize) -> Result<(), LoftError> {
+/// Lofts the arc-spine family at one curl, keeping the body.
+fn arc_spine_lofted(curl: f64, stations: usize) -> Result<sweep::Lofted<f64>, LoftError> {
     let sections = vec![sq(); stations];
     let v_degree = stations.min(4) - 1;
     loft_body::<f64>(
@@ -50,7 +51,10 @@ fn arc_spine_loft(curl: f64, stations: usize) -> Result<(), LoftError> {
         v_degree,
         Tol::witness(),
     )
-    .map(|_| ())
+}
+
+fn arc_spine_loft(curl: f64, stations: usize) -> Result<(), LoftError> {
+    arc_spine_lofted(curl, stations).map(|_| ())
 }
 
 /// A forward stack of `k` equal sections one metre apart.
@@ -226,16 +230,24 @@ fn a_triangle_under_a_square_is_refused_before_the_fold() {
 }
 
 /// **The straddle set the PR's table names, executed.** Curls 3.5,
-/// 4.7, 6.0, 9.0 and 13.0 at 17 stations — the last two past two full
-/// turns — all build, and the same total curl refuses once the
-/// sampling puts a slab past π.
+/// 4.7 and 6.0 at 17 stations build. 9.0 and 13.0 pass a full turn, so
+/// the spine revisits its own body, and the loft's at-rest finish
+/// refuses them where it does ([`common::refused_a_turn_apart`]). The
+/// same total curl refuses once the sampling puts a slab past π.
 #[test]
-fn the_straddle_set_builds_and_the_sampling_wall_refuses() {
-    for curl in [3.5, 4.7, 6.0, 9.0, 13.0] {
+fn the_straddle_set_builds_to_a_full_turn_and_the_sampling_wall_refuses() {
+    for curl in [3.5, 4.7, 6.0] {
         let out = arc_spine_loft(curl, 17);
         assert!(
             out.is_ok(),
             "curl {curl} rad over 17 stations must build, got {out:?}"
+        );
+    }
+    for curl in [9.0, 13.0] {
+        common::refused_a_turn_apart(
+            &format!("curl {curl} over 17 stations"),
+            arc_spine_lofted(curl, 17),
+            curl,
         );
     }
     match arc_spine_loft(10.0, 4) {
