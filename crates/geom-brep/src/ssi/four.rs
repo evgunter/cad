@@ -32,7 +32,7 @@ use geom_core::{Bounds, CertifiedBounds, Interval, Point2};
 
 use super::enclose::{Box3, NurbsBoxes, RectRead, UvWindow, refused_box};
 use super::exhaust::UvRect;
-use super::one_arc::{EXIT_CUT, EXIT_DEPTH, EXIT_PIECES, Shortfall};
+use super::one_arc::{self, EXIT_CUT, EXIT_DEPTH, EXIT_PIECES, Shortfall};
 use super::section::sign;
 use crate::krawczyk::{det3, inverse3};
 
@@ -410,25 +410,15 @@ fn image<T: CertifiedBounds>(
     Some(k_box)
 }
 
-/// The most times [`narrow`] applies the operator.
-const NARROWINGS: u32 = 64;
-
-/// The root box `q` on the face held at `k`, narrowed: met with its
-/// Krawczyk image ([`image`]) until the meet stops shrinking. The image
-/// holds every solution in `q`, so each meet holds the one `q` does.
+/// The root box `q` on the face held at `k`, narrowed by its Krawczyk
+/// image ([`image`], [`one_arc::narrow`]).
 fn narrow<T: CertifiedBounds>(pair: &PairBoxes<'_, T>, (q, k): (Box4, usize)) -> Box4 {
     let free = free_of(k);
-    let mut q = q;
-    for _ in 0..NARROWINGS {
-        let Some(next) = image(pair, q, free, pair.jacobian(q)).and_then(|i| i.meet(q)) else {
-            return q;
-        };
-        if next == q {
-            return q;
-        }
-        q = next;
-    }
-    q
+    one_arc::narrow(
+        q,
+        |q| image(pair, q, free, pair.jacobian(q))?.meet(q),
+        |a, b| a == b,
+    )
 }
 
 /// The three coordinates a face held at `k` leaves free.
