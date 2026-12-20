@@ -2628,10 +2628,6 @@ impl Sweep {
     /// [`scope::unlogged`]'s scope, so no caller has to keep one.
     // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
     // (its own ledger paragraph in real.rs); no bracket of T is branched on
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, dropped (ledger row F41): the engine's undecided reading becomes the pair's sliver refusal"
-    )]
     pub fn run<T, W, F>(
         &self,
         wa: &Windows<'_, T>,
@@ -2649,6 +2645,10 @@ impl Sweep {
     /// [`Self::run`] under the stall policy `at_stall` ([`AtStall`]).
     // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
     // (its own ledger paragraph in real.rs); no bracket of T is branched on
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F41): the engine's undecided reading becomes the pair's sliver refusal"
+    )]
     pub(crate) fn run_at<T, W, F>(
         &self,
         at_stall: AtStall,
@@ -9656,6 +9656,10 @@ pub fn embedded_at_rest<
 /// [`embedded_asking`] under the stall policy `at_stall`.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the verdict door's one body,
 // asking Side::windows and Sweep::run through ClearanceLane::certified; reads no bracket of T
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F41): the windows' readings are the question's, whose refusal reports them"
+)]
 fn asked_at_stall<
     T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
 >(
