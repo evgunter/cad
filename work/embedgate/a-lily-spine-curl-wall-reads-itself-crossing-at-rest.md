@@ -2,10 +2,12 @@
 id: a-lily-spine-curl-wall-reads-itself-crossing-at-rest
 kind: issue
 title: A lily blade whose spine curls past a full turn revisits its own body, and the at-rest gate refuses it; the probe that pinned it building moves to the refusal
-status: open
+status: closed
 opened: 2026-12-20
 priority: P1
 cost: E
+pr: 9682
+closed: 2026-12-20
 ---
 
 ## Finding
@@ -55,7 +57,7 @@ off every shared cell.
   `lofted_blade`'s own doc already said "the kernel has no gate that says
   so".
 
-## The fix (PR NNNN)
+## The fix (PR 9682)
 
 Tests and prose only.
 - **The lily probe.**
