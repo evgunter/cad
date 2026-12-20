@@ -1363,6 +1363,59 @@ fn stands_within(cell: Cell, other: &FaceRead<'_>, region: &mut Regions<'_>, ban
     hi(d).max(-lo_signed(d))
 }
 
+/// **Where the asks' time goes** (test support): inside [`armed`], each
+/// reading [`ask`] makes (a part's distance, a wholeness search) is
+/// timed and tallied by its kind, on this thread. Off the test build, a
+/// reading is only run.
+pub(crate) mod ask_times {
+    /// The kind of a reading [`super::ask`] makes.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+    pub(crate) enum Kind {
+        Part,
+        Whole,
+    }
+
+    #[cfg(test)]
+    std::thread_local! {
+        static TALLY: std::cell::RefCell<Option<std::collections::BTreeMap<Kind, (u32, f64)>>> =
+            const { std::cell::RefCell::new(None) };
+    }
+
+    /// `f`, timed into the tally where [`armed`] runs it.
+    pub(crate) fn timed<R>(kind: Kind, f: impl FnOnce() -> R) -> R {
+        #[cfg(test)]
+        if TALLY.with(|t| t.borrow().is_some()) {
+            let start = std::time::Instant::now();
+            let out = f();
+            let secs = start.elapsed().as_secs_f64();
+            TALLY.with(|t| {
+                if let Some(tally) = t.borrow_mut().as_mut() {
+                    let entry = tally.entry(kind).or_default();
+                    entry.0 += 1;
+                    entry.1 += secs;
+                }
+            });
+            return out;
+        }
+        let _ = kind;
+        f()
+    }
+
+    /// `f` run with the readings it makes tallied: per kind, how many and
+    /// their seconds.
+    #[cfg(test)]
+    pub(crate) fn armed(f: impl FnOnce()) -> Vec<(Kind, u32, f64)> {
+        TALLY.with(|t| *t.borrow_mut() = Some(std::collections::BTreeMap::new()));
+        f();
+        TALLY
+            .with(|t| t.borrow_mut().take())
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(kind, (n, secs))| (kind, n, secs))
+            .collect()
+    }
+}
+
 /// **What the wholeness search met, counted** (test support): per
 /// search, the cells read and how each was left, and why the search
 /// stopped, so a row can name what decided a refusal.
@@ -1538,7 +1591,9 @@ pub(super) fn ask(
                 .filter(|(v, _)| theirs.vertices.contains_key(v))
                 .map(|(_, &p)| p)
                 .collect();
-            let stop = match a_point_clear_of(own, &at, face, theirs, region, band) {
+            let stop = match ask_times::timed(ask_times::Kind::Whole, || {
+                a_point_clear_of(own, &at, face, theirs, region, band)
+            }) {
                 Whole::Found => continue,
                 Whole::WithinBand(length) => {
                     return Some(EngineRefusal::Sliver {
@@ -1565,7 +1620,9 @@ pub(super) fn ask(
             });
         }
         for (stranger, at) in parts {
-            match distance_to_face(&at, face, theirs, region, band) {
+            match ask_times::timed(ask_times::Kind::Part, || {
+                distance_to_face(&at, face, theirs, region, band)
+            }) {
                 Read::Clear => {}
                 Read::InBand(length) => {
                     return Some(EngineRefusal::Sliver {

@@ -342,7 +342,7 @@ const NEEDLE_POSES: [(&str, Pose, bool); 5] = [
 /// So this row reads every pose only where every pose builds; it prints
 /// the poses it read.
 #[test]
-fn the_control_tongues_needle_is_refused_at_its_tip_in_each_pose_that_builds() {
+pub(crate) fn the_control_tongues_needle_is_refused_at_its_tip_in_each_pose_that_builds() {
     let mut unbuilt = Vec::new();
     for (name, pose, mirrored) in NEEDLE_POSES {
         let mut built = None;

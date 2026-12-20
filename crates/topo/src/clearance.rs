@@ -258,7 +258,7 @@ pub(crate) mod ask_stand_in {
     }
 }
 #[cfg(test)]
-pub(crate) use part_distance::witness_stats;
+pub(crate) use part_distance::{ask_times, witness_stats};
 
 /// **A face as the part reading reads it** ([`part_distance`]): its key,
 /// its window's carrier and lifted boundary, its root cell, whether it is
@@ -16385,7 +16385,7 @@ mod self_join_rows {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod vertex_alone_rows {
+pub(crate) mod vertex_alone_rows {
     use geom_core::{Band, Point3, Tol};
 
     use super::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
@@ -16669,7 +16669,7 @@ mod vertex_alone_rows {
     /// share a vertex alone to the certificate loses a certificate the
     /// walk reached before.
     #[test]
-    fn two_faces_parting_shallowly_from_a_vertex_they_share_alone_are_certified() {
+    pub(crate) fn two_faces_parting_shallowly_from_a_vertex_they_share_alone_are_certified() {
         let band = Band::linear(tol()).unwrap().escalate();
         for s in [1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7]
             .into_iter()
