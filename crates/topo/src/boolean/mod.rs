@@ -3645,11 +3645,18 @@ pub enum BooleanError {
     /// its run certifies past the sagitta does not clear the band
     /// (`bool_held_pierce_curved`, `vtxfac::faces_holding_pierce`); or a
     /// sector bound's charge (`bool_pierce_sector_side_curved`) was
-    /// decided Zero, which ties the bound (`bound_side::TiedBy::Charge`),
-    /// and its descent reads no side: its bend or the face's not
-    /// certified (a spline face, a bisector of one), its parting from the
-    /// face within the zero band (an osculating bound) or not decided off
-    /// it, or its jet in the gap or within the slack
+    /// decided Zero, which ties the bound (`bound_side::TiedBy::Charge`).
+    /// A bound against a carried face that no departure reads
+    /// (`sectors::side_read`'s `charged_read`, which the vertex-pair
+    /// passes take, and `vtxfac::read_vertex_on_face`) refuses such a tie
+    /// as it stands, never read one order down (`sectors::charge_tie`);
+    /// so does a curve's side of a bound charged for the carriers'
+    /// curvature (`sectors::charged_side`). A side handed to a cone
+    /// (`sectors::given_side_read`) descends the tie by its jet, and
+    /// refuses where the descent reads no side: its bend or the face's
+    /// not certified (a spline face, a bisector of one), its parting from
+    /// the face within the zero band (an osculating bound) or not decided
+    /// off it, or its jet in the gap or within the slack
     /// (`bound_side::ReadFault::Charge`). The charge decided negative
     /// refuses here too; only rounding reaches it.
     /// The **definite** half of a two-tolerance pair on the predicate;
