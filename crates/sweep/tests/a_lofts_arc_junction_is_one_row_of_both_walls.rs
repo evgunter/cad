@@ -5,7 +5,7 @@
 //! shared-row method (C7). An arc's own end is its rotation's rounding
 //! of the stored vertex, so a skin that took each strip's end as it
 //! stood would hold two rows a few ulps apart, which no identity reads,
-//! and the junction would refuse at rest unread. A lens's tips, creases
+//! and the junction would stay unread and unmarked. A lens's tips, creases
 //! between arcs, read as creases. Red where a junction is unmarked, or
 //! the body refuses.
 

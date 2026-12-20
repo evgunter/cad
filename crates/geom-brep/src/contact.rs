@@ -670,19 +670,35 @@ fn end_read<T: Decide>(
                 .collect(),
         );
         let (lo, hi) = quotient.hull();
-        let off = |x: T| {
-            crate::dihedral::decide_positive(
-                CONTACT_END_ORDER,
-                Margin::levered(x * least, arm),
-                band,
-            )
-            .is_ok()
-        };
-        if off(lo) {
-            return Some(NonzeroSign::Positive);
-        }
-        if off(-hi) {
-            return Some(NonzeroSign::Negative);
+        // The quotient's sign, tried positive (its least bounded off zero)
+        // and then negative (its greatest): the reader door's question,
+        // which records its answer once. Every `CONTACT_END_ORDER`
+        // decision is one of its attempts, so the door's name is the
+        // decision's.
+        let read = geom_core::k_stats::read_in_turn(
+            CONTACT_END_ORDER,
+            [(Sign::Positive, lo), (Sign::Negative, -hi)],
+            |(sign, x)| {
+                Ok::<_, core::convert::Infallible>(
+                    crate::dihedral::decide_positive(
+                        CONTACT_END_ORDER,
+                        Margin::levered(x * least, arm),
+                        band,
+                    )
+                    .map(|_| sign)
+                    .map_err(|cause| geom_core::k_stats::Ended {
+                        ending: cause.into(),
+                        report: (),
+                    }),
+                )
+            },
+        );
+        match read {
+            Ok(Ok(Sign::Positive)) => return Some(NonzeroSign::Positive),
+            Ok(Ok(Sign::Negative)) => return Some(NonzeroSign::Negative),
+            // Neither sign answered at this order: the next order is read,
+            // or the piece stays undecided.
+            _ => {}
         }
     }
     None
@@ -729,6 +745,10 @@ fn record<T: Decide>(p: &Piece<T>, got: PieceRead, arms: ContactArms<'_, T>, ban
 ///
 /// The escalation of the first piece left undecided, where no two
 /// decided pieces disagree.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: each piece is explored aside and its recording dropped; the verdict's own decisions are taken again in the caller's frame (`record`), and an undecided piece's escalation is returned"
+)]
 pub(crate) fn decide_cover<T: Decide>(
     first: Vec<Piece<T>>,
     arms: ContactArms<'_, T>,
@@ -990,17 +1010,25 @@ enum Field<T: Real> {
 /// carrier is its meridian where the carrier is a circle whose plane holds
 /// the axis, whose centre lies off the centre square to the axis by `|R|`,
 /// and whose radius is `r`, each decided within the band
-/// (`"contact_meridian"`); one not decided so reads `∇F`, signed.
-fn field<T: Decide>(surface: &Surface<T>, carrier: &Curve3<T>, band: Band) -> Field<T> {
+/// (`"contact_meridian"`); one decided off it reads `∇F`, signed.
+///
+/// # Errors
+///
+/// The escalation of a quantity not decided either way.
+fn field<T: Decide>(
+    surface: &Surface<T>,
+    carrier: &Curve3<T>,
+    band: Band,
+) -> Result<Field<T>, Indeterminate> {
     let Surface::Spindle { frame, sheet } = surface else {
-        return Field::Gradient;
+        return Ok(Field::Gradient);
     };
     let signed = match sheet.side() {
         geom::SheetSide::Lemon => Field::Negated,
         _ => Field::Gradient,
     };
     let Curve3::Circle(circle) = carrier else {
-        return signed;
+        return Ok(signed);
     };
     // The circle's centre, read off its points: `P + P″` at any angle.
     let zero_angle = T::zero();
@@ -1009,22 +1037,21 @@ fn field<T: Decide>(surface: &Surface<T>, carrier: &Curve3<T>, band: Band) -> Fi
     let axis = frame.axis();
     let off = centre - frame.origin();
     let (major, minor) = (sheet.major_magnitude().get(), sheet.minor_radius());
-    // Each quantity's distance from zero, a magnitude.
-    let zero = |x: T| {
-        matches!(
-            crate::dihedral::decide_magnitude(CONTACT_MERIDIAN, Margin::of(x.abs()), band),
-            Ok(geom_core::k_stats::Magnitude::Zero)
-        )
-    };
-    let meridian = zero(circle.axis().dot(axis) * minor)
-        && zero(off.dot(axis))
-        && zero(off.norm() - major)
-        && zero(circle.radius() - minor);
-    if meridian {
-        Field::Meridian(centre)
-    } else {
-        signed
+    // Each quantity's distance from zero, a magnitude; the first decided
+    // off zero settles the field.
+    for x in [
+        circle.axis().dot(axis) * minor,
+        off.dot(axis),
+        off.norm() - major,
+        circle.radius() - minor,
+    ] {
+        let magnitude =
+            crate::dihedral::decide_magnitude(CONTACT_MERIDIAN, Margin::of(x.abs()), band)?;
+        if magnitude != geom_core::k_stats::Magnitude::Zero {
+            return Ok(signed);
+        }
     }
+    Ok(Field::Meridian(centre))
 }
 
 /// **A face's gradient along a piece**, [`gradient`]'s but for a cone
@@ -1037,97 +1064,120 @@ fn field<T: Decide>(surface: &Surface<T>, carrier: &Curve3<T>, band: Band) -> Fi
 /// ends' heights along the axis from the apex (`"contact_ruling_apex"`)
 /// decided of one sign, or one of them zero. The sum is as long as the
 /// longer of the two, the end farther from the apex.
-/// The piece has no gradient (`None`) where they are of opposite signs,
-/// both zero or undecided. The polynomial gradient's vanishing at an end
-/// the edge reaches would otherwise leave no piece touching that end a
-/// bound away from zero.
+/// The piece has no gradient (`Ok(None)`) where they are of opposite
+/// signs or both zero. The polynomial gradient's vanishing at an end the
+/// edge reaches would otherwise leave no piece touching that end a bound
+/// away from zero.
+///
+/// # Errors
+///
+/// The escalation of an end's side not decided.
 fn along<T: Decide>(
     surface: &Surface<T>,
     field: Field<T>,
     h: &Homogeneous<T>,
     band: Band,
-) -> Option<BVec<T>> {
-    let g = match field {
-        Field::Gradient => gradient(surface, h)?,
-        Field::Negated => return Some(gradient(surface, h)?.map(|c| c.scaled(-T::one()))),
+) -> Result<Option<BVec<T>>, Indeterminate> {
+    let Some(g) = (match field {
+        Field::Gradient => gradient(surface, h),
+        Field::Negated => {
+            return Ok(gradient(surface, h).map(|g| g.map(|c| c.scaled(-T::one()))));
+        }
         Field::Meridian(c) => {
             let c = Vec3::new(c.x, c.y, c.z);
-            return Some(bvec_minus(&h.x, &bvec_along(c, &h.q)));
+            return Ok(Some(bvec_minus(&h.x, &bvec_along(c, &h.q))));
         }
+    }) else {
+        return Ok(None);
     };
     let (Surface::Cone { frame, .. }, [_]) = (surface, h.q.0.as_slice()) else {
-        return Some(g);
+        return Ok(Some(g));
     };
     let last = h.x[0].0.len() - 1;
     let (apex, axis) = (frame.origin(), frame.axis());
     // The side of the apex plane each end of the line keeps.
-    let side = |k: usize| {
+    let side = |k: usize| -> Result<Sign, Indeterminate> {
         let p = geom_core::Point3::new(h.x[0].0[k], h.x[1].0[k], h.x[2].0[k]);
-        crate::dihedral::decide_reported(CONTACT_APEX, Margin::of((p - apex).dot(axis)), band)
-            .ok()
-            .map(|decided| decided.sign)
+        let decided =
+            crate::dihedral::decide_reported(CONTACT_APEX, Margin::of((p - apex).dot(axis)), band)?;
+        Ok(decided.sign)
     };
     match (side(0)?, side(last)?) {
-        (Sign::Zero, Sign::Zero) => return None,
+        (Sign::Zero, Sign::Zero) => return Ok(None),
         (Sign::Zero, _) | (_, Sign::Zero) => {}
         (a, b) if a == b => {}
-        _ => return None,
+        _ => return Ok(None),
     }
     let end = |k: usize| Vec3::new(g[0].0[k], g[1].0[k], g[2].0[k]);
-    Some(bvec_const(end(0) + end(last)))
+    Ok(Some(bvec_const(end(0) + end(last))))
 }
 
 /// The piece's sine from the two gradients' numerators and the carrier's
 /// derivative's: `w = (G₊ × G₋)·d`, over `|G₊|·|G₋|·|d|`; the powers of
 /// `q` cancel.
+///
+/// # Errors
+///
+/// [`along`]'s.
 fn gradient_piece<T: Decide>(
     origin: u32,
     map: ParamMap<T>,
     [(plus, f1), (minus, f2)]: [(&Surface<T>, Field<T>); 2],
     h: &Homogeneous<T>,
     band: Band,
-) -> Option<Piece<T>> {
-    let (g1, g2) = (along(plus, f1, h, band)?, along(minus, f2, h, band)?);
-    let sine = bvec_dot(&bvec_cross(&g1, &g2)?, &h.d)?;
-    let down = vec![
-        bvec_dot(&g1, &g1)?,
-        bvec_dot(&g2, &g2)?,
-        bvec_dot(&h.d, &h.d)?,
-    ];
-    Some(Piece::first(origin, map, sine, (Vec::new(), down)))
+) -> Result<Option<Piece<T>>, Indeterminate> {
+    let (Some(g1), Some(g2)) = (along(plus, f1, h, band)?, along(minus, f2, h, band)?) else {
+        return Ok(None);
+    };
+    let formed = || -> Option<Piece<T>> {
+        let sine = bvec_dot(&bvec_cross(&g1, &g2)?, &h.d)?;
+        let down = vec![
+            bvec_dot(&g1, &g1)?,
+            bvec_dot(&g2, &g2)?,
+            bvec_dot(&h.d, &h.d)?,
+        ];
+        Some(Piece::first(origin, map, sine, (Vec::new(), down)))
+    };
+    Ok(formed())
 }
 
 /// **The cover of two analytic faces along a line or a conic carrier**
 /// over `(t0, t1)` (module docs): a line's span whole, a conic's in
 /// [`CONIC_PIECES`] equal cuts of its angle (a span of at most a turn).
 /// `None` where a face has no polynomial gradient or the carrier is
-/// neither.
+/// neither; an error where a face's field ([`field`]) or a cone's side of
+/// its apex ([`along`]) is not decided.
 pub(crate) fn conic_first_cut<T: Decide>(
     faces: [&Surface<T>; 2],
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
     band: Band,
-) -> Option<Vec<Piece<T>>> {
-    let faces = faces.map(|face| (face, field(face, carrier, band)));
-    if let Curve3::Line(_) = carrier {
-        let h = line_piece(carrier, (t0, t1));
-        return Some(vec![gradient_piece(
-            0,
-            ParamMap::Affine(t0, t1),
-            faces,
-            &h,
-            band,
-        )?]);
-    }
-    let conic = carrier.conic()?;
-    let n = T::integer(CONIC_PIECES);
-    (0..CONIC_PIECES)
-        .map(|j| {
-            let at = |k: u32| t0 + (t1 - t0) * (T::integer(k) / n);
-            let (h, map) = conic_piece(conic, (at(j), at(j + 1)));
-            gradient_piece(j, map, faces, &h, band)
-        })
-        .collect()
+) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
+    let read = || -> Result<Option<Vec<Piece<T>>>, Indeterminate> {
+        let [plus, minus] = faces;
+        let faces = [
+            (plus, field(plus, carrier, band)?),
+            (minus, field(minus, carrier, band)?),
+        ];
+        if let Curve3::Line(_) = carrier {
+            let h = line_piece(carrier, (t0, t1));
+            let piece = gradient_piece(0, ParamMap::Affine(t0, t1), faces, &h, band)?;
+            return Ok(piece.map(|p| vec![p]));
+        }
+        let Some(conic) = carrier.conic() else {
+            return Ok(None);
+        };
+        let n = T::integer(CONIC_PIECES);
+        let pieces = (0..CONIC_PIECES)
+            .map(|j| {
+                let at = |k: u32| t0 + (t1 - t0) * (T::integer(k) / n);
+                let (h, map) = conic_piece(conic, (at(j), at(j + 1)));
+                gradient_piece(j, map, faces, &h, band)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(pieces.into_iter().collect())
+    };
+    read().transpose()
 }
 
 /// **Whether the identity means reaches two analytic faces along
@@ -1547,7 +1597,7 @@ pub(crate) fn contact_over<T: Decide>(
     let [(plus, image_plus), (minus, image_minus)] = faces;
     if conic_reaches([plus, minus], carrier) {
         let cover = conic_first_cut([plus, minus], carrier, span, band)?;
-        return Some(decide_cover(cover, arms, band));
+        return Some(cover.and_then(|cover| decide_cover(cover, arms, band)));
     }
     let plane = |face: &Surface<T>| match face {
         Surface::Plane { frame, .. } => Some((frame.axis(), frame.origin())),
