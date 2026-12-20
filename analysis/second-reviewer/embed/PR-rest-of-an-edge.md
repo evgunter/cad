@@ -32,3 +32,11 @@
   - Mutants: all red. `carrier` and `foot_unclamped` are red only on the slow oracle row. `idle_old` is unpinned at the default ε (a correction sent the same minute).
   - The lane saw the tongue at ε 1e-12 red (Uncertified Departure) and judged it not this diff's; it is checking on base.
 - **R1 delta** dispatched 2026-12-20T21:34Z to `session_018u3gVHjcxUzQEpB2hngxwN` on b1804a8b4e..e76042ece5, with its M1 survivors to re-run.
+- **R1 delta CLOSED**, delivered 2026-12-20T22:17:56Z (`PR-rest-of-an-edge/R1-delta.md`, verbatim). It read `b1804a8b4e..e76042ece5`.
+  - M1 is closed: every survivor is red on a committed row. `carrier` and `foot_unclamped` are red only on the slow oracle row (a NOTE).
+  - m1–m3 and N3 are closed, and the style items are present.
+  - One MINOR stays OPEN and does not block: the idle definition (`idle_old`) is unpinned at the default ε, and red only at 1e-12 by 5 cuts.
+  - New, style: a `longest` counter threaded through `distance_to_face` for the measurement rows.
+  - The tongue at ε 1e-12 is CONFIRMED red on base `c06d756d19` with the same payload: not this diff's.
+  - Fast lib set 4,342 of 4,342. Clippy, the no-feature build and sweep were not run.
+- Orchestrator: the open MINOR and the counter are taken to the lane as one more pass: a synthetic tied-frontier row, and the counter out of the production loop.
