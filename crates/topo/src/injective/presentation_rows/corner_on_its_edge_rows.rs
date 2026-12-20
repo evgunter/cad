@@ -354,7 +354,10 @@ fn a_corner_placed_through_a_turning_frame_is_read_per_member() {
                 let value = psi
                     .corner_value(p.corner(Side::XLo, Side::YLo))
                     .is_some_and(|x| is_zero(x / psi.gradient_norm(), band()));
-                assert!(!value, "δ {delta}: the far corner's value alone does not settle it");
+                assert!(
+                    !value,
+                    "δ {delta}: the far corner's value alone does not settle it"
+                );
             }
         }
     }
@@ -570,14 +573,24 @@ fn a_corner_piece_names_the_edge_its_origin_is_the_end_of() {
 /// parts and signed. Red if the presentation, the plane or check 5's
 /// reading does not reach the read, or if the origin is left at the first
 /// edge's end whichever edge the pair shares.
+///
+/// **A poke past a rim at the vertex end, within the residual, is held**
+/// (`two_edges`' sliver, row
+/// `the-two-edge-frame-concedes-an-unstated-sliver-past-its-second-rim`):
+/// rim 0's end at the vertex `0.5ε` off rim 1's, so the frame spelled
+/// from rim 0's end has its second rim a chord that rim 1's own line
+/// misses by `0.5ε` at the vertex, tapering to nothing at its far end.
+/// The corner is read in parts and signed. A residual-wide poke at
+/// mid-rim has no fixture here: each rim is a chord to its own edge's far
+/// end, so a line edge's miss tapers to nothing there by construction.
 #[test]
 fn the_read_is_reached_through_the_presentation() {
-    let read = |shared: usize, lift: f64| {
+    let read = |shared: usize, gap: f64, lift: f64| {
         let (key, d) = [(2, heading(170.0)), (1, PX)][shared];
         let phi = 0.5_f64;
         let w = [-d[1] * phi.cos(), d[0] * phi.cos(), phi.sin()];
         let n = [d[1] * phi.sin(), -d[0] * phi.sin(), phi.cos()];
-        let f = floor(0.0, lift);
+        let f = floor(gap, lift);
         let g = sector_at_vertex_1(n, d, w, (key, 9));
         let local = both_rims_and_vertex_1();
         let about = (-0.5, 0.5);
@@ -616,18 +629,28 @@ fn the_read_is_reached_through_the_presentation() {
         at_the_vertex
     };
     assert!(
-        read(0, 0.0).iter().all(|&(parts, signed)| parts && signed),
+        read(0, 0.0, 0.0)
+            .iter()
+            .all(|&(parts, signed)| parts && signed),
         "folded off rim 0: read zero in parts and signed"
     );
     assert!(
-        read(0, 10.0 * eps())
+        read(0, 0.0, 10.0 * eps())
             .iter()
             .all(|&(parts, signed)| !parts && !signed),
         "rims lifted 10ε: read by value and not signed"
     );
     assert!(
-        read(1, 0.0).iter().all(|&(parts, signed)| parts && signed),
+        read(1, 0.0, 0.0)
+            .iter()
+            .all(|&(parts, signed)| parts && signed),
         "folded off rim 1: the origin is spelled from rim 1, read in parts and signed"
+    );
+    assert!(
+        read(0, 0.5 * eps(), 0.0)
+            .iter()
+            .all(|&(parts, signed)| parts && signed),
+        "rim 0's end 0.5ε off rim 1's: the poke past rim 1 at the vertex end is held"
     );
 }
 
@@ -683,7 +706,12 @@ fn a_corner_spelled_from_the_shared_edge_under_the_vertex_plane_is_settled_by_th
     let surface = plane();
     let rim = edge_one(1e-3, 0.0);
     let (psi, on) = at_the_vertex(&rim);
-    let p = spelled_from_the_edge(&surface, &rim, recorded(0.0, Identity), recorded(0.5, Value));
+    let p = spelled_from_the_edge(
+        &surface,
+        &rim,
+        recorded(0.0, Identity),
+        recorded(0.5, Value),
+    );
     let value = psi.corner_value(p.corner(Side::XLo, Side::YLo)).unwrap();
     assert!(
         !is_zero(value / psi.gradient_norm(), band()),
@@ -773,9 +801,17 @@ fn check_five_keeps_its_residual_with_how_it_was_decided() {
         *<T as geom_core::CertifiedEnclosure>::held(held)
     }
     let at_f64 = kept::<f64>(0.0).expect("a record");
-    assert_eq!(at_f64.by(), geom_brep::DecidedBy::Band, "a pass at the band at f64");
+    assert_eq!(
+        at_f64.by(),
+        geom_brep::DecidedBy::Band,
+        "a pass at the band at f64"
+    );
     let at_interval = kept::<Interval>(0.0).expect("a record");
-    assert_eq!(at_interval.by(), geom_brep::DecidedBy::Value, "a value read at Interval");
+    assert_eq!(
+        at_interval.by(),
+        geom_brep::DecidedBy::Value,
+        "a value read at Interval"
+    );
     let charge = at_interval.charge(band());
     assert!(charge.hi() == 0.0, "the value read's enclosure, {charge:?}");
 }

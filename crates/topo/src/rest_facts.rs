@@ -333,7 +333,12 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         keep_first(&mut self.on_plane, face, edge, held);
     }
 
-    pub(crate) fn keep_vertex_on_plane(&mut self, face: FaceKey, vertex: VertexKey, held: HeldResidual<T>) {
+    pub(crate) fn keep_vertex_on_plane(
+        &mut self,
+        face: FaceKey,
+        vertex: VertexKey,
+        held: HeldResidual<T>,
+    ) {
         keep_first(&mut self.vertices_on_plane, face, vertex, held);
     }
 
@@ -430,13 +435,18 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         for (f, edges) in on_plane {
             grafted.on_plane.insert(
                 face(f),
-                edges.iter().map(|(&e, held)| (edge(e), held.clone())).collect(),
+                edges
+                    .iter()
+                    .map(|(&e, held)| (edge(e), held.clone()))
+                    .collect(),
             );
         }
         for (f, at) in vertices_on_plane {
             grafted.vertices_on_plane.insert(
                 face(f),
-                at.iter().map(|(&v, held)| (vertex(v), held.clone())).collect(),
+                at.iter()
+                    .map(|(&v, held)| (vertex(v), held.clone()))
+                    .collect(),
             );
         }
         for (e, pins) in end_pins {
@@ -590,7 +600,10 @@ impl<T: geom_core::Real> Tier3Facts<T> {
 
     /// The vertices check 3 read within ε of `face`'s plane, each with its
     /// held residual; empty for a face that is no plane.
-    pub fn vertices_on_plane(&self, face: FaceKey) -> impl Iterator<Item = (VertexKey, &HeldResidual<T>)> {
+    pub fn vertices_on_plane(
+        &self,
+        face: FaceKey,
+    ) -> impl Iterator<Item = (VertexKey, &HeldResidual<T>)> {
         self.vertices_on_plane
             .get(face)
             .into_iter()

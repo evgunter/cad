@@ -5075,9 +5075,11 @@ fn end_residual<T: geom_core::Certifies>(
 ) -> Result<crate::Recorded<T>, CertifyError> {
     *max_residual = max_residual.max(residual.abs());
     let decided = match decide_reported(name, Margin::of(residual), band) {
-        Ok(decided @ Decided {
-            sign: Sign::Zero, ..
-        }) => decided,
+        Ok(
+            decided @ Decided {
+                sign: Sign::Zero, ..
+            },
+        ) => decided,
         Ok(Decided { margin, .. }) => {
             return Err(CertifyError::ResidualExceeded {
                 check: crate::pcurve_cache::general(check),

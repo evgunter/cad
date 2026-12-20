@@ -15482,9 +15482,12 @@ mod incidence {
     use geom_core::Band;
 
     /// The carrier's incidence test on its chart did not show it off the
-    /// chart. Built only by [`incident_as`]; it holds no margin, since
-    /// what the test measured is read only by certification (`geom-core`
-    /// DL5.3).
+    /// chart. Built only by [`incident_as`]. A residual is held only where
+    /// the scalar certifies (`geom-core` DL5.3: no dual reaches a
+    /// certificate), so this witness of the derive path, built at every
+    /// deciding scalar, holds none; the certifying reads that hold one
+    /// are [`line_recorded`] and [`point_recorded`]
+    /// ([`crate::Recorded`]).
     #[derive(Clone, Copy, Debug)]
     pub(super) struct Incident(());
 

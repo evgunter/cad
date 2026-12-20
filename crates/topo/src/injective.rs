@@ -231,10 +231,13 @@
 //! shared cell or through a shared vertex alone, or a conic's own plane or
 //! sphere listing its arcs' ends, [`planes_through`]) the corner is read
 //! zero by `ψ`'s value at the corner as presented, over `|∇ψ|`, decided
-//! within ε ([`sign_on`]); or, under the plane built through a line edge
-//! and at a corner presented off that edge's end, in three parts, its
-//! offset off the face check 5's decision within ε
-//! ([`corner_on_its_anchor`]). Never by membership: DESIGN's "A side, and
+//! within ε ([`sign_on`]); or, where a plane face's corner is spelled
+//! from the cell a plane separator holds by its construction (a line
+//! edge's end, or the stored vertex), in parts, its offset off the face
+//! check 5's or check 3's decision within ε; or, under the plane through
+//! the vertex at a corner spelled from the shared edge's end, the edge's
+//! end pin and check 5's residual as recorded, summed and decided once at
+//! the band ([`corner_on_its_anchor`]). Never by membership: DESIGN's "A side, and
 //! the order it is read at", in which order zero is among the lower
 //! orders. Each piece leaves its corner by a decided sign, so it lies on
 //! its side of the separator but where it dips across by at most the
@@ -8556,15 +8559,31 @@ fn present_plane<'a>(
         // **The vertex spelled once, from what the pair shares**: a shared
         // corner edge's own end, else the stored vertex where only it is
         // shared, so a separator anchored on that cell reads the corner off
-        // its own anchor ([`corner_on_its_anchor`]); else `e1`'s end. The
-        // spellings are one point to within each carrier's end residual,
-        // and the frame's rims are chords from the spelled vertex to each
-        // edge's far end: an edge's own line meets its chord at the far end
-        // and misses it at the vertex by at most that edge's end residual,
-        // so the face's part of the cell may lie past each rim not spelled
-        // from it by a wedge that wide at the vertex and tapering to
-        // nothing at the far end
+        // its own anchor ([`corner_on_its_anchor`]); else `e1`'s end.
+        //
+        // **The sliver past a rim not spelled from it**
         // (`work/embed/the-two-edge-frame-concedes-an-unstated-sliver-past-its-second-rim.md`).
+        // The frame's rims are chords from the spelled vertex to each
+        // edge's far end. An edge's own line meets its chord at the far
+        // end and misses it at the vertex by `r`, its own end's distance
+        // from the spelled vertex: nothing for the edge the vertex is
+        // spelled from, that edge's end pin at the stored vertex, and the
+        // two edges' end pins together at the other edge's end. So the
+        // face's part of the cell may lie past each such rim by a wedge
+        // `r` wide at the vertex, tapering to nothing at the far end, and
+        // every hold claim below holds the face's part up to it.
+        //
+        // Where that wedge crosses a separator through the vertex: a point
+        // of it `s` along the rim lies at least `s·sin α − r` past the
+        // corner's own offset `ψ(c)`, `α` the lesser sine the corner's
+        // departure was decided at ([`sign_on`]), so the first-order sign
+        // holds over the wedge past `s = (|ψ(c)| + r)/sin α` from the
+        // vertex. Nearer, a point of it may lie past the separator by
+        // `|ψ(c)| + r`: the corner's offset and the rim's miss, two
+        // residuals at one point, which the order-zero read does not
+        // compose as passes at the band. Neither is read today: the wedge
+        // is the concession the frame made before it was stated, and the
+        // row stays open on where its crossing is held.
         let facts = b.facts.as_ref();
         let through = |r: &Rim| {
             let held = facts.and_then(|f| f.on_plane.get(&r.key));
@@ -8710,7 +8729,9 @@ fn present_plane<'a>(
     // Two line edges at their vertex `vtx`, with nothing else in the
     // cell: the corner's sector as one quadrant on its one shared edge
     // where it is decided convex and acute, else cut on the ray into the
-    // face into two convex pieces, whatever its angle.
+    // face into two convex pieces, whatever its angle. The sector is
+    // spanned by the frame's rims, so it holds the face's part up to the
+    // sliver past a rim not spelled from it (`two_edges`).
     let pieces = |e1: usize, e2: usize, vtx: VertexKey| -> Result<Presentation<'a>, Unpresented> {
         if piece.local.vertices.iter().any(|&w| w != vtx) {
             return Err(Unpresented::Local(None));
@@ -8786,7 +8807,8 @@ fn present_plane<'a>(
         // `[0, x] × [0, y]`, its zero the edge's side `y = 0`.
         //
         // - **A superset of the face's part of the cell.** That part is
-        //   the corner's sector, as for the two pieces below; the sector
+        //   the corner's sector, as for the two pieces below, up to the
+        //   sliver past a rim not spelled from it (`two_edges`); the sector
         //   lies in the quadrant, its other edge at an angle in
         //   `(0, π/2)` from `e` towards `n`, so each of its points has
         //   both coordinates non-negative, and no greater than the
@@ -8971,7 +8993,8 @@ fn present_plane<'a>(
     // the four edges' chords out of `vtx` and nothing else. Near `vtx`
     // the face is on its face side of each visit's two edges, between
     // them: the sector of that visit, which its corner's reading holds
-    // whatever its angle (one quadrant or two pieces). So every point of
+    // whatever its angle (one quadrant or two pieces), up to the sliver
+    // past a rim not spelled from it (`two_edges`). So every point of
     // the face in the cell lies in a piece of one of the two sectors. A
     // piece's points off the face, the other sector's rims among them,
     // are points of the plane its reading holds anyway, as at any corner:
@@ -20283,12 +20306,10 @@ fn corner_on_its_anchor(
     }
     let parts = match (plane.anchor(), from.at) {
         (anchor, at) if anchor == at => Parts::Anchor,
-        (anchored::Anchor::At(_), anchored::Anchor::Through(_)) => {
-            match (from.pin, from.held) {
-                (Some(pin), Some(held)) => Parts::Composed([pin, held]),
-                _ => return Ok(false),
-            }
-        }
+        (anchored::Anchor::At(_), anchored::Anchor::Through(_)) => match (from.pin, from.held) {
+            (Some(pin), Some(held)) => Parts::Composed([pin, held]),
+            _ => return Ok(false),
+        },
         _ => return Ok(false),
     };
     // The frame's part: a rotation at each member by its type, so only
