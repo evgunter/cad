@@ -10858,7 +10858,7 @@ impl ChartCurve {
     /// [`Self::raw`]'s reading of any parts ([`Self::reduced`]'s, or a lap
     /// member's, [`Self::lapped`]).
     fn boxes(&self, parts: Vec<(Interval, [Interval; 2])>) -> Option<[Interval; 2]> {
-        Self::over(parts, |row_t, shift| {
+        Self::parts_hull(parts, |row_t, shift| {
             let w = self.row.chart_box(at(row_t.lo()), at(row_t.hi()));
             let [u, v] = [bounds(w.u_min, w.u_max)?, bounds(w.v_min, w.v_max)?];
             Some([u + shift[0], v + shift[1]])
@@ -10868,7 +10868,7 @@ impl ChartCurve {
     /// The hull over `parts` of the box `read` takes of each, handed its
     /// shift: a point's box moves by it ([`Self::boxes`]), a derivative's
     /// does not ([`Self::derivative_over`]). `None` where a part reads none.
-    fn over(
+    fn parts_hull(
         parts: Vec<(Interval, [Interval; 2])>,
         read: impl Fn(Interval, [Interval; 2]) -> Option<[Interval; 2]>,
     ) -> Option<[Interval; 2]> {
@@ -10968,7 +10968,10 @@ impl ChartCurve {
             let w = read(row_t)?;
             Some([bounds(w.u_min, w.u_max)?, bounds(w.v_min, w.v_max)?])
         };
-        match (parts.and_then(|p| Self::over(p, unshifted)), self.frame) {
+        match (
+            parts.and_then(|p| Self::parts_hull(p, unshifted)),
+            self.frame,
+        ) {
             (Some(r), None) => r[axis.index()],
             (Some(r), Some(f)) => f.linear(r)[axis.index()],
             (None, _) => whole_line(),
@@ -11902,7 +11905,7 @@ fn under_a_turn(r: &Rim) -> bool {
 /// vertex** ([`Reading::Wedge`]): the pieces holding the vertex's
 /// parameter, of the shared edge read through the vertex ([`through_of`],
 /// as [`present_curved`] cuts it) and of the other over its own span (as
-/// [`curve_onward`] does), each advance decided ([`advance`]). An
+/// [`curve_onward`] does), each advance decided ([`Pieces::advance`]). An
 /// advance is read by its sign alone, so it decides here exactly what it
 /// decides in any `R` the run is read in ([`graph_read`],
 /// [`curve_onward`]). The pieces are the edge's own at every depth, so
@@ -11932,10 +11935,9 @@ fn wedge_advances(piece: &Piece<'_>, c: Corner, band: Band) -> Option<bool> {
             (own, end.pick(own))
         };
         let p = Pieces::of(&chart, Axis::U, span, false);
-        decided &=
-            p.t.iter()
-                .filter(|t| t.lo() <= tv && tv <= t.hi())
-                .all(|&t| advance(&p, t).is_some());
+        decided &= (0..PIECES)
+            .filter(|&i| p.t[i].lo() <= tv && tv <= p.t[i].hi())
+            .all(|i| p.advance(&((0, i), 0)).is_some());
     }
     Some(decided)
 }
@@ -13978,7 +13980,7 @@ fn line_onward(
 /// cut into runs over the columns ([`runs`]); the one from its end at the
 /// vertex, which starts at the curve's point there ([`on_vertex`]), every
 /// piece of it advancing along the column axis `onward` away from the
-/// vertex ([`advance`]), and passing the columns' far end. Its reach is
+/// vertex ([`Pieces::advance`]), and passing the columns' far end. Its reach is
 /// over the parameters from the vertex to the first decided past that end
 /// ([`halved`], [`sliced`]); every other run is handed back by its reach
 /// on the other axis ([`run_reach`]), for [`graph_read`] to hold apart
@@ -16545,8 +16547,11 @@ type Node = (i64, usize);
 
 /// A run of consecutive lifts, each with the whole laps of the span that
 /// continue the curve through a closed edge's join: a member is the base
-/// piece `i` read `n` laps on, so no reading of it re-enters a lap by a
-/// rounding of the offset.
+/// piece `i` read `n` laps on ([`Lap`]). A row read across its join is
+/// read on the piece itself, so its image and rate take in no sliver of
+/// the next lap; its parameters ([`Pieces::params`]) are an outward
+/// enclosure of its place, which may reach a rounding into the next lap
+/// and is read only as an ordering or a span.
 type Run = Vec<(Node, i64)>;
 
 /// **A curved edge's chart curve over its span, cut into [`PIECES`]
@@ -16626,8 +16631,13 @@ impl<'c> Pieces<'c> {
         self.chart.on_lap(axis, self.lap_of(member))
     }
 
-    /// A member's advance along the column axis ([`column_advance`]), its
-    /// rate read as a lap member ([`ChartCurve::rate_lap`]).
+    /// **A member's advance along the column axis as its parameter
+    /// rises**: the sign of the chart curve's rate on that axis over the
+    /// member ([`column_advance`], [`ChartCurve::rate_lap`]), a sign that is
+    /// not a side. A rate of one strict sign over the member carries that it
+    /// crosses each column it meets once, which the run rests on. A rate
+    /// whose enclosure holds zero is not told, and the piece is split or
+    /// the run refused.
     fn advance(&self, member: &(Node, i64)) -> Option<Sign> {
         column_advance(self.chart.rate_lap(self.column, self.lap_of(member)))
     }
@@ -17743,7 +17753,7 @@ fn runs(p: &Pieces<'_>, surface: &Surface<Interval>, (a0, a1): (f64, f64)) -> Op
 
 /// **The run strictly monotone across the columns `a`, passing both
 /// their ends** ([`present_curved`]'s step 1), and whether it rises:
-/// each piece's advance along the column axis ([`advance`]), one sign
+/// each piece's advance along the column axis ([`Pieces::advance`]), one sign
 /// over every piece.
 ///
 /// A run that stops on a column end, where the next piece lies ulps
@@ -17829,12 +17839,12 @@ fn monotone_run(
 }
 
 /// **The run reaches its edge's end `end`**: its member there (its first
-/// at the start, its last at the finish) is the edge's own end piece, at
-/// no parameter offset. A member with an offset is past a closed edge's
-/// join, the edge continued rather than ended; an open edge's members
-/// have none, so on the edges read through a vertex, which are never
-/// closed ([`through_of`]), the offset test refuses nothing and the piece
-/// is what is told.
+/// at the start, its last at the finish) is the edge's own end piece, on
+/// its own lap. A member a lap on or back is past a closed edge's join,
+/// the edge continued rather than ended, so it reaches no end. An open
+/// edge's members are all on their own lap; the lap test stays for a
+/// closed edge read through its join ([`through_of`]) whose run stops at
+/// a vertex.
 fn reaches_end(run: &Run, end: End) -> bool {
     end.pick((run.first(), run.last()))
         .is_some_and(|&((_, i), laps)| laps == 0 && i == end.pick((0, PIECES - 1)))
@@ -17917,16 +17927,6 @@ fn halved((mut lo, mut hi): (f64, f64), low: impl Fn(f64) -> bool) -> (f64, f64)
         if low(m) { lo = m } else { hi = m }
     }
     (lo, hi)
-}
-
-/// **A piece's advance along the column axis as its parameter rises**:
-/// the sign of the chart curve's rate on that axis over the piece
-/// ([`column_advance`]), a sign that is not a side. A rate of one
-/// strict sign over the piece carries that the piece crosses each
-/// column it meets once, which the run rests on. A rate whose enclosure
-/// holds zero is not told, and the piece is split or the run refused.
-fn advance(p: &Pieces<'_>, t: Interval) -> Option<Sign> {
-    column_advance(p.chart.rate(p.column, t))
 }
 
 /// **The slices `R`'s reach on an axis is read in**: a curve's parameters
@@ -63472,6 +63472,43 @@ mod focal_rows {
     }
 }
 
+/// **A general row through `pts` over `span`**, a uniform quadratic net
+/// there, and the same net at `f64` (the test rows' one net builder).
+#[cfg(test)]
+fn general_net(
+    pts: &[(f64, f64)],
+    (a, b): (f64, f64),
+) -> (geom_brep::Pcurve<Interval>, geom::NurbsCurve2<f64>) {
+    let n = pts.len();
+    let inner = (1..n - 2).map(|i| {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a handful of control points, exact in f64"
+        )]
+        let (i, m) = (i as f64, (n - 2) as f64);
+        a + (b - a) * (i / m)
+    });
+    let kv: Vec<f64> = [a; 3].into_iter().chain(inner).chain([b; 3]).collect();
+    let net = geom::NurbsCurve2::new(
+        geom_core::spline::KnotVector::clamped(kv, 2).expect("knots"),
+        pts.iter()
+            .map(|&(x, y)| geom_core::Point2::new(x, y))
+            .collect(),
+        vec![1.0; n],
+    )
+    .expect("a net");
+    let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
+    (row, net)
+}
+
+/// **The ring's span**: the parameters of the closed spline section 10v1
+/// of `sweep`'s `germ_sphere_torus_placements` ring, where a lap's float
+/// offset first showed its sliver. It is held as a constant because `topo`
+/// cannot build that body (a `sweep` union); its two ends are not dyadic
+/// and a lap is `1.0`, so `t₀ + 1.0` rounds one ulp short of `t₁`.
+#[cfg(test)]
+const RING_SPAN: (f64, f64) = (-1.516_878_430_242_032_4, -0.516_878_430_242_032_3);
+
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod chart_curve_rows {
@@ -63594,22 +63631,9 @@ mod chart_curve_rows {
     }
 
     /// A general row through `pts`, a uniform quadratic net on `[0, 1]`,
-    /// at both scalars.
+    /// at both scalars ([`super::general_net`]).
     fn general(pts: &[(f64, f64)]) -> (geom_brep::Pcurve<Interval>, geom::NurbsCurve2<f64>) {
-        let n = pts.len();
-        #[allow(clippy::cast_precision_loss)]
-        let inner = (1..n - 2).map(|i| i as f64 / (n - 2) as f64);
-        let kv: Vec<f64> = [0.0; 3].into_iter().chain(inner).chain([1.0; 3]).collect();
-        let net = geom::NurbsCurve2::new(
-            KnotVector::clamped(kv, 2).expect("knots"),
-            pts.iter()
-                .map(|&(x, y)| geom_core::Point2::new(x, y))
-                .collect(),
-            vec![1.0; n],
-        )
-        .expect("a net");
-        let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
-        (row, net)
+        super::general_net(pts, (0.0, 1.0))
     }
 
     /// Whether `x` lies in `w`, to no slack at all.
@@ -63697,7 +63721,7 @@ mod chart_curve_rows {
     /// and held against the band, or a rate holding zero is read.
     #[test]
     fn a_pieces_advance_is_its_rates_sign_however_small() {
-        use super::{Harmonic, Pieces, advance};
+        use super::{Harmonic, Pieces};
         let row = |pa: f64, pl: f64| {
             ChartCurve::harmonic_for_tests(Harmonic {
                 p0: [super::at(0.0); 2],
@@ -63712,12 +63736,16 @@ mod chart_curve_rows {
         ] {
             let c = row(0.0, k);
             let p = Pieces::of(&c, Axis::U, (0.0, 1.0), false);
-            assert_eq!(advance(&p, p.t[0]), Some(sign), "u moving {k:e} per unit t");
+            assert_eq!(
+                p.advance(&((0, 0), 0)),
+                Some(sign),
+                "u moving {k:e} per unit t"
+            );
         }
         let c = row(1.0, 0.0);
         let p = Pieces::of(&c, Axis::U, (0.0, 1.0), false);
         assert_eq!(
-            advance(&p, p.t[0]),
+            p.advance(&((0, 0), 0)),
             None,
             "u = cos t over its turn at t = 0"
         );
@@ -63939,33 +63967,15 @@ mod chart_curve_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod lap_rows {
-    use super::{Axis, ChartCurve, PIECES, Pieces, TURN, at, monotone_run};
+    use super::{Axis, ChartCurve, PIECES, Pieces, TURN, monotone_run};
     use geom_core::Sign;
-    use geom_core::spline::KnotVector;
 
-    /// The ring's span (`germ_sphere_torus_placements`' ring, edge 10v1):
-    /// one lap is `1.0`, and its first piece moved a lap on rounds below the
-    /// span's end, `−0.5168784302420324 < −0.5168784302420323`.
-    const SPAN: (f64, f64) = (-1.516_878_430_242_032_4, -0.516_878_430_242_032_3);
+    use super::RING_SPAN as SPAN;
 
-    /// A closed general row through `pts` over [`SPAN`], a uniform quadratic
-    /// net there, read as a closed edge's chart curve.
+    /// A closed general row through `pts` over [`SPAN`], read as a closed
+    /// edge's chart curve.
     fn closed_row(pts: &[(f64, f64)]) -> ChartCurve {
-        let n = pts.len();
-        let (a, b) = SPAN;
-        #[allow(clippy::cast_precision_loss)]
-        let inner = (1..n - 2).map(|i| a + (b - a) * (i as f64 / (n - 2) as f64));
-        let kv: Vec<f64> = [a; 3].into_iter().chain(inner).chain([b; 3]).collect();
-        let net = geom::NurbsCurve2::new(
-            KnotVector::clamped(kv, 2).expect("knots"),
-            pts.iter()
-                .map(|&(x, y)| geom_core::Point2::new(x, y))
-                .collect(),
-            vec![1.0; n],
-        )
-        .expect("a net");
-        let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
-        ChartCurve::of(row, SPAN, true).expect("a chart curve")
+        ChartCurve::of(super::general_net(pts, SPAN).0, SPAN, true).expect("a chart curve")
     }
 
     /// A row rising a turn on `u` and back to its start on `v`, at a
@@ -69766,24 +69776,58 @@ mod lap_review_rows {
     use geom_core::{Bounds as _, Sign, Tol};
     use geom_core::{Point3, Vec3};
 
-    const RING: (f64, f64) = (-1.516_878_430_242_032_4, -0.516_878_430_242_032_3);
+    use super::RING_SPAN as RING;
 
     fn closed_row(pts: &[(f64, f64)], span: (f64, f64)) -> ChartCurve {
-        let n = pts.len();
-        let (a, b) = span;
-        #[allow(clippy::cast_precision_loss)]
-        let inner = (1..n - 2).map(|i| a + (b - a) * (i as f64 / (n - 2) as f64));
-        let kv: Vec<f64> = [a; 3].into_iter().chain(inner).chain([b; 3]).collect();
-        let net = geom::NurbsCurve2::new(
-            KnotVector::clamped(kv, 2).expect("knots"),
-            pts.iter()
-                .map(|&(x, y)| geom_core::Point2::new(x, y))
-                .collect(),
-            vec![1.0; n],
-        )
-        .expect("a net");
-        let row = geom_brep::Pcurve::General(std::sync::Arc::new(net.map_scalar(at)));
+        ChartCurve::of(super::general_net(pts, span).0, span, true).expect("a chart curve")
+    }
+
+    /// [`closed_row`]'s net as a fitted row (`geom_brep::Pcurve::Fitted`).
+    fn fitted_row(pts: &[(f64, f64)], span: (f64, f64)) -> ChartCurve {
+        let general = closed_row(pts, span);
+        let geom_brep::Pcurve::General(net) = general.row.as_ref() else {
+            unreachable!("closed_row builds a general net")
+        };
+        let row = geom_brep::Pcurve::Fitted(net.clone());
         ChartCurve::of(row, span, true).expect("a chart curve")
+    }
+
+    /// **A fitted net is read a lap on as a general one is**: the same net
+    /// held as a fitted row, on the ring's span and a lap of deck `(1, 0)`
+    /// and `(0, −1)`, reads every member on laps −2..=2 as the general row
+    /// does, image and advance. Red where a fitted row's lap reads past its
+    /// span, or its deck, otherwise.
+    #[test]
+    fn a_fitted_net_is_read_a_lap_on_as_a_general_one() {
+        for pts in [
+            vec![(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (TURN, 0.0)],
+            vec![(0.0, 0.0), (0.5, -1.0), (-0.5, -3.0), (0.0, -TURN)],
+        ] {
+            let (g, f) = (closed_row(&pts, RING), fitted_row(&pts, RING));
+            for column in [Axis::U, Axis::V] {
+                let (pg, pf) = (
+                    Pieces::of(&g, column, RING, true),
+                    Pieces::of(&f, column, RING, true),
+                );
+                for n in -2_i64..=2 {
+                    for i in [0, 1, PIECES / 2, PIECES - 1] {
+                        let m = ((0, i), n);
+                        assert_eq!(
+                            pg.advance(&m),
+                            pf.advance(&m),
+                            "{column:?} n {n} i {i}: advance"
+                        );
+                        for axis in [Axis::U, Axis::V] {
+                            let (a, b) = (pg.on(axis, &m), pf.on(axis, &m));
+                            assert!(
+                                a.lo() == b.lo() && a.hi() == b.hi() && a.hi() - a.lo() < 1.0,
+                                "{column:?} n {n} i {i} {axis:?}: {a:?} against {b:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 
     fn torus() -> Surface<Interval> {

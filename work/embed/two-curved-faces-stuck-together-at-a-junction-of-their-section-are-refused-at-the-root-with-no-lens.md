@@ -48,15 +48,18 @@ continued past the vertex. The curved presentation has no such reading
 today (`present_curved_as`/`graph_read`; the ring in the parent row
 fails the same way as `Local`, not `Structural`).
 
-**Classification: a means defect, not a design fork.**
-`[topology.tiers]` answers what certifies there (a side read at its
-order of contact, a straight-angle corner from one edge continued), so
-the gap is the presentation's. The `Structural` loci are then too large,
-and `stuck_together` refuses a pair a reading could decide.
-`stuck_together` itself is sound given true loci. The repair is the
-curved straight-angle presentation (unit 1 on this branch, the ring).
-Once it lands, re-ask these three unions to see whether the loci shrink.
-If the corners turn out not to be straight angles, this becomes a
-question of its own.
+**Re-asked after the lap fix (2026-12-20, `embed/section-edge-point`, and
+with the graph at the join, `embed/section-edge-graph-at-join`).** The
+three unions read the same at depth 0 to 2. They refuse in `first_order`
+before any presentation of a cell or any graph is read, so neither change
+reaches them. The ring, whose refusal was a different exit, reads
+`Embedded` with both.
 
-Not measured: the corner angle at 16v1, 6v1 and 8v1 on each face.
+**Not classified.** Whether the faces' corners at the junction vertices
+are straight angles (two section curves meeting with one tangent) is not
+measured. The repair depends on it. If they are, the corner is
+`[topology.tiers]` "A side"'s straight angle, and the `Structural` loci
+are too large where a curved face has no reading of a corner between two
+curves. If they are not, what `stuck_together` should conclude without a
+lens at such a corner is a question of its own. The next step is
+measuring the two curves' tangents at 16v1, 6v1 and 8v1 on each face.
