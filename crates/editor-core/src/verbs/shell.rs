@@ -307,6 +307,7 @@ fn fold_replace_face_error<T: Real>(
                 offset: if hi.abs() > lo.abs() { hi } else { lo },
             }
         }
+        R::DeclaredLineCollapses { edge } => R::DeclaredLineCollapses { edge },
         R::ReanchorInconclusive { edge, error } => R::ReanchorInconclusive { edge, error },
         R::NurbsLaneUnsupported { edge, scalar } => R::NurbsLaneUnsupported { edge, scalar },
         R::TogetherNonPlanar { face, kind } => R::TogetherNonPlanar { face, kind },
