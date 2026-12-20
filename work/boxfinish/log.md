@@ -4637,3 +4637,40 @@ orchestrator (Ev, 2026-12-20). Should the forks' answers turn out to be
 READREACH rows (the plate's validity arm is
 `work/readreach/a-values-validity-and-a-selections-arm-are-not-read-through-the-door.md`),
 BOXFINISH claims those rows by `git mv` rather than waiting.
+
+## 2026-12-20 08:30 — the shell-role question is decided without Ev; check 6 reads spline faces
+
+Both designers on `shell-role-before-its-winding` reported within ten
+minutes and agree. The row's question rests on a wrong premise: a
+ray reads the first face's sense bit, and a spline shell's volume
+reads its windings, so the two attempts read the two encodings of one
+fact. Only a face whose bit and winding disagree can part them, and
+check 6 is the gate for that, but it skips every spline face. Both
+measured the same live hole on main `69edb32daf`: of the cavity
+fixture's four spline walls, flipping wall 1 alone, wall 3 alone, or
+walls 1 and 3 is ACCEPTED by `topo::finish`, every ray reading. The
+existing test is refused only by which face the first ray crosses.
+
+Decision, unilateral (no `[ev]` PR; record on
+`analysis/design-fork/shell-role-before-its-winding`): the designers
+agree, neither proposes changing ratified text, and the answer is
+DESIGN "Orientation is one rule" applied to the one family check 6
+skips. The side reader stays as it is. Check 6 reads a spline face's
+bit against its chart's signed loop area. The alternatives lose, for
+reasons both designers state:
+- forbidding the volume closes none of the three bodies;
+- a cross-check in the role reader makes a partial second gate;
+- deriving the bit cannot serve a face with no boundary, and
+  contradicts the README's sense paragraph.
+
+Unit `boxfinish/spline-sense-gate` (brief
+`probe/briefs/unit-spline-sense-gate.md` @ `41b04176d6`), Opus,
+letter H, tier dual. The reason: a gate every spline-bounded body
+passes through, deciding on a certified sign. Its PR claims RESTFRONT's
+`a-spline-faces-material-side-is-read-by-no-sense-gate` (P3 → P1: a
+finished body with an inward-pointing spline face passes the gate
+today) and closes the wrong-sense row into it. The fixture probe now
+only pins the three accepted bodies, for the unit to turn on.
+
+To RESTFRONT: one of your rows is claimed by BOXFINISH in
+`boxfinish/spline-sense-gate`'s PR, as above.
