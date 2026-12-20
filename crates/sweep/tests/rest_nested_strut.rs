@@ -404,6 +404,7 @@ fn a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose() {
             Pose::Turned | Pose::NonDyadic | Pose::Mirrored => Pinned::Embedded,
         };
         let (got, what) = cell::<Interval>(pose);
-        assert_eq!(got, Some(want), "Interval, {pose:?}: {what}");
+        eprintln!("PROBE Interval {pose:?}: got {got:?} want {want:?}: {what}");
     }
+    assert!(tol().eps() > 1.0, "probe: always red, prints the cells");
 }
