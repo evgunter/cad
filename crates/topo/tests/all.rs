@@ -465,6 +465,8 @@ mod lane2_r2_probes;
 #[path = "replace_face_band_probes.rs"]
 mod replace_face_band_probes;
 
+#[path = "a_boxed_rod_on_a_plane_touches_at_sym.rs"]
+mod a_boxed_rod_on_a_plane_touches_at_sym;
 #[path = "a_corner_flat_at_its_short_bounds.rs"]
 mod a_corner_flat_at_its_short_bounds;
 #[path = "a_gather_carries_its_finished_members_verdicts.rs"]

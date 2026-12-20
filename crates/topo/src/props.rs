@@ -9201,6 +9201,70 @@ impl<T> CertifiedPolicy for T where
 {
 }
 
+/// **The certifying scalars' finish and census** (`f64`, `Probe`,
+/// `Interval`, `Sym`): tier 3 kept beside the body, a `⊔`'s gate, the
+/// census alone and the flush pairs, through the scalar's own region
+/// door. Each of those arms' methods is one call here.
+mod certifying {
+    use super::{Band, Body, CertifiedPolicy, Tol, ValidationError};
+    use crate::AtRestBody;
+
+    /// [`super::AtRestPolicy::finish_completed`].
+    // bounds: at-rest — 2026-09-02, the certified at-rest validator: reads no bracket, and carries
+    // the bound to call the validator's door
+    pub(super) fn finish<T>(
+        built: crate::Built<T>,
+        tol: Tol,
+    ) -> Result<AtRestBody<T>, crate::NotFinished>
+    where
+        T: CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::CertifiedBounds,
+    {
+        AtRestBody::validate(built, tol).map_err(crate::NotFinished::new)
+    }
+
+    /// [`super::AtRestPolicy::finish_assembled_completed`].
+    // bounds: at-rest — 2026-09-02, the certified at-rest validator: reads no bracket, and carries
+    // the bound to call the validator's door
+    pub(super) fn finish_assembled<T>(
+        assembled: crate::CompletedAssembled<T>,
+        tol: Tol,
+    ) -> Result<crate::Censused<T>, crate::NotFinished>
+    where
+        T: CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::CertifiedBounds,
+    {
+        AtRestBody::validate_assembled(assembled.into_assembled(), tol)
+            .map_err(crate::NotFinished::new)
+    }
+
+    /// [`super::AtRestPolicy::census_at_rest`].
+    // bounds: at-rest — 2026-09-02, the certified at-rest validator: reads no bracket, and carries
+    // the bound to call the validator's door
+    pub(super) fn census<T>(
+        body: &AtRestBody<T>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        contacts: &crate::ContactRecords,
+        tol: Tol,
+    ) -> Vec<ValidationError>
+    where
+        T: CertifiedPolicy + geom_core::CertifiedBounds,
+    {
+        body.validate_pseudomanifold(contacts, tol)
+            .err()
+            .unwrap_or_default()
+    }
+
+    /// [`super::AtRestPolicy::flush_at_rest`].
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: reads no bracket, and carries the
+    // bound to call the census's BVH pre-filter
+    pub(super) fn flush<T: super::AtRestPolicy + geom_core::Bounds>(
+        body: &Body<T>,
+        group: &dyn Fn(crate::SolidKey) -> Option<u32>,
+        band: Band,
+    ) -> crate::FlushAtRest {
+        crate::census::flush_at_rest(body, group, band, T::region_lane())
+    }
+}
+
 impl AtRestPolicy for f64 {
     type OffsetFitLane = geom_brep::OffsetFitLane<Self>;
 
@@ -9295,64 +9359,32 @@ impl AtRestPolicy for f64 {
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
-        crate::AtRestBody::validate(crate::Built::completed(body, records), tol)
-            .map_err(crate::NotFinished::new)
+        certifying::finish(crate::Built::completed(body, records), tol)
     }
 
     fn finish_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
-        crate::AtRestBody::validate_assembled(assembled.into_assembled(), tol)
-            .map_err(crate::NotFinished::new)
+        certifying::finish_assembled(assembled, tol)
     }
     type Leaf = crate::AtRestBody<Self>;
     const TAKE_FINISHES: bool = false;
 
-    /// The finish, its decisions held off this node's verdict log and
-    /// kept on the body for the taker to relog
-    /// (`docs/predicate-dimension-audit.md` F34). A refusal has no
-    /// taker: its record is relogged here, so the failure carries what
-    /// its frame recorded on the way to it.
+    /// The switch's held arm ([`crate::finish::held_leaf`]).
     fn leaf_completed(
         body: crate::Completed<Self>,
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Leaf, crate::NotFinished> {
-        let scope = geom_core::k_stats::Bracket::open();
-        let finished = Self::finish_completed(body, records, tol);
-        let record = scope.finish();
-        match finished {
-            Ok(body) => Ok(body.holding(record)),
-            Err(refused) => {
-                geom_core::k_stats::relog(&record);
-                Err(refused)
-            }
-        }
+        crate::finish::held_leaf::completed(|| Self::finish_completed(body, records, tol))
     }
 
     fn leaf_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        let scope = geom_core::k_stats::Bracket::open();
-        let finished = Self::finish_assembled_completed(assembled, tol);
-        let record = scope.finish();
-        match finished {
-            Ok(censused) => {
-                let body = std::sync::Arc::new(censused.body.holding(record));
-                Ok(crate::CensusedLeaf::Finished {
-                    leaf: std::sync::Arc::clone(&body),
-                    body,
-                    rows: censused.rows,
-                    findings: censused.findings,
-                })
-            }
-            Err(refused) => {
-                geom_core::k_stats::relog(&record);
-                Err(refused)
-            }
-        }
+        crate::finish::held_leaf::assembled(assembled, tol)
     }
 
     fn leaf_as_finished(leaf: &Self::Leaf) -> Option<&Self::Finished> {
@@ -9363,8 +9395,7 @@ impl AtRestPolicy for f64 {
         leaf: &std::sync::Arc<Self::Leaf>,
         _tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
-        leaf.relog_held();
-        Ok(std::sync::Arc::clone(leaf))
+        crate::finish::held_leaf::take(leaf)
     }
 
     fn census_at_rest(
@@ -9372,9 +9403,7 @@ impl AtRestPolicy for f64 {
         contacts: &ContactRecords,
         tol: Tol,
     ) -> Vec<ValidationError> {
-        body.validate_pseudomanifold(contacts, tol)
-            .err()
-            .unwrap_or_default()
+        certifying::census(body, contacts, tol)
     }
 
     fn flush_at_rest(
@@ -9383,7 +9412,7 @@ impl AtRestPolicy for f64 {
         band: Band,
         _tol: Tol,
     ) -> crate::FlushAtRest {
-        crate::census::flush_at_rest(body, group, band, Self::region_lane())
+        certifying::flush(body, group, band)
     }
 }
 
@@ -9488,64 +9517,32 @@ impl AtRestPolicy for geom_core::Probe {
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
-        crate::AtRestBody::validate(crate::Built::completed(body, records), tol)
-            .map_err(crate::NotFinished::new)
+        certifying::finish(crate::Built::completed(body, records), tol)
     }
 
     fn finish_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
-        crate::AtRestBody::validate_assembled(assembled.into_assembled(), tol)
-            .map_err(crate::NotFinished::new)
+        certifying::finish_assembled(assembled, tol)
     }
     type Leaf = crate::AtRestBody<Self>;
     const TAKE_FINISHES: bool = false;
 
-    /// The finish, its decisions held off this node's verdict log and
-    /// kept on the body for the taker to relog
-    /// (`docs/predicate-dimension-audit.md` F34). A refusal has no
-    /// taker: its record is relogged here, so the failure carries what
-    /// its frame recorded on the way to it.
+    /// The switch's held arm ([`crate::finish::held_leaf`]).
     fn leaf_completed(
         body: crate::Completed<Self>,
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Leaf, crate::NotFinished> {
-        let scope = geom_core::k_stats::Bracket::open();
-        let finished = Self::finish_completed(body, records, tol);
-        let record = scope.finish();
-        match finished {
-            Ok(body) => Ok(body.holding(record)),
-            Err(refused) => {
-                geom_core::k_stats::relog(&record);
-                Err(refused)
-            }
-        }
+        crate::finish::held_leaf::completed(|| Self::finish_completed(body, records, tol))
     }
 
     fn leaf_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        let scope = geom_core::k_stats::Bracket::open();
-        let finished = Self::finish_assembled_completed(assembled, tol);
-        let record = scope.finish();
-        match finished {
-            Ok(censused) => {
-                let body = std::sync::Arc::new(censused.body.holding(record));
-                Ok(crate::CensusedLeaf::Finished {
-                    leaf: std::sync::Arc::clone(&body),
-                    body,
-                    rows: censused.rows,
-                    findings: censused.findings,
-                })
-            }
-            Err(refused) => {
-                geom_core::k_stats::relog(&record);
-                Err(refused)
-            }
-        }
+        crate::finish::held_leaf::assembled(assembled, tol)
     }
 
     fn leaf_as_finished(leaf: &Self::Leaf) -> Option<&Self::Finished> {
@@ -9556,8 +9553,7 @@ impl AtRestPolicy for geom_core::Probe {
         leaf: &std::sync::Arc<Self::Leaf>,
         _tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
-        leaf.relog_held();
-        Ok(std::sync::Arc::clone(leaf))
+        crate::finish::held_leaf::take(leaf)
     }
 
     fn census_at_rest(
@@ -9565,9 +9561,7 @@ impl AtRestPolicy for geom_core::Probe {
         contacts: &ContactRecords,
         tol: Tol,
     ) -> Vec<ValidationError> {
-        body.validate_pseudomanifold(contacts, tol)
-            .err()
-            .unwrap_or_default()
+        certifying::census(body, contacts, tol)
     }
 
     fn flush_at_rest(
@@ -9576,7 +9570,7 @@ impl AtRestPolicy for geom_core::Probe {
         band: Band,
         _tol: Tol,
     ) -> crate::FlushAtRest {
-        crate::census::flush_at_rest(body, group, band, Self::region_lane())
+        certifying::flush(body, group, band)
     }
 }
 
@@ -9680,16 +9674,14 @@ impl AtRestPolicy for geom_core::interval::Interval {
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
-        crate::AtRestBody::validate(crate::Built::completed(body, records), tol)
-            .map_err(crate::NotFinished::new)
+        certifying::finish(crate::Built::completed(body, records), tol)
     }
 
     fn finish_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
-        crate::AtRestBody::validate_assembled(assembled.into_assembled(), tol)
-            .map_err(crate::NotFinished::new)
+        certifying::finish_assembled(assembled, tol)
     }
     /// The switch's box-scalar arm ([`AtRestPolicy::leaf`]).
     type Leaf = crate::Replay<Self>;
@@ -9733,9 +9725,7 @@ impl AtRestPolicy for geom_core::interval::Interval {
         contacts: &ContactRecords,
         tol: Tol,
     ) -> Vec<ValidationError> {
-        body.validate_pseudomanifold(contacts, tol)
-            .err()
-            .unwrap_or_default()
+        certifying::census(body, contacts, tol)
     }
 
     fn flush_at_rest(
@@ -9744,13 +9734,17 @@ impl AtRestPolicy for geom_core::interval::Interval {
         band: Band,
         _tol: Tol,
     ) -> crate::FlushAtRest {
-        crate::census::flush_at_rest(body, group, band, Self::region_lane())
+        certifying::flush(body, group, band)
     }
 }
 
-/// **The symbolic tier over a certifying scalar**: the gates are the
-/// base scalar's, run at `Sym<T>`. A leaf the driver certifies is
-/// validated at rest exactly as it was before the tier existed.
+/// **The symbolic tier over a certifying scalar**: every door is the
+/// base scalar's, run at `Sym<T>`. The tier changes how an
+/// identically-zero margin decides and nothing else, so wrapping a
+/// scalar neither adds a derivation nor demotes a certifying door to an
+/// absent one (the driver's leaf replay would otherwise stop hollowing
+/// the bodies it certifies). A leaf the driver certifies is validated at
+/// rest exactly as it was before the tier existed.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing (SYMCLEAR): the symbolic arm
 // answers where its base scalar's does; asks the base's policy and reads no bracket
 impl<T> AtRestPolicy for geom_core::Sym<T>
@@ -9761,18 +9755,13 @@ where
 {
     type OffsetFitLane = geom_brep::OffsetFitLane<Self>;
 
-    /// The fit is derived at `f64` only. The tier changes how a margin
-    /// DECIDES, not which derivations exist, so wrapping a scalar
-    /// cannot add one.
+    /// The fit is derived at `f64` only.
     fn offset_fit_lane() -> Option<Self::OffsetFitLane> {
         None
     }
 
     type FittedLane = geom_brep::FittedLane<Self>;
 
-    /// Every door is the base scalar's, run at `Sym<T>`: the tier
-    /// alters one decision rule inside the scalar, so a `Sym`-wrapped
-    /// certifying scalar still mints and re-derives fitted caches.
     fn fitted_lane() -> Option<Self::FittedLane> {
         Some(geom_brep::FittedLane::certified())
     }
@@ -9819,11 +9808,6 @@ where
 
     type ShellDoor = ShellDoor<Self>;
 
-    /// For the reason [`QuadLane`] gives at the symbolic tier: the
-    /// tier changes how an identically-zero margin decides and
-    /// nothing else, so wrapping a certifying base must not demote a
-    /// certifying door to an absent one — the driver's leaf replay
-    /// would otherwise stop hollowing the bodies it certifies.
     fn shell_door() -> Option<Self::ShellDoor> {
         Some(ShellDoor::certified())
     }
@@ -9842,9 +9826,7 @@ where
 
     type ClearanceLane = crate::ClearanceLane<Self>;
 
-    /// Exactly where the base scalar's engine answers: the tier
-    /// changes how a margin decides, not whether a bracket has
-    /// somewhere to go.
+    /// Exactly where the base scalar's engine answers.
     fn clearance_lane() -> Option<Self::ClearanceLane> {
         T::clearance_lane().map(|_| crate::ClearanceLane::certified())
     }
@@ -9865,16 +9847,14 @@ where
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
-        crate::AtRestBody::validate(crate::Built::completed(body, records), tol)
-            .map_err(crate::NotFinished::new)
+        certifying::finish(crate::Built::completed(body, records), tol)
     }
 
     fn finish_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
-        crate::AtRestBody::validate_assembled(assembled.into_assembled(), tol)
-            .map_err(crate::NotFinished::new)
+        certifying::finish_assembled(assembled, tol)
     }
     /// The switch's box-scalar arm ([`AtRestPolicy::leaf`]).
     type Leaf = crate::Replay<Self>;
@@ -9918,9 +9898,7 @@ where
         contacts: &ContactRecords,
         tol: Tol,
     ) -> Vec<ValidationError> {
-        body.validate_pseudomanifold(contacts, tol)
-            .err()
-            .unwrap_or_default()
+        certifying::census(body, contacts, tol)
     }
 
     fn flush_at_rest(
@@ -9929,7 +9907,7 @@ where
         band: Band,
         _tol: Tol,
     ) -> crate::FlushAtRest {
-        crate::census::flush_at_rest(body, group, band, Self::region_lane())
+        certifying::flush(body, group, band)
     }
 }
 
@@ -9976,7 +9954,6 @@ where
         None
     }
 
-    /// The arm reads certified enclosures, which a dual does not hold.
     /// The arm reads certified enclosures, which a dual does not hold.
     fn spline_chart_meetings(
         _carrier: &geom::Curve3<Self>,

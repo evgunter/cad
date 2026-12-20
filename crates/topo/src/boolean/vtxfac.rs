@@ -1015,9 +1015,13 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             s.carried.as_deref(),
         ) {
             (None, Some(carried)) => match &carried.end {
-                Some(span) => {
-                    super::sectors::departure_code(span, pierced_surface, n_pierced, band)?
-                }
+                Some(span) => super::sectors::departure_code(
+                    span,
+                    pierced_surface,
+                    n_pierced,
+                    super::sectors::InBandDeparture::Refuses,
+                    band,
+                )?,
                 None => None,
             },
             _ => None,
@@ -1164,6 +1168,10 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 &[],
             );
             let reach = declared.reach_of(piercing, s.face, pierced_op, contact.face)?;
+            let second = super::sectors::SecondArm::of(
+                declared.shared_run(piercing, s.face, pierced_op, contact.face),
+                read,
+            );
             // Read on the value channel, where the pierced face's normal
             // is: the lump is a side code.
             let v = geom_core::Real::without_tangent;
@@ -1177,8 +1185,11 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 op,
                 piercing,
                 s.face,
-                s.reached_bounds()
-                    .map(|(dir, l)| (dir.map(v), l.projected())),
+                (
+                    s.reached_bounds()
+                        .map(|(dir, l)| (dir.map(v), l.projected())),
+                    second.map(super::sectors::SecondArm::projected),
+                ),
                 s.arm.projected(),
                 declared
                     .tangent_locus(piercing, s.face, pierced_op, contact.face)
