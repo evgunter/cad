@@ -56,3 +56,26 @@ Both designers were resumed with the same message but for the label and the path
 6. the DESIGN text.
 
 The ask: what moved, whether its own argument is answered, a whole final state with text, and, if still apart, the split as a decision. Measurement on the crate is allowed, read only.
+- Round 2, A delivered by 03:2xZ (`round-2/A.md`; harness: 160,700 tokens in total, 17 tool uses in total, 77 s for the round; nothing run).
+  - *Held:* two levels as the means.
+  - *Took from B:* the premise (today's text, read literally, refuses every such edge), the null-edge sentence and B's top-sentence wording.
+  - *Withdrew:* its arguments against the sign at kinks and at a tangential leave, and its claim about the tongue's slope (a plane is exact). It keeps one: a shallow leave over a curved face, where the sign likely does not resolve.
+  - *Stated* the split as a decision, and named a measurement that would settle it.
+- Round 2, B delivered by 03:4xZ (`round-2/B.md`; harness: 210,520 tokens in total, 25 tool uses in total, about 1,007 s for the agent's run; nothing run). **Moved to A's final state**: two levels ε apart, by values only; the sign dropped.
+  - *Why:* a gap of exactly ε is the model's precision (`[tolerance.measure]`), and the certified-pair sentence already reads ε and the band together, so it is not a new dial. What the sign adds is a distinction finer than ε.
+  - *Final state:* simpler. The PR 8452 sentence "nothing asks where on the face the least is attained" stands.
+  - *Kept:* the premise, the null edge, and the stall stop, now owed by this unit.
+
+**After round 2: agreed.** Both recommend the same final state:
+- **Head:** every point within the band of the other face, to the model's precision. Today's means: its greatest distance is at most K·ε + ε, from above by points decided on the face.
+- **Rest:** more than the band, asked as a part is.
+- **The cut:** not located and not kept.
+- **Refusals:** an edge with no rest refuses, and an edge of no extent is asked nothing.
+- **Text:** the second distance's bullet is replaced, and a line on the head's reading is added to "How those distances are read". The other sentences stand.
+
+The wording differs only in the bullet's title and phrasing. Both name the same open cost risks, for the lane to measure: placement near the other face's trim at its certified error, and a shallow leave from a curved face. Reconciliation ends with an agreed recommendation.
+
+**Off the question (both):**
+- a face's interior bowing into the band of the other face away from what they share may be read by nothing (unverified; one fixture);
+- the same edge-against-face reading runs once per face pair holding the edge (cost only);
+- the stall stop becomes owed once every rest starts within ε of the band.
