@@ -406,8 +406,8 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
     let on_face = |he| body.face_of_linked(he) == face;
     for member in f.boundary() {
         let point = body.member_point(&member).map(Interval::from_certified);
-        // loop-discard: audited — the lone vertex's point is a stop, at the
-        // band: no edge of it certifies where it lies
+        // A lone vertex's point is a stop at the band: no edge of it
+        // certifies where it lies.
         let BoundaryMember::Edge { edge: e, .. } = member else {
             stops.push(BoundaryStop::Vertex(point, Trim::Band));
             continue;
@@ -459,7 +459,9 @@ impl Trim {
     /// coincident with zero, so it lies within that band's zero of the
     /// face's carrier. Any other edge carries no such bound (its
     /// residuals are read at samples), and is read at the band.
-    fn of<T: Decide + CertifiedBounds>(
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: reads no bracket; the bound
+    // reaches the edge's held certificate record (CertifiedEnclosure::held) and its locus band
+    fn of<T: Decide + geom_core::CertifiedEnclosure>(
         curve: &geom_brep::EdgeCurve<T>,
         surface: &geom::Surface<T>,
     ) -> Self {
@@ -480,6 +482,8 @@ impl Trim {
     /// The margin of the vertex that starts `curve`: this one plus the
     /// edge's own residuals, its pinned ends among them, read at the
     /// certified scalar's upper end.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door,
+    // lifting the edge's certified residual through Interval::from_certified as lift_boundary does
     fn pinned<T: Decide + CertifiedBounds>(self, curve: &geom_brep::EdgeCurve<T>) -> Self {
         match self {
             Self::Band => Self::Band,
@@ -496,13 +500,13 @@ impl Trim {
 
     /// Whether `distance` (from below, a stop's distance from a ball's
     /// surface) clears this trim: past its certified error, decided by
-    /// the distance's certified low end and outward rounding; at the
+    /// the distance's certified low end; at the
     /// band through `band_clear` where none is carried.
     fn clears(self, distance: Interval, band_clear: impl FnOnce(Interval) -> bool) -> bool {
         match self {
             Self::Band => band_clear(distance),
             Self::Certified(miss) => geom_core::CertifiedEnclosure::certified_bracket(distance)
-                .is_some_and(|(lo, _)| lo > miss + miss.abs() * f64::EPSILON),
+                .is_some_and(|(lo, _)| lo > miss),
         }
     }
 }
