@@ -785,6 +785,8 @@ pub(crate) struct Boundary {
     pub(crate) facts: Option<Facts>,
 }
 
+pub(crate) mod near_run;
+
 /// The empty boundary a row builds from: no edges, no extent, and the
 /// reversed sense the `bool` field defaulted to before it was a
 /// [`geom_brep::FaceSense`].
