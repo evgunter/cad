@@ -93,3 +93,17 @@ Times in this file are from the orchestrator session's transcript (corrected 03:
 - A (04:38Z; harness 179,687 tokens total, 0 tool uses, 69 s): **back to two levels**, withdrawing its round-3 move: the overshoot is second order in the decided point's offset from the foot (δ²/2d), so with the placement mend a ball around the foot suffices for any trim; generality no longer argues for the sign; the 600× measured the open fringe window. One exposure survives: a trim whose certified error is a sizeable part of ε narrows the rest's ε/2 of room from below (a loose-trim fixture settles it; remedy within two levels: the level beside the trim's own error). Conditional on the lane's re-run with the mend.
 - B (04:38Z; harness 237,828 tokens total, 0 tool uses, 72 s): **holds two levels**, unmoved; the inherent cost difference is a log factor; the sign also needs the mend (surface past the trim makes its surface distance fall). The text should not change until the mend's measurement is in.
 - **Agreed after round 4**: two levels, the `[ev]` text as sent; the placement mend (PR 8521 item 1) is owed under either answer and comes first. Both name the measurement that would move them (the lane's switch table, a loose-trim fixture, rest time at band + ε/2 against two bands, head time near the cut, the sign with and without the mend).
+
+## The measurement both made their round-4 agreement conditional on
+
+- 05:22Z: the lane re-ran with a test-only switch that makes both placement steps decide at ε/2 and ε (ε standing in for the trim's certified error; no fixture edge carries one). Its report is `embed/rest-of-an-edge` @`68fde6ed2d`. Sectors were off.
+  - **A valid rest still InBand: none.** The pyramid's head ratio went from 0.7071 to 1.0000. The pinch at 0.5 bands is still refused.
+  - **Rest time** starting at band + ε/2 against two bands: 1.0× and 3.3× (Interval 1.0×, 2.3×).
+  - **Fringe cuts:** about 98% of today's cuts were fringe; the mend closes that window.
+  - **The neck failure was the lane's own head bug** (chord projection on a curved boundary arc), fixed by a Gauss-Newton foot. The lane retracted its claim that curved faces need a new region arm.
+  - **Pyramid s=1e-6:** 4 rests end at RUN_CUTS. All 4 clear from two bands; they are stalls.
+  - **Not done:** the loose-trim fixture, the EMBEDCORNER witnesses.
+- Round 5 (a confirmation; the report sent to both, `/round-5` not kept as a brief because it is the lane's report verbatim):
+  - B (05:3xZ; harness 239,596 tokens total, 0 tool uses, 5 s): **holds.** Cost is under its 5× bound and does not decide for the sign. The stall stop is still owed. The loose-trim fixture and the EMBEDCORNER witnesses could reopen the fork if either refuses a valid rest. The mend lands as its own unit first.
+  - A (05:3xZ; harness 181,995 tokens total, 0 tool uses, 11 s): **holds, with one condition unmet.** It had asked for no rest ending at the budget on a valid body, and 4 do. If the reading's own means (a tighter enclosure, or the budget) cannot clear them and the sign reads positive on them, that is the sign's case. It asks for the sign check on exactly those 4, and for the loose-trim fixture and the witnesses, before feasibility is claimed.
+- **Agreed after round 5:** two levels, the `[ev]` text as sent. The open exposures are the loose-trim fixture (now in the placement mend unit), the 4 budget rests (the sign check and the stall stop, on rest-of-an-edge), and the EMBEDCORNER witnesses.
