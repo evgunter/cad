@@ -1888,6 +1888,30 @@ They are grouped below by the first refusal their panic text names. The ε rows 
 - `sweep::all contact_edge_must_carry::the_contact_recourse_is_followable_at_each_site_kind` (1E-12)
 - `sweep::all pinned_corners_at_the_loft_door::a_sweep_turning_about_a_profile_edge_builds_its_wedge` (1E-12)
 
+**Held by EMBEDCORNER's concave-crease row (2026-12-20): 19 of these 35.**
+The 9 `intent_s6_d_tangency` and 10 `intent_s6_e_traced_on_a_face` rows above are the
+bodies of
+`a-concave-crease-between-a-cylinder-and-a-plane-beside-a-seams-vertex-refuses-departure`'s
+Finding: its probe read the 30 unions of those two files, and each refuses
+`Uncertified { Departure }`. The bulk is Cylinder/Plane across a
+`Crease(Concave)` beside a seam's vertex. One reading is Plane/Plane at a
+vertex, and one is Plane/Cylinder across a `Crease(Convex)`. Which census row
+is which reading is not read.
+
+- One is confirmed by its pair on the gate at `65d2688e73`:
+  `a_boss_on_the_bottom_cap_stands_outward_and_its_pocket_runs_up_the_wall`,
+  `4v1 × 11v1` across `11v3`, the row's own reading. EMBEDGATE's
+  `a-boss-traced-off-a-wall-onto-the-bottom-cap-refuses-departure-at-rest`
+  is parked on that row for the same body's Python mirror.
+- `intent_s6_c_trace::the_union_records_the_constructed_tangency_proven_by_its_heading`
+  is the same construction on the cylinder's own frame, but the row did not
+  measure it, so it is not counted.
+
+The other rows the concave-crease row names are not in this census:
+- `verbs_germarms::a_bar_tangent_to_the_wall_answers_at_its_closed_forms`;
+- `split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal`,
+  now `a-lens-closed-at-one-named-vertex-is-read-by-no-corner`'s witness.
+
 **`BoundaryMeetsItself` or `BoundaryCrossesItself`: 6**
 
 - `sweep::all a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_at_the_pole_builds_and_its_pinch_is_unread_at_rest` (1E-12, default)
