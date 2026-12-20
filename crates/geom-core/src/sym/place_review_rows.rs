@@ -189,3 +189,31 @@ fn the_doors_sign_through_a_place_is_every_members_at_that_place() {
         assert_eq!(leaf, member, "at x = {x}");
     }
 }
+
+/// **A leaf decides through a place as the leaf before it did**: two
+/// leaves of one drive make the same margin over the same place (one
+/// name, one number, so one node), which only the normal form settles.
+/// The second leaf is served the first's form from the drive's table.
+/// Red where a served form's place has no number in the leaf it is
+/// served to, so that what a leaf decides depends on which leaf built
+/// the form.
+#[test]
+fn a_leaf_served_a_form_through_a_place_decides_as_the_leaf_that_built_it() {
+    use super::super::{DriveMemo, with_session_memo};
+    use std::sync::Arc;
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let memo = Arc::new(DriveMemo::new(budget, SymRules::shipped()));
+    let leaf = || {
+        with_session_memo(budget, SymRules::shipped(), &memo, || {
+            let m = through_products(param("x", 0.0, 1.0), S::from_place(0.5));
+            m.sign_within(band()).map(|d| d.sign)
+        })
+        .0
+    };
+    let (first, second) = (leaf(), leaf());
+    assert_eq!(first, Ok(Sign::Positive), "the leaf that built the form");
+    assert_eq!(second, first, "the leaf that was served it");
+}
