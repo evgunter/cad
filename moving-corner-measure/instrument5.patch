@@ -646,3 +646,380 @@ index e87eb63543..282463244f 100644
          let bar = Bar::of_gate(records.is_empty(), &read);
          Ok(Self {
              body,
+diff --git a/crates/sweep/tests/review_notch_over_a_box.rs b/crates/sweep/tests/review_notch_over_a_box.rs
+new file mode 100644
+index 0000000000..8c31457610
+--- /dev/null
++++ b/crates/sweep/tests/review_notch_over_a_box.rs
+@@ -0,0 +1,210 @@
++//! Review probes of PR 9639 (the pair chart): prisms over a box whose
++//! plane faces touch or cross at SOME member of the family. None may read
++//! `Embedded`. The profile is a plate `[0, 3] × [0, 2]` with a V notch cut
++//! from its top edge; the notch's tip moves over the box.
++
++#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
++
++use geom_core::{Band, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, Tol};
++use profile::{Profile, RawLoop, Segment, SketchPlane};
++use sweep::{ExtrudeSide, Extrusion, extrude};
++use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
++
++type Boxed = Sym<Interval>;
++
++#[derive(Clone, Copy, Debug)]
++enum Tip {
++    /// `(1.5, t)`: the tip comes down on the base edge's middle.
++    Down,
++    /// `(3 − t, t)`: the tip runs into the plate's corner `(3, 0)`.
++    Corner,
++    /// `(3 − t, 1)`: the tip runs into the right edge's middle.
++    Right,
++}
++
++fn budget() -> SymBudget {
++    SymBudget {
++        max_terms: 64,
++        max_degree: 8,
++    }
++}
++
++/// What the pipeline says of the notched plate whose tip's `t` is over
++/// `[lo, hi]`: the stage that refused it, or the embedding verdict.
++fn verdict(tip: Tip, lo: f64, hi: f64, pairs: usize) -> String {
++    let tol = Tol::witness();
++    let band = Band::linear(tol).unwrap();
++    geom_core::sym::with_session(budget(), || {
++        let c = Boxed::from_f64;
++        let t = Sym::param_over(
++            ParamSymbol::new(test_utils::symbol_id("review_notch_tip")),
++            Interval::from_bounds(lo, hi),
++            lo,
++            hi,
++        );
++        let at = |x: f64, y: f64| Point2::new(c(x), c(y));
++        let tip_at = match tip {
++            Tip::Down => Point2::new(c(1.5), t),
++            Tip::Corner => Point2::new(c(3.0) - t, t),
++            Tip::Right => Point2::new(c(3.0) - t, c(1.0)),
++        };
++        let outline = RawLoop::new([
++            (at(0.0, 0.0), Segment::Line),
++            (at(3.0, 0.0), Segment::Line),
++            (at(3.0, 2.0), Segment::Line),
++            (at(2.0, 2.0), Segment::Line),
++            (tip_at, Segment::Line),
++            (at(1.0, 2.0), Segment::Line),
++            (at(0.0, 2.0), Segment::Line),
++        ]);
++        let profile = match Profile::new(SketchPlane::<Boxed>::xy(), vec![outline]).validate(tol) {
++            Ok(p) => p,
++            Err(e) => return format!("profile refused: {e:?}").chars().take(160).collect(),
++        };
++        let body = match extrude(
++            &profile,
++            Extrusion::Distance {
++                depth: c(1.0),
++                side: ExtrudeSide::Along,
++            },
++            tol,
++        ) {
++            Ok(b) => b.body.into_body(),
++            Err(e) => return format!("extrude refused: {e:?}").chars().take(160).collect(),
++        };
++        let geometric = match topo::geometric(&body, tol) {
++            Ok(g) => g,
++            Err(e) => return format!("tier 3 refused: {e:?}").chars().take(160).collect(),
++        };
++        let faces = body.faces().map(|(k, _)| k).collect();
++        let budgets = Budgets {
++            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
++            max_cell_pairs: pairs,
++        };
++        let report = embedded(&geometric, faces, band, budgets);
++        if std::env::var_os("NOTCH_TIP").is_some() {
++            println!("RECEIPT {:?}", report.receipt);
++        }
++        match report.verdict {
++            Embedding::Embedded => "EMBEDDED".to_string(),
++            other => format!("{other:?}").chars().take(160).collect(),
++        }
++    })
++    .0
++}
++
++/// The families: each holds a member whose tip touches (`t = 0`), stands
++/// inside the band (`t` a few ε), or has passed through (`t < 0`).
++#[test]
++fn review_a_notch_that_touches_at_some_member_is_never_embedded() {
++    let mut wrong = Vec::new();
++    for tip in [Tip::Down, Tip::Corner, Tip::Right] {
++        for (lo, hi) in [
++            (0.0, 0.2),
++            (3e-9, 0.2),
++            (-0.1, 0.1),
++            (-1e-3, 0.2),
++            (0.0, 1e-3),
++            (-2e-9, 0.05),
++        ] {
++            let start = std::time::Instant::now();
++            let got = verdict(tip, lo, hi, 16_384);
++            println!("{tip:?} t in [{lo}, {hi}]: {got}  ({:.1?})", start.elapsed());
++            if got == "EMBEDDED" {
++                wrong.push((tip, lo, hi));
++            }
++        }
++    }
++    assert!(wrong.is_empty(), "Embedded over a family with a touching member: {wrong:?}");
++}
++
++/// The controls: the tip clear of everything at every member. Printed,
++/// not asserted: what the pair chart certifies of a moving corner.
++#[test]
++fn review_a_notch_clear_at_every_member_is_reported() {
++    for tip in [Tip::Down, Tip::Corner, Tip::Right] {
++        for (lo, hi) in [(0.5, 0.5 + 1e-3)] {
++            let start = std::time::Instant::now();
++            let got = verdict(tip, lo, hi, 65_536);
++            println!("control {tip:?} t in [{lo}, {hi}]: {got}  ({:.1?})", start.elapsed());
++        }
++    }
++}
++
++/// The slab whose depth reaches the band, or zero, at one end of the box.
++#[test]
++fn review_a_slab_whose_depth_reaches_the_band_is_never_embedded() {
++    let tol = Tol::witness();
++    let band = Band::linear(tol).unwrap();
++    let mut wrong = Vec::new();
++    for (lo, hi) in [(5e-9, 0.2), (2e-9, 1e-3), (0.0, 0.2), (-0.1, 0.1)] {
++        let got = geom_core::sym::with_session(budget(), || {
++            let at = |x: f64, y: f64| Point2::new(Boxed::from_f64(x), Boxed::from_f64(y));
++            let square = RawLoop::new([
++                (at(0.0, 0.0), Segment::Line),
++                (at(1.0, 0.0), Segment::Line),
++                (at(1.0, 1.0), Segment::Line),
++                (at(0.0, 1.0), Segment::Line),
++            ]);
++            let profile = Profile::new(SketchPlane::<Boxed>::xy(), vec![square])
++                .validate(tol)
++                .expect("the square validates");
++            let depth = Sym::param_over(
++                ParamSymbol::new(test_utils::symbol_id("review_thin_slab_depth")),
++                Interval::from_bounds(lo, hi),
++                lo,
++                hi,
++            );
++            let body = match extrude(
++                &profile,
++                Extrusion::Distance {
++                    depth,
++                    side: ExtrudeSide::Along,
++                },
++                tol,
++            ) {
++                Ok(b) => b.body.into_body(),
++                Err(e) => return format!("extrude refused: {e:?}").chars().take(160).collect(),
++            };
++            let geometric = match topo::geometric(&body, tol) {
++                Ok(g) => g,
++                Err(e) => return format!("tier 3 refused: {e:?}").chars().take(160).collect::<String>(),
++            };
++            let faces = body.faces().map(|(k, _)| k).collect();
++            let budgets = Budgets {
++                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
++                max_cell_pairs: 16_384,
++            };
++            match embedded(&geometric, faces, band, budgets).verdict {
++                Embedding::Embedded => "EMBEDDED".to_string(),
++                other => format!("{other:?}").chars().take(160).collect(),
++            }
++        })
++        .0;
++        println!("slab depth in [{lo}, {hi}]: {got}");
++        if got == "EMBEDDED" {
++            wrong.push((lo, hi));
++        }
++    }
++    assert!(wrong.is_empty(), "Embedded over a slab family with a flat member: {wrong:?}");
++}
++
++/// SCRATCH (moving-corner scope measure): one family, from `NOTCH_TIP`
++/// (Down, Corner, Right), `NOTCH_LO`, `NOTCH_HI`, with the probe's counts.
++#[test]
++fn scratch_notch_family() {
++    let Ok(tip) = std::env::var("NOTCH_TIP") else { return };
++    let tip = match tip.as_str() {
++        "Down" => Tip::Down,
++        "Corner" => Tip::Corner,
++        _ => Tip::Right,
++    };
++    let lo: f64 = std::env::var("NOTCH_LO").unwrap().parse().unwrap();
++    let hi: f64 = std::env::var("NOTCH_HI").unwrap().parse().unwrap();
++    let _ = topo::scratch_take_counts();
++    let start = std::time::Instant::now();
++    let got = verdict(tip, lo, hi, 65_536);
++    let dt = start.elapsed();
++    println!("NOTCH {tip:?} [{lo}, {hi}]: {got} ({dt:.1?})");
++    println!("COUNTS {}", topo::scratch_take_counts());
++}
+diff --git a/crates/topo/src/docbox_probe.rs b/crates/topo/src/docbox_probe.rs
+new file mode 100644
+index 0000000000..932e304b9c
+--- /dev/null
++++ b/crates/topo/src/docbox_probe.rs
+@@ -0,0 +1,66 @@
++//! SCRATCH (embed/round-hole-notch-measure): measurement only, never for main.
++
++thread_local! {
++    static COUNTS: std::cell::RefCell<std::collections::BTreeMap<String, u64>> = Default::default();
++    static LAST: std::cell::RefCell<std::collections::BTreeMap<String, String>> = Default::default();
++}
++
++pub(crate) fn on() -> bool {
++    std::env::var_os("CAD_DOCBOX_OUT").is_some()
++}
++
++pub(crate) fn log(line: impl FnOnce() -> String) {
++    use std::io::Write as _;
++    let Some(path) = std::env::var_os("CAD_DOCBOX_OUT") else {
++        return;
++    };
++    let test = std::thread::current().name().unwrap_or("?").to_string();
++    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
++        let _ = writeln!(f, "{test}\t{}", line());
++    }
++}
++
++pub(crate) fn count(key: impl FnOnce() -> String) {
++    if on() {
++        COUNTS.with(|c| *c.borrow_mut().entry(key()).or_default() += 1);
++    }
++}
++
++pub(crate) fn last(key: String, value: impl FnOnce() -> String) {
++    if on() {
++        LAST.with(|c| {
++            c.borrow_mut().insert(key, value());
++        });
++    }
++}
++
++pub(crate) fn take_counts() -> String {
++    let mut v: Vec<(String, u64)> =
++        COUNTS.with(|c| std::mem::take(&mut *c.borrow_mut()).into_iter().collect());
++    v.sort_by(|a, b| b.1.cmp(&a.1));
++    let last: Vec<String> = LAST.with(|c| {
++        std::mem::take(&mut *c.borrow_mut())
++            .into_iter()
++            .map(|(k, v)| format!("{k} => {v}"))
++            .collect()
++    });
++    format!(
++        "{}\tLAST: {}",
++        v.iter().map(|(k, n)| format!("{k}={n}")).collect::<Vec<_>>().join("; "),
++        last.join(" || ")
++    )
++}
++
++thread_local! {
++    static CUR: std::cell::RefCell<String> = Default::default();
++}
++
++pub(crate) fn set_cur(v: impl FnOnce() -> String) {
++    if on() {
++        CUR.with(|c| *c.borrow_mut() = v());
++    }
++}
++
++pub(crate) fn cur() -> String {
++    CUR.with(|c| c.borrow().clone())
++}
+diff --git a/crates/topo/src/scratch_slot_probe.rs b/crates/topo/src/scratch_slot_probe.rs
+new file mode 100644
+index 0000000000..1549a6a6dc
+--- /dev/null
++++ b/crates/topo/src/scratch_slot_probe.rs
+@@ -0,0 +1,83 @@
++//! SCRATCH (moving-corner scope measure): the PR 9639 reviewer's slotted
++//! plate, its floor at `y = t` over `[SLOT_LO, SLOT_HI]` in `SLOT_POSE`,
++//! with the probe's counts. Never for main.
++#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
++
++use crate::Body;
++use crate::test_support_fixtures::{FaceGeometry, prism_ops};
++use geom_core::{Band, Decide, Interval, ParamSymbol, Point3, Sym, SymBudget, Tol};
++
++type Boxed = Sym<Interval>;
++
++fn slotted<T: Decide + crate::props::AtRestPolicy>(t: T, pose: usize) -> Body<T> {
++    const MARK: f64 = 0.625;
++    let profile = [
++        (0.0, 0.0),
++        (3.0, 0.0),
++        (3.0, 2.0),
++        (2.0, 2.0),
++        (2.0, MARK),
++        (1.0, MARK),
++        (1.0, 2.0),
++        (0.0, 2.0),
++    ];
++    let c = T::from_f64;
++    let mut body = Body::<T>::new();
++    prism_ops(
++        &mut body,
++        &profile,
++        (0.0, 1.0),
++        |x, y, z| {
++            let py = if y == MARK { t } else { c(y) };
++            match pose {
++                0 => Point3::new(c(x), py, c(z)),
++                _ => Point3::new(c(z), c(x), py),
++            }
++        },
++        FaceGeometry::Certified,
++        Tol::witness(),
++    );
++    crate::test_support_fixtures::describe_as_intersections(&mut body, Tol::witness());
++    body
++}
++
++#[test]
++fn scratch_slot_family() {
++    use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
++    let Ok(lo) = std::env::var("SLOT_LO") else { return };
++    let lo: f64 = lo.parse().unwrap();
++    let hi: f64 = std::env::var("SLOT_HI").unwrap().parse().unwrap();
++    let pose: usize = std::env::var("SLOT_POSE").unwrap().parse().unwrap();
++    let tol = Tol::witness();
++    let band = Band::linear(tol).expect("the witness band");
++    let budget = SymBudget {
++        max_terms: 64,
++        max_degree: 8,
++    };
++    let _ = crate::docbox_probe::take_counts();
++    let start = std::time::Instant::now();
++    let (got, receipt) = geom_core::sym::with_session(budget, || {
++        let t = Sym::param_over(
++            ParamSymbol::new(test_utils::symbol_id("review_slot_floor")),
++            Interval::from_bounds(lo, hi),
++            lo,
++            hi,
++        );
++        let body = slotted::<Boxed>(t, pose);
++        let g = crate::geometric(&body, tol).expect("tier 3");
++        let budgets = Budgets {
++            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
++            max_cell_pairs: 65_536,
++        };
++        let r = embedded(&g, body.faces().map(|(k, _)| k).collect(), band, budgets);
++        let v = match r.verdict {
++            Embedding::Embedded => "EMBEDDED".to_string(),
++            other => format!("{other:?}").chars().take(160).collect(),
++        };
++        (v, format!("{:?}", r.receipt))
++    })
++    .0;
++    println!("SLOT pose {pose} [{lo}, {hi}]: {got} ({:.1?})", start.elapsed());
++    println!("RECEIPT {receipt}");
++    println!("COUNTS {}", crate::docbox_probe::take_counts());
++}
