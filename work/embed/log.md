@@ -2085,3 +2085,17 @@ still calls the bar less the ring untraced — the carrier moves it.
   - Filed: the round-hole notch row (P1) and the along-span residue (P2).
   - **Review tier: dual, letter H** (a concurrent pair under `docs/SECOND-REVIEWER-PROTOCOL.md`).
   - Why H: the change adds a door to geom-core's `CertifiedEnclosure`, which every scalar implements and PR 9104 also extends. Plane presentations' chart images become a meet of two enclosures of one real. If either enclosure is wrong, the result is a silent wrong Embedded.
+
+## 2026-12-20 08:53Z — the placement mend built; its review tier (orchestrator)
+
+- **The placement mend** (`embed/placement-at-certified-error`, 5631090e17) is built.
+  - Both placement steps decide at the trim's certified error, where the edge carries one: an `Intersection` between analytic surfaces, whose locus band is stored on its certificate. Every other stop keeps the band.
+  - Against it, the rest-of-an-edge table reads:
+    - cube 48/48;
+    - pyramid s=1e-3 144/144 (head ratio 1.0000);
+    - pyramid s=1e-6 140 + 4 Undecided at the run cap;
+    - tongue 84/84;
+    - the neck's pinch refused as before.
+  - The slot row reads Embedded on main too. It is kept as a pin.
+  - **Review tier: dual, letter H** (a concurrent pair under `docs/SECOND-REVIEWER-PROTOCOL.md`).
+  - Why H: it moves the margin every chart-cell placement decides at. A margin narrower than the trim's true error places a cell wrong, which is a silent wrong Embedded, and the argument that the stored error bounds the trim is subtle (the locus band, the vertex's residuals, which edges carry one).
