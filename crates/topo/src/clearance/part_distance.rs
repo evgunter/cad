@@ -2308,8 +2308,8 @@ mod rows {
     ///   answers for it: it reads inside the band. Red where a projection
     ///   that meets the trim is read as wholly off the face.
     /// - in the face's plane, beside the edge `x = 0`, a millionth of a
-    ///   band past the band from it: clear, by one placement. A
-    ///   millionth of a band inside the band: inside it. Red where the
+    ///   band (at least `1e-14`) past the band from it: clear, by one
+    ///   placement. As far inside the band: inside it. Red where the
     ///   projection is not read: no cell parts a coplanar part from the
     ///   trim at a millionth of a band.
     #[test]
@@ -2432,6 +2432,9 @@ mod rows {
             }
             RegionAsk::Part(..) => RegionAnswer::Part(PartGap::Unread),
         };
+        // A millionth of a band, but never under a few hundred roundings
+        // of the square's unit coordinates.
+        let margin = (1e-6 * b).max(1e-14);
         let rows: [(&str, [f64; 3], [f64; 3], bool); 4] = [
             (
                 "over the middle",
@@ -2448,13 +2451,13 @@ mod rows {
             (
                 "coplanar, past",
                 [-0.5, 0.5, 0.0],
-                [-b * (1.0 + 1e-6), 0.5, 0.0],
+                [-(b + margin), 0.5, 0.0],
                 true,
             ),
             (
                 "coplanar, within",
                 [-0.5, 0.5, 0.0],
-                [-b * (1.0 - 1e-6), 0.5, 0.0],
+                [-(b - margin), 0.5, 0.0],
                 false,
             ),
         ];

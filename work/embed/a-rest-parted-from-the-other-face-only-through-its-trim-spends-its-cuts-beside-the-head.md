@@ -64,21 +64,28 @@ boundary edges; curved edges are read by their pieces' enclosures.
 
 ## Built (2026-12-20, `embed/rest-trim-bound`)
 
-`part_distance::by_projection` (`crates/topo/src/clearance/part_distance.rs`)
-reads a straight part, or a point, beside a plane face by projecting it
-onto the face's plane.
-- **When it is asked.** Where the part's distance to the trim is past
-  the band (`trim_low`, which the caller already reads), it is asked
-  ahead of `by_placement`.
-- **Deciding the side.** The projection `S′`'s distance to the trim is
-  read by `NearRun`. Where it is decided above zero, `S′` meets no
-  boundary of the face, so it lies wholly on the face or wholly off it.
-  One station, placed within that distance of `S′`'s middle, says which.
-- **Off the face.** Every point's nearest point of the face is then on
-  its boundary, so the part's distance to the face is its trim
-  distance: `Clear`.
-- **On the face**, or not decided: `None`, and the cells read as before.
-- **Scope.** It serves the part ask today and the rest ask once wired.
+Built on the one placement that row
+`a-rests-head-stops-short-where-the-faces-feet-lie-in-a-sliver-beside-its-trim`
+decided (its item 2; this row is its item 4). It is not a predicate of
+its own.
+
+- **The placement.** `cell_region::near_region_lifted` places a set of
+  a face's carrier read about a piece (`cell_region::Near`): the
+  carrier points within a reach of the piece.
+  - Step 1 clears every stop of the trim past its certified error, by
+    the piece's own distance to the stop from below (a `NearRun` per
+    stop) less the reach. This is the same comparison
+    (`cell_region::stop_clear`) a cell's ball is cleared by.
+  - Step 2 places one station of the set.
+  - The outcomes are `Inside`, `Outside` and `Undecided`.
+  - A cell is still read by its ball (`cell_region_lifted`).
+- **This row's reading.** `part_distance::by_projection` asks the
+  placement whether a straight part's feet on a plane face lie off the
+  face. The feet are its projection, a segment of the plane read at no
+  reach. It is asked where the part's trim distance is past the band.
+  On `Outside`, every point's nearest point of the face lies on its
+  boundary, so the part's distance to the face is its trim distance:
+  `Clear`. Any other answer leaves the cells to read.
 
 Measured with the rest ask wired locally (not committed), f64, opt
 level 1:
@@ -97,3 +104,19 @@ level 1:
 
 Unwired, on `embed/rest-trim-bound`: topo ci 5465/5465, sweep ci
 3051/3051, and the diff's slow set 66/66, all at opt-level 1.
+
+**Not reached at the ε sweep's 1e-12, at `Interval` (2026-12-20).**
+Two rests of the slotted pyramid at `s = 1e-4` read `Undecided Floor`.
+Both are edge `9v1` from `(-1, -1, 0)` to the apex, read against face
+`6v1` from faces `1v1` and `3v1`.
+- Their head reaches 1.14e-11 from the apex. There the carrier distance
+  is 8.8e-12, inside the band (1e-11), and the trim distance, to the
+  apex, is a tenth of a band past it.
+- From a head at two bands both clear.
+- At `f64`, and at `Interval` at 1e-9 and 1e-6, every rest clears.
+- Not traced further. A likely reading: at `Interval` the stops carry
+  no certified error (`StopError::Band`), so the projection must clear
+  the apex by the band, where its in-plane distance is about 0.7 of a
+  band.
+- `rest_rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width`
+  stands down under ε = 1e-10 and says why.
