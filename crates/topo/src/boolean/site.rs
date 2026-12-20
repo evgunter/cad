@@ -400,6 +400,7 @@ macro_rules! each_cited {
             BooleanError::Band(_)
             | BooleanError::CurvedSectorSideUnsupported { .. }
             | BooleanError::Escalated { .. }
+            | BooleanError::SeamUnspanned { .. }
             | BooleanError::TangencyUnsupported
             | BooleanError::InvalidInput { .. }
             | BooleanError::JoinPartnersTied

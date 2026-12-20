@@ -912,7 +912,9 @@ fn cavity_refusal_said(
              other, and the certificate cannot part them there"
                 .into()
         }
-        R::CollapsedChart { .. } => "a wall's chart collapses a side to a point".into(),
+        R::CollapsedChart { .. } => {
+            "a wall's chart collapses a side to a point the certificate does not read there".into()
+        }
         R::TurnContradicted { .. } => {
             "two walls leave an edge they share the other way than the validity check read \
              there"

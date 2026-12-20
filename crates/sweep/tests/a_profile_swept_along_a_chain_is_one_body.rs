@@ -134,6 +134,7 @@ fn contact<T: Decide>(body: &Body<T>, edge: topo::EdgeKey) -> RowContact {
             (ka, body.get_surface(ka).unwrap(), &ca),
             (kb, body.get_surface(kb).unwrap(), &cb),
         ],
+        &spec.carrier,
         geom_brep::edge_extent_inf(&spec.carrier, t0, t1),
         band,
     )
@@ -590,24 +591,9 @@ fn the_unbuilt_cases_refuse_typed() {
 /// side bowed out into an arc meeting its neighbours at corners, along
 /// the L. The arc's cylinder-to-torus joints and the right side's
 /// plane-to-cylinder ones state the same shared rows, touching, as at
-/// `f64`.
-///
-/// Pinned red at what main produces at ε = 1e-12 alone, where the build
-/// refuses, work/pydoor/a-path-swept-arc-wall-does-not-build-at-interval.md.
-/// The pin goes red the day it builds there; at the default ε and 1e-6
-/// the row runs as written.
+/// `f64`, at every ε.
 #[test]
 fn an_l_of_a_bowed_square_states_its_joints_at_interval() {
-    test_utils::pinned_red::row(
-        tol().eps(),
-        &[1e-12],
-        "the bowed square's L at Interval",
-        &["Interval: the L of the bowed square builds: "],
-        bowed_l_at_interval,
-    );
-}
-
-fn bowed_l_at_interval() {
     let bowed = bulge_loop(vec![
         (p::<Interval>(-0.5, -0.5), Interval::zero()),
         (p(0.5, -0.5), Interval::zero()),

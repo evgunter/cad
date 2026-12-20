@@ -86,3 +86,29 @@ The bound's side at this pose is read at 1e-12 (both orders build SOUND
 at the closed form, the pins above go red and are lifted), or the
 refusal at 1e-12 is shown right while the default band builds, and the
 pins are re-written to say why.
+
+- 2026-12-20 — **The union builds at 1e-12 again since PR 9591
+  (`oneround/conic-distance-walk`, merge `ab8d774cae`).** Found by
+  BOXFINISH's nightly-1220 lane (`boxfinish/nightly-1220`, triaging
+  nightly run 50585610945). Both rows GREEN pinned red here now pass
+  their stops at ε 1e-12, so they are red:
+  - `a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume`
+    ("pinned to stop on [\"A ∪ B: ERR CurvedSectorSideUnsupported\",
+    \"MarginDiag(Value(1.04999999\"] at ε = 1e-12, and it passed");
+  - `the_unions_ask_refuses_where_the_stuck_wall_meets_the_row`
+    ("pinned to stop on [\"A ∪ B: builds, got
+    CurvedSectorSideUnsupported\"] … and it passed").
+
+  Hosted `probe.yml`, ε 1e-12, slow set, the file: the stops hold at
+  `819bd42a26` (run 50630571684) and `e1534e48d7` (run 50632443621;
+  only a `[skip ci]` render commit lies between it and the merge's
+  first parent). They pass at the merge (run 50632449887), at
+  `361a528204`, `8e1442706f` and `a2e32723fa`, and on main
+  `984fda1259` (run 50615692150). The first row takes 992 s at 1e-12
+  on a hosted runner. Not read past that: whether the build is SOUND
+  at its sliced volume, and so whether this row closes with the pins
+  lifted, is the owner's reading. The pins' text is in
+  `crates/sweep/tests/a_near_right_angle_drum_pair.rs`.
+
+  Reproduce:
+  `CAD_TOLERANCE_EPS=1e-12 cargo nextest run --profile ci -p sweep --ignore-default-filter -E 'binary_id(sweep::all) & test(a_near_right_angle_drum_pair::)'`
