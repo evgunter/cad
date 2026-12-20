@@ -648,18 +648,24 @@ pub(crate) fn swept_segments<T: Real>(
 }
 
 /// The segment as a `geom-brep` sketch segment (the description's
-/// authoritative source data): the endpoints verbatim, and an arc's
-/// carrier and sweep as the traversal carries them.
+/// authoritative source data): the start verbatim, a line's stride and
+/// an arc's end, carrier and sweep as the traversal carries them. A
+/// line's description and its carrier ([`placed_segment_spec_about`])
+/// read the one stride.
 ///
 /// A free function over the accessors rather than a provided method:
 /// the point of the trait is that the three accessors are all a verb
 /// gets to supply, and a provided method is one an impl may quietly
 /// override — which would put the body back to two.
 pub(crate) fn sketch_segment<T: Real, S: SweptChord<T>>(seg: &S) -> SketchSegment<T> {
-    let (a, b) = (seg.a(), seg.b());
+    let a = seg.a();
     match seg.kind().get() {
-        SegmentKind::Line { .. } => SketchSegment::Line { a, b },
-        SegmentKind::Arc { arc, .. } => SketchSegment::Arc { a, b, arc },
+        SegmentKind::Line { stride } => SketchSegment::Line {
+            a,
+            director: stride.director(),
+            length: stride.length(),
+        },
+        SegmentKind::Arc { arc, .. } => SketchSegment::Arc { a, b: seg.b(), arc },
     }
 }
 
@@ -2479,9 +2485,8 @@ mod tests {
     }
 
     /// **A placed line's carrier ends at its placed far vertex, read from
-    /// the stride validation minted**, so the carrier and the edge's
-    /// description (whose ends are the two vertices, `SketchSegment::point`
-    /// at `s = 0, 1`) name one line: within rounding at `f64`; at
+    /// the stride validation minted**, the one the edge's description
+    /// also reads: within rounding at `f64`; at
     /// `Interval` the difference encloses zero in every component; at
     /// `Sym<Interval>`, where the width `w` is a parameter and the moving
     /// sides are axes by the tier's proof, the difference decides `Zero`
@@ -2584,6 +2589,75 @@ mod tests {
             "Sym: every side's carrier ends at its far vertex: {signs:?}"
         );
         assert_eq!(numeric, 0, "Sym: the ends decide with no numeric decision");
+    }
+
+    /// **A placed line's description and its carrier are one form at
+    /// one parameter**: over the boxes of the width `w` and the
+    /// parameter `s`, at `Sym<Interval>` with no rule, the description
+    /// at `s` and the carrier at `s` of its span differ by the zero form
+    /// on every side of a triangle, its slanted side on the chord's
+    /// quotient arm included, traversed either way, with no numeric
+    /// decision. Red where the description reads a stride the carrier
+    /// does not (one not reversed with its traversal runs from `a` the
+    /// other way).
+    #[test]
+    fn a_placed_lines_description_and_carrier_are_one_form() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).expect("the witness band");
+        let ((signs, numeric), _) =
+            with_session_rules(budget(), geom_core::SymRules::none(), || {
+                type S = Sym<Interval>;
+                let param = |name: &str, at: f64| {
+                    S::param(
+                        ParamSymbol::new(test_utils::symbol_id(name)),
+                        Interval::from_bounds(at - 1e-9, at + 1e-9),
+                    )
+                };
+                let (w, s) = (param("w", 1.3), param("s", 0.375));
+                let z = S::zero();
+                let lp = profile::test_support::bulge_loop(vec![
+                    (Point2::new(z, z), z),
+                    (Point2::new(w, z), z),
+                    (Point2::new(z, S::one()), z),
+                ]);
+                let vp = profile::Profile::new(profile::SketchPlane::xy(), vec![lp])
+                    .validate(tol)
+                    .expect("the triangle validates");
+                let place = quarter_turn_placement([2.0, 3.0, 5.0]);
+                let before = session_counts().expect("a session").numeric;
+                let signs = [false, true]
+                    .into_iter()
+                    .flat_map(|reverse| swept_segments(&vp.loops()[0], reverse))
+                    .map(|seg| {
+                        let a = seg.a;
+                        let q_from = place.transform_point(Point3::new(a.x, a.y, z));
+                        let spec = placed_segment_spec(&seg, place, q_from, tol);
+                        let Curve3::Line(line) = spec.carrier else {
+                            panic!("a line places onto a line carrier");
+                        };
+                        let EdgeDescriptionSpec::Scaffold(mapped) = spec.description else {
+                            panic!("a placed line is described by its sketch segment");
+                        };
+                        let on_carrier =
+                            line.at(spec.param_start + s * (spec.param_end - spec.param_start));
+                        let described = mapped.eval(s);
+                        let sign = |m: S| m.sign_within(band).map(|d| d.sign).ok();
+                        [
+                            sign(described.x - on_carrier.x),
+                            sign(described.y - on_carrier.y),
+                            sign(described.z - on_carrier.z),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+                let numeric = session_counts().expect("a session").numeric - before;
+                (signs, numeric)
+            });
+        assert_eq!(signs.len(), 6, "the triangle sweeps three sides each way");
+        assert!(
+            signs.iter().all(|s| *s == [Some(Sign::Zero); 3]),
+            "every side's description is its carrier at s: {signs:?}"
+        );
+        assert_eq!(numeric, 0, "the two read one form, with no numeric decision");
     }
 
     fn budget() -> SymBudget {

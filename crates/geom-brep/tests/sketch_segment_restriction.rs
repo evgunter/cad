@@ -29,10 +29,7 @@ const FAR: [f64; 2] = [1000.0, -700.0];
 fn segment(kind: &str, c: [f64; 2]) -> MappedCurve<Interval> {
     let p = |x: f64, y: f64| Point2::new(iv(c[0] + x), iv(c[1] + y));
     let segment = match kind {
-        "line" => SketchSegment::Line {
-            a: p(1.0, 0.0),
-            b: p(-1.0, 0.0),
-        },
+        "line" => SketchSegment::line_through(p(1.0, 0.0), p(-1.0, 0.0)),
         "arc" => SketchSegment::Arc {
             a: p(1.0, 0.0),
             b: p(-1.0, 0.0),
@@ -189,10 +186,7 @@ fn whole_range_mismatches<T: Real>(
             lift(0.7),
         ) * Affine3::translation(v3(at[0], at[1], at[2]));
         let placed = |p: Point2<T>| place.transform_point(Point3::new(p.x, p.y, lift(0.0)));
-        let line = SketchSegment::Line {
-            a: p2(1.0, 0.0),
-            b: p2(-1.0, 0.5),
-        };
+        let line = SketchSegment::line_through(p2(1.0, 0.0), p2(-1.0, 0.5));
         let arc = SketchSegment::Arc {
             a: p2(1.0, 0.0),
             b: p2(-1.0, 0.0),
@@ -307,10 +301,7 @@ fn a_whole_range_evaluates_as_the_unrestricted_source_bit_for_bit() {
 fn extensions_compose_in_the_range() {
     let place = Affine3::translation(Vec3::new(0.0, 0.0, 0.0));
     let sources = [
-        SketchSegment::Line {
-            a: Point2::new(1.0, 0.0),
-            b: Point2::new(-1.0, 0.5),
-        },
+        SketchSegment::line_through(Point2::new(1.0, 0.0), Point2::new(-1.0, 0.5)),
         SketchSegment::Arc {
             a: Point2::new(1.0, 0.0),
             b: Point2::new(-1.0, 0.0),

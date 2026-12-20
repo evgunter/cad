@@ -1009,10 +1009,10 @@ fn a_profile_with_no_loops_refuses_at_every_sweep() {
         format!("in the path sweep, {WORDS}"),
         "a path sweep"
     );
-    let path = sweep::segment_curve(geom_brep::SketchSegment::Line {
-        a: Point2::new(0.0, 0.0),
-        b: Point2::new(1.0, 0.0),
-    })
+    let path = sweep::segment_curve(geom_brep::SketchSegment::line_through(
+        Point2::new(0.0, 0.0),
+        Point2::new(1.0, 0.0),
+    ))
     .expect("a straight path");
     let no_loops: Vec<ProfileLoop<f64>> = Vec::new();
     let swept = sweep::sweep_geometry(&no_loops, at(0.0), &path, 3, 1, tol);

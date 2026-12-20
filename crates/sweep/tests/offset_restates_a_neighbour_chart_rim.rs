@@ -307,10 +307,7 @@ fn cube_with_the_top_edge_in_the_sides_chart(
     let chart = EdgeDescriptionSpec::chart(side);
     spec.description = if declared {
         chart.declared_by(MappedCurve::whole(MappedSource::PlacedSegment {
-            segment: SketchSegment::Line {
-                a: Point2::new(p0.x, p0.y),
-                b: Point2::new(p1.x, p1.y),
-            },
+            segment: SketchSegment::line_through(Point2::new(p0.x, p0.y), Point2::new(p1.x, p1.y)),
             place: Affine3::translation(Vec3::new(0.0, 0.0, 1.0)),
         }))
     } else {

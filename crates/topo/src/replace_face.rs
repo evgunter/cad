@@ -5640,36 +5640,34 @@ fn pair_over_its_span<T: Decide>(
 /// `point` — the authoritative sketch datum re-stated, not the carrier
 /// patched around it. `None` for anything but a placed line segment.
 ///
-/// The result is a whole segment from the moved end to the other end:
-/// on a whole range that other end is the authored one, verbatim; on a
-/// restricted range it is the segment's own evaluation there, since the
-/// edge's end is no authored point.
+/// The result is a whole segment through two points
+/// ([`geom_brep::SketchSegment::line_through`]), from the moved end to
+/// the edge's other end, which is the segment's own evaluation at that
+/// end of the edge's range: the authored start verbatim, and any other
+/// end where the stride reaches it.
 fn move_mapped_endpoint<T: Real>(
     mapped: geom_brep::MappedCurve<T>,
     point: Point3<T>,
     is_start: bool,
 ) -> Option<geom_brep::MappedCurve<T>> {
     let geom_brep::MappedSource::PlacedSegment {
-        segment: segment @ geom_brep::SketchSegment::Line { a, b },
+        segment: segment @ geom_brep::SketchSegment::Line { .. },
         place,
     } = mapped.source
     else {
         return None;
     };
-    let (a, b) = if mapped.range.is_whole() {
-        (a, b)
-    } else {
-        let at = |s: T| segment.eval(mapped.range.at(s));
-        (at(T::zero()), at(T::one()))
-    };
     let q = place.inverse().transform_point(point);
     let moved = geom_core::Point2::new(q.x, q.y);
+    let kept = segment.eval(mapped.range.at(if is_start { T::one() } else { T::zero() }));
+    let (a, b) = if is_start {
+        (moved, kept)
+    } else {
+        (kept, moved)
+    };
     Some(geom_brep::MappedCurve::whole(
         geom_brep::MappedSource::PlacedSegment {
-            segment: geom_brep::SketchSegment::Line {
-                a: if is_start { moved } else { a },
-                b: if is_start { b } else { moved },
-            },
+            segment: geom_brep::SketchSegment::line_through(a, b),
             place,
         },
     ))
@@ -7721,10 +7719,10 @@ mod move_mapped_endpoint_rows {
     /// The sketch chord `(0, 0) → (4, 2)` placed at `(1, 2, 3)`.
     fn chord() -> geom_brep::MappedCurve<f64> {
         geom_brep::MappedCurve::whole(geom_brep::MappedSource::PlacedSegment {
-            segment: geom_brep::SketchSegment::Line {
-                a: Point2::new(0.0, 0.0),
-                b: Point2::new(4.0, 2.0),
-            },
+            segment: geom_brep::SketchSegment::line_through(
+                Point2::new(0.0, 0.0),
+                Point2::new(4.0, 2.0),
+            ),
             place: Affine3::translation(Vec3::new(1.0, 2.0, 3.0)),
         })
     }
@@ -7733,55 +7731,69 @@ mod move_mapped_endpoint_rows {
         Point3::new(x + 1.0, y + 2.0, 3.0)
     }
 
-    fn ends(m: geom_brep::MappedCurve<f64>) -> [f64; 6] {
+    /// The description's two ends against `want`: the start bit for
+    /// bit (a line's `s = 0` is its stored start), the end to a few
+    /// roundings of the chord's re-mint.
+    fn ends_are(m: geom_brep::MappedCurve<f64>, want: [Point3<f64>; 2], what: &str) {
         let (p, q) = (m.eval(0.0), m.eval(1.0));
-        [p.x, p.y, p.z, q.x, q.y, q.z]
+        assert_eq!(
+            [p.x, p.y, p.z],
+            [want[0].x, want[0].y, want[0].z],
+            "{what}: start"
+        );
+        assert!(
+            q.distance(want[1]) < 1e-14,
+            "{what}: end {q:?} against {:?}",
+            want[1]
+        );
     }
 
     /// **A moved end on a restricted range re-authors a whole chord
     /// from the moved point to the edge's other end.** The edge is the
     /// chord's `[¼, ¾]`, from `(1, ½)` to `(3, 1½)`; with either end
     /// moved, the description runs from the moved point to the edge's
-    /// unmoved end, exactly, over a whole range — not from the moved
-    /// point to the authored chord's far end, and not over the old
-    /// range of a chord whose authored end was moved.
+    /// unmoved end over a whole range — not from the moved point to
+    /// the authored chord's far end, and not over the old range of a
+    /// chord whose authored end was moved.
     #[test]
     fn a_restricted_edge_moves_its_own_end() {
         let edge = chord().restrict(0.25, 0.75);
         let moved = placed(1.0, 0.75);
         let m = move_mapped_endpoint(edge, moved, true).expect("a placed line moves its end");
         assert!(m.range.is_whole(), "the moved description is whole");
-        let far = placed(3.0, 1.5);
-        assert_eq!(
-            ends(m),
-            [moved.x, moved.y, moved.z, far.x, far.y, far.z],
-            "the moved start runs to the edge's own end"
+        ends_are(
+            m,
+            [moved, placed(3.0, 1.5)],
+            "the moved start runs to the edge's own end",
         );
         let moved = placed(3.0, 1.25);
         let m = move_mapped_endpoint(edge, moved, false).expect("a placed line moves its end");
         assert!(m.range.is_whole(), "the moved description is whole");
-        let near = placed(1.0, 0.5);
-        assert_eq!(
-            ends(m),
-            [near.x, near.y, near.z, moved.x, moved.y, moved.z],
-            "the moved end runs from the edge's own start"
+        ends_are(
+            m,
+            [placed(1.0, 0.5), moved],
+            "the moved end runs from the edge's own start",
         );
     }
 
-    /// On a whole range the unmoved end is the authored one, verbatim.
+    /// On a whole range a kept start is the authored one, verbatim, and
+    /// a kept end is where the stride reaches.
     #[test]
     fn a_whole_edge_keeps_its_authored_other_end() {
         let moved = placed(0.5, -0.25);
-        let m = move_mapped_endpoint(chord(), moved, true).expect("a placed line moves its end");
-        let geom_brep::MappedSource::PlacedSegment {
-            segment: geom_brep::SketchSegment::Line { a, b },
-            ..
-        } = m.source
-        else {
-            panic!("a placed line stays one");
-        };
-        assert_eq!((a.x, a.y, b.x, b.y), (0.5, -0.25, 4.0, 2.0));
+        let m = move_mapped_endpoint(chord(), moved, false).expect("a placed line moves its end");
         assert!(m.range.is_whole());
+        ends_are(
+            m,
+            [placed(0.0, 0.0), moved],
+            "a moved end keeps the authored start",
+        );
+        let m = move_mapped_endpoint(chord(), moved, true).expect("a placed line moves its end");
+        ends_are(
+            m,
+            [moved, placed(4.0, 2.0)],
+            "a moved start keeps the stride's end",
+        );
     }
 }
 

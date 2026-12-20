@@ -90,10 +90,7 @@ impl Shape {
         let corners = [p(-1.0, -1.0), p(1.0, -1.0), p(1.0, 1.0), p(-1.0, 1.0)];
         let segments: Vec<SketchSegment<f64>> = match self {
             Self::Square => (0..4)
-                .map(|i| SketchSegment::Line {
-                    a: corners[i],
-                    b: corners[(i + 1) % 4],
-                })
+                .map(|i| SketchSegment::line_through(corners[i], corners[(i + 1) % 4]))
                 .collect(),
             Self::Circle => vec![
                 arc(p(1.0, 0.0), p(-1.0, 0.0), PI),

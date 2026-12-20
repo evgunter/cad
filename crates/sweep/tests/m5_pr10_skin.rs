@@ -39,19 +39,10 @@ fn sections() -> Vec<Vec<NurbsCurve3<f64>>> {
         let place = Affine3::translation(Vec3::new(0.0, 0.0, z));
         let p = |x: f64, y: f64| Point2::new(x * s, y * s);
         let segs = [
-            SketchSegment::Line {
-                a: p(0.0, 0.0),
-                b: p(2.0, 0.0),
-            },
+            SketchSegment::line_through(p(0.0, 0.0), p(2.0, 0.0)),
             bulge_arc(p(2.0, 0.0), p(2.0, 1.0), 0.25),
-            SketchSegment::Line {
-                a: p(2.0, 1.0),
-                b: p(0.0, 1.0),
-            },
-            SketchSegment::Line {
-                a: p(0.0, 1.0),
-                b: p(0.0, 0.0),
-            },
+            SketchSegment::line_through(p(2.0, 1.0), p(0.0, 1.0)),
+            SketchSegment::line_through(p(0.0, 1.0), p(0.0, 0.0)),
         ];
         segs.iter()
             .map(|s| {
@@ -268,10 +259,10 @@ fn a_v_degree_the_sections_cannot_carry_refuses_typed() {
 fn incompatible_sections_refuse_at_the_skin_door() {
     // Straight from `segment_curve`, no compatibility pass: a line
     // (degree 1) and an arc (degree 2) cannot skin.
-    let line = segment_curve(SketchSegment::Line {
-        a: Point2::new(0.0, 0.0),
-        b: Point2::new(1.0, 0.0),
-    })
+    let line = segment_curve(SketchSegment::line_through(
+        Point2::new(0.0, 0.0),
+        Point2::new(1.0, 0.0),
+    ))
     .expect("line");
     let arc =
         segment_curve(bulge_arc(Point2::new(0.0, 1.0), Point2::new(1.0, 1.0), 0.3)).expect("arc");
@@ -300,10 +291,7 @@ fn coincident_sections_refuse_as_a_stepless_parameterization() {
 
 #[test]
 fn a_degenerate_segment_refuses_with_the_shared_recourse() {
-    let seg = SketchSegment::Line {
-        a: Point2::new(1.0, 1.0),
-        b: Point2::new(1.0, 1.0),
-    };
+    let seg = SketchSegment::line_through(Point2::new(1.0, 1.0), Point2::new(1.0, 1.0));
     match segment_curve(seg) {
         Err(
             e @ SegmentError::Degenerate {

@@ -3667,7 +3667,7 @@ fn reauthor<T: Decide>(
             geom_brep::MappedCurve::whole(geom_brep::MappedSource::PlacedSegment {
                 segment: match segment {
                     geom_brep::SketchSegment::Line { .. } => {
-                        geom_brep::SketchSegment::Line { a, b }
+                        geom_brep::SketchSegment::line_through(a, b)
                     }
                     geom_brep::SketchSegment::Arc { arc: was, .. } => {
                         let Curve3::Circle(circle) = carrier else {

@@ -65,7 +65,7 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
     let rim = |s0: Point2<T>, s1: Point2<T>, p0: Point3<T>, p1: Point3<T>, place| EdgeCurveSpec {
         description: EdgeDescriptionSpec::Scaffold(MappedCurve::whole(
             MappedSource::PlacedSegment {
-                segment: SketchSegment::Line { a: s0, b: s1 },
+                segment: SketchSegment::line_through(s0, s1),
                 place,
             },
         )),

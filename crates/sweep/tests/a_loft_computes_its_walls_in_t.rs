@@ -939,11 +939,8 @@ fn make_compatible_at_interval_runs_the_knot_algebra_homogeneous() {
     use sweep::{SketchSegment, SkinError, make_compatible, segment_curve};
     let i = Interval::from_f64;
     let p = |x: f64, y: f64| Point2::new(i(x), i(y));
-    let line = segment_curve::<Interval>(SketchSegment::Line {
-        a: p(0.0, 0.0),
-        b: p(1.0, 0.0),
-    })
-    .expect("a line converts at Interval");
+    let line = segment_curve::<Interval>(SketchSegment::line_through(p(0.0, 0.0), p(1.0, 0.0)))
+        .expect("a line converts at Interval");
     let three = NonZeroUsize::new(3).expect("three");
     let quadratic = |w: f64| {
         NurbsCurve3::new(
@@ -1187,7 +1184,12 @@ fn strip_skin<T: geom_core::spline::ProjectiveScalar>(b: T) -> geom::NurbsSurfac
         b: e,
         arc: Arc2::from_chord(a, e, x, geom_core::ArcSweep::Ccw),
     };
-    let segs = [arc(b), SketchSegment::Line { a, b: e }, arc(b + b), arc(b)];
+    let segs = [
+        arc(b),
+        SketchSegment::line_through(a, e),
+        arc(b + b),
+        arc(b),
+    ];
     let curves: Vec<geom::NurbsCurve3<T>> = segs
         .into_iter()
         .zip([0.0, 1.0, 2.0, 4.0])

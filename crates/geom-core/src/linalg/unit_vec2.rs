@@ -41,7 +41,7 @@
 //!
 //! # Crossing scalars
 //!
-//! Two reads, and no closure: a crossing is the witness's own, so no
+//! Three reads, and no closure: a crossing is the witness's own, so no
 //! caller can hand it a map that is no lift.
 //!
 //! - **Up from `f64`** ([`UnitVec2::lifted`]), to the targets
@@ -57,6 +57,14 @@
 //!   No other target compiles: a symbolic lane (`Sym<f64>`,
 //!   `Sym<Interval>`) has no read of an `f64` direction, and a lift
 //!   there mints the direction again from the lifted points.
+//! - **Through a stored record's map** (its
+//!   [`MapScalar`](crate::scalar_map::MapScalar), a sealed
+//!   [`Lift`](crate::lift::Lift), so a record that holds a direction
+//!   derives its map): as a space direction crosses
+//!   ([`crate::UnitVec3::map_scalar`]), carried between scalars of one
+//!   witness kind, from `f64` to `Interval` the unit nearest the stored
+//!   one, enclosed, and into any other target poisoned, failing a debug
+//!   assertion.
 //! - **Down to `f64`** ([`UnitVec2::value_channel`]): each component's
 //!   point, NaN where it has none.
 //!
@@ -305,6 +313,28 @@ impl UnitVec2<f64> {
     #[must_use]
     pub fn lifted<U: PlaneUnitTarget>(self) -> UnitVec2<U> {
         UnitVec2(U::unit_from_f64(self.0, sealed::Token))
+    }
+}
+
+/// A plane direction in a stored record crosses as the module docs
+/// say ("Crossing scalars", through a stored record's map).
+impl<T: Real> crate::scalar_map::MapScalar<T> for UnitVec2<T> {
+    type At<U: Real> = UnitVec2<U>;
+    fn crossed_to<U: Real>(&self, lift: &dyn crate::lift::Lift<T, U>) -> UnitVec2<U> {
+        let v = Vec2::new(lift.of(self.0.x), lift.of(self.0.y));
+        if T::WITNESS == U::WITNESS {
+            return UnitVec2(v);
+        }
+        match U::enclose_unit([v.x, v.y, U::zero()]) {
+            Some([x, y, _]) => UnitVec2(Vec2::new(x, y)),
+            None => {
+                debug_assert!(
+                    false,
+                    "no read carries a plane direction into a lane: the target is not a plain enclosure"
+                );
+                UnitVec2(Vec2::new(crate::poison(), crate::poison()))
+            }
+        }
     }
 }
 

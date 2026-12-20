@@ -1431,10 +1431,10 @@ fn a_conventional_form_stated_over_a_corner_is_a_defect() {
         pair,
         declared: Some(geom_brep::MappedCurve::whole(
             geom_brep::MappedSource::PlacedSegment {
-                segment: geom_brep::SketchSegment::Line {
-                    a: Point2::new(p0.x, p0.y),
-                    b: Point2::new(p1.x, p1.y),
-                },
+                segment: geom_brep::SketchSegment::line_through(
+                    Point2::new(p0.x, p0.y),
+                    Point2::new(p1.x, p1.y),
+                ),
                 place: geom_core::Affine3::translation(Vec3::new(0.0, 0.0, 1.0)),
             },
         )),
