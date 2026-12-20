@@ -4485,3 +4485,8 @@ With the reader door, line pair and read door landed, `work.py status` put BOXFI
 **Path citations** of moved rows were updated where a file named the old path: one row on SECTARMS, two rows here, twelve code comments in eleven files, and one gate script's comment. Logs and `docs/` keep the path they were written with.
 
 **For PR 9610:** its branch edits the rows that moved to DUALFINISH (and `a-replay-finish-...`'s header). Its next merge of main resolves those moves, at the end of `a-dual-edge-door-...` and in the switch row's `status` line.
+
+## 2026-12-20 05:50 UTC: the split lands; the open P1 rows are re-taken
+
+- The split (entry of 05:27 above) landed as PR 9627 (`c7bea04f33`). BOXFINISH holds 27 of 30. READREACH, ATTEMPTS and DUALFINISH are `ready` with no orchestrator; each needs one started. The switch's implementer was told of the three conflicts its next merge of main meets.
+- **Before any of the nine open P1 rows is dispatched as a unit, its closing test is re-taken on main.** Most were written before the two doors landed, and several name a stop the read door may lift (the wall's aim names "the symbolic tier valuing a form that is constant in the parameters"). One measurement lane, `session_013QoYWWt4tVhKfTkgLDFRhk` (Opus 5.5), dispatched 05:22Z on `probe/briefs/remeasure-after-the-doors.md` @ `fd3ca142ea`. It reports each row as CLOSED, MOVED, STANDS or MOOT, with the smallest unit for each that stands. The four rows that block the switch's deletion come first.
