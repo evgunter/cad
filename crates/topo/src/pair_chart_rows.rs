@@ -28,7 +28,7 @@ fn ends_of<T: Decide + geom_core::CertifiedBounds>(body: &Body<T>) -> Ends {
         else {
             panic!("a brick's face is planar");
         };
-        let frame = frame.map_scalar(|x: T| Interval::from_certified(x));
+        let frame = geom_core::scalar_map::Reads::read_brackets(&frame);
         for rim in &b.edges {
             let read = rim.plane_chart(&frame).expect("a brick's edges are lines");
             let mut bare = rim.clone();

@@ -657,9 +657,10 @@ impl<T: Real> ProjectedImage<T> {
 }
 
 impl<T: Real> ProjectedImage<T> {
-    /// [`Pcurve::map_scalar`]'s arm: every number through `f`, the
-    /// breaks, branch centres and nappe kept.
-    pub(super) fn map_scalar<U: Real>(&self, f: &impl Fn(T) -> U) -> ProjectedImage<U> {
+    /// A row walk's arm: every number through `w`, the breaks, branch
+    /// centres and nappe kept.
+    pub(super) fn walk<W: geom_core::lift::Walk<T>>(&self, w: &W) -> ProjectedImage<W::To> {
+        let f = |x: T| w.of(x);
         let v3 = |v: Vec3<T>| Vec3::new(f(v.x), f(v.y), f(v.z));
         ProjectedImage {
             chart: match self.chart {
@@ -674,7 +675,9 @@ impl<T: Real> ProjectedImage<T> {
                 ProjectedChart::Torus { major } => ProjectedChart::Torus { major: f(major) },
             },
             carrier: match &self.carrier {
-                FramedCarrier::Net(n) => FramedCarrier::Net(Arc::new(n.map_scalar(f))),
+                FramedCarrier::Net(n) => {
+                    FramedCarrier::Net(Arc::new(geom_core::scalar_map::MapScalar::walked(&**n, w)))
+                }
                 FramedCarrier::Conic {
                     centre,
                     a,
@@ -4298,7 +4301,7 @@ mod tests {
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
             }
-            .map_scalar(geom_core::lift::Embed);
+            .fixture_at(geom_core::lift::Embed);
             let (incidence, floor) = net_incidence(
                 &hull,
                 (S::zero(), S::one()),

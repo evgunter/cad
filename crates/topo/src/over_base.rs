@@ -397,19 +397,16 @@ fn moved_dual<S: AtRestPolicy>(
 /// `iso` read at the base scalar, by the value channel.
 fn base_isometry<S: Real>(iso: &crate::Isometry<S>) -> crate::Isometry<S::Value> {
     use geom_core::scalar_map::MapScalar;
-    let lift = geom_core::lift::ValueChannel;
     match iso {
-        crate::Isometry::Proper(motion) => crate::Isometry::Proper(motion.crossed_to(&lift)),
-        crate::Isometry::Improper(reflection) => {
-            crate::Isometry::Improper(reflection.crossed_to(&lift))
-        }
+        crate::Isometry::Proper(motion) => crate::Isometry::Proper(motion.projected()),
+        crate::Isometry::Improper(reflection) => crate::Isometry::Improper(reflection.projected()),
     }
 }
 
 /// `motion` read at the base scalar, by the value channel.
 fn base_motion<S: Real>(motion: &RigidMotion<S>) -> RigidMotion<S::Value> {
     use geom_core::scalar_map::MapScalar;
-    motion.crossed_to(&geom_core::lift::ValueChannel)
+    motion.projected()
 }
 
 /// The pair moved: the base by its own move (which carries its verdict and

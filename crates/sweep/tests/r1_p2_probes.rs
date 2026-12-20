@@ -564,7 +564,7 @@ fn r1_dual_scalar_wall_seam_arm_names_the_missing_lane() {
         };
         (
             picked,
-            Surface::Nurbs(Arc::new(n.map_scalar(Dual::constant))),
+            Surface::Nurbs(Arc::new(n.fixture_at(Dual::constant))),
         )
     };
     let square = || -> sweep::Section {

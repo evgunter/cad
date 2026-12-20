@@ -72,7 +72,7 @@ use crate::transform::{Isometry, TransformError, map_isometry};
 /// A reflection across a plane, decided at its one door
 /// ([`Reflection::across`]): its linear part is a Householder matrix,
 /// determinant `−1`, so no rigid motion is one.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct Reflection<T: Real> {
     map: Affine3<T>,
 }
@@ -104,15 +104,6 @@ impl<T: Real> Reflection<T> {
     #[must_use]
     pub fn to_affine(&self) -> Affine3<T> {
         self.map
-    }
-}
-
-impl<T: Real> geom_core::scalar_map::MapScalar<T> for Reflection<T> {
-    type At<U: Real> = Reflection<U>;
-    fn crossed_to<U: Real>(&self, lift: &dyn geom_core::lift::Lift<T, U>) -> Reflection<U> {
-        Reflection {
-            map: self.map.crossed_to(lift),
-        }
     }
 }
 

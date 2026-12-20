@@ -221,31 +221,6 @@ impl<T: AtRestPolicy> KeptArrival<T> {
     }
 }
 
-/// **Whether `motion` is certified proper, read off its frame's
-/// brackets**: whether `(u × v) · w`'s enclosure has its low end above
-/// zero, so every member of the box has a positive determinant, whatever
-/// its scale, and none is a reflection. A comparison of numbers that
-/// decides no sign. The frame a `⊔` arrival is grafted at is a
-/// [`geom_core::RigidMotion`]: proper at every mint and through `compose`,
-/// `inverse` and `translated` (a mirror is a [`crate::Reflection`]), but
-/// `RigidMotion::map_scalar` carries each entry through any closure, so a
-/// point inversion, or a box of them, is typed as one, and the type records
-/// no flag a reader could take the fact from
-/// (`work/boxfinish/rigid-motion-map-scalar-carries-a-mirror-as-a-rigid-motion.md`).
-/// It refuses every improper frame, and a frame that is no number; its cost
-/// is a minted box of rotations whose enclosure reaches zero (a `±0.8` rad
-/// turn at plain `Interval`), whose arrival is then not carried, and the
-/// gate derives it. Where it does not hold, the gate derives the image,
-/// whose surface data refuses as a finish of it would where the frame is a
-/// reflection.
-fn reads_proper<T: geom_core::Decide>(motion: &geom_core::RigidMotion<T>) -> bool {
-    let (u, v, w) = (motion.u().get(), motion.v().get(), motion.w().get());
-    u.cross(v)
-        .dot(w)
-        .structure_bracket()
-        .is_some_and(|(lo, _)| lo > 0.0)
-}
-
 /// **What tier 3 kept about a body, moved with it**: the one door every
 /// mover of a value holding kept verdicts moves them through
 /// ([`crate::AtRestBody::moved_by`], [`Replay::moved_by`] through
@@ -507,12 +482,7 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         motion: Option<geom_core::RigidMotion<T>>,
         keys: &crate::GraftKeys,
     ) {
-        // A motion the carry cannot read as proper ends the carry: the
-        // gate derives the image, as it derives an arrival no gate read
-        // ([`reads_proper`]).
-        let proper = motion.as_ref().is_none_or(reads_proper);
-        let (Some(kept), Some(verdict), true) = (self.arrivals.kept.as_mut(), verdict, proper)
-        else {
+        let (Some(kept), Some(verdict)) = (self.arrivals.kept.as_mut(), verdict) else {
             self.arrivals.kept = None;
             return;
         };
