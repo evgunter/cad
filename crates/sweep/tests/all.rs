@@ -1002,6 +1002,8 @@ mod shell_general_door;
 #[path = "tangent_cover_on_cylinder_pairs.rs"]
 mod tangent_cover_on_cylinder_pairs;
 
+#[path = "a_curved_pair_parting_beside_a_shared_arc.rs"]
+mod a_curved_pair_parting_beside_a_shared_arc;
 #[path = "a_lens_cell_wide_past_its_ball.rs"]
 mod a_lens_cell_wide_past_its_ball;
 #[path = "run_walls_built.rs"]
