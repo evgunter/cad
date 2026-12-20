@@ -267,7 +267,7 @@ fn review_probe_each_pose_alone() {
 fn review_probe_a_folded_lune_at_the_gate() {
     use geom::Surface;
     use topo::construction::Construct as _;
-    for k in [0.5, 0.9, 1.5, 3.0] {
+    for k in [0.5, 0.9, 1.0001, 1.01, 1.1, 1.5, 3.0] {
         let mut body = lune::<f64>().unwrap();
         let (fk, key, sense) = body
             .faces()

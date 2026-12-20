@@ -41924,6 +41924,62 @@ mod presentation_rows {
             eprintln!("PROBE gate (c) null edge on a spline side: hull {hull_got:?}");
         }
 
+        /// Claim 2 and mutant M5: a fold the diagonals do not see. The flat
+        /// wall `S = t(1 + a·r)·(1, r + b·t, 0)`, so `β = t(1 + a·r)` and
+        /// `γ = r + b·t` exactly: `∂β/∂t = 1 + a·r > 0`, `∂γ/∂r = 1 > 0`,
+        /// and the determinant `1 + a·r − a·b·t` changes sign on the line
+        /// `t = (1 + a·r)/(a·b)`, where the wall folds. Degree 2 each way,
+        /// its Bezier net written out from the monomials.
+        #[test]
+        fn probe_a_fold_only_the_determinant_sees_is_never_certified() {
+            for (a, b) in [(4.0f64, 4.0f64), (2.0, 2.0), (1.0, 8.0)] {
+                // x = t + a·t·r; y = t·r + b·t² + a·t·r² + a·b·t²·r.
+                let f = |k: usize, i: usize| -> f64 {
+                    // C(k, i) / C(2, i)
+                    [[1.0, 0.0, 0.0], [1.0, 0.5, 0.0], [1.0, 1.0, 1.0]][k][i]
+                };
+                let rows: Vec<Vec<[f64; 3]>> = (0..3)
+                    .map(|p| {
+                        (0..3)
+                            .map(|q| {
+                                let x = f(p, 1) * (f(q, 0) + a * f(q, 1));
+                                let y = f(p, 1) * f(q, 1)
+                                    + b * f(p, 2) * f(q, 0)
+                                    + a * f(p, 1) * f(q, 2)
+                                    + a * b * f(p, 2) * f(q, 1);
+                                [x, y, 0.0]
+                            })
+                            .collect()
+                    })
+                    .collect();
+                assert!(rows[0].iter().all(|p| *p == [0.0; 3]), "the side is the tip");
+                let net = Net { rows, bezier_r: true };
+                let det = |t: f64, r: f64| 1.0 + a * r - a * b * t;
+                let mut tally = Tally::default();
+                let cs = cells(&[1, 2, 3, 4], 4);
+                for side in SIDES {
+                    drive(
+                        "determinant fold",
+                        &net,
+                        side,
+                        0.0,
+                        &cs,
+                        &|_, _| false,
+                        &|h| {
+                            let at = |k: usize, (lo, hi): (f64, f64)| lo + (hi - lo) * (k as f64 + 0.5) / 16.0;
+                            let signs: Vec<f64> = (0..16)
+                                .flat_map(|i| (0..16).map(move |j| (i, j)))
+                                .map(|(i, j)| det(at(i, h.0), at(j, h.1)))
+                                .collect();
+                            signs.iter().any(|&d| d < 0.0) && signs.iter().any(|&d| d > 0.0)
+                        },
+                        &mut tally,
+                    );
+                }
+                finish(&format!("determinant fold a={a} b={b}"), &tally);
+            }
+        }
+
         /// Every probe net's good pairs, at depth 3 on the author's own
         /// fan: how the two arms cost, alone.
         #[test]
