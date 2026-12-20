@@ -448,7 +448,11 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         motion: Option<geom_core::RigidMotion<T>>,
         tol: Tol,
     ) -> Result<crate::GraftKeys, AssembleError> {
-        let keys = self.graft(arrival, arrival.records(), HeldKind::Finished, motion, tol)?;
+        let image = motion
+            .map(|m| arrival.placed_image(&m, HeldKind::Finished.move_logs_its_ask::<T>(), tol))
+            .transpose()
+            .map_err(|e| AssembleError::Graft(crate::boolean::PlacedGraftError::Move(e)))?;
+        let keys = self.graft(image.as_ref().unwrap_or(&**arrival), arrival.records())?;
         self.keep(arrival, arrival.kept_verdict(KernelOnly(())), motion, &keys);
         Ok(keys)
     }
@@ -470,7 +474,11 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         motion: Option<geom_core::RigidMotion<T>>,
         tol: Tol,
     ) -> Result<crate::GraftKeys, AssembleError> {
-        let keys = self.graft(arrival, arrival.records(), HeldKind::Leaf, motion, tol)?;
+        let image = motion
+            .map(|m| arrival.placed_image(&m, HeldKind::Leaf.move_logs_its_ask::<T>(), tol))
+            .transpose()
+            .map_err(|e| AssembleError::Graft(crate::boolean::PlacedGraftError::Move(e)))?;
+        let keys = self.graft(image.as_ref().unwrap_or(&**arrival), arrival.records())?;
         // Carried only where every lane's leaf is a finished body, so
         // every lane carries it; its held finish record is relogged here,
         // as the taker that would have taken it relogs it ([`take`]).
@@ -514,13 +522,12 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         });
     }
 
+    /// `body`, an arrival where it stands (its placed image, or the
+    /// arrival itself where it is not moved), grafted in.
     fn graft(
         &mut self,
         body: &Body<T>,
         records: &ContactRecords,
-        held: HeldKind,
-        motion: Option<geom_core::RigidMotion<T>>,
-        tol: Tol,
     ) -> Result<crate::GraftKeys, AssembleError> {
         use crate::Cell;
         let arrival = self
@@ -529,13 +536,8 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
             .values()
             .max()
             .map_or(0, |last| last.saturating_add(1));
-        let keys = crate::boolean::graft_placed(
-            &mut self.body,
-            crate::Seat::from_motion(body, motion),
-            held,
-            tol,
-        )
-        .map_err(AssembleError::Graft)?;
+        let keys = crate::graft_disjoint_all_keyed(&mut self.body, body)
+            .map_err(|e| AssembleError::Graft(crate::boolean::PlacedGraftError::Graft(e)))?;
         let carried = records
             .carried_from(arrival)
             .rekeyed(&self.body, |cell| match cell {
@@ -699,6 +701,40 @@ pub trait FinishedBody:
     /// completion's refusal of a row the image derives again (a
     /// reflection's rows, a stretched line's net rows).
     fn moved_by(&self, iso: &crate::Isometry<Self::Scalar>, tol: Tol) -> Result<Self, MoveError>;
+
+    /// **Whether this body, standing under `motion`, is in the session
+    /// box** ([`session_box_at`]): the question a placement asks of where
+    /// a copy stands, with no body moved. Asked of the body that holds the
+    /// verdict: at a dual, the base's ([`crate::OverBase`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`session_box_at`].
+    fn asked_at(
+        &self,
+        motion: &geom_core::RigidMotion<Self::Scalar>,
+        tol: Tol,
+    ) -> Result<(), MoveError> {
+        session_box_at(self, motion, tol)
+    }
+
+    /// **Its image under `motion`, the session box asked of it**: what a
+    /// graft places, `logged` as [`HeldKind::move_logs_its_ask`] says. The
+    /// box is asked of the body that holds the verdict: at a dual, the
+    /// base's image, beside which the dual body is mapped and asked
+    /// nothing ([`crate::OverBase`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`FinishedBody::moved_by`].
+    fn placed_image(
+        &self,
+        motion: &geom_core::RigidMotion<Self::Scalar>,
+        logged: bool,
+        tol: Tol,
+    ) -> Result<Body<Self::Scalar>, MoveError> {
+        moved_and_asked(self, &crate::Isometry::Proper(*motion), logged, tol)
+    }
 
     /// **Whether [`Self::moved_by`]'s ask reaches the node's verdict
     /// log** ([`moved_and_asked`]): at `AtRestBody` always, the finish
@@ -1576,6 +1612,40 @@ pub trait LeafBody:
     /// [`MoveError::NotFinished`] holding the image's leaf's findings,
     /// the session box among them.
     fn moved_by(&self, iso: &crate::Isometry<Self::Scalar>, tol: Tol) -> Result<Self, MoveError>;
+
+    /// **Whether this body, standing under `motion`, is in the session
+    /// box** ([`session_box_at`]): the question a placement asks of where
+    /// a copy stands, with no body moved. Asked of the body that holds the
+    /// verdict: at a dual, the base's ([`crate::OverBase`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`session_box_at`].
+    fn asked_at(
+        &self,
+        motion: &geom_core::RigidMotion<Self::Scalar>,
+        tol: Tol,
+    ) -> Result<(), MoveError> {
+        session_box_at(self, motion, tol)
+    }
+
+    /// **Its image under `motion`, the session box asked of it**: what a
+    /// graft places, `logged` as [`HeldKind::move_logs_its_ask`] says. The
+    /// box is asked of the body that holds the verdict: at a dual, the
+    /// base's image, beside which the dual body is mapped and asked
+    /// nothing ([`crate::OverBase`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`LeafBody::moved_by`].
+    fn placed_image(
+        &self,
+        motion: &geom_core::RigidMotion<Self::Scalar>,
+        logged: bool,
+        tol: Tol,
+    ) -> Result<Body<Self::Scalar>, MoveError> {
+        moved_and_asked(self, &crate::Isometry::Proper(*motion), logged, tol)
+    }
 
     /// **Whether a move of this leaf logs its session-box ask** on the
     /// node's verdict log, where the move asks alone

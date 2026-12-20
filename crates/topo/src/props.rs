@@ -10027,13 +10027,7 @@ where
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
-        let dual = body.into_body();
-        let base = crate::over_base::copied(&dual, tol)?;
-        let base = T::finish(crate::Built::of(base).recording(records), tol)?;
-        Ok(crate::OverBase::new(
-            std::sync::Arc::new(dual),
-            std::sync::Arc::new(base),
-        ))
+        crate::over_base::finish_completed(body, records, tol)
     }
 
     /// The graft copied out and censused by the base's own gate; the
@@ -10042,13 +10036,7 @@ where
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
-        let (dual, base) = crate::over_base::copied_assembled(assembled, tol)?;
-        let censused = T::finish_assembled(base, tol)?;
-        Ok(crate::Censused {
-            body: crate::OverBase::new(dual, std::sync::Arc::new(censused.body)),
-            rows: censused.rows,
-            findings: censused.findings,
-        })
+        crate::over_base::finish_assembled_completed(assembled, tol)
     }
 
     /// The base's leaf over the dual body's copy.
@@ -10060,37 +10048,14 @@ where
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Leaf, crate::NotFinished> {
-        let dual = body.into_body();
-        let base = crate::over_base::copied(&dual, tol)?;
-        let base = T::leaf(crate::Built::of(base).recording(records), tol)?;
-        Ok(crate::OverBase::new(
-            std::sync::Arc::new(dual),
-            std::sync::Arc::new(base),
-        ))
+        crate::over_base::leaf_completed(body, records, tol)
     }
 
     fn leaf_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        let (dual, base) = crate::over_base::copied_assembled(assembled, tol)?;
-        let dual_of = || std::sync::Arc::clone(&dual);
-        Ok(match T::leaf_assembled(base, tol)? {
-            crate::CensusedLeaf::Finished {
-                leaf,
-                body,
-                rows,
-                findings,
-            } => crate::CensusedLeaf::Finished {
-                leaf: std::sync::Arc::new(crate::OverBase::new(dual_of(), leaf)),
-                body: std::sync::Arc::new(crate::OverBase::new(dual_of(), body)),
-                rows,
-                findings,
-            },
-            crate::CensusedLeaf::AtItsGate(leaf) => crate::CensusedLeaf::AtItsGate(
-                std::sync::Arc::new(crate::OverBase::new(dual_of(), leaf)),
-            ),
-        })
+        crate::over_base::leaf_assembled_completed(assembled, tol)
     }
 
     fn leaf_as_finished(_leaf: &Self::Leaf) -> Option<&Self::Finished> {
@@ -10102,26 +10067,14 @@ where
         leaf: &std::sync::Arc<Self::Leaf>,
         tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
-        let base = T::take(leaf.base_arc(), tol)?;
-        Ok(std::sync::Arc::new(crate::OverBase::new(
-            std::sync::Arc::clone(leaf.dual_arc()),
-            base,
-        )))
+        crate::over_base::take(leaf, tol)
     }
 
     fn leaf_census(
         leaf: &std::sync::Arc<Self::Leaf>,
         tol: Tol,
     ) -> Option<Result<crate::LeafCensus<Self>, crate::NotFinished>> {
-        let census = T::leaf_census(leaf.base_arc(), tol)?;
-        Some(census.map(|census| crate::LeafCensus {
-            body: std::sync::Arc::new(crate::OverBase::new(
-                std::sync::Arc::clone(leaf.dual_arc()),
-                census.body,
-            )),
-            rows: census.rows,
-            findings: census.findings,
-        }))
+        crate::over_base::leaf_census(leaf, tol)
     }
 
     fn census_at_rest(
