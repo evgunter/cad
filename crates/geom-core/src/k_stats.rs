@@ -3099,6 +3099,13 @@ impl Bounds for Probe {
 /// D9 forbids of this scalar.
 #[cfg(feature = "probe")]
 impl crate::real::CertifiedEnclosure for Probe {
+    const DOOR: bool = false;
+
+    /// No door: the enclosure is its read.
+    fn door_bracket(self) -> Option<(f64, f64)> {
+        None
+    }
+
     fn certified_bracket(self) -> Option<(f64, f64)> {
         crate::real::CertifiedEnclosure::certified_bracket(self.0)
     }

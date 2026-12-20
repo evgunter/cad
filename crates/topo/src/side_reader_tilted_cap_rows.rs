@@ -500,5 +500,9 @@ fn review_a_box_answering_on_another_aim_holds_its_witness_record() {
 }
 
 #[cfg(test)]
+#[path = "pair_chart_rows.rs"]
+mod pair_chart_rows;
+
+#[cfg(test)]
 #[path = "side_reader_remeasure_rows.rs"]
 mod remeasure;
