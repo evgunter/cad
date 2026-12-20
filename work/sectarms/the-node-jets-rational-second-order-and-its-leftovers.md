@@ -68,6 +68,6 @@ by argument and by the reviewer's fuzz (8.93M comparisons, 0 misses), but
   twentyfold) with no row beside them.
 - `QuotientPiece`'s doc (`derivative.rs:287`) omits `cut_first` from its
   builders.
-- `work/boxfinish/a-validity-check-an-arm-choice-and-an-off-log-check-stop-at-the-values-non-answer.md:46`
+- `work/readreach/a-validity-check-an-arm-choice-and-an-off-log-check-stop-at-the-values-non-answer.md:46`
   lists `exact_certified`, which PR 9282 deleted; that site is
   discharged.

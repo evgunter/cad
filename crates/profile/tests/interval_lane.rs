@@ -145,7 +145,7 @@ fn tangent_joints_are_derived_alike_at_interval() {
     );
 
     // Joint 1 is a corner.
-    fn lie<T: Real>(lp: profile::ProfileLoop<T>) -> profile::ConstructedLoop<T> {
+    fn lie<T: geom_core::Decide>(lp: profile::ProfileLoop<T>) -> profile::ConstructedLoop<T> {
         profile::ConstructedLoop::fixture(lp, vec![1, 3, 4])
     }
     let at_f64 =
@@ -154,7 +154,9 @@ fn tangent_joints_are_derived_alike_at_interval() {
             .expect_err("must refuse at f64");
     let at_iv = profile::ConstructedProfile::new(
         profile::SketchPlane::xy(),
-        vec![lie(common::bracket().map_scalar(Interval::from_f64))],
+        vec![lie(
+            common::bracket().fixture_at(geom_core::Interval::from_f64)
+        )],
     )
     .validate(tol())
     .expect_err("must refuse at Interval");

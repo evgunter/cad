@@ -2,12 +2,11 @@
 id: check-7s-volume-reading-is-loose-over-a-box
 kind: issue
 title: Check 7's volume reading encloses a slab of volume [0.95, 1.05] as [-1.62, 4.13] over a ±0.05 box, and reads only below width 0.03
-status: parked
+status: open
 opened: 2026-11-14
 priority: P2
 cost: M
 design: true
-blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 

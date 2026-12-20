@@ -273,7 +273,7 @@ fn normal_at<T: Decide>(
         )),
         Some(chart) => {
             let lane = lane.ok_or(SideEscalation::NoLane(role))?;
-            let foot = lane.surface_foot(chart, p);
+            let foot = lane.surface_foot(chart, p, band);
             foot_normal(chart, face.sense, role, p, reach, foot, band)
         }
     }
@@ -287,13 +287,27 @@ fn foot_normal<T: Decide>(
     role: SideRole,
     p: Point3<T>,
     reach: Lever<T>,
-    foot: Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionInconclusive>,
+    foot: Result<
+        crate::stopped_foot::Foot<geom::SurfaceProjection<T>>,
+        geom::SurfaceProjectionRun<T>,
+    >,
     band: Band,
 ) -> Result<(OutwardNormal<T>, Lever<T>), SideEscalation> {
-    let foot = foot.map_err(|e| SideEscalation::FootInconclusive {
-        role,
-        last_distance: e.last_distance,
+    // A run that is no foot, whose best iterate's distance is in band:
+    // whether the point is on the carrier is a size the tolerance cannot
+    // decide, as for a foot.
+    let foot = foot.map_err(|e| {
+        match e.best.map(|best| {
+            crate::dihedral::decide_reported("dihedral_side_foot", Margin::of(best.distance), band)
+        }) {
+            Some(Err(diag)) => SideEscalation::FootUndecided { role, diag },
+            _ => SideEscalation::FootInconclusive {
+                role,
+                last_distance: crate::stopped_foot::best_distance(&e),
+            },
+        }
     })?;
+    let foot = foot.iterate();
     // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — foot_normal: a foot
     //   the side's normal is read at, to decide; a place held at T
     let uv = (T::from_computed(foot.u), T::from_computed(foot.v));
@@ -1223,7 +1237,7 @@ mod tests {
         )
         .unwrap();
         let seeded = |x: f64| Dual64::new(x, 1e3 * (0.37 - x) * (0.9 + x));
-        let dual = chart.map_scalar(seeded);
+        let dual = chart.fixture_at(seeded);
         let (normal, arm): (OutwardNormal<f64>, Lever<f64>) = chart_point_normal_at(
             &dual.value_view(),
             crate::FaceSense::ALONG,

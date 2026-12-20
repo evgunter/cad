@@ -18,7 +18,7 @@ Left by the unit that gave the exact arithmetic one home (`the-exact-arithmetic-
 It was kept because three readers read the components, not only the value:
 
 - `geom_core::exact::harmonic_belly` forms `big_b = triple_product(axis, u_ref, n).scaled(b).compressed()`. `f64::harmonic_belly` reads its parts' and squares' `estimate()`s; `Interval::harmonic_belly` reads `enclose_expansion`, which folds the components into an interval one by one.
-- topo `props/quad_lane.rs` `exact_polygon_volume` sums triple products, then folds the sum's components into an `Interval` and divides by 6. topo's props rows pin volumes by `to_bits`.
+- topo `props/quad_lane.rs` `exact_record_volume` sums triple products, then folds each face's sums' components into `Interval`s and divides by 6. topo's props rows pin volumes by `to_bits`.
 - `geom_core::exact::line_side` reads only the sign, which any form gives within the `2^±300` it reads the expansion in.
 
 ## What moves under one form

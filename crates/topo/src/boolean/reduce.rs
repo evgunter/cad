@@ -1948,6 +1948,10 @@ struct InPlane {
 /// piece the face holds ends at a vertex no record places on the face, or
 /// at one tied to two vertices bounding it, or where an edge bounding the
 /// face no longer resolves ([`held_at_corners`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the corners' settle, handed to the midpoint read where it does not decide; that read logs its own"
+)]
 fn settle_in_plane<T: geom_brep::ScalarLanes>(
     [a, b]: [&Body<T>; 2],
     contacts: &mut ContactAcc,
@@ -12227,7 +12231,7 @@ mod end_rule_rows {
             .collect();
         let net = geom::NurbsCurve3::new(knots, control, vec![1.0; 4]).unwrap();
         let carrier =
-            geom::Curve3::Nurbs(std::sync::Arc::new(net)).map_scalar(geom_core::lift::Stated(lift));
+            geom::Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Stated(lift));
         let geom::Curve3::Nurbs(net) = &carrier else {
             unreachable!("a spline maps to a spline")
         };

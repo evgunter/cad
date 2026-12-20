@@ -2,11 +2,13 @@
 id: a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners
 kind: issue
 title: A door that reads the profile's minted axis on one wall loses identities with a partner whose director is the chord's quotient, and the projection span folds only under rule A
-status: dispatched
+status: closed
+closed: 2026-12-20
 opened: 2026-11-22
 priority: P1
 cost: H
 branch: boxfinish/line-pair
+pr: 9083
 ---
 
 
@@ -239,3 +241,33 @@ records into the arm of a constructed segment's kind and re-cutting the
 path layer's `Vertex`. Coupled, so in order, as before: this unit is
 cut from that unit's branch once its implementation is up, and does not
 wait for its merge.
+
+## Closed (2026-12-13, BOXFINISH line-pair)
+
+A validated line side and a constructed line segment hold one
+`profile::Stride`, the director and the signed length minted together
+(`seg::mint_stride`; a verb that states a side records what it was
+given). A stride reaches the chain only as its head holds it
+(`path::held::HeadStride`: a side measured from the pen keeps its
+stride only where its segment starts at the pen), and the door that
+built a chain reads every stride back against its segment's end. The
+sweep doors read it (the edge carrier, the line walls' frames and
+origins, the cosurface margin, the loft's line pieces, the revolve's
+cone apex), as do the verbs' junction arms, the straight leg's arm, the
+seam's first-leg arm, a tangent arc lowered to a line, and the open
+chain's `Leg::length`. The revolve's line wall still reads its radial
+and axial deltas off its two stored vertices: the wall passes through
+both, and a collapsed run's stride misses its last by up to the
+cosurface margin. The edge's description is the one reader it did not
+reach:
+`a-line-edges-description-lerps-its-two-points-beside-a-carrier-that-reads-its-stride`.
+
+Of the closing tests, the width-box slab
+(`a_slab_over_a_width_box_stores_its_fixed_faces_exact_and_holds_the_moving_walls`)
+and the driven-leaf rows are on the tree. The third
+(`a_tables_director_is_stored_as_a_walls_normal_at_its_own_length`) is
+unrepresentable since a director became a `UnitVec2` and a table
+records none. `sym_9`'s receipt moved 1510 → 1490 with this unit on
+12-13; on main's tree at `eb7d6574d6` the unit moves neither it (1566)
+nor the bracket's leaf, and both pins were re-taken at main's reading,
+recorded under `main-red-sym-9-the-ladders-receipt-reads-symbolic-1492-against-its-pin-1436`.

@@ -12,7 +12,8 @@ cost: M
 Found by SPLITDOOR's keel-on-a-ruling triage (branch
 `splitdoor/keel-ruling-wedge`), which added the census's curved arm
 (`crates/topo/src/census.rs`, `sweep_edge_in_curved_face`,
-`curved_overlap_cells`, `edge_in_curved_face`). The arm reads a line
+`curved_overlap_cells`, `edge_in_curved_face`; the last folded into
+pass 4's `edge_in_own_face` on 2026-12-19). The arm reads a line
 edge lying in a cylinder or cone face of its own solid against the
 face's sheets and material direction, and refuses
 `FaceThroughEdgeWedge` where the face runs through the edge's wedge

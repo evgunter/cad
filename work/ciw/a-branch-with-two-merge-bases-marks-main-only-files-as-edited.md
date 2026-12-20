@@ -2,10 +2,13 @@
 id: a-branch-with-two-merge-bases-marks-main-only-files-as-edited
 kind: issue
 title: A PR branch with more than one merge base against main counts files byte-identical to main as edited, so their slow rows run on the PR
-status: open
+status: closed
 opened: 2026-12-13
 priority: P3
 cost: E
+closed: 2026-12-18
+pr: 9587
+branch: claude/project-thread-njyibt
 ---
 
 
@@ -35,3 +38,11 @@ Two things to look at:
 
 Where to look: the change filter (`scripts/ci-filter.py`) and the
 slow-set selection that reads it (`slow_set.is_edited`).
+
+## Closed
+
+2026-12-18, PR 9587. The new-test tokens now leave out every file whose HEAD
+blob equals main's tip or one of HEAD's merge bases with main, so a file
+byte-identical to main's (as `tree_badges.rs` was on PR 9146) is no longer
+edited and its tests are not held to the new-test bar. The change filter's
+scope (`ci-filter.py`) still reads the PR's own diff.

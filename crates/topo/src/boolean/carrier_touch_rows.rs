@@ -14,6 +14,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::FRAC_PI_2;
+use geom_core::scalar_map::Included as _;
 
 use geom::{Curve3, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
@@ -728,9 +729,7 @@ fn a_creased_spline_crossing_past_the_face_is_off_it_at_interval() {
         vec![1.0; 5],
     )
     .unwrap();
-    let c = Curve3::Nurbs(std::sync::Arc::new(
-        net.map_scalar(<Interval as geom_core::Real>::from_f64),
-    ));
+    let c = Curve3::Nurbs(std::sync::Arc::new(net.included::<geom_core::Interval>()));
     assert!(
         !geom_core::is_finite_length(geom::carrier_speed::curvature_hi(&c)),
         "the crease bounds no curvature"
@@ -1130,9 +1129,7 @@ fn a_span_leaving_the_rim_is_off_the_face_at_interval() {
         let Curve3::Nurbs(net) = spline_from_the_rim(0.7, up) else {
             unreachable!("the row's span is a spline")
         };
-        let c = Curve3::Nurbs(std::sync::Arc::new(
-            net.map_scalar(<Interval as geom_core::Real>::from_f64),
-        ));
+        let c = Curve3::Nurbs(std::sync::Arc::new(net.included::<geom_core::Interval>()));
         let got = super::off_face(
             &body,
             face,

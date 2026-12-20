@@ -43,7 +43,7 @@ pub(crate) const RADIUS: f64 = 0.5;
 /// about 1 mm and fails at about 4 mm (measured 2026-12-13). The dual row
 /// binds no box (it seeds at a point); the width only declares the
 /// radius's distribution, the same document as the `Sym` row's.
-const RADIUS_HALF_WIDTH: f64 = 1.0e-4;
+pub(crate) const RADIUS_HALF_WIDTH: f64 = 1.0e-4;
 /// The cylinder's height.
 const HEIGHT: f64 = 1.0;
 /// The boss's reach along `x`, and its back wall.
@@ -138,7 +138,11 @@ pub(crate) fn boss_steps() -> Vec<ProgramStep<Formula>> {
 
 /// The cylinder, and a boss drawn on its base tracing its wall:
 /// `(doc, cylinder, boss profile, boss extrude)`.
-fn traced_boss(radius: f64, width: Option<f64>, steps: Vec<ProgramStep<Formula>>) -> Scene {
+pub(crate) fn traced_boss(
+    radius: f64,
+    width: Option<f64>,
+    steps: Vec<ProgramStep<Formula>>,
+) -> Scene {
     let (doc, cylinder) = cylinder(radius, width);
     let frame = frame_at_origin(&doc, cylinder);
     boss_on(doc, cylinder, frame, steps)

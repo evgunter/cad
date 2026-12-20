@@ -515,15 +515,15 @@ fn split_edge_prev_check_covers_every_coincidence_shape() {
                         tol,
                     )
                     .unwrap();
-                let circ = body
-                    .mef_chord(
-                        MefSite::Chords {
-                            he1: seg.he_minus,
-                            he2: seg.he_minus,
-                        },
-                        tol,
-                    )
-                    .unwrap();
+                let circ = crate::test_support_fixtures::mef_unit_circle(
+                    &mut body,
+                    MefSite::Chords {
+                        he1: seg.he_minus,
+                        he2: seg.he_minus,
+                    },
+                    p(1.0),
+                    tol,
+                );
                 (body, circ.edge)
             }),
         ),
@@ -1609,10 +1609,15 @@ impl AnchorCall {
     }
 }
 
-/// The chord `mekr_chord` derives at `site`: the line between its two
-/// anchor vertices' points, or the scaffolding circle where both are one
-/// vertex. `None` where an anchor does not resolve.
-fn mekr_site_chord(body: &Body<f64>, site: MekrSite) -> Option<geom_brep::EdgeCurveSpec<f64>> {
+/// The line between `site`'s two anchor vertices' points, as
+/// `mekr_chord` derives it, or the unit circle stated from the anchor
+/// where both are one vertex
+/// ([`crate::test_support_fixtures::unit_circle_from`]). `None` where an
+/// anchor does not resolve.
+pub(crate) fn mekr_site_chord(
+    body: &Body<f64>,
+    site: MekrSite,
+) -> Option<geom_brep::EdgeCurveSpec<f64>> {
     let start = |he| body.get_half_edge(he).map(|h| h.start);
     let lone = |l| match body.get_loop(l)?.boundary {
         LoopBoundary::Empty { vertex } => Some(vertex),
@@ -1626,7 +1631,7 @@ fn mekr_site_chord(body: &Body<f64>, site: MekrSite) -> Option<geom_brep::EdgeCu
     };
     let point = |v| crate::readback::vertex_point(body, v).ok();
     Some(if u == w {
-        geom_brep::EdgeCurveSpec::self_loop_circle_at(point(u)?)
+        crate::test_support_fixtures::unit_circle_from(point(u)?)
     } else {
         geom_brep::EdgeCurveSpec::line_between(point(u)?, point(w)?)
     })

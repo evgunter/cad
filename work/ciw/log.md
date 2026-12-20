@@ -3270,3 +3270,17 @@ the boolean). The counter fell to 977. Main reds evidenced on the PRs:
 a_thin_lemons_lune_and_half_take_no_row` and `lily::review_probes::
 finding_13_tessellation_table_reproduces`, beside the known three.
 What remains is in the unit file.
+
+## 2026-12-18 — the nightly build job's memory cgroup (PR 9593)
+
+From the test-speed task (outside CIW's lanes), with GREEN's agreement:
+PR 9593 changes `.github/workflows/nightly.yml`, CIW's ground. The
+full-suite build step runs in its own cgroup (`memory.high` 12 GiB,
+`memory.max` 14 GiB), and the job's swap is 20 GB, after the build lost its
+runner on 12-17 and 12-18. Measured on dispatched nightly 50394791717. The
+same lever is noted on `the-nightlys-1e-12-legs-lose-their-runner-mid-suite`
+for the 1e-12 legs, unapplied. Earlier the same day: PR 9587 (a main merge's
+new-test tokens leave out what it carries in from main; closed the P0
+`a-main-merge-into-an-integration-branch-reruns-...` and the P3
+`a-branch-with-two-merge-bases-...`), and PR 9589 (`fast_set_alone`'s
+`CLEAR`: a test at twice its bar is not re-timed).
