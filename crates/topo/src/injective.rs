@@ -27518,6 +27518,7 @@ mod presentation_rows {
             vertices: Vec::new(),
         };
         let piece = |u, v| Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &plane,
             whole: false,
@@ -66978,6 +66979,7 @@ mod lens_reading_rows {
             }),
         }));
         Piece {
+            toward: None,
             face: FaceKey::default(),
             surface,
             whole: false,
