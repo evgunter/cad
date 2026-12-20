@@ -59,8 +59,9 @@ everything the region reaches. The plane hull for a line edge
 (`strip_rect`) is left as it was; one rule for both is
 `the-strips-plane-hull-is-a-second-way-to-grow-a-piece-to-a-shared-edge`.
 
-Through the census door, the seam test goes from 48 `Embedded`, 8
-refused to the figures in PR 9676, and the oblique seam test from 52
-and 4. The two asks left are
-`a-lens-cell-whose-cross-section-is-within-the-band-reads-no-first-order-separator-on-any-rectangle`.
-
+Through the census door (main `51b3e7aa0e`, `f64`), the seam test goes
+from 48 `Embedded` and 8 refused to 54 and 2, and the oblique seam test
+from 52 and 4 to 56 and 0; no `Crosses` or `Budget` refusal moved. The
+two asks left hold on later main, with PR 9629's walk windows (56 and
+56), and the seam witness's `A ∖ B` holds in all five poses at both
+scalars (`crates/sweep/tests/a_curved_pair_parting_beside_a_shared_arc.rs`).

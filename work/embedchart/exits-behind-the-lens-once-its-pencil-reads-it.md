@@ -307,3 +307,33 @@ arc, which reaches the node, where the pencil answers `Smaller`) and
 across which copy of a periodic chart. So it is reported, not decided.
 No code changed.
 
+## Cause A read on the strip (`embedchart/curved-strip`, PR 9676, 2026-12-20)
+
+On the user's ruling of 2026-12-18 EMBEDCHART took EMBED's curved-strip
+row, and it is closed by PR 9676 (now
+`work/embedchart/a-curved-pair-parting-within-two-bands-of-a-shared-edge-is-not-read-on-the-strip.md`).
+`injective::strip` presents both routed pieces toward each shared edge
+that is not a line (`Piece::toward`), and `present_curved` grows each
+cell to the part of the arc over its columns, on the copy nearest the
+cell on the chart's cover. The witness pair then certifies by the arc's
+rate.
+
+Through the census door (`a9195069a8`'s, dev opt-level 1, `f64`),
+main `51b3e7aa0e` before and with the branch after, ask by ask:
+
+| test | before | after |
+|---|---|---|
+| `a_seam_builds_from_twice_root_band_off_a_node` | 48 E, 8 `Departure` (vertex) | 54 E, 2 `Departure` (vertex) |
+| `an_oblique_seam_near_a_node_builds` | 52 E, 4 `Departure` (vertex) | 56 E |
+| the other five | as the 2026-12-17 table | unchanged, ask for ask |
+
+No `Crosses` and no `Budget` refusal moved. Of cause A's 12, 10 are
+read there. The 2 left (`7v3 × 8v3` at `22v1`, `4v1 × 10v9` at `25v1`,
+both `A ∖ B` turned or mirrored) hold on main `bd01af7b21`:
+with PR 9629's cylinder walk windows and the strip, the seam test reads
+56 E and the oblique seam test 56 E, so cause A is read whole. They
+were not traced. On that main the rod's 6 and the slanted bores' 5
+`Budget(Depth)` asks (cause D) read `Crosses(Coincidence)`, like cause
+E. On `51b3e7aa0e` the branch left them unchanged, and the strip does
+not reach the distance walk, so the move is main's.
+Left open here: B (1), D and E (16), as above.
