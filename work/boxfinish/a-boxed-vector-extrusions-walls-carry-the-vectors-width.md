@@ -7,6 +7,7 @@ opened: 2026-11-15
 priority: P2
 cost: E
 branch: boxfinish/boxed-vector-walls
+pr: 9690
 ---
 
 Found by the review of BOXFINISH's `boxfinish/sweep-frames` (PR 6972,
