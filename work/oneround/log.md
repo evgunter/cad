@@ -3689,3 +3689,16 @@ Times in this entry are clock readings where given. The first three items happen
   - **New row:** one NaN or inf coordinate on x or y, refused typed at every door. It panics under the old assert.
   - **NITs:** `ADMITTED_EPS` is now the one home of the ε pair, and the run's K is read at each row. Lane runs: geom-brep and topo 8,570/8,570.
   - **R1 confirms** on `52274bd133`, on four claims: every non-finite variant is refused typed; the assert still catches an inexact finite origin; no anchored axis is skipped; the NITs.
+- 00:12Z — **Corner landing: the hosted slow set is in** (probe run 50536987959 at `c898bda383`): 45 reds.
+  - **26 are red on main's nightly** (50448586029).
+  - **Five more are red on main locally:** the torus ring's three counts, the rim offset inside the zero band, and the needle cavity's pinned volume.
+  - **One is a fuzz row not reproduced:** cone_pair_search at seed 0xc83ef019b06eeea7.
+  - **Two are pins that now embed,** restated at `18bda48d40`.
+  - **Ten are topo's injective unit rows:**
+    - six are fixtures building a periodic Boundary with no facts, which `sheets` now reads Unknown (the agreed (i)); they now attach default facts;
+    - four pin main's touch, restated to the exact reading.
+    - While restating them the lane found `corner_cut`'s guard always true under the exact reading, and removed it. That commit is pending its mutants.
+  - **One leg differs from N1:** sweep `a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose`, as built at Interval.
+    - The landing refuses it: Uncertified 1v11/7v7 across 20v1, Departure.
+    - It is green on main, green under N1 on the probe, and green with the flags off.
+  - **I asked for a bisect** of the landing's differences from N1 (the merge text against the de-gating) on that test, the cause reported before any fix. The landing does not land until it is explained.
