@@ -2180,3 +2180,8 @@ still calls the bar less the ring untraced — the carrier moves it.
   - The trim lower bound is built next. The short head gets a trace before deciding whether it is a fork. The box-scalar row is P2.
   - Not chosen: wiring the ask with stand-downs at each of the three, which would leave the ask asked in few places and the stand-downs hard to retire.
 - **CLASS, three times today:** a doc link the lane's checks passed and CI's rustdoc step refused (9642's fix pass, 9647's main merge, 9654's fix pass). `run-gates.sh` has no rustdoc step, and clippy is blind to these lints. Every brief now names the rustdoc command.
+
+## 2026-12-20 16:31Z — the rest reading to review (orchestrator)
+
+- **Rest-of-an-edge** (`embed/rest-of-an-edge`, b1804a8b4e) opens as a PR: the reading alone (`rests_beside`, `split`'s head and rest, the stall stop), with the ask unwired. The trial wiring and its three blockers are recorded on the unit's item.
+  - **Review tier: dual, letter H.** It reads the second distance of `[topology.tiers]`. A head decided within the band from above, wrongly, would concede a stretch of an edge that comes closer than the band, and that is silent once the ask is wired. Its stall stop also changes what `distance_to_face` returns for every part ask.
