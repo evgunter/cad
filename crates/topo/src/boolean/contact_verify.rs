@@ -319,6 +319,8 @@ pub struct TouchReach<T: geom_core::Real> {
     pub(in crate::boolean) whole: geom_core::Lever<T>,
     /// How far both faces run off the locus, decided.
     pub(in crate::boolean) across: geom_brep::SharedRun<T>,
+    /// How far both run on each side of it, where the faces' runs read.
+    pub(in crate::boolean) sides: Option<super::RunSides<T>>,
 }
 
 /// **The arm the table's second order reads at** ([`table_extent`]).
@@ -326,8 +328,10 @@ pub struct TouchReach<T: geom_core::Real> {
 enum SecondArm<T: geom_core::Real> {
     /// A sagitta levered at this length off the locus.
     Beside(geom_core::Lever<T>),
-    /// The faces meet only on the locus: no second order is read, and
-    /// the pair holds its tangency on the first-order readings.
+    /// No second order along the locus is read, and the pair holds its
+    /// tangency on the first-order readings: the faces' run off it is
+    /// Zero, or their interiors share no length of it and cross it at a
+    /// point (`SharedRun::NoLength`).
     LocusOnly,
     /// The faces' run off the locus is in the band: the second order
     /// reads in band.
@@ -375,6 +379,9 @@ fn table_extent<T: Decide>(
                 )
             }
         },
+        // Faces that share no length of the locus cross it at a point:
+        // no second order along it is read.
+        geom_brep::SharedRun::NoLength => (SecondArm::LocusOnly, None),
         geom_brep::SharedRun::InBand(diag) => (SecondArm::Sliver(diag), None),
         geom_brep::SharedRun::Straddles => return Err(Uncertified::RunStraddles),
         geom_brep::SharedRun::Unread(_) => return Err(Uncertified::RunUnread),

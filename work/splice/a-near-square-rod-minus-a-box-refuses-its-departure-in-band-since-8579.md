@@ -46,7 +46,7 @@ The refusing window is about `8ε < r·sin θ < 82ε`: the reading
 `0.1224·r·sin θ` lies in `(ε, 10ε)`. It is a stress pose scaled to the
 band, not an everyday one. Hence P2, beside its 8579 siblings: the drum
 (`the-microradian-drum-unions-sector-bound-reads-no-departure-at-1e-12`,
-P2) and the capped tube
+P2, closed 2026-12-20: it builds at 1e-12 since PR 9591) and the capped tube
 (`the-turned-capped-tubes-union-refuses-a-ruling-side-its-subtract-and-intersect-part`,
 P3).
 
