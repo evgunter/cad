@@ -8,6 +8,7 @@ priority: P1
 cost: H
 refs: [m6-sense-gate-recorded-residuals, a-shell-whose-rays-read-nothing-takes-its-role-off-its-own-volume-so-a-wrong-sense-cavity-can-pass-check-10, step-import-adopts-an-inverted-same-sense-outside-the-cylinder-cone-guard]
 branch: boxfinish/spline-sense-gate
+pr: 9650
 ---
 
 Residual 3 of VERDICT's `m6-sense-gate-recorded-residuals` (closed
