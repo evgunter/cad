@@ -160,12 +160,12 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     let ball = Ball::holding(station, surface.rect_enclosure(u, v));
     let clear_as = |row: &'static str, distance: Interval| ball.clear_as(row, distance, band);
     if !(clear_of_singular(surface, station, &clear_as)
-        && clear_of_boundary_as(boundary, station, &clear_as))
+        && clear_of_boundary_as(boundary, ball, &clear_as))
     {
         return CellRegion::Undecided;
     }
     let at = stored.eval_at(mu, mv);
-    match place(body, face, stored, at, band) {
+    match place(body, face, stored, at, placement_band(boundary, band)) {
         Some(FaceContainment::In) => CellRegion::Inside,
         Some(FaceContainment::Out) => CellRegion::Outside,
         Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)) | None => {
@@ -240,6 +240,30 @@ fn place<T: geom_brep::ScalarLanes>(
                 )
             }
         },
+    }
+}
+
+/// **The band the centre of a cell clear of the whole trim is placed
+/// at**: the trim's certified error where every stop carries one
+/// ([`Trim::Certified`]), its greatest as the band's top and half of it
+/// as its zero; else `band`. The cell's ball is already decided clear of
+/// every stop past that stop's error, so the centre lies off the trim on
+/// the face's carrier, and the point door decides only which side.
+fn placement_band(boundary: &[BoundaryStop], band: Band) -> Band {
+    let mut worst = 0.0_f64;
+    for stop in boundary {
+        match stop {
+            BoundaryStop::Vertex(_, Trim::Certified(m))
+            | BoundaryStop::Arc(_, Trim::Certified(m)) => {
+                worst = worst.max(*m);
+            }
+            _ => return band,
+        }
+    }
+    if worst > 0.0 && worst < band.escalate() {
+        Band::new(worst / 2.0, worst).unwrap_or(band)
+    } else {
+        band
     }
 }
 
@@ -351,10 +375,12 @@ fn clear_of_singular(
 /// what [`clear_of_boundary_as`] decides, in the order it decides it.
 #[derive(Debug, Clone)]
 pub(crate) enum BoundaryStop {
-    /// A vertex's point.
-    Vertex(Point3<Interval>),
-    /// A non-seam edge's carrier and parameter span.
-    Arc(Box<(geom::Curve3<Interval>, (Interval, Interval))>),
+    /// A vertex's point, and the trim's certified error there
+    /// ([`Trim`]).
+    Vertex(Point3<Interval>, Trim),
+    /// A non-seam edge's carrier and parameter span, and its certified
+    /// error from the face's carrier ([`Trim`]).
+    Arc(Box<(geom::Curve3<Interval>, (Interval, Interval))>, Trim),
     /// A face that does not resolve: never clear.
     Unreadable,
 }
@@ -376,44 +402,353 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         stops.push(BoundaryStop::Unreadable);
         return stops;
     };
+    let surface = f.surface().ok();
     let on_face = |he| body.face_of_linked(he) == face;
     for member in f.boundary() {
-        stops.push(BoundaryStop::Vertex(
-            body.member_point(&member).map(Interval::from_certified),
-        ));
-        // loop-discard: audited — the lone vertex's point is a stop already, pushed on the line
-        // before, and it has no edge to lift
+        let point = body.member_point(&member).map(Interval::from_certified);
+        // A lone vertex's point is a stop at the band: no edge of it
+        // certifies where it lies.
         let BoundaryMember::Edge { edge: e, .. } = member else {
+            stops.push(BoundaryStop::Vertex(point, Trim::Band));
             continue;
         };
+        // Null scaffolding has no carrier: its locus is its vertex, read
+        // at the band.
+        let Some(curve) = e.certified() else {
+            stops.push(BoundaryStop::Vertex(point, Trim::Band));
+            continue;
+        };
+        let trim = surface.map_or(Trim::Band, |surface| Trim::of(curve, surface));
+        // The vertex starts this edge: it lies within the edge's pinned
+        // residual of the carrier's end, which lies within the trim's
+        // error of the face's carrier.
+        stops.push(BoundaryStop::Vertex(point, trim.pinned(curve)));
         if on_face(e.record().he_plus) && on_face(e.record().he_minus) {
             continue;
         }
-        // Null scaffolding has no carrier: its locus is its vertex, read
-        // above.
-        let Some(curve) = e.certified() else {
-            continue;
-        };
         let (t0, t1) = curve.params();
-        stops.push(BoundaryStop::Arc(Box::new((
-            curve.carrier().map_scalar(geom_core::lift::Certified),
-            (Interval::from_certified(t0), Interval::from_certified(t1)),
-        ))));
+        stops.push(BoundaryStop::Arc(
+            Box::new((
+                curve.carrier().map_scalar(geom_core::lift::Certified),
+                (Interval::from_certified(t0), Interval::from_certified(t1)),
+            )),
+            trim,
+        ));
     }
     stops
+}
+
+/// **How far a stop of a face's trim may lie from the face's carrier**,
+/// as the edge certifies it: the margin placement decides the stop at.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Trim {
+    /// No certified bound is carried: the stop is decided at the band,
+    /// as every reading that carries no error is.
+    Band,
+    /// The stop lies within this many metres of the face's carrier,
+    /// certified by its edge.
+    Certified(f64),
+}
+
+impl Trim {
+    /// **The edge's own certified error from the face's carrier**: an
+    /// edge whose certificate holds a locus part (limb 2 of an
+    /// `Intersection` between analytic surfaces) whose support holds the
+    /// face's carrier passed limb 2 against it only where the carrier's
+    /// distance bound from it over the whole interval was decided
+    /// coincident with zero, so it lies within that band's zero of the
+    /// face's carrier. Any other edge carries no such bound (its
+    /// residuals are read at samples), and is read at the band.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: reads no bracket; the bound
+    // reaches the edge's held certificate record (CertifiedEnclosure::held) and its locus band
+    fn of<T: Decide + geom_core::CertifiedEnclosure>(
+        curve: &geom_brep::EdgeCurve<T>,
+        surface: &geom::Surface<T>,
+    ) -> Self {
+        let certificate = T::held(curve.certificate());
+        let Some(locus) = certificate.locus() else {
+            return Self::Band;
+        };
+        if !locus
+            .pair()
+            .iter()
+            .any(|s| s.shares_content_by(surface, T::same_value))
+        {
+            return Self::Band;
+        }
+        Self::Certified(locus.band().zero())
+    }
+
+    /// The margin of the vertex that starts `curve`: this one plus the
+    /// edge's own residuals, its pinned ends among them, read at the
+    /// certified scalar's upper end.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door,
+    // lifting the edge's certified residual through Interval::from_certified as lift_boundary does
+    fn pinned<T: Decide + CertifiedBounds>(self, curve: &geom_brep::EdgeCurve<T>) -> Self {
+        match self {
+            Self::Band => Self::Band,
+            Self::Certified(miss) => {
+                let pin = Interval::from_certified(T::held(curve.certificate()).max_residual);
+                let pin = geom_core::CertifiedEnclosure::certified_bracket(pin).map(|(_, hi)| hi);
+                match pin {
+                    Some(pin) if pin.is_finite() => Self::Certified(miss + pin),
+                    _ => Self::Band,
+                }
+            }
+        }
+    }
+
+    /// Whether `distance` (from below, a stop's distance from a ball's
+    /// surface) clears this trim: past its certified error, decided by
+    /// the distance's certified low end; at the
+    /// band through `band_clear` where none is carried.
+    fn clears(self, distance: Interval, band_clear: impl FnOnce(Interval) -> bool) -> bool {
+        match self {
+            Self::Band => band_clear(distance),
+            Self::Certified(miss) => geom_core::CertifiedEnclosure::certified_bracket(distance)
+                .is_some_and(|(lo, _)| lo > miss),
+        }
+    }
 }
 
 /// Is every stop of a face's lifted boundary decided clear of the
 /// ball? The first stop that is not ends the walk.
 fn clear_of_boundary_as(
     stops: &[BoundaryStop],
-    station: Point3<Interval>,
+    ball: Ball,
     clear_as: &dyn Fn(&'static str, Interval) -> bool,
 ) -> bool {
+    let station = ball.centre;
     stops.iter().all(|stop| match stop {
-        BoundaryStop::Vertex(p) => clear_as(CELL_REGION_VERTEX, (*p - station).norm()),
-        BoundaryStop::Arc(arc) => arc_distance_floor(&arc.0, arc.1, station)
-            .is_some_and(|floor| floor.clears_as(ARC_ROWS, clear_as)),
+        BoundaryStop::Vertex(p, trim) => {
+            let d = (*p - station).norm();
+            trim.clears(d - ball.reach, |_| clear_as(CELL_REGION_VERTEX, d))
+        }
+        BoundaryStop::Arc(arc, trim) => {
+            arc_distance_floor(&arc.0, arc.1, station).is_some_and(|floor| {
+                floor.clears_as(ARC_ROWS, |row, d| {
+                    trim.clears(d - ball.reach, |_| clear_as(row, d))
+                })
+            })
+        }
         BoundaryStop::Unreadable => false,
     })
+}
+
+/// **Placement's margin is the trim's certified error** ([`Trim`]): rows
+/// on the unit cube's top face `z = 1`, a cell `1e-13` across centred a
+/// distance `δ` off its edge `y = 0` (outside at `y = −δ`, inside at
+/// `y = δ`, `x = ½`), at the witness band (`ε`, `K·ε`).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod margin_rows {
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    use super::{BoundaryStop, CellRegion, Trim, cell_region, lift_boundary};
+    use crate::{Body, FaceKey};
+
+    fn tol() -> Tol {
+        Tol::witness()
+    }
+
+    fn band() -> Band {
+        Band::linear(tol()).unwrap()
+    }
+
+    /// The unit cube, its chords described as their faces'
+    /// intersections (`described`) or left at the scaffolding door.
+    fn cube(described: bool) -> Body<f64> {
+        let mut body = crate::test_support_fixtures::geometric_cube::<f64>(tol()).body;
+        if described {
+            crate::test_support_fixtures::describe_as_intersections(&mut body, tol());
+        }
+        body
+    }
+
+    /// The face holding `(½, ½, 1)`.
+    fn top(body: &Body<f64>) -> FaceKey {
+        body.faces()
+            .map(|(k, _)| k)
+            .find(|&k| match body.face(k).unwrap().surface().unwrap() {
+                geom::Surface::Plane { frame } => {
+                    let n = frame.axis_unit().get();
+                    n.z.abs() > 0.9 && (frame.origin().z - 1.0).abs() < 1e-12
+                }
+                _ => false,
+            })
+            .expect("the top face")
+    }
+
+    /// The region of the cell centred at `(½, y, 1)`, `1e-13` across.
+    fn region_at(body: &Body<f64>, face: FaceKey, y: f64) -> CellRegion {
+        let h = 5e-14;
+        let geom::Surface::Plane { frame } = *body.face(face).unwrap().surface().unwrap() else {
+            unreachable!()
+        };
+        let p = Point3::new(0.5, y, 1.0) - frame.origin();
+        let (u, v) = (p.dot(frame.u_ref()), p.dot(frame.v_ref()));
+        cell_region(body, face, (u - h, u + h), (v - h, v + h), band())
+    }
+
+    /// **A described cube's trim is decided at its certified error, a
+    /// scaffolded one's at the band.** With `δ = 3ε`, past the edge's
+    /// certified error (its locus band's zero, `ε`) and inside the band:
+    /// a described cube decides the cell outside and its mirror inside;
+    /// a scaffolded one, whose chords carry no locus part, decides
+    /// neither. With `δ = ε/2`, within the certified error, neither cube
+    /// decides either cell: a cell is never decided off a trim it may
+    /// touch. Red if the margin is read where no certificate carries it,
+    /// if a cell within the error is decided, or if the mend is not in.
+    #[test]
+    fn placement_decides_at_the_trims_certified_error_and_only_there() {
+        let eps = band().zero();
+        let described = cube(true);
+        let face = top(&described);
+        assert!(
+            lift_boundary(&described, face)
+                .iter()
+                .filter_map(|s| match s {
+                    BoundaryStop::Arc(_, t) => Some(*t),
+                    _ => None,
+                })
+                .all(|t| t == Trim::Certified(eps)),
+            "every described chord's trim is certified at ε"
+        );
+        assert_eq!(
+            region_at(&described, face, -3.0 * eps),
+            CellRegion::Outside,
+            "described, 3ε out"
+        );
+        assert_eq!(
+            region_at(&described, face, 3.0 * eps),
+            CellRegion::Inside,
+            "described, 3ε in"
+        );
+        assert_eq!(
+            region_at(&described, face, -0.5 * eps),
+            CellRegion::Undecided,
+            "described, ε/2 out"
+        );
+        assert_eq!(
+            region_at(&described, face, 0.5 * eps),
+            CellRegion::Undecided,
+            "described, ε/2 in"
+        );
+        let scaffold = cube(false);
+        let face = top(&scaffold);
+        assert_eq!(
+            region_at(&scaffold, face, -3.0 * eps),
+            CellRegion::Undecided,
+            "scaffold, 3ε out"
+        );
+        assert_eq!(
+            region_at(&scaffold, face, 3.0 * eps),
+            CellRegion::Undecided,
+            "scaffold, 3ε in"
+        );
+        assert_eq!(
+            region_at(&scaffold, face, -30.0 * eps),
+            CellRegion::Outside,
+            "scaffold, past the band"
+        );
+    }
+
+    /// **A stop is cleared past its certified error, and only past it**
+    /// ([`Trim::clears`]): a distance from the ball decided within the
+    /// error is not cleared though it is decided positive; one past it
+    /// is; a stop with no certified error is read at the band. Red where
+    /// the ball's step decides at anything finer than the trim's error,
+    /// which the centre's own placement would not catch for a cell
+    /// whose ball, not its centre, comes within the error.
+    #[test]
+    fn a_stop_is_cleared_past_its_certified_error_and_only_past_it() {
+        let eps = band().zero();
+        let d = |lo: f64, hi: f64| geom_core::Interval::from_bounds(lo, hi);
+        let trim = Trim::Certified(eps);
+        assert!(
+            !trim.clears(d(0.5 * eps, 0.6 * eps), |_| true),
+            "within the error"
+        );
+        assert!(
+            !trim.clears(d(0.9 * eps, 3.0 * eps), |_| true),
+            "straddling it"
+        );
+        assert!(trim.clears(d(1.5 * eps, 1.6 * eps), |_| false), "past it");
+        assert!(
+            Trim::Band.clears(d(0.5 * eps, 0.6 * eps), |_| true),
+            "the band's own reading"
+        );
+        assert!(
+            !Trim::Band.clears(d(1.5 * eps, 1.6 * eps), |_| false),
+            "the band's own reading"
+        );
+    }
+
+    /// **A trim that misses its true locus by 0.4ε is decided at its
+    /// certified error, and the miss is inside it.** The described cube
+    /// with its top face's edge on `y = 0` restated as a line `0.4ε`
+    /// outward (still its faces' intersection, which limb 2 passes within
+    /// ε): its trim reads `Certified(ε)`, the bound the certificate
+    /// decided, not the miss itself, which no certificate keeps. A cell
+    /// `0.4ε` past the stored line (`0.8ε` past the true one) is not
+    /// decided; one `3ε` past it is decided outside.
+    #[test]
+    fn a_trim_off_its_locus_by_less_than_its_error_is_decided_at_its_error() {
+        let eps = band().zero();
+        let mut body = cube(true);
+        let face = top(&body);
+        let edge = body
+            .edges()
+            .map(|(k, _)| k)
+            .find(|&e| {
+                let (a, b) = crate::query::edge_ends(&body, e);
+                let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+                let (p, q): (Point3<f64>, Point3<f64>) = (at(a), at(b));
+                p.y.abs() < 1e-12
+                    && q.y.abs() < 1e-12
+                    && (p.z - 1.0).abs() < 1e-12
+                    && (q.z - 1.0).abs() < 1e-12
+            })
+            .expect("the top face's edge on y = 0");
+        let curve = body.edge(edge).and_then(|e| e.certified()).unwrap().clone();
+        let off = Vec3::new(0.0, -0.4 * eps, 0.0);
+        let carrier = match curve.carrier() {
+            geom::Curve3::Line(l) => geom::Curve3::Line(geom::Line {
+                origin: l.origin + off,
+                dir: l.dir,
+            }),
+            other => panic!("a line: {other:?}"),
+        };
+        let (t0, t1) = curve.params();
+        let spec = geom_brep::EdgeCurveSpec {
+            description: curve.restated_description(),
+            carrier,
+            param_start: t0,
+            param_end: t1,
+        };
+
+        body.set_edge_curve(edge, spec, tol())
+            .expect("a line 0.4ε off its locus certifies");
+        let trims: Vec<Trim> = lift_boundary(&body, face)
+            .iter()
+            .filter_map(|s| match s {
+                BoundaryStop::Arc(_, t) => Some(*t),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            trims.iter().all(|t| *t == Trim::Certified(eps)),
+            "{trims:?}"
+        );
+        assert_eq!(
+            region_at(&body, face, -0.8 * eps),
+            CellRegion::Undecided,
+            "0.4ε past the stored line"
+        );
+        assert_eq!(
+            region_at(&body, face, -3.4 * eps),
+            CellRegion::Outside,
+            "3ε past the stored line"
+        );
+    }
 }

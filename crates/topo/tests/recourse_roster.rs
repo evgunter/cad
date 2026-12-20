@@ -773,6 +773,10 @@ const INDIRECT: &[(&str, &str)] = &[
     ("bound_side.rs: read_plane_side: dir", CARRIER_CALL),
     ("cell_region.rs: cell_region_lifted: row", CLOSURE_FORWARDS),
     ("cell_region.rs: clear_as: row", FORWARDS),
+    (
+        "cell_region.rs: clear_of_boundary_as: row",
+        CLOSURE_FORWARDS,
+    ),
     ("cell_region.rs: clear_of_arc_as: row", CLOSURE_FORWARDS),
     ("census.rs: charged_cmp: name", FORWARDS),
     ("census.rs: enclosure_reading: straddle", FORWARDS),
