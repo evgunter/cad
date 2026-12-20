@@ -1272,14 +1272,15 @@ fn foot_uv(w: &FaceRead<'_>, p: &Point3<Interval>, band: Band) -> Option<(f64, f
 /// fast set and its slow rows of the asks beside what two faces share
 /// (the near-run bodies, the caps, the tongues but the far corners, the
 /// revolved notch but its band rows, the narrow faces, the share-nothing
-/// rows, the vertex-alone pyramid and the rests), 570 000 readings: the
-/// longest idle run a paying cut ended in a reading that then decided is
-/// 23 cuts over the part asks (the control tongue's needle) and 75 over
-/// the rests (the slotted pyramid's walls,
-/// `rest_rows::oracle::every_rest_of_the_planar_bodies_holds_against_the_closed_form_distance`,
-/// which pins it). The constant stands over three times that. The slit
-/// ring's edge at the band, which no cut decides, runs idle past it and
-/// stalls (`share_nothing_rows::a_slit_ring_is_refused_by_the_caps_edge_across_its_slit`).
+/// rows, the vertex-alone pyramid and the rests), at ε 1e-9, 1e-6 and
+/// 1e-12: the longest idle run a paying cut ended in a reading that then
+/// decided is 23 cuts over the part asks (the control tongue's needle, ε
+/// 1e-9) and 105 over the rests (the slotted pyramid's walls at ε 1e-12,
+/// 75 at 1e-9;
+/// `rest_rows::oracle::every_rest_of_the_planar_bodies_holds_against_the_closed_form_distance`
+/// pins it). The constant stands over twice that. The slit ring's edge
+/// at the band, which no cut decides, runs idle past it and stalls
+/// (`share_nothing_rows::a_slit_ring_is_refused_by_the_caps_edge_across_its_slit`).
 ///
 /// It is not `geom_brep::descent`'s stop rule: that one tracks one
 /// bound over rounds that each rebuild the whole object, at a patience
