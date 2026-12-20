@@ -1032,12 +1032,12 @@ failure-output = "immediate-final"
 # where some side reads answer on a later aim (this box, opt 1, alone):
 #    3.30 s  editor-core::all a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_certifies_whole_at_narrow_widths
 #   21.0 s   editor-core::all a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_read_on_a_later_aim_certifies_whole
-# A boxed tilted cap read at six widths and five tilts, its members read
+# A boxed tilted cap read at seven widths and five tilts, its members read
 # where the box answered on another aim; the unanswered reading's record
 # on one thread and four; a rerouted box's record against its witness's
 # (a 4-core box, opt 1, alone):
-#    0.66 s  topo side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side
-#    0.51 s  topo side_reader::boxed_brick_rows::tilted_cap_rows::an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many
+#    0.88 s  topo side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side
+#    0.45 s  topo side_reader::boxed_brick_rows::tilted_cap_rows::an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many
 #    0.29 s  topo side_reader::boxed_brick_rows::tilted_cap_rows::review_a_box_answering_on_another_aim_holds_its_witness_record
 # The tilted cap's turn over boxes, held against its members; timed alone
 # by the gate on PR 9638, which edits its file (a runner at 1.000x the
