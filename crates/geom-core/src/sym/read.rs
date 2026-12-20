@@ -233,8 +233,9 @@ pub(super) fn read(
 /// valid enclosure over the box, met with its expression's first-order
 /// enclosure over the leaf's brackets. `None` where the door is shut
 /// for `node` (nothing in its expression moves, so `value` is its read),
-/// where `value` is not valid, or where the method declines or misses
-/// `value`: the value's own enclosure stands there.
+/// where `value` is not valid, where a bracket this session held was
+/// moved, or where the method declines or misses `value`: the value's
+/// own enclosure stands there.
 pub(super) fn bracket(node: SymId, value: Interval) -> Option<Interval> {
     if !value.is_certified() {
         return None;
@@ -242,7 +243,11 @@ pub(super) fn bracket(node: SymId, value: Interval) -> Option<Interval> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
-        if !opens(sess, node) {
+        // After a moved bracket the value encloses its real over the
+        // old box and the expression is read over the new one: their
+        // meet holds neither family, so the value's enclosure stands
+        // (`settled`'s rule).
+        if sess.reads.moved || !opens(sess, node) {
             return None;
         }
         meet(value, first_order(sess, node, Domain::Held)?)
@@ -1294,6 +1299,35 @@ mod tests {
             read.is_err(),
             "no member reads zero over the new bracket: {read:?}"
         );
+    }
+
+    /// **A moving value's ends are read through the door over one
+    /// bracket, and not across a moved one.** `y = x − x/2` over `[0, 1]`
+    /// holds the value `[−½, 1]`; its expression reads `[0, ½]`, every
+    /// member's. Moved from `[0, 1]` to `[−1, ½]`, or back, `x`'s value
+    /// holds the first family and its expression the second, and their
+    /// meet (`[0, ½]` either way) holds neither: the door reads no
+    /// bracket and the value's own stands. Red without the moved guard.
+    #[test]
+    fn a_moving_values_bracket_is_read_through_the_door_and_not_across_a_moved_bracket() {
+        use crate::real::CertifiedEnclosure as _;
+        let (one, _) = shipped(|| {
+            let x = param("x", 0.0, 1.0);
+            (x - x * lit(0.5)).door_bracket()
+        });
+        let (lo, hi) = one.expect("over one bracket the door reads the expression");
+        assert!(
+            lo >= -1e-12 && hi <= 0.5 + 1e-12,
+            "the expression's enclosure, [0, 1/2]: ({lo}, {hi})"
+        );
+        for (first, then) in [((0.0, 1.0), (-1.0, 0.5)), ((-1.0, 0.5), (0.0, 1.0))] {
+            let (got, _) = shipped(|| {
+                let x = param("x", first.0, first.1);
+                let _moved = param("x", then.0, then.1);
+                x.door_bracket()
+            });
+            assert_eq!(got, None, "{first:?} moved to {then:?}");
+        }
     }
 
     /// **A first bracket over a parameter minted bare is a move**: `x`

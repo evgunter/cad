@@ -176,10 +176,9 @@ fn at_f64_and_interval_no_chart_is_read_at_the_pair() {
     let tol = Tol::witness();
     let none = |faces: Vec<Boundary>| {
         faces.iter().all(|b| {
-            b.pair_vertices.is_empty()
-                && b.edges
-                    .iter()
-                    .all(|r| r.pair_chart.iter().flatten().all(Option::is_none))
+            b.edges
+                .iter()
+                .all(|r| r.pair_chart.iter().flatten().all(Option::is_none))
         })
     };
     for tilt in TILTS {
@@ -198,4 +197,44 @@ fn at_f64_and_interval_no_chart_is_read_at_the_pair() {
             keys
         )));
     }
+}
+
+/// **Read through a motion, no chart is read at the pair.** A window read
+/// through a motion pairs the moved carrier with the stored boundary, so
+/// a pair reading of the stored plane's chart is another quantity there:
+/// the square cap's windows hold pair readings read as they stand, and
+/// none read through the identity motion. Red if a window under a motion
+/// keeps them.
+#[test]
+fn a_window_read_through_a_motion_holds_no_pair_reading() {
+    let any = |rims: Option<Vec<Vec<crate::injective::Rim>>>| {
+        rims.expect("the windows build")
+            .iter()
+            .flatten()
+            .any(|r| r.pair_chart.iter().flatten().any(Option::is_some))
+    };
+    let (still, moved) = over_tilted(HALF, (0.0, 0.0), false, |b, _| {
+        let faces: Vec<FaceKey> = b.faces().map(|(k, _)| k).collect();
+        let motion = geom_core::RigidMotion::identity();
+        (
+            any(crate::clearance::window_rims_for_rows(
+                b,
+                faces.clone(),
+                None,
+            )),
+            any(crate::clearance::window_rims_for_rows(
+                b,
+                faces,
+                Some(&motion),
+            )),
+        )
+    });
+    assert!(
+        still,
+        "the square cap's windows read their moving ends at the pair"
+    );
+    assert!(
+        !moved,
+        "a window read through a motion holds no pair reading"
+    );
 }

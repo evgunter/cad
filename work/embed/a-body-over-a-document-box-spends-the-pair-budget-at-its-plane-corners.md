@@ -199,3 +199,13 @@ they move; `present_plane`, `straight`, `chart_line`, `strip_rect` and
 `wall_paths` meet the lifted carrier's chart image with that reading.
 At a scalar with no door the reading is today's. The slab's 24 asks are
 all `Embedded`; the round hole is still 10 of 20 (its row).
+
+## Correction to "the slab's half, built" (2026-12-20)
+
+That section says each plane face's vertices' chart coordinates are
+read at the pair. They were not: `Boundary::pair_vertices` was never
+written (both reviewers of PR 9639), and the slab certifies without
+it. The field and its reader are removed in the fix pass. The
+convex-face arm reads its vertices through the one chart map
+(`injective::plane_point`), with no pair reading. Only the line edges'
+ends are read at the pair (`Rim::pair_chart`).

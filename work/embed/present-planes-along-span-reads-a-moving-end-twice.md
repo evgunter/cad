@@ -27,3 +27,18 @@ Not changed in that unit: the form changes `along`'s enclosures at
 re-spell it (at every scalar, or only where an end's chart reading is
 read at the pair) is open. The cell at the edge's middle decides
 either way (`pair_chart_rows::a_cell_between_a_moving_ends_members_is_never_read_inside_the_edge`).
+
+## The reason, restated (2026-12-20)
+
+The sentence above deferred the re-spelling because it "changes
+`along`'s enclosures at `f64` too, which that unit holds to today's bit
+for bit". That is not a reason
+(`memories/output-stability-as-justification.md`): tighter `f64`
+enclosures are acceptable where the new form is the same quantity. It
+was left out of the pair-chart unit for scope. That unit reads chart
+ends at the pair; this is `along`'s formula, which re-reads an end it
+already holds. It also bounds what the pair chart's pins can tell
+apart: `along` cannot place a cell within about three times a moving
+end's width of it, so a pair reading shrunk to half its true width is
+not caught through `present_plane` (it is caught by
+`pair_chart_rows::a_moving_plane_edges_chart_ends_hold_every_member_and_read_the_box_once`).
