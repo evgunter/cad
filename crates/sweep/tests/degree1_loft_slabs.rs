@@ -19,7 +19,7 @@ use geom_core::{Arc2, Point2, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, Segment};
 use sweep::test_support::{brick, finished, stacked_at};
-use sweep::{Lofted, Section, SketchSegment, loft_body};
+use sweep::{Lofted, Section, SketchLine, SketchSegment, loft_body};
 use topo::{Body, ContactRecords};
 
 fn tol() -> Tol {
@@ -90,9 +90,11 @@ impl Shape {
         let corners = [p(-1.0, -1.0), p(1.0, -1.0), p(1.0, 1.0), p(-1.0, 1.0)];
         let segments: Vec<SketchSegment<f64>> = match self {
             Self::Square => (0..4)
-                .map(|i| SketchSegment::Line {
-                    a: corners[i],
-                    b: corners[(i + 1) % 4],
+                .map(|i| {
+                    SketchSegment::Line(
+                        SketchLine::through(corners[i], corners[(i + 1) % 4])
+                            .expect("two distinct points"),
+                    )
                 })
                 .collect(),
             Self::Circle => vec![
