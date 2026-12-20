@@ -5,7 +5,7 @@
 //! reads no sign off.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::{ChartSideUnread, Node, Piece, signed_area_sign};
+use super::{ChartSideUnread, Node, Piece};
 use crate::pcurves::SplineTrimGap;
 use geom_core::{Decide, Interval, Real, Sign};
 
@@ -34,6 +34,16 @@ fn curve<S: Decide<Value = S>>(net: &[[f64; 3]]) -> Piece<S> {
 /// `chain` run the other way.
 fn reversed<S: Decide<Value = S>>(chain: Vec<Piece<S>>) -> Vec<Piece<S>> {
     chain.into_iter().rev().map(Piece::reversed).collect()
+}
+
+/// [`super::chart_winding`] on a chart whose unit is a metre, at the
+/// witness band.
+fn signed_area_sign<S: Decide<Value = S>>(chain: Vec<Piece<S>>) -> Result<Sign, ChartSideUnread> {
+    super::chart_winding(
+        chain,
+        1.0,
+        geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+    )
 }
 
 const SQUARE: [[f64; 2]; 4] = [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]];
@@ -174,7 +184,9 @@ fn rational_arcs_read_their_discs_side() {
 }
 
 /// **A chain that bounds no area reads no side**: a curve run out and
-/// back, and a polygon of collinear points.
+/// back escalates (its lune bounds at the finest cut still straddle zero
+/// wider than the band), and a polygon of collinear points is thinner
+/// than any band (`Thin`, the winding decided `Zero`).
 #[test]
 fn a_chain_of_no_area_is_undecided() {
     at_both_scalars(|scalar, sign| {
@@ -187,7 +199,7 @@ fn a_chain_of_no_area_is_undecided() {
         );
         assert_eq!(
             sign(polygon(&[[0.0, 0.0], [1.0, 1.0], [2.0, 2.0]])),
-            Err(ChartSideUnread::Undecided),
+            Err(ChartSideUnread::Thin),
             "{scalar}"
         );
     });
@@ -254,13 +266,11 @@ fn a_domed_cubes_top_reads_its_charts_side_and_its_flip_is_refused() {
 /// numbers, each exact in `f64`): its area is
 /// `(F₄₅·F₄₃ − F₄₄²) / (2·83·91) = 1 / 15106`, positive, in integers.
 /// It is `10⁻¹⁸` of the chord terms, under the rounding of each node's
-/// division out of homogeneous form, which the `f64` reading takes as a
-/// point: the enclosure is of the rounded points, not of the stored
-/// ones, and here it excludes zero on the wrong side.
+/// division out of homogeneous form; a raw sign of the rounded points
+/// read it `Negative`. Metered by its perimeter, the enclosure of the
+/// stored nodes straddles zero and reaches past the band's edge, so the
+/// winding escalates: exempt, and never a side.
 #[test]
-#[ignore = "red at PR 9650's head 76def5740f: the f64 reading certifies Negative. Run: cargo \
-            nextest run -p topo --run-ignored only -E \
-            'test(=spline_trim::area_rows::a_thin_rational_triangle_never_reads_the_side_its_nodes_do_not_have)'"]
 fn a_thin_rational_triangle_never_reads_the_side_its_nodes_do_not_have() {
     let (f45, f44, f43) = (1_134_903_170.0_f64, 701_408_733.0_f64, 433_494_437.0_f64);
     let o = node::<f64>(0.0, 0.0, 1.0);
@@ -270,5 +280,21 @@ fn a_thin_rational_triangle_never_reads_the_side_its_nodes_do_not_have() {
         Piece::segment(p1, p2),
         Piece::segment(p2, o),
     ];
-    assert_ne!(signed_area_sign(chain), Ok(Sign::Negative));
+    assert_eq!(signed_area_sign(chain), Err(ChartSideUnread::Undecided));
+}
+
+/// **A face thinner than the band is exempt, though its area has a
+/// definite sign.** A counterclockwise rectangle `1` long and `10⁻¹²`
+/// wide, its nodes exact: its area `10⁻¹²` is positive beyond doubt, and
+/// a raw sign of it read `Positive`; its mean width `≈ 10⁻¹²` m is
+/// inside the witness band, so its traversal encodes no side the gate
+/// holds a bit against.
+#[test]
+fn a_region_thinner_than_the_band_reads_no_side() {
+    let w = 1e-12;
+    at_both_scalars(|scalar, sign| {
+        let thin = polygon(&[[0.0, 0.0], [1.0, 0.0], [1.0, w], [0.0, w]]);
+        assert_eq!(sign(thin.clone()), Err(ChartSideUnread::Thin), "{scalar}");
+        assert_eq!(sign(reversed(thin)), Err(ChartSideUnread::Thin), "{scalar}");
+    });
 }

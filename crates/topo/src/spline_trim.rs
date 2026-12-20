@@ -845,50 +845,71 @@ pub(crate) fn ring_decks<T: Decide>(
         .collect()
 }
 
-/// Why [`chart_side`] reads no side off a spline face's loops.
+/// Why [`chart_side`] reads no side off a face's loops: the list
+/// `ValidationError::CurvedSenseInverted`'s exemptions cite.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum ChartSideUnread {
+    /// The face is not on a spline chart.
+    NotSpline,
     /// A loop's stored rows do not lift ([`Lift::read`]): a row unstored,
     /// or a joint element missing.
     Unlifted,
-    /// A loop's chain is not read ([`TrimChart::chain`]): a loop that
-    /// winds a closed channel bounds no chart polygon.
+    /// The chart or a loop's chain is not read ([`TrimChart::of`],
+    /// [`TrimChart::chain`]): the face is pending (`Placeholder`); the
+    /// chart is decided closed in a channel it states no period for, or
+    /// another (`Periods`); the outer loop lifts to no row, or a loop
+    /// winds a closed channel and so bounds no chart polygon
+    /// (`NoClosedLift`); a row is moved by a period the chart does not
+    /// decide closed, or onto the twin sheet (`Moved`); an image is of a
+    /// kind the trim reads no pieces of (`NoPieces`); a node's weight is
+    /// not shown positive, or a coordinate has no finite bracket
+    /// (`NoBox`).
     Chain(SplineTrimGap),
-    /// The signed area's enclosure holds zero at the finest cut
-    /// ([`AREA_PIECES`]).
+    /// The chart's inf-side lever arms over the loops' window are not
+    /// gated positive ([`window_arms`]): a collapsed side or a chart that
+    /// folds there leaves no lower bound on the metres a chart length is.
+    NoLever,
+    /// The metered area is decided `Zero`: the region is thinner than the
+    /// band, and its traversal encodes no side.
+    Thin,
+    /// The metered area's enclosure is still in band at the finest cut:
+    /// the decision escalates.
     Undecided,
 }
 
-/// The pieces the signed area's enclosure may be cut into before
-/// [`chart_side`] gives up on its sign.
-const AREA_PIECES: usize = 1 << 12;
+/// The pieces a curved piece is cut into at the ladder's count `pieces`
+/// ([`crate::loop_winding::winding_refined`]): the halvings that make
+/// at least that many.
+fn halvings(pieces: usize) -> u32 {
+    pieces.next_power_of_two().trailing_zeros()
+}
 
 /// **The side of a spline face its loops' traversal encodes**: the sign
 /// of their signed area in the face's chart, Green's `½∮(u dv − v du)`
-/// over every loop's chain ([`TrimChart::chain`]) — the form the spline
-/// flux lane integrates, and the orientation it takes: a loop that runs
-/// counterclockwise in `(u, v)` has its interior on the left about the
-/// chart normal `S_u × S_v`. So `Positive` claims the face's outward
-/// normal is the chart normal.
+/// over every loop's chain ([`TrimChart::chain`]), metered to a length
+/// and decided as the planar arm's winding is
+/// ([`crate::loop_winding::winding_refined`], `bool_ring_run_winding`):
+/// a `Zero` there is a region thinner than the band, exempt. A loop that
+/// runs counterclockwise in `(u, v)` has its interior on the left about
+/// the chart normal `S_u × S_v`, so `Positive` claims the face's outward
+/// normal is the chart normal: the orientation the spline flux lanes
+/// take (`quad_lane`'s rectangle `Turn`, the trimmed lane's chord
+/// polygon), which read it uncertified and refuse a ring.
 ///
 /// Each closed chain's area is the same wherever its pieces are held, so
-/// the rings need no move into the outer loop's cover. The area is
-/// enclosed piece by piece: a piece's chord term, plus its lune between
-/// curve and chord bounded by its control box's area times the most
-/// times a ray can cross the lune's boundary twice over (a degree-`n`
-/// piece meets a line at most `n` times, its chord once). The curved
-/// pieces are halved until the enclosure excludes zero, at most up to
-/// [`AREA_PIECES`] pieces. The sums are taken in outward interval
-/// arithmetic over the nodes as their scalar brackets them, so at `f64`
-/// the sign is the stored data's, rounding paid.
+/// the rings need no move into the outer loop's cover. The nodes are read
+/// as their scalar states them, `f64` values as real numbers, and every
+/// sum after that is in outward interval arithmetic
+/// ([`chart_winding`]).
+///
+/// `band` decides two things: whether the chart is closed in a channel
+/// ([`TrimChart::of`]), and the side, held against it as a length
+/// through the chart's inf-side lever arms over the chains' window
+/// ([`window_arms`]).
 ///
 /// # Errors
 ///
-/// [`ChartSideUnread::Unlifted`] where a loop's rows do not lift;
-/// [`ChartSideUnread::Chain`] where the face is pending, the chart states
-/// no period where it is decided closed, or a loop's chain is not read;
-/// [`ChartSideUnread::Undecided`] where the enclosure still holds zero at
-/// the finest cut.
+/// [`ChartSideUnread`], each variant its cause.
 pub(crate) fn chart_side<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
@@ -898,9 +919,7 @@ pub(crate) fn chart_side<T: Decide>(
     let surface = view
         .surface()
         .map_err(|_| ChartSideUnread::Chain(SplineTrimGap::Placeholder))?;
-    let Some(chart) = surface.spline_chart() else {
-        unreachable!("a spline face's side is read on its spline chart")
-    };
+    let chart = surface.spline_chart().ok_or(ChartSideUnread::NotSpline)?;
     let sheet = TrimChart::of(surface, chart, band).map_err(ChartSideUnread::Chain)?;
     let mut pieces = Vec::new();
     for (lk, _, role) in view.loops() {
@@ -911,80 +930,158 @@ pub(crate) fn chart_side<T: Decide>(
         }
         pieces.extend(sheet.chain(body, &lift).map_err(ChartSideUnread::Chain)?);
     }
-    signed_area_sign(pieces)
+    // The window the chains reach, in the chart's own coordinates (the
+    // pieces are held about its start), and the least metres a chart
+    // length is over it.
+    let gap = ChartSideUnread::Chain(SplineTrimGap::NoBox);
+    let reach = Trim::<T::Value>::reach_of(&pieces).ok_or(gap)?;
+    let [ou, ov] = sheet.start.map(T::value_channel);
+    let window = reach.shifted(ou, ov);
+    let cells =
+        bezier_cells(&chart.value_view()).ok_or(ChartSideUnread::Chain(SplineTrimGap::NoCells))?;
+    let (au, av) = window_arms(&cells, window, band).map_err(|_| ChartSideUnread::NoLever)?;
+    let lever = |arm: T::Value| arm.structure_bracket().map(|(lo, _)| lo);
+    let lever = match (lever(au.get()), lever(av.get())) {
+        (Some(u), Some(v)) if u.min(v) > 0.0 => u.min(v),
+        _ => return Err(ChartSideUnread::NoLever),
+    };
+    chart_winding(pieces, lever, band)
 }
 
-/// A piece's two terms of the signed area ([`chart_side`]): its chord's,
-/// enclosed, and, for a curved piece, a bound on its lune's magnitude.
-/// `None` where a node's weight is not shown positive or a coordinate has
-/// no finite bracket.
-fn area_terms<S: Decide<Value = S>>(piece: &Piece<S>) -> Option<(Interval, Option<Interval>)> {
-    let at = |[x, y, w]: Node<S>| -> Option<[Interval; 2]> {
+/// A piece's terms ([`chart_winding`]), its nodes read out of homogeneous
+/// form: its chord's signed area; for a curved piece a bound on its
+/// lune's magnitude; and a bound on its length. `None` where a weight is
+/// not shown positive or a coordinate has no finite bracket.
+fn area_terms(piece: &Piece<Interval>) -> Option<(Interval, Option<Interval>, Interval)> {
+    let point = |[x, y, w]: Node<Interval>| -> Option<[Interval; 2]> {
         if !w.structure_positive() {
             return None;
         }
-        let held = |c: S| {
+        let held = |c: Interval| {
             let (lo, hi) = (c / w).structure_bracket()?;
-            (lo.is_finite() && hi.is_finite()).then(|| Interval::from_bounds(lo, hi))
+            (lo.is_finite() && hi.is_finite()).then_some(c / w)
         };
         Some([held(x)?, held(y)?])
     };
-    let ([au, av], [bu, bv]) = (at(piece.first())?, at(piece.last())?);
+    let points = piece
+        .net
+        .iter()
+        .map(|&h| point(h))
+        .collect::<Option<Vec<_>>>()?;
+    let ([au, av], [bu, bv]) = (*points.first()?, *points.last()?);
     let chord = (au * bv - bu * av) * Interval::from_f64(0.5);
-    let degree = u32::try_from(piece.net.len() - 1).ok()?;
+    let step = |[pu, pv]: [Interval; 2], [qu, qv]: [Interval; 2]| {
+        ((qu - pu) * (qu - pu) + (qv - pv) * (qv - pv)).sqrt()
+    };
+    let degree = u32::try_from(points.len() - 1).ok()?;
     if degree < 2 {
-        return Some((chord, None));
+        return Some((chord, None, step(points[0], points[1])));
     }
+    // The lune between curve and chord lies in the control box, and a
+    // point's winding about it is at most `⌈n/2⌉`: a degree-`n` piece
+    // meets a line at most `n` times and its chord once.
     let r = piece.bbox()?;
     let side = |(lo, hi): (f64, f64)| Interval::from_bounds(hi, hi) - Interval::from_bounds(lo, lo);
-    let crossings = Interval::integer(degree.div_ceil(2));
-    Some((chord, Some(side(r.u) * side(r.v) * crossings)))
+    let lune = side(r.u) * side(r.v) * Interval::integer(degree.div_ceil(2));
+    // Its length: the speed of a rational Bézier piece of degree `n` with
+    // positive weights is at most `n·(w_max/w_min)²` times its longest
+    // control leg (Floater 1992), a polynomial piece's at most `n` times.
+    let mut longest = Interval::zero();
+    for pair in points.windows(2) {
+        let leg = step(pair[0], pair[1]);
+        longest = Interval::from_bounds(0.0, longest.hi().max(leg.hi()));
+    }
+    let (mut w_min, mut w_max) = (f64::INFINITY, 0.0_f64);
+    for h in &piece.net {
+        let (lo, hi) = h[2].structure_bracket()?;
+        (w_min, w_max) = (w_min.min(lo), w_max.max(hi));
+    }
+    let ratio = Interval::from_bounds(w_max, w_max) / Interval::from_bounds(w_min, w_min);
+    let length = Interval::integer(degree) * ratio * ratio * longest;
+    Some((chord, Some(lune), length))
 }
 
-/// The sign of the signed area of the closed chains `pieces` hold
-/// ([`chart_side`]), every curved piece halved until it decides.
-fn signed_area_sign<S: Decide<Value = S>>(pieces: Vec<Piece<S>>) -> Result<Sign, ChartSideUnread> {
+/// **The side the closed chains `pieces` bound** ([`chart_side`]): their
+/// signed area `A` in the chart and their length `P`, as `2A·lever / P`,
+/// a length — the region's mean width in the chart taken to metres by
+/// `lever`, the least metres a unit of chart length is over the region —
+/// decided by the planar winding's ladder
+/// ([`crate::loop_winding::winding_refined`]), which cuts each curved
+/// piece in halves until its lune bound decides. The nodes are lifted to
+/// [`Interval`] as their scalar brackets them and halved there.
+fn chart_winding<S: Decide<Value = S>>(
+    pieces: Vec<Piece<S>>,
+    lever: f64,
+    band: Band,
+) -> Result<Sign, ChartSideUnread> {
     let gap = ChartSideUnread::Chain(SplineTrimGap::NoBox);
-    let mut work: Vec<(Piece<S>, Interval, Option<Interval>)> = pieces
-        .into_iter()
-        .map(|p| area_terms(&p).map(|(c, l)| (p, c, l)))
-        .collect::<Option<_>>()
+    let lift = |c: S| {
+        c.structure_bracket()
+            .map(|(lo, hi)| Interval::from_bounds(lo, hi))
+    };
+    let lifted = pieces
+        .iter()
+        .map(|p| {
+            p.net
+                .iter()
+                .map(|h| Some([lift(h[0])?, lift(h[1])?, lift(h[2])?]))
+                .collect::<Option<Vec<_>>>()
+                .map(|net| Piece { net })
+        })
+        .collect::<Option<Vec<Piece<Interval>>>>()
         .ok_or(gap)?;
-    loop {
-        let mut area = Interval::zero();
-        let mut lunes = Interval::zero();
-        for (_, chord, lune) in &work {
-            area = area + *chord;
+    // The control box holds a piece only where every weight is
+    // positive: read on the pieces as given, before a cut blends a
+    // weight away.
+    if lifted.iter().any(|p| area_terms(p).is_none()) {
+        return Err(gap);
+    }
+    // The cut the ladder last asked for, and the pieces at it.
+    let mut cut: Vec<Piece<Interval>> = lifted;
+    let mut cut_at = 0;
+    let lever = Interval::from_bounds(lever, lever);
+    let margin = |pieces: usize| -> Result<Margin<Interval>, ChartSideUnread> {
+        let rounds = halvings(pieces);
+        while cut_at < rounds {
+            cut = cut
+                .drain(..)
+                .flat_map(|p| {
+                    if p.net.len() > 2 {
+                        let (a, b) = p.halves();
+                        vec![a, b]
+                    } else {
+                        vec![p]
+                    }
+                })
+                .collect();
+            cut_at += 1;
+        }
+        let (mut area, mut lunes, mut length) =
+            (Interval::zero(), Interval::zero(), Interval::zero());
+        for p in &cut {
+            let (chord, lune, l) = area_terms(p).ok_or(gap)?;
+            area = area + chord;
             if let Some(lune) = lune {
-                lunes = lunes + *lune;
+                lunes = lunes + lune;
             }
+            length = length + l;
         }
         // Each lune lies within `±` its bound, so their sum within `±` the
-        // bounds' sum, whose upper end is outward.
+        // bounds' sum; the length is read from above.
         let reach = lunes.hi();
-        let total = area + Interval::from_bounds(-reach, reach);
-        if total.lo() > 0.0 {
-            return Ok(Sign::Positive);
-        }
-        if total.hi() < 0.0 {
-            return Ok(Sign::Negative);
-        }
-        if work.len() >= AREA_PIECES || work.iter().all(|(_, _, lune)| lune.is_none()) {
-            return Err(ChartSideUnread::Undecided);
-        }
-        let mut next = Vec::with_capacity(2 * work.len());
-        for (p, chord, lune) in work {
-            if lune.is_none() {
-                next.push((p, chord, lune));
-                continue;
-            }
-            let (a, b) = p.halves();
-            for half in [a, b] {
-                let (c, l) = area_terms(&half).ok_or(gap)?;
-                next.push((half, c, l));
-            }
-        }
-        work = next;
+        let area = area + Interval::from_bounds(-reach, reach);
+        let length = Interval::from_bounds(length.hi(), length.hi());
+        Ok(Margin::over_lever(
+            area * Interval::from_f64(2.0) * lever,
+            length,
+        ))
+    };
+    match crate::loop_winding::winding_refined(margin, band)? {
+        Ok(decided) => match decided.sign {
+            Sign::Zero => Err(ChartSideUnread::Thin),
+            side => Ok(side),
+        },
+        Err(_) => Err(ChartSideUnread::Undecided),
     }
 }
 
@@ -1584,7 +1681,20 @@ mod refine_rows {
 mod chart_side_rows {
     use geom_core::{Interval, Sign};
 
-    use super::{ChartSideUnread, Node, Piece, SplineTrimGap, signed_area_sign};
+    use super::{ChartSideUnread, Node, Piece, SplineTrimGap};
+    use geom_core::Decide;
+
+    /// [`super::chart_winding`] on a chart whose unit is a metre, at the
+    /// witness band.
+    fn signed_area_sign<S: Decide<Value = S>>(
+        chain: Vec<Piece<S>>,
+    ) -> Result<Sign, ChartSideUnread> {
+        super::chart_winding(
+            chain,
+            1.0,
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        )
+    }
 
     type P = [f64; 2];
 
@@ -1716,16 +1826,17 @@ mod chart_side_rows {
     }
 
     /// **What reads no side says why, and is never a sign**: a chain
-    /// that bounds no area, straight (out and back) or curved (an arc
-    /// and its reverse, halved to the cap), is undecided; a weight not
-    /// shown positive has no box.
+    /// that bounds no area is thinner than the band where it is straight
+    /// (out and back), and undecided where it is curved (an arc and its
+    /// reverse, halved to the finest cut); a weight not shown positive
+    /// has no box.
     ///
     /// *Breaks if* an enclosure holding zero is answered as a sign, or
     /// a zero weight is divided by.
     #[test]
     fn a_chain_bounding_no_area_and_a_zero_weight_read_no_side() {
         let back = vec![seg([0.0, 0.0], [1.0, 0.5]), seg([1.0, 0.5], [0.0, 0.0])];
-        assert_eq!(signed_area_sign(back), Err(ChartSideUnread::Undecided));
+        assert_eq!(signed_area_sign(back), Err(ChartSideUnread::Thin));
         let arc = conic([0.0, 0.0], [1.0, 1.0], [2.0, 0.0], 0.75);
         let there_and_back = vec![arc.clone(), arc.clone().reversed()];
         assert_eq!(

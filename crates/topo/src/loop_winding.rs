@@ -490,9 +490,6 @@ pub(crate) fn enclosed_winding_with<T: geom_core::Certifies>(
         lane.lift(normal.y),
         lane.lift(normal.z),
     );
-    let Some((&finest, coarser)) = ENCLOSURE_PIECES.split_last() else {
-        unreachable!("the piece counts are a non-empty constant")
-    };
     // An edge with no term at `pieces` would be summed as its chord:
     // that count reads nothing, and the finest refuses.
     let margin = |pieces| {
@@ -506,6 +503,27 @@ pub(crate) fn enclosed_winding_with<T: geom_core::Certifies>(
             .collect::<Result<Vec<_>, Unwound>>()?;
         let (area, perimeter) = winding_sum(&points, point(end), term(&closing)?, open, normal);
         Ok::<_, Unwound>(Margin::over_lever(area, perimeter))
+    };
+    winding_refined(margin, band)
+}
+
+/// **A winding read off enclosures refined to a decision**: the margin
+/// `margin` reads at each of [`ENCLOSURE_PIECES`]' counts in turn, coarse
+/// to fine, decided as [`WINDING_PREDICATE`] at the first count where it
+/// decides (**`planar_winding_enclosure_refine`**: the same margin, read
+/// where a finer enclosure may yet decide it), else at the finest, where
+/// a margin in band is `Zero` and an undecided one escalates. A count at
+/// which `margin` reads nothing is passed over; at the finest its error
+/// is the answer. The one ladder for a loop's signed area metered by its
+/// perimeter: a planar cycle's enclosed bulges here, and a spline face's
+/// loops in its chart (`crate::spline_trim::chart_side`), whose margin
+/// counts its curved pieces' cuts.
+pub(crate) fn winding_refined<E>(
+    mut margin: impl FnMut(usize) -> Result<Margin<geom_core::Interval>, E>,
+    band: geom_core::Band,
+) -> Result<Result<Decided, Indeterminate>, E> {
+    let Some((&finest, coarser)) = ENCLOSURE_PIECES.split_last() else {
+        unreachable!("the piece counts are a non-empty constant")
     };
     for &pieces in coarser {
         let Ok(read) = margin(pieces) else {

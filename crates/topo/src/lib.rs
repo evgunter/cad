@@ -407,8 +407,8 @@ pub mod test_support {
 
     /// **The side a spline face's loops encode in its chart**
     /// ([`crate::spline_trim::chart_side`], check 6's spline reading):
-    /// `Ok(sign)` where the signed chart area decides, else why not, as
-    /// text.
+    /// `Ok(sign)` where it decides a side, else why not
+    /// (`ChartSideUnread`, a face off a spline chart among them), as text.
     #[cfg(any(test, feature = "test-support"))]
     pub fn spline_chart_side<T: geom_core::Decide>(
         body: &Body<T>,
