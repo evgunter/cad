@@ -39,3 +39,5 @@ Four kinds of junction keep one wall's image:
 - A junction whose shared-row certificate refuses with a contact it does not read (`state_junction`). At a dual or `Sym` scalar this includes every smooth junction, filed as `a-smooth-shared-row-is-not-read-at-a-dual-or-symbolic-scalar`.
 
 No other builder mints spline wall–wall junctions: the path sweep's analytic walls already rest as shared rows (`swept::rest_shared_row`).
+
+Two pins moved by rounding: the lens blade's volume and pad (`a_lofted_lens_blade_certifies_its_sign`), and the twisted approx loft's re-attach threshold for `d = −D` (`offc_r1_probes`). The `+D` value holds bit for bit. The approx re-attach fixture now measures and reads a shared row's images on both walls (`crates/sweep/tests/common/approx.rs`).
