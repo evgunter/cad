@@ -1,7 +1,10 @@
-//! **Review rows on a dual's pair** (PR 9610's review): what a move
-//! leaves the pair holding, which findings a dual's finish names where
-//! its base names several, and where a body past the session box stops
-//! at each scalar.
+//! **Review rows on a dual's pair** (PR 9610's two reviews): what a move
+//! leaves the pair holding, the records its finish is handed, which
+//! findings a dual's finish names where its base names several, and where
+//! a body past the session box stops at each scalar. The second review's
+//! moved-pair row and its finding-among-the-base's row are the first's
+//! (`a_moved_pairs_dual_body_copies_out_to_its_base`, which also mirrors;
+//! `a_duals_finish_names_one_of_the_findings_its_base_names`), kept once.
 
 use geom_core::Real as _;
 use geom_core::{Decide, Dual64, DualInterval, Interval, Point3, Tol, Vec3};
@@ -231,4 +234,73 @@ fn a_brick_past_the_session_box_stops_at_the_edge_door_at_every_scalar() {
             "{what}: the edge door refuses the edge past the box: {door}"
         );
     }
+}
+
+/// A bolt seated on a plate, two solids of one body, at `T`.
+fn seat<T: Decide + AtRestPolicy>() -> Body<T> {
+    use crate::test_support_fixtures::{
+        FaceGeometry, describe_as_intersections, identity_map, prism_ops,
+    };
+    let mut body = Body::<T>::new();
+    for [(x0, x1), (y0, y1), z] in [
+        [(-0.2, 0.2), (-0.2, 0.2), (0.2, 1.2)],
+        [(-1.0, 1.0), (-1.0, 1.0), (0.0, 0.2)],
+    ] {
+        prism_ops(
+            &mut body,
+            &[(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
+            z,
+            identity_map::<T>,
+            FaceGeometry::Certified,
+            tol(),
+        );
+    }
+    describe_as_intersections(&mut body, tol());
+    body
+}
+
+/// **A dual's finish hands the base the records its builder handed it**:
+/// the seat's contact record, read at `f64`, recorded on the same body
+/// built at a dual, is the record the finished pair holds
+/// (`FinishedBody::records`, the base's). Red with the dual's finish
+/// handing the base's finish no records.
+#[test]
+fn a_duals_finish_keeps_the_records_it_was_handed() {
+    let plain = seat::<f64>();
+    let groups: std::collections::BTreeMap<crate::SolidKey, u32> =
+        plain.solids().map(|(s, _)| s).zip(0..).collect();
+    let recorded = crate::record_at_rest(
+        &plain,
+        &crate::ContactRecords::default(),
+        |records| {
+            crate::validate_pseudomanifold(&plain, records, tol())
+                .err()
+                .unwrap_or_default()
+        },
+        &|s| groups.get(&s).copied(),
+    );
+    assert!(
+        recorded.findings.is_empty() && !recorded.records.is_empty(),
+        "the premise: the seat is recorded: {:?}",
+        recorded.findings
+    );
+    let base = crate::finish::finish(
+        crate::Built::of(plain).recording(recorded.records.clone()),
+        tol(),
+    )
+    .expect("the seat finishes at f64");
+    let pair = crate::finish::finish(
+        crate::Built::of(seat::<Dual64>()).recording(recorded.records.clone()),
+        tol(),
+    )
+    .expect("the seat finishes at Dual64");
+    assert_eq!(
+        format!("{:?}", crate::FinishedBody::records(&pair)),
+        format!("{:?}", crate::FinishedBody::records(&base)),
+        "the pair's records are the base's own finish's"
+    );
+    assert!(
+        !crate::FinishedBody::records(&pair).is_empty(),
+        "and the record is held"
+    );
 }
