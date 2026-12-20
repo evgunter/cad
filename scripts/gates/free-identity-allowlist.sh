@@ -1,28 +1,35 @@
 #!/usr/bin/env bash
 # free-identity-allowlist.sh — `Decide::free_identity` is called from
-# LIMB 2 only. ONE home; ci.yml's `lint` job runs every gate in this directory.
+# the carrier limbs' file only. ONE home; ci.yml's `lint` job runs every gate in this directory.
 #
 # WHY IT EXISTS. `Decide::free_identity` (C2's limb 2 at a
 # parameter-family scalar; fork row 204) attaches a symbolic identity to
 # a margin: at `Sym` the margin keeps its numeric channel and takes the
 # identity's node, so a margin the numeric channel cannot decide is
 # decided `Zero` wherever the identity's normal form is the zero form.
-# That is sound only where the identity is zero exactly when the margin
-# is — limb 2's residual of a carrier against the surface it bounds the
-# distance from, formed by the limb from the same carrier and surface.
+# That is sound only where the identity's zero form implies the
+# margin's real is zero at every member of the box — limb 2's residual
+# of a carrier against the surface it bounds the distance from, and the
+# touch's residual of a carrier against both surfaces whose separation
+# along it it reads, each formed by the limb from the same carrier and
+# surfaces.
 # Any other caller hands the tier a claim about a margin it did not
 # form, which is the capability `register_equal`'s allowlist exists to
 # keep in view, reached here without `register_equal`. So the method
 # stays, and the files that may call it are a list a reviewer can read.
 #
-# THE SITE. `crates/geom-brep/src/edge_nurbs.rs` — `limb2_enclosure_as`,
-# fed by `free_residual`: the margin is the composite's enclosure of the
-# carrier's distance from the operand, and the identity is the
-# carrier's own description composed into the operand's implicit form
-# (its frame made orthonormal, as the composite reads it), with the
-# carrier's parameter free. Zero as a form means the carrier lies on
-# that surface at every parameter, for every member of the box, which
-# is what makes the distance zero.
+# THE SITE. `crates/geom-brep/src/edge_nurbs.rs` — `identity_bracket`,
+# the one call, fed by `free_residual` for its two users:
+# `limb2_enclosure_as`, whose margin is the composite's enclosure of the
+# carrier's distance from the operand, and `tangent_touch_limb`, whose
+# margin is the enclosure of the pair's signed separation along the
+# carrier. The identity is the carrier's
+# own description composed into each operand's implicit form (its frame
+# made orthonormal, as the composite reads it), with the carrier's
+# parameter free, several joined as a sum of squares. Zero as a form
+# means the carrier lies on those surfaces at every parameter, for
+# every member of the box, which is what makes the distance, or the
+# separation, zero.
 #
 # WHAT IT MATCHES: the method called (`m.free_identity(f)`) and the path
 # named, which is how a call is spelt in UFCS (`Decide::free_identity(m,
@@ -38,7 +45,7 @@ set -euo pipefail
 # shellcheck source=scripts/gates/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-CALLER_SUBJECT='limb 2, the only file that may CALL Decide::free_identity'
+CALLER_SUBJECT='the carrier limbs (limb 2, the touch), the only file that may CALL Decide::free_identity'
 DEFINITION_SUBJECT='the files that DEFINE Decide::free_identity, where a mention is a definition and not a call'
 CALLER_HOMES=(
   crates/geom-brep/src/edge_nurbs.rs
@@ -60,10 +67,10 @@ gate() {
     | cut -c1-160)
   if [ -n "$hits" ]; then
     printf '%s\n' "$hits"
-    gate_error "$(gate_name): a call to Decide::free_identity outside limb 2 (this file's header says why). The door attaches an identity the tier then decides a margin by; a new site is a design decision, not a call"
+    gate_error "$(gate_name): a call to Decide::free_identity outside the carrier limbs (this file's header says why). The door attaches an identity the tier then decides a margin by; a new site is a design decision, not a call"
     exit 1
   fi
-  gate_ok "Decide::free_identity is called only from limb 2"
+  gate_ok "Decide::free_identity is called only from the carrier limbs"
 }
 
 # Every exempted file is in the clean fixture, each carrying a call, so
@@ -133,7 +140,7 @@ plant_call_in_another_geom_brep_file() {
 }
 
 gate_selftest() {
-  local want="a call to Decide::free_identity outside limb 2"
+  local want="a call to Decide::free_identity outside the carrier limbs"
   gate_selftest_clean
   gate_selftest_without_tool grep "it is grep saying it could not search"
   gate_selftest_case "$want" plant_call_outside
