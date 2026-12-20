@@ -6,3 +6,6 @@
 - **Draw byte:** 77 (odd, so FF: R1 Fable, R2 Fable).
 - **Blind byte:** 231 (odd, so A = R2).
 - Drawn 2026-12-20T16:08Z from /dev/urandom.
+- **Dispatched 2026-12-20T16:09Z**, brief `briefs/review-moving-corner-s1.md` @ baf61c9423d (`embed/w3-briefs`). Both get the same brief, concurrently, on the same frozen head:
+  - R1 Fable 5.2 (`claude-fable-5-2`), `session_018u3gVHYVxh5PAShYGh9W6H`, 16:09:18Z;
+  - R2 Fable 5.2 (`claude-fable-5-2`, arm FF, a separate agent), `session_018u3gVGApTsK2SpZL97o5xo`, 16:09:21Z.
