@@ -4795,3 +4795,10 @@ PR 9656 (the fillet seam's tangent touch) merged as `c509602ca6`, on the orchest
 - The implementer built main `bd01af7b21` under the store-key mutant: both rows are green there too, so it was main that lost the catch, not this PR. No fixture tried restores it. It is filed as `work/boxfinish/a-store-key-without-its-brackets-is-caught-by-no-row` (P2).
 - The body's upper sections and the `frozen` comment are corrected.
 It was a single review, so it has no experiment row. The sessions are archived.
+
+## 2026-12-20 21:08 — two P1 units dispatched
+
+Both remaining dispatchable P1 rows go out together. Briefs are on `boxfinish/briefs` @ `2ab1ce1dc9`.
+- **`boxfinish/collapsed-side-lever`**, row `a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it`. The brief is `probe/briefs/unit-collapsed-side-lever.md`, and the lane must measure feasibility before it builds. **Tier: dual, letter H.** It is a soundness argument for the gate every spline-bounded body passes, metered against the band. The arm is drawn at the first review's dispatch, per `docs/SECOND-REVIEWER-PROTOCOL.md`.
+- **`boxfinish/knots-weights-seal`**, row `knots-and-weights-lift-cross-scalars-unchecked-outside-the-sealed-walk`. The brief is `probe/briefs/unit-knots-weights-seal.md`. **Tier: single FULL review on Fable, letter M.** It completes the seal whose shape PR 9104 settled, but it touches every NURBS walk, so it needs more than reading to believe.
+The brief's line on main's red now names only the census drift, and asks for one build job at a time.
