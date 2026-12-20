@@ -163,11 +163,30 @@ impl core::fmt::Display for LoopJointRefusal {
                 leaving,
                 between,
                 class,
-            } => write!(
-                f,
-                "{vertex}, where {arriving} meets {leaving}: the edge between their walls, \
-                 {between}, reads {class:?}, neither a decided crease nor a seam"
-            ),
+            } => {
+                write!(
+                    f,
+                    "{vertex}, where {arriving} meets {leaving}: the edge between their walls, \
+                     {between}, "
+                )?;
+                match class {
+                    geom_brep::WedgeClass::Crease => write!(f, "reads a crease"),
+                    geom_brep::WedgeClass::Seam { .. } => write!(f, "reads a seam"),
+                    geom_brep::WedgeClass::End { .. } => write!(
+                        f,
+                        "closes a cusp or a slit, where the loop turns back on itself: no \
+                         tangent joint"
+                    ),
+                    geom_brep::WedgeClass::Lamina => write!(
+                        f,
+                        "holds its walls in contact along it, a lamina: neither a crease nor a seam"
+                    ),
+                    geom_brep::WedgeClass::Mixed(stations) => write!(f, "reads mixed: {stations}"),
+                    geom_brep::WedgeClass::InBand(_) => {
+                        write!(f, "reads in band, neither a decided crease nor a seam")
+                    }
+                }
+            }
             Self::Unread {
                 vertex,
                 arriving,
@@ -449,7 +468,15 @@ mod tests {
             FaceGeometry::Certified,
             tol,
         );
-        match face_loop_joints(&body, ops.seed.face, band()) {
+        let refusal = face_loop_joints(&body, ops.seed.face, band());
+        if let Err(e) = &refusal {
+            let said = e.to_string();
+            assert!(
+                said.contains(&ops.struts[1].edge.to_string()) && said.contains("in band"),
+                "the refusal names the edge and its reading: {said}"
+            );
+        }
+        match refusal {
             Err(LoopJointRefusal::Undecided { between, class, .. }) => {
                 assert_eq!(between, ops.struts[1].edge, "the strut at the flat corner");
                 assert!(
