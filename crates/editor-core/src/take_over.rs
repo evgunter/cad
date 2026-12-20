@@ -332,22 +332,6 @@ fn rebinds_of(
             .and_then(|table| table.lookup(to))
             .is_some_and(|entry| matches!(entry, Entry::Unique(_)))
     };
-    let by_copy: BTreeMap<RecipeNodeId, BTreeMap<StableName, StableName>> = taken
-        .copies
-        .iter()
-        .map(|(&copy, taken)| {
-            let moved = ev
-                .table(taken.now)
-                .map(|table| {
-                    let reads: Vec<VarId> = core::iter::once(taken.was)
-                        .chain(intact.iter().copied())
-                        .collect();
-                    crate::names::successors(table, &reads)
-                })
-                .unwrap_or_default();
-            (copy, moved)
-        })
-        .collect();
     let successors_of = |taken: &Taken| {
         ev.table(taken.now)
             .map(|table| {
@@ -358,6 +342,11 @@ fn rebinds_of(
             })
             .unwrap_or_default()
     };
+    let by_copy: BTreeMap<RecipeNodeId, BTreeMap<StableName, StableName>> = taken
+        .copies
+        .iter()
+        .map(|(&copy, taken)| (copy, successors_of(taken)))
+        .collect();
     // A source's selections are read in the body it reads now, so a name
     // moved where the result carries it.
     let by_source: BTreeMap<VarId, BTreeMap<StableName, StableName>> = taken
@@ -365,11 +354,17 @@ fn rebinds_of(
         .iter()
         .map(|(&source, taken)| (source, successors_of(taken)))
         .collect();
-    let in_body: BTreeMap<VarId, BTreeMap<StableName, StableName>> = bodies
+    // Where each chain body's names moved, whether or not its table
+    // could be asked: a name read downstream has somewhere to move by
+    // these alone.
+    let carried: BTreeMap<VarId, &BTreeMap<StableName, StableName>> = bodies
         .iter()
         .filter_map(|(&var, root)| Some((var, by_copy.get(root)?)))
         .chain(by_source.iter().map(|(&var, map)| (var, map)))
-        .map(|(var, map)| {
+        .collect();
+    let in_body: BTreeMap<VarId, BTreeMap<StableName, StableName>> = carried
+        .iter()
+        .map(|(&var, &map)| {
             (
                 var,
                 map.iter()
@@ -384,17 +379,12 @@ fn rebinds_of(
     let mut unchecked = false;
     let edits = crate::refactor::rebinds_at_sites(doc, |site, name| {
         let body = site?;
-        let all = bodies
-            .get(&body)
-            .and_then(|root| by_copy.get(root))
-            .or_else(|| by_source.get(&body));
-        let (candidate, to) = match (all, in_body.get(&body)) {
+        let (candidate, to) = match (carried.get(&body), in_body.get(&body)) {
             (Some(all), Some(map)) => (all.get(name).cloned(), map.get(name).cloned()),
-            _ => {
-                let candidate = crate::names::recarried(name, &in_body);
-                let to = candidate.clone().filter(|to| one(body, to));
-                (candidate, to)
-            }
+            _ => (
+                crate::names::recarried(name, &carried),
+                crate::names::recarried(name, &in_body).filter(|to| one(body, to)),
+            ),
         };
         unchecked |= candidate.is_some() && ev.table(body).is_none();
         to
