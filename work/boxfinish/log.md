@@ -4802,3 +4802,16 @@ Both remaining dispatchable P1 rows go out together. Briefs are on `boxfinish/br
 - **`boxfinish/collapsed-side-lever`**, row `a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it`. The brief is `probe/briefs/unit-collapsed-side-lever.md`, and the lane must measure feasibility before it builds. **Tier: dual, letter H.** It is a soundness argument for the gate every spline-bounded body passes, metered against the band. The arm is drawn at the first review's dispatch, per `docs/SECOND-REVIEWER-PROTOCOL.md`.
 - **`boxfinish/knots-weights-seal`**, row `knots-and-weights-lift-cross-scalars-unchecked-outside-the-sealed-walk`. The brief is `probe/briefs/unit-knots-weights-seal.md`. **Tier: single FULL review on Fable, letter M.** It completes the seal whose shape PR 9104 settled, but it touches every NURBS walk, so it needs more than reading to believe.
 The brief's line on main's red now names only the census drift, and asks for one build job at a time.
+
+## 2026-12-20 21:20 — the cost-E tail dispatched
+
+Four lanes take the E rows that can be dispatched now. Briefs are on `boxfinish/briefs` @ `42db057275`.
+- **`boxfinish/drive-totals`** takes two rows: `a-budget-refusal-drops-the-node-it-stopped-on` and `a-parts-run-is-counted-in-the-drives-total-once-per-leaf`. **Tier: single STYLE review on Fable.** Both are small report holes in `drive.rs` that can be read and believed.
+- **`boxfinish/same-side-overlap-undecided`** takes `an-undecided-same-side-overlap-records-nothing-in-the-aligned-face-pair-arm`. **Tier: single FULL review on Fable.** It is a soundness trace in the census.
+- **`boxfinish/boxed-vector-walls`** takes `a-boxed-vector-extrusions-walls-carry-the-vectors-width`. **Tier: single FULL review on Fable.** It is geometry under a box.
+- **`boxfinish/at-rest-arms-one-home`** takes `the-certifying-scalar-arms-of-at-rest-policy-copy-their-finish-and-census-bodies`. **Tier: orchestrator's read.** It is a mechanical fold with no behaviour change.
+
+Three E rows wait, each on something else:
+- `a-box-scalars-take-of-a-joins-leaf-drops-its-census-rows` retires with `delete-the-box-scalar-sweep-leaf-switch`. That row is P1 M, blocked on the plate-volume row, which rides PR 9653.
+- `no-interval-fixture-exercises-a-leaf-that-does-not-finish-at-its-take` has a premise PR 7852 moved, onto the pair's sweep leaf, which the same switch decides.
+- `the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point` waits on Ev's Q1 on PR 9653.
