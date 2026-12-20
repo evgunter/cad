@@ -13,3 +13,9 @@
   - **C**: `session_013QoYWUUD8TMFqQ7U2dSpeN`, configured `opus` (Opus 5.5), created 10:06:28Z.
 
 ## First reports (recorded before any reconciliation)
+
+- **B**, 2026-12-20T10:20:39Z (about 14 min after dispatch). Kept off-tree until A's and C's are in.
+  - Answer: the touch's between-samples margin is returned at the build's scalar and carries a free identity: the edge curve, its parameter free, substituted into both surfaces' implicit equations. Where both are the zero form, the touch is decided `Zero` at any width. The reader stays as it is.
+  - One line of argument: the margin leaves the build's scalar on its way to the decision (`tangent_touch_limb<T>` returns `Interval`), so E12's symbolic tier is never asked; the witness bound on the same quantity already carries its identity.
+  - Confidence: sure on direction, likely on the identity's form. Rejected the framing: yes ("the loss is in the reader": the reader cannot recover a dependence once one parameter is two intervals). Ratified text: yes. Fork row 204 (PR 5728) gave the free identity to limb 2 alone, so adding the touch is a question for Ev; C7 gains one sentence; E12 unchanged.
+  - Measurement it took (scratch, removed): with the identity a sum of squares of two `free_residual`s, the closing test passes at h = 0.01 and 0.1.
