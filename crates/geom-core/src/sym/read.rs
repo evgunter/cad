@@ -428,8 +428,8 @@ fn form_enclosure(sess: &mut Session, node: SymId) -> Option<Interval> {
 /// remainder never exceeds the parts' own. [`mid`] bounds a half-width
 /// outward and every sum is taken in outward-rounded [`Interval`]
 /// arithmetic. One exception: where `v` is too wide to halve to a finite
-/// midpoint (a range that overflows, with no certified natural
-/// enclosure), the parts' band stands alone.
+/// midpoint (a range that ends at an overflowed `±∞`, which an overflowed
+/// natural enclosure does not narrow), the parts' band stands alone.
 #[derive(Debug)]
 pub(super) struct Affine {
     c: f64,
@@ -556,6 +556,9 @@ fn make(c: Interval, k: &[Interval], r: Interval, nat: Interval) -> Option<Affin
 fn remainder_band(cm: f64, r: f64, ks: &[f64], v: Interval) -> (f64, f64) {
     let (vm, vd) = mid(v);
     let alt = (iv(vd) + iv(radius(ks, 0.0))).hi();
+    // The bands are built only from finite parts, which the endpoint
+    // census's note for this file relies on. Without this line the outcome
+    // would hold only because `f64::max` and `min` drop a NaN end.
     if !(vm.is_finite() && alt.is_finite()) {
         return (cm, r);
     }
@@ -1550,8 +1553,9 @@ mod tests {
         }
     }
 
-    /// **The remainder is the meet of the two bands, never one chosen
-    /// over the other**: a graph drawn by the review rows' generator
+    /// **A read one chosen band loses, this graph's meet keeps**: a
+    /// property of this one graph, not of every read (the meet can lose an
+    /// ask too, more rarely). A graph drawn by the review rows' generator
     /// (seed `0x1235`, graph 2324), `−1.0620869… − max(h, select(h, h,
     /// atan(h − h³)))` over `h` in `[−0.534, 0.466]`, less
     /// `−1.6145782428…`, reads `Positive`. Red where the range's band
@@ -1572,28 +1576,40 @@ mod tests {
         assert_eq!(out.map(|d| d.sign), Ok(Sign::Positive));
     }
 
-    /// **A range too wide to halve keeps the parts' band**: `3x` over
-    /// `x` in `[0, 10³⁰⁸]` has a form whose range ends past `f64::MAX`
-    /// and no certified natural enclosure, so `mid(v)` is not finite and
-    /// the form's centre and remainder are the parts' own, `1.5·10³⁰⁸ ±
-    /// 0`. Red where the guard is dropped (a non-finite centre, or a
-    /// panic building the band).
+    /// **A range too wide to halve keeps the parts' band**: over `x` in
+    /// `[0, 10³⁰⁸]`, `3x` and `3x + sin x` each have a range and a natural
+    /// enclosure that end at `+∞` (the overflowed product still certifies),
+    /// so `mid(v)` is not finite and each form's centre and remainder are
+    /// the parts' own: `1.5·10³⁰⁸ ± 0` and `1.5·10³⁰⁸ ± 1`. The second has
+    /// a remainder above zero, so a meet that shrank it would show.
+    ///
+    /// Red where the range's band replaces the parts' band (the parameter's
+    /// own form then carries a remainder). Dropping the guard alone leaves
+    /// it green: the range's band then has an infinite centre, misses the
+    /// parts' band, and the parts' band stands all the same.
     #[test]
     fn a_range_too_wide_to_halve_keeps_the_parts_band() {
-        let (form, _) = shipped(|| {
-            let y = param("x", 0.0, 1e308) * lit(3.0);
-            SESSION.with(|s| {
-                let mut slot = s.borrow_mut();
-                held_form(slot.as_mut().expect("a session"), y.node())
-            })
-        });
-        let a = form.expect("the form is built");
-        assert!(
-            !a.v.hi().is_finite() || !mid(a.v).0.is_finite(),
-            "the range is too wide to halve: {:?}",
-            a.v
-        );
-        assert_eq!((a.c, a.r), (1.5e308, 0.0), "the parts' band: {a:?}");
+        type Expr = fn(S) -> S;
+        let rows: [(&str, Expr, f64); 2] = [
+            ("3x", |x| x * lit(3.0), 0.0),
+            ("3x + sin x", |x| x * lit(3.0) + x.sin(), 1.0),
+        ];
+        for (what, f, r) in rows {
+            let (form, _) = shipped(|| {
+                let y = f(param("x", 0.0, 1e308));
+                SESSION.with(|s| {
+                    let mut slot = s.borrow_mut();
+                    held_form(slot.as_mut().expect("a session"), y.node())
+                })
+            });
+            let a = form.unwrap_or_else(|| panic!("{what}: the form is built"));
+            assert!(
+                !mid(a.v).0.is_finite(),
+                "{what}: the range is too wide to halve: {:?}",
+                a.v
+            );
+            assert_eq!((a.c, a.r), (1.5e308, r), "{what}: the parts' band: {a:?}");
+        }
     }
 }
 
