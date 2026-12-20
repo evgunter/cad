@@ -4,7 +4,7 @@ kind: issue
 title: A trim's certified error, as placement reads it, is the locus band's zero, not the edge's measured miss: limb 2 computes the miss's upper bound and drops it
 status: open
 opened: 2026-12-20
-priority: P3
+priority: P2
 ---
 
 Found by the placement unit (`placement-decides-at-the-trims-certified-error-in-both-steps`, PR 9642), from its loose-trim row.
@@ -30,3 +30,5 @@ The row `cell_region::margin_rows::a_trim_off_its_locus_by_less_than_its_error_i
 Carrying limb 2's measured miss in place of the locus zero is sound for a line edge only if the arc stop still adds the end residuals. A line's miss can be far below ε while its vertices stand up to ε off its carrier. The measured miss alone would then undercount the chord's error.
 
 **Why P3.** The present reading is sound. The finer bound would only narrow the fringe that placement keeps beside a trim, from ε to the edge's own miss, which on an exact edge is rounding. Nothing measured waits on it.
+
+**Raised to P2 (2026-12-20)** by the rest-head design (`a-rests-head-stops-short-where-the-faces-feet-lie-in-a-sliver-beside-its-trim`): fillet junction edges are tangent intersections, so their stops clear only at the band and a head's feet within a band of them stay undecided.
