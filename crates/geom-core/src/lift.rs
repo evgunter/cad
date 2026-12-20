@@ -110,7 +110,18 @@ impl sealed::Sealed for CertifiedNoting<'_> {}
 
 impl<T: CertifiedBounds> Lift<T, Interval> for CertifiedNoting<'_> {
     fn of(&self, x: T) -> Interval {
-        let i = Interval::from_certified(x);
+        let mut i = Interval::from_certified(x);
+        // SCRATCH (embed/document-box-measure): the ratified interim, a
+        // lift at the pair reads the value met with its expression's
+        // first-order enclosure over the leaf.
+        if i.is_certified() && std::env::var_os("CAD_DOCBOX_DOOR").is_some() {
+            if let Some((Some(e), _)) = crate::real::CertifiedEnclosure::scratch_expression(x, 0) {
+                let (lo, hi) = (i.lo().max(e.lo()), i.hi().min(e.hi()));
+                if e.is_certified() && lo <= hi {
+                    i = Interval::from_bounds(lo, hi);
+                }
+            }
+        }
         if !i.is_certified() {
             self.refused.set(true);
         }
