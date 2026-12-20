@@ -29,3 +29,21 @@
   - changes no ratified decision. The means of the order-zero reading in `[topology.tiers]` changes with the code. Its addendum traces "a stored bracket enters as itself" to Ev's wording (PR 6821, 87db1f5bc3) and keeps it;
   - holds the whole walk at `T` defensible but a lean against; asks for the same probe as A before the PR.
   - Token count: not yet reported.
+- **B**, 10:05Z (`B-report-1.md`):
+  - recommends a frame-relative departure: present each piece beside a shared part by how it leaves that part, so the part's position and its motion cancel; the frame's signs read through E12's door; the family promise unchanged;
+  - argument: one interval carries two widths, the stored residual (an error the proof concedes within ε) and the members' motion (no error), and the question concedes the motion as error. Hence the band-wide threshold;
+  - confidence `likely`;
+  - rejected the framing in part (premise 1: the relative readings are the members' motion, not each input's own spread);
+  - proposes ratified-text changes: the order-zero sentence of `[topology.tiers]` ("motion is no offset", with a new means), and a sentence in E7 (the inner walk reads a family through E12's door);
+  - asks for two checks: `sign_on`'s `zero_on`/`banded` failures in ask 11 with ψ at one member; and why the carrier arm (the cap's own plane) fails.
+  - Token count: not yet reported.
+
+## Agreement after the first reports
+
+- All three agree on the diagnosis (the stopping reading is a relative/identity reading whose correlation the Interval lowering drops: E12's defect), on rejecting the drive (C/D) and weakening the promise (E/F), and on refusing being no final state.
+- They differ on the means and its scope:
+  - A: the question at the pair (PR 8421's "the lanes run at the pair"), with a parameter-undecided read leaving the leaf to E6's bisection;
+  - B: a frame-relative presentation beside shared parts, its signs through E12;
+  - C: E12's door at the departure's anchored reads only, the interval as the fast path.
+- On ratified text they differ too: A (E7 sentence, the `[topology.tiers]` bracket sentence), B (the order-zero sentence, E7), C (none, the means only).
+- Reconciliation waits for the measurement all three asked for (the docbox lane, on `embed/round-hole-notch-measure`).
