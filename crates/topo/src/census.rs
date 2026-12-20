@@ -8631,8 +8631,9 @@ impl Undecided {
                 Self::WitnessGrazed
             }
             E::ZeroVolumeBody => Self::ZeroVolume,
-            // A refused copy at a dual, which no census reaches: a dual
-            // runs none (work/dualfinish/a-duals-census-places-a-refused-copy-as-an-uncertified-volume.md).
+            // A refused copy at a dual, which no census reaches: a dual's
+            // census is its base's, which reads its own roles
+            // (work/dualfinish/a-duals-census-places-a-refused-copy-as-an-uncertified-volume.md).
             E::VolumeUncertified | E::BaseUncopied { .. } => Self::VolumeUncertified,
             E::KindUnsupported { .. }
             | E::PartialSphereFace { .. }
@@ -8912,18 +8913,15 @@ mod normal_fault_rows {
 /// kernel fault (row 4) by its own row. A torus outside the ring
 /// convention is an invalid input (row 1(a)), and no face holds one: its
 /// ring is a [`geom::RingTorus`], decided where the surface was minted,
-/// so one reaching a reader here passed the kernel's own mint. That
-/// premise holds at a certifying scalar only: a dual's finished body is a
-/// [`crate::Replay`], tier 2 alone, and holds for it because the census
-/// does not run at a dual at all (`AtRestPolicy for Dual`: its
-/// `census_at_rest` and `flush_at_rest` are empty). The premise covers
+/// so one reaching a reader here passed the kernel's own mint. At a dual
+/// the census runs at the base, on the body copied out. The premise covers
 /// exactly the readers the census runs at rest alone: the flush pairs'
 /// meeting ([`normal_at`]) and the overlap closure, which ask this, and
 /// the cross-solid backstop, whose sentence for either row of
 /// [`TouchUnread::NormalFault`] is the kernel's
 /// (`TouchUnread::backstop_sentence`). [`wedge`], which the Boolean also
-/// reads on a result whose operands may hold such a torus (at a dual,
-/// tier 2 alone), carries the row instead, and its touch sentences render
+/// reads on a result whose operands may hold such a torus, carries the
+/// row instead, and its touch sentences render
 /// an invalid input through the convention's own clause and lever
 /// (`TouchUnread::sentence`).
 fn at_rest_fault(why: &crate::face_normal::NormalAtError) -> bool {

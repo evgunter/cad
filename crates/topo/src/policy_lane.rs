@@ -204,7 +204,7 @@ mod tests {
         let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
         let carrier = NurbsCurve3::new(kv, vec![p0, p1], vec![1.0, 1.0])
             .unwrap()
-            .map_scalar(T::from_f64);
+            .fixture_at(T::from_f64);
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {
                 pair: SurfacePair::new(s1, s2),

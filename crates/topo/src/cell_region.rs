@@ -121,7 +121,7 @@ pub fn cell_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
         face,
         (
             stored,
-            &stored.map_scalar(geom_core::lift::Certified),
+            &geom_core::scalar_map::Reads::read_brackets(stored),
             &lift_boundary(body, face),
         ),
         u,
@@ -396,7 +396,7 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         };
         let (t0, t1) = curve.params();
         stops.push(BoundaryStop::Arc(Box::new((
-            curve.carrier().map_scalar(geom_core::lift::Certified),
+            geom_core::scalar_map::Reads::read_brackets(curve.carrier()),
             (Interval::from_certified(t0), Interval::from_certified(t1)),
         ))));
     }

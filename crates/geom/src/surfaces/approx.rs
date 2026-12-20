@@ -149,17 +149,25 @@ pub enum SurfaceDescription<T: Real> {
 }
 
 impl<T: Real> SurfaceDescription<T> {
-    /// The same description read at another scalar: the base through
-    /// [`NurbsSurface::map_scalar`] (whose own door states why the
-    /// net's invariants survive), the distance through `f`. A
-    /// structural map, exact whenever `f` is; this enum carries no
-    /// invariant of its own beyond its base's, so there is nothing
-    /// here for a check to re-establish.
+    /// **A test's fixture built at `U`**, every number through `f`, by
+    /// the walk its record map takes: test builds only.
+    #[cfg(any(test, feature = "test-support"))]
     #[must_use]
-    pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> SurfaceDescription<U> {
+    pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> SurfaceDescription<U> {
+        self.walk_by(f)
+    }
+
+    /// The same description read at another scalar (its surface's walk):
+    /// the base through its net's walk (which states why the net's
+    /// invariants survive), the distance through `f`. A structural map,
+    /// exact whenever `f` is; this enum carries no invariant of its own
+    /// beyond its base's, so there is nothing here for a check to
+    /// re-establish.
+    #[must_use]
+    pub(crate) fn walk_by<U: Real>(&self, f: impl Fn(T) -> U) -> SurfaceDescription<U> {
         match self {
             SurfaceDescription::Offset { base, d } => SurfaceDescription::Offset {
-                base: Arc::new(base.map_scalar(&f)),
+                base: Arc::new(base.walk_by(&f)),
                 d: f(*d),
             },
         }
@@ -253,14 +261,29 @@ impl<T: Real> ApproxSurface<T> {
         }
     }
 
-    /// The spec at another scalar, each field through `f`: the walk a
-    /// surface's record map takes ([`Surface::map_scalar`](crate::Surface::map_scalar)).
+    /// **A test's fixture surface built at `U`**, every number through
+    /// `f` ([`Self::spec_at`]): test builds only.
+    #[cfg(any(test, feature = "test-support"))]
     #[must_use]
-    pub fn spec_at<U: Real>(&self, f: impl Fn(T) -> U) -> SurfaceSpec<U> {
+    pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> ApproxSurface<U> {
+        ApproxSurface::new(self.spec_at(f))
+    }
+
+    /// The spec at another scalar, each field through `f`: the walk a
+    /// surface's record map takes. Every field is bound by name, so a
+    /// field added to the surface does not compile here until it is
+    /// walked or dropped by name.
+    #[must_use]
+    pub(crate) fn spec_at<U: Real>(&self, f: impl Fn(T) -> U) -> SurfaceSpec<U> {
+        let Self {
+            description,
+            fit,
+            window,
+        } = self;
         SurfaceSpec {
-            description: self.description.map_scalar(&f),
-            fit: self.fit.map_scalar(&f),
-            window: self.window,
+            description: description.walk_by(&f),
+            fit: fit.walk_by(&f),
+            window: *window,
         }
     }
 }

@@ -508,7 +508,7 @@ fn refined_net(kv: &KnotVector, weights: &[f64], coords: &[Vec<Interval>]) -> Op
 
 /// The widest a frame direction's component may enclose and still be
 /// read as one direction: a frame re-minted at an enclosure scalar from
-/// an `f64` one (`geom::Frame::map_scalar`) is an enclosure of one
+/// an `f64` one (`Frame`'s walk) is an enclosure of one
 /// rotation about an ulp wide at each entry, and nothing a computation
 /// widened is this narrow. It is `16·EPSILON`, 32 units in the last
 /// place of an entry below one.
@@ -2838,16 +2838,11 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
         // scalar's brackets as `Interval`, then `point_value`), never
         // by a map across kinds, which reads no frame.
         if T::WITNESS == geom_core::Witness::Exact {
-            frame
-                .map_scalar(|x| {
-                    bracket(x).map_or(Interval::from_bounds(f64::NAN, f64::NAN), |(lo, hi)| {
-                        Interval::from_bounds(lo, hi)
-                    })
-                })
-                .point_value()
+            geom_core::scalar_map::Reads::read_brackets_whole(&frame)
+                .and_then(|read| read.point_value())
                 .ok_or_else(inexact)?
         } else {
-            frame.map_scalar(|x| point(x).unwrap_or(f64::NAN))
+            geom_core::scalar_map::Reads::certified_points_at_a_point(&frame).ok_or_else(inexact)?
         }
     } else {
         // The midpoints of a frame's enclosures each within rounding of
@@ -3975,6 +3970,7 @@ fn tube_transversality<T: Decide>(
 
 #[cfg(test)]
 mod tests {
+    use geom_core::scalar_map::Included as _;
     std::thread_local! {
         /// Chart-lane tube probes run on this thread (one per rung).
         pub(super) static CHART_PROBES: core::cell::Cell<usize> =
@@ -4962,12 +4958,11 @@ mod tests {
             .collect();
         let at_f64 = misses(&at_f64);
         assert!(at_f64.is_empty(), "f64 chain missed {at_f64:?}");
-        let at_interval: Vec<Box3> =
-            super::CoverBase::of(&curve.map_scalar(<Interval as geom_core::Real>::from_f64))
-                .links
-                .iter()
-                .map(|l| l.raw)
-                .collect();
+        let at_interval: Vec<Box3> = super::CoverBase::of(&curve.included::<geom_core::Interval>())
+            .links
+            .iter()
+            .map(|l| l.raw)
+            .collect();
         let at_interval = misses(&at_interval);
         assert!(
             at_interval.is_empty(),
@@ -7076,7 +7071,7 @@ mod one_reader_rows {
             ),
         };
         let at = |z: f64| {
-            segment(Point3::new(0.0, 0.0, z), Point3::new(2.0, 0.0, z)).map_scalar(
+            segment(Point3::new(0.0, 0.0, z), Point3::new(2.0, 0.0, z)).fixture_at(
                 geom_core::lift::Stated(<Interval as geom_core::Real>::from_f64),
             )
         };

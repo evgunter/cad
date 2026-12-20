@@ -2860,7 +2860,7 @@ fn cone_pairs_components_are_carried_on_both_surfaces() {
 #[test]
 fn the_value_reads_at_interval_as_at_f64() {
     use geom_core::{Interval, Real as _};
-    let lift = |s: &Surface<f64>| s.map_scalar(geom_core::lift::Stated(Interval::from_computed));
+    let lift = |s: &Surface<f64>| s.fixture_at(geom_core::lift::Stated(Interval::from_computed));
     let region = ExtentBall::fixture(
         Point3::origin().map(Interval::from_computed),
         Interval::from_computed(5.0),
