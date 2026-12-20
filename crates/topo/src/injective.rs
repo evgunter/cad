@@ -267,6 +267,16 @@
 //! which holds `ψ` wherever the step lies ([`Psi::corner_value`]). No
 //! separator reads a corner by membership.
 //!
+//! **A closed spline's join** is that junction with the edge itself:
+//! its two ends meet its one vertex only within its end tolerance, so a
+//! graph whose piece runs through the join has `γ` step there by the
+//! join's gap. A corner at the vertex is read off a root that is the
+//! hull of the two ends ([`graph_root`]), which holds `ψ` on either side
+//! of the step. A side or curve on the edge is read on the graph by
+//! membership on each side of the join, and across the step it is off
+//! the graph by up to the gap: conceded as the vertex's residual, DESIGN's
+//! "A side, and the order it is read at", not read ([`graph_slope`]).
+//!
 //! A plane concedes the band on a shared edge it holds only to the band
 //! ([`Banded`]): a second shared line whose direction's enclosure may
 //! be, and is not shown to be, the one the plane is built along, and a
@@ -23432,8 +23442,8 @@ fn one_line(a: Vec3<Interval>, b: Vec3<Interval>) -> bool {
 fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64, f64)> {
     const DEPTH: u32 = 20;
     let (t0, t1) = laps.span;
-    let width = t1 - t0;
-    if !(width.is_finite() && width > 0.0) {
+    let span_width = t1 - t0;
+    if !(span_width.is_finite() && span_width > 0.0) {
         return None;
     }
     // A refused reading is read as meeting: the hull keeps its piece.
@@ -23441,7 +23451,7 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
         laps.enclosure((a.min(b), a.max(b)))
             .is_none_or(|enc| boxes.iter().any(|&bx| overlap(enc, bx)))
     };
-    // The last piece ends at the span's own end, not at `t0 + width`,
+    // The last piece ends at the span's own end, not at `t0 + span_width`,
     // which rounds off it (on the ring's span, a step short): the hull is
     // the edge's parameters.
     #[allow(clippy::cast_precision_loss)]
@@ -23449,7 +23459,7 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
         if k == PIECES {
             t1
         } else {
-            t0 + width * (k as f64) / (PIECES as f64)
+            t0 + span_width * (k as f64) / (PIECES as f64)
         }
     };
     let hit: Vec<bool> = (0..PIECES).map(|k| meets(at_k(k), at_k(k + 1))).collect();
@@ -23479,12 +23489,12 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
     };
     // Piece `k` of the run, unwrapped past the seam by one lap, enclosed
     // outward ([`lap_width`]).
-    let lap = lap_width(laps.span);
+    let width = lap_width(laps.span);
     let piece = |k: usize| {
         let i = start + k;
         let (a, b) = (at_k(i % PIECES), at_k(i % PIECES + 1));
         if i >= PIECES {
-            ((at(a) + lap).lo(), (at(b) + lap).hi())
+            ((at(a) + width).lo(), (at(b) + width).hi())
         } else {
             (a, b)
         }
@@ -72447,8 +72457,12 @@ mod carrier_lap_rows {
     /// A closed quadratic spline loop through `ctrl` in `z = 0` over
     /// [`SPAN`].
     fn closed_loop(ctrl: &[(f64, f64)]) -> Curve3<Interval> {
+        loop_over(ctrl, SPAN)
+    }
+
+    /// [`closed_loop`] over `(a, b)`.
+    fn loop_over(ctrl: &[(f64, f64)], (a, b): (f64, f64)) -> Curve3<Interval> {
         let n = ctrl.len();
-        let (a, b) = SPAN;
         #[allow(clippy::cast_precision_loss)]
         let inner = (1..n - 2).map(|i| a + (b - a) * (i as f64 / (n - 2) as f64));
         let kv: Vec<f64> = [a; 3].into_iter().chain(inner).chain([b; 3]).collect();
@@ -72464,14 +72478,22 @@ mod carrier_lap_rows {
     /// A loop leaving `(1, 0)` along `+y` and coming back along `+y` into
     /// `(1 + g, 0)`: a straight angle at its join, closed to `g`.
     fn smooth(g: f64) -> Curve3<Interval> {
-        closed_loop(&[
-            (1.0, 0.0),
-            (1.0, 1.0),
-            (-1.0, 1.0),
-            (-1.0, -1.0),
-            (1.0 + g, -1.0),
-            (1.0 + g, 0.0),
-        ])
+        smooth_over(g, SPAN)
+    }
+
+    /// [`smooth`] over `span`.
+    fn smooth_over(g: f64, span: (f64, f64)) -> Curve3<Interval> {
+        loop_over(
+            &[
+                (1.0, 0.0),
+                (1.0, 1.0),
+                (-1.0, 1.0),
+                (-1.0, -1.0),
+                (1.0 + g, -1.0),
+                (1.0 + g, 0.0),
+            ],
+            span,
+        )
     }
 
     /// A loop leaving `(1, 0)` along `−y` and coming back along `+y` into
@@ -72652,6 +72674,34 @@ mod carrier_lap_rows {
         let end = c.eval(at(SPAN.1));
         assert!(holds(p, end), "the end {end:?} in {p:?}");
         assert!(width(p) < 1e-6, "a point is read: {p:?}");
+    }
+
+    /// **A point at a lap boundary holds both ends; one just past it holds
+    /// its own lap's start.** On the ring's span the exact boundary two
+    /// laps on, `2t₁ − t₀`, names both the edge's end and its start (a
+    /// lap on), which stand [`GAP`] apart; on `(0.1, 0.4)` the f64 just
+    /// past `0.7` is in the lap starting there by `2.8e-17`, at the
+    /// edge's start. The lap count reads the width enclosed
+    /// ([`lap_width`]): that is what makes its quotients count outward.
+    /// Red where the width is the rounded `t₁ − t₀`, which reads one end
+    /// at the boundary, and the far end past it.
+    #[test]
+    fn a_point_at_a_lap_boundary_holds_both_ends_and_one_past_it_its_lap() {
+        let c = smooth(GAP);
+        let laps = CarrierLaps::of(&c, SPAN, true);
+        let x = f64::from_bits(0x3fde_eb76_bb86_91e4);
+        let p = laps.eval(at(x)).expect("read");
+        for (what, q) in [("end", c.eval(at(SPAN.1))), ("start", c.eval(at(SPAN.0)))] {
+            assert!(holds(p, q), "at {x:e}: the {what} {q:?} in {p:?}");
+        }
+        assert!(width(p) < 1e-6, "a point is read: {p:?}");
+        let span = (0.1, 0.4);
+        let c = smooth_over(1e-3, span);
+        let laps = CarrierLaps::of(&c, span, true);
+        let x = f64::from_bits(0x3fe6_6666_6666_6667);
+        let p = laps.eval(at(x)).expect("read");
+        let start = c.eval(at(span.0));
+        assert!(holds(p, start), "at {x:e}: the start {start:?} in {p:?}");
     }
 
     /// **A closed spline's points a lap on are its points on the span**:
