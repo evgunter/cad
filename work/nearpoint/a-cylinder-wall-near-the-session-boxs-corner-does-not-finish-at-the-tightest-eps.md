@@ -2,12 +2,12 @@
 id: a-cylinder-wall-near-the-session-boxs-corner-does-not-finish-at-the-tightest-eps
 kind: issue
 title: A unit rod notched across its rim, moved to the session box's corner (998, −998, 998) or turned and moved there, does not finish at ε 1e-12: its wall's volume reads props_cylinder_circle_off_axis undecided
-status: dispatched
+status: closed
 opened: 2026-11-22
 priority: P2
 cost: M
 refs: [main-red-a-carrier-whose-origin-stands-far-off-leaves-the-union-unevaluated]
-branch: nearpoint/circle-off-axis
+closed: 2026-12-18
 ---
 
 
@@ -54,3 +54,11 @@ drops `props_cylinder_circle_off_axis` from the row's skip list, so the
 corner pose now runs at 1e-12, and reads the centre across the axis
 (the circle half of
 `a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12`).
+
+## Closed (NEARPOINT, PR 9506, 2026-12-18)
+
+PR 9506 merged (`a3a8b5b9`). The corner pose finishes at ε 1e-12 and the row
+now runs it there, with `props_cylinder_circle_off_axis` off its skip list.
+The turned pose at the corner refuses only for its edges' and pcurves'
+incidence, which is ONEHOME's
+`a-body-moved-by-a-boxed-turn-refuses-its-edges-and-pcurves-at-first-order-in-the-box`.

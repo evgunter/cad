@@ -15,8 +15,8 @@ Found by GREEN lane B (PR 9576) on 2026-12-18, sorting the reds in `crates/sweep
 
 Two rows compare `topo::mass_properties` under `pinned_resolution` with `topo::test_support::mass_properties_one_point` at `pinned_len`, bit for bit, on bodies with no carried region:
 
-- `a_shell_whose_regions_all_lie_near_its_point_reads_as_about_one_point_bit_for_bit` (`crates/sweep/tests/a_spiric_cut_far_off_and_turned_reads_as_at_home.rs:912`, its assertion at :955 in `regions_all_near_their_point_read_as_one_point`, :928).
-- `a_region_near_its_shells_point_is_read_about_it_bit_for_bit` (:978, its assertion at :1037 in `a_region_near_its_shells_point_reads_as_one_point`, :988).
+- `a_shell_whose_regions_all_lie_near_its_point_reads_as_about_one_point_bit_for_bit` (`crates/sweep/tests/a_spiric_cut_far_off_and_turned_reads_as_at_home.rs:924`, its assertion at :967 in `regions_all_near_their_point_read_as_one_point`, :940).
+- `a_region_near_its_shells_point_is_read_about_it_bit_for_bit` (:992, its assertion at :1058 in `a_region_near_its_shells_point_reads_as_one_point`, :1009).
 
 Both have been red at ε 1e-9 and 1e-12 since PR 7884 merged (93f574113e). At its first parent, aca4416afc, every row in the file passes; at its merge they fail (built locally at opt-level 1, as CI). The nightly shows them red from 2026-12-03 on. At 1e-6 both pass. They are pinned red at 1e-9 and 1e-12 (`test_utils::pinned_red::row`) and cite this row.
 

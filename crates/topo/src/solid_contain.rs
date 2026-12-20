@@ -228,8 +228,7 @@ use crate::side_reader::{SideUnread, side_at_infinity};
 use crate::validate::decide;
 use geom_brep::PlaneDesc;
 use geom_brep::curve_face::line_quadric::{
-    About, ConeRoots, WallRoots, line_cone_roots, line_sphere_roots, line_torus_roots,
-    line_wall_roots,
+    ConeRoots, WallRoots, line_cone_roots, line_sphere_roots, line_torus_roots, line_wall_roots,
 };
 use geom_brep::quartic::QuarticRoots;
 use geom_brep::roots::{Found, RootRefusal, Roots, Unsettled};
@@ -348,6 +347,16 @@ pub enum PointInSolidError {
     PendingFace {
         /// The face.
         face: FaceKey,
+    },
+    /// The at-infinity side is read at a dual's base on the body copied
+    /// out, and the base refused the copy
+    /// ([`crate::props::MassPropsError::BaseUncopied`]): at a dual no copy
+    /// is no side.
+    BaseUncopied {
+        /// The selection's first face.
+        face: FaceKey,
+        /// Why the base refused the copy.
+        source: Box<crate::copy_out::CopyOutError>,
     },
     /// The at-infinity side could be read neither off the sign of the
     /// body's signed volume, which the props lane did not certify, nor
@@ -529,13 +538,24 @@ impl PointInSolidError {
     /// not [`Self::inconclusive`] answers the same at any point (a face
     /// kind with no arm, a corrupt or inside-out body, a solid that is
     /// not there), so a ladder over points reading it again gains
-    /// nothing: it aborts ([`geom_core::ladder::Aborts`]).
+    /// nothing: it aborts ([`geom_core::ladder::Aborts`]). A refused copy
+    /// at a dual ([`Self::BaseUncopied`]) stands as the copy's own refusal
+    /// stands, read by the validator's one reading of it
+    /// (`validate::classify_mass_props`).
     ///
     /// # Errors
     ///
     /// [`geom_core::ladder::Aborts`], for a refusal of the whole query.
     pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         use geom_core::ladder::{Aborts, Refusal};
+        if let Self::BaseUncopied { source, .. } = self {
+            return crate::validate::classify_mass_props(
+                &crate::props::MassPropsError::BaseUncopied {
+                    source: source.clone(),
+                },
+            )
+            .standing;
+        }
         if matches!(self, Self::SplineCrossingUnread { .. }) {
             // As `geom_brep::roots::Unsettled::Reach` stands.
             return Ok(Refusal::Unsettled);
@@ -559,7 +579,10 @@ impl PointInSolidError {
     /// The walk reaches it only through such a ray, and refuses on it
     /// only where no ray settled; an empty selection's `ZeroVolumeBody`
     /// answers the same at every point, which a ladder trying the next
-    /// witness only reads again.
+    /// witness only reads again. A refused copy at a dual
+    /// ([`Self::BaseUncopied`]) is not sideless: it is about the whole
+    /// body, the same at every point and every ray, so a ray walk takes it
+    /// as fatal ([`as_ray_fault`]).
     pub(crate) fn sideless(&self) -> bool {
         matches!(self, Self::VolumeUncertified | Self::ZeroVolumeBody)
     }
@@ -629,6 +652,10 @@ impl PointInSolidError {
             }
             Self::PendingFace { .. } => {
                 "a face of the instance has no surface yet, so its material cannot be probed"
+            }
+            Self::BaseUncopied { .. } => {
+                "the instance's at-infinity side is read at its base scalar on its copy, \
+                 which the base refused"
             }
             Self::VolumeUncertified => {
                 "the instance's at-infinity side could not be read — the sign of its \
@@ -744,6 +771,13 @@ impl PointInSolidError {
                 f,
                 "cannot tell what is inside the solid: one of its faces has no surface \
                  yet. Recourse: describe every face's surface first"
+            ),
+            Self::BaseUncopied { source, .. } => write!(
+                f,
+                "cannot tell what is inside the solid: {}",
+                crate::props::MassPropsError::BaseUncopied {
+                    source: source.clone()
+                }
             ),
             Self::VolumeUncertified => write!(
                 f,
@@ -976,7 +1010,7 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         /// trim's reading.
         cells: Vec<Patch<T::Value>>,
         /// The face's trim in its chart.
-        trim: Trim,
+        trim: Trim<T::Value>,
         /// The face's orientation sense (S10), applied to the crossing's
         /// incidence on the chart's `S_u × S_v`.
         sense: geom_brep::FaceSense,
@@ -2894,13 +2928,12 @@ pub(crate) struct RayHit<T> {
     /// crossing, or where the ray passes an edge, within the band of
     /// both its faces.
     pub(crate) at: T,
-    /// The rounding a face's crossing read off its carrier is charged:
-    /// `pair` orders two crossings only past both. For a plane's
-    /// ([`PlaneCross`]) and a wall's, sphere's or cone's root
-    /// ([`geom_brep::curve_face::line_quadric::Centred::roots`]) it bounds `at`'s rounding to first order. For
-    /// a torus's root it is the moving back of the depressed quartic's
-    /// root alone: the quartic's own root error is not in it. Zero for an
-    /// edge's passage, which its span holds, and for a mark.
+    /// The rounding a crossing read off its carrier is charged: `pair`
+    /// orders two crossings only past both. A cone's root carries its
+    /// quadratic's charge (`line_quadric::ConeCharge`, read at that root);
+    /// a torus's the moving back of the depressed quartic's root. Zero for
+    /// a plane's, a wall's and a sphere's, each read on its pose's definite
+    /// arm, for an edge's passage, which its span holds, and for a mark.
     pub(crate) slack: T,
     /// What the ray reads nothing at here ([`edge_meets`]), if anything:
     /// a mark counts nothing and is sideless, so it matters only where
@@ -3003,7 +3036,16 @@ impl<T: Copy> RayHit<T> {
             return Ok(());
         }
         // Signed: the gap less both slacks is negative where the two lie
-        // within each other's rounding, which is no gap at all.
+        // within each other's rounding, which is no gap at all. A wall's
+        // or a sphere's root carries no slack, though a shallow one is
+        // placed along the ray only to its residual's rounding over the
+        // sine of incidence. What keeps two faces' crossings ordered past
+        // that: a crossing the shallow root could be mis-ordered against
+        // lies within the rounding of the wall's carrier, so the ray
+        // reaches it across the wall's own boundary in band of an edge,
+        // which the edge reading owns (`edge_meets`, `curved_edges`).
+        // That is argued, not proved here; rim, edge and seam families
+        // move no verdict on it.
         let along = decide(
             order,
             Margin::of((self.at - other.at).abs() - self.slack - other.slack),
@@ -3082,10 +3124,6 @@ struct PlaneCross<T: geom_core::Real> {
     face: FaceKey,
     normal: Vec3<T>,
     t: T,
-    /// A bound on `t`'s rounding: `(o − q)·n̂` and `d·n̂` each off by
-    /// [`geom_core::rounding_charge`] of the lengths they are read at,
-    /// over the ray's rate off the plane.
-    slack: T,
     p: Point3<T>,
     outward: Sign,
 }
@@ -3850,7 +3888,7 @@ fn carrier_roots<T: geom_brep::ScalarLanes>(
                     radius,
                     sense,
                     ..
-                } => match line_wall_roots(ray.line(), wall, radius, reach, band, About::Nearest)
+                } => match line_wall_roots(ray.line(), wall, radius, reach, band)
                     .map_err(|fault| escalate(fault.diag))?
                 {
                     WallRoots::Miss => missed.push(face),
@@ -3860,9 +3898,9 @@ fn carrier_roots<T: geom_brep::ScalarLanes>(
                         }
                     }
                     WallRoots::Tangent => return Err(RayFault::Graze),
-                    WallRoots::Two(ts, slack) => {
+                    WallRoots::Two(ts) => {
                         for (t, chart) in ts.into_iter().zip([Sign::Negative, Sign::Positive]) {
-                            push(t, slack, RootSide::Ordered(oriented(chart, sense)));
+                            push(t, T::zero(), RootSide::Ordered(oriented(chart, sense)));
                         }
                     }
                 },
@@ -3895,18 +3933,16 @@ fn carrier_roots<T: geom_brep::ScalarLanes>(
                     radius,
                     sense,
                     ..
-                } => match line_sphere_roots(ray.line(), center, radius, band, About::Nearest)
-                    .map_err(escalate)?
-                {
-                    WallRoots::Two([near, far], slack) => {
+                } => match line_sphere_roots(ray.line(), center, radius, band).map_err(escalate)? {
+                    WallRoots::Two([near, far]) => {
                         push(
                             near,
-                            slack,
+                            T::zero(),
                             RootSide::Ordered(oriented(Sign::Negative, sense)),
                         );
                         push(
                             far,
-                            slack,
+                            T::zero(),
                             RootSide::Ordered(oriented(Sign::Positive, sense)),
                         );
                     }
@@ -4420,14 +4456,14 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                 Ok(_) => RayFault::Graze,
             });
         }
-        let t = (origin - q).dot(normal) / denom;
+        // The ray's start's offset from the plane, read well conditioned
+        // whatever the plane's stored origin, over the rate decided
+        // definite above.
+        let t = (T::zero() - geom::plane_offset(origin, normal, q)) / denom;
         planes.push(PlaneCross {
             face,
             normal,
             t,
-            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-            slack: geom_core::rounding_charge((origin - q).norm() + t.abs() * d.get().norm())
-                / denom.abs(),
             p: q + d.get() * t,
             outward,
         });
@@ -4482,9 +4518,9 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
         for (end, (&f, &c)) in ends.iter_mut().zip(m.faces.iter().zip(&m.cross)) {
             let plane = planes.iter().find(|p| p.face == f);
             let (t, side, slack) = match c {
-                Cross::Plane => plane.map_or((at, Sign::Zero, zero), |p| {
-                    (lower(p.t), p.outward, lower(p.slack))
-                }),
+                Cross::Plane => {
+                    plane.map_or((at, Sign::Zero, zero), |p| (lower(p.t), p.outward, zero))
+                }
                 Cross::Root(k) => (
                     roots[k].t,
                     root_outward(
@@ -4609,16 +4645,16 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
             Some(inside) => Some(inside),
             None => point_in_face(body, face, c.normal, c.p, band).map_err(at_hit)?,
         };
-        let (t, slack) = (lower(c.t), lower(c.slack));
-        let point = (t - slack, t + slack);
+        let t = lower(c.t);
+        let (point, zero) = ((t, t), Value::<T>::zero());
         match inside {
             Some(false) => {}
             Some(true) => offer(
-                RayHit::crossing(face, t, slack, count(c.outward)),
+                RayHit::crossing(face, t, zero, count(c.outward)),
                 point,
                 false,
             )?,
-            None => offer(RayHit::crossing(face, t, slack, 0), point, true)?,
+            None => offer(RayHit::crossing(face, t, zero, 0), point, true)?,
         }
     }
     for m in meets.marks {
@@ -4774,21 +4810,19 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                 radius,
                 ball,
             } => {
-                let ts =
-                    match line_wall_roots(ray.line(), wall, radius, reach, band, About::Nearest)
-                        .map_err(|fault| escalate(fault.diag))?
-                    {
-                        WallRoots::Miss => continue,
-                        WallRoots::AxisParallel => {
-                            if clear_of_carrier(wall_elevation(wall, radius, q), face, band, rows)?
-                            {
-                                continue;
-                            }
-                            return Err(RayFault::Graze);
+                let ts = match line_wall_roots(ray.line(), wall, radius, reach, band)
+                    .map_err(|fault| escalate(fault.diag))?
+                {
+                    WallRoots::Miss => continue,
+                    WallRoots::AxisParallel => {
+                        if clear_of_carrier(wall_elevation(wall, radius, q), face, band, rows)? {
+                            continue;
                         }
-                        WallRoots::Tangent => return Err(RayFault::Graze),
-                        WallRoots::Two(ts, _) => ts,
-                    };
+                        return Err(RayFault::Graze);
+                    }
+                    WallRoots::Tangent => return Err(RayFault::Graze),
+                    WallRoots::Two(ts) => ts,
+                };
                 for t in ts {
                     let ahead = ray_walk::crossing_side(ray.ahead(t, rows.advance(), band))
                         .map_err(|f| f.map(|diag| PointInSolidError::Escalated { face, diag }))?;
@@ -4833,11 +4867,9 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                 if face != representative {
                     continue;
                 }
-                let ([near, far], slack) =
-                    match line_sphere_roots(ray.line(), center, radius, band, About::Nearest)
-                        .map_err(escalate)?
-                    {
-                        WallRoots::Two(ts, slack) => (ts, slack),
+                let [near, far] =
+                    match line_sphere_roots(ray.line(), center, radius, band).map_err(escalate)? {
+                        WallRoots::Two(ts) => ts,
                         WallRoots::Tangent => return Err(RayFault::Graze),
                         WallRoots::Miss | WallRoots::AxisParallel => continue, // definite miss
                     };
@@ -4852,7 +4884,7 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                     (near, oriented(Sign::Negative, sense)),
                     (far, oriented(Sign::Positive, sense)),
                 ] {
-                    offer_root(face, (lower(t), lower(slack)), outward, false)?;
+                    offer_root(face, (lower(t), Value::<T>::zero()), outward, false)?;
                 }
             }
             // The closed torus group: every root of the tube's quartic,
@@ -5114,19 +5146,24 @@ fn at_infinity_side<T: Decide + crate::props::AtRestPolicy>(
             })
         )
     };
-    let refused = |e| volume_refusal(e, faces[0], measure, degenerate);
-    let (role, _) = crate::props::role_walk(
-        body,
-        faces,
-        band,
-        tol,
-        lane,
-        crate::props::SignNames {
-            walk: AT_INFINITY,
-            certified: AT_INFINITY_ENCLOSURE,
-        },
-    )
-    .map_err(refused)?;
+    let refused = |e| match e {
+        crate::props::MassPropsError::BaseUncopied { source } => {
+            uncopied_refusal(body, faces[0], source)
+        }
+        e => volume_refusal(e, faces[0], measure, degenerate),
+    };
+    let names = crate::props::SignNames {
+        walk: AT_INFINITY,
+        certified: AT_INFINITY_ENCLOSURE,
+    };
+    let role = match crate::props::role_at_base(body, faces, band, tol, names) {
+        Some(role) => role,
+        None => {
+            crate::props::role_walk(body, faces, band, tol, lane, names)
+                .map_err(refused)?
+                .0
+        }
+    };
     let role = role.map_err(|refusal| match refusal {
         crate::props::RoleWalkRefusal::Refused(source) => refused(source),
         // A sign left open by a limit of the measurement is the capability
@@ -5142,6 +5179,39 @@ fn at_infinity_side<T: Decide + crate::props::AtRestPolicy>(
     match role? {
         ShellRole::Outer => Ok(SolidContainment::Out),
         ShellRole::Void => Ok(SolidContainment::In),
+    }
+}
+
+/// **A refused copy at a dual, as the probe's refusal**, `first` the
+/// selection's first face. Where the copy stopped on a state a walk of
+/// the body stops on too ([`crate::copy_out::CopyOutError::stopped_on`]),
+/// the refusal is that state's, naming the face it is on: a face pending
+/// its surface is `PendingFace`, a row whose edge has no carrier is
+/// `CorruptFace` on the row's face, as `MassPropsError::NullScaffoldEdge`
+/// reads. Otherwise it is the copy's refusal itself. The copy is of the
+/// whole body, so a dual refuses a solid for a face of any solid of its
+/// body, where `f64`'s walk refuses only for a face of the selection.
+fn uncopied_refusal<T: Decide>(
+    body: &Body<T>,
+    first: FaceKey,
+    source: Box<crate::copy_out::CopyOutError>,
+) -> PointInSolidError {
+    use crate::copy_out::CopyStop;
+    match source.stopped_on() {
+        CopyStop::PendingFace(Ok(face)) => PointInSolidError::PendingFace { face },
+        CopyStop::PendingFace(Err(surface)) => PointInSolidError::PendingFace {
+            face: body
+                .faces()
+                .find(|(_, f)| f.surface == surface)
+                .map_or(first, |(k, _)| k),
+        },
+        CopyStop::NoCarrier(half_edge) => PointInSolidError::CorruptFace {
+            face: body.face_of_half_edge(half_edge).unwrap_or(first),
+        },
+        CopyStop::Other => PointInSolidError::BaseUncopied {
+            face: first,
+            source,
+        },
     }
 }
 
@@ -5178,9 +5248,13 @@ fn volume_refusal(
         } if measure == Measure::ClosedForm || degenerate_in_closed_form(face) => {
             PointInSolidError::CorruptFace { face }
         }
-        M::Corrupt { .. } | M::NullScaffoldEdge { .. } => {
+        M::Corrupt { .. } | M::NoCarrierEdge { .. } => {
             PointInSolidError::CorruptFace { face: first }
         }
+        M::BaseUncopied { source } => PointInSolidError::BaseUncopied {
+            face: first,
+            source,
+        },
         M::PendingFace { face } => PointInSolidError::PendingFace { face },
         M::NoOutline(no) => no_outline(no),
         M::Band { .. }
