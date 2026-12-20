@@ -11,8 +11,8 @@ cost: E
 
 ## The finding
 
-Found by the replay switch's review of a claim the BOXFINISH probe
-read and did not trace ("the on-surface sampling of an edge's
+Found by the replay switch's implementer (PR 9610), tracing a claim the
+BOXFINISH probe read and did not trace ("the on-surface sampling of an edge's
 re-certification reaches the exact end parameter at every arm"; the
 switch's row,
 `work/boxfinish/a-replay-finish-admits-a-body-the-builds-own-finish-refuses.md`).
