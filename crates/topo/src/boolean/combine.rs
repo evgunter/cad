@@ -352,73 +352,6 @@ pub enum PlacedGraftError {
     Graft(BooleanError),
 }
 
-impl From<crate::MoveError> for PlacedGraftError {
-    fn from(error: crate::MoveError) -> Self {
-        Self::Move(error)
-    }
-}
-
-impl TryFrom<PlacedGraftError> for crate::MoveError {
-    type Error = PlacedGraftError;
-
-    fn try_from(error: PlacedGraftError) -> Result<Self, PlacedGraftError> {
-        match error {
-            PlacedGraftError::Move(moved) => Ok(moved),
-            graft @ PlacedGraftError::Graft(_) => Err(graft),
-        }
-    }
-}
-
-impl From<BooleanError> for PlacedGraftError {
-    fn from(error: BooleanError) -> Self {
-        Self::Graft(error)
-    }
-}
-
-/// **The one door that grafts a placed source into an aggregate**:
-/// `src`'s body where its seat is the aggregate's frame, else its data
-/// moved through the seat's motion and the session box asked of the
-/// image by the one move-and-ask (`finish::moved_and_asked`, the ask
-/// logged as a move of what `src` is held as logs it:
-/// [`crate::HeldKind::move_logs_its_ask`]), then grafted beside what
-/// `dst` holds ([`crate::graft_disjoint_all_keyed`]). The image is the
-/// aggregate's data, so its placement is asked here, by the door that
-/// places it. The aggregate's own finish decides the rest. Every gather
-/// of placed copies into one body in `editor-core` (the `⊔`, a
-/// distribute's assembly, a product) grafts through it; step-import's
-/// instance loop does not yet
-/// (`work/onehome/step-import-instances-graft-through-the-placed-door.md`).
-///
-/// # Errors
-///
-/// [`PlacedGraftError::Move`]: the map refused, or the image is past the
-/// session box. [`PlacedGraftError::Graft`]: the graft's own refusal,
-/// `dst` deep-unchanged.
-// pcurve-posture: Transfers — the graft — see `graft_disjoint_all_keyed`; a placed source's image
-// is its data under a proper motion, which carries every pcurve row unchanged (a chart image is a
-// parameter-space fact), then grafted
-// tier1: survives — sugar over an asserting operator: moves the source into a fresh image (a new
-// body, `dst` untouched), then calls `graft_disjoint_all_keyed` on `dst` — same body, same
-// assertion
-pub fn graft_placed<T: geom_core::Decide + crate::AtRestPolicy>(
-    dst: &mut Body<T>,
-    src: crate::Seat<'_, T>,
-    held: crate::HeldKind,
-    tol: geom_core::Tol,
-) -> Result<crate::GraftKeys, PlacedGraftError> {
-    let Some(motion) = src.motion() else {
-        return crate::graft_disjoint_all_keyed(dst, src.body()).map_err(PlacedGraftError::Graft);
-    };
-    let image = crate::finish::moved_and_asked(
-        src.body(),
-        &crate::Isometry::Proper(*motion),
-        held.move_logs_its_ask::<T>(),
-        tol,
-    )
-    .map_err(PlacedGraftError::Move)?;
-    crate::graft_disjoint_all_keyed(dst, &image).map_err(PlacedGraftError::Graft)
-}
-
 /// [`graft_solids_disjoint`] onto destination solids minted here, one per
 /// source solid in source order, each carrying its source solid's
 /// record forwarded like every other record (module docs). Returns the
@@ -1171,10 +1104,6 @@ mod placed_rows {
     use crate::body::Body;
     use crate::fixtures::deep_snapshot;
 
-    fn cube(tol: Tol) -> Body<f64> {
-        crate::test_support_fixtures::declined_cube::<f64>(tol).body
-    }
-
     /// **The source's motion off every axis**, and the source, a brick.
     fn placed_source(tol: Tol) -> (Body<f64>, geom_core::RigidMotion<f64>) {
         let band = geom_core::Band::linear(tol).unwrap();
@@ -1208,7 +1137,7 @@ mod placed_rows {
     }
 
     /// **A placed source grafts what a move then a graft grafted, to the
-    /// bit, its log included** ([`super::graft_placed`]): a finished
+    /// bit, its log included** ([`crate::Assembled::graft_finished`]): a finished
     /// brick moved by a rigid motion off every axis
     /// ([`crate::FinishedBody::moved`]) and grafted, against the brick
     /// grafted through its seat at that motion as a finished body. The
@@ -1224,24 +1153,18 @@ mod placed_rows {
         let tol = Tol::witness();
         let (source, motion) = placed_source(tol);
         let finished = crate::finish(crate::Built::of(source.clone()), tol).unwrap();
-        let mut today = cube(tol);
+        let mut today = crate::Assembled::<f64>::new();
         let scope = geom_core::k_stats::Bracket::open();
         let moved = finished.moved(&motion, tol).unwrap();
-        let today_keys = crate::graft_disjoint_all_keyed(&mut today, &moved).unwrap();
+        let today_keys = today.graft_finished(&moved, None, tol).unwrap();
         let today_log = scope.finish();
-        let mut placed = cube(tol);
+        let mut placed = crate::Assembled::<f64>::new();
         let scope = geom_core::k_stats::Bracket::open();
-        let placed_keys = super::graft_placed(
-            &mut placed,
-            crate::Seat::at(&source, motion),
-            crate::HeldKind::Finished,
-            tol,
-        )
-        .unwrap();
+        let placed_keys = placed.graft_finished(&finished, Some(motion), tol).unwrap();
         let placed_log = scope.finish();
         assert_eq!(
-            deep_snapshot(&placed),
-            deep_snapshot(&today),
+            deep_snapshot(placed.body()),
+            deep_snapshot(today.body()),
             "the placed graft's aggregate is the moved-then-grafted one, to the bit"
         );
         same_bridge(&source, &placed_keys, &today_keys);
@@ -1258,32 +1181,23 @@ mod placed_rows {
     fn a_placed_leafs_ask_is_held_off_the_log_and_its_refusal_is_not() {
         let tol = Tol::witness();
         let (source, motion) = placed_source(tol);
-        let mut placed = cube(tol);
+        let leaf = <f64 as crate::AtRestPolicy>::leaf(crate::Built::of(source), tol).unwrap();
+        let mut placed = crate::Assembled::<f64>::new();
         let scope = geom_core::k_stats::Bracket::open();
-        super::graft_placed(
-            &mut placed,
-            crate::Seat::at(&source, motion),
-            crate::HeldKind::Leaf,
-            tol,
-        )
-        .unwrap();
+        placed.graft_leaf(&leaf, Some(motion), tol).unwrap();
         assert_eq!(scope.finish(), geom_core::k_stats::Recorded::default());
         let far = geom_core::RigidMotion::translation(geom_core::Vec3::new(2e3, 0.0, 0.0)).unwrap();
         let scope = geom_core::k_stats::Bracket::open();
-        let refused = super::graft_placed(
-            &mut placed,
-            crate::Seat::at(&source, far),
-            crate::HeldKind::Leaf,
-            tol,
-        );
+        let refused = placed.graft_leaf(&leaf, Some(far), tol);
         assert!(
             matches!(
                 refused,
-                Err(super::PlacedGraftError::Move(
+                Err(crate::AssembleError::Graft(super::PlacedGraftError::Move(
                     crate::MoveError::NotFinished(_)
-                ))
+                )))
             ),
-            "{refused:?}"
+            "{:?}",
+            refused.map(drop)
         );
         assert!(
             scope

@@ -439,8 +439,9 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
     /// # Errors
     ///
     /// [`AssembleError`].
-    // pcurve-posture: Transfers — an arrival grafted into a `⊔`'s aggregate — see `graft_placed`
-    // tier1: survives — sugar over an asserting operator: calls `graft_placed` on the aggregate it
+    // pcurve-posture: Transfers — an arrival grafted into a `⊔`'s aggregate — its placed image
+    // (`placed_image`) carries every pcurve row of a proper motion unchanged, then grafted
+    // tier1: survives — sugar over an asserting operator: calls `graft_disjoint_all_keyed` on the aggregate it
     // holds — same body, same assertion; the records it carries beside are no part of the body
     pub fn graft_finished(
         &mut self,
@@ -451,7 +452,8 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         let image = motion
             .map(|m| arrival.placed_image(&m, HeldKind::Finished.move_logs_its_ask::<T>(), tol))
             .transpose()
-            .map_err(|e| AssembleError::Graft(e.into()))?;
+            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
+            .map_err(|e| AssembleError::Graft(crate::boolean::PlacedGraftError::Move(e)))?;
         let keys = self.graft(image.as_ref().unwrap_or(&**arrival), arrival.records())?;
         self.keep(arrival, arrival.kept_verdict(KernelOnly(())), motion, &keys);
         Ok(keys)
@@ -465,8 +467,9 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
     /// # Errors
     ///
     /// [`AssembleError`].
-    // pcurve-posture: Transfers — an arrival grafted into a `⊔`'s aggregate — see `graft_placed`
-    // tier1: survives — sugar over an asserting operator: calls `graft_placed` on the aggregate it
+    // pcurve-posture: Transfers — an arrival grafted into a `⊔`'s aggregate — its placed image
+    // (`placed_image`) carries every pcurve row of a proper motion unchanged, then grafted
+    // tier1: survives — sugar over an asserting operator: calls `graft_disjoint_all_keyed` on the aggregate it
     // holds — same body, same assertion; the records it carries beside are no part of the body
     pub fn graft_leaf(
         &mut self,
@@ -477,7 +480,8 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         let image = motion
             .map(|m| arrival.placed_image(&m, HeldKind::Leaf.move_logs_its_ask::<T>(), tol))
             .transpose()
-            .map_err(|e| AssembleError::Graft(e.into()))?;
+            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
+            .map_err(|e| AssembleError::Graft(crate::boolean::PlacedGraftError::Move(e)))?;
         let keys = self.graft(image.as_ref().unwrap_or(&**arrival), arrival.records())?;
         // Carried only where every lane's leaf is a finished body, so
         // every lane carries it; its held finish record is relogged here,
@@ -537,7 +541,8 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
             .max()
             .map_or(0, |last| last.saturating_add(1));
         let keys = crate::graft_disjoint_all_keyed(&mut self.body, body)
-            .map_err(|e| AssembleError::Graft(e.into()))?;
+            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
+            .map_err(|e| AssembleError::Graft(crate::boolean::PlacedGraftError::Graft(e)))?;
         let carried = records
             .carried_from(arrival)
             .rekeyed(&self.body, |cell| match cell {
@@ -706,7 +711,8 @@ pub trait FinishedBody:
     /// **Whether this body, standing under `motion`, is in the session
     /// box** ([`session_box_at`]): the question a placement asks of where
     /// a copy stands, with no body moved. Asked of the body that holds the
-    /// verdict: at a dual, the base's ([`crate::OverBase`]).
+    /// verdict: at a dual, the base's ([`crate::OverBase`]). No default:
+    /// each finished type says which body it asks.
     ///
     /// # Errors
     ///
@@ -715,9 +721,7 @@ pub trait FinishedBody:
         &self,
         motion: &geom_core::RigidMotion<Self::Scalar>,
         tol: Tol,
-    ) -> Result<(), MoveError> {
-        session_box_at(self, motion, tol)
-    }
+    ) -> Result<(), MoveError>;
 
     /// **Its image under `motion`, the session box asked of it**: what a
     /// graft places, `logged` as [`HeldKind::move_logs_its_ask`] says. The
@@ -733,9 +737,7 @@ pub trait FinishedBody:
         motion: &geom_core::RigidMotion<Self::Scalar>,
         logged: bool,
         tol: Tol,
-    ) -> Result<Body<Self::Scalar>, MoveError> {
-        moved_and_asked(self, &crate::Isometry::Proper(*motion), logged, tol)
-    }
+    ) -> Result<Body<Self::Scalar>, MoveError>;
 
     /// **Whether [`Self::moved_by`]'s ask reaches the node's verdict
     /// log** ([`moved_and_asked`]): at `AtRestBody` always, the finish
@@ -847,6 +849,19 @@ impl<T: AtRestPolicy<Finished = Self>> FinishedBody for AtRestBody<T> {
 
     fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
         AtRestBody::moved_by(self, iso, tol)
+    }
+
+    fn asked_at(&self, motion: &geom_core::RigidMotion<T>, tol: Tol) -> Result<(), MoveError> {
+        session_box_of(self, motion, tol)
+    }
+
+    fn placed_image(
+        &self,
+        motion: &geom_core::RigidMotion<T>,
+        logged: bool,
+        tol: Tol,
+    ) -> Result<Body<T>, MoveError> {
+        moved_and_asked(self, &crate::Isometry::Proper(*motion), logged, tol)
     }
 }
 
@@ -1413,6 +1428,13 @@ impl HeldKind {
 /// [`MoveError::Map`] where the data map refuses; [`MoveError::NotFinished`]
 /// holding the session box's finding, or the band's, or completion's
 /// refusal of a row the image derives again.
+///
+/// Its callers are `AtRestBody`'s and `Replay`'s own moves and placed
+/// images, neither of which a dual holds (an `AtRestBody` is made only by
+/// a certifying finish, a `Replay` is a box scalar's leaf); a bound saying
+/// so cannot be spelled on their generic impls, whose `T: AtRestPolicy`
+/// does not imply it. A dual's pair moves and places through its base
+/// ([`crate::OverBase`]).
 pub(crate) fn moved_and_asked<T: AtRestPolicy>(
     body: &Body<T>,
     iso: &crate::Isometry<T>,
@@ -1475,7 +1497,22 @@ pub(crate) fn asked_after_isometry<T: geom_brep::ScalarLanes>(
 /// [`MoveError::Map`] where the motion does not map a carrier;
 /// [`MoveError::NotFinished`] holding each such family's finding, or the
 /// band's.
-pub fn session_box_at<T: geom_brep::ScalarLanes>(
+pub fn session_box_at<T: geom_brep::ScalarLanes + geom_core::Decide<Value = T>>(
+    own: &Body<T>,
+    motion: &geom_core::RigidMotion<T>,
+    tol: Tol,
+) -> Result<(), MoveError> {
+    session_box_of(own, motion, tol)
+}
+
+/// [`session_box_at`] at any scalar: the body of the asks a finished body
+/// or a leaf makes of itself ([`FinishedBody::asked_at`]). Its callers
+/// are `AtRestBody`'s and `Replay`'s own: an `AtRestBody` is made only by
+/// a certifying finish, and a `Replay` is a box scalar's leaf, neither of
+/// which carries a tangent; the bound that says so on the pub door cannot
+/// be spelled on their generic impls, whose `T: AtRestPolicy` does not
+/// imply it. A dual's pair asks its base ([`crate::OverBase`]).
+pub(crate) fn session_box_of<T: geom_brep::ScalarLanes>(
     own: &Body<T>,
     motion: &geom_core::RigidMotion<T>,
     tol: Tol,
@@ -1618,7 +1655,8 @@ pub trait LeafBody:
     /// **Whether this body, standing under `motion`, is in the session
     /// box** ([`session_box_at`]): the question a placement asks of where
     /// a copy stands, with no body moved. Asked of the body that holds the
-    /// verdict: at a dual, the base's ([`crate::OverBase`]).
+    /// verdict: at a dual, the base's ([`crate::OverBase`]). No default:
+    /// each finished type says which body it asks.
     ///
     /// # Errors
     ///
@@ -1627,9 +1665,7 @@ pub trait LeafBody:
         &self,
         motion: &geom_core::RigidMotion<Self::Scalar>,
         tol: Tol,
-    ) -> Result<(), MoveError> {
-        session_box_at(self, motion, tol)
-    }
+    ) -> Result<(), MoveError>;
 
     /// **Its image under `motion`, the session box asked of it**: what a
     /// graft places, `logged` as [`HeldKind::move_logs_its_ask`] says. The
@@ -1645,9 +1681,7 @@ pub trait LeafBody:
         motion: &geom_core::RigidMotion<Self::Scalar>,
         logged: bool,
         tol: Tol,
-    ) -> Result<Body<Self::Scalar>, MoveError> {
-        moved_and_asked(self, &crate::Isometry::Proper(*motion), logged, tol)
-    }
+    ) -> Result<Body<Self::Scalar>, MoveError>;
 
     /// **Whether a move of this leaf logs its session-box ask** on the
     /// node's verdict log, where the move asks alone
@@ -1714,6 +1748,19 @@ impl<T: AtRestPolicy<Leaf = Self>> LeafBody for AtRestBody<T> {
             .map(|image| image.at_the_bar_of(self))
             .map_err(MoveError::NotFinished)
     }
+
+    fn asked_at(&self, motion: &geom_core::RigidMotion<T>, tol: Tol) -> Result<(), MoveError> {
+        session_box_of(self, motion, tol)
+    }
+
+    fn placed_image(
+        &self,
+        motion: &geom_core::RigidMotion<T>,
+        logged: bool,
+        tol: Tol,
+    ) -> Result<Body<T>, MoveError> {
+        moved_and_asked(self, &crate::Isometry::Proper(*motion), logged, tol)
+    }
 }
 
 impl<T: AtRestPolicy<Leaf = Self>> LeafBody for Replay<T> {
@@ -1730,6 +1777,19 @@ impl<T: AtRestPolicy<Leaf = Self>> LeafBody for Replay<T> {
 
     fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
         Replay::moved_by(self, iso, tol)
+    }
+
+    fn asked_at(&self, motion: &geom_core::RigidMotion<T>, tol: Tol) -> Result<(), MoveError> {
+        session_box_of(self, motion, tol)
+    }
+
+    fn placed_image(
+        &self,
+        motion: &geom_core::RigidMotion<T>,
+        logged: bool,
+        tol: Tol,
+    ) -> Result<Body<T>, MoveError> {
+        moved_and_asked(self, &crate::Isometry::Proper(*motion), logged, tol)
     }
 }
 

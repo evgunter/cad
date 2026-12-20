@@ -11,12 +11,29 @@
 //! structure read the dual body, through [`OverBase`]'s `Deref` (the
 //! supertrait every scalar's finished body and leaf share,
 //! [`FinishedBody`], [`LeafBody`]). Every verdict, fact and record is the
-//! base's: [`FinishedBody::kept_verdict`] is `None` at the pair; its
-//! records, its recital, its census and its flush are the base's; the
-//! session box a placement or a graft asks of it is asked of the base
-//! ([`FinishedBody::asked_at`], [`FinishedBody::placed_image`]); its move
-//! is the base's move. The dual body holds no certificate: an edge's and
-//! a chart row's are empty by type at a dual ([`geom_core::Real::Carries`]).
+//! base's, and these are held by type:
+//!
+//! - [`FinishedBody::kept_verdict`] is `None` at the pair; its records,
+//!   its recital, its census and its flush are the base's.
+//! - The session box a placement or a graft asks of a finished body or a
+//!   leaf goes through [`FinishedBody::asked_at`] and
+//!   [`FinishedBody::placed_image`] (and their [`LeafBody`] twins), which
+//!   have no default: the pair answers from its base. The box's pub door
+//!   ([`crate::session_box_at`]) is bounded on a scalar that carries no
+//!   tangent (`Decide<Value = T>`), so a dual body off the pair's `Deref`
+//!   cannot be handed to it. By convention only: its crate-internal body
+//!   and the move-and-ask, whose callers are `AtRestBody`'s and `Replay`'s
+//!   own impls (neither held by a dual), where the bound cannot be
+//!   spelled on their generic impls.
+//! - The edge door's box decision reads the value of its reach
+//!   (`geom_brep::session_box::past_the_box_as`), at a dual the base's.
+//! - Its move is the base's move.
+//! - The dual body holds no certificate: an edge's and a chart row's are
+//!   empty by type at a dual ([`geom_core::Real::Carries`]).
+//!
+//! No row tells the base's ask from one asked of the dual body: both
+//! decide on the value channel, so no fixture makes them differ. What
+//! keeps the ask the base's is the type above, not a row.
 //!
 //! **Decided on the dual body, before any copy**: tiers 1 and 2 (closed,
 //! referentially whole), which read topology the copy keeps key for key,
@@ -65,10 +82,13 @@ use crate::props::AtRestPolicy;
 /// **A dual body with its base scalar's finished body or leaf beside it**:
 /// `S` is the dual scalar, `B` the base's [`AtRestPolicy::Finished`] (a
 /// dual's finished body) or its [`AtRestPolicy::Leaf`] (a dual's leaf).
-/// Made in this module alone, by [`OverBase::over_copy`] from a dual body
-/// (its base the base's own over its copy), or from a pair by a step of
-/// the pair's own base ([`OverBase::stepped`]), so no pair holds two
-/// unrelated halves.
+/// No pair is formed outside this module: from a dual body by
+/// [`OverBase::over_copy`] (its base the base's own over its copy), from
+/// a pair by a step of the pair's own base ([`OverBase::stepped`], and
+/// the census's and the move's literals, each over the pair's own dual
+/// body), and from a dual graft by the base's gate over its copy, each
+/// pair over the graft's one dual body. So no pair holds two unrelated
+/// halves.
 pub struct OverBase<S: Real, B> {
     dual: Arc<Body<S>>,
     base: Arc<B>,
@@ -408,15 +428,24 @@ fn moved_pair<S: AtRestPolicy, B>(
     })
 }
 
-/// The image a graft places: the base's placed image asked (and dropped),
-/// the dual body mapped beside it.
+/// The image a graft places: the session box asked of the base standing
+/// under the motion (no base image built), its record relogged as the
+/// base's placed image would relog it (`logged`, or a refusal), and the
+/// dual body mapped beside it.
 fn placed_dual<S: AtRestPolicy, B>(
     pair: &OverBase<S, B>,
     motion: &RigidMotion<S>,
+    logged: bool,
     tol: Tol,
-    base_placed: impl FnOnce(&B, &RigidMotion<S::Value>) -> Result<Body<S::Value>, MoveError>,
+    base_asked: impl FnOnce(&B, &RigidMotion<S::Value>) -> Result<(), MoveError>,
 ) -> Result<Body<S>, MoveError> {
-    base_placed(&pair.base, &base_motion(motion))?;
+    let scope = geom_core::k_stats::Bracket::open();
+    let asked = base_asked(&pair.base, &base_motion(motion));
+    let record = scope.finish();
+    if asked.is_err() || logged {
+        geom_core::k_stats::relog(&record);
+    }
+    asked?;
     moved_dual(&pair.dual, &crate::Isometry::Proper(*motion), tol)
 }
 
@@ -464,12 +493,14 @@ where
         logged: bool,
         tol: Tol,
     ) -> Result<Body<S>, MoveError> {
-        placed_dual(self, motion, tol, |base, at| {
-            base.placed_image(at, logged, tol)
-        })
+        placed_dual(self, motion, logged, tol, |base, at| base.asked_at(at, tol))
     }
 }
 
+/// The leaf's twin of the finished pair's impl above: `B` is the base's
+/// leaf here, whose methods are [`LeafBody`]'s and not
+/// [`FinishedBody`]'s, so each delegation is spelled once per trait over
+/// the shared helpers (`moved_pair`, `placed_dual`, `base_motion`).
 impl<S, B> LeafBody for OverBase<S, B>
 where
     B: LeafBody,
@@ -501,9 +532,7 @@ where
         logged: bool,
         tol: Tol,
     ) -> Result<Body<S>, MoveError> {
-        placed_dual(self, motion, tol, |base, at| {
-            base.placed_image(at, logged, tol)
-        })
+        placed_dual(self, motion, logged, tol, |base, at| base.asked_at(at, tol))
     }
 }
 
@@ -743,12 +772,10 @@ mod rows {
         };
         let mut gather = crate::Assembled::<T>::new();
         let grafted = match gather.graft_finished(&finished, Some(far), tol()) {
-            Err(crate::AssembleError::Graft(refused)) => {
-                match crate::MoveError::try_from(refused) {
-                    Ok(crate::MoveError::NotFinished(found)) => found.into_findings(),
-                    other => panic!("the graft refuses in the box: {other:?}"),
-                }
-            }
+            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
+            Err(crate::AssembleError::Graft(crate::boolean::PlacedGraftError::Move(
+                crate::MoveError::NotFinished(found),
+            ))) => found.into_findings(),
             other => panic!("the graft refuses in the box: {:?}", other.map(drop)),
         };
         (asked, grafted)
