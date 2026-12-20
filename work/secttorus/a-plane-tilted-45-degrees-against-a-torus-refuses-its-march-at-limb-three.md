@@ -2,12 +2,12 @@
 id: a-plane-tilted-45-degrees-against-a-torus-refuses-its-march-at-limb-three
 kind: issue
 title: A plane tilted exactly 45° against a torus's axis refuses its plane × torus march at limb 3 with an unclassifiable margin, in all six ops at every ε
-status: dispatched
+status: closed
+closed: 2026-12-20
 opened: 2026-12-17
 priority: P0
 cost: H
 refs: [c5-plane-torus-cone-cylinder-arms]
-branch: secttorus/tilt-45-march
 ---
 
 
@@ -38,3 +38,7 @@ A plane at 45° to a torus's axis is normal geometry, and union, intersect and s
 ## Done when
 
 The six ops build at 45° at the three ε, on both tori, with their volumes checked against the quadrature, and the cause is named and fixed where it lies rather than skirted for this pose.
+
+## Closed (2026-12-20, PR 9541)
+
+The ℝ³ one-arc walk now counts a simple crossing of a box's boundary on an edge, at a corner or on a cut of its own (a fold of the boundary across it), and one root once. The donut and the (1, 0.6) torus at exactly 45° build all six ops at 1e-6 and the default ε, through the centre and off it, with volumes against quadrature. At 1e-12 the donut builds; the (1, 0.6) torus stands down at ring homing past a certified march, which is `a-tilted-plane-against-a-donut-refuses-ring-homing-uncrossable-at-1e-12` (P2), not this row. The walk's remaining residue (a crossing a hair off an edge it does not cross stalls) is on ssiarith's slate.
