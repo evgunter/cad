@@ -1428,6 +1428,8 @@ mod spiric_rim;
 mod spline_spiric_operands;
 #[path = "spline_subtract_intersect_census.rs"]
 mod spline_subtract_intersect_census;
+#[path = "a_lone_flipped_spline_face_is_refused_at_it.rs"]
+mod a_lone_flipped_spline_face_is_refused_at_it;
 
 #[path = "shell7_r1_diff.rs"]
 mod shell7_r1_diff;

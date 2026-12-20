@@ -1574,3 +1574,167 @@ mod refine_rows {
         assert!(answered > 0, "the search refined no row");
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod chart_side_rows {
+    use geom_core::{Interval, Sign};
+
+    use super::{ChartSideUnread, Node, Piece, SplineTrimGap, signed_area_sign};
+
+    type P = [f64; 2];
+
+    fn node(p: P, w: f64) -> Node<f64> {
+        [p[0] * w, p[1] * w, w]
+    }
+
+    fn seg(a: P, b: P) -> Piece<f64> {
+        Piece::segment(node(a, 1.0), node(b, 1.0))
+    }
+
+    /// The rational quadratic from `a` to `b` with the middle control
+    /// point `c` at weight `w`.
+    fn conic(a: P, c: P, b: P, w: f64) -> Piece<f64> {
+        Piece {
+            net: vec![node(a, 1.0), node(c, w), node(b, 1.0)],
+        }
+    }
+
+    /// The chain run the other way.
+    fn reversed(chain: &[Piece<f64>]) -> Vec<Piece<f64>> {
+        chain.iter().rev().cloned().map(Piece::reversed).collect()
+    }
+
+    /// The same chain with every node an enclosure a hair wide.
+    fn widened(chain: &[Piece<f64>]) -> Vec<Piece<Interval>> {
+        chain
+            .iter()
+            .map(|p| Piece {
+                net: p
+                    .net
+                    .iter()
+                    .map(|h| h.map(|x| Interval::from_bounds(x - 1e-12, x + 1e-12)))
+                    .collect(),
+            })
+            .collect()
+    }
+
+    /// The unit circle about `(cx, cy)`, counterclockwise, as four
+    /// rational quadratic quarter arcs.
+    fn disc(cx: f64, cy: f64, r: f64) -> Vec<Piece<f64>> {
+        let w = core::f64::consts::FRAC_1_SQRT_2;
+        let at = |x: f64, y: f64| [cx + r * x, cy + r * y];
+        vec![
+            conic(at(1.0, 0.0), at(1.0, 1.0), at(0.0, 1.0), w),
+            conic(at(0.0, 1.0), at(-1.0, 1.0), at(-1.0, 0.0), w),
+            conic(at(-1.0, 0.0), at(-1.0, -1.0), at(0.0, -1.0), w),
+            conic(at(0.0, -1.0), at(1.0, -1.0), at(1.0, 0.0), w),
+        ]
+    }
+
+    /// **A chain's side is its signed area's sign, counterclockwise
+    /// positive, at both scalars**: a square of segments, and a disc of
+    /// four rational quarter arcs whose lune bounds (four unit boxes)
+    /// outweigh its chord polygon (the inscribed square, area 2) until
+    /// the arcs are halved.
+    ///
+    /// *Breaks if* the convention is turned round, or a curved chain is
+    /// answered off its first enclosure rather than halved.
+    #[test]
+    fn a_counterclockwise_chain_reads_positive_and_its_reverse_negative() {
+        let square = vec![
+            seg([0.0, 0.0], [1.0, 0.0]),
+            seg([1.0, 0.0], [1.0, 1.0]),
+            seg([1.0, 1.0], [0.0, 1.0]),
+            seg([0.0, 1.0], [0.0, 0.0]),
+        ];
+        for (name, chain) in [("square", square), ("disc", disc(0.25, -0.5, 1.0))] {
+            assert_eq!(
+                signed_area_sign(chain.clone()),
+                Ok(Sign::Positive),
+                "{name}, f64"
+            );
+            assert_eq!(
+                signed_area_sign(reversed(&chain)),
+                Ok(Sign::Negative),
+                "{name} reversed, f64"
+            );
+            assert_eq!(
+                signed_area_sign(widened(&chain)),
+                Ok(Sign::Positive),
+                "{name}, Interval"
+            );
+            assert_eq!(
+                signed_area_sign(widened(&reversed(&chain))),
+                Ok(Sign::Negative),
+                "{name} reversed, Interval"
+            );
+        }
+    }
+
+    /// **The lune is read, not only the chords.** A chain whose chord
+    /// polygon is a clockwise sliver (area `−0.05`) and whose one curved
+    /// piece bulges `2/3` of area the other way: the chain is
+    /// counterclockwise (area `+0.617`), and its reverse clockwise.
+    ///
+    /// *Breaks if* the sign is read off the chord polygon with no lune
+    /// term, which answers `Negative` on the first enclosure.
+    #[test]
+    fn a_chain_whose_chords_wind_against_its_area_reads_its_area() {
+        let chain = vec![
+            conic([0.0, 0.0], [2.0, 0.5], [0.0, 1.0], 1.0),
+            seg([0.0, 1.0], [0.1, 0.5]),
+            seg([0.1, 0.5], [0.0, 0.0]),
+        ];
+        assert_eq!(signed_area_sign(chain.clone()), Ok(Sign::Positive));
+        assert_eq!(signed_area_sign(reversed(&chain)), Ok(Sign::Negative));
+        assert_eq!(signed_area_sign(widened(&chain)), Ok(Sign::Positive));
+    }
+
+    /// **A hole is subtracted once.** A counterclockwise disc of area
+    /// `4π` with a clockwise disc of area `π·1.9²` inside it (net
+    /// `+0.39π`) reads the outer chain's side, and the same two chains
+    /// both reversed read the other.
+    ///
+    /// *Breaks if* a ring's chain enters the sum twice (the net turns
+    /// negative).
+    #[test]
+    fn a_ring_enters_the_area_once_with_its_own_winding() {
+        let mut face = disc(0.0, 0.0, 2.0);
+        face.extend(reversed(&disc(0.0, 0.0, 1.9)));
+        assert_eq!(signed_area_sign(face.clone()), Ok(Sign::Positive));
+        assert_eq!(signed_area_sign(widened(&face)), Ok(Sign::Positive));
+        // The same two chains with the outer one reversed too is the
+        // inverted face.
+        let mut inverted = reversed(&disc(0.0, 0.0, 2.0));
+        inverted.extend(disc(0.0, 0.0, 1.9));
+        assert_eq!(signed_area_sign(inverted), Ok(Sign::Negative));
+    }
+
+    /// **What reads no side says why, and is never a sign**: a chain
+    /// that bounds no area, straight (out and back) or curved (an arc
+    /// and its reverse, halved to the cap), is undecided; a weight not
+    /// shown positive has no box.
+    ///
+    /// *Breaks if* an enclosure holding zero is answered as a sign, or
+    /// a zero weight is divided by.
+    #[test]
+    fn a_chain_bounding_no_area_and_a_zero_weight_read_no_side() {
+        let back = vec![seg([0.0, 0.0], [1.0, 0.5]), seg([1.0, 0.5], [0.0, 0.0])];
+        assert_eq!(signed_area_sign(back), Err(ChartSideUnread::Undecided));
+        let arc = conic([0.0, 0.0], [1.0, 1.0], [2.0, 0.0], 0.75);
+        let there_and_back = vec![arc.clone(), arc.clone().reversed()];
+        assert_eq!(
+            signed_area_sign(there_and_back),
+            Err(ChartSideUnread::Undecided)
+        );
+        let unweighted = vec![
+            conic([0.0, 0.0], [1.0, 1.0], [2.0, 0.0], 0.0),
+            seg([2.0, 0.0], [0.0, 0.0]),
+        ];
+        assert_eq!(
+            signed_area_sign(unweighted),
+            Err(ChartSideUnread::Chain(SplineTrimGap::NoBox))
+        );
+    }
+}
