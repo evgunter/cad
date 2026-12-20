@@ -1,0 +1,18 @@
+---
+id: main-red-a-dual-interval-copy-out-row-overflows-its-test-threads-stack
+kind: issue
+title: sweep's review_copy_out_1::three_dual_interval_bodies_copy_out_to_their_interval_builds overflows the default test-thread stack in a plain local debug build (green at the gate's profile)
+status: open
+opened: 2026-12-19
+priority: P3
+cost: M
+---
+
+
+Found by `boxfinish/two-doors` (PR 9104) when it ran its rows after merging main, in a plain local debug build: every crate at opt-level 0 and `RUST_MIN_STACK` unset. There, `cargo nextest run -p sweep -E 'test(three_dual_interval_bodies_copy_out_to_their_interval_builds)'` aborts with `has overflowed its stack` (SIGABRT) in 0.7 s, at `origin/main` `eb7d6574d6` (a clean worktree) and on the PR's head alike. With `RUST_MIN_STACK=67108864` the same build passes it in 2.0 s.
+
+**It is not red at the gate.** The gate's profile builds the libraries at opt-level 1, the integration binaries at opt-level 0, and sets `RUST_MIN_STACK=8388608` (`.github/workflows/ci.yml:433-465`). The row passes there on both trees, and on the PR's hosted run (0.198 s). PR 9104's two reviewers measured both trees at that profile.
+
+So the cost is to a local run at the plain dev profile: the row needs more than the default test-thread stack at `Dual<Interval>` with nothing optimised. What path is that deep is not measured. Nor is when it outgrew the default.
+
+**Owed.** Either say in the workspace's test notes that local runs take the gate's `RUST_MIN_STACK`, or find the deep path and shorten it.

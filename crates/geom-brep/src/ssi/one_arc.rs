@@ -1727,7 +1727,7 @@ mod tests {
         };
         let none = |_| None;
         let (revalued, _) = with_session(budget, || {
-            let pc = across(0.25, 2).map_scalar(S::from_f64);
+            let pc = across(0.25, 2).fixture_at(S::from_f64);
             let p = super::pcurve_at(&pc, 0.3).expect("0.3 is on the pcurve");
             (revalue(p.x.node(), &none), revalue(p.y.node(), &none))
         });

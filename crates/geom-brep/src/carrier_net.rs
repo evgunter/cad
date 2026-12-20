@@ -164,15 +164,7 @@ fn harmonic<T: CertifiedBounds>(carrier: &Curve3<T>, frame: Option<&Frame>) -> O
     let vc = |v: Vec3<Interval>| frame.map_or(v, |f| f.vector(v));
     match carrier {
         Curve3::Circle(_) | Curve3::Ellipse(_) => {
-            let lifted = match carrier {
-                Curve3::Circle(c) => {
-                    Curve3::Circle(c.map_scalar(|at| at.map_scalar(i), &geom_core::lift::Certified))
-                }
-                Curve3::Ellipse(e) => Curve3::Ellipse(
-                    e.map_scalar(|at| at.map_scalar(i), &geom_core::lift::Certified),
-                ),
-                _ => return None,
-            };
+            let lifted = geom_core::scalar_map::Reads::read_brackets(carrier);
             let position = lifted.conic()?.position();
             let (origin, axes) = frame.map_or_else(
                 || {
@@ -196,10 +188,10 @@ fn harmonic<T: CertifiedBounds>(carrier: &Curve3<T>, frame: Option<&Frame>) -> O
             let major_radius = ring.major_radius();
             let minor_radius = ring.minor_radius();
             // The axes at the enclosure scalar as the frame's lift there
-            // gives them (`Frame::map_scalar`): the rotation the stated
+            // gives them (`Frame`'s walk): the rotation the stated
             // frame names, enclosed, as the conic arm reads its axes.
             let center = frame.origin();
-            let lifted = frame.map_scalar(i);
+            let lifted = geom_core::scalar_map::Reads::read_brackets(frame);
             let (axis, u_ref) = (lifted.axis(), lifted.u_ref());
             let (minor, offset) = (i(minor_radius), i(*offset));
             Some(Harmonic::Spiric(Box::new(Placed {
@@ -999,6 +991,7 @@ fn enclosing_net<T: CertifiedBounds>(
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use geom_core::scalar_map::Included as _;
     /// **The basis memo keys on certification** (the dual review's
     /// MINOR on its key). A spiric whose major radius does not certify
     /// (`Trv`, a domain violation upstream) with the same bracket ends as
@@ -1151,11 +1144,7 @@ mod tests {
             },
         ];
         for carrier in carriers {
-            let h = harmonic(
-                &carrier.map_scalar::<geom_core::Interval>(geom_core::lift::Embed),
-                None,
-            )
-            .unwrap();
+            let h = harmonic(&carrier.included::<geom_core::Interval>(), None).unwrap();
             for (a, b) in [(0.0, 0.19), (0.4, 0.61), (2.9, 3.1), (0.4, 0.61)] {
                 let got: Vec<Vec<(u64, u64)>> = span_bernstein(&h, a, b, ORDER)
                     .iter()
@@ -1355,6 +1344,56 @@ mod tests {
                             );
                         }
                     }
+                }
+            }
+        }
+    }
+
+    /// **A wide carrier's net holds every carrier its brackets hold**
+    /// (PR 9104's review): a circle at `Interval` whose radius is a
+    /// bracket 0.2 wide. Its net ([`super::carrier_net`], through the
+    /// conic's bracket read) holds, inside the hull of its controls, the
+    /// points of the circles at both ends of the radius. Red under a
+    /// bracket read that answers each bracket's middle: the net is then
+    /// the middle circle's alone, and the wider circle's points leave it.
+    #[test]
+    fn a_wide_carriers_net_holds_every_carrier_its_brackets_hold() {
+        let stated = Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(0.75),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        // Every number its point, the radius its bracket.
+        let wide: Curve3<Interval> = stated.fixture_at(geom_core::lift::Stated(|x: f64| {
+            if x == 0.75 {
+                Interval::from_bounds(0.65, 0.85)
+            } else {
+                Interval::from_f64(x)
+            }
+        }));
+        let net = super::carrier_net(&wide, (0.0, 1.0), &[]).unwrap();
+        let (_, _, coords) = net.operand();
+        let hull: Vec<(f64, f64)> = coords
+            .iter()
+            .map(|c| {
+                c.iter()
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+                        (lo.min(x.lo()), hi.max(x.hi()))
+                    })
+            })
+            .collect();
+        for radius in [0.65, 0.85] {
+            for j in 0..=20 {
+                let t = f64::from(j) / 20.0;
+                let p = [radius * t.cos(), radius * t.sin(), 0.0];
+                for (d, (lo, hi)) in hull.iter().enumerate() {
+                    let slack = 8.0 * f64::EPSILON;
+                    assert!(
+                        lo - slack <= p[d] && p[d] <= hi + slack,
+                        "radius {radius} at t = {t}, channel {d}: {} outside [{lo}, {hi}]",
+                        p[d]
+                    );
                 }
             }
         }

@@ -14,6 +14,7 @@
 #![allow(clippy::unwrap_used, clippy::print_stdout, clippy::float_cmp)]
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
+use geom_core::scalar_map::Included as _;
 
 use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 use test_utils::fuzz::Rng;
@@ -98,7 +99,7 @@ fn cases(rng: &mut Rng, n: usize) -> Vec<Case> {
                     let (s0, c0) = t.sin_cos();
                     let e =
                         Ellipse::anchored_at(crate::Frame::new(anchor, axis, toward), sizes, (c0, s0));
-                    let lifted = Curve3::Ellipse(e).map_scalar(geom_core::lift::Embed);
+                    let lifted = Curve3::Ellipse(e).fixture_at(geom_core::lift::Embed);
                     (e, *lifted.as_ellipse().expect("an ellipse lifts to an ellipse"))
                 }
             };
@@ -275,7 +276,7 @@ fn an_arc_held_cover_encloses_its_stored_points_at_interval() {
             Site::Point(q) => Site::Point(ipt(*q)),
             Site::Line(l) => Site::Line(Line {
                 origin: ipt(l.origin),
-                dir: l.dir.map_scalar(Interval::from_f64),
+                dir: l.dir.included::<geom_core::Interval>(),
             }),
         };
         let ranges = sites.map(|s| cover.distance_range(&isite(&s)));

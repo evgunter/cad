@@ -1984,7 +1984,7 @@ mod axis_rows {
         (t0, t1): (f64, f64),
     ) -> (LoopEdge<f64>, LoopEdge<Interval>) {
         let c = Curve3::circle(centre, axis, Size::fixture(radius), u_ref);
-        let ci = c.map_scalar(Embed);
+        let ci = c.fixture_at(Embed);
         (
             LoopEdge::hand_built(c, t0, t1, true, 0, 1),
             LoopEdge::hand_built(
