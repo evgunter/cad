@@ -760,8 +760,10 @@ enum Kept<V> {
 /// refuses a face where the two disagree, before any role is read, and a
 /// face whose side it cannot read is the premise's gap (each arm's
 /// exemptions: `ValidationError::LoopRoleInverted`'s and
-/// `ValidationError::CurvedSenseInverted`'s). So where one
-/// ray reads and another reads differently is a tie-break
+/// `ValidationError::CurvedSenseInverted`'s, the spline reading's
+/// including every wall with a collapsed side,
+/// `work/boxfinish/a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it.md`).
+/// So where one ray reads and another reads differently is a tie-break
 /// the band forbids the instrument to represent (`[verdicts]`). One
 /// verdict is no tie-break: `side_at_infinity_order` is a pair's gap,
 /// geometry, and its other sign moves a ray between reading and refusing

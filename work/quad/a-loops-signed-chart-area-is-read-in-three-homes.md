@@ -29,6 +29,13 @@ is the face's orientation question. It has three spellings:
 - `topo::props::quad_lane`'s `Turn`: the rectangle lane's way round its
   trim rectangle, read off the sides' held lines.
 
+One pair is still spelled twice inside `topo`, below the shared
+decision: `loop_winding`'s `SegmentQ::term` (a planar spline edge's
+bulge enclosure and its length) and `spline_trim`'s `area_terms` (a
+chart piece's chord, its lune bound and its length), each with a lune
+bound of its own. `area_terms`' length bound (`n·(w_max/w_min)²` times
+the longest control leg, after Floater) has no other user.
+
 The two flux-lane readers take the orientation by a different
 arithmetic from the gate's. The trimmed lane also refuses any ring on a
 spline face (`props.rs`, `PropsError::RingOnCurvedFace`), so it cannot

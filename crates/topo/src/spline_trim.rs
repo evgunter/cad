@@ -864,7 +864,8 @@ pub(crate) enum ChartSideUnread {
     /// decide closed, or onto the twin sheet (`Moved`); an image is of a
     /// kind the trim reads no pieces of (`NoPieces`); a node's weight is
     /// not shown positive, or a coordinate has no finite bracket
-    /// (`NoBox`).
+    /// (`NoBox`); the chart's Bézier cells do not cut, so no lever is read
+    /// over them (`NoCells`).
     Chain(SplineTrimGap),
     /// The chart's inf-side lever arms over the loops' window are not
     /// gated positive ([`window_arms`]): a collapsed side or a chart that
@@ -873,17 +874,23 @@ pub(crate) enum ChartSideUnread {
     /// The metered area is decided `Zero`: the region is thinner than the
     /// band, and its traversal encodes no side.
     Thin,
-    /// The metered area's enclosure is still in band at the finest cut:
-    /// the decision escalates.
+    /// The metered area's enclosure is still in band at the finest cut,
+    /// so the decision escalates; or the next cut would hold more than
+    /// [`AREA_PIECES`] pieces.
     Undecided,
 }
 
-/// The pieces a curved piece is cut into at the ladder's count `pieces`
-/// ([`crate::loop_winding::winding_refined`]): the halvings that make
-/// at least that many.
-fn halvings(pieces: usize) -> u32 {
-    pieces.next_power_of_two().trailing_zeros()
-}
+/// The chart ladder's rungs ([`chart_winding`]): how many times each
+/// curved piece is halved at each, coarse to fine. Its own counts, not
+/// the planar ladder's pieces per edge: a rung here doubles every curved
+/// piece of every loop at once.
+const CHART_HALVINGS: [usize; 4] = [4, 7, 10, 13];
+
+/// **The pieces one face's reading may cut its chains into**, in all: a
+/// rung that would hold more reads nothing, so a face whose side is still
+/// in band past it reads `Undecided` (exempt) rather than costing every
+/// curved piece the finest rung's cuts.
+const AREA_PIECES: usize = 1 << 12;
 
 /// **The side of a spline face its loops' traversal encodes**: the sign
 /// of their signed area in the face's chart, Green's `½∮(u dv − v du)`
@@ -957,7 +964,10 @@ pub(crate) fn chart_side<T: Decide>(
 /// A piece's terms ([`chart_winding`]), its nodes read out of homogeneous
 /// form: its chord's signed area; for a curved piece a bound on its
 /// lune's magnitude; and a bound on its length. `None` where a weight is
-/// not shown positive or a coordinate has no finite bracket.
+/// not shown positive or a coordinate has no finite bracket. A piece holds
+/// two nodes or more: `Piece::segment` makes two, and `bezier_pieces`
+/// refuses an image of degree zero, so a Bézier piece holds its degree
+/// plus one.
 fn area_terms(piece: &Piece<Interval>) -> Option<(Interval, Option<Interval>, Interval)> {
     let point = |[x, y, w]: Node<Interval>| -> Option<[Interval; 2]> {
         if !w.structure_positive() {
@@ -974,14 +984,17 @@ fn area_terms(piece: &Piece<Interval>) -> Option<(Interval, Option<Interval>, In
         .iter()
         .map(|&h| point(h))
         .collect::<Option<Vec<_>>>()?;
-    let ([au, av], [bu, bv]) = (*points.first()?, *points.last()?);
+    let [first, .., last] = points.as_slice() else {
+        unreachable!("a piece holds two nodes or more (this fn's doc)")
+    };
+    let ([au, av], [bu, bv]) = (*first, *last);
     let chord = (au * bv - bu * av) * Interval::from_f64(0.5);
     let step = |[pu, pv]: [Interval; 2], [qu, qv]: [Interval; 2]| {
         ((qu - pu).powi(2) + (qv - pv).powi(2)).sqrt()
     };
     let degree = u32::try_from(points.len() - 1).ok()?;
     if degree < 2 {
-        return Some((chord, None, step(points[0], points[1])));
+        return Some((chord, None, step(*first, *last)));
     }
     // The lune between curve and chord lies in the control box, and a
     // point's winding about it is at most `⌈n/2⌉`: a degree-`n` piece
@@ -1046,9 +1059,16 @@ fn chart_winding<S: Decide<Value = S>>(
     let mut cut: Vec<Piece<Interval>> = lifted;
     let mut cut_at = 0;
     let lever = Interval::from_bounds(lever, lever);
-    let margin = |pieces: usize| -> Result<Margin<Interval>, ChartSideUnread> {
-        let rounds = halvings(pieces);
+    let margin = |rounds: usize| -> Result<Margin<Interval>, ChartSideUnread> {
         while cut_at < rounds {
+            if cut
+                .iter()
+                .map(|p| if p.net.len() > 2 { 2 } else { 1 })
+                .sum::<usize>()
+                > AREA_PIECES
+            {
+                return Err(ChartSideUnread::Undecided);
+            }
             cut = cut
                 .drain(..)
                 .flat_map(|p| {
@@ -1082,7 +1102,7 @@ fn chart_winding<S: Decide<Value = S>>(
             length,
         ))
     };
-    match crate::loop_winding::winding_refined(margin, band)? {
+    match crate::loop_winding::winding_refined(&CHART_HALVINGS, margin, band)? {
         Ok(decided) => match decided.sign {
             Sign::Zero => Err(ChartSideUnread::Thin),
             side => Ok(side),

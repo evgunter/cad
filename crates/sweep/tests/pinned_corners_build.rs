@@ -748,7 +748,8 @@ fn a_foreign_joint_on_a_hinge_builds_pinned_with_it() {
 /// area as a quad's.
 #[test]
 #[ignore = "red at PR 9650's head 07c9569ec6: a wall with a collapsed side reads no lever \
-            (`ChartSideUnread::NoLever`), is exempt, and its lone flip passes the sense check. \
+            (`ChartSideUnread::NoLever`), is exempt, and its lone flip passes the sense check: \
+            `work/boxfinish/a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it.md`. \
             Run: cargo nextest run -p sweep --test all --run-ignored only -E \
             'test(=pinned_corners_build::each_wall_of_the_wedge_flipped_alone_is_refused_at_the_sense_gate)'"]
 fn each_wall_of_the_wedge_flipped_alone_is_refused_at_the_sense_gate() {

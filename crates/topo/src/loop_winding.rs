@@ -9,8 +9,12 @@
 //! which side of a one-site loop holds a face's outer. Of an OPEN run
 //! closed by the chord the join will mint: the boolean join's ring lane
 //! (`boolean::join::ring_run_ccw`), to pick an island's new outer
-//! boundary. One home is what keeps them from answering about different
-//! carrier sets, by different claims, or by different arithmetic.
+//! boundary. Of a spline face's loops in its `(u, v)` chart: tier 3's
+//! check 6 spline reading (`crate::spline_trim::chart_side`), which
+//! reads the chart's chains itself and decides their metered area
+//! through this module's ladder ([`winding_refined`]). One home is what
+//! keeps them from answering about different carrier sets, by different
+//! claims, or by different arithmetic.
 //!
 //! # Dimension (audit F4, `docs/predicate-dimension-audit.md`)
 //!
@@ -122,7 +126,10 @@ use crate::live::linked;
 use crate::props::QuadLaneOf;
 
 /// The winding decision's predicate name: the K-stats key its margin is
-/// recorded under, and the name an escalation of it carries.
+/// recorded under, and the name an escalation of it carries. Every margin
+/// under it is a length in metres: a plane's mean width `2A/P`, and a
+/// spline chart's `2A·lever/P`, its chart mean width taken to metres by
+/// the least stretch over the region (`crate::spline_trim::chart_side`).
 pub(crate) const WINDING_PREDICATE: &str = "bool_ring_run_winding";
 
 /// [`Body::planar_run_winding_decided`]'s refusal: the run's walk from
@@ -504,26 +511,27 @@ pub(crate) fn enclosed_winding_with<T: geom_core::Certifies>(
         let (area, perimeter) = winding_sum(&points, point(end), term(&closing)?, open, normal);
         Ok::<_, Unwound>(Margin::over_lever(area, perimeter))
     };
-    winding_refined(margin, band)
+    winding_refined(&ENCLOSURE_PIECES, margin, band)
 }
 
 /// **A winding read off enclosures refined to a decision**: the margin
-/// `margin` reads at each of [`ENCLOSURE_PIECES`]' counts in turn, coarse
-/// to fine, decided as [`WINDING_PREDICATE`] at the first count where it
+/// `margin` reads at each of the caller's `rungs` in turn, coarse to fine
+/// (a planar cycle's [`ENCLOSURE_PIECES`], a chart's halvings), decided as [`WINDING_PREDICATE`] at the first count where it
 /// decides (**`planar_winding_enclosure_refine`**: the same margin, read
 /// where a finer enclosure may yet decide it), else at the finest, where
 /// a margin in band is `Zero` and an undecided one escalates. A count at
 /// which `margin` reads nothing is passed over; at the finest its error
 /// is the answer. The one ladder for a loop's signed area metered by its
 /// perimeter: a planar cycle's enclosed bulges here, and a spline face's
-/// loops in its chart (`crate::spline_trim::chart_side`), whose margin
-/// counts its curved pieces' cuts.
+/// loops in its chart (`crate::spline_trim::chart_side`), whose rungs
+/// are its curved pieces' halvings.
 pub(crate) fn winding_refined<E>(
+    rungs: &[usize],
     mut margin: impl FnMut(usize) -> Result<Margin<geom_core::Interval>, E>,
     band: geom_core::Band,
 ) -> Result<Result<Decided, Indeterminate>, E> {
-    let Some((&finest, coarser)) = ENCLOSURE_PIECES.split_last() else {
-        unreachable!("the piece counts are a non-empty constant")
+    let Some((&finest, coarser)) = rungs.split_last() else {
+        unreachable!("every caller's rungs are a non-empty constant")
     };
     for &pieces in coarser {
         let Ok(read) = margin(pieces) else {

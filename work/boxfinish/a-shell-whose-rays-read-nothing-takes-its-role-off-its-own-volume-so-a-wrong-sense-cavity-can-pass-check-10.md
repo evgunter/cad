@@ -147,7 +147,9 @@ now has an arm of check 6 that reads its sense against its traversal,
 spline walls included, and each arm has a residue it exempts: the
 planar arm's is RESTFRONT's `check-6-planar-arm-skips-ellipse-and-nurbs-loops`,
 the spline reading's is RESTFRONT's
-`a-wrong-sense-spline-wall-whose-loops-wind-a-closed-channel-passes-check-6`.
+`a-wrong-sense-spline-wall-whose-loops-wind-a-closed-channel-passes-check-6`
+and, for every wall with a collapsed side, BOXFINISH's
+`a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it`.
 A shell wound the wrong way reaches check 10 only through such a face. The needle
 row above is on, its every ray still set aside, and refused at check 6
 by each flipped wall.

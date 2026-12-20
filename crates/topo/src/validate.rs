@@ -1675,10 +1675,13 @@ pub enum ValidationError {
     ///   missing); a row moved by a period the chart does not decide
     ///   closed, or onto the twin sheet; an image of a kind the trim reads
     ///   no pieces of; a weight not shown positive or a coordinate with no
-    ///   finite bracket; a chart whose inf-side arms over the loops'
-    ///   window are not gated positive (a collapsed side there); and an
-    ///   area decided `Zero` (thinner than the band) or escalated. Filed
-    ///   as RESTFRONT's
+    ///   finite bracket; a chart whose Bézier cells do not cut; a chart
+    ///   whose inf-side arms over the loops' window are not gated positive
+    ///   (every wall with a collapsed side there: BOXFINISH's
+    ///   `a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it`);
+    ///   and an area decided `Zero` (thinner than the band), escalated, or
+    ///   past the pieces one face's reading may cut it into. The rest is
+    ///   filed as RESTFRONT's
     ///   `a-wrong-sense-spline-wall-whose-loops-wind-a-closed-channel-passes-check-6`.
     ///
     /// S11's honest `sense: false` faces (a washer's bore, a die's

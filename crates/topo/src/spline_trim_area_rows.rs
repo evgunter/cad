@@ -278,3 +278,47 @@ fn a_bodys_face_is_thin_where_the_band_is_wider_than_its_width_in_metres() {
         Err(ChartSideUnread::Thin)
     );
 }
+
+/// **A trim of more curved pieces than one reading may cut reads
+/// `Undecided`.** A counterclockwise square whose bottom side is cut into
+/// `n` parabolic arches, each bulging inward by a small fraction of its
+/// span: its side is certain from the coarsest rung on. With `n = 200`
+/// the first rung holds `200·2⁴ = 3200` pieces, under
+/// [`super::AREA_PIECES`], and reads `Positive`; with `n = 300` it would
+/// hold `4800`, so no rung is read and the face is exempt.
+#[test]
+fn a_trim_past_the_piece_cap_reads_undecided() {
+    let arches = |n: usize| -> Vec<Piece<f64>> {
+        let step = 2.0 / n as f64;
+        let mut chain: Vec<Piece<f64>> = (0..n)
+            .map(|i| {
+                let (a, b) = (i as f64 * step, (i + 1) as f64 * step);
+                curve(&[
+                    [a, 0.0, 1.0],
+                    [0.5 * (a + b), 0.1 * step, 1.0],
+                    [b, 0.0, 1.0],
+                ])
+            })
+            .collect();
+        chain.extend(polygon::<f64>(&[
+            [2.0, 0.0],
+            [2.0, 2.0],
+            [0.0, 2.0],
+            [0.0, 0.0],
+        ]));
+        chain.pop();
+        chain
+    };
+    at_both_scalars(|scalar, sign| {
+        assert_eq!(
+            sign(arches(200)),
+            Ok(Sign::Positive),
+            "{scalar}, under the cap"
+        );
+        assert_eq!(
+            sign(arches(300)),
+            Err(ChartSideUnread::Undecided),
+            "{scalar}, past the cap"
+        );
+    });
+}
