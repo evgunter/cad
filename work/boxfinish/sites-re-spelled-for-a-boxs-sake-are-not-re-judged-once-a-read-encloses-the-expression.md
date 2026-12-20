@@ -2,11 +2,10 @@
 id: sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression
 kind: issue
 title: Sites re-spelled one at a time so a parameter enters once are a second spelling of what the read door does: none is re-judged once a read encloses the expression
-status: parked
+status: open
 opened: 2026-12-06
 priority: P1
 cost: M
-blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 

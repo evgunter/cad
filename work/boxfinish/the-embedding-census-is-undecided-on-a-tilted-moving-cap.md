@@ -2,11 +2,10 @@
 id: the-embedding-census-is-undecided-on-a-tilted-moving-cap
 kind: issue
 title: Tier 3′'s embedding census is undecided on a brick whose moving cap is tilted, from a box of ± 0.05
-status: parked
+status: open
 opened: 2026-11-24
 priority: P1
 cost: M
-blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 
