@@ -1032,9 +1032,14 @@ failure-output = "immediate-final"
 # where some side reads answer on a later aim (this box, opt 1, alone):
 #    3.30 s  editor-core::all a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_certifies_whole_at_narrow_widths
 #   21.0 s   editor-core::all a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_read_on_a_later_aim_certifies_whole
-# A boxed tilted cap read at six widths and three tilts, its members read
-# where the box answered on another aim (this box, opt 1, alone):
-#    0.35 s  topo side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side
+# A boxed tilted cap read at six widths and four tilts, its members read
+# where the box answered on another aim; its witness's record against a
+# rerouted box's at five widths; an unanswered box read nine times (this
+# box, opt 1, alone; one wide box's read is about 0.3 s, so no grid that
+# keeps their floors fits the fast set):
+#    3.94 s  topo side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side
+#    3.31 s  topo side_reader::boxed_brick_rows::tilted_cap_rows::review_a_box_answering_on_another_aim_holds_its_witness_record
+#    3.37 s  topo side_reader::boxed_brick_rows::tilted_cap_rows::an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many
 # An oblique cut through a wrapped keel's tip, checked against its closed form
 # (PR 7421's gate, hosted, alone):
 #    0.29 s  topo::all a_keel_wrapped_at_both_ends_splits_as_a_ring::review_an_oblique_cut_through_a_wrapped_tip_holds_its_closed_form
@@ -2077,7 +2082,7 @@ not (
   (binary_id(sweep::all) & test(=rest_nested_strut::a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose)) |
   (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose)) |
   (binary_id(editor-core::all) & (test(=a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_certifies_whole_at_narrow_widths) | test(=a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_read_on_a_later_aim_certifies_whole))) |
-  (binary_id(topo) & test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side))
+  (binary_id(topo) & (test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::review_a_box_answering_on_another_aim_holds_its_witness_record) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many)))
 )
 """
 
