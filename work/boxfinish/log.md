@@ -4766,3 +4766,13 @@ The delta read of PR 9656 (`b7ac6497af`) is APPROVE-WITH-FIXES. Every fix-list i
 - It drives the pad at the default term budget, where nothing retries, so it costs 347 s. At 64 terms the same pad keeps its premise and costs about 47 s.
 - Its named mutant, a store key without its brackets, does not red it. Neither does the untouched sibling row, with the identity on or off. So no row the reviewer ran catches that mutant.
 The last small set: set the budget in the fixture; build main once to see which side lost the key mutant's catch, restore it with a fixture if one reds it, or else correct the Mutant lines and file a P2 row; make every moved fixture's Mutant line true; fix the body's stale upper sections and the `frozen` comment. I merge on my own read. The reviewer is archived. Class (one instance, noted): a fixture re-cut to keep a row's premise can silently drop the mutant the row names. The row's "Mutant:" line is a claim nobody re-runs.
+
+## 2026-12-20 20:27 — PR 9657 merged
+
+PR 9657 (the form's remainder bound) merged as `64090b2716`, on the orchestrator's read of the last small commit set at `51f6a1077a`. The set:
+- the reviewer's g901 as a row;
+- the wide-range row with a form whose remainder is above zero, its doc saying what reds it;
+- a line at the guard saying why it stays;
+- the meet's second-seed loss in the body;
+- the differential re-run on one ask set per seed: single band 14 and 11 lost, meet 0 and 0, on the implementer's draws.
+The implementer also found that an overflowed natural enclosure does certify, and corrected two docs that said it does not. `gate ok` was red on main's census drift only (annotated on the PR). It was a single review, so it has no experiment row. The sessions are archived.
