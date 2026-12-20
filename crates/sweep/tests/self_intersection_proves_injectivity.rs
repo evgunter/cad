@@ -13123,7 +13123,11 @@ fn reviewer_probe_a_face_tipped_through_a_sphere_or_torus_wall_never_reads_embed
     }
     let mut wrong = Vec::new();
     let mut crossings = 0;
-    for which in ["cap", "tube"] {
+    // The tube tipped about a chord through its centre circle does not
+    // cross its wall at any angle (the moved arc stays inside the tube),
+    // so it is not asked: the torus crossing is
+    // `reviewer_probe_a_cap_tipped_through_a_torus_wall_beside_its_chord_never_reads_embedded`.
+    for which in ["cap"] {
         for pose in 0..3 {
             for angle in [-0.05, -0.01, -1e-4, 1e-4, 0.01, 0.05] {
                 let (_, _, crosses) = tipped::<f64>(which, angle);
@@ -13139,8 +13143,8 @@ fn reviewer_probe_a_face_tipped_through_a_sphere_or_torus_wall_never_reads_embed
             }
         }
     }
-    assert!(crossings >= 12, "the probe built crossings: {crossings}");
     assert!(wrong.is_empty(), "a crossing read Holds: {wrong:#?}");
+    assert!(crossings >= 9, "the probe built crossings: {crossings}");
 }
 
 /// **Reviewer probe (PR 9652): a quarter of a tube's inner half, and a
@@ -13212,4 +13216,155 @@ fn reviewer_probe_a_quarter_tube_and_a_ball_cap_hold_as_built_and_turned() {
         }
     }
     assert!(wrong.is_empty(), "a valid body did not hold: {wrong:#?}");
+}
+
+/// **Reviewer probe (PR 9652): an end cap tipped through a torus wall
+/// beside the ends of its chord never reads embedded, as built or
+/// turned, at either scalar.** A tube's disc (major 1, minor 0.3) cut by
+/// the chord `x = 1.15` and its larger part revolved a quarter turn
+/// about `y`: each end cap lies between the chord and a meridian arc
+/// that runs out past the tube's middle circle to the chord's ends.
+/// Tipped about the chord into the swept quarter, an arc point at axial
+/// distance `ρ` between the middle circle and the chord moves out to
+/// `√(x₀² − 2x₀|a|·cos θ + a²) > ρ`, `a = ρ − x₀`, away from the middle
+/// circle at its height, so out through the wall: a crossing of second
+/// order in `θ` beside each chord end (about `2e-4` deep at `0.05`).
+///
+/// Whether a tip crosses is read here off the moved arc's distance from
+/// the tube's middle circle, in the body as built, at a moved point
+/// inside the swept quarter. A crossing told `Holds` is the defect.
+#[test]
+fn reviewer_probe_a_cap_tipped_through_a_torus_wall_beside_its_chord_never_reads_embedded() {
+    const MAJOR: f64 = 1.0;
+    const MINOR: f64 = 0.3;
+    const CUT: f64 = 0.15;
+    fn tube<T: Scalar>() -> Body<T> {
+        let y0 = (MINOR * MINOR - CUT * CUT).sqrt();
+        let p = |x: f64, y: f64, b: f64| (Point2::new(x, y).map(T::from_f64), T::from_f64(b));
+        // The arc from the chord's top round the inside to its bottom
+        // subtends 240°: bulge tan(60°).
+        revolved_about_y_at(
+            vec![
+                p(MAJOR + CUT, -y0, 0.0),
+                p(MAJOR + CUT, y0, (core::f64::consts::PI / 3.0).tan()),
+            ],
+            Revolution::Partial(T::from_f64(core::f64::consts::FRAC_PI_2)),
+            tol(),
+        )
+    }
+    fn point<T: Scalar>(body: &Body<T>, v: VertexKey) -> [f64; 3] {
+        let p = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+        [mid(p.x), mid(p.y), mid(p.z)]
+    }
+    fn turned_about(p: [f64; 3], q: [f64; 3], angle: f64, x: [f64; 3]) -> [f64; 3] {
+        let w = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+        let n = (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt();
+        let d = [w[0] / n, w[1] / n, w[2] / n];
+        let v = [x[0] - p[0], x[1] - p[1], x[2] - p[2]];
+        let (c, s) = (angle.cos(), angle.sin());
+        let along = d[0] * v[0] + d[1] * v[1] + d[2] * v[2];
+        let across = [
+            d[1] * v[2] - d[2] * v[1],
+            d[2] * v[0] - d[0] * v[2],
+            d[0] * v[1] - d[1] * v[0],
+        ];
+        [0, 1, 2].map(|i| p[i] + v[i] * c + across[i] * s + d[i] * along * (1.0 - c))
+    }
+    // The tipped body, the cap, and how far out of the tube the tip
+    // carries the arc inside the swept quarter (positive: a crossing).
+    fn tipped<T: Scalar>(angle: f64) -> (Body<T>, FaceKey, f64) {
+        let body = tube::<T>();
+        let kind = |f| match surface(&body, f) {
+            Surface::Plane { .. } => "cap",
+            Surface::Cylinder { .. } => "cylinder",
+            _ => "other",
+        };
+        let (face, hinge) = body
+            .edges()
+            .find_map(|(ek, _)| {
+                let [f, g] = topo::edge_faces(&body, ek);
+                match (kind(f), kind(g)) {
+                    ("cap", "cylinder") => Some((f, ek)),
+                    ("cylinder", "cap") => Some((g, ek)),
+                    _ => None,
+                }
+            })
+            .expect("a chord between an end cap and the cylinder");
+        let e = body.edges().find(|&(k, _)| k == hinge).unwrap().1;
+        let ends = [e.he_plus, e.he_minus].map(|he| body.get_half_edge(he).unwrap().start);
+        let (p, q) = (point(&body, ends[0]), point(&body, ends[1]));
+        let flat = |x: [f64; 3]| {
+            let n = (x[0] * x[0] + x[2] * x[2]).sqrt();
+            [x[0] / n, 0.0, x[2] / n]
+        };
+        // This cap's radial direction, and the other end's.
+        let here = flat(p);
+        let there = body
+            .vertices()
+            .map(|(k, _)| flat(point(&body, k)))
+            .find(|r| (r[0] * here[0] + r[2] * here[2]).abs() < 0.5)
+            .expect("the other end's vertices");
+        let mut out = f64::NEG_INFINITY;
+        for k in 0..=2000 {
+            // The meridian arc, from the chord's top round the inside.
+            let phi = core::f64::consts::PI / 3.0
+                + f64::from(k) / 2000.0 * (4.0 * core::f64::consts::PI / 3.0);
+            let rho = MAJOR + MINOR * phi.cos();
+            let on_arc = [here[0] * rho, MINOR * phi.sin(), here[2] * rho];
+            let m = turned_about(p, q, angle, on_arc);
+            let inside_quarter = m[0] * here[0] + m[2] * here[2] > 1e-9
+                && m[0] * there[0] + m[2] * there[2] > 1e-9;
+            if inside_quarter {
+                let r = (m[0] * m[0] + m[2] * m[2]).sqrt();
+                out = out.max(((r - MAJOR).powi(2) + m[1] * m[1]).sqrt() - MINOR);
+            }
+        }
+        (tipped_about(&body, face, hinge, angle), face, out)
+    }
+    fn asked<T: Scalar>(scalar: &str, angle: f64, pose: usize) -> Option<String> {
+        let (body, face, out) = tipped::<T>(angle);
+        let crosses = out > 1e-7;
+        let body = match pose {
+            0 => body,
+            n => {
+                let m = if n == 1 {
+                    generic_turn()
+                } else {
+                    geom_core::Affine3::rotation_about_axis(
+                        Point3::new(-0.4, 0.25, 0.6),
+                        geom_core::Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt()),
+                        -1.3,
+                    )
+                };
+                let rigid = geom_core::test_support::rigid(&m, tol()).map_scalar(T::from_f64);
+                topo::transform_rigid(&body, &rigid).expect("the tipped body turns")
+            }
+        };
+        let of = match topo::geometric(&body, tol()) {
+            Ok(_) => panic!("the tube tipped by {angle}: tier 3 passes it"),
+            Err(_) => topo::Geometric::fixture(&body),
+        };
+        let started = std::time::Instant::now();
+        let report = injective_on(&of, None, BUDGET);
+        let line = format!(
+            "[reviewer-torus] {scalar} by {angle}, pose {pose}, out {out:e}, crosses {crosses}, \
+             face {face:?}: {} {:?} in {:.1?}",
+            class(&report.verdict),
+            report.receipt,
+            started.elapsed()
+        );
+        println!("{line}");
+        (crosses && matches!(report.verdict, BoundVerdict::Holds)).then_some(line)
+    }
+    let mut wrong = Vec::new();
+    let mut crossings = 0;
+    for pose in 0..3 {
+        for angle in [-0.05, -0.01, 0.01, 0.05] {
+            crossings += usize::from(tipped::<f64>(angle).2 > 1e-7);
+            wrong.extend(asked::<f64>("f64", angle, pose));
+            wrong.extend(asked::<Interval>("Interval", angle, pose));
+        }
+    }
+    assert!(wrong.is_empty(), "a crossing read Holds: {wrong:#?}");
+    assert!(crossings >= 6, "the probe built crossings: {crossings}");
 }
