@@ -44,3 +44,11 @@
     - style: `Run`'s doc against `params`; the closed-form arm needed no rewrite; `SPAN` a measured constant; the class sweep (`lens_runs`, `present_wall`, `edge_piece`);
     - two slow rows (`review_cleave_nurbs_lane` ×2) red at head and under the base emulation, not checked on a clean base.
   - **Tally candidates** (UNILATERAL and MAJOR and demonstrated): none. The one MAJOR is bilateral.
+- **Blind coding** (`PR-9647/blind-coding.md`; an Agent subagent on Fable that read only A.md, B.md and rules 5–6):
+  - 29 deduped findings: 18 bilateral (15 at the same severity, 3 diverging), 6 A only, 5 B only.
+  - **Tally under rule 6: A = 0, B = 0.** The only MAJOR is bilateral. This agrees with the pre-note.
+  - (e) the fair pair: neither review was interrupted or truncated (A about 84 min, B about 1 h 40 min).
+  - The close calls named by the coder move no tally:
+    - A's m3 (the sliver downstream of `narrowed`), merged with the bilateral "root in geom-brep" item, would be one bilateral MINOR/NOTE;
+    - (c2), split, would be one A-only and one B-only style finding.
+  - Unblinding: A = R1 (Fable), B = R2 (Fable, arm FF).
