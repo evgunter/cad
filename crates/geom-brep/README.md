@@ -1332,11 +1332,16 @@ components are the march's (`Components::Marched`), which the general
 rung's door (`ssi::cylinder_torus_ssi`, `ssi::torus_torus_ssi`,
 `ssi::cone_torus_ssi`) marches past a transverse gap. `implemented` covers the whole operation.
 The conic pairs' poses are their closed-form doors' (`PlaneSpherePose`,
-`SphereSpherePose`, `PlaneCylinderPose`): each circle or tilted ellipse
-is one loop whose carrier is the whole closed curve, plane×cylinder's
-rulings are cut by the region as two parallel walls' are, a tangency
-is its touch point or tangent ruling with no carrier and the deciding
-row its verdict, and none is marched.
+`SphereSpherePose`, `PlaneCylinderPose`, `PlaneConePose`): each circle or
+tilted ellipse is one loop whose carrier is the whole closed curve,
+plane×cylinder's rulings are cut by the region as two parallel walls'
+are, a tangency is its touch point or tangent ruling with no carrier and
+the deciding row its verdict, and none is marched. A plane through a
+cone's apex cutting the cone is the apex's node with the four rays
+leaving it where the region holds the apex, and the two generators cut
+by the region where it does not; a plane through the apex clearing the
+cone is the apex point with no carrier. A parabola or a hyperbola lists
+each branch with no carrier, so its carry refuses naming the conic.
 A cone against a cylinder or a cone (`ConeRuledPose`) is classified
 on the sweep along the cone's rulings over the region, both nappes at
 once: a ruling along an asymptotic direction of the partner reads its
@@ -1425,8 +1430,8 @@ is the sweep, its transverse components the march's
 gap undecided beside an apex within a sixty-fourth of the tube radius
 of the torus escalates as the apex's question, the near-node's. A
 coaxial cone is `cone_torus_section`'s closed form, which the value
-reads elsewhere. Every other pair with a cone refuses: the cone
-against a plane is rung 2's, and against a spline side it has no arm.
+reads elsewhere. A cone against a plane is the conic pairs' closed
+form (above). Against a spline side a cone has no arm, and refuses.
 A plane against a torus (`PlaneTorusPose`) is read first by the C5
 table's own axis rows (`plane_torus_section`), levered over the torus's
 ball: a plane holding the axis, square to it, or parallel to it short of

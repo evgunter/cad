@@ -725,3 +725,54 @@ impl TestCertificate {
 }
 
 impl crate::solved::net_certificate_roster::Listed for TestCertificate {}
+
+/// **A rigid placement of a fixture's base frame**: a turn by `angle`
+/// about the unit `axis` through the origin, then a shift by `by`. The
+/// plane × cone rows read each pose as written and again
+/// [`Placed::oblique`], so an axis-aligned frame hides nothing.
+#[derive(Clone, Copy, Debug)]
+pub struct Placed {
+    /// The unit axis the turn is about, through the origin.
+    pub axis: crate::Vec3<f64>,
+    /// The turn, in radians.
+    pub angle: f64,
+    /// The shift after the turn.
+    pub by: crate::Vec3<f64>,
+}
+
+impl Placed {
+    /// The base frame itself.
+    #[must_use]
+    pub fn identity() -> Self {
+        Self {
+            axis: crate::Vec3::unit_z(),
+            angle: 0.0,
+            by: crate::Vec3::zero(),
+        }
+    }
+
+    /// Turned `0.9` about the oblique `(0.3, −0.5, 0.8)`, then shifted by
+    /// `(0.7, −1.3, 2.1)`: an oblique axis and a moved origin.
+    #[must_use]
+    pub fn oblique() -> Self {
+        Self {
+            axis: crate::Vec3::new(0.3, -0.5, 0.8).normalize(),
+            angle: 0.9,
+            by: crate::Vec3::new(0.7, -1.3, 2.1),
+        }
+    }
+
+    /// `v` turned (Rodrigues).
+    #[must_use]
+    pub fn vec(self, v: crate::Vec3<f64>) -> crate::Vec3<f64> {
+        let (s, c) = crate::Real::sin_cos(self.angle);
+        let k = self.axis;
+        v * c + k.cross(v) * s + k * (k.dot(v) * (1.0 - c))
+    }
+
+    /// `p` turned and shifted.
+    #[must_use]
+    pub fn point(self, p: crate::Point3<f64>) -> crate::Point3<f64> {
+        crate::Point3::origin() + self.vec(p - crate::Point3::origin()) + self.by
+    }
+}

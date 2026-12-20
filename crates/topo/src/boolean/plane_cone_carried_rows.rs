@@ -5,7 +5,7 @@
 //! plane through the apex is the apex's node, each of whose four rays is
 //! a component of its own; a germ at the node names no arc here. A pose
 //! that carries nothing is refused typed: the open conic, whose germs
-//! ride the plane wall lane as before, where its frame is read, by its
+//! ride the plane wall lane, where its frame is read, by its
 //! conic ([`BooleanError::GermSectionOpenConic`]); the tangent generator
 //! at a germ's branch, as the carry's refusal.
 
@@ -20,6 +20,7 @@ use super::{BooleanError, HalfGerm, Locus};
 use crate::body::Body;
 use crate::entity::{FaceKey, HalfEdgeKey};
 use geom_brep::{OpenConic, SectionPick};
+use geom_core::test_support::Placed;
 use geom_core::{Band, Point3, Tol, Vec3};
 
 fn band() -> Band {
@@ -222,7 +223,7 @@ fn a_plane_cone_pair_is_never_framed_by_its_kinds() {
 
 /// The cone of half-angle `π/4` about `z` with its apex at the origin.
 fn cone_about_z() -> geom::Surface<f64> {
-    cone_placed(Placed::Base)
+    cone_placed(Placed::identity())
 }
 
 /// The plane through `at` with unit normal `normal`.
@@ -232,43 +233,10 @@ fn plane_at(at: Point3<f64>, normal: Vec3<f64>) -> geom::Surface<f64> {
     }
 }
 
-/// **Where a row's fixture stands**: as written, about `z` through the
-/// origin, or turned `0.9` about the oblique `(0.3, −0.5, 0.8)` and then
-/// shifted by `(0.7, −1.3, 2.1)`, so the cone's axis is oblique and its
-/// apex off the origin.
-#[derive(Clone, Copy, Debug)]
-enum Placed {
-    Base,
-    Moved,
-}
-
-impl Placed {
-    /// `v` turned (Rodrigues).
-    fn vec(self, v: Vec3<f64>) -> Vec3<f64> {
-        match self {
-            Self::Base => v,
-            Self::Moved => {
-                let k = Vec3::new(0.3, -0.5, 0.8).normalize();
-                let (s, c) = 0.9f64.sin_cos();
-                v * c + k.cross(v) * s + k * (k.dot(v) * (1.0 - c))
-            }
-        }
-    }
-
-    /// `p` turned and shifted.
-    fn point(self, p: Point3<f64>) -> Point3<f64> {
-        let by = match self {
-            Self::Base => Vec3::zero(),
-            Self::Moved => Vec3::new(0.7, -1.3, 2.1),
-        };
-        Point3::origin() + self.vec(p - Point3::origin()) + by
-    }
-
-    /// The plane through `at` with unit normal `normal`, both written in
-    /// the base frame, placed.
-    fn plane(self, at: Point3<f64>, normal: Vec3<f64>) -> geom::Surface<f64> {
-        plane_at(self.point(at), self.vec(normal))
-    }
+/// The plane through `at` with unit normal `normal`, both written in
+/// the base frame, placed.
+fn placed_plane(placed: Placed, at: Point3<f64>, normal: Vec3<f64>) -> geom::Surface<f64> {
+    plane_at(placed.point(at), placed.vec(normal))
 }
 
 /// [`cone_about_z`], placed.
@@ -340,12 +308,12 @@ fn read_pair(sa: &geom::Surface<f64>, sb: &geom::Surface<f64>, at: Placed) -> Re
 /// node (the apex then reads on a component).
 #[test]
 fn each_ray_of_the_apex_is_a_component_and_the_apex_is_the_node() {
-    for (at, plane_first) in [Placed::Base, Placed::Moved]
+    for (at, plane_first) in [Placed::identity(), Placed::oblique()]
         .into_iter()
         .flat_map(|at| [(at, true), (at, false)])
     {
         let cone = cone_placed(at);
-        let plane = at.plane(Point3::origin(), Vec3::unit_x());
+        let plane = placed_plane(at, Point3::origin(), Vec3::unit_x());
         let (sa, sb) = if plane_first {
             (&plane, &cone)
         } else {
@@ -407,7 +375,7 @@ fn each_ray_of_the_apex_is_a_component_and_the_apex_is_the_node() {
 /// about `z`, the plane `x = 0.3` (a hyperbola) and the plane through
 /// `(0.3, 0, 0)` parallel to a generator (a parabola) carry no component,
 /// so a germ inside both faces names none (`SectionPick::Only`, the plane
-/// wall lane's, as before the pair was on the value) and its frame refuses
+/// wall lane's) and its frame refuses
 /// naming the conic ([`BooleanError::GermSectionOpenConic`], whose text
 /// names it and not the other); the plane through the apex tangent along
 /// a generator refuses the germ's branch as the carry's refusal of the
@@ -417,7 +385,7 @@ fn each_ray_of_the_apex_is_a_component_and_the_apex_is_the_node() {
 /// carry refusal as any other (the open conic then refuses unbuilt),
 /// against one that reads every unminted carrier as an open conic, and
 /// against a branch that reads an open conic's carry (it then refuses at
-/// the mint, where the plane wall lane took it before).
+/// the mint, where the plane wall lane takes it).
 #[test]
 fn a_pose_that_carries_nothing_refuses_typed() {
     let h = core::f64::consts::FRAC_1_SQRT_2;
@@ -425,13 +393,13 @@ fn a_pose_that_carries_nothing_refuses_typed() {
         [
             (
                 "hyperbola",
-                at.plane(Point3::new(0.3, 0.0, 0.0), Vec3::unit_x()),
+                placed_plane(at, Point3::new(0.3, 0.0, 0.0), Vec3::unit_x()),
                 at.point(Point3::new(0.3, 0.0, 0.3)),
                 Some((OpenConic::Hyperbola, "a hyperbola", "a parabola")),
             ),
             (
                 "parabola",
-                at.plane(Point3::new(0.3, 0.0, 0.0), Vec3::new(h, 0.0, h)),
+                placed_plane(at, Point3::new(0.3, 0.0, 0.0), Vec3::new(h, 0.0, h)),
                 // The vertex, where the plane `x + z = 0.3` meets the
                 // generator along `(1, 0, 1)`.
                 at.point(Point3::new(0.15, 0.0, 0.15)),
@@ -439,13 +407,13 @@ fn a_pose_that_carries_nothing_refuses_typed() {
             ),
             (
                 "tangent generator",
-                at.plane(Point3::origin(), Vec3::new(h, 0.0, -h)),
+                placed_plane(at, Point3::origin(), Vec3::new(h, 0.0, -h)),
                 at.point(Point3::new(0.5, 0.0, 0.5)),
                 None,
             ),
         ]
     };
-    for at in [Placed::Base, Placed::Moved] {
+    for at in [Placed::identity(), Placed::oblique()] {
         let cone = cone_placed(at);
         for (what, plane, site, named) in rows(at) {
             for plane_first in [true, false] {

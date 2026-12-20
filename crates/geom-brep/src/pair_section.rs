@@ -4353,8 +4353,10 @@ impl<T: Decide> CarriedComponent<T> {
     /// **Whether the foot parameter `t` lies within the span**, where
     /// that is a question: on an open arc of a circle or an ellipse,
     /// whose carrier runs on past the span's ends round the whole conic,
-    /// and on an open component on a line, whose carrier runs on past
-    /// both ends (read at each end as below, [`clear_of`]).
+    /// and on an open component on a line with an end at a node (a ray
+    /// of plane × cone's apex node), read at each end as below
+    /// ([`clear_of`]). Any other line component reads no span: its foot is
+    /// its own wherever it falls on the line.
     /// `t` is read in the turn the span starts, and decided under its
     /// last end by its gap from that end in metres
     /// ([`Span::end_gap`](crate::curve_pair::Span::end_gap), at the inf of
@@ -4394,11 +4396,15 @@ impl<T: Decide> CarriedComponent<T> {
     /// (`section_site_in_span_past_straddle`).
     fn within_span(&self, t: T, along: f64, band: Band) -> Result<Option<T>, SiteRefusal> {
         use crate::curve_pair::{Span, SpanEnd};
-        // An open component on a line, read against both ends: a ray
-        // from a node (plane × cone's apex) shares its line with the ray
-        // leaving the node the other way, so the line alone does not
-        // say which a site is on.
-        if self.carrier.as_line().is_some() && !self.closed() {
+        // A ray on a line from a node, read against both ends: it
+        // shares its line with the ray leaving the node the other way
+        // (plane × cone's apex), so the line alone does not say which a
+        // site is on. A line component with no node end reads no span.
+        let from_a_node = matches!(
+            self.shape,
+            ComponentShape::Open { ends } if ends.nodes.start.is_some() || ends.nodes.end.is_some()
+        );
+        if self.carrier.as_line().is_some() && from_a_node {
             let span = Span::new(&self.carrier, self.span);
             let clear = clear_of(&span, t, SpanEnd::Start, along, band)?
                 && clear_of(&span, t, SpanEnd::Stop, along, band)?;

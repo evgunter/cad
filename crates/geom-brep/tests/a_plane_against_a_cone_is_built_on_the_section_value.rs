@@ -19,51 +19,11 @@ use geom_brep::{
     CarryError, CarryRefusal, ClassCarrier, ComponentShape, ExtentBall, NoCarrier, OpenConic,
     PairPose, PairSection, PairSide, SectionComponent, SectionNode, SectionRead, SiteReading,
 };
+use geom_core::test_support::Placed;
 use geom_core::{NoLane, Point3, Vec3};
 
 /// The cone's half-angle.
 const ALPHA: f64 = 0.5;
-
-/// **A rigid placement of the cone's base frame**: a turn by `angle`
-/// about the unit `axis` through the origin, then a shift by `by`.
-#[derive(Clone, Copy)]
-struct Placed {
-    axis: Vec3<f64>,
-    angle: f64,
-    by: Vec3<f64>,
-}
-
-impl Placed {
-    /// The base frame itself.
-    fn identity() -> Self {
-        Self {
-            axis: Vec3::unit_z(),
-            angle: 0.0,
-            by: Vec3::zero(),
-        }
-    }
-
-    /// An oblique axis and a moved apex.
-    fn moved() -> Self {
-        Self {
-            axis: Vec3::new(0.3, -0.5, 0.8).normalize(),
-            angle: 0.9,
-            by: Vec3::new(0.7, -1.3, 2.1),
-        }
-    }
-
-    /// `v` turned (Rodrigues).
-    fn vec(self, v: Vec3<f64>) -> Vec3<f64> {
-        let (s, c) = self.angle.sin_cos();
-        let k = self.axis;
-        v * c + k.cross(v) * s + k * (k.dot(v) * (1.0 - c))
-    }
-
-    /// `p` turned and shifted.
-    fn point(self, p: Point3<f64>) -> Point3<f64> {
-        Point3::origin() + self.vec(p - Point3::origin()) + self.by
-    }
-}
 
 /// The cone of half-angle [`ALPHA`] about `z` with its apex at the
 /// origin, placed.
@@ -130,6 +90,9 @@ enum Listed {
     Apex,
     /// The open conic's branches, no carrier.
     Open(OpenConic, usize),
+    /// Nothing: the region holds none of the loop, or not the apex the
+    /// plane touches the cone at (`apex`, its row decided).
+    Clear { apex: bool },
 }
 
 /// A pose, in the base frame: a label, the plane's origin and normal, the
@@ -191,6 +154,20 @@ fn poses() -> Vec<Pose> {
             Listed::Apex,
         ),
         (
+            "an axis-normal circle clear of the region",
+            [0.0, 0.0, 1.0],
+            Vec3::unit_z(),
+            ([0.0, 0.0, -3.0], 1.0),
+            Listed::Clear { apex: false },
+        ),
+        (
+            "clearing the cone at its apex, the apex clear of the region",
+            [0.0, 0.0, 0.0],
+            Vec3::unit_z(),
+            ([0.0, 0.0, 2.5], 1.5),
+            Listed::Clear { apex: true },
+        ),
+        (
             "parabola",
             [0.3, 0.0, 0.0],
             Vec3::new(c, 0.0, s),
@@ -237,13 +214,18 @@ fn span_of(c: &SectionComponent<f64>) -> (&Curve3<f64>, (f64, f64)) {
 /// carry nothing, under the decided rows; each open-conic branch carries
 /// nothing, its witness on both surfaces. A pose that reads elsewhere,
 /// lists another count, shape, carrier or winding, names a ray twice, or
-/// decides another row: red. Red against an arm that lists the rays with
+/// decides another row: red. A loop the region holds none of, and an
+/// apex touch the region does not hold, list nothing. The section is
+/// levered from the apex across the region, which the poses hold off
+/// their region's centre. Red against an arm that lists the rays with
 /// no node (the apex then names no node), against one that lists the
-/// open conic as nothing (its branches then vanish), and against one
-/// that reverses the winding's order.
+/// open conic as nothing (its branches then vanish), against one that
+/// reverses the winding's order, against one that lists the loop and the
+/// apex point whatever the region, and against one that levers the
+/// section from the region's centre.
 #[test]
 fn every_plane_cone_pose_lists_its_components() {
-    for at in [Placed::identity(), Placed::moved()] {
+    for at in [Placed::identity(), Placed::oblique()] {
         let k = cone(at);
         let apex = at.point(Point3::origin());
         for (what, origin, normal, (centre, r), listed) in poses() {
@@ -280,9 +262,18 @@ fn every_plane_cone_pose_lists_its_components() {
                         );
                     }
                 }
+                assert_eq!(
+                    section.lever().length(),
+                    region.lever_from(apex).length(),
+                    "{what}: the section levered from the apex across the region"
+                );
                 let apex_rows = matches!(
                     listed,
-                    Listed::Node | Listed::Lines | Listed::Tangent | Listed::Apex
+                    Listed::Node
+                        | Listed::Lines
+                        | Listed::Tangent
+                        | Listed::Apex
+                        | Listed::Clear { apex: true }
                 );
                 let coincident: Vec<_> = section.coincidences().map(|(c, _)| c).collect();
                 assert_eq!(
@@ -376,13 +367,20 @@ fn every_plane_cone_pose_lists_its_components() {
                         );
                         assert_eq!(why.open_conic(), Some(conic), "{what}: the conic named");
                     }
+                    Listed::Clear { .. } => {
+                        assert!(
+                            components.is_empty() && section.nodes().is_empty(),
+                            "{what}: nothing the region holds, got {components:?}"
+                        );
+                    }
                 }
             }
         }
     }
 }
 
-/// The node's rows: one node at the apex, its normal the plane's, its
+/// The node's rows: one node at the apex, its normal the plane's (red
+/// against a node whose normal is negated), its
 /// lines the two generators, the cone `above` exactly where sector 0's
 /// bisector runs inside the cone's solid (either nappe), read off the
 /// cone's own half-angle; four rays, each a span of its generator from
@@ -401,13 +399,10 @@ fn node_rows(
         panic!("a plane")
     };
     assert!((node.point - apex).norm() < 1e-12, "{what}: at the apex");
+    let (normal, plane_normal) = (node.normal.normalize(), frame.axis().normalize());
     assert!(
-        node.normal
-            .normalize()
-            .cross(frame.axis().normalize())
-            .norm()
-            < 1e-12,
-        "{what}: the plane's normal"
+        normal.cross(plane_normal).norm() < 1e-12 && normal.dot(plane_normal) > 0.0,
+        "{what}: the plane's normal, in its sense: {normal:?} against {plane_normal:?}"
     );
     let bisector = node.lines[0].normalize() + node.lines[1].normalize();
     let axis = at.vec(Vec3::unit_z());
@@ -472,7 +467,7 @@ fn node_rows(
 /// one another's components.
 #[test]
 fn each_pose_carries_as_its_components_say() {
-    for at in [Placed::identity(), Placed::moved()] {
+    for at in [Placed::identity(), Placed::oblique()] {
         let k = cone(at);
         let apex = at.point(Point3::origin());
         for (what, origin, normal, (centre, r), listed) in poses() {
@@ -491,7 +486,7 @@ fn each_pose_carries_as_its_components_say() {
                     _ => false,
                 };
                 match listed {
-                    Listed::Loop { .. } | Listed::Lines => {
+                    Listed::Loop { .. } | Listed::Lines | Listed::Clear { .. } => {
                         let carried =
                             carried.unwrap_or_else(|e| panic!("{what}: carried, got {e:?}"));
                         assert_eq!(
@@ -545,7 +540,7 @@ fn each_pose_carries_as_its_components_say() {
 #[test]
 fn a_near_parabola_escalates_and_is_never_snapped_to_an_ellipse() {
     let b = band();
-    for at in [Placed::identity(), Placed::moved()] {
+    for at in [Placed::identity(), Placed::oblique()] {
         let k = cone(at);
         let region = ball(at, [0.0, 0.0, 0.3], 3.0);
         let lever = 0.3 + 3.0;

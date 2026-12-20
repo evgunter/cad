@@ -2570,10 +2570,19 @@ fn partners<T: crate::props::AtRestPolicy>(
             let loops = germ_section_loops(&red.sections, (&red.a, &red.b), &rga, band)?;
             match facing(loops.as_ref(), &rga, &ega, p_c, p_e, band)? {
                 // Two cones through one apex meet along two rulings, not
-                // one line: a straight partner must lie on the germ's own
-                // ruling, or the chord test pairs the two rulings' rim
-                // germs across the apex.
-                Faced::Straight if two_rulings(red, &rga, band)? => {
+                // one line, and so does a plane × cone pair held off the
+                // value whose wall lane reads the line pair through the
+                // apex ([`line_pair_at_the_face`]): a straight partner
+                // must lie on the germ's own ruling, or the chord test
+                // pairs the two rulings' rim germs across the apex.
+                Faced::Straight
+                    if two_rulings(red, &rga, band)?
+                        || held_off_the_value(
+                            &red.sections,
+                            (&red.a, rga.a_face),
+                            (&red.b, rga.b_face),
+                        ) =>
+                {
                     let off = rga.dir.cross((p_e - p_c).map(Real::without_tangent)).norm();
                     match decide("bool_join_on_ruling", Margin::of(off), band)
                         .map_err(join_escalate)?
@@ -2799,10 +2808,15 @@ pub(super) fn face_pair_section_loops<T: crate::props::AtRestPolicy>(
             what: "a cylinder pair read by its carried components was asked for its loops",
         });
     }
-    // A plane × cone pair off the value has no frame: refused as its
-    // carry is, naming the conic where it is one
-    // ([`held_off_the_value`]).
+    // A plane × cone pair off the value is read where its wall lane's
+    // chord reads it, at the cone face's reach: the line pair through
+    // the apex there is a straight locus, and any other reading is
+    // refused as the pair's carry is, naming the conic where it is one
+    // ([`held_off_the_value`], [`line_pair_at_the_face`]).
     if held_off_the_value(sections, (body_a, face_a), (body_b, face_b)) {
+        if line_pair_at_the_face((body_a, face_a), (body_b, face_b), band) {
+            return Ok(None);
+        }
         return match sections.carried((body_a, face_a), (body_b, face_b)) {
             Some(Err(why)) => Err(faces_section_unbuilt(
                 why,
@@ -2818,6 +2832,50 @@ pub(super) fn face_pair_section_loops<T: crate::props::AtRestPolicy>(
     let refused = |e| frame_refusal(e, (face_a, sa), (face_b, sb));
     let extent = frame_extent((sa, body_a, face_a), (sb, body_b, face_b), band);
     pair_section_frame_at(sa, sb, extent, band).map_err(refused)
+}
+
+/// **Whether a plane × cone face pair reads as the line pair through
+/// the cone's apex at the cone face's reach**: the reach the wall lane's
+/// chord reads the pair at (`chord_join::section_case`, which mints the
+/// pair's chord `Straight` there), measured from the centre of the cone
+/// face's cover's ball, its window narrowed to the plane face's cover.
+/// [`face_pair_section_loops`] reads it for a pair the table holds off
+/// the value ([`held_off_the_value`]), and nothing else does.
+///
+/// `false` for any other pair, for a face with no cover, and for any
+/// other reading there, refused or not: the caller then refuses as the
+/// pair's carry does.
+fn line_pair_at_the_face<T: crate::props::AtRestPolicy>(
+    (body_a, face_a): (&Body<T>, FaceKey),
+    (body_b, face_b): (&Body<T>, FaceKey),
+    band: Band,
+) -> bool {
+    let ((_, sa), (_, sb)) = (keyed_surface(body_a, face_a), keyed_surface(body_b, face_b));
+    let (plane, (plane_body, plane_face), cone, (cone_body, cone_face)) = match (sa, sb) {
+        (geom::Surface::Plane { .. }, geom::Surface::Cone { .. }) => {
+            (sa, (body_a, face_a), sb, (body_b, face_b))
+        }
+        (geom::Surface::Cone { .. }, geom::Surface::Plane { .. }) => {
+            (sb, (body_b, face_b), sa, (body_a, face_a))
+        }
+        _ => return false,
+    };
+    // cover-reader: two-sided — the cone face's cover's ball centre is where the held-off plane-cone pair's reach is measured from, and that reach levers the pose read on either sign: a looser cover moves the point and lengthens the arm, deciding nonzero sooner
+    let Ok(cover) = crate::cover::face_cover(cone_body, cone_face, band) else {
+        return false;
+    };
+    let at = geom_brep::ExtentBall::of_cover(&cover).center();
+    let within = cone_window(plane_body, plane_face, cone, band);
+    // cover-reader: two-sided — a cone face's reach from its cover's centre levers the held-off plane-cone pair's pose, read on Zero and nonzero alike: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
+    let Ok(reach) =
+        crate::cover::cone_face_reach(cone_body, cone_face, at, (cone, within.as_ref()), band)
+    else {
+        return false;
+    };
+    matches!(
+        geom_brep::plane_cone_section(plane, cone, &reach, band),
+        Ok(geom_brep::PlaneConeSection::ApexLinePair { .. })
+    )
 }
 
 /// **The germ's own loop** of its pair's section
@@ -3560,29 +3618,42 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
 
 /// **Whether a plane × cone pose is cut in a parabola or a hyperbola**,
 /// which has no carrier on the value (`NoCarrier::Parabola`,
-/// `Hyperbola`), so its germs ride no carried component. They are read
-/// where they were before plane × cone was on the value: a germ along a
-/// straight edge, or inside both faces, names no component
-/// ([`germ_branch`]: `SectionPick::Only`) and rides the plane wall lane,
-/// and a germ whose frame is read refuses there, naming the conic
-/// ([`face_pair_section_loops`], [`BooleanError::GermSectionOpenConic`]
-/// through the carry's refusal, [`section_unbuilt`]).
+/// `Hyperbola`), so its germs ride no carried component: the table holds
+/// the pair off the value ([`held_off_the_value`]).
 fn open_conic_pose<T: geom_core::Real>(pose: &geom_brep::PlaneConePose<T>) -> bool {
     matches!(pose.section(), geom_brep::PlaneConeSection::OpenConic(_))
 }
 
 /// **Whether the table holds the plane × cone pair `a`, `b` off the
 /// value**: its pose an open conic ([`open_conic_pose`]), or its reading
-/// over the operation's region refused. Either way no germ of it rides a
-/// carried component, and its germs are read where they were before
-/// plane × cone was on the value: on the plane wall lane, whose chord
-/// reads the pair at the cone face's own reach
-/// (`chord_join::section_case`). A pose the region holds the apex of can
-/// refuse there and decide at the face's reach, a frustum clear of its
-/// apex (sweep `a_plane_moved_to_a_cone_apex`'s half-space flush with a
-/// frustum wedge's cap, whose region holds the apex: `pn_apex_point_reach`
-/// in band). `false` for a pair the table does not hold, and for any other
-/// pair.
+/// over the operation's region refused. No germ of such a pair rides a
+/// carried component. Its germs ride the plane wall lane, whose chord
+/// reads the pair at the cone face's own reach (`chord_join::section_case`),
+/// and the join reads it there too:
+///
+/// - a germ along a straight edge names no component ([`germ_branch`]:
+///   `SectionPick::Only`) and takes the edge's own straight locus
+///   ([`germ_section_loops`]);
+/// - a germ inside both faces names no component either, and is read at
+///   the cone face's reach ([`line_pair_at_the_face`]): where the pair is
+///   the line pair through the apex there, its locus is straight and a
+///   partner must lie on the germ's own line ([`partners`]); any other
+///   reading refuses as the pair's carry does, naming the conic where it
+///   is one ([`face_pair_section_loops`], [`BooleanError::GermSectionOpenConic`]
+///   through [`section_unbuilt`]);
+/// - a germ along a conic edge reads its edge's own frame
+///   ([`germ_section_loops`]), the turn lane's.
+///
+/// So the join can order a pair's germs on the line pair while the held
+/// section says hyperbola, or holds a refusal: the region holds a cone's
+/// virtual apex, the plane stands within ε of it, and the far branch
+/// starts past ε from it (sweep `a_plane_moved_to_a_cone_apex`'s box
+/// faces through and near a frustum's virtual apex, the frustum clear of
+/// the apex, where the line pair stands within ε of the section). The
+/// held value is read over the region and the join at the face; the two
+/// reach the same face pair at different reaches.
+///
+/// `false` for a pair the table does not hold, and for any other pair.
 fn held_off_the_value<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     a: (&Body<T>, FaceKey),

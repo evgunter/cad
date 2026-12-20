@@ -81,8 +81,13 @@ pierce does). Filed here:
 `the-certificate-reads-a-held-plane-cone-pair-on-its-own-classifier`
 (P3), and (2026-12-20) `a-box-face-through-a-frustums-virtual-apex-reads-a-hyperbola-over-the-region-at-1e-12`
 (P1): the region's reading sees a hyperbola where the face's reach sees the
-line pair, and the union refuses at 1e-12 where main builds. U4 (the turn lane's deletion, a foot ordering for germs along a
-conic edge) finds no plane × cone germ on the turn lane.
+line pair, and the union refuses at 1e-12 where main builds (closed by the
+fix pass, below). U4 (the turn lane's deletion, a foot ordering for germs
+along a conic edge) finds plane × cone germs along a conic edge on the turn
+lane: they read their edge's own frame (`join::germ_section_loops`'s
+`along_edge_conic`), as every pair's do (the review's probe mutant there
+turns sweep `cone_operand_rows::a_tangent_plane_refuses_and_a_sector_on_the_cone_face_builds_where_it_certifies`
+red). No plane × cone germ inside both faces reaches it.
 
 Rows: the poses both ways and placed on an oblique axis with the apex
 moved (`geom-brep` `a_plane_against_a_cone_is_built_on_the_section_value`,
@@ -93,3 +98,20 @@ The apex node readers (`vtxfac`'s pierce, `insert`'s vertex pair) and
 the refused reading's lane are seen only by slow-set sweep rows
 (`a_cone_apex_on_a_plane_through_it`, `a_cone_apex_meets_a_vertex`,
 `a_cone_apex_on_an_edge`, `a_plane_moved_to_a_cone_apex`).
+
+## Fix pass (2026-12-20, PR 9603, on the review of `8c4393a13f`)
+
+The single FULL review found the virtual-apex refusal wider than filed:
+a region holding a cone's virtual apex, the plane within ε of it and the
+far branch past ε refused at every ε where main builds. Direction 2: a
+germ inside both faces of a pair held off the value is read at the cone
+face's reach (`join::line_pair_at_the_face`), where the line pair is a
+straight locus, and its straight partner must lie on its own line
+(`join::partners`). The held value still reads the region's conic there
+(`join::held_off_the_value`'s doc). Rows: `a_plane_moved_to_a_cone_apex`'s
+two virtual-apex rows. Direction 1 filed:
+`the-plane-cone-value-reads-a-virtual-apex-pair-over-the-region-not-the-face`
+(P1). Also: `within_span`'s line branch reads only a ray from a node;
+rows for a loop and an apex touch clear of the region, the node's normal
+sense and the section's lever; the near-tangent radius-1e4 ball filed
+(`a-plane-through-a-cone-apex-near-tangency-over-a-wide-ball-lists-two-open-cuts-and-no-node`, P3).

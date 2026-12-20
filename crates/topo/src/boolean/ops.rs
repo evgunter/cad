@@ -2554,7 +2554,7 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let spline = |s: &geom::Surface<T>| s.spline_chart().is_some();
     // Plane × cone is held for the join (its germs ride the carried
     // lane), and certified on the certificate's own cone × plane
-    // classifier as before it was held, which reads no apex offset
+    // classifier, which reads no apex offset
     // (`section_cert::cone_pair`): the value's touch at an apex in band of
     // the plane is no component count the certificate can clear with no
     // crossing event.

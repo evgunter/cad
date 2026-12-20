@@ -2,10 +2,11 @@
 id: a-box-face-through-a-frustums-virtual-apex-reads-a-hyperbola-over-the-region-at-1e-12
 kind: issue
 title: A box face through a frustum's virtual apex reads a hyperbola over the operation's region at 1e-12, so the union refuses GermSectionOpenConic where main builds
-status: open
+status: closed
 opened: 2026-12-20
 priority: P1
 cost: M
+closed: 2026-12-20
 ---
 
 
@@ -35,3 +36,9 @@ The pose builds again at 1e-12, or the orchestrator rules the refusal a limit an
 1. Read the plane × cone pose at the cone face's reach intersected with the region (as `route_pose` and the offset door already read the pair at their edge's reach), so the value lists the cut generators of a line pair whose apex the reach does not hold (a pose the value carries).
 2. Keep the region reading, and where it is an open conic, let the plane wall lane read the pair at the face's reach (`chord_join::section_case` already does) and carry the line pair there.
 Either changes which reach the section value reads for this pair, a C5 question for the orchestrator.
+
+## 2026-12-20: closed by PR 9603's fix pass (direction 2)
+
+PR 9603's single FULL review (finding 1, MAJOR) measured the class as wider than this row: the region holds a cone's virtual apex, the plane stands within ε of it, and the far branch starts past ε. The box face turned `0.1` rad past tangent and moved `±ε/2` refused every op at both apex heights at the default ε, 1e-6 and 1e-12 (`GermSectionUnbuilt { Refused(ApexStandOff) }`, `pn_apex_pair_reach`), and this row's own pose refused all six ops at both heights at 1e-12, where main builds every one (review probe run 50682387163).
+
+The orchestrator took direction 2 in the PR: a germ inside both faces of a pair the table holds off the value is read at the cone face's reach (`topo` `join::line_pair_at_the_face`), where the line pair is a straight locus, and a straight partner must lie on the germ's own line (`join::partners`, as two cones through one apex). The class is pinned by `a_box_face_through_a_virtual_apex_builds_every_op` and the new `a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op`, both apex heights, every op in both orders, green at the default ε, 1e-6 and 1e-12 (the PR's body has the runs). Direction 1, the value itself read at the face's reach, is `the-plane-cone-value-reads-a-virtual-apex-pair-over-the-region-not-the-face` (P1).
