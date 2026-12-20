@@ -36,3 +36,14 @@
     - Style: two types named `Trim` in topo (`cell_region`, `spline_trim`).
     - NOTE 7 (the CI reds).
   - **Tally candidates** (UNILATERAL and MAJOR and demonstrated): none. R2's MAJOR is bilateral, since R1 raised it as a MINOR.
+- Blind coding returned 2026-12-20T10:08Z (a subagent of the orchestrator's session, the Agent tool with model `fable` as configured; the harness reports no served model for a subagent). It read only `A.md`, `B.md` and protocol rules 5–6, and wrote `PR-placement-at-certified-error/blind-coding.md`.
+  - 39 distinct findings:
+    - 20 BILATERAL (6 with a severity divergence, among them the crossing pin, A MAJOR against B MINOR; 3 stated in passing);
+    - UNILATERAL-A 11 (MAJOR 0, MINOR 3, style 8);
+    - UNILATERAL-B 8 (MAJOR 0, MINOR 1, NOTE 1, 3 claim or spec remarks, style 3).
+  - **Tally under rule 6: A 0, B 0.** The one MAJOR is bilateral, and it is marked by inspection.
+  - Unblinded: A = R2, B = R1. The coding agrees with the pre-note.
+  - Two factual disagreements are recorded in its judgement calls:
+    - F14: B found step 2's band unpinned, where A's `Band(least, m)` mutant panics three rows through `Held::check`. Both are true: different mutants of the same band.
+    - F21: B measured apex and pole caps at the narrow band, while A says, by reading only, that the singular test keeps the band. B's measurement stands, to be checked in the fix pass.
+  - Rule 6(e) cannot be assessed from the reports alone.
