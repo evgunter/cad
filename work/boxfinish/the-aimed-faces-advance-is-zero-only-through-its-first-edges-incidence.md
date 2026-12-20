@@ -83,7 +83,7 @@ row's fixture and close it or say what is left.
 
 ## 2026-12-20: re-taken after the two doors
 
-**CLOSED** by the read door (PR 8459), with the fork unasked: the walk
+**CLOSED** by the two doors (read door PR 8459, reader door PR 8457), with the fork unasked: the walk
 does not need to hold the incidence, because the read encloses the
 advance's expression, and there `(h − h)/(d·n̂)` is `0`.
 
@@ -114,3 +114,11 @@ re-take.
 The closing test's second half, a row holding the top cap's own
 crossing's span against the members' `0`, is not written; the reading
 it would hold is the read door's, which its own rows hold.
+
+**What closed it, measured.** The same measurement rows were run at
+`38b58a5266^1`, main just before the read door. No code landed
+between the two doors (`38b58a5266`, `c038b6a58b`) but those two
+merges. That tree gives the row's own numbers back: on `lined_brick` the walls read to `± 0.05` and are set aside from `± 0.06`, the top cap's ray is set aside from `± 0.45`, and the reader is `Unread` at `± 0.5` (and `sweep`'s `a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair` passes there). Main gives
+the numbers above. The two doors were not taken apart, so which of
+the two lifts the row is inferred from what each does: the read door
+reads a sign on the margin's expression.

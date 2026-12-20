@@ -63,8 +63,8 @@ This row waits on it.
 
 ## 2026-12-20: re-taken after the two doors
 
-**CLOSED** by the read door (PR 8459), which closed the class row this
-one waited on
+**CLOSED** by the two doors (read door PR 8459, reader door PR 8457);
+the read door closed the class row this one waited on
 (`a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice`).
 
 Measured on main `3cee88e99a`, ε 1e-9: the census by itself
@@ -85,3 +85,11 @@ tilted brick at every width, with no numeric fallback past what the
 nominal takes (171), and froze nothing. The row's
 `pm_census_ef_residual` (a constant of rounding size, read through
 two stored vertices) is read on its expression.
+
+**What closed it, measured.** The same measurement rows were run at
+`38b58a5266^1`, main just before the read door. No code landed
+between the two doors (`38b58a5266`, `c038b6a58b`) but those two
+merges. That tree gives the row's own numbers back: 6 findings on each tilt at `± 0.05`, 14 at `± 0.45`, and 8 on `brick_at` at `± 0.45`. Main gives
+the numbers above. The two doors were not taken apart, so which of
+the two lifts the row is inferred from what each does: the read door
+reads a sign on the margin's expression.

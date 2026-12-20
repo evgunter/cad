@@ -1,6 +1,6 @@
 //! Measurement rows: BOXFINISH's open P1 rows re-taken after the read
 //! door and the reader door. They print and assert nothing; run with
-//! `cargo nextest run -p topo remeasure --run-ignored all --no-capture`.
+//! `cargo nextest run -p topo -E 'test(/::remeasure::/)' --run-ignored all --no-capture`.
 
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
@@ -53,10 +53,12 @@ const HALVES: [f64; 15] = [
 /// Rows 1 and 2: each aim of the lined brick (the door's way of stating
 /// lines) and of the tilted bricks, per face, over widening boxes.
 #[test]
-#[ignore = "measurement: cargo nextest run -p topo remeasure --run-ignored all --no-capture"]
+#[ignore = "measurement: cargo nextest run -p topo -E 'test(/::remeasure::/)' --run-ignored all --no-capture"]
 fn remeasure_each_aim_per_face() {
     for half in HALVES {
-        over_lined(half, |b, band| print_aims(&format!("lined ±{half}"), b, band));
+        over_lined(half, |b, band| {
+            print_aims(&format!("lined ±{half}"), b, band)
+        });
     }
     for tilt in TILTS {
         for half in [0.01, 0.025, 0.05, 0.1, 0.25, 0.45] {
@@ -69,7 +71,7 @@ fn remeasure_each_aim_per_face() {
 
 /// Row 5: tier 3′'s census by itself on each body, no contact records.
 #[test]
-#[ignore = "measurement: cargo nextest run -p topo remeasure --run-ignored all --no-capture"]
+#[ignore = "measurement: cargo nextest run -p topo -E 'test(/::remeasure::/)' --run-ignored all --no-capture"]
 fn remeasure_census_by_itself() {
     let tol = Tol::witness();
     let budget = SymBudget {
@@ -106,7 +108,10 @@ fn remeasure_census_by_itself() {
                 );
                 println!("REMEASURE census {name} ±{w} | {} findings", errors.len());
                 for e in errors {
-                    println!("REMEASURE census {name} ±{w} | {}", short(&format!("{e:?}")));
+                    println!(
+                        "REMEASURE census {name} ±{w} | {}",
+                        short(&format!("{e:?}"))
+                    );
                 }
             });
             println!("REMEASURE census {name} ±{w} | counts {counts:?}");

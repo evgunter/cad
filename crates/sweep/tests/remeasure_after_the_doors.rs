@@ -1,6 +1,6 @@
 //! Measurement rows: BOXFINISH's open P1 rows re-taken after the read
 //! door and the reader door. They print and assert nothing; run with
-//! `cargo nextest run -p sweep remeasure_after_the_doors --run-ignored all --no-capture`.
+//! `cargo nextest run -p sweep -E 'test(/^remeasure_after_the_doors::/)' --run-ignored all --no-capture`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -61,7 +61,7 @@ fn label(body: &Body<Boxed>, face: topo::FaceKey) -> String {
 /// Rows 1 and 2: each aim of the extrude door's unit slab, per face, at
 /// depth `1 ± half`.
 #[test]
-#[ignore = "measurement: cargo nextest run -p sweep remeasure_after_the_doors --run-ignored all --no-capture"]
+#[ignore = "measurement: cargo nextest run -p sweep -E 'test(/^remeasure_after_the_doors::/)' --run-ignored all --no-capture"]
 fn remeasure_door_slab_each_aim_per_face() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
@@ -122,7 +122,7 @@ fn remeasure_door_slab_each_aim_per_face() {
 /// extruded by `1` at the symbolic box scalar; each wall's `u_ref`
 /// width.
 #[test]
-#[ignore = "measurement: cargo nextest run -p sweep remeasure_after_the_doors --run-ignored all --no-capture"]
+#[ignore = "measurement: cargo nextest run -p sweep -E 'test(/^remeasure_after_the_doors::/)' --run-ignored all --no-capture"]
 fn remeasure_filleted_rectangle_wall_u_ref() {
     let tol = Tol::witness();
     let budget = SymBudget {
