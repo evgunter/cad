@@ -160,3 +160,10 @@
   - a row for ε against the band.
   
   Round 6 put an orchestrator proposal to all three.
+- **Round 6, 12:41Z: CONVERGED. All three ACCEPT the proposal** (brief 7ecb55023a3).
+  - B's notes:
+    - the item-2 row must place the held poke at the vertex end; a residual-wide poke at mid-rim must not be held;
+    - the text should say that "two passes never decide" falls out of the decision-kind arithmetic, so that no one later adds a pass exemption.
+  - A's expectation: an off-edge piece read under the vertex-alone plane is two facts (check 5 plus the end residual). So C's probe runs first and counts two-fact reads per ask. If any are on a certifying path, items 1 and 3 are one unit. The reworded sentence names the fallback only if it is built.
+  - C's condition on item 2: the argument must say where the sliver's crossing is conceded. Either (a) the departure's sign holds there, beyond a stated distance from v, or (b) the sliver is conceded inside the one distance as a recorded value. C does not block on it: it is pre-existing, so it becomes the content of the sliver row, and item 2's build cites that row.
+  - Nothing goes to Ev from this fork; the means sits inside the agreed principle. The "within ε" against "at the band" question is filed as its own row for Ev. No fork-log row is written (it is written only for forks that go to Ev).
