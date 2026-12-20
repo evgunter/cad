@@ -301,3 +301,27 @@ fn every_op() {
     ];
     every_op_meets_once(&ops, &o, &b);
 }
+
+/// REVIEW PROBE (PR 9647): the ring's union (ball ∪ the donut turned 0.7
+/// about x), asked through the gate's question over its faces.
+#[test]
+fn review_probe_the_ring_asked_through_the_gate() {
+    let tol = Tol::witness();
+    let origin = Vec3::new(0.0, 0.0, 0.0);
+    let ball0 = placed(&ball(), Vec3::unit_x(), 0.0, origin);
+    let ring = placed(&donut(), Vec3::unit_x(), 0.7, Vec3::new(0.1, 0.35, 0.2));
+    let r = topo::union(&ball0, &ring, tol).expect("builds");
+    let body = &r.body().expect("a body").body;
+    let faces = body.faces().map(|(k, _)| k).collect();
+    let start = std::time::Instant::now();
+    let report = topo::clearance::embedded(
+        &body.geometric(),
+        faces,
+        geom_core::Band::linear(tol).unwrap(),
+        topo::clearance::Budgets {
+            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    );
+    eprintln!("RINGPROBE verdict {:?} receipt {:?} in {:?}", report.verdict, report.receipt, start.elapsed());
+}

@@ -10891,11 +10891,15 @@ impl ChartCurve {
     /// a closed form is evaluated at `t` moved on by `n` spans. `None`
     /// where a lap moves the row by no deck element.
     fn lapped(&self, t: Interval, n: i64) -> Option<Vec<(Interval, [Interval; 2])>> {
-        if n == 0 {
+        if n == 0 || lap_mutant() == 1 {
             return self.reduced(t);
         }
         #[allow(clippy::cast_precision_loss)]
         let laps = at(n as f64);
+        if lap_mutant() == 6 {
+            let (s0, s1) = self.span;
+            return self.reduced(t + (at(s1) - at(s0)) * laps);
+        }
         if self.extends_past_span() {
             let (s0, s1) = self.span;
             return Some(vec![(t + (at(s1) - at(s0)) * laps, [at(0.0); 2])]);
@@ -16527,6 +16531,12 @@ fn walk_from_vertex(
     Walked::Holds
 }
 
+/// REVIEW PROBE: which mutant of the lap fix is armed (`LAPMUT`).
+fn lap_mutant() -> u8 {
+    static M: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("LAPMUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0))
+}
+
 /// One lift of an edge's chart curve the cell's columns may meet: the
 /// curve moved by `k` turns along the column axis, over piece `i`.
 type Node = (i64, usize);
@@ -16575,7 +16585,7 @@ impl<'c> Pieces<'c> {
         if i + 1 < PIECES {
             Some(((k, i + 1), 0))
         } else {
-            self.continued.then_some(((k + self.wind, 0), 1))
+            self.continued.then_some(((k + self.wind, 0), if lap_mutant() == 2 { -1 } else { 1 }))
         }
     }
 
@@ -16595,6 +16605,10 @@ impl<'c> Pieces<'c> {
     fn params(&self, &((_, i), laps): &(Node, i64)) -> Interval {
         #[allow(clippy::cast_precision_loss)]
         let offset = at(self.width) * at(laps as f64);
+        if lap_mutant() == 5 {
+            let o = self.width * laps as f64;
+            return Interval::from_bounds(self.t[i].lo() + o, self.t[i].hi() + o);
+        }
         self.t[i] + offset
     }
 
@@ -17782,7 +17796,9 @@ fn monotone_run(
 /// is what is told.
 fn reaches_end(run: &Run, end: End) -> bool {
     end.pick((run.first(), run.last()))
-        .is_some_and(|&((_, i), laps)| laps == 0 && i == end.pick((0, PIECES - 1)))
+        .is_some_and(|&((_, i), laps)| {
+            (if lap_mutant() == 3 { laps <= 0 } else { laps == 0 }) && i == end.pick((0, PIECES - 1))
+        })
 }
 
 /// Where a run's column coordinate stands against the columns' ends:
@@ -17802,7 +17818,9 @@ impl<'p, 'c> Ends<'p, 'c> {
         #[allow(clippy::cast_precision_loss)]
         let lift = run
             .first()
-            .map_or(0.0, |&((k, _), laps)| (k - laps * p.wind) as f64);
+            .map_or(0.0, |&((k, _), laps)| {
+                (if lap_mutant() == 4 { k + laps * p.wind } else { k - laps * p.wind }) as f64
+            });
         Self {
             p,
             lift: turns(lift),
@@ -20341,6 +20359,38 @@ fn first_order(
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
     let px = present(x, &ex, &near.vertices, band, &sx);
     let py = present(y, &ey, &near.vertices, band, &sy);
+    if std::env::var_os("RINGTRACE").is_some() {
+        let st = |p: &Result<Presentation<'_>, Unpresented>| match p {
+            Ok(q) => format!(
+                "Ok[{}]",
+                q.pieces()
+                    .iter()
+                    .map(|r| match &r.zero {
+                        Zero::Curve(..) => "Curve",
+                        Zero::None => "None",
+                        _ => "Other",
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ),
+            Err(Unpresented::Local(_)) => "Local".to_owned(),
+            Err(Unpresented::Structural(_)) => "Structural".to_owned(),
+            Err(_) => "ErrOther".to_owned(),
+        };
+        let graphs: usize = match (&px, &py) {
+            (Ok(a), Ok(b)) => a
+                .pieces()
+                .iter()
+                .map(|qx| b.pieces().iter().map(|qy| graphs_of(x, y, near, qx, qy).count()).sum::<usize>())
+                .sum(),
+            _ => 0,
+        };
+        eprintln!(
+            "RINGTRACE {:?} {:?} xw {:e} {:e} yw {:e} {:e} verts {:?} nedges {} px {} py {} graphs {}",
+            x.face, y.face, x.u.1 - x.u.0, x.v.1 - x.v.0, y.u.1 - y.u.0, y.v.1 - y.v.0,
+            near.vertices, near.edges.len(), st(&px), st(&py), graphs
+        );
+    }
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
             return Outcome::Refuse(EngineRefusal::CollapsedChart {
@@ -64066,6 +64116,16 @@ mod lap_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[path = "lap_review_probes.rs"]
+mod lap_review_probes;
+
+#[cfg(test)]
+#[allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[path = "lap_review_through.rs"]
+mod lap_review_through;
 
 #[cfg(test)]
 mod second_order_rows {
