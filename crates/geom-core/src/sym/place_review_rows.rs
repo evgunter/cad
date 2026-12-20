@@ -189,3 +189,66 @@ fn the_doors_sign_through_a_place_is_every_members_at_that_place() {
         assert_eq!(leaf, member, "at x = {x}");
     }
 }
+
+/// **A leaf decides through a place as the leaf before it did**: two
+/// leaves of one drive make the same margin over the same place (one
+/// name, one number, so one node), which only the normal form settles.
+/// The second leaf is served the first's form from the drive's table.
+/// Red where a served form's place has no number in the leaf it is
+/// served to, so that what a leaf decides depends on which leaf built
+/// the form.
+#[test]
+fn a_leaf_served_a_form_through_a_place_decides_as_the_leaf_that_built_it() {
+    use super::super::{DriveMemo, with_session_memo};
+    use std::sync::Arc;
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let memo = Arc::new(DriveMemo::new(budget, SymRules::shipped()));
+    let leaf = || {
+        with_session_memo(budget, SymRules::shipped(), &memo, || {
+            let m = through_products(param("x", 0.0, 1.0), S::from_place(0.5));
+            m.sign_within(band()).map(|d| d.sign)
+        })
+        .0
+    };
+    let (first, second) = (leaf(), leaf());
+    assert_eq!(first, Ok(Sign::Positive), "the leaf that built the form");
+    assert_eq!(second, first, "the leaf that was served it");
+}
+
+/// **A place of another leaf is not read at a number this leaf noted
+/// under its name.** Two leaves of one drive: the first mints the place
+/// `0.5` and hands it on; the second mints `0.75` under the same name
+/// (each is its session's first root-scope mint). The second leaf reads
+/// the first's place in `p − 0.6` (`−0.1` at every member), then decides
+/// a margin through its own place by the normal form, then reads the
+/// first's place again in `p − 0.7`, its form already built. Red where a
+/// place's indeterminate is keyed by its name without its number, so
+/// that the form's enclosure reads one leaf's place at the number the
+/// other noted last.
+#[test]
+fn a_place_of_another_leaf_is_not_read_at_a_number_noted_under_its_name() {
+    use super::super::{DriveMemo, with_session_memo};
+    use std::sync::Arc;
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let memo = Arc::new(DriveMemo::new(budget, SymRules::shipped()));
+    let theirs = with_session_memo(budget, SymRules::shipped(), &memo, || S::from_place(0.5)).0;
+    let out = with_session_memo(budget, SymRules::shipped(), &memo, || {
+        let x = param("x", 0.0, 1.0);
+        let own = S::from_place(0.75);
+        let m = |p: S, less: f64| through_products(x, p) - S::from_f64(less);
+        [m(theirs, 0.35), m(own, 0.35), m(theirs, 0.45)]
+            .map(|m| m.sign_within(band()).map(|d| d.sign))
+    })
+    .0;
+    assert_eq!(
+        out,
+        [Ok(Sign::Negative), Ok(Sign::Positive), Ok(Sign::Negative)],
+        "theirs at -0.1, this leaf's own at 0.15, theirs again at -0.2"
+    );
+}
