@@ -11327,15 +11327,17 @@ fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
         }
         // `SplitPose::Turned`'s motion, after the tip: the base's plane
         // then lies along no world axis, nor does the wall's.
-        let rigid = geom_core::test_support::rigid(
-            &geom_core::Affine3::rotation_about_axis(
-                Point3::new(0.3, -0.2, 0.1),
-                geom_core::Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
-                0.7,
+        let rigid = geom_core::scalar_map::MapScalar::walked(
+            &geom_core::test_support::rigid(
+                &geom_core::Affine3::rotation_about_axis(
+                    Point3::new(0.3, -0.2, 0.1),
+                    geom_core::Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+                    0.7,
+                ),
+                tol(),
             ),
-            tol(),
-        )
-        .map_scalar(T::from_f64);
+            &geom_core::lift::Stated(T::from_f64),
+        );
         (
             topo::transform_rigid(&tipped, &rigid).expect("the tipped body turns"),
             base,

@@ -226,7 +226,8 @@ mod tests {
                 let u0 = rng.range(-7.0, 7.0);
                 let v0 = rng.range(v_lo, v_hi);
                 let (u, v) = ((u0, u0 + width), (v0, v0 + rng.unit() * (v_hi - v0)));
-                let lifted = surface.map_scalar(geom_core::lift::Stated(&iv));
+                let lifted =
+                    geom_core::scalar_map::MapScalar::walked(&surface, &geom_core::lift::Stated(&iv));
                 let j = lifted
                     .jet_along(n.map(iv), u, v)
                     .unwrap_or_else(|| panic!("case {case}: {surface:?} reads along {n:?}"));
@@ -256,7 +257,10 @@ mod tests {
                 }
             }
         }
-        let spline = crate::test_support::unit_patch().map_scalar(geom_core::lift::Stated(&iv));
+        let spline = geom_core::scalar_map::MapScalar::walked(
+            &crate::test_support::unit_patch(),
+            &geom_core::lift::Stated(&iv),
+        );
         assert!(
             spline
                 .jet_along(Vec3::new(iv(0.0), iv(0.0), iv(1.0)), (0.0, 1.0), (0.0, 1.0))
@@ -277,11 +281,13 @@ mod tests {
         let axis = Vec3::new(-s, c, 0.0);
         let u_ref = Vec3::new(c, s, 0.0);
         let alpha = core::f64::consts::FRAC_PI_2 - 2.5e-8;
-        let cone = Surface::Cone {
-            frame: Frame::new(Point3::new(0.0, 2.5e-8, 0.0), axis, u_ref),
-            half_angle: HalfAngle::fixture(alpha),
-        }
-        .map_scalar(geom_core::lift::Stated(&iv));
+        let cone = geom_core::scalar_map::MapScalar::walked(
+            &Surface::Cone {
+                frame: Frame::new(Point3::new(0.0, 2.5e-8, 0.0), axis, u_ref),
+                half_angle: HalfAngle::fixture(alpha),
+            },
+            &geom_core::lift::Stated(&iv),
+        );
         let j = cone
             .jet_along(axis.map(iv), (0.0, TAU), (0.0, 1.0))
             .unwrap();
