@@ -5,7 +5,6 @@ title: A rest's head stops short where the other face's feet lie in a thin slive
 status: open
 opened: 2026-12-20
 priority: P1
-design: true
 ---
 
 Found by `embed/rest-of-an-edge`'s trial wiring of the rest ask. This
@@ -82,5 +81,58 @@ run their edges close beside a plane face's trim. The lens wall
 (`crates/topo/tests/a_sliver_whose_wall_closes_a_lens_at_one_vertex.rs`)
 reads `InBand` 4.9e-10, also presumed to be this mechanism.
 
-`design: true` until the orchestrator rules on whether the reach is a
-new means or a fork.
+**Decided (2026-12-20, two designers, converged in two rounds; a means
+under PR 9619's ruling, not a fork for Ev).** Record:
+`analysis/design-fork/embed-rest-head-sliver`. The brief's presumption
+about EMBEDCORNER was wrong in detail: measured on the at-rest junction
+witness (`B ∖ A`, 8 of 60 rests `InBand`), those edges lie in the end
+plane both faces end on, so their feet lie on the other face's
+*boundary edge* (a line piece against the fillet's arc edge, and the
+arc against the plane's straight edge, d = s²/2r), not in a sliver of
+its interior. Both shapes and the taper are one gap: `piece_within`'s
+arms are instances of one reading that is complete only at a vertex.
+
+The design:
+1. **The refusal first.** A rest read in the band after a head that
+   stopped on `Cuts`, or on `Floor` short of a point decided past the
+   level from below, refuses as a budget naming the edge and how far
+   its head reached, never `Sliver`. `Split::Rest` and the census's
+   `RestLine` carry each head's stop. `Sliver` is returned only after a
+   head that finished.
+2. **One placement of a connected set of a face's carrier, in
+   `cell_region`.** Step 1 clears each stop by a lower bound on the
+   set's distance to it, past the stop's certified error; step 2 places
+   one station as today. The set's cover supplies the bound: a chart
+   cell by its ball (a tighter cover by its corners against a straight
+   stop is a later tightening); an edge piece's feet by the feet's own
+   distance to the stop where the feet are a curve in hand (today: a
+   straight piece over a plane, whose feet are a segment read by the
+   same edge-against-edge distance `NearRun` reads), and by
+   `dist(piece, stop) − height` elsewhere. The looser bound alone
+   leaves a hand-over gap beside a stop cleared at the band once the
+   rise-to-offset ratio passes about 0.1 (against about 0.46), so the
+   tighter cover is part of the design, not an option. Outcomes:
+   Inside, Outside, Undecided.
+3. **The head reads three strata of the other face's closure**: its
+   surface, each boundary edge's curve, each vertex. A piece is within
+   the level of a stratum where its feet on that stratum's carrier are
+   decided on the stratum (a vertex trivially; an edge's foot
+   parameters within its span past the end vertices' error; the
+   surface Inside its trim by item 2) and the enclosure of its distance
+   to the carrier is within the level. "Both ends suffice" by convexity
+   is how that enclosure is made exact for a straight piece against a
+   line or plane, a means inside the arm. The station arm, the plane
+   chart-box arm and `foot_on`'s guessed point go; the Lipschitz arm
+   stays last. A carrier with no closed-form foot keeps the Lipschitz
+   arm and, with item 1, refuses honestly on budget.
+4. **The sibling** (`a-rest-parted-from-the-other-face-only-through-its-trim-…`)
+   reads the same placement from below: Outside gives the boundary
+   distance (exact within the carrier's reach). Not a second predicate.
+
+Expected: the taper's head passes the stop's error in about 17 cuts and
+reaches its leave at 0.22 in log cuts; both junction shapes reach their
+tangent leave (about 6.6e-5) in log cuts. Unprobed: the lens wall, the
+ruling witness's 136, the turned pose's `B ∖ A`, and the taper with P's
+chart turned 45° (expected to stop near 1.1e-5 today, independent of
+the stop's true clearance).
+
