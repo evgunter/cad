@@ -137,12 +137,12 @@ pub(crate) fn chart_arm_over<T: geom_core::Decide>(
 ) -> Option<Lever<T>> {
     let (cells, bracket) = read(chart)
         .map_err(|e| {
-            if std::env::var_os("UR_PROBE").is_some() {
+            if true {
                 eprintln!("UR armcells {e:?}")
             }
         })
         .ok()?;
-    if std::env::var_os("UR_PROBE").is_some() {
+    if true {
         let mid = carrier.eval(geom::mid_param(a, b));
         eprintln!(
             "UR arm mid {:?} {:?} {:?} reach {:?} far {:?}",
@@ -179,7 +179,7 @@ pub(crate) fn chart_arm_over<T: geom_core::Decide>(
         .arm_within(p, slack, reach)
         .or_else(|_| cells.refined()?.arm_within(p, slack, reach))
         .map_err(|e| {
-            if std::env::var_os("UR_PROBE").is_some() {
+            if true {
                 eprintln!("UR arm_within {e:?}")
             }
         })

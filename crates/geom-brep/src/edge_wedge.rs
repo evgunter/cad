@@ -872,7 +872,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
             arms,
             band,
         );
-        if std::env::var_os("UR_PROBE").is_some() {
+        if true {
             eprintln!(
                 "UR contact_class tangency={tangency} plus={:?} minus={:?} carrier={:?} images={} {} read={:?}",
                 self.plus.surface.kind(),

@@ -758,7 +758,7 @@ fn classify<T: Decide>(p: &Piece<T>, arms: ContactArms<'_, T>, band: Band) -> Pi
     // arm, which is no longer than the reach's bound from below: so the
     // touch is asked first, and the crossing's arm read only past it.
     let touched = touch(magnitude, arms, band);
-    if std::env::var_os("UR_PROBE").is_some() {
+    if true {
         eprintln!(
             "UR classify d{} o{} n{} pos={:?} neg={:?} mag={:?} arm={:?} touched={:?}",
             p.depth,
@@ -823,7 +823,7 @@ fn end_read<T: Decide>(
         let lower = coefficients[..order]
             .iter()
             .fold(T::zero(), |m, b| m.max(b.abs()));
-        if std::env::var_os("UR_PROBE").is_some() {
+        if true {
             eprintln!(
                 "UR end-pre {end:?} order {order} lower={lower:?} most={most:?} sine={:?} up={:?} down={:?}",
                 p.sine, p.up, p.down
@@ -844,7 +844,7 @@ fn end_read<T: Decide>(
                 .collect(),
         );
         let (lo, hi) = quotient.hull();
-        if std::env::var_os("UR_PROBE").is_some() {
+        if true {
             eprintln!(
                 "UR end {end:?} order {order} lower={lower:?} most={most:?} least={least:?} q=({lo:?},{hi:?}) sine={:?} up={:?} down={:?}",
                 p.sine, p.up, p.down
@@ -1586,8 +1586,16 @@ pub(crate) fn plane_cover<T: Decide>(
     span: (T, T),
     band: Band,
 ) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
-    let run = RowRun::of(image)?;
-    let posed = Posed::of(chart, image)?;
+    let run = RowRun::of(image);
+    eprintln!(
+        "UR plane_cover run={} image={}",
+        run.is_some(),
+        format!("{image:?}").chars().take(160).collect::<String>()
+    );
+    let run = run?;
+    let posed = Posed::of(chart, image);
+    eprintln!("UR plane_cover posed={}", posed.is_some());
+    let posed = posed?;
     Some(net_pieces(
         &posed,
         Partner::Plane {
@@ -1776,6 +1784,14 @@ pub(crate) fn contact_over<T: Decide>(
     band: Band,
 ) -> Option<Result<Contact<T>, Indeterminate>> {
     let [(plus, image_plus), (minus, image_minus)] = faces;
+    eprintln!(
+        "UR contact_over plus={:?} minus={:?} images={} {} carrier={:?}",
+        plus.kind(),
+        minus.kind(),
+        image_plus.is_some(),
+        image_minus.is_some(),
+        carrier.kind()
+    );
     if conic_reaches([plus, minus], carrier) {
         let cover = conic_first_cut([plus, minus], carrier, span, band)?;
         return Some(cover.and_then(|cover| decide_cover(cover, arms, band)));
