@@ -1575,6 +1575,8 @@ mod an_aimed_ray_keeps_its_line_over_a_box;
 mod an_aimed_ray_over_boxed_door_bodies;
 #[path = "join_lever_is_the_joined_edge.rs"]
 mod join_lever_is_the_joined_edge;
+#[path = "remeasure_after_the_doors.rs"]
+mod remeasure_after_the_doors;
 #[path = "review_4737_span_probes.rs"]
 mod review_4737_span_probes;
 #[path = "side_reader_aims_ask_nothing.rs"]
