@@ -196,3 +196,28 @@ separator is also offered, and it parts them. Why `graphs_of` offers the
 graph in only some cells at the join is the next unit,
 `embed/section-edge-graph-at-join`. The three stuck-pair unions are
 unchanged.
+
+## Why the graph separator is offered in 21 of 141 cells (2026-12-20, `embed/section-edge-graph-at-join`)
+
+Scratch tags on `graph_pieces`' exits
+(`~/.local/share/cad-work/p1-remeasure/probes-gj.patch`). In 120 of the
+141 deep pairs at 6v1, the shared edge is `[(3, 1)]` (edge 10v1, with
+6v1 near in 77 of them). The pair's first exit is the `over` closure's
+`graph_slope(t·d, m·d)`, which fails because `d = arc_deriv(carrier,
+piece)` is not one-signed. `piece` is the edge's parameters the two
+faces' cells reach, `edge_piece` (≈22565). It reads a closed edge
+cyclically through its seam only for a conic:
+`if closed && conic && first == 0 && last == PIECES - 1`. Edge 10v1 is a
+closed NURBS, so a cell pair holding its join hits pieces 0 and 63, the
+hull is the whole span `[t0, t1]`, and the carrier's derivative over the
+whole closed curve takes every direction. The 21 pairs where the graph
+is offered and parts the faces are cells off the join, whose piece is
+not the whole span.
+
+It is the same continuation as the presentation's lap: the edge read
+across its own join, here in the 3D carrier's parameters. A NURBS
+carrier is not periodic in its parameter, so the cyclic run past the
+seam (`piece(k)` "unwrapped past the seam by one period") needs a lap
+reading of the carrier itself (`arc_enclosure`, `arc_deriv`, and the
+carrier evaluations downstream of `piece`), not only the conic branch's
+widening.
