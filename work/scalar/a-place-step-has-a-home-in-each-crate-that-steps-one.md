@@ -84,3 +84,10 @@ its cut to `Tracked::placed` and the knot refinement.
 Ev has chosen, and `FROM_COMPUTED_PLACE_STEPS` lists one home (or one
 per crate under answer 2) with one meaning table and one pin, the
 `spline_wall.rs` and `spline_trim.rs` entries gone from the list.
+
+**2026-12-20 (`boxfinish/place-node`).** The place steps now call
+`Real::from_place`, not `from_computed`: at `Sym` a place is a node of
+its own (`SymOp::Place`) that reads as its point over the box that chose
+it. `from-computed-sites.sh` retired its `place-step` class and holds
+`from_place` to the eight steps it names (`FROM_PLACE_STEPS`), so the
+duplication this row is about is now of `from_place` steps.

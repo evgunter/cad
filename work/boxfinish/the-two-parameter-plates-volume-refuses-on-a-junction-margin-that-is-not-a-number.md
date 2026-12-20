@@ -1,7 +1,7 @@
 ---
 id: the-two-parameter-plates-volume-refuses-on-a-junction-margin-that-is-not-a-number
 kind: issue
-title: The two-parameter plate's volume refuses at props_chart_junction_closed on a margin that is not a number, in 21 of 30 replays, since PR 7370
+title: The two-parameter plate certifies nothing with the switch's box arm off; since the place node kind its replays stop at positive_volume_exact (17), props_meridian_on_surface (9) and carrier_line_circle (5), not at the junction
 status: dispatched
 opened: 2026-11-24
 priority: P1
@@ -46,9 +46,14 @@ parameters. (BOXFINISH orchestrator)
   normal-form reading changes nothing here.
 - **What makes the margin invalid** (`m16::invalid_trace`, the deepest
   node that is no value while its children are, 33 of 33 asks): an
-  `atan2` whose operand box is of rounding size and holds the origin,
-  `[−7.3e-17, 3.7e-17]`. The junction's turn is taken between two
-  directions whose difference is zero at every member.
+  `atan2` whose operand box holds the origin. *Corrected 2026-12-20
+  (the designers, `analysis/design-fork/junction-margin-not-a-number`):
+  no member's vector is zero. The junction is a rim closing on itself,
+  so the turn's cross arm is zero at every member, but its dot arm is
+  `r²` there (≥ 0.0081) and read `[−0.64, 0.87]`. The operand box holds
+  the origin only by dependency loss: the rim's end and the slid axis
+  point move together, which the interval subtraction cannot see.
+  `[−7.3e-17, 3.7e-17]` was the cross arm alone.*
 - **The expression reads it:** `props_chart_junction_closed` 33 of 33
   Zero by the normal form and by the first-order reading;
   `props_chart_loop_whole` 12 of 12 Zero; `props_chart_loop_turns` 10 of
@@ -113,10 +118,11 @@ reverted, with no production code left.
 | `carrier_line_circle` | none | none | 5 (the root and four leaves) |
 
 So the read door does not lift the junction: its margin is no number
-(an `atan2` of a rounding-size box holding the origin, M22b), and the
-door reads a margin's sign on the intersection of its value's
-enclosure and its expression's (`sym/read.rs`), which an invalid
-value does not reach. The test is red with the box arm off. It was not re-run here with
+(an `atan2` of a box holding the origin by dependency loss, M22b as
+corrected above). *Corrected 2026-12-20: the door does read an invalid
+value on its expression (`Domain::Checked`, `Sym::decide_sign` →
+`read::read`); it declined here at two opaque nodes on every ask,
+both minted by `anchor_step`, the slide's place (the designers).* The test is red with the box arm off. It was not re-run here with
 the switch on.
 
 The stop: `geom_brep::props::closure::require_junction_closed`
@@ -127,10 +133,54 @@ quarter of it.
 **The smallest unit that would close it:** read an invalid margin on
 its expression (M22e2's arm A3, which certified the plate in 2 leaves
 and passed this test), or have the junction not ask an angle of a zero
-vector (M22b: the two directions are the same at every member). The
+vector (M22b: the two directions are the same at every member; *no
+member's vector is zero, and the winding reads the same turn, so this
+second option would not close the row, the designers, 2026-12-20*). The
 first is the read door's own open question ("validity" in ERROR-DESIGN
 E12's sentence, `[ev]` PR 7852), so it needs a design fork. The second
 needs none: it is the junction's spelling, a turn asked only where the
 two directions differ. Then re-take: M22e2 says what bisects next
 (`positive_volume_exact`, `carrier_endpoint_start`), and now
 `carrier_line_circle` at the root.
+
+## 2026-12-20: the place node kind lands, and the junction no longer stops the plate
+
+`boxfinish/place-node` (PR below) enters a place (DL5.2) as a node of
+its own, `SymOp::Place` through `Real::from_place`: its point at the
+read door, the point reading and the value channel; an unknown of its
+own to the identity test; no value to re-valuation. The designers'
+answer (`analysis/design-fork/junction-margin-not-a-number`). Measured
+on the lane's branch with the switch's box arm off as the re-take
+above did (local edits, reverted), ε 1e-9:
+
+| | main (the re-take, opaque place) | with the node kind |
+|---|---|---|
+| receipt | certified 0, refused 16, splits 15 | the same |
+| `props_chart_junction_closed` | 17 to 21 invalid | 440 Zero, 0 invalid |
+| `props_chart_loop_whole` | — | 90 of 90 Zero |
+| `props_chart_loop_turns` | — | 90 of 90 Positive |
+| first escalation of the 31 replays (`drive::classify_replay`) | junction 17, meridian 9, `carrier_line_circle` 5 | `positive_volume_exact` 17, `props_meridian_on_surface` 9 (`[0, 0.36]`, `[0, 0.063]`), `carrier_line_circle` 5 (the root and four leaves, e.g. `[−0.308, 0.0118]`); none invalid |
+
+So the junction is lifted and the row's test stays red on three other
+stops; this row now tracks those. The door decided 214 margins through
+a place here, all minted by `anchor_step`: the junction 152 Zero,
+`loop_turns` 42, `props_face_extent` 20, each the same at every place
+of the axis (the PR's census). The cylinder face's flux is not: it
+reads the slid axis point as a point
+(`work/nearpoint/a-cylinder-faces-flux-reads-its-slid-axis-point-as-a-point.md`),
+and feeds `positive_volume_exact`, which the door did not decide
+through a place here.
+
+M22e's three-parameter plate (radius, depth and hole `x` moving; box
+arm off; 256 leaves): at ± 0.05 the box certifies whole
+in 17 leaves (M22e2: 160 on main's control), and at ± 0.1 in 83 (M22e2:
+25 % in 256 on the control, 116 with its read-invalid prototype). No
+junction or chart-loop ask is invalid: `props_chart_junction_closed`
+552 and 2,600 Zero, `loop_whole` 138 and 650 Zero, `loop_turns` 138
+and 650 Positive. So the place was the whole cause there too, and
+nothing is left for READREACH's
+`an-invalid-value-the-door-reads-defined-and-straddling-is-undecided`
+from this body. Every bisect's first escalation is
+`positive_volume_exact` (16 and 78). Invalid asks that remain, none of
+them a stop: `side_at_infinity_denom` 24 and 120,
+`side_at_infinity_winding` 12 and 154. (boxfinish/place-node lane)
