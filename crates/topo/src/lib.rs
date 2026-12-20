@@ -1589,6 +1589,10 @@ mod turn_rows;
 pub(crate) mod unresolved;
 pub mod validate;
 pub use edge_wedge::{edge_wedge, edge_wedge_description, edge_wedge_walk};
+mod loop_joints;
+pub use loop_joints::{
+    JointRead, LoopJoint, LoopJointKind, LoopJointRefusal, LoopJoints, face_loop_joints,
+};
 mod rest_facts;
 #[cfg(any(test, feature = "test-support"))]
 pub use rest_facts::KeptRun;

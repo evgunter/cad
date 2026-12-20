@@ -121,6 +121,15 @@ fn one_surface_seam<T: geom_core::Real>(
     })
 }
 
+/// [`one_surface_seam`] of `edge`, its sides read off the body; `None`
+/// too where they do not resolve.
+pub(crate) fn one_surface_seam_of<T: geom_core::Real>(
+    body: &Body<T>,
+    edge: EdgeKey,
+) -> Option<geom_brep::WedgeVerdict> {
+    one_surface_seam(body, crate::readback::edge_sides(body, edge).ok()?)
+}
+
 /// The one composition of an edge's verdict over its walk, levered at
 /// `reach`.
 fn verdict_of<T: Decide>(
