@@ -1967,3 +1967,15 @@ still calls the bar less the ring untraced — the carrier moves it.
   - `a-pair-whose-faces-meet-only-at-a-recorded-contact-is-asked-no-distance-beside-it` (P2);
   - `a-face-read-against-itself-is-asked-none-of-the-three-distances` (P3, design).
 - **Class: a row closed "when X merges" needs its trigger.** A row left open with a condition in the log, and no `blocked_on`, is not seen when the condition is met. Here a P0 stayed open five days after its condition held. Park such a row with `blocked_on` naming the PR, so lint flags it once the blocker closes.
+
+## 2026-12-20 03:5xZ — the rest of an edge's fork to Ev (orchestrator)
+
+- **The rest of an edge's design fork is reconciled and with Ev: `[ev]` PR 9619.**
+  - *The fork:* where an unshared edge leaves the band of the other face, its distance is the band, so no reading decides that piece. Read literally, today's text refuses every such edge, because the rest's least distance is the band itself (the cube's vertical edge against its top).
+  - *The designers:* two, drawn (bytes 167, 129). A proposed two levels: a head within the band to ε, and a rest past the band. B proposed a sign at the leave (rising through the band). After one round both recommend two levels. A gap of exactly ε is the model's precision (`[tolerance.measure]`) in a role the certified-pair sentence already gives it, and a sign adds only a distinction finer than ε.
+  - *The PR:* asks one question, put as yes.
+  - *The record:* `analysis/design-fork/where-an-edge-first-leaves-the-band`, with its row in `docs/DESIGN-FORK-LOG.md`.
+- **The lane builds the proposed reading meanwhile** on `embed/rest-of-an-edge`, with the head/rest split kept apart from the hand-over rule so that a "no" swaps only that rule. First it measures feasibility: whether the head's bound reaches K·ε + ε beside a trim, the cost, and whether the stall stop is needed. Both designers say the stall stop (`the-part-reading-has-no-stop-for-a-bracket-that-has-stopped-narrowing`) is now owed by this unit, since every rest starts within ε of the band.
+- **Filed** from the designers:
+  - `a-faces-interior-bowing-into-the-band-of-a-face-it-meets-away-from-what-they-share-may-be-read-by-nothing` (P2, unverified, needs one fixture);
+  - `an-edges-distance-to-a-face-is-asked-once-per-face-pair-holding-the-edge` (P4, cost).
