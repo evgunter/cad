@@ -5802,6 +5802,10 @@ fn reaching_ranges(
                 if !shared {
                     continue;
                 }
+                // 11: the high side's stop off; 12: the low side's.
+                if (m == 11 && !side.low()) || (m == 12 && side.low()) {
+                    continue;
+                }
                 let line = if periodic && m != 6 {
                     wrap(line, if side.low() { lo } else { hi })
                 } else {
@@ -25268,6 +25272,21 @@ mod presentation_rows {
             got.push(format!("short {short}: {read:?}"));
         }
         panic!("PROBE E4 {got:#?}");
+    }
+    #[test]
+    fn review_m11_convex() {
+        review_set(11);
+        a_cell_beside_a_convex_corner_its_other_edge_is_stored_into_is_vacuous();
+    }
+    #[test]
+    fn review_m11_reflex() {
+        review_set(11);
+        an_edge_leaving_a_reflex_corner_into_a_cell_keeps_its_range();
+    }
+    #[test]
+    fn review_m12_convex() {
+        review_set(12);
+        a_cell_beside_a_convex_corner_its_other_edge_is_stored_into_is_vacuous();
     }
     /// W1: the convex row's cell a turn back, on the sheet, and a turn on,
     /// under the head and the no-wrap mutant (6). Prints.

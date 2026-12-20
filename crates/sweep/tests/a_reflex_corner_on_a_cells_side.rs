@@ -662,6 +662,26 @@ mod review_probe {
         super::the_bar_on_the_meridian_plane_at_interval();
     }
     #[test]
+    fn m11_bar() {
+        set(11);
+        super::the_bar_on_the_meridian_plane_at_interval();
+    }
+    #[test]
+    fn m11_notched() {
+        set(11);
+        super::the_notched_half_donut_is_embedded_at_f64();
+    }
+    #[test]
+    fn m12_bar() {
+        set(12);
+        super::the_bar_on_the_meridian_plane_at_interval();
+    }
+    #[test]
+    fn m12_notched() {
+        set(12);
+        super::the_notched_half_donut_is_embedded_at_f64();
+    }
+    #[test]
     fn m4_bar() {
         set(4);
         super::the_bar_on_the_meridian_plane_at_interval();
