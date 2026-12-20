@@ -1671,6 +1671,11 @@ pub(crate) fn certify_self(
 
 // ------------------------------------------- at a collapsed side
 
+/// REVIEW PROBE ONLY: the mutant selected by `REVIEW_MUT` (0 = none).
+fn review_mut() -> u32 {
+    std::env::var("REVIEW_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0)
+}
+
 /// **The blow-up's one gate: the spline chart's collapsed side the
 /// vertex `v` is**, the one end [`singular_ends`] reads for `v`'s stored
 /// point at `band`, on a spline net's chart. Both readings at a
@@ -1733,7 +1738,7 @@ fn blown_jet(
     let axis = end.0.axis();
     let (lo, hi) = axis.of(rect);
     let line = side_line(end);
-    let grown = if end.0.low() { (line, hi) } else { (lo, line) };
+    let grown = if review_mut() == 1 { (lo, hi) } else if end.0.low() { (line, hi) } else { (lo, line) };
     if grown.0 >= grown.1 {
         return None;
     }
@@ -1853,6 +1858,11 @@ fn monotone_blown(
     };
     let (c, e) = (lift(c), lift(e));
     let turn = st.dot(c) * str_.dot(e) - st.dot(e) * str_.dot(c);
+    match review_mut() {
+        14 => return true,
+        5 => return enclosure_sign_as(st.dot(c), SELF_INTERSECTION_COLLAPSE_MONOTONE) == Some(Sign::Positive),
+        _ => {}
+    }
     enclosure_sign_as(turn, SELF_INTERSECTION_COLLAPSE_MONOTONE) == Some(Sign::Positive)
 }
 
@@ -23718,6 +23728,11 @@ fn chord_segment(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod presentation_rows {
     use super::*;
+
+    mod review_probes {
+        use super::*;
+        include!("review_probes.rs");
+    }
 
     /// **`unit` reads a heading as every refusing door does**: an
     /// overflowed, underflowed or zero vector names no heading, and one
