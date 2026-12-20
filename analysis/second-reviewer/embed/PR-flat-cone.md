@@ -53,3 +53,8 @@
   - The framed centred meet is decided by measurement: pin it if any body needs it, otherwise remove it.
   - Not taken, stated in the brief: the `(f64, f64)` cell vocabulary and `JetAlong`'s visibility (leave them, or state the convention); the sweep witness in the slow set; the refusals without a witness for the ball and torus crossings (a known gap).
   - Main merged first, with the `map_scalar` port that PR 9104 forced.
+- **Blind coding** returned at 13:3xZ. The coder was a subagent of the orchestrator's session (the Agent tool, model `fable`; the served version was not read). It read only `A.md`, `B.md`, rules 5–6 and a format example.
+  - 41 findings: 17 bilateral, 8 A-only, 16 B-only. **Tally A 0, B 0**, that is R2 0 and R1 0.
+  - Unilateral MINORs: A 3, B 1.
+  - The pre-note agrees on the MAJOR count (none). The coder counts more B-only style items than the pre-note. It codes the `gated_to` gap as bilateral with a divergence, as the pre-note does.
+  - The coder noted that `A.md` ends mid-line at "- **". That is the blinding script, not the review: the regex that removed R2's "Wall clock" line left the bullet's opening. `R2-report.md` is whole.
