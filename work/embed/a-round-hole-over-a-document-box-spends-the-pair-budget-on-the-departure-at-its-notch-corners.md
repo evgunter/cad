@@ -244,3 +244,67 @@ certifies at a corner whose vertex is an enclosure wider than the band
 split policy's side, for the designers: as ratified, E6/E7 make a
 budget refusal refused mass, and a split to band-scale leaves would
 cost about 1e7 leaves.
+
+## The stopping read is the corner's order-zero offset, a joint reading (2026-12-20)
+
+Same branch; the probes and the switch below are
+`round-hole-measure/instrument4.patch`, and the logs are
+`order-zero-*.tsv` and `plate-order-zero-*.log`. Line numbers are on
+this branch's tree (main with `381e0ee0fb` and PR 9642 merged).
+
+**The read that stops.** At the refusing departures of asks 11 and 17
+(leaves `h ∈ [−0.03125, −0.0078]` and `[−0.0078, −0.0020]`), almost
+every unsigned separator fails in `sign_on`'s `Zero::Point` arm
+(`injective.rs:19598`): the cap's corner piece at `9v1` is asked
+whether it lies on the separator, `ψ.corner_value(p.corner(s, t)) / |∇ψ|`
+(`Psi::corner_value`, `injective.rs:18372`) decided zero within ε.
+Per refusing ask, about 405k `Linear` reads through the vertex
+(`held = true`) and 120k `Graph` reads fail there with the value
+nonzero; 48k `Carrier` reads fail the `Zero::Side` arm's `zero_on`.
+The rest (`departs`, `parts`) is not reached.
+
+| ask | leaf `Δh` | turn | `Linear` value width | `Graph` value width | members' value | `Δh·sin(turn)` |
+|---|---|---|---|---|---|---|
+| 11 | 0.0234 | 1.8° to 7.1° | 0.0459 (1.96 `Δh`) | 0.0540 (2.30 `Δh`) | 0 at every member | 0.0007 to 0.0029 |
+| 17 | 0.0059 | 0.45° to 1.8° | 0.0105 (1.79 `Δh`) | 0.0127 (2.16 `Δh`) | 0 at every member | 0.00005 to 0.0002 |
+
+The separator is built through the vertex `9v1`, and the piece's corner
+is the same vertex as presented. At every member their offset is zero,
+which is the expression's value. The read takes them as two independent
+enclosures, each the vertex's motion over the leaf wide, so its width
+is about twice the motion (weighted by the normal), not the motion
+times the turn's sine: that hypothesis holds for the correlation and
+not for the scale.
+
+**Correction to the classification above** (the "real spread, not a
+lost correlation" of the 2026-12-20 notch-corner section and the
+design question after it). The corner's motion is real, but the read
+that stops is a joint reading of one point against a plane through it,
+read twice: a lost correlation at the order-zero read. The design
+question as stated is not what refuses these asks.
+
+**The order-zero switch** (test-only, `CAD_ORDER_ZERO`): in that arm,
+where the separator holds the vertex itself (`on.holds(at_v)`), its
+corner value reads exactly zero.
+
+| | switch off | switch on |
+|---|---|---|
+| ask 11's leaf | `Budget` (65,507 splits), 19 s per ask | `Embedded`, 56 and 468 splits, 0.2 s per ask |
+| ask 17's leaf | `Budget` (65,507), 34 to 36 s per ask | `Embedded`, 60 and 472 splits, 0.2 s per ask |
+| reviewer's V notch, tip `Down`, `t ∈ [0.5, 0.501]` | `Budget` (`1v1`/`7v1`), 30 to 34 s | `EMBEDDED`, 0.14 s |
+| tip `Corner`, `Right`, same range | not measured (the run was killed for memory) | `EMBEDDED`, 0.15 s |
+
+Nothing else stops once it is on, so there is no next read to name. On
+the reviewer's wider ranges (`± 0.05`, `± 0.1`) the switch does not
+clear: they stop at the pair budget or at `RunCuts` (4,096). Not traced.
+The reviewer's must-refuse families (a tip touching at some member)
+never reach the question with the switch on: their profiles refuse
+first. So that row does not exercise it.
+
+**What a unit would be** (not built): the corner's offset from a
+separator through the same vertex is read through the expression (or
+known zero by construction) rather than as two lifted enclosures, in
+the same way as the pair chart. Its soundness rests on the separator
+passing through that vertex exactly: `on.holds(at_v)` names the vertex,
+not the point, and the separator's point must be the vertex's own.
+That premise needs checking before any such unit.

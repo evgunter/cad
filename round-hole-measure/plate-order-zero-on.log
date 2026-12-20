@@ -1,0 +1,12 @@
+
+running 1 test
+control Down t in [0.5, 0.501]: EMBEDDED  (137.2ms)
+control Down t in [0.45, 0.55]: Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(1v1), b: FaceKey(7v1) })  (4.6s)
+control Down t in [0.4, 0.6]: Refused(Budget { stop: RunCuts { max_run_cuts: 4096 }, a: FaceKey(1v1), b: FaceKey(7v1) })  (28.3s)
+test review_notch_over_a_box::review_a_notch_clear_at_every_member_is_reported has been running for over 60 seconds
+control Down t in [0.2, 0.6]: Refused(Budget { stop: RunCuts { max_run_cuts: 4096 }, a: FaceKey(1v1), b: FaceKey(3v1) })  (35.2s)
+control Corner t in [0.5, 0.501]: EMBEDDED  (149.9ms)
+control Corner t in [0.45, 0.55]: Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(1v1), b: FaceKey(7v1) })  (4.6s)
+control Corner t in [0.4, 0.6]: Refused(Budget { stop: RunCuts { max_run_cuts: 4096 }, a: FaceKey(1v1), b: FaceKey(6v1) })  (20.1s)
+control Corner t in [0.2, 0.6]: extrude refused: SliverJoin { loop_index: 0, vertex_index: 4, escalation: WedgeEscalation { rung: Sign, diag: Indeterminate { margin: MarginDiag(Enclosure { lo:  (19.2ms)
+control Right t in [0.5, 0.501]: EMBEDDED  (137.0ms)

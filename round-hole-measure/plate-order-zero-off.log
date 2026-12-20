@@ -1,0 +1,7 @@
+
+running 1 test
+control Down t in [0.5, 0.501]: Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(1v1), b: FaceKey(7v1) })  (29.8s)
+control Down t in [0.45, 0.55]: Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(2v1), b: FaceKey(7v1) })  (8.6s)
+test review_notch_over_a_box::review_a_notch_clear_at_every_member_is_reported has been running for over 60 seconds
+control Down t in [0.4, 0.6]: Refused(Budget { stop: RunCuts { max_run_cuts: 4096 }, a: FaceKey(1v1), b: FaceKey(7v1) })  (29.0s)
+control Down t in [0.2, 0.6]: Refused(Budget { stop: RunCuts { max_run_cuts: 4096 }, a: FaceKey(1v1), b: FaceKey(3v1) })  (36.8s)
