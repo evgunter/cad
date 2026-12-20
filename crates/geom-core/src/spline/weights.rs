@@ -53,35 +53,48 @@ impl<T: SpanLocate> Weights<T> {
     pub fn new(values: Vec<T>) -> Result<Self, SplineError> {
         let mut point: Option<Vec<f64>> = Some(Vec::with_capacity(values.len()));
         for (index, &w) in values.iter().enumerate() {
-            if let Some(v) = w.point_value() {
-                check_weight_value(index, v)?;
-                if let Some(p) = point.as_mut() {
-                    p.push(v);
-                }
-                continue;
-            }
-            point = None;
-            let Some((lo, hi)) = w.structure_bracket() else {
-                return Err(SplineError::NonPositiveWeight {
-                    index,
-                    weight: f64::NAN,
-                });
-            };
-            if !w.structure_positive() {
-                return Err(if hi > 0.0 {
-                    SplineError::WeightSignUndecided {
-                        index,
-                        margin: crate::MarginDiag::enclosure(lo, hi),
+            match certified(index, w)? {
+                Some(v) => {
+                    if let Some(p) = point.as_mut() {
+                        p.push(v);
                     }
-                } else {
-                    SplineError::NonPositiveWeight { index, weight: hi }
-                });
-            }
-            if !w.is_bounded() {
-                return Err(SplineError::NonFiniteWeight { index, weight: hi });
+                }
+                None => point = None,
             }
         }
         Ok(Self { values, point })
+    }
+
+    /// **Weights held beside a value channel their caller computed**: a
+    /// carrier's door, or a knot-algebra plan's weights beside the plan's
+    /// own `f64` weights (C6's interim, which a held value wider than a
+    /// point, or one carrying a tangent, still reads). Each held weight is
+    /// certified as [`Self::new`] certifies it, and each channel value as
+    /// [`check_weight_value`] does, so no door mints a weight the type
+    /// does not hold. That the channel is the held values' value channel
+    /// is the caller's: a plan computes it by the same operations.
+    ///
+    /// # Errors
+    ///
+    /// [`SplineError::WeightCountMismatch`] (`weights` the held count,
+    /// `control` the channel's) where the two lengths differ; otherwise
+    /// [`Self::new`]'s refusal at the first held weight not certified,
+    /// then [`check_weight_value`]'s at the first channel value.
+    pub fn from_point_parts(values: Vec<T>, channel: Vec<f64>) -> Result<Self, SplineError> {
+        if values.len() != channel.len() {
+            return Err(SplineError::WeightCountMismatch {
+                weights: values.len(),
+                control: channel.len(),
+            });
+        }
+        for (index, (&w, &c)) in values.iter().zip(&channel).enumerate() {
+            certified(index, w)?;
+            check_weight_value(index, c)?;
+        }
+        Ok(Self {
+            values,
+            point: Some(channel),
+        })
     }
 
     /// The first weight wider than a point, where there is one.
@@ -97,6 +110,36 @@ impl<T: SpanLocate> Weights<T> {
         let plain: Option<Vec<f64>> = self.values.iter().map(|w| w.plain_constant()).collect();
         constant_weight(&plain?)
     }
+}
+
+/// One weight certified strictly positive and finite for every value it
+/// stands for ([`Weights::new`]'s rule), answering its point where it is
+/// one.
+fn certified<T: SpanLocate>(index: usize, w: T) -> Result<Option<f64>, SplineError> {
+    if let Some(v) = w.point_value() {
+        check_weight_value(index, v)?;
+        return Ok(Some(v));
+    }
+    let Some((lo, hi)) = w.structure_bracket() else {
+        return Err(SplineError::NonPositiveWeight {
+            index,
+            weight: f64::NAN,
+        });
+    };
+    if !w.structure_positive() {
+        return Err(if hi > 0.0 {
+            SplineError::WeightSignUndecided {
+                index,
+                margin: crate::MarginDiag::enclosure(lo, hi),
+            }
+        } else {
+            SplineError::NonPositiveWeight { index, weight: hi }
+        });
+    }
+    if !w.is_bounded() {
+        return Err(SplineError::NonFiniteWeight { index, weight: hi });
+    }
+    Ok(None)
 }
 
 /// **Whether a weight vector cancels out of the rational basis**: the
@@ -117,24 +160,6 @@ pub fn constant_weight(weights: &[f64]) -> Option<f64> {
 }
 
 impl<T> Weights<T> {
-    /// Weights whose certification is ALREADY established: a carrier's
-    /// structural door (its `from_validated_parts`), carrying a
-    /// validated carrier's point weights under a map that keeps them,
-    /// or a knot-algebra plan's weights, every one of which the plan
-    /// admitted. `channel` is `values`' value channel, one per weight.
-    #[must_use]
-    pub fn from_point_parts(values: Vec<T>, channel: Vec<f64>) -> Self {
-        debug_assert_eq!(
-            values.len(),
-            channel.len(),
-            "Weights::from_point_parts: one channel value per weight"
-        );
-        Self {
-            values,
-            point: Some(channel),
-        }
-    }
-
     /// The weights as held.
     pub fn values(&self) -> &[T] {
         &self.values
@@ -199,6 +224,26 @@ impl<T: Real> Weights<T> {
         }
     }
 
+    /// **These weights re-indexed**: the weight at each index of `at`, in
+    /// order, with its value channel. Each is one of these certified
+    /// weights, so the selection is certified with no check: a carrier's
+    /// grid permutation (a transpose, a reversal) takes it.
+    ///
+    /// # Panics
+    ///
+    /// On an index out of range.
+    #[must_use]
+    pub fn selected(&self, at: impl IntoIterator<Item = usize>) -> Self {
+        let at: Vec<usize> = at.into_iter().collect();
+        Weights {
+            values: at.iter().map(|&i| self.values[i]).collect(),
+            point: self
+                .point
+                .as_ref()
+                .map(|p| at.iter().map(|&i| p[i]).collect()),
+        }
+    }
+
     /// **A test's fixture weights built at `U`**, every weight through
     /// `f`, unchecked: the row states the map and answers for what it
     /// keeps. Test builds only; a shipped crossing is the record walk's
@@ -236,6 +281,66 @@ impl<T: Real> Reads<T> for Weights<T> {}
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::{Weights, constant_weight};
+
+    /// **The parts door certifies what it is handed**: weights taken
+    /// apart ([`Weights::into_parts`]) and re-minted with each held value
+    /// negated, a dual carrying a tangent, refuse as [`Weights::new`]
+    /// refuses them, and so does a channel value that is not a positive
+    /// weight or a channel of another length; the weights as they were
+    /// re-mint. Red where `from_point_parts` mints a weight `new` refuses.
+    #[test]
+    fn the_parts_door_refuses_a_weight_new_refuses() {
+        use crate::Dual64;
+        use crate::spline::SplineError;
+        let w = Weights::new(vec![Dual64::new(1.0, 1.0), Dual64::new(2.0, 1.0)]).unwrap();
+        let (held, channel) = w.clone().into_parts();
+        let channel = channel.unwrap();
+        let negated: Vec<Dual64> = held
+            .iter()
+            .map(|x| Dual64::new(-x.value, x.deriv))
+            .collect();
+        assert!(
+            matches!(
+                Weights::from_point_parts(negated, channel.clone()),
+                Err(SplineError::NonPositiveWeight { index: 0, .. })
+            ),
+            "a negated held weight"
+        );
+        assert!(
+            matches!(
+                Weights::from_point_parts(held.clone(), vec![1.0, -2.0]),
+                Err(SplineError::NonPositiveWeight { index: 1, .. })
+            ),
+            "a negative channel value"
+        );
+        assert!(
+            matches!(
+                Weights::from_point_parts(held.clone(), vec![1.0]),
+                Err(SplineError::WeightCountMismatch {
+                    weights: 2,
+                    control: 1
+                })
+            ),
+            "a channel of another length"
+        );
+        let again = Weights::from_point_parts(held, channel).expect("its own parts re-mint");
+        let pairs = again.values().iter().zip(w.values());
+        assert!(
+            pairs
+                .into_iter()
+                .all(|(a, b)| (a.value, a.deriv) == (b.value, b.deriv)),
+            "the held values kept"
+        );
+    }
+
+    /// **A selection re-indexes the held values and the channel alike.**
+    #[test]
+    fn a_selection_carries_values_and_channel_by_one_index() {
+        let w = Weights::new(vec![1.0, 2.0, 3.0]).unwrap();
+        let s = w.selected([2, 0, 0]);
+        assert_eq!(s.values(), [3.0, 1.0, 1.0]);
+        assert_eq!(s.into_parts().1, Some(vec![3.0, 1.0, 1.0]));
+    }
 
     /// **Constancy is on the bits, and hands back the constant.** Any
     /// constant answers itself, `1` and `2` alike; one ulp of spread,

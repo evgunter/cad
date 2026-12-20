@@ -525,7 +525,7 @@ macro_rules! nurbs_curve {
                 net::carrier_knots(&knots)?;
                 let weight_channel = net::weight_channel(&weights)?;
                 net::validate_counts(knots.structure().control_count(), control.len(), &weight_channel)?;
-                let weights = Weights::from_point_parts(weights, weight_channel);
+                let weights = Weights::from_point_parts(weights, weight_channel)?;
                 Ok(Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $($spans: None,)? })
             }
 
@@ -865,7 +865,8 @@ macro_rules! nurbs_curve {
                     );
                     knots = knots.restructure(plan.knots().clone(), fresh);
                 }
-                Ok($Curve::from_validated_parts(knots, control, Weights::from_point_parts(weights, last.weights().to_vec())))
+                let weights = Weights::from_point_parts(weights, last.weights().to_vec()).map_err(KnotAlgebraError::Structure)?;
+                Ok($Curve::from_validated_parts(knots, control, weights))
             }
 
             /// The net as `(w·P, w)` through

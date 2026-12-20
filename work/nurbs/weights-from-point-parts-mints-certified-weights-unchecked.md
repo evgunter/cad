@@ -2,10 +2,13 @@
 id: weights-from-point-parts-mints-certified-weights-unchecked
 kind: issue
 title: Weights::from_point_parts is a public door that mints certified-positive weights without checking them, at any scalar
-status: open
+status: closed
 opened: 2026-12-20
-priority: P2
+priority: P1
 cost: M
+branch: boxfinish/knots-weights-seal
+pr: 9692
+closed: 2026-12-20
 ---
 
 Found by `boxfinish/knots-weights-seal`'s sweep, beside the seal of `Knots::lift` and `Weights::lift` (`work/boxfinish/knots-and-weights-lift-cross-scalars-unchecked-outside-the-sealed-walk.md`).
@@ -21,3 +24,5 @@ Its callers are all in `geom` (the NURBS doors' own structural paths): `curves/n
 Why it is not sealed with `lift`: it is a constructor, not a crossing, and its callers sit in `geom` while the type sits in `geom_core`, so it cannot become crate-private to them.
 
 What would close it: the structural door reaches `Weights` only from `geom`'s carriers. Either `from_point_parts` re-checks what it can cheaply (sign and finiteness of a point weight, the channel against `point_value`) and refuses loud; or it moves behind a seal its callers can name and no other crate can (the `NetLift` pattern: a token only the carrier doors construct); or the carriers' plan paths return `Weights` from the plan itself, where the plan admitted them.
+
+- 2026-12-20 (PR 9692, at its review): closed there. `from_point_parts` is `SpanLocate`-bound and returns a `Result`: each held weight is certified as `Weights::new` certifies it, each channel value as `check_weight_value`, and the lengths must agree (`WeightCountMismatch`). The surface's transpose and u-reversal re-index certified weights by `Weights::selected` instead. `the_parts_door_refuses_a_weight_new_refuses` pins the review's mint (`into_parts`, held values negated at a dual). What it does not check: that the channel is the held values' value channel, which a plan computes by the same operations.

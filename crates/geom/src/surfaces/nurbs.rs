@@ -610,7 +610,7 @@ impl<T: SpanLocate> NurbsSurface<T> {
             knots_u,
             knots_v,
             control,
-            weights: Weights::from_point_parts(weights, weight_channel),
+            weights: Weights::from_point_parts(weights, weight_channel)?,
             stretch: OnceLock::new(),
             axis_floors: OnceLock::new(),
             area_floor: OnceLock::new(),
@@ -974,22 +974,15 @@ impl<T: Real> NurbsSurface<T> {
     /// fields directly.
     pub fn transposed(&self) -> Self {
         let (nu, nv) = self.control_counts();
-        let mut control = Vec::with_capacity(self.control.len());
-        let mut weights = Vec::with_capacity(self.weights.len());
-        let mut channel = Vec::with_capacity(self.weights.len());
-        for iv in 0..nv {
-            for iu in 0..nu {
-                // Indexing justified: iu < nu, iv < nv (construction).
-                control.push(self.control[iu * nv + iv]);
-                weights.push(self.weights.values()[iu * nv + iv]);
-                channel.push(self.weights.weights_f64_interim()[iu * nv + iv]);
-            }
-        }
+        // Indexing justified: iu < nu, iv < nv (construction).
+        let order: Vec<usize> = (0..nv)
+            .flat_map(|iv| (0..nu).map(move |iu| iu * nv + iv))
+            .collect();
         Self::from_validated_parts(
             self.knots_v.clone(),
             self.knots_u.clone(),
-            control,
-            Weights::from_point_parts(weights, channel),
+            order.iter().map(|&i| self.control[i]).collect(),
+            self.weights.selected(order),
         )
     }
 
@@ -1020,22 +1013,16 @@ impl<T: Real> NurbsSurface<T> {
     #[must_use]
     pub fn reversed_u(&self) -> Self {
         let (nu, nv) = self.control_counts();
-        let mut control = Vec::with_capacity(self.control.len());
-        let mut weights = Vec::with_capacity(self.weights.len());
-        let mut channel = Vec::with_capacity(self.weights.len());
-        for iu in (0..nu).rev() {
-            for iv in 0..nv {
-                // Indexing justified: iu < nu, iv < nv (construction).
-                control.push(self.control[iu * nv + iv]);
-                weights.push(self.weights.values()[iu * nv + iv]);
-                channel.push(self.weights.weights_f64_interim()[iu * nv + iv]);
-            }
-        }
+        // Indexing justified: iu < nu, iv < nv (construction).
+        let order: Vec<usize> = (0..nu)
+            .rev()
+            .flat_map(|iu| (0..nv).map(move |iv| iu * nv + iv))
+            .collect();
         Self::from_validated_parts(
             self.knots_u.negated(),
             self.knots_v.clone(),
-            control,
-            Weights::from_point_parts(weights, channel),
+            order.iter().map(|&i| self.control[i]).collect(),
+            self.weights.selected(order),
         )
     }
 
@@ -1096,7 +1083,16 @@ impl<T: Real> NurbsSurface<T> {
 
     /// Rebuilds a surface from per-column nets with a new u knot vector
     /// (columns share it by construction).
-    fn from_u_columns(knots_u: Knots<T>, knots_v: Knots<T>, cols: Vec<Column<T>>) -> Self {
+    ///
+    /// # Panics
+    ///
+    /// Where a column's weight is not certified: every column is a
+    /// carrier's own or a plan's, whose every written weight the plan
+    /// admitted, so a refusal here is a defect.
+    fn from_u_columns(knots_u: Knots<T>, knots_v: Knots<T>, cols: Vec<Column<T>>) -> Self
+    where
+        T: SpanLocate,
+    {
         let nu = knots_u.structure().control_count();
         let nv = knots_v.structure().control_count();
         let mut control = Vec::with_capacity(nu * nv);
@@ -1115,7 +1111,8 @@ impl<T: Real> NurbsSurface<T> {
             knots_u,
             knots_v,
             control,
-            Weights::from_point_parts(weights, channel),
+            Weights::from_point_parts(weights, channel)
+                .unwrap_or_else(|e| unreachable!("a column's weights are certified: {e}")),
         )
     }
 }
