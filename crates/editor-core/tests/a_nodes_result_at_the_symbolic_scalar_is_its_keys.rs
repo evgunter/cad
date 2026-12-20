@@ -334,7 +334,7 @@ fn carried(ev: &Evaluation<Sym<Interval>>) -> (SymCounts, usize) {
         sum.absorb(record.counts());
         registrations += record.registrations();
     }
-    for part in &ev.parts_sym {
+    for (_, part) in &ev.parts_sym {
         sum.absorb(part.counts());
     }
     (sum, registrations)
@@ -488,13 +488,16 @@ fn a_parts_run_is_the_parts_and_its_identities_reach_its_instance() {
     let (doc, instance) = instancing(&part, "session-state-assembly", tol);
     let (ev, session) = one_leaf(&doc, Some(Arc::new(OneDoc(part))), None, &table(), tol);
     assert_eq!(ev.parts_sym.len(), 1, "one part run");
-    assert!(ev.parts_sym[0].counts().decisions() > 0, "the part decided");
+    assert!(
+        ev.parts_sym[0].1.counts().decisions() > 0,
+        "the part decided"
+    );
     let Some(NodeResult::Ok(placed)) = ev.result(instance) else {
         panic!("the instance builds");
     };
     assert_eq!(
         placed.sym.registrations(),
-        ev.parts_sym[0].registrations(),
+        ev.parts_sym[0].1.registrations(),
         "the instance node's record holds the part's identities"
     );
     assert_eq!(session, carried(&ev).0, "the receipt is nodes and parts");
@@ -523,7 +526,7 @@ fn a_parts_run_is_the_same_in_two_instancing_documents() {
             &table(),
             tol,
         );
-        let counts = ev.parts_sym[0].counts();
+        let counts = ev.parts_sym[0].1.counts();
         assert!(
             counts.decisions() > 0,
             "the part's run decided, in a scope of its own"
@@ -856,5 +859,64 @@ fn a_family_with_a_member_taken_from_an_earlier_leaf_carries_that_members_record
         record(&served),
         record(&fresh),
         "the family's record is the same served or built"
+    );
+}
+
+/// **A drive counts a part's run once, however many leaves run it.**
+/// The two-hole plate with the cylinder instanced into it, over the
+/// plate's root box and the halves of each axis it varies: every leaf
+/// runs the part, and a part takes no arguments, so every leaf runs it
+/// alike. What the drive's total gains from the leaves past the first
+/// is then exactly what the plate alone gains from them: the plate's
+/// node results under new keys, and no second count of the part.
+///
+/// Mutant: a part's run counted per leaf (`Total` summing
+/// `Rests::parts` as it sums a refusal before its keys) adds the part's
+/// decisions once for each leaf past the first.
+#[test]
+fn a_drive_counts_a_parts_run_once_over_its_leaves() {
+    let tol = Tol::witness();
+    let part = cylinder("session-state-part", tol);
+    let pin = editor_core::content_pin(&part, tol).expect("the pin computes");
+    let doc_ref = editor_core::DocRef { id: part.id(), pin };
+    let plate = registering(tol);
+    let (instancing, _) =
+        crate::fixture::insert(plate.clone(), crate::fixture::mated_instance(doc_ref));
+    let instancing = crate::fixture::assemble_world_copies(instancing);
+    let leaves = boxes(&plate);
+    assert!(leaves.len() > 2, "premise: the plate varies");
+    let resolver: Arc<dyn editor_core::PartResolver> = Arc::new(OneDoc(part));
+    // A drive of one leaf totals that leaf's receipt.
+    let gained = |doc: &ProfileDoc| {
+        let (all, receipts) =
+            editor_core::test_support::drive_total_over(doc, &leaves, Arc::clone(&resolver), tol);
+        (all.decisions() - receipts[0].decisions(), receipts)
+    };
+    let (plate_gained, _) = gained(&plate);
+    let (instancing_gained, receipts) = gained(&instancing);
+
+    let (ev, _) = one_leaf(
+        &instancing,
+        Some(Arc::clone(&resolver)),
+        None,
+        &table(),
+        tol,
+    );
+    let [(_, run)] = &ev.parts_sym[..] else {
+        panic!(
+            "premise: the leaf runs the one part: {:?}",
+            ev.parts_sym.len()
+        );
+    };
+    assert!(run.counts().decisions() > 0, "premise: the part decides");
+    assert!(
+        receipts
+            .iter()
+            .all(|r| r.decisions() >= run.counts().decisions()),
+        "premise: every leaf's receipt holds the part's run"
+    );
+    assert_eq!(
+        instancing_gained, plate_gained,
+        "the leaves past the first add the plate's results, and the part's run never again"
     );
 }

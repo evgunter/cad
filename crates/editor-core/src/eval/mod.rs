@@ -196,12 +196,15 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// The parts this run entered and evaluated, carried for the run
     /// that names it as its prior.
     /// **What each part run this evaluation made left in the symbolic
-    /// session** ([`geom_core::sym::NodeRecord`]), in the order run: a
-    /// part is built once in a replay however many nodes instantiate
-    /// it, so its decisions are counted here, once, and not on a node.
-    /// A replay's receipt is its nodes' records, these, and its
-    /// product's ([`crate::product::Product::sym`]).
-    pub parts_sym: Vec<Arc<geom_core::sym::NodeRecord>>,
+    /// session** ([`geom_core::sym::NodeRecord`]), under the reference
+    /// it ran, in the order run: a part is built once in a replay
+    /// however many nodes instantiate it, so its decisions are counted
+    /// here, once, and not on a node. A replay's receipt is its nodes'
+    /// records, these, and its product's
+    /// ([`crate::product::Product::sym`]). A part's run takes no
+    /// arguments (AQ4), so its record is a function of the content its
+    /// reference pins and the ε it ran at.
+    pub parts_sym: Vec<(crate::DocRef, Arc<geom_core::sym::NodeRecord>)>,
     /// Which symbolic expression table this evaluation's values were
     /// built under ([`geom_core::sym::table`]); `None` outside a
     /// symbolic session. A prior is read only under the table it was

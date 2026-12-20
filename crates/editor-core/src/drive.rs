@@ -723,7 +723,15 @@ pub enum RefusalReason {
     /// A budget was exhausted. Typed and priced — never a silent
     /// partial answer, and never a leaf quietly dropped from the
     /// receipt.
-    Budget(BudgetKind),
+    Budget {
+        /// Which bound stopped the refinement.
+        kind: BudgetKind,
+        /// The leaf's deciding node and what it did instead of
+        /// settling, which the refinement ran out of room to settle.
+        /// `None` only for a box the leaf budget refused before it was
+        /// replayed, which decided nothing.
+        stopped_on: Option<StoppedOn>,
+    },
     /// The leaf's deciding node, the first node in evaluation order
     /// that did not settle, reads no variable of the box, so both
     /// halves of any split replay it on the inputs it had here. Not a
@@ -734,6 +742,15 @@ pub enum RefusalReason {
         /// What it did instead of settling.
         unsettled: Unsettled,
     },
+}
+
+/// The deciding node a budget stopped the refinement on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoppedOn {
+    /// The node: the first in evaluation order that did not settle.
+    pub node: RecipeNodeId,
+    /// What it did instead of settling.
+    pub unsettled: Unsettled,
 }
 
 /// How a leaf's deciding node left the leaf unsettled.
@@ -760,7 +777,7 @@ impl RefusalReason {
             Self::Parted { .. } => ReasonClass::Parted,
             Self::Bifurcation(_) => ReasonClass::Bifurcation,
             Self::Infeasible => ReasonClass::Infeasible,
-            Self::Budget(_) => ReasonClass::Budget,
+            Self::Budget { .. } => ReasonClass::Budget,
             Self::ReadsNoVariable { .. } => ReasonClass::ReadsNoVariable,
         }
     }
@@ -960,11 +977,13 @@ impl ParamBoxVerdict {
     }
 
     /// **The E12 receipt**: how this drive's predicate decisions were
-    /// answered, summed over every leaf — `symbolic` against
-    /// `numeric`, with `frozen` beside them.
+    /// answered — `symbolic` against `numeric`, with `frozen` beside
+    /// them. Each distinct node result and each part's run is counted
+    /// once however many leaves hold it, and a node's refusal before
+    /// its keys once per leaf that made it.
     ///
     /// **`frozen` is the odd one out**: the decision columns are sums
-    /// over the leaves, and `frozen` is a SET — the DISTINCT nodes
+    /// over what the leaves hold, and `frozen` is a SET — the DISTINCT nodes
     /// frozen over the drive (`geom_core::sym::DriveMemo::frozen`),
     /// which is not the sum of the leaves' own columns because those
     /// are sets over the same nodes and they overlap.
@@ -1697,9 +1716,12 @@ pub(crate) fn drive_scheduled(
                 // nothing, so its receipt is empty rather than absent.
                 refused.push(RefusedLeaf {
                     box_: b.box_,
-                    reason: RefusalReason::Budget(BudgetKind::Leaves {
-                        max_leaves: config.max_leaves,
-                    }),
+                    reason: RefusalReason::Budget {
+                        kind: BudgetKind::Leaves {
+                            max_leaves: config.max_leaves,
+                        },
+                        stopped_on: None,
+                    },
                     decisions: SymCounts::default(),
                 });
             }
@@ -1778,23 +1800,31 @@ pub(crate) fn drive_scheduled(
                         memo.reads.reads(deciding).unwrap_or(&BTreeSet::new()),
                         config.max_depth,
                     );
-                    let reason = match split {
-                        Err(Unsplit::Unread) => RefusalReason::ReadsNoVariable {
-                            node: deciding,
-                            unsettled,
-                        },
-                        _ if committed + 2 > config.max_leaves => {
-                            RefusalReason::Budget(BudgetKind::Leaves {
-                                max_leaves: config.max_leaves,
-                            })
-                        }
-                        Err(Unsplit::Budget(kind)) => RefusalReason::Budget(kind),
+                    let budget = match split {
+                        Err(Unsplit::Unread) => None,
+                        _ if committed + 2 > config.max_leaves => Some(BudgetKind::Leaves {
+                            max_leaves: config.max_leaves,
+                        }),
+                        Err(Unsplit::Budget(kind)) => Some(kind),
                         Ok((a, c)) => {
                             splits += 1;
                             next.push(a);
                             next.push(c);
                             continue;
                         }
+                    };
+                    let reason = match budget {
+                        None => RefusalReason::ReadsNoVariable {
+                            node: deciding,
+                            unsettled,
+                        },
+                        Some(kind) => RefusalReason::Budget {
+                            kind,
+                            stopped_on: Some(StoppedOn {
+                                node: deciding,
+                                unsettled,
+                            }),
+                        },
                     };
                     refused.push(RefusedLeaf {
                         box_: b.box_,
@@ -2047,10 +2077,12 @@ pub(crate) fn leaf_options(
 /// **What a leaf's receipt rests on** ([`Total`]): every node result of
 /// the leaf's own document that reached its keys, built or served, under
 /// the key a drive holds it by (`eval::store::ReadSets::key`), with what
-/// its record counts; and what the receipt holds beyond them, the
-/// records of a part's run and of a node that refused before its keys.
+/// its record counts; each part run the leaf made, under the reference
+/// it ran; and what the receipt holds beyond them, the records of nodes
+/// that refused before their keys.
 pub(crate) struct Rests {
     keyed: Vec<(crate::eval::store::StoreKey, SymCounts)>,
+    parts: Vec<(crate::DocRef, SymCounts)>,
     beyond: SymCounts,
 }
 
@@ -2062,6 +2094,7 @@ fn rests<T: topo::AtRestPolicy + geom_core::Decide>(
 ) -> Rests {
     let mut out = Rests {
         keyed: Vec::new(),
+        parts: Vec::new(),
         beyond: SymCounts::default(),
     };
     for id in &leaf.order {
@@ -2078,9 +2111,11 @@ fn rests<T: topo::AtRestPolicy + geom_core::Decide>(
             None => out.beyond.absorb(record.counts()),
         }
     }
-    for part in &leaf.parts_sym {
-        out.beyond.absorb(part.counts());
-    }
+    out.parts = leaf
+        .parts_sym
+        .iter()
+        .map(|(doc_ref, record)| (*doc_ref, record.counts()))
+        .collect();
     // A replay's receipt is its nodes' records and its parts' runs'
     // (`Evaluation::parts_sym`), nothing else: every decision is taken
     // in a node's scope or a part's. The total is read off those records
@@ -2088,7 +2123,8 @@ fn rests<T: topo::AtRestPolicy + geom_core::Decide>(
     // it, work outside every scope would drop out of the total unseen.
     let summed = {
         let mut sum = out.beyond;
-        for (_, counts) in &out.keyed {
+        let keyed = out.keyed.iter().map(|(_, counts)| counts);
+        for counts in keyed.chain(out.parts.iter().map(|(_, counts)| counts)) {
             sum.absorb(*counts);
         }
         SymCounts { frozen: 0, ..sum }
@@ -2109,21 +2145,23 @@ fn rests<T: topo::AtRestPolicy + geom_core::Decide>(
 
 /// **The drive's `decisions` total** (E6: "the drive's total counts
 /// each distinct node result once"): each distinct node result's
-/// record once, by the key the store holds it under, and what each
-/// leaf's receipt holds beyond its node results (its parts' runs, a
-/// refusal before its keys) per leaf. Both are read off what each
-/// leaf's results hold, built or served, so the total is the same with
-/// the node store on or off and under either schedule; a duplicate is
-/// not a second result. `frozen` is the drive's set, written once at
-/// the end.
+/// record once, by the key the store holds it under; each part's run
+/// once, by the reference it ran, since a part takes no arguments
+/// (AQ4) and so runs the same in every leaf of one drive at one ε; and
+/// a node's refusal before its keys per leaf, there being no key to
+/// count it by. All are read off what each leaf's results hold, built
+/// or served, so the total is the same with the node store on or off
+/// and under either schedule; a duplicate is not a second result.
+/// `frozen` is the drive's set, written once at the end.
 #[derive(Default)]
-struct Total {
+pub(crate) struct Total {
     distinct: BTreeMap<crate::eval::store::StoreKey, SymCounts>,
+    parts: BTreeMap<crate::DocRef, SymCounts>,
     beyond: SymCounts,
 }
 
 impl Total {
-    fn absorb(&mut self, rests: Rests) {
+    pub(crate) fn absorb(&mut self, rests: Rests) {
         for (key, counts) in rests.keyed {
             let held = self.distinct.entry(key).or_insert(counts);
             // One key, one record: the store serves by it, and a leaf
@@ -2133,12 +2171,16 @@ impl Total {
                 "two leaves hold one node result with two counts"
             );
         }
+        for (doc_ref, counts) in rests.parts {
+            let held = self.parts.entry(doc_ref).or_insert(counts);
+            debug_assert_eq!(*held, counts, "two leaves ran one part with two counts");
+        }
         self.beyond.absorb(rests.beyond);
     }
 
-    fn total(&self) -> SymCounts {
+    pub(crate) fn total(&self) -> SymCounts {
         let mut total = self.beyond;
-        for counts in self.distinct.values() {
+        for counts in self.distinct.values().chain(self.parts.values()) {
             total.absorb(*counts);
         }
         total
@@ -2700,17 +2742,29 @@ fn render_reason(r: &RefusalReason) -> String {
         }
         RefusalReason::Bifurcation(_) => "bifurcation".to_owned(),
         RefusalReason::Infeasible => "infeasible".to_owned(),
-        RefusalReason::Budget(k) => match k {
-            BudgetKind::Depth { max_depth } => format!("budget depth={max_depth}"),
-            BudgetKind::Leaves { max_leaves } => format!("budget leaves={max_leaves}"),
-            BudgetKind::Resolution => "budget resolution".to_owned(),
-        },
-        RefusalReason::ReadsNoVariable { node, unsettled } => match unsettled {
-            Unsettled::Undecided => format!("reads_no_variable {} undecided", node.full()),
-            Unsettled::Failed { class, .. } => {
-                format!("reads_no_variable {} failed:{class:?}", node.full())
+        RefusalReason::Budget { kind, stopped_on } => {
+            let kind = match kind {
+                BudgetKind::Depth { max_depth } => format!("depth={max_depth}"),
+                BudgetKind::Leaves { max_leaves } => format!("leaves={max_leaves}"),
+                BudgetKind::Resolution => "resolution".to_owned(),
+            };
+            match stopped_on {
+                Some(at) => format!("budget {kind} {}", render_unsettled(at.node, &at.unsettled)),
+                None => format!("budget {kind}"),
             }
-        },
+        }
+        RefusalReason::ReadsNoVariable { node, unsettled } => {
+            format!("reads_no_variable {}", render_unsettled(*node, unsettled))
+        }
+    }
+}
+
+/// A deciding node and how it left its leaf unsettled, as the goldening
+/// form spells them.
+fn render_unsettled(node: RecipeNodeId, unsettled: &Unsettled) -> String {
+    match unsettled {
+        Unsettled::Undecided => format!("{} undecided", node.full()),
+        Unsettled::Failed { class, .. } => format!("{} failed:{class:?}", node.full()),
     }
 }
 

@@ -451,7 +451,13 @@ fn a_read_set_at_its_depth_budget_refuses_budget_and_splits_nothing_else() {
     );
     let reasons: Vec<_> = v.refused().iter().map(|l| &l.reason).collect();
     assert!(
-        reasons.contains(&&RefusalReason::Budget(BudgetKind::Depth { max_depth: 1 })),
+        reasons.iter().any(|r| matches!(
+            r,
+            RefusalReason::Budget {
+                kind: BudgetKind::Depth { max_depth: 1 },
+                ..
+            }
+        )),
         "{reasons:?}"
     );
     assert!(

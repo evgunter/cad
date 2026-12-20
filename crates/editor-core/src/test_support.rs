@@ -1956,6 +1956,59 @@ pub struct Lanes {
     pub first: Option<(crate::RecipeNodeId, crate::resolve::NodeComparison)>,
 }
 
+/// **A drive's `decisions` total over `boxes`, its leaves replaying
+/// `resolver`'s parts**: each box replayed as a leaf of one drive at the
+/// default dials, on one table and one node store, and totalled as
+/// [`crate::drive()`] totals its leaves; with each leaf's own receipt,
+/// in `boxes`' order. [`crate::drive()`] opens with no part resolver,
+/// so a part's run reaches a drive's total through this door alone.
+///
+/// # Panics
+///
+/// If a replay stops: nothing here asks one to.
+pub fn drive_total_over(
+    doc: &ProfileDoc,
+    boxes: &[crate::analysis::ParamBox],
+    resolver: std::sync::Arc<dyn crate::PartResolver>,
+    tol: geom_core::Tol,
+) -> (geom_core::SymCounts, Vec<geom_core::SymCounts>) {
+    struct Nothing;
+    impl crate::drive::LeafRead for Nothing {
+        type Out = ();
+        fn read<T: topo::AtRestPolicy + geom_core::Decide>(
+            self,
+            _: &crate::analysis::ParamBox,
+            _: &crate::Evaluation<T>,
+            _: geom_core::SymCounts,
+        ) {
+        }
+    }
+    let stop = crate::Stop::default();
+    let config = crate::DriveConfig::default();
+    let opts = crate::drive::leaf_options(Some(&resolver), &stop);
+    let memo = crate::drive::DriveMemos::new(doc, config.memo, config.symbolic, &opts);
+    let mut total = crate::drive::Total::default();
+    let receipts = boxes
+        .iter()
+        .map(|box_| {
+            let (_, counts, rests) = crate::drive::replay(
+                doc,
+                &std::sync::Arc::new(box_.clone()),
+                config.symbolic,
+                &memo,
+                &opts,
+                &stop,
+                tol,
+                Nothing,
+            )
+            .expect("an unstopped replay runs to its end");
+            total.absorb(rests);
+            counts
+        })
+        .collect();
+    (total.total(), receipts)
+}
+
 /// The two lanes at the nominal ([`Lanes`]).
 ///
 /// # Errors

@@ -60,7 +60,7 @@ use editor_core::analysis::{
 };
 use editor_core::drive::{
     BudgetKind, DEFAULT_MAX_DEPTH, DriveConfig, DriveRefusal, FlipEvidence, ReasonClass,
-    RefusalReason, SymbolicDials, Turn, VerdictVector, drive,
+    RefusalReason, StoppedOn, SymbolicDials, Turn, VerdictVector, drive,
 };
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
@@ -875,7 +875,7 @@ fn the_pair_with_its_rules_off_decides_every_decision_numerically() {
             assert!(
                 v.refused()
                     .iter()
-                    .all(|l| matches!(l.reason, RefusalReason::Budget(_))),
+                    .all(|l| matches!(l.reason, RefusalReason::Budget { .. })),
                 "{label}: every refusal is the budget's"
             );
             let budget = v.accounting().refused[&ReasonClass::Budget]
@@ -1576,9 +1576,13 @@ fn an_exhausted_leaf_budget_refuses_typed_and_priced() {
     .unwrap();
     assert!(v.receipt().holds(), "receipt: {:?}", v.receipt());
     assert!(
-        v.refused()
-            .iter()
-            .any(|l| matches!(l.reason, RefusalReason::Budget(BudgetKind::Leaves { .. }))),
+        v.refused().iter().any(|l| matches!(
+            l.reason,
+            RefusalReason::Budget {
+                kind: BudgetKind::Leaves { .. },
+                ..
+            }
+        )),
         "the tiny budget should have fired"
     );
     let priced = v.accounting().refused[&ReasonClass::Budget]
@@ -1590,7 +1594,10 @@ fn an_exhausted_leaf_budget_refuses_typed_and_priced() {
 }
 
 /// A depth budget of zero cannot split at all, so the whole box lands
-/// in ONE leaf — typed, never a silent certification.
+/// in ONE leaf — typed, never a silent certification, and naming the
+/// node it stopped on: the extrude, the one node that reads the depth.
+///
+/// Mutant: a depth refusal that keeps only its bound names no node.
 #[test]
 fn an_exhausted_depth_budget_refuses_the_whole_box() {
     let doc = slab(20.0 * eps(), 40.0 * eps());
@@ -1609,10 +1616,20 @@ fn an_exhausted_depth_budget_refuses_the_whole_box() {
     assert!(v.receipt().holds());
     assert_eq!(v.receipt().splits, 0);
     assert_eq!(v.receipt().certified + v.receipt().refused, 1);
-    assert!(matches!(
-        v.refused().first().map(|l| &l.reason),
-        Some(RefusalReason::Budget(BudgetKind::Depth { max_depth: 0 }))
-    ));
+    let reading: Vec<_> = doc
+        .free_reads()
+        .into_iter()
+        .filter(|(_, reads)| !reads.is_empty())
+        .map(|(node, _)| node)
+        .collect();
+    assert_eq!(reading.len(), 1, "premise: one node reads the depth");
+    match v.refused().first().map(|l| &l.reason) {
+        Some(RefusalReason::Budget {
+            kind: BudgetKind::Depth { max_depth: 0 },
+            stopped_on: Some(StoppedOn { node, .. }),
+        }) => assert_eq!(*node, reading[0], "the refusal names the extrude"),
+        other => panic!("expected a depth refusal naming its node: {other:?}"),
+    }
     // WHAT THE DEPTH BUDGET IS PER: the CHOSEN axis. A box whose split
     // axis has spent its budget refuses even if another varying axis
     // still has budget left — the driver does not fall through to a

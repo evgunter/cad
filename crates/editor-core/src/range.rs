@@ -182,8 +182,8 @@ use crate::distribution::Distribution;
 use crate::doc::{Doc, FreeVar};
 use crate::drive::{
     BudgetKind, DriveConfig, DriveMemos, DriveRefusal, FlipEvidence, LeafVerdict, RefusalReason,
-    SymbolicDials, VerdictVector, VerdictVectorKey, certifying_vector, classify, does_not_build,
-    witness_build,
+    StoppedOn, SymbolicDials, VerdictVector, VerdictVectorKey, certifying_vector, classify,
+    does_not_build, witness_build,
 };
 use crate::edit::{DocEdit, EditError, apply};
 use crate::eval::Evaluation;
@@ -1459,7 +1459,18 @@ impl RangeSearch {
                     unsettled,
                 })
             }
-            LeafVerdict::Bisect { .. } => halves(cell, axis, self.budget.max_depth),
+            LeafVerdict::Bisect {
+                deciding,
+                unsettled,
+            } => halves(
+                cell,
+                axis,
+                self.budget.max_depth,
+                StoppedOn {
+                    node: deciding,
+                    unsettled,
+                },
+            ),
         })
     }
 }
@@ -1501,13 +1512,19 @@ fn flip(cell: &Cell, flipped: Box<FlipEvidence>) -> Ground {
 }
 
 /// What an undecided interval becomes: its halves, nearer first, or the
-/// floor that forbids halving it.
-fn halves(cell: &Cell, axis: BoxAxis, max_depth: u32) -> Ground {
+/// floor that forbids halving it, stopped on the node `deciding`.
+fn halves(cell: &Cell, axis: BoxAxis, max_depth: u32, deciding: StoppedOn) -> Ground {
+    let floor = |kind| {
+        Ground::Floor(RefusalReason::Budget {
+            kind,
+            stopped_on: Some(deciding),
+        })
+    };
     if cell.depth >= max_depth {
-        return Ground::Floor(RefusalReason::Budget(BudgetKind::Depth { max_depth }));
+        return floor(BudgetKind::Depth { max_depth });
     }
     let Some([(lo, mid), (_, hi)]) = axis.halves() else {
-        return Ground::Floor(RefusalReason::Budget(BudgetKind::Resolution));
+        return floor(BudgetKind::Resolution);
     };
     let half = |near, far| Cell {
         near,
@@ -1544,6 +1561,22 @@ mod tests {
 
     fn node(n: u64) -> RecipeNodeId {
         RecipeNodeId::new(0, n)
+    }
+
+    /// The deciding node every undecided interval here stopped on.
+    fn stopped() -> StoppedOn {
+        StoppedOn {
+            node: node(7),
+            unsettled: crate::drive::Unsettled::Undecided,
+        }
+    }
+
+    /// The floor `kind` sets, stopped on [`stopped`].
+    fn budget(kind: BudgetKind) -> RefusalReason {
+        RefusalReason::Budget {
+            kind,
+            stopped_on: Some(stopped()),
+        }
     }
 
     /// A flip evidence naming one turned choice at a node with the two
@@ -1589,12 +1622,12 @@ mod tests {
     fn undecided(depth: u32, near: f64, far: f64) -> Cell {
         let c = at_depth(depth, near, far, Ground::Unreached);
         let (lo, hi) = c.span();
-        let ground = halves(&c, BoxAxis::Varying { lo, hi }, 64);
+        let ground = halves(&c, BoxAxis::Varying { lo, hi }, 64, stopped());
         Cell { ground, ..c }
     }
 
     fn depth_floor() -> Ground {
-        Ground::Floor(RefusalReason::Budget(BudgetKind::Depth { max_depth: 3 }))
+        Ground::Floor(budget(BudgetKind::Depth { max_depth: 3 }))
     }
 
     fn row(cells: Vec<Cell>) -> Side {
@@ -1678,7 +1711,7 @@ mod tests {
         assert_eq!(gap.past(), 1.0);
         assert_eq!(
             *gap.reason(),
-            Unproven::Floor(RefusalReason::Budget(BudgetKind::Depth { max_depth: 3 }))
+            Unproven::Floor(budget(BudgetKind::Depth { max_depth: 3 }))
         );
         assert!(!gap.more_time_helps(), "nothing is left to do on this side");
     }
@@ -1763,14 +1796,14 @@ mod tests {
         assert_eq!(near.depth, 1);
         let axis = BoxAxis::Varying { lo: -0.5, hi: 0.0 };
         assert_eq!(
-            halves(near, axis, 1),
-            Ground::Floor(RefusalReason::Budget(BudgetKind::Depth { max_depth: 1 }))
+            halves(near, axis, 1, stopped()),
+            Ground::Floor(budget(BudgetKind::Depth { max_depth: 1 }))
         );
         let next = 1.0 + f64::EPSILON;
         let tiny = cell(1.0, next, Ground::Unreached);
         assert_eq!(
-            halves(&tiny, BoxAxis::Varying { lo: 1.0, hi: next }, 64),
-            Ground::Floor(RefusalReason::Budget(BudgetKind::Resolution))
+            halves(&tiny, BoxAxis::Varying { lo: 1.0, hi: next }, 64, stopped()),
+            Ground::Floor(budget(BudgetKind::Resolution))
         );
     }
 

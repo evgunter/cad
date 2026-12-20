@@ -132,7 +132,7 @@ pub use doc::{
 pub use drive::{
     BudgetKind, CertifiedLeaf, DEFAULT_MAX_DEPTH, DEFAULT_MAX_LEAVES, DriveConfig, DriveRefusal,
     FlipEvidence, LeafResults, MeasureAccounting, MemoDial, ParamBoxVerdict, ReasonClass, Receipt,
-    RefusalReason, RefusedLeaf, StructureFlip, Turn, Unsettled, drive,
+    RefusalReason, RefusedLeaf, StoppedOn, StructureFlip, Turn, Unsettled, drive,
 };
 pub use edit::{
     Applied, BoundShapeFault, CarryForwardDoor, DEFINITION_NODE_BOUND, DocEdit, DrawnOnFace,
