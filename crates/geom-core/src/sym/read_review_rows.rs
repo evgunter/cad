@@ -784,3 +784,35 @@ fn review_an_invalid_value_is_decided_through_a_place_at_first_order() {
     let e = opaque.expect_err("an opaque value declines");
     assert!(e.margin.is_invalid(), "the value's answer stands: {e:?}");
 }
+/// **A place is read at its own number, whatever number its name is
+/// bound to where it is read.** Two leaves of one drive mint a place
+/// each at the root scope's first ordinal, `0.3` and then `0.7`: one
+/// name, two numbers, two nodes ([`super::super::mint`]: "two sessions
+/// mint the same names, and may bind them to two numbers"). A margin
+/// made in the first leaf over its place, `x·(x + 1) − (x·x + x) + (p −
+/// 0.5)`, is `−0.2` at every member; read in the second leaf, the door
+/// must answer Negative or decline. Red where the normal form's
+/// enclosure reads the first leaf's place at the number the second leaf
+/// bound its name to (`Session::places` keyed by the name alone).
+#[test]
+fn review_a_place_made_in_another_leaf_is_not_read_at_this_leafs_number() {
+    use super::super::{DriveMemo, with_session_memo};
+    let memo = Arc::new(DriveMemo::new(budget(), SymRules::shipped()));
+    let made = with_session_memo(budget(), SymRules::shipped(), &memo, || {
+        let x = params(&[(0.0, 1.0)])[0];
+        let m = second_order_zero(x) + (S::from_place(0.3) - S::from_f64(0.5));
+        (m, m.sign_within(band()).map(|d| d.sign))
+    })
+    .0;
+    assert_eq!(made.1, Ok(Sign::Negative), "in the leaf that made it");
+    let read = with_session_memo(budget(), SymRules::shipped(), &memo, || {
+        let _x = params(&[(0.0, 1.0)]);
+        let _other = S::from_place(0.7);
+        made.0.sign_within(band()).map(|d| d.sign)
+    })
+    .0;
+    assert!(
+        !matches!(read, Ok(Sign::Positive | Sign::Zero)),
+        "a margin that is -0.2 at every member read {read:?} in the second leaf"
+    );
+}
