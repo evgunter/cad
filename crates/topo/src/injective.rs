@@ -393,6 +393,16 @@ pub(crate) const SELF_INTERSECTION_SECOND_ORDER: &str = "self_intersection_secon
 /// Jacobian over the rectangle taken to the unit square, read off its
 /// enclosure (a sign, not a side).
 pub(crate) const SELF_INTERSECTION_MONOTONE: &str = "self_intersection_monotone";
+/// The funnel site of a spline face's two cells at its collapsed side
+/// ([`parted_at_collapse`]): the blow-up `D` of each cell against a plane
+/// through the side's point, `D·n`, the order-one rate at which the cell
+/// leaves the plane from the vertex, read for its sign alone.
+pub(crate) const SELF_INTERSECTION_COLLAPSE_SIDE: &str = "self_intersection_collapse_side";
+/// The funnel site of the monotone arm at a collapsed side
+/// ([`monotone_blown`]): `D·c`, the blown-up chart's turn along the side
+/// and its Jacobian's determinant, each scaled by `(D·c)²`, read for its
+/// sign alone (a sign, not a side).
+pub(crate) const SELF_INTERSECTION_COLLAPSE_MONOTONE: &str = "self_intersection_collapse_monotone";
 
 // ------------------------------------------------- the lifted boundary
 
@@ -1371,6 +1381,11 @@ pub(crate) struct Piece<'a> {
 }
 
 impl<'a> Piece<'a> {
+    /// The piece's chart rectangle.
+    fn rect(&self) -> ((f64, f64), (f64, f64)) {
+        (self.u, self.v)
+    }
+
     /// This piece's face over the rectangle `u × v`, with that
     /// rectangle's `local` boundary and `ball`.
     fn grown<'b>(&self, (u, v): ((f64, f64), (f64, f64)), local: &'b Local, ball: Ball) -> Piece<'b>
@@ -1551,11 +1566,31 @@ pub(crate) fn certify_self(
     // shared; only a meeting at the vertex itself is not a crossing.
     let collapsed = x.boundary.collapsed();
     if let Some(&v) = near.vertices.iter().find(|v| collapsed.contains(v)) {
-        return Outcome::Refuse(EngineRefusal::CollapsedChart {
+        let refused = Outcome::Refuse(EngineRefusal::CollapsedChart {
             face: x.face,
             side: Which::First,
             vertex: v,
         });
+        let [] = near.edges.as_slice() else {
+            return refused;
+        };
+        let Some(end) = collapse_end(x.surface, x.boundary, v, band) else {
+            return refused;
+        };
+        if parted_at_collapse(x.surface, x.rect(), y.rect(), &end) {
+            return Outcome::Certified { corner: false };
+        }
+        if [x.rect(), y.rect()]
+            .into_iter()
+            .any(|r| unled_at_collapse(x.surface, r, &end))
+        {
+            return refused;
+        }
+        return Outcome::Split {
+            arm: CertificateArm::Departure,
+            shared: SharedCell::Vertex(v),
+            refine: None,
+        };
     }
     match near.edges.as_slice() {
         [_] => departure(x, y, near, band, false, (face, face)),
@@ -1565,6 +1600,214 @@ pub(crate) fn certify_self(
             refine: None,
         },
     }
+}
+
+// ------------------------------------------- at a collapsed side
+
+/// **A spline chart's collapsed side the vertex `v` is**: the one end
+/// [`singular_ends`] reads for `v`'s stored point at `band`, on a spline
+/// chart. That incidence is the order-zero reading of the blow-up below:
+/// the side's image is the net's one stored point `x`, and `v` lies on
+/// any separator through `x` to within its offset `|x − V|`, decided
+/// within the band ([`geom_brep::chart_singularity::vertex_at_singular_point`]).
+/// `None` on an analytic chart, whose self-pairs the carrier's kind
+/// discharges, and wherever `singular_ends` reads no one side.
+fn collapse_end(
+    surface: &Surface<Interval>,
+    b: &Boundary,
+    v: VertexKey,
+    band: Band,
+) -> Option<SingularEnd> {
+    if !matches!(surface, Surface::Nurbs(_)) {
+        return None;
+    }
+    match singular_ends(surface, b, *b.vertices.get(&v)?, band)?.as_slice() {
+        [end] => Some(*end),
+        _ => None,
+    }
+}
+
+/// **The blow-up's partials over `rect` grown to the collapsed side**:
+/// `(S_t, S_tr)`, enclosed, with `t` the chart coordinate across the
+/// side, measured from it, and `r` the one along it.
+///
+/// The side's image is the one point `x` ([`singular_ends`]), so on the
+/// rectangle grown along `t` to the side, `S − x = t·D` with
+/// `D = ∫₀¹ S_t(τt, r) dτ`: `D` and `S_t` lie in the one hull of `S_t`
+/// over the grown rectangle, and `D_r = ∫₀¹ S_tr(τt, r) dτ` in that of
+/// `S_tr`. Measuring `t` the other way negates `t`, `D` and `D_r` and
+/// leaves `S − x`; every reading of them below takes its plane and
+/// frame from `D` and `D_r` themselves, so it is even in that sign, and
+/// the partials are the chart's own. What the side's end decides is the
+/// way the rectangle is grown. `None` where it lies past the side.
+fn blown_jet(
+    surface: &Surface<Interval>,
+    rect: ((f64, f64), (f64, f64)),
+    &(side, line, _): &SingularEnd,
+) -> Option<(Vec3<Interval>, Vec3<Interval>)> {
+    let axis = side.axis();
+    let (lo, hi) = axis.of(rect);
+    let grown = if side.low() {
+        (line.lo(), hi)
+    } else {
+        (lo, line.hi())
+    };
+    if grown.0 >= grown.1 {
+        return None;
+    }
+    let rect = match axis {
+        Axis::U => (grown, rect.1),
+        Axis::V => (rect.0, grown),
+    };
+    let (su, sv, suv) = rect_jet(surface, rect.0, rect.1);
+    Some((
+        match axis {
+            Axis::U => su,
+            Axis::V => sv,
+        },
+        suv,
+    ))
+}
+
+/// **Two cells of one spline face parted at its collapsed side** but at
+/// the side's point: the plane through `x` square to `n` has the two
+/// cells' `D` strictly on its two sides, so off the side
+/// `(S − x)·n = t·(D·n)` is strictly positive over the one cell and
+/// strictly negative over the other, and the two meet at most on the
+/// side, which is `x`. Each sign is the order-one reading of the plane's
+/// value along the cell leaving the vertex ([`SELF_INTERSECTION_COLLAPSE_SIDE`]),
+/// read off its enclosure; `n` is the difference of the two hulls'
+/// middle headings, a choice the signs then decide.
+fn parted_at_collapse(
+    surface: &Surface<Interval>,
+    x: ((f64, f64), (f64, f64)),
+    y: ((f64, f64), (f64, f64)),
+    end: &SingularEnd,
+) -> bool {
+    let (Some((dx, _)), Some((dy, _))) = (blown_jet(surface, x, end), blown_jet(surface, y, end))
+    else {
+        return false;
+    };
+    let Some(n) = unit(vmid(dx))
+        .zip(unit(vmid(dy)))
+        .and_then(|(a, b)| unit(a - b))
+    else {
+        return false;
+    };
+    let n = lift(n);
+    enclosure_sign_as(dx.dot(n), SELF_INTERSECTION_COLLAPSE_SIDE) == Some(Sign::Positive)
+        && enclosure_sign_as(dy.dot(n), SELF_INTERSECTION_COLLAPSE_SIDE) == Some(Sign::Negative)
+}
+
+/// **The chart leaves its collapsed side at no first order inside
+/// `rect`**: `S_t` at the side, at the middle of `rect`'s reach along
+/// it, is enclosed holding the zero vector. `D` there is that `S_t`, and
+/// every cell holding that point of the side holds it, so no smaller cell
+/// decides a sign of `D` there: the collapse is of the second order or
+/// more, which the blow-up does not read.
+fn unled_at_collapse(
+    surface: &Surface<Interval>,
+    rect: ((f64, f64), (f64, f64)),
+    &(side, line, _): &SingularEnd,
+) -> bool {
+    let along = side.axis().other().of(rect);
+    let r = geom::mid_param(along.0, along.1);
+    let t = if side.low() { line.lo() } else { line.hi() };
+    let jet = match side.axis() {
+        Axis::U => surface.point_jet(t, r),
+        Axis::V => surface.point_jet(r, t),
+    };
+    let st = match side.axis() {
+        Axis::U => jet.du,
+        Axis::V => jet.dv,
+    };
+    [st.x, st.y, st.z]
+        .iter()
+        .all(|c| !c.is_certified() || (c.lo() <= 0.0 && 0.0 <= c.hi()))
+}
+
+/// **A spline face one-to-one over `rect` but at its collapsed side**,
+/// read in the blown-up chart: `Φ(t, r) = (β, γ)` with `β = (S − x)·c`
+/// and `γ = ((S − x)·e)/((S − x)·c)`, `c` the middle heading of `D` and
+/// `e` the part of `D_r`'s middle square to it. With `S − x = t·D`,
+/// `β = t·(D·c)` and `γ = (D·e)/(D·c)` are smooth up to the side, where
+/// `S` is not: `S` is `x` there, and `S(p) = S(q)` off it gives
+/// `Φ(p) = Φ(q)`. So `Φ` one-to-one over `rect` makes `S` one-to-one off
+/// the side, and `β > 0` keeps every point off the side off `x`.
+///
+/// `Φ` is one-to-one where its Jacobian is a P-matrix over the
+/// rectangle (Gale–Nikaido): both diagonal entries and the determinant
+/// positive. Scaled by `(D·c)² > 0`, with `D`, `D_r` and `S_t` in their
+/// hulls ([`blown_jet`]):
+/// - `∂β/∂t = S_t·c`;
+/// - `∂γ/∂r·(D·c)² = (D_r·e)(D·c) − (D·e)(D_r·c)`, the fan of headings
+///   turning one way along the side: no fold;
+/// - the determinant, `(S_t·c)·∂γ/∂r·(D·c)² − (D_r·c)·((S_t·e)(D·c) −
+///   (D·e)(S_t·c))`, where `∂β/∂r = t·(D_r·c)` lends its `t` to
+///   `∂γ/∂t`.
+///
+/// Each read for its sign alone ([`SELF_INTERSECTION_COLLAPSE_MONOTONE`]),
+/// with `D·c > 0`, which keeps `D` off zero.
+fn monotone_blown(
+    surface: &Surface<Interval>,
+    rect: ((f64, f64), (f64, f64)),
+    end: &SingularEnd,
+) -> bool {
+    let Some((st, dr)) = blown_jet(surface, rect, end) else {
+        return false;
+    };
+    let Some(c) = unit(vmid(st)) else {
+        return false;
+    };
+    let Some(e) = unit(perp(vmid(dr), c)) else {
+        return false;
+    };
+    let (c, e) = (lift(c), lift(e));
+    let d = st;
+    let dc = d.dot(c);
+    let turn = dr.dot(e) * dc - d.dot(e) * dr.dot(c);
+    let lean = st.dot(e) * dc - d.dot(e) * st.dot(c);
+    let det = st.dot(c) * turn - dr.dot(c) * lean;
+    [dc, turn, det]
+        .into_iter()
+        .all(|x| enclosure_sign_as(x, SELF_INTERSECTION_COLLAPSE_MONOTONE) == Some(Sign::Positive))
+}
+
+/// **The monotone arm at a collapsed side** ([`monotone_blown`]), for a
+/// pair of one spline face's cells that meet, over their hull `rect`,
+/// where [`monotone`] has not held: each vertex of the face's collapsed
+/// sides ([`Boundary::collapsed`]) whose side `rect` reaches is tried.
+/// `Certified` where the blown-up chart holds at one; `CollapsedChart`
+/// naming it where the chart leaves that side at no first order inside
+/// `rect` ([`unled_at_collapse`]); `None` where `rect` reaches no
+/// collapsed side, or none decides, and the pair is split as before.
+pub(crate) fn monotone_at_collapse(
+    surface: &Surface<Interval>,
+    b: &Boundary,
+    face: FaceKey,
+    rect: ((f64, f64), (f64, f64)),
+    band: Band,
+) -> Option<Outcome> {
+    let reached = b.collapsed().into_iter().filter_map(|v| {
+        let end = collapse_end(surface, b, v, band)?;
+        let (lo, hi) = end.0.axis().of(rect);
+        let line = if end.0.low() { end.1.lo() } else { end.1.hi() };
+        (lo <= line && line <= hi).then_some((v, end))
+    });
+    let mut refused = None;
+    for (v, end) in reached {
+        if monotone_blown(surface, rect, &end) {
+            return Some(Outcome::Certified { corner: false });
+        }
+        if unled_at_collapse(surface, rect, &end) {
+            refused.get_or_insert(Outcome::Refuse(EngineRefusal::CollapsedChart {
+                face,
+                side: Which::First,
+                vertex: v,
+            }));
+        }
+    }
+    refused
 }
 
 /// **A touching pair of two faces**: the departure arm, its separators
@@ -40258,14 +40501,35 @@ mod presentation_rows {
         extent: Option<[(f64, f64); 2]>,
         tip: u64,
     ) -> (Surface<Interval>, Boundary) {
+        net_face_of_degree([1, 1], knots, lift, control, corners, points, extent, tip)
+    }
+
+    /// [`net_face`] at the degrees `degrees` per axis, each end clamped.
+    #[allow(clippy::too_many_arguments)]
+    fn net_face_of_degree(
+        degrees: [usize; 2],
+        knots: [&[f64]; 2],
+        lift: impl Fn(f64) -> Interval + Copy,
+        control: Vec<Point3<Interval>>,
+        corners: &[((f64, f64), u64)],
+        points: &[(u64, Point3<Interval>)],
+        extent: Option<[(f64, f64); 2]>,
+        tip: u64,
+    ) -> (Surface<Interval>, Boundary) {
         use geom_core::spline::{KnotVector, Knots};
-        let clamp = |k: &[f64]| {
-            let clamped = [&[k[0]], k, &[k[k.len() - 1]]].concat();
-            Knots::from(KnotVector::clamped(clamped, 1).unwrap()).lift(lift)
+        let clamp = |k: &[f64], p: usize| {
+            let clamped = [&vec![k[0]; p][..], k, &vec![k[k.len() - 1]; p][..]].concat();
+            Knots::from(KnotVector::clamped(clamped, p).unwrap()).lift(lift)
         };
         let weights = vec![iv0(1.0); control.len()];
         let s = Surface::Nurbs(std::sync::Arc::new(
-            geom::NurbsSurface::new(clamp(knots[0]), clamp(knots[1]), control, weights).unwrap(),
+            geom::NurbsSurface::new(
+                clamp(knots[0], degrees[0]),
+                clamp(knots[1], degrees[1]),
+                control,
+                weights,
+            )
+            .unwrap(),
         ));
         let mut edges = Vec::new();
         for (k, &(from, a)) in corners.iter().enumerate() {
@@ -40697,6 +40961,281 @@ mod presentation_rows {
                             && c.collapsed() == Some(vertex(3)))),
                 "the bottom reaching {reach} below its vertex: on its edge {on_edges}"
             );
+        }
+    }
+
+    /// **A spline wall collapsing its side `side` to the origin**, vertex
+    /// 3: the net is `deg` across the side and 1 along it, its row on the
+    /// side the origin `deg` times and its far row `fan`, one point per
+    /// knot along the side; its loop the two regular sides' corners,
+    /// vertices 1 and 2, at `fan`'s two ends, with no edge on the side.
+    fn blown_net(
+        side: Side,
+        deg: usize,
+        fan: &[Point3<Interval>],
+    ) -> (Surface<Interval>, Boundary) {
+        let tip = pt3(0.0, 0.0, 0.0);
+        let n = fan.len();
+        let along: Vec<f64> = (0..n).map(|k| k as f64 / (n - 1) as f64).collect();
+        let row = |a: usize, b: usize| {
+            let far = if side.low() { a == deg } else { a == 0 };
+            if far { fan[b] } else { tip }
+        };
+        let control: Vec<Point3<Interval>> = match side.axis() {
+            Axis::U => (0..=deg)
+                .flat_map(|a| (0..n).map(move |b| (a, b)))
+                .map(|(a, b)| row(a, b))
+                .collect(),
+            Axis::V => (0..n)
+                .flat_map(|b| (0..=deg).map(move |a| (a, b)))
+                .map(|(a, b)| row(a, b))
+                .collect(),
+        };
+        let (knots, degrees) = match side.axis() {
+            Axis::U => ([&[0.0, 1.0][..], &along[..]], [deg, 1]),
+            Axis::V => ([&along[..], &[0.0, 1.0][..]], [1, deg]),
+        };
+        let on = |c: (f64, f64)| side.axis().of(c) == if side.low() { 0.0 } else { 1.0 };
+        let mut regular = [1, 2].into_iter();
+        let corners: Vec<((f64, f64), u64)> = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+            .into_iter()
+            .map(|c| (c, if on(c) { 3 } else { 0 }))
+            .collect();
+        // The regular corners in loop order take 1 and 2 at `fan`'s ends.
+        let corners: Vec<((f64, f64), u64)> = corners
+            .into_iter()
+            .map(|(c, k)| (c, if k == 3 { 3 } else { regular.next().unwrap() }))
+            .collect();
+        let point = |k: u64| {
+            let c = corners.iter().find(|c| c.1 == k).unwrap().0;
+            fan[if side.axis().other().of(c) == 0.0 {
+                0
+            } else {
+                n - 1
+            }]
+        };
+        net_face_of_degree(
+            degrees,
+            [knots[0], knots[1]],
+            Interval::from_f64,
+            control,
+            &corners,
+            &[(1, point(1)), (2, point(2)), (3, tip)],
+            Some([(0.0, 1.0), (0.0, 1.0)]),
+            3,
+        )
+    }
+
+    /// The cell of `blown_net(side, ..)` at `depth` reaching the side,
+    /// `k`-th along it.
+    fn at_side(side: Side, depth: u32, k: usize) -> ((f64, f64), (f64, f64)) {
+        let h = 0.5f64.powi(depth as i32);
+        let across = if side.low() { (0.0, h) } else { (1.0 - h, 1.0) };
+        let along = (k as f64 * h, (k + 1) as f64 * h);
+        match side.axis() {
+            Axis::U => (across, along),
+            Axis::V => (along, across),
+        }
+    }
+
+    /// `certify_self` on two cells of the face `(s, b)`, near its vertex 3.
+    fn self_pair(
+        s: &Surface<Interval>,
+        b: &Boundary,
+        x: ((f64, f64), (f64, f64)),
+        y: ((f64, f64), (f64, f64)),
+    ) -> Outcome {
+        let local = Local {
+            edges: Vec::new(),
+            vertices: vec![vertex(3)],
+        };
+        let piece = |(u, v)| Piece {
+            face: FaceKey::default(),
+            surface: s,
+            whole: false,
+            boundary: b,
+            u,
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        let near = Near::of(&Shared::of(b, b, true), &local, &local);
+        assert_eq!(
+            near.vertices,
+            vec![vertex(3)],
+            "the collapse vertex is shared"
+        );
+        certify_self(&piece(x), &piece(y), &near, band(), &FacePoses::default())
+    }
+
+    /// The hull of two chart rectangles.
+    fn hull_of(
+        a: ((f64, f64), (f64, f64)),
+        b: ((f64, f64), (f64, f64)),
+    ) -> ((f64, f64), (f64, f64)) {
+        (
+            (a.0.0.min(b.0.0), a.0.1.max(b.0.1)),
+            (a.1.0.min(b.1.0), a.1.1.max(b.1.1)),
+        )
+    }
+
+    /// **A spline wall against itself at its collapsed side is certified
+    /// by the blow-up**, on each of the four sides: a wall whose fan of
+    /// headings along the side turns one way, at depth 3, every pair of
+    /// its cells reaching the side apart along it is parted by a plane
+    /// through the side's point ([`parted_at_collapse`]), and every pair
+    /// that meets is one-to-one in the blown-up chart
+    /// ([`monotone_at_collapse`]), where the chart's own Jacobian is
+    /// singular ([`monotone`] does not hold). Red if the rectangle is
+    /// grown away from the side rather than to it, on the high sides or
+    /// the low; if the `v` axis's side is read as the `u` axis's; or if a
+    /// pair at the side is refused as the chart's collapse.
+    #[test]
+    fn a_spline_walls_cells_at_its_collapsed_side_are_certified_by_the_blow_up() {
+        let fan = [pt3(1.0, 0.0, 0.0), pt3(1.0, 0.5, 0.2), pt3(1.0, 1.0, 0.6)];
+        for side in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
+            let (s, b) = blown_net(side, 1, &fan);
+            let depth = 3;
+            let m = 1usize << depth;
+            for i in 0..m {
+                for j in i + 2..m {
+                    let got = self_pair(&s, &b, at_side(side, depth, i), at_side(side, depth, j));
+                    assert!(
+                        matches!(got, Outcome::Certified { .. }),
+                        "{side:?}: cells {i} and {j} apart along the side are parted: {got:?}"
+                    );
+                }
+                if i + 1 < m {
+                    let h = hull_of(at_side(side, depth, i), at_side(side, depth, i + 1));
+                    assert!(
+                        !monotone(&s, h.0, h.1),
+                        "{side:?}: the chart is singular at the side"
+                    );
+                    let got = monotone_at_collapse(&s, &b, FaceKey::default(), h, band());
+                    assert!(
+                        matches!(got, Some(Outcome::Certified { .. })),
+                        "{side:?}: cells {i} and {} meeting at the side are one-to-one: {got:?}",
+                        i + 1
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A wall folding back through itself at its collapsed side is
+    /// never certified there**: a flat wall whose fan of headings turns
+    /// from `(1, 0)` to `(1, 1)` and back to `(1, 0.2)`, so its second
+    /// half lies on its first. At depths 2 and 3, a pair of
+    /// cells reaching the side apart along it is certified only where
+    /// their headings' ranges are apart, as is such a pair of a cell two
+    /// depths finer against a coarse one, and no hull of two meeting
+    /// cells across the fold is. Red if the blown-up chart reads `D·c` alone,
+    /// its turn along the side and its determinant skipped, or if a plane
+    /// is taken to part two cells it signs on one side only.
+    #[test]
+    fn a_wall_folding_back_through_itself_at_its_collapsed_side_is_never_certified() {
+        let fan = [pt3(1.0, 0.0, 0.0), pt3(1.0, 1.0, 0.0), pt3(1.0, 0.2, 0.0)];
+        // The heading's slope along the side, piecewise linear.
+        let slope = |r: f64| {
+            if r <= 0.5 {
+                2.0 * r
+            } else {
+                1.0 - 1.6 * (r - 0.5)
+            }
+        };
+        let range = |(lo, hi): (f64, f64)| {
+            let mut at = vec![slope(lo), slope(hi)];
+            if lo < 0.5 && 0.5 < hi {
+                at.push(slope(0.5));
+            }
+            (
+                at.iter().copied().fold(f64::INFINITY, f64::min),
+                at.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+            )
+        };
+        let side = Side::XLo;
+        let (s, b) = blown_net(side, 1, &fan);
+        let (mut overlapping, mut parted) = (0, 0);
+        for depth in 2..=3 {
+            let m = 1usize << depth;
+            for i in 0..m {
+                for j in i + 2..m {
+                    let (x, y) = (at_side(side, depth, i), at_side(side, depth, j));
+                    let (a, c) = (range(x.1), range(y.1));
+                    let apart = a.1 < c.0 || c.1 < a.0;
+                    overlapping += usize::from(!apart);
+                    let got = self_pair(&s, &b, x, y);
+                    parted += usize::from(matches!(got, Outcome::Certified { .. }));
+                    assert!(
+                        apart || !matches!(got, Outcome::Certified { .. }),
+                        "depth {depth}: cells {i} and {j}, whose headings overlap, are not parted: {got:?}"
+                    );
+                }
+            }
+            // A cell two depths finer against a coarse one it does not
+            // meet: the walk pairs cells of different depths, and a
+            // narrow heading range inside a wide one is signed on one
+            // side alone. Read at the coarsest depth, where the coarse
+            // cell's range is widest.
+            for k in (0..4 * m).filter(|_| depth == 2) {
+                for j in 0..m {
+                    let (x, y) = (at_side(side, depth + 2, k), at_side(side, depth, j));
+                    if rects_meet(x, y) {
+                        continue;
+                    }
+                    let (a, c) = (range(x.1), range(y.1));
+                    let apart = a.1 < c.0 || c.1 < a.0;
+                    overlapping += usize::from(!apart);
+                    for (p, q) in [(x, y), (y, x)] {
+                        let got = self_pair(&s, &b, p, q);
+                        assert!(
+                            apart || !matches!(got, Outcome::Certified { .. }),
+                            "depth {depth}: cell {k} two depths finer and cell {j}, whose \
+                             headings overlap, are not parted: {got:?}"
+                        );
+                    }
+                }
+            }
+            let fold = m / 2;
+            let h = hull_of(at_side(side, depth, fold - 1), at_side(side, depth, fold));
+            let got = monotone_at_collapse(&s, &b, FaceKey::default(), h, band());
+            assert!(
+                !matches!(got, Some(Outcome::Certified { .. })),
+                "depth {depth}: the two cells meeting at the fold are not one-to-one: {got:?}"
+            );
+        }
+        assert!(
+            overlapping > 0 && parted > 0,
+            "pairs over the fold were asked ({overlapping}), and pairs apart were parted ({parted})"
+        );
+    }
+
+    /// **A wall leaving its collapsed side at no first order refuses
+    /// there**: a net of degree 2 across the side whose first two rows
+    /// are the side's point, so `S_t` is zero along the whole side and
+    /// `D` holds zero at every cell reaching it. Two cells apart along
+    /// the side and two that meet each refuse `CollapsedChart` naming the
+    /// vertex ([`unled_at_collapse`]), never certified and never split
+    /// at depth after depth. Red if the zero of `S_t` at the side is not
+    /// read.
+    #[test]
+    fn a_wall_leaving_its_collapsed_side_at_no_first_order_refuses() {
+        let fan = [pt3(1.0, 0.0, 0.0), pt3(1.0, 0.5, 0.2), pt3(1.0, 1.0, 0.6)];
+        for side in [Side::XLo, Side::YHi] {
+            let (s, b) = blown_net(side, 2, &fan);
+            for depth in [2, 5] {
+                let got = self_pair(&s, &b, at_side(side, depth, 0), at_side(side, depth, 2));
+                assert!(
+                    matches!(got, Outcome::Refuse(EngineRefusal::CollapsedChart { vertex: v, .. }) if v == vertex(3)),
+                    "{side:?}, depth {depth}: two cells apart refuse at the collapse: {got:?}"
+                );
+                let h = hull_of(at_side(side, depth, 0), at_side(side, depth, 1));
+                let got = monotone_at_collapse(&s, &b, FaceKey::default(), h, band());
+                assert!(
+                    matches!(got, Some(Outcome::Refuse(EngineRefusal::CollapsedChart { vertex: v, .. })) if v == vertex(3)),
+                    "{side:?}, depth {depth}: two cells meeting refuse at the collapse: {got:?}"
+                );
+            }
         }
     }
 

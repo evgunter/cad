@@ -1138,9 +1138,9 @@ failure-output = "immediate-final"
 # A loft wall against itself at its collapsed side, the pinned corner at
 # both scalars and the lune at f64, each in five poses (a local dev-profile
 # run):
-#    0.47 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_refuses_at_its_collapsed_side_at_f64
-#    0.87 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval
-#    4.31 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_lunes_wall_refuses_at_a_collapsed_side_at_f64
+#    0.47 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_f64
+#    0.87 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval
+#    4.31 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_lunes_wall_is_embedded_at_its_collapsed_sides_at_f64
 # The class across a fold's members: seven scenes of three or four slabs,
 # each folded in every member order (13.15 s alone, a local debug run):
 #   13.15 s  topo::all a_class_across_members_is_read_in_no_order::every_member_order_of_each_scene_builds_or_refuses_alike
@@ -1544,7 +1544,7 @@ not (
   (binary_id(stl::all) & test(=review_m2_pr7::the_acceptance_exports_parse_back_honestly_and_never_drift)) |
   (binary_id(topo) & test(=review_d18_probes::d18_no_unreachable_message_can_impersonate_the_postcondition)) |
   (binary_id(sweep::all) & (test(=m5_pr12_fix_pass::f1_the_clearance_screen_is_conservative_by_direction_on_the_hexagon) | test(=pinch_faces_tessellate::a_face_through_two_vertices_on_one_point_tessellates) | test(=m5_pr12_fix_pass::the_oblique_corners_mesh))) |
-  (binary_id(sweep::all) & (test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_refuses_at_its_collapsed_side_at_f64) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval) | test(=a_wall_against_itself_at_its_collapsed_side::a_lunes_wall_refuses_at_a_collapsed_side_at_f64))) |
+  (binary_id(sweep::all) & (test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_f64) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval) | test(=a_wall_against_itself_at_its_collapsed_side::a_lunes_wall_is_embedded_at_its_collapsed_sides_at_f64))) |
   (binary_id(sweep::all) & test(=bool1_r1_probes::near_coplanar_notch_floor_outcome_table)) |
   (binary_id(sweep::all) & test(=band_apart_partners_on_a_steep_ellipse::band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form)) |
   (binary_id(editor-core::all) & test(=m5_pr12_fillet_node::the_interval_lane_evaluates_the_fillet_green)) |

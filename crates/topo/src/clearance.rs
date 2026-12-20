@@ -1085,7 +1085,10 @@ pub enum EngineRefusal {
     },
     /// A face whose chart collapses a side to a point (a null edge's
     /// vertex, or one tier 3 placed on the chart's singular set) near a
-    /// touching pair: the monotone arm reads no collapsed spline chart.
+    /// touching pair that no reading at the side decides: the blow-up
+    /// reads a spline chart that leaves its side at first order, with no
+    /// shared edge in the pair; a chart that leaves it at no first order,
+    /// an analytic chart's side and a null edge's are read by none.
     CollapsedChart {
         /// The face.
         face: FaceKey,
@@ -1527,8 +1530,8 @@ impl EngineRefusal {
                 side.of(sides)(f)?;
                 write!(
                     f,
-                    " collapses a chart side to its vertex {vertex:?} near a touching pair, and the \
-                     monotone certificate reads no collapsed chart"
+                    " collapses a chart side to its vertex {vertex:?} near a touching pair, and no \
+                     certificate reads the chart there"
                 )
             }
             Self::MaterialUnread { side, face, what } => {
@@ -3386,11 +3389,12 @@ where
                     if injective::monotone(&x.surface, hull.0, hull.1) {
                         Outcome::Certified { corner: false }
                     } else {
-                        Outcome::Split {
-                            arm: CertificateArm::Monotone,
-                            shared: SharedCell::Face(x.face),
-                            refine: None,
-                        }
+                        injective::monotone_at_collapse(&x.surface, &x.boundary, x.face, hull, band)
+                            .unwrap_or(Outcome::Split {
+                                arm: CertificateArm::Monotone,
+                                shared: SharedCell::Face(x.face),
+                                refine: None,
+                            })
                     }
                 } else if let Some((near, la, lb, routed)) = &near {
                     let (px, py) = (piece_of(x, pair.a, la), piece_of(y, pair.b, lb));

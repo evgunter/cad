@@ -4,11 +4,12 @@
 //! point, the vertex tier 3 places on the chart's singular set, with no
 //! null edge in the loop there. Two cells of the wall that both reach
 //! the side hold that one point of M at two chart points, so the pair
-//! touches, and the question reads it by a certificate, not by the
-//! distance test, whose verifier would read the two chart points as two
-//! points at distance zero, a crossing. No certificate reads a collapsed
-//! spline chart yet, so each body refuses `CollapsedChart`, naming a
-//! wall and the vertex: the pinned corner's, or one of the lune's two.
+//! touches, and the question reads it by a certificate at the side (the
+//! blow-up `S − x = t·D`: a plane through the side's point parts cells
+//! apart along it, and the blown-up chart is one-to-one over cells that
+//! meet), not by the distance test, whose verifier would read the two
+//! chart points as two points at distance zero, a crossing. So each body
+//! is embedded.
 //!
 //! Each body in the program's five poses, at `f64` and `Interval`; the
 //! lune at `Interval` is refused at the loft door, its arc's rational
@@ -21,7 +22,7 @@ use geom_core::{
 use sweep::test_support::{pinned_square, rigid_places, turn_about};
 use topo::Body;
 use topo::LeafBody as _;
-use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal};
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
 
 /// The scalars the rows run at.
 trait Scalar:
@@ -152,43 +153,27 @@ fn vertices_at<T: Scalar>(body: &Body<T>, at: &[Point3<f64>]) -> Vec<topo::Verte
         .collect()
 }
 
-/// Every pose of `body` refuses `CollapsedChart` at a spline face,
-/// naming a vertex at one of `collapse`'s points as built: every pose
-/// keeps the body's vertex keys. `certify_self`'s refusal and the
-/// departure's presentation refusal carry the same fields, so these rows
-/// do not tell the two sites apart; the topo unit row
-/// `a_collapsed_sides_vertex_is_one_the_face_shares_with_itself` pins
-/// `certify_self`'s.
-fn refuses_at_its_side<T: Scalar>(shape: &str, body: &Body<T>, collapse: &[Point3<f64>]) {
-    let built = vertices_at(body, collapse);
-    assert!(
-        !built.is_empty(),
-        "{shape}: the loft holds its collapse vertex"
+/// Every pose of `body` is embedded. `body` holds a vertex at each of
+/// `collapse`'s points as built, so the row reads a collapsed side.
+fn embedded_at_its_side<T: Scalar>(shape: &str, body: &Body<T>, collapse: &[Point3<f64>]) {
+    assert_eq!(
+        vertices_at(body, collapse).len(),
+        collapse.len(),
+        "{shape}: the loft holds its collapse vertices"
     );
     for (pose, posed) in poses(body) {
         let what = format!("{shape}, {pose}");
-        match verdict(&what, &posed) {
-            Embedding::Refused(EngineRefusal::CollapsedChart { face, vertex, .. }) => {
-                assert!(
-                    matches!(posed.face_surface(face), Ok(geom::Surface::Nurbs(_))),
-                    "{what}: the refusal names a wall"
-                );
-                assert!(
-                    built.contains(&vertex),
-                    "{what}: the refusal names the collapse vertex {built:?}, not {vertex:?}"
-                );
-            }
-            other => panic!(
-                "{what}: a wall against itself at its collapsed side refuses \
-                 CollapsedChart, never crosses: {other:?}"
-            ),
-        }
+        let got = verdict(&what, &posed);
+        assert!(
+            matches!(got, Embedding::Embedded),
+            "{what}: a wall against itself at its collapsed side is embedded: {got:?}"
+        );
     }
 }
 
 #[test]
-fn a_pinned_corners_wall_refuses_at_its_collapsed_side_at_f64() {
-    refuses_at_its_side(
+fn a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_f64() {
+    embedded_at_its_side(
         "a pinned corner",
         &pinned_corner::<f64>(),
         &[Point3::new(-1.0, -1.0, 0.0)],
@@ -196,11 +181,10 @@ fn a_pinned_corners_wall_refuses_at_its_collapsed_side_at_f64() {
 }
 
 /// Pinned red at every ε: turned about a generic axis, the pinned
-/// corner's two-face pair at the pole refuses `Uncertified` on the
-/// departure arm before the walk reaches the wall's self-pair
-/// (`work/embedsmooth/the-departure-arm-refuses-a-pinned-corners-pole-pair-at-interval-where-f64-holds-it.md`).
+/// corner's two walls at the pole refuse `Uncertified` on the departure
+/// arm (`work/embedsmooth/the-departure-arm-refuses-a-pinned-corners-pole-pair-at-interval-where-f64-holds-it.md`).
 #[test]
-fn a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval() {
+fn a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval() {
     test_utils::pinned_red::row(
         tol().eps(),
         &test_utils::pinned_red::EVERY_ROW,
@@ -211,7 +195,7 @@ fn a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval() {
              shared: Vertex(VertexKey(1v1)), arm: Departure })",
         ],
         || {
-            refuses_at_its_side(
+            embedded_at_its_side(
                 "a pinned corner",
                 &pinned_corner::<Interval>(),
                 &[Point3::new(-1.0, -1.0, 0.0)],
@@ -221,8 +205,8 @@ fn a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval() {
 }
 
 #[test]
-fn a_lunes_wall_refuses_at_a_collapsed_side_at_f64() {
-    refuses_at_its_side(
+fn a_lunes_wall_is_embedded_at_its_collapsed_sides_at_f64() {
+    embedded_at_its_side(
         "a lune",
         &lune::<f64>().unwrap_or_else(|e| panic!("the loft builds: {e}")),
         &[Point3::new(-1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)],
