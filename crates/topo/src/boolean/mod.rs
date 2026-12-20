@@ -350,9 +350,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         geom_brep::contact::CONTACT_ROW_ON_PLANE => {
             "whether a spline face's edge lies on the plane it meets"
         }
-        geom_brep::CHART_ARM_COVERS => {
-            "whether a spline face's curvature is bounded along all of an edge"
-        }
         crate::side_reader::SIDE => "which side of a selection of faces lies outside every face",
         "bool_overlap_cut_order" => "where along an edge its meetings with a face's boundary lie",
         "bool_overlap_senses" => "whether two faces on one carrier face one way",

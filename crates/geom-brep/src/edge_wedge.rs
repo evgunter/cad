@@ -852,7 +852,12 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 cause,
             )))
         };
-        let arms = self.contact_arms(reach, band);
+        let cell = core::cell::OnceCell::new();
+        let read_arm = || self.crossing_arm(reach);
+        let arms = crate::contact::ContactArms {
+            crossing: crate::contact::LazyArm::new(&cell, &read_arm),
+            touching: self.touching_reach(reach),
+        };
         let image = |k: usize| self.images[k].as_ref().and_then(SideImage::on_carrier);
         let read = crate::contact::contact_over(
             [
@@ -886,50 +891,50 @@ impl<T: Decide> WedgeWalk<'_, T> {
         }
     }
 
-    /// **The arms the contact reader decides over**
-    /// ([`crate::contact::ContactArms`]), each face's curvature arm bounded
-    /// over the walk's span: an analytic face's from its kind
-    /// ([`crate::curvature_arm::arms_along`]), a spline face's from
-    /// below through the walk's arm reader
-    /// ([`crate::curvature_arm::chart_arm_over`]). A crossing's arm is the
-    /// least of the reach's bound from below and the faces' bounds from
-    /// below, and none where a face's is not read; a touch's reach is the
-    /// reach folded with each bound from above that is read, the reach's
-    /// own bound from above bounding the rest.
-    fn contact_arms<'r>(
-        &self,
-        reach: crate::ReachBounds<'r, T>,
-        band: Band,
-    ) -> crate::contact::ContactArms<'r, T> {
+    /// **The arm a crossing is decided over**
+    /// ([`crate::contact::ContactArms`]): the least of the reach's bound
+    /// from below and each face's curvature arm bounded from below over
+    /// the walk's span, an analytic face's from its kind
+    /// ([`crate::curvature_arm::arms_along`]), a spline face's through
+    /// the walk's arm reader ([`crate::curvature_arm::chart_arm_over`]).
+    /// `None` where a face's is not read.
+    fn crossing_arm(&self, reach: crate::ReachBounds<'_, T>) -> Option<geom_core::Lever<T>> {
         let points = reach.below();
-        let bounds = [self.plus.surface, self.minus.surface].map(|surface| {
-            if let Some(bounds) = crate::curvature_arm::arms_along(surface, self.carrier, self.span)
-            {
-                return (Some(bounds.0), Some(bounds.1));
-            }
-            let below = surface
-                .spline_chart()
-                .zip(self.arm_reader)
-                .and_then(|(chart, read)| {
-                    crate::curvature_arm::chart_arm_over(
-                        read,
-                        chart,
-                        self.carrier,
-                        self.span,
-                        points,
-                        band,
-                    )
-                });
-            (below, None)
-        });
-        let crossing = bounds
-            .iter()
-            .try_fold(points, |arm, &(below, _)| below.map(|below| arm.min(below)));
-        let touching = bounds
-            .iter()
-            .filter_map(|&(_, above)| above)
-            .fold(reach, crate::ReachBounds::folded);
-        crate::contact::ContactArms { crossing, touching }
+        [self.plus.surface, self.minus.surface]
+            .into_iter()
+            .try_fold(points, |arm, surface| {
+                let below = match crate::curvature_arm::arms_along(surface, self.carrier, self.span)
+                {
+                    Some((below, _)) => Some(below),
+                    None => {
+                        surface
+                            .spline_chart()
+                            .zip(self.arm_reader)
+                            .and_then(|(chart, read)| {
+                                crate::curvature_arm::chart_arm_over(
+                                    read,
+                                    chart,
+                                    self.carrier,
+                                    self.span,
+                                    points,
+                                )
+                            })
+                    }
+                };
+                below.map(|below| arm.min(below))
+            })
+    }
+
+    /// The reach a touch is decided over ([`crate::contact::ContactArms`]):
+    /// `reach` folded with each face's arm bound from above over the edge,
+    /// where it has one.
+    fn touching_reach<'r>(&self, reach: crate::ReachBounds<'r, T>) -> crate::ReachBounds<'r, T> {
+        [self.plus.surface, self.minus.surface]
+            .into_iter()
+            .filter_map(|surface| {
+                crate::curvature_arm::arms_along(surface, self.carrier, self.span).map(|(_, hi)| hi)
+            })
+            .fold(reach, crate::ReachBounds::folded)
     }
 
     /// **Whether the faces' normals carry a crease's sign across every

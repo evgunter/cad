@@ -189,8 +189,9 @@ pub(crate) fn row_contact<T: Decide>(
     band: Band,
 ) -> Option<Result<RowContact, CertifyError>> {
     use crate::contact::Contact;
+    let cell = core::cell::OnceCell::from(Some(extent));
     let arms = crate::contact::ContactArms {
-        crossing: Some(extent),
+        crossing: crate::contact::LazyArm::new(&cell, &|| None),
         touching: crate::ReachBounds::exact(extent),
     };
     let [(a, ia), (b, ib)] = walls;

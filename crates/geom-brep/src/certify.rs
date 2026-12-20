@@ -3287,16 +3287,24 @@ pub struct NurbsLane<T: geom_core::Certifies> {
         geom::SurfaceProjectionRun<T>,
     >,
     /// [`NurbsLane::chart_arm`] at `T`.
-    chart_arm: ArmReader<T>,
+    chart_arm: fn(&geom::NurbsSurface<T>, Point3<T>, T) -> Result<f64, crate::ChartArmRefusal>,
+    /// The chart's cells [`NurbsLane::chart_arm`] reads, built once.
+    chart_arm_cells: ArmReader<T>,
     /// [`NurbsLane::window_normal_turn`] at `T`.
     window_normal_turn: WindowReader<T>,
 }
 
 /// **A chart's curvature-arm reader** ([`NurbsLane::chart_arm`]), as a
 /// value a walk holds ([`crate::WedgeWalk::bounded_by`]) to bound a spline
-/// face's arm over an edge.
-pub type ArmReader<T> =
-    fn(&geom::NurbsSurface<T>, Point3<T>, T) -> Result<f64, crate::ChartArmRefusal>;
+/// face's arm over an edge: the chart's cells, built once, and how a
+/// coordinate at `T` is read where the arm is read
+/// ([`crate::ChartArmCells::arm`]).
+pub type ArmReader<T> = fn(&geom::NurbsSurface<T>) -> Result<ArmCells<T>, crate::ChartArmRefusal>;
+
+/// What an [`ArmReader`] reads a chart into: its cells, the read of a
+/// coordinate at `T` as one point, and of a length at `T` as a bound from
+/// above.
+pub type ArmCells<T> = (crate::ChartArmCells, fn(T) -> f64, fn(T) -> f64);
 
 /// **A chart's normal-turn reader over windows of its parameters**
 /// ([`NurbsLane::window_normal_turn`]), as a value a walk holds
@@ -3324,6 +3332,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             spline_face: Self::spline_face_meetings,
             surface_foot: Self::certified_surface_foot,
             chart_arm: Self::certified_chart_arm,
+            chart_arm_cells: Self::certified_chart_arm_cells,
             window_normal_turn: Self::certified_window_normal_turn,
         }
     }
@@ -3337,6 +3346,29 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
     ) -> Result<crate::stopped_foot::Foot<geom::SurfaceProjection<T>>, geom::SurfaceProjectionRun<T>>
     {
         crate::stopped_foot::foot(surface.project(point), band, "nurbs_lane_surface_foot")
+    }
+
+    /// [`Self::certified_chart_arm`]'s chart read once: its cells at its
+    /// knot spans, bounded once per chart ([`crate::ChartArmCells::spans`]), with the read of a coordinate at
+    /// `T` as one point there, poison otherwise, and of a length as its
+    /// bracket's upper end.
+    fn certified_chart_arm_cells(
+        chart: &geom::NurbsSurface<T>,
+    ) -> Result<ArmCells<T>, crate::ChartArmRefusal> {
+        fn point<T: geom_core::CertifiedBounds>(x: T) -> f64 {
+            match x.certified_bracket() {
+                Some((lo, hi)) if lo == hi => lo,
+                _ => f64::NAN,
+            }
+        }
+        fn above<T: geom_core::CertifiedBounds>(x: T) -> f64 {
+            x.certified_bracket().map_or(f64::NAN, |(_, hi)| hi)
+        }
+        Ok((
+            crate::ChartArmCells::spans(&chart.map_scalar(point::<T>))?,
+            point::<T>,
+            above::<T>,
+        ))
     }
 
     /// [`crate::offset_meters::chart_arm`] at `T`, read where every
@@ -3950,7 +3982,7 @@ impl<T: geom_core::Certifies> NurbsLaneOf<T> for NurbsLane<T> {
     }
 
     fn arm_reader(self) -> ArmReader<T> {
-        self.chart_arm
+        self.chart_arm_cells
     }
 
     fn tangent_witness(

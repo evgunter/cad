@@ -186,6 +186,9 @@ fn a0_alone() -> SymRules {
 /// Then each reading of an edge's class, at its certifications and at
 /// the fold that marks it, reads the edge's two faces' contact over the
 /// whole edge (C7's reader, `contact_crossing`): 440/520 → 440/577.
+/// The reader then asks each piece's touch before its crossing, so a
+/// cover that only touches never reads a spline face's arm: one touch
+/// more per crossing read, 440/577 → 440/601.
 #[test]
 fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
     use crate::m10_3_driver_interval::slab;
@@ -216,12 +219,12 @@ fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
     };
     assert_eq!(
         line(&plain),
-        "decisions symbolic=440 numeric=577 frozen=0",
+        "decisions symbolic=440 numeric=601 frozen=0",
         "the plain tier on straight geometry"
     );
     assert_eq!(
         line(&shipped),
-        "decisions symbolic=440 numeric=577 frozen=0",
+        "decisions symbolic=440 numeric=601 frozen=0",
         "the shipped tier on straight geometry: no numeric refusal is a comparison of two \
          rational constants for A0 to decide"
     );

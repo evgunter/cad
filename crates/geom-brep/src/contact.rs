@@ -177,10 +177,39 @@ pub(crate) enum Contact<T> {
 pub(crate) struct ContactArms<'r, T: Real> {
     /// The arm a crossing is decided over: the folded arm's bound from
     /// below over the edge, `None` where none is read, and no crossing is
-    /// decided.
-    pub(crate) crossing: Option<Lever<T>>,
+    /// decided. Read only where a piece's touch is not decided.
+    pub(crate) crossing: LazyArm<'r, T>,
     /// The reach a touch is decided over.
     pub(crate) touching: crate::ReachBounds<'r, T>,
+}
+
+/// **An arm read once, when first asked**: a spline face's bound walks
+/// its chart, which a cover that decides only touches never needs.
+#[derive(Clone, Copy)]
+pub(crate) struct LazyArm<'r, T: Real> {
+    cell: &'r core::cell::OnceCell<Option<Lever<T>>>,
+    read: &'r dyn Fn() -> Option<Lever<T>>,
+}
+
+impl<'r, T: Real> LazyArm<'r, T> {
+    /// The arm `read` returns, read into `cell` on first use.
+    pub(crate) fn new(
+        cell: &'r core::cell::OnceCell<Option<Lever<T>>>,
+        read: &'r dyn Fn() -> Option<Lever<T>>,
+    ) -> Self {
+        Self { cell, read }
+    }
+
+    /// The arm, read now if it has not been.
+    pub(crate) fn get(self) -> Option<Lever<T>> {
+        *self.cell.get_or_init(self.read)
+    }
+}
+
+impl<T: Real> core::fmt::Debug for LazyArm<'_, T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_tuple("LazyArm").field(&self.cell.get()).finish()
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -575,7 +604,14 @@ fn touch<T: Decide>(
 /// the touch's reach, else undecided with the touch's escalation.
 fn classify<T: Decide>(p: &Piece<T>, arms: ContactArms<'_, T>, band: Band) -> PieceRead {
     let (positive, negative, magnitude) = sine_bounds(p);
-    if let Some(arm) = arms.crossing {
+    // A touch decided at the reach rules out a crossing at the crossing's
+    // arm, which is no longer than the reach's bound from below: so the
+    // touch is asked first, and the crossing's arm read only past it.
+    let touched = touch(magnitude, arms, band);
+    if matches!(touched, Ok(geom_core::k_stats::Magnitude::Zero)) {
+        return PieceRead::Touching;
+    }
+    if let Some(arm) = arms.crossing.get() {
         let crossing = |x: T| {
             crate::dihedral::decide_positive(CONTACT_CROSSING, Margin::levered(x, arm), band)
         };
@@ -586,7 +622,7 @@ fn classify<T: Decide>(p: &Piece<T>, arms: ContactArms<'_, T>, band: Band) -> Pi
             return PieceRead::Crossing(NonzeroSign::Negative);
         }
     }
-    match touch(magnitude, arms, band) {
+    match touched {
         Ok(geom_core::k_stats::Magnitude::Zero) => PieceRead::Touching,
         Ok(geom_core::k_stats::Magnitude::Positive) => {
             PieceRead::Undecided(crate::dihedral_side::unread(CONTACT_CROSSING, band))
@@ -610,7 +646,7 @@ fn end_read<T: Decide>(
     arms: ContactArms<'_, T>,
     band: Band,
 ) -> Option<NonzeroSign> {
-    let arm = arms.crossing?;
+    let arm = arms.crossing.get()?;
     let from_end = |b: &Bern<T>| -> Vec<T> {
         match end {
             End::Start => b.0.clone(),
@@ -672,7 +708,7 @@ fn record<T: Decide>(p: &Piece<T>, got: PieceRead, arms: ContactArms<'_, T>, ban
                 NonzeroSign::Positive => positive,
                 NonzeroSign::Negative => negative,
             };
-            if let Some(arm) = arms.crossing {
+            if let Some(arm) = arms.crossing.get() {
                 let _recorded = crate::dihedral::decide_positive(
                     CONTACT_CROSSING,
                     Margin::levered(x, arm),
@@ -788,7 +824,7 @@ pub(crate) fn decide_cover<T: Decide>(
                 }
             })
             .reduce(T::min);
-        if let (Some(least), Some(arm)) = (least, arms.crossing) {
+        if let (Some(least), Some(arm)) = (least, arms.crossing.get()) {
             crate::dihedral::decide_positive(CONTACT_CROSSING, Margin::levered(least, arm), band)?;
         }
         for (p, got) in &read {
@@ -1622,8 +1658,9 @@ mod tests {
         span: (f64, f64),
     ) -> Result<Contact<T>, Indeterminate> {
         let arm = geom_core::test_support::fixture_lever(T::one());
+        let cell = core::cell::OnceCell::from(Some(arm));
         let arms = ContactArms {
-            crossing: Some(arm),
+            crossing: LazyArm::new(&cell, &|| None),
             touching: crate::ReachBounds::exact(arm),
         };
         contact_over(
