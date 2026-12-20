@@ -1847,6 +1847,16 @@ fn arc_deriv(c: &Curve3<Interval>, t: (f64, f64)) -> Vec3<Interval> {
 /// [`graph_slope`]) gets it only where both sides have it. A kink whose
 /// two sides advance one way along a direction is still a graph over it;
 /// one whose sides do not reads none.
+#[cfg(test)]
+fn r1_mutant(name: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("R1_MUTANT").unwrap_or_default()) == name
+}
+#[cfg(not(test))]
+fn r1_mutant(_: &str) -> bool {
+    false
+}
+
 struct CarrierLaps<'c> {
     c: &'c Curve3<Interval>,
     /// The span, where the carrier is a closed non-conic edge's; `None`
@@ -1859,9 +1869,15 @@ impl<'c> CarrierLaps<'c> {
     /// carrier is no conic.
     fn of(c: &'c Curve3<Interval>, span: (f64, f64), closed: bool) -> Self {
         let conic = matches!(c, Curve3::Circle(..) | Curve3::Ellipse(..));
+        let closed = if r1_mutant("closed_geom") {
+            let (a, b) = (pmid(c.eval(at(span.0))), pmid(c.eval(at(span.1))));
+            (a - b).norm() < 1e-9
+        } else {
+            closed
+        };
         Self {
             c,
-            span: (closed && !conic).then_some(span),
+            span: (closed && !conic && !r1_mutant("nospan")).then_some(span),
         }
     }
 
@@ -1877,14 +1893,29 @@ impl<'c> CarrierLaps<'c> {
         let w = t1 - t0;
         let lap = |x: f64| ((x - t0) / w).floor();
         let (first, last) = (lap(t.0), lap(t.1));
-        if !(w > 0.0 && first.is_finite() && last.is_finite() && first >= -2.0 && last <= 2.0) {
+        if !(w > 0.0
+            && first.is_finite()
+            && last.is_finite()
+            && (r1_mutant("no_refusal") || (first >= -2.0 && last <= 2.0)))
+        {
             return None;
         }
         let mut parts = Vec::new();
         let mut n = first;
         while n <= last {
-            let back = iv(t) - at(w) * at(n);
-            let (lo, hi) = (back.lo().max(t0), back.hi().min(t1));
+            let back = if r1_mutant("noshift") {
+                iv(t)
+            } else {
+                iv(t) - at(w) * at(n)
+            };
+            let (lo, hi) = if r1_mutant("cut_inward") {
+                (
+                    back.hi().next_up().max(t0.next_up()),
+                    back.lo().next_down().min(t1.next_down()),
+                )
+            } else {
+                (back.lo().max(t0), back.hi().min(t1))
+            };
             if lo <= hi {
                 parts.push((lo, hi));
             }
@@ -1915,6 +1946,7 @@ impl<'c> CarrierLaps<'c> {
             .and_then(|parts| {
                 parts
                     .into_iter()
+                    .take(if r1_mutant("one_side") { 1 } else { usize::MAX })
                     .map(|p| arc_deriv(self.c, p))
                     .reduce(|a, b| Vec3::new(hull(a.x, b.x), hull(a.y, b.y), hull(a.z, b.z)))
             })
@@ -3235,7 +3267,10 @@ impl Params {
         turns_of
             .iter()
             .map(|&k| {
-                let shift = self.lap.map_or_else(|| turns(k), |w| at(w) * at(k));
+                let shift = self
+                    .lap
+                    .filter(|_| !r1_mutant("turn"))
+                    .map_or_else(|| turns(k), |w| at(w) * at(k));
                 let s = iv(self.t) + shift;
                 (s.lo(), s.hi())
             })
@@ -10676,6 +10711,7 @@ fn present_curved_as<'a>(
                                 t,
                                 periodic: true,
                                 lap: (continued
+                                    && !r1_mutant("params_nolap")
                                     && !matches!(carrier, Curve3::Circle(_) | Curve3::Ellipse(_)))
                                 .then_some(t1 - t0),
                             }),
@@ -22929,7 +22965,9 @@ fn edge_piece(
     // The run of pieces, in order, the hull spans: `(start, count)`,
     // cyclic through the seam on a closed edge, read past it by laps
     // ([`CarrierLaps`]).
-    let (start, count) = if closed && first == 0 && last == PIECES - 1 {
+    let seam_ok = !r1_mutant("seam_conic")
+        || matches!(carrier, Curve3::Circle(..) | Curve3::Ellipse(..));
+    let (start, count) = if closed && seam_ok && first == 0 && last == PIECES - 1 {
         // The widest cyclic run of misses; the hull is its complement.
         let mut best = (0usize, 0usize);
         for s in 0..PIECES {
@@ -71535,5 +71573,255 @@ mod carrier_lap_rows {
             on.0 <= a && b <= on.1,
             "left on the span: ({a}, {b}) in {on:?}"
         );
+    }
+}
+
+/// REVIEW PROBES (R1; not for merge).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
+mod carrier_lap_review_r1 {
+    use super::{CarrierLaps, Interval, Point3, Vec3, at, edge_piece, graph_slope, pmid};
+    use geom::Curve3;
+    use geom_core::Bounds as _;
+    use geom_core::spline::KnotVector;
+
+    const SPAN: (f64, f64) = (-1.516_878_430_242_032_4, -0.516_878_430_242_032_3);
+
+    fn closed_loop(ctrl: &[(f64, f64)], span: (f64, f64)) -> Curve3<Interval> {
+        let n = ctrl.len();
+        let (a, b) = span;
+        #[allow(clippy::cast_precision_loss)]
+        let inner = (1..n - 2).map(|i| a + (b - a) * (i as f64 / (n - 2) as f64));
+        let kv: Vec<f64> = [a; 3].into_iter().chain(inner).chain([b; 3]).collect();
+        let net = geom::NurbsCurve3::new(
+            KnotVector::clamped(kv, 2).expect("knots"),
+            ctrl.iter().map(|&(x, y)| Point3::new(x, y, 0.0)).collect(),
+            vec![1.0; n],
+        )
+        .expect("the loop");
+        Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed)
+    }
+
+    /// Leaves (1, 0) along +y, arrives at (1 + gx, gy) along +y.
+    fn gapped(gx: f64, gy: f64, span: (f64, f64)) -> Curve3<Interval> {
+        closed_loop(
+            &[
+                (1.0, 0.0),
+                (1.0, 1.0),
+                (-1.0, 1.0),
+                (-1.0, -1.0),
+                (1.0 + gx, -1.0),
+                (1.0 + gx, gy),
+            ],
+            span,
+        )
+    }
+
+    /// P1: a join that closes only to a gap. `deriv` across it decides an
+    /// advance along +y, so a graph over y is offered; the edge over the
+    /// unwrapped piece is not monotone in y, and not a function of y.
+    #[test]
+    fn p1_a_graph_is_offered_through_a_join_whose_gap_runs_backwards() {
+        let (gx, gy) = (1e-3, 5e-4);
+        let c = gapped(gx, gy, SPAN);
+        let laps = CarrierLaps::of(&c, SPAN, true);
+        let w = SPAN.1 - SPAN.0;
+        let piece = (SPAN.1 - 0.02 * w, SPAN.1 + 0.02 * w);
+        let d = laps.deriv(piece);
+        let y = Vec3::new(at(0.0), at(1.0), at(0.0));
+        let x = Vec3::new(at(1.0), at(0.0), at(0.0));
+        let slope = graph_slope(y.dot(d), x.dot(d));
+        println!("P1 deriv over the piece {d:?}\nP1 slope {slope:?}");
+        let before = pmid(laps.eval(at(SPAN.1)));
+        let after = pmid(laps.eval(at(SPAN.1 + 1e-6 * w)));
+        println!("P1 before the join {before:?}, after {after:?}");
+        // gamma over s = y, as the certificate holds it: x(after) - x(before)
+        // within slope * (y(after) - y(before)).
+        let (ds, dx) = (after.y - before.y, after.x - before.x);
+        println!("P1 ds {ds:e} dx {dx:e}");
+        assert!(slope.is_some(), "a graph over y is offered");
+        assert!(ds < 0.0, "and the edge runs backwards in y across the join");
+        let s = slope.unwrap();
+        let (lo, hi) = ((s * at(ds)).lo(), (s * at(ds)).hi());
+        assert!(
+            !(lo <= dx && dx <= hi),
+            "and the step in x is outside the slope bound: {dx:e} not in [{lo:e}, {hi:e}]"
+        );
+        // edge_piece reads the piece through the join the same.
+        let bx = |c: (f64, f64), r: f64| {
+            let s = |v: f64| Interval::from_bounds(v - r, v + r);
+            Point3::new(s(c.0), s(c.1), s(0.0))
+        };
+        let got = edge_piece(&c, (at(SPAN.0), at(SPAN.1)), true, &[bx((1.0, 0.0), 0.05)]);
+        println!("P1 edge_piece {got:?}");
+    }
+
+    /// P2: ranges at and beside each lap boundary, on a loop whose two
+    /// ends are 1e-3 apart in x: which end's point each reading holds.
+    #[test]
+    fn p2_readings_at_lap_boundaries() {
+        for span in [SPAN, (0.1, 0.4), (1e6 + 0.1, 1e6 + 0.4), (-3.3, 7.7e3)] {
+            let c = gapped(1e-3, 0.0, span);
+            let laps = CarrierLaps::of(&c, span, true);
+            let w = span.1 - span.0;
+            println!("P2 span {span:?} w {w:?} ({:#x} {:#x} {:#x})", span.0.to_bits(), span.1.to_bits(), w.to_bits());
+            for n in [-2.0f64, -1.0, 0.0, 1.0, 2.0, 3.0] {
+                let b = span.0 + n * w;
+                let mut x = b;
+                for _ in 0..4 {
+                    x = x.next_down();
+                }
+                for _ in 0..9 {
+                    let p = laps.eval(at(x));
+                    let holds_start = p.x.lo() <= 1.0 && 1.0 <= p.x.hi() && p.y.lo().abs() < 1e-6;
+                    let holds_end = p.x.lo() <= 1.001 && 1.001 <= p.x.hi();
+                    let wide = p.x.hi() - p.x.lo() > 10.0;
+                    println!(
+                        "P2  n {n} x {:#x} start {holds_start} end {holds_end} refused {wide} parts {:?}",
+                        x.to_bits(),
+                        laps.parts((x, x))
+                    );
+                    x = x.next_up();
+                }
+            }
+        }
+    }
+
+    /// P3: what each reading gives past two laps, and at no number.
+    #[test]
+    fn p3_past_two_laps() {
+        let c = gapped(0.0, 0.0, SPAN);
+        let laps = CarrierLaps::of(&c, SPAN, true);
+        let w = SPAN.1 - SPAN.0;
+        for t in [
+            (SPAN.0 + 3.1 * w, SPAN.0 + 3.2 * w),
+            (SPAN.0 - 2.5 * w, SPAN.0 - 2.4 * w),
+            (SPAN.0 + 2.9 * w, SPAN.0 + 3.1 * w),
+            (f64::NAN, SPAN.1),
+            (SPAN.0 - 1e-17, SPAN.0),
+            (SPAN.0.next_down(), SPAN.0.next_down()),
+            (SPAN.1.next_up(), SPAN.1.next_up()),
+        ] {
+            println!(
+                "P3 t {t:?} parts {:?} enc.x {:?} deriv.x {:?} eval.x {:?}",
+                laps.parts(t),
+                laps.enclosure(t).x,
+                laps.deriv(t).x,
+                laps.eval(Interval::from_bounds(t.0.min(t.1), t.1)).x
+            );
+        }
+        let box_far = Point3::new(
+            Interval::from_bounds(50.0, 51.0),
+            Interval::from_bounds(50.0, 51.0),
+            Interval::from_bounds(50.0, 51.0),
+        );
+        println!(
+            "P3 edge_piece against a far box {:?}",
+            edge_piece(&c, (at(SPAN.0), at(SPAN.1)), true, &[box_far])
+        );
+    }
+
+    /// P4: the bare carrier past its span (graph_pieces' direction of
+    /// choice reads `carrier.deriv(middle)` with `middle` unwrapped).
+    #[test]
+    fn p4_the_bare_carrier_past_its_span() {
+        let w = SPAN.1 - SPAN.0;
+        for (name, c) in [
+            ("smooth", gapped(0.0, 0.0, SPAN)),
+            (
+                "cusped",
+                closed_loop(
+                    &[(1.0, 0.0), (1.0, -0.5), (-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 0.0)],
+                    SPAN,
+                ),
+            ),
+        ] {
+            let laps = CarrierLaps::of(&c, SPAN, true);
+            for f in [0.001, 0.01, 0.2] {
+                let u = SPAN.1 + f * w;
+                println!(
+                    "P4 {name} past by {f}: bare deriv {:?} lapped deriv {:?} bare eval {:?} lapped eval {:?}",
+                    c.deriv(at(u)).map(super::mid),
+                    laps.deriv((u, u)).map(super::mid),
+                    pmid(c.eval(at(u))),
+                    pmid(laps.eval(at(u)))
+                );
+            }
+        }
+    }
+
+    /// P6 (RED on 4de44b4752): a piece that starts one ulp before a cusped
+    /// join holds the edge's last parameters before it, whose derivative
+    /// runs +y; the lap count is a rounded floor, which reads that start in
+    /// the next lap, so `deriv` holds the far side alone and a graph over
+    /// -y is offered through the cusp.
+    #[test]
+    fn p6_a_piece_starting_an_ulp_before_a_cusped_join_reads_both_sides() {
+        let c = closed_loop(
+            &[(1.0, 0.0), (1.0, -0.5), (-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 0.0)],
+            SPAN,
+        );
+        let laps = CarrierLaps::of(&c, SPAN, true);
+        let w = SPAN.1 - SPAN.0;
+        let piece = (SPAN.1.next_down(), SPAN.1 + 0.02 * w);
+        assert!(SPAN.0 <= piece.0 && piece.0 < SPAN.1, "the piece starts on the span");
+        let d = laps.deriv(piece);
+        let m = Vec3::new(at(0.0), at(0.0), at(1.0));
+        let down = Vec3::new(at(0.0), at(-1.0), at(0.0));
+        assert!(
+            graph_slope(down.dot(d), m.dot(d)).is_none(),
+            "no advance along -y over a piece holding the cusp: parts {:?}, deriv {d:?}",
+            laps.parts(piece)
+        );
+    }
+
+    /// P7 (RED on 4de44b4752): the parameter one ulp short of two laps on
+    /// is the edge's end, a lap on; on a loop whose ends stand 1e-3 apart
+    /// the reading holds the end's point. The rounded floor reads it as
+    /// the start, two laps on.
+    #[test]
+    fn p7_a_parameter_an_ulp_short_of_a_lap_reads_the_end_it_is_at() {
+        let c = gapped(1e-3, 0.0, SPAN);
+        let laps = CarrierLaps::of(&c, SPAN, true);
+        let w = SPAN.1 - SPAN.0;
+        let x = (SPAN.0 + 2.0 * w).next_down();
+        let p = laps.eval(at(x));
+        assert!(
+            p.x.lo() <= 1.001 && 1.001 <= p.x.hi(),
+            "the end's point (x = 1.001) is held: {:?}, parts {:?}",
+            p.x,
+            laps.parts((x, x))
+        );
+    }
+
+    /// P5: a right-angle kink at the join whose sides both advance along
+    /// (1, 1) and oppose along (1, -1); and a piece that only abuts it.
+    #[test]
+    fn p5_a_kink_at_the_join() {
+        // Leaves (1,0) along +y, arrives along +x.
+        let c = closed_loop(
+            &[(1.0, 0.0), (1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (0.0, 0.0), (1.0, 0.0)],
+            SPAN,
+        );
+        let laps = CarrierLaps::of(&c, SPAN, true);
+        let w = SPAN.1 - SPAN.0;
+        let m = Vec3::new(at(0.0), at(0.0), at(1.0));
+        for (what, piece) in [
+            ("across", (SPAN.1 - 0.02 * w, SPAN.1 + 0.02 * w)),
+            ("abuts from inside", (SPAN.1 - 0.02 * w, SPAN.1)),
+            ("one ulp past", (SPAN.1 - 0.02 * w, SPAN.1.next_up())),
+            ("starts at the join", (SPAN.1, SPAN.1 + 0.02 * w)),
+            ("one ulp before", (SPAN.1.next_down(), SPAN.1 + 0.02 * w)),
+        ] {
+            let d = laps.deriv(piece);
+            for t in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 0.0), (0.0, 1.0)] {
+                let tv = Vec3::new(at(t.0), at(t.1), at(0.0));
+                println!(
+                    "P5 {what} over {t:?}: graph {} (parts {:?})",
+                    graph_slope(tv.dot(d), m.dot(d)).is_some(),
+                    laps.parts(piece)
+                );
+            }
+        }
     }
 }

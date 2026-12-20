@@ -336,3 +336,85 @@ fn the_rings_solid_is_embedded_through_its_sections_join() {
         );
     }
 }
+
+/// REVIEW PROBE (R1, not for merge): the ring's closed non-conic edges,
+/// their join's gap and kink, and a dense independent sampling of each.
+#[test]
+fn review_probe_the_rings_section_join() {
+    let tol = Tol::witness();
+    let origin = Vec3::new(0.0, 0.0, 0.0);
+    let ball0 = placed(&ball(), Vec3::unit_x(), 0.0, origin);
+    let ring = placed(&donut(), Vec3::unit_x(), 0.7, Vec3::new(0.1, 0.35, 0.2));
+    let built = topo::union(&ball0, &ring, tol).expect("the ring builds");
+    let at = &built.body().expect("a body").body;
+    let body: &Body<f64> = at;
+    let (s, c) = (0.7f64.sin(), 0.7f64.cos());
+    // world -> torus local: Rx(-0.7)(p - t)
+    let local = |p: Point3<f64>| {
+        let (x, y, z) = (p.x - 0.1, p.y - 0.35, p.z - 0.2);
+        Point3::new(x, c * y + s * z, -s * y + c * z)
+    };
+    let turn = |v: Vec3<f64>| Vec3::new(v.x, c * v.y + s * v.z, -s * v.y + c * v.z);
+    let mut seen = 0;
+    for view in body.edge_views() {
+        let key = view.key();
+        let Some(curve) = view.certified() else { continue };
+        let (v0, v1) = body.edge_vertices(key).expect("a live edge");
+        let kind = curve.carrier().kind();
+        let (t0, t1) = curve.params();
+        println!("EDGE {key:?} kind {kind:?} closed {} span ({t0:?}, {t1:?})", v0 == v1);
+        if v0 != v1 || curve.carrier().as_line().is_some() {
+            continue;
+        }
+        let car = curve.carrier();
+        let (c0, c1) = (car.eval(t0), car.eval(t1));
+        let (d0, d1) = (car.deriv(t0), car.deriv(t1));
+        let vp = topo::readback::vertex_point(body, v0).expect("a live vertex");
+        let sine = d0.cross(d1).norm() / (d0.norm() * d1.norm());
+        println!(
+            "  JOIN gap {:e} (vec {:?}) vertex-off start {:e} end {:e} |d0| {:e} |d1| {:e} sine {:e} dot {:e}",
+            (c1 - c0).norm(), c1 - c0, (c0 - vp).norm(), (c1 - vp).norm(), d0.norm(), d1.norm(), sine,
+            d0.dot(d1) / (d0.norm() * d1.norm())
+        );
+        println!("  gap along d0 {:e}", (c1 - c0).dot(d0) / d0.norm());
+        println!("  certificate {:?}", curve.certificate());
+        if format!("{kind:?}").contains("Circle") || format!("{kind:?}").contains("Ellipse") {
+            continue;
+        }
+        seen += 1;
+        const N: usize = 4000;
+        let pts: Vec<Point3<f64>> = (0..N)
+            .map(|i| car.eval(t0 + (t1 - t0) * (i as f64) / (N as f64)))
+            .collect();
+        let (mut off_s, mut off_t, mut min_sine) = (0.0f64, 0.0f64, f64::INFINITY);
+        for &p in &pts {
+            let r = (p - Point3::new(0.0, 0.0, 0.0)).norm();
+            off_s = off_s.max((r - 0.5).abs());
+            let q = local(p);
+            let rho = (q.x * q.x + q.z * q.z).sqrt();
+            let d = ((rho - 0.6).powi(2) + q.y * q.y).sqrt();
+            off_t = off_t.max((d - 0.2).abs());
+            let nt = Vec3::new((rho - 0.6) * q.x / rho, q.y, (rho - 0.6) * q.z / rho);
+            let ns = turn(p - Point3::new(0.0, 0.0, 0.0));
+            let sn = nt.cross(ns).norm() / (nt.norm() * ns.norm());
+            min_sine = min_sine.min(sn);
+        }
+        // Self-distance: samples at least N/40 apart cyclically.
+        let mut min_self = f64::INFINITY;
+        let mut step_max = 0.0f64;
+        for i in 0..N {
+            step_max = step_max.max((pts[(i + 1) % N] - pts[i]).norm());
+            for j in (i + 1)..N {
+                let gap = (j - i).min(N - (j - i));
+                if gap < N / 40 {
+                    continue;
+                }
+                min_self = min_self.min((pts[j] - pts[i]).norm());
+            }
+        }
+        println!(
+            "  SAMPLED off-sphere {off_s:e} off-torus {off_t:e} min normal sine {min_sine:e} min self-distance {min_self:e} max step {step_max:e}"
+        );
+    }
+    println!("closed non-conic edges sampled: {seen}; faces {}", body.faces().count());
+}
