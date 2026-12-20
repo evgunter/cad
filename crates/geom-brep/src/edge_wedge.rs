@@ -872,6 +872,19 @@ impl<T: Decide> WedgeWalk<'_, T> {
             arms,
             band,
         );
+        eprintln!(
+            "UR contact_class tangency={tangency} plus={:?} minus={:?} carrier={:?} images={} {} read={}",
+            self.plus.surface.kind(),
+            self.minus.surface.kind(),
+            self.carrier.kind(),
+            self.images[0].is_some(),
+            self.images[1].is_some(),
+            match &read {
+                None => "none".to_string(),
+                Some(Ok(_)) => "ok".to_string(),
+                Some(Err(e)) => format!("{e:?}"),
+            }
+        );
         match read {
             None if tangency => Err(span(crate::dihedral_side::unread("wedge_chart_span", band))),
             None => self

@@ -759,6 +759,19 @@ fn classify<T: Decide>(p: &Piece<T>, arms: ContactArms<'_, T>, band: Band) -> Pi
     // arm, which is no longer than the reach's bound from below: so the
     // touch is asked first, and the crossing's arm read only past it.
     let touched = touch(magnitude, arms, band);
+    if !matches!(touched, Ok(geom_core::k_stats::Magnitude::Zero)) {
+        eprintln!(
+            "UR classify d{} n{} pos={:?} neg={:?} mag={:?} arm={:?} sine={:?} down={:?}",
+            p.depth,
+            p.num,
+            positive,
+            negative,
+            magnitude,
+            arms.crossing.get(),
+            p.sine,
+            p.down
+        );
+    }
     if matches!(touched, Ok(geom_core::k_stats::Magnitude::Zero)) {
         return PieceRead::Touching;
     }
@@ -816,6 +829,7 @@ fn end_read<T: Decide>(
         // sine is zero whatever the norms' bound, which is unbounded at a
         // collapsed side's vertex, where a chart's normal vanishes.
         let vanish = lower.same_value(T::zero());
+        eprintln!("UR end {end:?} order {order} lower={lower:?} most={most:?} least={least:?}");
         if !vanish
             && !matches!(
                 touch(lower * most, arms, band),

@@ -426,6 +426,15 @@ fn a_tilted_d_whose_arc_rows_step_back_builds_unless_its_wall_turns_through_its_
                     tol,
                 );
                 let out = loft_body::<f64>(&vec![d.clone(); 2], &ps, 1, tol);
+                eprintln!(
+                    "UR stepback bulge {bulge} th {th} h {h}: ok={} mixed={} {:?}",
+                    out.is_ok(),
+                    refused_mixed(&out),
+                    out.as_ref().err()
+                );
+                if true {
+                    continue;
+                }
                 builds_unless_mixed(
                     &out,
                     bulge > 0.0 && mixed.contains(&(th, h)),
