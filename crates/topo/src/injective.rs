@@ -19454,7 +19454,7 @@ pub(crate) mod rates_on_rows {
         use geom_core::Real as _;
         use geom_core::spline::{KnotVector, Knots};
         let knots = |k: Vec<f64>, degree: usize| {
-            Knots::from(KnotVector::clamped(k, degree).unwrap()).lift(Interval::from_f64)
+            Knots::from(KnotVector::clamped(k, degree).unwrap()).fixture_at(Interval::from_f64)
         };
         let p = |x: f64, y: f64, z: f64| Point3::new(at(x), at(y), at(z));
         let (u_knots, row): (Vec<f64>, Vec<(f64, f64)>) = if flat {
@@ -24276,7 +24276,7 @@ mod presentation_rows {
         use geom_core::spline::{KnotVector, Knots};
         let knots = || {
             Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
-                .lift(Interval::from_f64)
+                .fixture_at(Interval::from_f64)
         };
         let p = |x: f64, z: f64| Point3::new(iv0(x), iv0(0.0), iv0(z));
         Surface::Nurbs(std::sync::Arc::new(
@@ -27610,7 +27610,7 @@ mod presentation_rows {
             use geom_core::spline::{KnotVector, Knots};
             let knots = || {
                 Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
-                    .lift(Interval::from_f64)
+                    .fixture_at(Interval::from_f64)
             };
             let p = |x: f64, z: f64| Point3::new(iv0(x), iv0(0.0), iv0(z));
             Surface::Nurbs(std::sync::Arc::new(
@@ -37378,7 +37378,7 @@ mod presentation_rows {
         use geom_core::spline::{KnotVector, Knots};
         let knots = || {
             Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
-                .lift(Interval::from_f64)
+                .fixture_at(Interval::from_f64)
         };
         let (c, s) = (theta.cos(), theta.sin());
         let points = [(0.0, 0.0), (c, s), (1.0, 0.0), (1.0 + c, s)]
@@ -41177,7 +41177,7 @@ mod presentation_rows {
         use geom_core::spline::{KnotVector, Knots};
         let clamp = |k: &[f64], p: usize| {
             let clamped = [&vec![k[0]; p][..], k, &vec![k[k.len() - 1]; p][..]].concat();
-            Knots::from(KnotVector::clamped(clamped, p).unwrap()).lift(lift)
+            Knots::from(KnotVector::clamped(clamped, p).unwrap()).fixture_at(lift)
         };
         let weights = vec![iv0(1.0); control.len()];
         let s = Surface::Nurbs(std::sync::Arc::new(
@@ -42119,7 +42119,7 @@ mod presentation_rows {
         use geom_core::spline::{KnotVector, Knots};
         let knots = || {
             Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
-                .lift(Interval::from_f64)
+                .fixture_at(Interval::from_f64)
         };
         let p = |x: f64, z: f64| Point3::new(iv0(x), iv0(0.0), iv0(z));
         let fan = Surface::Nurbs(std::sync::Arc::new(
@@ -49685,7 +49685,7 @@ mod presentation_rows {
         let zero = band().zero();
         let knots = || {
             Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("knots"))
-                .lift(Interval::from_f64)
+                .fixture_at(Interval::from_f64)
         };
         let p3 = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
         let pole = p3(0.0, 0.0, 1.0);
@@ -50643,7 +50643,7 @@ mod presentation_rows {
     fn sheared_arc_wall(w: Interval, shear: f64) -> Surface<Interval> {
         use geom_core::spline::{KnotVector, Knots};
         let knots = |p: usize, k: Vec<f64>| {
-            Knots::from(KnotVector::clamped(k, p).unwrap()).lift(Interval::from_f64)
+            Knots::from(KnotVector::clamped(k, p).unwrap()).fixture_at(Interval::from_f64)
         };
         let p = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(shear.mul_add(y, z)));
         Surface::Nurbs(std::sync::Arc::new(
@@ -66511,7 +66511,7 @@ mod tied_rows {
     fn parabola(sign: f64) -> Surface<Interval> {
         use geom_core::spline::{KnotVector, Knots};
         let knots = |degree: usize, at: Vec<f64>| {
-            Knots::from(KnotVector::clamped(at, degree).unwrap()).lift(Interval::from_f64)
+            Knots::from(KnotVector::clamped(at, degree).unwrap()).fixture_at(Interval::from_f64)
         };
         let m = 15.0;
         let net = [(0.0, 0.0), (sign * m / 2.0, 0.0), (sign * m, 2.0 * m * m)];

@@ -20,7 +20,7 @@ use super::knots::{SplineError, check_weight_value};
 use super::locate::SpanLocate;
 use crate::Real;
 use crate::lift::Walk;
-use crate::scalar_map::{Included, MapScalar};
+use crate::scalar_map::{Included, MapScalar, Reads};
 
 /// A carrier's weights, held in `T`, each certified strictly positive
 /// and finite for every value it stands for (module docs).
@@ -227,6 +227,10 @@ impl<T: Real> MapScalar<T> for Weights<T> {
 /// `f64` weights read at an enclosing scalar: every weight its point
 /// enclosure ([`crate::lift::InclusionTarget`]).
 impl Included for Weights<f64> {}
+
+/// Weights read by the named reads ([`Reads`]): their brackets, and their
+/// `f64` shadow where every weight is a point.
+impl<T: Real> Reads<T> for Weights<T> {}
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

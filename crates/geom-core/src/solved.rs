@@ -469,6 +469,22 @@ impl<T> NetLift<'_, T> {
     }
 }
 
+impl<T> crate::lift::sealed::Sealed for NetLift<'_, T> {}
+
+/// The entry's lift as a record walk: a net's held knots and weights
+/// enter `T` by it ([`crate::scalar_map::MapScalar`]), every number its
+/// [`NetLift::enter`]. It keeps a point a point: `from_computed` at a
+/// certifying scalar.
+impl<T: crate::Real> crate::lift::Lift<f64, T> for NetLift<'_, T> {
+    fn of(&self, x: f64) -> T {
+        self.enter(x)
+    }
+}
+
+impl<T: crate::Real> crate::lift::Walk<f64> for NetLift<'_, T> {
+    type To = T;
+}
+
 /// **The one entry a fitted net enters `T` by** (the crate README,
 /// DL5.2: a fitted image is a proposal, `f64` by type until the door of
 /// the check that admits it). `enter` builds the net at `T` from the

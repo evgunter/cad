@@ -80,7 +80,7 @@ use super::knots::{KnotStructure, KnotVector, Span, SplineError};
 use super::locate::SpanLocate;
 use crate::lift::Walk;
 use crate::real::Real;
-use crate::scalar_map::{Included, MapScalar};
+use crate::scalar_map::{Included, MapScalar, Reads};
 
 /// A clamped knot vector whose breakpoints are held in the scalar `T`
 /// (module docs).
@@ -631,6 +631,11 @@ impl<T: Real> MapScalar<T> for Knots<T> {
 /// enclosure ([`crate::lift::InclusionTarget`]).
 impl Included for Knots<f64> {}
 
+/// Knots read by the named reads ([`Reads`]): their brackets, and their
+/// `f64` shadow where every breakpoint is a point. A wide breakpoint has
+/// no shadow outside its net's read, which states what it lifts to.
+impl<T: Real> Reads<T> for Knots<T> {}
+
 impl<'a, T> KnotSpan<'a, T> {
     /// The structural span.
     pub fn span(self) -> Span<'a> {
@@ -825,17 +830,26 @@ mod tests {
         let moved = std::panic::catch_unwind(|| k.map(|x| Dual64::new(-x, 1.0)));
         assert!(moved.is_err(), "map refuses a breakpoint moved backwards");
         let reversed = Knots::new(
-            vec![(Dual64::new(0.0, 1.0), m(2)), (Dual64::new(-1.0, 1.0), m(2))],
+            vec![
+                (Dual64::new(0.0, 1.0), m(2)),
+                (Dual64::new(-1.0, 1.0), m(2)),
+            ],
             1,
         );
         assert!(
-            matches!(reversed, Err(SplineError::KnotRunsNotIncreasing { index: 1 })),
+            matches!(
+                reversed,
+                Err(SplineError::KnotRunsNotIncreasing { index: 1 })
+            ),
             "new refuses reversed dual runs: {reversed:?}"
         );
         for w in [-1.0, 0.0] {
             let weights = Weights::new(vec![Dual64::new(1.0, 0.0), Dual64::new(w, 1.0)]);
             assert!(
-                matches!(weights, Err(SplineError::NonPositiveWeight { index: 1, .. })),
+                matches!(
+                    weights,
+                    Err(SplineError::NonPositiveWeight { index: 1, .. })
+                ),
                 "weight {w} at a dual: {weights:?}"
             );
         }

@@ -835,27 +835,28 @@ impl<T: Real> NurbsSurface<T> {
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> NurbsSurface<U> {
-        self.walk_by(f)
+        self.walk_by(&geom_core::lift::Stated(f))
     }
 
-    /// The same surface read at another scalar: `f` applied to every
-    /// control coordinate, every weight and once per knot breakpoint
-    /// in each direction, both knot structures and the weights' value
+    /// The same surface read at another scalar by a record walk: every
+    /// control coordinate through `walk`, both knot vectors and the
+    /// weights by their own record walks, their structure and value
     /// channel carried over. Construction goes through
     /// [`Self::from_validated_parts`], which states why no
-    /// re-validation is run. The contract is
-    /// `NurbsCurve3`'s walk's one dimension up: `f` is a lift
-    /// that keeps every value's point, so a net that is not finite lifts
-    /// to one that is not finite (`crate::scalar_lift`'s module docs).
+    /// re-validation is run. The contract is `NurbsCurve3`'s walk's one
+    /// dimension up: the walk keeps every value's point, so a net that
+    /// is not finite lifts to one that is not finite
+    /// (`crate::scalar_lift`'s module docs).
     ///
     /// `NurbsCurve3`'s walk: crate::curves::NurbsCurve3::the walk
     #[must_use]
-    pub(crate) fn walk_by<U: Real>(&self, f: impl Fn(T) -> U) -> NurbsSurface<U> {
+    pub(crate) fn walk_by<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> NurbsSurface<W::To> {
+        use geom_core::scalar_map::MapScalar;
         NurbsSurface::from_validated_parts(
-            self.knots_u.lift(&f),
-            self.knots_v.lift(&f),
-            self.control.iter().map(|p| p.map(&f)).collect(),
-            self.weights.lift(&f),
+            self.knots_u.walked(walk),
+            self.knots_v.walked(walk),
+            self.control.iter().map(|p| p.map(|x| walk.of(x))).collect(),
+            self.weights.walked(walk),
         )
     }
 

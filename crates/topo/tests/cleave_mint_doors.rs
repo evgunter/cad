@@ -204,7 +204,7 @@ where
         },
         carrier: geom::Curve3::Nurbs(std::sync::Arc::new(
             geom::NurbsCurve3::new(
-                Knots::from(kv).lift(geom_core::Real::from_f64),
+                Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 vec![p0, p1],
                 vec![Real::one(); 2],
             )

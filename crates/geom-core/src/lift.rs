@@ -12,7 +12,8 @@
 //!
 //! In a shipped build the lifts are the walks a record map takes
 //! ([`Walk`]): the projection's ([`ValueChannel`]), the inclusion's
-//! ([`Inclusion`]) and the named reads' at `f64` or `Interval`. `Embed`,
+//! ([`Inclusion`]), a fitted net's entry ([`crate::solved::NetLift`])
+//! and the named reads' at `f64` or `Interval`. `Embed`,
 //! `Certified`, `Bracket` and `Stated` are a test build's, the maps a
 //! row's fixture is built by.
 //!
@@ -176,8 +177,9 @@ impl<T: Real> Lift<T, T::Value> for ValueChannel {
 /// a sealed lift whose target is fixed by its type, so a record's map
 /// names no target and takes no caller's closure. Its shipped walks are
 /// the projection's [`ValueChannel`] (`T` to `T::Value`), the
-/// inclusion's [`Inclusion`] (`f64` to `Interval`), and the named reads'
-/// walks ([`crate::scalar_map::Reads`]: [`Brackets`], [`PointValues`],
+/// inclusion's [`Inclusion`] (`f64` to `Interval`), a fitted net's entry
+/// ([`crate::solved::NetLift`], `f64` to a certifying `T`), and the
+/// named reads' walks ([`crate::scalar_map::Reads`]: [`Brackets`], [`PointValues`],
 /// [`CertifiedPoints`], [`LowerEnds`], [`Middles`]); `Listing` records
 /// each number for [`crate::scalar_map::numbers`]. A test build adds
 /// `Stated`, a fixture's walk.
