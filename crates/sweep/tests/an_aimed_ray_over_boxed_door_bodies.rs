@@ -426,9 +426,9 @@ fn slab_reads(half: f64) -> (usize, Vec<String>) {
 /// - the aim's step reading `solid_contain::edge_clearance` with no
 ///   normal (`None` for `Some(normal)` in `loop_aim`): at `± 0.3`
 ///   the top cap's ray is set aside on the turn of its own loop;
-/// - (in `geom-core`) the read door's first-order form never learning
-///   from its range (the re-centring in `sym::read`'s `make`): at
-///   `± 0.25` the walls' rays stop at the top cap's turn.
+/// - (in `geom-core`) the read door's first-order form's remainder not
+///   bounded by its range: at `± 0.25` the walls' rays stop at the top
+///   cap's turn.
 ///
 /// At `± 0.3` a wall's ray stops at the top cap's turn about the
 /// crossing, whose margin is invalid

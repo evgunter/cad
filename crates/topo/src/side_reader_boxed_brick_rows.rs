@@ -623,9 +623,10 @@ fn a_moving_caps_aim_is_stepped_by_its_members_step() {
 ///
 /// **Red where the loops' turn is read on all three components**
 /// (`u.dot(w)` for the second reading of `solid_contain::planar_cross_dot`):
-/// neither cap's ray reads. **Red where the read door's first-order form
-/// never learns from its range** (the re-centring in `sym::read`'s
-/// `make`): the walls' rays stop at the top cap's turn.
+/// neither cap's ray reads. **Red where the read door's first-order
+/// form's remainder is not bounded by its range** (the remainder a
+/// clamp grows outlives the clamp's sharp range): the walls' rays stop at
+/// the top cap's turn.
 #[test]
 fn a_lined_boxed_brick_reads_by_every_faces_own_ray() {
     let own = over_lined(0.25, each_aim_report);

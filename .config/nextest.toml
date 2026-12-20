@@ -395,7 +395,7 @@ failure-output = "immediate-final"
 #   13.50 s  sweep::all an_aimed_ray_over_boxed_door_bodies::no_ray_about_a_boxed_door_body_reads_in
 #    0.71 s  sweep::all an_aimed_ray_over_boxed_door_bodies::a_ray_given_further_along_its_line_reads_a_curved_body_the_same
 #    0.57 s  sweep::all an_aimed_ray_over_boxed_door_bodies::a_ray_beside_a_door_slabs_moving_silhouette_edge_reads_no_wrong_side (PR 6958's hosted run)
-#    0.32 s  sweep::all an_aimed_ray_over_boxed_door_bodies::a_door_slab_reads_its_side_by_every_faces_own_ray_over_a_wide_box (local; past the 0.25 s bar for a new row)
+#    0.22 s  sweep::all an_aimed_ray_over_boxed_door_bodies::a_door_slab_reads_its_side_by_every_faces_own_ray_over_a_wide_box (PR 9657's hosted slow-set run, six aims read)
 #    0.28 s  sweep::all an_aimed_ray_over_boxed_door_bodies::a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair (local; past the 0.25 s bar for a new row)
 #    1.04 s  sweep::all volume_premises_door_bodies::a_misfit_wall_by_every_amount_reads_no_volume_it_lacks
 #    1.82 s  sweep::all volume_premises_door_bodies::walked_and_lifted_agree_bitwise_on_door_built_bodies_and_moved_copies
