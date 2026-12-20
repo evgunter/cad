@@ -21044,7 +21044,7 @@ fn read_apart(
             let faces = cur.split(' ').next().unwrap_or("").to_string();
             crate::docbox_probe::last(format!("sepfail Linear {why} {faces}"), || {
                 format!("{cur} | n {:?} q {:?} | qx map {:?} x {:?} y {:?} | qy map {:?} x {:?} y {:?}",
-                    n.map(|c| (c.lo(), c.hi())), q.map(|c| (c.lo(), c.hi())),
+                    [n.x, n.y, n.z].map(|c| (c.lo(), c.hi())), [q.x, q.y, q.z].map(|c| (c.lo(), c.hi())),
                     scratch_map(qx), qx.x, qx.y, scratch_map(qy), qy.x, qy.y)
             });
         }
