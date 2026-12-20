@@ -1,0 +1,84 @@
+WINDOW fillet [0, 1] as built FaceKey(9v1): r=0.1 u=(-8.719671245021579e-16, 1.5707963267948974) (width 1.570796327) v=(-1.0000002617993877, 1.0000002094394969) narrow=true
+MISS fillet [0, 1] as built FaceKey(9v1): boundary samples in its window 640 missed=20 worst=1.0000000000003502e-4 m
+WINDOW fillet [0, 1] as built FaceKey(12v1): r=0.1 u=(-3.171012885819052e-15, 1.570796850393675) (width 1.570796850) v=(-0.7500000000000001, 0.75) narrow=true
+MISS fillet [0, 1] as built FaceKey(12v1): boundary samples in its window 640 missed=25 worst=1.000000000000334e-4 m
+CROSS fillet [0, 1] as built FaceKey(9v1) middle (0.844303025652256, -0.8000002146754993): Crosses
+CROSS fillet [0, 1] as built FaceKey(9v1) u-low trim at 0.000134464 m, 1e-3 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] as built FaceKey(9v1) u-low trim at 0.000134464 m, 1e-5 inside, h=5e-5: EMBEDDED
+CROSS fillet [0, 1] as built FaceKey(9v1) u-low trim at 0.000134464 m, 2e-6 inside, h=5e-5: EMBEDDED
+CROSS fillet [0, 1] as built FaceKey(9v1) u-low trim at 0.000134464 m, 2e-6 inside, h=5e-7: EMBEDDED
+CROSS fillet [0, 1] as built FaceKey(9v1) u-high trim at 0.000134464 m, 1e-3 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] as built FaceKey(9v1) u-high trim at 0.000134464 m, 1e-5 inside, h=5e-5: EMBEDDED
+CROSS fillet [0, 1] as built FaceKey(9v1) u-high trim at 0.000134464 m, 2e-6 inside, h=5e-5: EMBEDDED
+CROSS fillet [0, 1] as built FaceKey(9v1) u-high trim at 0.000134464 m, 2e-6 inside, h=5e-7: EMBEDDED
+CROSS fillet [0, 1] as built FaceKey(9v1) v-low trim at 0.200000037 m, 1e-3 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] as built FaceKey(9v1) v-low trim at 0.200000037 m, 1e-5 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] as built FaceKey(9v1) v-low trim at 0.200000037 m, 2e-6 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] as built FaceKey(9v1) v-low trim at 0.200000037 m, 2e-6 inside, h=5e-7: Crosses
+CROSS fillet [0, 1] as built FaceKey(9v1) v-high trim at 0.100668150 m, 1e-3 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] as built FaceKey(9v1) v-high trim at 0.100668150 m, 1e-5 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] as built FaceKey(9v1) v-high trim at 0.100668150 m, 2e-6 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] as built FaceKey(9v1) v-high trim at 0.100668150 m, 2e-6 inside, h=5e-7: EMBEDDED
+CROSS fillet [0, 1] as built FaceKey(12v1) middle (0.8443030256522537, -0.6000000000000001): Crosses
+CROSS fillet [0, 1] as built FaceKey(12v1) u-low trim at 0.000134464 m, 1e-3 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] as built FaceKey(12v1) u-low trim at 0.000134464 m, 1e-5 inside, h=5e-5: EMBEDDED
+CROSS fillet [0, 1] as built FaceKey(12v1) u-low trim at 0.000134464 m, 2e-6 inside, h=5e-5: EMBEDDED
+CROSS fillet [0, 1] as built FaceKey(12v1) u-low trim at 0.000134464 m, 2e-6 inside, h=5e-7: EMBEDDED
+CROSS fillet [0, 1] as built FaceKey(12v1) u-high trim at 0.000134464 m, 1e-3 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] as built FaceKey(12v1) u-high trim at 0.000134464 m, 1e-5 inside, h=5e-5: EMBEDDED
+CROSS fillet [0, 1] as built FaceKey(12v1) u-high trim at 0.000134464 m, 2e-6 inside, h=5e-5: EMBEDDED
+CROSS fillet [0, 1] as built FaceKey(12v1) u-high trim at 0.000134464 m, 2e-6 inside, h=5e-7: EMBEDDED
+CROSS fillet [0, 1] as built FaceKey(12v1) v-low trim at 0.050668103 m, 1e-3 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] as built FaceKey(12v1) v-low trim at 0.050668103 m, 1e-5 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] as built FaceKey(12v1) v-low trim at 0.050668103 m, 2e-6 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] as built FaceKey(12v1) v-low trim at 0.050668103 m, 2e-6 inside, h=5e-7: EMBEDDED
+CROSS fillet [0, 1] as built FaceKey(12v1) v-high trim at 0.149999990 m, 1e-3 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] as built FaceKey(12v1) v-high trim at 0.149999990 m, 1e-5 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] as built FaceKey(12v1) v-high trim at 0.149999990 m, 2e-6 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] as built FaceKey(12v1) v-high trim at 0.149999990 m, 2e-6 inside, h=5e-7: Crosses
+WINDOW fillet [0, 1] moved FaceKey(9v1): r=0.1 u=(-8.719671245021579e-16, 1.5707963267948974) (width 1.570796327) v=(-1.000000261799392, 1.0000002094394995) narrow=true
+MISS fillet [0, 1] moved FaceKey(9v1): boundary samples in its window 640 missed=28 worst=1.0000000000003502e-4 m
+WINDOW fillet [0, 1] moved FaceKey(12v1): r=0.1 u=(-3.171012885819052e-15, 1.570796850393675) (width 1.570796850) v=(-0.7500000000000018, 0.750000000000003) narrow=true
+MISS fillet [0, 1] moved FaceKey(12v1): boundary samples in its window 640 missed=29 worst=1.0000000000007156e-4 m
+CROSS fillet [0, 1] moved FaceKey(9v1) middle (0.844303025652256, -0.8000002146755028): Crosses
+CROSS fillet [0, 1] moved FaceKey(9v1) u-low trim at 0.000134464 m, 1e-3 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] moved FaceKey(9v1) u-low trim at 0.000134464 m, 1e-5 inside, h=5e-5: EMBEDDED
+CROSS fillet [0, 1] moved FaceKey(9v1) u-low trim at 0.000134464 m, 2e-6 inside, h=5e-5: EMBEDDED
+CROSS fillet [0, 1] moved FaceKey(9v1) u-low trim at 0.000134464 m, 2e-6 inside, h=5e-7: EMBEDDED
+CROSS fillet [0, 1] moved FaceKey(9v1) u-high trim at 0.000134464 m, 1e-3 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] moved FaceKey(9v1) u-high trim at 0.000134464 m, 1e-5 inside, h=5e-5: EMBEDDED
+CROSS fillet [0, 1] moved FaceKey(9v1) u-high trim at 0.000134464 m, 2e-6 inside, h=5e-5: EMBEDDED
+CROSS fillet [0, 1] moved FaceKey(9v1) u-high trim at 0.000134464 m, 2e-6 inside, h=5e-7: EMBEDDED
+CROSS fillet [0, 1] moved FaceKey(9v1) v-low trim at 0.200000037 m, 1e-3 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] moved FaceKey(9v1) v-low trim at 0.200000037 m, 1e-5 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] moved FaceKey(9v1) v-low trim at 0.200000037 m, 2e-6 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] moved FaceKey(9v1) v-low trim at 0.200000037 m, 2e-6 inside, h=5e-7: Crosses
+CROSS fillet [0, 1] moved FaceKey(9v1) v-high trim at 0.100668150 m, 1e-3 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] moved FaceKey(9v1) v-high trim at 0.100668150 m, 1e-5 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] moved FaceKey(9v1) v-high trim at 0.100668150 m, 2e-6 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] moved FaceKey(9v1) v-high trim at 0.100668150 m, 2e-6 inside, h=5e-7: EMBEDDED
+CROSS fillet [0, 1] moved FaceKey(12v1) middle (0.8443030256522537, -0.6000000000000013): Crosses
+CROSS fillet [0, 1] moved FaceKey(12v1) u-low trim at 0.000134464 m, 1e-3 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] moved FaceKey(12v1) u-low trim at 0.000134464 m, 1e-5 inside, h=5e-5: EMBEDDED
+CROSS fillet [0, 1] moved FaceKey(12v1) u-low trim at 0.000134464 m, 2e-6 inside, h=5e-5: EMBEDDED
+CROSS fillet [0, 1] moved FaceKey(12v1) u-low trim at 0.000134464 m, 2e-6 inside, h=5e-7: EMBEDDED
+CROSS fillet [0, 1] moved FaceKey(12v1) u-high trim at 0.000134464 m, 1e-3 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] moved FaceKey(12v1) u-high trim at 0.000134464 m, 1e-5 inside, h=5e-5: EMBEDDED
+CROSS fillet [0, 1] moved FaceKey(12v1) u-high trim at 0.000134464 m, 2e-6 inside, h=5e-5: EMBEDDED
+CROSS fillet [0, 1] moved FaceKey(12v1) u-high trim at 0.000134464 m, 2e-6 inside, h=5e-7: EMBEDDED
+CROSS fillet [0, 1] moved FaceKey(12v1) v-low trim at 0.050668103 m, 1e-3 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] moved FaceKey(12v1) v-low trim at 0.050668103 m, 1e-5 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] moved FaceKey(12v1) v-low trim at 0.050668103 m, 2e-6 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] moved FaceKey(12v1) v-low trim at 0.050668103 m, 2e-6 inside, h=5e-7: EMBEDDED
+CROSS fillet [0, 1] moved FaceKey(12v1) v-high trim at 0.149999990 m, 1e-3 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] moved FaceKey(12v1) v-high trim at 0.149999990 m, 1e-5 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] moved FaceKey(12v1) v-high trim at 0.149999990 m, 2e-6 inside, h=5e-5: Crosses
+CROSS fillet [0, 1] moved FaceKey(12v1) v-high trim at 0.149999990 m, 2e-6 inside, h=5e-7: Crosses
+WINDOW fillet [1, 0] as built FaceKey(9v1): r=0.1 u=(-8.719671245021579e-16, 1.5707963267948974) (width 1.570796327) v=(-1.0000002617993877, 1.0000002094394969) narrow=true
+MISS fillet [1, 0] as built FaceKey(9v1): boundary samples in its window 640 missed=20 worst=1.0000000000003502e-4 m
+WINDOW fillet [1, 0] as built FaceKey(12v1): r=0.1 u=(-3.171012885819052e-15, 1.570796850393675) (width 1.570796850) v=(-0.7500000000000001, 0.75) narrow=true
+MISS fillet [1, 0] as built FaceKey(12v1): boundary samples in its window 640 missed=25 worst=1.000000000000334e-4 m
+WINDOW fillet [1, 0] moved FaceKey(9v1): r=0.1 u=(-8.719671245021579e-16, 1.5707963267948974) (width 1.570796327) v=(-1.000000261799392, 1.0000002094394995) narrow=true
+MISS fillet [1, 0] moved FaceKey(9v1): boundary samples in its window 640 missed=28 worst=1.0000000000003502e-4 m
+WINDOW fillet [1, 0] moved FaceKey(12v1): r=0.1 u=(-3.171012885819052e-15, 1.570796850393675) (width 1.570796850) v=(-0.7500000000000018, 0.750000000000003) narrow=true
+MISS fillet [1, 0] moved FaceKey(12v1): boundary samples in its window 640 missed=29 worst=1.0000000000007156e-4 m

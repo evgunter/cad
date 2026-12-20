@@ -1,0 +1,288 @@
+ELLIPSE as built 9v1 u-frac=0.02 ve=0.9031412853473091 slope=0.0314 inside-sign=-0.00002641424764053546 off-window=(0.0, 0.0)
+ELLIPSE-CROSS as built 9v1 u-frac=0.02 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.02 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.02 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.02 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.02 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.02 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.02 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.02 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.02 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.02 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.02 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE as built 9v1 u-frac=0.06 ve=0.909411040771348 slope=0.0941 inside-sign=-0.0000891480501927916 off-window=(0.0, 0.0)
+ELLIPSE-CROSS as built 9v1 u-frac=0.06 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.06 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.06 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.06 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.06 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.06 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.06 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.06 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.06 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.06 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.06 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE as built 9v1 u-frac=0.2 ve=0.9309019088769914 slope=0.3090 inside-sign=-0.00030448053636006334 off-window=(0.0, 0.0)
+ELLIPSE-CROSS as built 9v1 u-frac=0.2 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.2 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.2 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.2 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.2 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.2 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.2 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.2 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.2 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.2 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.2 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE as built 9v1 u-frac=0.5 ve=0.9707108875581514 slope=0.7071 inside-sign=-0.000704589009548437 off-window=(0.0, 0.0)
+ELLIPSE-CROSS as built 9v1 u-frac=0.5 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.5 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.5 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.5 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.5 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.5 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.5 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.5 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.5 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.5 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.5 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE as built 9v1 u-frac=0.8 ve=0.995105861069012 slope=0.9511 inside-sign=-0.0009505744754621515 off-window=(0.0, 0.0)
+ELLIPSE-CROSS as built 9v1 u-frac=0.8 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.8 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.8 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.8 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.8 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.8 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.8 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.8 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.8 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.8 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.8 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE as built 9v1 u-frac=0.95 ve=0.9996919428128095 slope=0.9969 inside-sign=-0.0009968862446569915 off-window=(0.0, 0.0)
+ELLIPSE-CROSS as built 9v1 u-frac=0.95 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.95 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.95 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.95 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.95 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.95 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.95 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.95 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.95 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.95 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 9v1 u-frac=0.95 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE as built 12v1 u-frac=0.02 ve=-0.6531410769544925 slope=-0.0314 inside-sign=-0.000026414258110091238 off-window=(0.0, 0.0)
+ELLIPSE-CROSS as built 12v1 u-frac=0.02 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.02 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.02 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.02 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.02 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.02 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.02 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.02 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.02 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.02 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.02 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE as built 12v1 u-frac=0.06 ve=-0.6594108344595018 slope=-0.0941 inside-sign=-0.00008914808149719511 off-window=(0.0, 0.0)
+ELLIPSE-CROSS as built 12v1 u-frac=0.06 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.06 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.06 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.06 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.06 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.06 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.06 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.06 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.06 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.06 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.06 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE as built 12v1 u-frac=0.2 ve=-0.6809017093969347 slope=-0.3090 inside-sign=-0.00030448063625863886 off-window=(0.0, 0.0)
+ELLIPSE-CROSS as built 12v1 u-frac=0.2 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.2 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.2 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.2 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.2 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.2 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.2 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.2 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.2 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.2 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.2 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE as built 12v1 u-frac=0.5 ve=-0.7207106966306644 slope=-0.7071 inside-sign=-0.0007045891959821804 off-window=(0.0, 0.0)
+ELLIPSE-CROSS as built 12v1 u-frac=0.5 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.5 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.5 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.5 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.5 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.5 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.5 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.5 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.5 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.5 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.5 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE as built 12v1 u-frac=0.8 ve=-0.7451056645735807 slope=-0.9511 inside-sign=-0.0009505746061449633 off-window=(0.0, 0.0)
+ELLIPSE-CROSS as built 12v1 u-frac=0.8 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.8 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.8 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.8 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.8 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.8 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.8 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.8 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.8 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.8 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.8 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE as built 12v1 u-frac=0.95 ve=-0.7496917372760037 slope=-0.9969 inside-sign=-0.000996886284076945 off-window=(0.0, 0.0)
+ELLIPSE-CROSS as built 12v1 u-frac=0.95 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.95 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.95 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.95 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.95 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.95 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.95 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.95 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.95 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.95 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS as built 12v1 u-frac=0.95 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE moved 9v1 u-frac=0.02 ve=0.9031412853473084 slope=0.0314 inside-sign=-0.000026414247640507704 off-window=(0.0, 0.0)
+ELLIPSE-CROSS moved 9v1 u-frac=0.02 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.02 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.02 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.02 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.02 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.02 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.02 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.02 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.02 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.02 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.02 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE moved 9v1 u-frac=0.06 ve=0.9094110407713489 slope=0.0941 inside-sign=-0.0000891480501928471 off-window=(0.0, 0.0)
+ELLIPSE-CROSS moved 9v1 u-frac=0.06 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.06 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.06 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.06 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.06 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.06 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.06 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.06 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.06 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.06 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.06 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE moved 9v1 u-frac=0.2 ve=0.9309019088769914 slope=0.3090 inside-sign=-0.0003044805363600217 off-window=(0.0, 0.0)
+ELLIPSE-CROSS moved 9v1 u-frac=0.2 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.2 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.2 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.2 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.2 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.2 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.2 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.2 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.2 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.2 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.2 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE moved 9v1 u-frac=0.5 ve=0.9707108875581512 slope=0.7071 inside-sign=-0.0007045890095484231 off-window=(0.0, 0.0)
+ELLIPSE-CROSS moved 9v1 u-frac=0.5 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.5 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.5 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.5 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.5 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.5 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.5 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.5 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.5 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.5 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.5 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE moved 9v1 u-frac=0.8 ve=0.9951058610690118 slope=0.9511 inside-sign=-0.0009505744754622902 off-window=(0.0, 0.0)
+ELLIPSE-CROSS moved 9v1 u-frac=0.8 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.8 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.8 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.8 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.8 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.8 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.8 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.8 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.8 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.8 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.8 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE moved 9v1 u-frac=0.95 ve=0.9996919428128095 slope=0.9969 inside-sign=-0.0009968862446569915 off-window=(0.0, 0.0)
+ELLIPSE-CROSS moved 9v1 u-frac=0.95 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.95 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.95 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.95 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.95 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.95 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.95 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.95 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.95 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.95 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 9v1 u-frac=0.95 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE moved 12v1 u-frac=0.02 ve=-0.6531410769544932 slope=-0.0314 inside-sign=-0.000026414258110091238 off-window=(0.0, 0.0)
+ELLIPSE-CROSS moved 12v1 u-frac=0.02 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.02 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.02 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.02 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.02 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.02 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.02 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.02 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.02 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.02 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.02 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE moved 12v1 u-frac=0.06 ve=-0.6594108344594996 slope=-0.0941 inside-sign=-0.00008914808149719511 off-window=(0.0, 0.0)
+ELLIPSE-CROSS moved 12v1 u-frac=0.06 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.06 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.06 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.06 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.06 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.06 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.06 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.06 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.06 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.06 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.06 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE moved 12v1 u-frac=0.2 ve=-0.680901709396935 slope=-0.3090 inside-sign=-0.0003044806362585972 off-window=(0.0, 0.0)
+ELLIPSE-CROSS moved 12v1 u-frac=0.2 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.2 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.2 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.2 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.2 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.2 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.2 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.2 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.2 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.2 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.2 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE moved 12v1 u-frac=0.5 ve=-0.7207106966306644 slope=-0.7071 inside-sign=-0.0007045891959822081 off-window=(0.0, 0.0)
+ELLIPSE-CROSS moved 12v1 u-frac=0.5 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.5 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.5 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.5 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.5 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.5 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.5 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.5 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.5 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.5 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.5 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE moved 12v1 u-frac=0.8 ve=-0.7451056645735805 slope=-0.9511 inside-sign=-0.0009505746061451298 off-window=(0.0, 0.0)
+ELLIPSE-CROSS moved 12v1 u-frac=0.8 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.8 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.8 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.8 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.8 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.8 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.8 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.8 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.8 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.8 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.8 -2e-7 inside, h=5e-7: Crosses
+ELLIPSE moved 12v1 u-frac=0.95 ve=-0.7496917372760037 slope=-0.9969 inside-sign=-0.000996886284076945 off-window=(0.0, 0.0)
+ELLIPSE-CROSS moved 12v1 u-frac=0.95 1e-3 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.95 1e-5 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.95 2e-6 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.95 1e-7 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.95 3e-9 inside, h=5e-5: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.95 1e-5 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.95 2e-6 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.95 6e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.95 1e-7 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.95 3e-9 inside, h=5e-7: Crosses
+ELLIPSE-CROSS moved 12v1 u-frac=0.95 -2e-7 inside, h=5e-7: Crosses

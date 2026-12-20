@@ -1,0 +1,36 @@
+RULING as built: u0=1.5707963267948966 v0=-0.000000026179945766813262 side=-1 window u=(-8.719671245021579e-16, 1.5707963267948974) off-window of ruling=(0.0, 0.0)
+RULING as built theta=5e-2 inside (r=0.1), h=5e-5: Crosses
+RULING as built theta=1e-2 inside (r=0.1), h=5e-5: Crosses
+RULING as built theta=1e-3 inside (r=0.1), h=5e-5: Crosses
+RULING as built theta=1e-4 inside (r=0.1), h=5e-5: Crosses
+RULING as built theta=1e-5 inside (r=0.1), h=5e-5: Crosses
+RULING as built theta=1e-6 inside (r=0.1), h=5e-5: Crosses
+RULING as built theta=3e-8 inside (r=0.1), h=5e-5: Crosses
+RULING as built theta=0e0 inside (r=0.1), h=5e-5: Crosses
+RULING as built theta=-1e-4 inside (r=0.1), h=5e-5: Crosses
+RULING as built theta=-4e-4 inside (r=0.1), h=5e-5: Crosses
+RULING as built theta=1e-4 inside (r=0.1), h=5e-7: Crosses
+RULING as built theta=2e-5 inside (r=0.1), h=5e-7: Crosses
+RULING as built theta=1e-6 inside (r=0.1), h=5e-7: Crosses
+RULING as built theta=3e-8 inside (r=0.1), h=5e-7: Crosses
+RULING as built theta=-2e-6 inside (r=0.1), h=5e-7: Crosses
+PAST as built theta=5e-2 past: EMBEDDED.
+PAST as built theta=2e-3 past: EMBEDDED.
+RULING moved: u0=1.5707963267948961 v0=-0.00000002617994577548688 side=-1 window u=(-8.719671245021579e-16, 1.5707963267948974) off-window of ruling=(0.0, 0.0)
+RULING moved theta=5e-2 inside (r=0.1), h=5e-5: Crosses
+RULING moved theta=1e-2 inside (r=0.1), h=5e-5: Crosses
+RULING moved theta=1e-3 inside (r=0.1), h=5e-5: Crosses
+RULING moved theta=1e-4 inside (r=0.1), h=5e-5: Crosses
+RULING moved theta=1e-5 inside (r=0.1), h=5e-5: Crosses
+RULING moved theta=1e-6 inside (r=0.1), h=5e-5: Crosses
+RULING moved theta=3e-8 inside (r=0.1), h=5e-5: Crosses
+RULING moved theta=0e0 inside (r=0.1), h=5e-5: Crosses
+RULING moved theta=-1e-4 inside (r=0.1), h=5e-5: Crosses
+RULING moved theta=-4e-4 inside (r=0.1), h=5e-5: Crosses
+RULING moved theta=1e-4 inside (r=0.1), h=5e-7: Crosses
+RULING moved theta=2e-5 inside (r=0.1), h=5e-7: Crosses
+RULING moved theta=1e-6 inside (r=0.1), h=5e-7: Crosses
+RULING moved theta=3e-8 inside (r=0.1), h=5e-7: Crosses
+RULING moved theta=-2e-6 inside (r=0.1), h=5e-7: Crosses
+PAST moved theta=5e-2 past: EMBEDDED.
+PAST moved theta=2e-3 past: EMBEDDED.

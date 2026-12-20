@@ -1,0 +1,12 @@
+export CARGO_PROFILE_DEV_DEBUG=line-tables-only
+export CARGO_PROFILE_TEST_DEBUG=line-tables-only
+export CARGO_PROFILE_TEST_STRIP=debuginfo
+export CARGO_PROFILE_DEV_OPT_LEVEL=1
+export CARGO_PROFILE_TEST_OPT_LEVEL=1
+export CARGO_PROFILE_DEV_LTO=off
+export CARGO_PROFILE_TEST_LTO=off
+export RUSTC_WORKSPACE_WRAPPER=/home/user/cad/scripts/rustc-test-crates-opt0.sh
+export CAD_OPT0_LOG=/home/user/.local/share/cad-work/share-nothing-review/opt0.log
+export RUST_MIN_STACK=8388608
+export CARGO_TARGET_DIR=/home/user/review-target
+export CARGO_BUILD_JOBS=3

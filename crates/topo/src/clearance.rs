@@ -5567,6 +5567,12 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             let u = chart()
                 .and_then(|w| w.u)
                 .map_or(full_turn(), |u| within_turn(u.lo, u.hi));
+            let u = if u.1 - u.0 < injective::TURN {
+                let (lo, hi) = crate::cover::rsn_short();
+                (u.0 + lo, u.1 - hi)
+            } else {
+                u
+            };
             superset(u, along(origin, axis))
         }
         Surface::Cone {
@@ -9453,6 +9459,9 @@ mod image_end_rows {
         );
     }
 }
+
+#[cfg(test)]
+mod review_share_nothing_probe;
 
 #[cfg(test)]
 mod wiring_rows {

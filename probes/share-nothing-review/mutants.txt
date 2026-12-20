@@ -1,0 +1,42 @@
+== mut-allkinds: rc=100 secs=16
+clearance::seated_windows::a_sheet_windows_side_reads_alike_reverted
+clearance::seated_windows::a_torus_window_is_its_loops_rectangle_on_the_bounded_side_alone
+clearance::seated_windows::a_torus_windows_side_reads_alike_reverted_and_across_the_seam
+== mut-hi-0.000001: rc=100 secs=17
+clearance::review_share_nothing_probe::rsn_probe_a_cylinder_window_holds_a_face_with_a_curved_rim
+clearance::seated_windows::a_cylinder_window_holds_its_face_and_ends_where_it_does_across_the_seam
+== mut-hi-0.001: rc=100 secs=15
+clearance::review_share_nothing_probe::rsn_probe_a_cylinder_window_holds_a_face_with_a_curved_rim
+clearance::seated_windows::a_cylinder_window_holds_its_face_and_ends_where_it_does_across_the_seam
+== mut-hi-0.04: rc=100 secs=17
+clearance::review_share_nothing_probe::rsn_probe_a_cylinder_window_holds_a_face_with_a_curved_rim
+clearance::seated_windows::a_cylinder_window_holds_its_face_and_ends_where_it_does_across_the_seam
+== mut-hi-0.1: rc=100 secs=15
+band_turn_overrun_fillet_model::a_brick_across_the_fillet_cylinder_by_its_ruling_crosses_and_one_past_its_trim_is_clear
+clearance::review_share_nothing_probe::rsn_probe_a_cylinder_window_holds_a_face_with_a_curved_rim
+clearance::seated_windows::a_cylinder_window_holds_its_face_and_ends_where_it_does_across_the_seam
+== mut-lo-0.000001: rc=100 secs=17
+clearance::review_share_nothing_probe::rsn_probe_a_cylinder_window_holds_a_face_with_a_curved_rim
+clearance::seated_windows::a_cylinder_window_holds_its_face_and_ends_where_it_does_across_the_seam
+== mut-lo-0.001: rc=100 secs=16
+clearance::review_share_nothing_probe::rsn_probe_a_cylinder_window_holds_a_face_with_a_curved_rim
+clearance::seated_windows::a_cylinder_window_holds_its_face_and_ends_where_it_does_across_the_seam
+== mut-lo-0.04: rc=100 secs=17
+clearance::review_share_nothing_probe::rsn_probe_a_cylinder_window_holds_a_face_with_a_curved_rim
+clearance::seated_windows::a_cylinder_window_holds_its_face_and_ends_where_it_does_across_the_seam
+== mut-lo-0.1: rc=100 secs=14
+clearance::review_share_nothing_probe::rsn_probe_a_cylinder_window_holds_a_face_with_a_curved_rim
+clearance::seated_windows::a_cylinder_window_holds_its_face_and_ends_where_it_does_across_the_seam
+== mut-noclose-deep: rc=0 secs=17
+== mut-noclose: rc=0 secs=16
+== mut-noslack: rc=100 secs=16
+boxes::tests::a_torus_faces_window_is_widened_by_the_band_and_not_by_what_its_rows_measured
+clearance::review_share_nothing_probe::rsn_probe_a_cylinder_window_holds_a_face_with_a_curved_rim
+clearance::seated_windows::a_cylinder_window_holds_its_face_and_ends_where_it_does_across_the_seam
+clearance::seated_windows::a_sheet_windows_side_reads_alike_reverted
+clearance::seated_windows::a_torus_window_is_its_loops_rectangle_on_the_bounded_side_alone
+clearance::seated_windows::a_torus_windows_side_reads_alike_reverted_and_across_the_seam
+cover::chart_window_slack_rows::a_wide_envelopes_window_holds_every_azimuth_its_chord_reaches
+cover::face_support_rows::a_torus_faces_support_is_its_boundarys_or_its_carriers_extreme_on_it
+== mut-old: rc=100 secs=15
+band_turn_overrun_fillet_model::the_box_corner_leaning_square_reads_its_straight_angle_corner_at_order_two

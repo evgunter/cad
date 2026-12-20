@@ -1621,7 +1621,13 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
         let read = |span: Option<(T, T)>, radius: Option<T>, lines: &[f64]| match radius {
             None => Some(None),
             Some(radius) => {
-                let (lo, hi) = widened(span?, chord_slack(allowance, radius)?)?;
+                let rsn_slack = chord_slack(allowance, radius)?;
+                let rsn_slack = if rsn_mutant() == "noslack" {
+                    T::zero() - rsn_slack
+                } else {
+                    rsn_slack
+                };
+                let (lo, hi) = widened(span?, rsn_slack)?;
                 let turn = (hi - lo)
                     .structure_bracket()
                     .is_none_or(|(_, width)| width >= crate::injective::TURN);
@@ -1904,6 +1910,26 @@ pub(crate) fn face_window_steps<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec
         .collect()
 }
 
+/// REVIEW PROBE (not for merge): the mutant the run asks for, read once.
+pub(crate) fn rsn_mutant() -> &'static str {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("RSN_MUTANT").unwrap_or_default())
+}
+
+/// REVIEW PROBE (not for merge): a cut off a cylinder window's ends.
+pub(crate) fn rsn_short() -> (f64, f64) {
+    static M: std::sync::OnceLock<(f64, f64)> = std::sync::OnceLock::new();
+    *M.get_or_init(|| {
+        let f = |k: &str| {
+            std::env::var(k)
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0.0)
+        };
+        (f("RSN_SHORT_LO"), f("RSN_SHORT_HI"))
+    })
+}
+
 /// **A face's window loops, where the face is the side of its one loop
 /// that the loop bounds in the chart** — the requirement the window's
 /// superset argument names ([`PeriodicChartWindow`]). A loop that closes in
@@ -1938,13 +1964,23 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
     let [only] = loops.as_slice() else {
         return None;
     };
+    let rsn = rsn_mutant();
+    let rsn_cyl = matches!(
+        body.proven_face(face).surface(),
+        Ok(Surface::Cylinder { .. })
+    );
+    if rsn == "noclose" && rsn_cyl {
+        return Some(loops);
+    }
+    if rsn == "noclose-deep" && rsn_cyl {
+        let mut l = loops.clone();
+        l[0].closes = true;
+        return Some(l);
+    }
     if !only.closes {
         return None;
     }
-    if matches!(
-        body.proven_face(face).surface(),
-        Ok(Surface::Cylinder { .. })
-    ) {
+    if (rsn_cyl && rsn != "old") || rsn == "allkinds" {
         return Some(loops);
     }
     let zero = |x: T| x.structure_bracket() == Some((0.0, 0.0));

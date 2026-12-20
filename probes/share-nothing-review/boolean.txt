@@ -1,0 +1,98 @@
+WINDOW boss(seamed_joint=true) intersect bar as built FaceKey(6v3): r=0.3499999999999999 u=(-0.4033748865414771, 0.3788471035622741) (width 0.782221990) v=(0.8541346909980201, 1.1346291201783634) narrow=true
+held boss(seamed_joint=true) intersect bar as built FaceKey(6v3): boundary samples in its window 283 missed=0 worst=0e0 m
+CROSS boss(seamed_joint=true) intersect bar as built FaceKey(6v3) middle (-0.004130820147774217, 0.8821841339160544): Crosses
+CROSS boss(seamed_joint=true) intersect bar as built FaceKey(6v3) u-low trim at 0.000623548 m, 1e-3 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar as built FaceKey(6v3) u-low trim at 0.000623548 m, 1e-5 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar as built FaceKey(6v3) u-low trim at 0.000623548 m, 2e-6 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar as built FaceKey(6v3) u-low trim at 0.000623548 m, 2e-6 inside, h=5e-7: Crosses
+CROSS boss(seamed_joint=true) intersect bar as built FaceKey(6v3) u-high trim at 0.000219926 m, 1e-3 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar as built FaceKey(6v3) u-high trim at 0.000219926 m, 1e-5 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar as built FaceKey(6v3) u-high trim at 0.000219926 m, 2e-6 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar as built FaceKey(6v3) u-high trim at 0.000219926 m, 2e-6 inside, h=5e-7: Crosses
+CROSS boss(seamed_joint=true) intersect bar as built FaceKey(6v3) v-low trim at 0.027692560 m, 1e-3 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar as built FaceKey(6v3) v-low trim at 0.027692560 m, 1e-5 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar as built FaceKey(6v3) v-low trim at 0.027692560 m, 2e-6 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar as built FaceKey(6v3) v-low trim at 0.027692560 m, 2e-6 inside, h=5e-7: Crosses
+CROSS boss(seamed_joint=true) intersect bar as built FaceKey(6v3) v-high trim at 0.019194897 m, 1e-3 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar as built FaceKey(6v3) v-high trim at 0.019194897 m, 1e-5 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar as built FaceKey(6v3) v-high trim at 0.019194897 m, 2e-6 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar as built FaceKey(6v3) v-high trim at 0.019194897 m, 2e-6 inside, h=5e-7: Crosses
+WINDOW boss(seamed_joint=true) intersect bar moved FaceKey(6v3): r=0.3499999999999999 u=(-0.4033748865414771, 0.3788471035622741) (width 0.782221990) v=(0.8541346909980181, 1.1346291201783658) narrow=true
+held boss(seamed_joint=true) intersect bar moved FaceKey(6v3): boundary samples in its window 283 missed=0 worst=0e0 m
+CROSS boss(seamed_joint=true) intersect bar moved FaceKey(6v3) middle (-0.004130820147774217, 0.8821841339160529): Crosses
+CROSS boss(seamed_joint=true) intersect bar moved FaceKey(6v3) u-low trim at 0.000623548 m, 1e-3 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar moved FaceKey(6v3) u-low trim at 0.000623548 m, 1e-5 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar moved FaceKey(6v3) u-low trim at 0.000623548 m, 2e-6 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar moved FaceKey(6v3) u-low trim at 0.000623548 m, 2e-6 inside, h=5e-7: Crosses
+CROSS boss(seamed_joint=true) intersect bar moved FaceKey(6v3) u-high trim at 0.000219926 m, 1e-3 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar moved FaceKey(6v3) u-high trim at 0.000219926 m, 1e-5 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar moved FaceKey(6v3) u-high trim at 0.000219926 m, 2e-6 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar moved FaceKey(6v3) u-high trim at 0.000219926 m, 2e-6 inside, h=5e-7: Crosses
+CROSS boss(seamed_joint=true) intersect bar moved FaceKey(6v3) v-low trim at 0.027692560 m, 1e-3 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar moved FaceKey(6v3) v-low trim at 0.027692560 m, 1e-5 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar moved FaceKey(6v3) v-low trim at 0.027692560 m, 2e-6 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar moved FaceKey(6v3) v-low trim at 0.027692560 m, 2e-6 inside, h=5e-7: Crosses
+CROSS boss(seamed_joint=true) intersect bar moved FaceKey(6v3) v-high trim at 0.019194897 m, 1e-3 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar moved FaceKey(6v3) v-high trim at 0.019194897 m, 1e-5 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar moved FaceKey(6v3) v-high trim at 0.019194897 m, 2e-6 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=true) intersect bar moved FaceKey(6v3) v-high trim at 0.019194897 m, 2e-6 inside, h=5e-7: Crosses
+WINDOW boss(seamed_joint=true) subtract bar as built FaceKey(3v1): r=0.3499999999999999 u=(-9.634274503821544e-16, 2.0943951023931966) (width 2.094395102) v=(0.0, 2.0) narrow=true
+held boss(seamed_joint=true) subtract bar as built FaceKey(3v1): boundary samples in its window 808 missed=0 worst=0e0 m
+WINDOW boss(seamed_joint=true) subtract bar as built FaceKey(4v1): r=0.3499999999999999 u=(2.0943951023931944, 4.188790204786391) (width 2.094395102) v=(0.0, 2.0) narrow=true
+held boss(seamed_joint=true) subtract bar as built FaceKey(4v1): boundary samples in its window 840 missed=0 worst=0e0 m
+WINDOW boss(seamed_joint=true) subtract bar as built FaceKey(5v1): r=0.3499999999999999 u=(-2.094395102393198, 2.660252580414306e-15) (width 2.094395102) v=(0.0, 2.0) narrow=true
+held boss(seamed_joint=true) subtract bar as built FaceKey(5v1): boundary samples in its window 807 missed=0 worst=0e0 m
+WINDOW boss(seamed_joint=true) subtract bar moved FaceKey(3v1): r=0.3499999999999999 u=(-9.634274503821544e-16, 2.0943951023931966) (width 2.094395102) v=(-4.440892098500629e-16, 2.0000000000000036) narrow=true
+held boss(seamed_joint=true) subtract bar moved FaceKey(3v1): boundary samples in its window 808 missed=0 worst=0e0 m
+WINDOW boss(seamed_joint=true) subtract bar moved FaceKey(4v1): r=0.3499999999999999 u=(2.0943951023931944, 4.188790204786391) (width 2.094395102) v=(-4.440892098500629e-16, 2.000000000000003) narrow=true
+held boss(seamed_joint=true) subtract bar moved FaceKey(4v1): boundary samples in its window 840 missed=0 worst=0e0 m
+WINDOW boss(seamed_joint=true) subtract bar moved FaceKey(5v1): r=0.3499999999999999 u=(-2.094395102393198, 2.660252580414306e-15) (width 2.094395102) v=(-4.718447854656918e-16, 2.0000000000000036) narrow=true
+held boss(seamed_joint=true) subtract bar moved FaceKey(5v1): boundary samples in its window 807 missed=0 worst=0e0 m
+WINDOW boss(seamed_joint=false) intersect bar as built FaceKey(8v3): r=0.3499999999999999 u=(5.181678719840377, 5.963900709944128) (width 0.782221990) v=(0.8541346909980202, 1.1346291201783634) narrow=true
+held boss(seamed_joint=false) intersect bar as built FaceKey(8v3): boundary samples in its window 283 missed=0 worst=0e0 m
+CROSS boss(seamed_joint=false) intersect bar as built FaceKey(8v3) middle (5.58092278623408, 0.8821841339160545): Crosses
+CROSS boss(seamed_joint=false) intersect bar as built FaceKey(8v3) u-low trim at 0.000623548 m, 1e-3 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar as built FaceKey(8v3) u-low trim at 0.000623548 m, 1e-5 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar as built FaceKey(8v3) u-low trim at 0.000623548 m, 2e-6 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar as built FaceKey(8v3) u-low trim at 0.000623548 m, 2e-6 inside, h=5e-7: Crosses
+CROSS boss(seamed_joint=false) intersect bar as built FaceKey(8v3) u-high trim at 0.000219926 m, 1e-3 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar as built FaceKey(8v3) u-high trim at 0.000219926 m, 1e-5 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar as built FaceKey(8v3) u-high trim at 0.000219926 m, 2e-6 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar as built FaceKey(8v3) u-high trim at 0.000219926 m, 2e-6 inside, h=5e-7: Crosses
+CROSS boss(seamed_joint=false) intersect bar as built FaceKey(8v3) v-low trim at 0.027692560 m, 1e-3 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar as built FaceKey(8v3) v-low trim at 0.027692560 m, 1e-5 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar as built FaceKey(8v3) v-low trim at 0.027692560 m, 2e-6 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar as built FaceKey(8v3) v-low trim at 0.027692560 m, 2e-6 inside, h=5e-7: Crosses
+CROSS boss(seamed_joint=false) intersect bar as built FaceKey(8v3) v-high trim at 0.019194897 m, 1e-3 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar as built FaceKey(8v3) v-high trim at 0.019194897 m, 1e-5 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar as built FaceKey(8v3) v-high trim at 0.019194897 m, 2e-6 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar as built FaceKey(8v3) v-high trim at 0.019194897 m, 2e-6 inside, h=5e-7: Crosses
+WINDOW boss(seamed_joint=false) intersect bar moved FaceKey(8v3): r=0.3499999999999999 u=(5.181678719840377, 5.963900709944128) (width 0.782221990) v=(0.8541346909980181, 1.1346291201783658) narrow=true
+held boss(seamed_joint=false) intersect bar moved FaceKey(8v3): boundary samples in its window 283 missed=0 worst=0e0 m
+CROSS boss(seamed_joint=false) intersect bar moved FaceKey(8v3) middle (5.58092278623408, 0.8821841339160529): Crosses
+CROSS boss(seamed_joint=false) intersect bar moved FaceKey(8v3) u-low trim at 0.000623548 m, 1e-3 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar moved FaceKey(8v3) u-low trim at 0.000623548 m, 1e-5 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar moved FaceKey(8v3) u-low trim at 0.000623548 m, 2e-6 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar moved FaceKey(8v3) u-low trim at 0.000623548 m, 2e-6 inside, h=5e-7: Crosses
+CROSS boss(seamed_joint=false) intersect bar moved FaceKey(8v3) u-high trim at 0.000219926 m, 1e-3 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar moved FaceKey(8v3) u-high trim at 0.000219926 m, 1e-5 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar moved FaceKey(8v3) u-high trim at 0.000219926 m, 2e-6 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar moved FaceKey(8v3) u-high trim at 0.000219926 m, 2e-6 inside, h=5e-7: Crosses
+CROSS boss(seamed_joint=false) intersect bar moved FaceKey(8v3) v-low trim at 0.027692560 m, 1e-3 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar moved FaceKey(8v3) v-low trim at 0.027692560 m, 1e-5 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar moved FaceKey(8v3) v-low trim at 0.027692560 m, 2e-6 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar moved FaceKey(8v3) v-low trim at 0.027692560 m, 2e-6 inside, h=5e-7: Crosses
+CROSS boss(seamed_joint=false) intersect bar moved FaceKey(8v3) v-high trim at 0.019194897 m, 1e-3 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar moved FaceKey(8v3) v-high trim at 0.019194897 m, 1e-5 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar moved FaceKey(8v3) v-high trim at 0.019194897 m, 2e-6 inside, h=5e-5: Crosses
+CROSS boss(seamed_joint=false) intersect bar moved FaceKey(8v3) v-high trim at 0.019194897 m, 2e-6 inside, h=5e-7: Crosses
+WINDOW boss(seamed_joint=false) subtract bar as built FaceKey(3v1): r=0.3499999999999999 u=(-6.688509427043253e-16, 2.094395102393196) (width 2.094395102) v=(0.0, 2.0) narrow=true
+held boss(seamed_joint=false) subtract bar as built FaceKey(3v1): boundary samples in its window 840 missed=0 worst=0e0 m
+WINDOW boss(seamed_joint=false) subtract bar as built FaceKey(4v1): r=0.3499999999999999 u=(2.0943951023931953, 4.188790204786392) (width 2.094395102) v=(0.0, 2.0) narrow=true
+held boss(seamed_joint=false) subtract bar as built FaceKey(4v1): boundary samples in its window 840 missed=0 worst=0e0 m
+WINDOW boss(seamed_joint=false) subtract bar as built FaceKey(5v1): r=0.3499999999999999 u=(-5e-324, 6.283185307179587) (width 6.283185307) v=(0.0, 2.0) narrow=false
+WINDOW boss(seamed_joint=false) subtract bar moved FaceKey(3v1): r=0.3499999999999999 u=(-6.688509427043253e-16, 2.094395102393196) (width 2.094395102) v=(-4.718447854656918e-16, 2.0000000000000036) narrow=true
+held boss(seamed_joint=false) subtract bar moved FaceKey(3v1): boundary samples in its window 840 missed=0 worst=0e0 m
+WINDOW boss(seamed_joint=false) subtract bar moved FaceKey(4v1): r=0.3499999999999999 u=(2.0943951023931953, 4.188790204786392) (width 2.094395102) v=(-3.8857805861880504e-16, 2.000000000000003) narrow=true
+held boss(seamed_joint=false) subtract bar moved FaceKey(4v1): boundary samples in its window 840 missed=0 worst=0e0 m
+WINDOW boss(seamed_joint=false) subtract bar moved FaceKey(5v1): r=0.3499999999999999 u=(-5e-324, 6.283185307179587) (width 6.283185307) v=(-4.996003610813207e-16, 2.000000000000003) narrow=false
