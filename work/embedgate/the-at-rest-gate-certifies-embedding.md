@@ -1907,6 +1907,15 @@ is which reading is not read.
   is the same construction on the cylinder's own frame, but the row did not
   measure it, so it is not counted.
 
+**On main's merge (PR 9689, 2026-12-20).** The concave-crease row closed
+on main (PR 9516). On the merge, at the default ε, 18 of the 20
+`intent_s6` rows above pass (the 19 and `intent_s6_c_trace`'s). The
+other two refuse `Departure`, and EMBEDCORNER's
+`the-editor-core-tangency-unions-beside-the-tip-to-tip-horns-still-refuse-departure-through-the-gate`
+holds them: `a_tangent_arc_leaving_the_trace_proves` and
+`a_boss_traced_on_a_hole_drilled_through_the_same_chart_proves`. The
+1e-6 and 1e-12 rows were not re-run.
+
 The other rows the concave-crease row names are not in this census:
 - `verbs_germarms::a_bar_tangent_to_the_wall_answers_at_its_closed_forms`;
 - `split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal`,

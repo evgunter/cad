@@ -2,11 +2,12 @@
 id: a-boss-traced-off-a-wall-onto-the-bottom-cap-refuses-departure-at-rest
 kind: issue
 title: The Python facade's boss traced off a wall onto the bottom cap's chart refuses Uncertified Departure at rest (depth 0.5)
-status: parked
-blocked_on: [a-concave-crease-between-a-cylinder-and-a-plane-beside-a-seams-vertex-refuses-departure]
+status: closed
 opened: 2026-12-20
 priority: P1
 cost: E
+pr: 9689
+closed: 2026-12-20
 ---
 
 ## Finding
@@ -49,3 +50,14 @@ editor-core readings, and whose traced witness is this shape. Both
 tests are attached there as witnesses; whether the cell exits at
 `line_onward` as that witness's does is untraced. This row is parked on
 that one, so the gate's landing tracks the Python test.
+
+## Cleared on the merge (2026-12-20, PR 9689)
+
+The concave-crease row closed on main (EMBEDCORNER's PR 9516,
+`crates/topo/src/injective.rs`), and the gate takes it in PR 9689's
+merge of main. On that merge, at the default ε, both witnesses pass:
+- the Rust mirror,
+  `intent_s6_e_traced_on_a_face::a_boss_on_the_bottom_cap_stands_outward_and_its_pocket_runs_up_the_wall`,
+  in 30 s, at `9b4696de52`;
+- the Python boss (`test_traced_profile`, both subtests), on a wheel
+  built at `747993f5b9`, in 8.4 s.
