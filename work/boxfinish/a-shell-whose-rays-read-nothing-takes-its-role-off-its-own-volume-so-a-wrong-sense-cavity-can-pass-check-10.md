@@ -2,10 +2,12 @@
 id: a-shell-whose-rays-read-nothing-takes-its-role-off-its-own-volume-so-a-wrong-sense-cavity-can-pass-check-10
 kind: issue
 title: A shell whose aimed rays read nothing takes its role off its own signed volume, which a wrong-sense shell signs as its sense says, so a wrong-sense cavity can pass check 10
-status: open
+status: closed
+closed: 2026-12-20
 opened: 2026-12-06
 priority: P1
 cost: M
+parent: a-spline-faces-material-side-is-read-by-no-sense-gate
 ---
 
 
@@ -133,3 +135,21 @@ needle and the brick finish but the subtract runs past 10 GB
 At a point `Interval` (the needle `200ε` across, ε 1e-9) it builds
 and the gate accepts the wrong-sense cavity as at `f64`. A 0.6-wide prism at `Sym<Interval>` builds and its
 wrong-sense twin is refused (its rays read).
+
+## Closed
+
+Closed 2026-12-20 into
+`a-spline-faces-material-side-is-read-by-no-sense-gate`, by the
+designers' ruling recorded on `analysis/design-fork/shell-role-before-its-winding`:
+the role reader stays as it is, and a wrong-sense shell is refused
+face by face at check 6, before check 10 counts roles. Every face kind
+now has an arm of check 6 that reads its sense against its traversal,
+spline walls included, and each arm has a residue it exempts: the
+planar arm's is RESTFRONT's `check-6-planar-arm-skips-ellipse-and-nurbs-loops`,
+the spline reading's is RESTFRONT's
+`a-wrong-sense-spline-wall-whose-loops-wind-a-closed-channel-passes-check-6`
+and, for every wall with a collapsed side, BOXFINISH's
+`a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it`.
+A shell wound the wrong way reaches check 10 only through such a face. The needle
+row above is on, its every ray still set aside, and refused at check 6
+by each flipped wall.

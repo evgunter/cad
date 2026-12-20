@@ -313,6 +313,34 @@ fn a_curved_approx_walled_body_validates_at_tier_three() {
     }
 }
 
+/// **An `Approx` wall with its bit flipped is refused at the sense
+/// gate, by name.** The gate reads an approximating face's side on its
+/// fit's chart, as it reads a NURBS face's on its own: the honest walls
+/// pass (the row above), and one wall's flipped bit names that wall and
+/// no other face.
+#[test]
+fn a_curved_approx_wall_with_its_bit_flipped_is_refused_by_name() {
+    let Some((body, faces)) = twisted_approx() else {
+        return;
+    };
+    let wall = faces[0];
+    let flipped = body
+        .flipped_face_sense_for_tests(wall, Tol::witness())
+        .unwrap();
+    let report = topo::validate_geometric(&flipped, Tol::witness());
+    let named: Vec<FaceKey> = report
+        .as_ref()
+        .err()
+        .into_iter()
+        .flatten()
+        .filter_map(|e| match e {
+            topo::ValidationError::CurvedSenseInverted { face } => Some(*face),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(named, vec![wall], "the flipped wall, by name: {report:?}");
+}
+
 /// The moved-support red row on the CURVED chart: one wall's fit
 /// coarsened behind an honest certificate, carried so that the
 /// certificate's support is not the wall's surface (O5): tier 3 derives
