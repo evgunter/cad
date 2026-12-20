@@ -7,6 +7,7 @@ opened: 2026-11-15
 priority: P2
 cost: E
 refs: [6958]
+pr: 9693
 branch: boxfinish/same-side-overlap-undecided
 ---
 
