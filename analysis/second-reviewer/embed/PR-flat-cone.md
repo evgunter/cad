@@ -65,3 +65,8 @@
   - 1 MINOR doc: two stale sentences and two row names;
   - the PR body (the orchestrator's).
   Verbatim at `PR-flat-cone/R1-delta.md`. Sent to the fix lane as fix pass 2, together with the flat-cone row.
+- **Fix pass 2** landed at `d5163f7579`, with main merged at `4eeaaf7b6e`.
+  - Hosted lint was red there: the bit-identity gate flagged `dotted`'s cache key on `Interval::repr_bits`. Commented 7896006614.
+  - `c643906a5d` re-keys the cache on n's certified cut. Hosted CI is green there (`gate ok`, the slow set, `test (kernel)`, lint).
+  - The lane's own report had not arrived at dispatch.
+- **R1 delta 2** dispatched 2026-12-20T23:53Z to `session_018u3gVG3GJ2W9F9ZoAChBRj`, on `57d388b5ed..c643906a5d`. Its three OPEN items, plus the new cache key, the first-order type and the flat-cone row and pin.
