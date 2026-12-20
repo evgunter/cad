@@ -4031,6 +4031,7 @@ impl<'a> Presented<'a> {
             zero: Zero::None,
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         }
     }
 
@@ -71665,6 +71666,7 @@ mod framed_rows {
             zero,
             corner: false,
             cache: Cache::default(),
+            origin_edge: None,
         }
     }
 
