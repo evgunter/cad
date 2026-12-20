@@ -322,3 +322,75 @@ fn a_trim_past_the_piece_cap_reads_undecided() {
         );
     });
 }
+
+/// **A chain of straight pieces is read whatever its count.** A regular
+/// polygon of 5000 sides holds no curved piece, so no rung cuts
+/// anything: its side is its chords' own sum.
+#[test]
+#[ignore = "red at PR 9650's head e3a55d5c77: the piece cap is read before any rung, and counts \
+            straight pieces, so a chain of more than `AREA_PIECES` segments reads `Undecided` \
+            though nothing is cut. Run: cargo nextest run -p topo --run-ignored only -E \
+            'test(=spline_trim::area_rows::a_polygon_of_more_sides_than_the_piece_cap_reads_its_side)'"]
+fn a_polygon_of_more_sides_than_the_piece_cap_reads_its_side() {
+    let n = 5000;
+    let ring: Vec<[f64; 2]> = (0..n)
+        .map(|i| {
+            let t = core::f64::consts::TAU * f64::from(i) / f64::from(n);
+            [t.cos(), t.sin()]
+        })
+        .collect();
+    at_both_scalars(|scalar, sign| {
+        assert_eq!(sign(polygon(&ring)), Ok(Sign::Positive), "{scalar}");
+    });
+}
+
+/// The domed cube's top (`test_support_fixtures::dome`) with its `u`
+/// knots over `[0, span]`: the same surface on a chart rectangle
+/// `span x 1`, a chart unit `1/span` of a metre along `u`.
+fn cube_with_top_over(span: f64) -> (crate::Body<f64>, crate::FaceKey) {
+    use geom_core::spline::KnotVector;
+    let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, span, span, span], 2).unwrap();
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let control: Vec<_> = [0.0, 0.5, 1.0]
+        .iter()
+        .flat_map(|&x| {
+            [0.0, 0.5, 1.0].map(move |y| {
+                let z = if x == 0.5 && y == 0.5 { 1.4 } else { 1.0 };
+                geom_core::Point3::new(x, y, z)
+            })
+        })
+        .collect();
+    let top = geom::NurbsSurface::new(ku, kv, control, vec![1.0; 9]).unwrap();
+    crate::test_support_fixtures::cube_topped_by(top)
+}
+
+/// **The lever is the chart's least arm, and a chart unit is not a
+/// metre.** The domed cube's top is half a metre in mean width however
+/// its chart is cut, and at a band of `0.3` to `0.35` its chart-metered
+/// width is under the band on both charts here, so it reads no side:
+///
+/// - over `u` in `[0, 4]` the chart rectangle's mean width is `0.8`
+///   chart units and its least arm a quarter of a metre or less, inside
+///   the band, so no lever gates (or, gated, the width is `0.2` m);
+/// - over `u` in `[0, 1/4]` the chart mean width is `0.2`, its least arm
+///   (along `v`) under a metre and its larger (along `u`) about four.
+///
+/// *Breaks if* the area is metered with no lever (`0.8` on the first
+/// chart), or by the larger arm (`0.56` or more on the second).
+#[test]
+fn a_stretched_charts_face_is_metered_by_its_least_arm() {
+    let band = |zero, escalate| geom_core::Band::new(zero, escalate).unwrap();
+    for span in [4.0, 0.25] {
+        let (body, top) = cube_with_top_over(span);
+        assert_eq!(
+            super::chart_side(&body, top, band(0.02, 0.03)),
+            Ok(Sign::Positive),
+            "u over [0, {span}]: well under its width"
+        );
+        let read = super::chart_side(&body, top, band(0.3, 0.35));
+        assert!(
+            matches!(read, Err(ChartSideUnread::Thin | ChartSideUnread::NoLever)),
+            "u over [0, {span}]: thinner than the band in metres, got {read:?}"
+        );
+    }
+}
