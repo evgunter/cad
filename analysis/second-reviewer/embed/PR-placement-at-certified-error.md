@@ -11,3 +11,4 @@
 - R1 (Fable): `session_018u3gVGAysx2d6PNSaCxF7F`, configured `claude-fable-5-2`, dispatched 2026-12-20T08:55:12Z.
 - R2 (Fable, arm FF, a separate agent): `session_018u3gVK6CEB2p3G6DLeTxCk`, configured `claude-fable-5-2`, dispatched 2026-12-20T08:55:15Z.
 - The two were dispatched concurrently on the same frozen head.
+- R1 delivered 2026-12-20T09:56Z: APPROVE-WITH-FIXES, no MAJOR. Verbatim at `PR-placement-at-certified-error/R1-report.md`. Adjudication waits for R2 (concurrent pair).
