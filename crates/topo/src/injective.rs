@@ -8560,7 +8560,8 @@ fn present_plane<'a>(
         // **The vertex spelled once, from what the pair shares**: a shared
         // corner edge's own end, else the stored vertex where only it is
         // shared, so a separator anchored on that cell reads the corner off
-        // its own anchor ([`corner_on_its_anchor`]); else `e1`'s end.
+        // its own anchor ([`corner_on_its_anchor`]); else, and wherever tier
+        // 3 holds no end pin of either edge at the vertex, `e1`'s end.
         //
         // **The sliver past a rim not spelled from it**
         // (`work/embed/the-two-edge-frame-concedes-an-unstated-sliver-past-its-second-rim.md`).
@@ -8595,7 +8596,14 @@ fn present_plane<'a>(
                 pin: facts.and_then(|f| f.pin(r, vtx)),
             }
         };
+        // Spelled off `e1` only where tier 3 holds both edges' end pins at
+        // the vertex: the sliver a spelling moves onto the other rim is
+        // bounded by them, each decided within ε by check 2. Elsewhere,
+        // `e1`'s end, where a miss between the two ends shows in the
+        // corner's own value.
+        let pinned = facts.is_some_and(|f| f.pin(r1, vtx).is_some() && f.pin(r2, vtx).is_some());
         let (o, from) = if near_edges.contains(&e1)
+            || !pinned
             || !near_vertices.contains(&vtx) && !near_edges.contains(&e2)
         {
             (o, through(r1))

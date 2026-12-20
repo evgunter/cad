@@ -505,9 +505,24 @@ fn floor(gap: f64, lift: f64) -> (Surface<Interval>, Boundary) {
         crate::validate::vertex_on_plane(&mut kept, (face(1), v), p, &surface, band());
     }
     let read = Facts::of(&kept, face(1), &[], &BTreeMap::new());
+    // Each rim's end pins as check 2 would hold them: its ends' distances
+    // from the vertices they end at, read here off the fixture's points.
+    let pins = boundary
+        .edges
+        .iter()
+        .map(|r| {
+            let (line, (t0, t1)) = r.arc.as_ref().expect("a carrier");
+            let pin = |t: Interval, v: VertexKey| {
+                let gap = (line.eval(t) - boundary.vertices[&v]).norm();
+                geom_brep::Recorded::stated(gap, geom_brep::DecidedBy::Value)
+            };
+            (r.key, [pin(*t0, r.ends[0]), pin(*t1, r.ends[1])])
+        })
+        .collect();
     let facts = boundary.facts.as_mut().expect("the fixture's runs");
     facts.on_plane = on_plane;
     facts.vertices_on_plane = read.vertices_on_plane;
+    facts.end_pins = pins;
     (surface, boundary)
 }
 
