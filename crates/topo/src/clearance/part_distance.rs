@@ -799,6 +799,8 @@ fn read_with(
     let mut cuts = 0u32;
     // The idle cuts in a row ([`STALL_CUTS`]).
     let mut idle = 0u32;
+    let stall = review::stall(stall);
+    let mut best = (f64::NEG_INFINITY, f64::INFINITY);
     loop {
         if let Some(h) = high
             && !past_the_band(hi(h), band)
@@ -827,6 +829,16 @@ fn read_with(
         // **The stall** ([`STALL_CUTS`]): the low end in the band, and
         // that many idle cuts in a row. Read at the band, never at the
         // budget.
+        if review::mutant("idle_old") {
+            // The reviewed head's idle: neither end of the bracket moved.
+            if low > best.0 || high_at < best.1 {
+                best = (best.0.max(low), best.1.min(high_at));
+                *longest = (*longest).max(idle);
+                idle = 0;
+            } else {
+                idle += 1;
+            }
+        }
         if idle >= stall {
             return Read::AtBand((low, high_at));
         }
@@ -882,7 +894,8 @@ fn read_with(
         // end or takes one pair off those tied at the least low.
         let paid = high.map_or(f64::INFINITY, hi) < high_at
             || live[kept..].iter().all(|p| p.low > pair.low);
-        if paid {
+        if review::mutant("idle_old") {
+        } else if paid {
             *longest = (*longest).max(idle);
             idle = 0;
         } else {
@@ -935,6 +948,9 @@ pub(crate) enum Split {
     )
 )]
 pub(crate) fn head_level(band: Band) -> f64 {
+    if review::mutant("level_band") {
+        return band.escalate();
+    }
     band.escalate() + band.zero()
 }
 
@@ -964,10 +980,18 @@ pub(super) fn split(
     });
     let start = heads[0].map_or(span.0, |h| h.reached);
     let end = heads[1].map_or(span.1, |h| h.reached);
-    let split = if start < end {
+    let split = if review::mutant("norest_always")
+        || (review::mutant("norest_near") && heads.iter().flatten().count() == 2)
+    {
+        Split::NoRest
+    } else if start < end || (review::mutant("rest_on_touch") && start <= end) {
         Split::Rest {
             span: (start, end),
-            stops: heads.map(|h| h.and_then(|h| h.stop)),
+            stops: if review::mutant("stops_dropped") {
+                [None, None]
+            } else {
+                heads.map(|h| h.and_then(|h| h.stop))
+            },
         }
     } else {
         Split::NoRest
@@ -1095,12 +1119,15 @@ fn piece_within(
     level: f64,
     band: Band,
 ) -> bool {
+    if review::mutant("head_never_stops") {
+        return true;
+    }
     let within = |d: Interval| hi(d) <= level;
     // from_f64: concrete — a parameter place the reading chose, an exact f64
     let at = |t: f64| carrier.eval(Interval::from_f64(t));
     let (q0, q1, mid) = (at(t0), at(t1), at(geom::mid_param(t0, t1)));
     let station = station_near(w, &mid, region, band);
-    if carrier.as_line().is_some() {
+    if carrier.as_line().is_some() || review::mutant("convex_any") {
         let both = |x0: &Point3<Interval>, x1: &Point3<Interval>| {
             within(separation(&q0, x0)) && within(separation(&q1, x1))
         };
@@ -1133,9 +1160,11 @@ fn piece_within(
             let u = (f0.0.min(f1.0), f0.0.max(f1.0));
             let v = (f0.1.min(f1.1), f0.1.max(f1.1));
             let inside = |(a, b): (f64, f64), (r0, r1): (f64, f64)| r0 <= a && b <= r1;
-            if inside(u, w.root.u)
-                && inside(v, w.root.v)
-                && region.ask(w, (w.cell_on)(u, v)) == CellRegion::Inside
+            if review::mutant("carrier")
+                || review::mutant("carrier_cell")
+                || (inside(u, w.root.u)
+                    && inside(v, w.root.v)
+                    && region.ask(w, (w.cell_on)(u, v)) == CellRegion::Inside)
             {
                 let at = |(u, v): (f64, f64)| w.surface.point_jet(u, v).point;
                 if both(&at(f0), &at(f1)) {
@@ -1152,6 +1181,11 @@ fn piece_within(
         _ => carrier.eval(Interval::from_bounds(t0, t1)),
     };
     let reach = hi(separation(&enc, &mid));
+    let reach = if review::mutant("reach_half") {
+        0.5 * reach
+    } else {
+        reach
+    };
     let near = boundary
         .vertices
         .values()
@@ -1196,7 +1230,12 @@ fn foot_on(
     let d = b - a;
     let dd = d.dot(d);
     let f = if dd > 0.0 {
-        ((p.map(mid) - a).dot(d) / dd).clamp(0.0, 1.0)
+        let f = (p.map(mid) - a).dot(d) / dd;
+        if review::mutant("foot_unclamped") {
+            f
+        } else {
+            f.clamp(0.0, 1.0)
+        }
     } else {
         0.5
     };
@@ -1213,7 +1252,12 @@ fn foot_on(
         if !(g.is_finite() && g > 0.0) {
             break;
         }
-        let next = (t - (c - target).dot(dc) / g).clamp(t0.min(t1), t0.max(t1));
+        let next = t - (c - target).dot(dc) / g;
+        let next = if review::mutant("foot_unclamped") {
+            next
+        } else {
+            next.clamp(t0.min(t1), t0.max(t1))
+        };
         if !next.is_finite() {
             break;
         }
@@ -1242,8 +1286,10 @@ fn station_near(
 ) -> Option<Point3<Interval>> {
     let (u, v) = foot_uv(w, p, band).unwrap_or_else(|| nearest_in(w.surface, w.root, p));
     let inside = (w.root.u.0..=w.root.u.1).contains(&u) && (w.root.v.0..=w.root.v.1).contains(&v);
-    (inside && region.station(w, (u, v)) == Some(FaceContainment::In))
-        .then(|| w.surface.point_jet(u, v).point)
+    (review::mutant("carrier")
+        || review::mutant("carrier_station")
+        || (inside && region.station(w, (u, v)) == Some(FaceContainment::In)))
+    .then(|| w.surface.point_jet(u, v).point)
 }
 
 /// **The chart place of `p`'s foot on the face's carrier**, where the
@@ -1286,6 +1332,23 @@ fn foot_uv(w: &FaceRead<'_>, p: &Point3<Interval>, band: Band) -> Option<(f64, f
 /// bound over rounds that each rebuild the whole object, at a patience
 /// of two; this reading keeps two ends and cuts one pair a round.
 pub(crate) const STALL_CUTS: u32 = 256;
+
+/// REVIEW PROBE (PR 9669 R1 delta): runtime switches. Not for merge.
+pub(crate) mod review {
+    use std::sync::OnceLock;
+
+    pub(crate) fn mutant(name: &str) -> bool {
+        static M: OnceLock<String> = OnceLock::new();
+        M.get_or_init(|| std::env::var("REVIEW_MUTANT").unwrap_or_default()) == name
+    }
+
+    /// REVIEW_STALL overrides the stall's cuts wherever they are passed.
+    pub(crate) fn stall(n: u32) -> u32 {
+        static N: OnceLock<Option<u32>> = OnceLock::new();
+        N.get_or_init(|| std::env::var("REVIEW_STALL").ok().and_then(|v| v.parse().ok()))
+            .unwrap_or(n)
+    }
+}
 
 /// **What the wholeness search came to** ([`a_point_clear_of`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
