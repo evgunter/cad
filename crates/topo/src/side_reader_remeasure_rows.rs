@@ -8,7 +8,7 @@ use super::super::*;
 use super::*;
 
 /// A face's label by its stated plane normal's middle.
-fn label<T: Decide + geom_core::Bounds>(body: &Body<T>, face: FaceKey) -> String {
+fn label(body: &Body<Boxed>, face: FaceKey) -> String {
     let Some(plane) = crate::face_normal::face_plane(body, face) else {
         return format!("{face:?}");
     };
@@ -99,13 +99,8 @@ fn remeasure_census_by_itself() {
                     _ => tilted(top, TILTS[2], false, tol),
                 };
                 let band = Band::linear(tol).expect("the witness band");
-                let errors = crate::census::census_and_certify(
-                    &body,
-                    &crate::boolean::ContactRecords::default(),
-                    band,
-                    tol,
-                    None,
-                );
+                let errors =
+                    crate::census::census_and_certify(&body, &Default::default(), band, tol, None);
                 println!("REMEASURE census {name} ±{w} | {} findings", errors.len());
                 for e in errors {
                     println!(
