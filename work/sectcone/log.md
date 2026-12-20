@@ -193,6 +193,14 @@ Dual tier, letter H; draw byte 255 → arm FF (record on `analysis/second-review
 - Residue: the crossing tangency and the join's half are their own P1 items (`the-r3-march-ends-no-branch-at-a-crossing-tangency`, `the-join-reads-no-cone-apex-node-that-the-carry-marches`); the narrow oblique cone against a wall at ε 1e-6 exhausts its grades (P3, filed). SPLITDOOR's apex germ row is re-parked on the join's item.
 Seam: `ssi/*` is SSIARITH and SSIEDGE ground; note on SSIEDGE's log. (SECTCONE orchestrator)
 
+## 2026-12-17 — second batch dispatched (after PR 9527)
+- `the-r3-march-ends-no-branch-at-a-crossing-tangency` — lane `sectcone/crossing-tangency`. **Tier: dual** (`docs/SECOND-REVIEWER-PROTOCOL.md`): a new certified node claim (a Krawczyk zero of the pair's tangency, its uniqueness and node-not-touch) read by the ℝ³ march's exit and the chain's end. Letter H.
+- `the-join-reads-no-cone-apex-node-that-the-carry-marches` — lane `sectcone/join-apex-node`. **Tier: dual**: the join's node pass and the seam meridian's curved pierce place topology at a cone's apex, where a wrong placement is a wrong body. Letter H.
+- Waiting on PR 9507: `the-bar-mirrored-on-the-donuts-meridian-plane-refuses-its-departure-at-every-eps` and U3 of `conic-germ-pairs-rank-by-the-frames-turn-not-the-foot-parameter` go next. The two lanes above touch `ssi/*` and `topo` `boolean/node.rs` respectively; they share no file.
+
+## 2026-12-18 — third batch dispatched
+- `the-bar-mirrored-on-the-donuts-meridian-plane-refuses-its-departure-at-every-eps` — lane `sectcone/mirrored-bar`. **Tier: single, FULL** (Fable 5.2): a regression from PR 9507 at the default ε and 1e-6; measure first which side owes the fix (the meridian circles' chart reading, or the presentation of a cell past a shared edge, EMBED's). Letter M.
+- U3, `the-plane-cone-conic-pairs-on-the-section-value` (new unit, plane × cone alone) — lane `sectcone/plane-cone-on-the-value`. **Tier: single, FULL** (Fable 5.2), as U1 and U2. Letter M. Cut: the turn lane's deletion and the conic edge's foot ordering are U4, filed when U3 lands.
 ## 2026-12-17 — PR 9560 (join-apex-node): a cone's apex on a curved face reads the section node
 Lane `sectcone/join-apex-node` (Opus 5.5), item `the-join-reads-no-cone-apex-node-that-the-carry-marches`, closed by this PR.
 - Measure first: on main, every general cone × ball pose through the apex refused at `vtxfac`'s curved-apex gate (`CurvedBooleanUnsupported`). The item's pinned pose, the ball's normal square to the seams, refused earlier, at the seam's unsettled touch on the ball.
@@ -224,6 +232,13 @@ Dual tier, letter H; draw byte 244 → arm FO (record on `analysis/second-review
 - `gate ok` on `cc354d3924` (50234031049): red only on the filed main-red `offer_rows::every_withdrawn_tolerance_stays_withdrawn`.
 Seam: `ssi/*` is SSIARITH and SSIEDGE ground; the seam note is on SSIEDGE's log. `topo` `boolean/node.rs` gains one block in `mint_nodes` (shared ground; PR 9560 edits the apex readers in the same file). (SECTCONE orchestrator)
 
+## 2026-12-18 — PR 9577 (mirrored bar): the presentation, not the meridian circles
+Lane `sectcone/mirrored-bar`, row `the-bar-mirrored-on-the-donuts-meridian-plane-refuses-its-departure-at-every-eps` (closed by this PR).
+- **Trace.** The band's chart window is the same on PR 9507's base and on main. What moved is the walk's first cut: main's meridian `u = 3π` is enclosed tighter (`1.4e-14` against `1.8e-14`), so `corner_cut` reads the reflex corner and cuts on the line's far bound. The off-face half's cells at the convex vertex on `v = π/2` then read the parallel's edge, stored starting a rounding inside them, as reaching them, and refuse at every depth. With `corner_cut` off, both ops embed. SECTCONE's side holds the better enclosure, so nothing there to fix.
+- **Fix (EMBEDCHART's ground, `topo/src/injective.rs`).** `reaching_ranges`: a near line's edge leaving a vertex, by key, of a line the cell lies outside of, onto that line's face side, is read from that line's face-side bound (the joint concession, as `run_on` reads it). Two unit rows; three named mutants each turn a row red.
+- **Rows.** `the_bar_on_the_meridian_plane_at_interval` pins the mirrored two at 1e-12 alone (`mirrored_and_tight`). The same reading frees one more pin in the file: the notched half donut's `T − P` embeds at `Interval` in every pose but the mirrored at 1e-12 (it refused in four poses at every ε: EMBEDSMOOTH's open joint-reading row, noted there). (Corrected 2026-12-20: this entry also credited the fix with the coaxial seam's `B − A` as built and non-dyadic at 1e-12; main had already re-pinned that at PR 9507's reading, `d8e78194d50`, and EMBED's 1e-12 row's note is corrected to say so.)
+- **Filed.** GREEN `main-red-the-endpoint-census-reads-sectcones-ruling-and-ssi-reads-unpinned` (P2): the endpoint census is red on main for PRs 9527 and 9559's reads.
+Seam: `topo/src/injective.rs` is EMBEDCHART's; notes on EMBEDCHART's and EMBED's logs, and on EMBEDSMOOTH's row and EMBED's 1e-12 row. (SECTCONE mirrored-bar lane)
 
 ## 2026-12-18 — PR 9560 (the join reads a cone's apex node): dual review, fix pass, merge
 Dual tier, letter H; draw byte 86 → arm FO (record on `analysis/second-reviewer/sectcone-join-apex-node`). The row is `docs/second-reviewer-log/rows/PR-9560.md`, this PR's last commit.
@@ -232,3 +247,11 @@ Dual tier, letter H; draw byte 86 → arm FO (record on `analysis/second-reviewe
 - **Decided (orchestrator):** a face pair at the gate that no door read at all stays a `JoinDesync`: every pair reaching the gate has been read by some door, so its absence is an invariant break, not a limit.
 - `gate ok` on the fix pass's head `91c5a83874` (50222852409): red only on the filed main-red `offer_rows::every_withdrawn_tolerance_stays_withdrawn`.
 Seam: `topo` `boolean/{node,vtxfac,zip,join}.rs` and `chord_join.rs` (HONEJOIN; seam note on its log); PR 9559 added one block to `mint_nodes` in the same file, merged before this. (SECTCONE orchestrator)
+
+## 2026-12-20 — PR 9577 (mirrored bar): single review, fix pass
+Single tier, FULL (Fable), letter M.
+- The review on `dacdcaf9b6`: APPROVE-WITH-FIXES; 1 MAJOR, 3 MINOR, 2 NOTE; rubric 3/3/2; about 5 h. The MAJOR: the coaxial seam's 1e-12 pin did not move for `reaching_ranges` (main re-pinned it in `d8e78194d50`, at PR 9507's reading; no seam cell at 1e-12 where the stop changes a verdict). The MINORs: the stop's turn-round leg, wrap and high side pinned by no row; doc wording ("nothing here compares them" over a `max`, "the touch" for any line the cell lies past, `corner_cut`'s module, the README's lift row). The NOTEs: the stop trusts the key with no bound; it is not gated on `Lines::joined`.
+- Fix pass (lane `sectcone/mirrored-bar`): main merged; the seam's attribution corrected in the test doc, EMBED's 1e-12 row, EMBED's, EMBEDCHART's and this log, the item and the body. The stop is read only where the edge's stored end meets the line's enclosure (the review's probe E1 a leg of the convex row). The convex row pins both corners on both sheets (rounding `4·few_ulps(3 + 2π)`); a new row pins the stop's clip a turn round. `line_ranges` is `reaching_ranges` with no line. Mutants M1–M8 each turn a named row red. The README's lift row is Ev's ratified text (PR 7991) and is left unchanged; that question goes to the orchestrator. The census pin is main's plus six (441); the GREEN census row this PR filed is closed (main re-took those pins).
+- Probes on `03202f5449` (presentation rows and the slow-set reflex-corner rows): 516/516 at 1e-6 (50685502099), 1e-9 (50685504096) and 1e-12 (50685506284).
+- `gate ok` on `03202f5449` (CI 50685380873): red only on the slow set's endpoint census, main's open GREEN `main-red-the-endpoint-census-moved-in-seven-geom-brep-and-topo-files-at-eb7d6574d6` (`injective.rs` 456 against 441, of which main's own 15; `geom-core/src/sym.rs` unlisted). `test (kernel)` green (9886, 5362, 5362 and 17 tests); `closure` and `merge ref` green.
+Seam: `topo/src/injective.rs` is EMBED's family's; fix-pass notes on EMBEDCHART's and EMBED's logs. (SECTCONE mirrored-bar lane)
