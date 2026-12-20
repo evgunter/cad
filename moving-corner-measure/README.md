@@ -149,3 +149,24 @@ The leaf's motion is `Δh` = 0.0234 / 0.0059. Both parts are each about one to t
 motions wide, so the corner value is the sum of two independent widths even where
 the corner is read off the listed edge: the line's point `L_e` against `q`, and
 the cap frame's map of the chart corner against `L_e`.
+
+## The restricted switches on the V notch and the slot (`round-hole/s-switch-*`)
+
+`round-hole/instrument-s2.patch` (on `f4ef9708fc`: instrument5, the S modes, the
+notch and slot probes). It does not carry `CAD_WIM_CAP`. Per ask: verdict, time.
+
+| family | S1 | S2 | S3 | S2 ∪ S3 |
+|---|---|---|---|---|
+| notch Down `[0.5, 0.501]` | Pairs 1v1/7v1, 40.3 s | Pairs 1v1/7v1, 40.6 s | Pairs 2v1/6v1, 52.5 s | Embedded, 0.16 s |
+| notch Corner | killed for memory (8.5 GB, the crossing search) | killed for memory (8.4 GB) | Pairs 1v1/6v1, 32.1 s | Embedded, 0.18 s |
+| notch Right | Pairs 1v1/7v1, 36.6 s | Pairs 1v1/7v1, 31.6 s | Pairs 1v1/7v1, 40.9 s | Embedded, 0.17 s |
+| slot pose 0 `[0.999, 1.001]` | Pairs 1v1/6v1, 32.1 s | Pairs 2v1/7v1, 30.9 s | Embedded, 0.18 s | Embedded, 0.16 s |
+| slot pose 1 | Pairs 1v1/6v1, 29.9 s | Pairs 2v1/7v1, 40.3 s | Embedded, 0.17 s | Embedded, 0.16 s |
+
+Failing `Zero::Point` reads per ask under S1 (`forced` marks those S1 zeroes):
+
+| ask | `about`, listed | `about`, other edge | `vertex` (other edge) | `graph` (held = false) |
+|---|---|---|---|---|
+| notch Down | 30,260 (forced) | 74,056 | 286,500 | 95,817 |
+| notch Right | 17,292 (forced) | 63,383 | 121,254 | 77,654 |
+| slot pose 0 | 47,224 (forced; 3,251 already zero) | 62,636 (5,714 zero) | 235,574 | 93,435 |
