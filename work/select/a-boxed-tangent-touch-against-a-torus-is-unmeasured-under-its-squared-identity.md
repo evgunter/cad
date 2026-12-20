@@ -1,7 +1,7 @@
 ---
 id: a-boxed-tangent-touch-against-a-torus-is-unmeasured-under-its-squared-identity
 kind: issue
-title: A boxed tangent seam against a torus is unmeasured: the touch's sum-of-squares identity doubles the torus residual's degree
+title: A boxed tangent seam against a torus stays undecided over a boxed major radius, its torus residual alone as well (the minor radius decides)
 status: open
 opened: 2026-12-20
 priority: P3
@@ -37,3 +37,25 @@ whose profile has a tangent line and arc), whose seam's limb 2 decides
 `Zero` by identity at `Sym<Interval>`: its touch decides `Zero` as well,
 or the row records the budget at which it freezes and why that is
 acceptable.
+
+## 2026-12-20: the premise corrected (PR 9656's review)
+
+The reviewer measured the torus pair directly: a plane resting on a
+torus about `z`, the seam its top circle. The row is
+`geom-brep` `a_boxed_touch_against_a_torus_decides_zero_over_its_minor_radius`,
+merged into PR 9656 and in the slow filter.
+
+- **A boxed minor radius**: the touch decides `Zero` by its identity.
+  The squared identity does not freeze there.
+- **A boxed major radius, or both radii boxed**: the touch stays
+  undecided. It is equally undecided with the torus's residual alone
+  and unsquared in place of the touch's identity, so the squaring is
+  not what stops it.
+
+So the premise above ("where limb 2's own identity discharges") does
+not hold for the major radius. The torus's own residual does not reduce
+to the zero form there (`ρ = ‖w‖` against a boxed `R`), with or without
+the second operand. What remains open is why the torus residual does
+not discharge over a boxed major radius, which is limb 2's question as
+much as the touch's. The closing test becomes: a boxed major radius
+decides `Zero` by the torus residual alone, and then by the touch.

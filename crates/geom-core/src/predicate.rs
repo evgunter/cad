@@ -3924,10 +3924,12 @@ pub trait Decide: SpanLocate {
     /// the same), so no decision read can certify a sign over it: it
     /// reaches the zero test and nothing else.
     ///
-    /// The door's callers are limb 2 and the touch, in one file
-    /// (`geom_brep::edge_nurbs`; `scripts/gates/free-identity-allowlist.sh`):
-    /// the identity is a claim about the margin, and only the limb that
-    /// formed both can make it.
+    /// The identity is a claim about the margin, so it is minted only
+    /// where both are formed: one site, limb 2's and the touch's bracket
+    /// (`geom_brep::edge_nurbs::identity_bracket`), in the one file
+    /// `scripts/gates/free-identity-allowlist.sh` admits. Who decides the
+    /// scalar it returns is free; its number is the bound, not its node's
+    /// value.
     fn free_identity<F>(self, identity: F) -> Self
     where
         F: FnOnce(&dyn Fn(Self) -> Self) -> Self,

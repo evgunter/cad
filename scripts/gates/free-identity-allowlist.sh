@@ -18,11 +18,12 @@
 # keep in view, reached here without `register_equal`. So the method
 # stays, and the files that may call it are a list a reviewer can read.
 #
-# THE SITES. `crates/geom-brep/src/edge_nurbs.rs`, both fed by
-# `free_residual`: `limb2_enclosure_as`, whose margin is the composite's
-# enclosure of the carrier's distance from the operand, and
-# `tangent_touch_limb`, whose margin is the enclosure of the pair's
-# signed separation along the carrier. The identity is the carrier's
+# THE SITE. `crates/geom-brep/src/edge_nurbs.rs` — `identity_bracket`,
+# the one call, fed by `free_residual` for its two users:
+# `limb2_enclosure_as`, whose margin is the composite's enclosure of the
+# carrier's distance from the operand, and `tangent_touch_limb`, whose
+# margin is the enclosure of the pair's signed separation along the
+# carrier. The identity is the carrier's
 # own description composed into each operand's implicit form (its frame
 # made orthonormal, as the composite reads it), with the carrier's
 # parameter free, several joined as a sum of squares. Zero as a form

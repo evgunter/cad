@@ -2372,10 +2372,11 @@ pub(crate) fn tangent_witness_limb<T: Decide + Bounds + geom_core::CertifiedEncl
 ///
 /// At an enclosure scalar the enclosure is hulled into `T` and carries,
 /// as its symbolic identity, the carrier's residual against both
-/// operands with its parameter free ([`free_residual`]): at `Sym` a carrier that lies on both surfaces for
-/// every member of the box decides `Zero` there, as limb 2 decides each
-/// distance, where the enclosure reads each operand's data through its
-/// bracket alone. At a point scalar the enclosure is the margin.
+/// operands with its parameter free ([`free_residual`],
+/// [`identity_bracket`]): at `Sym` a carrier that lies on both surfaces
+/// for every member of the box decides `Zero` there, as limb 2 decides
+/// each distance, where the enclosure reads each operand's data through
+/// its bracket alone. At a point scalar the enclosure is the margin.
 ///
 /// # Errors
 ///
@@ -2604,11 +2605,14 @@ fn identity_bracket<T: Decide>(lo: f64, hi: f64, identity: impl FnOnce(&dyn Fn(T
 /// a sum of squares, which is the zero form only where each of them is,
 /// provided every term is real at every member. Each term is built from
 /// the carrier's and the operands' data, and a root of a radicand
-/// negative at some member has no certified bracket: the net both
-/// readers read the carrier through, in the operand's frame
-/// (`pcurve_cache::Limb2Net`), refuses such data before any margin
-/// carries this identity, and a radius is decided positive where it is
-/// minted.
+/// negative at some member has no certified bracket. The identity rides
+/// only a margin whose number is the reading's own output (E12, the
+/// value side), and that reading refuses such data before it yields
+/// one: the net both readers read the carrier through, in the operand's
+/// frame (`pcurve_cache::Limb2Net`), refuses an uncertified datum, and
+/// the touch refuses a part whose signed distance does not certify
+/// ([`crate::pcurve_cache::touch_enclosure`]). A radius is decided
+/// positive where it is minted.
 ///
 /// Zero means the carrier lies on every operand at every parameter, for
 /// every member of the box: limb 2's distance is zero there, and so is
@@ -4321,8 +4325,11 @@ mod tests {
     /// squares sum to `p − p`, the zero form under the tier's `√X² = X`,
     /// while neither root is real across the box: the identity alone,
     /// on a margin `[−2, 2]`, decides `Zero` (the hazard is real). The
-    /// touch must not: red where the carrier's enclosing net stops
-    /// refusing uncertified data and the margin reaches the decision.
+    /// touch must not. Two barriers stand before the identity (the net's
+    /// refusal of an uncertified datum, the per-part check on each signed
+    /// distance) and the margin is formed only from the reading's
+    /// output, so this row is red where the touch attaches its identity
+    /// to a margin its reading did not certify.
     #[test]
     fn a_touch_over_roots_of_no_real_value_refuses_before_its_identity() {
         use geom::{Curve3, Surface};
