@@ -262,6 +262,17 @@ fn poses() -> Vec<Pose> {
 /// A plane-faced body in `pose`: straight edges, a Newell plane on
 /// every face, every edge described as its two faces' intersection.
 fn polyhedron(corners: &[(&'static str, P)], faces: &Faces, pose: Pose) -> Built {
+    polyhedron_restated(corners, faces, pose, &|_| {})
+}
+
+/// [`polyhedron`], with `restate` run on the body once its faces are
+/// planed and before its edges are described.
+fn polyhedron_restated(
+    corners: &[(&'static str, P)],
+    faces: &Faces,
+    pose: Pose,
+    restate: &dyn Fn(&mut Built),
+) -> Built {
     let corners: Vec<(&'static str, P)> =
         corners.iter().map(|&(n, p)| (n, (pose.map)(p))).collect();
     let reversed: Vec<(&'static str, Vec<&'static str>)> = faces
@@ -283,6 +294,7 @@ fn polyhedron(corners: &[(&'static str, P)], faces: &Faces, pose: Pose) -> Built
     let spec = |a: &str, b: &str| line(pt(pos[a]), pt(pos[b]));
     let (mut built, _) = topology(&corners, &faces, &spec);
     plane_every_face(&mut built.body, tol());
+    restate(&mut built);
     describe_as_intersections(&mut built.body, tol());
     built
 }
@@ -415,6 +427,11 @@ fn the_notch(a_width: f64, pose: Pose) -> Built {
 /// to `(1, a, a·t)`, so the narrow end meets the shared edge at one
 /// end and hangs over `P` at the other; `T` holds that tapering edge.
 fn the_taper(a_width: f64, pose: Pose) -> Built {
+    the_taper_restated(a_width, pose, &|_| {})
+}
+
+/// [`the_taper`], with `restate` run as [`polyhedron_restated`] runs it.
+fn the_taper_restated(a_width: f64, pose: Pose, restate: &dyn Fn(&mut Built)) -> Built {
     let (t, a, h) = slope(a_width);
     // T's plane through P0, S4, T1; T0 at x = 0, y = 1 on it.
     let s4 = [1.0, a, a * t];
@@ -424,7 +441,7 @@ fn the_taper(a_width: f64, pose: Pose) -> Built {
         s4[2] * t1[0] - s4[0] * t1[2],
         s4[0] * t1[1] - s4[1] * t1[0],
     ];
-    polyhedron(
+    polyhedron_restated(
         &[
             ("P0", [0.0, 0.0, 0.0]),
             ("P1", [2.0, 0.0, 0.0]),
@@ -446,6 +463,7 @@ fn the_taper(a_width: f64, pose: Pose) -> Built {
             ("back", &["P3", "T0", "T1", "S3", "S2", "P2"]),
         ],
         pose,
+        restate,
     )
 }
 
@@ -1328,4 +1346,151 @@ fn a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness() {
         open.is_none(),
         "the split top 0.3 open at {SCALAR}: {open:?}"
     );
+}
+
+/// **The taper's control with `P`'s chart turned**: as built, `P`'s
+/// plane restated with its seam turned `turn` radians about its normal
+/// before its edges are described.
+fn the_taper_charted(turn: f64) -> Built {
+    the_taper_restated(clear(), POSES[0], &|built: &mut Built| {
+        let p = built.faces["P"];
+        let Some(geom::Surface::Plane { frame }) =
+            built.body.face(p).unwrap().surface().ok().cloned()
+        else {
+            unreachable!("P is a plane")
+        };
+        let (c, s) = (T::from_f64(turn.cos()), T::from_f64(turn.sin()));
+        let u = frame.u_ref() * c + frame.v_ref() * s;
+        let turned = geom::Frame::new(frame.origin(), frame.axis(), u);
+        built
+            .body
+            .set_face_surface(
+                p,
+                FaceSurface::New {
+                    surface: geom::Surface::Plane { frame: turned },
+                    sense: geom_brep::FaceSense::ALONG,
+                },
+            )
+            .unwrap();
+    })
+}
+
+/// The edge between two named corners.
+fn edge_named(built: &Built, a: &str, b: &str) -> EdgeKey {
+    let (a, b) = (built.vertices[a], built.vertices[b]);
+    built
+        .body
+        .edges()
+        .map(|(e, _)| e)
+        .find(|&e| {
+            let (s, t) = crate::query::edge_ends(&built.body, e);
+            (s, t) == (a, b) || (s, t) == (b, a)
+        })
+        .expect("an edge between the two")
+}
+
+/// **The head of `S`'s edge from `P0` to `S4` against `P`**: how far
+/// along the edge from `P0` it reached, as a length, with where it
+/// stopped and the cuts it made.
+fn tapers_head(built: &Built) -> (f64, Option<crate::clearance::Within>, u64) {
+    use crate::clearance::RestsOf as _;
+    let edge = edge_named(built, "P0", "S4");
+    let _ = crate::clearance::head_cuts();
+    let [reads, _] = built
+        .body
+        .rests_of([built.faces["S"], built.faces["P"]], band_of())
+        .unwrap();
+    let cuts = crate::clearance::head_cuts();
+    let read = reads
+        .iter()
+        .find(|r| r.edge == edge)
+        .expect("the edge from P0 is a rest of S against P");
+    let from_p0 = crate::query::edge_ends(&built.body, edge).0 == built.vertices["P0"];
+    let (head, length) = if from_p0 {
+        (
+            read.heads[0],
+            read.heads[0].map(|h| h.reached - read.span.0),
+        )
+    } else {
+        (
+            read.heads[1],
+            read.heads[1].map(|h| read.span.1 - h.reached),
+        )
+    };
+    (length.unwrap_or(0.0), head, cuts)
+}
+
+/// The band as a [`Band`].
+fn band_of() -> Band {
+    Band::linear(tol()).unwrap()
+}
+
+/// **Where the taper's edge from `P0` leaves the head's level**: its
+/// height over `P` is its distance to `P` (its feet lie in `P`), linear
+/// along it, so the level is reached at `level · |S4| / S4.z`.
+fn tapers_leave() -> f64 {
+    let (t, a, _) = slope(clear());
+    let s4 = [1.0, a, a * t];
+    let length = (s4[0] * s4[0] + s4[1] * s4[1] + s4[2] * s4[2]).sqrt();
+    crate::clearance::head_level(band_of()) * length / s4[2]
+}
+
+/// **The taper's head reaches where its edge leaves the level, in a few
+/// cuts.** The taper's control ([`the_taper`] at [`clear`], as built and
+/// turned about a generic axis): `S`'s edge from `P0` to `S4` runs a
+/// thousandth of a radian in plan from `P`'s edge `P0P1` and rises off
+/// `P`, so its feet on `P` lie in a thin sliver beside that edge, and its
+/// distance to `P` is its height ([`tapers_leave`]). Its head from `P0`
+/// is read by the vertex `P0`, then the edge `P0P1`, then the surface
+/// stratum, each piece's feet decided inside `P` by the placement. Red
+/// where the head stops short of nine tenths of the leave (the surface
+/// stratum not read in the sliver: the head stops near `1.1e-5`), reads
+/// past it (a point claimed within the level that is not), or makes more
+/// than a quarter of the budget's cuts (a piece decided only about as
+/// long as a thousandth of its place: the budget, 4096, spent near
+/// `0.003`). It makes about 310, most of them cutting to the floor at
+/// its leave.
+#[test]
+fn the_tapers_head_reaches_where_its_edge_leaves_the_level() {
+    let leave = tapers_leave();
+    for pose in [POSES[0], POSES[1]] {
+        let built = the_taper(clear(), pose);
+        let (reached, head, cuts) = tapers_head(&built);
+        let what = format!("{} at {SCALAR}, ε {}", pose.name, tol().eps());
+        assert!(
+            reached >= 0.9 * leave,
+            "{what}: the head reached {reached:e} of a leave at {leave:e}: {head:?}"
+        );
+        assert!(
+            reached <= 1.01 * leave,
+            "{what}: the head read past its leave {leave:e}: {reached:e}"
+        );
+        assert!(cuts <= 1024, "{what}: the head made {cuts} cuts");
+    }
+}
+
+/// **The taper's heads, measured** (as built, turned about a generic
+/// axis, and with `P`'s chart turned 45°): each one's reach against its
+/// leave, its stop and its cuts. Ignored: it asserts nothing.
+#[test]
+#[ignore = "a measurement: prints the taper's heads"]
+fn the_tapers_heads_measured() {
+    let leave = tapers_leave();
+    let bodies = [
+        ("as built", the_taper(clear(), POSES[0])),
+        ("turned", the_taper(clear(), POSES[1])),
+        (
+            "P's chart at 45°",
+            the_taper_charted(core::f64::consts::FRAC_PI_4),
+        ),
+    ];
+    for (what, built) in &bodies {
+        let start = std::time::Instant::now();
+        let (reached, head, cuts) = tapers_head(built);
+        println!(
+            "TAPER {what} at {SCALAR}: reached {reached:e} of {leave:e} ({:.3}), {head:?}, {cuts} cuts, {:.3} s",
+            reached / leave,
+            start.elapsed().as_secs_f64()
+        );
+    }
 }

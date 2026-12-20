@@ -480,6 +480,7 @@ fn the_hand_over_under_placement_at_certified_error() {
         ("neck 0.5 band", neck::<T>(0.5 * k).body),
     ];
     let summary = |name: &str, how: &str, lines: &[RestLine]| {
+        let head_cuts = crate::clearance::head_cuts();
         let mut outcomes = std::collections::BTreeMap::<String, usize>::new();
         let mut two = std::collections::BTreeMap::<String, usize>::new();
         let (mut heads, mut rests, mut rests2) = (0.0, 0.0, 0.0);
@@ -534,12 +535,14 @@ fn the_hand_over_under_placement_at_certified_error() {
             }
         }
         println!(
-            "TABLE {name} {how} at {SCALAR}: {} rests {outcomes:?}; heads {heads:.3} s; rests {rests:.3} s; \
-             from two bands {two:?} {rests2:.3} s; cuts [inside far, near, fringe far, near] {cuts:?}",
+            "TABLE {name} {how} at {SCALAR}: {} rests {outcomes:?}; heads {heads:.3} s, {head_cuts} cuts; \
+             rests {rests:.3} s; from two bands {two:?} {rests2:.3} s; \
+             cuts [inside far, near, fringe far, near] {cuts:?}",
             lines.len()
         );
     };
     for (name, body) in &bodies {
+        let _ = crate::clearance::head_cuts();
         summary(name, "wired", &rest_census(body, band()));
     }
     if SCALAR == "f64" {
@@ -549,6 +552,7 @@ fn the_hand_over_under_placement_at_certified_error() {
             0.2,
             1.5,
         );
+        let _ = crate::clearance::head_cuts();
         summary("control tongue", "wired", &rest_census(&t.body, band()));
     }
 }

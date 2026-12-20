@@ -459,6 +459,49 @@ pub(crate) use part_distance::Within;
 #[cfg(test)]
 pub(crate) use part_distance::head_level;
 
+/// The heads' cuts on this thread since the last call (test builds;
+/// [`part_distance::probe`]).
+#[cfg(test)]
+pub(crate) fn head_cuts() -> u64 {
+    part_distance::probe::head_cuts()
+}
+
+/// **Whether every point of `carrier` over `t` is within `level` of the
+/// face `face`, by the head's reading** (test builds): one piece read
+/// against the face's window as a head reads it, with no cut.
+#[cfg(test)]
+pub(crate) fn piece_within_of(
+    body: &Body<f64>,
+    face: FaceKey,
+    carrier: &geom::Curve3<Interval>,
+    t: (f64, f64),
+    level: f64,
+    band: Band,
+) -> Result<bool, EngineRefusal> {
+    let y = window_of(body, face, Which::Second, None)?;
+    let mut memo = RegionMemo::at(band);
+    let mut locals = LocalMemo::default();
+    let mut read = |of: &FaceRead<'_>, ask: RegionAsk| match ask {
+        RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(of.side_b, 0, &y, cell)),
+        RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(of.side_b, 0, &y, uv)),
+        RegionAsk::Near(near, uv) => RegionAnswer::Cell(memo.near(of.side_b, 0, &y, &near, uv)),
+        RegionAsk::Part(cell, enc, band) => {
+            RegionAnswer::Part(part_gap(&mut locals, (of.side_b, 0), &y, cell, enc, band))
+        }
+    };
+    let mut regions = Regions { read: &mut read };
+    let keyed = crate::injective::near_run::Keyed::of(&y.boundary);
+    Ok(part_distance::piece_within(
+        carrier,
+        t,
+        &y.face_read(true),
+        &keyed,
+        &mut regions,
+        level,
+        band,
+    ))
+}
+
 /// Each face's [`RestRead`]s against the other.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) type RestReads = Vec<RestRead>;
