@@ -251,3 +251,5 @@ mod m10_10_r2_probes;
 mod polar_enclosure_contains_the_polar_factor;
 #[path = "shape_report_render_budget.rs"]
 mod shape_report_render_budget;
+#[path = "review_door_bracket_members.rs"]
+mod review_door_bracket_members;

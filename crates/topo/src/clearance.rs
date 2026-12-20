@@ -6272,12 +6272,24 @@ fn pair_chart<T: Decide + CertifiedBounds>(
         return Default::default();
     };
     let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
+    // REVIEW ONLY (PR 9639's reviewer): mutants switched by REVIEW_MUTANT.
+    let mutant = injective::review_mutant();
     let read = |x: T| {
+        if mutant == "door_off" {
+            return None;
+        }
         x.door_bracket()
             .map(|(lo, hi)| Interval::from_bounds(lo, hi))
     };
     let chart = |t: T| {
-        let d = carrier.eval(t) - origin;
+        let d = if mutant == "origin_dropped" {
+            carrier.eval(t) - geom_core::Point3::origin()
+        } else {
+            carrier.eval(t) - origin
+        };
+        if mutant == "uv_swapped" {
+            return [read(d.dot(v_ref)), read(d.dot(u_ref))];
+        }
         [read(d.dot(u_ref)), read(d.dot(v_ref))]
     };
     [chart(t0), chart(t1)]

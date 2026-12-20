@@ -626,11 +626,18 @@ impl Rim {
             let d = p - origin;
             Point2::new(met(d.dot(u_ref), u), met(d.dot(v_ref), v))
         };
+        let swap = usize::from(review_mutant() == "swap_ends");
         Some([
-            chart(carrier.eval(*t0), self.pair_chart[0]),
-            chart(carrier.eval(*t1), self.pair_chart[1]),
+            chart(carrier.eval(*t0), self.pair_chart[swap]),
+            chart(carrier.eval(*t1), self.pair_chart[1 - swap]),
         ])
     }
+}
+
+/// REVIEW ONLY: the mutant this process runs under (`REVIEW_MUTANT`).
+pub(crate) fn review_mutant() -> &'static str {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("REVIEW_MUTANT").unwrap_or_default())
 }
 
 /// **`x` met with a pair-level reading of the same real** (a chart
@@ -638,6 +645,16 @@ impl Rim {
 /// `x` where there is none, or where the two miss, which two enclosures
 /// of one real do not.
 fn met(x: Interval, pair: Option<Interval>) -> Interval {
+    // REVIEW ONLY (PR 9639's reviewer): mutants switched by REVIEW_MUTANT.
+    let pair = match review_mutant() {
+        "lifted_alone" => return x,
+        "pair_alone" => return pair.unwrap_or(x),
+        "pair_point" => pair.map(|e| {
+            let m = 0.5 * (e.lo() + e.hi());
+            Interval::from_bounds(m, m)
+        }),
+        _ => pair,
+    };
     pair.and_then(|e| {
         let (lo, hi) = (x.lo().max(e.lo()), x.hi().min(e.hi()));
         (lo <= hi).then(|| Interval::from_bounds(lo, hi))

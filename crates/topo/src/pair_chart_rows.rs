@@ -199,3 +199,7 @@ fn at_f64_and_interval_no_chart_is_read_at_the_pair() {
         )));
     }
 }
+
+#[cfg(test)]
+#[path = "review_pair_chart_probe.rs"]
+mod review_pair_chart_probe;
