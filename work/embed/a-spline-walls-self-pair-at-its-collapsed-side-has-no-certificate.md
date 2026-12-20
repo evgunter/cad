@@ -2,10 +2,13 @@
 id: a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate
 kind: issue
 title: A spline wall against itself at its collapsed side has no certificate, so every pinned-corner and lune loft refuses CollapsedChart at the at-rest gate
-status: open
+status: closed
 opened: 2026-12-07
 priority: P1
 cost: H
+pr: 9654
+branch: embed/collapsed-side-certificate
+closed: 2026-12-20
 refs: [a-whole-patch-with-a-placed-collapsed-side-is-presented-as-a-plain-rectangle, a-pinned-corner-lofts-walls-read-as-crossing-at-distance-zero]
 ---
 
