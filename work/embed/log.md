@@ -2099,3 +2099,18 @@ still calls the bar less the ring untraced — the carrier moves it.
   - The slot row reads Embedded on main too. It is kept as a pin.
   - **Review tier: dual, letter H** (a concurrent pair under `docs/SECOND-REVIEWER-PROTOCOL.md`).
   - Why H: it moves the margin every chart-cell placement decides at. A margin narrower than the trim's true error places a cell wrong, which is a silent wrong Embedded, and the argument that the stored error bounds the trim is subtle (the locus band, the vertex's residuals, which edges carry one).
+
+## 2026-12-20 10:12Z — reviews in; the P0 traced; the moving corner to designers; the lap fix built (orchestrator)
+
+- **PR 9642** (placement mend): both reviews returned APPROVE-WITH-FIXES, with no wrong placement and no Embedded crossing. A 14-item fix list is with the lane.
+- **PR 9639** (the slab's pair chart): R1 returned NOT-MERGEABLE-AS-IS (`door_bracket` across a moved bracket; `pair_vertices` never written). R2 is still out.
+- **The tilted-cap P0** on main was traced by an EMBED lane.
+  - The turn is PR 8459's read door (`opens`), and the three rows' new readings are correct.
+  - The fix moves the rows' witnesses; it is being built on `embed/main-red-tilted-cap-trace`.
+- **The round hole** is a design fork: a corner that moves across a family by more than the band.
+  - Three designers are out, with first reports recorded.
+  - A measurement all three asked for is running before reconciliation.
+- **The lap fix** (`embed/section-edge-point`, 44f4ac769d) is built as its own unit.
+  - A closed row's lap is now whole laps through `reduced`'s deck shift, not a rounded float offset.
+  - The ring stays open (120 of 141 deep pairs are offered only a plane separator). The graph at the join is the next unit, stacked.
+  - **Review tier: dual, letter H**, as set at dispatch. It changes how every closed row's continuation is read in `injective`'s presentations and runs; a wrong lap reads a wrong rate, which is a silent wrong sign.
