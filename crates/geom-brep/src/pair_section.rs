@@ -3399,10 +3399,10 @@ fn pad_and_reach(
     if pieces.is_empty() {
         return Err(unread(LoopTubeRefusal::Empty));
     }
-    // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — pad_and_reach: an f64
-    //   carrier lifted to Interval to read a tube bound
+    // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — pad_and_reach: a
+    //   parameter of an f64 carrier read at Interval to read a tube bound
     let lift = <geom_core::Interval as Real>::from_computed;
-    let lifted = carrier.map_scalar(lift);
+    let lifted = geom_core::scalar_map::Included::included::<geom_core::Interval>(carrier);
     let each = pieces.iter().map(|piece| {
         let (lo, hi) = piece.span;
         let last = piece.samples.max(2) - 1;
@@ -4152,6 +4152,10 @@ impl<T: Decide> CarriedComponent<T> {
     /// [`SiteRefusal::Escalated`] where neither holds: a site past the
     /// carrier's curvature radius (the bend's refusal), or the residual
     /// in the band or past it, a witness standing off its foot.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the foot's decided step, then the carrier's end read where the step runs past it: one is spliced and the other superseded as the end decides"
+    )]
     fn foot_along(&self, p: Point3<T>, witness: (T, f64), band: Band) -> Result<T, SiteRefusal>
     where
         T: geom::StoresFoot,

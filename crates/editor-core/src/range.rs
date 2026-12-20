@@ -557,11 +557,9 @@ impl CertifiedRange {
     }
 
     /// `nominal + offset`, rounded toward the nominal: the exact sum's
-    /// rounding error (Knuth's two-sum) says which way it went.
+    /// rounding error says which way it went.
     fn inward(&self, offset: f64) -> f64 {
-        let sum = self.nominal + offset;
-        let back = sum - self.nominal;
-        let error = (self.nominal - (sum - back)) + (offset - back);
+        let (sum, error) = geom_core::exact::two_sum(self.nominal, offset);
         if offset > 0.0 && error < 0.0 {
             sum.next_down()
         } else if offset < 0.0 && error > 0.0 {

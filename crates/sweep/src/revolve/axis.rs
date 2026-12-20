@@ -315,7 +315,13 @@ impl<T: Real> AxisFrame<T> {
     /// anchors and rim centers all come from here, so every anchor of
     /// one call shares the axis bitwise).
     pub(super) fn foot3(&self, p: Point2<T>) -> Point3<T> {
-        let on_axis = self.origin_sk + self.dir_sk * self.axial(p);
+        self.foot3_at(self.axial(p))
+    }
+
+    /// The placed axis point at the axial coordinate `h`, computed on
+    /// the axis line ([`Self::foot3`]).
+    pub(super) fn foot3_at(&self, h: T) -> Point3<T> {
+        let on_axis = self.origin_sk + self.dir_sk * h;
         self.place
             .transform_point(Point3::new(on_axis.x, on_axis.y, T::zero()))
     }
@@ -485,8 +491,10 @@ pub(super) enum WallKind<T: Real> {
     },
     /// Oblique line: a cone.
     Cone {
-        /// The generator line's axis crossing, sketch coordinates.
-        apex_sk: Point2<T>,
+        /// The generator line's axis crossing, as its axial coordinate
+        /// ([`AxisFrame::axial`]): the apex is on the axis by
+        /// construction ([`AxisFrame::foot3_at`]).
+        apex_axial: T,
         /// Half-angle α ∈ (0, π/2) between axis and generator.
         half_angle: geom::HalfAngle<T>,
     },
@@ -680,7 +688,11 @@ pub(super) fn classify_segment<T: Decide>(
             if va.pinned && vb.pinned {
                 return Ok(WallClass::OnAxis);
             }
-            // Radial and axial deltas of the chord (meters).
+            // Radial and axial deltas of the wall's two stored vertices
+            // (meters), not the stride's: a collapsed run's stride holds
+            // its first member's director and misses its stored last
+            // vertex by up to the cosurface margin, and the wall of
+            // revolution passes through both vertices.
             let dr = vb.r - va.r;
             let dz = frame.axial(s.b) - frame.axial(s.a);
             let sr = classify(ClearanceDecision::LineRadial, Margin::of(dr))?;
@@ -724,9 +736,12 @@ pub(super) fn classify_segment<T: Decide>(
                 });
             }
             // Oblique: the generator crosses the axis at the affine
-            // zero of r along the chord (r is linear on a line).
+            // zero of r along the line (r is linear on a line), that
+            // fraction of the way between its two stored vertices: its
+            // height is read off the same vertices as `dr`, `dz` and the
+            // half-angle, and it stands on the axis.
             let sstar = (T::zero() - va.r) / dr;
-            let apex_sk = s.a + (s.b - s.a) * sstar;
+            let apex_axial = frame.axial(s.a) + dz * sstar;
             let half_angle =
                 geom::HalfAngle::new((dr.abs() / dz.abs()).atan()).map_err(|refusal| {
                     RevolveError::WallHalfAngle {
@@ -737,7 +752,7 @@ pub(super) fn classify_segment<T: Decide>(
                 })?;
             Ok(WallClass::Wall {
                 kind: WallKind::Cone {
-                    apex_sk,
+                    apex_axial,
                     half_angle,
                 },
                 sense: geom_brep::FaceSense::of_same_sense(!matches!(

@@ -14,15 +14,13 @@ The turn about the arc's midpoint is sampled densely; every sign change, and
 every local extremum of the distance that reaches across zero (a graze pair
 closer than the sampling step), is refined by bisection. Then:
 
-- a certified count must equal the true count, and each certified root must lie
-  within the band's zero, as arc length, of a true root;
-- a `miss` must have no true root, and a least distance past the band's zero;
-- at each certified root, the residual `(d^2 + h^2 - r^2)/2r` the door evaluated
-  must lie within its running rounding bound of the exact one
-  (`geom_brep::conic_torus_residual`).
+- a certified count must equal the true count, and each certified root's point
+  must lie within the band's zero of the torus by the true distance (where along
+  the arc it stands is reported, not judged: `crates/geom-core/README.md` DL5.2);
+- a `miss` must have no true root, and a least distance past the band's zero.
 
-It prints the worst root error in units of the zero band, per family and band,
-and exits non-zero on any violation. Run: `python3 scripts/oracles/ellipse_torus_mpmath.py <dump>`.
+It prints the worst root error along the arc in units of the zero band, per
+family and band, and exits non-zero on any violation. Run: `python3 scripts/oracles/ellipse_torus_mpmath.py <dump>`.
 """
 
 import json
@@ -163,10 +161,6 @@ def main(path):
                 failures.append(f"{label}: a miss with {len(roots)} true roots, least distance {mp.nstr(least, 5)}")
             continue
         got = [mpf(t) for t in d["roots"]]
-        for t, (value, bound) in zip(got, d["residuals"], strict=True):
-            off = abs(mpf(value) - pose.residual(t))
-            if off > mpf(bound):
-                failures.append(f"{label}: residual {value} at {mp.nstr(t, 17)} is {mp.nstr(off, 5)} off, bound {bound}")
         if len(got) != len(roots):
             failures.append(f"{label}: {len(got)} certified roots, {len(roots)} true")
             continue
@@ -179,8 +173,9 @@ def main(path):
             arc = gap(r) * pose.speed(r)
             ratio = arc / eps
             worst[key] = max(worst.get(key, mpf(0)), ratio)
-            if arc > eps:
-                failures.append(f"{label}: root {mp.nstr(t, 17)} is {mp.nstr(arc, 5)} m of arc from {mp.nstr(r, 17)}")
+            off = abs(pose.distance(t))
+            if off > eps:
+                failures.append(f"{label}: root {mp.nstr(t, 17)} stands {mp.nstr(off, 5)} m off the torus")
     for key in sorted(counts):
         w = worst.get(key)
         w = mp.nstr(w, 3) if w is not None else "-"

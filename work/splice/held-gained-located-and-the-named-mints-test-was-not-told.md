@@ -2,9 +2,10 @@
 id: held-gained-located-and-the-named-mints-test-was-not-told
 kind: issue
 title: Held gained a Located variant (PR 9508) and enclosure_mints' every_variant_of_held_is_a_named_mint was not told: main's fast set is red
-status: open
+status: closed
 opened: 2026-12-17
 priority: P1
+closed: 2026-12-19
 ---
 
 
@@ -22,3 +23,5 @@ assertion `left == right` failed: a new variant of `Held` is a new mint: name it
 - **Seen on hosted CI** for PR 8408 (the merge ref onto main's tip), job `test (kernel)`, 13,736 of 13,737 passing. Every PR's kernel job reads red on this row until it is fixed.
 
 **Owed.** Name `Located` in `HELD_MINTS`, with the search that mints its bracket, as the test's message asks. Or, if `Located` holds no bracket of its own, say so at the variant and in the test.
+
+**Closed 2026-12-19 by GREEN (PR 9609):** `Located` is named in `HELD_MINTS` with the walk that mints its slack; the test passes locally.

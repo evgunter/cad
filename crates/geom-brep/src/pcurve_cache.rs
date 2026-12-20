@@ -3991,7 +3991,7 @@ pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::Cer
     // The stored net at the certification scalar: control points, held
     // knots and weights, each through the certified enclosure of its
     // value (a lift: every point is kept).
-    let lift = |n: &NurbsCurve3<T>| n.map_scalar(cross);
+    let lift = |n: &NurbsCurve3<T>| geom_core::scalar_map::Reads::read_brackets(n);
     let chart = match image.chart {
         ProjectedChart::Plane => ProjectedChart::Plane,
         ProjectedChart::Cylinder => ProjectedChart::Cylinder,
@@ -4217,12 +4217,14 @@ fn twin_span_hulls<T: geom_core::CertifiedBounds>(
     };
     // The parts read the controls through their brackets, as the
     // composite does (`certified_coords`), and the knots and weights on
-    // their value channel: crossing the net first and reading the
-    // channel here makes the memo's input all that they read.
-    let twin_net = twin_net.map_scalar(geom_core::Interval::from_certified::<geom_core::Interval>);
+    // their value channel. The net is at `Interval`, where the bracket
+    // read is the value itself
+    // ([`geom_core::scalar_map::Reads::read_brackets`]), and the memo's key
+    // reads each control by its certified bracket, so the net as stored is
+    // all that they read.
     let (knots, weights) = (twin_net.knots_f64_interim(), twin_net.weights_f64_interim());
     let input = span_memo::Input {
-        twin_net: &twin_net,
+        twin_net,
         form: &form,
         meters,
         parts,
@@ -4989,6 +4991,28 @@ mod limb2_memo {
             .map_or(f64::NAN, |(lo, up)| if hi { up } else { lo })
     }
 
+    /// A net's knot structure and every number it holds
+    /// ([`geom_core::scalar_map::numbers`]) as its certified bracket's
+    /// two ends, as bits: a key, which no reader evaluates.
+    fn net_key<T: CertifiedBounds, X: geom_core::scalar_map::MapScalar<T>>(
+        knots: &geom_core::spline::KnotStructure,
+        net: &X,
+    ) -> String {
+        let numbers = geom_core::scalar_map::numbers(net);
+        let bits =
+            |hi: bool| -> Vec<u64> { numbers.iter().map(|&x| end(x, hi).to_bits()).collect() };
+        format!("{knots:?}|{:?}|{:?}", bits(false), bits(true))
+    }
+
+    /// [`net_key`] of a surface's net, its `v` knots beside.
+    fn surface_net_key<T: CertifiedBounds>(net: &geom::NurbsSurface<T>) -> String {
+        format!(
+            "{:?}|{}",
+            net.knot_values_v().structure(),
+            net_key(net.knot_values_u().structure(), net)
+        )
+    }
+
     /// The carrier and the surface rendered whole, each scalar as its
     /// certified bracket's two ends beside the scalar's witness kind. An
     /// analytic carrier or surface is rendered datum by datum
@@ -5012,9 +5036,12 @@ mod limb2_memo {
                 };
                 format!("{:?}|{:?}|{:?}", carrier.kind(), ends(&lo), ends(&hi))
             }
-            geom::CurveData::Nurbs(n) => format!("{:?}|{:?}", n.map_scalar(lo), n.map_scalar(hi)),
+            geom::CurveData::Nurbs(n) => net_key(n.knot_values().structure(), &**n),
             geom::CurveData::Periodic(n) => {
-                format!("{:?}|{:?}", n.map_scalar(lo), n.map_scalar(hi))
+                format!(
+                    "periodic|{}",
+                    net_key(n.whole_loop().knot_values().structure(), &**n)
+                )
             }
         };
         let surface = match surface.data() {
@@ -5028,11 +5055,16 @@ mod limb2_memo {
                 };
                 format!("{:?}|{:?}|{:?}", surface.kind(), ends(&lo), ends(&hi))
             }
-            geom::SurfaceData::Nurbs(net) => {
-                format!("{:?}|{:?}", net.map_scalar(lo), net.map_scalar(hi))
-            }
-            geom::SurfaceData::Approx(fit) => {
-                format!("{:?}|{:?}", fit.spec_at(lo), fit.spec_at(hi))
+            geom::SurfaceData::Nurbs(net) => surface_net_key(net),
+            geom::SurfaceData::Approx(approx) => {
+                let geom::SurfaceDescription::Offset { base, d } = approx.description();
+                format!(
+                    "approx|{}|{}|{:?}|{:?}",
+                    surface_net_key(approx.fit()),
+                    surface_net_key(base),
+                    [end(*d, false).to_bits(), end(*d, true).to_bits()],
+                    approx.window(),
+                )
             }
         };
         format!("{:?}|{carrier}|{surface}", T::WITNESS)
@@ -5558,7 +5590,7 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
                         )
                     })
             };
-            let chart = surface.map_scalar(geom_core::lift::Certified);
+            let chart = geom_core::scalar_map::Reads::read_brackets(surface);
             held = patch::patch(
                 class,
                 &chart,
@@ -5790,9 +5822,10 @@ pub struct RowCertificate<T: Real> {
 /// [`RowCertificate`] is named and left behind: a dual holds none, by
 /// type, and the target earns its own.
 ///
-/// **No certificate crosses, by type**: an edge, a row and a surface map
-/// to what their target certifies (an edge's spec, a row's image, an
-/// approximating surface's spec), and no certificate kind a body stores
+/// **No certificate crosses, by type**: an edge and a row map to what
+/// their target certifies (an edge's spec, a row's image), a surface is
+/// geometry that holds none (an approximating face's sits on its slot,
+/// earned at the target), and no certificate kind a body stores
 /// has a map of its own: an edge's certificate and its locus, a row's
 /// certificate. Nor does the turn an edge's mint decided, which the
 /// target's mint decides again.
@@ -5838,7 +5871,7 @@ pub struct RowImage<T: Real> {
 
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for PcurveCache<T> {
     type At<U: Real> = RowImage<U>;
-    fn crossed_to<U: Real>(&self, lift: &dyn geom_core::lift::Lift<T, U>) -> RowImage<U> {
+    fn walked<W: geom_core::lift::Walk<T>>(&self, lift: &W) -> RowImage<W::To> {
         let Self {
             pcurve,
             param_start,
@@ -5846,7 +5879,7 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for PcurveCache<T> {
             certified: _,
         } = self;
         RowImage {
-            pcurve: geom_core::scalar_map::MapScalar::crossed_to(pcurve, lift),
+            pcurve: geom_core::scalar_map::MapScalar::walked(pcurve, lift),
             params: (lift.of(*param_start), lift.of(*param_end)),
         }
     }
@@ -7900,6 +7933,10 @@ enum Record {
 /// Folds a residual into the running max and classifies it against the
 /// band (the `certify::check_residual` idiom, one module over), recorded
 /// as `record` says.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F20): the Harmonic row's cross-check at the driver's point witness"
+)]
 fn check_residual_as<T: Decide>(
     record: Record,
     name: &'static str,
@@ -10806,6 +10843,10 @@ pub(crate) fn run_fitted_checks<T: geom_core::Certifies>(
 /// they do with a lane and their decisions are kept out of the verdict
 /// log (ledger row F47): no certificate is stated here, so no verdict
 /// of one is recorded.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F47): checks 1-3 of the fitted lane at a scalar that holds none, where no certificate is stated and the row is refused whatever they read"
+)]
 pub(crate) fn fitted_refusal_without_lane<T: Decide>(
     image: &Arc<NurbsCurve2<T>>,
     span: (T, T),
@@ -16284,8 +16325,8 @@ mod tests {
             )
             .map(|_| ());
             let (ci, si) = (
-                parallel.map_scalar(geom_core::lift::Stated(f)),
-                sphere.map_scalar(geom_core::lift::Stated(&f)),
+                parallel.fixture_at(geom_core::lift::Stated(f)),
+                sphere.fixture_at(geom_core::lift::Stated(&f)),
             );
             let row = chart_pcurve_over(&ci, f(span.0), f(span.1), &si, band()).unwrap();
             let b = PcurveCache::certify(
@@ -16831,7 +16872,7 @@ mod tests {
                     b: f(b),
                     l: f(l),
                 },
-                Channel::Along(g) => Channel::Along(g.map_scalar(&geom_core::lift::Embed)),
+                Channel::Along(g) => Channel::Along(g.fixture_at(&geom_core::lift::Embed)),
             };
             let lift = |p: Pcurve<f64>| {
                 let (u, v) = channels_of(&p);
@@ -16841,8 +16882,8 @@ mod tests {
                 }
             };
             let (cyl, carrier_iv) = (
-                cylinder(0.5).map_scalar(geom_core::lift::Stated(&f)),
-                carrier.map_scalar(geom_core::lift::Stated(f)),
+                cylinder(0.5).fixture_at(geom_core::lift::Stated(&f)),
+                carrier.fixture_at(geom_core::lift::Stated(f)),
             );
             for stored in [derived - 1, derived, derived + 1] {
                 let at_f64 =
@@ -17414,9 +17455,9 @@ mod tests {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 half_angle: geom::HalfAngle::fixture(0.5),
             }
-            .map_scalar(geom_core::lift::Stated(&at));
+            .fixture_at(geom_core::lift::Stated(&at));
             let line = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x())
-                .map_scalar(geom_core::lift::Stated(&at));
+                .fixture_at(geom_core::lift::Stated(&at));
             let half = 0.1 * band().zero();
             chart_pcurve_over(&line, at(-half), at(half), &cone, band())
                 .expect_err("the apex plane meets the cone only at the apex")
@@ -18690,7 +18731,8 @@ mod iso_arc_poison {
 mod off_chart_class_rows {
     use super::{PcurveCertifyError, chart_pcurve};
     use geom::{Curve3, Surface};
-    use geom_core::{Band, Interval, Point3, Tol, Vec3};
+    use geom_core::scalar_map::Included as _;
+    use geom_core::{Band, Point3, Tol, Vec3};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -18785,8 +18827,8 @@ mod off_chart_class_rows {
         for (what, carrier, surface) in cases {
             let at_f64 = ends(&carrier, &surface);
             let at_iv = ends(
-                &carrier.map_scalar::<Interval>(geom_core::lift::Embed),
-                &surface.map_scalar(geom_core::lift::Embed),
+                &carrier.included::<geom_core::Interval>(),
+                &surface.fixture_at(geom_core::lift::Embed),
             );
             for (lane, got) in [("f64", at_f64), ("Interval", at_iv)] {
                 if got != "off" && got != "incidence" {
@@ -18831,12 +18873,12 @@ mod check_4_class_rows {
                 geom_core::Size::fixture(rho),
                 Vec3::unit_x(),
             )
-            .map_scalar(geom_core::lift::Stated(&at));
+            .fixture_at(geom_core::lift::Stated(&at));
             let sphere = Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             }
-            .map_scalar(geom_core::lift::Stated(&at));
+            .fixture_at(geom_core::lift::Stated(&at));
             derive_harmonic(&tilted, &sphere, Placement::own(&tilted, &sphere), band()).map(|_| ())
         }
         for (lane, got) in [
@@ -19022,7 +19064,7 @@ mod limb2_memo_rows {
             ];
             NurbsCurve3::new(knots, control, vec![1.0, w1, 1.0, 1.0])
                 .unwrap()
-                .map_scalar(|v| {
+                .fixture_at(|v| {
                     if v == x {
                         lift(v)
                     } else {
@@ -19060,7 +19102,7 @@ mod limb2_memo_rows {
             "a certified control's decoration is crossed away, and reads the same bits"
         );
         // Each input changed alone, asked of the memo directly.
-        let cross = |n: NurbsCurve3<Interval>| n.map_scalar(Interval::from_certified);
+        let cross = |n: NurbsCurve3<Interval>| n.fixture_at(Interval::from_certified);
         let radius = def(1.25);
         let form = CanonicalSurface::Cylinder { radius };
         let meters = Meters::Cylinder { radius };
@@ -19279,7 +19321,7 @@ mod limb2_memo_rows {
         let lift = Interval::from_f64;
         let iv = |radius: Interval| {
             let (c, s) = rim(1.25);
-            let c = match c.map_scalar(geom_core::lift::Stated(lift)) {
+            let c = match c.fixture_at(geom_core::lift::Stated(lift)) {
                 Curve3::Circle(k) => Curve3::Circle(geom::Circle::new(
                     k.frame(),
                     geom_core::Size::fixture(radius),
@@ -19291,7 +19333,7 @@ mod limb2_memo_rows {
                 limb2_offset_sup(
                     &c,
                     (lift(0.2), lift(2.9)),
-                    &s.map_scalar(geom_core::lift::Stated(&lift)),
+                    &s.fixture_at(geom_core::lift::Stated(&lift)),
                     crate::pcurve_cache::Limb2Locus::Face,
                     band
                 )
@@ -19340,9 +19382,9 @@ mod limb2_memo_rows {
             "Sym reads Interval's rounds"
         );
         let r = limb2_offset_sup(
-            &rim(1.25).0.map_scalar(geom_core::lift::Stated(lift)),
+            &rim(1.25).0.fixture_at(geom_core::lift::Stated(lift)),
             (lift(0.2), lift(2.9)),
-            &rim(1.25).1.map_scalar(geom_core::lift::Stated(&lift)),
+            &rim(1.25).1.fixture_at(geom_core::lift::Stated(&lift)),
             crate::pcurve_cache::Limb2Locus::Face,
             band,
         )
@@ -19513,7 +19555,7 @@ mod limb2_quick_rows {
         let lift = Interval::from_f64;
         let iv = |radius: Interval| {
             let (c, s) = rim(1.25, 1.25);
-            let Curve3::Circle(k) = c.map_scalar(geom_core::lift::Stated(lift)) else {
+            let Curve3::Circle(k) = c.fixture_at(geom_core::lift::Stated(lift)) else {
                 unreachable!()
             };
             let c = Curve3::Circle(geom::Circle::new(
@@ -19523,7 +19565,7 @@ mod limb2_quick_rows {
             bits(&limb2_offset_sup(
                 &c,
                 (lift(0.2), lift(2.9)),
-                &s.map_scalar(geom_core::lift::Stated(&lift)),
+                &s.fixture_at(geom_core::lift::Stated(&lift)),
                 crate::pcurve_cache::Limb2Locus::Face,
                 band,
             ))
@@ -19567,9 +19609,9 @@ mod limb2_quick_rows {
             "Sym reads Interval's spans"
         );
         let r = limb2_offset_sup(
-            &rim(1.25, 1.25).0.map_scalar(geom_core::lift::Stated(lift)),
+            &rim(1.25, 1.25).0.fixture_at(geom_core::lift::Stated(lift)),
             (lift(0.2), lift(2.9)),
-            &rim(1.25, 1.25).1.map_scalar(geom_core::lift::Stated(&lift)),
+            &rim(1.25, 1.25).1.fixture_at(geom_core::lift::Stated(&lift)),
             crate::pcurve_cache::Limb2Locus::Face,
             band,
         )
@@ -19831,8 +19873,8 @@ mod limb2_quick_rows {
         miss("f64", &read);
         let lift = Interval::from_f64;
         let (c, p) = (
-            circle.map_scalar(geom_core::lift::Stated(lift)),
-            plane.map_scalar(geom_core::lift::Stated(&lift)),
+            circle.fixture_at(geom_core::lift::Stated(lift)),
+            plane.fixture_at(geom_core::lift::Stated(&lift)),
         );
         let w = (lift(window.0), lift(window.1));
         limb2_memo::clear();

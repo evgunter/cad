@@ -832,15 +832,12 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         self.value
     }
 
-    /// Mapped: a dual is the one scalar that is not its own value
+    /// Projected: a dual is the one scalar that is not its own value
     /// channel, so its view is a copy.
     fn view<F: crate::value_view::OverScalar>(
         x: &F::At<Self>,
     ) -> crate::value_view::ValueView<'_, F::At<T>> {
-        crate::value_view::ValueView::Stripped(F::map(
-            x,
-            crate::lift::Tangentless(|d: Self| d.value),
-        ))
+        crate::value_view::ValueView::Stripped(F::projected::<Self>(x))
     }
 
     /// **Nothing**: a dual never certifies (DL1), so a dual body
@@ -1359,6 +1356,17 @@ where
     /// The value channel's: the sign is decided on it.
     fn enclosure_probe(self) -> Option<(f64, f64)> {
         self.value.enclosure_probe()
+    }
+}
+
+/// **A dual's value part is not asked** by the read door
+/// (`crate::sym::LaneBox`): a decision of `Sym<Dual<_>>` reads its value
+/// and the identity test. So `Sym<Dual<Interval>>` over a box decides a
+/// margin its value leaves undecided without the door, where
+/// `Sym<Interval>` would read the margin's expression.
+impl<T: Copy, D: Copy> crate::sym::LaneBox for Dual<T, D> {
+    fn over_a_box(self) -> Option<crate::Interval> {
+        None
     }
 }
 

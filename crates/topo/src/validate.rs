@@ -3762,7 +3762,7 @@ fn classify_band(e: &BandError) -> &'static str {
 const CARRIER_ENCLOSURE: &str = "the check cannot enclose a curve over part of its range, so it \
      cannot bound how far the curve strays from its faces between samples";
 
-fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Standing) {
+pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Standing) {
     use geom_brep::AnalyticRung3Refusal as A;
     use geom_brep::PlaneNurbsRefusal as P;
     const MISMATCH: &str = "its stored description does not match its geometry";
@@ -4418,6 +4418,51 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
             Err(Aborts),
         ),
         M::NoOutline(_) => reading(LONE_LOOP, DEFECT.into(), Err(Aborts)),
+        // A dual reads its volume's sign at its base on the body copied
+        // out; the copy is refused by the base's door for one record, so
+        // the reading is that door's refusal of the record, as the base
+        // reads it. A dual mints its edges without certifying them, so an
+        // edge its base finds ill-conditioned at this ε is the base's
+        // escalation here, not a defect.
+        M::BaseUncopied { source } => {
+            use crate::copy_out::{CopyOutError as C, CopyStop};
+            let (why, recourse, standing) = match (source.stopped_on(), &**source) {
+                (CopyStop::PendingFace(_), _) => (
+                    geom_brep::PENDING_SURFACE,
+                    crate::pcurves::PLACEHOLDER_RECOURSE.into(),
+                    Err(Aborts),
+                ),
+                (CopyStop::NoCarrier(_), _) => {
+                    ("its structure is incomplete", DEFECT.into(), Err(Aborts))
+                }
+                (CopyStop::Other, source) => match source {
+                    C::Edge { error, .. } => classify_certify(error),
+                    C::Row { half_edge, error } => {
+                        classify_pcurve(&crate::pcurves::PcurveMintError::Certify {
+                            half_edge: *half_edge,
+                            error: error.clone(),
+                        })
+                    }
+                    C::RowCarrier { error, .. } => classify_pcurve(error),
+                    C::Approx { error, .. } => classify_offset_fit(error),
+                    C::ApproxUnfitted { .. } => (
+                        "the base scalar fits no offset of an approximating surface",
+                        NOT_YET_ENDING.into(),
+                        Ok(Refusal::Limit),
+                    ),
+                    C::Band(error) => (classify_band(error), TOLERANCE.into(), Err(Aborts)),
+                    C::OrphanCurve { .. } => {
+                        ("its structure is incomplete", DEFECT.into(), Err(Aborts))
+                    }
+                    C::RowOnPendingFace { .. } => (
+                        geom_brep::PENDING_SURFACE,
+                        crate::pcurves::PLACEHOLDER_RECOURSE.into(),
+                        Err(Aborts),
+                    ),
+                },
+            };
+            reading(why, recourse, standing)
+        }
         M::ResolutionFinerThanEps { .. } => reading(
             "a measurement was asked for finer than the tolerance",
             "Recourse: ask for a resolution of at least the tolerance".into(),
@@ -4759,6 +4804,12 @@ pub(crate) fn classify_point_in_solid(
             crate::pcurves::PLACEHOLDER_RECOURSE.into(),
             Err(Aborts),
         ),
+        S::BaseUncopied { source, .. } => {
+            let read = classify_mass_props(&crate::props::MassPropsError::BaseUncopied {
+                source: source.clone(),
+            });
+            (read.why.into(), read.recourse, read.standing)
+        }
         S::Loop(L::LoneLoop { .. }) => (LONE_LOOP.into(), DEFECT.into(), Err(Aborts)),
         S::Loop(L::Uncrossable(u)) | S::EdgeCarrierUnsupported { cause: u, .. } => {
             (uncrossable(u), NOT_YET_ENDING.into(), Ok(Refusal::Limit))
@@ -5485,6 +5536,7 @@ impl ValidationError {
                             ending
                         )
                     ),
+                    // reader_door: refusal — the chart singularity's own SideUnread (not the side reader's), ranked or rendered into its refusal
                     Undecided::Side(SideUnread::Banded(cause) | SideUnread::InBand(_, cause)) => {
                         write!(
                             f,
@@ -7499,9 +7551,13 @@ construction_facts!(
 /// every door makes it), and **certifies its sign as every door does**:
 /// through the scalar's own interval re-derivation
 /// ([`crate::props::Round::certify`]), so on a body the closed form
-/// computes it reads [`validate_geometric`]'s verdict; at a dual, whose
-/// lane holds no values, the walk's sums against their stated rounding
-/// bound. A face that needed the quadrature is refused typed
+/// computes it reads [`validate_geometric`]'s verdict. At a dual, whose
+/// lane holds no values, the sign is its base's: the body is copied out,
+/// every edge and chart row of it certified at the base, and each solid's
+/// faces walked there through the base's lane
+/// ([`crate::AtRestPolicy::roles_at_base`]); the certificate this door
+/// hands on is still the dual's own round 0. A face the closed form does
+/// not compute is refused typed at the scalar's own round 0
 /// ([`ValidationError::VolumeUncomputable`]) rather than passed
 /// unbounded. **Check 2 is the scalar's**, as at every door: each edge
 /// certified again through [`geom_brep::EdgeCurve::reattach`], every
@@ -8068,6 +8124,36 @@ pub(crate) enum PlusVVerdict {
     Undecided(Option<Indeterminate>),
 }
 
+/// Check 7's walk read as the side reader's last attempt
+/// ([`crate::side_reader::side_at_infinity`]): its undecided sign is a
+/// reading a narrower box may decide (on its margin where it carries
+/// one), and a limit or no walk reads nothing.
+/// **Why check 7's walk gives the side reader no side**: the refusal of
+/// its fallback ([`plus_v_errors`]).
+#[derive(Debug, Clone, Copy)]
+enum WalkUnread {
+    /// The walk could not read the volume's sign, for a limit of how it
+    /// was measured ([`crate::props::SignLimit`]).
+    Limit(crate::props::SignLimit),
+    /// The volume's sign was not decided: on this margin, or on none
+    /// where its enclosure straddles by its own rounding.
+    Undecided(Option<Indeterminate>),
+    /// No verdict to read: the walk was uncomputable (check 7 reports
+    /// that itself) or was not taken.
+    Unwalked,
+}
+
+impl crate::side_reader::VolumeRefusal for WalkUnread {
+    fn ending(&self) -> geom_core::k_stats::AttemptEnd {
+        use geom_core::k_stats::AttemptEnd;
+        match self {
+            Self::Undecided(Some(source)) => AttemptEnd::Undecided(*source),
+            Self::Undecided(None) => AttemptEnd::Unsettled,
+            Self::Limit(_) | Self::Unwalked => AttemptEnd::Unread,
+        }
+    }
+}
+
 /// Check 7's names: the bracket's high end under `positive_volume`, the
 /// refusal this check has always made, and its low end under
 /// `positive_volume_enclosure`, whether the sign is already certain.
@@ -8156,21 +8242,28 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
     let volume = || match walked {
         Some(PlusVVerdict::Pass) => Ok(SolidContainment::Out),
         Some(PlusVVerdict::Refuse) => Ok(SolidContainment::In),
-        Some(PlusVVerdict::Unresolved { limit, .. }) => Err(Some(Err(*limit))),
-        Some(PlusVVerdict::Undecided(reading)) => Err(Some(Ok(*reading))),
-        Some(PlusVVerdict::Uncomputable(_)) | None => Err(None),
+        Some(PlusVVerdict::Unresolved { limit, .. }) => Err(WalkUnread::Limit(*limit)),
+        Some(PlusVVerdict::Undecided(reading)) => Err(WalkUnread::Undecided(*reading)),
+        Some(PlusVVerdict::Uncomputable(_)) | None => Err(WalkUnread::Unwalked),
     };
     let read =
         SolidFaces::select(body, faces).and_then(|sel| side_at_infinity(body, &sel, band, volume));
     match read {
         Ok(Ok(SolidContainment::In)) => errors.push(ValidationError::NegativeVolume { solid }),
         // Uncomputable: reported above, the certificate's.
-        Ok(Ok(_)) | Ok(Err(SideUnread::Fallback { volume: None, .. })) => {}
+        // reader_door: refusal — no side read: check 7 reports the walk's own finding, or none
+        Ok(Ok(_))
+        | Ok(Err(SideUnread::Fallback {
+            volume: WalkUnread::Unwalked,
+            ..
+        })) => {}
+        // reader_door: refusal — check 7's finding: the orientation is undecided on the pair
         Ok(Err(SideUnread::InBand(pair))) => {
             errors.push(undecided(OrientationUnread::Pair(Box::new(pair))));
         }
+        // reader_door: refusal — check 7's finding: the volume's sign is unresolved
         Ok(Err(SideUnread::Fallback {
-            volume: Some(Err(limit)),
+            volume: WalkUnread::Limit(limit),
             ..
         })) => {
             let volume = match walked {
@@ -8183,8 +8276,9 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
                 volume,
             });
         }
+        // reader_door: refusal — check 7's finding: the orientation is undecided on the volume
         Ok(Err(SideUnread::Fallback {
-            volume: Some(Ok(margin)),
+            volume: WalkUnread::Undecided(margin),
             aimed,
             set_aside,
         })) => errors.push(undecided(OrientationUnread::Volume {
@@ -10027,7 +10121,7 @@ pub(crate) fn mergeable_at_rest_errors<T: crate::props::AtRestPolicy>(
 /// for every vertex the join's predicate takes, and a
 /// [`ValidationError::JoinUndecidedAtRest`] for every one it reads in
 /// `band`, in vertex-arena order. Answers at every scalar the join
-/// reads at, so the dual result gate asks it too.
+/// reads at; a dual's finish asks it of its base.
 pub(crate) fn joinable_at_rest_errors<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
@@ -10321,7 +10415,7 @@ pub(crate) fn point_corners<T: Decide>(
 /// finding, and a caller that needs the normal refuses its absence
 /// (`splitting::section_cones`). A torus off its convention, which
 /// check 1 refuses, reads `None` here too; at a dual, see
-/// [`crate::Replay`]'s "A tier-3 premise at a dual".
+/// [`crate::OverBase`]'s "A tier-3 premise at a dual".
 ///
 /// # Errors
 ///
@@ -12179,7 +12273,8 @@ impl Bar {
 /// ([`AtRestBody::moved_by`]) and a `⊔` of them
 /// ([`crate::Assembled::carries_its_arrivals`]), which carry verdicts a
 /// finish derived; a scalar without certification rights cannot construct one
-/// (its finished type is [`crate::Replay`]). Nothing else can reach
+/// (a dual's finished type is [`crate::OverBase`], whose base is the base
+/// scalar's own). Nothing else can reach
 /// inside: the body is read through [`Deref`](core::ops::Deref) and
 /// never borrowed mutably, and [`AtRestBody::into_body`] hands it back
 /// only by giving up the verdict. So a kept verdict is carried only to
@@ -13876,7 +13971,7 @@ mod tests {
     }
 
     /// **Check 1's analytic verdicts at BOTH scalars**, one surface
-    /// lifted from `f64` to `Interval` through `Surface::map_scalar`
+    /// lifted from `f64` to `Interval` through `Surface`'s walk
     /// and handed to the same door. The rows a scalar-shaped
     /// degradation would red: the zero normal (`[0,0]/[0,0]` is the
     /// empty interval, poison), a NaN datum (NaI at the interval
@@ -13948,7 +14043,7 @@ mod tests {
         ];
         for (name, surface, expected) in rows {
             let at_f64 = surface_datum_errors(face, &surface);
-            let lifted: Surface<Interval> = surface.map_scalar(geom_core::lift::Embed);
+            let lifted: Surface<Interval> = surface.fixture_at(geom_core::lift::Embed);
             let at_interval = surface_datum_errors(face, &lifted);
             assert_eq!(at_f64, expected, "{name}, at f64");
             assert_eq!(at_interval, expected, "{name}, at Interval");

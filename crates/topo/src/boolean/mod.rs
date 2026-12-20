@@ -81,7 +81,7 @@ mod carrier_touch;
 pub(crate) mod combine;
 mod face_reading;
 mod stretch_reading;
-pub use combine::{PlacedGraftError, graft_placed};
+pub use combine::PlacedGraftError;
 /// **A pierce's refusal as a rung of the pierce pass's ladder**, by its
 /// own standing ([`BooleanError::refusal`]): kept by its kind, or, where
 /// it refuses the whole query, stopping the pass with the refusal itself.
@@ -446,8 +446,8 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "pm_census_ef_curved_residual" => {
             "whether a straight edge of the body lies on a curved face of it"
         }
-        "pm_census_ef_curved_wall_side" => {
-            "which side of a straight edge lying in a curved face that face's material lies on"
+        "pm_census_ef_wall_side" => {
+            "which side of a face of the body a wall of a straight edge lying in that face stands on"
         }
         "pm_census_ef_pierce_lever" | "pm_census_ef_pierce_lever_straddle" => {
             "where the line of an edge of the body crosses the plane of a face of it"
@@ -9740,6 +9740,10 @@ pub(in crate::boolean) struct GluedJunction<T: Real> {
 ///    [`BooleanError::RimOverlapArmUnbuilt`]: the faces cross beside it.
 ///
 /// Escalations carry `read`, what the caller holds of the pair.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the tangency table along the witness, then the rim's overlap arm read only where the table is in band: one is superseded where the other answers"
+)]
 pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy>(
     a: &Body<T>,
     fa: FaceKey,

@@ -153,6 +153,8 @@ mod review_m5_pr7_svd;
 mod review_m5_pr7b_tensor;
 #[path = "review_margin_probe.rs"]
 mod review_margin_probe;
+#[path = "review_two_doors_2.rs"]
+mod review_two_doors_2;
 #[path = "ring0_review_probes.rs"]
 mod ring0_review_probes;
 #[path = "ring2_r2_probes.rs"]
@@ -189,6 +191,10 @@ mod sym_rule_f_interval_rows;
 mod sym_rule_f_rows;
 #[path = "the_gap_reads_the_difference.rs"]
 mod the_gap_reads_the_difference;
+#[path = "the_reader_door.rs"]
+mod the_reader_door;
+#[path = "the_reader_door_review.rs"]
+mod the_reader_door_review;
 #[path = "tolerance_init.rs"]
 mod tolerance_init;
 

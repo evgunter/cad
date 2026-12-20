@@ -27,6 +27,7 @@ use super::{BooleanError, Operand};
 use crate::body::Body;
 use crate::contain::{CurvedPlacement, FaceContainment};
 use crate::entity::VertexKey;
+use geom_core::scalar_map::MapScalar as _;
 
 /// Where a node lies in one face, as the containment door places it.
 enum Placed {
@@ -818,7 +819,7 @@ pub(super) fn bisector_datum<T: Decide>(
     let outward = wall_sense(
         n_pierced.vec(),
         radial_hat.map(geom_core::Real::without_tangent),
-        geom_brep::uniform_curvature_arm(pierced).without_tangent(),
+        geom_brep::uniform_curvature_arm(pierced).projected(),
         band,
     )?;
     let grows = (other == Sign::Positive) == (piercing == Operand::A);

@@ -175,7 +175,7 @@ pub enum BooleanResultKind {
 /// bits ([`AtRestPolicy::finish`]) and which holds the result's contact
 /// records ([`Self::contacts`]): at a certifying scalar an
 /// [`AtRestBody`](crate::AtRestBody) whose gate confirmed each, at a dual
-/// a [`crate::Replay`] that passed tier 2 alone and carries no verdict.
+/// the base's over the result copied out ([`crate::OverBase`]).
 #[derive(Debug)]
 pub struct BooleanBody<T: AtRestPolicy> {
     /// The result body: one solid per piece of material

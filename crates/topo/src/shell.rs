@@ -19,8 +19,7 @@
 //!
 //! The door reads no second gate: what it takes is the scalar's finished
 //! body ([`crate::AtRestPolicy::Finished`]), and it is bounded on the
-//! certification right a dual, whose finished body is a [`crate::Replay`]
-//! carrying no verdict, does not hold.
+//! certification right a dual does not hold.
 //!
 //! **The offset doors this verb steps through take construction state.**
 //! A door whose argument means something about material — this verb's
@@ -879,7 +878,10 @@ fn cavity_refusal_said(
 ) -> std::borrow::Cow<'static, str> {
     use crate::clearance::EngineRefusal as R;
     match refusal {
-        R::Sliver { .. } => "a separation sits wholly inside the ambiguity band".into(),
+        R::Sliver { near: None, .. } => "a separation sits wholly inside the ambiguity band".into(),
+        R::Sliver { near: Some(_), .. } => {
+            "a part of a wall's boundary was found within the band of a wall it meets".into()
+        }
         R::BandGap { .. } => {
             "two walls that share nothing may stand within the ambiguity band's width: \
              the least their distance can be is inside it"

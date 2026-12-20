@@ -19,10 +19,18 @@
 //! [`ExactRing`] is the ring a predicate is written once over, evaluated
 //! at an enclosure and, where that cannot decide, exactly ([`decide`]);
 //! [`det3`] is its orientation determinant.
+//!
+//! [`Dd`] is the one thing here that is NOT error-free: a double-double,
+//! about 106 bits, each of whose operations rounds within a proven
+//! relative bound, a small multiple of `u²` (`u = 2⁻⁵³`), that the
+//! operation cites. It is the kernel's one double-double type, for a
+//! reading that needs more than an `f64` and less than an exact value.
 
+mod dd;
 mod dyadic;
 mod ring;
 
+pub use dd::Dd;
 pub use dyadic::{Dyadic, decompose, exponent};
 pub use ring::{ExactRing, cross, decide, det3, dot, enclosed_sign, enclosure, negv, scale, sub};
 
@@ -76,6 +84,16 @@ pub fn two_sum(a: f64, b: f64) -> (f64, f64) {
 pub fn two_product(a: f64, b: f64) -> (f64, f64) {
     let p = a * b;
     (p, a.mul_add(b, -p))
+}
+
+/// Dekker's Fast2Sum: `(s, t)` with `s = fl(a + b)` and `s + t = a + b`
+/// in ℝ, in three operations, **provided `a`'s exponent is at least
+/// `b`'s** (`|a| ≥ |b|` suffices, as does `a = 0`) and `s` is finite.
+/// Each caller meets that by its own algorithm; [`two_sum`] needs no
+/// such condition.
+fn fast_two_sum(a: f64, b: f64) -> (f64, f64) {
+    let s = a + b;
+    (s, b - (s - a))
 }
 
 /// **An exact sum of `f64`s, kept as a non-overlapping expansion**
@@ -145,10 +163,6 @@ impl Expansion {
         let e = &self.0;
         let Some(&top) = e.last() else {
             return Self::default();
-        };
-        let fast_two_sum = |a: f64, b: f64| {
-            let s = a + b;
-            (s, b - (s - a))
         };
         // Downward: carry the running sum from the largest, keeping each
         // part a later component does not absorb.
@@ -381,52 +395,13 @@ pub fn quartic_sign_algebra(p: f64, q_hat: f64, s: f64) -> Option<[Expansion; 2]
     (disc.is_finite() && depth.is_finite()).then(|| [disc.compressed(), depth.compressed()])
 }
 
-/// A double-double `hi + lo`, its parts formed by error-free transforms.
-#[derive(Clone, Copy)]
-struct Dd {
-    hi: f64,
-    lo: f64,
-}
-
-impl Dd {
-    fn of(x: f64) -> Self {
-        Self { hi: x, lo: 0.0 }
-    }
-
-    fn product(a: f64, b: f64) -> Self {
-        let (hi, lo) = two_product(a, b);
-        Self { hi, lo }
-    }
-
-    fn normal(hi: f64, lo: f64) -> Self {
-        let (hi, lo) = two_sum(hi, lo);
-        Self { hi, lo }
-    }
-
-    fn plus(self, other: Self) -> Self {
-        let (s, e) = two_sum(self.hi, other.hi);
-        Self::normal(s, e + (self.lo + other.lo))
-    }
-
-    fn minus(self, other: Self) -> Self {
-        self.plus(Self {
-            hi: -other.hi,
-            lo: -other.lo,
-        })
-    }
-
-    fn times(self, other: Self) -> Self {
-        let (p, e) = two_product(self.hi, other.hi);
-        Self::normal(p, e + (self.hi * other.lo + self.lo * other.hi))
-    }
-}
-
 /// **[`harmonic_belly`]'s value where a double-double reading already
 /// holds it** (the filter before the expansions; `None` where it does
 /// not). `A`, `B`, `D` and `A² + B² − D²` are formed in double-double
 /// beside the magnitudes `m_A`, `m_B`, `m_D` of their monomials summed
-/// absolutely. Each double-double step errs by at most a few `u²` of its
-/// operands' magnitudes and no path takes more than a dozen steps, so
+/// absolutely. Each [`Dd`] step errs by at most `4u²` of its operands'
+/// magnitudes (its operations' cited bounds) and no path takes more
+/// than a dozen steps, so
 /// `A`, `B`, `D` err by at most `2⁶u²` of their magnitudes and the
 /// numerator by at most `2¹⁰u²·M`, `M = m_A² + m_B² + m_D²`. The reading
 /// answers only where the numerator's head clears `2¹¹u·M`. The
@@ -438,7 +413,9 @@ impl Dd {
 /// less, within the `2u` the exact reading spends on its numerator, and
 /// the belly is within the same `7u`. A belly
 /// that cancels against the curve's size never clears it, and is read
-/// from the expansions.
+/// from the expansions. The bounds hold without underflow, which the
+/// one caller screens first: `kept_exactly` admits only inputs whose
+/// every digit the expansions keep.
 #[must_use]
 pub fn harmonic_belly_near(
     curve: crate::StoredHarmonic<f64>,
@@ -452,46 +429,40 @@ pub fn harmonic_belly_near(
         semi: (a, b),
         phase: (c0, s0),
     } = curve;
-    let mut big_a = Dd::of(0.0);
+    let mut big_a = Dd::ZERO;
     let mut m_a = 0.0;
     for i in 0..3 {
-        big_a = big_a.plus(Dd::product(u[i], n[i]));
+        big_a = big_a + Dd::product(u[i], n[i]);
         m_a += (u[i] * n[i]).abs();
     }
-    let big_a = big_a.times(Dd::of(a));
+    let big_a = big_a * Dd::of(a);
     let m_a = m_a * a.abs();
     // `(w × u)·n`, its six monomials.
-    let mut big_b = Dd::of(0.0);
+    let mut big_b = Dd::ZERO;
     let mut m_b = 0.0;
     for (i, j, k) in [(0, 1, 2), (1, 2, 0), (2, 0, 1)] {
-        let across = Dd::product(u[j], n[k]).minus(Dd::product(u[k], n[j]));
-        big_b = big_b.plus(across.times(Dd::of(w[i])));
+        let across = Dd::product(u[j], n[k]) - Dd::product(u[k], n[j]);
+        big_b = big_b + across * Dd::of(w[i]);
         m_b += (w[i] * u[j] * n[k]).abs() + (w[i] * u[k] * n[j]).abs();
     }
-    let big_b = big_b.times(Dd::of(b));
+    let big_b = big_b * Dd::of(b);
     let m_b = m_b * b.abs();
-    let mut d = Dd::of(0.0);
+    let mut d = Dd::ZERO;
     let mut m_d = 0.0;
     for i in 0..3 {
-        let (diff, err) = two_sum(at[i], -o[i]);
-        d = d.plus(Dd { hi: diff, lo: err }.times(Dd::of(n[i])));
+        d = d + Dd::difference(at[i], o[i]) * Dd::of(n[i]);
         m_d += (at[i].abs() + o[i].abs()) * n[i].abs();
     }
-    let d = d
-        .minus(big_a.times(Dd::of(c0)))
-        .minus(big_b.times(Dd::of(s0)));
+    let d = d - big_a * Dd::of(c0) - big_b * Dd::of(s0);
     let m_d = m_d + c0.abs() * m_a + s0.abs() * m_b;
-    let squares = big_a
-        .times(big_a)
-        .plus(big_b.times(big_b))
-        .minus(d.times(d));
+    let squares = big_a * big_a + big_b * big_b - d * d;
     let u_ = f64::EPSILON / 2.0;
     let magnitude = m_a.powi(2) + m_b.powi(2) + m_d.powi(2);
     // `libm`'s `hypot`, not the system's: theirs differ by an ulp between
     // machines, and the belly is read at the escalation.
-    let rise = libm::hypot(big_a.hi, big_b.hi) + d.hi.abs();
-    let clear = squares.hi.abs() > 2048.0 * u_ * magnitude && magnitude.is_finite();
-    clear.then(|| squares.hi / rise)
+    let rise = libm::hypot(big_a.hi(), big_b.hi()) + d.hi().abs();
+    let clear = squares.hi().abs() > 2048.0 * u_ * magnitude && magnitude.is_finite();
+    clear.then(|| squares.hi() / rise)
 }
 
 /// **A first harmonic's belly across a plane, its terms exact**: for a

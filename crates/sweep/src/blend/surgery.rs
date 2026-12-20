@@ -7698,7 +7698,7 @@ mod tests {
             max_degree: 16,
         };
         let (revalued, _) = with_session(budget, || {
-            let carrier = Curve3::Nurbs(Arc::new(nurbs.map_scalar(S::from_f64)));
+            let carrier = Curve3::Nurbs(Arc::new(nurbs.fixture_at(S::from_f64)));
             let ends = (carrier.eval(S::zero()), carrier.eval(S::one()));
             let c = Point3::new(
                 S::from_f64(-3.0) + S::param(sx, 0.0),

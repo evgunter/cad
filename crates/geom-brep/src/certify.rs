@@ -3256,11 +3256,12 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         p: Point3<T>,
         reach: T,
     ) -> Result<f64, crate::ChartArmRefusal> {
-        let point = |x: T| match x.certified_bracket() {
-            Some((lo, hi)) if lo == hi => lo,
-            _ => f64::NAN,
-        };
-        crate::offset_meters::chart_arm(&chart.map_scalar(point), p.map(point), point(reach))
+        use geom_core::scalar_map::Reads;
+        crate::offset_meters::chart_arm(
+            &chart.certified_points(),
+            p.certified_points(),
+            reach.certified_points(),
+        )
     }
 
     /// [`crate::offset_meters::window_normal_turn`] at `T`, the chart read
@@ -3273,10 +3274,6 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         windows: &[crate::pcurve_cache::ChartWindow<T>],
         resolution: crate::offset_meters::CellResolution,
     ) -> Option<f64> {
-        let point = |x: T| match x.certified_bracket() {
-            Some((lo, hi)) if lo == hi => lo,
-            _ => f64::NAN,
-        };
         let below = |x: T| x.certified_bracket().map_or(f64::NAN, |(lo, _)| lo);
         let above = |x: T| x.certified_bracket().map_or(f64::NAN, |(_, hi)| hi);
         let hulls: Vec<_> = windows
@@ -3290,7 +3287,11 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                 ]
             })
             .collect();
-        crate::offset_meters::window_normal_turn(&chart.map_scalar(point), &hulls, resolution)
+        crate::offset_meters::window_normal_turn(
+            &geom_core::scalar_map::Reads::certified_points(chart),
+            &hulls,
+            resolution,
+        )
     }
 
     /// **The storing door's admitting side**
@@ -4045,8 +4046,8 @@ impl<T: Real> EdgeCurve<T> {
     #[doc(hidden)]
     pub fn restate_carrier(&mut self, map: impl Fn(T) -> T) {
         let map = geom_core::lift::Stated(map);
-        self.stored = self.stored.map_scalar(&map);
-        self.reading = self.reading.as_ref().map(|view| view.map_scalar(&map));
+        self.stored = self.stored.fixture_at(&map);
+        self.reading = self.reading.as_ref().map(|view| view.fixture_at(&map));
     }
 
     /// The certified carrier-parameter interval `(t₀, t₁)` —
@@ -4489,8 +4490,8 @@ fn restated_description<T: Real>(
 /// the target.
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeCurve<T> {
     type At<U: Real> = EdgeCurveSpec<U>;
-    fn crossed_to<U: Real>(&self, lift: &dyn geom_core::lift::Lift<T, U>) -> EdgeCurveSpec<U> {
-        geom_core::scalar_map::MapScalar::crossed_to(&self.restated_spec(), lift)
+    fn walked<W: geom_core::lift::Walk<T>>(&self, lift: &W) -> EdgeCurveSpec<W::To> {
+        geom_core::scalar_map::MapScalar::walked(&self.restated_spec(), lift)
     }
 }
 
@@ -4960,6 +4961,10 @@ fn decide_residual<T: Decide>(
 /// [`CertCheck::TangentGap`]. Both readings run detached, so the log
 /// carries only the escalation the error carries; the naming reading
 /// never refuses, it only names.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the carriers' gradients orient the pairing's two sides; the run is spliced where it orients them, and a reading it left undecided stands aside for the one that does"
+)]
 fn gap_orientation<T: Decide>(
     surf1: &Surface<T>,
     surf2: &Surface<T>,
@@ -5035,6 +5040,10 @@ pub fn folded_parallelism<T: Real>(sin_theta: T, arm: geom_core::Lever<T>) -> Ma
 /// it only names, so it runs detached and its log is spliced as
 /// superseded whatever it reads; the caller supersedes the refusal it
 /// names where it names one.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a renaming read off the parallelism only names a margin the check already read; its run is superseded, never the outcome's cause"
+)]
 fn named_by_parallelism<T: Decide>(
     sin_theta: T,
     arm: geom_core::Lever<T>,
@@ -5993,6 +6002,10 @@ fn in_the_box<T: Decide>(
 // bounds: lane-split — 2026-10-25, the edge door split as a BOUND (PR 5689): the doors' shared
 // engine, which reads limb 2 for a net stated on an analytic chart (PR 6826)
 #[allow(clippy::too_many_arguments)] // one parameter per named quantity
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the second order is asked only where the first left a sliver; spliced where nothing refused, superseded where a refusal already stands on the first order"
+)]
 fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     minted: &MintedEdge<T>,
     start: Point3<T>,

@@ -253,7 +253,7 @@ fn a_selected_parameter_enters_the_foot_as_an_unknown() {
         ("clamped end", (-3.0, 3.0)),
     ] {
         let ((control, revalued), _) = with_session(budget, || {
-            let arc = quarter_arc().map_scalar(S::from_f64);
+            let arc = quarter_arc().fixture_at(S::from_f64);
             let p = Point3::new(
                 S::from_f64(c.x + bx) + S::param(shift, 0.0),
                 S::from_f64(c.y + by),
@@ -303,7 +303,7 @@ fn the_seed_sweep_mints_one_unknown_per_sample() {
     };
     start_profile();
     let _ = with_session(budget, || {
-        let arc = quarter_arc().map_scalar(S::from_f64);
+        let arc = quarter_arc().fixture_at(S::from_f64);
         arc.project_seed(Point3::new(
             S::from_f64(c.x + 3.0),
             S::from_f64(c.y + 3.0),

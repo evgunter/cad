@@ -53,15 +53,15 @@
 //!   on the value channel to the base scalar's own side, which admits or
 //!   refuses exactly as a build at the base would: the carrier and the
 //!   surface by their value views (`geom::Curve3::value_view`,
-//!   `geom::Surface::value_view`), the proposal by the one view a dual's
-//!   proposal has (`Proposal::on_value_channel`, private to this crate,
-//!   from a dual to its base and nowhere else). That view holds what the
-//!   base's own search proposes: a dual's search decides on the value
-//!   channel, whose arithmetic is the base's bit for bit, so it closes on
-//!   the base search's candidate, bracket and point, and the proof its
-//!   bracket carries is the one the base search earns. No other scalar's
-//!   proposal crosses: a proposal is held at a scalar only by that
-//!   scalar's search or by this view. The admitted value's bits are kept
+//!   `geom::Surface::value_view`), the proposal by its projection
+//!   (`geom_core::scalar_map::MapScalar::projected`, its scalar's value
+//!   scalar and no other). The projection holds what the base's own
+//!   search proposes: a dual's search decides on the value channel, whose
+//!   arithmetic is the base's bit for bit, so it closes on the base
+//!   search's candidate, bracket and point, and the proof its bracket
+//!   carries is the one the base search earns. A proposal has no
+//!   inclusion, so it is held at a scalar only by that scalar's search or
+//!   by a dual's projected. The admitted value's bits are kept
 //!   with the reach the base states, and
 //!   the tangent is the one the equation the root solves determines: with
 //!   `F(t, p)` the surface's residual along the carrier,
@@ -382,8 +382,12 @@ where
         band: Band,
     ) -> Result<(Self, Candidates), StoreRefusal> {
         let (on_carrier, on_surface) = (carrier.value_view(), surface.value_view());
-        let (value, candidates) =
-            B::store(&found.on_value_channel(), &on_carrier, &on_surface, band)?;
+        let (value, candidates) = B::store(
+            &geom_core::scalar_map::MapScalar::projected(found),
+            &on_carrier,
+            &on_surface,
+            band,
+        )?;
         match found.door() {
             Door::SplineComposite | Door::ConicQuadric | Door::ConicTorus => {
                 // `F` at the value held fixed: its tangent is `∂F/∂p`, per slot.

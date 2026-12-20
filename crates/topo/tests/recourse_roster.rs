@@ -491,6 +491,7 @@ const CARRIERS: &[NameCarrier] = &[
     // "decided as" the row it is handed.
     NameCarrier::Call("charged_cmp"),
     NameCarrier::Call("clear_as"),
+    NameCarrier::Call("stop_clear"),
     NameCarrier::Call("contains_step"),
     NameCarrier::Call("decided_as"),
     NameCarrier::Call("definite_as"),
@@ -765,6 +766,8 @@ const INDIRECT: &[(&str, &str)] = &[
     ("bound_side.rs: read_plane_side: dir", CARRIER_CALL),
     ("cell_region.rs: cell_region_lifted: row", CLOSURE_FORWARDS),
     ("cell_region.rs: clear_as: row", FORWARDS),
+    ("cell_region.rs: stop_clear: row", FORWARDS),
+    ("cell_region.rs: clear_of_boundary: row", CLOSURE_FORWARDS),
     ("cell_region.rs: clear_of_arc_as: row", CLOSURE_FORWARDS),
     ("census.rs: charged_cmp: name", FORWARDS),
     ("census.rs: enclosure_reading: straddle", FORWARDS),
@@ -977,7 +980,7 @@ const INDIRECT: &[(&str, &str)] = &[
         NOT_A_NAME,
     ),
     (
-        "props.rs: a_shell_of_no_quadrature_face_reads_about_its_first_faces_start: &faces",
+        "props.rs: a_shell_of_no_quadrature_face_reads_about_its_first_faces_reference_vertex: &faces",
         NOT_A_NAME,
     ),
     ("props.rs: at_round_zero: faces", NOT_A_NAME),
@@ -987,6 +990,8 @@ const INDIRECT: &[(&str, &str)] = &[
     ("props.rs: read_sign: name", CLOSURE_FORWARDS),
     ("props.rs: read_sign: names.high()", ROW_FIELD),
     ("props.rs: read_sign: names.low()", ROW_FIELD),
+    ("props.rs: walked: &faces", NOT_A_NAME),
+    ("props.rs: walked_runs: &faces", NOT_A_NAME),
     ("props.rs: drum_runs: &faces", NOT_A_NAME),
     (
         "props.rs: mass_properties_closed_form_of: faces",
@@ -996,7 +1001,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ("props.rs: settle_on: e", NOT_FIRST),
     ("props.rs: slots_as: name", FORWARDS),
     (
-        "props.rs: the_enclosure_holds_the_vertex_polyhedrons_exact_volume: &faces",
+        "props.rs: the_enclosure_holds_the_exact_volume_read_through_the_records: &faces",
         NOT_A_NAME,
     ),
     (
@@ -1127,7 +1132,7 @@ const INDIRECT: &[(&str, &str)] = &[
         NOT_A_NAME,
     ),
     ("cell_region.rs: clear_of_arc_as: ARC_ROWS", ROW_FIELD),
-    ("cell_region.rs: clear_of_boundary_as: ARC_ROWS", ROW_FIELD),
+    ("cell_region.rs: clear_of_boundary: ARC_ROWS", ROW_FIELD),
     (
         "census.rs: a_point_inside_a_line_edge_reads_each_half_at_its_own_reach: ",
         ACCESSOR_LIKE_A_DOOR,
@@ -1148,6 +1153,14 @@ const INDIRECT: &[(&str, &str)] = &[
     ("region.rs: spread: at", CARRIER_CALL),
     ("region.rs: spread: radius", LOCAL_DECIDE),
     ("region.rs: spread: s", LOCAL_DECIDE),
+    (
+        "revolved_notch_bodies/rows.rs: a_proved_crossing_outranks_a_refusal_the_asks_hold: ",
+        SAME_NAMED_SINE,
+    ),
+    (
+        "revolved_notch_bodies/rows.rs: a_refusal_the_asks_hold_is_never_lifted_by_the_walk: ",
+        SAME_NAMED_SINE,
+    ),
     ("revolved_notch_bodies/rows.rs: clear: ", SAME_NAMED_SINE),
     (
         "revolved_notch_bodies/rows.rs: every_pose: ",

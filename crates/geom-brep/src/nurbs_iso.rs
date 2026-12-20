@@ -705,7 +705,7 @@ mod tests {
         let value = iso_boundary_row(&s, ChartAxis::U, 1e-4, band).map(|_| ());
         let invalid = iso_boundary_row(&s, ChartAxis::U, f64::NAN, band).map(|_| ());
         let enclosure = iso_boundary_row(
-            &s.map_scalar(<geom_core::Interval as Real>::from_f64),
+            &s.fixture_at(<geom_core::Interval as Real>::from_f64),
             ChartAxis::U,
             geom_core::Interval::from_bounds(-1e-4, 1e-4),
             band,
