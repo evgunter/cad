@@ -19,6 +19,8 @@
 use super::knots::{SplineError, check_weight_value};
 use super::locate::SpanLocate;
 use crate::Real;
+use crate::lift::Walk;
+use crate::scalar_map::{Included, MapScalar};
 
 /// A carrier's weights, held in `T`, each certified strictly positive
 /// and finite for every value it stands for (module docs).
@@ -185,18 +187,46 @@ impl<T> Weights<T> {
 }
 
 impl<T: Real> Weights<T> {
-    /// The same weights at another scalar under a LIFT `f`, one that
-    /// keeps each weight's point (a record walk's contract,
-    /// `geom`'s `scalar_lift` module docs): `f` applied to each, the
-    /// `f64` vector carried over.
-    #[must_use]
-    pub fn lift<U: Real>(&self, f: impl Fn(T) -> U) -> Weights<U> {
+    /// The same weights at another scalar under `f`, the `f64` vector
+    /// carried over unchecked. Private: what keeps each weight's point
+    /// (and so its certified sign) is the caller's walk, so the doors are
+    /// the sealed record walk ([`MapScalar::walked`]) and a test build's
+    /// [`Self::fixture_at`].
+    fn carried<U: Real>(&self, f: impl Fn(T) -> U) -> Weights<U> {
         Weights {
             values: self.values.iter().map(|w| f(*w)).collect(),
             point: self.point.clone(),
         }
     }
+
+    /// **A test's fixture weights built at `U`**, every weight through
+    /// `f`, unchecked: the row states the map and answers for what it
+    /// keeps. Test builds only; a shipped crossing is the record walk's
+    /// ([`MapScalar`], [`Included`]), and a caller whose map may move a
+    /// weight builds anew through [`Weights::new`].
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> Weights<U> {
+        self.carried(f)
+    }
 }
+
+/// **Weights at another scalar by a record walk** ([`MapScalar`]): each
+/// weight through the walk, the `f64` vector carried over. Every
+/// shipped walk keeps a point a point, so a weight certified positive
+/// stays so; the walk is sealed, so no caller's closure reaches held
+/// weights.
+impl<T: Real> MapScalar<T> for Weights<T> {
+    type At<U: Real> = Weights<U>;
+
+    fn walked<W: Walk<T>>(&self, walk: &W) -> Weights<W::To> {
+        self.carried(|x| walk.of(x))
+    }
+}
+
+/// `f64` weights read at an enclosing scalar: every weight its point
+/// enclosure ([`crate::lift::InclusionTarget`]).
+impl Included for Weights<f64> {}
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
