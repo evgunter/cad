@@ -4490,3 +4490,11 @@ With the reader door, line pair and read door landed, `work.py status` put BOXFI
 
 - The split (entry of 05:27 above) landed as PR 9627 (`c7bea04f33`). BOXFINISH holds 27 of 30. READREACH, ATTEMPTS and DUALFINISH are `ready` with no orchestrator; each needs one started. The switch's implementer was told of the three conflicts its next merge of main meets.
 - **Before any of the nine open P1 rows is dispatched as a unit, its closing test is re-taken on main.** Most were written before the two doors landed, and several name a stop the read door may lift (the wall's aim names "the symbolic tier valuing a form that is constant in the parameters"). One measurement lane, `session_013QoYWWt4tVhKfTkgLDFRhk` (Opus 5.5), dispatched 05:22Z on `probe/briefs/remeasure-after-the-doors.md` @ `fd3ca142ea`. It reports each row as CLOSED, MOVED, STANDS or MOOT, with the smallest unit for each that stands. The four rows that block the switch's deletion come first.
+
+## 2026-12-20 06:15 UTC: main red after the two doors
+
+- The re-measure lane found two rows red on main `3cee88e99a`:
+  - `sweep` `an_aimed_ray_over_boxed_door_bodies::a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair`: the top cap's ray now reads to ±0.6 where the row pins Unread at ±0.5.
+  - `topo` `side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side`: no tilted box reroutes any more.
+- Each door's CI was green alone. The orchestrator merged the reader door (PR 8457) over a main that already had the read door, and ran only every gate, clippy and the census on the combination, not the two crates' fast sets. **The class, for the orchestrator's own merges:** a PR merged over a main that moved under it in the same readers lands untested in that combination. When I merge main into a PR myself, I run the fast sets of the crates both sides touch, not only the gates.
+- A fix lane is dispatched: `session_013QoYWUQHzYrBUA2ogvx8dD` (Opus 5.5), branch `boxfinish/two-doors-main-red`. It bisects, finds the cause at file:line, and re-states each row where its premise is gone. It stops and reports if the new answer is unsound.
