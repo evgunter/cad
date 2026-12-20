@@ -43,3 +43,4 @@
   - **Tally under rule 6: A = 0, B = 0** (no unilateral MAJOR on either side). This agrees with the pre-note.
   - (e) the fair pair: both reviews are complete with a wall clock (A about 1 h, B about 1 h 40 m). Neither was interrupted. A lost one build to an out-of-memory kill; B's head filter dropped 815 tests from its differential.
   - Unblinding: A = R1 (Fable), B = R2 (Opus).
+- Fix pass delivered 2026-12-20T11:47Z: all 11 items, head `3ac85552b0` (main merged at `53a75b9177`), hosted CI green (gate ok). Report verbatim at `PR-docbox-pair-chart/fix-pass-report.md`.
