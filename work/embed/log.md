@@ -2062,3 +2062,12 @@ still calls the bar less the ring untraced — the carrier moves it.
   - the collapsed side → a new lane, `embed/collapsed-side-certificate`. If the blow-up needs a reading `[topology.tiers]` does not have, it stops for designers.
 - **The document box** (d) is not dispatched: its refusing reading is named, and its remedy is not yet chosen.
 - **PR 9629** (share-nothing) is red on its merged head: two side-reader tilted-cap rows fail. The lane is diagnosing, and R1 has been told.
+
+## 2026-12-20 07:05Z — PR 9619 ruled and merged (orchestrator)
+
+- **Ev approved PR 9619** ("sounds good!"): two levels for the rest of an edge. Its fork-log row is filled, with A = Fable 5.2 and B = Opus 5.5.
+- **The rest-of-an-edge row's `design` flag is cleared.** It stays blocked on the placement mend.
+- **Ev asked on PR 9621** why the census and the question both read within one solid, and whether the census is much slower.
+  - Answered: history, since the census predates PRs 7068 and 7673 and was never narrowed.
+  - A timing lane is measuring both.
+- **The section-edge lane split its row into two units:** the ring (a curve read through its own straight-angle vertex) and the strut (a cylinder seam corner).
