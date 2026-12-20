@@ -46,14 +46,16 @@
 //! while the inclusion and the projection, sealed walks, carry both:
 //!
 //! ```
+//! use geom_core::Bounds;
 //! use geom_core::scalar_map::{Included, MapScalar};
 //! let k = geom_core::spline::Knots::from(geom_core::KnotVector::unit_segment(core::num::NonZeroUsize::MIN));
 //! let w = geom_core::spline::Weights::new(vec![1.0, 2.0]).unwrap();
 //! let (ki, wi) = (k.included::<geom_core::Interval>(), w.included::<geom_core::Interval>());
-//! assert_eq!(ki.structure_f64_interim(), k.structure_f64_interim());
-//! assert_eq!(wi.weights_f64_interim(), [1.0, 2.0]);
-//! assert_eq!(ki.projected().structure_f64_interim(), k.structure_f64_interim());
-//! assert_eq!(wi.projected().weights_f64_interim(), [1.0, 2.0]);
+//! assert_eq!(ki.structure(), k.structure());
+//! assert!(ki.values().iter().zip(k.values()).all(|(i, x)| (i.lo(), i.hi()) == (*x, *x)));
+//! assert!(wi.values().iter().zip([1.0, 2.0]).all(|(i, x)| (i.lo(), i.hi()) == (x, x)));
+//! assert_eq!(k.projected().values(), k.values());
+//! assert_eq!(w.projected().values(), [1.0, 2.0]);
 //! ```
 //!
 //! The closure door that carried them unchecked is gone:
