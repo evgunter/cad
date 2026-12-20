@@ -154,6 +154,11 @@ fn over_tilted<R>(
 
 const TILTS: [(f64, f64); 3] = [(0.0, 0.0), (0.3, 0.2), (-0.45, 0.6)];
 
+/// Tilts whose box answers on a later aim than its `f64` witness does
+/// (measured): at `(0.6, 0)` from `± 0.05`, at `(0.6, −0.45)` from
+/// `± 0.25`. Over [`TILTS`] every box answers on its witness's aim.
+const REROUTING_TILTS: [(f64, f64); 2] = [(0.6, 0.0), (0.6, -0.45)];
+
 /// **Every member reads what the box reads**: for each tilt
 /// and orientation, the box's own aims read no wrong side, and the
 /// reader's answer, where it answers, is every sampled member's
@@ -349,9 +354,9 @@ fn an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many() {
             (format!("{read:?}"), scope.finish())
         })
     };
-    // The widest box of the tilt the tilted-cap rows read, where no ray
-    // reads: found by its own report, and asserted below.
-    let (half, tilt) = (0.45, (-0.45, 0.6));
+    // A box where no ray reads: found by its own report, and asserted
+    // below.
+    let (half, tilt) = (0.45, (0.3, 0.6));
     let (text, log) = read(half, tilt);
     assert!(
         text.starts_with("Ok(Err(Fallback"),
@@ -412,7 +417,7 @@ fn a_side_read_on_another_aim_is_every_members_side() {
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("the witness band");
     let mut rerouted = 0;
-    for tilt in TILTS {
+    for tilt in TILTS.into_iter().chain(REROUTING_TILTS) {
         let (_, witness_at) = side_and_route(&tilted::<f64>(1.0, tilt, false, tol), band);
         for half in [0.05, 0.1, 0.15, 0.25, 0.35, 0.45] {
             let (side, at) = over_tilted(half, tilt, false, side_and_route);
@@ -473,7 +478,7 @@ fn review_a_box_answering_on_another_aim_holds_its_witness_record() {
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("the witness band");
     let mut rerouted = 0;
-    for tilt in TILTS {
+    for tilt in TILTS.into_iter().chain(REROUTING_TILTS) {
         let (_, witness_at, witness_log) =
             side_route_and_record(&tilted::<f64>(1.0, tilt, false, tol), band);
         for half in [0.0125, 0.05, 0.35] {
