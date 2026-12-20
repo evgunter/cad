@@ -1460,3 +1460,8 @@ mod tests {
 )]
 #[path = "read_review_probe_rows.rs"]
 mod review_probe;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[path = "place_review_rows.rs"]
+mod place_review;
