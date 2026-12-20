@@ -772,9 +772,7 @@ fn each_recorded_residual_enters_the_sum_as_its_kind_counts_it() {
 /// is not its scalar's, or no record is kept.
 #[test]
 fn check_five_keeps_its_residual_with_how_it_was_decided() {
-    fn kept<T: geom_core::Decide + geom_core::CertifiedEnclosure>(
-        lift: f64,
-    ) -> Option<geom_brep::Recorded<T>> {
+    fn kept<T: geom_core::Decide>(lift: f64) -> crate::Tier3Facts<T> {
         let f = |x: f64| T::from_f64(x);
         let plane = Surface::Plane {
             frame: geom::Frame::new(
@@ -797,16 +795,24 @@ fn check_five_keeps_its_residual_with_how_it_was_decided() {
             band(),
         );
         assert!(finding.is_none(), "the line is on the plane");
-        let (_, held) = facts.on_plane(face(1)).next().expect("kept");
-        *<T as geom_core::CertifiedEnclosure>::held(held)
+        facts
     }
-    let at_f64 = kept::<f64>(0.0).expect("a record");
+    // Both scalars hold a record as itself (`Real::Carries`).
+    let at_f64 = kept::<f64>(0.0)
+        .on_plane(face(1))
+        .next()
+        .and_then(|(_, held)| *held)
+        .expect("a record");
     assert_eq!(
         at_f64.by(),
         geom_brep::DecidedBy::Band,
         "a pass at the band at f64"
     );
-    let at_interval = kept::<Interval>(0.0).expect("a record");
+    let at_interval = kept::<Interval>(0.0)
+        .on_plane(face(1))
+        .next()
+        .and_then(|(_, held)| *held)
+        .expect("a record");
     assert_eq!(
         at_interval.by(),
         geom_brep::DecidedBy::Value,

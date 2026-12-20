@@ -8770,7 +8770,7 @@ fn flatten_area<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<FlatLoops<T>
 /// scalar certifies, and nothing at a dual, which holds no certificate.
 fn end_pins<T: geom_core::Real>(
     certificate: &T::Carries<geom_brep::Certificate<T>>,
-) -> T::Carries<[geom_brep::Recorded<T>; 2]> {
+) -> Result<T::Carries<[geom_brep::Recorded<T>; 2]>, core::convert::Infallible> {
     struct Pins<'a, T: geom_core::Real>(&'a T::Carries<geom_brep::Certificate<T>>);
     impl<T: geom_core::Real> geom_core::CertifyHalf<T> for Pins<'_, T> {
         type Record = [geom_brep::Recorded<T>; 2];
@@ -8784,10 +8784,7 @@ fn end_pins<T: geom_core::Real>(
             Ok(<T as geom_core::CertifiedEnclosure>::held(self.0).ends())
         }
     }
-    match T::certified(Pins(certificate)) {
-        Ok(pins) => pins,
-        Err(never) => match never {},
-    }
+    Ok(T::certified(Pins(certificate))?)
 }
 
 /// **Tier 3's check 3 on one face**: the vertex's point read on the face's
@@ -9055,7 +9052,10 @@ pub(crate) fn tier3_local_checks_marked<
             band,
             stated.as_ref(),
         ) {
-            Ok(certificate) => facts.keep_end_pins(edge_key, end_pins::<T>(&certificate)),
+            Ok(certificate) => {
+                let Ok(pins) = end_pins::<T>(&certificate);
+                facts.keep_end_pins(edge_key, pins);
+            }
             Err(error) => errors.push(ValidationError::EdgeCertification {
                 edge: edge_key,
                 error,
