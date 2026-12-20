@@ -478,7 +478,7 @@ enum RowRun<'a, T: Real> {
     },
 }
 
-impl<'a, T: Real> RowRun<'a, T> {
+impl<'a, T: geom_core::spline::SpanLocate> RowRun<'a, T> {
     /// The image's run, where it is an iso row.
     fn of(image: &'a crate::Pcurve<T>) -> Option<Self> {
         match image {

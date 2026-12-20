@@ -201,7 +201,7 @@ fn flat_net<T: Real>(net: &NurbsSurface<T>) -> bool {
     };
     let mut seen: Vec<&Point3<T>> = Vec::with_capacity(3);
     for p in net.control() {
-        if !seen.iter().any(|q| same(p, q)) {
+        if !seen.iter().any(|q| same(p, *q)) {
             if seen.len() == 3 {
                 return false;
             }
