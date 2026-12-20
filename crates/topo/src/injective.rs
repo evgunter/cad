@@ -10867,12 +10867,75 @@ impl ChartCurve {
         t: Interval,
         lap: impl Fn(Interval, [Interval; 2]) -> Option<[Interval; 2]>,
     ) -> Option<[Interval; 2]> {
+        Self::over(self.reduced(t)?, lap)
+    }
+
+    /// The hull over `parts` of the box `lap` reads on each, handed its
+    /// shift ([`Self::laps`], [`Self::lapped`]).
+    fn over(
+        parts: Vec<(Interval, [Interval; 2])>,
+        lap: impl Fn(Interval, [Interval; 2]) -> Option<[Interval; 2]>,
+    ) -> Option<[Interval; 2]> {
         let mut acc: Option<[Interval; 2]> = None;
-        for (row_t, shift) in self.reduced(t)? {
+        for (row_t, shift) in parts {
             let b = lap(row_t, shift)?;
             acc = Some(acc.map_or(b, |h| [hull(h[0], b[0]), hull(h[1], b[1])]));
         }
         acc
+    }
+
+    /// **`t` read `n` whole laps on** (a run member, [`Pieces`]), as
+    /// [`Self::reduced`]'s parts: on the lap itself `t` is reduced; a row
+    /// read only across its join is `t` on the row, moved by `n` laps'
+    /// deck shifts, with no parameter offset to round into the next lap;
+    /// a closed form is evaluated at `t` moved on by `n` spans. `None`
+    /// where a lap moves the row by no deck element.
+    fn lapped(&self, t: Interval, n: i64) -> Option<Vec<(Interval, [Interval; 2])>> {
+        if n == 0 {
+            return self.reduced(t);
+        }
+        #[allow(clippy::cast_precision_loss)]
+        let laps = at(n as f64);
+        if self.extends_past_span() {
+            let (s0, s1) = self.span;
+            return Some(vec![(t + (at(s1) - at(s0)) * laps, [at(0.0); 2])]);
+        }
+        let [Some((_, du)), Some((_, dv))] = [Axis::U, Axis::V].map(|axis| self.deck(axis)) else {
+            return None;
+        };
+        Some(vec![(t, [du * laps, dv * laps])])
+    }
+
+    /// [`Self::on`] of `t` read `n` laps on ([`Self::lapped`]).
+    fn on_lap(&self, axis: Axis, t: Interval, n: i64) -> Interval {
+        let raw = self.lapped(t, n).and_then(|parts| {
+            Self::over(parts, |row_t, shift| {
+                let w = self.row.chart_box(at(row_t.lo()), at(row_t.hi()));
+                let [u, v] = [bounds(w.u_min, w.u_max)?, bounds(w.v_min, w.v_max)?];
+                Some([u + shift[0], v + shift[1]])
+            })
+        });
+        match (raw, self.frame) {
+            (Some(w), None) => w[axis.index()],
+            (Some(w), Some(f)) => f.point(w)[axis.index()],
+            (None, _) => whole_line(),
+        }
+    }
+
+    /// [`Self::rate`] of `t` read `n` laps on ([`Self::lapped`]): a lap's
+    /// shift does not move a derivative.
+    fn rate_lap(&self, axis: Axis, t: Interval, n: i64) -> Interval {
+        let r = self.lapped(t, n).and_then(|parts| {
+            Self::over(parts, |row_t, _| {
+                let w = self.row.rate_box(at(row_t.lo()), at(row_t.hi())).ok()?;
+                Some([bounds(w.u_min, w.u_max)?, bounds(w.v_min, w.v_max)?])
+            })
+        });
+        match (r, self.frame) {
+            (Some(r), None) => r[axis.index()],
+            (Some(r), Some(f)) => f.linear(r)[axis.index()],
+            (None, _) => whole_line(),
+        }
     }
 
     /// A derivative's box over the laps `t` covers on `axis`, in the
@@ -14011,7 +14074,7 @@ fn curve_onward(
         Sign::Negative
     };
     for (i, member) in run.iter().enumerate() {
-        match advance(&p, p.params(member)) {
+        match p.advance(member) {
             Some(s) if s == wanted => {}
             Some(_) if i == 0 => return Err(Unpresented::Structural(Stuck::at(th.corner.vertex))),
             _ => return Err(Unpresented::Local(None)),
@@ -16468,9 +16531,11 @@ fn walk_from_vertex(
 /// curve moved by `k` turns along the column axis, over piece `i`.
 type Node = (i64, usize);
 
-/// A run of consecutive lifts, each with the parameter offset that
-/// continues the curve's closed form through a closed edge's join.
-type Run = Vec<(Node, f64)>;
+/// A run of consecutive lifts, each with the whole laps of the span that
+/// continue the curve through a closed edge's join: a member is the base
+/// piece `i` read `n` laps on, so no reading of it re-enters a lap by a
+/// rounding of the offset.
+type Run = Vec<(Node, i64)>;
 
 /// **A curved edge's chart curve over its span, cut into [`PIECES`]
 /// pieces**, read along one column axis, and how its pieces follow one
@@ -16505,28 +16570,44 @@ impl<'c> Pieces<'c> {
         }
     }
 
-    /// The lift after `n`, with the change of parameter offset into it.
-    fn next(&self, (k, i): Node) -> Option<(Node, f64)> {
+    /// The lift after `n`, with the laps it moves on into it.
+    fn next(&self, (k, i): Node) -> Option<(Node, i64)> {
         if i + 1 < PIECES {
-            Some(((k, i + 1), 0.0))
+            Some(((k, i + 1), 0))
         } else {
-            self.continued.then_some(((k + self.wind, 0), self.width))
+            self.continued.then_some(((k + self.wind, 0), 1))
         }
     }
 
-    /// The lift before `n`, with the change of parameter offset into it.
-    fn prev(&self, (k, i): Node) -> Option<(Node, f64)> {
+    /// The lift before `n`, with the laps it moves on into it.
+    fn prev(&self, (k, i): Node) -> Option<(Node, i64)> {
         if i > 0 {
-            Some(((k, i - 1), 0.0))
+            Some(((k, i - 1), 0))
         } else {
-            self.continued
-                .then_some(((k - self.wind, PIECES - 1), -self.width))
+            self.continued.then_some(((k - self.wind, PIECES - 1), -1))
         }
     }
 
-    /// A run member's parameters, continued.
-    fn params(&self, &((_, i), offset): &(Node, f64)) -> Interval {
-        self.t[i] + at(offset)
+    /// A run member's parameters as one range of the curve continued:
+    /// its piece moved on by its laps, rounded outward. Only an ordering
+    /// or a span between members reads it; a member's own image and
+    /// rate are read on its piece and lap ([`Self::on`], [`Self::advance`]).
+    fn params(&self, &((_, i), laps): &(Node, i64)) -> Interval {
+        #[allow(clippy::cast_precision_loss)]
+        let offset = at(self.width) * at(laps as f64);
+        self.t[i] + offset
+    }
+
+    /// A member's image on `axis`: its piece's image moved by its laps
+    /// ([`ChartCurve::on_lap`]).
+    fn on(&self, axis: Axis, &((_, i), laps): &(Node, i64)) -> Interval {
+        self.chart.on_lap(axis, self.t[i], laps)
+    }
+
+    /// A member's advance along the column axis ([`advance`]), read on
+    /// its piece and lap ([`ChartCurve::rate_lap`]).
+    fn advance(&self, &((_, i), laps): &(Node, i64)) -> Option<Sign> {
+        column_advance(self.chart.rate_lap(self.column, self.t[i], laps))
     }
 }
 
@@ -17594,11 +17675,11 @@ fn runs(p: &Pieces<'_>, surface: &Surface<Interval>, (a0, a1): (f64, f64)) -> Op
         .find(|&n| p.prev(n).is_none_or(|(q, _)| !nodes.contains(&q)))
     {
         let mut run = Vec::new();
-        let mut at_node = Some((start, 0.0));
-        while let Some((n, offset)) = at_node.filter(|(n, _)| nodes.contains(n)) {
+        let mut at_node = Some((start, 0_i64));
+        while let Some((n, laps)) = at_node.filter(|(n, _)| nodes.contains(n)) {
             nodes.remove(&n);
-            run.push((n, offset));
-            at_node = p.next(n).map(|(q, step)| (q, offset + step));
+            run.push((n, laps));
+            at_node = p.next(n).map(|(q, step)| (q, laps + step));
         }
         out.push(run);
     }
@@ -17625,8 +17706,7 @@ fn monotone_run(
     (a0, a1): (f64, f64),
     stop: Option<End>,
 ) -> Option<(Run, bool)> {
-    let sign = |t: Interval| advance(p, t);
-    let first = sign(p.params(run.first()?))?;
+    let first = p.advance(run.first()?)?;
     // Every piece, not the first alone. On a harmonic curve — a plane's
     // affine image of a conic, a cylinder's harmonic row — and on a
     // torus's wall image, the column coordinate along a run is linear, or
@@ -17642,16 +17722,16 @@ fn monotone_run(
     // nothing else keeps the run from turning back inside the columns. It
     // also changes verdicts: a run that turns past the exit end, as an
     // open arc may, refuses here, conservatively.
-    if !run.iter().all(|n| sign(p.params(n)) == Some(first)) {
+    if !run.iter().all(|n| p.advance(n) == Some(first)) {
         return None;
     }
     let rising = first == Sign::Positive;
     let ends = Ends::of(p, &run, rising, (a0, a1));
     let grow = |run: &mut Run, at_start: bool| -> Option<()> {
-        let &(n, offset) = if at_start { run.first()? } else { run.last()? };
+        let &(n, laps) = if at_start { run.first()? } else { run.last()? };
         let (q, step) = if at_start { p.prev(n)? } else { p.next(n)? };
-        let member = (q, offset + step);
-        if sign(p.params(&member)) != Some(first) {
+        let member = (q, laps + step);
+        if p.advance(&member) != Some(first) {
             return None;
         }
         if at_start {
@@ -17702,7 +17782,7 @@ fn monotone_run(
 /// is what is told.
 fn reaches_end(run: &Run, end: End) -> bool {
     end.pick((run.first(), run.last()))
-        .is_some_and(|&((_, i), offset)| offset == 0.0 && i == end.pick((0, PIECES - 1)))
+        .is_some_and(|&((_, i), laps)| laps == 0 && i == end.pick((0, PIECES - 1)))
 }
 
 /// Where a run's column coordinate stands against the columns' ends:
@@ -17715,15 +17795,14 @@ struct Ends<'p, 'c> {
 }
 
 impl<'p, 'c> Ends<'p, 'c> {
-    /// A member `((k, i), offset)` continues the run's lift `k₀` by
-    /// `offset / width` periods, each moving `k` by the curve's winding,
-    /// so `k₀ = k − (offset / width)·wind` from any member.
+    /// A member `((k, i), n)` continues the run's lift `k₀` by `n` laps,
+    /// each moving `k` by the curve's winding, so `k₀ = k − n·wind` from
+    /// any member.
     fn of(p: &'p Pieces<'c>, run: &Run, rising: bool, a: (f64, f64)) -> Self {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
-        let lift = run.first().map_or(0.0, |&((k, _), offset)| {
-            let periods = (offset / p.width).round() as i64;
-            (k - periods * p.wind) as f64
-        });
+        #[allow(clippy::cast_precision_loss)]
+        let lift = run
+            .first()
+            .map_or(0.0, |&((k, _), laps)| (k - laps * p.wind) as f64);
         Self {
             p,
             lift: turns(lift),
@@ -17821,9 +17900,7 @@ fn sliced(chart: &ChartCurve, axis: Axis, (a, b): (f64, f64)) -> Option<Interval
 /// **A run's reach on `axis`**: the hull of its members' enclosures, on
 /// the lift each is read at.
 fn run_reach(p: &Pieces<'_>, run: &Run, axis: Axis) -> Option<Interval> {
-    run.iter()
-        .map(|n| p.chart.on(axis, p.params(n)))
-        .reduce(hull)
+    run.iter().map(|n| p.on(axis, n)).reduce(hull)
 }
 
 /// **No other run in reach of `R`'s range `rb` on the other axis**
