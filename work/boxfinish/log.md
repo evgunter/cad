@@ -4519,3 +4519,7 @@ With the reader door, line pair and read door landed, `work.py status` put BOXFI
   - Item 8(a) is argued (M10 has no target).
   - The hosted run is green but four of main's slow-set reds, each filed.
 - The delta read went out to both first reviewers, one identical message (`probe/briefs/review-two-doors-delta.md` @ `c21402aada`).
+
+## 2026-12-20 06:40 UTC: the successors wait
+
+Ev, in chat: READREACH, ATTEMPTS and DUALFINISH get no orchestrator for now. This account's usage goes to the rest of BOXFINISH, and this sitting keeps BOXFINISH rather than handing it back mid-flight.
