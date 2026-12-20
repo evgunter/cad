@@ -116,10 +116,10 @@ fn pair<T: Real>(entry: Pair, x: &[T]) -> [T; 2] {
 /// **The one valuation**: the number a node of `op` and `payload` makes
 /// from its operands' numbers `x` (a [`SymOp::Reading`]'s operands are
 /// its group's, [`operands`]). `None` for an input, whose number comes
-/// from outside (a parameter, an opaque value, the free variable), for
-/// a hull, whose number is a function of its operands' enclosures and
-/// not of their reals ([`Sym::hull`]), and for a group, which is no
-/// number.
+/// from outside (a parameter, an opaque value, a place, the free
+/// variable), for a hull, whose number is a function of its operands'
+/// enclosures and not of their reals ([`Sym::hull`]), and for a group,
+/// which is no number.
 pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
     Some(match op {
         SymOp::Param | SymOp::Opaque | SymOp::Place | SymOp::Free | SymOp::Hull | SymOp::Group => {
