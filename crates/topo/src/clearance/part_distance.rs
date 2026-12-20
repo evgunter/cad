@@ -166,7 +166,7 @@ pub(super) enum Read {
 
 /// **Where a part's reading stopped undecided** ([`Read::Undecided`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum RunStop {
+pub(crate) enum RunStop {
     /// At [`RUN_CUTS`] cuts, its budget.
     Cuts,
     /// At the cutter's floor: neither the piece nor the cell it was read
@@ -822,6 +822,237 @@ pub(super) fn distance_to_face(
         }
         cuts += 1;
     }
+}
+
+/// **How far along an edge from one end every point is within the band
+/// of a face** ([`within_band_from`]): the parameter reached, and where
+/// the reading stopped short of the edge's other end (`None` where it
+/// reached it).
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "read by the rest ask, whose reading of where an edge leaves the band waits on a design fork"
+    )
+)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Within {
+    pub(crate) reached: f64,
+    pub(crate) stop: Option<RunStop>,
+}
+
+/// **Every point of a stretch of an edge within the band of a face, read
+/// from above** (`docs/DESIGN.md` `[topology.tiers]`, "the rest of an
+/// edge that meets what they share": the stretch before the edge first
+/// leaves the band). From the end `from_end` names (its start where
+/// `false`), the edge is read in pieces in order; the reading stops at
+/// the first piece it does not decide within the band, cut to the
+/// cutter's floor or to [`RUN_CUTS`] cuts.
+///
+/// A piece is within the band where one of two readings decides it, each
+/// a distance from above to points decided on the face:
+/// - **a straight piece and one convex set of the face**: a vertex, a
+///   straight boundary edge, a point of a curved boundary edge, or the
+///   foot of the piece's middle where the face's point door places it
+///   inside. The distance from a point moving along a line to a convex
+///   set is convex in its parameter, so where both ends of the piece are
+///   within the band of the set, every point of it is.
+/// - **any piece, about its middle**: the middle's least distance to
+///   those points, plus the piece's reach about its middle (the distance
+///   to a set moves no faster than the point).
+///
+/// "Within the band" is what the part reading refuses on: a distance
+/// from above not decided past the band.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "read by the rest ask, whose reading of where an edge leaves the band waits on a design fork"
+    )
+)]
+pub(super) fn within_band_from(
+    carrier: &geom::Curve3<Interval>,
+    span: (f64, f64),
+    from_end: bool,
+    w: &FaceRead<'_>,
+    boundary: &Keyed<Interval>,
+    region: &mut Regions<'_>,
+    band: Band,
+) -> Within {
+    let near_end = |(t0, t1): (f64, f64)| if from_end { t1 } else { t0 };
+    let far_end = |(t0, t1): (f64, f64)| if from_end { t0 } else { t1 };
+    // The pieces still to read, the next on top.
+    let mut stack = vec![span];
+    let mut reached = near_end(span);
+    let mut cuts = 0u32;
+    while let Some(piece) = stack.pop() {
+        if piece_within(carrier, piece, w, boundary, region, band) {
+            reached = far_end(piece);
+            continue;
+        }
+        let (t0, t1) = piece;
+        let tm = geom::mid_param(t0, t1);
+        if !(t0 < tm && tm < t1) {
+            return Within {
+                reached,
+                stop: Some(RunStop::Floor),
+            };
+        }
+        if cuts >= RUN_CUTS {
+            return Within {
+                reached,
+                stop: Some(RunStop::Cuts),
+            };
+        }
+        cuts += 1;
+        let (near, far) = if from_end {
+            ((tm, t1), (t0, tm))
+        } else {
+            ((t0, tm), (tm, t1))
+        };
+        stack.push(far);
+        stack.push(near);
+    }
+    Within {
+        reached: far_end(span),
+        stop: None,
+    }
+}
+
+/// **Whether every point of `carrier` over `t` is within the band of the
+/// face**, by one of [`within_band_from`]'s two readings.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "read by the rest ask, whose reading of where an edge leaves the band waits on a design fork"
+    )
+)]
+fn piece_within(
+    carrier: &geom::Curve3<Interval>,
+    (t0, t1): (f64, f64),
+    w: &FaceRead<'_>,
+    boundary: &Keyed<Interval>,
+    region: &mut Regions<'_>,
+    band: Band,
+) -> bool {
+    let within = |d: Interval| !past_the_band(hi(d), band);
+    // from_f64: concrete — a parameter place the reading chose, an exact f64
+    let at = |t: f64| carrier.eval(Interval::from_f64(t));
+    let (q0, q1, mid) = (at(t0), at(t1), at(geom::mid_param(t0, t1)));
+    let station = station_near(w, &mid, region, band);
+    if carrier.as_line().is_some() {
+        let both = |x0: &Point3<Interval>, x1: &Point3<Interval>| {
+            within(separation(&q0, x0)) && within(separation(&q1, x1))
+        };
+        if boundary.vertices.values().any(|v| both(v, v)) {
+            return true;
+        }
+        for part in boundary.edges.values() {
+            let Some((edge, span)) = &part.arc else {
+                continue;
+            };
+            let hit = if edge.as_line().is_some() {
+                both(&foot_on(edge, *span, &q0), &foot_on(edge, *span, &q1))
+            } else {
+                let x = foot_on(edge, *span, &mid);
+                both(&x, &x)
+            };
+            if hit {
+                return true;
+            }
+        }
+        if station.is_some_and(|x| both(&x, &x)) {
+            return true;
+        }
+    }
+    let enc = match carrier {
+        geom::Curve3::Nurbs(n) => match n.span_enclosure(t0, t1) {
+            Some(enc) => enc,
+            None => return false,
+        },
+        _ => carrier.eval(Interval::from_bounds(t0, t1)),
+    };
+    let reach = hi(separation(&enc, &mid));
+    let near = boundary
+        .vertices
+        .values()
+        .copied()
+        .chain(
+            boundary
+                .edges
+                .values()
+                .filter_map(|part| part.arc.as_ref())
+                .map(|(edge, span)| foot_on(edge, *span, &mid)),
+        )
+        .chain(station)
+        .map(|x| hi(separation(&mid, &x)))
+        .fold(f64::INFINITY, f64::min);
+    // from_f64: concrete — two bounds from above, summed outward
+    within(Interval::from_f64(near) + Interval::from_f64(reach))
+}
+
+/// **A point of a boundary edge near `p`**: the curve at the parameter
+/// where `p`'s foot on the span's chord falls, clamped to the span. A
+/// point of the edge, so of the face, whichever parameter is taken; on a
+/// straight edge, its foot.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "read by the rest ask, whose reading of where an edge leaves the band waits on a design fork"
+    )
+)]
+fn foot_on(
+    edge: &geom::Curve3<Interval>,
+    span: (Interval, Interval),
+    p: &Point3<Interval>,
+) -> Point3<Interval> {
+    let (t0, t1) = (place_mid(span.0), place_mid(span.1));
+    let mid = place_mid;
+    // from_f64: concrete — a parameter place the reading chose, an exact f64
+    let (a, b) = (
+        edge.eval(Interval::from_f64(t0)).map(mid),
+        edge.eval(Interval::from_f64(t1)).map(mid),
+    );
+    let d = b - a;
+    let dd = d.dot(d);
+    let f = if dd > 0.0 {
+        ((p.map(mid) - a).dot(d) / dd).clamp(0.0, 1.0)
+    } else {
+        0.5
+    };
+    // from_f64: concrete — a parameter place the reading chose, an exact f64
+    edge.eval(Interval::from_f64(t0 + (t1 - t0) * f))
+}
+
+/// **A point of the face near `p`, where the face's point door places it
+/// inside**: the foot of `p` on the face's carrier where it has one in
+/// closed form, else a point of the root cell near it
+/// ([`nearest_in`]); `None` where the door does not place it in.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "read by the rest ask, whose reading of where an edge leaves the band waits on a design fork"
+    )
+)]
+fn station_near(
+    w: &FaceRead<'_>,
+    p: &Point3<Interval>,
+    region: &mut Regions<'_>,
+    band: Band,
+) -> Option<Point3<Interval>> {
+    let foot = w
+        .surface
+        .foot(*p)
+        .and_then(|foot| w.surface.chart_point(foot, band).ok())
+        .filter(|at| !at.singular)
+        .map(|at| (place_mid(at.uv.x), place_mid(at.uv.y)));
+    let (u, v) = foot.unwrap_or_else(|| nearest_in(w.surface, w.root, p));
+    let inside = (w.root.u.0..=w.root.u.1).contains(&u) && (w.root.v.0..=w.root.v.1).contains(&v);
+    (inside && region.station(w, (u, v)) == Some(FaceContainment::In))
+        .then(|| w.surface.point_jet(u, v).point)
 }
 
 /// **What the wholeness search came to** ([`a_point_clear_of`]).

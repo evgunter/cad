@@ -409,6 +409,93 @@ macro_rules! asks_of_at {
     };
 }
 
+/// **What [`part_distance::within_band_from`] reads of a pair's rests**
+/// (test support): for each face of the pair, each unshared edge that
+/// meets what the two share ([`Keyed::rests_beside`]), read from each of
+/// its ends on what they share against the other face: its key, its
+/// span, and per end the [`part_distance::Within`] reached (`None` for
+/// an end off what they share).
+#[cfg(test)]
+pub(crate) use part_distance::Within;
+
+#[cfg(test)]
+pub(crate) type RestReads = Vec<(EdgeKey, (f64, f64), [Option<Within>; 2])>;
+
+/// The door of [`RestReads`], one per scalar.
+#[cfg(test)]
+pub(crate) trait RestsOf {
+    /// The rests of `faces[0]` against `faces[1]`, then of `faces[1]`
+    /// against `faces[0]`, at `band`.
+    fn rests_of(&self, faces: [FaceKey; 2], band: Band) -> Result<[RestReads; 2], EngineRefusal>;
+}
+
+#[cfg(test)]
+macro_rules! rests_of_at {
+    ($t:ty) => {
+        impl RestsOf for Body<$t> {
+            fn rests_of(
+                &self,
+                faces: [FaceKey; 2],
+                band: Band,
+            ) -> Result<[RestReads; 2], EngineRefusal> {
+                use crate::injective::near_run::Keyed;
+                let x = window_of(self, faces[0], Which::First, None)?;
+                let y = window_of(self, faces[1], Which::Second, None)?;
+                let mut memo = RegionMemo::at(band);
+                let mut locals = LocalMemo::default();
+                let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
+                    let w = if of.side_b { &y } else { &x };
+                    match ask {
+                        RegionAsk::Cell(cell) => {
+                            RegionAnswer::Cell(memo.ask(of.side_b, 0, w, cell))
+                        }
+                        RegionAsk::Station(uv) => {
+                            RegionAnswer::Station(memo.station(of.side_b, 0, w, uv))
+                        }
+                        RegionAsk::Part(cell, enc, band) => RegionAnswer::Part(part_gap(
+                            &mut locals,
+                            (of.side_b, 0),
+                            w,
+                            cell,
+                            enc,
+                            band,
+                        )),
+                    }
+                };
+                let mut regions = Regions { read: &mut read };
+                let (kx, ky) = (Keyed::of(&x.boundary), Keyed::of(&y.boundary));
+                let (fx, fy) = (x.face_read(false), y.face_read(true));
+                let mut out: [RestReads; 2] = [Vec::new(), Vec::new()];
+                for (k, mine, theirs, face) in [(0, &kx, &ky, &fy), (1, &ky, &kx, &fx)] {
+                    for rest in mine.rests_beside(theirs) {
+                        let span = (rest.span.0.lo(), rest.span.1.hi());
+                        let read = [false, true].map(|from_end| {
+                            rest.on[usize::from(from_end)].then(|| {
+                                part_distance::within_band_from(
+                                    rest.carrier,
+                                    span,
+                                    from_end,
+                                    face,
+                                    theirs,
+                                    &mut regions,
+                                    band,
+                                )
+                            })
+                        });
+                        out[k].push((rest.key, span, read));
+                    }
+                }
+                Ok(out)
+            }
+        }
+    };
+}
+
+#[cfg(test)]
+rests_of_at!(f64);
+#[cfg(test)]
+rests_of_at!(Interval);
+
 #[cfg(test)]
 asks_of_at!(f64);
 #[cfg(test)]
