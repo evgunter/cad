@@ -3108,7 +3108,10 @@ pub enum WedgeCheck {
     /// the spans between them, where the faces' normal bound does not
     /// carry a crease over some span, or a tangency, which no span carries
     /// ([`geom_brep::WedgeRung::Span`]): a kernel gap, the bound's slack or
-    /// a turn between stations. Check 4 reads it
+    /// a turn between stations; or the contact reader decides another
+    /// class over the edge than its stations read
+    /// ([`geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS`]), the two
+    /// readings disagreeing. Check 4 reads it
     /// as no class and no finding (the edge stays unmarked); a door that
     /// needs the class refuses with it.
     Span,
@@ -3910,6 +3913,15 @@ pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, 
             "its surfaces' normals change from agreeing to opposing along it, where its \
              description says they are tangent all along it"
         }
+        CertifyError::ContactTurns { .. } => {
+            "its faces do not meet one way all along it, as its description says they do"
+        }
+        CertifyError::ContactContrary { crossing: true } => {
+            "its faces cross all along it, where its description says they are tangent"
+        }
+        CertifyError::ContactContrary { crossing: false } => {
+            "its faces touch all along it, where its description says they cross"
+        }
         CertifyError::ArmCollapsed { .. } => {
             concat!("it is not ", geom_brep::dihedral_arm_clause!())
         }
@@ -4038,7 +4050,9 @@ pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, 
             // (`PlaneNurbsRefusal::ending`, `AnalyticRung3Refusal::ending`).
             | CertifyError::PlaneNurbs(_)
             | CertifyError::AnalyticRung3(_)
-            | CertifyError::TangentOrientationFlips { .. } => {
+            | CertifyError::TangentOrientationFlips { .. }
+            | CertifyError::ContactTurns { .. }
+            | CertifyError::ContactContrary { .. } => {
                 unreachable!("a refusal whose ending its own type gives always has one")
             }
         },
@@ -8726,6 +8740,35 @@ fn flatten_area<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<FlatLoops<T>
         .collect()
 }
 
+/// **Tier 3's check 5 on one face**: the edge's carrier read on the
+/// face's plane over its span `(t0, t1)` by the mint's own incidence
+/// decider ([`geom_brep::read_edge_incidence`]), a finding where it is not
+/// read on it. A line edge read on it is within ε of the plane over its
+/// span, and is kept ([`crate::Tier3Facts::on_plane`]).
+pub(crate) fn edge_on_plane<T: Decide>(
+    facts: &mut crate::Tier3Facts<T>,
+    (face, edge): (FaceKey, EdgeKey),
+    carrier: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+    plane: &Surface<T>,
+    band: Band,
+) -> Option<ValidationError> {
+    match geom_brep::read_edge_incidence(carrier, t0, t1, plane, band)
+        .map_err(|e| geom_brep::IncidenceRead::of(&e))
+    {
+        Ok(()) => {
+            if matches!(carrier, geom::Curve3::Line(_)) {
+                facts.keep_on_plane(face, edge);
+            }
+            None
+        }
+        Err(Some(geom_brep::IncidenceRead::Undecided(cause))) => {
+            Some(ValidationError::PlanarBoundaryEscalated { face, edge, cause })
+        }
+        Err(_) => Some(ValidationError::PlanarBoundaryResidual { face, edge }),
+    }
+}
+
 // bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
 // or a pass those doors share
 pub(crate) fn tier3_local_checks_marked<
@@ -9121,24 +9164,14 @@ pub(crate) fn tier3_local_checks_marked<
             let Some(plane @ Surface::Plane { .. }) = body.get_surface(surface_key).ok() else {
                 continue;
             };
-            match geom_brep::read_edge_incidence(curve.carrier(), t0, t1, plane, band)
-                .map_err(|e| geom_brep::IncidenceRead::of(&e))
-            {
-                Ok(()) => {}
-                Err(Some(geom_brep::IncidenceRead::Undecided(cause))) => {
-                    errors.push(ValidationError::PlanarBoundaryEscalated {
-                        face: face_key,
-                        edge: edge_key,
-                        cause,
-                    });
-                }
-                Err(_) => {
-                    errors.push(ValidationError::PlanarBoundaryResidual {
-                        face: face_key,
-                        edge: edge_key,
-                    });
-                }
-            }
+            errors.extend(edge_on_plane(
+                facts,
+                (face_key, edge_key),
+                curve.carrier(),
+                (t0, t1),
+                plane,
+                band,
+            ));
         }
     }
 

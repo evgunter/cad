@@ -2,7 +2,7 @@
 id: the-reader-and-d1-read-a-cones-ruling-with-different-arms
 kind: issue
 title: The contact reader and D1 read a cone's ruling with different arms, and disagree near the apex
-status: open
+status: dispatched
 opened: 2026-12-20
 priority: P1
 cost: M
