@@ -2,10 +2,9 @@
 id: no-one-spelling-of-the-radius-gap-is-tight-at-every-scalar
 kind: issue
 title: No single generic spelling of the radius gap is tight at f64, Interval and Sym at once: the product form is wider at Interval by (1+ρ)/(1−ρ), and is not a number where the radius's box reaches zero
-status: parked
+status: open
 opened: 2026-11-28
 design: true
-blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 priority: P2
 cost: M
 ---

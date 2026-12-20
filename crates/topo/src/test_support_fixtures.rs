@@ -2615,7 +2615,7 @@ pub fn base_alone_reads_a_shell<T: geom_core::Decide + crate::props::AtRestPolic
     let base_only = |shell| {
         let no_ray = matches!(
             side_at_infinity(&merged, &SolidFaces::of_shell(&merged, shell), band, || {
-                Err::<SolidContainment, ()>(())
+                Err::<SolidContainment, _>(crate::side_reader::VolumeUnasked)
             }),
             Ok(Err(SideUnread::Fallback { .. }))
         );

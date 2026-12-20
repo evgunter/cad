@@ -7,6 +7,7 @@ opened: 2026-12-14
 priority: P1
 design: true
 branch: embed/rest-of-an-edge
+blocked_on: [placement-decides-at-the-trims-certified-error-in-both-steps]
 ---
 
 

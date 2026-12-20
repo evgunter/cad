@@ -2,11 +2,10 @@
 id: a-point-built-on-a-frame-of-normalized-directions-does-not-fold-onto-its-wall
 kind: issue
 title: A point built on a cylinder or sphere whose frame is made of normalized f64 directions is not proven on it over a box on the radius: the gap's numerator does not fold where the frame's axes are unit only to rounding
-status: parked
+status: open
 opened: 2026-11-22
 priority: P2
 cost: M
-blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 Found by the review of PR 7370 (`boxfinish/radial-readers`), measured
