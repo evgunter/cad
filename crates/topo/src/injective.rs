@@ -54766,6 +54766,7 @@ mod presentation_rows {
                     params: Some(Params {
                         t: (along.0 + 1.0, along.1 + 1.0),
                         periodic: false,
+                        lap: None,
                     }),
                     on_edges: true,
                     stops: vec![vertex(1)],
@@ -55011,7 +55012,13 @@ mod presentation_rows {
             (onto.x - 0.2f64.cos()).abs() < 0.02 && (onto.y - 0.2f64.sin()).abs() < 0.02,
             "the next edge's root at the reach's first parameter: {onto:?}"
         );
-        let j = junction(&circle(), (0.5, 0.9), end, &r);
+        let carrier = circle();
+        let j = junction(
+            &CarrierLaps::of(&carrier, (0.0, 1.0), false),
+            (0.5, 0.9),
+            end,
+            &r,
+        );
         let from = pmid(j.from);
         assert!(
             (from.x - 0.9f64.cos()).abs() < 1e-12 && (from.y - 0.9f64.sin()).abs() < 1e-12,
@@ -55569,6 +55576,7 @@ mod presentation_rows {
                         params: Some(Params {
                             t: (-d, 0.02),
                             periodic: true,
+                            lap: None,
                         }),
                         on_edges: true,
                         stops: Vec::new(),
@@ -55626,6 +55634,7 @@ mod presentation_rows {
                         params: Some(Params {
                             t: (-d, 0.02),
                             periodic: true,
+                            lap: None,
                         }),
                         on_edges: true,
                         stops: vec![vertex(1)],
@@ -69921,6 +69930,178 @@ mod narrows_rows {
         ] {
             assert_eq!(narrows(arcs, true), want, "{arcs:?} in a wide cell");
             assert!(!narrows(arcs, false), "{arcs:?} inside the ball");
+        }
+    }
+}
+
+/// **A closed edge's carrier is read past its span by whole laps**
+/// ([`CarrierLaps`], [`edge_piece`]'s cyclic run through the seam).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod carrier_lap_rows {
+    use super::{CarrierLaps, Interval, Point3, Vec3, at, edge_piece, graph_slope};
+    use geom::Curve3;
+    use geom_core::Bounds as _;
+    use geom_core::spline::KnotVector;
+
+    /// The ring's edge 10v1's span (`germ_sphere_torus_placements`), one
+    /// unit wide and not dyadic at its ends.
+    const SPAN: (f64, f64) = (-1.516_878_430_242_032_4, -0.516_878_430_242_032_3);
+
+    /// A closed quadratic spline loop through `ctrl` in `z = 0` over
+    /// [`SPAN`], its first and last points one.
+    fn closed_loop(ctrl: &[(f64, f64)]) -> Curve3<Interval> {
+        let n = ctrl.len();
+        let (a, b) = SPAN;
+        #[allow(clippy::cast_precision_loss)]
+        let inner = (1..n - 2).map(|i| a + (b - a) * (i as f64 / (n - 2) as f64));
+        let kv: Vec<f64> = [a; 3].into_iter().chain(inner).chain([b; 3]).collect();
+        let net = geom::NurbsCurve3::new(
+            KnotVector::clamped(kv, 2).expect("knots"),
+            ctrl.iter().map(|&(x, y)| Point3::new(x, y, 0.0)).collect(),
+            vec![1.0; n],
+        )
+        .expect("the loop");
+        Curve3::Nurbs(std::sync::Arc::new(net)).map_scalar(geom_core::lift::Embed)
+    }
+
+    /// A loop leaving `(1, 0)` along `+y` and coming back into it along
+    /// `+y`: a straight angle at its join.
+    fn smooth() -> Curve3<Interval> {
+        closed_loop(&[
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (-1.0, 1.0),
+            (-1.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 0.0),
+        ])
+    }
+
+    /// A loop leaving `(1, 0)` along `−y` and coming back into it along
+    /// `+y`: a cusp at its join, its tangent reversed there.
+    fn cusped() -> Curve3<Interval> {
+        closed_loop(&[
+            (1.0, 0.0),
+            (1.0, -0.5),
+            (-1.0, -1.0),
+            (-1.0, 1.0),
+            (1.0, -1.0),
+            (1.0, 0.0),
+        ])
+    }
+
+    fn span() -> (Interval, Interval) {
+        (at(SPAN.0), at(SPAN.1))
+    }
+
+    /// The box `±r` about `(x, y, 0)`.
+    fn about((x, y): (f64, f64), r: f64) -> Point3<Interval> {
+        let s = |c: f64| Interval::from_bounds(c - r, c + r);
+        Point3::new(s(x), s(y), s(0.0))
+    }
+
+    /// **A closed spline's piece at its join is the cyclic run through
+    /// it**, not its whole span: the box about the join meets the pieces
+    /// at both ends of the span, and the hull is the run through the seam,
+    /// unwrapped past the span's end. Red if the cyclic run is taken on a
+    /// closed conic alone (the hull is then the whole span), or if the
+    /// carrier is read past its span without its laps (its points there
+    /// are the end span's polynomial extended, or none).
+    #[test]
+    fn a_closed_splines_piece_at_its_join_is_the_cyclic_run() {
+        let c = smooth();
+        let (lo, hi) = edge_piece(&c, span(), true, &[about((1.0, 0.0), 0.05)]).expect("a piece");
+        let w = SPAN.1 - SPAN.0;
+        assert!(
+            lo < SPAN.1 && SPAN.1 < hi,
+            "the piece runs through the join: ({lo}, {hi})"
+        );
+        assert!(
+            hi - lo < 0.25 * w,
+            "the piece is the run, not the span: ({lo}, {hi})"
+        );
+    }
+
+    /// **A run across a straight-angle join advances one way**: the
+    /// carrier's derivative over a piece through the join, read on both
+    /// laps, decides the advance along `+y`, so a graph over `y` is offered
+    /// there. Red if the derivative past the span is read without its lap.
+    #[test]
+    fn a_run_across_a_straight_angle_join_is_a_graph() {
+        let c = smooth();
+        let laps = CarrierLaps::of(&c, SPAN, true);
+        let w = SPAN.1 - SPAN.0;
+        let piece = (SPAN.1 - 0.02 * w, SPAN.1 + 0.02 * w);
+        let d = laps.deriv(piece);
+        let y = Vec3::new(at(0.0), at(1.0), at(0.0));
+        let z = Vec3::new(at(0.0), at(0.0), at(1.0));
+        assert!(
+            graph_slope(y.dot(d), z.dot(d)).is_some(),
+            "advance along y across the join: {d:?}"
+        );
+    }
+
+    /// **A cusp at a closed spline's join reads no graph through it**
+    /// (must refuse): the loop leaves its join backwards, so the
+    /// derivative over a piece through the join holds both directions, and
+    /// no axis direction, either way, decides an advance. Red if a run
+    /// through the join is read on one side of it alone.
+    #[test]
+    fn a_cusp_at_a_closed_splines_join_reads_no_graph_through_it() {
+        let c = cusped();
+        let laps = CarrierLaps::of(&c, SPAN, true);
+        let w = SPAN.1 - SPAN.0;
+        let d = laps.deriv((SPAN.1 - 0.02 * w, SPAN.1 + 0.02 * w));
+        let m = Vec3::new(at(0.0), at(0.0), at(1.0));
+        for t in [(1.0, 0.0), (0.0, 1.0), (1.0, 1.0), (1.0, -1.0)] {
+            for s in [1.0, -1.0] {
+                let t = Vec3::new(at(s * t.0), at(s * t.1), at(0.0));
+                assert!(
+                    graph_slope(t.dot(d), m.dot(d)).is_none(),
+                    "no advance along {t:?} through a cusp: {d:?}"
+                );
+            }
+        }
+    }
+
+    /// **A closed spline's points a lap on are its points on the span**:
+    /// at parameters across the span, read one lap back, one and two on,
+    /// the lapped point and the lapped enclosure of a small piece hold the
+    /// carrier's own there. Red if a parameter past the span is read on
+    /// the carrier as it stands (the end span's polynomial extended).
+    #[test]
+    fn a_closed_splines_points_a_lap_on_are_its_points_on_the_span() {
+        let c = smooth();
+        let laps = CarrierLaps::of(&c, SPAN, true);
+        let w = SPAN.1 - SPAN.0;
+        let meets = |a: Point3<Interval>, b: Point3<Interval>| {
+            [(a.x, b.x), (a.y, b.y), (a.z, b.z)]
+                .iter()
+                .all(|(p, q)| p.lo() <= q.hi() && q.lo() <= p.hi())
+        };
+        for k in 1..10 {
+            let u = SPAN.0 + w * f64::from(k) / 10.0;
+            // `u + n·w` is itself rounded: the carrier over the parameters
+            // that rounding reaches.
+            let own = c.eval(Interval::from_bounds(u - 1e-14, u + 1e-14));
+            for n in [-1.0, 1.0, 2.0] {
+                let past = u + n * w;
+                let lapped = laps.eval(at(past));
+                assert!(
+                    meets(lapped, own),
+                    "u {u} lapped {n}: {lapped:?} against {own:?}"
+                );
+                let enc = laps.enclosure((past - 1e-6, past + 1e-6));
+                assert!(
+                    meets(enc, own),
+                    "u {u} lapped {n}, piece: {enc:?} against {own:?}"
+                );
+                assert!(
+                    lapped.x.hi() - lapped.x.lo() < 1e-9,
+                    "u {u} lapped {n}: a point is read, not a range: {lapped:?}"
+                );
+            }
         }
     }
 }
