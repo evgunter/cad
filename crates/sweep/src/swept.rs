@@ -2657,7 +2657,10 @@ mod tests {
             signs.iter().all(|s| *s == [Some(Sign::Zero); 3]),
             "every side's description is its carrier at s: {signs:?}"
         );
-        assert_eq!(numeric, 0, "the two read one form, with no numeric decision");
+        assert_eq!(
+            numeric, 0,
+            "the two read one form, with no numeric decision"
+        );
     }
 
     fn budget() -> SymBudget {
