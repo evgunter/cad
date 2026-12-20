@@ -9,6 +9,7 @@ priority: P1
 cost: M
 parent: a-faces-loop-or-closed-trace-cannot-become-a-profile-loop
 branch: faceloop/joint-off-the-body
+pr: 9637
 ---
 
 
