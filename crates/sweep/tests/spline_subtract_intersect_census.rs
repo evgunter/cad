@@ -602,6 +602,53 @@ fn a_cavity_with_its_spline_walls_unreversed_is_refused_at_the_gate() {
     );
 }
 
+/// The cavity [`a_cavity_with_its_spline_walls_unreversed_is_refused_at_the_gate`]
+/// builds, with the walls `mask` picks out of [`spline_walls`]' order
+/// flipped back, held to a refusal by exactly those walls.
+fn walls_flipped_are_refused(mask: u32) {
+    let t = tol();
+    let (around, prism) = prism_in_a_brick();
+    let Ok(BooleanResult::Body(cavity)) = topo::subtract(&around, &prism, t) else {
+        panic!("brick ∖ prism builds");
+    };
+    let cavity: topo::Body<f64> = (*cavity.body).clone();
+    let keys: Vec<topo::FaceKey> = spline_walls(&cavity).iter().map(|&(k, _)| k).collect();
+    assert_eq!(keys.len(), 4, "the cavity's four NURBS walls");
+    let (wrong, picked) = flipped(&cavity, &keys, mask);
+    let refused = topo::finish(topo::Built::of(wrong), t)
+        .expect_err("the gate refuses the cavity with these walls flipped");
+    assert_eq!(
+        sense_refused(&refused),
+        picked,
+        "walls {mask:04b} flipped: refused by those walls' sense: {refused:?}"
+    );
+}
+
+/// **The cavity with wall 1 alone flipped back is refused by that wall**
+/// (walls counted from 0 in [`spline_walls`]' order). Of the fifteen
+/// subsets this one, wall 3 alone and walls 1 and 3 are the three whose
+/// shells' roles read as an honest cavity's (the side reader's deciding
+/// ray crosses a wall whose `sense` is right), so without the gate's
+/// sense check the gate accepts them.
+#[test]
+fn the_cavity_with_wall_1_alone_flipped_is_refused() {
+    walls_flipped_are_refused(0b0010);
+}
+
+/// **The cavity with wall 3 alone flipped back is refused by that wall**,
+/// as [`the_cavity_with_wall_1_alone_flipped_is_refused`] says.
+#[test]
+fn the_cavity_with_wall_3_alone_flipped_is_refused() {
+    walls_flipped_are_refused(0b1000);
+}
+
+/// **The cavity with walls 1 and 3 flipped back is refused by both**, as
+/// [`the_cavity_with_wall_1_alone_flipped_is_refused`] says.
+#[test]
+fn the_cavity_with_walls_1_and_3_flipped_is_refused() {
+    walls_flipped_are_refused(0b1010);
+}
+
 /// **Every subset of the cavity's walls flipped back is refused by those
 /// walls, and by no other face, at both scalars.** The cavity above, at
 /// `f64` and at `Interval`: each of the fifteen non-empty subsets of its
