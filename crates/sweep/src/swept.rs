@@ -648,8 +648,8 @@ pub(crate) fn swept_segments<T: Real>(
 }
 
 /// The segment as a `geom-brep` sketch segment (the description's
-/// authoritative source data): the start verbatim, a line's stride and
-/// an arc's end, carrier and sweep as the traversal carries them. A
+/// authoritative source data): the endpoints verbatim, a line's stride
+/// and an arc's carrier and sweep as the traversal carries them. A
 /// line's description and its carrier ([`placed_segment_spec_about`])
 /// read the one stride.
 ///
@@ -658,14 +658,15 @@ pub(crate) fn swept_segments<T: Real>(
 /// gets to supply, and a provided method is one an impl may quietly
 /// override — which would put the body back to two.
 pub(crate) fn sketch_segment<T: Real, S: SweptChord<T>>(seg: &S) -> SketchSegment<T> {
-    let a = seg.a();
+    let (a, b) = (seg.a(), seg.b());
     match seg.kind().get() {
         SegmentKind::Line { stride } => SketchSegment::Line {
             a,
+            b,
             director: stride.director(),
             length: stride.length(),
         },
-        SegmentKind::Arc { arc, .. } => SketchSegment::Arc { a, b: seg.b(), arc },
+        SegmentKind::Arc { arc, .. } => SketchSegment::Arc { a, b, arc },
     }
 }
 

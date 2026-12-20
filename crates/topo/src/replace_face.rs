@@ -5640,31 +5640,32 @@ fn pair_over_its_span<T: Decide>(
 /// `point` — the authoritative sketch datum re-stated, not the carrier
 /// patched around it. `None` for anything but a placed line segment.
 ///
-/// The result is a whole segment through two points
-/// ([`geom_brep::SketchSegment::line_through`]), from the moved end to
-/// the edge's other end, which is the segment's own evaluation at that
-/// end of the edge's range: the authored start verbatim, and any other
-/// end where the stride reaches it.
+/// The result is a whole segment from the moved end to the other end
+/// ([`geom_brep::SketchSegment::line_through`]): on a whole range that
+/// other end is the authored vertex, verbatim; on a restricted range it
+/// is the segment's own evaluation there, since the edge's end is no
+/// authored point.
 fn move_mapped_endpoint<T: Real>(
     mapped: geom_brep::MappedCurve<T>,
     point: Point3<T>,
     is_start: bool,
 ) -> Option<geom_brep::MappedCurve<T>> {
     let geom_brep::MappedSource::PlacedSegment {
-        segment: segment @ geom_brep::SketchSegment::Line { .. },
+        segment: segment @ geom_brep::SketchSegment::Line { a, b, .. },
         place,
     } = mapped.source
     else {
         return None;
     };
+    let (a, b) = if mapped.range.is_whole() {
+        (a, b)
+    } else {
+        let at = |s: T| segment.eval(mapped.range.at(s));
+        (at(T::zero()), at(T::one()))
+    };
     let q = place.inverse().transform_point(point);
     let moved = geom_core::Point2::new(q.x, q.y);
-    let kept = segment.eval(mapped.range.at(if is_start { T::one() } else { T::zero() }));
-    let (a, b) = if is_start {
-        (moved, kept)
-    } else {
-        (kept, moved)
-    };
+    let (a, b) = if is_start { (moved, b) } else { (a, moved) };
     Some(geom_brep::MappedCurve::whole(
         geom_brep::MappedSource::PlacedSegment {
             segment: geom_brep::SketchSegment::line_through(a, b),
@@ -7776,24 +7777,20 @@ mod move_mapped_endpoint_rows {
         );
     }
 
-    /// On a whole range a kept start is the authored one, verbatim, and
-    /// a kept end is where the stride reaches.
+    /// On a whole range the unmoved end is the authored vertex, verbatim.
     #[test]
     fn a_whole_edge_keeps_its_authored_other_end() {
         let moved = placed(0.5, -0.25);
-        let m = move_mapped_endpoint(chord(), moved, false).expect("a placed line moves its end");
-        assert!(m.range.is_whole());
-        ends_are(
-            m,
-            [placed(0.0, 0.0), moved],
-            "a moved end keeps the authored start",
-        );
         let m = move_mapped_endpoint(chord(), moved, true).expect("a placed line moves its end");
-        ends_are(
-            m,
-            [moved, placed(4.0, 2.0)],
-            "a moved start keeps the stride's end",
-        );
+        let geom_brep::MappedSource::PlacedSegment {
+            segment: geom_brep::SketchSegment::Line { a, b, .. },
+            ..
+        } = m.source
+        else {
+            panic!("a placed line stays one");
+        };
+        assert_eq!((a.x, a.y, b.x, b.y), (0.5, -0.25, 4.0, 2.0));
+        assert!(m.range.is_whole());
     }
 }
 

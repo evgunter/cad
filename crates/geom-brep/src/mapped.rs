@@ -56,28 +56,35 @@
 use geom_core::{Affine3, Arc2, Point2, Point3, Real, UnitVec2, Vec3};
 
 /// A 2-D sketch-plane segment in the canonical form (module docs): the
-/// verbatim start, a line's stride, and an arc's end, carrier and
-/// signed sweep. The line/arc split is structural — decided upstream,
-/// never re-decided here.
+/// verbatim endpoints, a line's stride, and an arc's carrier and signed
+/// sweep. The line/arc split is structural — decided upstream, never
+/// re-decided here.
 ///
 /// This is the profile's segment as authored, and only that: a split
 /// edge's restriction lives on the description ([`MappedCurve::range`]),
 /// never in these fields, so they always state the authored side.
 ///
-/// An arc's fields are redundant by design — the endpoints lie on the
-/// carrier, and the sweep turns `a` into `b` about the centre — and
-/// nothing re-decides that redundancy at this type's door: every
-/// reader of the locus reads the same fields, so no reader can see a
-/// different circle from the one certification meters.
+/// Both variants' fields are redundant by design — a line's stride
+/// reaches `b` from `a`; an arc's endpoints lie on the carrier, and the
+/// sweep turns `a` into `b` about the centre — and nothing re-decides
+/// that redundancy at this type's door.
 ///
-/// - [`SketchSegment::eval`] (and so certification, which meters the
-///   description against its carrier through it) reads `a`, the centre
-///   and the sweep only, through [`Arc2::point_from`]: the locus is `a`
-///   turned about the centre.
-/// - `sweep::skin::segment_curve`, public through `sweep` and `pncad`,
-///   converts that same locus: its on-arc control points are `eval`'s
-///   own points and its others the spoke `a − centre` turned about the
-///   centre. It never reads `b` or the radius.
+/// - A line's [`SketchSegment::eval`] (and so certification) reads `a`
+///   and the stride only, the two values the carrier a sweep lays
+///   beside it reads, so the description and the carrier are one line.
+///   `sweep::skin::segment_curve` gates on the length and lays its
+///   degree-1 control net on `a` and `b`, which are points where the
+///   profile's vertices are: the stride's far end is a box at
+///   `Interval` wherever the director is a chord's quotient. That net
+///   and the stride agree at `s = 1` as the stride's mint makes it.
+/// - An arc's [`SketchSegment::eval`] reads `a`, the centre and the
+///   sweep only, through [`Arc2::point_from`]: the locus is `a` turned
+///   about the centre. `sweep::skin::segment_curve`, public through
+///   `sweep` and `pncad`, converts that same locus: its on-arc control
+///   points are `eval`'s own points and its others the spoke
+///   `a − centre` turned about the centre. It never reads `b` or the
+///   radius, so no reader can see a different circle from the one
+///   certification meters.
 ///
 /// The radius is read by the carrier a sweep builds beside the
 /// description, and certification meters the one against the other. A
@@ -96,6 +103,9 @@ pub enum SketchSegment<T: Real> {
     Line {
         /// Start point (s = 0), sketch-plane meters.
         a: Point2<T>,
+        /// The far vertex, stored verbatim; [`SketchSegment::eval`]
+        /// never reads it.
+        b: Point2<T>,
         /// The unit direction, start to end.
         director: UnitVec2<T>,
         /// The signed length along `director`, start to end.
@@ -124,6 +134,7 @@ impl<T: Real> SketchSegment<T> {
         let (director, length) = UnitVec2::chord(b - a);
         SketchSegment::Line {
             a,
+            b,
             director,
             length,
         }
@@ -149,6 +160,7 @@ impl<T: Real> SketchSegment<T> {
                 a,
                 director,
                 length,
+                ..
             } => a + director.get() * (s * length),
             SketchSegment::Arc { a, arc, .. } => arc.point_from(a, s),
         }
@@ -467,6 +479,7 @@ mod tests {
     fn line_segment_sweeps_its_stride() {
         let seg = SketchSegment::Line {
             a: Point2::new(1.0, 2.0),
+            b: Point2::new(1.0, -2.0),
             director: geom_core::UnitVec2::exact_y_sensed(geom_core::ArcSweep::Cw),
             length: 4.0,
         };

@@ -686,9 +686,10 @@ pub(crate) fn crease_columns<T: SpanLocate>(knots: &Knots<T>) -> Option<Vec<(f64
 
 /// One profile segment as a NURBS curve in WORLD space, exactly.
 ///
-/// - **Line** → degree 1, two control points, unit weights: the start
-///   and the end its stride reaches ([`SketchSegment::eval`] at 1),
-///   with the segment's own affine parameter.
+/// - **Line** → degree 1, two control points, unit weights: the two
+///   vertices, which are points where the profile's are (the stride's
+///   far end is a box at `Interval` on a chord's quotient), gated on
+///   the stride's length, with the segment's own affine parameter.
 /// - **Arc** → the standard rational-quadratic circular representation
 ///   (Book §7.5 / A7.1), split into `⌈|θ| / ((π/2)(1+η))⌉` equal
 ///   sub-arcs, η = 1/16 (`MAX_SUB_ARC`), so every tangent-intersection
@@ -734,17 +735,13 @@ pub fn segment_curve<T: SpanLocate>(seg: SketchSegment<T>) -> Result<NurbsCurve3
         NonZeroUsize::MIN.saturating_add(2),
     );
     match seg {
-        SketchSegment::Line { a, length, .. } => {
+        SketchSegment::Line { a, b, length, .. } => {
             if !length.abs().structure_positive() {
                 return Err(degenerate("zero-length chord"));
             }
             let knots = Knots::new(vec![(T::zero(), two), (T::one(), two)], 1).map_err(built)?;
-            NurbsCurve3::new(
-                knots,
-                vec![sketch(a), sketch(seg.eval(T::one()))],
-                vec![T::one(), T::one()],
-            )
-            .map_err(built)
+            NurbsCurve3::new(knots, vec![sketch(a), sketch(b)], vec![T::one(), T::one()])
+                .map_err(built)
         }
         SketchSegment::Arc { a, b, arc } => {
             let Arc2 {

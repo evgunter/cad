@@ -526,8 +526,9 @@ fn must_carry_rung(
 /// and same certification surface — but NOT the same payload bits:
 /// the native builder's segment lives in sketch coordinates under the
 /// cap placement, while the synthesized one is the carrier's own
-/// interval on its own axis (from `a = (t0, 0)` along the exact x
-/// axis for `t1 − t0`, under a rigid frame whose x-axis is the carrier direction normalized) — so
+/// interval on its own axis (`a = (t0, 0)`, `b = (t1, 0)`, the exact
+/// x axis for `t1 − t0`, under a rigid frame whose x-axis is the
+/// carrier direction normalized) — so
 /// the point at `t` is `origin + normalize(dir)·t`, not the carrier's
 /// `origin + dir·t` bit for bit: for the unit-within-rounding direction
 /// the reader keeps, the two differ by about `2.8e-16·|t|`, an
@@ -557,6 +558,7 @@ fn mapped_self_description(
                 MappedCurve::whole(MappedSource::PlacedSegment {
                     segment: geom_brep::SketchSegment::Line {
                         a: Point2::new(t0, 0.0),
+                        b: Point2::new(t1, 0.0),
                         director: geom_core::UnitVec2::exact_x(),
                         length: t1 - t0,
                     },
