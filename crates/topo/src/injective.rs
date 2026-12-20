@@ -234,7 +234,7 @@
 //! within ε ([`sign_on`]); or, under the plane built through a line edge
 //! and at a corner presented off that edge's end, in three parts, its
 //! offset off the face check 5's decision within ε
-//! ([`corner_on_its_edge`]). Never by membership: DESIGN's "A side, and
+//! ([`corner_on_its_anchor`]). Never by membership: DESIGN's "A side, and
 //! the order it is read at", in which order zero is among the lower
 //! orders. Each piece leaves its corner by a decided sign, so it lies on
 //! its side of the separator but where it dips across by at most the
@@ -901,6 +901,11 @@ pub(crate) struct Facts {
     /// plane over its span, at every member. Empty off a plane and in a
     /// fixture's facts that read no check.
     on_plane: BTreeSet<EdgeKey>,
+    /// **The face's vertices tier 3's check 3 read on its plane**
+    /// ([`crate::Tier3Facts::vertices_on_plane`]): each within ε of the
+    /// face's plane, at every member. Empty off a plane and in a fixture's
+    /// facts that read no check.
+    vertices_on_plane: BTreeSet<VertexKey>,
 }
 
 /// **A tie tier 3 kept at a vertex of the face** ([`crate::TiedVertex`]),
@@ -1006,6 +1011,7 @@ impl Facts {
                 })
                 .collect(),
             on_plane: kept.on_plane(face).iter().copied().collect(),
+            vertices_on_plane: kept.vertices_on_plane(face).iter().copied().collect(),
         }
     }
 
@@ -1096,6 +1102,7 @@ impl Boundary {
             singular: BTreeSet::new(),
             ties: BTreeMap::new(),
             on_plane: BTreeSet::new(),
+            vertices_on_plane: BTreeSet::new(),
         });
         self
     }
@@ -3402,21 +3409,23 @@ struct Presented<'a> {
     corner: bool,
     /// The rectangle's jet and image, read once.
     cache: Cache,
-    /// **The line edge whose chart end at a vertex is the rectangle's
-    /// origin** ([`OriginEdge`]): set on a plane face's two-line corner
-    /// pieces whose zero may be that vertex, `None` on every other piece.
-    origin_edge: Option<OriginEdge>,
+    /// **What the rectangle's origin is spelled from** ([`Origin`]): set on
+    /// a plane face's two-line corner pieces whose zero may be that vertex,
+    /// `None` on every other piece.
+    origin: Option<Origin>,
 }
 
-/// **The edge a plane face's piece has its origin on**
-/// ([`Presented::origin_edge`]): the line edge whose carrier's end at the
-/// vertex, placed in the plane's chart, is the rectangle's origin, and
-/// whether tier 3's check 5 read that edge on this face's plane
-/// ([`Facts::on_plane`]). The corner at the origin is that end placed
-/// through the plane's frame ([`corner_on_its_edge`]).
+/// **What a plane face's piece has its origin on** ([`Presented::origin`]):
+/// a line edge whose carrier's end at the vertex, placed in the plane's
+/// chart, is the rectangle's origin ([`anchored::Anchor::Through`]), or the
+/// stored vertex so placed ([`anchored::Anchor::At`]); and whether tier 3
+/// read it on this face's plane, check 5 for an edge
+/// ([`Facts::on_plane`]), check 3 for a vertex
+/// ([`Facts::vertices_on_plane`]). The corner at the origin is that point
+/// placed through the plane's frame ([`corner_on_its_anchor`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct OriginEdge {
-    edge: EdgeKey,
+struct Origin {
+    at: anchored::Anchor,
     on_plane: bool,
 }
 
@@ -3569,7 +3578,7 @@ impl<'a> Presented<'a> {
             zero: Zero::None,
             corner: true,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         }
     }
 
@@ -6617,7 +6626,7 @@ fn present_chart_in<'a>(
         zero,
         corner: false,
         cache: Cache::default(),
-        origin_edge: None,
+        origin: None,
     })))
 }
 
@@ -7413,7 +7422,7 @@ fn rebind<'a>(read: Presentation<'_>, surface: &'a Surface<Interval>) -> Present
             zero: p.zero,
             corner: p.corner,
             cache: p.cache,
-            origin_edge: p.origin_edge,
+            origin: p.origin,
         })
     };
     match read {
@@ -8029,7 +8038,7 @@ fn present_plane<'a>(
             zero,
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         })));
     }
     // A line edge's chart image, in traversal order: its two ends read
@@ -8190,16 +8199,16 @@ fn present_plane<'a>(
             zero,
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         })))
     };
     // Two line edges at their common vertex `vtx`, read in the chart:
-    // the vertex, `e1`'s end there (`from`, [`OriginEdge`]), each edge's
+    // the vertex as spelled (`o`, from `from`, [`Origin`]), each edge's
     // vector to its far end (`to1`, `to2`) and its toward-face normal,
     // and each edge's parameters at the vertex and at its far end.
     struct TwoEdges {
         o: Point2<Interval>,
-        from: OriginEdge,
+        from: Origin,
         to1: [Interval; 2],
         to2: [Interval; 2],
         n1: [Interval; 2],
@@ -8221,20 +8230,44 @@ fn present_plane<'a>(
         } else {
             ((q1, f1), (p1, s1))
         };
-        let ((_, v2), (far2, w2)) = if start(r2) == vtx {
+        let ((o2, v2), (far2, w2)) = if start(r2) == vtx {
             ((p2, s2), (q2, f2))
         } else {
             ((q2, f2), (p2, s2))
         };
+        // **The vertex spelled once, from what the pair shares**: a shared
+        // corner edge's own end, else the stored vertex where only it is
+        // shared, so a separator anchored on that cell reads the corner off
+        // its own anchor ([`corner_on_its_anchor`]); else `e1`'s end. The
+        // spellings are one point to within each carrier's end residual,
+        // and the frame's rims are chords from the spelled vertex to each
+        // edge's far end: an edge's own line meets its chord at the far end
+        // and misses it at the vertex by at most that edge's end residual,
+        // so the face's part of the cell may lie past each rim not spelled
+        // from it by a wedge that wide at the vertex and tapering to
+        // nothing at the far end
+        // (`work/embed/the-two-edge-frame-concedes-an-unstated-sliver-past-its-second-rim.md`).
+        let facts = b.facts.as_ref();
+        let (o, at, on_plane) = if near_edges.contains(&e1)
+            || !near_vertices.contains(&vtx) && !near_edges.contains(&e2)
+        {
+            let on = facts.is_some_and(|f| f.on_plane.contains(&r1.key));
+            (o, anchored::Anchor::Through(r1.key), on)
+        } else if near_edges.contains(&e2) {
+            let on = facts.is_some_and(|f| f.on_plane.contains(&r2.key));
+            (o2, anchored::Anchor::Through(r2.key), on)
+        } else {
+            let at_v = b.vertices.get(&vtx).ok_or(Unpresented::Local(None))?;
+            let on = facts.is_some_and(|f| f.vertices_on_plane.contains(&vtx));
+            (
+                plane_point(&frame, *at_v, [None; 2]),
+                anchored::Anchor::At(vtx),
+                on,
+            )
+        };
         Ok(TwoEdges {
             o,
-            from: OriginEdge {
-                edge: r1.key,
-                on_plane: b
-                    .facts
-                    .as_ref()
-                    .is_some_and(|f| f.on_plane.contains(&r1.key)),
-            },
+            from: Origin { at, on_plane },
             to1: [far1.x - o.x, far1.y - o.y],
             to2: [far2.x - o.x, far2.y - o.y],
             n1: toward_face([q1.x - p1.x, q1.y - p1.y], orientation),
@@ -8282,7 +8315,7 @@ fn present_plane<'a>(
             zero,
             corner: false,
             cache: Cache::default(),
-            origin_edge: Some(f.from),
+            origin: Some(f.from),
         }))
     };
     // A strip's end: two line edges at a convex corner `vtx` as the
@@ -8493,7 +8526,7 @@ fn present_plane<'a>(
                 zero: zero(e, on)(x),
                 corner: false,
                 cache: Cache::default(),
-                origin_edge: None,
+                origin: None,
             })));
         }
         // The ray into the face, bisecting the corner: at a corner
@@ -8587,7 +8620,7 @@ fn present_plane<'a>(
                 zero: zero(x),
                 corner: false,
                 cache: Cache::default(),
-                origin_edge: Some(from),
+                origin: Some(from),
             }))
         };
         let first = cone(a, &zero(e1, (v1, w1)))?;
@@ -8765,7 +8798,7 @@ fn present_plane<'a>(
                 zero,
                 corner: false,
                 cache: Cache::default(),
-                origin_edge: None,
+                origin: None,
             })))
         };
         Some(read())
@@ -10517,7 +10550,7 @@ fn present_curved_as<'a>(
                     ),
                     corner: true,
                     cache: Cache::default(),
-                    origin_edge: None,
+                    origin: None,
                 };
                 return Ok(Presentation::Pair(Box::new(first), Box::new(second)));
             }
@@ -10601,7 +10634,7 @@ fn present_curved_as<'a>(
                 zero,
                 corner: through.is_some(),
                 cache: Cache::default(),
-                origin_edge: None,
+                origin: None,
             })));
         }
         Err(unread.unwrap_or(Unpresented::Local(None)))
@@ -11740,7 +11773,7 @@ fn present_wall<'a>(
         zero,
         corner: through.is_some(),
         cache: Cache::default(),
-        origin_edge: None,
+        origin: None,
     })))
 }
 
@@ -11944,7 +11977,7 @@ fn present_walls<'a>(
         zero,
         corner: true,
         cache: Cache::default(),
-        origin_edge: None,
+        origin: None,
     })))
 }
 
@@ -14436,7 +14469,7 @@ fn present_line_corner<'a>(
         ),
         corner: true,
         cache: Cache::default(),
-        origin_edge: None,
+        origin: None,
     })))
 }
 
@@ -14665,7 +14698,7 @@ fn present_plane_corner<'a>(
             ),
             corner: true,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         })))
     };
     // The lens's zero names `E` and `W`. At a vertex alone it would be
@@ -14827,7 +14860,7 @@ fn present_plane_corner<'a>(
             zero: Zero::Point(Side::XLo, Side::YLo, c.vertex),
             corner: true,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         })));
     }
     Ok(Presentation::Of(Box::new(Presented {
@@ -14838,7 +14871,7 @@ fn present_plane_corner<'a>(
         zero,
         corner: true,
         cache: Cache::default(),
-        origin_edge: None,
+        origin: None,
     })))
 }
 
@@ -15825,7 +15858,7 @@ fn quadrant<'a>(
         zero: Zero::Point(Side::XLo, Side::YLo, v),
         corner: true,
         cache: Cache::default(),
-        origin_edge: None,
+        origin: None,
     })))
 }
 
@@ -18449,7 +18482,7 @@ enum Psi {
     },
     /// `n·(p − q)` holding a piece of the boundary by its construction
     /// ([`anchored::Anchored`]); read as [`Self::Linear`] everywhere but
-    /// [`corner_on_its_edge`].
+    /// [`corner_on_its_anchor`].
     Anchored(anchored::Anchored),
     /// An implicit surface: a face's carrier, or a sphere through a
     /// circle ([`planes_through`]).
@@ -19027,7 +19060,7 @@ pub(crate) mod rates_on_rows {
             zero: Zero::None,
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         }
     }
 
@@ -19626,7 +19659,7 @@ impl On {
 /// band, and `ψ`'s value at the corner as presented, over `|∇ψ|`, is
 /// decided zero within ε ([`is_zero`]), or, under a plane built through
 /// the line edge the corner is presented off, its three parts are
-/// ([`corner_on_its_edge`]); the graph's value is read off its root at that vertex,
+/// ([`corner_on_its_anchor`]); the graph's value is read off its root at that vertex,
 /// and across a run's junction off the next edge's root too
 /// ([`Psi::corner_value`]; the module docs, "A corner at a listed
 /// vertex"). A zero side or curve
@@ -19811,7 +19844,7 @@ fn sign_on(
         Zero::Point(s, t, v) => {
             // The corner as presented, by `ψ`'s value over `|∇ψ|` decided
             // within ε, or in three parts off the edge an anchored plane
-            // holds ([`corner_on_its_edge`]), at a vertex the separator
+            // holds ([`corner_on_its_anchor`]), at a vertex the separator
             // lists; the graph's read off its roots at that vertex (the
             // module docs, "A corner at a listed vertex").
             let zero = match on {
@@ -19821,7 +19854,7 @@ fn sign_on(
                         && (psi
                             .corner_value(p.corner(*s, *t))
                             .is_some_and(|x| is_zero(x / psi.gradient_norm(), band))
-                            || corner_on_its_edge(psi, p, (*s, *t), band))
+                            || corner_on_its_anchor(psi, p, (*s, *t), band))
                 }
                 None => psi
                     .value(p.corner(*s, *t))
@@ -19841,45 +19874,48 @@ fn sign_on(
     }
 }
 
-/// **A corner presented off the line edge its separator was built
-/// through, read in three parts** ([`sign_on`]'s [`Zero::Point`] arm,
-/// beside the corner's value): whether the plane `ψ = n·(x − q)` holds
-/// the corner `c` at order zero, at every member.
+/// **A corner spelled from its separator's own anchor, read in three
+/// parts** ([`sign_on`]'s [`Zero::Point`] arm, beside the corner's value):
+/// whether the plane `ψ = n·(x − q)` holds the corner `c` at order zero, at
+/// every member.
 ///
-/// It applies where the separator is the plane through the line edge `E`
-/// ([`anchored::Anchor::Through`]), the piece's origin is `E`'s end on a
-/// plane face whose check 5 read `E` on it ([`OriginEdge`]), and the
-/// corner asked is that origin. There `c = P(L(t_e))`: `E`'s lifted line
-/// `L` at its end at the vertex, placed in the plane's chart and back
-/// through its frame, `P(x) = O + A·Aᵀ(x − O)` with `A = [u v]` the
-/// frame's legs and `Aᵀ(x − O)` the chart point `o` the map's origin
-/// holds. So
+/// It applies where the separator holds a cell by its construction
+/// ([`anchored::Anchor`]): the line edge `E`'s line, or the vertex `V`'s
+/// stored point. The piece's origin is spelled from that same cell on a
+/// plane face whose tier 3 read it on the plane ([`Origin`]), and the
+/// corner asked is that origin. There `c = P(a)`, `a` the anchor's point
+/// (`E`'s lifted line `L` at its end at the vertex, or `V`'s stored
+/// point), placed in the plane's chart and back through its frame,
+/// `P(x) = O + A·Aᵀ(x − O)` with `A = [u v]` the frame's legs and
+/// `Aᵀ(x − O)` the chart point `o` the map's origin holds. So
 ///
-/// `ψ(c) = n·(L(t_e) − q) + n·(Q(L(t_e)) − L(t_e)) + n·(P − Q)(L(t_e))`,
+/// `ψ(c) = n·(a − q) + n·(Q(a) − a) + n·(P − Q)(a)`,
 ///
 /// `Q` the orthogonal projection onto the plane:
-/// - **along the edge**, `n·(L(t_e) − q)`, zero at every member by the
+/// - **along the anchor**, `n·(a − q)`, zero at every member by the
 ///   separator's construction, and not read: its enclosures carry the
 ///   family's motion twice;
-/// - **the edge's offset off its face**, `Q(L(t_e)) − L(t_e)`, `t_e` an end
-///   of the span check 5 read: within ε of the plane at every member,
-///   tier 3's decision ([`Facts::on_plane`]). It is the error of the
-///   shared edge itself, held beside the order-zero concession and not
-///   summed with it (`[topology.tiers]`, "A side, and the order it is
-///   read at"), so it is not decided again over the cell;
+/// - **the anchor's offset off its face**, `Q(a) − a`: within ε of the
+///   plane at every member, tier 3's decision, check 5 for an edge's end
+///   in the span it read ([`Facts::on_plane`]), check 3 for a stored vertex
+///   ([`Facts::vertices_on_plane`]). It is the error of the shared edge or
+///   vertex itself, held beside the order-zero concession and not summed
+///   with it (`[topology.tiers]`, "A side, and the order it is read at"),
+///   so it is not decided again over the cell;
 /// - **the frame's departure from orthonormal**, `(P − Q)(x) = A·(I − G⁻¹)·o`,
 ///   `G = AᵀA`: zero for an orthonormal frame, read here at its value over
 ///   `|n|` and decided within ε.
 ///
-/// `false` anywhere else: the corner is then read by its value alone.
-fn corner_on_its_edge(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band: Band) -> bool {
+/// One existing check per read; none is composed with another. `false`
+/// anywhere else: the corner is then read by its value alone.
+fn corner_on_its_anchor(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band: Band) -> bool {
     let (Psi::Anchored(plane), Some(from), Map::Affine { o, .. }, Surface::Plane { frame }) =
-        (*psi, p.origin_edge, p.map, p.surface)
+        (*psi, p.origin, p.map, p.surface)
     else {
         return false;
     };
     let at_origin = matches!((s, t), (Side::XLo, Side::YLo)) && p.x.0 == 0.0 && p.y.0 == 0.0;
-    if plane.anchor() != anchored::Anchor::Through(from.edge) || !from.on_plane || !at_origin {
+    if plane.anchor() != from.at || !from.on_plane || !at_origin {
         return false;
     }
     let n = plane.n();
@@ -22636,7 +22672,7 @@ fn planes_through(
                     run: None,
                     banded: Banded::default(),
                 };
-                Some((Psi::Linear { n: lift(n), q }, on))
+                Some((Psi::Anchored(anchored::Anchored::at(v, q, lift(n))), on))
             }
             ([_], [r]) => about(r).map(|(plane, on)| (Psi::Anchored(plane), on)),
             ([(q, d), (_, e)], [r, s])
@@ -22677,13 +22713,13 @@ fn planes_through(
 mod anchored {
     use geom_core::Bounds;
 
-    use super::{Curve3, EdgeKey, Interval, Point3, Psi, Rim, Vec3, at};
+    use super::{Curve3, EdgeKey, Interval, Point3, Psi, Rim, Vec3, VertexKey, at};
 
     /// **A plane `ψ = n·(x − q)` and what it holds by construction**, one
     /// value: its fields are private to this module, so the claim cannot
     /// be read off one plane and paired with another, and a plane read
     /// out of it ([`Self::bare`]) carries none. Each kind of claim is a
-    /// constructor here; its reader is [`super::corner_on_its_edge`].
+    /// constructor here; its reader is [`super::corner_on_its_anchor`].
     #[derive(Clone, Copy, Debug)]
     pub(super) struct Anchored {
         n: Vec3<Interval>,
@@ -22704,6 +22740,11 @@ mod anchored {
         /// reads that motion twice; the zero is a fact of the
         /// construction, not of a value.
         Through(EdgeKey),
+        /// **The vertex `V`'s stored point, at every member**
+        /// ([`Anchored::at`]): `q` is that point, so `ψ(q) = 0` at every
+        /// member; its enclosures read `n·(q − q)`, the point's motion
+        /// twice.
+        At(VertexKey),
     }
 
     /// **The line edge `r`'s line**: its point at its span's middle and
@@ -22732,6 +22773,16 @@ mod anchored {
                 q,
                 anchor: Anchor::Through(r.key),
             })
+        }
+
+        /// The plane through the vertex `v`, its stored point `q`, along
+        /// `n`; [`Anchor::At`] `v`.
+        pub(super) fn at(v: VertexKey, q: Point3<Interval>, n: Vec3<Interval>) -> Self {
+            Self {
+                n,
+                q,
+                anchor: Anchor::At(v),
+            }
         }
 
         pub(super) fn n(self) -> Vec3<Interval> {
@@ -24247,7 +24298,7 @@ mod presentation_rows {
                 zero: Zero::Side(side, Along::default()),
                 corner: false,
                 cache: Cache::default(),
-                origin_edge: None,
+                origin: None,
             };
             let q = Point3::new(u.cos(), u.sin(), 0.0);
             let h = super::heading(&sliver, q).expect("a heading");
@@ -30142,7 +30193,7 @@ mod presentation_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let on = On {
             vertices: vec![vertex(1)],
@@ -30222,7 +30273,7 @@ mod presentation_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let listing = |v: u64| On {
             edges: vec![edge(10)],
@@ -30320,7 +30371,7 @@ mod presentation_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let on = On {
             edges: vec![edge(10)],
@@ -35226,7 +35277,7 @@ mod presentation_rows {
             ),
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let near = Near {
             edges: vec![(0, 0)],
@@ -37884,7 +37935,7 @@ mod presentation_rows {
             ),
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let near = Near {
             edges: vec![(0, 0)],
@@ -38746,7 +38797,7 @@ mod presentation_rows {
             zero: Zero::Side(Side::XLo, Along::of(&s, &disc, &[0])),
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let (x, y) = (
             Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
@@ -39728,7 +39779,7 @@ mod presentation_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let parted = |q: &Presented<'_>| {
             graph_of(&x, &x, &near, &p, q).is_some_and(|(psi, on)| {
@@ -39808,7 +39859,7 @@ mod presentation_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let parted = |q: &Presented<'_>| {
             graph_of(&x, &x, &near, &p, q).is_some_and(|(psi, on)| {
@@ -39886,7 +39937,7 @@ mod presentation_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let parted = |q: &Presented<'_>| {
             graph_of(&x, &x, &near, &p, q).is_some_and(|(psi, on)| {
@@ -40024,7 +40075,7 @@ mod presentation_rows {
                 zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
                 corner: true,
                 cache: Cache::default(),
-                origin_edge: None,
+                origin: None,
             };
             let disc = disc_at(d);
             let x = piece_on(&s, &disc, &local, 1);
@@ -40353,7 +40404,7 @@ mod presentation_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let parted = |q: &Presented<'_>| {
             graph_of(&x, &x, &near, &p, q).is_some_and(|(psi, on)| {
@@ -42466,7 +42517,7 @@ mod presentation_rows {
             zero: Zero::None,
             corner: true,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         leaves_line(
             vertex(1),
@@ -42712,7 +42763,7 @@ mod presentation_rows {
             zero: Zero::None,
             corner: true,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let (a, c) = (0.1, 1.0);
         let d = (2.0 * a * m * band().zero()).sqrt();
@@ -43287,7 +43338,7 @@ mod presentation_rows {
                 zero: Zero::None,
                 corner: true,
                 cache: Cache::default(),
-                origin_edge: None,
+                origin: None,
             };
             let leaves = |start: f64| {
                 let h = ChartCurve::harmonic_for_tests(Harmonic {
@@ -43344,7 +43395,7 @@ mod presentation_rows {
             zero: Zero::None,
             corner: true,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let leaves = |rise: f64, sigma: f64| {
             let h = ChartCurve::harmonic_for_tests(Harmonic {
@@ -46757,7 +46808,7 @@ mod presentation_rows {
             zero,
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let third = quadrant(
             (-0.02, 0.0),
@@ -46798,7 +46849,7 @@ mod presentation_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let (d1, d2) = (Vec3::new(0.0, -0.6, 0.4), Vec3::new(-0.9, -0.1, 0.8));
         let (n, u) = (
@@ -46821,7 +46872,7 @@ mod presentation_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let on = On {
             edges: Vec::new(),
@@ -48475,7 +48526,7 @@ mod presentation_rows {
             zero,
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let line = Along {
             edges: vec![edge(1)],
@@ -48890,7 +48941,7 @@ mod presentation_rows {
             zero,
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let side = presented(Zero::Side(
             Side::YLo,
@@ -49008,7 +49059,7 @@ mod presentation_rows {
                 zero: Zero::Corner((Side::XLo, meridian), (Side::YHi, Along::at(vertex(7)))),
                 corner: false,
                 cache: Cache::default(),
-                origin_edge: None,
+                origin: None,
             }
         };
         let banded = |pole: u64| {
@@ -49908,7 +49959,7 @@ mod presentation_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, v),
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         assert!(
             signed(psi, Some(on), &at(vertex(1)), None, arm(1.0), band()).is_some(),
@@ -49974,7 +50025,7 @@ mod presentation_rows {
             zero: Zero::Side(Side::YLo, Along::default()),
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         on_side(psi, &p, x, (0.0, 0.0)).expect("a linear separator has a value")
     }
@@ -50011,7 +50062,7 @@ mod presentation_rows {
             zero: Zero::Side(Side::YLo, Along::default()),
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let first_order = centred(&flat, &p, cell, (0.0, 0.0)).unwrap();
         assert!(
@@ -51161,7 +51212,7 @@ mod presentation_rows {
             zero: Zero::Side(Side::XHi, Along::default()),
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let along = on_side(&meridian, &p, (u0, u0), sv).unwrap();
         assert!(is_zero(along, band()), "the meridian reads zero: {along:?}");
@@ -53284,7 +53335,7 @@ mod presentation_rows {
             zero: corner.zero.clone(),
             corner: true,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         if let Zero::Side(_, a) = &mut off_line.zero {
             a.whole = false;
@@ -54906,7 +54957,7 @@ mod presentation_rows {
             ),
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let near = Near {
             edges: vec![(0, 0)],
@@ -55001,7 +55052,7 @@ mod presentation_rows {
             ),
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let near = Near {
             edges: vec![(0, 0)],
@@ -55133,7 +55184,7 @@ mod presentation_rows {
             ),
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let near = Near {
             edges: vec![(0, 0)],
@@ -55185,7 +55236,7 @@ mod presentation_rows {
             zero: Zero::Side(Side::YLo, Along::default()),
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         }
     }
 
@@ -55246,7 +55297,7 @@ mod presentation_rows {
             ),
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         }
     }
 
@@ -55653,7 +55704,7 @@ mod presentation_rows {
             ),
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let near = Near {
             edges: vec![(0, 0)],
@@ -55972,7 +56023,7 @@ mod presentation_rows {
             zero: Zero::None,
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let under_run = signed(&plane, Some(&on), &p, Some(&exact), arm(1.0), band());
         // The same side with its run forgotten is read: the fixture
@@ -55983,7 +56034,7 @@ mod presentation_rows {
         c.run = None;
         let p = Presented {
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
             ..*p
         };
         let without = signed(&plane, Some(&on), &p, Some(&exact), arm(1.0), band());
@@ -56056,7 +56107,7 @@ mod presentation_rows {
                 ),
                 corner: false,
                 cache: Cache::default(),
-                origin_edge: None,
+                origin: None,
             };
             assert!(
                 graph_of(&x, &x, &near, &p, &wall).is_none(),
@@ -56114,7 +56165,7 @@ mod presentation_rows {
                 ),
                 corner: false,
                 cache: Cache::default(),
-                origin_edge: None,
+                origin: None,
             };
             assert!(
                 graph_of(&x, &x, &near, &p, &wall).is_some(),
@@ -58074,7 +58125,7 @@ mod rate_rows {
                 zero: Zero::None,
                 corner: false,
                 cache: Cache::default(),
-                origin_edge: None,
+                origin: None,
             };
             let crossing = cell((-0.3 * k, 1.7 * k));
             let value = centred(&psi, &crossing, crossing.x, crossing.y);
@@ -60841,7 +60892,7 @@ mod margin_rows {
             zero,
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         }
     }
 
@@ -61349,7 +61400,7 @@ mod margin_reach_rows {
                 zero: Zero::Side(Side::YLo, along(1)),
                 corner: false,
                 cache: Cache::default(),
-                origin_edge: None,
+                origin: None,
             };
             signed(&psi, Some(&on(&[1], &[])), &p, None, Some(arm), band())
         };
@@ -62258,7 +62309,7 @@ mod margin_reach_rows {
             zero: Zero::Side(Side::XHi, along(1)),
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let psi = Psi::Carrier(Implicit::Plane { o: pa(foot), n });
         let read = |extent| signed(&psi, None, &p, None, Some(extent), band());
@@ -62523,7 +62574,7 @@ mod margin_reach_rows {
                 zero: Zero::Side(Side::XLo, along(1)),
                 corner: false,
                 cache: Cache::default(),
-                origin_edge: None,
+                origin: None,
             };
             signed(&psi, Some(&on(&[1], &[])), &p, None, arm(1.0), band())
         };
@@ -62571,7 +62622,7 @@ mod margin_reach_rows {
                 zero: Zero::Side(Side::YLo, along(1)),
                 corner: false,
                 cache: Cache::default(),
-                origin_edge: None,
+                origin: None,
             };
             signed(&psi, Some(&on(&[1], &[])), &p, None, Some(arm), band())
         };
@@ -64859,7 +64910,7 @@ mod tied_rows {
             zero,
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         }
     }
 
@@ -65448,7 +65499,7 @@ mod tied_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, key(2)),
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         }
     }
 
@@ -65529,7 +65580,7 @@ mod tied_rows {
             zero: Zero::Point(Side::XLo, Side::YLo, key(2)),
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let psi = Psi::Carrier(Implicit::Plane {
             o: p3(1.0, 0.0, 0.0),
@@ -66401,7 +66452,7 @@ mod lens_reading_rows {
             zero: Zero::None,
             corner: true,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         };
         let point = |(x, y): (f64, f64)| [iv0(x), iv0(y)];
         let ends = [
@@ -68545,7 +68596,7 @@ mod crease_rows {
             zero: Zero::Point(Side::YLo, Side::XLo, key(1)),
             corner: true,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         }
     }
 
@@ -68592,7 +68643,7 @@ mod crease_rows {
             ),
             corner: true,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         }
     }
 
@@ -69999,7 +70050,7 @@ mod torus_carrier_rows {
             zero: Zero::None,
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         }
     }
 
@@ -70219,7 +70270,7 @@ mod torus_carrier_rows {
             ),
             corner: false,
             cache: Cache::default(),
-            origin_edge: None,
+            origin: None,
         }
     }
 

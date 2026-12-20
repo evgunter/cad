@@ -1,4 +1,4 @@
-//! Rows of [`corner_on_its_edge`]: a plane face's corner presented off
+//! Rows of [`corner_on_its_anchor`]: a plane face's corner presented off
 //! the line edge its separator was built through, read in three parts at
 //! order zero, and the corners that are read by their value instead.
 //!
@@ -87,7 +87,7 @@ fn leaned(rim: &Rim, m: Vec3<Interval>) -> (anchored::Anchored, On) {
 /// **`rim` as check 5 reads it on the face `surface`**
 /// ([`crate::validate::edge_on_plane`]), kept as tier 3 keeps it and
 /// read into the face's facts as the question does ([`Facts::of`]).
-fn checked(rim: &Rim, surface: &Surface<Interval>) -> OriginEdge {
+fn checked(rim: &Rim, surface: &Surface<Interval>) -> Origin {
     let mut kept = crate::Tier3Facts::<Interval>::default();
     let (carrier, (t0, t1)) = rim.arc.as_ref().expect("a carrier");
     let finding = crate::validate::edge_on_plane(
@@ -105,8 +105,8 @@ fn checked(rim: &Rim, surface: &Surface<Interval>) -> OriginEdge {
         finding.is_none(),
         "kept where check 5 finds nothing"
     );
-    OriginEdge {
-        edge: rim.key,
+    Origin {
+        at: anchored::Anchor::Through(rim.key),
         on_plane,
     }
 }
@@ -117,7 +117,7 @@ fn checked(rim: &Rim, surface: &Surface<Interval>) -> OriginEdge {
 fn corner_piece<'a>(
     surface: &'a Surface<Interval>,
     point: Point3<Interval>,
-    from: OriginEdge,
+    from: Origin,
 ) -> Presented<'a> {
     let Surface::Plane { frame } = surface else {
         unreachable!("the face is a plane")
@@ -137,7 +137,7 @@ fn corner_piece<'a>(
         zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
         corner: false,
         cache: Cache::default(),
-        origin_edge: Some(from),
+        origin: Some(from),
     }
 }
 
@@ -441,7 +441,7 @@ fn a_corner_read_zero_whose_sector_turns_through_the_plane_is_not_signed() {
         ];
     }
     assert!(
-        corner_on_its_edge(&psi, &p, (Side::XLo, Side::YLo), band()),
+        corner_on_its_anchor(&psi, &p, (Side::XLo, Side::YLo), band()),
         "the corner itself is read zero in parts"
     );
     assert!(
@@ -473,21 +473,24 @@ fn floor(gap: f64, lift: f64) -> (Surface<Interval>, Boundary) {
         .filter(|r| checked(r, &surface).on_plane)
         .map(|r| r.key)
         .collect();
-    boundary
-        .facts
-        .as_mut()
-        .expect("the fixture's runs")
-        .on_plane = on_plane;
+    let mut kept = crate::Tier3Facts::<Interval>::default();
+    for (&v, &p) in &boundary.vertices {
+        crate::validate::vertex_on_plane(&mut kept, (face(1), v), p, &surface, band());
+    }
+    let facts = boundary.facts.as_mut().expect("the fixture's runs");
+    facts.on_plane = on_plane;
+    facts.vertices_on_plane = kept.vertices_on_plane(face(1)).iter().copied().collect();
     (surface, boundary)
 }
 
-/// **A corner piece's origin is the end of the edge it names**: the
-/// floor's two rims' ends at vertex 1 a millimetre apart, so that each
-/// piece `present_plane` cuts at the corner has its origin at one rim's
-/// end. Every piece that names an edge ([`Presented::origin_edge`]) has
-/// its origin at that edge's end, and names check 5's reading of it.
-/// Red if a piece names the edge its origin is not on, or a reading other
-/// than check 5's.
+/// **A corner piece's origin is the point it names**: the floor's two
+/// rims' ends at vertex 1 a millimetre apart, so that each piece
+/// `present_plane` cuts at the corner has its origin at one rim's end or
+/// at the stored vertex. Near rim 0 the origin is rim 0's end, near rim 1
+/// rim 1's, near the vertex alone the stored vertex's
+/// ([`Presented::origin`]), each with tier 3's reading of it, check 5's
+/// or check 3's. Red if a piece names a point its origin is not at, or a
+/// reading other than tier 3's.
 #[test]
 fn a_corner_piece_names_the_edge_its_origin_is_the_end_of() {
     let gap = 1e-3;
@@ -496,20 +499,33 @@ fn a_corner_piece_names_the_edge_its_origin_is_the_end_of() {
     let about = (-0.5, 0.5);
     let x = cell_keyed(1, &f, &local, about, about);
     let mut named = 0;
-    for (edges, vertices) in [(&[0][..], &[][..]), (&[1], &[]), (&[], &[vertex(1)])] {
+    for (edges, vertices, spelled) in [
+        (&[0][..], &[][..], anchored::Anchor::Through(edge(2))),
+        (&[1], &[], anchored::Anchor::Through(edge(1))),
+        (&[], &[vertex(1)], anchored::Anchor::At(vertex(1))),
+    ] {
         let read = present_plane(&x, edges, vertices, band()).expect("presented");
         for p in read.pieces() {
-            let (Some(from), Map::Affine { o, .. }) = (p.origin_edge, p.map) else {
+            let (Some(from), Map::Affine { o, .. }) = (p.origin, p.map) else {
                 continue;
             };
             named += 1;
+            assert_eq!(
+                from.at, spelled,
+                "near {edges:?} {vertices:?}: the origin is spelled from what the pair shares"
+            );
             assert!(from.on_plane, "near {edges:?}: check 5 reads both rims on");
-            // Rim 1 (key 1) starts at the vertex, rim 0 (key 2) `gap` up.
-            let v = if from.edge == edge(1) { 0.0 } else { gap };
+            // Rim 1 (key 1) starts at the vertex, rim 0 (key 2) `gap` up,
+            // and the stored vertex is at the origin.
+            let v = match from.at {
+                anchored::Anchor::Through(e) if e == edge(1) => 0.0,
+                anchored::Anchor::Through(_) => gap,
+                anchored::Anchor::At(_) => 0.0,
+            };
             assert!(
                 o[1].lo() <= v && v <= o[1].hi() && o[1].hi() - o[1].lo() < 1e-9,
-                "near {edges:?}: the piece names {:?}, whose end is at v = {v}, from {:?}",
-                from.edge,
+                "near {edges:?}: the piece names {:?}, whose point is at v = {v}, from {:?}",
+                from.at,
                 o[1]
             );
         }
@@ -524,9 +540,11 @@ fn a_corner_piece_names_the_edge_its_origin_is_the_end_of() {
 /// piece whose zero is the vertex is read zero in parts and signed. With
 /// both rims lifted `10ε` off the floor's plane, which check 5 refuses,
 /// the same piece is read by its value, `10ε` off at that lean, and not
-/// signed. Folded off rim 1 instead, the pieces' origin is rim 0's end,
-/// not the plane's edge, and the corner is read by its value. Red if the
-/// presentation, the plane or check 5's reading does not reach the read.
+/// signed. Folded off rim 1 instead, the pieces' origin is spelled from
+/// rim 1's end, the plane's own edge, and the corner is again read in
+/// parts and signed. Red if the presentation, the plane or check 5's
+/// reading does not reach the read, or if the origin is left at the first
+/// edge's end whichever edge the pair shares.
 #[test]
 fn the_read_is_reached_through_the_presentation() {
     let read = |shared: usize, lift: f64| {
@@ -560,7 +578,7 @@ fn the_read_is_reached_through_the_presentation() {
             for q in py.pieces() {
                 for (psi, on) in planes_through(&x, &y, &near, p, q) {
                     at_the_vertex.push((
-                        corner_on_its_edge(&psi, p, (s, t), band()),
+                        corner_on_its_anchor(&psi, p, (s, t), band()),
                         sign_on(&psi, Some(&on), p, Some(q), band()).is_some(),
                     ));
                 }
@@ -583,7 +601,7 @@ fn the_read_is_reached_through_the_presentation() {
         "rims lifted 10ε: read by value and not signed"
     );
     assert!(
-        read(1, 0.0).iter().all(|&(parts, _)| !parts),
-        "folded off rim 1: the origin is not the plane's edge"
+        read(1, 0.0).iter().all(|&(parts, signed)| parts && signed),
+        "folded off rim 1: the origin is spelled from rim 1, read in parts and signed"
     );
 }

@@ -8726,6 +8726,36 @@ fn flatten_area<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<FlatLoops<T>
         .collect()
 }
 
+/// **Tier 3's check 3 on one face**: the vertex's point read on the face's
+/// plane by the mint's own incidence decider
+/// ([`geom_brep::read_point_incidence`]), a finding where it is not read on
+/// it. A vertex read on it is within ε of the plane, and is kept
+/// ([`crate::Tier3Facts::vertices_on_plane`]).
+pub(crate) fn vertex_on_plane<T: Decide>(
+    facts: &mut crate::Tier3Facts<T>,
+    (face, vertex): (FaceKey, VertexKey),
+    point: geom_core::Point3<T>,
+    plane: &Surface<T>,
+    band: Band,
+) -> Option<ValidationError> {
+    match geom_brep::read_point_incidence(point, plane, band)
+        .map_err(|e| geom_brep::IncidenceRead::of(&e))
+    {
+        Ok(()) => {
+            facts.keep_vertex_on_plane(face, vertex);
+            None
+        }
+        Err(Some(geom_brep::IncidenceRead::Undecided(cause))) => {
+            Some(ValidationError::PlanarFaceEscalated {
+                face,
+                vertex,
+                cause,
+            })
+        }
+        Err(_) => Some(ValidationError::PlanarFaceResidual { face, vertex }),
+    }
+}
+
 /// **Tier 3's check 5 on one face**: the edge's carrier read on the
 /// face's plane over its span `(t0, t1)` by the mint's own incidence
 /// decider ([`geom_brep::read_edge_incidence`]), a finding where it is not
@@ -8996,24 +9026,13 @@ pub(crate) fn tier3_local_checks_marked<
         };
         for member in face.boundary() {
             let (vertex, point) = (member.vertex(), body.member_point(&member));
-            match geom_brep::read_point_incidence(point, plane, band)
-                .map_err(|e| geom_brep::IncidenceRead::of(&e))
-            {
-                Ok(()) => {}
-                Err(Some(geom_brep::IncidenceRead::Undecided(cause))) => {
-                    errors.push(ValidationError::PlanarFaceEscalated {
-                        face: face_key,
-                        vertex,
-                        cause,
-                    });
-                }
-                Err(_) => {
-                    errors.push(ValidationError::PlanarFaceResidual {
-                        face: face_key,
-                        vertex,
-                    });
-                }
-            }
+            errors.extend(vertex_on_plane(
+                facts,
+                (face_key, vertex),
+                point,
+                plane,
+                band,
+            ));
         }
     }
 
