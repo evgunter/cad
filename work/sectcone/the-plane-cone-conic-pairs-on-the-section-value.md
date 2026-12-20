@@ -79,7 +79,9 @@ its apex, whose region holds the apex). A vertex pair at a line pair's
 apex node reads its germs off the node's arcs (`insert`, as `vtxfac`'s
 pierce does). Filed here:
 `the-certificate-reads-a-held-plane-cone-pair-on-its-own-classifier`
-(P3). U4 (the turn lane's deletion, a foot ordering for germs along a
+(P3), and (2026-12-20) `a-box-face-through-a-frustums-virtual-apex-reads-a-hyperbola-over-the-region-at-1e-12`
+(P1): the region's reading sees a hyperbola where the face's reach sees the
+line pair, and the union refuses at 1e-12 where main builds. U4 (the turn lane's deletion, a foot ordering for germs along a
 conic edge) finds no plane × cone germ on the turn lane.
 
 Rows: the poses both ways and placed on an oblique axis with the apex
