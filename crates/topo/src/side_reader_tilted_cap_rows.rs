@@ -355,8 +355,24 @@ fn an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many() {
         })
     };
     // A box where no ray reads: found by its own report, and asserted
-    // below.
+    // below. Every member is upright and reads `Out`, so a box that comes
+    // to answer has one right answer.
     let (half, tilt) = (0.45, (0.3, 0.6));
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    for f in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+        let top = 1.0 + f * half;
+        let lowest = top + tilt.0.min(0.0) + tilt.1.min(0.0);
+        assert!(
+            lowest > 0.0,
+            "the member at {f} is upright: its lowest corner is {lowest}"
+        );
+        assert_eq!(
+            side_and_route(&tilted::<f64>(top, tilt, false, tol), band),
+            (Some(SolidContainment::Out), Some(0)),
+            "the member at {f} reads Out on its first aim"
+        );
+    }
     let (text, log) = read(half, tilt);
     assert!(
         text.starts_with("Ok(Err(Fallback"),
@@ -411,17 +427,23 @@ fn side_and_route<T: geom_brep::ScalarLanes>(
 /// Red where an attempt answers from a sign that is not definite over
 /// the box, which some member reads the other way: an attempt that
 /// claims a side its readings did not decide, which no type stops
-/// (`read_in_turn`'s doc: the caller owes that argument).
+/// (`read_in_turn`'s doc: the caller owes that argument). Its grid holds
+/// a box no aim answers (±0.5 over (−0.45, 0.6)), so a later aim that
+/// answers past its set-aside readings meets the member check, not only
+/// the floor.
 #[test]
 fn a_side_read_on_another_aim_is_every_members_side() {
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("the witness band");
-    let mut rerouted = 0;
+    let (mut rerouted, mut unanswered) = (0, 0);
     for tilt in TILTS.into_iter().chain(REROUTING_TILTS) {
         let (_, witness_at) = side_and_route(&tilted::<f64>(1.0, tilt, false, tol), band);
-        for half in [0.05, 0.1, 0.15, 0.25, 0.35, 0.45] {
+        for half in [0.05, 0.1, 0.15, 0.25, 0.35, 0.45, 0.5] {
             let (side, at) = over_tilted(half, tilt, false, side_and_route);
-            let Some(side) = side else { continue };
+            let Some(side) = side else {
+                unanswered += 1;
+                continue;
+            };
             if at == witness_at {
                 continue;
             }
@@ -441,6 +463,7 @@ fn a_side_read_on_another_aim_is_every_members_side() {
         rerouted > 0,
         "some box answers on another aim than its witness"
     );
+    assert!(unanswered > 0, "some box no aim answers");
 }
 
 /// The side the reader reads off `body`'s first solid, its volume
