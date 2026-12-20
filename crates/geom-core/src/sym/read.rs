@@ -388,6 +388,17 @@ fn form_enclosure(sess: &mut Session, node: SymId) -> Option<Interval> {
 /// **One node's first-order form** over the leaf's moving parameters:
 /// the real at a member whose parameters sit at `centre + εᵢ·half-widthᵢ`
 /// is `c + Σ k[i]·εᵢ + r·δ` for some `δ` in `[-1, 1]`, and lies in `v`.
+///
+/// **The remainder never exceeds `rad(v) + Σ|kᵢ|`** (rounded outward):
+/// the form learns from its range as the range learns from the form, so
+/// a remainder grown at an operation whose range stayed sharp does not
+/// outlive that range where the linear part later cancels. [`make`]
+/// holds it by re-centring on `mid(v)`, the linear part kept. Sound: at
+/// each member the real lies in `v` (the meet of the form's range and
+/// the operation read on its arguments' ranges, both enclosures of it),
+/// and `Σkᵢεᵢ` lies in `±Σ|kᵢ|`, so the real less `Σkᵢεᵢ` lies within
+/// `rad(v) + Σ|kᵢ|` of `mid(v)`; [`mid`] bounds the half-width outward
+/// and the sum is taken in outward-rounded [`Interval`] arithmetic.
 #[derive(Debug)]
 pub(super) struct Affine {
     c: f64,
@@ -494,6 +505,17 @@ fn make(c: Interval, k: &[Interval], r: Interval, nat: Interval) -> Option<Affin
     } else {
         range
     };
+    // The remainder bound: re-centred on `v` where that is the tighter.
+    let (vm, vd) = mid(v);
+    let alt = (iv(vd) + iv(radius(&ks, 0.0))).hi();
+    if alt < r && vm.is_finite() {
+        return Some(Affine {
+            c: vm,
+            k: ks.into(),
+            r: alt,
+            v,
+        });
+    }
     Some(Affine {
         c: cm,
         k: ks.into(),
@@ -1338,6 +1360,30 @@ mod tests {
             twice.walked, once.walked,
             "a second ask walks nothing: {twice:?}"
         );
+    }
+
+    /// **A clamp's remainder does not outlive its range**: `h − (h − q)`
+    /// over `h` in `[0.75, 1.25]`, `q = max(0.19, min(0.31, ¼ + 8·(sin²h
+    /// + cos²h − 1)))`. The clamp's range is sharp, `[0.19, 0.31]`, and
+    /// its form carries the loose remainder of `sin² + cos²` through both
+    /// arms; the subtraction cancels `h`'s linear part and leaves that
+    /// remainder, `[−0.31, 0.81]`, which the normal form (the clamp's
+    /// `select` atoms have no enclosure) does not settle either. The form
+    /// re-centred on the clamp's range reads the margin positive. Red
+    /// where the form never learns from its range.
+    #[test]
+    fn a_clamps_remainder_does_not_outlive_its_range() {
+        let ((out, counts), _) = shipped(|| {
+            let h = param("h", 0.75, 1.25);
+            let one = h.sin() * h.sin() + h.cos() * h.cos();
+            let q = Real::max(
+                lit(0.19),
+                Real::min(lit(0.31), lit(0.25) + (one - lit(1.0)) * lit(8.0)),
+            );
+            let m = h - (h - q);
+            (decided(m), read_counts().expect("a session"))
+        });
+        assert_eq!(out.map(|d| d.sign), Ok(Sign::Positive), "{counts:?}");
     }
 }
 
