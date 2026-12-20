@@ -1676,9 +1676,9 @@ pub enum ValidationError {
     ///   closed, or onto the twin sheet; an image of a kind the trim reads
     ///   no pieces of; a weight not shown positive or a coordinate with no
     ///   finite bracket; a chart whose Bézier cells do not cut; a chart
-    ///   whose inf-side arms over the loops' window are not gated positive
-    ///   (every wall with a collapsed side there: BOXFINISH's
-    ///   `a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it`);
+    ///   over whose loops' window no tile reads a positive area element
+    ///   at the finest depth the reading quarters to, or a tile's speeds
+    ///   no finite bound;
     ///   and an area decided `Zero` (thinner than the band), or still in
     ///   band at the finest cut the reading reaches (its last rung, or the
     ///   last under its piece cap). The rest is

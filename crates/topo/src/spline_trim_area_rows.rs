@@ -41,9 +41,19 @@ fn reversed<S: Decide<Value = S>>(chain: Vec<Piece<S>>) -> Vec<Piece<S>> {
 fn signed_area_sign<S: Decide<Value = S>>(chain: Vec<Piece<S>>) -> Result<Sign, ChartSideUnread> {
     super::chart_winding(
         chain,
-        1.0,
+        super::Tiling::isometric(),
         geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
     )
+}
+
+/// A tile of chart area `area` whose area element is at least `element`,
+/// on an isometric chart's speeds.
+fn tile(area: f64, element: f64) -> super::Tile {
+    super::Tile {
+        area: Interval::from_f64(area),
+        element,
+        sup: [1.0, 1.0],
+    }
 }
 
 const SQUARE: [[f64; 2]; 4] = [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]];
@@ -257,14 +267,14 @@ fn a_region_thinner_than_the_band_reads_no_side() {
     });
 }
 
-/// **The side is held against the band in metres, through the chart's
-/// lever.** The domed cube's top is a unit square of chart and of
-/// metres, its mean width `2A/P = 0.5` chart units and a little under
-/// that in metres (the lever is the least metres a chart unit is over
-/// the dome, under one). At a band well under it the top reads its
-/// side; at a band of `0.6` to `0.7` it is thinner than the band and
-/// reads none. A lever read too large, or a perimeter read too short,
-/// reads a side there.
+/// **The side is held against the band in metres.** The domed cube's top
+/// is a unit square of chart whose boundary is the unit square at the
+/// cube's top: its metric mean width `2·A_m/P_m` is `2·1.0279/4 = 0.514`
+/// (its area by quadrature, its boundary four straight unit edges). The
+/// reading is a lower bound on it, so at a band of `0.52` to `0.55` the
+/// top reads no side, nor at `0.6` to `0.7`; at `0.2` to `0.25` it reads
+/// its side. *Breaks if* the area is read past its element or the length
+/// short of its speeds.
 #[test]
 fn a_bodys_face_is_thin_where_the_band_is_wider_than_its_width_in_metres() {
     let (body, top) = crate::test_support_fixtures::domed_cube();
@@ -273,18 +283,13 @@ fn a_bodys_face_is_thin_where_the_band_is_wider_than_its_width_in_metres() {
         super::chart_side(&body, top, band(0.2, 0.25)),
         Ok(Sign::Positive)
     );
-    assert_eq!(
-        super::chart_side(&body, top, band(0.6, 0.7)),
-        Err(ChartSideUnread::Thin)
-    );
-    // The lever itself, not only its scale: the top's width in the chart
-    // is exactly `0.5`, which a lever of one would read past a band that
-    // ends at `0.49`. In metres it is under `0.46` (the dome's least
-    // stretch is about `0.74`), so the top is thin there too.
-    assert_eq!(
-        super::chart_side(&body, top, band(0.46, 0.49)),
-        Err(ChartSideUnread::Thin)
-    );
+    for (zero, escalate) in [(0.52, 0.55), (0.6, 0.7)] {
+        assert_eq!(
+            super::chart_side(&body, top, band(zero, escalate)),
+            Err(ChartSideUnread::Thin),
+            "past the top's width, {zero} to {escalate}"
+        );
+    }
 }
 
 /// `n` parabolic arches over `[0, 2]`, each bulging up by a tenth of its
@@ -393,33 +398,69 @@ fn cube_with_top_over(span: f64) -> (crate::Body<f64>, crate::FaceKey) {
     crate::test_support_fixtures::cube_topped_by(top)
 }
 
-/// **The lever is the chart's least arm, and a chart unit is not a
-/// metre.** The domed cube's top is half a metre in mean width however
-/// its chart is cut, and at a band of `0.3` to `0.35` its chart-metered
-/// width is under the band on both charts here, so it reads no side:
+/// **A chart unit is not a metre.** The domed cube's top on chart
+/// rectangles `4 x 1`, `1 x 1` and `1/4 x 1` is one surface: its metric
+/// mean width is `0.514` on each (the row above). Its chart mean width is
+/// `0.8`, `0.5` and `0.2` chart units, and each chart's area element and
+/// speeds scale with its unit, so the metric reading is one value on all
+/// three: a side at a band of `0.4` to `0.42`, none at `0.52` to `0.55`.
 ///
-/// - over `u` in `[0, 4]` the chart rectangle's mean width is `0.8`
-///   chart units and its least arm a quarter of a metre or less, inside
-///   the band, so no lever gates (or, gated, the width is `0.2` m);
-/// - over `u` in `[0, 1/4]` the chart mean width is `0.2`, its least arm
-///   (along `v`) under a metre and its larger (along `u`) about four.
-///
-/// *Breaks if* the area is metered with no lever (`0.8` on the first
-/// chart), or by the larger arm (`0.56` or more on the second).
+/// *Breaks if* the area is metered in chart units (`0.8` reads past
+/// `0.55` on the first chart, `0.2` none at `0.4` on the third), or an
+/// element or a speed is read on one channel's scale alone.
 #[test]
-fn a_stretched_charts_face_is_metered_by_its_least_arm() {
+fn a_stretched_charts_face_reads_its_width_in_metres() {
     let band = |zero, escalate| geom_core::Band::new(zero, escalate).unwrap();
-    for span in [4.0, 0.25] {
+    for span in [4.0, 1.0, 0.25] {
         let (body, top) = cube_with_top_over(span);
         assert_eq!(
-            super::chart_side(&body, top, band(0.02, 0.03)),
+            super::chart_side(&body, top, band(0.4, 0.42)),
             Ok(Sign::Positive),
-            "u over [0, {span}]: well under its width"
+            "u over [0, {span}]: under its width"
         );
-        let read = super::chart_side(&body, top, band(0.3, 0.35));
-        assert!(
-            matches!(read, Err(ChartSideUnread::Thin | ChartSideUnread::NoLever)),
-            "u over [0, {span}]: thinner than the band in metres, got {read:?}"
+        assert_eq!(
+            super::chart_side(&body, top, band(0.52, 0.55)),
+            Err(ChartSideUnread::Thin),
+            "u over [0, {span}]: past its width"
         );
     }
+}
+
+/// **A tile whose area element reads small holds back only its own
+/// area.** The unit square, counterclockwise, over two tiles: three
+/// quarters of it on an isometric chart (element `1`) and a quarter where
+/// the element reads only `0.01`. The floor at `t = 1` is
+/// `1·(1 ± 0.25)` (the quarter's area may be any of the region's), over
+/// a metric length of `4`, so the margin is `[0.375, 0.625]`: a side at a
+/// band of `0.3` to `0.35`, undecided at `0.4` to `0.45`, thin at `0.7`
+/// to `0.8`. The floor at `t = 0.01` holds the whole square at a
+/// hundredth of its weight and is not taken.
+///
+/// *Breaks if* the small tile's area is not held back (a margin of `0.5`
+/// decides at `0.4`), a tile is held back at its own element (both
+/// floors fall to `0.01` or under), the smaller floor is taken, or the
+/// length or the factor `2` is lost.
+#[test]
+fn a_tile_with_a_small_element_holds_back_only_its_own_area() {
+    let band = |zero, escalate| geom_core::Band::new(zero, escalate).unwrap();
+    let read = |chain: Vec<Piece<f64>>, band| {
+        super::chart_winding(
+            chain,
+            super::Tiling::of_tiles(vec![tile(0.75, 1.0), tile(0.25, 0.01)]),
+            band,
+        )
+    };
+    let square = || polygon::<f64>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]);
+    assert_eq!(read(square(), band(0.3, 0.35)), Ok(Sign::Positive));
+    assert_eq!(read(reversed(square()), band(0.3, 0.35)), Ok(Sign::Negative));
+    assert_eq!(
+        read(square(), band(0.4, 0.45)),
+        Err(ChartSideUnread::Undecided)
+    );
+    assert_eq!(read(square(), band(0.7, 0.8)), Err(ChartSideUnread::Thin));
+    assert_eq!(
+        super::chart_winding(square(), super::Tiling::of_tiles(vec![]), band(0.3, 0.35)),
+        Err(ChartSideUnread::NoLever),
+        "no tile reads an element"
+    );
 }

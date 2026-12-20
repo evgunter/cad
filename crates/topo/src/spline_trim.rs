@@ -864,12 +864,13 @@ pub(crate) enum ChartSideUnread {
     /// decide closed, or onto the twin sheet (`Moved`); an image is of a
     /// kind the trim reads no pieces of (`NoPieces`); a node's weight is
     /// not shown positive, or a coordinate has no finite bracket
-    /// (`NoBox`); the chart's Bézier cells do not cut, so no lever is read
+    /// (`NoBox`); the chart's Bézier cells do not cut, so no tile is read
     /// over them (`NoCells`).
     Chain(SplineTrimGap),
-    /// The chart's inf-side lever arms over the loops' window are not
-    /// gated positive ([`window_arms`]): a collapsed side or a chart that
-    /// folds there leaves no lower bound on the metres a chart length is.
+    /// No tile of the loops' window reads a positive area element at the
+    /// finest depth the ladder quarters to, or a tile's speeds have no
+    /// finite upper bound ([`Tiling`]): no lower bound on the region's
+    /// metric area, or none above its metric length.
     NoLever,
     /// The metered area is decided `Zero`: the region is thinner than the
     /// band, and its traversal encodes no side.
@@ -896,8 +897,9 @@ const AREA_PIECES: usize = 1 << 12;
 
 /// **The side of a spline face its loops' traversal encodes**: the sign
 /// of their signed area in the face's chart, Green's `½∮(u dv − v du)`
-/// over every loop's chain ([`TrimChart::chain`]), metered to a length
-/// and decided as the planar arm's winding is
+/// over every loop's chain ([`TrimChart::chain`]), metered to a lower
+/// bound on the region's mean width in metres and decided as the planar
+/// arm's winding is
 /// ([`crate::loop_winding::winding_refined`], `bool_ring_run_winding`):
 /// a `Zero` there is a region thinner than the band, exempt. A loop that
 /// runs counterclockwise in `(u, v)` has its interior on the left about
@@ -918,9 +920,8 @@ const AREA_PIECES: usize = 1 << 12;
 /// ([`chart_winding`]).
 ///
 /// `band` decides two things: whether the chart is closed in a channel
-/// ([`TrimChart::of`]), and the side, held against it as a length
-/// through the chart's inf-side lever arms over the chains' window
-/// ([`window_arms`]).
+/// ([`TrimChart::of`]), and the side, held against it as that width,
+/// read over the tiles of the chains' window ([`Tiling`]).
 ///
 /// # Errors
 ///
@@ -946,31 +947,166 @@ pub(crate) fn chart_side<T: Decide>(
         pieces.extend(sheet.chain(body, &lift).map_err(ChartSideUnread::Chain)?);
     }
     // The window the chains reach, in the chart's own coordinates (the
-    // pieces are held about its start), and the least metres a chart
-    // length is over it.
+    // pieces are held about its start), and its tiles.
     let gap = ChartSideUnread::Chain(SplineTrimGap::NoBox);
     let reach = Trim::<T::Value>::reach_of(&pieces).ok_or(gap)?;
     let [ou, ov] = sheet.start.map(T::value_channel);
     let window = reach.shifted(ou, ov);
     let cells =
         bezier_cells(&chart.value_view()).ok_or(ChartSideUnread::Chain(SplineTrimGap::NoCells))?;
-    let (au, av) = window_arms(&cells, window, band).map_err(|_| ChartSideUnread::NoLever)?;
-    let lever = |arm: T::Value| arm.structure_bracket().map(|(lo, _)| lo);
-    let lever = match (lever(au.get()), lever(av.get())) {
-        (Some(u), Some(v)) if u.min(v) > 0.0 => u.min(v),
-        _ => return Err(ChartSideUnread::NoLever),
-    };
-    chart_winding(pieces, lever, band)
+    let tiling = Tiling::of(&cells, window).ok_or(ChartSideUnread::NoLever)?;
+    chart_winding(pieces, tiling, band)
+}
+
+/// The chart ladder's tile depths ([`Tiling`]), one per rung of
+/// [`CHART_HALVINGS`]: how many times a tile whose area element is not
+/// shown positive has been quartered by that rung.
+const TILE_DEPTHS: [usize; 5] = [0, 1, 2, 4, 6];
+
+/// **One tile of the chains' window** ([`Tiling`]): its chart area, a
+/// lower bound on the chart's area element `|S_u × S_v|` over it (zero
+/// where none is shown positive), and upper bounds on `|S_u|` and `|S_v|`
+/// over it.
+#[derive(Clone, Copy, Debug)]
+struct Tile {
+    area: Interval,
+    element: f64,
+    sup: [f64; 2],
+}
+
+/// **The chains' window cut into tiles**, each read for its area element
+/// and its speed ([`geom_brep::chart_stretch_inf`]): the chart's Bézier
+/// cells the window overlaps, each restricted to it, and a tile whose
+/// element is not shown positive quartered again at each deeper rung, so
+/// a collapsed side or a fold costs only the tiles that touch it.
+struct Tiling<T: Decide<Value = T>> {
+    /// The tiles whose element is shown positive.
+    read: Vec<Tile>,
+    /// The tiles it is not, each with its cell, to quarter.
+    unread: Vec<(Tile, Patch<T>)>,
+    depth: usize,
+}
+
+impl<T: Decide<Value = T>> Tiling<T> {
+    /// `None` where a tile's cell is not a surface or a speed has no
+    /// finite upper bound.
+    fn of(cells: &[Patch<T>], window: Rect) -> Option<Self> {
+        let mut tiling = Self {
+            read: Vec::new(),
+            unread: Vec::new(),
+            depth: 0,
+        };
+        for cell in cells {
+            if let Some(part) = cell.rect.overlap(window) {
+                tiling.file(Self::read_tile(cell.restricted(part))?);
+            }
+        }
+        (!tiling.read.is_empty() || !tiling.unread.is_empty()).then_some(tiling)
+    }
+
+    fn file(&mut self, (tile, cell): (Tile, Patch<T>)) {
+        if tile.element > 0.0 {
+            self.read.push(tile);
+        } else {
+            self.unread.push((tile, cell));
+        }
+    }
+
+    fn read_tile(cell: Patch<T>) -> Option<(Tile, Patch<T>)> {
+        let inf = geom_brep::chart_stretch_inf(&cell.surface()?);
+        let element = inf
+            .area_inf
+            .structure_bracket()
+            .map_or(0.0, |(lo, _)| if lo > 0.0 { lo } else { 0.0 });
+        let sup = |x: T| {
+            let (_, hi) = x.structure_bracket()?;
+            hi.is_finite().then_some(hi)
+        };
+        let sup = [sup(inf.sup_u)?, sup(inf.sup_v)?];
+        let side = |(a, b): (f64, f64)| Interval::from_bounds(b, b) - Interval::from_bounds(a, a);
+        let tile = Tile {
+            area: side(cell.rect.u) * side(cell.rect.v),
+            element,
+            sup,
+        };
+        Some((tile, cell))
+    }
+
+    /// A tiling of tiles already read, none to quarter.
+    #[cfg(test)]
+    fn of_tiles(read: Vec<Tile>) -> Self {
+        Self {
+            read,
+            unread: Vec::new(),
+            depth: 0,
+        }
+    }
+
+    /// One tile of a chart whose unit is a metre either way, its element
+    /// one.
+    #[cfg(test)]
+    fn isometric() -> Self {
+        Self::of_tiles(vec![Tile {
+            area: Interval::zero(),
+            element: 1.0,
+            sup: [1.0, 1.0],
+        }])
+    }
+
+    /// Every unread tile quartered until `depth`; the tiling as it was
+    /// where a quarter does not read.
+    fn deepen(&mut self, depth: usize) -> Option<()> {
+        while self.depth < depth && !self.unread.is_empty() {
+            let mut quarters = Vec::with_capacity(4 * self.unread.len());
+            for (_, cell) in &self.unread {
+                let ((a, b), (c, d)) = cell.quartered();
+                for q in [a, b, c, d] {
+                    quarters.push(Self::read_tile(q)?);
+                }
+            }
+            self.unread.clear();
+            for quarter in quarters {
+                self.file(quarter);
+            }
+            self.depth += 1;
+        }
+        Some(())
+    }
+
+    /// The tiles' sups of `|S_u|` and `|S_v|`, and for each element `t` a
+    /// tile reads, an upper bound on the area of the tiles that read less:
+    /// the layer-cake floors ([`chart_winding`]).
+    fn floors(&self) -> ([f64; 2], Vec<(f64, f64)>) {
+        let mut tiles: Vec<&Tile> = self
+            .read
+            .iter()
+            .chain(self.unread.iter().map(|(tile, _)| tile))
+            .collect();
+        let sup = tiles
+            .iter()
+            .fold([0.0, 0.0], |[u, v], t| [u.max(t.sup[0]), v.max(t.sup[1])]);
+        tiles.sort_by(|a, b| a.element.total_cmp(&b.element));
+        let (mut floors, mut below) = (Vec::new(), Interval::zero());
+        for (k, tile) in tiles.iter().enumerate() {
+            let fresh = k == 0 || tiles[k - 1].element < tile.element;
+            if fresh && tile.element > 0.0 {
+                floors.push((tile.element, below.hi()));
+            }
+            below = below + tile.area;
+        }
+        (sup, floors)
+    }
 }
 
 /// A piece's terms ([`chart_winding`]), its nodes read out of homogeneous
 /// form: its chord's signed area; for a curved piece a bound on its
-/// lune's magnitude; and a bound on its length. `None` where a weight is
+/// lune's magnitude; and bounds on how far it runs along `u` and along
+/// `v`, the integrals of `|u'|` and `|v'|`. `None` where a weight is
 /// not shown positive or a coordinate has no finite bracket. A piece holds
 /// two nodes or more: `Piece::segment` makes two, and `bezier_pieces`
 /// refuses an image of degree zero, so a Bézier piece holds its degree
 /// plus one.
-fn area_terms(piece: &Piece<Interval>) -> Option<(Interval, Option<Interval>, Interval)> {
+fn area_terms(piece: &Piece<Interval>) -> Option<(Interval, Option<Interval>, [Interval; 2])> {
     let point = |[x, y, w]: Node<Interval>| -> Option<[Interval; 2]> {
         if !w.structure_positive() {
             return None;
@@ -991,9 +1127,7 @@ fn area_terms(piece: &Piece<Interval>) -> Option<(Interval, Option<Interval>, In
     };
     let ([au, av], [bu, bv]) = (*first, *last);
     let chord = (au * bv - bu * av) * Interval::from_f64(0.5);
-    let step = |[pu, pv]: [Interval; 2], [qu, qv]: [Interval; 2]| {
-        ((qu - pu).powi(2) + (qv - pv).powi(2)).sqrt()
-    };
+    let step = |[pu, pv]: [Interval; 2], [qu, qv]: [Interval; 2]| [(qu - pu).abs(), (qv - pv).abs()];
     let degree = u32::try_from(points.len() - 1).ok()?;
     if degree < 2 {
         return Some((chord, None, step(*first, *last)));
@@ -1004,13 +1138,17 @@ fn area_terms(piece: &Piece<Interval>) -> Option<(Interval, Option<Interval>, In
     let r = piece.bbox()?;
     let side = |(lo, hi): (f64, f64)| Interval::from_bounds(hi, hi) - Interval::from_bounds(lo, lo);
     let lune = side(r.u) * side(r.v) * Interval::integer(degree.div_ceil(2));
-    // Its length: the speed of a rational Bézier piece of degree `n` with
-    // positive weights is at most `n·(w_max/w_min)²` times its longest
-    // control leg (Floater 1992), a polynomial piece's at most `n` times.
-    let mut longest = Interval::zero();
+    // Its runs: the derivative of a rational Bézier piece of degree `n`
+    // with positive weights is a combination of its control legs whose
+    // coefficients sum to at most `n·(w_max/w_min)²` (Floater 1992), a
+    // polynomial piece's to `n`, so each channel's speed is at most that
+    // times the channel's longest leg.
+    let mut longest = [Interval::zero(); 2];
     for pair in points.windows(2) {
         let leg = step(pair[0], pair[1]);
-        longest = Interval::from_bounds(0.0, longest.hi().max(leg.hi()));
+        for k in 0..2 {
+            longest[k] = Interval::from_bounds(0.0, longest[k].hi().max(leg[k].hi()));
+        }
     }
     let (mut w_min, mut w_max) = (f64::INFINITY, 0.0_f64);
     for h in &piece.net {
@@ -1018,21 +1156,30 @@ fn area_terms(piece: &Piece<Interval>) -> Option<(Interval, Option<Interval>, In
         (w_min, w_max) = (w_min.min(lo), w_max.max(hi));
     }
     let ratio = Interval::from_bounds(w_max, w_max) / Interval::from_bounds(w_min, w_min);
-    let length = Interval::integer(degree) * ratio.powi(2) * longest;
-    Some((chord, Some(lune), length))
+    let runs = longest.map(|leg| Interval::integer(degree) * ratio.powi(2) * leg);
+    Some((chord, Some(lune), runs))
 }
 
 /// **The side the closed chains `pieces` bound** ([`chart_side`]): their
-/// signed area `A` in the chart and their length `P`, as `2A·lever / P`,
-/// a length — the region's mean width in the chart taken to metres by
-/// `lever`, the least metres a unit of chart length is over the region —
-/// decided by the planar winding's ladder
-/// ([`crate::loop_winding::winding_refined`]), which cuts each curved
-/// piece in halves until its lune bound decides. The nodes are lifted to
+/// signed area `A` in the chart and their length `P`, as a lower bound on
+/// the region's mean width in metres, `2·A_m/P_m`, decided by the planar
+/// winding's ladder ([`crate::loop_winding::winding_refined`]), which
+/// cuts each curved piece in halves and the window's unread tiles in
+/// quarters ([`TILE_DEPTHS`]) until it decides. The nodes are lifted to
 /// [`Interval`] as their scalar brackets them and halved there.
+///
+/// The metric area `A_m` is at least the chart area each tile holds times
+/// that tile's element. For any element `t` a tile reads, the tiles that
+/// read `t` or more hold at least `|A| − B_t` of the region, `B_t` the
+/// area of the rest, so `A_m ≥ t·(|A| − B_t)` (the layer cake); its
+/// signed form is `t·(A ± B_t)`, whose sign where decided is `A`'s. The
+/// metric length is at most `sup|S_u|·P_u + sup|S_v|·P_v`, `P_u` and `P_v`
+/// the chains' runs along each channel, since
+/// `|S_u·u' + S_v·v'| ≤ |S_u|·|u'| + |S_v|·|v'|`. The ladder takes, at
+/// each rung, the `t` whose floor is largest.
 fn chart_winding<S: Decide<Value = S>>(
     pieces: Vec<Piece<S>>,
-    lever: f64,
+    mut tiling: Tiling<S>,
     band: Band,
 ) -> Result<Sign, ChartSideUnread> {
     let gap = ChartSideUnread::Chain(SplineTrimGap::NoBox);
@@ -1060,9 +1207,16 @@ fn chart_winding<S: Decide<Value = S>>(
     // The cut the ladder last asked for, and the pieces at it.
     let mut cut: Vec<Piece<Interval>> = lifted;
     let mut cut_at = 0;
-    let lever = Interval::from_bounds(lever, lever);
     let curved = cut.iter().filter(|p| p.net.len() > 2).count();
     let margin = |rounds: usize| -> Result<Margin<Interval>, ChartSideUnread> {
+        let Some(rung) = CHART_HALVINGS.iter().position(|&r| r == rounds) else {
+            unreachable!("the ladder reads only its own rungs")
+        };
+        tiling.deepen(TILE_DEPTHS[rung]).ok_or(ChartSideUnread::NoLever)?;
+        let ([sup_u, sup_v], floors) = tiling.floors();
+        if floors.is_empty() {
+            return Err(ChartSideUnread::NoLever);
+        }
         // A rung is cut whole or not at all: one past the cap leaves the
         // finest rung reached to answer it.
         let fits = u32::try_from(rounds)
@@ -1083,23 +1237,35 @@ fn chart_winding<S: Decide<Value = S>>(
                 .collect();
             cut_at += 1;
         }
-        let (mut area, mut lunes, mut length) =
-            (Interval::zero(), Interval::zero(), Interval::zero());
+        let (mut area, mut lunes, mut runs) =
+            (Interval::zero(), Interval::zero(), [Interval::zero(); 2]);
         for p in &cut {
-            let (chord, lune, l) = area_terms(p).ok_or(gap)?;
+            let (chord, lune, [ru, rv]) = area_terms(p).ok_or(gap)?;
             area = area + chord;
             if let Some(lune) = lune {
                 lunes = lunes + lune;
             }
-            length = length + l;
+            runs = [runs[0] + ru, runs[1] + rv];
         }
         // Each lune lies within `±` its bound, so their sum within `±` the
         // bounds' sum; the length is read from above.
         let reach = lunes.hi();
         let area = area + Interval::from_bounds(-reach, reach);
-        let length = Interval::from_bounds(length.hi(), length.hi());
+        let up = |x: f64| Interval::from_bounds(x, x);
+        let length = up(sup_u) * up(runs[0].hi()) + up(sup_v) * up(runs[1].hi());
+        let length = up(length.hi());
+        // The least `|A|` the enclosure allows, which picks the floor.
+        let least = area.lo().max(-area.hi()).max(0.0);
+        let Some((t, below)) = floors
+            .into_iter()
+            .max_by(|a, b| (a.0 * (least - a.1)).total_cmp(&(b.0 * (least - b.1))))
+        else {
+            unreachable!("the floors were read non-empty")
+        };
+        let t = Interval::from_bounds(t, t);
+        let area = area + Interval::from_bounds(-below, below);
         Ok(Margin::over_lever(
-            area * Interval::from_f64(2.0) * lever,
+            area * Interval::from_f64(2.0) * t,
             length,
         ))
     };
@@ -1718,7 +1884,7 @@ mod chart_side_rows {
     ) -> Result<Sign, ChartSideUnread> {
         super::chart_winding(
             chain,
-            1.0,
+            super::Tiling::isometric(),
             geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
         )
     }
