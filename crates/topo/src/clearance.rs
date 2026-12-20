@@ -5575,6 +5575,11 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             let u = chart()
                 .and_then(|w| w.u)
                 .map_or(full_turn(), |u| within_turn(u.lo, u.hi));
+            let u = match crate::cover::review2_mutant() {
+                "cuthi" if u.1 - u.0 < injective::TURN => (u.0, u.1 - 1e-6),
+                "cutlo" if u.1 - u.0 < injective::TURN => (u.0 + 1e-6, u.1),
+                _ => u,
+            };
             superset(u, along(origin, axis))
         }
         Surface::Cone {
@@ -9272,6 +9277,10 @@ mod buried_rows {
 #[cfg(test)]
 #[allow(clippy::panic, clippy::expect_used)]
 mod cylinder_window_rows;
+
+#[cfg(test)]
+#[allow(clippy::panic, clippy::expect_used, clippy::all)]
+mod review2_window_probe;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

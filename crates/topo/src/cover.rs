@@ -1942,13 +1942,28 @@ pub(crate) fn face_window_steps<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec
 /// that is neither straight nor harmonic, a sign the range does not
 /// decide, and a face on the complement's side: each leaves the window
 /// the whole tube, sheet or turn, which only costs cells.
+pub(crate) fn review2_mutant() -> &'static str {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("REVIEW2_MUTANT").unwrap_or_default())
+}
+
 fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<WindowLoop<T>>> {
+    let mutant = review2_mutant();
+    let pieces: u32 = if mutant == "pieces2" { 2 } else { PIECES };
     let loops = face_window_steps(body, face);
     let [only] = loops.as_slice() else {
         return None;
     };
     if !only.closes {
         return None;
+    }
+    if mutant == "trust"
+        && matches!(
+            body.proven_face(face).surface(),
+            Ok(geom::Surface::Cylinder { .. })
+        )
+    {
+        return Some(loops);
     }
     let zero = |x: T| x.structure_bracket() == Some((0.0, 0.0));
     let mut corners = Vec::with_capacity(2 * only.steps.len());
@@ -1958,6 +1973,17 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
         let curved = match image.harmonic_rates() {
             _ if image.iso_line_form().is_some() || image.iso_arc_segment().is_some() => None,
             Some((a, b, l)) if !(zero(a.x) && zero(a.y) && zero(b.x) && zero(b.y)) => {
+                if mutant == "straight" {
+                    return None;
+                }
+                assert!(
+                    mutant != "census"
+                        || matches!(
+                            body.proven_face(face).surface(),
+                            Ok(geom::Surface::Cylinder { .. })
+                        ),
+                    "review2 census: a curved harmonic image on a chart that is no cylinder's"
+                );
                 Some((a, b, l))
             }
             Some(_) => None,
@@ -1968,14 +1994,28 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
             Some(rates) => {
                 let cut = |k: u32| match k {
                     0 => *t0,
-                    PIECES => *t1,
-                    _ => *t0 + (*t1 - *t0) * T::integer(k) / T::integer(PIECES),
+                    k if k == pieces => *t1,
+                    _ => *t0 + (*t1 - *t0) * T::integer(k) / T::integer(pieces),
                 };
-                for k in 0..PIECES {
+                for k in 0..pieces {
                     let (s0, s1) = (cut(k), cut(k + 1));
-                    slack = slack + curved_piece_slack(&image.chart_box(s0, s1), rates, s1 - s0);
+                    let boxed = if mutant == "endsbox" {
+                        let (p, q) = (image.eval(s0), image.eval(s1));
+                        geom_brep::ChartWindow {
+                            u_min: p.x.min(q.x),
+                            u_max: p.x.max(q.x),
+                            v_min: p.y.min(q.y),
+                            v_max: p.y.max(q.y),
+                        }
+                    } else {
+                        image.chart_box(s0, s1)
+                    };
+                    slack = slack + curved_piece_slack(&boxed, rates, s1 - s0);
                 }
-                (0..=PIECES).map(|k| image.eval(cut(k))).collect()
+                if mutant == "noslack" {
+                    slack = T::zero();
+                }
+                (0..=pieces).map(|k| image.eval(cut(k))).collect()
             }
         };
         if !*forward {
@@ -1983,15 +2023,34 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
         }
         corners.extend(at);
     }
-    let twice = corners
-        .iter()
-        .zip(corners.iter().cycle().skip(1))
-        .fold(T::zero(), |acc, (p, q)| acc + (p.x * q.y - q.x * p.y));
-    let along_sense = if body.proven_face(face).sense().same_sense() {
+    let twice = if mutant == "centred" {
+        let o = corners[0];
+        corners
+            .iter()
+            .zip(corners.iter().cycle().skip(1))
+            .fold(T::zero(), |acc, (p, q)| {
+                acc + ((p.x - o.x) * (q.y - o.y) - (q.x - o.x) * (p.y - o.y))
+            })
+    } else {
+        corners
+            .iter()
+            .zip(corners.iter().cycle().skip(1))
+            .fold(T::zero(), |acc, (p, q)| acc + (p.x * q.y - q.x * p.y))
+    };
+    if mutant == "alongtrust" && body.proven_face(face).sense().same_sense() {
+        return Some(loops);
+    }
+    if mutant == "againstnone" && !body.proven_face(face).sense().same_sense() {
+        return None;
+    }
+    let along_sense = if mutant == "nosense" || body.proven_face(face).sense().same_sense() {
         twice
     } else {
         T::zero() - twice
     };
+    if mutant == "alongonly" {
+        return along_sense.structure_positive().then_some(loops);
+    }
     (along_sense - slack * T::integer(2))
         .structure_positive()
         .then_some(loops)
@@ -2018,7 +2077,15 @@ fn curved_piece_slack<T: Real>(
         rate(a.y, bb.y, l.y) * dt.abs(),
     );
     let (wide_u, wide_v) = ((b.u_max - b.u_min).abs(), (b.v_max - b.v_min).abs());
-    (wide_u * vary_v).min(wide_v * vary_u)
+    let factor = match review2_mutant() {
+        "halfslack" => 0.5,
+        "quarterslack" => 0.25,
+        "maxaxis" => {
+            return (wide_u * vary_v).max(wide_v * vary_u);
+        }
+        _ => return (wide_u * vary_v).min(wide_v * vary_u),
+    };
+    (wide_u * vary_v).min(wide_v * vary_u) * T::from_f64(factor)
 }
 
 /// **A face's boundary in its chart, as its first exit from a locus
@@ -3205,5 +3272,163 @@ mod curved_piece_slack_rows {
                 0.5 * twice.abs()
             );
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
+mod review2_slack_probe {
+    use geom_brep::Pcurve;
+    use geom_core::{Point2, Vec2};
+
+    use super::{PIECES, curved_piece_slack};
+
+    struct Lcg(u64);
+    impl Lcg {
+        fn unit(&mut self) -> f64 {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            ((self.0 >> 11) as f64) / ((1u64 << 53) as f64)
+        }
+        fn sym(&mut self, s: f64) -> f64 {
+            (2.0 * self.unit() - 1.0) * s
+        }
+        fn log(&mut self, lo: f64, hi: f64) -> f64 {
+            (lo.ln() + (hi.ln() - lo.ln()) * self.unit()).exp()
+        }
+    }
+
+    type C = ((f64, f64), (f64, f64), (f64, f64));
+
+    /// The area between the piece and its chord (the image about the
+    /// origin, so no offset rounds it), and the slack the door would add
+    /// for the same piece of the image at `p0`.
+    fn area_and_slack((a, b, l): C, p0: (f64, f64), (t0, t1): (f64, f64), n: i32) -> (f64, f64) {
+        let image = |p0: (f64, f64)| {
+            Pcurve::free_harmonic(
+                Point2::new(p0.0, p0.1),
+                Vec2::new(a.0, a.1),
+                Vec2::new(b.0, b.1),
+                Vec2::new(l.0, l.1),
+            )
+        };
+        let about = image((0.0, 0.0));
+        let at = |k: i32| about.eval(t0 + (t1 - t0) * f64::from(k) / f64::from(n));
+        let o = at(0);
+        let mut twice = 0.0;
+        let mut p = o;
+        for k in 1..=n {
+            let q = at(k);
+            twice += (p.x - o.x) * (q.y - o.y) - (q.x - o.x) * (p.y - o.y);
+            p = q;
+        }
+        let placed = image(p0);
+        let rates = placed.harmonic_rates().expect("a harmonic image");
+        (
+            0.5 * twice.abs(),
+            curved_piece_slack(&placed.chart_box(t0, t1), rates, t1 - t0),
+        )
+    }
+
+    /// Every family's worst ratio of a piece's area from its chord to
+    /// its slack, the image at the origin. Red at a ratio over 1.
+    #[test]
+    fn review2_a_pieces_area_is_within_its_slack_over_random_pieces() {
+        let mut rng = Lcg(0x5eed_0002);
+        let mut worst: Vec<(&str, f64, String)> = Vec::new();
+        let mut family = |name: &'static str, count: usize, make: &mut dyn FnMut(&mut Lcg) -> (C, (f64, f64))| {
+            let mut top = (0.0f64, String::new());
+            for _ in 0..count {
+                let (c, span) = make(&mut rng);
+                let (area, slack) = area_and_slack(c, (0.0, 0.0), span, 3000);
+                let ratio = if slack > 0.0 { area / slack } else if area > 0.0 { f64::INFINITY } else { 0.0 };
+                if ratio > top.0 {
+                    top = (ratio, format!("{c:?} over {span:?}: area {area:e} slack {slack:e}"));
+                }
+            }
+            worst.push((name, top.0, top.1));
+        };
+        family("generic", 6000, &mut |r| {
+            let c = ((r.sym(3.0), r.sym(3.0)), (r.sym(3.0), r.sym(3.0)), (r.sym(3.0), r.sym(3.0)));
+            let t0 = r.sym(10.0);
+            (c, (t0, t0 + r.log(1e-4, 10.0)))
+        });
+        family("no linear term", 6000, &mut |r| {
+            let c = ((r.sym(3.0), r.sym(3.0)), (r.sym(3.0), r.sym(3.0)), (0.0, 0.0));
+            let t0 = r.sym(10.0);
+            (c, (t0, t0 + r.log(1e-4, 7.0)))
+        });
+        family("large linear term", 4000, &mut |r| {
+            let c = ((r.sym(1.0), r.sym(1.0)), (r.sym(1.0), r.sym(1.0)), (r.sym(1e3), r.sym(1e3)));
+            let t0 = r.sym(10.0);
+            (c, (t0, t0 + r.log(1e-4, 10.0)))
+        });
+        family("near-degenerate ellipse", 4000, &mut |r| {
+            let thin = r.log(1e-9, 1e-2);
+            let c = ((1.0, 0.0), (0.0, thin), (0.0, 0.0));
+            let t0 = r.sym(10.0);
+            (c, (t0, t0 + r.log(1e-4, 7.0)))
+        });
+        family("a cylinder's ellipse (u = t)", 6000, &mut |r| {
+            let c = ((0.0, r.sym(50.0)), (0.0, r.sym(50.0)), (if r.unit() < 0.5 { 1.0 } else { -1.0 }, 0.0));
+            let t0 = r.sym(10.0);
+            (c, (t0, t0 + r.log(1e-6, 7.0)))
+        });
+        family("a sixteenth of a cylinder's ellipse", 6000, &mut |r| {
+            let c = ((0.0, r.sym(50.0)), (0.0, r.sym(50.0)), (1.0, 0.0));
+            let t0 = r.sym(10.0);
+            (c, (t0, t0 + r.log(1e-6, 7.0) / f64::from(PIECES)))
+        });
+        family("over a turn", 3000, &mut |r| {
+            let c = ((r.sym(3.0), r.sym(3.0)), (r.sym(3.0), r.sym(3.0)), (r.sym(0.5), r.sym(0.5)));
+            let t0 = r.sym(10.0);
+            (c, (t0, t0 + 6.3 + 13.0 * r.unit()))
+        });
+        family("a loop that crosses itself", 3000, &mut |r| {
+            // A prolate cycloid: the image loops once a turn.
+            let c = ((0.0, 1.0), (-1.0, 0.0), (r.sym(0.9), 0.0));
+            let t0 = r.sym(10.0);
+            (c, (t0, t0 + r.log(0.5, 12.0)))
+        });
+        family("backwards", 3000, &mut |r| {
+            let c = ((r.sym(3.0), r.sym(3.0)), (r.sym(3.0), r.sym(3.0)), (r.sym(3.0), r.sym(3.0)));
+            let t0 = r.sym(10.0);
+            (c, (t0, t0 - r.log(1e-4, 10.0)))
+        });
+        for (name, ratio, at) in &worst {
+            eprintln!("review2 slack {name}: worst area/slack {ratio:.6} at {at}");
+        }
+        let over: Vec<_> = worst.iter().filter(|w| w.1 > 1.0).collect();
+        assert!(over.is_empty(), "past the slack: {over:?}");
+    }
+
+    /// The same at `f64` with the image far from the chart's origin and
+    /// the piece short, where the box's ends round at the offset's scale.
+    #[test]
+    fn review2_a_far_short_pieces_slack_at_f64() {
+        let mut rng = Lcg(0x5eed_0003);
+        let (mut over, mut zero, mut n, mut top) = (0, 0, 0, (0.0f64, String::new()));
+        for _ in 0..20_000 {
+            let c = ((0.0, rng.sym(1.0)), (0.0, rng.sym(1.0)), (1.0, 0.0));
+            let far = (rng.sym(7.0), rng.log(1.0, 1e5));
+            let t0 = rng.sym(6.0);
+            let span = (t0, t0 + rng.log(1e-9, 1e-5));
+            let (area, slack) = area_and_slack(c, far, span, 400);
+            n += 1;
+            if slack == 0.0 && area > 0.0 {
+                zero += 1;
+            }
+            if area > slack {
+                over += 1;
+                let ratio = area / slack;
+                if ratio > top.0 {
+                    top = (ratio, format!("{c:?} at {far:?} over {span:?}: area {area:e} slack {slack:e}"));
+                }
+            }
+        }
+        eprintln!("review2 slack far-short: {n} pieces, {over} past their slack ({zero} with slack 0), worst {} at {}", top.0, top.1);
+        assert_eq!(over, 0, "worst {} at {}", top.0, top.1);
     }
 }
