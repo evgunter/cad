@@ -2,11 +2,13 @@
 id: a-boxed-fillets-tangent-seam-refuses-its-touch-hull-at-the-extrude-door
 kind: issue
 title: A boxed fillet's tangent seam with its plane wall refuses its touch hull (TangentHull) at the extrude door, from a box a millionth wide
-status: dispatched
+status: closed
 opened: 2026-12-20
+closed: 2026-12-20
 priority: P1
 cost: H
 branch: boxfinish/fillet-seam-touch-hull
+pr: 9656
 refs: [fillet-side-and-centre-arcs-and-off-axis-hops-record-no-direction]
 ---
 
@@ -94,3 +96,18 @@ limbs' identity verdicts rather than read, which changes C7's touch
 clause in `crates/geom-brep/README.md` ("the touch by one signed
 reading of the pair's separation ... decided at ε"). Either is a fork,
 so nothing is built.
+
+## Closed (2026-12-20, PR 9656)
+
+Decided by three designers in one round (record:
+`analysis/design-fork/fillet-seam-touch-over-a-box`), and built:
+`edge_nurbs::tangent_touch_limb` returns `TouchMargin<T>`. At an
+enclosure scalar it is the enclosure hulled into `T`, carrying as its
+identity the carrier's residual against both operands with its parameter
+free (`free_residual`, now over a slice of operands, shared with limb 2).
+`certify.rs` and `topo`'s `span_witness` decide it as before. The width
+at `h = 0.1` is `[−4.70e-2, 4.70e-2]` (±0.47·h; ±0.41·h at 0.01). The
+closing test is the only boxed fixture of its kind: no other test that
+mints a box reaches a tangent seam whose radius is boxed. `sweep`
+`a_boxed_filleted_rectangle_keeps_its_fillet_axes` is un-ignored and
+builds at `h = 0.01` and `0.1`.
