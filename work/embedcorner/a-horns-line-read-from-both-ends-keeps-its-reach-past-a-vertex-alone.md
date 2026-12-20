@@ -91,3 +91,10 @@ first remainder is the narrower fix and is this slate's.
 Pinned: the body row's `Interval` cells as built and a hundred units
 out, `Uncertified` at a joint by the departure. On the gate's merge of
 main those two cells refuse inside the union and read as no pin.
+
+PR 9617 (`embedcorner/horns-tip-to-tip`) parts this witness on its own
+too: with this row's cut put back to its absence guards on main merged
+with 9617, both `Interval` cells are `Embedded` (probe run
+50575420070); with both changes off they refuse as above (run
+50573098012), and with 9617's tied-corner change off they are
+`Embedded` by the cut alone (run 50573073800).
