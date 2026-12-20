@@ -1,0 +1,190 @@
+//! Reviewer rows for the place node ([`SymOp::Place`],
+//! [`Real::from_place`]): each of the read door's two methods alone, a
+//! place the session did not mint, a `select` whose decision is a place,
+//! the point reading, each scalar's own step, and the door's sign against
+//! members' own.
+
+use super::super::{ParamSymbol, Sym, SymBudget, SymRules, point, with_session_rules};
+use super::*;
+use crate::real::Expression;
+use crate::tolerance::Tol;
+
+type S = Sym<Interval>;
+
+fn band() -> Band {
+    Band::linear(Tol::witness()).expect("a linear band")
+}
+
+/// `name` over `[lo, hi]`, its bracket recorded.
+fn param(name: &str, lo: f64, hi: f64) -> S {
+    Sym::param_over(
+        ParamSymbol::new(test_utils::symbol_id(name)),
+        Interval::from_bounds(lo, hi),
+        lo,
+        hi,
+    )
+}
+
+fn shipped<R>(f: impl FnOnce() -> R) -> R {
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    with_session_rules(budget, SymRules::shipped(), f).0
+}
+
+/// `1/((x + p) − x − ¼) − 1`: at `p = ½` the divisor is `¼` at every
+/// `x`, and its interval over `x ∈ [0, 1]` holds zero.
+fn through_a_divisor<T: Real>(x: T, p: T) -> T {
+    T::one() / ((x + p) - x - T::from_f64(0.25)) - T::one()
+}
+
+/// `x·(x + p) − x·x − p·x + p − ¼`: `p − ¼` at every `x`, which the
+/// first-order read of three products over `[0, 1]` leaves `¼ ± ½`.
+fn through_products<T: Real>(x: T, p: T) -> T {
+    x * (x + p) - x * x - p * x + p - T::from_f64(0.25)
+}
+
+/// **An invalid value is decided through a place by the first-order read
+/// alone**, the junction's shape: the value divides by an interval that
+/// holds zero, so it is no number, the normal form is not asked of it,
+/// and the first-order read finds the divisor `¼` with the place at its
+/// point. Red where the first-order read declines a place (the normal
+/// form's reading of one does not reach an invalid value).
+#[test]
+fn an_invalid_value_is_decided_through_a_place_by_the_first_order_read_alone() {
+    let (valid, decided, counts) = shipped(|| {
+        let m = through_a_divisor(param("x", 0.0, 1.0), S::from_place(0.5));
+        (
+            m.value().is_certified(),
+            m.sign_within(band()),
+            read_counts().expect("in a session"),
+        )
+    });
+    assert!(!valid, "the value is no number");
+    assert_eq!(decided.map(|d| d.sign), Ok(Sign::Positive));
+    assert_eq!((counts.decided, counts.by_form), (1, 0), "{counts:?}");
+}
+
+/// **A valid value the first-order read leaves unsettled is decided
+/// through a place by the normal form alone.** Red where the normal
+/// form's enclosure finds a place unbracketed
+/// (`signed::enclose_form` without `Session::places`).
+#[test]
+fn a_margin_is_decided_through_a_place_by_the_normal_form_alone() {
+    let (decided, counts) = shipped(|| {
+        let m = through_products(param("x", 0.0, 1.0), S::from_place(0.5));
+        (m.sign_within(band()), read_counts().expect("in a session"))
+    });
+    assert_eq!(decided.map(|d| d.sign), Ok(Sign::Positive));
+    assert_eq!((counts.decided, counts.by_form), (1, 1), "{counts:?}");
+}
+
+/// **A place the session did not mint is read by neither method**: its
+/// node is in no table of the session and its number in no entry of
+/// `Session::places`, so both margins above stay undecided. Red where a
+/// place's number is read from anywhere but the session that chose it.
+#[test]
+fn a_place_minted_outside_the_session_is_not_read() {
+    let p = S::from_place(0.5);
+    let out = shipped(|| {
+        let x = param("x", 0.0, 1.0);
+        [
+            through_a_divisor(x, p).sign_within(band()).is_err(),
+            through_products(x, p).sign_within(band()).is_err(),
+        ]
+    });
+    assert_eq!(out, [true, true]);
+}
+
+/// **A `select` whose decision is a place takes no arm in the identity
+/// test, and takes the value's arm at the door.** `select(p − 1, x, x +
+/// 1) − x` at `p = ½`: the value takes the `≤` arm and reads `x − x`,
+/// which straddles. The identity test proves nothing (the decision read
+/// finds the place unbracketed, so no zero is proved through the number
+/// this run chose); the door reads the arm the value took and measures
+/// a zero. Red where a place's number is among the brackets the decision
+/// read encloses over.
+#[test]
+fn a_select_on_a_place_takes_no_arm_in_the_identity_test() {
+    let (proved, decided) = shipped(|| {
+        let x = param("x", 0.0, 1.0);
+        let d = S::from_place(0.5) - S::from_f64(1.0);
+        let m = d.select_le_zero(x, x + S::from_f64(1.0)) - x;
+        (m.node().proves_zero().is_some(), m.sign_within(band()))
+    });
+    assert!(!proved, "no theorem through the number");
+    let d = decided.expect("the door reads the arm the value took");
+    assert_eq!(d.sign, Sign::Zero);
+    assert!(!d.margin.proven(), "a read is no theorem");
+}
+
+/// **The point reading reads a place as its number**, so a margin that
+/// is no identity is refuted before the tier is asked, and a place less
+/// itself is not. An opaque value declines the reading. Red where the
+/// point reading declines a place.
+#[test]
+fn the_point_reading_refutes_through_a_place() {
+    let out = shipped(|| {
+        let x = param("x", 0.0, 1.0);
+        let m = |p: S| (x + p) - x - S::from_f64(0.25);
+        let p = S::from_place(0.5);
+        [
+            point::refutes(m(p).node()),
+            point::refutes(m(S::opaque(Interval::from_f64(0.5))).node()),
+            point::refutes((x + p - p - x).node()),
+        ]
+    });
+    assert_eq!(out, [true, false, false]);
+}
+
+/// **Each scalar's place is its number, and moves with nothing**: the
+/// bits at `f64`, the point at `Interval`, a zero tangent at a dual, and
+/// the lane's own at `Sym`. Red where `Interval`'s step widens the
+/// point, or a dual's carries a tangent.
+#[test]
+fn every_scalars_place_is_its_number_and_moves_with_nothing() {
+    let x = 0.1_f64 + 0.2;
+    assert_eq!(<f64 as Real>::from_place(x).to_bits(), x.to_bits());
+    let i = <Interval as Real>::from_place(x);
+    assert_eq!(
+        (i.lo().to_bits(), i.hi().to_bits()),
+        (x.to_bits(), x.to_bits())
+    );
+    let d = <crate::Dual64 as Real>::from_place(x);
+    assert_eq!(
+        (d.value.to_bits(), d.deriv.to_bits()),
+        (x.to_bits(), 0.0_f64.to_bits())
+    );
+    let s = <Sym<crate::Dual64> as Real>::from_place(x).value();
+    assert_eq!(
+        (s.value.to_bits(), s.deriv.to_bits()),
+        (x.to_bits(), 0.0_f64.to_bits())
+    );
+    let s = S::from_place(x).value();
+    assert_eq!(
+        (s.lo().to_bits(), s.hi().to_bits()),
+        (x.to_bits(), x.to_bits())
+    );
+}
+
+/// **The door's sign through a place is each member's own at that
+/// place**: both margins above at `f64`, at members across the box.
+/// Red where the door reads a place as anything but the number the
+/// members compute with.
+#[test]
+fn the_doors_sign_through_a_place_is_every_members_at_that_place() {
+    let leaf = shipped(|| {
+        let (x, p) = (param("x", 0.0, 1.0), S::from_place(0.5));
+        [
+            through_a_divisor(x, p).sign_within(band()).map(|d| d.sign),
+            through_products(x, p).sign_within(band()).map(|d| d.sign),
+        ]
+    });
+    for x in [0.0, 0.125, 0.5, 0.875, 1.0] {
+        let p = <f64 as Real>::from_place(0.5);
+        let member = [through_a_divisor(x, p), through_products(x, p)]
+            .map(|m| m.sign_within(band()).map(|d| d.sign));
+        assert_eq!(leaf, member, "at x = {x}");
+    }
+}

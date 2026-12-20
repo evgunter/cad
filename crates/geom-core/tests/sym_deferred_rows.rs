@@ -109,6 +109,20 @@ fn an_open_margin_says_whether_it_keeps_an_opaque_atom() {
     );
 }
 
+/// **A place keeps a margin open as an opaque value does**: a place
+/// against a parameter is a Zero by value that no rebuilding of the
+/// variables exposes, since the place is an unknown of its own to the
+/// form. Red where the reason reads a place as a parameter (the place's
+/// indeterminate missing from the opaque set).
+#[test]
+fn an_open_margin_through_a_place_keeps_an_opaque_atom() {
+    use geom_core::Real;
+    let (got, _) = with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
+        discharge_or_why(zero(Sym::<f64>::from_place(1.0) - p("z", 1.0)))
+    });
+    assert_eq!(got, Err(Undischarged::KeepsAnOpaqueAtom));
+}
+
 /// **A form too big for the budget is no opaque value, and says the
 /// budget.** `xy + yz + zx − 3` at `x = y = z = 1` decides Zero by
 /// value; at a budget of two terms its form freezes, so it does not
