@@ -1,7 +1,7 @@
 ---
 id: main-red-three-corpus-placements-bits-moved-between-2370d1df-and-819bd42a
 kind: issue
-title: Main red: edit_placement_corpus_bits places hollow_tube_ring 14, axis_projection 53 and revolves_on_one_axis 69 by unpinned bits, moved between 2370d1df and 819bd42a
+title: Main red: edit_placement_corpus_bits (and intent_s2_c_world's hollow_tube_ring product) places hollow_tube_ring 14, axis_projection 53 and revolves_on_one_axis 69 by unpinned bits, moved between 2370d1df and 819bd42a
 status: open
 opened: 2026-12-20
 priority: P1
@@ -25,6 +25,15 @@ is red on main for three placements no row names:
 | `revolves_on_one_axis` | 69 | `0xd6e7211bf41fe6d8` | `0x9adda604796f1eb8` |
 
 Every other row of the table matches its pin.
+
+The same nightly is red on one more row over one of these documents,
+likely the same move: `crates/editor-core/tests/intent_s2_c_world.rs`,
+`the_migrated_world_is_the_pre_c_product`, "hollow_tube_ring: the
+product moved", computed `b8e8849b597af7a1/16` against pinned
+`1db62df6ebe2507d/16` (run 50448586029, job 155702210738, shard 1of3;
+identically on `msolve/one-slides-span-decision`). The open rows naming
+that test (`main-red-the-corpus-readers-left-red-by-path-sweeps`) name
+another of its failures, not this one.
 
 - Red: nightly run 50448586029 on main at `819bd42a26` (2026-12-19), job
   155702210756, `full suite (eps default, shard 2of3)`; identically on
