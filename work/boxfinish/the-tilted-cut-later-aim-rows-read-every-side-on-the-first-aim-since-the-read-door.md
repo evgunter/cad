@@ -2,8 +2,11 @@
 id: the-tilted-cut-later-aim-rows-read-every-side-on-the-first-aim-since-the-read-door
 kind: issue
 title: The tilted cut's later-aim rows read every side on its first aim since the read door
-status: open
+status: closed
 opened: 2026-12-20
+branch: boxfinish/two-doors-main-red-editor
+closed: 2026-12-20
+pr: 9649
 ---
 
 
