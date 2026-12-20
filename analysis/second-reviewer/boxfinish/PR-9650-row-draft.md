@@ -1,13 +1,13 @@
 # PR 9650 — BOXFINISH, `spline-sense-gate`
 
-- **protocol:** `97a6ab3606`, at the draw (2026-12-20) and at this drafting (2026-12-20).
+- **protocol:** `97a6ab3606`, at the draw (2026-12-20) and at this recording (2026-12-20).
 - **unit:** BOXFINISH, `a-spline-faces-material-side-is-read-by-no-sense-gate`. Check 6 reads a spline face's sense bit against its chart's signed loop area: the one face family it skipped. The PR claims RESTFRONT's row (P3 → P1) and closes the wrong-sense row into it. PR 9650 (`boxfinish/spline-sense-gate`, against main).
 - **letter / tier:** H, DUAL, a concurrent pair, on the program's log at dispatch (the 2026-12-20 08:30Z entry), before the draw. The reason: "a gate every spline-bounded body passes through, deciding on a certified sign".
 - **draw:** byte **41** → arm **FF** (2026-12-20T10:43:11Z; `analysis/second-reviewer/boxfinish-spline-sense-gate`, committed 10:46:13Z).
 - **frozen head of the pair:** `76def5740f` (merge base with main `d86c590da1`).
-- **final head:** TBD-AT-MERGE.
+- **final head:** `ee4be5859e` (the last small commit set), hosted run 50673348032 green at every step including `gate ok`, closure green.
 - **agents:**
-  - The implementer, both fix passes and the last small commit set are Opus 5.5, one session, `session_013QoYWVko3at4sX6dfCVhkt`, configured `opus`, last served `claude-opus-5-5` in the record. Its read at merge: TBD-AT-MERGE.
+  - The implementer, both fix passes and the last small commit set are Opus 5.5, one session, `session_013QoYWVko3at4sX6dfCVhkt`, configured `opus`, last served `claude-opus-5-5` in the record. Its read at merge (2026-12-20T20:33Z): configured `opus`, last served `claude-opus-5-5`, worker epoch 4.
   - R1 is Fable 5.2 (`session_013QoYWVsV8sKHrg4gcPXCDo`, configured and last served `claude-fable-5-2` at release, 20:17Z). R2 is Fable 5.2 (`session_013QoYWVnnN8kznz5UmWdkYB`, configured and last served `claude-fable-5-2` at release, 20:17Z), a separate agent. Each ran its first review, delta read and last look in one session.
   - The orchestrator is Opus 5.5 (`session_013QoYWYDafoXFXBkoDoWM5w`, configured and last served `claude-opus-5-5` at this drafting).
   - The blind coder is a subagent of the orchestrator's session (2026-12-20). Its model is unknown: the record does not name it, and the harness reports no served model for a subagent.
@@ -39,7 +39,7 @@
 **Fix passes: two, then a last small commit set.**
 - **First** (`probe/briefs/fix-spline-sense-gate.md` @ `5a7e3419b2`, 2 must-fix and 10 fix items, 3 left as notes, sent 2026-12-20 12:45Z on `bd731eade1`), head `07c9569ec6` at 15:31:22Z. The list asked for main and both review branches to be merged first. The side is now a metred margin (twice the signed chart area times the least metres per chart unit, over the perimeter) through the planar winding's own refinement ladder, one function both arms call. A margin inside the band reads Thin and is exempt. Corpus re-take: 974 agree, 21 disagree (all deliberate flips), 13 unread, given as "1,009 reads"; 6 of the unread are honest lofts that agreed before and now read no lever. Rows filed: RESTFRONT P1 (a wrong-sense wall whose loops wind a closed channel passes check 6), RESTFRONT P3 (no gate reads a ring's nesting on a spline face), QUAD P2 (a loop's signed chart area is read in three homes). Hosted run 50640911762 green at every step; closure 50640911766 green. The per-item dispositions are not in the record (missing).
 - **Second, after the delta reads** (`probe/briefs/fix-spline-sense-gate-2.md` @ `1c3cdd10d2`, 7 items, style among them, sent 16:58Z), head `e3a55d5c77` at 18:25:25Z. The collapsed-side gap is filed as its own row, `work/boxfinish/a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it.md`, not closed here. A total cap on the ladder's work per face is restored. Hosted run 50660206344 green at every step; the head before it, `9737e5b92f`, was red only on the fast-set time gate, and one row moved to the slow set. The per-item dispositions are not in the record (missing).
-- **Last small commit set** (sent inline at 19:27Z): the cap reads the uncut enclosure first, counts only the pieces a rung adds and keeps the finest rung reached; the mutant table names its rows; N1 goes in the filed row; `bool6r1`'s Undecided reads are listed. The orchestrator reads it, with no further review round. Its head and hosted run: TBD-AT-MERGE.
+- **Last small commit set** (sent inline at 19:27Z): the cap reads the uncut enclosure first, counts only the pieces a rung adds and keeps the finest rung reached; the mutant table names its rows; N1 goes in the filed row; `bool6r1`'s Undecided reads are listed. The orchestrator reads it, with no further review round. Head `ee4be5859e` at 20:32:43Z, hosted run 50673348032 green at every step. The orchestrator read the cap's diff: the stored chains are read first (`CHART_HALVINGS = [0, 4, 7, 10, 13]`), only curved pieces count, a rung is cut whole or not at all, and past the cap the finest rung reached answers. The 5000-gon row is on and reads `Positive`; a 300-arch trim reads its side; a new row holds a face still in band at the cap to `Undecided`; cap removed and cap doubled each red that row.
 - The passes' line counts, and what each merge of main brought into them, are not recorded (missing).
 
 ## Quality of the review
@@ -71,14 +71,14 @@
 **Last look**: both reviewers in the same sessions, identical briefs, frozen head `e3a55d5c77`, sent 18:28Z. Both APPROVE-WITH-FIXES, 0 MAJOR, 2 MINOR, and the two MINORs are bilateral, both DEMONSTRATED by rows.
 - The new cap exempts a face by its size before any enclosure is read, and counts straight pieces (R1: a face of more than 256 curved pieces; R2: a 5000-gon reads Undecided).
 - The lever mutants the body called unseeable are seen by a row at a stated band (R1: on the domed top, assertion added; R2: on a stretched chart, lever ignored, the larger arm and ×10⁶).
-- R1 5 NOTE, row `d2db141735`; R2 3 NOTE, row `f0bd1fff09`. The NOTEs' content and adjudication are not in the record (missing). Whether the last set merges the two rows: TBD-AT-MERGE.
+- R1 5 NOTE, row `d2db141735`; R2 3 NOTE, row `f0bd1fff09`. The NOTEs' content and adjudication are not in the record (missing). The last set merged both rows.
 - Both MINORs TAKEN into the last small commit set. Both reviewers released.
 
 ## Time (wall-clock, as the harness and the unit's log report)
 
 | phase | from | to | wall-clock |
 |---|---|---|---|
-| implementation | dispatched with the 08:30Z log entry (exact time missing) | reported before the draw at 10:43:11Z (exact time missing) | missing |
+| implementation | session created 2026-12-20T08:29:09Z | reported before the draw at 10:43:11Z (exact time missing) | missing |
 | hold, and a head the implementer moved after the freeze | told to hold 10:45Z | `bd731eade1` reported 11:23Z | not a review phase |
 | first review, R1 | 10:47:21Z (session created) | 12:16:17Z (report queued) | 1 h 29 m |
 | first review, R2 | 10:47:22Z (session created) | 12:28:12Z (report queued) | 1 h 41 m |
@@ -89,9 +89,9 @@
 | second fix pass | list 16:58Z | report 18:25:25Z | about 1 h 27 m |
 | last look, R1 | 18:28Z | 19:07:36Z | about 40 m |
 | last look, R2 | 18:28Z | 19:24:18Z | about 56 m |
-| last small commit set | sent 19:27Z | TBD-AT-MERGE | TBD-AT-MERGE |
+| last small commit set | sent 19:27Z | report 20:32:43Z | 1 h 06 m (a main merge and a hosted run included) |
 
-Dispatch to merge runs from the implementer's dispatch (the 08:30Z entry; exact time missing) to the PR's `merged_at`, which follows this commit. Waits the agents did not cause are not recorded (missing).
+Dispatch to merge runs from the implementer's session creation, 2026-12-20T08:29:09Z, to the PR's `merged_at`, which follows this commit. Waits the agents did not cause are not recorded (missing).
 
 ## Tokens (as the harness reports them)
 
@@ -99,7 +99,7 @@ Dispatch to merge runs from the implementer's dispatch (the 08:30Z entry; exact 
 |---|---|---|---|---|---|
 | R1, first review + delta read + last look (cumulative at release, 20:17Z, worker epoch 5) | 929 | 170,672 | 51,379,876 | 1,300,040 | 35.88 |
 | R2, first review + delta read + last look (cumulative at release, 20:17Z, worker epoch 4) | 911 | 152,021 | 62,435,831 | 1,068,186 | 35.68 |
-| implementer session, at merge | TBD-AT-MERGE | TBD-AT-MERGE | TBD-AT-MERGE | TBD-AT-MERGE | TBD-AT-MERGE |
+| implementer session, worker epoch 4, at the last set's report (20:33Z) | 1,802 | 237,458 | 154,591,625 | 1,443,931 | 47.24 |
 | blind coding | missing | missing | missing | missing | missing |
 
 - Each reviewer's three phases are **missing** apart: no read was taken at the first report, the delta report or the last look. The figures are cumulative over the session's current worker epoch only. Whether earlier epochs' counts are carried into it is not recorded, so each figure may cover less than all three phases.
