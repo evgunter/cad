@@ -87,6 +87,14 @@ its own.
   boundary, so the part's distance to the face is its trim distance:
   `Clear`. Any other answer leaves the cells to read.
 
+**What it reads.** B reads `docs/DESIGN.md` `[topology.tiers]`'s
+sentence on the bound from below directly (EMBED orchestrator,
+2026-12-20: no change to the text, and not Ev's): "That distance is
+bounded from below over the face's surface less what is decided outside
+its trim". The placement decides the part's feet `Outside`, so the face
+as trimmed is reached only at its trim. The trim distance is then a
+bound from below over that same set.
+
 Measured with the rest ask wired locally (not committed), f64, opt
 level 1:
 - `topo::all` `the_fin_crown_is_embedded_at_the_gates_budgets`: green,
@@ -114,9 +122,20 @@ Both are edge `9v1` from `(-1, -1, 0)` to the apex, read against face
   apex, is a tenth of a band past it.
 - From a head at two bands both clear.
 - At `f64`, and at `Interval` at 1e-9 and 1e-6, every rest clears.
-- Not traced further. A likely reading: at `Interval` the stops carry
-  no certified error (`StopError::Band`), so the projection must clear
-  the apex by the band, where its in-plane distance is about 0.7 of a
-  band.
+- **Traced (2026-12-20).** The guess that the stops carry no certified
+  error at `Interval` was wrong: face `6v1`'s stops carry `Certified`
+  ≈ 1.0017e-12 there. The rests' trim distance (1.09998e-11) passes the
+  band, and the projection placement is asked. It answers `Undecided`
+  because the set's reach `within` came out at 4.8e-12 to 6.7e-12.
+  - That reach is the station's distance from the projected segment,
+    read off `NearRun`'s high end before any refinement, so it is loose
+    by orders of magnitude.
+  - The station is the projection's own foot, so the true offset is at
+    rounding level.
+  - Refining that run (`while run.cuts() < NEAR_CUTS && run.step() {}`
+    before `run.high()`, in `cell_region::near_region_lifted`) clears
+    every rest of the pyramid at 1e-12 at both scalars. The fix is held
+    until the orchestrator says where it lands.
+  - It is not row D's matter.
 - `rest_rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width`
   stands down under ε = 1e-10 and says why.
