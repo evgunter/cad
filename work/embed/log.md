@@ -2019,7 +2019,7 @@ still calls the bar less the ring untraced — the carrier moves it.
   - The leaning-square red at ε 1e-6 is not a wrong answer: the faces are 4.2 bands apart and cleared by box separation. The pin is stale at that ε; the row is lowered to P3 on `embed/p1-remeasure`.
   - A parity measurement is out (`embed/census-question-parity`): the question against every in-solid touch the census finds today.
 
-## 2026-12-20 05:40Z — the edge fork back to Ev; the placement mend dispatched (orchestrator)
+## 2026-12-20 05:26Z — the edge fork back to Ev; the placement mend dispatched (orchestrator)
 
 - **The lane's re-run under placement at ε** (`embed/rest-of-an-edge` @`68fde6ed2d`, a test-only switch):
   - no valid rest reads InBand;
@@ -2036,3 +2036,15 @@ still calls the bar less the ring untraced — the carrier moves it.
   - The loose-trim fixture is in its scope.
   - Review will be dual-tier.
   - rest-of-an-edge merges it once it lands, then owes the stall stop and the sign check on the 4.
+
+## 2026-12-20 05:50Z — share-nothing built; its review tier (orchestrator)
+
+- **The lane's build** (`embed/share-nothing-parts` @`7ed4e2f4d9`): on a cylinder, `bounded_side_loops` takes a face whose one loop closes in the chart as the loop's bounded side, and reads no area.
+  - The argument: the chart is unbounded along the axis, so a non-winding closed loop's complement is unbounded, and a face is bounded.
+  - 9v1's window becomes its loop's span, so no cell past its trim is walked. The leaning square's body reads Embedded in both orders: 0.34 s, against Budget at 1.9 s before.
+  - A brick-across-the-ruling soundness pin is added. A mutant window cut 0.1 rad short goes red on it.
+- **Not reached by the fix:**
+  - the cone (no chart channel; the whole turn);
+  - the hollows (a spline-bounded cone).
+- **Filed:** the spindle part-ask budget row.
+- **Review tier: dual, letter M** (sequential under `docs/SECOND-REVIEWER-PROTOCOL.md`). The change is small, but it moves which cells every walk on a cylinder face reads. The window is a superset the embedding verdict's soundness rests on, so a wrong window is a silent wrong Embedded.
