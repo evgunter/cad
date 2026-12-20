@@ -37,3 +37,7 @@
 - **Adjudication** (UNBLINDED, by the orchestrator, from the union of both reports), 13:5xZ. Fix brief `briefs/fix-collapsed-side.md` @ 0bbc513787b, sent to the unit's lane (…rs).
   - Taken: every MINOR from both reports, the bilateral style items, and R1's unilateral NOTEs and style items (the dome pin, `Approx`, the fourth reader, the step-import header, cost) along with R2's M11.
   - The determinant divergence is resolved by the lane checking R1's mean-value argument on `turn`. If it holds, the argument replaces Gale–Nikaido and the determinant is dropped. R1 delta-checks the result either way.
+- **Blind coding** returned at about 13:5xZ. The coder was a subagent of the orchestrator's session (the Agent tool, model `fable`; the served version was not read). It read only `A.md`, `B.md`, rules 5–6 and a format example.
+  - 33 findings: 19 bilateral, 9 A-only, 5 B-only. **Tally A 0, B 0**, that is R1 0 and R2 0.
+  - Unilateral MINORs: A 1 (the loft-door crossing), B 0. The coder notes that coding the loft-door finding as bilateral, as the pre-note does, gives 20 / 8 / 5 with the same tally.
+  - One factual disagreement: whether the "determinant dropped" and "turn dropped" mutants are equivalent (A) or a test gap (B). The fix pass's item 2.1 settles it.
