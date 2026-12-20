@@ -442,15 +442,16 @@ fn walked_alike<T: geom_core::Real, U: geom_core::Real>(
     }
 }
 
-/// **Every NURBS walk reads each held number as its walk states**, now
-/// that the knots and weights cross by their own record walks: the
+/// **A `NurbsCurve3` and a `NurbsSurface` read each held number as their
+/// walk states**, the knots and weights crossing by their own record
+/// walks (the other families' walks: `review_knots_weights_seal`): the
 /// inclusion (`f64` to point `Interval`s), the projection at `f64` (the
 /// identity) and at a dual (the value channel, the tangent dropped), and
 /// the `f64` shadow of an `Interval` net (each point's value). The
 /// surface's walk is the same one dimension up. Red where a walk
 /// misreads or reorders a knot or a weight, or drops the structure.
 #[test]
-fn every_nurbs_walk_reads_each_held_number_as_its_walk_states() {
+fn a_cubic_and_a_surface_read_each_held_number_as_their_walk_states() {
     use geom_core::scalar_map::{Included, MapScalar, Reads};
     use geom_core::{Bounds, Interval};
     let bits = |a: f64, b: f64| a.to_bits() == b.to_bits();

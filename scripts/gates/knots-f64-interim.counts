@@ -1,9 +1,11 @@
 # C6's interim f64 knot vector: callers per crate (scripts/gates/knots-f64-interim.sh).
 # A ratchet: lower a count when a slice moves readers; S5 deletes this file.
 crates/editor-core 5
-crates/geom 198
-# geom 200 -> 198: a surface's transpose and u-reversal re-index their
-#   weights by `Weights::selected`, held values and channel together.
+crates/geom 200
+# geom 200 -> 198 -> 200: a surface's transpose and u-reversal re-index
+#   their weights by `Weights::selected`, held values and channel
+#   together (-2); the knots and weights seal's review rows read the
+#   carried weight channel once per family, through one helper each (+2).
 # geom-brep 219 -> 221: curve_face/composite.rs's composite_rows reads a
 # spline span's knots and weights for CurveCertData, the spline × analytic
 # face crossing arm's ring composite (SPLICE, PR 5789).

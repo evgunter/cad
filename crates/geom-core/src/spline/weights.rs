@@ -213,11 +213,12 @@ impl<T> Weights<T> {
 
 impl<T: Real> Weights<T> {
     /// The same weights at another scalar under `f`, the `f64` vector
-    /// carried over unchecked. Private: what keeps each weight's point
-    /// (and so its certified sign) is the caller's walk, so the doors are
-    /// the sealed record walk ([`MapScalar::walked`]) and a test build's
+    /// carried over unchecked. Crate-private: what keeps each weight's
+    /// point (and so its certified sign) is the caller's map, so the doors
+    /// are the sealed record walk ([`MapScalar::walked`]), a fitted net's
+    /// entry ([`crate::solved::NetLift::weights`]) and a test build's
     /// [`Self::fixture_at`].
-    fn carried<U: Real>(&self, f: impl Fn(T) -> U) -> Weights<U> {
+    pub(crate) fn carried<U: Real>(&self, f: impl Fn(T) -> U) -> Weights<U> {
         Weights {
             values: self.values.iter().map(|w| f(*w)).collect(),
             point: self.point.clone(),

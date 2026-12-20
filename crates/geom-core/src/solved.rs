@@ -502,6 +502,14 @@ impl<T: crate::Real> NetLift<'_, T> {
     pub fn knots(&self, knots: &crate::spline::Knots<f64>) -> crate::spline::Knots<T> {
         knots.carried(|x| self.enter(x))
     }
+
+    /// **A fitted net's weights entered at `T`**, each its
+    /// [`Self::enter`], the `f64` channel carried: a positive point
+    /// entered is a positive point, so the certification holds.
+    #[must_use]
+    pub fn weights(&self, weights: &crate::spline::Weights<f64>) -> crate::spline::Weights<T> {
+        weights.carried(|x| self.enter(x))
+    }
 }
 
 /// **The one entry a fitted net enters `T` by** (the crate README,

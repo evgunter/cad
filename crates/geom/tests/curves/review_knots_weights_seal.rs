@@ -85,6 +85,17 @@ macro_rules! shipped_walks_alike {
     }};
 }
 
+/// A curve's carried `f64` weight channel, C6's interim: the one read of
+/// it these rows make per family.
+fn curve2_channel<T: geom_core::Real>(c: &NurbsCurve2<T>) -> Vec<f64> {
+    c.weights_f64_interim().to_vec()
+}
+
+/// [`curve2_channel`]'s surface twin.
+fn surface_channel<T: geom_core::Real>(s: &NurbsSurface<T>) -> Vec<f64> {
+    s.weights_f64_interim().to_vec()
+}
+
 fn curve2() -> NurbsCurve2<f64> {
     NurbsCurve2::new(
         KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.3, 1.0, 1.0, 1.0], 2).unwrap(),
@@ -141,8 +152,12 @@ fn the_plane_periodic_surface_and_approximated_walks_read_each_held_number() {
         point,
         "NurbsCurve2: weights",
     );
-    assert_eq!(c2.knots_f64_interim(), c2i.knots_f64_interim());
-    assert_eq!(c2.weights_f64_interim(), c2i.weights_f64_interim());
+    assert_eq!(c2.knot_values().structure(), c2i.knot_values().structure());
+    assert!(
+        c2i.knot_values().is_point(),
+        "NurbsCurve2: the f64 knots carried"
+    );
+    assert_eq!(curve2_channel(&c2), curve2_channel(&c2i));
     alike(
         &numbers(&c2),
         &numbers(&c2i.point_values()),
@@ -186,9 +201,14 @@ fn the_plane_periodic_surface_and_approximated_walks_read_each_held_number() {
 
     let s = surface();
     let si = shipped_walks_alike!(s, 2 + 3 + 18 + 6, "NurbsSurface");
-    assert_eq!(s.knots_u_f64_interim(), si.knots_u_f64_interim());
-    assert_eq!(s.knots_v_f64_interim(), si.knots_v_f64_interim());
-    assert_eq!(s.weights_f64_interim(), si.weights_f64_interim());
+    for (a, b) in [
+        (s.knot_values_u(), si.knot_values_u()),
+        (s.knot_values_v(), si.knot_values_v()),
+    ] {
+        assert_eq!(a.structure(), b.structure());
+        assert!(b.is_point(), "NurbsSurface: the f64 knots carried");
+    }
+    assert_eq!(surface_channel(&s), surface_channel(&si));
     alike(
         &numbers(&s),
         &numbers(&si.point_values()),
@@ -259,18 +279,15 @@ fn a_surface_at_a_dual_projects_each_held_number_to_its_value() {
         bits,
         "the projection is the f64 surface",
     );
-    assert_eq!(
-        held.projected().weights_f64_interim(),
-        s.weights_f64_interim()
-    );
+    assert_eq!(surface_channel(&held.projected()), surface_channel(&s));
 }
 
-/// **A fitted net's entry walk reads each knot and weight as its
-/// `enter` does**, at every scalar the entry admits, and keeps each a
-/// point with the structure carried. Red where [`NetLift`]'s walk is not
-/// its `enter`, or moves a point.
+/// **A fitted net's entry reads each knot and weight as its `enter`
+/// does** ([`NetLift::knots`], [`NetLift::weights`]), at every scalar the
+/// entry admits, and keeps each a point with the structure carried. Red
+/// where either door is not its `enter`, or moves a point.
 #[test]
-fn a_net_entry_walks_knots_and_weights_as_it_enters_each_number() {
+fn a_net_entry_reads_knots_and_weights_as_it_enters_each_number() {
     fn at<T: SpanLocate + geom_core::Certifies + geom_core::CertifiedEnclosure>(what: &str) {
         let knots = Knots::new(vec![(0.25, m(3)), (0.5, m(1)), (1.5, m(3))], 2).unwrap();
         let weights = Weights::new(vec![1.0, 0.7, 1.8, 0.9]).unwrap();
@@ -282,21 +299,17 @@ fn a_net_entry_walks_knots_and_weights_as_it_enters_each_number() {
                     .chain(w.values().iter().copied())
                     .map(|x| lift.enter(x))
                     .collect();
-                Ok::<_, ()>((k.walked(lift), w.walked(lift), entered))
+                Ok::<_, ()>((lift.knots(k), lift.weights(w), entered))
             },
             |_| Ok(TestCertificate::bounding(0.0)),
         )
         .unwrap();
         let ((k, w, entered), _) = admitted.into_parts();
         assert_eq!(k.structure(), knots.structure(), "{what}: structure");
+        assert!(k.is_point(), "{what}: the f64 knots carried");
         assert_eq!(
-            k.structure_f64_interim(),
-            knots.structure_f64_interim(),
-            "{what}: f64 knots"
-        );
-        assert_eq!(
-            w.weights_f64_interim(),
-            weights.weights_f64_interim(),
+            w.clone().into_parts().1,
+            weights.clone().into_parts().1,
             "{what}: f64 weights"
         );
         let walked: Vec<T> = k.breakpoints().chain(w.values().iter().copied()).collect();
