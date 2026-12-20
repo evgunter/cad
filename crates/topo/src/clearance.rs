@@ -212,7 +212,7 @@ use lift::{Lift, certified_lift};
 /// decide site.
 pub const CLEARANCE_MARGIN: &str = "clearance_margin";
 
-mod part_distance;
+pub(crate) mod part_distance;
 
 /// **A stand-in for the asks that refuses** (test support): while a row
 /// runs under [`ask_stand_in::refusing`], every pair of faces that meet

@@ -469,3 +469,151 @@ fn the_hand_over_under_placement_at_certified_error() {
         summary("control tongue", "wired", &rest_census(&t.body, band()));
     }
 }
+
+// ---- REVIEW PROBE (embed/rest-of-an-edge-review-fac2b0) ----
+
+/// Exact distance from `p` to a planar polygon `poly` (in loop order).
+fn review_dist_to_polygon(p: [f64; 3], poly: &[[f64; 3]]) -> f64 {
+    let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let cross = |a: [f64; 3], b: [f64; 3]| {
+        [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    };
+    // Newell normal.
+    let mut n = [0.0; 3];
+    for i in 0..poly.len() {
+        let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
+        n[0] += (a[1] - b[1]) * (a[2] + b[2]);
+        n[1] += (a[2] - b[2]) * (a[0] + b[0]);
+        n[2] += (a[0] - b[0]) * (a[1] + b[1]);
+    }
+    let nn = dot(n, n).sqrt();
+    let n = [n[0] / nn, n[1] / nn, n[2] / nn];
+    let h = dot(sub(p, poly[0]), n);
+    let q = [p[0] - h * n[0], p[1] - h * n[1], p[2] - h * n[2]];
+    // In-plane frame.
+    let e1 = sub(poly[1], poly[0]);
+    let l1 = dot(e1, e1).sqrt();
+    let e1 = [e1[0] / l1, e1[1] / l1, e1[2] / l1];
+    let e2 = cross(n, e1);
+    let uv = |x: [f64; 3]| {
+        let d = sub(x, poly[0]);
+        (dot(d, e1), dot(d, e2))
+    };
+    let (qu, qv) = uv(q);
+    let mut inside = false;
+    for i in 0..poly.len() {
+        let (a, b) = (uv(poly[i]), uv(poly[(i + 1) % poly.len()]));
+        if (a.1 > qv) != (b.1 > qv) && qu < a.0 + (qv - a.1) * (b.0 - a.0) / (b.1 - a.1) {
+            inside = !inside;
+        }
+    }
+    if inside {
+        return h.abs();
+    }
+    let mut best = f64::INFINITY;
+    for i in 0..poly.len() {
+        let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
+        let ab = sub(b, a);
+        let t = (dot(sub(p, a), ab) / dot(ab, ab)).clamp(0.0, 1.0);
+        let c = [a[0] + t * ab[0], a[1] + t * ab[1], a[2] + t * ab[2]];
+        best = best.min(dot(sub(p, c), sub(p, c)).sqrt());
+    }
+    best
+}
+
+/// REVIEW PROBE: every head of every rest on the cube and the slotted
+/// pyramid, sampled along its chord, against the exact distance to the
+/// other (planar) face. Red if any sampled head point is farther than
+/// `head_level` from the face (no slack).
+#[test]
+fn review_every_head_point_is_within_the_head_level_by_exact_distance() {
+    use geom_core::spline::SpanLocate as _;
+    let level = head_level(band());
+    let mut cube = crate::test_support_fixtures::geometric_cube::<T>(tol()).body;
+    crate::test_support_fixtures::describe_as_intersections(&mut cube, tol());
+    let pyr = |s: f64| -> Body<T> {
+        (*crate::test_support_meeting::posed_pyramid_at::<T>(
+            &base(s),
+            [0.0, 0.0, 1.0],
+            &crate::test_support_meeting::Pose::rest(),
+            tol(),
+        ))
+        .clone()
+    };
+    let mut bodies: Vec<(String, Body<T>, Option<f64>)> = vec![("cube".into(), cube, None)];
+    for s in [1e-2, 1e-3, 1e-4, 1e-5, 1e-6] {
+        bodies.push((format!("pyramid s={s}"), pyr(s), Some(s)));
+    }
+    let mut worst = 0.0_f64;
+    let mut over = f64::NEG_INFINITY;
+    let mut heads = 0usize;
+    for (name, body, s) in &bodies {
+        let point = |v: VertexKey| -> [f64; 3] {
+            let p = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            let m = |x: T| {
+                let (a, b) = x.structure_bracket().unwrap();
+                geom::mid_param(a, b)
+            };
+            [m(p.x), m(p.y), m(p.z)]
+        };
+        let polygon = |f: crate::FaceKey| -> Vec<[f64; 3]> {
+            let vs: Vec<[f64; 3]> = body
+                .vertices()
+                .map(|(v, _)| v)
+                .filter(|&v| body.faces_of_vertex(v).unwrap().contains(&f))
+                .map(point)
+                .collect();
+            if vs.len() == 8 {
+                let b = base(s.unwrap());
+                return b.to_vec();
+            }
+            // Convex: sort by angle about the centroid in the face's plane.
+            let c = vs.iter().fold([0.0; 3], |a, p| [a[0] + p[0], a[1] + p[1], a[2] + p[2]]);
+            let c = [c[0] / vs.len() as f64, c[1] / vs.len() as f64, c[2] / vs.len() as f64];
+            let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+            let (a, b) = (sub(vs[0], c), sub(vs[1], c));
+            let n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+            let e1 = a;
+            let e2 = [n[1] * e1[2] - n[2] * e1[1], n[2] * e1[0] - n[0] * e1[2], n[0] * e1[1] - n[1] * e1[0]];
+            let dot = |x: [f64; 3], y: [f64; 3]| x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+            let mut vs = vs;
+            vs.sort_by(|p, q| {
+                let ang = |x: [f64; 3]| dot(sub(x, c), e2).atan2(dot(sub(x, c), e1));
+                ang(*p).total_cmp(&ang(*q))
+            });
+            vs
+        };
+        let lines = crate::clearance::rest_census(body, band());
+        let mut body_worst = 0.0_f64;
+        for l in &lines {
+            let poly = polygon(l.faces.1);
+            for (i, h) in l.head.iter().enumerate() {
+                let Some(len) = *h else { continue };
+                heads += 1;
+                let (a, b) = (l.ends[i], l.ends[1 - i]);
+                let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+                let dn = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+                let n = 4000;
+                for j in 0..=n {
+                    let tau = len * j as f64 / n as f64;
+                    let p = [a[0] + tau * d[0] / dn, a[1] + tau * d[1] / dn, a[2] + tau * d[2] / dn];
+                    let dist = review_dist_to_polygon(p, &poly);
+                    body_worst = body_worst.max(dist / level);
+                    over = over.max(dist - level);
+                    assert!(
+                        dist <= level + 1e-13, // absolute: the probe rebuilds points from rounded ends
+                        "{name} at {SCALAR}: head point {p:?} of {:?} is {dist:e} from face {:?}, past the level {level:e} ({})",
+                        l.edge,
+                        l.faces.1,
+                        dist / level
+                    );
+                }
+            }
+        }
+        println!("REVIEW {name} at {SCALAR}: {} rests, worst head point {body_worst:.6} of the level", lines.len());
+        worst = worst.max(body_worst);
+    }
+    println!("REVIEW all at {SCALAR}: {heads} heads, worst {worst:.9} of the level, worst excess {over:e} m");
+    assert!(heads > 0, "heads were read");
+}

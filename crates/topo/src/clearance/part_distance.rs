@@ -153,6 +153,26 @@ fn carrier_floor(surface: &geom::Surface<Interval>, b: &Point3<Interval>) -> f64
     forms.max(level)
 }
 
+
+/// REVIEW PROBE: mutant switches, by name, from `REVIEW_MUT`.
+pub(crate) fn review_mut(name: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("REVIEW_MUT").unwrap_or_default())
+        .split(',')
+        .any(|m| m == name)
+}
+
+/// REVIEW PROBE: a line to the log `REVIEW_LOG` names.
+pub(crate) fn review_log(line: &str) {
+    use std::io::Write as _;
+    if let Ok(path) = std::env::var("REVIEW_LOG") {
+        let who: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with('-')).collect();
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = writeln!(f, "{line}\t{}", who.join(" "));
+        }
+    }
+}
+
 /// What one reading of a distance to a face came to.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Read {
@@ -766,11 +786,12 @@ pub(super) fn distance_to_face(
     // The bracket's best ends so far, and the cuts in a row that moved
     // neither ([`STALL_CUTS`]).
     let (mut best, mut idle) = ((f64::NEG_INFINITY, f64::INFINITY), 0u32);
-    loop {
+    let mut stalled: Option<(f64, f64, u32)> = None;
+    let out = 'read: loop {
         if let Some(h) = high
             && !past_the_band(hi(h), band)
         {
-            return Read::InBand(h);
+            break 'read Read::InBand(h);
         }
         let high_at = high.map_or(f64::INFINITY, hi);
         live.retain(|p| p.low < high_at);
@@ -783,7 +804,7 @@ pub(super) fn distance_to_face(
             });
         let low = least.map_or(high_at, |(_, l)| l.min(high_at));
         if past_the_band(low, band) {
-            return Read::Clear;
+            break 'read Read::Clear;
         }
         // With no pair live the low is `high_at`: unbounded where no
         // point was found, past the band; else a found distance not
@@ -801,11 +822,16 @@ pub(super) fn distance_to_face(
         // over [`STALL_CUTS`] cuts in a row. Read at the band, as the
         // share-nothing bracket reads its own stall (`Least::AtBand`),
         // never at the budget.
-        if idle >= STALL_CUTS {
-            return Read::AtBand((low, high_at));
+        let stall_cuts = if review_mut("stall1") { 1 } else if review_mut("no_stall") { u32::MAX } else { STALL_CUTS };
+        if idle >= stall_cuts && stalled.is_none() {
+            stalled = Some((low, high_at, cuts));
+            if !review_mut("observe") {
+                review_log(&format!("STALLRET\t{low:e}\t{high_at:e}\t{cuts}"));
+                break 'read Read::AtBand((low, high_at));
+            }
         }
         if cuts >= RUN_CUTS {
-            return Read::Undecided(RunStop::Cuts);
+            break 'read Read::Undecided(RunStop::Cuts);
         }
         let pair = live.remove(k);
         #[cfg(test)]
@@ -850,10 +876,22 @@ pub(super) fn distance_to_face(
         };
         if !cut {
             // At the floor of both: keep it read, cut nothing more.
-            return Read::Undecided(RunStop::Floor);
+            break 'read Read::Undecided(RunStop::Floor);
         }
         cuts += 1;
+    };
+    if let Some((l, h, c)) = stalled
+        && review_mut("observe")
+    {
+        let kind = match out {
+            Read::Clear => "Clear".to_owned(),
+            Read::InBand(d) => format!("InBand {:e}", hi(d)),
+            Read::Undecided(s) => format!("Undecided {s:?}"),
+            Read::AtBand(_) => "AtBand".to_owned(),
+        };
+        review_log(&format!("STALLOBS\t{l:e}\t{h:e}\t{c}\t{cuts}\t{kind}"));
     }
+    out
 }
 
 /// **The hand-over between the head of an edge that meets what two faces
@@ -893,6 +931,9 @@ pub(crate) fn head_level(band: Band) -> f64 {
     #[cfg(test)]
     if let Some(level) = probe::level(band) {
         return level;
+    }
+    if review_mut("level_band") {
+        return band.escalate();
     }
     band.escalate() + band.zero()
 }
@@ -1018,7 +1059,11 @@ pub(super) fn split(
     });
     let start = heads[0].map_or(span.0, |h| h.reached);
     let end = heads[1].map_or(span.1, |h| h.reached);
-    let split = if start < end {
+    let split = if review_mut("touch_rest") {
+        if start <= end { Split::Rest((start, end)) } else { Split::NoRest }
+    } else if review_mut("near_norest") {
+        if end - start > 1e-3 * (span.1 - span.0) { Split::Rest((start, end)) } else { Split::NoRest }
+    } else if start < end {
         Split::Rest((start, end))
     } else {
         Split::NoRest
@@ -1089,7 +1134,7 @@ pub(super) fn within_band_from(
     let mut reached = near_end(span);
     let mut cuts = 0u32;
     while let Some(piece) = stack.pop() {
-        if piece_within(carrier, piece, w, boundary, region, level, band) {
+        if review_mut("never_stop") || piece_within(carrier, piece, w, boundary, region, level, band) {
             reached = far_end(piece);
             continue;
         }
@@ -1180,7 +1225,7 @@ fn piece_within(
             let inside = |(a, b): (f64, f64), (r0, r1): (f64, f64)| r0 <= a && b <= r1;
             if inside(u, w.root.u)
                 && inside(v, w.root.v)
-                && region.ask(w, (w.cell_on)(u, v)) == CellRegion::Inside
+                && (review_mut("carrier") || region.ask(w, (w.cell_on)(u, v)) == CellRegion::Inside)
             {
                 let at = |(u, v): (f64, f64)| w.surface.point_jet(u, v).point;
                 if both(&at(f0), &at(f1)) {
@@ -1196,7 +1241,7 @@ fn piece_within(
         },
         _ => carrier.eval(Interval::from_bounds(t0, t1)),
     };
-    let reach = hi(separation(&enc, &mid));
+    let reach = hi(separation(&enc, &mid)) * if review_mut("reach_half") { 0.5 } else { 1.0 };
     let near = boundary
         .vertices
         .values()
@@ -1287,7 +1332,7 @@ fn station_near(
 ) -> Option<Point3<Interval>> {
     let (u, v) = foot_uv(w, p, band).unwrap_or_else(|| nearest_in(w.surface, w.root, p));
     let inside = (w.root.u.0..=w.root.u.1).contains(&u) && (w.root.v.0..=w.root.v.1).contains(&v);
-    (inside && region.station(w, (u, v)) == Some(FaceContainment::In))
+    ((review_mut("carrier") && foot_uv(w, p, band).is_some()) || (inside && region.station(w, (u, v)) == Some(FaceContainment::In)))
         .then(|| w.surface.point_jet(u, v).point)
 }
 

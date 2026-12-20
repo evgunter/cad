@@ -156,11 +156,11 @@ impl<T: SpanLocate> Keyed<T> {
         let met = self.met(other);
         self.edges
             .iter()
-            .filter(|(key, _)| !other.edges.contains_key(key))
+            .filter(|(key, _)| crate::clearance::part_distance::review_mut("rests_shared") || !other.edges.contains_key(key))
             .filter_map(|(&key, part)| {
                 let on = part.ends.map(|v| met.contains(&v));
                 let (carrier, span) = part.arc.as_ref()?;
-                (on[0] || on[1]).then_some(Rest {
+                (crate::clearance::part_distance::review_mut("rests_off") || on[0] || on[1]).then_some(Rest {
                     key,
                     carrier,
                     span: *span,
@@ -382,5 +382,45 @@ mod rows {
             rests(&pole.rests_beside(&corner)) == vec![(edge(1), [true, false])],
             "a null edge at the shared vertex is no rest"
         );
+    }
+
+    /// REVIEW PROBE: the cases `rests_beside` names but the row does not
+    /// build: an edge with both ends on what is shared, a closed edge, a
+    /// seam.
+    #[test]
+    fn review_rests_both_ends_closed_and_seam() {
+        // Both ends shared, the edge not: the first arc against its two vertices.
+        let cap = face(&[0]);
+        let ends = Keyed {
+            edges: BTreeMap::new(),
+            vertices: BTreeMap::from([(vertex(1), at(0)), (vertex(2), at(1))]),
+        };
+        assert_eq!(rests(&cap.rests_beside(&ends)), vec![(edge(1), [true, true])], "both ends");
+        // A closed edge at a shared vertex.
+        let circle = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let closed = Keyed {
+            edges: BTreeMap::from([(
+                edge(7),
+                Part { ends: [vertex(1), vertex(1)], arc: Some((circle.clone(), (0.0, core::f64::consts::TAU))), seam: false },
+            )]),
+            vertices: BTreeMap::from([(vertex(1), at(0))]),
+        };
+        let corner = Keyed { edges: BTreeMap::new(), vertices: BTreeMap::from([(vertex(1), at(0))]) };
+        assert_eq!(rests(&closed.rests_beside(&corner)), vec![(edge(7), [true, true])], "closed");
+        // A seam from a shared vertex.
+        let mut seamed = face(&[0]);
+        seamed.edges.insert(
+            edge(8),
+            Part { ends: [vertex(1), vertex(9)], arc: Some((circle, (0.0, 0.1))), seam: true },
+        );
+        seamed.vertices.insert(vertex(9), at(3));
+        let got = rests(&seamed.rests_beside(&corner));
+        println!("REVIEW seam: {got:?}");
+        assert!(got.contains(&(edge(8), [true, false])), "seam: {got:?}");
     }
 }
