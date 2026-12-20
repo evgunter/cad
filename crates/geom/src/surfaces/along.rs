@@ -24,6 +24,9 @@ pub struct JetAlong {
     pub dvv: Interval,
 }
 
+/// Scratch: `jet_along`'s calls.
+pub static JET_ALONG_CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 impl Surface<Interval> {
     /// **[`Surface::jet`]'s partials dotted with `n`, over the chart
     /// rectangle `u × v`**, read in the carrier's frame: each frame leg is
@@ -46,6 +49,7 @@ impl Surface<Interval> {
     /// where a reading is not certified (a poisoned datum or window).
     #[must_use]
     pub fn jet_along(&self, n: Vec3<Interval>, u: (f64, f64), v: (f64, f64)) -> Option<JetAlong> {
+        JET_ALONG_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let zero = Interval::zero();
         let v = Interval::from_bounds(v.0.min(v.1), v.0.max(v.1));
         let window = ArcWindow::new(
