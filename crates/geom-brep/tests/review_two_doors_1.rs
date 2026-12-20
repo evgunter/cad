@@ -150,3 +150,31 @@ fn a_wide_number_has_no_certified_point() {
     assert_eq!((read.y, read.z), (0.5, -3.0), "the points beside it");
     assert!(wide.certified_points_whole().is_none(), "not whole");
 }
+
+/// A record of this crate's own that holds three proof types and opts in
+/// to the named reads.
+#[derive(geom_core::MapScalar)]
+struct Wrapped<T: geom_core::Real>(
+    geom_brep::half_angle::Bisected<T>,
+    geom_brep::half_angle::Located<T>,
+    geom_brep::curve_face::Along<T>,
+);
+
+impl<T: geom_core::Real> Reads<T> for Wrapped<T> {}
+
+/// The proofs of a wrapper at `f64`, at `Interval`.
+fn the_wrapped_proofs_widened(w: &Wrapped<f64>) -> Wrapped<Interval> {
+    w.read_brackets()
+}
+
+/// **PROBE, green at the delta's head, which is what is left open**:
+/// `Reads` is opt-in per record but asks nothing of a record's fields,
+/// and the proof types keep the map the projection needs. So a record
+/// outside `geom-brep` that holds a `Bisected`, a `Located` and an
+/// `Along` derives the map, names itself to `Reads`, and its bracket
+/// read hands back each proof at `Interval`. It stops compiling when a
+/// derived record's read asks each field for the read too.
+#[test]
+fn probe_a_wrapper_carries_a_proof_type_through_the_bracket_read() {
+    let _: fn(&Wrapped<f64>) -> Wrapped<Interval> = the_wrapped_proofs_widened;
+}
