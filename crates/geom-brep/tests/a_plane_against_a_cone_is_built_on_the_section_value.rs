@@ -583,3 +583,81 @@ fn a_near_parabola_escalates_and_is_never_snapped_to_an_ellipse() {
         }
     }
 }
+
+/// REVIEW PROBE (PR 9603): one site reading, in a word.
+fn review_9603_reading(got: Result<SiteReading<f64>, geom_brep::SiteRefusal>) -> String {
+    match got {
+        Ok(SiteReading::AtNode(n)) => format!("AtNode({n})"),
+        Ok(SiteReading::OnArc(foot)) => format!("OnArc({})", foot.component),
+        Err(e) => {
+            let s = format!("{e:?}");
+            format!("Err {}", s.chars().take(150).collect::<String>())
+        }
+    }
+}
+
+/// REVIEW PROBE (PR 9603): sites along every line component of a carried
+/// section, near each end of its span, as multiples of ε from the end
+/// (negative: past it). Prints one line per site and always fails, so
+/// the table reaches the log.
+#[test]
+fn review_9603_sites_near_the_ends_of_line_components() {
+    let eps = geom_core::Tol::witness().eps();
+    let offs = [
+        -1e6, -1e3, -10.0, -3.0, -1.0, -0.5, -1e-3, 0.0, 1e-3, 0.5, 1.0, 2.0, 3.0, 5.0, 10.0,
+        100.0, 1e3, 1e6,
+    ];
+    let at = Placed::identity();
+    let k = cone(at);
+    let through_axis = plane(at, [0.0, 0.0, 0.0], Vec3::unit_x());
+    let cylinder = Surface::Cylinder {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, -3.0), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+    };
+    let chord_plane = plane(at, [0.5, 0.0, 0.0], Vec3::unit_x());
+    let cases: Vec<(&str, PairSection<f64>)> = vec![
+        (
+            "plane x cone node",
+            built(&through_axis, &k, ball(at, [0.0, 0.0, 0.3], 3.0), "node"),
+        ),
+        (
+            "plane x cone cut lines",
+            built(&through_axis, &k, ball(at, [0.0, 0.0, 2.5], 1.5), "lines"),
+        ),
+        (
+            "plane x cylinder rulings",
+            built(
+                &chord_plane,
+                &cylinder,
+                ball(at, [0.0, 0.0, 0.0], 2.0),
+                "rulings",
+            ),
+        ),
+    ];
+    let mut lines = Vec::new();
+    for (what, section) in &cases {
+        let carried = match section.carry(None::<NoLane>, band()) {
+            Ok(c) => c,
+            Err(e) => {
+                lines.push(format!("R9603S|{what}|carry refused {e:?}"));
+                continue;
+            }
+        };
+        for (j, c) in carried.components().iter().enumerate() {
+            let (lo, hi) = c.span;
+            for (end, t0, inward) in [("lo", lo, 1.0), ("hi", hi, -1.0)] {
+                for off in offs {
+                    let q = c.carrier.eval(t0 + inward * off * eps);
+                    lines.push(format!(
+                        "R9603S|eps={eps:e}|{what}|component {j} span=({lo:.6},{hi:.6})|end {end}|inside by {off:e} eps|{}",
+                        review_9603_reading(carried.site(q, band()))
+                    ));
+                }
+            }
+        }
+    }
+    for l in &lines {
+        eprintln!("{l}");
+    }
+    panic!("R9603S probe table printed: {} lines", lines.len());
+}

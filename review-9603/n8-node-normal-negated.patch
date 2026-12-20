@@ -1,0 +1,13 @@
+diff --git a/crates/geom-brep/src/pair_section/plane_cone.rs b/crates/geom-brep/src/pair_section/plane_cone.rs
+index 8be1a9a9609..eafe655cc4a 100644
+--- a/crates/geom-brep/src/pair_section/plane_cone.rs
++++ b/crates/geom-brep/src/pair_section/plane_cone.rs
+@@ -348,7 +348,7 @@ fn apex_node<T: Decide>(
+     let above = super::cones::above_where(inside.sign_within(band), cone_side);
+     let node = SectionNode {
+         point: apex,
+-        normal,
++        normal: normal * (T::zero() - T::one()),
+         lines: [raw[0], second],
+         above,
+     };

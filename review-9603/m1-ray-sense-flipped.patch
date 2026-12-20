@@ -1,0 +1,13 @@
+diff --git a/crates/geom-brep/src/pair_section/plane_cone.rs b/crates/geom-brep/src/pair_section/plane_cone.rs
+index 8be1a9a9609..2e523120ca7 100644
+--- a/crates/geom-brep/src/pair_section/plane_cone.rs
++++ b/crates/geom-brep/src/pair_section/plane_cone.rs
+@@ -368,7 +368,7 @@ fn apex_node<T: Decide>(
+         let end = |along: bool| NodeEnd {
+             node: 0,
+             line: line_of,
+-            sense: if along != reversed {
++            sense: if along == reversed {
+                 RaySense::Along
+             } else {
+                 RaySense::Against

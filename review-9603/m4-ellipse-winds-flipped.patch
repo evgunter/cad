@@ -1,0 +1,13 @@
+diff --git a/crates/geom-brep/src/pair_section/plane_cone.rs b/crates/geom-brep/src/pair_section/plane_cone.rs
+index 8be1a9a9609..14099627160 100644
+--- a/crates/geom-brep/src/pair_section/plane_cone.rs
++++ b/crates/geom-brep/src/pair_section/plane_cone.rs
+@@ -225,7 +225,7 @@ pub(super) fn plane_cone<T: Decide>(
+                 .then(|| {
+                     SectionComponent::closed_form(
+                         ComponentShape::Loop,
+-                        pose.ordered([false, true]),
++                        pose.ordered([true, false]),
+                         None,
+                         ClassCarrier::Closed(c.clone()),
+                     )

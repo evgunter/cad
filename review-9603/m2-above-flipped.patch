@@ -1,0 +1,13 @@
+diff --git a/crates/geom-brep/src/pair_section/plane_cone.rs b/crates/geom-brep/src/pair_section/plane_cone.rs
+index 8be1a9a9609..7b21e0a2147 100644
+--- a/crates/geom-brep/src/pair_section/plane_cone.rs
++++ b/crates/geom-brep/src/pair_section/plane_cone.rs
+@@ -345,7 +345,7 @@ fn apex_node<T: Decide>(
+     let inside = axis.dot(w).powi(2) - cos.powi(2) * w.norm_squared();
+     let cone_side = pose.ordered([super::PairSide::First, super::PairSide::Second])[1];
+     // NO-DECISION: a label for the sectors, as the cone pairs' apex node reads it.
+-    let above = super::cones::above_where(inside.sign_within(band), cone_side);
++    let above = super::cones::above_where(inside.sign_within(band), cone_side).other();
+     let node = SectionNode {
+         point: apex,
+         normal,
