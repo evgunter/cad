@@ -28,3 +28,10 @@
 ## Round 2
 
 - Dispatched 2026-12-20T09:08Z to both, the same message but for which report is "yours": `probe/briefs/fork-junction/round-2.md` @ `6d56bfa4ca` on `boxfinish/briefs`, with both first reports beside it (labels only). Five points: the mechanism (with a run that decides it, if under an hour), what this row needs, the place's soundness (`anchor_step`'s comment, DL5.2, PR 7852's (a)), ratified text, and what moved each.
+- **B**, 2026-12-20T09:15:53Z. `round-2/B.md`. Recommendation refined: a place becomes its own node kind carrying its number; the door reads it as that number, the identity test treats it as a free atom, and the re-valuation instrument makes no claim through it. A plain literal is rejected, because it would let re-valuation and the identity test rely on a number only this leaf chose. Measured: with the place left opaque and the normal form opened to invalid values (a proxy for A's change), the counts are identical to main (272 Zero, 21 invalid). The DL5.2 place row gains a clarifying clause that lands with the change.
+- **A**, 2026-12-20T09:23:51Z. `round-2/A.md`. Withdraws its design as this row's answer and adopts B's final state with the same node kind. Measured independently on main `3a4eafa818`: base 272 Zero / 21 invalid; with `anchor_step` returning a literal, 440 / 0. The test stays red with the literal (the receipt is unchanged; the next stop is untraced). A keeps only the core of its E12 sentence (an invalid value shown defined is read on its enclosure), as READREACH's row. On DL5.2's row, A would keep the principle and have the implementer state it.
+- **Agreement after round 2: yes.** A place is a constant of the leaf with a node kind of its own: point enclosure, free atom in the normal form, no re-valuation claim. E12 is unchanged. The DL5.2 wording is the current means describing the change, and lands with it.
+
+## Outcome
+
+Decided without an `[ev]` PR: both designers agree, no ratified decision changes, and the DL5.2 wording describes the change rather than deciding a new question (CLAUDE.md's test). Per the protocol's rule 1, this is not a row. The unit is `boxfinish/place-node`.
