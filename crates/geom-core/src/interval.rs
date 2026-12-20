@@ -564,6 +564,12 @@ impl Real for Interval {
         Self::from_f64(x)
     }
 
+    /// The point `[x, x]`: what is evaluated there encloses the
+    /// geometry's exact value at that point.
+    fn from_place(x: f64) -> Self {
+        Self(DInterval::point(x))
+    }
+
     /// The enclosure's ends; an empty or ill-formed one does not read.
     fn told_reading(&self) -> crate::told::Reading {
         crate::told::Reading::enclosure(self.0.lo(), self.0.hi())

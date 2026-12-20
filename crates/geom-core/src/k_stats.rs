@@ -2956,6 +2956,10 @@ impl Real for Probe {
         Self(x)
     }
 
+    fn from_place(x: f64) -> Self {
+        Self(x)
+    }
+
     fn told_reading(&self) -> crate::told::Reading {
         crate::told::Reading::value(self.0)
     }

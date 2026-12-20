@@ -25,7 +25,8 @@
 //! (E12). The point read here is a point of the box, and the reading
 //! encloses the margin's real value there, node by node:
 //!
-//! - a parameter is the point itself, a literal its own `f64`, `π` its
+//! - a parameter is the point itself, a literal and a place their own
+//!   `f64` (a place is one number over the leaf that chose it), `π` its
 //!   rounded bracket, and every ring op and function is `Interval`'s
 //!   certified enclosure of the real op;
 //! - a `select`, `min` or `max` is the construction's own decision: at the
@@ -147,6 +148,8 @@ fn reading(sess: &mut Session, id: SymId) -> Option<Interval> {
             // from_f64: concrete — the f64 point the session pins a parameter at, exactly
             point_of(symbol, lo, hi).map(Interval::from_f64)
         },
+        // from_f64: concrete — a place's own number, the point the leaf evaluated at, exactly
+        &|x| Some(Interval::from_f64(x)),
         &select_arms,
     );
     sess.points = memo;
@@ -159,8 +162,11 @@ fn reading(sess: &mut Session, id: SymId) -> Option<Interval> {
 /// node is numbered by the function that numbered it when it was minted
 /// ([`super::scalar::number`], over [`super::scalar::operands`]), so a
 /// graph re-values to its own bits at the scalar it was built at. A
-/// parameter is `param` of its symbol; an opaque value, a hull, a free
-/// variable and a node no table holds have no value. A `select` reads its
+/// parameter is `param` of its symbol, and a place `place` of its number
+/// (its point over the leaf that chose it, and no value where the graph
+/// is valued at other inputs, which would choose another place); an
+/// opaque value, a hull, a free variable and a node no table holds have
+/// no value. A `select` reads its
 /// decision first and then only the arm that decision takes (both where
 /// it straddles), so an arm the computation does not take at this value
 /// cannot leave it without one. Without recursion, since a margin's
@@ -170,6 +176,7 @@ pub(super) fn evaluate<T: Real>(
     memo: &mut IdMap<Option<T>>,
     root: SymId,
     param: &dyn Fn(u64) -> Option<T>,
+    place: &dyn Fn(f64) -> Option<T>,
     arms: &dyn Fn(Option<T>) -> &'static [usize],
 ) -> Option<T> {
     let mut stack = vec![(root, false)];
@@ -210,6 +217,7 @@ pub(super) fn evaluate<T: Real>(
         // none (memoised) rather than returning from the walk.
         let v = (|| match n.op {
             SymOp::Param => param(n.payload),
+            SymOp::Place => place(f64::from_bits(n.payload)),
             SymOp::Select => kid(&n.kids[0]).and_then(|d| match *arms(Some(d)) {
                 [k] => number(n.op, 0, &[d, kid(&n.kids[k])?, kid(&n.kids[k])?]),
                 [a, b] => number(n.op, 0, &[d, kid(&n.kids[a])?, kid(&n.kids[b])?]),

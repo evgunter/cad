@@ -16,10 +16,12 @@
 //! so no caller of these evaluators holds a place as a scalar. (A crate
 //! whose own evaluators take a scalar parameter steps a place itself,
 //! privately and under the same bound: `from-computed-sites.sh` lists
-//! each as a `place-step`.) At `Sym` that step is its own
-//! unknown: the place was chosen at the nominal values, so a
-//! re-valuation of what is read there at other values refuses rather
-//! than reading at a place nobody would have chosen there.
+//! each place step.) The step is [`Real::from_place`]: at `Sym` a place
+//! node carrying the number, its point to a read over the box that
+//! chose it and an unknown to the identity test. The place was chosen
+//! at the nominal values, so a re-valuation of what is read there at
+//! other values refuses rather than reading at a place nobody would
+//! have chosen there.
 //!
 //! ```compile_fail,E0599
 //! fn at_a_dual(c: &geom::NurbsCurve3<geom_core::Dual64>) {
@@ -110,15 +112,15 @@ use crate::surfaces::{NurbsSurface, Surface, SurfaceProjectionRun};
 /// - `f64` and the probe: the number itself.
 /// - `Interval`: the point `[x, x]`; what is evaluated there encloses
 ///   the geometry's exact value at that point.
-/// - `Sym`: its own unknown. The place was chosen at the nominal
-///   values, so it is no function of the document's unknowns anything
-///   tracks; a re-valuation of what is read there at other values has
-///   no place to read at and refuses, where an exact constant would
-///   re-value at a place nobody would have chosen there.
+/// - `Sym`: a place node carrying the number ([`Real::from_place`]).
+///   A read over the box that chose it takes its point; the place was
+///   chosen at the nominal values, so it is no function of the
+///   document's unknowns anything tracks, and the identity test keeps it
+///   an unknown while a re-valuation of what is read there at other
+///   values has no place to read at and refuses, where an exact constant
+///   would re-value at a place nobody would have chosen there.
 fn at_place<T: Real<Value = T>>(x: f64) -> T {
-    // from_computed: place-step — geom::places::at_place, the private step of the place-taking
-    //   evaluators
-    T::from_computed(x)
+    T::from_place(x)
 }
 
 macro_rules! value_views {

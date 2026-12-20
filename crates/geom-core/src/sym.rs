@@ -1174,6 +1174,15 @@ enum SymOp {
     /// keying by bits would re-introduce the false theorem this op
     /// exists to prevent.
     Opaque,
+    /// **A place** ([`Real::from_place`]): a number the code chose to
+    /// evaluate at, carried in the payload, and minted under a name as
+    /// an opaque value is. It is a constant of the run that chose it,
+    /// so a read over that run's box takes its number as its enclosure;
+    /// it is not a function of the parameters, since a build at other
+    /// values would choose another, so the normal form keeps it an
+    /// indeterminate of its own (keyed by its name, never by its bits)
+    /// and the re-valuation instrument reads no value for it.
+    Place,
     Lit,
     Pi,
     Add,
@@ -1280,13 +1289,20 @@ impl SymOp {
             Self::Quotient => 28,
             Self::Reading => 29,
             Self::Group => 30,
+            Self::Place => 31,
         }
     }
 
     /// How many of the node's three child slots this op reads.
     fn arity(self) -> usize {
         match self {
-            Self::Param | Self::Opaque | Self::Lit | Self::Pi | Self::Free | Self::Group => 0,
+            Self::Param
+            | Self::Opaque
+            | Self::Place
+            | Self::Lit
+            | Self::Pi
+            | Self::Free
+            | Self::Group => 0,
             Self::Neg
             | Self::Powi
             | Self::Reading
@@ -1361,6 +1377,23 @@ impl SymNode {
     /// The indeterminate an [`SymOp::Opaque`] node is.
     fn opaque_indet(&self) -> u128 {
         indet_opaque(self.kids[0].0, self.payload)
+    }
+
+    /// A place's node: its number's bits in the payload, its mint
+    /// scope's name and its ordinal in the first two child slots, which
+    /// hold no node (the op's arity is zero, as for [`Self::opaque`]).
+    fn place(scope: u128, ordinal: u64, x: f64) -> Self {
+        SymNode {
+            op: SymOp::Place,
+            payload: x.to_bits(),
+            kids: [SymId(scope), SymId(u128::from(ordinal)), SymId::UNRECORDED],
+        }
+    }
+
+    /// The indeterminate a [`SymOp::Place`] node is: keyed by its name,
+    /// never by its number.
+    fn place_indet(&self) -> u128 {
+        indet_place(self.kids[0].0, self.kids[1].0 as u64)
     }
 
     fn id(&self) -> SymId {
@@ -2406,6 +2439,11 @@ struct Session {
     /// by [`Sym::param_over`] and read by the decision read
     /// ([`signed`]) and the point reading ([`point`]).
     params: IndetMap<(f64, f64)>,
+    /// The number of each place minted in this session
+    /// ([`SymOp::Place`]), by its indeterminate id: read by the read
+    /// door's normal-form method alone ([`read`]), never by the
+    /// identity test, which keeps a place an unknown of its own.
+    places: IndetMap<f64>,
     /// The count each closed mint scope stopped at, by the scope's
     /// name, so a scope opened again in this session mints on from
     /// there and no name is minted twice ([`mint`]).
@@ -3183,6 +3221,7 @@ impl Session {
             forms: warm.forms,
             forms_early: IdMap::default(),
             params: IndetMap::default(),
+            places: IndetMap::default(),
             mints: IndetMap::default(),
             atoms: warm.atoms,
             witness: None,
@@ -3767,6 +3806,17 @@ fn indet_opaque(scope: u128, ordinal: u64) -> u128 {
         .finish()
 }
 
+/// The indeterminate ONE PLACE enters the form as ([`SymOp::Place`]),
+/// keyed like an opaque value's by the name it was minted under, apart
+/// from every opaque value's.
+fn indet_place(scope: u128, ordinal: u64) -> u128 {
+    Hash128::new()
+        .word(0x504c_4143_455f_5f5f)
+        .wide(scope)
+        .word(ordinal)
+        .finish()
+}
+
 /// The indeterminate a limb identity's free parameter enters the form
 /// as ([`SymOp::Free`]): keyed apart from every parameter symbol and
 /// opaque value, and recorded in no session's brackets.
@@ -3973,6 +4023,9 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
         // One untracked real: its OWN indeterminate, keyed by the name
         // the node carries (`SymOp::Opaque`'s docs).
         SymOp::Opaque => Some(Form::poly(Poly::indet(node.opaque_indet()))),
+        // A place: its OWN indeterminate too, so no identity is proved
+        // through the number this run chose (`SymOp::Place`'s docs).
+        SymOp::Place => Some(Form::poly(Poly::indet(node.place_indet()))),
         SymOp::Lit => {
             Rat::of_f64(f64::from_bits(node.payload)).map(|c| Form::poly(Poly::constant(c)))
         }
@@ -5016,8 +5069,9 @@ fn reaches(id: SymId, hit: impl FnMut(SymOp) -> bool) -> bool {
 }
 
 /// **Whether the early form of `id` keeps an opaque value**
-/// ([`SymOp::Opaque`]): a value computed apart from the parameter
-/// symbols, which the tier keeps as an unknown of its own. Read off the
+/// ([`SymOp::Opaque`]) or a place ([`SymOp::Place`]): a value computed
+/// apart from the parameter symbols, which the tier keeps as an unknown
+/// of its own. Read off the
 /// form's indeterminates, through every atom's arguments; where the
 /// walk froze a node on its budget, or poisoned the form, the form says
 /// nothing past that node, and the node's DAG is read for an opaque
@@ -5031,14 +5085,18 @@ fn keeps_an_opaque_atom(id: SymId) -> Option<bool> {
         let opaque: std::collections::HashSet<u128> = sess
             .nodes
             .values()
-            .filter(|n| n.op == SymOp::Opaque)
-            .map(SymNode::opaque_indet)
+            .filter_map(|n| match n.op {
+                SymOp::Opaque => Some(n.opaque_indet()),
+                SymOp::Place => Some(n.place_indet()),
+                _ => None,
+            })
             .collect();
         if opaque.is_empty() {
             return Some(false);
         }
-        let reaches_opaque =
-            |sess: &Session, from: SymId| sess.reaches_op(from, |op| op == SymOp::Opaque);
+        let reaches_opaque = |sess: &Session, from: SymId| {
+            sess.reaches_op(from, |op| matches!(op, SymOp::Opaque | SymOp::Place))
+        };
         let early = early_form(sess, id);
         if early.poisoned {
             return Some(reaches_opaque(sess, id));
@@ -5573,6 +5631,10 @@ impl<T: Real> Real for Sym<T> {
     fn from_computed(x: f64) -> Self {
         // from_computed: scalar — Sym's impl: an opaque unknown over its numeric scalar's
         Self::opaque(T::from_computed(x))
+    }
+
+    fn from_place(x: f64) -> Self {
+        Self::place(T::from_place(x), x)
     }
 
     /// The lane scalar's.

@@ -52,17 +52,15 @@ use crate::validate::decide;
 /// - `Interval`: the point `[x, x]`; an iso curve cut there, a normal
 ///   read there and a span ended there enclose the wall's exact ones at
 ///   that point.
-/// - `Sym`: its own unknown. The foot was found at the nominal values,
-///   so it is no function of the document's unknowns anything tracks; a
-///   re-valuation of what is read there at other values has no foot to
-///   read at and refuses.
+/// - `Sym`: a place node ([`Real::from_place`]), its point to a read over
+///   the box that chose it. The foot was found at the nominal values, so
+///   it is no function of the document's unknowns anything tracks; the
+///   identity test keeps it an unknown, and a re-valuation of what is
+///   read there at other values has no foot to read at and refuses.
 ///
 /// No dual meets the bound, and neither does a `Sym` over one.
 fn at_place<V: Real<Value = V>>(x: f64) -> V {
-    // from_computed: place-step — spline_wall::at_place: a foot's parameter or a span end between
-    //   two feet, stepped inside the wall's own readings, which exist only at a scalar with no
-    //   tangent (V: Real<Value = V>)
-    V::from_computed(x)
+    V::from_place(x)
 }
 
 /// A spline wall whose iso curves a path's pieces are cut from.

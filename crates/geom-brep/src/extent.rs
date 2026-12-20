@@ -202,13 +202,13 @@ impl<T> core::fmt::Debug for AnchorPlace<T> {
 }
 
 /// **The step from the anchor's place to the scalar**, private to the
-/// slide's door. At `Interval` the point `[x, x]`; at `Sym` its own
-/// unknown, so nothing re-values a reading at a place chosen at the
-/// nominal values (`geom::places`).
+/// slide's door. At `Interval` the point `[x, x]`; at `Sym` a place node
+/// ([`Real::from_place`]): its point to a read over the box that chose
+/// it, and to the identity test and a re-valuation an unknown, so
+/// nothing re-values a reading at a place chosen at the nominal values
+/// (`geom::places`).
 fn anchor_step<T: CertifiedBounds>(x: f64) -> T {
-    // from_computed: place-step — geom_brep::extent::anchor_step, the step of the slide's own
-    //   place (surface_anchored_at)
-    T::from_computed(x)
+    T::from_place(x)
 }
 
 /// **`surface` with each datum its kind forgets re-anchored at `at`**

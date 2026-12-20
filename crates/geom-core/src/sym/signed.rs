@@ -351,9 +351,17 @@ fn enclose_form_deep(
 /// **The normal form's enclosure** over the session's brackets, through
 /// its atoms: the read door's second method (`sym::read`). The same
 /// enclosure the decision read takes of a `select`'s decision, of a
-/// whole form; `None` where an atom is not enclosable.
+/// whole form, but that a place reads as its point here (the door
+/// reads over the box that chose it), where the decision read, which
+/// the identity test asks, finds it unbracketed; `None` where an atom
+/// is not enclosable.
 pub(super) fn enclose_form(f: &Form, sess: &Session) -> Option<Interval> {
-    enclose_form_deep(f, &sess.params, &sess.atoms, 0)
+    if sess.places.is_empty() {
+        return enclose_form_deep(f, &sess.params, &sess.atoms, 0);
+    }
+    let mut over = sess.params.clone();
+    over.extend(sess.places.iter().map(|(k, &x)| (*k, (x, x))));
+    enclose_form_deep(f, &over, &sess.atoms, 0)
 }
 
 /// `p` with every manifestly POSITIVE indeterminate of its content

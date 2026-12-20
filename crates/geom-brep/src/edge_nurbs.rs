@@ -3314,7 +3314,7 @@ impl<'a, T: geom_core::CertifiedEnclosure> Schedule<'a, T> {
     /// (a read at a chosen point has no use for the station's own
     /// width). `at` is a schedule fraction, a bisection iterate or a
     /// midpoint of two (`general_chart_image`), so the station is a
-    /// place, its own unknown at `Sym`; `held_station`'s fractions are
+    /// place, a place node at `Sym`; `held_station`'s fractions are
     /// the fixed schedule's alone, constants.
     fn station(&self, at: f64) -> T {
         let (t0, t1) = self.domain;
@@ -3323,9 +3323,7 @@ impl<'a, T: geom_core::CertifiedEnclosure> Schedule<'a, T> {
         } else if at >= 1.0 {
             self.ends.1
         } else {
-            // from_computed: place-step — Schedule::station: a place stepped inside its own
-            //   evaluator (the places unit's note)
-            T::from_computed(t0 + (t1 - t0) * at)
+            T::from_place(t0 + (t1 - t0) * at)
         }
     }
 }

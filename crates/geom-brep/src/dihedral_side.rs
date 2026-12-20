@@ -379,14 +379,11 @@ pub fn chart_point_normal<T: Decide>(
 /// (`the_step_to_a_chart_place_is_this_files_own` pins both). What it
 /// means at each scalar the bound admits is what `geom::places`' step
 /// means: the number itself at `f64` and the probe, the point `[x, x]`
-/// at `Interval`, its own unknown at `Sym`. No dual meets the bound.
+/// at `Interval`, a place node at `Sym`. No dual meets the bound.
 /// The bound is `Real<Value = T>`, "no tangent transport" and nothing
 /// more, as every place step's is: the step decides nothing.
 fn at_place<T: Real<Value = T>>(x: f64) -> T {
-    // from_computed: place-step — dihedral_side::at_place: a chart point a placement chose, stepped
-    //   inside chart_point_normal_at, which exists only at a scalar with no tangent (T:
-    //   Decide<Value = T>)
-    T::from_computed(x)
+    T::from_place(x)
 }
 
 /// **[`chart_point_normal`] at a chart point that is a place**: `(u, v)`

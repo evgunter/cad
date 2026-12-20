@@ -750,9 +750,7 @@ impl<T: Decide> Cell<T> {
             Fraction::ThreeEighths => (0.375, T::from_f64(0.375)),
             // The cut point is a place: the step to the scalar is this
             // evaluator's own.
-            // from_computed: place-step — Cell::split_at's cut point, a place stepped inside the
-            //   module's own evaluator
-            Fraction::At(r) => (r, T::from_computed(r)),
+            Fraction::At(r) => (r, T::from_place(r)),
         };
         let mut left = self.net.clone();
         let mut right = self.net.clone();

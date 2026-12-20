@@ -889,6 +889,12 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         Self::still(T::from_computed(x))
     }
 
+    /// `T`'s place with a ZERO tangent: a place is one number for the
+    /// whole run, so it moves with nothing.
+    fn from_place(x: f64) -> Self {
+        Self::still(T::from_place(x))
+    }
+
     /// The value channel's: a sentence tells no tangent.
     fn told_reading(&self) -> crate::told::Reading {
         self.value.told_reading()
