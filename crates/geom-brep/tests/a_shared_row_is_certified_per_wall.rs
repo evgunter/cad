@@ -642,20 +642,22 @@ fn a_rim_across_a_closed_charts_closure_is_picked_as_a_shared_row_its_certificat
     );
 }
 
-/// **A shared row still owes transversality.** Two coaxial cylinders
-/// meeting end to end share the unit circle as a row of each, smoothly:
-/// each row certifies, and the edge refuses, the walls not definitely
-/// crossing along it.
+/// **A shared row between tangent walls holding one net along it
+/// certifies as a touch** (C2). Two coaxial cylinders meeting end to end
+/// share the unit circle as a row of each, smoothly, and their charts
+/// hold the same net along it: each row certifies, and the contact
+/// reader reads the walls touching along all of the row, as a blend's
+/// section between two bands reads.
 #[test]
-fn a_shared_row_between_tangent_walls_refuses_as_not_transverse() {
+fn a_shared_row_between_tangent_walls_holding_one_net_certifies_as_a_touch() {
     let (carrier, params) = (rim(1.0), (0.0, TURN));
     let below = ring(1, TURN, [(1.0, 0.0), (1.0, -1.0)]);
     let pair = Pair::of(cylinder(1, TURN), below);
     let images = [0, 1].map(|i| row(&carrier, params, pair.wall(i)));
     let got = pair.certify(shared(&pair, images), &carrier, params);
     assert!(
-        matches!(got, Err(CertifyError::NotTransverse { sample: 1, .. })),
-        "tangent walls are not definitely transverse along the row: {got:?}"
+        got.is_ok(),
+        "tangent walls holding one net touch along the whole row: {got:?}"
     );
 }
 
@@ -1139,23 +1141,19 @@ fn tangent_along_a_sub_span() -> Result<EdgeCurve<f64>, CertifyError> {
     pair.certify(shared(&pair, images), &carrier, params)
 }
 
-/// **Walls tangent along a whole sub-span refuse.** The cylinder and a
-/// flange that turns straight down on one of its 24 sub-arcs, where the
-/// two walls are tangent along the rim; no certification sample falls on
-/// that sub-arc. The cover of the row cannot read it zero-free, and
-/// escalates.
+/// **Walls tangent along a whole sub-span refuse, their contact
+/// turning.** The cylinder and a flange that turns straight down on one
+/// of its 24 sub-arcs, where the two walls are tangent along the rim; no
+/// certification sample falls on that sub-arc. The contact reader reads
+/// the arc row piece by piece, the walls crossing on the sub-arcs beside
+/// it and touching on it, so the row's contact turns and the edge
+/// refuses as no one class.
 #[test]
-fn a_shared_row_tangent_along_a_sub_span_escalates() {
+fn a_shared_row_tangent_along_a_sub_span_refuses_as_turning() {
     let got = tangent_along_a_sub_span();
     assert!(
-        matches!(
-            got,
-            Err(CertifyError::Escalated {
-                check: geom_brep::CertCheck::Transversality,
-                ..
-            })
-        ),
-        "walls tangent along t ∈ [0.2, 0.25] escalate their crossing: {:?}",
+        matches!(got, Err(CertifyError::ContactTurns { .. })),
+        "walls tangent along t ∈ [0.2, 0.25] turn their contact: {:?}",
         got.map(|e| e.certificate().max_residual)
     );
 }

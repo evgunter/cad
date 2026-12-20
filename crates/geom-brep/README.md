@@ -1979,13 +1979,16 @@ their cross product along the carrier, `(N₊ × N₋)·C′`, vanishes
 identically and an enclosure of it decides. The tangency band is the
 same angle at a point and over a stretch. Today's means, chosen by the
 geometry and never by the class the stations read:
-- two analytic faces along a line or conic carrier: `(N₊ × N₋)·C′`,
-  each `N` the face's normal field along the carrier (its implicit
-  gradient where that holds off zero on the edge, or with its vanishing
-  factor divided out where the edge reaches a chart singularity: today a
-  cone's ruling and a spindle's meridian), is a trigonometric polynomial of known degree in the carrier's
-  angle, decided over the edge on the half-angle ladder, which also
-  gives a mixed edge its exact bracket;
+- two analytic faces along a line, conic or spline carrier:
+  `(N₊ × N₋)·C′`, each `N` the face's normal field along the carrier
+  (its implicit gradient where that holds off zero on the edge, or with
+  its vanishing factor divided out where the edge reaches a chart
+  singularity: today a cone's ruling and a spindle's meridian), is a
+  trigonometric polynomial of known degree in the carrier's angle, and a
+  rational one on each knot span of a spline carrier, read span by span
+  so a knot of any multiplicity is a cut and never crossed, decided over
+  the edge on the half-angle ladder, which also gives a mixed edge its
+  exact bracket;
 - an edge that is a row of both faces' spline charts, the two charts
   holding the same net along it: `det(B′, D₊, D₋)`, `B` the row and `D`
   each chart's derivative across it, is a B-spline whose control

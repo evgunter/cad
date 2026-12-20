@@ -23,16 +23,17 @@
 //! two means that hold such points, chosen by the geometry and never by
 //! the class the stations read:
 //!
-//! - **Two analytic faces along a line or a conic** ([`conic_first_cut`]):
-//!   each face's normal field along the carrier ([`Field`]: its implicit
-//!   gradient, or with the factor that vanishes at a chart singularity
-//!   divided out, a cone's on a ruling and a spindle's on a meridian),
-//!   composed with the carrier, written
-//!   in the tangent half-angle `s = tan(φ/2)` of the conic's own angle
-//!   (the parameter itself on a line), is a polynomial in `s`, so `w` is
-//!   a trigonometric polynomial of known degree in the angle (at most 7
-//!   for two tori). Its Bernstein form over a piece of the edge bounds it
-//!   there.
+//! - **Two analytic faces along a line, a conic or a spline carrier**
+//!   ([`conic_first_cut`]): each face's normal field along the carrier
+//!   ([`Field`]: its implicit gradient, or with the factor that vanishes
+//!   at a chart singularity divided out, a cone's on a ruling and a
+//!   spindle's on a meridian), composed with the carrier, written in the
+//!   tangent half-angle `s = tan(φ/2)` of the conic's own angle (the
+//!   parameter itself on a line, each knot span's own on a spline), is a
+//!   polynomial in `s`, so `w` is a trigonometric polynomial of known
+//!   degree in the angle (at most 7 for two tori), and a polynomial over
+//!   each knot span of a spline carrier. Its Bernstein form over a piece
+//!   of the edge bounds it there.
 //! - **A row of both faces' spline charts** ([`net_cover`]): the edge is
 //!   one side of each chart's domain, and the two nets hold that row as
 //!   one homogeneous net. `det(B′, D₊, D₋)`, `B` the row and each `D`
@@ -758,19 +759,6 @@ fn classify<T: Decide>(p: &Piece<T>, arms: ContactArms<'_, T>, band: Band) -> Pi
     // arm, which is no longer than the reach's bound from below: so the
     // touch is asked first, and the crossing's arm read only past it.
     let touched = touch(magnitude, arms, band);
-    if std::env::var_os("UR_PROBE").is_some() {
-        eprintln!(
-            "UR classify d{} o{} n{} pos={:?} neg={:?} mag={:?} arm={:?} touched={:?}",
-            p.depth,
-            p.origin,
-            p.num,
-            positive,
-            negative,
-            magnitude,
-            arms.crossing.get(),
-            touched.is_ok()
-        );
-    }
     if matches!(touched, Ok(geom_core::k_stats::Magnitude::Zero)) {
         return PieceRead::Touching;
     }
@@ -823,16 +811,17 @@ fn end_read<T: Decide>(
         let lower = coefficients[..order]
             .iter()
             .fold(T::zero(), |m, b| m.max(b.abs()));
-        if std::env::var_os("UR_PROBE").is_some() {
-            eprintln!(
-                "UR end-pre {end:?} order {order} lower={lower:?} most={most:?} sine={:?} up={:?} down={:?}",
-                p.sine, p.up, p.down
-            );
-        }
-        if !matches!(
-            touch(lower * most, arms, band),
-            Ok(geom_core::k_stats::Magnitude::Zero)
-        ) {
+        // Lower orders whose coefficients are all exactly zero vanish
+        // identically and are conceded as they stand: their part of the
+        // sine is zero whatever the norms' bound, which is unbounded at a
+        // collapsed side's vertex, where a chart's normal vanishes.
+        let vanish = lower.same_value(T::zero());
+        if !vanish
+            && !matches!(
+                touch(lower * most, arms, band),
+                Ok(geom_core::k_stats::Magnitude::Zero)
+            )
+        {
             return None;
         }
         let quotient = Bern(
@@ -844,12 +833,6 @@ fn end_read<T: Decide>(
                 .collect(),
         );
         let (lo, hi) = quotient.hull();
-        if std::env::var_os("UR_PROBE").is_some() {
-            eprintln!(
-                "UR end {end:?} order {order} lower={lower:?} most={most:?} least={least:?} q=({lo:?},{hi:?}) sine={:?} up={:?} down={:?}",
-                p.sine, p.up, p.down
-            );
-        }
         // The quotient's sign, tried positive (its least bounded off zero)
         // and then negative (its greatest): the reader door's question,
         // which records its answer once. Every `CONTACT_END_ORDER`
@@ -1057,7 +1040,7 @@ pub(crate) fn decide_cover<T: Decide>(
 }
 
 // ---------------------------------------------------------------------
-// Two analytic faces along a line or a conic
+// Two analytic faces along a line, a conic or a spline carrier
 // ---------------------------------------------------------------------
 
 /// **The carrier over one piece, homogeneous**: its point `x / q` and its
@@ -1118,6 +1101,108 @@ fn conic_piece<T: Decide>(
         &bvec_along(p1, &one.minus(&s2)),
     );
     (Homogeneous { x, q, d }, ParamMap::HalfAngle(c, tau))
+}
+
+/// **A spline carrier over `(t0, t1)`, one piece per knot span the edge
+/// reaches past the band**: each span's homogeneous point `x` and weight
+/// `q` in Bernstein form, by the blossom
+/// ([`geom_core::spline::pieces::span_row`]) restricted to the edge, and
+/// `d = x′q − xq′`, a positive multiple of the carrier's derivative on
+/// the span (its weight positive), so its tangent along the carrier's
+/// own direction, as a conic's is. A span is read on its own, so a knot
+/// of any multiplicity between two spans is a cut between two pieces and
+/// never crossed by one. `None` where a span's row is not formed or the
+/// span does not run forward; an error where a cut's place is not
+/// decided.
+fn nurbs_pieces<T: Decide>(
+    curve: &geom::NurbsCurve3<T>,
+    (ua, ub): (T, T),
+    band: Band,
+) -> Result<Option<Vec<(Homogeneous<T>, ParamMap<T>)>>, Indeterminate> {
+    use geom_core::Sign;
+    let place = |x: T| crate::dihedral::decide("contact_row_span", Margin::of(x), band);
+    if place(ub - ua)? != Sign::Positive {
+        return Ok(None);
+    }
+    let net = homogeneous_net(curve);
+    let breaks: Vec<(T, usize)> = curve.knot_values().runs().collect();
+    let mut last = 0_usize;
+    let mut pieces = Vec::new();
+    for w in breaks.windows(2) {
+        last += w[0].1;
+        let ((b0, _), (b1, _)) = (w[0], w[1]);
+        // As a row's spans are read (`net_pieces`): a span the edge
+        // enters only within the band of its far knot is read by its
+        // neighbour.
+        if place(b1 - ua)? != Sign::Positive || place(ub - b0)? != Sign::Positive {
+            continue;
+        }
+        let span = b1 - b0;
+        let xa = if place(ua - b0)? == Sign::Negative {
+            T::zero()
+        } else {
+            (ua - b0) / span
+        };
+        let xb = if place(b1 - ub)? == Sign::Negative {
+            T::one()
+        } else {
+            (ub - b0) / span
+        };
+        let Some(h) = nurbs_span(curve, &net, last - 1, (xa, xb)) else {
+            return Ok(None);
+        };
+        pieces.push((h, ParamMap::Affine(b0 + span * xa, b0 + span * xb)));
+    }
+    Ok(Some(pieces))
+}
+
+/// A spline carrier's control net as homogeneous points `(w·P, w)`.
+fn homogeneous_net<T: Real>(curve: &geom::NurbsCurve3<T>) -> Vec<[T; 4]> {
+    curve
+        .control()
+        .iter()
+        .zip(curve.weights())
+        .map(|(q, &w)| [q.x * w, q.y * w, q.z * w, w])
+        .collect()
+}
+
+/// The knot span ending at knot index `k + 1` of `curve` (homogeneous
+/// net `net`), restricted to `[xa, xb]` of it, as [`nurbs_pieces`] reads
+/// it. `None` where a row or product is not formed.
+fn nurbs_span<T: Decide>(
+    curve: &geom::NurbsCurve3<T>,
+    net: &[[T; 4]],
+    k: usize,
+    (xa, xb): (T, T),
+) -> Option<Homogeneous<T>> {
+    let knots = curve.knot_values();
+    let (p, values) = (knots.degree(), knots.values());
+    let restrict = |b: &Bern<T>| b.split_at(xb).0.split_at(xa / xb).1;
+    let channel = |c: usize| {
+        let active: Vec<T> = net[k - p..=k].iter().map(|q| q[c]).collect();
+        geom_core::spline::pieces::span_row(&active, values, k - p, (values[k], values[k + 1]))
+            .map(|row| restrict(&Bern(row)))
+    };
+    let (x, q) = ([channel(0)?, channel(1)?, channel(2)?], channel(3)?);
+    let d = bvec_minus(
+        &bvec_times(&x.clone().map(|c| c.derivative()), &q)?,
+        &bvec_times(&x, &q.derivative())?,
+    );
+    Some(Homogeneous { x, q, d })
+}
+
+/// Every knot span of a spline carrier whole, one piece each: a hull
+/// over them bounds the carrier's over any part of it.
+fn nurbs_spans_whole<T: Decide>(curve: &geom::NurbsCurve3<T>) -> Option<Vec<Homogeneous<T>>> {
+    let net = homogeneous_net(curve);
+    let mut last = 0_usize;
+    let runs: Vec<(T, usize)> = curve.knot_values().runs().collect();
+    runs.windows(2)
+        .map(|w| {
+            last += w[0].1;
+            nurbs_span(curve, &net, last - 1, (T::zero(), T::one()))
+        })
+        .collect()
 }
 
 /// **A face's polynomial gradient along the carrier**, its numerator over
@@ -1329,11 +1414,12 @@ fn gradient_piece<T: Decide>(
     Ok(formed())
 }
 
-/// **The cover of two analytic faces along a line or a conic carrier**
-/// over `(t0, t1)` (module docs): a line's span whole, a conic's in
-/// [`CONIC_PIECES`] equal cuts of its angle (a span of at most a turn).
-/// `None` where a face has no polynomial gradient or the carrier is
-/// neither; an error where a face's field ([`field`]) or a cone's side of
+/// **The cover of two analytic faces along a line, a conic or a spline
+/// carrier** over `(t0, t1)` (module docs): a line's span whole, a
+/// conic's in [`CONIC_PIECES`] equal cuts of its angle (a span of at most
+/// a turn), a spline's one piece per knot span ([`nurbs_pieces`]).
+/// `None` where a face has no polynomial gradient, a piece's product is
+/// not formed, or the carrier is none of these; an error where a face's field ([`field`]) or a cone's side of
 /// its apex ([`along`]) is not decided.
 pub(crate) fn conic_first_cut<T: Decide>(
     faces: [&Surface<T>; 2],
@@ -1351,6 +1437,19 @@ pub(crate) fn conic_first_cut<T: Decide>(
             let h = line_piece(carrier, (t0, t1));
             let piece = gradient_piece(0, ParamMap::Affine(t0, t1), faces, &h, band)?;
             return Ok(piece.map(|p| vec![p]));
+        }
+        if let Curve3::Nurbs(curve) = carrier {
+            let Some(spans) = nurbs_pieces(curve, (t0, t1), band)? else {
+                return Ok(None);
+            };
+            let pieces = spans
+                .into_iter()
+                .enumerate()
+                .map(|(j, (h, map))| {
+                    gradient_piece(u32::try_from(j).unwrap_or(u32::MAX), map, faces, &h, band)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            return Ok(pieces.into_iter().collect());
         }
         let Some(conic) = carrier.conic() else {
             return Ok(None);
@@ -1370,7 +1469,7 @@ pub(crate) fn conic_first_cut<T: Decide>(
 
 /// **Whether the identity means reaches two analytic faces along
 /// `carrier`**: both faces have a polynomial gradient and the carrier is
-/// a line or a conic.
+/// a line, a conic or a spline.
 pub(crate) fn conic_reaches<T: Real>(faces: [&Surface<T>; 2], carrier: &Curve3<T>) -> bool {
     let analytic = |s: &Surface<T>| {
         matches!(
@@ -1387,16 +1486,16 @@ pub(crate) fn conic_reaches<T: Real>(faces: [&Surface<T>; 2], carrier: &Curve3<T
         && analytic(faces[1])
         && matches!(
             carrier,
-            Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_)
+            Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Nurbs(_)
         )
 }
 
 /// **How far `carrier` keeps from a cone's axis over `(t0, t1)`**, from
 /// below and from above: the carrier's distance from the axis through
 /// `apex` along the unit `axis`, bounded on the carrier's own pieces (a
-/// line's span whole, a conic's [`CONIC_PIECES`] cuts) by the hulls of
-/// its square's numerator and denominator. `None` for a carrier that is
-/// neither a line nor a conic.
+/// line's span whole, a conic's [`CONIC_PIECES`] cuts, a spline's every
+/// knot span whole, which holds the span's) by the hulls of its square's
+/// numerator and denominator. `None` for a carrier that is none of these.
 pub(crate) fn parallel_radii_along<T: Decide>(
     (apex, axis): (geom_core::Point3<T>, Vec3<T>),
     carrier: &Curve3<T>,
@@ -1404,6 +1503,8 @@ pub(crate) fn parallel_radii_along<T: Decide>(
 ) -> Option<(T, T)> {
     let pieces: Vec<Homogeneous<T>> = if let Curve3::Line(_) = carrier {
         vec![line_piece(carrier, (t0, t1))]
+    } else if let Curve3::Nurbs(curve) = carrier {
+        nurbs_spans_whole(curve)?
     } else {
         let conic = carrier.conic()?;
         let n = T::integer(CONIC_PIECES);
@@ -1763,7 +1864,7 @@ fn wall<'a, T: Real>(
 
 /// **The contact of two faces along `carrier` over `span`, by whichever
 /// identity means the geometry admits** (module docs): two analytic faces
-/// along a line or a conic, two spline faces each holding the edge as a
+/// along a line, a conic or a spline carrier, two spline faces each holding the edge as a
 /// row of its chart, or a spline face holding it as a row against a plane
 /// (`image`, the face's image on the carrier's own parameter). `None` where neither reaches the edge, whatever its class:
 /// there a crease is carried by the turn bound and a tangency is not
