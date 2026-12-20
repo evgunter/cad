@@ -6322,7 +6322,9 @@ fn present_chart_in<'a>(
         };
         // REVIEW PROBE (review-9577-r1): log where the stop changes the
         // reach's verdict.
-        if crate::REVIEW_MUTANT.load(core::sync::atomic::Ordering::Relaxed) == 7 {
+        let review_m = crate::REVIEW_MUTANT.load(core::sync::atomic::Ordering::Relaxed);
+        if review_m == 7 || review_m == 0 {
+            let review_cap = if review_m == 7 { 60 } else { 3 };
             let old = line_ranges(b, lines, &same, held, Some(ei));
             let per = lines.periodic[along.index()];
             let was = old
@@ -6330,7 +6332,8 @@ fn present_chart_in<'a>(
                 .is_some_and(|r| meets(along.of((x, y)), r, per));
             let now = meets(along.of((x, y)), &ranges, per);
             if was != now
-                && crate::REVIEW_LOGGED.fetch_add(1, core::sync::atomic::Ordering::Relaxed) < 60
+                && crate::REVIEW_LOGGED.fetch_add(1, core::sync::atomic::Ordering::Relaxed)
+                    < review_cap
             {
                 let show = |r: &[Interval]| -> Vec<(f64, f64)> {
                     r.iter().map(|r| (r.lo(), r.hi())).collect()
@@ -25265,6 +25268,59 @@ mod presentation_rows {
             got.push(format!("short {short}: {read:?}"));
         }
         panic!("PROBE E4 {got:#?}");
+    }
+    /// W1: the convex row's cell a turn back, on the sheet, and a turn on,
+    /// under the head and the no-wrap mutant (6). Prints.
+    #[test]
+    fn review_w1_wrap_at_three_turns_prints() {
+        let s = cylinder();
+        let rounding = 4.0 * few_ulps(1.0);
+        let mut got = Vec::new();
+        for m in [0u8, 6, 1] {
+            review_set(m);
+            for turn in [-TURN, 0.0, TURN] {
+                let (u, v) = turned(((0.5, 1.0), (-0.25, 0.5)), turn);
+                let read = chart(&s, &bottom_short(rounding, true), &[0, 3], u, v);
+                got.push(format!("m {m} turn {turn}: {read:?}"));
+            }
+        }
+        panic!("PROBE W1 {got:#?}");
+    }
+    /// W2: a face nearly a turn long under a whole-turn extent, as a band's
+    /// window is: its bottom edge leaves the corner `(1, 0)` onto the left
+    /// edge's face side and comes round into the cell `(1/2, 1)` from the
+    /// other side, ending at the right edge, placed at `0.7`. Prints, the
+    /// head and the mutants, at three turns, the bottom edge exact and
+    /// stored a rounding short.
+    #[test]
+    fn review_w2_an_edge_round_the_turn_prints() {
+        let s = cylinder();
+        let rounding = 4.0 * few_ulps(1.0);
+        let far = 1.0 + TURN - 0.3;
+        let mut got = Vec::new();
+        for m in [0u8, 6, 1] {
+            review_set(m);
+            for short in [0.0, rounding] {
+                let mut b = unit_face(vec![
+                    rim(1, [1, 2], Axis::V, 0.0, (1.0 - short, 0.0), (far, 0.0)),
+                    rim(2, [2, 3], Axis::U, far, (far, 0.0), (far, 1.0)),
+                    rim(3, [3, 4], Axis::V, 1.0, (far, 1.0), (1.0, 1.0)),
+                    rim(4, [4, 1], Axis::U, 1.0, (1.0, 1.0), (1.0, 0.0)),
+                ]);
+                b.extent = Some([(0.5, 0.5 + TURN), (0.0, 1.0)]);
+                let b = b.with_runs();
+                for turn in [-TURN, 0.0, TURN] {
+                    for cell in [((0.5, 1.0), (-0.25, 0.5)), ((0.75, 1.0), (-0.25, 0.5))] {
+                        let (u, v) = turned(cell, turn);
+                        let read = chart(&s, &b, &all(4), u, v);
+                        got.push(format!(
+                            "m {m} short {short} turn {turn} cell {cell:?}: {read:?}"
+                        ));
+                    }
+                }
+            }
+        }
+        panic!("PROBE W2 {got:#?}");
     }
     // ---- end REVIEW PROBE rows ----
 
