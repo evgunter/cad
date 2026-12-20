@@ -81,3 +81,11 @@ The wording differs only in the bullet's title and phrasing. Both name the same 
 - the stall stop becomes owed once every rest starts within ε of the band.
 
 Times in this file are from the orchestrator session's transcript (corrected 03:11Z; the first entries carried estimates).
+
+## Round 3 (reopened after Ev was asked, before Ev answered)
+
+- 04:31Z: the lane building the agreed answer reported it not feasible with today's head reading (`embed/rest-of-an-edge` @`e91c693c62`): near the other face's trim the head's bound from above overshoots by about 1/sin, so valid bodies (the neck at 100 bands, a slotted pyramid) are refused; rests cost up to about 600× the walk. `[ev]` was taken off PR 9619 (comment 7880544136).
+- Round 3 sent at 04:3xZ to both designers, identical text (`round-3/brief.md`): the lane's numbers, condensed; asked whether the principle or only the means changes, and whether cost bears on the choice.
+- B (04:4xZ; harness 227,005 tokens total, 6 tool uses, 87 s): **holds two levels.** The overshoot is placement's margin: `cell_region_lifted` decides at the band in both steps, the defect PR 8521's item 1 diagnosed and Ev approved mending (placement at the trim's certified error), not yet built. With that mend a decided point lies within √(band·ε) of the foot, which bounds the overshoot to about ε/2, on curved faces and trims too. The `[ev]` text needs no change; the body should name the dependency. The cost was measured without the mend, so it measures neither final state; re-measure after it.
+- A (04:4xZ; harness 170,585 tokens total, 0 tool uses, 94 s): **moves to the sign** (B's round-1 hand-over): within the band from above by any decided point, then a stretch on which the distance is shown rising, then the rest past the band. Bounds-only hand-over fails at any gap (the overshoot is a ratio); a flush cell is not general for curved trims. Cost bears on the choice: two levels start every rest within ε of the band by construction, the sign lets a rest start at about two bands. The `[ev]` text must change.
+- The designers crossed: positions moved but did not meet.
