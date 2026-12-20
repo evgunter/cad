@@ -827,23 +827,40 @@ mod margin_rows {
         let ball = Ball::holding(centre, Point3::new(at(eps), at(0.0), at(0.0)));
         let floor = |lo: f64, hi: f64| Interval::from_bounds(eps + lo, eps + hi);
         let m = StopError::Certified(eps);
-        let row = "cell_region_vertex_gap";
         assert!(
-            !stop_clear(row, floor(0.6 * eps, 0.9 * eps), ball, m, band()),
+            !stop_clear(
+                super::CELL_REGION_VERTEX,
+                floor(0.6 * eps, 0.9 * eps),
+                ball,
+                m,
+                band()
+            ),
             "between m/2 and m"
         );
         assert!(
-            !stop_clear(row, floor(0.9 * eps, 3.0 * eps), ball, m, band()),
+            !stop_clear(
+                super::CELL_REGION_VERTEX,
+                floor(0.9 * eps, 3.0 * eps),
+                ball,
+                m,
+                band()
+            ),
             "straddling m"
         );
         assert!(
-            stop_clear(row, floor(1.5 * eps, 1.6 * eps), ball, m, band()),
+            stop_clear(
+                super::CELL_REGION_VERTEX,
+                floor(1.5 * eps, 1.6 * eps),
+                ball,
+                m,
+                band()
+            ),
             "past m"
         );
         let k = band().escalate();
         assert!(
             !stop_clear(
-                row,
+                super::CELL_REGION_VERTEX,
                 floor(1.5 * eps, 1.6 * eps),
                 ball,
                 StopError::Band,
@@ -852,7 +869,13 @@ mod margin_rows {
             "the band"
         );
         assert!(
-            stop_clear(row, floor(2.0 * k, 2.1 * k), ball, StopError::Band, band()),
+            stop_clear(
+                super::CELL_REGION_VERTEX,
+                floor(2.0 * k, 2.1 * k),
+                ball,
+                StopError::Band,
+                band()
+            ),
             "past the band"
         );
     }

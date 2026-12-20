@@ -494,6 +494,7 @@ const CARRIERS: &[NameCarrier] = &[
     // "decided as" the row it is handed.
     NameCarrier::Call("charged_cmp"),
     NameCarrier::Call("clear_as"),
+    NameCarrier::Call("stop_clear"),
     NameCarrier::Call("contains_step"),
     NameCarrier::Call("decided_as"),
     NameCarrier::Call("definite_as"),
@@ -773,10 +774,8 @@ const INDIRECT: &[(&str, &str)] = &[
     ("bound_side.rs: read_plane_side: dir", CARRIER_CALL),
     ("cell_region.rs: cell_region_lifted: row", CLOSURE_FORWARDS),
     ("cell_region.rs: clear_as: row", FORWARDS),
-    (
-        "cell_region.rs: clear_of_boundary_as: row",
-        CLOSURE_FORWARDS,
-    ),
+    ("cell_region.rs: stop_clear: row", FORWARDS),
+    ("cell_region.rs: clear_of_boundary: row", CLOSURE_FORWARDS),
     ("cell_region.rs: clear_of_arc_as: row", CLOSURE_FORWARDS),
     ("census.rs: charged_cmp: name", FORWARDS),
     ("census.rs: enclosure_reading: straddle", FORWARDS),
@@ -1141,7 +1140,7 @@ const INDIRECT: &[(&str, &str)] = &[
         NOT_A_NAME,
     ),
     ("cell_region.rs: clear_of_arc_as: ARC_ROWS", ROW_FIELD),
-    ("cell_region.rs: clear_of_boundary_as: ARC_ROWS", ROW_FIELD),
+    ("cell_region.rs: clear_of_boundary: ARC_ROWS", ROW_FIELD),
     (
         "census.rs: a_point_inside_a_line_edge_reads_each_half_at_its_own_reach: ",
         ACCESSOR_LIKE_A_DOOR,
