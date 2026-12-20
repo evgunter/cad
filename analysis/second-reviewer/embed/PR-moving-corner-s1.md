@@ -12,3 +12,16 @@
 - **R1 delivered 2026-12-20T16:37Z** (`R1-report.md`): APPROVE-WITH-FIXES. 1 MAJOR (M1, test gap, demonstrated: the provenance mutants m5/m1/m7 survive the PR rows and the topo lib fast set), 4 MINOR (two gate conditions without a row; module doc still value-only; `Tier3Facts::on_plane` docs inconsistent; hosted runs cited for another head), 4 NOTE. Probe branch `embed/moving-corner-s1-review-96935b` @ 9beeb56fd3.
 - **R2 delivered 2026-12-20T16:51Z** (`R2-report.md`): APPROVE-WITH-FIXES. 0 MAJOR, 6 MINOR (origin condition unpinned; `/|n|` unpinned; nothing runs the read through its wiring, mutants on_plane-at-presentation/at-check-5/chain-built survive; hosted runs on the parent; `on_plane` doc/kinds; provenance rides `On` not `Psi`, demonstrated), 2 NOTE. Probe branch `embed/moving-corner-s1-review-e8c8dc` @ 07ac418c97.
 - **Blinded** (blind byte 231, A = R2): `A.md` = R2's report, `B.md` = R1's, header lines replaced, R2's log path renamed.
+- Correspondence pre-note (the orchestrator's, UNBLINDED, written before the blind coding):
+  - **BILATERAL:**
+    - The read is not pinned through its production wiring (fact → presentation → gate): R1 M1 (MAJOR; mutants `corner_edge(e2)`, `on_plane` always true, `Facts::of` drops it survive the rows and the fast set) and R2 MINOR-3 (mutants on_plane true at presentation / at check 5, chain keeps the mint survive; the read off reddens only the PR's rows). Both DEMONSTRATED. **Severity divergence** MAJOR vs MINOR; R1's `e2` mutant, the unsound direction, has no exact twin in R2's set.
+    - The corner-is-origin condition is unpinned: R1 m1, R2 MINOR-1, both DEMONSTRATED.
+    - The slack's `/|n|` is unpinned: R1 m1, R2 MINOR-2, both DEMONSTRATED (R2 adds that production's |n| ≤ 1, where the mutant under-reads).
+    - The body's hosted runs are on the parent head: R1 m4, R2 MINOR-4.
+    - `Tier3Facts::on_plane`'s docs and the kinds it stores: R1 m3, R2 MINOR-5.
+    - The provenance rides `On`, not the plane it vouches for: R1 N3 + style, R2 MINOR-6 (DEMONSTRATED). Severity divergence NOTE vs MINOR.
+    - The chain-of-lines exclusion is unpinned: R1 N1, R2 within MINOR-3.
+    - Check 5 measures along the stored axis while `Q` projects onto span(u, v): R1 N4, R2 claim-5 note.
+    - Style on both sides: `line_of` and `plane` two spellings; "two parts" titles three; the field's 100+ literal sites; the row's `1e-15` clause; check 5's answers typed by hand in the rows; the work-row filings (uncommitted harness, the 2^50 estimate, a fix design in a finding); the DESIGN means sentence's length; the frame slack's refusals (one level down); `corner_edge` set on quadrants whose zero is never a point.
+  - **R1 only:** the module doc and arm comment still say value-only (m2, MINOR); `keep_on_plane` duplicates `keep_singular`; the `sign_on` list kept by hand at 8393; the proof's tie to `present_plane`'s chart closure.
+  - **R2 only:** the owed body-level row is unscheduled (NOTE-2); `rest_facts`' module header omits the fact; `absorb` vs `grafted_into` asymmetry; `Presented.corner` beside `corner_edge`; "within the band" spelled for an ε fact (R1 touches it under claim 4).
