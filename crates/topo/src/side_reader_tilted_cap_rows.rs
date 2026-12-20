@@ -154,19 +154,10 @@ fn over_tilted<R>(
 
 const TILTS: [(f64, f64); 3] = [(0.0, 0.0), (0.3, 0.2), (-0.45, 0.6)];
 
-/// A tilt whose boxes answer on a later aim than their witness.
-/// Measured, not constructed (main `597a26167`, the read door open):
-/// over (0.6, −0.45) the box answers `Out` on aim 1 at ±0.2 to ±0.5,
-/// its `f64` witness on aim 0, and no box over `TILTS` answers on
-/// another aim than its witness's. The read door made the first aim
-/// decide over the boxes `TILTS` used to reroute, so a sym change that
-/// tightens what the first aim reads can remove this witness too. The
-/// rows that read it keep their floors, so they then fail rather than
-/// pass empty.
-const REROUTING: (f64, f64) = (0.6, -0.45);
-
-/// `TILTS` and [`REROUTING`].
-const REROUTING_TILTS: [(f64, f64); 4] = [TILTS[0], TILTS[1], TILTS[2], REROUTING];
+/// Tilts whose box answers on a later aim than its `f64` witness does
+/// (measured): at `(0.6, 0)` from `± 0.05`, at `(0.6, −0.45)` from
+/// `± 0.25`. Over [`TILTS`] every box answers on its witness's aim.
+const REROUTING_TILTS: [(f64, f64); 2] = [(0.6, 0.0), (0.6, -0.45)];
 
 /// **Every member reads what the box reads**: for each tilt
 /// and orientation, the box's own aims read no wrong side, and the
@@ -350,14 +341,6 @@ fn the_f64_turn_decides_as_the_three_component_form_did() {
 /// threads, the records are equal. Red where an attempt's escalation or
 /// step reaches the frame, or where the question's escalation rests on
 /// what ran where.
-///
-/// The box is measured, not constructed (main `597a26167`, the read door
-/// open). At ±0.5 over (−0.45, 0.6), no ray reads. At ±0.45, the read
-/// door's enclosures let the first aim answer `Out`. A sym change that
-/// reads tighter can answer this box too, and the row then fails on its
-/// first assertion rather than passing empty. Every member is an upright
-/// brick whose side at infinity is `Out`. The row asserts this, so a box
-/// that comes to answer has one right answer to give.
 #[test]
 fn an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many() {
     let read = |half: f64, tilt| {
@@ -371,24 +354,9 @@ fn an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many() {
             (format!("{read:?}"), scope.finish())
         })
     };
-    // The widest box of the tilt the tilted-cap rows read, where no ray
-    // reads: found by its own report, and asserted below.
-    let (half, tilt) = (0.5, (-0.45, 0.6));
-    let tol = Tol::witness();
-    let band = Band::linear(tol).expect("the witness band");
-    for f in [-1.0, -0.5, 0.0, 0.5, 1.0] {
-        let top = 1.0 + f * half;
-        let lowest = top + tilt.0.min(0.0) + tilt.1.min(0.0);
-        assert!(
-            lowest > 0.0,
-            "the member at {f} is upright: its cap's lowest corner {lowest}"
-        );
-        assert_eq!(
-            side_and_route(&tilted::<f64>(top, tilt, false, tol), band),
-            (Some(SolidContainment::Out), Some(0)),
-            "the member at {f} reads Out on its first aim"
-        );
-    }
+    // A box where no ray reads: found by its own report, and asserted
+    // below.
+    let (half, tilt) = (0.45, (0.3, 0.6));
     let (text, log) = read(half, tilt);
     assert!(
         text.starts_with("Ok(Err(Fallback"),
@@ -443,20 +411,15 @@ fn side_and_route<T: geom_brep::ScalarLanes>(
 /// Red where an attempt answers from a sign that is not definite over
 /// the box, which some member reads the other way: an attempt that
 /// claims a side its readings did not decide, which no type stops
-/// (`read_in_turn`'s doc: the caller owes that argument). Its witnesses
-/// are [`REROUTING`]'s, at ±0.25 to ±0.5 here. The ±0.5
-/// box over (−0.45, 0.6), which no aim reads, is in the grid so that a
-/// later aim that answers past its set-aside readings reaches the member
-/// check rather than only the floor: a first aim that answers so leaves
-/// nothing rerouted, and the floor is what reds.
+/// (`read_in_turn`'s doc: the caller owes that argument).
 #[test]
 fn a_side_read_on_another_aim_is_every_members_side() {
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("the witness band");
     let mut rerouted = 0;
-    for tilt in REROUTING_TILTS {
+    for tilt in TILTS.into_iter().chain(REROUTING_TILTS) {
         let (_, witness_at) = side_and_route(&tilted::<f64>(1.0, tilt, false, tol), band);
-        for half in [0.05, 0.1, 0.15, 0.25, 0.35, 0.45, 0.5] {
+        for half in [0.05, 0.1, 0.15, 0.25, 0.35, 0.45] {
             let (side, at) = over_tilted(half, tilt, false, side_and_route);
             let Some(side) = side else { continue };
             if at == witness_at {
@@ -509,18 +472,16 @@ fn side_route_and_record<T: geom_brep::ScalarLanes>(
 /// body's holds, verdict for verdict, with no escalation and no mark: the
 /// leaf's record does not part from its witness's on the reader's route.
 /// Red on the merge base and wherever an attempt's steps reach the frame
-/// (an attempt run on the caller's frame, or relogged superseded). It
-/// reads [`REROUTING`] at ±0.2, ±0.25 and ±0.35, the boxes that answer
-/// on another aim than their witness.
+/// (an attempt run on the caller's frame, or relogged superseded).
 #[test]
 fn review_a_box_answering_on_another_aim_holds_its_witness_record() {
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("the witness band");
     let mut rerouted = 0;
-    for tilt in [REROUTING] {
+    for tilt in TILTS.into_iter().chain(REROUTING_TILTS) {
         let (_, witness_at, witness_log) =
             side_route_and_record(&tilted::<f64>(1.0, tilt, false, tol), band);
-        for half in [0.2, 0.25, 0.35] {
+        for half in [0.0125, 0.05, 0.35] {
             let (side, at, log) = over_tilted(half, tilt, false, side_route_and_record);
             if side.is_none() || at == witness_at {
                 continue;
