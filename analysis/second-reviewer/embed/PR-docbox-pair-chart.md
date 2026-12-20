@@ -12,3 +12,28 @@
 - The two were dispatched concurrently on the same frozen head.
 - 08:37Z: main merged into the branch (5c6133f4ca) to clear a one-line conflict: two `mod` lines at the foot of `side_reader_tilted_cap_rows.rs`, both kept. The reviews stay on the frozen head 381e0ee0fb.
 - R1 delivered 2026-12-20T09:36Z: NOT-MERGEABLE-AS-IS (M1 door_bracket across a moved bracket; M2 pair_vertices never written). Verbatim at `PR-docbox-pair-chart/R1-report.md`. Adjudication waits for R2 (concurrent pair).
+- R2 delivered 2026-12-20T10:16Z: APPROVE-WITH-FIXES, with one MAJOR (`door_bracket` across a moved bracket). Verbatim at `PR-docbox-pair-chart/R2-report.md`. Neither report was interrupted or truncated. R1 gives about an hour, R2 about 1 h 40 min.
+- Blind coding: byte **0** (drawn 08:33Z) → **A = R1, B = R2** (even: A = R1).
+  - `A.md` and `B.md` are the two reports with the probe-branch names, shas and R2's clock times removed, and the mutant switch normalised (`REVIEW_MUTANT` → `MUTANT`). Neither names a slot.
+- Correspondence pre-note (the orchestrator's, UNBLINDED, written before the blind coding):
+  - **BILATERAL:**
+    - `door_bracket` across a moved bracket is not an enclosure, and `bracket` drops `settled`'s `moved` guard. R1 M1; R2 M1. Both demonstrated; neither shows a path from `embedded`.
+    - `pair_vertices` is never written: a dead field, and the PR body and the docbox row claim a site that does not exist. R1 M2 (by inspection); R2 m1 (by grep, mutant vacuous). **Severity divergence.**
+    - `met` falls back silently on a miss where `meet_readings` is loud, and rebuilds with `from_bounds`, dropping the decoration. R1 m1 and m2 (demonstrated on a poisoned rim); R2 m2.
+    - The meet is unpinned (pair-alone survives every row), and an unsound narrowing (the pair reading shrunk) survives the end-to-end rows. R1 m3; R2 m3. Both by mutant.
+    - The must-refuse row tests a copy, not `present_plane`: R1 m3 (it copies `along`'s formula); R2 style (the straddle assertion gets easier as the enclosure degrades).
+    - `door_bracket` defaults to None against `LaneBox`'s no-default rule, and should be one read with 9104's `bracket_read`. R1 m4; R2 n6 and style.
+    - No crossing family reached `embedded`. R1 claim 4; R2 m4.
+    - Style:
+      - the convex arm's duplicate chart closure, and `chord_on` still spelling its own (no row for it);
+      - the P2 row's bit-for-bit deferral reason (output stability);
+      - `pair_chart` computing at f64 and Interval only to discard;
+      - the test literals' churn;
+      - the `bounds: quadrature` tag reused.
+  - **UNILATERAL, R1 only:**
+    - NOTE n1: the cure is narrow (a moving V notch and a square slot still refuse on the pair budget);
+    - style: `boundary_for_rows` is a test door in production source; a comment sits on the wrong reset in `posed_boundary`.
+  - **UNILATERAL, R2 only:**
+    - NOTE n2 (unsure): `windows_at` under a motion pairs a moved surface with the stored boundary, so `plane_chart` could meet a stored-frame pair reading with a moved-frame lifted image, if `present_plane` is reached there;
+    - its own fast-set filter hole.
+  - **Tally candidates** (UNILATERAL and MAJOR and demonstrated): none. Both MAJORs are bilateral.
