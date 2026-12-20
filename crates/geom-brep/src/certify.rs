@@ -3162,12 +3162,14 @@ pub struct NurbsLane<T: geom_core::Certifies> {
         Band,
     ) -> Result<(), crate::edge_nurbs::AnalyticRung3Refusal>,
     /// [`NurbsLane::tangent_touch`] at `T`.
-    tangent_touch: fn(
-        &Curve3<T>,
-        (T, T),
-        [(&Surface<T>, bool); 2],
-        Band,
-    ) -> Result<geom_core::Interval, crate::edge_nurbs::AnalyticRung3Refusal>,
+    tangent_touch:
+        fn(
+            &Curve3<T>,
+            (T, T),
+            [(&Surface<T>, bool); 2],
+            Band,
+        )
+            -> Result<crate::edge_nurbs::TouchMargin<T>, crate::edge_nurbs::AnalyticRung3Refusal>,
     /// [`crate::plane_nurbs_incidence`] at `T`.
     incidence: fn(
         &Curve3<T>,
@@ -3651,7 +3653,7 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
         params: (T, T),
         operands: [(&Surface<T>, bool); 2],
         band: Band,
-    ) -> Result<geom_core::Interval, crate::AnalyticRung3Refusal> {
+    ) -> Result<crate::TouchMargin<T>, crate::AnalyticRung3Refusal> {
         (self.tangent_touch)(carrier, params, operands, band)
     }
 
@@ -3823,7 +3825,7 @@ pub trait NurbsLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         params: (T, T),
         operands: [(&Surface<T>, bool); 2],
         band: Band,
-    ) -> Result<geom_core::Interval, crate::AnalyticRung3Refusal>;
+    ) -> Result<crate::TouchMargin<T>, crate::AnalyticRung3Refusal>;
 }
 
 impl<T: geom_core::Certifies> NurbsLaneOf<T> for NurbsLane<T> {
@@ -3866,7 +3868,7 @@ impl<T: geom_core::Certifies> NurbsLaneOf<T> for NurbsLane<T> {
         params: (T, T),
         operands: [(&Surface<T>, bool); 2],
         band: Band,
-    ) -> Result<geom_core::Interval, crate::AnalyticRung3Refusal> {
+    ) -> Result<crate::TouchMargin<T>, crate::AnalyticRung3Refusal> {
         Self::tangent_touch(self, carrier, params, operands, band)
     }
 }
@@ -3911,7 +3913,7 @@ impl<T: Real> NurbsLaneOf<T> for geom_core::NoLane {
         _params: (T, T),
         _operands: [(&Surface<T>, bool); 2],
         _band: Band,
-    ) -> Result<geom_core::Interval, crate::AnalyticRung3Refusal> {
+    ) -> Result<crate::TouchMargin<T>, crate::AnalyticRung3Refusal> {
         match self {}
     }
 }
@@ -6438,13 +6440,22 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             band,
         )
         .map_err(CertifyError::AnalyticRung3)?;
-        decide_residual(
-            "tangent_gap_hull_sup",
-            CertCheck::TangentHull,
-            NOT_A_SAMPLE,
-            Margin::of(touch),
-            band,
-        )?;
+        match touch {
+            crate::TouchMargin::Enclosure(i) => decide_residual(
+                "tangent_gap_hull_sup",
+                CertCheck::TangentHull,
+                NOT_A_SAMPLE,
+                Margin::of(i),
+                band,
+            ),
+            crate::TouchMargin::Scalar(t) => decide_residual(
+                "tangent_gap_hull_sup",
+                CertCheck::TangentHull,
+                NOT_A_SAMPLE,
+                Margin::of(t),
+                band,
+            ),
+        }?;
         // Every interior sample of a tangent edge folded its arm in the
         // loop above or returned its refusal, and there is one. Each
         // arm is `folded_lever_arm`'s, never past a carrier's own

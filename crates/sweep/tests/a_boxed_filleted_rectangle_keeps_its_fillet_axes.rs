@@ -63,7 +63,6 @@ fn rect<T: ArcCarrierScalar>(w: T, r: T, t: Tol) -> Result<ConstructedLoop<T>, P
 }
 
 #[test]
-#[ignore = "the extrude door refuses a fillet's tangent seam over the box (TangentHull); run: cargo nextest run -p sweep -E 'test(/a_boxed_filleted_rectangle_keeps_its_fillet_axes/)' --run-ignored all"]
 fn a_boxed_filleted_rectangle_keeps_its_fillet_axes() {
     let tol = Tol::witness();
     let budget = SymBudget {

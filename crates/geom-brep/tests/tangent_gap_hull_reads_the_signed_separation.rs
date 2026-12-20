@@ -205,7 +205,6 @@ fn a_witness_off_both_surfaces_between_samples_refuses_at_limb_2() {
 /// distance read short (a divisor read too large) leaves `g` outside it.
 #[test]
 fn the_touch_reads_a_gap_at_its_size_on_every_kind() {
-    use geom_core::Bounds;
     let eps = band().zero();
     let g = 1.5 * eps;
     let z = Vec3::new(0.0, 0.0, 1.0);
@@ -277,18 +276,19 @@ fn the_touch_reads_a_gap_at_its_size_on_every_kind() {
         let flat = at(height);
         let s = lane
             .tangent_touch(&carrier, quarter, [(&surface, true), (&flat, true)], band())
-            .unwrap_or_else(|e| panic!("{what}: the touch reads: {e:?}"));
+            .unwrap_or_else(|e| panic!("{what}: the touch reads: {e:?}"))
+            .bracket();
         assert!(
-            s.lo() <= g && g <= s.hi(),
+            s.0 <= g && g <= s.1,
             "{what}: the enclosure [{:e}, {:e}] holds the gap {g:e}",
-            s.lo(),
-            s.hi()
+            s.0,
+            s.1
         );
         assert!(
-            s.hi() > eps,
+            s.1 > eps,
             "{what}: the enclosure [{:e}, {:e}] does not clear ε",
-            s.lo(),
-            s.hi()
+            s.0,
+            s.1
         );
     }
 }

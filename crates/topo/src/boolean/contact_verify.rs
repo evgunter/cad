@@ -683,11 +683,19 @@ fn span_witness<T: Decide + crate::props::AtRestPolicy>(
     let touch = lane
         .tangent_touch(carrier, params, sides, band)
         .map_err(unread)?;
-    match geom_core::k_stats::decide_magnitude_reported(
-        "contact_tangent_touch",
-        Margin::of(touch),
-        band,
-    ) {
+    let decided = match touch {
+        geom_brep::TouchMargin::Enclosure(i) => geom_core::k_stats::decide_magnitude_reported(
+            "contact_tangent_touch",
+            Margin::of(i),
+            band,
+        ),
+        geom_brep::TouchMargin::Scalar(t) => geom_core::k_stats::decide_magnitude_reported(
+            "contact_tangent_touch",
+            Margin::of(t),
+            band,
+        ),
+    };
+    match decided {
         Ok((Magnitude::Zero, margin)) => Ok(margin),
         Ok((Magnitude::Positive, _)) => Err(TangentVerdict::NotCertifiable(
             Uncertified::WitnessUnbounded,
