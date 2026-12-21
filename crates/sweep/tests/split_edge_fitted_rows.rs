@@ -151,7 +151,7 @@ fn widened<T: Real + geom_core::SpanLocate>(n: &NurbsSurface<T>) -> Surface<T> {
     let ku = geom_core::spline::Knots::from(
         KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 3.0, 3.0], 1).unwrap(),
     )
-    .lift(T::from_f64);
+    .fixture_at(T::from_f64);
     let (mut control, mut weights) = (Vec::new(), Vec::new());
     for i in 0..4 {
         for j in 0..nv {

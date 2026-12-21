@@ -11112,7 +11112,7 @@ mod refines_rows {
             .flat_map(|&(x, y, z)| [Point3::new(x, y, z), Point3::new(x, y, z + rise)])
             .map(|p| p.map(Interval::from_f64))
             .collect();
-        let knots = |k: KnotVector| Knots::from(k).lift(Interval::from_f64);
+        let knots = |k: KnotVector| Knots::from(k).fixture_at(Interval::from_f64);
         Surface::Nurbs(Arc::new(
             NurbsSurface::new(knots(ku), knots(kv), control, vec![Interval::one(); 2 * n]).unwrap(),
         ))
@@ -11153,8 +11153,8 @@ mod refines_rows {
         let kv = || Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap());
         let wall = Surface::Nurbs(Arc::new(
             NurbsSurface::new(
-                kv().lift(Interval::from_f64),
-                kv().lift(Interval::from_f64),
+                kv().fixture_at(Interval::from_f64),
+                kv().fixture_at(Interval::from_f64),
                 vec![
                     at(1.0, -1.0, 0.0),
                     at(1.0, 1.0, 1.0),
@@ -11508,7 +11508,7 @@ mod support_rows {
             .map(|p| p.map(Interval::from_f64))
             .collect();
         let one = Interval::one();
-        let knots = |k: KnotVector| Knots::from(k).lift(Interval::from_f64);
+        let knots = |k: KnotVector| Knots::from(k).fixture_at(Interval::from_f64);
         Surface::Nurbs(Arc::new(
             NurbsSurface::new(
                 knots(ku),
