@@ -135,7 +135,8 @@ pub mod order;
 pub mod pair_section;
 /// REVIEW PROBE (not for merge): `Sweeper::settle`'s shift, in thousandths of the escalation edge.
 #[doc(hidden)]
-pub static REVIEW_SETTLE_SHIFT_MILLI: core::sync::atomic::AtomicI64 = core::sync::atomic::AtomicI64::new(0);
+pub static REVIEW_SETTLE_SHIFT_MILLI: core::sync::atomic::AtomicI64 =
+    core::sync::atomic::AtomicI64::new(0);
 pub mod patch_bound;
 pub mod patch_carrier;
 pub mod pcurve;

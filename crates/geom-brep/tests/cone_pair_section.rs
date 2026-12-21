@@ -3199,13 +3199,13 @@ fn review_one(
             );
         }
     }
-    let verdict = |tag: &str, list: &[geom_brep::SectionComponent<f64>]| {
-        match catch_unwind(AssertUnwindSafe(|| {
+    let verdict = |tag: &str, list: &[geom_brep::SectionComponent<f64>]| match catch_unwind(
+        AssertUnwindSafe(|| {
             cut_ends_meet_the_marchs_ends(what, (a, b), region, &carried, list);
-        })) {
-            Ok(()) => format!("HELPER[{tag}]: GREEN\n"),
-            Err(e) => format!("HELPER[{tag}]: RED: {}\n", review_msg(e)),
-        }
+        }),
+    ) {
+        Ok(()) => format!("HELPER[{tag}]: GREEN\n"),
+        Err(e) => format!("HELPER[{tag}]: RED: {}\n", review_msg(e)),
     };
     out += &verdict("as listed", listed);
     if helper_mutants {
@@ -3234,7 +3234,10 @@ fn review_one(
                     .normalize();
                 moved[0].cut_ends = Some([e[0] + t * (mult * esc), e[1]]);
             }
-            out += &verdict(&format!("a cut end moved {mult} K-eps along the section"), &moved);
+            out += &verdict(
+                &format!("a cut end moved {mult} K-eps along the section"),
+                &moved,
+            );
             let mut moved = listed.to_vec();
             if let Some(e) = moved[0].cut_ends {
                 let t = geom_brep::implicit_gradient(a, e[0])
@@ -3242,7 +3245,10 @@ fn review_one(
                     .normalize();
                 moved[0].cut_ends = Some([e[0] + t * (-mult * esc), e[1]]);
             }
-            out += &verdict(&format!("a cut end moved -{mult} K-eps along the section"), &moved);
+            out += &verdict(
+                &format!("a cut end moved -{mult} K-eps along the section"),
+                &moved,
+            );
         }
     }
     out
