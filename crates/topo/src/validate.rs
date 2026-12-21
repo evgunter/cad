@@ -13542,13 +13542,13 @@ fn embedding_refusal_words(refusal: &crate::clearance::EngineRefusal) -> Cow<'st
         } => "the search for a point of a face clear of the other could not halve a cell".into(),
         R::Budget {
             stop:
-                CellBudget::VertexAloneSplits {
-                    max_vertex_alone_splits,
+                CellBudget::VertexAloneDepth {
+                    max_vertex_alone_depth,
                 },
             ..
         } => format!(
-            "the question split {max_vertex_alone_splits} cell pairs beside a vertex their faces \
-             share alone, that route's budget"
+            "a cell pair of two faces that share a vertex alone was split \
+             {max_vertex_alone_depth} times, that pair's depth budget"
         )
         .into(),
         R::Unsupported { carrier, .. } => format!("the engine does not read {carrier}").into(),

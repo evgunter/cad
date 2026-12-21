@@ -39,6 +39,7 @@ fn report(body: &topo::AtRestBody<f64>) -> topo::clearance::EmbeddingReport {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 65_536,
             max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
+            max_vertex_alone_depth: topo::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
         },
     )
 }

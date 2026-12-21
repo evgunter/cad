@@ -1,7 +1,7 @@
 ---
 id: a-pair-sharing-a-vertex-alone-routed-to-the-certificate-cannot-be-told-a-touch-away-from-it
 kind: issue
-title: Beside a vertex two faces share alone, the certificate's walk does not end: the gate's untied span and slit rows refuse on the pair budget, and main's slotted pyramid runs past 2.75 h at 1e-12
+title: Two faces that share a vertex alone: the certificate's walk on their pair now ends at a depth cap, and the gate's untied span and slit rows and main's slotted pyramid stay refused
 status: open
 opened: 2026-12-21
 priority: P1
@@ -43,7 +43,8 @@ condition put back on the merge, all 28 `record_ties` rows pass.
 `topo clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier`
 (main's, absent on the gate) at 1e-12 runs past 9,960 s on the merge (the
 kernel job's 1e-12 leg was stopped at the 6 h cap with it running), the
-certificate splitting beside the apex. With the gate's condition it ends in
+certificate splitting beside the apex (now bounded: see "The bound"
+below). With the gate's condition it ends in
 6 s told `BoundaryMeetsItself` at `4v1 × 8v1`: a crossing told of a valid
 slotted pyramid, which is what PR 9557 exists to prevent. At the default
 ε it is refused either way (`Uncertified { 3v1, 6v1, Vertex(9v1),
@@ -70,14 +71,13 @@ Bound that route. It wants a reading that ends, either
   does not make today, so the untied rows read `BoundaryMeetsItself` again.
 
 **The pyramid's time is the gate's.** On main `1f6c5958fc` at 1e-12 (local,
-dev) the row passes in 0.08 s; main's nightly ran it at the default ε in
-0.02 s. On the merge, main's routing and the gate's at-rest finish
-together make the hours.
+dev profile) the row passes in 0.08 s; main's nightly ran it at the default
+ε in 0.02 s. Main's finish asks no embedding question (traced below), so
+that is the row's own pair asks alone; on the merge the gate's at-rest
+finish asks the whole body, and main's routing made that ask take hours.
 
-The pyramid row is in the slow set (`.config/nextest.toml`) until this is
-fixed, so the kernel job finishes inside its cap. The slow-set job runs
-it at the default ε only, where it refuses in about 6 s; the nightly's
-1e-12 shards, which take the slow set, still meet it. It blocks the gate's landing. The probes are kept with the lane, not
+The pyramid row is in the slow set (`.config/nextest.toml`), red: its
+fixture's finish is refused at every ε but 1e-6 (traced below). It blocks the gate's landing. The probes are kept with the lane, not
 committed.
 
 ## The span prototype, parked (2026-12-21)
@@ -142,26 +142,55 @@ issue.
 
 ## The bound (2026-12-21, `embedgate/vertex-alone-walk`)
 
-The route has a named cap now, `CellBudget::VertexAloneSplits`
-(`clearance::MAX_VERTEX_ALONE_SPLITS`, 1,024). It is charged on each
-split of a cell pair routed beside a vertex its faces share alone, read
-before the pair splits, and refuses `Budget { VertexAloneSplits }`. It is
-a cap beside the question's bound on work (`max_decisions`), not that
-bound. A workspace fast-set probe at the default ε sized it: the most any
-built body's walk spends on the route is under 512 (the three-lune ball
-turned inside out), and the constant is twice that. The walks that spend
-more, up to the pair budget, are of bodies the gate refuses, or of rows
-that read any refusal as not embedded.
+A cell pair of two faces that share a vertex alone, routed to the
+certificate, has a depth cap now: `Budgets::max_vertex_alone_depth`
+(`clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH`, 56), read against the pair's
+own split count as `CUSP_DEPTH` is, inside `Walk::split` after the depth
+floor and before the pair budget. Past it the pair refuses
+`Budget { VertexAloneDepth }`. It caps how fine the walk reads such a
+pair, not its work: the question's one bound on work stays
+`max_decisions` (DESIGN's per-question constant, PR 9475). A per-walk
+split count was tried first and dropped: it was a second bound on work,
+and it would refuse a faceted body whose many vertex-alone pairs are
+each benign.
 
-With it (local, CI's build settings):
+**The probe that sized it.** The walk records the deepest such pair it
+split or refused (`CellReceipt::vertex_alone_deepest`). Over the
+workspace's fast set, at CI's build settings (opt 1, test crates at
+opt 0), with the cap out of reach, the deepest such pair any walk ending
+unrefused reached:
 
-- the pyramid at 1e-12 refuses `Budget { VertexAloneSplits 1024 }` on
-  `4v1 × 8v1` in 1.1 s;
-- the default ε and 1e-9 refuse as before in about 1 s, and 1e-6 passes;
-- the four untied `record_ties` rows fail in 0.1–0.2 s each, held red by
-  this issue pending Ev.
+| ε | unrefused walks | refused walks |
+|---|---|---|
+| default | 25 (`crossing_equal_rods::the_bisector_lever_is_the_other_planes_factor_at_forty_sixty_and_a_hundred_and_twenty_degrees`) | 78 |
+| 1e-12 | 25 (the same row) | 78 |
+| 1e-6 | 45 (`join_pierce_runs_sweep::a_near_tangent_two_run_pierce_builds_with_edges_in_band_only_at_its_copies`) | 80 |
 
-The pyramid stays in the slow set, about 1 s against the fast set's bar.
+56 stands eleven past the deepest. The slow set was not probed. With the
+cap out of reach, the fast set's failures at the default ε were the same
+64 as before the change.
+
+With it (local, CI's build settings, the rows asked alone):
+
+- the pyramid at 1e-12 refuses `Budget { VertexAloneDepth 56 }` on the
+  walls `3v1 × 6v1` in 13 s; with the cap out of reach it refuses at the
+  depth floor in 34 s, its deepest vertex-alone pair at 60;
+- the pyramid at the default ε and 1e-9 refuses as before
+  (`Uncertified { 3v1, 6v1, Vertex(9v1), Departure }`) in about 1.4 s, and
+  passes at 1e-6;
+- the four untied `record_ties` rows refuse `Budget { Pairs 65536 }` in
+  9–24 s, a walk that wide reaching the pair budget before any one pair
+  reaches the cap.
+
+**Open: the cap breaks a slow-set row at 1e-6.**
+`record_ties::a_line_crossing_a_drums_rim_is_cut_there_and_refused_typed_at_the_shared_vertex`
+(in the slow set, so not in the probe) passes at 1e-6 with the cap out of
+reach (1.9 s), and at 56 is refused `Budget { VertexAloneDepth 56 }` on
+`3v1 × 5v1` before its typed refusal: its walk reaches a vertex-alone pair
+76 splits deep first. A pair's split count is held near twice the cell
+depth floor (`Budgets::max_cell_depth`, 40) by that floor, so a cap that
+spares this row (77 or more) stops about where the floor already does.
+
 
 Why the whole-body ask cannot certify a slotted pyramid at the default ε
 is the next unit. The fixture stays as it is: it is main's valid body, and
