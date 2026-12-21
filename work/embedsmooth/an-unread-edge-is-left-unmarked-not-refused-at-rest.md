@@ -2,7 +2,7 @@
 id: an-unread-edge-is-left-unmarked-not-refused-at-rest
 kind: issue
 title: An edge no means reads is left unmarked, not refused at rest
-status: dispatched
+status: open
 opened: 2026-12-20
 priority: P1
 cost: H
@@ -40,3 +40,26 @@ census logs in `.../census/run2/`), 28 kernel rows and 1 demo go red:
 **Done when** the reader reads these creases, the refusal lands with
 C7's paragraph (taken out of PR 9374 at 30336892f3), and no demo
 breaks, or at most two, each filed P0 (Ev's threshold on 9374).
+
+**Landed in 9707.** The reader's readings landed without the refusal:
+- creases at the enclosure scalars, their arms read off a chart's
+  bracketed cells and its carrier's middle box;
+- most pinned-corner and collapsed-side lofts: an identically vanishing
+  sine touches, an end's exactly-zero lower orders are conceded, a cell
+  whose net lies exactly in one plane bends nowhere, and an edge that
+  reads no arm whole is read in pieces;
+- the three `edge_contact` rows: two analytic faces along a spline
+  carrier, read per knot span, and a chart's arc rows.
+
+The refusal itself is kept as a patch,
+`/root/.local/share/cad-work/unread-refusal/refusal-at-rest-v2.patch`
+(the inverse of PR 9707's commit `f8b260f538`).
+
+**Blocked on** these rows, each red under the refusal:
+- `a-ruled-walls-collapsed-corner-reads-no-crossing-arm` (the ruled
+  collapsed corner, and the same corner at `Interval`)
+- `the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex`
+- `rational-lens-walls-crossings-are-unread-at-interval`
+- `a-plane-cut-near-a-cone-apex-is-refused-at-rest-at-eps-1e-6`
+- `the-slow-sets-elbows-and-full-turn-pinned-vertex-are-refused-at-rest`
+- `the-skinned-scenes-twisted-loft-is-refused-at-rest-its-arms-unread`

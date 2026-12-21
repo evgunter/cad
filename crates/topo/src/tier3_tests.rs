@@ -2684,10 +2684,9 @@ fn kissing_cylinder_pillow(
 ///
 /// Every settled wedge is legal — the two ends included, because the
 /// fold hands one out only over a jet-determinate tangency — and the
-/// lamina, every mixed edge and an edge the whole-edge reader leaves
-/// unread are what refuse. A crease refuses only a conventional
-/// description; a wrap edge is marked a seam by kind wherever its wedge
-/// settled.
+/// lamina and every mixed edge are what refuse. A crease refuses only a
+/// conventional description; a wrap edge is marked a seam by kind
+/// wherever its wedge settled.
 #[test]
 fn wedge_reading_table() {
     use crate::validate::ContactMark as M;
@@ -2775,29 +2774,6 @@ fn wedge_reading_table() {
         ),
         "a lamina is refused"
     );
-    // An edge whose class no whole-edge means decides refuses at rest as
-    // a kernel limit, wrap or not, and earns no mark.
-    let band = geom_core::Band::new(1e-9, 1.2e-9).unwrap();
-    let cause = geom_brep::edge_wedge::zero_end_stop(band).diag();
-    let unread = V::InBand(geom_brep::WedgeEscalation::at(
-        geom_brep::WedgeRung::Span,
-        cause,
-    ));
-    for wrap in [false, true] {
-        let (mark, finding) = read(unread, wrap, false);
-        assert_eq!(mark, M::Unmarked, "an unread edge, wrap {wrap}");
-        let Some(
-            finding @ ValidationError::SliverDihedral {
-                check: crate::validate::WedgeCheck::Span,
-                ..
-            },
-        ) = finding
-        else {
-            panic!("an unread edge refuses at its span check, wrap {wrap}: {finding:?}");
-        };
-        let text = finding.render(geom_brep::recourse::Reading::AtRest);
-        assert!(text.ends_with(geom_core::NOT_YET_ENDING), "{text}");
-    }
     for (stations, ending) in [
         (
             MixedStations::Sign {
@@ -4484,8 +4460,8 @@ fn check_1_names_a_described_net_carrying_poison_at_interval() {
         })
         .collect();
     let net = NurbsSurface::new(
-        Knots::from(kv.clone()).lift(Real::from_f64),
-        Knots::from(kv).lift(Real::from_f64),
+        Knots::from(kv.clone()).fixture_at(Real::from_f64),
+        Knots::from(kv).fixture_at(Real::from_f64),
         control,
         vec![Real::one(); 4],
     )

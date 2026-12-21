@@ -665,7 +665,7 @@ fn cell_forms(cell: &PatchCell) -> Option<FundamentalForms<Interval>> {
 /// sector, where the cell bound reads no curvature (the normal not
 /// bounded from zero at the collapsed side) though there is none.
 fn flat_cell(net: &geom::surfaces::NurbsSurface<f64>, cell: &PatchCell) -> bool {
-    let mid = |(lo, hi): (f64, f64)| lo + (hi - lo) * 0.5;
+    let mid = geom_core::bracket_mid::<f64>;
     let Some(window) = net.window_at(mid(cell.u), mid(cell.v)) else {
         return false;
     };
@@ -957,7 +957,7 @@ impl ChartArmCells {
             })
             .collect::<Option<_>>()
             .ok_or(ChartArmRefusal::Poisoned)?;
-        let centre = |(lo, hi): (f64, f64)| lo + (hi - lo) * 0.5;
+        let centre = geom_core::bracket_mid::<f64>;
         // The points read where every knot and weight is one point; each
         // control point is then put at its box's centre.
         let mid = net.certified_points().map_points_indexed(|i, _| {

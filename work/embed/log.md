@@ -2254,3 +2254,20 @@ still calls the bar less the ring untraced — the carrier moves it.
   - The change: `on_vertex` measured a corner's vertex gap by the sum of the levered axes, which rejected gaps of 0.78 to 0.96 ε. It now measures the gap with the chart's first fundamental form: the length of the partials, over the enclosure, applied to the gap. The strut's unions become `Embedded` through their seam vertex in all 6 poses.
   - **Review tier: dual, letter H** (a concurrent pair on the frozen head the lane reports). Reason: the change is a certificate's metric at a vertex, the bound that lets a corner be decided on the vertex. If the length is too small, the certificate accepts a corner that is not on the vertex, and that is a silent wrong `Embedded`.
 
+## 2026-12-21 00:15Z — the moving corner's part 2 to review; the near-vertex sliver ruled (orchestrator)
+
+- **The moving corner, part 2** (`embed/moving-corner-anchored`): built at 718934115d.
+  - The notch, the slot and the round hole's asks 11 and 17 read `Embedded` at Interval in 0.14–0.16 s. On main they hit the budget.
+  - Each two-fact read is decided through the composed sum of the recorded residuals, (A) as ruled.
+  - The frame's part is read per member, and refuses by name where the frame's rounding is not zero.
+  - The probes found a fix: a corner is spelled from what its pair shares only where tier 3 holds both edges' end pins at the vertex, and otherwise from the read edge's end, as on main.
+  - The DESIGN order-zero means sentence changes with the code. It came from 0287786c09, the fix pass of PR 9666, not from Ev.
+- **Ruled (unilateral): the sliver near the vertex is listed as an ε concession, not closed now.**
+  - Within (|ψ(c)| + r)/sin α of the vertex, a wedge point may lie past the separator by |ψ(c)| + r: two residuals, each decided at the band.
+  - The alternative was to add r to the corner's recorded sum. It would undecide every one-fact read that a point scalar settles at f64 today, and it would leave untouched the value read's sliver, which predates this unit.
+  - Whether a vertex's concession should be held to one band stays an open row.
+  - **Review tier: dual, letter H** (a concurrent pair on the frozen head the lane reports).
+    - Reason: the unit adds a certificate read that decides a corner by summing two recorded residuals, each counted by how it was decided.
+    - It also changes which point a corner is spelled from.
+    - If a kind were miscounted, or the origin chosen where the pins do not hold, a corner off the separator would be signed. That is a silent wrong `Embedded`.
+

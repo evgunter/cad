@@ -653,11 +653,18 @@ fn span_extent(kv: &KnotVector, span: usize) -> (f64, f64) {
 /// its first point, `offset_fit` its whole patch about the control
 /// net's bbox midpoint.
 fn comp_nets(n: &NurbsSurface<f64>) -> TensorChannels<'_, 3> {
+    nets_at(n, |k| {
+        let p = n.control()[k];
+        [p.x, p.y, p.z].map(Interval::point)
+    })
+}
+
+/// `n`'s knot vectors carrying, at each control index, `at` of its
+/// row-major position `iu·nv + iv` (the net's own layout).
+fn nets_at(n: &NurbsSurface<f64>, at: impl Fn(usize) -> [Interval; 3]) -> TensorChannels<'_, 3> {
     let nv = n.knots_v_f64_interim().control_count();
     TensorChannels::from_fn(n.knots_u_f64_interim(), n.knots_v_f64_interim(), |i, j| {
-        // Row-major layout: control[iu·nv + iv] — the net's own.
-        let p = n.control()[i * nv + j];
-        [p.x, p.y, p.z].map(Interval::point)
+        at(i * nv + j)
     })
 }
 
@@ -876,10 +883,7 @@ pub(crate) fn integral_cells_enclosing(
     if n.constant_weight().is_none() {
         return Ok(None);
     }
-    let nv = n.knots_v_f64_interim().control_count();
-    let nets = TensorChannels::from_fn(n.knots_u_f64_interim(), n.knots_v_f64_interim(), |i, j| {
-        control[i * nv + j]
-    });
+    let nets = nets_at(n, |k| control[k]);
     if splits > 1 {
         integral_cells_on(&refine_split(&nets, splits)?)
     } else {
