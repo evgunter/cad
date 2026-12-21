@@ -248,7 +248,6 @@ fn the_keel_at_the_tip_keeps_no_tie_and_refuses_nothing_there() {
                 max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 1 << 16,
                 max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
-                max_vertex_alone_depth: topo::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
             },
         )
         .verdict;

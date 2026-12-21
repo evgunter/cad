@@ -46,7 +46,6 @@ pub fn assert_holds(what: &str, body: &Body<f64>, (cap, wall): (FaceKey, FaceKey
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 8192,
             max_decisions: pncad::topo::clearance::DEFAULT_MAX_DECISIONS,
-            max_vertex_alone_depth: pncad::topo::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
         },
     };
     // No candidate is witnessed: the pair's verdict is the certificate's.

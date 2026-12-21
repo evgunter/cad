@@ -568,7 +568,6 @@ fn the_near_horn_band_pair_is_embedded_within_a_small_budget() {
         max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 4096,
         max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
-        max_vertex_alone_depth: topo::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
     };
     for (what, d, kind) in [
         ("past the escalate, outside", 2.0 * e, "torus"),
@@ -652,7 +651,6 @@ fn a_torus_band_copy_crossing_beside_its_rim_reads_its_crossing_there() {
         max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 65_536,
         max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
-        max_vertex_alone_depth: topo::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
     };
     let of = topo::geometric(&body, tol).unwrap_or_else(|findings| {
         panic!("tier 3 refuses the body, so it is not asked: {findings:?}")

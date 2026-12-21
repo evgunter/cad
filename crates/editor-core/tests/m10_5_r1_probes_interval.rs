@@ -676,7 +676,6 @@ fn degenerate_queries_land_in_an_arm_with_a_holding_receipt() {
             max_cell_pairs: pairs,
             max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
             max_cell_depth: depth,
-            max_vertex_alone_depth: topo::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
         },
         ..ClearanceConfig::default()
     };

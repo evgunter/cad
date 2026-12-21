@@ -224,27 +224,6 @@ fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
         budget(CellBudget::Resolution).payload(),
         "Resolution first=FaceKey(null) second=FaceKey(null)"
     );
-    let alone = budget(CellBudget::VertexAloneDepth {
-        max_vertex_alone_depth: 3,
-    });
-    assert_eq!(
-        alone.to_string(),
-        "a cell pair of face FaceKey(null) of the first side and face FaceKey(null) of the \
-         second side, two faces that share a vertex alone, is still undecided after 3 splits, \
-         that pair's depth budget"
-    );
-    assert_eq!(
-        topo::ValidationError::EmbeddingUncertified {
-            refusal: alone,
-            width: topo::clearance::BlockingWidth::Cell,
-        }
-        .to_string(),
-        format!(
-            "whether the boundary meets itself is undecided: a cell pair of two faces that share \
-             a vertex alone was split 3 times, that pair's depth budget. {}",
-            geom_core::KERNEL_LIMIT_RECOURSE
-        )
-    );
     let sliver = EngineRefusal::Sliver {
         predicate: "clearance_margin",
         a: k,

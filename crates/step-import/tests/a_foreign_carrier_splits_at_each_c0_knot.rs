@@ -265,7 +265,6 @@ fn a_knot_vertex_nothing_else_meets_survives_the_closing_join() {
             max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 65_536,
             max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
-            max_vertex_alone_depth: topo::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
         },
     );
     assert_eq!(
@@ -570,7 +569,6 @@ fn a_trim_crossing_the_knot_line_four_times_imports_in_three_pieces() {
             max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 65_536,
             max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
-            max_vertex_alone_depth: topo::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
         },
     );
     assert_eq!(

@@ -140,7 +140,6 @@ fn quarters_part(path: &str, motion: Option<Isometry<f64>>) {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 4_096,
             max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
-            max_vertex_alone_depth: topo::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
         },
     };
     let (mut pole_only, mut edge_sharing) = (0, 0);
@@ -198,7 +197,6 @@ fn a_spline_dome_is_embedded_whole() {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 65_536,
                 max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
-                max_vertex_alone_depth: topo::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
             },
         )
         .verdict;

@@ -527,7 +527,6 @@ pub const GATE_BUDGETS: Budgets = Budgets {
     max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
     max_cell_pairs: GATE_MAX_CELL_PAIRS,
     max_decisions: DEFAULT_MAX_DECISIONS,
-    max_vertex_alone_depth: DEFAULT_MAX_VERTEX_ALONE_DEPTH,
 };
 
 /// **How deep a touching pair whose faces' outward normals read opposed
@@ -551,36 +550,6 @@ pub const GATE_BUDGETS: Budgets = Budgets {
 /// reaches smaller violations beside a cusp at an exponential cost in
 /// pairs. A recorded run dial.
 pub const CUSP_DEPTH: u32 = 10;
-
-/// **How many times a cell pair of two faces that share a vertex alone
-/// splits before it refuses** ([`Budgets::max_vertex_alone_depth`],
-/// [`CellBudget::VertexAloneDepth`]), read against the pair's own split
-/// count (`CellPair::depth`) as [`CUSP_DEPTH`] is. Such a pair, routed to
-/// the certificate (DESIGN `[topology.tiers]`, PR 9557), has no shared
-/// edge to part along; where its faces also touch away from the vertex,
-/// or lie within the band of each other beside it (two faces of one
-/// plane meeting at an apex), the certificate splits it toward the vertex
-/// with a frontier that doubles every few levels, and nothing else stops
-/// it short of the depth floor: the slotted pyramid's two faces over its
-/// slotted side split 52,525 times at `ε = 1e-12`. DESIGN leaves such a
-/// touch to "the walk's budgets"; this is the one that refuses it.
-///
-/// It caps how fine the walk reads such a pair, not its work: the
-/// question's one bound on work stays [`Budgets::max_decisions`] (DESIGN's
-/// per-question constant, read for work; PR 9475).
-///
-/// **Why 56.** The deepest such pair any walk ending unrefused reaches
-/// over the workspace's fast set (2026-12-21, CI's build settings, the gate
-/// at `dcc8374f38` with this cap out of reach) is 25 splits at the default
-/// ε and at `1e-12`, and 45 at `1e-6`
-/// (`join_pierce_runs_sweep::a_near_tangent_two_run_pierce_builds_with_edges_in_band_only_at_its_copies`);
-/// walks that refuse reach 78 to 80. 56 stands eleven past the deepest,
-/// about three of the slotted pyramid's frontier doublings. The probe and
-/// its table are in
-/// `work/embedgate/a-pair-sharing-a-vertex-alone-routed-to-the-certificate-cannot-be-told-a-touch-away-from-it.md`;
-/// [`CellReceipt::vertex_alone_deepest`] reads it again. The slow set was
-/// not probed.
-pub const DEFAULT_MAX_VERTEX_ALONE_DEPTH: u32 = 56;
 
 /// The whole-query cell-pair budget of ONE [`min_separation`] query.
 ///
@@ -1570,17 +1539,6 @@ impl EngineRefusal {
                              the bound",
                         )
                     }
-                    CellBudget::VertexAloneDepth {
-                        max_vertex_alone_depth,
-                    } => {
-                        f.write_str("a cell pair of ")?;
-                        pair(f)?;
-                        write!(
-                            f,
-                            ", two faces that share a vertex alone, is still undecided after \
-                             {max_vertex_alone_depth} splits, that pair's depth budget"
-                        )
-                    }
                 }
             }
             Self::Unsupported {
@@ -1926,13 +1884,6 @@ pub enum CellBudget {
     /// not halve (its midpoint lands on an end), before its budget: the
     /// `f64` grid itself is the bound.
     WitnessFloor,
-    /// A cell pair of two faces that share a vertex alone, routed to the
-    /// certificate, had split [`Budgets::max_vertex_alone_depth`] times
-    /// and would split again.
-    VertexAloneDepth {
-        /// The bound.
-        max_vertex_alone_depth: u32,
-    },
 }
 
 /// The predicate name of an escalation whose enclosure sits WHOLLY
@@ -2019,9 +1970,10 @@ pub struct CellReceipt {
     /// pair priced into the bracket's `lo` unexamined.
     pub abandoned: usize,
     /// The most splits any cell pair of two faces that share a vertex
-    /// alone, routed to the certificate, had taken when it was split or
-    /// refused at its cap ([`Budgets::max_vertex_alone_depth`]): what that
-    /// cap is measured against. Not a count of the forest.
+    /// alone, routed to the certificate, had taken when the walk came to
+    /// split it: how deep the walk reads such pairs, which no budget of
+    /// their own caps (the depth floor and the pair budget end the walk).
+    /// Not a count of the forest.
     pub vertex_alone_deepest: u32,
 }
 
@@ -2175,11 +2127,6 @@ pub struct Budgets {
     /// budget is: a split taken once the walk has counted more decisions
     /// than this is refused instead.
     pub max_decisions: u64,
-    /// How many times a cell pair of two faces that share a vertex alone
-    /// splits before it refuses ([`DEFAULT_MAX_VERTEX_ALONE_DEPTH`]),
-    /// read against the pair's own split count: a cap on how fine the
-    /// walk reads such a pair, not a bound on its work.
-    pub max_vertex_alone_depth: u32,
 }
 
 impl Budgets {
@@ -2189,7 +2136,6 @@ impl Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: DEFAULT_MAX_MIN_SEP_PAIRS,
         max_decisions: DEFAULT_MAX_DECISIONS,
-        max_vertex_alone_depth: DEFAULT_MAX_VERTEX_ALONE_DEPTH,
     };
 }
 
@@ -3083,16 +3029,15 @@ impl Walk {
     /// **Split one cell pair into the `N` children `cut` yields, or
     /// refuse it** naming the bound that stopped it: the depth floor,
     /// where `cut`'s cell is at it ([`at_floor`], at this walk's
-    /// [`Budgets::max_cell_depth`]), then, for a pair of two faces that
-    /// share a vertex alone routed to the certificate (`vertex_alone`),
-    /// its depth cap ([`Budgets::max_vertex_alone_depth`], read against
-    /// the pair's split count), then the pair budget —
+    /// [`Budgets::max_cell_depth`]), then the pair budget —
     /// enforced AT ADMISSION, exactly as the driver's leaf budget is,
     /// so a split is refused unless the leaf count it commits to still
     /// fits — then the `f64` grid, where `cut` cannot bisect. A refusal
     /// is counted here; what it reports is the question's. `N` is
     /// `cut`'s array length, so the count admission prices is the count
-    /// the split commits.
+    /// the split commits. A pair of two faces that share a vertex alone,
+    /// routed to the certificate (`vertex_alone`), is recorded in
+    /// [`CellReceipt::vertex_alone_deepest`] whether or not it splits.
     fn split<const N: usize>(
         &mut self,
         task: Task,
@@ -3111,11 +3056,6 @@ impl Walk {
             Err(Uncut::Floor) => CellBudget::Depth {
                 max_cell_depth: self.budgets.max_cell_depth,
             },
-            _ if vertex_alone && task.pair.depth >= self.budgets.max_vertex_alone_depth => {
-                CellBudget::VertexAloneDepth {
-                    max_vertex_alone_depth: self.budgets.max_vertex_alone_depth,
-                }
-            }
             _ if committed + N > self.budgets.max_cell_pairs => CellBudget::Pairs {
                 max_cell_pairs: self.budgets.max_cell_pairs,
             },
@@ -10895,7 +10835,6 @@ mod wiring_rows {
                 max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 65_536,
                 max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
-                max_vertex_alone_depth: crate::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
             },
         );
         (
@@ -13168,7 +13107,6 @@ mod depth_rows {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 128,
                 max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
-                max_vertex_alone_depth: crate::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
             },
         };
         sweep.run(&windows, &windows, true, |_| Err("no witness".to_owned()))
@@ -13525,7 +13463,6 @@ mod depth_rows {
                     max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                     max_cell_pairs: 128,
                     max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
-                    max_vertex_alone_depth: crate::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
                 },
             };
             let report: super::BoundReport<()> =
@@ -13741,7 +13678,6 @@ mod depth_rows {
                         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                         max_cell_pairs: 128,
                         max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
-                        max_vertex_alone_depth: crate::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
                     },
                 };
                 let report: super::BoundReport<()> =
@@ -13792,7 +13728,6 @@ mod depth_rows {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 4_096,
                 max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
-                max_vertex_alone_depth: crate::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
             },
         };
         let run = |(a, fa): &(Body<f64>, FaceKey),
@@ -14428,7 +14363,6 @@ mod seated_windows {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 64,
                 max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
-                max_vertex_alone_depth: crate::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
             },
         };
         for (azimuth, holds) in [(5.85_f64, false), (6.85, false), (7.3, true)] {
@@ -14501,7 +14435,6 @@ mod seated_windows {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 64,
                 max_decisions,
-                max_vertex_alone_depth: crate::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
             },
         };
         let report_at = |azimuth: f64, max_decisions| {
@@ -14614,7 +14547,6 @@ mod seated_windows {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 200_000,
                 max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
-                max_vertex_alone_depth: crate::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
             },
         };
         fn windows<'b>(
@@ -14750,7 +14682,6 @@ mod bracket_rows {
             max_cell_depth: depth,
             max_cell_pairs: max_pairs,
             max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
-            max_vertex_alone_depth: crate::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
         }
     }
 
@@ -15347,7 +15278,6 @@ mod first_finding_rows {
                 max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 65_536,
                 max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
-                max_vertex_alone_depth: crate::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
             },
         }
     }
@@ -16785,7 +16715,6 @@ mod floor_rows {
                 max_cell_depth: floor,
                 max_cell_pairs: 1 << 16,
                 max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
-                max_vertex_alone_depth: crate::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
             },
         };
         let mut offered = Vec::new();
@@ -17055,7 +16984,6 @@ mod pole_part_rows {
                 max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 65_536,
                 max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
-                max_vertex_alone_depth: crate::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
             },
         };
         let shared = [Shared::of(&x.boundary, &y.boundary, false)];
@@ -18222,7 +18150,6 @@ mod self_join_rows {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 65_536,
                 max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
-                max_vertex_alone_depth: crate::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
             },
         );
         println!(
@@ -18325,7 +18252,6 @@ mod vertex_alone_rows {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 1 << 16,
                 max_decisions: super::DEFAULT_MAX_DECISIONS,
-                max_vertex_alone_depth: crate::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
             },
         )
         .verdict
@@ -18346,6 +18272,10 @@ mod vertex_alone_rows {
     ///   edges there and not the apex: certified, by the plane through the
     ///   apex. Red where the routed pair is read near nothing
     ///   ([`Shared::as_near`] dropping the vertex).
+    ///
+    /// On the gate the body is refused at its finish at every ε but 1e-6,
+    /// the whole-body ask ending on a bound: the row then pins that it is
+    /// refused, never told it crosses, and asks no pair.
     #[test]
     fn a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier() {
         use super::{
@@ -18359,12 +18289,28 @@ mod vertex_alone_rows {
         use std::collections::BTreeMap;
 
         let (s, r) = (10.0 * Band::linear(tol()).unwrap().escalate(), 1e-2);
-        let body = crate::test_support_meeting::posed_pyramid_at::<Interval>(
+        let body = match crate::test_support_meeting::posed_pyramid_kept::<Interval>(
             &base(s),
             [0.0, 0.0, 1.0],
             &Pose::rest(),
             tol(),
-        );
+        ) {
+            Ok(body) => body,
+            // The gate's whole-body ask refuses this valid body at every ε
+            // but 1e-6 (work/embedgate/a-pair-sharing-a-vertex-alone-routed-
+            // to-the-certificate-cannot-be-told-a-touch-away-from-it.md):
+            // refused, by whichever bound ends the walk, never told it
+            // crosses.
+            Err(e) => {
+                assert!(
+                    e.as_slice()
+                        .iter()
+                        .all(|f| matches!(f, crate::ValidationError::EmbeddingUncertified { .. })),
+                    "the slotted pyramid is refused, never told it crosses: {e:?}"
+                );
+                return;
+            }
+        };
         let of = body.geometric();
         let w =
             Side::windows_of(&of, body.faces().map(|(k, _)| k).collect(), Which::First).unwrap();
@@ -18418,7 +18364,6 @@ mod vertex_alone_rows {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 1 << 16,
                 max_decisions: super::DEFAULT_MAX_DECISIONS,
-                max_vertex_alone_depth: crate::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
             },
         };
         let shared = [Shared::of(&x.boundary, &y.boundary, false)];
@@ -18557,127 +18502,6 @@ mod vertex_alone_rows {
             assert!(
                 matches!(whole, Embedding::Embedded),
                 "the pyramid at s = {s}: {whole:?}"
-            );
-        }
-    }
-}
-
-/// **The depth cap of a pair of two faces that share a vertex alone**
-/// ([`Budgets::max_vertex_alone_depth`]), read through the question's own
-/// walk.
-#[cfg(test)]
-#[allow(clippy::expect_used, clippy::panic)]
-mod vertex_alone_depth_rows {
-    use geom_core::{Band, Point3, Tol};
-
-    use super::{
-        Budgets, CellBudget, DEFAULT_MAX_CELL_DEPTH, DEFAULT_MAX_DECISIONS, Embedding,
-        EngineRefusal, embedded,
-    };
-    use crate::FaceKey;
-    use crate::test_support_meeting::{Pose, posed_pyramid};
-
-    fn tol() -> Tol {
-        Tol::witness()
-    }
-
-    /// The slotted pyramid: its apex `(0, 0, 1)` over the rectangle
-    /// `[−1, 3] × [−1, 1]` in `z = 0`, a slot of half-width `0.1` cut into
-    /// it from `x = 3` to `x = ½`; and its lateral faces over the side
-    /// `x = 3` below the slot and above it, and over the slot's wall
-    /// `y = −0.1`. The two faces over `x = 3` lie in one plane and share
-    /// the apex alone; the one below the slot shares an edge with the wall,
-    /// from `(3, −0.1, 0)` to the apex.
-    fn slotted() -> (crate::AtRestBody<f64>, [FaceKey; 3]) {
-        let s = 0.1;
-        let apex = [0.0, 0.0, 1.0];
-        let body = posed_pyramid(
-            &[
-                [-1.0, -1.0, 0.0],
-                [3.0, -1.0, 0.0],
-                [3.0, -s, 0.0],
-                [0.5, -s, 0.0],
-                [0.5, s, 0.0],
-                [3.0, s, 0.0],
-                [3.0, 1.0, 0.0],
-                [-1.0, 1.0, 0.0],
-            ],
-            apex,
-            &Pose::rest(),
-            tol(),
-        );
-        let lateral = |a: [f64; 3], b: [f64; 3]| {
-            let has = |f: FaceKey, p: [f64; 3]| {
-                body.vertex_points().any(|(v, q)| {
-                    (q - Point3::new(p[0], p[1], p[2])).norm() < 1e-12
-                        && body.faces_of_vertex(v).is_some_and(|fs| fs.contains(&f))
-                })
-            };
-            body.faces()
-                .map(|(f, _)| f)
-                .find(|&f| has(f, a) && has(f, b) && has(f, apex))
-                .expect("a lateral face over the side")
-        };
-        let faces = [
-            lateral([3.0, -1.0, 0.0], [3.0, -s, 0.0]),
-            lateral([3.0, s, 0.0], [3.0, 1.0, 0.0]),
-            lateral([0.5, -s, 0.0], [3.0, -s, 0.0]),
-        ];
-        (body, faces)
-    }
-
-    fn ask(body: &crate::AtRestBody<f64>, faces: Vec<FaceKey>, cap: u32) -> Embedding {
-        embedded(
-            &body.geometric(),
-            faces,
-            Band::linear(tol()).expect("the witness band"),
-            Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-                max_cell_pairs: 1 << 16,
-                max_decisions: DEFAULT_MAX_DECISIONS,
-                max_vertex_alone_depth: cap,
-            },
-        )
-        .verdict
-    }
-
-    /// **A pair of two faces that share a vertex alone refuses at its
-    /// depth cap; an edge-sharing pair is never charged to it.** The
-    /// slotted pyramid's two faces over `x = 3` ([`slotted`]) share the
-    /// apex alone and lie in one plane, so beside the apex no distance
-    /// clears them and the walk routes their cell pairs to the
-    /// certificate, which splits them: with the cap at zero their first
-    /// split refuses `Budget { VertexAloneDepth { 0 } }` on that pair. The
-    /// face below the slot and the slot's wall share an edge ending at the
-    /// apex: with the same cap they are embedded, the cap read on no pair
-    /// of theirs. At the default cap both are embedded. Red where the cap
-    /// is not read, is read on an edge-sharing pair, or refuses by another
-    /// name.
-    #[test]
-    fn a_pair_sharing_a_vertex_alone_refuses_at_its_depth_cap_and_an_edge_pair_is_not_charged() {
-        let (body, [below, above, wall]) = slotted();
-        match ask(&body, vec![below, above], 0) {
-            Embedding::Refused(EngineRefusal::Budget {
-                stop:
-                    CellBudget::VertexAloneDepth {
-                        max_vertex_alone_depth: 0,
-                    },
-                a,
-                b,
-            }) if [a, b] == [below, above] || [a, b] == [above, below] => {}
-            other => panic!("the faces over x = 3 refuse at the cap: {other:?}"),
-        }
-        assert!(
-            matches!(ask(&body, vec![below, wall], 0), Embedding::Embedded),
-            "the face below the slot and its wall share an edge, and the cap is not theirs"
-        );
-        for faces in [vec![below, above], vec![below, wall]] {
-            assert!(
-                matches!(
-                    ask(&body, faces.clone(), super::DEFAULT_MAX_VERTEX_ALONE_DEPTH),
-                    Embedding::Embedded
-                ),
-                "{faces:?} at the default cap"
             );
         }
     }

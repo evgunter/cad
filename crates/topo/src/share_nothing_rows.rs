@@ -102,7 +102,6 @@ macro_rules! asked {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: PAIRS,
                 max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
-                max_vertex_alone_depth: crate::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
             },
         );
         (report.verdict, report.receipt, caps)
@@ -366,7 +365,6 @@ macro_rules! stacked_at {
                     max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                     max_cell_pairs: PAIRS,
                     max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
-                    max_vertex_alone_depth: crate::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
                 },
             );
             assert!(
@@ -439,7 +437,6 @@ macro_rules! pierced_at {
                     max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                     max_cell_pairs: PAIRS,
                     max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
-                    max_vertex_alone_depth: crate::clearance::DEFAULT_MAX_VERTEX_ALONE_DEPTH,
                 },
             );
             assert!(

@@ -13540,17 +13540,6 @@ fn embedding_refusal_words(refusal: &crate::clearance::EngineRefusal) -> Cow<'st
             stop: CellBudget::WitnessFloor,
             ..
         } => "the search for a point of a face clear of the other could not halve a cell".into(),
-        R::Budget {
-            stop:
-                CellBudget::VertexAloneDepth {
-                    max_vertex_alone_depth,
-                },
-            ..
-        } => format!(
-            "a cell pair of two faces that share a vertex alone was split \
-             {max_vertex_alone_depth} times, that pair's depth budget"
-        )
-        .into(),
         R::Unsupported { carrier, .. } => format!("the engine does not read {carrier}").into(),
         R::WitnessUnverified { .. } => "a near pair was not confirmed by the verifier".into(),
         R::PoisonEnclosure { .. } => "an enclosure between two faces did not evaluate".into(),
