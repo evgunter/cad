@@ -22,3 +22,38 @@
   - 5 NOTEs.
   - Rubric 4/4/2.
   - Executed: 7 mutants, a bound probe of 4,000 random pairs on 7 charts, the strut's closed form agreeing to 4 digits, and the strut row.
+- **R2 delivered 2026-12-21T00:45:26Z** (`PR-strut/R2-report.md`, verbatim): **APPROVE-WITH-FIXES**. Probe branch `embed/strut-review-7c233b` @ `8646a2f81a`. About 50 min.
+  - 1 MAJOR, MAJOR 1 (test gap, DEMONSTRATED): no committed row goes red when the bound is read at a middle (mutants 3 and 7 survive).
+  - 5 MINOR:
+    - MINOR 1: "exact on a cylinder" is measured false;
+    - MINOR 2: the widening in `present_walls` is unpinned;
+    - MINOR 3: a zero gap under a whole-line jet now reads one point, a behaviour change that is not reported;
+    - MINOR 4: the audit doc is stale;
+    - MINOR 5: `each_solid_is_embedded` passes on an empty union.
+  - 3 NOTEs. NOTE 1 demonstrates the past-`R` concession at a helper on a kinked net.
+  - Rubric 4/3/3.
+  - Executed: 8 mutants, a probe of 28,000 samples on 7 charts, and the strut row traced at three ε.
+- **Blinded** (blind byte 114, A = R1): `A.md` is R1's report and `B.md` is R2's. The header lines are replaced and the probe branch names removed. Files are in `/root/.embed-private/blind-9703`, committed here when the coding is done.
+- Correspondence pre-note (the orchestrator's, UNBLINDED, written before the blind coding):
+  - **BILATERAL:**
+    - The bound's upper end is unpinned (`mid` survives): R1 m1 (MINOR, test gap), R2 MAJOR 1 (MAJOR, test gap). Both DEMONSTRATED. **Severity divergence across the MAJOR line.**
+    - `present_walls`' widening is unpinned: R1 m2, R2 MINOR 2. Both MINOR, both pre-existing.
+    - "Exact on a cylinder" and "sharp on every chart" are false, because the box over-reads |Φ_u|: R1 m3, R2 MINOR 1. Both MINOR, both measured.
+    - `docs/predicate-dimension-audit.md:832` is stale: R1 m4, R2 MINOR 4.
+    - The body and brief say "module doc" for `chart_regular`'s doc: R1 m5 (MINOR), R2 NOTE 2 (NOTE). Severity divergence.
+    - The past-`R` concession is unbounded on a kinked spline net and is not new: R1 N2 (by inspection), R2 NOTE 1 (demonstrated at a helper).
+    - The `review_curved` pin is red, and the body's "its pin is unchanged" hides it: R1 within M1, R2 claim 4 and claim 6.
+    - Style on both sides:
+      - the funnel decision spelled three times (`on_vertex`, `chord_on`, the row helper `within_band`);
+      - the jet as a bare triple whose third member is dropped, named `rect` or `jet`;
+      - `Margin::of` taking a levered value;
+      - the P1 work item still `dispatched`.
+  - **Factual disagreement:** whether the filed P2 item is true. R1 M1 (MAJOR, doc or claim, DEMONSTRATED) printed all four `review_curved` verdicts at the head as `Embedded`, so the item's quoted refusal is not there. R2 claim 6 holds the filing ("says what was measured and no more"); R2 did not run that row.
+  - **R1 only:**
+    - NOTEs: N1, the 0.9ε pose's thin margin; N3, the bound on a skewed chart checked by inspection; N4, `chord_on` agreeing in kind; N5, a `diag` spelling that reddens 9 rows.
+    - Style: the strut row's prose numbers are unguarded; the body's "at 1e-6 and 1e-12" is unsure; "the callers hand `R`'s jet" is loose.
+  - **R2 only:**
+    - MINOR 3: a zero gap under a whole-line jet reads one point, a behaviour change not reported.
+    - MINOR 5: `each_solid_is_embedded` passes on an empty union.
+    - Style: the doc's length; "which no reading bounds"; `graph_read` reads `rect_jet` twice; `span_rows`' history doc; `#[track_caller]`.
+  - **Runs:** R1 ran 7 mutants and a bound probe of 4,000 pairs on 7 charts. R2 ran 8 mutants, a probe of 28,000 samples, and the strut row at three ε. Both reproduce the author's three mutants.
