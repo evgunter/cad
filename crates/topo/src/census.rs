@@ -9160,6 +9160,8 @@ fn escalated(errors: &[ValidationError]) -> Vec<&'static str> {
         })
         .collect()
 }
+#[cfg(test)]
+mod opposed_box_review_rows;
 pub(crate) mod point;
 #[cfg(test)]
 mod same_side_review_rows;
