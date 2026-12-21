@@ -2370,6 +2370,14 @@ pub(crate) fn tangent_witness_limb<T: Decide + Bounds + geom_core::CertifiedEncl
 /// both operands share ([`crate::pcurve_cache::touch_enclosure`]). Its
 /// caller decides it at ε.
 ///
+/// At an enclosure scalar the enclosure is hulled into `T` and carries,
+/// as its symbolic identity, the carrier's residual against both
+/// operands with its parameter free ([`free_residual`],
+/// [`identity_bracket`]): at `Sym` a carrier that lies on both surfaces
+/// for every member of the box decides `Zero` there, as limb 2 decides
+/// each distance, where the enclosure reads each operand's data through
+/// its bracket alone. At a point scalar the enclosure is the margin.
+///
 /// # Errors
 ///
 /// [`AnalyticRung3Refusal::NoOffsetBound`] (or an escalation, or the
@@ -2382,14 +2390,63 @@ pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclos
     params: (T, T),
     operands: [(&Surface<T>, bool); 2],
     band: Band,
-) -> Result<geom_core::Interval, AnalyticRung3Refusal> {
+) -> Result<TouchMargin<T>, AnalyticRung3Refusal> {
     if !operands.iter().all(|(s, _)| is_analytic(s)) {
         return Err(AnalyticRung3Refusal::Unsupported {
             what: "the tangent touch reads two analytic operands",
         });
     }
-    crate::pcurve_cache::touch_enclosure(carrier, params, operands, band)
-        .map_err(|(at, e)| AnalyticRung3Refusal::of_offset(operands[at].0.kind(), e))
+    let touch = crate::pcurve_cache::touch_enclosure(carrier, params, operands, band)
+        .map_err(|(at, e)| AnalyticRung3Refusal::of_offset(operands[at].0.kind(), e))?;
+    Ok(match T::WITNESS {
+        geom_core::Witness::Exact => {
+            let surfaces = [operands[0].0, operands[1].0];
+            TouchMargin::Scalar(identity_bracket(touch.lo(), touch.hi(), |free| {
+                free_residual(carrier, params, &surfaces, free)
+            }))
+        }
+        geom_core::Witness::Inexact => TouchMargin::Enclosure(touch),
+    })
+}
+
+/// **The touch's margin** ([`tangent_touch_limb`]), in the scalar that
+/// can carry it: a point scalar holds no enclosure, so there the margin
+/// is the certified enclosure itself.
+#[derive(Debug, Clone, Copy)]
+pub enum TouchMargin<T> {
+    /// A point scalar's: the certified enclosure, decided as itself.
+    Enclosure(geom_core::Interval),
+    /// An enclosure scalar's: the enclosure hulled into `T`. Its number
+    /// is that enclosure, not its node's value: at `Sym` its node is an
+    /// identity about the operands (the carrier on both of them, its
+    /// parameter free, [`free_residual`]), which the tier may decide
+    /// `Zero` where the number does not. A consumer decides it
+    /// ([`TouchMargin::decide`]) and reads nothing else off it.
+    Scalar(T),
+}
+
+impl<T: Decide> TouchMargin<T> {
+    /// The touch decided at `band` under `name`, through the recorder
+    /// funnel ([`geom_core::k_stats::decide_reported`]), whichever arm
+    /// holds it.
+    ///
+    /// # Errors
+    ///
+    /// The funnel's [`geom_core::Indeterminate`].
+    pub fn decide(
+        self,
+        name: &'static str,
+        band: Band,
+    ) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+        match self {
+            Self::Enclosure(i) => {
+                geom_core::k_stats::decide_reported(name, geom_core::Margin::of(i), band)
+            }
+            Self::Scalar(t) => {
+                geom_core::k_stats::decide_reported(name, geom_core::Margin::of(t), band)
+            }
+        }
+    }
 }
 
 /// Limb 2 against `operand`, decided on what the composite read of the
@@ -2448,7 +2505,7 @@ pub(crate) fn limb2<T: Decide>(
     let decided = match (T::WITNESS, offset) {
         (geom_core::Witness::Exact, Offset::Bound(..) | Offset::Miss { bound: Ok(_), .. }) => {
             limb2_enclosure_as(kind, floor, upper, band, |free| {
-                free_residual(carrier, params, operand, free)
+                free_residual(carrier, params, &[operand], free)
             })
         }
         (_, Offset::Bound(bound, stop)) => upper_bound(kind, bound, upper, size, stop, band),
@@ -2501,11 +2558,7 @@ fn limb2_enclosure_as<T: Decide>(
     } else {
         ("ssi_hull_sup", Rung3Limb::HullSup)
     };
-    // from_computed: owed(a-bound-a-sym-identity-is-proved-over-has-no-allowance-spelling) — limb2_enclosure_as:
-    //   a bound hulled into T
-    let enclosure = T::from_computed(floor)
-        .enclosure_hull(T::from_computed(upper))
-        .free_identity(identity);
+    let enclosure = identity_bracket(floor, upper, identity);
     match crate::dihedral::decide_reported(predicate, geom_core::Margin::of(enclosure), band) {
         Ok(Decided {
             sign: Sign::Zero,
@@ -2521,40 +2574,84 @@ fn limb2_enclosure_as<T: Decide>(
     }
 }
 
-/// **Limb 2's symbolic identity** ([`limb2_enclosure_as`]): the residual of
-/// the carrier's own description against `operand`, with the carrier's
-/// parameter free (`free` mints it). The operand is read as the
-/// composite reads it, its frame made orthonormal
-/// ([`crate::pcurve_cache::orthonormal_chart`]), so the identity is a
-/// residual of the surface the margin bounds the distance from; its
+/// **A bracket of two bounds carrying a free identity**: `[lo, hi]` in
+/// `T`, its node at `Sym` the identity `identity` builds over a free
+/// parameter ([`Decide::free_identity`]). The one spelling of limb 2's
+/// and the touch's margin ([`limb2_enclosure_as`],
+/// [`tangent_touch_limb`]), and the door's one call.
+fn identity_bracket<T: Decide>(lo: f64, hi: f64, identity: impl FnOnce(&dyn Fn(T) -> T) -> T) -> T {
+    // from_computed: owed(a-bound-a-sym-identity-is-proved-over-has-no-allowance-spelling) — identity_bracket:
+    //   a bound hulled into T
+    T::from_computed(lo)
+        .enclosure_hull(T::from_computed(hi))
+        .free_identity(identity)
+}
+
+/// **Limb 2's and the touch's symbolic identity** ([`limb2_enclosure_as`],
+/// [`tangent_touch_limb`]): the residual of the carrier's own description
+/// against each of `operands`, with the carrier's parameter free (`free`
+/// mints it). Each operand is read as the composite reads it, its frame
+/// made orthonormal ([`crate::pcurve_cache::orthonormal_chart`]), so each
+/// residual is of the surface the margin bounds the distance from; its
 /// implicit form ([`crate::implicit::implicit_residual`]) vanishes
 /// exactly on that surface.
 ///
-/// A closed form is one description over its whole interval, so its
-/// residual is one. A spline is a polynomial per knot span, so it is
-/// read per span — every span of the carrier, which claims no less than
-/// the edge's interval needs — the free parameter minted at each span's
-/// middle so the span's own polynomial is the one read, and the spans'
-/// residuals are joined as a sum of squares, which is the zero form
-/// only where each of them is.
+/// A closed form is one description over its whole interval, so it is
+/// read once. A spline is a polynomial per knot span, so it is read per
+/// span — every span of the carrier, which claims no less than the
+/// edge's interval needs — the free parameter minted at each span's
+/// middle so the span's own polynomial is the one read. One residual is
+/// returned as itself; several (spans, operands, or both) are joined as
+/// a sum of squares, which is the zero form only where each of them is,
+/// provided every term is real at every member. Each term is built from
+/// the carrier's and the operands' data, and a root of a radicand
+/// negative at some member has no certified bracket. The identity rides
+/// only a margin whose number is the reading's own output (E12, the
+/// value side), and that reading refuses such data before it yields
+/// one: the net both readers read the carrier through, in the operand's
+/// frame (`pcurve_cache::Limb2Net`), refuses an uncertified datum, and
+/// the touch refuses a part whose signed distance does not certify
+/// ([`crate::pcurve_cache::touch_enclosure`]). A radius is decided
+/// positive where it is minted.
+///
+/// Zero means the carrier lies on every operand at every parameter, for
+/// every member of the box: limb 2's distance is zero there, and so is
+/// the touch's separation `c₁·d₁ + c₂·d₂`. The converse need not hold
+/// for the touch (a carrier off both surfaces by one signed amount has
+/// `s = 0` and a nonzero form), and there the number decides.
 fn free_residual<T: Decide>(
     carrier: &Curve3<T>,
     params: (T, T),
-    operand: &Surface<T>,
+    operands: &[&Surface<T>],
     free: &dyn Fn(T) -> T,
 ) -> T {
-    let twin = crate::pcurve_cache::orthonormal_chart(operand);
-    let at = |t: T| crate::implicit::implicit_residual(&twin, carrier.eval(free(t)));
-    let Curve3::Nurbs(net) = carrier else {
-        return at(params.0);
-    };
-    let breaks: Vec<T> = net.knot_values().breakpoints().collect();
-    let spans: Vec<T> = breaks
-        .windows(2)
-        .map(|w| at((w[0] + w[1]) / (T::one() + T::one())))
+    let twins: Vec<Surface<T>> = operands
+        .iter()
+        .map(|s| crate::pcurve_cache::orthonormal_chart(s))
         .collect();
-    match spans.as_slice() {
-        [] => at(params.0),
+    let at = |t: T| {
+        let p = carrier.eval(free(t));
+        twins
+            .iter()
+            .map(|twin| crate::implicit::implicit_residual(twin, p))
+            .collect::<Vec<T>>()
+    };
+    let residuals: Vec<T> = match carrier {
+        Curve3::Nurbs(net) => {
+            let breaks: Vec<T> = net.knot_values().breakpoints().collect();
+            let mids: Vec<T> = breaks
+                .windows(2)
+                .map(|w| (w[0] + w[1]) / (T::one() + T::one()))
+                .collect();
+            if mids.is_empty() {
+                at(params.0)
+            } else {
+                mids.into_iter().flat_map(at).collect()
+            }
+        }
+        _ => at(params.0),
+    };
+    match residuals.as_slice() {
         [one] => *one,
         all => all.iter().fold(T::zero(), |sum, &r| sum + r.powi(2)),
     }
@@ -4063,6 +4160,7 @@ fn refusal(e: SsiError) -> PlaneNurbsRefusal {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use geom_core::FileCoincidence;
+    use geom_core::scalar_map::Included as _;
     use geom_core::spline::KnotVector;
 
     use crate::exact_q::Q;
@@ -4216,6 +4314,95 @@ mod tests {
         });
         assert!(out.is_ok(), "the identity passes limb 2: {out:?}");
         assert_eq!(counts.symbolic, 1, "the tier proved it: {counts:?}");
+    }
+
+    /// **A touch whose data holds a root of no real value refuses before
+    /// its identity is read** ([`free_residual`]'s sum of squares): `p`
+    /// over `[−1, 1]`, the planes `y = 0` and `z = 0` against a line
+    /// along `x` that is `√p` above the one and `√−p` above the other,
+    /// once with the roots in the line's origin and once in the planes'.
+    /// The residuals are each a root, neither the zero form, and their
+    /// squares sum to `p − p`, the zero form under the tier's `√X² = X`,
+    /// while neither root is real across the box: the identity alone,
+    /// on a margin `[−2, 2]`, decides `Zero` (the hazard is real). The
+    /// touch must not. Two barriers stand before the identity (the net's
+    /// refusal of an uncertified datum, the per-part check on each signed
+    /// distance) and the margin is formed only from the reading's
+    /// output, so this row is red where the touch attaches its identity
+    /// to a margin its reading did not certify.
+    #[test]
+    fn a_touch_over_roots_of_no_real_value_refuses_before_its_identity() {
+        use geom::{Curve3, Surface};
+        use geom_core::{Interval, ParamSymbol, Point3, Sym, SymBudget, SymRules, Vec3};
+        type S = Sym<Interval>;
+        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        for roots_in_the_line in [true, false] {
+            let (read, _) = geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
+                let k = S::from_f64;
+                let p = Sym::param_over(
+                    ParamSymbol::new(0xd7),
+                    Interval::from_bounds(-1.0, 1.0),
+                    -1.0,
+                    1.0,
+                );
+                let (up, across) = (p.sqrt(), (-p).sqrt());
+                let (at_line, at_planes) = if roots_in_the_line {
+                    ((up, across), (k(0.0), k(0.0)))
+                } else {
+                    ((k(0.0), k(0.0)), (-up, -across))
+                };
+                let plane = |o: Point3<S>, n: Vec3<S>| Surface::Plane {
+                    frame: geom::Frame::new(o, n, Vec3::new(k(1.0), k(0.0), k(0.0))),
+                };
+                let y0 = plane(
+                    Point3::new(k(0.0), at_planes.0, k(0.0)),
+                    Vec3::new(k(0.0), k(1.0), k(0.0)),
+                );
+                let z0 = plane(
+                    Point3::new(k(0.0), k(0.0), at_planes.1),
+                    Vec3::new(k(0.0), k(0.0), k(1.0)),
+                );
+                let line = Curve3::Line(geom::Line {
+                    origin: Point3::new(k(0.0), at_line.0, at_line.1),
+                    dir: geom_core::UnitVec3::exact_x(),
+                });
+                let bare = identity_bracket(-2.0, 2.0, |free| {
+                    free_residual(&line, (k(0.0), k(1.0)), &[&y0, &z0], free)
+                });
+                let bare = crate::dihedral::decide_reported(
+                    "touch_row_bare",
+                    geom_core::Margin::of(bare),
+                    band,
+                )
+                .map(|d| d.sign);
+                assert!(
+                    matches!(bare, Ok(Sign::Zero)),
+                    "the identity alone decides Zero over the roots: {bare:?}"
+                );
+                tangent_touch_limb(&line, (k(0.0), k(1.0)), [(&y0, true), (&z0, true)], band).map(
+                    |touch| match touch {
+                        TouchMargin::Scalar(margin) => crate::dihedral::decide_reported(
+                            "touch_row",
+                            geom_core::Margin::of(margin),
+                            band,
+                        )
+                        .map(|d| d.sign),
+                        TouchMargin::Enclosure(_) => {
+                            panic!("an enclosure scalar's touch is its own margin")
+                        }
+                    },
+                )
+            });
+            assert!(
+                !matches!(read, Ok(Ok(Sign::Zero))),
+                "roots in the {}: the touch decided Zero over roots of no real value",
+                if roots_in_the_line { "line" } else { "planes" }
+            );
+        }
     }
 
     /// **A silent tube is carried whole and ends as the SSI door ends
@@ -4771,7 +4958,7 @@ mod tests {
             vec![w; ctl.len()],
         )
         .unwrap()
-        .map_scalar(Interval::from_f64);
+        .included::<geom_core::Interval>();
         let (a, b) = (0.1, 0.55);
         let piece = edge_piece(&carrier, a, b).unwrap();
         assert_eq!(piece.domain(), (a, b));
@@ -4820,7 +5007,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         }
-        .map_scalar(geom_core::lift::Stated(&lift));
+        .fixture_at(geom_core::lift::Stated(&lift));
         let wall = Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
@@ -4828,13 +5015,13 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         }
-        .map_scalar(geom_core::lift::Stated(&lift));
+        .fixture_at(geom_core::lift::Stated(&lift));
         let edge = |d: f64| {
             let line = Curve3::line(
                 Point3::new(0.0, 0.0, 0.0),
                 geom::stated_direction(Vec3::new(1.0, d, 0.0)),
             )
-            .map_scalar(geom_core::lift::Stated(lift));
+            .fixture_at(geom_core::lift::Stated(lift));
             analytic_edge_limbs(&line, (lift(0.0), lift(1.0)), &floor, &wall, band)
         };
         assert_eq!(edge(0.0), Ok(()));
@@ -4883,12 +5070,12 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         }
-        .map_scalar(geom_core::lift::Stated(&lift));
+        .fixture_at(geom_core::lift::Stated(&lift));
         // Off the wall by 1e-6 at its start and by 3e-6 at its end: the
         // chord between them, its span in metres.
         let (chord, len) =
             geom::Line::chord(Point3::new(0.0, 1e-6, 0.0), Point3::new(1.0, 3e-6, 0.0));
-        let line = Curve3::Line(chord).map_scalar(geom_core::lift::Stated(lift));
+        let line = Curve3::Line(chord).fixture_at(geom_core::lift::Stated(lift));
         let ends = line_plane_ends(&line, (lift(0.0), lift(len)), &wall).unwrap();
         let reach = |got: Option<Result<MarginDiag, AnalyticRung3Refusal>>| match got {
             Some(Err(AnalyticRung3Refusal::Limb { margin, .. })) => margin.readable().to_string(),
@@ -4970,10 +5157,10 @@ mod tests {
         assert!(at_f64.is_err(), "f64: {at_f64:?}");
         let lift = geom_core::Interval::from_f64;
         let at_iv = analytic_edge_limbs(
-            &line.map_scalar(geom_core::lift::Stated(lift)),
+            &line.fixture_at(geom_core::lift::Stated(lift)),
             (lift(0.0), lift(10.0)),
-            &tilted.map_scalar(geom_core::lift::Stated(&lift)),
-            &floor.map_scalar(geom_core::lift::Stated(&lift)),
+            &tilted.fixture_at(geom_core::lift::Stated(&lift)),
+            &floor.fixture_at(geom_core::lift::Stated(&lift)),
             band,
         );
         assert!(at_iv.is_err(), "Interval: {at_iv:?}");
@@ -5031,10 +5218,10 @@ mod tests {
         assert!(escalates(&at_f64), "f64: {at_f64:?}");
         let lift = geom_core::Interval::from_f64;
         let at_iv = analytic_edge_limbs(
-            &line.map_scalar(geom_core::lift::Stated(lift)),
+            &line.fixture_at(geom_core::lift::Stated(lift)),
             (lift(0.0), lift(1.0)),
-            &wall.map_scalar(geom_core::lift::Stated(&lift)),
-            &floor.map_scalar(geom_core::lift::Stated(&lift)),
+            &wall.fixture_at(geom_core::lift::Stated(&lift)),
+            &floor.fixture_at(geom_core::lift::Stated(&lift)),
             band,
         );
         assert!(escalates(&at_iv), "Interval: {at_iv:?}");
@@ -5062,7 +5249,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         }
-        .map_scalar(geom_core::lift::Stated(&lift));
+        .fixture_at(geom_core::lift::Stated(&lift));
         let floor = Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
@@ -5070,7 +5257,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         }
-        .map_scalar(geom_core::lift::Stated(&lift));
+        .fixture_at(geom_core::lift::Stated(&lift));
         let line = Curve3::line(
             Point3::new(lift(0.0), Interval::from_bounds(-2e-9, 2e-9), lift(0.0)),
             geom_core::UnitVec3::exact_x(),

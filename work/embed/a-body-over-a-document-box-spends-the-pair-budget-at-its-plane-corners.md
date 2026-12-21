@@ -2,9 +2,12 @@
 id: a-body-over-a-document-box-spends-the-pair-budget-at-its-plane-corners
 kind: issue
 title: A body built over a document box at Sym<Interval> spends the pair budget at its plane corners: present_plane's frame coordinates are uncertified at an enclosure vertex, or both sides present and no separator certifies
-status: open
+status: closed
 opened: 2026-12-10
 priority: P1
+branch: embed/docbox-pair-chart
+closed: 2026-12-20
+pr: 9639
 ---
 
 
@@ -167,3 +170,113 @@ box those ends are 0.1 to 0.3 wide in the chart. The departure's sines
 are never reached. This is the (d) question above in concrete form: a
 cell narrower than the shared edge's end enclosures cannot be placed
 inside the edge.
+
+## Lost correlation on the slab, real spread on the round hole (2026-12-20)
+
+Measured on `embed/document-box-measure` (`docbox-measure/REPORT.md`),
+main `3c66131e17`, gate profile, default ε.
+
+- **The slab.** The leaf has one parameter, `δ ∈ [−0.1, 0.1]`, depth
+  `1 + δ`, and each wall's plane has its origin at mid-depth. The
+  shared edge's top end reads chart `v ∈ [0.35, 0.65]` on the value
+  channel, `[0.45, 0.55]` through its expression, `0.45 … 0.55` at five
+  members: `d − d/2`, the vertex and the plane's origin each lifted
+  with the depth on them and subtracted at `present_plane`'s chart
+  (`injective.rs`, `let d = p - origin;`). The refusing ask's 234
+  distinct `along` refusals and 278 corner `short_of_the_far_end`
+  refusals decide at every member (least margins `0.325` m and `0.5` m),
+  and with the ends read through the expression. Lifting each value
+  through the door's bracket (a scratch switch on the clearance
+  engine's lift) moves nothing: the width re-forms at the subtraction.
+- **The round hole** is not the same reading and is its own row now:
+  `a-round-hole-over-a-document-box-spends-the-pair-budget-on-the-departure-at-its-notch-corners`.
+
+## The slab's half, built (2026-12-20)
+
+`embed/docbox-pair-chart`: each plane line edge's chart ends, and each
+plane face's vertices' chart coordinates, are computed in the body's
+scalar, `(p − origin)·u_ref` and `·v_ref`, and read through the read
+door (`CertifiedEnclosure::door_bracket`, `sym::read::bracket`) where
+they move; `present_plane`, `straight`, `chart_line`, `strip_rect` and
+`wall_paths` meet the lifted carrier's chart image with that reading.
+At a scalar with no door the reading is today's. The slab's 24 asks are
+all `Embedded`; the round hole is still 10 of 20 (its row).
+
+## Correction to "the slab's half, built" (2026-12-20)
+
+That section says each plane face's vertices' chart coordinates are
+read at the pair. They were not: `Boundary::pair_vertices` was never
+written (both reviewers of PR 9639), and the slab certifies without
+it. The field and its reader are removed in the fix pass. The
+convex-face arm reads its vertices through the one chart map
+(`injective::plane_point`), with no pair reading. Only the line edges'
+ends are read at the pair (`Rim::pair_chart`).
+
+## Closed (2026-12-20, EMBED orchestrator)
+
+PR 9639 lands the slab's half. A plane line edge's chart ends are
+computed in the body's scalar and read through the read door
+(`CertifiedEnclosure::door_bracket`, which declines across a moved
+bracket and which every scalar now declares), and `injective::plane_point`
+is the one chart-map spelling, meeting the lifted image with that reading
+through `Real::meet_readings`. All 24 of editor-core's slab asks are
+`Embedded`; at f64 and `Interval` no pair reading is taken.
+
+What still refuses on the pair budget: the round hole's moving V notch,
+and the notch and slot plates the review built, whose corner moves across
+the box by more than the band. That is the moving-corner unit,
+`a-round-hole-over-a-document-box-spends-the-pair-budget-on-the-departure-at-its-notch-corners`.
+The residue the review raised is filed:
+`present-planes-along-span-reads-a-moving-end-twice` (P2),
+`chord-on-place-and-the-harmonic-plane-map-chart-plane-points-off-the-one-spelling`
+(P3) and READREACH's
+`door-bracket-and-bracket-read-are-two-reads-of-one-boxed-value` (P2).
+
+## The corner off its own edge, read in three parts (embed/moving-corner-order-zero, 2026-12-20)
+
+Built from the means three designers agreed: the order-zero read of
+`a-round-hole-over-a-document-box-spends-the-pair-budget-on-the-departure-at-its-notch-corners`
+(on `embed/round-hole-notch-measure`), in its line-plane case (S1).
+
+- A plane built through one line edge is one value with that edge
+  (`injective::anchored::Anchored`, `Anchor::Through`). Only the
+  constructor that forms its normal square to the edge and its point on
+  the edge's line mints it.
+- A plane face's corner presentation (`present_plane`'s two-line corner
+  and quadrant) carries the edge whose chart end is its origin, and
+  whether tier 3's check 5 read that edge on the face's plane. That is a
+  new fact, `Tier3Facts::on_plane`.
+- `sign_on`'s `Zero::Point` arm reads such a corner in parts
+  (`injective::corner_on_its_edge`) where the two edges are one. The
+  along-part is not read. The edge's offset off its face is check 5's.
+  The frame's departure from orthonormal, `A·(I − G⁻¹)·o`, is decided
+  within ε. Elsewhere the corner is read by its value, as before.
+- `docs/DESIGN.md`'s order-zero "Today's means" is reworded to say so.
+
+**Asks 11 and 17 on main (`27fb180960`) do not certify with it.** Gate
+profile, the measurement lane's gate-ask harness (`instrument3/4.patch`)
+ported onto this branch, with the read on and off. The harness is not
+committed, so nothing here re-takes these numbers:
+
+| leaf | read off | read on |
+|---|---|---|
+| ask 11, `h ∈ [−0.03125, −0.0078]` | `Budget` on `1v1`/`3v3`, 8.0 s and 8.4 s, 2,904 and 3,339 discharged | `Budget` on `1v1`/`3v3`, 8.4 s and 8.5 s, 2,058 and 2,493 |
+| ask 17, `h ∈ [−0.0078, −0.0020]` | `Budget` on `2v1`/`3v3`, 24.5 s and 22.3 s | `Budget` on `2v1`/`3v3`, 23.2 s and 24.7 s |
+
+The f64 asks are `Embedded` with the read on and off, with identical
+receipts. Main lacks the pair chart (`embed/docbox-pair-chart`) and the
+placement mend that the measurement branch had merged; there these
+asks refused on `1v1`/`4v1`.
+
+**Where the read is asked, in ask 11's leaf** (counts per refusing
+`Sym` ask):
+- about 183k of the corner reads under separators not built through one
+  line (the vertex-alone plane, the graph);
+- about 51k under a line plane, with the corner read off the corner's
+  other edge;
+- about 37k read zero in parts;
+- about 19k refused on the frame's departure. Only the refusing reading
+  was counted, not why the frame's enclosure reads off orthonormal.
+
+**The `where_it_meets` blow-up** found on the way is filed:
+`shown-to-cross-halves-a-path-without-end-where-a-familys-value-never-narrows`.

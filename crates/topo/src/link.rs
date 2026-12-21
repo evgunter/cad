@@ -472,7 +472,7 @@ pub(crate) mod metric {
     /// distance, not drawn in to the ray's real point first — the cone's
     /// own reading, for a point the cone is carried out to
     /// ([`Link::offset`](super::Link::offset)); the census reads drawn in.
-    #[derive(Clone, Copy, Debug)]
+    #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
     pub(crate) struct Reading<T> {
         pub(crate) band: Band,
         pub(crate) slack: Option<T>,
@@ -514,15 +514,6 @@ pub(crate) mod metric {
                 band,
                 slack: None,
                 own: false,
-            }
-        }
-
-        /// This reading on the value channel.
-        pub(crate) fn without_tangent(self) -> Reading<T::Value> {
-            Reading {
-                band: self.band,
-                slack: self.slack.map(Real::without_tangent),
-                own: self.own,
             }
         }
 
@@ -1193,23 +1184,14 @@ pub(crate) struct Cone<T: Real, R = Point3<T>> {
 /// opposite ray the extent of the ray it mirrors
 /// ([`crate::boolean::sectors::line_fans`]) — what a [`Sector`] is built
 /// from by [`Cone::gathered`].
+#[derive(geom_core::MapScalar)]
 pub(crate) struct Fan<T: Real> {
     pub(crate) outward: Vec3<T>,
     pub(crate) apex: Point3<T>,
     pub(crate) rays: Vec<Dir<T>>,
 }
 
-impl<T: Real> Fan<T> {
-    /// This fan on the value channel.
-    pub(crate) fn without_tangent(self) -> Fan<T::Value> {
-        let v = Real::without_tangent;
-        Fan {
-            outward: self.outward.map(v),
-            apex: self.apex.map(v),
-            rays: self.rays.into_iter().map(Dir::without_tangent).collect(),
-        }
-    }
-}
+impl<T: Real> Fan<T> {}
 
 /// **A row's ray from `apex` to the point `q`**, a line edge's departure
 /// at its exact reach: how a row hand-states a gathered cone's ray or
@@ -2541,12 +2523,13 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     }
 
     /// [`Cone::reads_tied`], the sides of the sectors `departed` given
-    /// by their bounds' departures ([`Cone::reads_given`]).
+    /// by their bounds' departures ([`Cone::reads_given`]), and the
+    /// sectors `unreferenced` no parity arc's reference sector.
     pub(crate) fn reads_tied_departed(
         &self,
         q: R,
         given: &[(usize, Sign)],
-        departed: &[usize],
+        (departed, unreferenced): (&[usize], &[usize]),
         band: Band,
     ) -> Result<Material, Unread<T>> {
         let rd = self.reading(band);
@@ -2555,7 +2538,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             Some(false),
             "a gathered cone closes by construction"
         );
-        self.reads_given_departed(q, given, departed, rd)
+        self.reads_given_departed(q, given, (departed, unreferenced), rd)
     }
 
     /// **[`Cone::reads_over`], `q`'s side of some sectors' faces given**:
@@ -2596,16 +2579,19 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         given: &[(usize, Sign)],
         rd: Reading<T>,
     ) -> Result<Material, Unread<T>> {
-        self.reads_given_departed(q, given, &[], rd)
+        self.reads_given_departed(q, given, (&[], &[]), rd)
     }
 
     /// [`Cone::reads_given`], the sides of the sectors `departed` given
-    /// by their bounds' departures.
+    /// by their bounds' departures. A sector of `unreferenced` is crossed
+    /// by every parity arc as any is, its face being the cone's, but is no
+    /// arc's reference sector: the caller holds that nothing given decides
+    /// `q`'s side of it.
     pub(crate) fn reads_given_departed(
         &self,
         q: R,
         given: &[(usize, Sign)],
-        departed: &[usize],
+        (departed, unreferenced): (&[usize], &[usize]),
         rd: Reading<T>,
     ) -> Result<Material, Unread<T>> {
         let p = self.p;
@@ -2628,7 +2614,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 // decide its sign, or a departure gave it.
                 let taken = departed.contains(&k) || !decided_off;
                 let (side, own) = match (given.iter().find(|&&(j, _)| j == k), read, taken) {
-                    (None, read, _) => (read, true),
+                    (None, read, _) => (read, !unreferenced.contains(&k)),
                     (Some(&(_, side)), Ok(sign), _) if sign == side => (Ok(side), true),
                     (Some(&(_, side)), read, true) => {
                         let place = s.place(p, q, rd).ok();
@@ -4620,7 +4606,7 @@ impl From<TouchUnread> for LinkRefusal {
 /// material ([`Round::offset`]), which is a face's reading of a vertex
 /// or an edge in `Gap` and of another solid's link at a touch inside the
 /// face in the census ([`rest::by_round`]).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct Round<T: Real> {
     at: Axis<T>,
     radius: T,
@@ -4661,27 +4647,13 @@ impl<T: Decide> Germ<T> {
 }
 
 /// What a [`Round`]'s carrier is round about.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 enum Axis<T: Real> {
     Centre(Point3<T>),
     Line(geom::Line<T>),
 }
 
-impl<T: Real> Round<T> {
-    /// This material on the value channel
-    /// ([`Real::without_tangent`] of its carrier's placement and radius).
-    pub(crate) fn without_tangent(self) -> Round<T::Value> {
-        let v = Real::without_tangent;
-        Round {
-            at: match self.at {
-                Axis::Centre(c) => Axis::Centre(c.map(v)),
-                Axis::Line(l) => Axis::Line(l.without_tangent()),
-            },
-            radius: v(self.radius),
-            convex: self.convex,
-        }
-    }
-}
+impl<T: Real> Round<T> {}
 
 impl<T: Decide> Round<T> {
     /// The material of a face on `surface` with `Face::sense` `sense`;
@@ -6983,8 +6955,13 @@ mod tests {
         // crossing read on the given side, behind the floor in, on it on
         // the floor.
         let departed = |given: Sign| {
-            cone.reads_given_departed(point_ray(O, p(-1.0, 0.3, 0.5)), &[(0, given)], &[0], plain)
-                .ok()
+            cone.reads_given_departed(
+                point_ray(O, p(-1.0, 0.3, 0.5)),
+                &[(0, given)],
+                (&[0], &[]),
+                plain,
+            )
+            .ok()
         };
         assert_eq!(
             departed(Sign::Negative),

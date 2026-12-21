@@ -227,6 +227,33 @@ pub(super) fn read(
     })
 }
 
+/// **A moving value's ends, read through the door** (E12: a value whose
+/// expression holds a parameter bracketed with real width is read
+/// through its expression, its ends included): `value`, the value's
+/// valid enclosure over the box, met with its expression's first-order
+/// enclosure over the leaf's brackets. `None` where the door is shut
+/// for `node` (nothing in its expression moves, so `value` is its read),
+/// where `value` is not valid, where a bracket this session held was
+/// moved, or where the method declines or misses `value`: the value's
+/// own enclosure stands there.
+pub(super) fn bracket(node: SymId, value: Interval) -> Option<Interval> {
+    if !value.is_certified() {
+        return None;
+    }
+    SESSION.with(|s| {
+        let mut slot = s.borrow_mut();
+        let sess = slot.as_mut()?;
+        // After a moved bracket the value encloses its real over the
+        // old box and the expression is read over the new one: their
+        // meet holds neither family, so the value's enclosure stands
+        // (`settled`'s rule).
+        if sess.reads.moved || !opens(sess, node) {
+            return None;
+        }
+        meet(value, first_order(sess, node, Domain::Held)?)
+    })
+}
+
 /// **Whether the door is open for `node`**: the one place its condition
 /// is written. It is open where the session's rules leave it open
 /// ([`super::SymRules::read_door`]) and the node's expression reaches a
@@ -388,6 +415,21 @@ fn form_enclosure(sess: &mut Session, node: SymId) -> Option<Interval> {
 /// **One node's first-order form** over the leaf's moving parameters:
 /// the real at a member whose parameters sit at `centre + εᵢ·half-widthᵢ`
 /// is `c + Σ k[i]·εᵢ + r·δ` for some `δ` in `[-1, 1]`, and lies in `v`.
+///
+/// **The remainder band is the meet of two that each hold the real less
+/// its linear part.** At each member `real − Σkᵢεᵢ` lies in the parts'
+/// band `c ± r` (the operation's own), and in the range's band
+/// `mid(v) ± (rad(v) + Σ|kᵢ|)`: the real lies in `v` (the meet of the
+/// form's range and the operation read on its arguments' ranges, both
+/// enclosures of it) and `Σkᵢεᵢ` in `±Σ|kᵢ|`. [`make`] keeps their meet,
+/// re-centred on its midpoint, where that gives the smaller remainder; so
+/// a remainder grown at an operation whose range stayed sharp does not
+/// outlive that range where the linear part later cancels, and the
+/// remainder never exceeds the parts' own. [`mid`] bounds a half-width
+/// outward and every sum is taken in outward-rounded [`Interval`]
+/// arithmetic. One exception: where `v` is too wide to halve to a finite
+/// midpoint (a range that ends at an overflowed `±∞`, which an overflowed
+/// natural enclosure does not narrow), the parts' band stands alone.
 #[derive(Debug)]
 pub(super) struct Affine {
     c: f64,
@@ -469,8 +511,11 @@ fn radius(k: &[f64], r: f64) -> f64 {
 /// coefficients `k`, remainder bound `r`, and `nat`, another enclosure of
 /// the same real (the op read on its arguments' ranges). Each interval
 /// part is split into its midpoint and a deviation the remainder takes,
-/// and the range is met with `nat`. `None` where a part is no certified
-/// finite value or the two enclosures miss each other.
+/// and the range `v` is the form's range met with `nat`. The remainder is
+/// then the meet of two bands that each hold `real − Σkᵢεᵢ`: the parts'
+/// own, `c ± r`, and the range's, `mid(v) ± (rad(v) + Σ|kᵢ|)`, re-centred
+/// on the meet's midpoint ([`Affine`]). `None` where a part is no
+/// certified finite value or the two enclosures miss each other.
 fn make(c: Interval, k: &[Interval], r: Interval, nat: Interval) -> Option<Affine> {
     if !c.is_certified() || !r.is_certified() || k.iter().any(|x| !x.is_certified()) {
         return None;
@@ -494,12 +539,35 @@ fn make(c: Interval, k: &[Interval], r: Interval, nat: Interval) -> Option<Affin
     } else {
         range
     };
+    let (c, r) = remainder_band(cm, r, &ks, v);
     Some(Affine {
-        c: cm,
+        c,
         k: ks.into(),
         r,
         v,
     })
+}
+
+/// **The form's centre and remainder**: the meet of the parts' band
+/// `cm ± r` and the range's band `mid(v) ± (rad(v) + Σ|kᵢ|)`, re-centred
+/// on the meet's midpoint, where that gives a smaller remainder; else
+/// `(cm, r)`. Where `mid(v)` or the range's band is not finite (a range
+/// too wide to halve) the parts' band stands.
+fn remainder_band(cm: f64, r: f64, ks: &[f64], v: Interval) -> (f64, f64) {
+    let (vm, vd) = mid(v);
+    let alt = (iv(vd) + iv(radius(ks, 0.0))).hi();
+    // The bands are built only from finite parts, which the endpoint
+    // census's note for this file relies on. Without this line the outcome
+    // would hold only because `f64::max` and `min` drop a NaN end.
+    if !(vm.is_finite() && alt.is_finite()) {
+        return (cm, r);
+    }
+    let own = Interval::from_bounds((iv(cm) - iv(r)).lo(), (iv(cm) + iv(r)).hi());
+    let by_range = Interval::from_bounds((iv(vm) - iv(alt)).lo(), (iv(vm) + iv(alt)).hi());
+    match meet(own, by_range).map(mid) {
+        Some((m, d)) if d < r && m.is_finite() => (m, d),
+        _ => (cm, r),
+    }
 }
 
 /// A constant enclosure, no parameter in it.
@@ -715,6 +783,8 @@ fn node(
         }
         SymOp::Sqrt => {
             let a = kid(0)?;
+            // A centre re-centred on its range lies in `v`, so `a.c > 0`
+            // decides only for a form whose centre is the parts' own.
             if a.v.lo() > 0.0 && a.c > 0.0 {
                 return unary(&a, np, &|x| Real::sqrt(x), &|x| {
                     one / (iv(2.0) * Real::sqrt(x))
@@ -1274,6 +1344,35 @@ mod tests {
         );
     }
 
+    /// **A moving value's ends are read through the door over one
+    /// bracket, and not across a moved one.** `y = x − x/2` over `[0, 1]`
+    /// holds the value `[−½, 1]`; its expression reads `[0, ½]`, every
+    /// member's. Moved from `[0, 1]` to `[−1, ½]`, or back, `x`'s value
+    /// holds the first family and its expression the second, and their
+    /// meet (`[0, ½]` either way) holds neither: the door reads no
+    /// bracket and the value's own stands. Red without the moved guard.
+    #[test]
+    fn a_moving_values_bracket_is_read_through_the_door_and_not_across_a_moved_bracket() {
+        use crate::real::CertifiedEnclosure as _;
+        let (one, _) = shipped(|| {
+            let x = param("x", 0.0, 1.0);
+            (x - x * lit(0.5)).door_bracket()
+        });
+        let (lo, hi) = one.expect("over one bracket the door reads the expression");
+        assert!(
+            lo >= -1e-12 && hi <= 0.5 + 1e-12,
+            "the expression's enclosure, [0, 1/2]: ({lo}, {hi})"
+        );
+        for (first, then) in [((0.0, 1.0), (-1.0, 0.5)), ((-1.0, 0.5), (0.0, 1.0))] {
+            let (got, _) = shipped(|| {
+                let x = param("x", first.0, first.1);
+                let _moved = param("x", then.0, then.1);
+                x.door_bracket()
+            });
+            assert_eq!(got, None, "{first:?} moved to {then:?}");
+        }
+    }
+
     /// **A first bracket over a parameter minted bare is a move**: `x`
     /// minted by `Sym::param` with the value `[-t, 1]` (`t` a thousandth
     /// of `ε`) and no bracket encloses its real at that value; bracketed
@@ -1338,6 +1437,179 @@ mod tests {
             twice.walked, once.walked,
             "a second ask walks nothing: {twice:?}"
         );
+    }
+
+    /// **A clamp's remainder does not outlive its range**: `h − (h − q)`
+    /// over `h` in `[0.75, 1.25]`, with
+    /// `q = max(0.19, min(0.31, ¼ + 8·(sin²h + cos²h − 1)))`.
+    /// The clamp's range is sharp, `[0.19, 0.31]`, and
+    /// its form carries the loose remainder of `sin² + cos²` through both
+    /// arms; the subtraction cancels `h`'s linear part and leaves that
+    /// remainder, `[−0.31, 0.81]`, which the normal form (the clamp's
+    /// `select` atoms have no enclosure) does not settle either. The form
+    /// re-centred on the clamp's range reads the margin positive. Red
+    /// where the form never learns from its range.
+    #[test]
+    fn a_clamps_remainder_does_not_outlive_its_range() {
+        let ((out, counts), _) = shipped(|| {
+            let h = param("h", 0.75, 1.25);
+            let one = h.sin() * h.sin() + h.cos() * h.cos();
+            let q = Real::max(
+                lit(0.19),
+                Real::min(lit(0.31), lit(0.25) + (one - lit(1.0)) * lit(8.0)),
+            );
+            let m = h - (h - q);
+            (decided(m), read_counts().expect("a session"))
+        });
+        assert_eq!(out.map(|d| d.sign), Ok(Sign::Positive), "{counts:?}");
+    }
+
+    /// The first-order form `node` holds after a walk under `Held`.
+    fn held_form(sess: &mut Session, node: SymId) -> Option<Arc<Affine>> {
+        first_order(sess, node, Domain::Held)?;
+        sess.reads.held.get(&node).cloned().flatten()
+    }
+
+    /// **Each form's remainder band holds the real less its linear part
+    /// at every member**, not only its range: `h` over `[0.75, 1.25]`, 65
+    /// members, `real − k·ε` meets `c ± r`. A steep clamp,
+    /// `max(0.19, min(0.31, ¼ + 10(h − 1)))`, has a sharp range and a
+    /// linear part far wider than it, so the range's band holds the
+    /// residual only with `Σ|kᵢ|` in it; a shallow clamp and `3|h − 1| + h`
+    /// have ranges whose ends lie far from the residual's centre.
+    ///
+    /// Red where the range's band leaves out `Σ|kᵢ|` (the steep clamp, 52
+    /// members), or is centred on an end of the range rather than its
+    /// midpoint (the shallow clamp, 22; `3|h − 1| + h`, 48).
+    #[test]
+    fn each_forms_remainder_band_holds_every_member() {
+        type Expr = fn(S) -> S;
+        fn clamp(x: S) -> S {
+            Real::max(lit(0.19), Real::min(lit(0.31), x))
+        }
+        let rows: [(&str, Expr); 3] = [
+            ("steep clamp", |h| {
+                clamp(lit(0.25) + (h - lit(1.0)) * lit(10.0))
+            }),
+            ("shallow clamp", |h| {
+                clamp(lit(0.25) + (h - lit(1.0)) * lit(0.4))
+            }),
+            ("3|h − 1| + h", |h| (h - lit(1.0)).abs() * lit(3.0) + h),
+        ];
+        let (lo, hi) = (0.75, 1.25);
+        for (what, f) in rows {
+            let (form, _) = shipped(|| {
+                let q = f(param("h", lo, hi));
+                SESSION.with(|s| {
+                    let mut slot = s.borrow_mut();
+                    held_form(slot.as_mut().expect("a session"), q.node())
+                })
+            });
+            let a = form.unwrap_or_else(|| panic!("{what}: the first-order read declines"));
+            let band = Interval::from_bounds((iv(a.c) - iv(a.r)).lo(), (iv(a.c) + iv(a.r)).hi());
+            for i in 0..=64 {
+                let x = lo + (hi - lo) * f64::from(i) / 64.0;
+                let e = (iv(x) - iv(1.0)) / iv(0.25);
+                let res = f(S::from_f64(x)).value() - iv(a.k[0]) * e;
+                assert!(
+                    res.hi() >= band.lo() && res.lo() <= band.hi(),
+                    "{what} at h = {x}: the residual [{:e}, {:e}] misses c ± r = [{:e}, {:e}]",
+                    res.lo(),
+                    res.hi(),
+                    band.lo(),
+                    band.hi()
+                );
+            }
+        }
+    }
+
+    /// `a + b` as `s + e` exactly (Knuth's two-sum).
+    fn two_sum(a: f64, b: f64) -> (f64, f64) {
+        let s = a + b;
+        let bb = s - a;
+        (s, (a - (s - bb)) + (b - bb))
+    }
+
+    /// **[`mid`]'s half-width is an outward bound, to the last bit**:
+    /// `m − d ≤ lo` and `m + d ≥ hi` in exact arithmetic (each sum split by
+    /// [`two_sum`]). Over `[−3·10⁻²⁰, 1]` the centre is `½`, `hi − m` is
+    /// exact and `m − lo` rounds down to `½`; over `[−1, 3·10⁻²⁰]` the
+    /// two swap. Red where either difference is rounded inward (`lo()`
+    /// for `hi()`): `d` is then `½` and misses the end by `3·10⁻²⁰`.
+    #[test]
+    fn mid_bounds_its_half_width_outward_to_the_last_bit() {
+        for (lo, hi) in [(-3e-20, 1.0), (-1.0, 3e-20), (0.1, 0.7), (-1e300, 1e-300)] {
+            let (m, d) = mid(Interval::from_bounds(lo, hi));
+            let (up, up_e) = two_sum(m, d);
+            let (down, down_e) = two_sum(m, -d);
+            assert!(
+                up > hi || (up == hi && up_e >= 0.0),
+                "[{lo:e}, {hi:e}]: m + d = {up:e} + {up_e:e} falls short of hi"
+            );
+            assert!(
+                down < lo || (down == lo && down_e <= 0.0),
+                "[{lo:e}, {hi:e}]: m − d = {down:e} + {down_e:e} falls short of lo"
+            );
+        }
+    }
+
+    /// **A read one chosen band loses, this graph's meet keeps**: a
+    /// property of this one graph, not of every read (the meet can lose an
+    /// ask too, more rarely). A graph drawn by the review rows' generator
+    /// (seed `0x1235`, graph 2324), `−1.0620869… − max(h, select(h, h,
+    /// atan(h − h³)))` over `h` in `[−0.534, 0.466]`, less
+    /// `−1.6145782428…`, reads `Positive`. Red where the range's band
+    /// replaces the parts' band wherever its remainder is the smaller:
+    /// the parts' centre was the better one downstream, and the margin
+    /// reads undecided.
+    #[test]
+    fn a_margin_the_parts_band_settles_stays_settled() {
+        let (lo, hi) = (-0.533_998_741_259_736_2, 0.466_001_258_740_263_77);
+        let (out, _) = shipped(|| {
+            let h = param("h", lo, hi);
+            let x3 = h * (h * h);
+            let a = Real::atan(h - x3);
+            let m = Real::max(h, h.select_le_zero(h, a));
+            let root = lit(-1.062_086_919_268_007_4) - m;
+            decided(root - lit(-1.614_578_242_838_288))
+        });
+        assert_eq!(out.map(|d| d.sign), Ok(Sign::Positive));
+    }
+
+    /// **A range too wide to halve keeps the parts' band**: over `x` in
+    /// `[0, 10³⁰⁸]`, `3x` and `3x + sin x` each have a range and a natural
+    /// enclosure that end at `+∞` (the overflowed product still certifies),
+    /// so `mid(v)` is not finite and each form's centre and remainder are
+    /// the parts' own: `1.5·10³⁰⁸ ± 0` and `1.5·10³⁰⁸ ± 1`. The second has
+    /// a remainder above zero, so a meet that shrank it would show.
+    ///
+    /// Red where the range's band replaces the parts' band (the parameter's
+    /// own form then carries a remainder). Dropping the guard alone leaves
+    /// it green: the range's band then has an infinite centre, misses the
+    /// parts' band, and the parts' band stands all the same.
+    #[test]
+    fn a_range_too_wide_to_halve_keeps_the_parts_band() {
+        type Expr = fn(S) -> S;
+        let rows: [(&str, Expr, f64); 2] = [
+            ("3x", |x| x * lit(3.0), 0.0),
+            ("3x + sin x", |x| x * lit(3.0) + x.sin(), 1.0),
+        ];
+        for (what, f, r) in rows {
+            let (form, _) = shipped(|| {
+                let y = f(param("x", 0.0, 1e308));
+                SESSION.with(|s| {
+                    let mut slot = s.borrow_mut();
+                    held_form(slot.as_mut().expect("a session"), y.node())
+                })
+            });
+            let a = form.unwrap_or_else(|| panic!("{what}: the form is built"));
+            assert!(
+                !mid(a.v).0.is_finite(),
+                "{what}: the range is too wide to halve: {:?}",
+                a.v
+            );
+            assert_eq!((a.c, a.r), (1.5e308, r), "{what}: the parts' band: {a:?}");
+        }
     }
 }
 

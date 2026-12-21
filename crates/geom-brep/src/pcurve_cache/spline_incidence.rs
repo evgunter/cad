@@ -383,7 +383,7 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
             pv,
             depth: depth_cap(lo, hi, band),
             domain: inside(bu[0], bu[cu], bv[0], bv[cv]),
-            shadow: chart.map_scalar(middle),
+            shadow: geom_core::scalar_map::Reads::bracket_middles(chart),
         })
     }
 

@@ -226,7 +226,7 @@ pub enum EntersMaterial {
 /// naming the face's sense bit. A chart normal read off a
 /// `sense == false` face and handed on unflipped — the silent
 /// inversion this type exists to prevent — does not typecheck.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct OutwardNormal<T: Real>(Vec3<T>);
 
 impl<T: Real> OutwardNormal<T> {
@@ -269,14 +269,6 @@ impl<T: Real> OutwardNormal<T> {
     pub fn vec(self) -> Vec3<T> {
         self.0
     }
-
-    /// The same normal on the value channel ([`Real::without_tangent`]
-    /// of each component): a side is decided by it, and its sense is
-    /// the one this normal already carries.
-    #[must_use]
-    pub fn without_tangent(self) -> OutwardNormal<T::Value> {
-        OutwardNormal(self.0.map(Real::without_tangent))
-    }
 }
 
 /// A **reference normal**: a normal that DEFINES an Above/Below
@@ -292,7 +284,7 @@ impl<T: Real> OutwardNormal<T> {
 /// ([`ReferenceNormal::of_face_outward`]) is sound and one-way: a
 /// face's outward normal is a valid reference side, with the sense
 /// already folded in by the [`OutwardNormal`] constructor.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct ReferenceNormal<T: Real>(Vec3<T>);
 
 impl<T: Real> ReferenceNormal<T> {
@@ -323,13 +315,6 @@ impl<T: Real> ReferenceNormal<T> {
     #[must_use]
     pub fn of_face_outward(normal: OutwardNormal<T>) -> Self {
         Self(normal.vec())
-    }
-
-    /// The same reference on the value channel
-    /// ([`Real::without_tangent`] of each component).
-    #[must_use]
-    pub fn without_tangent(self) -> ReferenceNormal<T::Value> {
-        ReferenceNormal(self.0.map(Real::without_tangent))
     }
 
     /// The reference normal as a plain vector, for the predicates' own

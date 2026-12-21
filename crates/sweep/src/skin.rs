@@ -686,8 +686,13 @@ pub(crate) fn crease_columns<T: SpanLocate>(knots: &Knots<T>) -> Option<Vec<(f64
 
 /// One profile segment as a NURBS curve in WORLD space, exactly.
 ///
-/// - **Line** → degree 1, two control points, unit weights: the chord,
-///   with the segment's own affine parameter.
+/// - **Line** → degree 1, two control points, unit weights: the start
+///   and the stride's far end ([`geom_brep::SketchLine::eval`] at 1), gated on the
+///   stride's length, with the segment's own affine parameter. A
+///   profile's own walls take the side's two vertices instead
+///   ([`side_curve`]): the stride's far end is a box at `Interval`
+///   wherever its director is a chord's quotient, and a wall's net is
+///   points where the profile's vertices are.
 /// - **Arc** → the standard rational-quadratic circular representation
 ///   (Book §7.5 / A7.1), split into `⌈|θ| / ((π/2)(1+η))⌉` equal
 ///   sub-arcs, η = 1/16 (`MAX_SUB_ARC`), so every tangent-intersection
@@ -709,7 +714,8 @@ pub(crate) fn crease_columns<T: SpanLocate>(knots: &Knots<T>) -> Option<Vec<(f64
 ///
 /// # Errors
 ///
-/// [`SegmentError::Degenerate`] for a line of zero length, a zero
+/// [`SegmentError::Degenerate`] for a line whose length is not
+/// decided positive, a zero
 /// or non-finite sweep, an arc whose start is not a finite, positive
 /// distance from its centre, an arc between two points sweeping a full
 /// turn or more, or an arc back to its own start that is not one full
@@ -733,14 +739,7 @@ pub fn segment_curve<T: SpanLocate>(seg: SketchSegment<T>) -> Result<NurbsCurve3
         NonZeroUsize::MIN.saturating_add(2),
     );
     match seg {
-        SketchSegment::Line { a, b } => {
-            if !a.distance(b).structure_positive() {
-                return Err(degenerate("zero-length chord"));
-            }
-            let knots = Knots::new(vec![(T::zero(), two), (T::one(), two)], 1).map_err(built)?;
-            NurbsCurve3::new(knots, vec![sketch(a), sketch(b)], vec![T::one(), T::one()])
-                .map_err(built)
-        }
+        SketchSegment::Line(line) => line_net(line.start(), line.eval(T::one()), line.length()),
         SketchSegment::Arc { a, b, arc } => {
             let Arc2 {
                 centre,
@@ -1447,7 +1446,7 @@ impl<T: Decide> SectionLoop<T> for ProfileLoop<T> {
     type Channel = ProfileLoop<f64>;
 
     fn channel(&self) -> ProfileLoop<f64> {
-        self.map_scalar(SpanLocate::value_channel)
+        geom_core::scalar_map::Reads::point_values(self)
     }
 
     fn vertices(&self) -> &[Point2<T>] {
@@ -1755,8 +1754,43 @@ pub(crate) type CurveGrid<T> = Vec<Vec<Vec<NurbsCurve3<T>>>>;
 /// Walls three levels deep, `[loop][segment][slab]`.
 pub(crate) type WallGrid<T> = Vec<Vec<Vec<Arc<NurbsSurface<T>>>>>;
 
+/// **A line's degree-1 net from `a` to `b`**, gated on the stride's
+/// `length`: the one spelling [`segment_curve`] and [`side_curve`] share.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
+fn line_net<T: SpanLocate>(
+    a: Point2<T>,
+    b: Point2<T>,
+    length: T,
+) -> Result<NurbsCurve3<T>, SegmentError> {
+    if !length.abs().structure_positive() {
+        return Err(SegmentError::Degenerate {
+            what: "line length not decided positive",
+        });
+    }
+    let built = |e| SegmentError::Structure(Built::new(e));
+    let two = NonZeroUsize::MIN.saturating_add(1);
+    let sketch = |p: Point2<T>| Point3::new(p.x, p.y, T::zero());
+    let knots = Knots::new(vec![(T::zero(), two), (T::one(), two)], 1).map_err(built)?;
+    NurbsCurve3::new(knots, vec![sketch(a), sketch(b)], vec![T::one(), T::one()]).map_err(built)
+}
+
+/// **Side `j` of a validated loop as a wall's curve**: a line's net on
+/// the side's own two vertices, which are points where the profile's
+/// are, gated on its stride's length ([`line_net`]); an arc through
+/// [`segment_curve`].
+fn side_curve<T: SpanLocate>(
+    lp: &profile::ValidatedLoop<T>,
+    j: usize,
+) -> Result<NurbsCurve3<T>, SegmentError> {
+    let side = &lp.segments()[j];
+    match side.kind {
+        profile::SegmentKind::Line { stride } => line_net(side.start, side.end, stride.length()),
+        profile::SegmentKind::Arc { .. } => segment_curve(vertex_segment(lp, j)),
+    }
+}
+
 /// A profile's curves, `[loop][segment]`, in its sketch coordinates:
-/// each canonical segment converted ([`segment_curve`]).
+/// each canonical segment converted ([`side_curve`]).
 fn sketch_curves<T: SpanLocate>(
     profile: &ValidatedProfile<T>,
 ) -> Result<Vec<Vec<NurbsCurve3<T>>>, SegmentError> {
@@ -1765,7 +1799,7 @@ fn sketch_curves<T: SpanLocate>(
         .iter()
         .map(|lp| {
             (0..lp.vertices().len())
-                .map(|j| segment_curve(vertex_segment(lp, j)))
+                .map(|j| side_curve(lp, j))
                 .collect()
         })
         .collect()
@@ -1903,7 +1937,19 @@ fn skin_strips<T: SpanLocate>(
     })
 }
 
-/// **The loft door's pinned corners, written as one point**: where
+/// **Every corner written as one point, and the loft door's pinned
+/// corners held across sections**: in every section, strip `j − 1` of a
+/// loop ends on the point strip `j` starts on (its stored vertex, placed),
+/// so the two walls that meet at a corner are skinned through one column
+/// and hold one junction row bit for bit at every v-degree. An arc's own
+/// end is its evaluation ([`segment_curve`]): a constructed arc lands on
+/// its vertex to the rotation's rounding, and a table arc validated under
+/// `Consistency::Decide` lands within the tolerance band of it (its
+/// `arc_landing` margin is Zero at the band), so the share moves the end
+/// by up to ε. The wall stays within ε of its segment: a clamped curve's
+/// last control point is its end point, and moving one control point
+/// moves every point of the curve by at most that distance, since a
+/// rational basis function is at most one. Where
 /// `pinned(l, j, s)`, corner `j` of loop `l` (the start of strip `j`'s
 /// curves and the end of strip `j − 1`'s) holds in section `s + 1` the
 /// point it holds in section `s`, slab after slab, so a run of pinned
@@ -1935,6 +1981,11 @@ fn pin_strips<T: SpanLocate>(
         let k = lp.first().map_or(0, Vec::len);
         for j in 0..n {
             let prev = (j + n - 1) % n;
+            let starts: Vec<Point3<T>> = lp[j].iter().map(|c| c.control()[0]).collect();
+            for (curve, point) in lp[prev].iter_mut().zip(starts) {
+                let last = curve.control().len() - 1;
+                *curve = with_point(curve, last, point)?;
+            }
             for s in 0..k.saturating_sub(1) {
                 if !pinned(l, j, s) {
                     continue;
@@ -2461,13 +2512,30 @@ impl PathCarry {
     /// expression; any other is minted.
     fn minted<T: Decide>(&self) -> Result<Vec<Station<T>>, SkinError> {
         let band = self.band;
+        let structure = |e| SkinError::Structure(Built::new(e));
         // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at f64:
         //   a path sweep's path (control net, knots, weights): f64 data, a constant of the model,
         //   entering each lane its stations are minted at; and each station's roll reference,
         //   selected at f64 from that path alone (PathCarry::of), so a constant of the model as the
         //   path is; and stated_knots: the averaged v knots of a path sweep's station shares, a
         //   function of the station count alone
-        let path = self.path.map_scalar(T::from_f64);
+        let path = NurbsCurve3::new(
+            self.path
+                .knot_values()
+                .map(T::from_f64)
+                .map_err(structure)?,
+            self.path
+                .control()
+                .iter()
+                .map(|p| p.map(T::from_f64))
+                .collect(),
+            self.path
+                .weights()
+                .iter()
+                .map(|&w| T::from_f64(w))
+                .collect(),
+        )
+        .map_err(structure)?;
         let o = Point3::origin();
         let read = |station: usize, s: f64| read_tangent(&path, station, s, band);
         let frame = |station: usize, t: UnitVec3<T>, r: Vec3<f64>| {

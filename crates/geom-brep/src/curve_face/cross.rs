@@ -117,7 +117,7 @@ pub enum Place<T: Real> {
 ///
 /// Each term is computed at the scalar: real numbers at `f64` (DESIGN
 /// `[simple.conditioned]`), enclosures at `Interval`.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct Along<T> {
     arc: T,
     over: (T, T),
@@ -126,7 +126,7 @@ pub struct Along<T> {
 /// What a reading taken at a proposed root's point is for every
 /// candidate ([`Along::decide_every`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Reads {
+pub(super) enum EveryCandidate {
     /// Past the band at every candidate.
     Apart,
     /// Within the band's zero at every candidate.
@@ -151,7 +151,7 @@ impl<T: Real> Along<T> {
 /// search minted it. The storing door ([`super::StoresCrossing`]) reads
 /// the variant its searched door mints and no other, and the reach a
 /// reader is handed is this one's ([`Proposal::along`]).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub(crate) enum Held<T> {
     /// The bracket a ring composite's crossing was closed on, about the
     /// metred residual's sign change.
@@ -170,22 +170,6 @@ pub(crate) enum Held<T> {
     /// another cause
     /// (`work/splice/a-joined-meetings-searched-root-stored-by-a-face-reading-refuses-in-anothers-words.md`).
     Located(crate::half_angle::Located<T>),
-}
-
-/// **A dual's proof on its value channel**, for the storing door's dual
-/// side alone ([`Proposal::on_value_channel`]).
-impl<B: Real, D> Held<geom_core::Dual<B, D>>
-where
-    geom_core::Dual<B, D>: Real<Value = B>,
-{
-    fn on_value_channel(&self) -> Held<B> {
-        match self {
-            Self::Composite(bracket) => Held::Composite(bracket.on_value_channel()),
-            Self::Bisected(bracket) => Held::Bisected(bracket.on_value_channel()),
-            Self::Advance(region) => Held::Advance(region.on_value_channel()),
-            Self::Located(located) => Held::Located(located.on_value_channel()),
-        }
-    }
 }
 
 impl<T: Real> Held<T> {
@@ -260,15 +244,15 @@ impl<T: Decide> Along<T> {
         row: &'static str,
         chord: geom_core::Vec3<T>,
         band: Band,
-    ) -> Result<Reads, Indeterminate> {
+    ) -> Result<EveryCandidate, Indeterminate> {
         let (chord, reach) = (chord.norm(), self.arc);
         let nearest = (chord - reach).max(T::zero());
         if decide(row, Margin::of(nearest), band)? == Sign::Positive {
-            return Ok(Reads::Apart);
+            return Ok(EveryCandidate::Apart);
         }
         Ok(match decide(row, Margin::of(chord + reach), band)? {
-            Sign::Zero => Reads::Within,
-            Sign::Positive | Sign::Negative => Reads::Neither,
+            Sign::Zero => EveryCandidate::Within,
+            Sign::Positive | Sign::Negative => EveryCandidate::Neither,
         })
     }
 }
@@ -423,50 +407,111 @@ where
     }
 }
 
-/// A point without its tangent.
-fn value_point<T: Real>(p: Point3<T>) -> Point3<T::Value> {
-    Point3::new(
-        p.x.without_tangent(),
-        p.y.without_tangent(),
-        p.z.without_tangent(),
-    )
-}
-
-/// **A dual's proposal on its value channel**: the storing door's dual
-/// side hands it to the base's side (`curve_face::store`). It holds what
-/// the base's own search proposes, bit for bit: the dual's search decides
-/// on the value channel, whose arithmetic is the base's, so it closes on
-/// the base search's candidate, bracket and point, and the proof its
-/// bracket carries is the one the base search earns. It is private to this
-/// crate and exists from a dual to its base alone: no other scalar's
-/// proposal crosses, by a map or otherwise, so a proposal at a scalar is
-/// that scalar's search's or this view's.
+/// **A proposal's record map**: its iterate, proof and point walked,
+/// its door and the region's rectangle (structure the search stated)
+/// kept. Its projection is what the storing door's dual side hands to
+/// the base's side (`curve_face::store`): what the base's own search
+/// proposes, bit for bit, since the dual's search decides on the value
+/// channel, whose arithmetic is the base's. It has no inclusion: a
+/// proposal is no stored geometry, so no other scalar's proposal reaches
+/// one ([`geom_core::scalar_map::Included`]).
 ///
-/// ```compile_fail,E0277
+/// ```compile_fail,E0599
 /// use geom_brep::curve_face::Proposal;
-/// fn bracketed(p: &Proposal<f64>) -> Proposal<geom_core::Interval> {
-///     geom_core::scalar_map::mapped(p, &geom_core::lift::Bracket)
+/// use geom_core::scalar_map::Included;
+/// fn enclosed(p: &Proposal<f64>) {
+///     let _ = p.included::<geom_core::Interval>();
 /// }
 /// ```
 ///
-/// ```compile_fail,E0277
+/// ```compile_fail,E0308
 /// use geom_brep::curve_face::Proposal;
-/// fn embedded(p: &Proposal<f64>) -> Proposal<geom_core::Interval> {
-///     geom_core::scalar_map::mapped(p, &geom_core::lift::Embed)
+/// use geom_core::scalar_map::MapScalar;
+/// fn widened(p: &Proposal<f64>) -> Proposal<geom_core::Interval> {
+///     p.projected()
 /// }
 /// ```
 ///
-/// ```compile_fail,E0624
+/// Nor does a named read carry one, or the proof types it holds, to
+/// another scalar: none of them opts in to
+/// [`geom_core::scalar_map::Reads`]. Each bracket-read pin below fails on
+/// that alone. The three `f64` shadow pins on `Proposal` (`lower_ends`,
+/// `bracket_middles`, `point_values`) also need
+/// [`geom_core::scalar_map::HoldsNoDirection`], which a proposal does not
+/// have either, so each fails twice over.
+///
+/// ```compile_fail,E0599
 /// use geom_brep::curve_face::Proposal;
-/// fn viewed(p: &Proposal<geom_core::Dual64>) -> Proposal<f64> {
-///     p.on_value_channel()
+/// use geom_core::scalar_map::Reads;
+/// fn widened(p: &Proposal<f64>) -> Proposal<geom_core::Interval> {
+///     p.read_brackets()
 /// }
 /// ```
-impl<B: Real, D> Proposal<geom_core::Dual<B, D>>
-where
-    geom_core::Dual<B, D>: Real<Value = B>,
-{
-    pub(crate) fn on_value_channel(&self) -> Proposal<B> {
+///
+/// ```compile_fail,E0599
+/// use geom_brep::curve_face::Proposal;
+/// use geom_core::scalar_map::Reads;
+/// fn narrowed(p: &Proposal<geom_core::Interval>) -> Proposal<f64> {
+///     p.lower_ends()
+/// }
+/// ```
+///
+/// ```compile_fail,E0599
+/// use geom_brep::curve_face::Proposal;
+/// use geom_core::scalar_map::Reads;
+/// fn narrowed(p: &Proposal<geom_core::Interval>) -> Proposal<f64> {
+///     p.bracket_middles()
+/// }
+/// ```
+///
+/// ```compile_fail,E0599
+/// use geom_brep::curve_face::Proposal;
+/// use geom_core::scalar_map::Reads;
+/// fn read(p: &Proposal<geom_core::Dual64>) -> Proposal<f64> {
+///     p.point_values()
+/// }
+/// ```
+///
+/// ```compile_fail,E0599
+/// use geom_brep::curve_face::Along;
+/// use geom_core::scalar_map::Reads;
+/// fn widened(a: &Along<f64>) -> Along<geom_core::Interval> {
+///     a.read_brackets()
+/// }
+/// ```
+///
+/// ```compile_fail,E0599
+/// use geom_brep::half_angle::Bisected;
+/// use geom_core::scalar_map::Reads;
+/// fn widened(b: &Bisected<f64>) -> Bisected<geom_core::Interval> {
+///     b.read_brackets()
+/// }
+/// ```
+///
+/// ```compile_fail,E0599
+/// use geom_brep::half_angle::Located;
+/// use geom_core::scalar_map::Reads;
+/// fn widened(l: &Located<f64>) -> Located<geom_core::Interval> {
+///     l.read_brackets()
+/// }
+/// ```
+///
+/// ```compile_fail,E0599
+/// use geom_core::scalar_map::Reads;
+/// fn widened(e: &geom_brep::EdgeCurve<f64>) {
+///     let _ = e.read_brackets();
+/// }
+/// ```
+///
+/// ```compile_fail,E0599
+/// use geom_core::scalar_map::Reads;
+/// fn widened(r: &geom_brep::PcurveCache<f64>) {
+///     let _ = r.read_brackets();
+/// }
+/// ```
+impl<T: Real> geom_core::scalar_map::MapScalar<T> for Proposal<T> {
+    type At<U: Real> = Proposal<U>;
+    fn walked<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> Proposal<W::To> {
         let Self {
             t,
             held,
@@ -475,9 +520,9 @@ where
             rect,
         } = self;
         Proposal {
-            t: t.without_tangent(),
-            held: held.on_value_channel(),
-            point: value_point(*point),
+            t: walk.of(*t),
+            held: held.walked(walk),
+            point: point.walked(walk),
             door: *door,
             rect: *rect,
         }
@@ -503,7 +548,7 @@ impl<T: Real> Proposal<T> {
     /// The carrier's point at the candidate, on the value channel.
     #[must_use]
     pub fn point(&self) -> Point3<T::Value> {
-        value_point(self.point)
+        geom_core::scalar_map::MapScalar::projected(&self.point)
     }
 
     /// The door whose search found it.
@@ -666,7 +711,7 @@ impl<T: Real> Place<T> {
     #[must_use]
     pub fn point(&self) -> Point3<T::Value> {
         match self {
-            Self::Solved { point, .. } => value_point(*point),
+            Self::Solved { point, .. } => geom_core::scalar_map::MapScalar::projected(point),
             Self::Proposed(found) => found.point(),
         }
     }
@@ -2211,8 +2256,8 @@ pub(super) fn place_past<T: Decide>(
                 match (stated(&item), stated(before)) {
                     (None, None) => decide("curve_face_cross_apart", Margin::norm3(chord), band)
                         .map(|sign| match sign {
-                            Sign::Zero => Reads::Within,
-                            Sign::Positive | Sign::Negative => Reads::Apart,
+                            Sign::Zero => EveryCandidate::Within,
+                            Sign::Positive | Sign::Negative => EveryCandidate::Apart,
                         }),
                     (Some(a), Some(b)) => {
                         a.with(b)
@@ -2223,14 +2268,14 @@ pub(super) fn place_past<T: Decide>(
                     }
                 };
             match apart {
-                Ok(Reads::Within) => {
+                Ok(EveryCandidate::Within) => {
                     refused.push((window, PlaceWhy::Together(before.0)));
                     ordered.remove(at - 1);
                     continue 'next;
                 }
-                Ok(Reads::Apart) => {}
+                Ok(EveryCandidate::Apart) => {}
                 // Apart at some candidates and one at others.
-                Ok(Reads::Neither) => {
+                Ok(EveryCandidate::Neither) => {
                     refused.push((window, PlaceWhy::Reach));
                     ordered.remove(at - 1);
                     continue 'next;
@@ -2481,11 +2526,11 @@ fn clear_of_ends<T: Decide>(
     let read = |end: Option<(T, Point3<T>)>| match end {
         Some((_, p)) => along.decide_every(END_REACH, point - p, band),
         // An endless span has no end to stand at.
-        None => Ok(Reads::Apart),
+        None => Ok(EveryCandidate::Apart),
     };
     let mut ends = span.ends();
     let (start, stop) = (read(ends.next())?, read(ends.next())?);
-    Ok(start == Reads::Apart && stop == Reads::Apart)
+    Ok(start == EveryCandidate::Apart && stop == EveryCandidate::Apart)
 }
 
 /// **The end rule's answer `at` for a searched root at `t`, where it is
@@ -2531,8 +2576,8 @@ fn every_candidates<T: Decide>(
                 .decide_every(END_REACH, chord, band)
                 .map_err(PlaceWhy::End)?
             {
-                Reads::Within => Ok(at),
-                Reads::Apart | Reads::Neither => Err(PlaceWhy::Reach),
+                EveryCandidate::Within => Ok(at),
+                EveryCandidate::Apart | EveryCandidate::Neither => Err(PlaceWhy::Reach),
             }
         }
         RootPlace::Joined(_) => Ok(at),

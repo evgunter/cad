@@ -1932,7 +1932,7 @@ pub(crate) fn f64_body_held_as_points<
                 .map(|slabs| {
                     slabs
                         .iter()
-                        .map(|w| Arc::new(w.map_scalar(geom_core::test_support::fixture::<T>)))
+                        .map(|w| Arc::new(w.fixture_at(geom_core::test_support::fixture::<T>)))
                         .collect()
                 })
                 .collect()
