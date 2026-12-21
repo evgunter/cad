@@ -62,3 +62,6 @@ the as-built slabs read `Embedded`. The command was `cargo nextest run
 -p sweep -E 'test(/a_thin_slabs_end_faces_are_read_whole_in_every_pose/)'`.
 That lane filed it separately at first, on GREEN's slate, and withdrew
 that row as a duplicate of this one.
+
+- 2026-12-21 — **PR 9690 moves three of the nine** (BOXFINISH `boxfinish/boxed-vector-walls`). On its head this row refuses six verdicts, not nine. The three "turned about a generic axis" `f64` verdicts no longer refuse `1v1/3v1`; they read a verdict the list admits. The slabs are extruded along a leaning vector (`frame.transform_vec(v3(eps, 0, h·K·eps))`). That PR builds a vector slab's line walls as the sketch frame turned onto the segment and spun about it by the vector's lean, where they used to be minted from a cross product, so each turned wall moves by rounding. The six "a hundred units out" and "mirrored" verdicts still refuse as above.
+

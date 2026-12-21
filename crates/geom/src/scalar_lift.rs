@@ -217,8 +217,8 @@ impl<T: Real> Curve3<T> {
                 ring: ring.lifted(w),
                 offset: f(*offset),
             },
-            Curve3::Nurbs(n) => Curve3::Nurbs(std::sync::Arc::new(n.walk_by(f))),
-            Curve3::Periodic(n) => Curve3::Periodic(std::sync::Arc::new(n.walk_by(f))),
+            Curve3::Nurbs(n) => Curve3::Nurbs(std::sync::Arc::new(n.walk_by(w))),
+            Curve3::Periodic(n) => Curve3::Periodic(std::sync::Arc::new(n.walk_by(w))),
         }
     }
 
@@ -268,10 +268,10 @@ impl<T: Real> Surface<T> {
                 frame: frame_of(frame),
                 sheet: sheet.lifted(w),
             },
-            Surface::Nurbs(n) => Surface::Nurbs(std::sync::Arc::new(n.walk_by(|x| w.of(x)))),
-            Surface::Approx(a) => Surface::Approx(std::sync::Arc::new(ApproxSurface::new(
-                a.spec_at(|x| w.of(x)),
-            ))),
+            Surface::Nurbs(n) => Surface::Nurbs(std::sync::Arc::new(n.walk_by(w))),
+            Surface::Approx(a) => {
+                Surface::Approx(std::sync::Arc::new(ApproxSurface::new(a.spec_at(w))))
+            }
         }
     }
 
@@ -317,7 +317,7 @@ macro_rules! walked_by_walk_by {
         impl<T: Real> geom_core::scalar_map::MapScalar<T> for $family<T> {
             type At<U: Real> = $family<U>;
             fn walked<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> $family<W::To> {
-                self.walk_by(|x| walk.of(x))
+                self.walk_by(walk)
             }
         }
     )*};
