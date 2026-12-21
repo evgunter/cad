@@ -101,3 +101,7 @@ HELDRECORDS' `heldrecords/bridge-touch-end` ran its merge base locally (default 
 ## 2026-12-20 — another seed (SECTCONE PR 9603's slow set)
 
 `CAD_FUZZ_SEED=0x2fd268734349318a CAD_FUZZ_EFFORT=1` gives one mismatch, "a strip crossing at a tube circle's top", R 0.69726204137724, r 0.2629759376527413, tilt 0, read `R-tan` at `Degeneracy` (`Tangent("section_torus_square_wall_fold_half")`). PR 9603's head reports it (CI run 50653915259), and main `12dd46912b` reports it identically with the seed pinned (hosted probe run 50659590374). PR 9603 touches `section_cert.rs` only in a comment, which is why the slow set ran the row.
+
+## 2026-12-21 — two more seeds red on main (SECTCONE PR 9603's fix pass)
+
+PR 9603's slow set drew `CAD_FUZZ_SEED=0x15496010e9e6ac17` (CI run 50699572416: R 74.81, r 62.64) and `0x20e2695cd63e8c68` (CI run 50704432542: R 4.786, r 4.461), one mismatch each, a strip crossing at a tube circle's top, `Tangent("section_torus_square_wall_fold_half")`. Each replays identically on main `770cfd773d` with the seed pinned (hosted probe runs 50703323281 and 50710205834). The PR does not touch `section_cert`.
