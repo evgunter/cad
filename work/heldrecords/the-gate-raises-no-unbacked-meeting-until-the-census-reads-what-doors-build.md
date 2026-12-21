@@ -338,3 +338,13 @@ row) and the pad's bore at `Sym<Interval>` escalate
 circle, the margin's enclosure across the zero bound), so the leaf
 refuses and the drive runs out of depth. The diagnosis rows no longer
 move to `Parted`.
+
+## 2026-12-21 — from RESTFRONT: a bare finish of overlapping solids
+
+Measured on main `73c398b400` (lane `restfront/two-solids-measure`; pins in `crates/topo/tests/two_solids_whose_material_overlaps.rs`).
+
+- `topo::graft_disjoint_all_keyed` of `cube(0..6)` with `cube(2..4)` as a second solid, or with `brick((4,8),(2,4),(2,4))` crossing it, then `topo::finish(Built::of(b))`, **finishes** at `Bar::Tier3` with no record and no finding.
+- Tier 3′ refuses both (`InstanceInterference`; plus `UnrecordedContact` ×4 for the crossing pair). Every finding names two different solids by `census_finding_solids`.
+- So **variant (ii)** (exempt cross-solid findings) leaves this door silent. **Variant (i)** would refuse it, but it would also re-raise an overlap a `⊔` already reported, wherever a door finishes a body that carries one, against Ev's PR 7068 rule (report, never refuse).
+
+The flip has to decide what `finish` does with a cross-solid interference that no `⊔` reported. Nothing rides the body but records, so this cannot be a stored flag. The two `…finishes_bare` rows in that file pin today's silence and flip with it. RESTFRONT closed `tier-3-admits-two-solids-of-one-body-whose-material-overlaps` on this evidence. (RESTFRONT orchestrator)

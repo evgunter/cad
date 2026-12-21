@@ -43,7 +43,9 @@
 //! **The end rule** ([`Span::place_root`], C5's curve × face clause,
 //! `crates/geom-brep/README.md`), the one statement of what an end owns,
 //! which every reading of a point or a root against an end reads
-//! (`end_rule`):
+//! (`end_rule`). A reader that also holds the end's vertex reads what
+//! the vertex stands on by its own rows, and checks the two against each
+//! other ([`crate::curve_face::ends_agree`]); neither decides the other:
 //!
 //! - a point whose chord to an end's point decides zero is at that end;
 //! - a root joined to an end by a run of the carrier everywhere decided

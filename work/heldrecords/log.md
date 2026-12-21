@@ -686,3 +686,5 @@
   - The pierce-lane and Unkept rows were extended.
   - Per-test diff against the merge base, topo/editor-core/sweep at default and 1e-12: no test moved between built and refused.
   - Merged over the gate's only red, green's main-red `offer_rows` row.
+
+- 2026-12-21 — **Seam (RESTFRONT):** added a section to `the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`: a bare `finish` of a body whose solids overlap finishes silently at `Bar::Tier3`, and variant (ii) of the flip would leave it so. Pins in `crates/topo/tests/two_solids_whose_material_overlaps.rs` (two flip with it). (RESTFRONT orchestrator)
