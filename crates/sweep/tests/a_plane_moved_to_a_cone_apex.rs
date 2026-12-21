@@ -959,3 +959,239 @@ fn a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op() {
         }
     }
 }
+
+/// REVIEW PROBE (PR 9603): [`frustum_and_virtual_apex_box`] with the box
+/// face `w` rad past the tangent plane and moved `shift` along its own
+/// normal off the virtual apex.
+fn review_9603_pair(
+    apex_y: f64,
+    pose: &Affine3<f64>,
+    w: f64,
+    shift: f64,
+) -> [(AtRestBody<f64>, Solid); 2] {
+    let tol = Tol::witness();
+    let t = FRAC_PI_6.tan();
+    let (y0, y1) = (0.25, 1.0);
+    let meridian = ProfileLoop::polygon([
+        Point2::new(0.0, y0),
+        Point2::new((y0 - apex_y) * t, y0),
+        Point2::new((y1 - apex_y) * t, y1),
+        Point2::new(0.0, y1),
+    ]);
+    let mut frustum = revolve(&validated(vec![meridian]), axis_y(), Revolution::Full, tol)
+        .expect("the meridian revolves")
+        .body
+        .into_body();
+    frustum.merge_coplanar_faces(tol).unwrap();
+    let frustum =
+        topo::transform_rigid(&frustum, &geom_core::test_support::rigid(pose, tol)).unwrap();
+    let apex = Point3::new(0.0, apex_y, 0.0);
+    let turn = *pose
+        * Affine3::rotation_about_axis(apex, Vec3::new(0.0, 0.0, 1.0), w - FRAC_PI_6)
+        * Affine3::translation((apex - Point3::origin()) + Vec3::new(shift, 0.0, 0.0));
+    let bx = [(0.0, 2.0), (-2.0, 2.0), (-2.0, 2.0)];
+    let boxed = topo::transform_rigid(
+        &brick(bx[0], bx[1], bx[2], tol),
+        &geom_core::test_support::rigid(&turn, tol),
+    )
+    .unwrap();
+    [
+        (
+            finished("the frustum", frustum, tol),
+            Solid::Revolved {
+                y0,
+                y1,
+                r0: (y0 - apex_y) * t,
+                k: t,
+                window: None,
+            }
+            .posed(*pose),
+        ),
+        (
+            finished("the box", boxed, tol),
+            Solid::Brick(bx).posed(turn),
+        ),
+    ]
+}
+
+/// REVIEW PROBE (PR 9603): every op of [`review_9603_pair`] at one `w`,
+/// over the shifts (in ε) and both apex heights; prints one line per op
+/// and always fails, so the table reaches the log.
+fn review_9603_table(w: f64) {
+    let tol = Tol::witness();
+    let (eps, k) = (tol.eps(), tol.k());
+    let pose = Affine3::translation(Vec3::new(0.3, 0.1, 0.2))
+        * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 2.0, 3.0).normalize(), 0.3);
+    let mut lines = Vec::new();
+    for apex_y in [-0.3, -0.17] {
+        for off in [0.0, 0.5, -0.5, 0.9] {
+            let [(frustum, sf), (boxed, sb)] = review_9603_pair(apex_y, &pose, w, off * eps);
+            let cone = cone_of(&frustum);
+            let Surface::Cone {
+                frame, half_angle, ..
+            } = cone
+            else {
+                unreachable!("a cone")
+            };
+            let (apex, axis) = (frame.origin(), frame.axis());
+            let (origin, normal) = boxed
+                .faces()
+                .filter_map(|(f, _)| match surface_of(&boxed, f) {
+                    Surface::Plane { frame, .. } => Some((frame.origin(), frame.axis())),
+                    _ => None,
+                })
+                .min_by(|x, y| {
+                    let g = |(o, n): &(Point3<f64>, Vec3<f64>)| (apex - *o).dot(*n).abs();
+                    g(x).partial_cmp(&g(y)).unwrap()
+                })
+                .expect("the box face nearest the apex");
+            let gap = (apex - origin).dot(normal);
+            let (plus, minus, far) = nappe_starts(&cone, origin, normal);
+            let d = half_angle.sin() * axis.cross(normal).norm()
+                - half_angle.cos() * axis.dot(normal).abs();
+            let rims = [0.25, 1.0].map(|y| (pose.transform_point(p(0.0, y, 0.0)) - apex).dot(axis));
+            let bound = pair_miss(
+                &cone,
+                (origin, normal),
+                (rims[0].min(rims[1]), rims[0].max(rims[1])),
+            );
+            let head = format!(
+                "R9603|eps={eps:e}|k={k}|w={w:e}|apex_y={apex_y}|off={off}|gap/eps={:.4e}|D={d:e}|far/eps={:.4e}|plus/eps={:.4e}|minus/eps={:.4e}|pair_miss/eps={:.4e}",
+                gap / eps,
+                far / eps,
+                plus / eps,
+                minus / eps,
+                bound / eps
+            );
+            let (t, tp) = (FRAC_PI_6.tan(), (FRAC_PI_6 - w).tan());
+            let n = 20000;
+            let vi = (0..n)
+                .map(|i| {
+                    let y = 0.25 + 0.75 * (i as f64 + 0.5) / n as f64;
+                    let (r, h) = ((y - apex_y) * t, (y - apex_y) * (t - tp));
+                    r * r * ((r - h) / r).acos() - (r - h) * (2.0 * r * h - h * h).sqrt()
+                })
+                .sum::<f64>()
+                * 0.75
+                / n as f64;
+            let vf = PI * t * t * ((1.0 - apex_y).powi(3) - (0.25 - apex_y).powi(3)) / 3.0;
+            let vb = 32.0;
+            let points: Vec<_> = solid_truth::grid(p(-0.7, 0.2, -0.7), p(0.7, 1.05, 0.7), 7)
+                .into_iter()
+                .map(|q| pose.transform_point(q))
+                .collect();
+            let ops = [
+                (
+                    "frustum ∪ box",
+                    topo::union(&frustum, &boxed, tol),
+                    Op::Union,
+                    &sf,
+                    &sb,
+                    vf + vb - vi,
+                ),
+                (
+                    "box ∪ frustum",
+                    topo::union(&boxed, &frustum, tol),
+                    Op::Union,
+                    &sf,
+                    &sb,
+                    vf + vb - vi,
+                ),
+                (
+                    "frustum ∩ box",
+                    topo::intersect(&frustum, &boxed, tol),
+                    Op::Intersect,
+                    &sf,
+                    &sb,
+                    vi,
+                ),
+                (
+                    "box ∩ frustum",
+                    topo::intersect(&boxed, &frustum, tol),
+                    Op::Intersect,
+                    &sf,
+                    &sb,
+                    vi,
+                ),
+                (
+                    "frustum ∖ box",
+                    topo::subtract(&frustum, &boxed, tol),
+                    Op::Subtract,
+                    &sf,
+                    &sb,
+                    vf - vi,
+                ),
+                (
+                    "box ∖ frustum",
+                    topo::subtract(&boxed, &frustum, tol),
+                    Op::Subtract,
+                    &sb,
+                    &sf,
+                    vb - vi,
+                ),
+            ];
+            for (op, got, truth, a, b, v) in ops {
+                let outcome = match &got {
+                    Err(e) => {
+                        let s = format!("{e:?}");
+                        format!("REFUSED {}", s.chars().take(260).collect::<String>())
+                    }
+                    Ok(_) => {
+                        let checked =
+                            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                solid_truth::assert_is(
+                                    "probe",
+                                    &got,
+                                    Want::Body(v, 1e-9 * v.max(1.0) + 4.0 * eps),
+                                    &|q| truth.depth(a, b, q),
+                                    &[],
+                                    &points,
+                                )
+                            }));
+                        match checked {
+                            Ok(vol) => format!("BUILT-OK vol={vol:.12} want={v:.12}"),
+                            Err(payload) => {
+                                let msg = payload
+                                    .downcast_ref::<String>()
+                                    .cloned()
+                                    .or_else(|| {
+                                        payload.downcast_ref::<&str>().map(|s| (*s).to_owned())
+                                    })
+                                    .unwrap_or_default();
+                                format!(
+                                    "BUILT-BAD {}",
+                                    msg.replace('\n', " ").chars().take(260).collect::<String>()
+                                )
+                            }
+                        }
+                    }
+                };
+                lines.push(format!("{head}|{op}|{outcome}"));
+            }
+        }
+    }
+    for l in &lines {
+        eprintln!("{l}");
+    }
+    panic!("R9603 probe table printed: {} lines", lines.len());
+}
+
+#[test]
+fn review_9603_virtual_apex_w_1e_6() {
+    review_9603_table(1e-6);
+}
+
+#[test]
+fn review_9603_virtual_apex_w_1e_3() {
+    review_9603_table(1e-3);
+}
+
+#[test]
+fn review_9603_virtual_apex_w_1e_2() {
+    review_9603_table(1e-2);
+}
+
+#[test]
+fn review_9603_virtual_apex_w_1e_1() {
+    review_9603_table(1e-1);
+}
