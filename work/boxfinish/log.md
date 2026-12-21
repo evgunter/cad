@@ -4945,3 +4945,15 @@ Both sessions are archived.
 - Class, logged: a single global sup ceiling over the window meters every piece at the worst tile's rate. It is a fresh instance of the defect the unit closed (a rational patch reads 0.0017 against 0.97). It is fixed in the fix pass or filed P2.
 - The lens-blade red on the merge base is main's and is already filed (`work/green/a-lofted-lens-blade-row-fails-in-a-release-build-and-no-row-holds-it.md`).
 - Fix list: `probe/briefs/fix-collapsed-side-lever.md` @ `fefe9d340b`. Both reviewers hold for the delta read.
+
+## 2026-12-21 01:20 — PR 9696 review adjudicated
+
+- The STYLE review on `0b93c381ed` is APPROVE-WITH-FIXES: MINOR 2, NOTE 3, style 8. Gate and closure are green on that head; the two closure-red bot comments were for earlier heads.
+- MINOR-1, demonstrated: a part reached through two documents runs twice in one replay, and the total keeps it once. A one-leaf total reads 9241 against a receipt of 13338. Ruled once per reference: that is the unit's "once per key", since a duplicate is not a second result. The reviewer's row flips to pin it, and four texts that said once per run or once per leaf are corrected, `sym.rs` `identities_alone` among them.
+- MINOR-2: hole 1's row pinned one arm only. The drive-side `Resolution` and a `Failed`-kind refusal get rows.
+- Style taken:
+  - one type for the (deciding node, `Unsettled`) pair, which is spelled three ways today;
+  - one `Bisect` → refusal function in place of two hand-reconciled sites. Logged as a class: the next field on a refusal would need the same double edit;
+  - a cheaper parts row;
+  - doc fixes.
+- Fix list sent to the implementer; the reviewer holds for the delta read.
