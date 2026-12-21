@@ -203,7 +203,7 @@ fn a_tiles_element_and_sups_bound_dense_samples_of_it() {
                         u: (f64::from(i) / f64::from(n), f64::from(i + 1) / f64::from(n)),
                         v: (f64::from(j) / f64::from(n), f64::from(j + 1) / f64::from(n)),
                     };
-                    let (tile, _) = Tiling::read_tile(cells[0].restricted(r)).unwrap();
+                    let tile = Tiling::read_tile(cells[0].restricted(r)).unwrap();
                     let (mut least, mut most) = (f64::INFINITY, [0.0_f64; 2]);
                     let m = 8;
                     for a in 0..=m {
@@ -418,5 +418,220 @@ fn a_window_past_the_cells_holds_back_what_no_tile_covers_at_interval() {
         Err(ChartSideUnread::Undecided),
         "over the wider window, at {}",
         0.7 * lo
+    );
+}
+
+// ---- The delta read's rows (PR 9698 at e33037882c) ----
+
+/// **A rectangle anywhere on a closed chart's cover reads under its true
+/// width**: the spiked tube (legs `20`), rectangles at seeded places
+/// over three periods of its cover, each narrower than a period, some
+/// over the seam and some a period or two away.
+///
+/// *Red under* a piece past the seam metered at the speeds of the cells
+/// it does not wrap onto, or a part of the cover left untiled.
+#[test]
+fn a_rectangle_anywhere_on_a_closed_charts_cover_reads_under_its_true_width() {
+    let s = spiked_tube(20.0);
+    // A fixed linear congruence: the row's own seeded places.
+    let mut state = 0x2545_F491_4F6C_DD1D_u64;
+    let mut next = || {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (state >> 11) as f64 / (1_u64 << 53) as f64
+    };
+    let (mut sided, mut wrapped) = (0, 0);
+    for _ in 0..40 {
+        let u0 = -1.0 + 2.5 * next();
+        let u1 = u0 + 0.05 + 0.9 * next();
+        let v0 = 0.6 * next();
+        let v1 = v0 + 0.05 + (0.95 - v0) * next();
+        let r = Rect {
+            u: (u0, u1),
+            v: (v0, v1),
+        };
+        let (truth, area, length) = true_width_wrapped(&s, r);
+        wrapped += usize::from(u0 < 0.0 || u1 > 1.0);
+        sided += usize::from(read_closed_at(&s, r, 1e-9) == Ok(Sign::Positive));
+        assert_ne!(
+            read_closed_at(&s, r, truth * 1.01),
+            Ok(Sign::Positive),
+            "{r:?}: a side past its width {truth} (A_m {area}, P_m {length})"
+        );
+    }
+    assert!(
+        wrapped >= 20 && sided >= 30,
+        "{wrapped} wrapped, {sided} read a side"
+    );
+}
+
+/// [`true_width`] with `u` read on the cover of a chart of period `1`.
+fn true_width_wrapped(s: &NurbsSurface<f64>, r: Rect) -> (f64, f64, f64) {
+    let at = |u: f64, v: f64| {
+        let j = s.ders(u - u.floor(), v);
+        (norm(cross(j.du, j.dv)), norm(j.du), norm(j.dv))
+    };
+    let n = 160;
+    let (du, dv) = ((r.u.1 - r.u.0) / n as f64, (r.v.1 - r.v.0) / n as f64);
+    let (mut area, mut length) = (0.0, 0.0);
+    for i in 0..n {
+        let u = r.u.0 + (i as f64 + 0.5) * du;
+        for j in 0..n {
+            let v = r.v.0 + (j as f64 + 0.5) * dv;
+            area += at(u, v).0 * du * dv;
+        }
+        length += (at(u, r.v.0).1 + at(u, r.v.1).1) * du;
+        let v = r.v.0 + (i as f64 + 0.5) * dv;
+        length += (at(r.u.0, v).2 + at(r.u.1, v).2) * dv;
+    }
+    (2.0 * area / length, area, length)
+}
+
+/// A unit cube topped by a gently domed sheet in `cells x cells` Bézier
+/// cells (one surface up to its knots, every cell's element near one),
+/// and the top.
+fn cube_topped_in(cells: usize) -> (crate::Body<f64>, crate::FaceKey) {
+    let n = 2 * cells + 1;
+    let grid: Vec<Vec<[f64; 3]>> = (0..n)
+        .map(|i| {
+            let x = i as f64 / (n - 1) as f64;
+            (0..n)
+                .map(|j| {
+                    let y = j as f64 / (n - 1) as f64;
+                    [x, y, 1.0 + 0.8 * x * (1.0 - x) * y * (1.0 - y)]
+                })
+                .collect()
+        })
+        .collect();
+    crate::test_support_fixtures::cube_topped_by(surface((cells, 2), (cells, 2), &grid, None))
+}
+
+/// **A flipped face over more cells than one reading may read tiles is
+/// refused at the sense gate.** The domed top in `8 x 8`, `9 x 9` and
+/// `12 x 12` cells: its chart side reads, and with the top's bit flipped
+/// the gate names it. On `main` (553da751c4) all three read `Positive`
+/// and each flip is named.
+#[test]
+fn a_flipped_face_over_more_cells_than_the_tile_cap_is_refused() {
+    use crate::validate::ValidationError;
+    let tol = geom_core::Tol::witness();
+    let read: Vec<_> = [8, 9, 12]
+        .into_iter()
+        .map(|cells| {
+            let (body, top) = cube_topped_in(cells);
+            let side = super::chart_side(&body, top, geom_core::Band::linear(tol).unwrap());
+            let flipped = body.flipped_face_sense_for_tests(top, tol).unwrap();
+            let named = crate::validate_geometric(&flipped, tol)
+                .err()
+                .into_iter()
+                .flatten()
+                .any(|e| matches!(e, ValidationError::CurvedSenseInverted { face } if face == top));
+            (cells, side, named)
+        })
+        .collect();
+    assert_eq!(
+        read,
+        [8, 9, 12].map(|cells| (cells, Ok(Sign::Positive), true))
+    );
+}
+
+/// A planar patch whose two parameter lines are tangent at its corner
+/// `(0, 0)`: `S_u × S_v` vanishes at that one point, on no collapsed
+/// side, and keeps its direction everywhere else.
+fn tangent_corner() -> NurbsSurface<f64> {
+    let grid = vec![
+        vec![[0.0, 0.0, 0.0], [0.3, 0.0, 0.0], [0.6, 1.0, 0.0]],
+        vec![[0.5, 0.0, 0.0], [0.8, 0.5, 0.0], [1.0, 1.0, 0.0]],
+        vec![[1.0, 0.0, 0.0], [1.3, 0.5, 0.0], [1.5, 1.0, 0.0]],
+    ];
+    surface((1, 2), (1, 2), &grid, None)
+}
+
+/// **An element that vanishes at one corner is no fold.** The patch's
+/// orientation is one over the region; its element is zero at a point of
+/// the boundary only.
+#[test]
+fn an_element_vanishing_at_one_corner_is_not_read_as_a_fold() {
+    let s = tangent_corner();
+    // The premise: the Jacobian keeps its sign off the corner.
+    for i in 0..=20 {
+        for j in 0..=20 {
+            if i + j == 0 {
+                continue;
+            }
+            let d = s.ders(f64::from(i) / 20.0, f64::from(j) / 20.0);
+            assert!(cross(d.du, d.dv).z > 0.0, "the chart turns at {i}, {j}");
+        }
+    }
+    assert_eq!(read_at(&s, UNIT, 1e-9), Ok(Sign::Positive));
+}
+
+/// A fan from an apex at `v = 0` whose radius `g(v)` (Bézier
+/// coefficients `0, −0.03, 1`) dips through zero again at `v ≈ 0.057`:
+/// the chart folds at `v ≈ 0.029` and collapses a second time at
+/// `v ≈ 0.057`, both inside the row of tiles on the collapsed side.
+fn fold_beside_the_apex() -> NurbsSurface<f64> {
+    let g = [0.0, -0.03, 1.0];
+    let grid: Vec<Vec<[f64; 3]>> = [-0.5, 0.5]
+        .iter()
+        .map(|&x| g.iter().map(|&g| [g * x, g, 0.0]).collect())
+        .collect();
+    surface((1, 1), (1, 2), &grid, None)
+}
+
+/// **A fold inside the tiles on a collapsed side reads no side.** The
+/// chart's orientation turns twice under `v = 0.057`; the whole chart as
+/// the region crosses both.
+#[test]
+#[ignore = "red at this PR's head: the fold lies inside the tiles on the collapsed side that \
+            `TILE_READS` leaves whole, so no pair of tiles reads it, and the chart reads \
+            `Positive`; held by BOXFINISH's `a-fold-the-tiles-do-not-resolve-reads-a-side`. \
+            Run: cargo test -p topo --lib -- --ignored a_fold_inside_the_tiles_on_a_collapsed_side_reads_no_side"]
+fn a_fold_inside_the_tiles_on_a_collapsed_side_reads_no_side() {
+    let s = fold_beside_the_apex();
+    let (a, b) = (s.ders(0.5, 0.04), s.ders(0.5, 0.5));
+    assert!(
+        cross(a.du, a.dv).z * cross(b.du, b.dv).z < 0.0,
+        "the chart turns between v = 0.04 and v = 0.5"
+    );
+    let read = read_at(&s, UNIT, 1e-9);
+    assert!(
+        !matches!(read, Ok(Sign::Positive | Sign::Negative)),
+        "a side across the fold: {read:?}"
+    );
+}
+
+/// **A real face across a closed chart's seam reads under its true
+/// width, through the gate's own door.** The spiked tube's face
+/// `u ∈ [0.5, 1.3]`, `v ∈ [0.2, 0.8]` as a body's
+/// (`spline_region`'s `sheet`, its sides past the seam lifted back by the
+/// mint's joint elements), read by [`super::chart_side`]: the periods and
+/// the origin are the chart's own there, not a row's.
+///
+/// *Red under* the cover not tiled through the period at the door, or
+/// the chains metered about another origin than the tiles'.
+#[test]
+fn a_bodys_face_across_a_closed_charts_seam_reads_under_its_true_width() {
+    let s = spiked_tube(20.0);
+    let r = Rect {
+        u: (0.5, 1.3),
+        v: (0.2, 0.8),
+    };
+    let (truth, area, length) = true_width_wrapped(&s, r);
+    // A corner at every knot: each side stays where the chart is affine.
+    let knots: Vec<f64> = (5..=13).map(|i| f64::from(i) / 10.0).collect();
+    let mut uv: Vec<(f64, f64)> = knots.iter().map(|&u| (u, 0.2)).collect();
+    uv.extend(knots.iter().rev().map(|&u| (u, 0.8)));
+    let (body, face) = crate::spline_region::rows::sheet(&s, &uv);
+    let low = super::chart_side(&body, face, band(1e-9, 1.1e-9));
+    assert!(
+        matches!(low, Ok(Sign::Positive | Sign::Negative)),
+        "the face reads a side: {low:?}"
+    );
+    let past = super::chart_side(&body, face, band(truth * 1.01, truth * 1.02));
+    assert!(
+        !matches!(past, Ok(Sign::Positive | Sign::Negative)),
+        "a side past its width {truth} (A_m {area}, P_m {length}): {past:?}"
     );
 }

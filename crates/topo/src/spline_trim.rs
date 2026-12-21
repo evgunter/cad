@@ -879,16 +879,22 @@ pub(crate) enum ChartSideUnread {
     Chain(SplineTrimGap),
     /// The loops' metric width has no bound ([`Tiling`],
     /// [`chart_winding`]): the window overlaps no cell with area; a cell
-    /// is not a surface; a tile's speeds have no finite upper bound; no
-    /// tile reads a positive area element by the finest rung, or by
-    /// [`TILE_READS`]; or a piece of boundary reaches past the domain on a
+    /// or a quarter of one is not a surface; a tile's speeds have no
+    /// finite upper bound; no tile reads a positive area element by the
+    /// finest rung; or a piece of boundary reaches past the domain on a
     /// channel the chart is not closed in, where no tile is.
     NoLever,
-    /// A tile whose area element is not shown positive lies off every
-    /// collapsed side of the chart at the finest rung, or at
-    /// [`TILE_READS`]: the chart may fold there, so its orientation need
-    /// not be one over the region, nor the chart area's sign the face's
-    /// side ([`chart_winding`]).
+    /// The quartering stopped at [`TILE_READS`] rather than at the
+    /// finest rung's depth, and what it left reads no side: no tile reads
+    /// an element, a piece has no speed bound, or a pair of tiles reads a
+    /// fold that may rest on a tile the budget left whole. The reading ran
+    /// out of its budget.
+    Spent,
+    /// Two tiles that share an edge read `S_u × S_v` against itself where
+    /// the element vanishes ([`Tiling::folds`]), with the budget left: the
+    /// chart folds over the window, so its orientation is not one over the
+    /// region, nor the chart area's sign the face's side
+    /// ([`chart_winding`]).
     Fold,
     /// The bound on the region's metric mean width is decided `Zero`: in
     /// band, so the traversal encodes no side the gate holds a bit
@@ -1018,17 +1024,7 @@ pub(crate) fn chart_side<T: Decide>(
     let cells =
         bezier_cells(&chart.value_view()).ok_or(ChartSideUnread::Chain(SplineTrimGap::NoCells))?;
     let periods = sheet.periods.map(|p| p.map(T::value_channel));
-    let mut collapsed = [false; 4];
-    for (side, _) in geom_brep::chart_singularity::collapsed_sides(chart) {
-        let k = match (side.fixed, side.end) {
-            (geom_brep::ChartAxis::U, geom_brep::ChartEnd::Low) => 0,
-            (geom_brep::ChartAxis::U, geom_brep::ChartEnd::High) => 1,
-            (geom_brep::ChartAxis::V, geom_brep::ChartEnd::Low) => 2,
-            (geom_brep::ChartAxis::V, geom_brep::ChartEnd::High) => 3,
-        };
-        collapsed[k] = true;
-    }
-    let tiling = Tiling::of_chart(&cells, window, periods, collapsed)?.held_about(origin);
+    let tiling = Tiling::of(&cells, window, periods)?.held_about(origin);
     chart_winding(pieces, tiling, band)
 }
 
@@ -1045,11 +1041,11 @@ fn moved_out(held: Rect, origin: [(f64, f64); 2]) -> Rect {
     }
 }
 
-/// **The tile reads one face's reading may make**, in all, its first
-/// tiling included. Where a quartering would pass it, no tile is
-/// quartered again, and what the tiles read then answers: `NoLever` where
-/// no tile reads an element, `Fold` where one off a collapsed side reads
-/// none.
+/// **The quarter reads one face's reading may make**, past its first
+/// tiling: a work bound on the quartering alone, so the first tiling stays
+/// linear in the cells the window meets. Where a quartering would pass
+/// it, no tile is quartered again; a reading that then has no floor or no
+/// speed bound is `Spent`.
 const TILE_READS: usize = 64;
 
 /// A chart rectangle's area, enclosed.
@@ -1063,12 +1059,20 @@ fn touches(a: Rect, b: Rect) -> bool {
     a.u.0 <= b.u.1 && b.u.0 <= a.u.1 && a.v.0 <= b.v.1 && b.v.0 <= a.v.1
 }
 
+/// Whether `a` and `b` share a stretch of edge, not a corner alone.
+fn borders(a: Rect, b: Rect) -> bool {
+    let run = |(a0, a1): (f64, f64), (b0, b1): (f64, f64)| a0.max(b0) < a1.min(b1);
+    #[allow(clippy::float_cmp)] // two tiles' sides, each a cut of the same cell's
+    let meet = |(a0, a1): (f64, f64), (b0, b1): (f64, f64)| a1 == b0 || b1 == a0;
+    (run(a.u, b.u) && meet(a.v, b.v)) || (run(a.v, b.v) && meet(a.u, b.u))
+}
+
 /// **One tile of the chains' window** ([`Tiling`]): where it lies in the
 /// chart's cover, its chart area, a lower bound on the chart's area
 /// element `|S_u × S_v|` over it (zero where none is shown positive),
 /// upper bounds on `|S_u|` and `|S_v|` over it, how many times it was
-/// quartered, and whether it has a side on one of the chart's collapsed
-/// sides.
+/// quartered, and the direction of `S_u × S_v` at its middle on the value
+/// channel (`None` where it is zero or has no value).
 #[derive(Clone, Copy, Debug)]
 struct Tile {
     rect: Rect,
@@ -1076,40 +1080,36 @@ struct Tile {
     element: f64,
     sup: [f64; 2],
     depth: usize,
-    on_collapse: bool,
+    normal: Option<[f64; 3]>,
 }
 
 impl Tile {
-    /// A tile that may lie anywhere, for a row that states its terms.
+    /// A stated tile over `rect`, for a row that states its terms.
     #[cfg(test)]
-    fn anywhere(area: f64, element: f64, sup: [f64; 2]) -> Self {
+    fn over(rect: Rect, area: f64, element: f64, sup: [f64; 2]) -> Self {
         Self {
-            rect: Rect {
-                u: (f64::NEG_INFINITY, f64::INFINITY),
-                v: (f64::NEG_INFINITY, f64::INFINITY),
-            },
+            rect,
             area: Interval::from_bounds(area, area),
             element,
             sup,
             depth: 0,
-            on_collapse: false,
+            normal: None,
         }
+    }
+
+    /// [`Self::over`] a rectangle every chain meets.
+    #[cfg(test)]
+    fn anywhere(area: f64, element: f64, sup: [f64; 2]) -> Self {
+        let all = (f64::NEG_INFINITY, f64::INFINITY);
+        Self::over(Rect { u: all, v: all }, area, element, sup)
     }
 }
 
-/// A tile, and where it came from (`None` for a row's stated tile).
+/// A tile, and the cell it was read off, a whole number of periods from
+/// its place in the cover (`None` for a row's stated tile).
 struct Leaf<T: Decide<Value = T>> {
     tile: Tile,
-    cell: Option<Source<T>>,
-}
-
-/// Where a tile came from: its cell, the whole periods it is shifted by
-/// into the cover, and the cell's collapsed sides (`u` low, `u` high, `v`
-/// low, `v` high).
-struct Source<T: Decide<Value = T>> {
-    cell: Patch<T>,
-    shift: (f64, f64),
-    collapsed: [bool; 4],
+    cell: Option<(Patch<T>, (f64, f64))>,
 }
 
 /// **The chains' window cut into tiles**, each read for its area element
@@ -1128,41 +1128,32 @@ struct Tiling<T: Decide<Value = T>> {
     /// Where the chains are held: the chart coordinates of their origin,
     /// bracketed.
     origin: [(f64, f64); 2],
+    /// The domain as the chains are held, its ends moved by the origin's
+    /// brackets outward: a chain's coordinate on the domain's end is held
+    /// by the same step, so it is inside at `f64` as at `Interval`.
+    held_domain: Rect,
     /// An upper bound on the window's area past the domain on a channel
     /// the chart is not closed in.
     uncovered: f64,
     leaves: Vec<Leaf<T>>,
-    reads: usize,
+    /// The quarter reads made, against [`TILE_READS`], and whether a
+    /// quartering was refused for want of them.
+    spent: usize,
+    exhausted: bool,
 }
 
 impl<T: Decide<Value = T>> Tiling<T> {
-    /// [`Self::of_chart`] with no collapsed side of the chart's own.
-    #[cfg(test)]
-    fn of(
-        cells: &[Patch<T>],
-        window: Rect,
-        periods: [Option<f64>; 2],
-    ) -> Result<Self, ChartSideUnread> {
-        Self::of_chart(cells, window, periods, [false; 4])
-    }
-
     /// The window `window` of the chart cut into `cells`, closed with
-    /// period `periods[k]` along each channel `k` that has one;
-    /// `collapsed` the chart's own collapsed sides (`u` low, `u` high, `v`
-    /// low, `v` high: [`geom_brep::chart_singularity::collapsed_sides`]),
-    /// as validation reads them. A cell's own side whose control row is
-    /// one point on the value channel is collapsed too.
+    /// period `periods[k]` along each channel `k` that has one.
     ///
     /// # Errors
     ///
     /// `NoLever` where the window overlaps no cell with area, a cell is
-    /// not a surface, a speed has no finite upper bound, or the window
-    /// asks for more tiles than [`TILE_READS`].
-    fn of_chart(
+    /// not a surface, or a speed has no finite upper bound.
+    fn of(
         cells: &[Patch<T>],
         window: Rect,
         periods: [Option<f64>; 2],
-        collapsed: [bool; 4],
     ) -> Result<Self, ChartSideUnread> {
         let no = ChartSideUnread::NoLever;
         let domain = cells
@@ -1175,7 +1166,8 @@ impl<T: Decide<Value = T>> Tiling<T> {
             .ok_or(no)?;
         let periods = periods.map(|p| p.filter(|p| p.is_finite() && *p > 0.0));
         // The shifts a cell is read at: every whole number of periods
-        // that brings it into the window on a closed channel.
+        // that brings it into the window on a closed channel, as many as
+        // a query's copies ([`COPIES`]).
         let shifts = |k: usize, (w0, w1): (f64, f64), (d0, d1): (f64, f64)| -> Vec<f64> {
             let Some(p) = periods[k] else {
                 return vec![0.0];
@@ -1183,7 +1175,7 @@ impl<T: Decide<Value = T>> Tiling<T> {
             let (lo, hi) = (((w0 - d1) / p).floor(), ((w1 - d0) / p).ceil());
             let mut out = Vec::new();
             let mut n = lo;
-            while n <= hi && out.len() <= TILE_READS {
+            while n <= hi && out.len() <= COPIES {
                 out.push(n * p);
                 n += 1.0;
             }
@@ -1194,15 +1186,13 @@ impl<T: Decide<Value = T>> Tiling<T> {
             domain,
             periods,
             origin: [(0.0, 0.0); 2],
+            held_domain: domain,
             uncovered: 0.0,
             leaves: Vec::new(),
-            reads: 0,
+            spent: 0,
+            exhausted: false,
         };
         for cell in cells {
-            let mut sides = collapsed_sides(cell, domain);
-            for (k, side) in sides.iter_mut().enumerate() {
-                *side |= collapsed[k] && on_domain(cell.rect, domain)[k];
-            }
             for &du in &su {
                 for &dv in &sv {
                     let Some(part) = cell.rect.shifted(du, dv).overlap(window) else {
@@ -1221,7 +1211,7 @@ impl<T: Decide<Value = T>> Tiling<T> {
                     if own.u.0 >= own.u.1 || own.v.0 >= own.v.1 {
                         continue;
                     }
-                    let leaf = tiling.read(cell.restricted(own), (du, dv), sides, 0)?;
+                    let leaf = Self::read(cell.restricted(own), (du, dv), 0).ok_or(no)?;
                     tiling.leaves.push(leaf);
                 }
             }
@@ -1248,24 +1238,27 @@ impl<T: Decide<Value = T>> Tiling<T> {
     /// The tiling held about `origin`: the chains it meters are read at
     /// `origin` plus their own coordinates.
     fn held_about(self, origin: [(f64, f64); 2]) -> Self {
-        Self { origin, ..self }
+        let held = |(d0, d1): (f64, f64), (o0, o1): (f64, f64)| {
+            let point = |x: f64| Interval::from_bounds(x, x);
+            ((point(d0) - point(o1)).lo(), (point(d1) - point(o0)).hi())
+        };
+        let held_domain = Rect {
+            u: held(self.domain.u, origin[0]),
+            v: held(self.domain.v, origin[1]),
+        };
+        Self {
+            origin,
+            held_domain,
+            ..self
+        }
     }
 
     /// The leaf `cell` makes, a whole number of periods `shift` from its
-    /// place in the cover, `collapsed` its cell's collapsed sides.
-    fn read(
-        &mut self,
-        cell: Patch<T>,
-        shift: (f64, f64),
-        collapsed: [bool; 4],
-        depth: usize,
-    ) -> Result<Leaf<T>, ChartSideUnread> {
-        let no = ChartSideUnread::NoLever;
-        if self.reads >= TILE_READS {
-            return Err(no);
-        }
-        self.reads += 1;
-        let inf = geom_brep::chart_stretch_inf(&cell.surface().ok_or(no)?);
+    /// place in the cover; `None` where it is not a surface or a speed
+    /// has no finite upper bound.
+    fn read(cell: Patch<T>, shift: (f64, f64), depth: usize) -> Option<Leaf<T>> {
+        let surface = cell.surface()?;
+        let inf = geom_brep::chart_stretch_inf(&surface);
         let element = inf
             .area_inf
             .structure_bracket()
@@ -1274,12 +1267,8 @@ impl<T: Decide<Value = T>> Tiling<T> {
             let (_, hi) = x.structure_bracket()?;
             hi.is_finite().then_some(hi)
         };
-        let sup = [sup(inf.sup_u).ok_or(no)?, sup(inf.sup_v).ok_or(no)?];
+        let sup = [sup(inf.sup_u)?, sup(inf.sup_v)?];
         let r = cell.rect;
-        let on_collapse = (collapsed[0] && r.u.0 == self.domain.u.0)
-            || (collapsed[1] && r.u.1 == self.domain.u.1)
-            || (collapsed[2] && r.v.0 == self.domain.v.0)
-            || (collapsed[3] && r.v.1 == self.domain.v.1);
         let tile = Tile {
             // Its place in the cover, rounded outward: a box that meets
             // it in the reals is read as meeting it.
@@ -1288,15 +1277,11 @@ impl<T: Decide<Value = T>> Tiling<T> {
             element,
             sup,
             depth,
-            on_collapse,
+            normal: middle_normal(&surface, r),
         };
-        Ok(Leaf {
+        Some(Leaf {
             tile,
-            cell: Some(Source {
-                cell,
-                shift,
-                collapsed,
-            }),
+            cell: Some((cell, shift)),
         })
     }
 
@@ -1304,19 +1289,19 @@ impl<T: Decide<Value = T>> Tiling<T> {
     /// any chain.
     #[cfg(test)]
     fn of_tiles(tiles: Vec<Tile>) -> Self {
+        let all = (f64::NEG_INFINITY, f64::INFINITY);
         Self {
-            domain: Rect {
-                u: (f64::NEG_INFINITY, f64::INFINITY),
-                v: (f64::NEG_INFINITY, f64::INFINITY),
-            },
+            domain: Rect { u: all, v: all },
             periods: [None, None],
             origin: [(0.0, 0.0); 2],
+            held_domain: Rect { u: all, v: all },
             uncovered: 0.0,
             leaves: tiles
                 .into_iter()
                 .map(|tile| Leaf { tile, cell: None })
                 .collect(),
-            reads: 0,
+            spent: 0,
+            exhausted: false,
         }
     }
 
@@ -1324,25 +1309,18 @@ impl<T: Decide<Value = T>> Tiling<T> {
     /// one, over `window`.
     #[cfg(test)]
     fn isometric(window: Rect) -> Self {
-        let tile = Tile {
-            rect: window,
-            area: rect_area(window),
-            ..Tile::anywhere(0.0, 1.0, [1.0, 1.0])
-        };
-        Self::of_tiles(vec![tile])
+        Self::of_tiles(vec![Tile::over(
+            window,
+            rect_area(window).hi(),
+            1.0,
+            [1.0, 1.0],
+        )])
     }
 
     /// `cell` read as one tile of its own.
     #[cfg(test)]
-    fn read_tile(cell: Patch<T>) -> Option<(Tile, ())> {
-        let mut alone = Self {
-            domain: cell.rect,
-            ..Self::of_tiles(Vec::new())
-        };
-        alone
-            .read(cell, (0.0, 0.0), [false; 4], 0)
-            .ok()
-            .map(|leaf| (leaf.tile, ()))
+    fn read_tile(cell: Patch<T>) -> Option<Tile> {
+        Self::read(cell, (0.0, 0.0), 0).map(|leaf| leaf.tile)
     }
 
     /// The tiles whose element is shown positive.
@@ -1384,14 +1362,16 @@ impl<T: Decide<Value = T>> Tiling<T> {
     /// **The speeds a piece whose control box is `held` runs at**: the
     /// greatest `|S_u|` and `|S_v|` over the tiles the box meets, and the
     /// leaves that read them. `None` where the box reaches past the
-    /// domain on an open channel, where no tile is.
+    /// domain on an open channel, where no tile is: read as the chains
+    /// are held, against the domain held by the same step.
     fn speeds_over(&self, held: Rect) -> Option<([f64; 2], [usize; 2])> {
-        let b = moved_out(held, self.origin);
-        for (k, (lo, hi), (d0, d1)) in [(0, b.u, self.domain.u), (1, b.v, self.domain.v)] {
+        let d = self.held_domain;
+        for (k, (lo, hi), (d0, d1)) in [(0, held.u, d.u), (1, held.v, d.v)] {
             if self.periods[k].is_none() && (lo < d0 || hi > d1) {
                 return None;
             }
         }
+        let b = moved_out(held, self.origin);
         let (mut sup, mut from) = ([0.0_f64; 2], [usize::MAX; 2]);
         for (i, leaf) in self.leaves.iter().enumerate() {
             if touches(leaf.tile.rect, b) {
@@ -1405,98 +1385,109 @@ impl<T: Decide<Value = T>> Tiling<T> {
         (from[0] != usize::MAX).then_some((sup, from))
     }
 
-    /// Whether a tile whose element is not shown positive lies off every
-    /// collapsed side: an element that vanishes inside the chart, at a
-    /// fold, or one the tiles have not resolved.
+    /// **Whether the chart is seen to fold over the window**: two tiles
+    /// that share a stretch of edge, `S_u × S_v` pointing against itself
+    /// at their middles, one of them reading no positive element. Across a
+    /// fold the chart's orientation turns where its element vanishes, and
+    /// beside one, as the tiles are quartered, the two sides read so. A
+    /// chart whose element only reaches zero (a collapsed side, a corner)
+    /// shows no such pair, nor does a crease that turns the sheet back on
+    /// itself, where the element on both sides stays shown positive.
     fn folds(&self) -> bool {
-        self.tiles().any(|t| t.element <= 0.0 && !t.on_collapse)
+        !self.fold_pairs().is_empty()
+    }
+
+    /// Whether a tile with no element is left that the last rung may
+    /// quarter, within [`TILE_READS`].
+    fn unresolved(&self) -> bool {
+        let deepest = CHART_RUNGS.last().map_or(0, |r| r.depth);
+        self.spent + 4 <= TILE_READS
+            && self
+                .leaves
+                .iter()
+                .any(|l| l.tile.element <= 0.0 && l.cell.is_some() && l.tile.depth < deepest)
+    }
+
+    /// The leaves of every pair [`Self::folds`] reads.
+    fn fold_pairs(&self) -> Vec<usize> {
+        let tiles: Vec<Tile> = self.tiles().collect();
+        let mut out = Vec::new();
+        for (i, a) in tiles.iter().enumerate() {
+            for (j, b) in tiles.iter().enumerate().skip(i + 1) {
+                if let (Some(m), Some(n)) = (a.normal, b.normal)
+                    && borders(a.rect, b.rect)
+                    && a.element.min(b.element) <= 0.0
+                    && m[0] * n[0] + m[1] * n[1] + m[2] * n[2] < 0.0
+                {
+                    out.extend([i, j]);
+                }
+            }
+        }
+        out
     }
 
     /// **Quarter the leaves `costly` names** that are under `depth` and
     /// hold a cell, as many as [`TILE_READS`] leaves room for, in the
-    /// order given. Whether any was quartered.
-    fn quarter(&mut self, costly: &[usize], depth: usize) -> bool {
+    /// order given. A quarter keeps its parent's bounds where its own are
+    /// looser: it lies in its parent. Where a quarter does not read, the
+    /// tiling is emptied, and reads nothing from there on.
+    fn quarter(&mut self, costly: &[usize], depth: usize) {
         let mut chosen: Vec<usize> = Vec::new();
         for &i in costly {
             let leaf = &self.leaves[i];
-            if leaf.tile.depth < depth
-                && leaf.cell.is_some()
-                && !chosen.contains(&i)
-                && self.reads + 4 * (chosen.len() + 1) <= TILE_READS
-            {
-                chosen.push(i);
+            if leaf.tile.depth < depth && leaf.cell.is_some() && !chosen.contains(&i) {
+                if self.spent + 4 * (chosen.len() + 1) <= TILE_READS {
+                    chosen.push(i);
+                } else {
+                    self.exhausted = true;
+                }
             }
-        }
-        if chosen.is_empty() {
-            return false;
         }
         chosen.sort_unstable_by(|a, b| b.cmp(a));
         let mut fresh = Vec::new();
         for i in chosen {
             let leaf = self.leaves.swap_remove(i);
-            let Some(Source {
-                cell,
-                shift,
-                collapsed,
-            }) = leaf.cell
-            else {
+            let Some((cell, shift)) = leaf.cell else {
                 unreachable!("a chosen leaf holds a cell")
             };
             let ((a, b), (c, d)) = cell.quartered();
             for q in [a, b, c, d] {
-                match self.read(q, shift, collapsed, leaf.tile.depth + 1) {
-                    // A quarter lies in its parent, so the parent's bounds
-                    // hold on it too: quartering only tightens.
-                    Ok(mut l) => {
-                        let (child, parent) = (&mut l.tile, leaf.tile);
-                        child.element = child.element.max(parent.element);
-                        child.sup = [0, 1].map(|k| child.sup[k].min(parent.sup[k]));
-                        fresh.push(l);
-                    }
+                self.spent += 1;
+                let Some(mut l) = Self::read(q, shift, leaf.tile.depth + 1) else {
                     // A quarter that does not read leaves no bound on its
                     // speeds: the tiling reads nothing from here on.
-                    Err(_) => {
-                        self.leaves.clear();
-                        return false;
-                    }
-                }
+                    self.leaves.clear();
+                    return;
+                };
+                let (child, parent) = (&mut l.tile, leaf.tile);
+                child.element = child.element.max(parent.element);
+                child.sup = [0, 1].map(|k| child.sup[k].min(parent.sup[k]));
+                fresh.push(l);
             }
         }
         self.leaves.extend(fresh);
-        true
     }
 }
 
-/// Which sides of `r` (`u` low, `u` high, `v` low, `v` high) lie on the
-/// domain's own.
-#[allow(clippy::float_cmp)] // a cell side on the domain's own side
-fn on_domain(r: Rect, domain: Rect) -> [bool; 4] {
-    [
-        r.u.0 == domain.u.0,
-        r.u.1 == domain.u.1,
-        r.v.0 == domain.v.0,
-        r.v.1 == domain.v.1,
+/// The direction of `S_u × S_v` at the middle of `r` on the value
+/// channel, where it has a length.
+fn middle_normal<T: Decide<Value = T>>(surface: &Surface<T>, r: Rect) -> Option<[f64; 3]> {
+    let Surface::Nurbs(net) = surface else {
+        return None;
+    };
+    let (cu, cv) = r.centre();
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — middle_normal:
+    //   a tile's middle, f64 structure
+    let jet = net.ders(T::from_computed(cu), T::from_computed(cv));
+    let (a, b) = (jet.du, jet.dv);
+    let n = [
+        a.y * b.z - a.z * b.y,
+        a.z * b.x - a.x * b.z,
+        a.x * b.y - a.y * b.x,
     ]
-}
-
-/// Which sides of `cell` (`u` low, `u` high, `v` low, `v` high) lie on
-/// the chart's knot domain and are one point: its control row there one
-/// point, read on the value channel.
-fn collapsed_sides<T: Decide<Value = T>>(cell: &Patch<T>, domain: Rect) -> [bool; 4] {
-    let points: Vec<[f64; 3]> = cell
-        .points()
-        .map(|p| [p.x, p.y, p.z].map(T::value_channel))
-        .collect();
-    let at = |i: usize, j: usize| points[i * (cell.pv + 1) + j];
-    #[allow(clippy::float_cmp)] // one stored point, read twice
-    let one = |row: Vec<[f64; 3]>| row.windows(2).all(|w| w[0] == w[1]);
-    let on = on_domain(cell.rect, domain);
-    [
-        on[0] && one((0..=cell.pv).map(|j| at(0, j)).collect()),
-        on[1] && one((0..=cell.pv).map(|j| at(cell.pu, j)).collect()),
-        on[2] && one((0..=cell.pu).map(|i| at(i, 0)).collect()),
-        on[3] && one((0..=cell.pu).map(|i| at(i, cell.pv)).collect()),
-    ]
+    .map(T::value_channel);
+    let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    (len.is_finite() && len > 0.0).then(|| n.map(|x| x / len))
 }
 
 /// A piece's terms ([`chart_winding`]), its nodes read out of homogeneous
@@ -1595,10 +1586,14 @@ fn area_terms(piece: &Piece<Interval>) -> Option<(Interval, Option<Interval>, [I
 /// keeps its parent's bounds where its own are looser, so quartering
 /// only tightens.
 ///
-/// **A fold.** Where a tile whose element is not shown positive lies off
-/// every collapsed side of the chart, `S_u × S_v` may vanish inside the
-/// region and turn there, so the chart's orientation is not one over the
-/// region and `A`'s sign is not the face's side: the reading is `Fold`.
+/// **A fold.** Where two tiles that share an edge read `S_u × S_v`
+/// against itself at their middles ([`Tiling::folds`]), the chart's
+/// orientation turns over the window, so `A`'s sign need not be the
+/// face's side: the reading is `Fold`, or `Spent` where the budget ran
+/// out first. A fold the tiles do not resolve
+/// (one inside a tile the budget leaves whole) is not seen, and the
+/// region reads as if the chart kept its orientation; BOXFINISH's
+/// `a-fold-the-tiles-do-not-resolve-reads-a-side` holds that residue.
 fn chart_winding<S: Decide<Value = S>>(
     pieces: Vec<Piece<S>>,
     mut tiling: Tiling<S>,
@@ -1678,6 +1673,9 @@ fn chart_winding<S: Decide<Value = S>>(
             let mut order: Vec<usize> = (0..tiling.leaves.len())
                 .filter(|&i| tiling.leaves[i].tile.element <= 0.0)
                 .collect();
+            // A pair that reads a fold next: tiles of a chart that only
+            // turns fast read nearer each other cut finer.
+            order.extend(tiling.fold_pairs());
             order.extend((0..tiling.leaves.len()).filter(|&i| {
                 let e = tiling.leaves[i].tile.element;
                 e > 0.0 && e < t
@@ -1704,11 +1702,26 @@ fn chart_winding<S: Decide<Value = S>>(
             fast.extend(from);
         }
         costly = Some((chosen.map_or(f64::INFINITY, |(t, _)| t), fast));
-        let (Some((t, below)), true) = (chosen, bounded) else {
-            return Err(ChartSideUnread::NoLever);
-        };
         if tiling.folds() {
-            return Err(ChartSideUnread::Fold);
+            // A pair read while the budget ran out may rest on a tile the
+            // budget left whole: that is the budget's end, not a fold.
+            return Err(if tiling.exhausted {
+                ChartSideUnread::Spent
+            } else {
+                ChartSideUnread::Fold
+            });
+        }
+        let (Some((t, below)), true) = (chosen, bounded) else {
+            return Err(if tiling.exhausted {
+                ChartSideUnread::Spent
+            } else {
+                ChartSideUnread::NoLever
+            });
+        };
+        // A tile with no element that a finer rung may yet quarter may
+        // hide a fold: short of the last rung, no side is read past it.
+        if Some(&rung) != CHART_RUNGS.last() && tiling.unresolved() {
+            return Err(ChartSideUnread::Undecided);
         }
         let area = area + Interval::from_bounds(-below, below);
         Ok(Margin::over_lever(
