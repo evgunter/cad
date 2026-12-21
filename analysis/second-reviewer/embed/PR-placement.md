@@ -88,3 +88,36 @@ This is the orchestrator's note, UNBLINDED, written before the blind coding.
 - the test module's chart coordinates are written twice.
 
 **Tally candidates:** only R2 M1's gate mutants, if they do not deduplicate with `high` (BILATERAL).
+
+## Blind coding (04:30Z)
+
+The blind coder read only `rules-5-6.md`, A.md, B.md and `format-example.md`. Its coding is saved in `PR-placement-blind-coding.md`: 35 findings coded, **tally 0**.
+- A's M1 (R2's) splits in two:
+  - `high` for `low` is the same defect as B's (R1's) `M_HIGH`. It is BILATERAL, with a MAJOR-against-MINOR divergence, so it fails (a).
+  - The three gate mutants are UNI-A, but A calls them load-bearing by inspection, with no wrong verdict shown, so they fail (d).
+- B raises no MAJOR.
+- The unilateral MINORs are one from A (the P3 row's pointers) and two from B (`M_NOGATE`, and the stand-down's bound being red at 1e-10).
+
+It agrees with the pre-note. The gate mutants were the one open question there, and the coder keeps them unilateral but undemonstrated.
+
+## Adjudication
+
+Taken, in the fix-pass brief `briefs/fix-placement.md` on `embed/w3-briefs` @ `06a76e0de4`:
+1. Pin every surviving mutant, and move the past-the-band premise into `by_projection`.
+2. Make `Near`'s premise true at the function.
+3. Stand down at `Interval` only, by the s·ε law; correct the P3 row.
+4. Make the "Red where" texts say what each row catches.
+5. Define the author's mutants.
+6. One set of timings.
+7. The bound is `trim_low` less the stop's error.
+8. One home for the foot idiom, the placement tail and the quarter rule; `stop_clear` takes a reach.
+9. Small text.
+10. Measure the projection's cost on production asks.
+11. The audit line, if required.
+
+Argued down:
+- `RegionAsk`'s `Copy`;
+- the square row's own crossing test;
+- the `Bounded` arm, which item 2 decides;
+- `by_placement` against `by_projection`, a sentence on the open sliver row;
+- editing DESIGN. The reviewers differ on "directly" against "a new means", and neither finds that the principle moves. The row and the body say "a new means under the sentence".
