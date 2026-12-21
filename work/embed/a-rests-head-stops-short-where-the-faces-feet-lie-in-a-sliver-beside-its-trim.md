@@ -203,10 +203,18 @@ counted apart.
 
 The EMBEDCORNER junction and ruling witnesses (`rest_census` on four
 ops, ∪ ∩ and both differences, at three of the box's `z` spans, at rest
-and turned, f64): every rest of all 48 bodies reads `Clear`. That
-includes `B ∖ A` at rest over `z ∈ (0, 1)`, 60 of 60, where the design's
-probe read 8 `InBand`. Over the 48 bodies the heads take 21 s and the
-rests 356 s.
+and turned, f64): every rest of all 48 bodies reads `Clear`. Before,
+156 read `InBand`, on 24 of the bodies:
+
+| Witness | `InBand` rests, before → after |
+|---|---|
+| junction at rest | 24 → 0 (`B ∖ A` over `z ∈ (0, 1)`: 8 of 60, as the design's probe read) |
+| junction turned | 24 → 0 |
+| ruling at rest | 54 → 0 |
+| ruling turned | 54 → 0 |
+
+Over the 48 bodies the heads took 54.8 s before and take 20.9 s after.
+The rests took 356.9 s before and 356.5 s after.
 
 The lens wall (`rest_census` on the sliver in four poses, f64): the rim
 read against the section plane stops at the vertex's reach (`1.1e-8`) and
