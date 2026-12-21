@@ -1730,6 +1730,7 @@ pub(crate) fn certify_self(
         if [x.rect(), y.rect()]
             .into_iter()
             .any(|r| unled_at_collapse(x.surface, r, &end))
+            || one_heading_at_collapse(x.surface, x.rect(), y.rect(), &end)
         {
             return refused;
         }
@@ -1863,6 +1864,91 @@ fn parted_at_collapse(
         && enclosure_sign_as(dy.dot(n), SELF_INTERSECTION_COLLAPSE_SIDE) == Some(Sign::Negative)
 }
 
+/// **Two cells leave the collapsed side in one heading**: at the middles
+/// of `x`'s and `y`'s reaches along the side, which are apart, the two
+/// enclosures of `S_t` at the side are not shown apart in heading: their
+/// cross product holds the zero vector and their dot product is positive.
+///
+/// Why no smaller pair certifies. [`parted_at_collapse`] certifies a pair
+/// only where its two hulls of `D`, each holding `S_t` at every point of
+/// its cell grown to the side ([`blown_jet`]), are certified on the two
+/// strict sides of one plane through the side's point. Every pair of
+/// smaller cells split from `x` and `y` that holds the two side points
+/// has the true `S_t` at each in its two hulls. Where those two values
+/// are positively parallel, as on a wall whose rulings leave the side in
+/// one direction, no plane has one strictly on each side, so that pair
+/// fails at every depth, and `x` and `y` with it.
+///
+/// Why it never certifies wrongly. It only refuses: where the two values
+/// are not parallel but within the enclosures' rounding of it, the pair
+/// refuses early where a deeper walk might have certified, which costs a
+/// build and claims nothing.
+///
+/// Such a wall's rulings part at second order (a ruled wall between two
+/// arcs tangent at a pinned point, each tangent the other's: `S_tr` is
+/// zero along the side). The blow-up reads `S_r = t·D_r` to first order
+/// only (`work/embedgate/a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate.md`).
+fn one_heading_at_collapse(
+    surface: &Surface<Interval>,
+    x: ((f64, f64), (f64, f64)),
+    y: ((f64, f64), (f64, f64)),
+    end: &SingularEnd,
+) -> bool {
+    let axis = end.0.axis();
+    let (a, b) = (axis.other().of(x), axis.other().of(y));
+    if !(a.1 < b.0 || b.1 < a.0) {
+        return false;
+    }
+    let st = |r: f64| side_partials(surface, end, r).0;
+    let (da, db) = (st(geom::mid_param(a.0, a.1)), st(geom::mid_param(b.0, b.1)));
+    holds_zero(da.cross(db)) && enclosure_sign_as(da.dot(db), SELF_INTERSECTION_COLLAPSE_SIDE) == Some(Sign::Positive)
+}
+
+/// **The chart's rulings leave its collapsed side in one direction at
+/// the middle of `rect`'s reach along it**: `S_tr` there, at the side, is
+/// enclosed holding the zero vector.
+///
+/// Why no smaller cell certifies. [`monotone_blown`] certifies a cell only
+/// where `turn`, the determinant of its hulls of `S_t` and `S_tr` over the
+/// cell grown to the side, projected on a plane, is certified one sign.
+/// Every smaller cell holding that side point has the true `S_tr` there
+/// in its hull. Where that value is zero, `turn` at it is zero, so its
+/// enclosure holds zero and the cell fails at every depth.
+///
+/// Why it never certifies wrongly: it only refuses, as
+/// [`one_heading_at_collapse`] does, and for the same reason costs at
+/// most a build where the zero is only the enclosure's rounding.
+fn unturned_at_collapse(
+    surface: &Surface<Interval>,
+    rect: ((f64, f64), (f64, f64)),
+    end: &SingularEnd,
+) -> bool {
+    let along = end.0.axis().other().of(rect);
+    holds_zero(side_partials(surface, end, geom::mid_param(along.0, along.1)).1)
+}
+
+/// `S_t` and `S_tr` at the collapsed side, at `r` along it.
+fn side_partials(surface: &Surface<Interval>, end: &SingularEnd, r: f64) -> (Vec3<Interval>, Vec3<Interval>) {
+    let t = side_line(end);
+    match end.0.axis() {
+        Axis::U => {
+            let jet = surface.jet(at(t), at(r));
+            (jet.du, jet.duv)
+        }
+        Axis::V => {
+            let jet = surface.jet(at(r), at(t));
+            (jet.dv, jet.duv)
+        }
+    }
+}
+
+/// Whether every component of `v` holds zero (or is not certified).
+fn holds_zero(v: Vec3<Interval>) -> bool {
+    [v.x, v.y, v.z]
+        .iter()
+        .all(|c| !c.is_certified() || (c.lo() <= 0.0 && 0.0 <= c.hi()))
+}
+
 /// **The chart leaves its collapsed side at no first order at the
 /// middle of `rect`'s reach along it**: `S_t` there, at the side, is
 /// enclosed holding the zero vector. `D` at that point is that `S_t`, and
@@ -1965,7 +2051,7 @@ pub(crate) fn monotone_at_collapse(
         if monotone_blown(surface, rect, &end) {
             return Some(Outcome::Certified { corner: false });
         }
-        if unled_at_collapse(surface, rect, &end) {
+        if unled_at_collapse(surface, rect, &end) || unturned_at_collapse(surface, rect, &end) {
             refused.get_or_insert(Outcome::Refuse(EngineRefusal::CollapsedChart {
                 face,
                 side: Which::First,
