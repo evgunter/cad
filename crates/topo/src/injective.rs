@@ -1359,6 +1359,12 @@ impl Shared {
         }
     }
 
+    /// Whether the two faces share an edge: where they share none, what
+    /// they share is vertices alone.
+    pub(crate) fn shares_edge(&self) -> bool {
+        !self.edges.is_empty()
+    }
+
     /// Whether the two faces share nothing.
     pub(crate) fn is_empty(&self) -> bool {
         self.edges.is_empty() && self.vertices.is_empty()
@@ -20623,7 +20629,7 @@ fn passes(
         return None;
     }
     let along = |t: f64| (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
-    let (s0, s1) = where_it_meets(x, &psi, (p, q), (0.0, 1.0), band)
+    let (s0, s1) = where_it_meets(x, &psi, (p, q), (0.0, 1.0), band, f64::INFINITY)
         .ok()
         .flatten()?;
     let (a, b) = (along(s0), along(s1));
@@ -20647,19 +20653,61 @@ fn passes(
     })
 }
 
+/// **How much of its parent's width a half of a piece's value may keep
+/// and still be halved, near the floor** ([`where_it_meets`]). A value
+/// straight along the path halves its width with its piece, plus the
+/// enclosure's own floor; a half keeping more than three quarters of its
+/// parent's width, while the value spans fewer than [`FLOOR_BANDS`]
+/// bands, is one whose floor outweighs what the halving takes off.
+const NARROWED: f64 = 0.75;
+
+/// **How many bands a value may span and still be read as at its
+/// enclosure's floor** ([`NARROWED`]'s stop). The floor the signed
+/// distance's enclosure keeps beside the slotted pyramid's apex at
+/// `ε = 1e-12` spans 1.147 bands; four leave room past it. A wider value that keeps most of its width when halved
+/// is not at a floor but curved, its half holding an extremum or a
+/// steeper end (`ψ` quadratic across a minimum keeps the whole width in
+/// either half), and halving it still narrows the hull.
+const FLOOR_BANDS: f64 = 4.0;
+
+#[cfg(test)]
+thread_local! {
+    /// The pieces [`where_it_meets`] halved on this thread, for the rows.
+    static HALVINGS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// **Where the path `ends.0 → ends.1` of `x`'s chart can meet `psi`'s
 /// carrier**: the hull, in the path's parameter over its part `s`, of its
 /// pieces not decided past the band: `Ok(None)` where every piece is
 /// decided past it, `Err(())` where a value does not certify. A piece
 /// not decided is kept whole where its value lies within the band (all
-/// of it can meet the carrier) or spans no more than the band, and is
-/// halved otherwise, until its parameters no longer halve.
+/// of it can meet the carrier), spans no more than the band, or spans
+/// fewer than [`FLOOR_BANDS`] bands and more than [`NARROWED`] of the
+/// piece it was halved from (`parent`, the width of that piece's value),
+/// and is halved otherwise, until its parameters no longer halve.
+///
+/// The third stop is for a value whose enclosure keeps a width of its own
+/// however short the piece: rounding in the chart's evaluation and the
+/// frame's own width. Where that floor passes the band, as it does at a
+/// fine ε, neither of the first two stops can hold, and every piece of
+/// the stretch whose value straddles the band's edge would halve to the
+/// last bit of the parameter: a count of pieces doubling with each bit.
+/// Near that floor a halving takes off less than the floor it leaves, so
+/// the piece is kept whole, which widens the hull by at most the stretch
+/// where the floor straddles the band's edge and decides no side.
+///
+/// A piece kept whole at the floor answers its whole parameters where
+/// halving it might have answered `Err(())` (a half whose value does not
+/// certify). That is sound: the hull it gives holds every meeting the
+/// halves could, so a meeting placed from it may fail to show a crossing
+/// that halving would have shown, but never shows one that is not there.
 fn where_it_meets(
     x: &Piece<'_>,
     psi: &Psi,
     ends: ((f64, f64), (f64, f64)),
     s: (f64, f64),
     band: Band,
+    parent: f64,
 ) -> Result<Option<(f64, f64)>, ()> {
     let (p, q) = ends;
     let at = |t: f64| (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
@@ -20678,11 +20726,15 @@ fn where_it_meets(
     // widens the hull, and decides no side.
     let within = value.lo() > -band.escalate() && value.hi() < band.escalate();
     let mid = geom::mid_param(s.0, s.1);
-    if within || value.hi() - value.lo() <= band.escalate() || !(s.0 < mid && mid < s.1) {
+    let width = value.hi() - value.lo();
+    let floored = width < FLOOR_BANDS * band.escalate() && width > NARROWED * parent;
+    if within || width <= band.escalate() || floored || !(s.0 < mid && mid < s.1) {
         return Ok(Some(s));
     }
-    let lo = where_it_meets(x, psi, ends, (s.0, mid), band)?;
-    let hi = where_it_meets(x, psi, ends, (mid, s.1), band)?;
+    #[cfg(test)]
+    HALVINGS.with(|h| h.set(h.get() + 1));
+    let lo = where_it_meets(x, psi, ends, (s.0, mid), band, width)?;
+    let hi = where_it_meets(x, psi, ends, (mid, s.1), band, width)?;
     Ok(match (lo, hi) {
         (Some(l), Some(h)) => Some((l.0, h.1)),
         (l, h) => l.or(h),
@@ -72837,5 +72889,124 @@ mod lap_review_rows {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
+mod where_it_meets_rows {
+    use super::*;
+    use geom_core::Tol;
+
+    fn iv0(x: f64) -> Interval {
+        Interval::from_bounds(x, x)
+    }
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).expect("the witness band")
+    }
+
+    fn p3(x: f64, y: f64, z: f64) -> Point3<Interval> {
+        Point3::new(iv0(x), iv0(y), iv0(z))
+    }
+
+    /// The plane `z = 0`, `(u, v) ↦ (u, v, 0)`.
+    fn floor() -> Surface<Interval> {
+        Surface::Plane {
+            frame: geom::Frame::new(
+                p3(0.0, 0.0, 0.0),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+        }
+    }
+
+    /// [`where_it_meets`] on the path `u ∈ [−1, 1]`, `v = 0`, of the
+    /// plane `z = 0` against `psi`: the hull, and the pieces halved.
+    fn read(psi: &Psi) -> (Result<Option<(f64, f64)>, ()>, usize) {
+        let surface = floor();
+        let (boundary, local) = (Boundary::default(), Local::default());
+        let x = Piece {
+            face: FaceKey::default(),
+            surface: &surface,
+            whole: false,
+            boundary: &boundary,
+            u: (-1.0, 1.0),
+            v: (0.0, 0.0),
+            local: &local,
+            ball: Ball::holding(p3(0.0, 0.0, 0.0), p3(0.0, 0.0, 0.0)),
+        };
+        HALVINGS.with(|h| h.set(0));
+        let hull = where_it_meets(
+            &x,
+            psi,
+            ((-1.0, 0.0), (1.0, 0.0)),
+            (0.0, 1.0),
+            band(),
+            f64::INFINITY,
+        );
+        (hull, HALVINGS.with(std::cell::Cell::get))
+    }
+
+    /// **A value whose enclosure keeps a width past the band however short
+    /// the piece ends in a few halvings, deciding no side.** `ψ = x − c`,
+    /// with `c` an interval one and a half bands wide about the band's
+    /// edge: every piece's value keeps that width, so neither the
+    /// within-the-band stop nor the spans-no-more-than-the-band stop holds
+    /// where it straddles the edge, as the signed distance's enclosure
+    /// does at `ε = 1e-12` beside the slotted pyramid's apex (1.147e-11
+    /// against a band of 1e-11). Without the floor stop ([`NARROWED`],
+    /// [`FLOOR_BANDS`]) every piece of the stretch about the edge halves
+    /// to the parameter's last bit, and the row does not end in two
+    /// minutes; with it each level keeps a few.
+    #[test]
+    fn a_value_wider_than_the_band_at_every_length_ends_in_a_few_halvings() {
+        let e = band().escalate();
+        let w = 1.5 * e;
+        let psi = Psi::Linear {
+            n: Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            q: Point3::new(
+                Interval::from_bounds(e - 0.5 * w, e + 0.5 * w),
+                iv0(0.0),
+                iv0(0.0),
+            ),
+        };
+        let (hull, halvings) = read(&psi);
+        let Ok(Some((s0, s1))) = hull else {
+            panic!("the stretch about the edge is undecided: {hull:?}");
+        };
+        // The path's parameter `s` is `(u + 1) / 2`, so `ψ`'s zero sits at
+        // `s = (1 + e) / 2`, inside the hull.
+        let zero = 0.5 * (1.0 + e);
+        assert!(s0 <= zero && zero <= s1, "{s0} {s1} against {zero}");
+        assert!(s1 - s0 < 1e-3, "the hull keeps to the stretch: {s0} {s1}");
+        assert!(
+            halvings < 400,
+            "a few halvings a level, not every bit of the stretch: {halvings}"
+        );
+    }
+
+    /// **A curved value that keeps its width in either half still halves.**
+    /// `ψ` the distance from a sphere of radius `√1.01` about `(0, 0, 1)`,
+    /// which the path meets at `u = ±0.1`: across the path's middle `ψ` is
+    /// least, so each half of the whole path keeps the whole's width, far
+    /// past the band. Halving it is what brings the hull down to the two
+    /// meetings, `s` near `0.45` and `0.55`. Red where a half keeping
+    /// three quarters of its parent's width is kept whole whatever it
+    /// spans: the hull is then the whole path.
+    #[test]
+    fn a_curved_value_keeping_its_width_in_either_half_still_halves() {
+        let psi = Psi::Carrier(Implicit::Sphere {
+            c: p3(0.0, 0.0, 1.0),
+            r: Interval::from_f64(1.01).sqrt(),
+        });
+        let (hull, _) = read(&psi);
+        let Ok(Some((s0, s1))) = hull else {
+            panic!("the path meets the sphere: {hull:?}");
+        };
+        assert!(
+            (0.4..=0.45).contains(&s0) && (0.55..0.6).contains(&s1),
+            "the hull is the two meetings, not the path: {s0} {s1}"
+        );
     }
 }
