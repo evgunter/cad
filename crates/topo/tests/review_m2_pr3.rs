@@ -16,7 +16,9 @@
 
 use geom::Curve3;
 use geom::Surface;
-use geom_brep::{EdgeDescriptionSpec, MappedCurve, MappedSource, SketchSegment, newell_plane};
+use geom_brep::{
+    EdgeDescriptionSpec, MappedCurve, MappedSource, SketchLine, SketchSegment, newell_plane,
+};
 use geom_core::Tol;
 use geom_core::{Affine3, Arc2, Band, Decide, Point2, Point3, Vec3};
 use topo::construction::Construct;
@@ -65,7 +67,9 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
     let rim = |s0: Point2<T>, s1: Point2<T>, p0: Point3<T>, p1: Point3<T>, place| EdgeCurveSpec {
         description: EdgeDescriptionSpec::Scaffold(MappedCurve::whole(
             MappedSource::PlacedSegment {
-                segment: SketchSegment::Line { a: s0, b: s1 },
+                segment: SketchSegment::Line(
+                    SketchLine::through(s0, s1).expect("two distinct points"),
+                ),
                 place,
             },
         )),

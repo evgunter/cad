@@ -917,7 +917,9 @@ fn cavity_refusal_said(
              other, and the certificate cannot part them there"
                 .into()
         }
-        R::CollapsedChart { .. } => "a wall's chart collapses a side to a point".into(),
+        R::CollapsedChart { .. } => {
+            "a wall's chart collapses a side to a point the certificate does not read there".into()
+        }
         R::TurnContradicted { .. } => {
             "two walls leave an edge they share the other way than the validity check read \
              there"
@@ -4380,6 +4382,8 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::MixedEdge { edge, .. }
         | ReplaceFaceError::ReanchorPastCarrierEnd { edge, .. }
         | ReplaceFaceError::ReanchorCollapse { edge, .. }
+        | ReplaceFaceError::DeclaredLineCollapses { edge }
+        | ReplaceFaceError::DeclaredLineBeyondRange { edge }
         | ReplaceFaceError::ReanchorInconclusive { edge, .. }
         | ReplaceFaceError::NurbsLaneUnsupported { edge, .. }
         | ReplaceFaceError::NeighborPoseUnroutable { edge, .. }
@@ -6966,7 +6970,7 @@ mod tests {
             .unwrap();
             let one = S::one();
             let c = geom::NurbsCurve3::new(
-                geom_core::spline::Knots::from(kv).lift(S::from_f64),
+                geom_core::spline::Knots::from(kv).fixture_at(S::from_f64),
                 control(1.0),
                 vec![one, one, w, one, one],
             )

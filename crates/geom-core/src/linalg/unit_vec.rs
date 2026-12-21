@@ -482,20 +482,8 @@ impl<T: Real> UnitVec3<T> {
     #[must_use]
     pub(crate) fn walk_by<U: Real>(self, f: impl Fn(T) -> U) -> UnitVec3<U> {
         let v = self.0.map(f);
-        if T::WITNESS == U::WITNESS {
-            UnitVec3(v)
-        } else {
-            match U::enclose_unit([v.x, v.y, v.z]) {
-                Some([x, y, z]) => UnitVec3(Vec3::new(x, y, z)),
-                None => {
-                    debug_assert!(
-                        false,
-                        "no read carries a direction into a lane: the target is not a plain enclosure"
-                    );
-                    UnitVec3(Vec3::new(crate::poison(), crate::poison(), crate::poison()))
-                }
-            }
-        }
+        let [x, y, z] = walked_unit::<T, U>([v.x, v.y, v.z]);
+        UnitVec3(Vec3::new(x, y, z))
     }
 
     /// The exact `x̂`, unit as its literal bits at every scalar that
@@ -934,6 +922,32 @@ impl UnitVec3<f64> {
     pub fn signed_zeros_folded(self) -> Self {
         UnitVec3(self.0.map(crate::fold_signed_zero))
     }
+}
+
+/// **A unit witness's components walked from `T` to `U`**, `c` each
+/// component's image under the walk: the one home of the witness-kind
+/// branch every unit's record map takes (this type's, and
+/// [`UnitVec2`](super::UnitVec2)'s with its third component zero).
+/// Carried as they are between two scalars of one
+/// [`Witness`](crate::Witness) kind; from `f64` to `Interval` the unit
+/// nearest the stored one, enclosed ([`Real::enclose_unit`]), the box
+/// [`UnitVec2::lifted`](super::UnitVec2::lifted) also gives. No walk a
+/// caller outside this crate can name crosses into any other target (a
+/// direction has no `f64` shadow at an enclosure,
+/// [`crate::scalar_map::HoldsNoDirection`]); one that did would be a
+/// kernel defect: it fails a debug assertion, and a release build
+/// answers the direction poisoned.
+pub(in crate::linalg) fn walked_unit<T: Real, U: Real>(c: [U; 3]) -> [U; 3] {
+    if T::WITNESS == U::WITNESS {
+        return c;
+    }
+    U::enclose_unit(c).unwrap_or_else(|| {
+        debug_assert!(
+            false,
+            "no read carries a direction into a lane: the target is not a plain enclosure"
+        );
+        [crate::poison(), crate::poison(), crate::poison()]
+    })
 }
 
 #[cfg(test)]
