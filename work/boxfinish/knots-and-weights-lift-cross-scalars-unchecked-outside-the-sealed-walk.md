@@ -2,12 +2,13 @@
 id: knots-and-weights-lift-cross-scalars-unchecked-outside-the-sealed-walk
 kind: issue
 title: Knots::lift and Weights::lift cross a spline's held knots and weights between scalars through any closure, public for the NURBS doors' walk
-status: dispatched
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: M
 branch: boxfinish/knots-weights-seal
 pr: 9692
+closed: 2026-12-21
 ---
 
 
