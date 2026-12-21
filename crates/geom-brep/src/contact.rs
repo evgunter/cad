@@ -1062,15 +1062,12 @@ fn crossing_margin<T: Decide>(
 
 /// Records, in the caller's frame, the decisions that read `p` as `got`:
 /// its crossing's, its touch's, or its reading one order down. A touch
-/// records the one factor decided within the band, never the factors
-/// before it left undecided.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped: the factor a touch is decided by is found aside, and its decision then taken again in the caller's frame"
-)]
+/// records only `touched`, the factor it was decided by (found aside by
+/// the caller), never the factors before it left undecided.
 fn record<T: Decide>(
     p: &Piece<T>,
     got: PieceRead,
+    touched: Option<usize>,
     arms: ContactArms<'_, T>,
     faces: Option<AlongFaces<'_, T>>,
     band: Band,
@@ -1093,13 +1090,7 @@ fn record<T: Decide>(
         }
         PieceRead::Touching => {
             let factors = factors(p, arms, faces);
-            let zero = factors.iter().find(|f| {
-                matches!(
-                    geom_core::k_stats::detached(|| factor_touch(f, norms, band)).0,
-                    Ok(geom_core::k_stats::Magnitude::Zero)
-                )
-            });
-            if let Some(f) = zero {
+            if let Some(f) = touched.and_then(|k| factors.get(k)) {
                 let _recorded = factor_touch(f, norms, band);
             }
         }
@@ -1129,7 +1120,7 @@ fn record<T: Decide>(
 /// decided pieces disagree.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: each piece is explored aside and its recording dropped; the verdict's own decisions are taken again in the caller's frame (`record`), and an undecided piece's escalation is returned"
+    reason = "reader door, dropped: each piece is explored aside and its recording dropped; the verdict's own decisions are taken again in the caller's frame (`record`), a touch's deciding factor found aside first, and an undecided piece's escalation is returned"
 )]
 pub(crate) fn decide_cover<T: Decide>(
     first: Vec<Piece<T>>,
@@ -1170,6 +1161,20 @@ pub(crate) fn decide_cover<T: Decide>(
         }
     }
     read.sort_by_key(|(p, _)| p.key());
+    // A piece's decisions recorded in the caller's frame (`record`), a
+    // touch's by the factor found aside to decide it.
+    let take = |p: &Piece<T>, got: PieceRead| {
+        let touched = matches!(got, PieceRead::Touching).then(|| {
+            let norms = norm_bounds(p);
+            factors(p, arms, faces).iter().position(|f| {
+                matches!(
+                    geom_core::k_stats::detached(|| factor_touch(f, norms, band)).0,
+                    Ok(geom_core::k_stats::Magnitude::Zero)
+                )
+            })
+        });
+        record(p, got, touched.flatten(), arms, faces, band);
+    };
     let decided: Vec<usize> = (0..read.len())
         .filter(|&k| !matches!(read[k].1, PieceRead::Undecided(_)))
         .collect();
@@ -1185,8 +1190,8 @@ pub(crate) fn decide_cover<T: Decide>(
         .find(|w| !read[w[0]].1.same(read[w[1]].1) && !jump(w[0], w[1]))
     {
         let (a, b) = (&read[w[0]].0, &read[w[1]].0);
-        record(a, read[w[0]].1, arms, faces, band);
-        record(b, read[w[1]].1, arms, faces, band);
+        take(a, read[w[0]].1);
+        take(b, read[w[1]].1);
         let sign = read[w[0]].1.crossing().is_some() && read[w[1]].1.crossing().is_some();
         return Ok(Contact::Mixed {
             from: a.end(),
@@ -1199,7 +1204,7 @@ pub(crate) fn decide_cover<T: Decide>(
         .iter()
         .find(|(_, r)| matches!(r, PieceRead::Undecided(_)))
     {
-        record(piece, got, arms, faces, band);
+        take(piece, got);
         let PieceRead::Undecided(cause) = got else {
             unreachable!("the piece found is undecided")
         };
@@ -1229,11 +1234,11 @@ pub(crate) fn decide_cover<T: Decide>(
             true,
         );
         if let Some((p, got, _)) = least {
-            record(p, got, arms, faces, band);
+            take(p, got);
         }
         for (p, got) in &read {
             if let PieceRead::Closing(..) = got {
-                record(p, *got, arms, faces, band);
+                take(p, *got);
             }
         }
         let first_jump = (1..read.len()).find(|&k| !read[k - 1].1.same(read[k].1));
@@ -1248,7 +1253,7 @@ pub(crate) fn decide_cover<T: Decide>(
         PieceRead::Touching => {
             let most = closest(&|p, _| Some(sine_bounds(p).2), false);
             if let Some((p, got, _)) = most {
-                record(p, got, arms, faces, band);
+                take(p, got);
             }
             Ok(Contact::Touching)
         }
