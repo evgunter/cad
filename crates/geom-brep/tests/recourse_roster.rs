@@ -153,6 +153,10 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("foot_on"),
     NameCarrier::Call("reads"),
     NameCarrier::Call("stationary"),
+    // `certify`'s pin of one end and `pcurve_cache`'s incidence read,
+    // each deciding under its caller's name.
+    NameCarrier::Call("end_residual"),
+    NameCarrier::Call("incidence_read_at"),
     NameCarrier::Call("frame_seam"),
     NameCarrier::Call("posed"),
     NameCarrier::Call("unread"),
