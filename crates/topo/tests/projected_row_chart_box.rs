@@ -87,7 +87,7 @@ fn swap_first_edge_for_a_chord_net(
     let (n0, n1) = (q0 - d * iv(t0), q0 + d * iv(1.0 - t0));
     let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let spline = NurbsCurve3::new(
-        Knots::from(knots).lift(geom_core::Real::from_f64),
+        Knots::from(knots).fixture_at(geom_core::Real::from_f64),
         vec![n0, n1],
         vec![Real::one(); 2],
     )
@@ -136,7 +136,7 @@ fn swap_first_edge_for_a_chord_net(
 fn a_projected_rows_eval_over_its_edge_is_entire_and_its_box_is_exact() {
     let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let chord = NurbsCurve3::new(
-        Knots::from(knots).lift(Real::from_f64),
+        Knots::from(knots).fixture_at(Real::from_f64),
         vec![
             Point3::new(iv(0.5), iv(-0.5), iv(0.0)),
             Point3::new(iv(0.5), iv(0.5), iv(0.0)),

@@ -20,8 +20,8 @@ fn a_chart_foot_enters_as_computed() {
             .to_vec();
         let chart = Surface::Nurbs(Arc::new(
             NurbsSurface::new(
-                geom_core::spline::Knots::from(kv.clone()).lift(geom_core::Real::from_f64),
-                geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(kv.clone()).fixture_at(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 control,
                 vec![geom_core::Real::one(); 4],
             )

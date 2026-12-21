@@ -9,8 +9,8 @@ fn a_dual_general_image_refuses_before_any_check_and_says_only_that() {
     let lift = Dual64::from_f64;
     let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let chart = NurbsSurface::new(
-        geom_core::spline::Knots::from(kv.clone()).lift(geom_core::Real::from_f64),
-        geom_core::spline::Knots::from(kv.clone()).lift(geom_core::Real::from_f64),
+        geom_core::spline::Knots::from(kv.clone()).fixture_at(geom_core::Real::from_f64),
+        geom_core::spline::Knots::from(kv.clone()).fixture_at(geom_core::Real::from_f64),
         vec![
             Point3::new(0.0, 0.0, 0.0),
             Point3::new(0.0, 1.0, 0.0),
@@ -22,7 +22,7 @@ fn a_dual_general_image_refuses_before_any_check_and_says_only_that() {
     .unwrap()
     .fixture_at(lift);
     let carrier = NurbsCurve3::new(
-        geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+        geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
         vec![Point3::new(0.5, 0.0, 0.0), Point3::new(0.5, 1.0, 0.0)],
         vec![geom_core::Real::one(); 2],
     )

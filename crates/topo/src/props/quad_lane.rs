@@ -2318,7 +2318,7 @@ mod tests {
             Curve3::Nurbs(std::sync::Arc::new(
                 geom::NurbsCurve3::new(
                     geom_core::spline::Knots::from(KnotVector::clamped(knots, degree).unwrap())
-                        .lift(geom_core::Real::from_f64),
+                        .fixture_at(geom_core::Real::from_f64),
                     pts,
                     w.iter().map(|&x| iv(x)).collect(),
                 )
@@ -3657,8 +3657,8 @@ mod tests {
             let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
             let surface = Surface::Nurbs(std::sync::Arc::new(
                 NurbsSurface::new(
-                    Knots::from(kv.clone()).lift(Real::from_f64),
-                    Knots::from(kv).lift(Real::from_f64),
+                    Knots::from(kv.clone()).fixture_at(Real::from_f64),
+                    Knots::from(kv).fixture_at(Real::from_f64),
                     vec![p(0.0, 0.0), p(0.0, 1.0), p(1.0, 0.0), p(1.0, 1.0)],
                     vec![1.0; 4],
                 )
