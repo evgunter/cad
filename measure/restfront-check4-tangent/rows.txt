@@ -1,0 +1,113 @@
+RF band zero=1e-9 escalate=1e-8
+RF [stored ruling u=0] reach=1e0
+RF   check4 class (cyl,plane): Corner MarginDiag(Value(1.0000000000000002e-7, None, ZeroWord(0))); fold=Lever(0.001)
+RF   second order (cyl,plane): sin=1.0000000000000002e-4 k_rel=1e3 arm=Lever(0.001) verdict=Ok(Decided { sign: Positive, margin: MarginDiag(Value(0.0005, None, ZeroWord(0))) })
+RF   second order (plane,cyl): sin=1.0000000000000002e-4 k_rel=1e3 verdict=Ok(Decided { sign: Positive, margin: MarginDiag(Value(0.0005, None, ZeroWord(0))) })
+RF   levered_inv sin/|k_rel| = 1.0000000000000002e-7; sin*arm = 1.0000000000000002e-7
+RF   certify TangentIntersection: REFUSES ResidualExceeded { check: TangentParallel, sample: 1, margin: MarginDiag(Value(1.0000000000000002e-7, None, ZeroWord(0))) }
+RF   certify Intersection:        CERTIFIES max_residual=0e0
+RF   certify OnPair:              CERTIFIES max_residual=0e0
+RF [stored ruling u=0] reach=1e-3
+RF   check4 class (cyl,plane): Corner MarginDiag(Value(1.0000000000000002e-7, None, ZeroWord(0))); fold=Lever(0.001)
+RF   second order (cyl,plane): sin=1.0000000000000002e-4 k_rel=1e3 arm=Lever(0.001) verdict=Ok(Decided { sign: Positive, margin: MarginDiag(Value(0.0005, None, ZeroWord(0))) })
+RF   second order (plane,cyl): sin=1.0000000000000002e-4 k_rel=1e3 verdict=Ok(Decided { sign: Positive, margin: MarginDiag(Value(0.0005, None, ZeroWord(0))) })
+RF   levered_inv sin/|k_rel| = 1.0000000000000002e-7; sin*arm = 1.0000000000000002e-7
+RF   certify TangentIntersection: REFUSES ResidualExceeded { check: TangentParallel, sample: 1, margin: MarginDiag(Value(1.0000000000000002e-7, None, ZeroWord(0))) }
+RF   certify Intersection:        CERTIFIES max_residual=0e0
+RF   certify OnPair:              CERTIFIES max_residual=0e0
+RF [stored ruling u=0] reach=1e-5
+RF   check4 class (cyl,plane): in band WedgeEscalation { rung: Wedge, diag: Indeterminate { margin: MarginDiag(Value(1.0000000000000003e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") }, refused: None, station: None }; fold=Lever(1e-5)
+RF   second order (cyl,plane): sin=1.0000000000000002e-4 k_rel=1e3 arm=Lever(1e-5) verdict=Ok(Decided { sign: Positive, margin: MarginDiag(Value(5.000000000000001e-8, None, ZeroWord(0))) })
+RF   second order (plane,cyl): sin=1.0000000000000002e-4 k_rel=1e3 verdict=Ok(Decided { sign: Positive, margin: MarginDiag(Value(5.000000000000001e-8, None, ZeroWord(0))) })
+RF   levered_inv sin/|k_rel| = 1.0000000000000002e-7; sin*arm = 1.0000000000000003e-9
+RF   certify TangentIntersection: REFUSES ResidualExceeded { check: TangentParallel, sample: 1, margin: MarginDiag(Value(1.0000000000000002e-7, None, ZeroWord(0))) }
+RF   certify Intersection:        REFUSES Escalated { check: Transversality, sample: 1, cause: Indeterminate { margin: MarginDiag(Value(1.0000000000000003e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("dihedral_wedge") } }
+RF   certify OnPair:              CERTIFIES max_residual=0e0
+RF [stored ruling u=0] reach=4.5e-6
+RF   check4 class (cyl,plane): Tangent MarginDiag(Value(4.500000000000001e-10, None, ZeroWord(0))); fold=Lever(4.5e-6)
+RF   second order (cyl,plane): sin=1.0000000000000002e-4 k_rel=1e3 arm=Lever(4.5e-6) verdict=Ok(Decided { sign: Positive, margin: MarginDiag(Value(1.0125000000000001e-8, None, ZeroWord(0))) })
+RF   second order (plane,cyl): sin=1.0000000000000002e-4 k_rel=1e3 verdict=Ok(Decided { sign: Positive, margin: MarginDiag(Value(1.0125000000000001e-8, None, ZeroWord(0))) })
+RF   levered_inv sin/|k_rel| = 1.0000000000000002e-7; sin*arm = 4.500000000000001e-10
+RF   certify TangentIntersection: REFUSES ResidualExceeded { check: TangentParallel, sample: 1, margin: MarginDiag(Value(1.0000000000000002e-7, None, ZeroWord(0))) }
+RF   certify Intersection:        REFUSES NotTransverse { sample: 1, lever: None, verdict: Zero(Classified { margin: MarginDiag(Value(4.500000000000001e-10, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 } }) }
+RF   certify OnPair:              CERTIFIES max_residual=0e0
+RF [stored ruling u=0] reach=1e-6
+RF   check4 class (cyl,plane): Tangent MarginDiag(Value(1.0000000000000002e-10, None, ZeroWord(0))); fold=Lever(1e-6)
+RF   second order (cyl,plane): sin=1.0000000000000002e-4 k_rel=1e3 arm=Lever(1e-6) verdict=Ok(Decided { sign: Zero, margin: MarginDiag(Value(5e-10, None, ZeroWord(0))) })
+RF   second order (plane,cyl): sin=1.0000000000000002e-4 k_rel=1e3 verdict=Ok(Decided { sign: Zero, margin: MarginDiag(Value(5e-10, None, ZeroWord(0))) })
+RF   levered_inv sin/|k_rel| = 1.0000000000000002e-7; sin*arm = 1.0000000000000002e-10
+RF   certify TangentIntersection: REFUSES NotSecondOrderSeparated { sample: 1, verdict: Zero(Classified { margin: MarginDiag(Value(5e-10, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 } }) }
+RF   certify Intersection:        REFUSES NotTransverse { sample: 1, lever: None, verdict: Zero(Classified { margin: MarginDiag(Value(1.0000000000000002e-10, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 } }) }
+RF   certify OnPair:              CERTIFIES max_residual=0e0
+RF [stored ruling u=0] reach=2e-7
+RF   check4 class (cyl,plane): Tangent MarginDiag(Value(2.0000000000000002e-11, None, ZeroWord(0))); fold=Lever(2e-7)
+RF   second order (cyl,plane): sin=1.0000000000000002e-4 k_rel=1e3 arm=Lever(2e-7) verdict=Ok(Decided { sign: Zero, margin: MarginDiag(Value(1.9999999999999996e-11, None, ZeroWord(0))) })
+RF   second order (plane,cyl): sin=1.0000000000000002e-4 k_rel=1e3 verdict=Ok(Decided { sign: Zero, margin: MarginDiag(Value(1.9999999999999996e-11, None, ZeroWord(0))) })
+RF   levered_inv sin/|k_rel| = 1.0000000000000002e-7; sin*arm = 2.0000000000000002e-11
+RF   certify TangentIntersection: REFUSES NotSecondOrderSeparated { sample: 1, verdict: Zero(Classified { margin: MarginDiag(Value(1.9999999999999996e-11, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 } }) }
+RF   certify Intersection:        REFUSES NotTransverse { sample: 1, lever: None, verdict: Zero(Classified { margin: MarginDiag(Value(2.0000000000000002e-11, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 } }) }
+RF   certify OnPair:              CERTIFIES max_residual=0e0
+RF [stored ruling u=0] reach=1e-7
+RF   check4 class (cyl,plane): Tangent MarginDiag(Value(1.0000000000000001e-11, None, ZeroWord(0))); fold=Lever(1e-7)
+RF   second order (cyl,plane): sin=1.0000000000000002e-4 k_rel=1e3 arm=Lever(1e-7) verdict=Ok(Decided { sign: Zero, margin: MarginDiag(Value(4.999999999999999e-12, None, ZeroWord(0))) })
+RF   second order (plane,cyl): sin=1.0000000000000002e-4 k_rel=1e3 verdict=Ok(Decided { sign: Zero, margin: MarginDiag(Value(4.999999999999999e-12, None, ZeroWord(0))) })
+RF   levered_inv sin/|k_rel| = 1.0000000000000002e-7; sin*arm = 1.0000000000000001e-11
+RF   certify TangentIntersection: REFUSES NotSecondOrderSeparated { sample: 1, verdict: Zero(Classified { margin: MarginDiag(Value(4.999999999999999e-12, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 } }) }
+RF   certify Intersection:        REFUSES NotTransverse { sample: 1, lever: None, verdict: Zero(Classified { margin: MarginDiag(Value(1.0000000000000001e-11, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 } }) }
+RF   certify OnPair:              CERTIFIES max_residual=0e0
+RF [parallel ruling u=-s] reach=1e0
+RF   check4 class (cyl,plane): Tangent MarginDiag(Value(1.6666667503571764e-16, None, ZeroWord(0))); fold=Lever(0.001)
+RF   second order (cyl,plane): sin=1.6666667503571764e-13 k_rel=1e3 arm=Lever(0.001) verdict=Ok(Decided { sign: Positive, margin: MarginDiag(Value(0.0005, None, ZeroWord(0))) })
+RF   second order (plane,cyl): sin=1.6666667503571764e-13 k_rel=1e3 verdict=Ok(Decided { sign: Positive, margin: MarginDiag(Value(0.0005, None, ZeroWord(0))) })
+RF   levered_inv sin/|k_rel| = 1.6666667503571764e-16; sin*arm = 1.6666667503571764e-16
+RF   certify TangentIntersection: CERTIFIES max_residual=5.00000002831235e-12
+RF   certify Intersection:        REFUSES NotTransverse { sample: 1, lever: None, verdict: Zero(Classified { margin: MarginDiag(Value(1.6666667503571764e-16, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 } }) }
+RF   certify OnPair:              CERTIFIES max_residual=5.00000002831235e-12
+RF [parallel ruling u=-s] reach=1e-3
+RF   check4 class (cyl,plane): Tangent MarginDiag(Value(1.6666667503571764e-16, None, ZeroWord(0))); fold=Lever(0.001)
+RF   second order (cyl,plane): sin=1.6666667503571764e-13 k_rel=1e3 arm=Lever(0.001) verdict=Ok(Decided { sign: Positive, margin: MarginDiag(Value(0.0005, None, ZeroWord(0))) })
+RF   second order (plane,cyl): sin=1.6666667503571764e-13 k_rel=1e3 verdict=Ok(Decided { sign: Positive, margin: MarginDiag(Value(0.0005, None, ZeroWord(0))) })
+RF   levered_inv sin/|k_rel| = 1.6666667503571764e-16; sin*arm = 1.6666667503571764e-16
+RF   certify TangentIntersection: CERTIFIES max_residual=5.00000002831235e-12
+RF   certify Intersection:        REFUSES NotTransverse { sample: 1, lever: None, verdict: Zero(Classified { margin: MarginDiag(Value(1.6666667503571764e-16, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 } }) }
+RF   certify OnPair:              CERTIFIES max_residual=5.00000002831235e-12
+RF [parallel ruling u=-s] reach=1e-5
+RF   check4 class (cyl,plane): Tangent MarginDiag(Value(1.6666667503571764e-18, None, ZeroWord(0))); fold=Lever(1e-5)
+RF   second order (cyl,plane): sin=1.6666667503571764e-13 k_rel=1e3 arm=Lever(1e-5) verdict=Ok(Decided { sign: Positive, margin: MarginDiag(Value(5.000000000000001e-8, None, ZeroWord(0))) })
+RF   second order (plane,cyl): sin=1.6666667503571764e-13 k_rel=1e3 verdict=Ok(Decided { sign: Positive, margin: MarginDiag(Value(5.000000000000001e-8, None, ZeroWord(0))) })
+RF   levered_inv sin/|k_rel| = 1.6666667503571764e-16; sin*arm = 1.6666667503571764e-18
+RF   certify TangentIntersection: CERTIFIES max_residual=5.00000002831235e-12
+RF   certify Intersection:        REFUSES NotTransverse { sample: 1, lever: None, verdict: Zero(Classified { margin: MarginDiag(Value(1.6666667503571764e-18, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 } }) }
+RF   certify OnPair:              CERTIFIES max_residual=5.00000002831235e-12
+RF [parallel ruling u=-s] reach=4.5e-6
+RF   check4 class (cyl,plane): Tangent MarginDiag(Value(7.500000376607294e-19, None, ZeroWord(0))); fold=Lever(4.5e-6)
+RF   second order (cyl,plane): sin=1.6666667503571764e-13 k_rel=1e3 arm=Lever(4.5e-6) verdict=Ok(Decided { sign: Positive, margin: MarginDiag(Value(1.0125000000000001e-8, None, ZeroWord(0))) })
+RF   second order (plane,cyl): sin=1.6666667503571764e-13 k_rel=1e3 verdict=Ok(Decided { sign: Positive, margin: MarginDiag(Value(1.0125000000000001e-8, None, ZeroWord(0))) })
+RF   levered_inv sin/|k_rel| = 1.6666667503571764e-16; sin*arm = 7.500000376607294e-19
+RF   certify TangentIntersection: CERTIFIES max_residual=5.00000002831235e-12
+RF   certify Intersection:        REFUSES NotTransverse { sample: 1, lever: None, verdict: Zero(Classified { margin: MarginDiag(Value(7.500000376607294e-19, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 } }) }
+RF   certify OnPair:              CERTIFIES max_residual=5.00000002831235e-12
+RF [parallel ruling u=-s] reach=1e-6
+RF   check4 class (cyl,plane): Tangent MarginDiag(Value(1.6666667503571763e-19, None, ZeroWord(0))); fold=Lever(1e-6)
+RF   second order (cyl,plane): sin=1.6666667503571764e-13 k_rel=1e3 arm=Lever(1e-6) verdict=Ok(Decided { sign: Zero, margin: MarginDiag(Value(5e-10, None, ZeroWord(0))) })
+RF   second order (plane,cyl): sin=1.6666667503571764e-13 k_rel=1e3 verdict=Ok(Decided { sign: Zero, margin: MarginDiag(Value(5e-10, None, ZeroWord(0))) })
+RF   levered_inv sin/|k_rel| = 1.6666667503571764e-16; sin*arm = 1.6666667503571763e-19
+RF   certify TangentIntersection: REFUSES NotSecondOrderSeparated { sample: 1, verdict: Zero(Classified { margin: MarginDiag(Value(5e-10, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 } }) }
+RF   certify Intersection:        REFUSES NotTransverse { sample: 1, lever: None, verdict: Zero(Classified { margin: MarginDiag(Value(1.6666667503571763e-19, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 } }) }
+RF   certify OnPair:              CERTIFIES max_residual=5.00000002831235e-12
+RF [parallel ruling u=-s] reach=2e-7
+RF   check4 class (cyl,plane): Tangent MarginDiag(Value(3.3333335007143523e-20, None, ZeroWord(0))); fold=Lever(2e-7)
+RF   second order (cyl,plane): sin=1.6666667503571764e-13 k_rel=1e3 arm=Lever(2e-7) verdict=Ok(Decided { sign: Zero, margin: MarginDiag(Value(1.9999999999999996e-11, None, ZeroWord(0))) })
+RF   second order (plane,cyl): sin=1.6666667503571764e-13 k_rel=1e3 verdict=Ok(Decided { sign: Zero, margin: MarginDiag(Value(1.9999999999999996e-11, None, ZeroWord(0))) })
+RF   levered_inv sin/|k_rel| = 1.6666667503571764e-16; sin*arm = 3.3333335007143523e-20
+RF   certify TangentIntersection: REFUSES NotSecondOrderSeparated { sample: 1, verdict: Zero(Classified { margin: MarginDiag(Value(1.9999999999999996e-11, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 } }) }
+RF   certify Intersection:        REFUSES NotTransverse { sample: 1, lever: None, verdict: Zero(Classified { margin: MarginDiag(Value(3.3333335007143523e-20, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 } }) }
+RF   certify OnPair:              CERTIFIES max_residual=5.00000002831235e-12
+RF [parallel ruling u=-s] reach=1e-7
+RF   check4 class (cyl,plane): Tangent MarginDiag(Value(1.6666667503571762e-20, None, ZeroWord(0))); fold=Lever(1e-7)
+RF   second order (cyl,plane): sin=1.6666667503571764e-13 k_rel=1e3 arm=Lever(1e-7) verdict=Ok(Decided { sign: Zero, margin: MarginDiag(Value(4.999999999999999e-12, None, ZeroWord(0))) })
+RF   second order (plane,cyl): sin=1.6666667503571764e-13 k_rel=1e3 verdict=Ok(Decided { sign: Zero, margin: MarginDiag(Value(4.999999999999999e-12, None, ZeroWord(0))) })
+RF   levered_inv sin/|k_rel| = 1.6666667503571764e-16; sin*arm = 1.6666667503571762e-20
+RF   certify TangentIntersection: REFUSES NotSecondOrderSeparated { sample: 1, verdict: Zero(Classified { margin: MarginDiag(Value(4.999999999999999e-12, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 } }) }
+RF   certify Intersection:        REFUSES NotTransverse { sample: 1, lever: None, verdict: Zero(Classified { margin: MarginDiag(Value(1.6666667503571762e-20, None, ZeroWord(0))), band: Band { zero: 1e-9, escalate: 1e-8 } }) }
+RF   certify OnPair:              CERTIFIES max_residual=5.00000002831235e-12
