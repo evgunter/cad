@@ -525,7 +525,7 @@ macro_rules! nurbs_curve {
                 net::carrier_knots(&knots)?;
                 let weight_channel = net::weight_channel(&weights)?;
                 net::validate_counts(knots.structure().control_count(), control.len(), &weight_channel)?;
-                let weights = Weights::from_point_parts(weights, weight_channel)?;
+                let weights = Weights::points(weights)?;
                 Ok(Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $($spans: None,)? })
             }
 
@@ -831,10 +831,11 @@ macro_rules! nurbs_curve {
             /// Each step's coefficient, weight and `λ` formed at `T`
             /// from the held knots and weights
             /// ([`spline::CurvePlan::apply_rational`]), points via
-            /// `lerp(x, y, λ)`, the fixed association. The weights'
-            /// value channel is the final plan's, which the plans
-            /// computed on the channel with the same operations, and
-            /// whose every written weight the plan admitted
+            /// `lerp(x, y, λ)`, the fixed association. The weights are
+            /// points at a projective scalar, so their value channel is
+            /// read off them ([`Weights::points`]), the plans' own
+            /// computed by the same operations; every written weight the
+            /// plan admitted
             /// (`geom_core::spline::algebra`'s written-weight check:
             /// strictly positive and finite, or the plan refused). That
             /// holds of reference plans, the only ones a carrier at a
@@ -847,9 +848,9 @@ macro_rules! nurbs_curve {
                 T: ProjectiveScalar,
             {
                 let PlanChain { curve, plans, fresh } = self;
-                let Some(last) = plans.last() else {
+                if plans.is_empty() {
                     return Ok(curve.clone());
-                };
+                }
                 if !plans.iter().all(spline::CurvePlan::is_reference) {
                     return Err(KnotAlgebraError::StandInPlan);
                 }
@@ -865,7 +866,7 @@ macro_rules! nurbs_curve {
                     );
                     knots = knots.restructure(plan.knots().clone(), fresh);
                 }
-                let weights = Weights::from_point_parts(weights, last.weights().to_vec()).map_err(KnotAlgebraError::Structure)?;
+                let weights = Weights::points(weights).map_err(KnotAlgebraError::Structure)?;
                 Ok($Curve::from_validated_parts(knots, control, weights))
             }
 

@@ -610,7 +610,7 @@ impl<T: SpanLocate> NurbsSurface<T> {
             knots_u,
             knots_v,
             control,
-            weights: Weights::from_point_parts(weights, weight_channel)?,
+            weights: Weights::points(weights)?,
             stretch: OnceLock::new(),
             axis_floors: OnceLock::new(),
             area_floor: OnceLock::new(),
@@ -982,7 +982,9 @@ impl<T: Real> NurbsSurface<T> {
             self.knots_v.clone(),
             self.knots_u.clone(),
             order.iter().map(|&i| self.control[i]).collect(),
-            self.weights.selected(order),
+            self.weights
+                .selected(order)
+                .unwrap_or_else(|| unreachable!("a grid permutation of the net's own indices")),
         )
     }
 
@@ -1022,7 +1024,9 @@ impl<T: Real> NurbsSurface<T> {
             self.knots_u.negated(),
             self.knots_v.clone(),
             order.iter().map(|&i| self.control[i]).collect(),
-            self.weights.selected(order),
+            self.weights
+                .selected(order)
+                .unwrap_or_else(|| unreachable!("a grid permutation of the net's own indices")),
         )
     }
 
@@ -1086,9 +1090,10 @@ impl<T: Real> NurbsSurface<T> {
     ///
     /// # Panics
     ///
-    /// Where a column's weight is not certified: every column is a
-    /// carrier's own or a plan's, whose every written weight the plan
-    /// admitted, so a refusal here is a defect.
+    /// Where a column's weight is not a positive point: every column is a
+    /// carrier's own or a plan's at a projective scalar, whose weights are
+    /// points and whose every written weight the plan admitted, so a
+    /// refusal here is a defect.
     fn from_u_columns(knots_u: Knots<T>, knots_v: Knots<T>, cols: Vec<Column<T>>) -> Self
     where
         T: SpanLocate,
@@ -1097,22 +1102,21 @@ impl<T: Real> NurbsSurface<T> {
         let nv = knots_v.structure().control_count();
         let mut control = Vec::with_capacity(nu * nv);
         let mut weights = Vec::with_capacity(nu * nv);
-        let mut channel = Vec::with_capacity(nu * nv);
         for iu in 0..nu {
             for col in &cols {
                 // Indexing justified: every column has nu entries (the
                 // shared plan chain fixes the length).
                 control.push(col.points[iu]);
                 weights.push(col.weights[iu]);
-                channel.push(col.channel[iu]);
             }
         }
         Self::from_validated_parts(
             knots_u,
             knots_v,
             control,
-            Weights::from_point_parts(weights, channel)
-                .unwrap_or_else(|e| unreachable!("a column's weights are certified: {e}")),
+            Weights::points(weights).unwrap_or_else(|e| {
+                unreachable!("a column's weights are points the plan admitted: {e}")
+            }),
         )
     }
 }
@@ -1330,8 +1334,10 @@ impl<T: ProjectiveScalar> NurbsSurface<T> {
                     1,
                 )?;
                 // remove_knot_plan(times = 1) yields exactly one step;
-                // the refusal arm is unreachable but keeps this total
-                // without an unwrap (D9: no panic path).
+                // the refusal arm is unreachable but keeps this step
+                // total without an unwrap. The pass's one panic path is
+                // `from_u_columns`' `unreachable!`, which a column's
+                // weights cannot reach: points the plan admitted.
                 let step = steps
                     .into_iter()
                     .next()

@@ -21,7 +21,7 @@
 //! `fixture_at`, compiles in test builds only. A caller whose map may
 //! move a value builds anew through the checked doors ([`Knots::map`],
 //! [`Knots::new`], [`super::Weights::new`],
-//! [`super::Weights::from_point_parts`]).
+//! [`super::Weights::points`]).
 //!
 //! ```compile_fail,E0277
 //! use geom_core::scalar_map::MapScalar;
