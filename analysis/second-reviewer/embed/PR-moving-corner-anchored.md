@@ -50,3 +50,13 @@
     - S10, "within the band" while r can be 2·zero;
     - S11, the quadrant arm drops the sliver;
     - S12, `insert` against `keep_first` in `Tier3Facts`.
+- **Blind coding**, recorded in `PR-moving-corner-anchored/blind-coding.md`. **Tally 0** (rule 6), over 39 rows: 20 bilateral, 8 A-only and 11 B-only.
+  - The one unilateral MINOR on each side:
+    - A (R2): the module doc contradicts itself at `injective.rs:253`.
+    - B (R1): `floor()` states pins that check 2 would refuse.
+  - The coder's judgement call: B's MAJOR (six surviving mutants) and A's M3 (`pin_swap`) are counted as one defect. Coding B's `R10` (the vertex anchor ignoring check 3's verdict) as its own defect would make the tally 1.
+- **Adjudication** (UNBLINDED, by the orchestrator, from the union of both reports). Fix brief `briefs/fix-moving-corner-2.md` @ 9df90c9accb on `embed/w3-briefs`.
+  - **The production chain is unpinned:** taken at MAJOR (R1's severity). It is item 1, and it must turn all six of R1's chain mutants red, `R10` among them as a must-refuse row.
+    - The orchestrator agrees with the coder's dedup: `R10` is one link of the same unpinned chain, and item 1 closes them together.
+  - **Taken:** the sliver count (item 2); the module doc and R2 S10 and S11 (item 3); what `Band` shows (item 4); the record type closed and failing loudly, with R2 S6 (item 5); the filings (item 6); the f64 claim (item 7); `floor()` (item 8); the dead refusal removed (item 9); one spelling of each incidence read, with n3 (item 10); the stale docs, "check 3", and DESIGN's "as before" (item 11).
+  - **Argued down:** `value`'s unused payload (the implementer's call); `checked`'s `pin: None`; DL5.3 restated (R2 S8); `Tier3Facts`' `insert` (R2 S12); `Debug` hiding `ends`; `sum_nearest` / `R5` (equivalent at row resolution); DESIGN's principle beside the sliver (already listed, with an open P2 row).
