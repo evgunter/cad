@@ -4122,7 +4122,8 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
 }
 
 /// The boolean's refusal for an undecided seam reading: the seam's
-/// first-order arm or wedge, by rung, or its second-order bend. The
+/// first-order arm or wedge, by rung, or its second-order bend; a span
+/// no bound carries is a limit of the kernel. The
 /// boolean's decision reads the rung and the margin alone, so no
 /// [`geom_brep::LeverEscalation`] is rebuilt from the two: the arm's
 /// verdict is the gate's to mint.
@@ -4139,6 +4140,7 @@ pub(super) fn seam_refusal(escalation: geom_brep::MustCarryEscalation) -> Boolea
     match escalation.rung() {
         geom_brep::MustCarryRung::Arm => lever(geom_brep::LeverRung::Arm),
         geom_brep::MustCarryRung::Wedge => lever(geom_brep::LeverRung::Reading),
+        geom_brep::MustCarryRung::Span => BooleanError::SeamUnspanned { diag },
         geom_brep::MustCarryRung::Bend => BooleanError::Escalated {
             decision: BooleanDecision::SeamJet,
             diag,
