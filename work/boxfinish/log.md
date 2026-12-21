@@ -4910,3 +4910,13 @@ The last small set, read by the orchestrator:
 - Make the "D9: no panic path" comment true.
 - Correct the caller count in the body.
 The reviewer is archived.
+
+## 2026-12-21 00:50 — PR 9696 to its review; early signals on PR 9693 and PR 9698
+
+- **PR 9696** (drive totals), head `0b93c381ed`, `gate ok` green.
+  - The `Budget` refusal carries `stopped_on: Option<StoppedOn { node, unsettled }>`.
+  - A part's run is keyed by `DocRef` and counted once. That over-count was latent: the public drive has no part resolver, so no total moves. It is pinned through a test-support door.
+  - Filed: UX and PYDOOR follow-ups, and a GREEN pick-fuzzer flake (`gui1_pick_r2` at ε 1e-6, seed `0x38ea01570dfdf287`, answers `Ambiguous`), which can red any PR's gate.
+  - The STYLE review on Fable is dispatched (brief `probe/briefs/review-drive-totals.md`).
+- **PR 9693's reviewer, early signal.** The unit's claim is falsified by execution: an aligned pair whose area does not read and whose cells' touches do not escalate is still named by nothing. Separately, the filed row's hole is demonstrated on main at `Sym`: a brick sunk up to 1e-2 into a cube over a box leaves one `ThinInBand` and no `MayOverlap`. That is a soundness hole, and its P2 will rise. Adjudication waits for the full report.
+- **PR 9698, early signal from one slot:** one soundness gap. Past a closed chart's cells, the uncovered boundary is metered at the covered tiles' speeds; the sign is unaffected. There is also no tile-count cap. Adjudication waits for both reports.
