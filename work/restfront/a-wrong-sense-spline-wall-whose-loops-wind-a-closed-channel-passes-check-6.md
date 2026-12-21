@@ -2,11 +2,14 @@
 id: a-wrong-sense-spline-wall-whose-loops-wind-a-closed-channel-passes-check-6
 kind: issue
 title: A wrong-sense spline wall whose loops wind a closed channel of its chart passes check 6, and check 10 reads it only by which ray decides first
-status: open
+status: closed
 opened: 2026-12-20
 priority: P1
 cost: H
 refs: [a-spline-faces-material-side-is-read-by-no-sense-gate]
+closed: 2026-12-21
+pr: 9729
+branch: restfront/spline-closed-channel
 ---
 
 
@@ -55,3 +58,20 @@ variants). The classes this row holds:
 The closed-channel class first: a row that flips one wall of a
 seamless closed spline tube and pins check 6's refusal, then the strip
 form read for a loop that winds.
+
+## Closed
+
+2026-12-21, by PR 9729 (`restfront/spline-closed-channel`). Check 6
+reads a loop set that winds one closed channel of a chart open across
+the other by the strip form (`spline_trim::chart_side`,
+`strip_channel`, `geom_brep::props::strip_area`, now shared with the
+cylinder and torus arms). Pinned by
+`a_seamless_spline_tube_reads_its_sense` (u-round and v-round walls,
+f64 and Interval: the flipped wall refuses `CurvedSenseInverted`). The
+class was latent: check 7 refuses every seamless spline tube today
+(`RingOnCurvedFace`), and the honest-tube row goes red when QUAD's
+`a-ringed-spline-face-has-no-volume-lane` lands. Residue, each its own
+row: charts closed in both channels and windings that do not sum to
+zero (`a-wrong-sense-spline-wall-whose-windings-the-strip-form-does-not-read-passes-check-6`);
+`Unlifted` (`a-spline-loop-whose-rows-do-not-lift-is-exempt-from-check-6`).
+`NoLever` stays BOXFINISH's; `Undecided`/`Thin` are the posture.

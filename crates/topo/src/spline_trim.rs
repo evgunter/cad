@@ -20,8 +20,9 @@
 //! chart-space gap at a joint closed by a segment. A ring that lifts to
 //! no row (a lone vertex, or placeholders alone) is a point, bounds no
 //! area and is left out; an outer loop that lifts to none is not read. A
-//! loop that winds a
-//! closed channel bounds no chart polygon and is not read. Each loop's
+//! loop that winds a closed channel bounds no chart polygon and the trim
+//! is not read; check 6 reads such a face's side by the strip form
+//! instead ([`chart_side`]). Each loop's
 //! lift starts on one of its own rows, so on a closed channel a ring is
 //! first moved the one whole number of periods that places it in its
 //! outer loop's region, decided, or the trim is not read. A query (a
@@ -684,6 +685,9 @@ struct TrimChart<T> {
     start: [T; 2],
 }
 
+/// A loop's chain and the deck it winds by ([`TrimChart::chain_wound`]).
+type WoundChain<S> = (Vec<Piece<S>>, Deck);
+
 impl<T: Decide> TrimChart<T> {
     /// The chart of `surface`, a spline `chart`; [`SplineTrimGap::Periods`]
     /// where a channel the chart is decided closed in states no period or
@@ -742,16 +746,56 @@ impl<T: Decide> TrimChart<T> {
     /// decided closed in, or onto the twin sheet; or an image has no
     /// piece reading.
     fn chain(&self, body: &Body<T>, lift: &Lift<T>) -> Result<Vec<Piece<T::Value>>, SplineTrimGap> {
+        if !self.winding(body, lift)?.is_zero() {
+            return Err(SplineTrimGap::NoClosedLift);
+        }
+        self.chain_wound(body, lift).map(|(chain, _)| chain)
+    }
+
+    /// How far `lift`'s loop winds: its joint elements composed once
+    /// around. A skipped placeholder's joints are the identity
+    /// (`Lift::read_past_placeholders`), so the members' elements wind
+    /// as the whole loop's.
+    ///
+    /// # Errors
+    ///
+    /// [`SplineTrimGap::NoClosedLift`]: the lift is empty or lacks a
+    /// joint element.
+    fn winding(&self, body: &Body<T>, lift: &Lift<T>) -> Result<Winding, SplineTrimGap> {
         if lift.is_empty() {
             return Err(SplineTrimGap::NoClosedLift);
         }
-        // A skipped placeholder's joints are the identity
-        // (`Lift::read_past_placeholders`), so the members' elements
-        // wind as the whole loop's.
         let elements: Option<Vec<_>> = lift.iter().map(|r| body.joint(r.half_edge)).collect();
-        if !Winding::of(elements.ok_or(SplineTrimGap::NoClosedLift)?).is_zero() {
+        Ok(Winding::of(elements.ok_or(SplineTrimGap::NoClosedLift)?))
+    }
+
+    /// **A loop's chain, closed or winding**: [`TrimChart::chain`]'s, and
+    /// the deck the loop winds by, its chain closed onto its start moved
+    /// by that deck, so a loop that winds a closed channel runs exactly
+    /// whole periods along it.
+    ///
+    /// # Errors
+    ///
+    /// [`TrimChart::chain`]'s, but a loop that winds a channel the chart
+    /// is decided closed in reads; one through the twin sheet, or along a
+    /// channel with no period, is [`SplineTrimGap::NoClosedLift`].
+    fn chain_wound(
+        &self,
+        body: &Body<T>,
+        lift: &Lift<T>,
+    ) -> Result<WoundChain<T::Value>, SplineTrimGap> {
+        let deck = self.winding(body, lift)?.deck;
+        let period = |k: usize, n: i32| -> Result<T::Value, SplineTrimGap> {
+            if n == 0 {
+                return Ok(T::Value::zero());
+            }
+            let p = self.periods[k].ok_or(SplineTrimGap::NoClosedLift)?;
+            Ok(T::without_tangent(p) * T::Value::integer(n))
+        };
+        if deck.twin {
             return Err(SplineTrimGap::NoClosedLift);
         }
+        let shift = [period(0, deck.u)?, period(1, deck.v)?];
         let mut chain: Vec<Piece<T::Value>> = Vec::new();
         for (i, row) in lift.iter().enumerate() {
             if (row.lift.u != 0 && self.periods[0].is_none())
@@ -781,8 +825,13 @@ impl<T: Decide> TrimChart<T> {
             chain.extend(run);
         }
         let start = chain.first().ok_or(SplineTrimGap::NoPieces)?.first();
+        let start = if deck == Deck::IDENTITY {
+            start
+        } else {
+            Piece::segment(start, start).shifted(shift).first()
+        };
         close_gap(&mut chain, start);
-        Ok(chain)
+        Ok((chain, deck))
     }
 
     /// The trim the chain `pieces`, cut in this chart about its start,
@@ -866,10 +915,11 @@ pub(crate) enum ChartSideUnread {
     /// or a joint element missing.
     Unlifted,
     /// The chart or a loop's chain is not read ([`TrimChart::of`],
-    /// [`TrimChart::chain`]): the face is pending (`Placeholder`); the
-    /// chart is decided closed in a channel it states no period for, or
-    /// another (`Periods`); the outer loop lifts to no row, or a loop
-    /// winds a closed channel and so bounds no chart polygon
+    /// [`TrimChart::chain_wound`]): the face is pending (`Placeholder`);
+    /// the chart is decided closed in a channel it states no period for,
+    /// or another (`Periods`); the outer loop lifts to no row, the loops'
+    /// windings do not sum to zero, or they wind both channels, through
+    /// the twin sheet, or one channel of a chart closed in both
     /// (`NoClosedLift`); a row is moved by a period the chart does not
     /// decide closed, or onto the twin sheet (`Moved`); an image is of a
     /// kind the trim reads no pieces of (`NoPieces`); a node's weight is
@@ -878,7 +928,7 @@ pub(crate) enum ChartSideUnread {
     /// over them (`NoCells`).
     Chain(SplineTrimGap),
     /// The loops' metric width has no bound ([`Tiling`],
-    /// [`chart_winding`]): the window overlaps no cell with area; a cell
+    /// [`chart_winding_by`]): the window overlaps no cell with area; a cell
     /// or a quarter of one is not a surface; a tile's speeds have no
     /// finite upper bound; no tile reads a positive area element by the
     /// finest rung; or a piece of boundary reaches past the domain on a
@@ -893,7 +943,7 @@ pub(crate) enum ChartSideUnread {
     /// the element vanishes ([`Tiling::folds`]), with the budget left: the
     /// chart folds over the window, so its orientation is not one over the
     /// region, nor the chart area's sign the face's side
-    /// ([`chart_winding`]).
+    /// ([`chart_winding_by`]).
     Fold,
     /// The bound on the region's metric mean width is decided `Zero`: in
     /// band, so the traversal encodes no side the gate holds a bit
@@ -906,7 +956,7 @@ pub(crate) enum ChartSideUnread {
     Undecided,
 }
 
-/// **One rung of the chart ladder** ([`chart_winding`]).
+/// **One rung of the chart ladder** ([`chart_winding_by`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Rung {
     /// How many times each curved piece is halved: its own count, not the
@@ -971,16 +1021,12 @@ const AREA_PIECES: usize = 1 << 12;
 /// take (`quad_lane`'s rectangle `Turn`, the trimmed lane's chord
 /// polygon), which read it uncertified and refuse a ring.
 ///
-/// The reader is here because its input is this module's: the loops as
-/// the trim's chains of chart pieces, not `loop_winding`'s 3-D carriers.
-/// The decision is `loop_winding`'s; the flux lanes' own readers of the
-/// same sign are QUAD's `a-loops-signed-chart-area-is-read-in-three-homes`.
-///
-/// Each closed chain's area is the same wherever its pieces are held, so
-/// the rings need no move into the outer loop's cover. The nodes are read
-/// as their scalar states them, `f64` values as real numbers, and every
-/// sum after that is in outward interval arithmetic
-/// ([`chart_winding`]).
+/// Where every loop closes the area is Green's form. Where loops wind a
+/// closed channel (a seamless tube's rims) they bound no chart polygon;
+/// where their windings sum to zero along one channel of a chart open
+/// across it, the area is the strip form ([`AreaForm::Strip`]), the form
+/// a cylinder face's side is read by. Any other winding is exempt
+/// ([`strip_channel`]).
 ///
 /// `band` decides two things: whether the chart is closed in a channel
 /// ([`TrimChart::of`]), and the side, held against it as that width,
@@ -1000,15 +1046,21 @@ pub(crate) fn chart_side<T: Decide>(
         .map_err(|_| ChartSideUnread::Chain(SplineTrimGap::Placeholder))?;
     let chart = surface.spline_chart().ok_or(ChartSideUnread::NotSpline)?;
     let sheet = TrimChart::of(surface, chart, band).map_err(ChartSideUnread::Chain)?;
-    let mut pieces = Vec::new();
+    let (mut pieces, mut decks) = (Vec::new(), Vec::new());
     for (lk, _, role) in view.loops() {
         let lift = Lift::read(body, lk).map_err(|_| ChartSideUnread::Unlifted)?;
         // A ring with no row is a point and bounds no area.
         if lift.is_empty() && !role.is_outer() {
             continue;
         }
-        pieces.extend(sheet.chain(body, &lift).map_err(ChartSideUnread::Chain)?);
+        let (chain, deck) = sheet
+            .chain_wound(body, &lift)
+            .map_err(ChartSideUnread::Chain)?;
+        pieces.extend(chain);
+        decks.push(deck);
     }
+    let strip = strip_channel(&decks, sheet.periods.map(|p| p.is_some()))
+        .map_err(ChartSideUnread::Chain)?;
     // The window the chains reach, in the chart's own coordinates (the
     // pieces are held about its start, moved back outward), and its
     // tiles, read in the chart's cover.
@@ -1024,7 +1076,74 @@ pub(crate) fn chart_side<T: Decide>(
         bezier_cells(&chart.value_view()).ok_or(ChartSideUnread::Chain(SplineTrimGap::NoCells))?;
     let periods = sheet.periods.map(|p| p.map(T::value_channel));
     let tiling = Tiling::of(&cells, window, periods)?.held_about(origin);
-    chart_winding(pieces, tiling, band)
+    // The strip form's anchor: the middle of the levels the chains reach.
+    let form = match strip {
+        None => AreaForm::Green,
+        Some(along) => AreaForm::Strip {
+            along,
+            anchor: match along {
+                Channel::U => geom_core::mid_param(reach.v.0, reach.v.1),
+                Channel::V => geom_core::mid_param(reach.u.0, reach.u.1),
+            },
+        },
+    };
+    chart_winding_by(pieces, tiling, band, form)
+}
+
+/// A chart channel ([`AreaForm::Strip`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Channel {
+    U,
+    V,
+}
+
+/// **How a face's chains are summed to their area** ([`chart_winding_by`]).
+#[derive(Clone, Copy, Debug)]
+enum AreaForm {
+    /// Every loop closes in the chart: Green's `½∮(u dv − v du)`, each
+    /// chord's term its ends' cross product.
+    Green,
+    /// Some loop winds the closed channel `along`, and the loops' windings
+    /// sum to zero: the strip form ([`geom_brep::props::strip_area`]),
+    /// `−∮ v du` along `u` and `∮ u dv` along `v`, each chord a run at its
+    /// ends' mean level, about `anchor` (in the pieces' held coordinates).
+    /// On a closed loop the strip form is Green's area. On a winding chain
+    /// closed onto its start moved by its whole periods it is the same
+    /// from any start, and over chains whose advances sum to zero it is
+    /// the same about any anchor, both exactly in the reals. At `f64` the
+    /// moved start rounds, by up to half an ulp of `u`, so the advances
+    /// sum to that and the anchor biases the area by about that times the
+    /// window's half-height at the mid-window anchor taken here: far below
+    /// any band.
+    Strip { along: Channel, anchor: f64 },
+}
+
+/// The channel a face's loops wind, each loop's winding one of `decks`,
+/// on a chart decided closed in each channel `closed` says: `None` where
+/// every loop closes.
+///
+/// # Errors
+///
+/// [`SplineTrimGap::NoClosedLift`]: the windings do not sum to zero, so
+/// the loops bound no region of the chart; the loops wind both channels;
+/// or the chart is closed across the channel they wind as well, where
+/// each loop's lift starts on its own sheet of that channel and which of
+/// the two regions between them they bound is not read off their levels.
+fn strip_channel(decks: &[Deck], closed: [bool; 2]) -> Result<Option<Channel>, SplineTrimGap> {
+    let (u, v) = decks.iter().fold((0_i64, 0_i64), |(u, v), d| {
+        (u + i64::from(d.u), v + i64::from(d.v))
+    });
+    let (along_u, along_v) = (
+        decks.iter().any(|d| d.u != 0),
+        decks.iter().any(|d| d.v != 0),
+    );
+    match (along_u, along_v) {
+        _ if u != 0 || v != 0 => Err(SplineTrimGap::NoClosedLift),
+        (false, false) => Ok(None),
+        (true, false) if !closed[1] => Ok(Some(Channel::U)),
+        (false, true) if !closed[0] => Ok(Some(Channel::V)),
+        _ => Err(SplineTrimGap::NoClosedLift),
+    }
 }
 
 /// `r`, a chart rectangle, in coordinates held about `origin`: its ends
@@ -1143,7 +1262,7 @@ struct Leaf<T: Decide<Value = T>> {
 /// away (as [`Trim::copies`] reads a query's copies); on a channel it is
 /// not, the part past the domain is no tile's (`uncovered`), and a piece
 /// of boundary there has no speed bound. A tile is quartered where it
-/// costs the margin ([`chart_winding`]), under [`TILE_READS`].
+/// costs the margin ([`chart_winding_by`]), under [`TILE_READS`].
 struct Tiling<T: Decide<Value = T>> {
     /// The knot domain, and the period of each channel the chart is
     /// decided closed in.
@@ -1358,7 +1477,7 @@ impl<T: Decide<Value = T>> Tiling<T> {
 
     /// For each element `t` a tile reads, an upper bound on the area of
     /// the window outside the tiles that read `t` or more: the layer-cake
-    /// floors ([`chart_winding`]).
+    /// floors ([`chart_winding_by`]).
     fn floors(&self) -> Vec<(f64, f64)> {
         let mut tiles: Vec<Tile> = self.tiles().collect();
         tiles.sort_by(|a, b| a.element.total_cmp(&b.element));
@@ -1508,15 +1627,15 @@ fn middle_normal<T: Decide<Value = T>>(surface: &Surface<T>, r: Rect) -> Option<
     (len.is_finite() && len > 0.0).then(|| n.map(|x| x / len))
 }
 
-/// A piece's terms ([`chart_winding`]), its nodes read out of homogeneous
-/// form: its chord's signed area; for a curved piece a bound on its
+/// A piece's terms ([`chart_winding_by`]), its nodes read out of homogeneous
+/// form: its chord's ends; for a curved piece a bound on its
 /// lune's magnitude; and bounds on how far it runs along `u` and along
 /// `v`, the integrals of `|u'|` and `|v'|`. `None` where a weight is
 /// not shown positive or a coordinate has no finite bracket. A piece holds
 /// two nodes or more: `Piece::segment` makes two, and `bezier_pieces`
 /// refuses an image of degree zero, so a Bézier piece holds its degree
 /// plus one.
-fn area_terms(piece: &Piece<Interval>) -> Option<(Interval, Option<Interval>, [Interval; 2])> {
+fn area_terms(piece: &Piece<Interval>) -> Option<AreaTerms> {
     let point = |[x, y, w]: Node<Interval>| -> Option<[Interval; 2]> {
         if !w.structure_positive() {
             return None;
@@ -1535,13 +1654,16 @@ fn area_terms(piece: &Piece<Interval>) -> Option<(Interval, Option<Interval>, [I
     let [first, .., last] = points.as_slice() else {
         unreachable!("a piece holds two nodes or more (this fn's doc)")
     };
-    let ([au, av], [bu, bv]) = (*first, *last);
-    let chord = (au * bv - bu * av) * Interval::from_f64(0.5);
+    let ends = (*first, *last);
     let step =
         |[pu, pv]: [Interval; 2], [qu, qv]: [Interval; 2]| [(qu - pu).abs(), (qv - pv).abs()];
     let degree = u32::try_from(points.len() - 1).ok()?;
     if degree < 2 {
-        return Some((chord, None, step(*first, *last)));
+        return Some(AreaTerms {
+            ends,
+            lune: None,
+            runs: step(*first, *last),
+        });
     }
     // The lune between curve and chord lies in the control box, and a
     // point's winding about it is at most `⌈n/2⌉`: a degree-`n` piece
@@ -1566,11 +1688,36 @@ fn area_terms(piece: &Piece<Interval>) -> Option<(Interval, Option<Interval>, [I
     }
     let ratio = Interval::from_bounds(w_max, w_max) / Interval::from_bounds(w_min, w_min);
     let runs = longest.map(|leg| Interval::integer(degree) * ratio.powi(2) * leg);
-    Some((chord, Some(lune), runs))
+    Some(AreaTerms {
+        ends,
+        lune: Some(lune),
+        runs,
+    })
 }
 
-/// **The side the closed chains `pieces` bound** ([`chart_side`]): their
-/// signed area `A` in the chart, metered to a lower bound on the region's
+/// A piece's terms ([`area_terms`]).
+struct AreaTerms {
+    /// Its first and last nodes, out of homogeneous form: its chord.
+    ends: ([Interval; 2], [Interval; 2]),
+    /// For a curved piece, a bound on its lune's magnitude.
+    lune: Option<Interval>,
+    /// Bounds on how far it runs along `u` and along `v`.
+    runs: [Interval; 2],
+}
+
+/// [`chart_winding_by`] by Green's form, the chains closed.
+#[cfg(test)]
+fn chart_winding<S: Decide<Value = S>>(
+    pieces: Vec<Piece<S>>,
+    tiling: Tiling<S>,
+    band: Band,
+) -> Result<Sign, ChartSideUnread> {
+    chart_winding_by(pieces, tiling, band, AreaForm::Green)
+}
+
+/// **The side the chains `pieces` bound** ([`chart_side`]): their
+/// signed area `A` in the chart by `form` (Green's, or the strip form of
+/// chains that wind one closed channel: [`AreaForm`]), metered to a lower bound on the region's
 /// mean width in metres `2·A_m/P_m` over `tiling`, and decided by the
 /// planar winding's ladder ([`crate::loop_winding::winding_refined`]).
 /// At each rung ([`CHART_RUNGS`]) the curved pieces are halved and the
@@ -1612,10 +1759,11 @@ fn area_terms(piece: &Piece<Interval>) -> Option<(Interval, Option<Interval>, [I
 /// (one inside a tile the budget leaves whole) is not seen, and the
 /// region reads as if the chart kept its orientation; BOXFINISH's
 /// `a-fold-the-tiles-do-not-resolve-reads-a-side` holds that residue.
-fn chart_winding<S: Decide<Value = S>>(
+fn chart_winding_by<S: Decide<Value = S>>(
     pieces: Vec<Piece<S>>,
     mut tiling: Tiling<S>,
     band: Band,
+    form: AreaForm,
 ) -> Result<Sign, ChartSideUnread> {
     let gap = ChartSideUnread::Chain(SplineTrimGap::NoBox);
     let lift = |c: S| {
@@ -1669,13 +1817,34 @@ fn chart_winding<S: Decide<Value = S>>(
         }
         let (mut area, mut lunes) = (Interval::zero(), Interval::zero());
         let mut terms = Vec::with_capacity(cut.len());
+        let mut strips = Vec::new();
+        let half = Interval::from_f64(0.5);
         for p in &cut {
-            let (chord, lune, runs) = area_terms(p).ok_or(gap)?;
-            area = area + chord;
+            let AreaTerms { ends, lune, runs } = area_terms(p).ok_or(gap)?;
+            let ([au, av], [bu, bv]) = ends;
+            match form {
+                AreaForm::Green => area = area + (au * bv - bu * av) * half,
+                AreaForm::Strip {
+                    along: Channel::U, ..
+                } => strips.push(((av + bv) * half, bu - au)),
+                AreaForm::Strip {
+                    along: Channel::V, ..
+                } => strips.push(((au + bu) * half, bv - av)),
+            }
             if let Some(lune) = lune {
                 lunes = lunes + lune;
             }
             terms.push((p.bbox().ok_or(gap)?, runs));
+        }
+        if let AreaForm::Strip { along, anchor } = form {
+            // from_f64: concrete — the anchor is an f64 level the chains
+            // reach, exact as an interval; the sum leans on it only by the
+            // rounding of a wound chain's moved start (`AreaForm::Strip`).
+            let strip = geom_brep::props::strip_area(strips, Interval::from_f64(anchor));
+            area = match along {
+                Channel::U => strip,
+                Channel::V => -strip,
+            };
         }
         // Each lune lies within `±` its bound, so their sum within `±` the
         // bounds' sum.
