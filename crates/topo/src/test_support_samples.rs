@@ -2455,6 +2455,9 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             crate::census::unread_sample(face, face, reason),
         ));
     }
+    for (name, finding) in crate::census::area_unread_samples(face, face) {
+        s.push((format!("CensusUndecidable/area/{name}"), finding));
+    }
     s.push((
         "FaceThroughEdgeWedge".to_owned(),
         ValidationError::FaceThroughEdgeWedge {

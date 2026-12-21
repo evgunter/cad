@@ -1626,7 +1626,7 @@ a reach with no finite bound refusing at the door; at a dual the reach
 the base scalar's side stated when it admitted the value is kept beside
 the lifted value. A searched crossing is placed on
 its span
-(`curve_face::cross`, `curve_face::own_place`) and in a face's trim (the
+(`curve_face::cross`) and in a face's trim (the
 face reading's containment) for every candidate within the reach, or
 the reading refuses (`Unsettled::Reach`). A run of a spline span
 within the band of the surface over part of the span is an undecided
@@ -1715,7 +1715,9 @@ Implemented: the table (`curve_face::route`), the end rule
 (`curve_pair::Span::place_root`, which `cross` places every root by and
 the pose reads a graze's place by, its run read on a plane, a sphere, a
 cylinder and a ring torus by `curve_face::carrier_distance::run_on` and
-on no cone or spline surface; a root so joined is `OnSpan::Joined`, its
+on no cone or spline surface (a line's run from its root on a plane by
+the end's own offset, `line_run_from_a_root`: the offset is affine and
+zero at the root); a root so joined is `OnSpan::Joined`, its
 run with it, so a root `50ε` inside the span from an end `0.5ε` off the
 surface is that end's meeting and no inside one. The root is read on the
 turn from the span's start (`Span::on_turn`), its sides deciding its
@@ -1734,24 +1736,43 @@ is on the value channel, where every reader of it decides. The run is
 read on the carrier, so each reader says what it is to a face: the
 boolean's face reading, which a spline span's reading goes through,
 takes a joined end as its vertex's where the face's boundary is clear
-of the run, and where it is not read the run's part on the span through
-the trim by the stretch reading (below): a root past that part, in the
-end's stretch or in a piece off the face is the end's, one in a piece
-the face holds or in a boundary meeting's stretch a meeting there for
-the trim to place, and one in a piece no placement reads, or a run the
-reading cannot read, refuses (a member the pass cannot read with the
-pass's own why). The stretch reading walks a run at the body's scalar:
+of the run, and where it is not read the run from the root to the end
+through the trim by the stretch reading (below). A joined root is its
+end's: where the face's boundary reaches the run, that end's meeting is
+on the face along its run and is read as an end touch is, its boundary
+meetings the boundary's; never a meeting at the root. Where a boundary
+meeting lies on the run between a root on the face and its end, the
+event is that boundary meeting's, which the face reading does not place,
+and it refuses as unbuilt
+(`work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`);
+a root in a piece no placement reads, or a run the reading cannot read,
+refuses (a member the pass cannot read with the pass's own why). The
+stretch reading walks a run at the body's scalar:
 a solved root's run directly, and a searched root's inside its place's
 door (`Place::decide`), on the search's own parameter, answering a
 selection (a verdict, a `CrossWhy`, or a fault's words); a run joining
 several roots, whose far end the meeting does not carry, refuses as
 unbuilt there
 (`work/germ/a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading.md`);
-the planar lane sets a joined touch aside by its own tangency
-reading; the covered posture and the bisector planes read the root at
-its own place; the split plane takes the end by that end's vertex's
-record; and a reader of an untrimmed plane or carrier takes it as the
-end's), the boundary pass
+and a reader of an untrimmed plane or carrier (the split plane, the
+bisector planes, the covered posture) takes it as the end's. What an
+end owns is `cross`'s answer, and whether the end's vertex lies on the
+object is the vertex rows'. A reader that holds both decides neither by
+the other and checks them one way (`curve_face::ends_agree`): a meeting
+at an end, or the span lying in the object, stands on a vertex not
+decided off it; where it does not, the read refuses on the carrier's
+end, escalating where that end reads in the band's gap, and on a
+surface with no distance (a cone, a spline) the end is unread and
+nothing is checked. The readers that call it are the plane readers:
+the split's record (`classify`), the bisector planes
+(`factored_crossing`) and the boolean's planar lane, against the
+vertex's offset from the plane. Readers outside `cross` remain:
+`census::point`
+(`work/censusread/census-point-touch-re-places-a-joined-touch-by-its-chord.md`),
+the junction window
+(`work/splice/the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross.md`),
+and the cone apex in `topo::boolean::face_reading`, which calls
+`Span::place_root` with a run reading of its own), the boundary pass
 (`curve_face::boundary`), which the boolean's sweep reads ahead of the
 carrier for a spline face and through which its on-carrier crossing
 reading reads every face's boundary, each meeting's stretch

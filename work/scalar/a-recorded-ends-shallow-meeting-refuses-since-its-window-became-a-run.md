@@ -30,3 +30,7 @@ PR 9249 deletes the composite arm of `window_at_an_end`, which no walk-made wind
 
 Done when the row PR 9249 pins as a refusal (`edge_roots` at a recorded stop near a shallow crossing, ε 1e-9) reads the end's meeting with its run carried, and a mutant that drops the allowance (a point meeting) reds a row whose root is past the band inside the span, at ε 1e-12.
 
+
+## 2026-12-21: PR 9688 deletes the reader this row was dispatched against
+
+SPLICE's `one-owner-of-an-end` (PR 9688) deletes `classify::window_at_an_end` and `edge_roots`' window arm. At the split plane what an end owns is now `cross`'s answer alone: a meeting the end rule gives an end (by its chord, or by its run as `OnSpan::Joined`) is that end's and inserts nothing, and any window left refuses `CrossingEscalated`. The vertex's record is only checked against it (`curve_face::ends_agree`: a met end's vertex is not decided off). A window is never read as an end's because the vertex is recorded on the plane. So the dispatched branch `scalar/a-recorded-end-reads-its-run` (last pushed 2026-12-14, 267 lines in `classify.rs`) conflicts with PR 9688 in `edge_roots`. Its "edge_roots answers a recorded end's run" has to be rebuilt on `cross`'s answer: a recorded end's shallow meeting is the end's where the end rule joins it, and refuses where it does not.

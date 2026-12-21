@@ -254,6 +254,7 @@ row: two designers agree that check 6 should read a spline face's sense
 bit against its chart's signed loop area. On main `69edb32daf`, three
 bodies with one or two flipped spline walls pass `topo::finish`. The
 record is on BOXFINISH's log (2026-12-20 08:30).
+- 2026-12-21 — **Closed `tier-3-admits-two-solids-of-one-body-whose-material-overlaps`** on the measurement (lane `restfront/two-solids-measure`, orchestrator's read: tests only): superseded by Ev's PR 7068 rule (an overlap between pieces is reported, not refused) and tier 3's locality. Its residue, a bare `finish` of overlapping solids passing silently, went as a section onto HELDRECORDS's gate-flip row. Five pin rows land with it.
 
 ## 2026-12-21 — sitting opens (RESTFRONT orchestrator)
 
@@ -266,3 +267,28 @@ Track set `active`. P1 slate as read at pickup, and what each gets:
 - **Unit `a-wrong-sense-spline-wall-whose-loops-wind-a-closed-channel-passes-check-6`** (H): the closed-channel class, read by the strip form. Implementer on Opus 5.5. Review tier: single FULL review on Fable 5.2, because it is a new check arm on spline faces that refuses only a wrong-sense wall, which no door is known to build (plan's review posture: "a single review for a new check arm").
 
 The track is over budget (37/30 at pickup, 34/30 after the two closures by `work.py status`); the split waits until the forks report, since their answers decide which rows survive.
+
+## 2026-12-21 — the closed-channel spline wall lands (RESTFRONT orchestrator)
+
+PR 9729 closes `a-wrong-sense-spline-wall-whose-loops-wind-a-closed-channel-passes-check-6`.
+Tier: single FULL review (logged at dispatch); implementer and fix
+pass on Opus 5.5, review on Fable 5.2. Review: APPROVE-WITH-FIXES, no
+MAJOR; four surviving mutants killed by new rows (a run's level off one
+end, the v-shift dropped and sign-flipped, the v-sum guard), the
+honest-tube pin made non-vacuous, the anchor claim corrected (exact in
+the reals; at f64 biased by about ½ulp(u) times the window half-height).
+Residue filed as two P3 rows (both-closed / non-zero-sum windings;
+`Unlifted`).
+
+Class findings (adjudication):
+- An anchored run sum `Σ(level − anchor)·Δu` had three homes; the
+  cylinder, spline and torus arms now share `strip_area`.
+  `chord_join::chart_island_winding`'s gap term is still a fourth,
+  written `((v₁−a)+(v₀−a))·½·du` inside one fold with its harmonic
+  integrals. The fix pass declined to route it partly because pinned
+  verdicts would move, which is no reason
+  (`docs/prompts/implementer-discipline.md` §3); the fold structure
+  is. Left for whoever next works `chord_join`; not filed separately.
+- A row that asserts `findings.iter().all(pred)` over a list that may
+  be empty pins nothing when the list empties; the honest-tube pin was
+  one. Worth a glance in any "only this finding" row.
