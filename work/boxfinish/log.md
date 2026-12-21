@@ -5153,3 +5153,9 @@ Both sessions are archived.
   - the budget constructor row: it goes red if `Tiling::of` charges.
 - Both review branches merge into the PR.
 - Read -4 does the delta read of the fix pass. Read -3 is archived.
+
+**2026-12-21 19:05Z — PR 9698 fix pass in.**
+- Head is 2e052a2300; gate and closure are green.
+- All 12 TAKEN items are done. The outward shift now has one home, `shifted_out`, and leaves store their held rects.
+- Filed on PCERT: `a-spline-chart-short-and-far-from-zero-fails-pcurve-certification` (P3).
+- Delta read sent to -4.
