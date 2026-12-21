@@ -1895,7 +1895,12 @@ signed reading of the pair's separation, `ε₁d₁ + ε₂d₂` per part on one
 partition both surfaces share (each `dᵢ` the carrier's signed distance,
 `f` over a divisor certified positive per part, and `εᵢ` its side,
 constant along the edge), refined against its own bound and decided at
-ε; and the tube by the sampled `κ_rel` less its drift,
+ε (at a parameter-family scalar its symbolic identity says the carrier
+lies on both operands, its parameter left free, and its numeric
+channel is the reading's enclosure: an identity certifies that the
+carrier lies on both surfaces at every member of the box, so the
+separation is zero there; today the two operands' residuals are joined
+as a sum of squares); and the tube by the sampled `κ_rel` less its drift,
 which off the axis of a torus or a cone has no argument and refuses
 (`TangentDriftUnargued`). Where
 first-order sector ranking ties exactly, classification descends one
