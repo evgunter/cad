@@ -40,7 +40,9 @@ return) or a check in `crates/topo/tests`.
 Route each closed-form gate through `differential::judged` /
 `judged_within`, or assert a stated pad ceiling with its measured
 reason at the site, as `continuation_pose.rs`'s `PAD_CEILING` and
-`crossing_equal_rods.rs`'s do. Sibling, the opposite shape:
+`crossing_equal_rods.rs`'s `pad_ceiling` do (the first a hand ceiling,
+`work/ciw/a-hand-pad-ceiling-never-asks-the-measurement-to-refine`).
+Sibling, the opposite shape:
 `quadtail/sweep-tests-hold-quadrature-midpoints-to-fixed-tolerances`
 (a fixed midpoint tolerance ignoring the pad).
 
