@@ -2,13 +2,14 @@
 id: an-undecided-same-side-overlap-records-nothing-in-the-aligned-face-pair-arm
 kind: issue
 title: An undecided same-side overlap records nothing in the census's aligned face-pair arm, and what reads the gap it leaves is untraced
-status: dispatched
+status: closed
 opened: 2026-11-15
 priority: P2
 cost: E
 refs: [6958]
 pr: 9693
 branch: boxfinish/same-side-overlap-undecided
+closed: 2026-12-21
 ---
 
 Found by the aimed-ray unit's closing pass (PR 6958), sweeping `census.rs`
