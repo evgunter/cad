@@ -46,8 +46,8 @@ fn a_net_poisoned_in_one_channel_is_not_finite_at_the_interval_scalar() {
         })
         .collect();
     let s = NurbsSurface::new(
-        Knots::from(knots2()).lift(geom_core::Real::from_f64),
-        Knots::from(knots2()).lift(geom_core::Real::from_f64),
+        Knots::from(knots2()).fixture_at(geom_core::Real::from_f64),
+        Knots::from(knots2()).fixture_at(geom_core::Real::from_f64),
         s_control,
         vec![Real::one(); 4],
     )
@@ -68,7 +68,7 @@ fn the_masquerade_lifts_to_the_interval_scalar_channel_by_channel() {
         .map(|i| Point3::new(f64::NAN, 1.0, f64::from(i)))
         .collect();
     let c = NurbsCurve3::new(
-        Knots::from(knots5()).lift(geom_core::Real::from_f64),
+        Knots::from(knots5()).fixture_at(geom_core::Real::from_f64),
         control,
         vec![Real::one(); 5],
     )
@@ -99,8 +99,8 @@ fn a_net_poisoned_in_one_channel_yields_the_poison_box_at_interval() {
         })
         .collect();
     let s = NurbsSurface::new(
-        Knots::from(knots2()).lift(geom_core::Real::from_f64),
-        Knots::from(knots2()).lift(geom_core::Real::from_f64),
+        Knots::from(knots2()).fixture_at(geom_core::Real::from_f64),
+        Knots::from(knots2()).fixture_at(geom_core::Real::from_f64),
         control,
         vec![Real::one(); 4],
     )
@@ -129,8 +129,8 @@ fn a_net_with_an_empty_enclosure_is_not_finite_at_interval() {
     );
     let bilinear = |control: Vec<Point3<Interval>>| {
         NurbsSurface::new(
-            Knots::from(knots2()).lift(geom_core::Real::from_f64),
-            Knots::from(knots2()).lift(geom_core::Real::from_f64),
+            Knots::from(knots2()).fixture_at(geom_core::Real::from_f64),
+            Knots::from(knots2()).fixture_at(geom_core::Real::from_f64),
             control,
             vec![Real::one(); 4],
         )

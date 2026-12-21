@@ -1947,6 +1947,10 @@ still calls the bar less the ring untraced — the carrier moves it.
   - The fix brief is `briefs/fix-near-run-2.md` @ `8068d95bfa`, letters A–J. Letter A goes cause first, and STOPs for a design question if no search meets the bar. The same pair reads the delta.
 - **A class: a pin a PR's run never reads goes stale on main.** Both of today's main reds are of this kind: the endpoint census (slow set, never run on main's kernel shard) and the lily table (demos jobs, skipped on PR 9335 and on main's push). Each showed up only on a later PR that ran the job. The census half is CIW's open `dependents-slow-sets-skip-a-kernel-pr`. The demos half has no row; it is noted on the GREEN lily row.
 
+## 2026-12-18 — seam note from SECTCONE (lane `sectcone/mirrored-bar`, PR 9577)
+- `topo/src/injective.rs` (EMBEDCHART's): `present_chart_in`'s near lines read their reach through a new `reaching_ranges`, an edge stopped where it leaves a vertex, by key, of a line the cell lies outside of, onto that line's face side, at that line's face-side bound. It is `run_on`'s joint concession read the other way; no new constant. It closes SECTCONE's mirrored-bar regression (PR 9507's tighter meridian made `corner_cut` cut on a reflex line's far bound, and the off-face half beside the convex vertex refused at every depth). `clearance.rs` is untouched. Details are on EMBEDCHART's log.
+- The same reading answers part of EMBEDSMOOTH's `the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again` (the notched half donut now embeds at `Interval` in every pose but the mirrored at 1e-12; dated note on the row, which stays open). Corrected 2026-12-20: this note said it also freed six coaxial-seam witnesses of `the-torus-carriers-value-on-a-planes-shared-curve-is-enclosed-past-the-band-at-1e-12` at 1e-12. It frees none: main had already re-pinned the seam's `B − A` as built and non-dyadic there (`d8e78194d50`, PR 9507's reading); the row's note says so.
+- 2026-12-20, the PR's fix pass: the stop is read only where the edge's stored end at the vertex meets the line's enclosure (a joint's one enclosure holds the meet), so a key alone does not trim an edge stored off the line. `line_ranges` is now `reaching_ranges` with no line to stop at (one body). Unit rows pin the stop's high side, its turn-round leg and its wrap.
 ## 2026-12-20 02:5xZ — near-run merged; the rest of an edge dispatched and its fork with designers (orchestrator)
 
 - **near-run (PR 8408) merged** at 02:47:43Z (`a2e32723fa`, head `6c75a11019`). Code head `0989f6cd3b`: hosted run 50563632680, `gate ok`, every job run and green.
@@ -2222,3 +2226,68 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **PR 9679** (the graph at the join) is reviewed by a concurrent pair, as logged. Its branch has main merged after the frozen head, with the conflict in `.config/nextest.toml` only. The strut is traced next, stacked on it.
 - **Friction:** one message to a lane arrived 5 hours after it was sent (the share-nothing lane got a 12:35Z message at 17:45Z). The earlier worst was about 70 minutes. Key instructions are resent in full, and a lane's report is checked against the instruction it answers.
 
+## 2026-12-20 22:25Z — the join's fix pass closed; the strut built; B reads the placement; the head's strata dispatched (orchestrator)
+
+- **PR 9679** (the graph at the join): the fix pass took the pair's one MAJOR. The lap count was a rounded f64 floor, so at an ulp from a lap boundary a lap was lost and a graph was read through a cusp.
+  - The count now reaches outward at both ends, with the lap width enclosed.
+  - The pass's first commit read a range that only touches a lap boundary through the net doors, which read the whole line. Two sweep rows then ran 45 s and 35 s, against 0.18 s and 0.12 s, and refused on the cell-pair budget. The second commit reads such a part by the curve's closed form.
+  - R1's delta closed it (312 readings within 6 ulps of a lap boundary, checked exactly: no misses). Its one ask, a row at a lap boundary, landed.
+- **The strut** (stacked on 9679, `embed/strut-departure`): built at 5b00df0aa3, Embedded in all 6 poses. Its PR opens after 9679 merges.
+  - Ruled: the departure read at a vertex is a means, not a principle, so it was changed without asking. `on_vertex` decides the sign of |Φ_u d_u + Φ_v d_v|, where it read each term apart.
+  - A curved case the rows do not reach is filed (P2).
+- **The moving corner, part 2: the residual's kind** (J2R). Ruled: the residual and its kind ride only at `T: Certifies`; the other option was rejected.
+  - DL5.3 (`crates/geom-core/README.md`) keeps a dual number's derivative out of every certificate, so a reading that goes through a dual's value can only select.
+  - The S1 branch it removes becomes a named refusal where the rounding is not zero.
+- **The rest's placement, B** (`embed/rest-trim-bound`, stacked on 9669): built at 48f75dc8b6.
+  - `cell_region` places the connected set near the trim once (`near_region_lifted`), and B reads that placement from below.
+  - The slotted pyramid at ε 1e-6 reads 144 of 144 in 0.008 s, and the mutants are red.
+  - **Ruled: `[topology.tiers]` is unchanged.** Its sentence ("bounded from below over the face's surface less what is decided outside its trim") states the principle, and B is a means under it. This closes the question the 17:20Z entry left open.
+- **The head's three strata** (surface, edges, vertices; row C's third item) go to a fresh lane, briefed in `briefs/build-head-strata.md`.
+- **PR 9652** (the flat cone): main's contact reader refuses a 25ε turned cone at Interval, so this is not a red on main the PR causes. The row now reads k = 100, and a pin holds the refusal at the thin cone. Filed to EMBEDSMOOTH (P2).
+- **PR 9669** (the rest of an edge): R1's delta closed M1, with every survivor red on a committed row. One MINOR stays open (the idle definition is unpinned at the default ε) and goes to the lane with a style item.
+  - The control tongue at ε 1e-12 refuses `Uncertified`/`Departure` on the merge base too, so it is not this diff's. Filed (P2).
+
+## 2026-12-20 23:25Z — the graph at the join merged; the strut to review (orchestrator)
+
+- **PR 9679** (the graph at the join) merged at 23:22:48Z, with its second-reviewer row as its last commit.
+- **The strut** (`embed/strut-departure`, on main once the lane merges it in) goes to review as its own unit.
+  - The change: `on_vertex` measured a corner's vertex gap by the sum of the levered axes, which rejected gaps of 0.78 to 0.96 ε. It now measures the gap with the chart's first fundamental form: the length of the partials, over the enclosure, applied to the gap. The strut's unions become `Embedded` through their seam vertex in all 6 poses.
+  - **Review tier: dual, letter H** (a concurrent pair on the frozen head the lane reports). Reason: the change is a certificate's metric at a vertex, the bound that lets a corner be decided on the vertex. If the length is too small, the certificate accepts a corner that is not on the vertex, and that is a silent wrong `Embedded`.
+
+## 2026-12-21 00:15Z — the moving corner's part 2 to review; the near-vertex sliver ruled (orchestrator)
+
+- **The moving corner, part 2** (`embed/moving-corner-anchored`): built at 718934115d.
+  - The notch, the slot and the round hole's asks 11 and 17 read `Embedded` at Interval in 0.14–0.16 s. On main they hit the budget.
+  - Each two-fact read is decided through the composed sum of the recorded residuals, (A) as ruled.
+  - The frame's part is read per member, and refuses by name where the frame's rounding is not zero.
+  - The probes found a fix: a corner is spelled from what its pair shares only where tier 3 holds both edges' end pins at the vertex, and otherwise from the read edge's end, as on main.
+  - The DESIGN order-zero means sentence changes with the code. It came from 0287786c09, the fix pass of PR 9666, not from Ev.
+- **Ruled (unilateral): the sliver near the vertex is listed as an ε concession, not closed now.**
+  - Within (|ψ(c)| + r)/sin α of the vertex, a wedge point may lie past the separator by |ψ(c)| + r: two residuals, each decided at the band.
+  - The alternative was to add r to the corner's recorded sum. It would undecide every one-fact read that a point scalar settles at f64 today, and it would leave untouched the value read's sliver, which predates this unit.
+  - Whether a vertex's concession should be held to one band stays an open row.
+  - **Review tier: dual, letter H** (a concurrent pair on the frozen head the lane reports).
+    - Reason: the unit adds a certificate read that decides a corner by summing two recorded residuals, each counted by how it was decided.
+    - It also changes which point a corner is spelled from.
+    - If a kind were miscounted, or the origin chosen where the pins do not hold, a corner off the separator would be signed. That is a silent wrong `Embedded`.
+
+
+## 2026-12-21 02:20Z — the flat cone and the strut finished; the rest head's placement and strata to review (orchestrator)
+
+- **PR 9652** (the flat cone) merged at 01:46:16Z. Its second-reviewer row is its last commit. R1's three remaining NOTEs are filed at P3 (`the-flat-cone-pr-leaves-three-small-notes`).
+- **PR 9703** (the strut):
+  - R1's delta check closed with no MAJOR or MINOR left.
+  - Main is merged in, and R1's two doc NOTEs are fixed.
+  - The row is its last commit, and it merges on `gate ok`.
+- **PR 9706** (the moving corner, part 2):
+  - Both reviews are APPROVE-WITH-FIXES, and the blind tally is 0.
+  - The unpinned production chain is taken at MAJOR (R1's severity).
+  - The fix pass is with a fresh lane.
+- **The rest head's placement** (`embed/rest-trim-bound`, row B: `near_region_lifted`, which places a piece's feet in a face's region by a near run) is stacked on PR 9669. It goes to review as its own unit once 9669 merges and the branch takes main.
+  - **Review tier: dual, letter H** (a concurrent pair on the frozen head the lane reports).
+  - Reason: the placement decides whether a foot lies inside a face's trim, and so which part of the face a rest's distance is read against. A foot placed Inside when it is outside reads a rest's distance against surface the face does not have. The rest then reads Clear where it touches: a silent wrong verdict.
+- **The rest head's three strata** (`embed/rest-head-strata`, row C's third item) are built at 167066003d, stacked on the placement.
+  - The head now reads three strata, cheapest first: a vertex, then a boundary edge where the feet lie inside its span, then the surface within the level, placed by the above. The Lipschitz arm stays last.
+  - On EMBEDCORNER's 48 bodies, the junction's and the ruling's InBand rests (24 and 54) all read Clear. The taper's head reaches its floor in 313 cuts.
+  - **Review tier: dual, letter H.** It is reviewed as its own unit after the placement, against the placement's head.
+  - Reason: each stratum is a lower bound on a distance. One read too large (a foot taken inside a span or a sector it is not in, or a mean-value bound missing a term) lets a head pass a stop it should not. A rest then reads Clear where its piece touches a face: a silent wrong verdict.

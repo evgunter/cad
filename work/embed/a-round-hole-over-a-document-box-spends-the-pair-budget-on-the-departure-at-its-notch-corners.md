@@ -67,3 +67,21 @@ cell does not part them, splitting the parameter box would.
    certifies for a family whose members want different presentations,
    and whether the gate asks it over the box or per member) goes to
    designers only if they still refuse then.
+
+## Asks 11 and 17 read `Embedded` with the moving corner's part 2 (2026-12-21)
+
+Measured by the moving-corner build, part 2 (`embed/moving-corner-anchored`, PR 9706), at `Sym<Interval>`, gate profile, default ε, against main:
+- **ask 11**: `Embedded` in 0.16 s, 468 splits; main refuses at the pair budget in 8–25 s;
+- **ask 17**: `Embedded` in 0.16 s, 472 splits; main refuses at the pair budget.
+
+Asks 13 and 19 were not measured, nor were asks 5, 7, 8, 10, 14 and 16. The `f64` asks were unchanged: `Embedded`, with the same splits.
+
+That no `f64` verdict moves is not so by construction. The shared spelling moves a corner's origin and both its chords for every pinned two-line corner at every scalar, and the one-fact read now also applies to a corner at the stored vertex and to one spelled from `e2`'s end. A composed read cannot sign at `f64` (both its records are band passes). The claim held over the rows measured: the round hole's `f64` asks above; the first reviewer's three `f64` body rows among `sweep`'s box family, slab, notched rod, cone top and flush union rows, with the read on, off and with main's spelling; and the second reviewer's six `f64` and four `Interval` body rows (the tongue's three `at_f64` rows, the revolved notch at `f64`, the narrow faces, the slit ring by bracket, and their `Interval` twins), with the read on and off.
+
+In both measured asks each two-fact read was decided through the composed sum of the recorded residuals (the edge's end pin at the vertex and check 5's), both recorded as identities. The corner reads it rests on are the vertex-alone plane's anchor and the composed read.
+
+**Where the harness lives.** The run was taken at `718934115d` by a harness the lane did not commit. The nearest re-runnable one is the scope measure's: `embed/moving-corner-scope-measure` @ `c0ecaaeb46`, `moving-corner-measure/round-hole/` (`instrument-s.patch` adds `editor-core`'s `witness_premises_rows::scratch_notch_leaves`, run by `rh-run.sh` with `CAD_LEAVES` set to the ask's leaf), written against an earlier head, so it has to be re-applied by hand.
+
+**Nothing in the suite re-takes these numbers.** The fast set holds the slotted plate, which takes the same reads at `Sym<Interval>` through tier 3's chain (`injective::presentation_rows::corner_on_its_edge_rows::a_slot_whose_floor_moves_is_embedded_in_pose_{0,1}`), but no row asks the round hole.
+
+Open on this row: asks 13 and 19 (not measured), and the asks the first section traces to other causes.

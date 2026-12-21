@@ -1935,8 +1935,10 @@ mod tests {
             let near = biq(g, h);
             let thick = |x: f64| Interval::from_bounds(x + far - pad, x + far + pad);
             let moved = NurbsSurface::new(
-                near.knot_values_u().lift(|x| Interval::from_bounds(x, x)),
-                near.knot_values_v().lift(|x| Interval::from_bounds(x, x)),
+                near.knot_values_u()
+                    .fixture_at(|x| Interval::from_bounds(x, x)),
+                near.knot_values_v()
+                    .fixture_at(|x| Interval::from_bounds(x, x)),
                 near.control()
                     .iter()
                     .map(|p| Point3::new(thick(p.x), thick(p.y), thick(p.z)))

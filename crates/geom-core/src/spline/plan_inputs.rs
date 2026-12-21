@@ -501,7 +501,7 @@ mod tests {
         let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0], 2).unwrap();
         let w = [1.0, 2.0, 0.5, 1.0];
         let x = [0.0, 1.0, 4.0, 2.0];
-        let knots = Knots::from(kv.clone()).lift(Interval::from_f64);
+        let knots = Knots::from(kv.clone()).fixture_at(Interval::from_f64);
         let weights = Weights::new(w.iter().map(|v| Interval::from_f64(*v)).collect()).unwrap();
         let same = |tag: &str, got: Vec<CurvePlan>, want: Vec<CurvePlan>| {
             assert_eq!(got.len(), want.len(), "{tag}: chain length");
@@ -1080,7 +1080,7 @@ mod tests {
                     .map(|(&x, &w)| Interval::from_bounds(x, x + w))
                     .collect();
                 in_place_agrees(
-                    &knots.lift(Interval::from_f64),
+                    &knots.fixture_at(Interval::from_f64),
                     &at_interval,
                     add,
                     &format!("{label}, Interval"),
@@ -1092,7 +1092,7 @@ mod tests {
                     .map(|(&x, &d)| Dual::new(x, d))
                     .collect();
                 in_place_agrees(
-                    &knots.lift(lift_dual),
+                    &knots.fixture_at(lift_dual),
                     &at_dual,
                     add,
                     &format!("{label}, Dual<f64>"),
@@ -1105,7 +1105,7 @@ mod tests {
                     .map(|(&x, &d)| Dual::new(x, Interval::from_f64(d)))
                     .collect();
                 in_place_agrees(
-                    &knots.lift(lift_both),
+                    &knots.fixture_at(lift_both),
                     &at_both,
                     add,
                     &format!("{label}, Dual<Interval>"),
@@ -1203,7 +1203,7 @@ mod tests {
         use crate::Sym;
         let knots =
             Knots::from(KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap())
-                .lift(<Sym<T> as Real>::from_f64);
+                .fixture_at(<Sym<T> as Real>::from_f64);
         let row: Vec<Sym<T>> = [0.3, -1.2, 2.0, 0.7]
             .iter()
             .map(|&x| <Sym<T> as Real>::from_f64(x))
