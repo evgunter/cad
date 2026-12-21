@@ -1122,16 +1122,15 @@ fn record_islands<T: geom_brep::ScalarLanes>(
     }
     let band = geom_core::Band::linear(tol).map_err(SplitFinishError::Band)?;
     let side_plane = section_loops::section_frame(plane, side);
-    let nesting = section_loops::nest(body, rings, outlines, side_plane, band).map_err(
-        |fault| match fault {
+    let nesting = section_loops::nest(body, rings, outlines, side_plane, band, &|_, _| false)
+        .map_err(|fault| match fault {
             section_loops::NestFault::Torn(key) => {
                 SplitFinishError::Desync(FinishDesync::Unresolved(key))
             }
             section_loops::NestFault::Contradiction(island) => {
                 SplitFinishError::NestingContradiction { hole: island }
             }
-        },
-    )?;
+        })?;
     for (ring, held) in nesting.regions {
         naming
             .islands
@@ -2012,6 +2011,7 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
     red: SplitReduction<T>,
     completed: &[CompletedSection],
     joined: super::join::JoinRows,
+    pieces: &super::Pieces,
     tol: Tol,
 ) -> Result<RawSplit<T>, SplitFinishError> {
     // **The phase boundary, asserted.** The reduce and join phases
@@ -2224,6 +2224,7 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
         &mut section_side,
         &mut naming,
         red.plane.frame(),
+        pieces,
         band,
         tol,
     )?;
@@ -2341,6 +2342,7 @@ fn nest_hole_sections<T: Decide + crate::props::AtRestPolicy>(
     section_side: &mut SecondaryMap<FaceKey, PlaneSide>,
     naming: &mut SplitNaming,
     plane: geom::Frame<T>,
+    pieces: &super::Pieces,
     band: geom_core::Band,
     tol: Tol,
 ) -> Result<(), SplitFinishError> {
@@ -2359,15 +2361,14 @@ fn nest_hole_sections<T: Decide + crate::props::AtRestPolicy>(
             }
         }
         let side_plane = section_loops::section_frame(plane, side);
-        let nesting =
-            section_loops::nest(body, outlines, holes, side_plane, band).map_err(|fault| {
-                match fault {
-                    section_loops::NestFault::Torn(key) => {
-                        SplitFinishError::Desync(FinishDesync::Unresolved(key))
-                    }
-                    section_loops::NestFault::Contradiction((hole, _)) => {
-                        SplitFinishError::NestingContradiction { hole }
-                    }
+        let separate = |a, b| pieces.separate(body, a, b);
+        let nesting = section_loops::nest(body, outlines, holes, side_plane, band, &separate)
+            .map_err(|fault| match fault {
+                section_loops::NestFault::Torn(key) => {
+                    SplitFinishError::Desync(FinishDesync::Unresolved(key))
+                }
+                section_loops::NestFault::Contradiction((hole, _)) => {
+                    SplitFinishError::NestingContradiction { hole }
                 }
             })?;
         if let Some(&(hole, _)) = nesting.unplaced.first() {
@@ -4268,9 +4269,10 @@ mod parted_on_the_cut {
             Vec3::new(1.0, 0.0, 0.0),
             tol,
         );
-        let (above, below, mut naming, ..) = super::super::split_direct(&operand, &plane, tol)
-            .unwrap()
-            .into_parts();
+        let (above, below, mut naming, ..) =
+            super::super::split_direct(&operand, &plane, &super::super::Pieces::default(), tol)
+                .unwrap()
+                .into_parts();
         let body = |p: RawPart<f64>| match p {
             RawPart::Body(b) => b,
             RawPart::Empty => panic!("a brick lies on each side"),

@@ -628,3 +628,37 @@ fn a_whole_body_boolean_of_a_side_holding_both_crossed_bars_refuses() {
         2.25 - 0.6,
     );
 }
+
+/// **A split of a tube and a rod filling its bore and reaching into its
+/// wall keeps each section its own**: the tube 4 × 4 × 4 with a 2 × 2
+/// bore, the rod 3 × 3 × 2 from z 1, split across z at 2. On the plane
+/// the rod's section outline lies inside the tube's and around the
+/// tube's bore, so a section nesting read across pieces would hand the
+/// bore to the rod's section. Each side holds the tube's half and the
+/// rod's at their volumes, with the `⊔`'s one finding.
+#[test]
+fn a_split_of_a_rod_filling_a_tubes_bore_keeps_each_section_its_own() {
+    let doc = ProfileDoc::empty_derived("tube-rod-split", Tol::witness());
+    let (doc, a) = block(doc, (-2.0, 2.0), (-2.0, 2.0), 4.0);
+    let (doc, a) = stand(doc, a);
+    let (doc, bore) = block_on(doc, a, (-1.0, 1.0), (-1.0, 1.0), -1.0, 6.0);
+    let (doc, tube) = boolean(doc, '−', a.into(), bore);
+    let (doc, rod) = block_on(doc, a, (-1.5, 1.5), (-1.5, 1.5), 1.0, 2.0);
+    let (doc, asm) = insert(
+        doc,
+        Node::Assemble {
+            members: Bodies::spelled(vec![tube.into(), rod.into()]),
+        },
+    );
+    assert_built("the ⊔", &doc, asm, 0, 2, 48.0 + 18.0);
+    let (doc, cut) = split(doc, asm, [0.0, 0.0, 2.0], [0.0, 0.0, 1.0]);
+    for port in [0, 1] {
+        let what = format!("side {port}");
+        assert_built(&what, &doc, cut, port, 2, 24.0 + 9.0);
+        assert_eq!(
+            interference(&doc, cut, port),
+            1,
+            "{what}: the ⊔'s one finding"
+        );
+    }
+}

@@ -230,6 +230,11 @@ impl<H> From<Torn> for NestFault<H> {
 /// goes to it; two such would be two outlines each enclosing the other,
 /// which disjoint outlines cannot be ([`NestFault::Contradiction`]).
 ///
+/// An outline never encloses a hole `separate` names as another piece's
+/// (`separate(outline, hole)`): the split's operand solids are separate
+/// pieces, overlapping or not, and a hole of one is never a ring of
+/// another's section.
+///
 /// **What decides nothing**, leaving a hole [`Nesting::unplaced`]: an
 /// outline edge on a spiric or NURBS carrier, whose contacts nothing
 /// here decides, and a containment or contact reading in the band. A
@@ -249,12 +254,13 @@ pub(super) fn nest<T: geom_brep::ScalarLanes, O, H>(
     holes: Vec<(H, LoopKey)>,
     plane: geom::Frame<T>,
     band: geom_core::Band,
+    separate: &dyn Fn(LoopKey, LoopKey) -> bool,
 ) -> Result<Nesting<O, H>, NestFault<H>> {
     // Disjointness is proved first, so the two loops are nested or apart
     // and one point of `inner` reads which: not a containment reading
     // ([`crate::loop_side`]'s module docs).
     let encloses = |outer: LoopKey, inner: LoopKey| -> Result<bool, Torn> {
-        if !outlines_disjoint(body, outer, inner, plane.axis(), band)? {
+        if separate(outer, inner) || !outlines_disjoint(body, outer, inner, plane.axis(), band)? {
             return Ok(false);
         }
         let q = ring_representative(body, inner).map_err(Torn)?;
