@@ -6591,6 +6591,224 @@ mod edge_foot_rows {
         panic!("\n{out}");
     }
 
+    fn probe_partner_t<T: crate::props::AtRestPolicy + geom_core::Decide<Value = T>>(
+        edge: &EdgeLoop<T>,
+        (gp, gd): Germ<T>,
+        (sp, sd): Germ<T>,
+        band: Band,
+    ) -> Result<PartnerDistance<T>, String> {
+        let g = edge_foot_of(&edge.carrier, (gd, gp), band)
+            .map_err(|e| probe_short(format!("germ foot: {e:?}")))?;
+        let s = edge_foot_of(&edge.carrier, (sd, sp), band)
+            .map_err(|e| probe_short(format!("site foot: {e:?}")))?;
+        if g.up == s.up {
+            return Err("same way".to_string());
+        }
+        match foot_travel(&edge.carrier, ((g.foot.t, g.up), (s.foot.t, sp)), band) {
+            Ok(Faced::Along(along)) => Ok(PartnerDistance {
+                chord: (sp - gp).norm(),
+                ahead: Ahead::Foot(along),
+            }),
+            Ok(_) => Err("apart".to_string()),
+            Err(e) => Err(probe_short(format!("travel: {e:?}"))),
+        }
+    }
+
+    /// The foot's parameter jumps at pi, not at zero: the same rows there.
+    #[test]
+    fn probe_t7_seam_pi() {
+        let mut out = String::new();
+        let b = band();
+        for pl in placements() {
+            for k in [10.0, 1.0001, 60.0] {
+                let edge = ellipse::<f64>(k, pl);
+                let edge_i = ellipse::<geom_core::Interval>(k, pl);
+                for dt in [
+                    0.0,
+                    1e-15,
+                    -1e-15,
+                    1e-12,
+                    -1e-12,
+                    arc(k, PI, 3.0),
+                    -arc(k, PI, 3.0),
+                ] {
+                    for off in [0.0, 0.9 * b.zero(), -0.9 * b.zero()] {
+                        let (p, d) = at(k, PI + dt, off, pl);
+                        let brief = match edge_foot_of(&edge.carrier, (d, p), b) {
+                            Ok(g) => format!("Ok up={} t={:.17e}", g.up, g.foot.t),
+                            Err(e) => probe_short(format!("Err {e:?}")),
+                        };
+                        out.push_str(&format!(
+                            "PROBE T7 foot pl={pl:?} k={k} t=pi+{dt:e} off={off:e}: {brief}\n"
+                        ));
+                    }
+                }
+                let step = arc(k, PI, 12.0);
+                // (germ parameter, germ counter-clockwise, partners' parameters in travel order)
+                let cases = [
+                    (
+                        PI - 0.3,
+                        true,
+                        [PI - step, PI, PI + step, PI + 40.0 * step / 12.0],
+                    ),
+                    (
+                        PI + 0.3,
+                        false,
+                        [PI + step, PI, PI - step, PI - 40.0 * step / 12.0],
+                    ),
+                ];
+                for (gt, ccw, ts) in cases {
+                    let sense = if ccw { 1.0 } else { -1.0 };
+                    let (gp, gd) = at(k, gt, 0.0, pl);
+                    let germ = (gp, gd * sense);
+                    let site = |t: f64| {
+                        let (sp, sd) = at(k, t, 0.0, pl);
+                        (sp, sd * (-sense))
+                    };
+                    let ps: Vec<_> = ts
+                        .iter()
+                        .map(|&t| probe_partner_t(&edge, germ, site(t), b))
+                        .collect();
+                    let pi: Vec<_> = ts
+                        .iter()
+                        .map(|&t| {
+                            probe_partner_t(
+                                &edge_i,
+                                lift::<geom_core::Interval>(germ),
+                                lift::<geom_core::Interval>(site(t)),
+                                b,
+                            )
+                        })
+                        .collect();
+                    for (i, p) in ps.iter().enumerate() {
+                        out.push_str(&format!(
+                            "PROBE T7 pl={pl:?} k={k} germ ccw={ccw} partner {i} t=pi{:+e}: {}\n",
+                            ts[i] - PI,
+                            probe_show(p)
+                        ));
+                    }
+                    for i in 0..ts.len() - 1 {
+                        let f = match (&ps[i], &ps[i + 1]) {
+                            (Ok(x), Ok(y)) => probe_short(format!("{:?}", along_sign(*x, *y, b))),
+                            _ => "unread".to_string(),
+                        };
+                        let iv = match (&pi[i], &pi[i + 1]) {
+                            (Ok(x), Ok(y)) => probe_short(format!("{:?}", along_sign(*x, *y, b))),
+                            (Err(e), _) | (_, Err(e)) => format!("unread: {e}"),
+                        };
+                        out.push_str(&format!(
+                            "PROBE T7 pl={pl:?} k={k} germ ccw={ccw} order {i} vs {}: f64 {f} | interval {iv}\n",
+                            i + 1
+                        ));
+                    }
+                }
+            }
+        }
+        panic!("\n{out}");
+    }
+
+    fn probe_reason(e: &FootRefusal) -> String {
+        let s = format!("{e:?}");
+        match s
+            .split("predicate: Some(\"")
+            .nth(1)
+            .and_then(|r| r.split('"').next())
+        {
+            Some(name) => name.to_string(),
+            None => s.chars().take(60).collect(),
+        }
+    }
+
+    /// Where on the (a, b) plane a site's foot on a conic edge reads at all.
+    #[test]
+    fn probe_t8_grid() {
+        let mut out = String::new();
+        let ts: Vec<f64> = (0..16).map(|i| -3.0 + 0.4 * f64::from(i)).collect();
+        for (bname, b) in [
+            ("witness", band()),
+            ("1e-6", Band::new(1e-6, 1e-5).unwrap()),
+        ] {
+            for pl in placements() {
+                for (a, s) in [
+                    (2.0, 1.0),
+                    (10.0, 1.0),
+                    (60.0, 1.0),
+                    (100.0, 1.0),
+                    (200.0, 1.0),
+                    (300.0, 1.0),
+                    (500.0, 1.0),
+                    (1000.0, 1.0),
+                    (3000.0, 1.0),
+                    (100.0, 0.1),
+                    (10.0, 0.01),
+                    (1.0, 0.001),
+                    (0.1, 1e-4),
+                    (10.0, 0.1),
+                    (1.0, 0.01),
+                    (0.1, 0.001),
+                    (0.01, 1e-4),
+                    (1000.0, 10.0),
+                    (1000.0, 100.0),
+                    (1000.0, 500.0),
+                    (1e4, 5e3),
+                    (1e5, 5e4),
+                    (0.01, 0.005),
+                    (0.01, 1e-3),
+                    (0.01, 3e-4),
+                    (1e-3, 5e-4),
+                    (1e-3, 2e-4),
+                    (1e-3, 1e-4),
+                ] {
+                    let Some(edge) = probe_ellipse(a, s, pl) else {
+                        out.push_str(&format!(
+                            "PROBE T8 band={bname} pl={pl:?} a={a:e} b={s:e}: no ellipse\n"
+                        ));
+                        continue;
+                    };
+                    let mut ok = 0;
+                    let mut errs: std::collections::BTreeMap<String, usize> = Default::default();
+                    for &t in &ts {
+                        let (p, d) = probe_at(a, s, t, 0.0, pl);
+                        match edge_foot_of(&edge.carrier, (d, p), b) {
+                            Ok(_) => ok += 1,
+                            Err(e) => *errs.entry(probe_reason(&e)).or_default() += 1,
+                        }
+                    }
+                    out.push_str(&format!(
+                        "PROBE T8 band={bname} pl={pl:?} ellipse a={a:e} b={s:e} b2/a={:e}: ok {ok}/16 {errs:?}\n",
+                        s * s / a
+                    ));
+                }
+                for r in [1e-5, 1e-4, 1e-3, 1.0, 1e3, 1e4, 1e5] {
+                    let curve = geom::Curve3::circle(
+                        pl.point(Point3::origin()),
+                        pl.vec(Vec3::unit_z()),
+                        geom_core::Size::fixture(r),
+                        pl.vec(Vec3::unit_x()),
+                    );
+                    let Some(carrier) =
+                        geom_brep::CarriedComponent::closed_loop(&curve, [false, false])
+                    else {
+                        continue;
+                    };
+                    let mut ok = 0;
+                    let mut errs: std::collections::BTreeMap<String, usize> = Default::default();
+                    for &t in &ts {
+                        let (p, d) = probe_at(r, r, t, 0.0, pl);
+                        match edge_foot_of(&carrier, (d, p), b) {
+                            Ok(_) => ok += 1,
+                            Err(e) => *errs.entry(probe_reason(&e)).or_default() += 1,
+                        }
+                    }
+                    out.push_str(&format!(
+                        "PROBE T8 band={bname} pl={pl:?} circle r={r:e}: ok {ok}/16 {errs:?}\n"
+                    ));
+                }
+            }
+        }
+        panic!("\n{out}");
+    }
+
     #[test]
     fn probe_t5_mutants() {
         let rows: [(&str, fn()); 4] = [
