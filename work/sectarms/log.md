@@ -1659,3 +1659,12 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - Resumed the reviewer (a297870) for a focused re-review. Its focus: the `chart_foot` widening's soundness for the mint, the gate loosenings, the mutations, and the fuzzer seed on main.
   - Dispatched the teacost lane (Opus), stacked on 7537, to profile and cut the teapot's and lily wall 8's 1e-12 cost toward the 25-min bar (brief `scratchpad/lane-teacost.md`).
   - Ruling: I do not hold 7537 for the tour cost. It is typed-sound, the cost is filed P0, and a lane is already on it. Ev is told in chat.
+
+## 2026-12-21 ~21:00Z — 7537 re-review 5: APPROVE-WITH-FIXES; small sixth pass
+
+- Re-review 5 of d99da278aa (Fable). M1, M2 and M3 are closed, each checked by execution. The light row now takes 267 s at 1e-12 on a loaded box, and the dearest row is 521 s at the default ε. The F56/F57 gate loosenings are justified. The `chart_foot` widening changes no mint answer: `probe_pick` rejects every foot it adds, and the topo rows are identical under both readers. All mutations went red. The window-oracle seed 0x358bdfdadb892529 is main-red: it fails identically on main ffbf7a45e4.
+- MINORs:
+  - m-a: `foot_pressed` takes a NaN side fall as a foot, because a negated decision stands in for its complement.
+  - m-b: `chart_foot`'s widening has no row.
+- Ruling: fix both before merging. Both are small, and m-a is a soundness hole in the rule itself. Resumed the m7537 lane (brief `fix-7537-r6.md`). After it, I merge on my own read of the diff plus CI, with no further full review.
+- The reviewer notes that last round's `cone_fuzz` main-red check is weaker evidence than reported, because a shared target dir mixed the two worktrees. The fixture defect lies outside the PR, so the reading stands.
