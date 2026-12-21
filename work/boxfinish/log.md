@@ -5119,3 +5119,4 @@ Both sessions are archived.
   - the cost goes in the body.
 - Brief `fix3-collapsed-side-lever.md` @ aa2a05bb5f. Both reviewers hold for a confirming read.
 - Class, one more instance: a value held about an origin and moved back loses the far end, at a coarser ulp than the end's own, where the end is near zero. It already bit twice in this unit (the open-channel test, then tile matching). The lane is told to read in one coordinate system.
+- 2026-12-21 10:50 — The opposed pair thin over a box: PR 9731 open at df0e078efd (gate green; closure running). `within_band` splits a reading undecided in band from one undecided over a wide box; opposed wide → `MayOverlap`, aligned wide → `aligned_unread` with no region door. Single FULL review out on that head (brief `review-opposed-pair-thin-over-a-box.md` @ c0c6aff921).
