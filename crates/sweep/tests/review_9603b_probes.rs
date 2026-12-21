@@ -128,12 +128,54 @@ fn run(name: &str, poses: &[Pose]) {
         .map(|g| pose.transform_point(g))
         .collect();
         let ops: [(&str, _, Op, &Solid, &Solid, f64); 6] = [
-            ("f∪b", topo::union(&frustum, &boxed, tol), Op::Union, &sf, &sb, vf + vb - vi),
-            ("b∪f", topo::union(&boxed, &frustum, tol), Op::Union, &sf, &sb, vf + vb - vi),
-            ("f∩b", topo::intersect(&frustum, &boxed, tol), Op::Intersect, &sf, &sb, vi),
-            ("b∩f", topo::intersect(&boxed, &frustum, tol), Op::Intersect, &sf, &sb, vi),
-            ("f∖b", topo::subtract(&frustum, &boxed, tol), Op::Subtract, &sf, &sb, vf - vi),
-            ("b∖f", topo::subtract(&boxed, &frustum, tol), Op::Subtract, &sb, &sf, vb - vi),
+            (
+                "f∪b",
+                topo::union(&frustum, &boxed, tol),
+                Op::Union,
+                &sf,
+                &sb,
+                vf + vb - vi,
+            ),
+            (
+                "b∪f",
+                topo::union(&boxed, &frustum, tol),
+                Op::Union,
+                &sf,
+                &sb,
+                vf + vb - vi,
+            ),
+            (
+                "f∩b",
+                topo::intersect(&frustum, &boxed, tol),
+                Op::Intersect,
+                &sf,
+                &sb,
+                vi,
+            ),
+            (
+                "b∩f",
+                topo::intersect(&boxed, &frustum, tol),
+                Op::Intersect,
+                &sf,
+                &sb,
+                vi,
+            ),
+            (
+                "f∖b",
+                topo::subtract(&frustum, &boxed, tol),
+                Op::Subtract,
+                &sf,
+                &sb,
+                vf - vi,
+            ),
+            (
+                "b∖f",
+                topo::subtract(&boxed, &frustum, tol),
+                Op::Subtract,
+                &sb,
+                &sf,
+                vb - vi,
+            ),
         ];
         for (op, got, truth, a, b, v) in ops {
             let verdict = match &got {
@@ -144,7 +186,10 @@ fn run(name: &str, poses: &[Pose]) {
                 }
                 Ok(_) => {
                     let (v, slack) = if q.big {
-                        (v, 1e-9 * v.max(1.0) + 4.0 * eps * (q.off != 0.0) as u8 as f64)
+                        (
+                            v,
+                            1e-9 * v.max(1.0) + 4.0 * eps * (q.off != 0.0) as u8 as f64,
+                        )
                     } else {
                         let g = solid_truth::grid_volume(
                             |g| truth.depth(a, b, pose.transform_point(g)),
