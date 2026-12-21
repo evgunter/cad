@@ -72,8 +72,10 @@
 //!
 //! A row the first rung leaves is read off a replay of the document at
 //! `Sym` with every variable a symbol ([`replay`]): the kernel's own
-//! carrier-pair verdict on the two cells' symbolic carriers
-//! ([`Rung::CarrierVerdict`]), then the deciding margin's identity
+//! carrier-pair verdict on the two cells' symbolic carriers, or, for
+//! two planes whose verdict over their faces does not discharge, their
+//! verdict over the ball enclosing them ([`Rung::CarrierVerdict`]),
+//! then the deciding margin's identity
 //! ([`Rung::MarginIdentity`]). A row no rung proves is
 //! [`Proof::Unproven`]: it holds at the current values, and the door
 //! has not shown that it holds across the family.
@@ -267,7 +269,9 @@ pub enum Rung {
     SameConstruction,
     /// The kernel's carrier-pair verdict, run on the two cells'
     /// carriers in the replay at `Sym`, decided them one carrier, every
-    /// Zero it stands on proven by the symbolic tier.
+    /// Zero it stands on proven by the symbolic tier; for two planes
+    /// whose verdict over their faces did not discharge, their verdict
+    /// over the ball enclosing them did.
     CarrierVerdict,
     /// A margin read in the replay at `Sym` is proven zero by the
     /// symbolic tier: the deciding margin, or a traced sweep's heading
