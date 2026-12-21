@@ -1191,17 +1191,17 @@ pub enum EngineRefusal {
         /// The vertex of the face's body the chart collapses to.
         vertex: VertexKey,
     },
-    /// **A collapsed side whose rulings every reading at first order
-    /// takes within the band of one heading**: a spline face's chart
-    /// collapses a side to `vertex`, and its rulings there, across the
-    /// stretch of the side a touching cell pair (or one cell) spans, leave
-    /// the side in headings that, levered at the face's run from
-    /// `vertex`, part by less than the band. The blow-up reads the side to
-    /// first order, where no plane through the side's point parts such a
-    /// pair and no turn of its chart is one sign, so the walk is ended
-    /// there ([`crate::injective`]'s `one_heading_at_collapse` and
-    /// `unturned_at_collapse`). A refusal, not a finding that the face
-    /// meets itself: a reading past first order may part them
+    /// **A collapsed side whose rulings leave it within the band of one
+    /// heading**: a spline face's chart collapses a side to `vertex`, and
+    /// its rulings there, across the stretch of the side a touching cell
+    /// pair (or one cell) spans, leave the side in headings that, levered
+    /// at the face's run from `vertex`, are decided to part by less than
+    /// the band. That is a linearisation of their parting over the run, so
+    /// the walk is ended there ([`crate::injective`]'s
+    /// `one_heading_at_collapse` and `unturned_at_collapse`), where a
+    /// deeper walk might still certify a face whose rulings turn by a
+    /// nonzero angle. A refusal, not a finding that the face meets
+    /// itself: a reading past first order may part them
     /// (`work/embedgate/a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate.md`).
     RulingsWithinBand {
         /// The face.
@@ -1663,8 +1663,9 @@ impl EngineRefusal {
                 side.of(sides)(f)?;
                 write!(
                     f,
-                    " collapses a chart side to its vertex {vertex:?}, and its rulings there leave \
-                     it in headings within the band of one, which no first-order reading parts"
+                    " collapses a chart side to its vertex {vertex:?}, and its rulings there are \
+                     decided to leave it within the band of one heading across the face's run, so \
+                     the walk ends there though a deeper one might part them"
                 )
             }
             Self::MaterialUnread { side, face, what } => {

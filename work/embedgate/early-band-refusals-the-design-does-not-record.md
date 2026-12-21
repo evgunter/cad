@@ -9,7 +9,7 @@ refs: [a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate, a
 ---
 
 
-## The question, for Ev
+## The question (to Ev by [ev] PR)
 
 Does DESIGN record the class of early band refusals, and if so, how?
 

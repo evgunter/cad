@@ -2000,8 +2000,8 @@ fn unturned_at_collapse(
 ///
 /// The quantity decided against ε is a length: `sin θ`, the angle between
 /// two headings, levered by `run`, the face's run from the side's vertex
-/// as tier 3 kept it ([`vertex_run`]; the lesser of the two faces' for a
-/// pair, [`extent_of`]). So the band compares lengths with lengths, as the
+/// as tier 3 kept it ([`vertex_run`]; for a pair, [`extent_of`]'s: the
+/// least over `near.vertices` of the lesser of the two faces' runs). So the band compares lengths with lengths, as the
 /// certified pair's own distance readings do. DESIGN `[topology.tiers]`
 /// binds a certified pair to multiply no rate by a length; this reading
 /// is in no certificate, and refuses only.
@@ -21881,10 +21881,8 @@ fn every_piece_pair(
 /// is near (no facts, a length that did not cross, a vertex tier 3 kept
 /// no run from): a reading with no extent decides nothing.
 ///
-/// Near vertices alone, it is the least run over `near.vertices` of the
-/// lesser of the two faces' runs from each ([`vertex_run`], the one
-/// reading of a vertex's run, here and at a collapsed side's single
-/// cell).
+/// A vertex's run is read by [`vertex_run`], here and at a collapsed
+/// side's single cell.
 ///
 /// The extent is the pair's, by what it is NEAR, not by what a
 /// presentation reads: a pair near an edge that is presented against one
@@ -42338,8 +42336,10 @@ mod presentation_rows {
 
     /// **Headings apart past the band across the face's run never fire
     /// either reading**: the turning fan the blow-up certifies, and a fan
-    /// whose headings turn by 1e-6 radians across the side, a parting of
-    /// about 1e-6 m across a unit run, a thousand bands. At depth 3 neither
+    /// whose headings turn by `16 000 ε` radians across the side. Its
+    /// nearest two samples, a sixteenth of the side apart, part by about
+    /// `1000 ε` across its unit run, a hundred times the band's upper end
+    /// at the default K. At depth 3 neither
     /// [`one_heading_at_collapse`] on any pair apart along the side nor
     /// [`unturned_at_collapse`] on any cell at it reads one heading. Red if
     /// the reading decides the angle rather than the parting, or refuses
@@ -42348,11 +42348,14 @@ mod presentation_rows {
     fn headings_apart_past_the_band_never_read_as_one() {
         let fans = [
             [pt3(1.0, 0.0, 0.0), pt3(1.0, 0.5, 0.2), pt3(1.0, 1.0, 0.6)],
-            [
-                pt3(1.0, 0.0, 0.0),
-                pt3(1.0, 0.5e-6, 0.0),
-                pt3(1.0, 1e-6, 0.0),
-            ],
+            {
+                let turn = 1.6e4 * Tol::witness().eps();
+                [
+                    pt3(1.0, 0.0, 0.0),
+                    pt3(1.0, 0.5 * turn, 0.0),
+                    pt3(1.0, turn, 0.0),
+                ]
+            },
         ];
         for fan in &fans {
             for side in [Side::XLo, Side::YHi] {
@@ -42375,6 +42378,42 @@ mod presentation_rows {
                     }
                 }
             }
+        }
+    }
+
+    /// **The reading decides the rulings' parting, not their angle**: one
+    /// unit fan turning by `θ` across the side, read at a stated run.
+    /// Turning by `1000 ε` at a run of 1e-4 parts its rulings by at most
+    /// `0.1 ε`, within the band: one heading. Turning by `ε` at a run of
+    /// 1e4 parts its nearest samples by over `1000 ε`, past the band: not
+    /// one heading, though the angle is within ε. Red if the angle is
+    /// decided bare, without the run as its lever: the first then reads
+    /// apart (its nearest samples' angle is over `100 ε`), the second one
+    /// heading.
+    #[test]
+    fn the_reading_decides_the_rulings_parting_across_the_run_not_their_angle() {
+        let eps = Tol::witness().eps();
+        let side = Side::XLo;
+        for (turn, run, one) in [(1e3 * eps, 1e-4, true), (eps, 1e4, false)] {
+            let fan = [
+                pt3(1.0, 0.0, 0.0),
+                pt3(1.0, 0.5 * turn, 0.0),
+                pt3(1.0, turn, 0.0),
+            ];
+            let (s, b) = blown_net(side, &[0.0, 1.0], &fan);
+            let (end, _) = side_and_run(&s, &b);
+            let run = geom_core::test_support::fixture_lever(at(run));
+            let (x, y) = (at_side(side, 2, 0), at_side(side, 2, 3));
+            assert_eq!(
+                one_heading_at_collapse(&s, x, y, &end, run, band()),
+                one,
+                "turning by {turn} across a run of {run:?}: one heading {one}"
+            );
+            assert_eq!(
+                unturned_at_collapse(&s, at_side(side, 0, 0), &end, run, band()),
+                one,
+                "the whole side, turning by {turn} across a run of {run:?}: one heading {one}"
+            );
         }
     }
 

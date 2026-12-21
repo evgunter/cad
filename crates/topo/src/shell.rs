@@ -916,8 +916,9 @@ fn cavity_refusal_said(
             "a wall's chart collapses a side to a point the certificate does not read there".into()
         }
         R::RulingsWithinBand { .. } => {
-            "a wall's chart collapses a side to a point its rulings leave within the ambiguity \
-             band of one heading, and the certificate cannot part them there"
+            "a wall's chart collapses a side to a point its rulings are decided to leave within \
+             the ambiguity band of one heading, so the certificate stops there though a deeper \
+             reading might part them"
                 .into()
         }
         R::TurnContradicted { .. } => {
