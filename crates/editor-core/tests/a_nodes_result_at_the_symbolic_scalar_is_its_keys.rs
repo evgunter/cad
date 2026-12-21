@@ -943,7 +943,10 @@ fn a_drive_of_one_leaf_totals_that_leafs_receipt_when_a_part_is_run_under_two_do
     };
     let first = middle("session-state-middle-a");
     let second = middle("session-state-middle-b");
-    let top = ProfileDoc::empty(editor_core::DocumentId::derive("session-state-two-middles"), tol);
+    let top = ProfileDoc::empty(
+        editor_core::DocumentId::derive("session-state-two-middles"),
+        tol,
+    );
     let (top, _) = crate::fixture::insert(top, crate::fixture::mated_instance(first));
     let (top, _) = crate::fixture::insert(top, crate::fixture::mated_instance(second));
     let top = crate::fixture::assemble_world_copies(top);
