@@ -43,7 +43,9 @@ impl<T: Decide> Held<T> {
     /// A point the caller's construction put on the face's carrier:
     /// `by` names that construction ("a vertex of this face", "the foot
     /// of the ball on the face's carrier"), and the call says why it
-    /// holds. Not for a point found near the face, which is not held.
+    /// holds. Not for a point found near the face, which is not held, nor
+    /// for a point of another cell that touches it, which is held
+    /// [in band](Held::in_band).
     pub(crate) fn constructed(at: Point3<T>, by: &'static str) -> Self {
         Self {
             at,
@@ -63,9 +65,12 @@ impl<T: Decide> Held<T> {
     /// A point whose margin from the face's carrier the caller read in
     /// band, and places all the same: not definitely off it.
     /// `boolean::vtxfac`'s held reading, which refuses the coincidence
-    /// after; and the census's `meets_at`, whose point lies on another
-    /// face's carrier, one with this face's within Door 1's levered
-    /// carrier-equality band.
+    /// after; and a point that lies on another cell, which touches this
+    /// face's carrier only as closely as a reading of the two said: the
+    /// census's `meets_at` (Door 1's levered carrier equality) and
+    /// `in_overlap_closure` (the touch of two cells). A bound decided on
+    /// one quantity is not re-read on another as `Zero`: a touch at the
+    /// band's zero stands an ulp past it as the implicit residual rounds.
     pub(crate) fn in_band(at: Point3<T>) -> Self {
         Self {
             at,

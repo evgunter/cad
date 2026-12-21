@@ -1,19 +1,26 @@
-//! **The census panics on two posed bodies** (found by the delta read of
-//! PR 9693 at `187089470e`, its note d5): an L-shaped prism and a brick
-//! through one generic rotation, the brick's faces standing off the
-//! prism's planes by the band's own thresholds. `census::placed` reads a
-//! point "held on its face's carrier (constructed as the touch of a
-//! confirmed pair's cells)" and [`crate::held::Held::check`] panics on a
-//! `held_on_carrier` margin a hair over the band's zero
-//! (`1.0000000614e-9` and `1.0000000089e-9` at the witness band).
-//!
-//! The two reproducers are `#[ignore]`d: each panics today. The search
-//! that found them is here too, ignored, with its seed.
+//! **A touch of a confirmed pair's cells, a hair past the band's zero
+//! from one face's carrier, is placed and not a panic**: an L-shaped
+//! prism and a brick through one generic rotation, the brick's faces
+//! standing off the prism's planes by the band's own thresholds. The
+//! touch is a point of one cell, and its offset from the other face's
+//! plane, read by another evaluation than the touch was, stands an ulp or
+//! so past the zero (`1.0000000614e-9` and `1.0000000089e-9` at the
+//! witness band).
 
-#![allow(clippy::expect_used, clippy::panic, clippy::print_stdout)]
+#![allow(clippy::expect_used)]
+
+// Gated to the census, the held point's check and the band they read at.
+test_utils::gated_to![
+    "crates/topo/src/census.rs",
+    "crates/topo/src/held.rs",
+    "crates/topo/src/contain.rs",
+    "crates/geom-core/src/predicate.rs",
+    "crates/geom-core/src/tolerance.rs",
+];
 
 use super::*;
 use crate::test_support_fixtures::{FaceGeometry, describe_as_intersections, prism_ops};
+use test_utils::fuzz;
 
 /// The L-shaped prism's profile, over `z ∈ [0, 1]`.
 const ELL: [(f64, f64); 6] = [
@@ -66,25 +73,19 @@ fn posed_census(
 }
 
 /// The band's zero `ε`, the middle of the band and three escalation
-/// widths `3k·ε`, spelled as the search spelled them (the panics hang on
-/// their last bits): the offsets it draws from.
+/// widths `3k·ε`. The two rows hang on the last bits of these spellings.
 fn offsets() -> (f64, f64, f64) {
     let tol = Tol::witness();
     let (eps, k) = (tol.eps(), tol.k());
     (eps, 0.5 * (1.0 + k) * eps, 3.0 * k * eps)
 }
 
-/// **Case 108 of the search** (seed `0xfeed`): the brick
-/// `[-½ − 3k·ε, 1 − ε] × [-1, 3] × [½ + mid, 1 − ε]`, turned 0.81 about
-/// `y` and 0.6 about `x`. It overlaps the prism through its thickness.
-///
-/// Panics on `187089470e` at `census::placed`: "a point held on its
-/// face's carrier (constructed as the touch of a confirmed pair's
-/// cells) reads Err(Indeterminate { margin: 1.0000000614513328e-9, ..
-/// predicate: held_on_carrier })". Not run on main.
+/// The brick `[-½ − 3k·ε, 1 − ε] × [-1, 3] × [½ + mid, 1 − ε]`, turned
+/// 0.81 about `y` and 0.6 about `x`: it overlaps the prism through its
+/// thickness, its top `ε` under the prism's. Red where the census holds
+/// the touch on the faces' carriers by construction.
 #[test]
-#[ignore = "panics in census::placed (Held::check, held_on_carrier a hair over the band's zero): the delta read of PR 9693, d5"]
-fn a_posed_brick_a_zero_width_under_a_prisms_top_panics_the_census_108() {
+fn a_posed_brick_a_zero_width_under_a_prisms_top_is_read() {
     let (zero, mid, three) = offsets();
     let findings = posed_census(
         (
@@ -100,16 +101,11 @@ fn a_posed_brick_a_zero_width_under_a_prisms_top_panics_the_census_108() {
     );
 }
 
-/// **Case 1056 of the search** (seed `0xfeed`): the brick
-/// `[½ + 3k·ε, 1 − ε] × [1, 3] × [-1 + ε, 3k·ε]`, turned 0.37 about `y`
-/// and 0.74 about `x`. It stands under the prism's floor, three
-/// escalation widths into it.
-///
-/// Panics on `187089470e` at `census::placed` as case 108 does, on the
-/// margin `1.0000000089062057e-9`. Not run on main.
+/// The brick `[½ + 3k·ε, 1 − ε] × [1, 3] × [-1 + ε, 3k·ε]`, turned 0.37
+/// about `y` and 0.74 about `x`: it stands under the prism's floor, three
+/// escalation widths into it. Red as the row above is.
 #[test]
-#[ignore = "panics in census::placed (Held::check, held_on_carrier a hair over the band's zero): the delta read of PR 9693, d5"]
-fn a_posed_brick_a_zero_width_short_of_a_prisms_wall_panics_the_census_1056() {
+fn a_posed_brick_a_zero_width_short_of_a_prisms_wall_is_read() {
     let (zero, _, three) = offsets();
     let findings = posed_census(
         ((0.5 + three, 1.0 - zero), (1.0, 3.0), (-1.0 + zero, three)),
@@ -121,73 +117,43 @@ fn a_posed_brick_a_zero_width_short_of_a_prisms_wall_panics_the_census_1056() {
     );
 }
 
-/// The search's generator: a 64-bit LCG, its high bits.
-struct Lcg(u64);
-
-impl Lcg {
-    fn next(&mut self) -> u64 {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        self.0 >> 33
-    }
-
-    fn pick(&mut self, xs: &[f64]) -> f64 {
-        let len = u64::try_from(xs.len()).expect("a short list");
-        xs[usize::try_from(self.next() % len).expect("an index")]
-    }
-}
-
-/// **The search that found the two cases**: 1200 bodies from seed
-/// `0xfeed` (`REVIEW_SEED`, `REVIEW_N` override), each the L-shaped
+/// **The search over posed bodies**: 1200 bodies, each the L-shaped
 /// prism and a brick on a half-unit grid with each coordinate off the
-/// grid by nought (four draws in ten), the middle of the band, three
-/// escalation widths or the band's zero, either sign; three bodies in
-/// four turned. It prints each case whose census panics. Shape 1: its
-/// seed is in its output and its assertion.
+/// grid by nought (six draws in fourteen) or, either sign, by the band's
+/// zero, its middle, its edge (`k·ε`) or three escalation widths; three
+/// bodies in four turned. None panics the census.
 #[test]
-#[ignore = "the search behind the two reproducers above: prints each panicking case, and fails while any does"]
 fn posed_bodies_never_panic_the_census() {
     let (zero, mid, three) = offsets();
-    let offs = [0.0, 0.0, 0.0, 0.0, mid, -mid, three, -three, zero, -zero];
-    let env = |name: &str, default: u64| {
-        std::env::var(name)
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(default)
-    };
-    let (seed, n) = (env("REVIEW_SEED", 0xfeed), env("REVIEW_N", 1200));
-    let mut rng = Lcg(seed);
+    let edge = Tol::witness().k() * Tol::witness().eps();
+    let offs = [
+        0.0, 0.0, 0.0, 0.0, 0.0, 0.0, zero, -zero, mid, -mid, edge, -edge, three, -three,
+    ];
+    let mut rng = fuzz::start("posed_bodies_never_panic_the_census");
     let grid = [-1.0, -0.5, 0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0];
     let zgrid = [-1.0, 0.0, 0.5, 1.0, 2.0];
     let mut panicked = Vec::new();
-    for case in 0..n {
-        let posed = rng.next() % 4 != 0;
-        let (m1, m2) = (rng.next() % 7, rng.next() % 5);
+    for case in 0..fuzz::scaled(1200) {
+        let mut pick = |xs: &[f64]| xs[rng.below(xs.len())];
         let mut span = |grid: &[f64]| loop {
-            let (a, b) = (
-                rng.pick(grid) + rng.pick(&offs),
-                rng.pick(grid) + rng.pick(&offs),
-            );
+            let (a, b) = (pick(grid) + pick(&offs), pick(grid) + pick(&offs));
             if b - a > 0.2 {
                 break (a, b);
             }
         };
         let brick = (span(&grid), span(&grid), span(&zgrid));
-        #[allow(clippy::cast_precision_loss)] // m1 < 7, m2 < 5
-        let turn = if posed {
-            (0.37 + 0.11 * m1 as f64, 0.53 + 0.07 * m2 as f64)
-        } else {
+        let turn = if rng.below(4) == 0 {
             (0.0, 0.0)
+        } else {
+            (0.37 + rng.range(0.0, 0.77), 0.53 + rng.range(0.0, 0.35))
         };
         if std::panic::catch_unwind(|| posed_census(brick, turn)).is_err() {
-            println!("seed {seed:#x} case {case}: brick {brick:?}, turned {turn:?}");
-            panicked.push(case);
+            panicked.push((case, brick, turn));
         }
     }
     assert!(
         panicked.is_empty(),
-        "seed {seed:#x}: the census panicked on cases {panicked:?} of {n}"
+        "the census panicked on {panicked:?}; {}",
+        fuzz::replay()
     );
 }

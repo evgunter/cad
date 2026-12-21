@@ -2228,9 +2228,11 @@ fn in_overlap_closure<T: geom_brep::ScalarLanes>(
     let Some(contact) = pair_contact(body, geo, fx, fy, band) else {
         return unbuilt(errors);
     };
-    // The touch of the pair's cells lies on both faces' carriers: a
-    // confirmed pair is one carrier.
-    let touch = crate::held::Held::constructed(q, "the touch of a confirmed pair's cells");
+    // `q` is a point of one cell, off the other's faces by as much as the
+    // band reads the two cells touching, and off a carrier it is on by as
+    // much as the pair's own reading allows: held in band, not by
+    // construction.
+    let touch = crate::held::Held::in_band(q);
     let Some(cx) = placed(body, fx, touch, band, errors)? else {
         return unbuilt(errors);
     };
@@ -9143,11 +9145,11 @@ fn escalated(errors: &[ValidationError]) -> Vec<&'static str> {
         })
         .collect()
 }
+#[cfg(test)]
+mod held_on_carrier_panic_rows;
 pub(crate) mod point;
 #[cfg(test)]
 mod same_side_review_rows;
-#[cfg(test)]
-mod held_on_carrier_panic_rows;
 #[cfg(test)]
 mod same_side_undecided;
 #[cfg(test)]
