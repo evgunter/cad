@@ -755,3 +755,13 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - Fork 1 (the vertex-alone coincidence): two designers.
   - Fork 2 (the early-band-refusal class): three designers, by the draw.
   - Also dispatched: a Fable weighing of the second-order spec, beside the Opus one.
+- 2026-12-21 15:10Z: fork 2 (early refusals) converged in two rounds, all three designers. Replace the PR 9184 sentence with "split where a smaller pair of cells could change what failed; where none could, by any reading the question has, refuse at once, naming the contact and the reading it lacks; …loses no certificate a deeper walk would make". `CollapsedChart` (unled) and `OpensWithinBand` pass. `RulingsWithinBand` fails and is removed now; today's text allows the removal too.
+  - `[ev]` PR 9735 is open to main, with its fork-log row; I'm subscribed.
+  - The implementer lane is told to remove RulingsWithinBand first, putting the pinned joint in the slow set, and then to build reading 1. Reading 2 is drafted but not wired in. The S_tt-perpendicular heading gate is dropped. The lane is to measure reading 1's certifying depth against 9721's cap.
+  - The second-order spec weighing is on analysis/second-order-spec-weighing.
+- 2026-12-21 15:15Z: fork 1 (vertex-alone coincidence), first reports. Both designers say DESIGN already decides these bodies: an edge with no rest refuses (PR 9619). The rest ask is unbuilt on the gate, and its wiring is blocked on main by three rows.
+  - A: refuse typed; a structural tell can come later.
+  - B: also tell "meets itself" for a line edge lying in or along a plane face, using the census's readings.
+  - Agreed: no distance-based tell; the prototype is dropped.
+  - Round 1 is out. B's round-1 reply: build A first, then B as an add-on (lean B).
+  - Defect raised: the census's edge-on-face lane certifies an overlap without the edge–face record (census.rs:233-236, :4737-4760). To file.
