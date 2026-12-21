@@ -470,7 +470,7 @@ where
 {
     let run = wall.project_from_seed(read.point(at), u, v);
     let last = run.best.map_or(f64::NAN, |best| mid(best.distance));
-    wall_foot(band)(run)
+    wall_foot(band, IMAGE_FOOT)(run)
         .map(|foot| Foot {
             at,
             uv: Point2::new(foot.u, foot.v),
@@ -479,32 +479,33 @@ where
         .ok_or(last)
 }
 
-/// **A Newton run on the wall read as a foot at `band`**: the reading
-/// the path's feet and the all-answers inversion's cells take. A best
-/// iterate pressed against a side of the wall's rectangle is the foot
-/// there, whatever its reading along the side says at the band: the
-/// projection holds such a coordinate only where the distance falls out
-/// of the rectangle, and the caller holds the carrier within the band of
-/// it (the path's [`crate::ssi::certify::off_wall`], the inversion's
-/// radius). Any other iterate is a foot where the reading door reads it
-/// as one ([`crate::stopped_foot::foot`]).
+/// **A Newton run on the wall read as a foot at `band`**: the one reading
+/// of the wall's inversion and projection runs, which the path's feet,
+/// the all-answers inversion's cells and the chart foot
+/// ([`crate::edge_nurbs::chart_foot`]) take, under `row`. A foot where
+/// the reading door reads one ([`crate::stopped_foot::foot`]), and a best
+/// iterate pressed against a side of the wall's rectangle whose free
+/// residual decides zero and whose fall decides nothing into the
+/// rectangle ([`crate::stopped_foot::foot_pressed`]): a foot on the side
+/// whose distance falls out of the rectangle by less than the band's
+/// escalation, which the door leaves unread (a fall of `−1.5e-9` m at the
+/// default band, between its zero and its escalation). A best iterate on
+/// a side whose distance falls into the rectangle, or whose free residual
+/// is not zero, is no foot.
 pub(crate) fn wall_foot<T: Decide>(
     band: Band,
+    row: &'static str,
 ) -> impl Fn(geom::SurfaceProjectionRun<T>) -> Option<geom::SurfaceProjection<T>> {
     move |run| {
-        let pressed = run.best.as_ref().is_some_and(|best| {
-            best.along
-                .iter()
-                .any(|along| matches!(along, geom::Along::Edge(_)))
-        });
-        if pressed {
-            return run.best;
-        }
-        crate::stopped_foot::foot(run, band, "carrier_image_foot")
+        crate::stopped_foot::foot_pressed(run, band, row)
             .ok()
             .map(crate::stopped_foot::Foot::into_iterate)
     }
 }
+
+/// The row the image's own reads of the wall's runs are decided under
+/// ([`wall_foot`]).
+const IMAGE_FOOT: &str = "carrier_image_foot";
 
 // bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: a
 // bracket's middle, the f64 structure every helper of carrier_image reads; decides nothing
@@ -630,9 +631,8 @@ where
         // tight tolerance) has reached its cap, and is refused as one
         // that still misses there, not as a fit that failed.
         let mut missed: Option<f64> = None;
-        let stalled = |missed: Option<f64>| {
-            missed.map_or(ImageRefusal::Fit, |worst| at_cap::<T>(worst, band))
-        };
+        let stalled =
+            |missed: Option<f64>| missed.map_or(ImageRefusal::Fit, |worst| at_cap(worst, band));
         for round in 0..=IMAGE_ROUNDS {
             let knots = KnotVector::clamped(chain.clone(), degree).map_err(|_| stalled(missed))?;
             // The chain on the carrier's own span, before any foot is read
@@ -739,7 +739,7 @@ where
                 add.extend(core::iter::repeat_n(k, multiplicity.saturating_sub(held)));
             }
             if capped(add.len(), round, chain.len() - chain_knots) {
-                refused = at_cap::<T>(worst, band);
+                refused = at_cap(worst, band);
                 break;
             }
             chain.extend(add);
@@ -760,8 +760,8 @@ pub(crate) fn capped(asked: usize, round: usize, held: usize) -> bool {
 /// that still misses its path by more than [`IMAGE_MISS`] of the band's
 /// zero is no image, though the miss be inside the band. In limb 2's
 /// words, on the last round's sampled miss.
-pub(crate) fn at_cap<T: Decide>(worst: f64, band: Band) -> ImageRefusal {
-    ImageRefusal::Miss(crate::ssi::certify::image_miss::<T>(worst, band))
+pub(crate) fn at_cap(worst: f64, band: Band) -> ImageRefusal {
+    ImageRefusal::Miss(crate::ssi::certify::image_miss(worst, band))
 }
 
 /// A line of the wall's chart across which the wall is less smooth than
@@ -1113,7 +1113,7 @@ where
         last_distance,
     };
     let found = wall
-        .invert_within(p, band.escalate(), wall_foot(band))
+        .invert_within(p, band.escalate(), wall_foot(band, IMAGE_FOOT))
         .map_err(|_| unsettled(f64::NAN))?;
     // A stretch of the wall within the band that the inversion read no
     // foot in: the feet it answered may not be all of them.
@@ -1139,7 +1139,7 @@ where
                 .map(|best| mid(best.distance))
                 .ok_or_else(|| unsettled(f64::NAN))?;
             let d = standoff(wall, p, reached, band);
-            match crate::ssi::certify::off_wall::<T>(d, band) {
+            match crate::ssi::certify::off_wall(d, band) {
                 Some(read) => Err(ImageRefusal::OffWall {
                     t,
                     read: Box::new(read),
@@ -1198,7 +1198,7 @@ where
             continue;
         };
         let Some(reached) =
-            wall_foot(band)(wall.project_from_seed(read.point(at), across.x, across.y))
+            wall_foot(band, IMAGE_FOOT)(wall.project_from_seed(read.point(at), across.x, across.y))
         else {
             continue;
         };
@@ -1231,7 +1231,7 @@ where
     }
     // The foot reached is folded in below whether or not the search at
     // its own distance holds it.
-    match wall.invert_within(p, reached, wall_foot(band)) {
+    match wall.invert_within(p, reached, wall_foot(band, IMAGE_FOOT)) {
         Ok(found) if found.unsettled.is_empty() => found
             .feet
             .iter()
@@ -1255,7 +1255,7 @@ fn off_every_sheet<T>(read: &Read<'_, T>, wall: &NurbsSurface<T>, band: Band, at
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    wall.invert_within(read.point(at), band.escalate(), wall_foot(band))
+    wall.invert_within(read.point(at), band.escalate(), wall_foot(band, IMAGE_FOOT))
         .is_ok_and(|found| found.feet.is_empty() && found.unsettled.is_empty())
 }
 
@@ -1399,7 +1399,7 @@ where
         .map_or(band.escalate(), |best| mid(best.distance));
     let distance = standoff(wall, p, reached, band);
     let t = read.param(at);
-    crate::ssi::certify::off_wall::<T>(distance, band).map(|limb| ImageRefusal::OffWall {
+    crate::ssi::certify::off_wall(distance, band).map(|limb| ImageRefusal::OffWall {
         t,
         read: Box::new(limb),
         distance,
@@ -1499,7 +1499,11 @@ where
         Stop::Off(limb, uv, reached) => {
             // Lost to another sheet: the inversion reads a foot within
             // the band's far edge (or cannot be asked).
-            let found = wall.invert_within(read.point(stop.at), band.escalate(), wall_foot(band));
+            let found = wall.invert_within(
+                read.point(stop.at),
+                band.escalate(),
+                wall_foot(band, IMAGE_FOOT),
+            );
             let lost_to_a_sheet = found.as_ref().map_or(true, |found| !found.feet.is_empty());
             let every_sheet = found.is_ok_and(|found| found.unsettled.is_empty());
             if lost_to_a_sheet {
@@ -1511,7 +1515,7 @@ where
             }
             let distance = standoff(wall, read.point(stop.at), *reached, band);
             let read =
-                crate::ssi::certify::off_wall::<T>(distance, band).unwrap_or_else(|| limb.clone());
+                crate::ssi::certify::off_wall(distance, band).unwrap_or_else(|| limb.clone());
             ImageRefusal::OffWall {
                 t,
                 read: Box::new(read),
@@ -1553,7 +1557,7 @@ where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
     let why = match settle(read, wall, band, at, (last.uv.x, last.uv.y)) {
-        Ok(foot) => match crate::ssi::certify::off_wall::<T>(foot.standoff, band) {
+        Ok(foot) => match crate::ssi::certify::off_wall(foot.standoff, band) {
             None => return Ok(foot),
             Some(read) => Stop::Off(read, foot.uv, foot.standoff),
         },

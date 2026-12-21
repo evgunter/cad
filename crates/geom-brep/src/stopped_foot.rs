@@ -177,6 +177,42 @@ where
     }
 }
 
+/// Whether `iterate`, pressed against a side of its domain, reads as a
+/// foot there ([`foot_pressed`]): some parameter is at an end of its
+/// domain, every free parameter's along-residual decides zero, and no
+/// end's fall decides positive (into the domain).
+fn pressed<I: Iterate>(iterate: &I, band: Band, row: &'static str) -> bool {
+    let along = iterate.along();
+    along.iter().any(|along| matches!(along, Along::Edge(_)))
+        && along.iter().all(|along| match along {
+            Along::Free(r) => reads(row, *r, band, &[Sign::Zero]),
+            Along::Edge(fall) => !reads(row, *fall, band, &[Sign::Positive]),
+        })
+}
+
+/// `run` read at `band` under `row` as a [`Foot`], an end's fall the band
+/// leaves undecided read as pressed against that end: [`foot`], and
+/// besides it a best iterate at an end of its domain whose free
+/// residuals decide zero and whose falls decide nothing positive. The
+/// reading an inversion of a point the caller holds within the band of
+/// the surface takes (`carrier_image`'s path and cells, the chart foot):
+/// a foot on a side whose distance falls out of the domain by less than
+/// the band's escalation is still that side's foot, where [`foot`]
+/// leaves it unread.
+///
+/// # Errors
+///
+/// As [`foot`].
+pub fn foot_pressed<R: Run>(run: R, band: Band, row: &'static str) -> Result<Foot<R::Iterate>, R>
+where
+    R::Iterate: Clone,
+{
+    match run.best() {
+        Some(best) if pressed(best, band, row) => Ok(Foot(best.clone())),
+        _ => foot(run, band, row),
+    }
+}
+
 /// `run` read at `band` under `row`: its best iterate as a [`FootOn`]
 /// the point (module docs).
 ///

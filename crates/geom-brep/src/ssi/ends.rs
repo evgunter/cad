@@ -799,9 +799,12 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                 let mut level = 0;
                 loop {
                     let carrier = self.graded((end, level), states, fitted.clone())?;
-                    // question-mark: not-a-search — finish images the carrier at each grade of a
-                    //   node end; a foot path that cannot be followed, or an image past its cap, is
-                    //   the candidate's refusal at every grade.
+                    // question-mark: not-a-search — a grade inserts knots into the carrier,
+                    //   evaluation-invariant in ℝ, so every grade's carrier is one curve and a
+                    //   refusal of its image (a foot path not followed, an image past its cap) is
+                    //   that curve's, not the grade's; the grades climb for limb 3's
+                    //   transversality alone, and every other refusal stands at once, as main's
+                    //   `graded` did.
                     let (pa, pb) = self.operands.images(&carrier, self.band)?;
                     let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
                     match certify::certify_located(

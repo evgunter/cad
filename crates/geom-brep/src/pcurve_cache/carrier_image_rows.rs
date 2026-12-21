@@ -684,6 +684,36 @@ fn a_foot_at_a_walls_knot_line_stands_on_the_line() {
     );
 }
 
+/// **A foot where the path crosses a knot line along `v` stands on the
+/// line**: [`a_foot_at_a_walls_knot_line_stands_on_the_line`] on the
+/// wall transposed, so the circle crosses `v = 0.4` at `t = 0.6`. The
+/// image's point at the break is on the line to the bit and the image
+/// certifies, at every ε.
+///
+/// Red against: a break snapped onto its knot line along `u` alone (the
+/// point at the crossing an ulp off `v = 0.4`).
+#[test]
+fn a_foot_at_a_knot_line_along_v_stands_on_the_line() {
+    let wall = split_ring_wall().transposed();
+    let carrier = Curve3::circle(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::new(0.0, 0.0, 1.0),
+        geom_core::Size::fixture(1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+    );
+    let minted = mint::<f64>(FittedLane::<f64>::certified(), &carrier, (0.0, 1.2), &wall);
+    let at_the_line = minted.image.eval(0.6).y;
+    assert!(
+        at_the_line.to_bits() == 0.4_f64.to_bits(),
+        "the image's point at the crossing is on the line v = 0.4: {at_the_line:e}"
+    );
+    assert!(
+        minted.certified.is_ok(),
+        "the image certifies: {:?}",
+        minted.certified
+    );
+}
+
 /// The image's knots and control points, as bits.
 fn bits(image: &NurbsCurve2<f64>) -> Vec<u64> {
     image
@@ -1237,7 +1267,7 @@ fn two_sheets_within_the_band_are_an_ambiguous_branch() {
         .invert_within(
             carrier.eval(0.5),
             band().escalate(),
-            crate::carrier_image::wall_foot(band()),
+            crate::carrier_image::wall_foot(band(), "carrier_image_foot"),
         )
         .unwrap()
         .feet;
@@ -1560,11 +1590,11 @@ fn a_wall_image_stops_display_is_one_sentence() {
 /// under the valley's crease, which hangs twice the band's zero above
 /// it: the crease is a point of another sheet within the band, a foot
 /// the inversion does not read (it is stationary on neither panel) and
-/// reports as unsettled. The image refuses as a foot not read, or (as
-/// it reads on the `1e-6` tolerance row) as the ambiguous branch the
-/// crease owes; the chart foot of the point refuses as unsettled, or
-/// (on that row) reads feet on both the floor and the crease; it is not imaged on the floor as
-/// though the floor were the wall's one sheet there. With the valley a
+/// reports as unsettled. The image refuses as a foot not read, and on
+/// the `1e-6` tolerance row as the ambiguous branch the crease owes; the
+/// chart foot of the point refuses as unsettled, and on that row reads
+/// feet on both the floor and the crease. It is not imaged on the floor
+/// as though the floor were the wall's one sheet there. With the valley a
 /// millimetre up, the line is imaged.
 ///
 /// The crease is a second sheet within the band, so the refusal owed is
@@ -1584,26 +1614,34 @@ fn a_crease_within_the_band_of_the_carriers_sheet_is_not_passed_over() {
     let span = (0.0, 0.8);
     let hung = valley_over_floor(2.0 * band().zero());
     let got = carrier_image(&line, span, &hung, band());
-    assert!(
-        matches!(
-            got,
-            Err(ImageRefusal::Foot { t, .. } | ImageRefusal::AmbiguousBranch { t, .. }) if t == 0.4
-        ),
-        "a crease within the band over the entry: {got:?}"
-    );
     let foot = crate::edge_nurbs::chart_foot(line.eval(0.4), &hung, band());
     let both_sheets = |feet: &[geom_core::Point2<f64>]| {
         feet.iter()
             .any(|f| (f.x - feet[0].x).abs() > 0.1 || (f.y - feet[0].y).abs() > 0.1)
     };
-    assert!(
-        match &foot {
-            Err(crate::PlaneNurbsRefusal::FootPointInconclusive { .. }) => true,
-            Ok(feet) => both_sheets(feet),
-            Err(_) => false,
-        },
-        "the chart foot of a point under the crease: {foot:?}"
-    );
+    // Each reading is keyed to its row, so the two swapping rows is red.
+    if test_utils::kernel_limit::at_row(geom_core::Tol::witness().eps(), &[1e-6]) {
+        assert!(
+            matches!(got, Err(ImageRefusal::AmbiguousBranch { t, .. }) if t == 0.4),
+            "a crease within the band over the entry, on the 1e-6 row: {got:?}"
+        );
+        assert!(
+            matches!(&foot, Ok(feet) if both_sheets(feet)),
+            "the chart foot of a point under the crease, on the 1e-6 row: {foot:?}"
+        );
+    } else {
+        assert!(
+            matches!(got, Err(ImageRefusal::Foot { t, .. }) if t == 0.4),
+            "a crease within the band over the entry: {got:?}"
+        );
+        assert!(
+            matches!(
+                &foot,
+                Err(crate::PlaneNurbsRefusal::FootPointInconclusive { .. })
+            ),
+            "the chart foot of a point under the crease: {foot:?}"
+        );
+    }
     let clear = valley_over_floor(1e-3);
     let image = carrier_image(&line, span, &clear, band())
         .unwrap_or_else(|e| panic!("the valley a millimetre up: {e:?}"));
@@ -1727,8 +1765,9 @@ fn a_carrier_off_a_folded_wall_is_refused_at_its_nearest_sheets_distance() {
 /// reading door reads as a foot on that alone
 /// ([`crate::stopped_foot::foot`]): the path follows the ridge, and the
 /// image still misses it at its cap. On the `1e-12` tolerance row the
-/// door does not read it, and it refuses as a foot not read, as a half
-/// above does. On [`apex_wall`], a line from the
+/// entry's inversion leaves the ridge unsettled (the row reads it), and
+/// the image refuses there as a foot not read, as a half above does. On
+/// [`apex_wall`], a line from the
 /// apex up the triangle's middle is refused beside the apex, where every
 /// `v` is the one point.
 ///
@@ -1749,13 +1788,34 @@ fn a_carrier_along_a_crease_or_through_an_apex_is_a_foot_not_read() {
     let on = carrier_image(&ridge(0.0), (0.0, 0.8), &tent, band());
     assert!(on.is_ok(), "on the ridge: {on:?}");
     let within = carrier_image(&ridge(0.05 * e), (0.0, 0.8), &tent, band());
-    assert!(
-        matches!(
-            within,
-            Err(ImageRefusal::Miss(_) | ImageRefusal::Foot { .. })
-        ),
-        "a twentieth of the band's far edge above the ridge: {within:?}"
-    );
+    // The entry's inversion: at 1e-12 it leaves the ridge unsettled, at
+    // the other rows it settles and the path is followed to its cap.
+    let entry = tent
+        .invert_within(
+            ridge(0.05 * e).eval(0.4),
+            band().escalate(),
+            crate::carrier_image::wall_foot(band(), "carrier_image_foot"),
+        )
+        .unwrap_or_else(|e| panic!("the entry's inversion answers: {e:?}"));
+    if test_utils::kernel_limit::at_row(geom_core::Tol::witness().eps(), &[1e-12]) {
+        assert!(
+            !entry.unsettled.is_empty(),
+            "the entry's inversion leaves the ridge unsettled"
+        );
+        assert!(
+            matches!(within, Err(ImageRefusal::Foot { t, .. }) if t == 0.4),
+            "a twentieth of the band's far edge above the ridge, its entry unsettled: {within:?}"
+        );
+    } else {
+        assert!(
+            entry.unsettled.is_empty(),
+            "the entry's inversion settles: {entry:?}"
+        );
+        assert!(
+            matches!(within, Err(ImageRefusal::Miss(_))),
+            "a twentieth of the band's far edge above the ridge: {within:?}"
+        );
+    }
     let above = carrier_image(&ridge(0.5 * e), (0.0, 0.8), &tent, band());
     assert!(
         matches!(above, Err(ImageRefusal::Foot { .. })),
@@ -1845,7 +1905,7 @@ fn a_miss_at_the_cap_is_refused_inside_the_band() {
     assert!(capped(2, IMAGE_ROUNDS, 10), "the rounds are spent");
     assert!(capped(2, 3, IMAGE_KNOTS - 1), "the knots are spent");
     assert!(!capped(2, 3, IMAGE_KNOTS - 2), "a round within every cap");
-    let refusal = at_cap::<f64>(0.5 * band().zero(), band());
+    let refusal = at_cap(0.5 * band().zero(), band());
     assert!(
         matches!(
             refusal,
@@ -2062,4 +2122,76 @@ fn a_carrier_rising_under_a_crease_is_off_its_sheet_with_the_others_unread() {
         panic!("off the floor under the crease, the crease unread: {got:?}")
     };
     assert!(t > 0.0, "refused rising towards the crease: t = {t:e}");
+}
+
+/// **The wall's runs read pressed against a side only where they are a
+/// foot there** ([`crate::carrier_image::wall_foot`]). A best iterate on
+/// a side of the rectangle whose free residual decides zero and whose
+/// fall out of the rectangle reads in the band (between the band's zero
+/// and its escalation) is the side's foot, which the reading door leaves
+/// unread; one whose fall decides into the rectangle, or whose free
+/// residual is not zero, is no foot, whatever stopped its run.
+///
+/// Red against: a reader that takes any best iterate on a side as its
+/// foot (the 5 m iterate with a free residual of 2 reads as a foot), and
+/// one that reads a side's foot only through the door (the in-band fall
+/// is left unread).
+#[test]
+fn a_run_pressed_on_a_side_is_a_foot_only_where_it_stands_still_there() {
+    use geom::{Along, ProjectionStop, SurfaceProjection, SurfaceProjectionRun};
+    let band = band();
+    let in_band = 0.5 * (band.zero() + band.escalate());
+    let run = |distance: f64, along: [Along<f64>; 2], stop: ProjectionStop| SurfaceProjectionRun {
+        stop,
+        iterations: 3,
+        best: Some(SurfaceProjection {
+            u: 0.0,
+            v: 0.5,
+            foot: Point3::new(0.0, 0.5, 0.0),
+            distance,
+            along,
+        }),
+    };
+    let reads = crate::carrier_image::wall_foot(band, "carrier_image_foot");
+    let pressed = run(
+        1e-3,
+        [Along::Edge(-in_band), Along::Free(0.0)],
+        ProjectionStop::Zero,
+    );
+    assert!(
+        crate::stopped_foot::foot(pressed, band, "carrier_image_foot").is_err(),
+        "the fixture: the door leaves an in-band fall unread"
+    );
+    assert!(
+        reads(pressed).is_some(),
+        "a fall out of the side in the band is its foot"
+    );
+    for (what, no_foot) in [
+        (
+            "a fall into the rectangle and a free residual, its budget spent",
+            run(
+                5.0,
+                [Along::Edge(1.0), Along::Free(2.0)],
+                ProjectionStop::Budget,
+            ),
+        ),
+        (
+            "a fall into the rectangle",
+            run(
+                5.0,
+                [Along::Edge(1.0), Along::Free(0.0)],
+                ProjectionStop::Degenerate,
+            ),
+        ),
+        (
+            "a free residual beside a fall out of the side",
+            run(
+                1e-3,
+                [Along::Edge(-1.0), Along::Free(0.149)],
+                ProjectionStop::Repeat,
+            ),
+        ),
+    ] {
+        assert!(reads(no_foot).is_none(), "{what} is no foot");
+    }
 }

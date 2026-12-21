@@ -1299,44 +1299,62 @@ const CHART_IMAGE_HULL: HullArm = HullArm {
 /// it** at a break where the miss is the image's
 /// ([`SsiLimb::ImageMiss`], [`CHART_IMAGE_HULL`]'s value). `miss` is the
 /// largest the image sampled midway between its feet: a reading, not a
-/// bound. The refusal carries what the classifier saw of it:
-/// [`SsiError::CertificateLimb`] where it decides (past the band, or
-/// within it: the image is refused past its cap either way), and
+/// bound. The image is refused past its cap whatever the reading says,
+/// so this only names the refusal: [`SsiError::CertificateLimb`] where
+/// the reading decides (past the band, or within it), and
 /// [`SsiError::CertificateEscalated`] in the band.
-pub(crate) fn image_miss<T: Decide>(miss: f64, band: Band) -> SsiError {
+///
+/// The reading is read off the log (ledger row F56,
+/// `docs/predicate-dimension-audit.md`), under its own name and not limb
+/// 2's (`ssi_hull_value_chart`): it states nothing, the refusal being
+/// made already, and logged it would put a verdict, or an escalation,
+/// beside the certificate's own, as F21's tell would.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, refusal (ledger row F56): the wall image's miss only names the refusal the image has already made"
+)]
+pub(crate) fn image_miss(miss: f64, band: Band) -> SsiError {
     let limb = CHART_IMAGE_HULL.value_limb;
-    match decide_reported(
-        CHART_IMAGE_HULL.value,
-        // from_computed: owed(a-bound-a-sym-identity-is-proved-over-has-no-allowance-spelling) — image_miss:
-        //   a wall image's measured miss hulled into T for limb 2's decision on it
-        Margin::of(T::from_computed(miss)),
-        band,
-    ) {
-        Ok(Decided { margin, .. }) => SsiError::CertificateLimb { limb, margin },
+    match geom_core::k_stats::check_unlogged(WALL_IMAGE_MISS, miss, band, "F56") {
+        Ok(_) => SsiError::CertificateLimb {
+            limb,
+            margin: geom_core::MarginDiag::value(miss),
+        },
         Err(cause) => SsiError::CertificateEscalated { limb, cause },
     }
 }
 
+/// The name [`image_miss`]'s reading is read under, off the log (F56).
+pub(crate) const WALL_IMAGE_MISS: &str = "ssi_wall_image_miss";
+
+/// The name [`off_wall`]'s reading is read under, off the log (F57).
+pub(crate) const WALL_IMAGE_OFF_WALL: &str = "ssi_wall_image_off_wall";
+
 /// **Whether a carrier's point stands off a wall past the band**, as
-/// limb 1 reads a foot ([`SsiLimb::OnLocus`], the predicate limb 1's own
-/// re-projection decides at): `distance` is the carrier's distance from
-/// its foot on the wall. `None` where the band holds it, decided zero or
-/// read in the band, which limb 1 then says of the image; the refusal
-/// where it is decided past the band, or is no number.
-pub(crate) fn off_wall<T: Decide>(distance: f64, band: Band) -> Option<SsiError> {
+/// limb 1 reads a foot ([`SsiLimb::OnLocus`]): `distance` is the
+/// carrier's distance from its foot on the wall. `None` where the band
+/// holds it, decided zero or read in the band, which limb 1 then says of
+/// the image; the refusal where it is decided past the band, or is no
+/// number.
+///
+/// A steering read, off the log (ledger row F57,
+/// `docs/predicate-dimension-audit.md`), under its own name and not limb
+/// 1's (`ssi_on_locus_foot`): it chooses where the image's path goes and
+/// whether the image is attempted, and limb 1 decides the image's feet
+/// again on the certificate's own predicate. A reading in the band goes
+/// on, and limb 1's own reading is the one a node keeps.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F57): a steering read of the image's path, which limb 1 decides again on the image's feet"
+)]
+pub(crate) fn off_wall(distance: f64, band: Band) -> Option<SsiError> {
     let limb = SsiLimb::OnLocus;
-    match decide_reported(
-        "ssi_on_locus_foot",
-        // from_computed: owed(a-bound-a-sym-identity-is-proved-over-has-no-allowance-spelling) — off_wall:
-        //   a wall image's foot distance from its carrier hulled into T for limb 1's
-        //   decision on it
-        Margin::of(T::from_computed(distance)),
-        band,
-    ) {
-        Ok(Decided {
-            sign: Sign::Zero, ..
-        }) => None,
-        Ok(Decided { margin, .. }) => Some(SsiError::CertificateLimb { limb, margin }),
+    match geom_core::k_stats::check_unlogged(WALL_IMAGE_OFF_WALL, distance, band, "F57") {
+        Ok(Sign::Zero) => None,
+        Ok(_) => Some(SsiError::CertificateLimb {
+            limb,
+            margin: geom_core::MarginDiag::value(distance),
+        }),
         Err(cause) if cause.margin.is_invalid() => {
             Some(SsiError::CertificateEscalated { limb, cause })
         }
@@ -4215,6 +4233,54 @@ mod tests {
             breaks,
             spans,
             data: (),
+        }
+    }
+
+    /// **A wall image's miss and standoff readings are read off the log**
+    /// (ledger rows F56 and F57): decided zero, in the band, past it and
+    /// as no number, neither leaves a verdict or an escalation on the
+    /// enclosing log, and each still answers as its doc says: the miss
+    /// names the refusal by the reading (`CertificateLimb` where it
+    /// decides, `CertificateEscalated` in the band); the standoff passes
+    /// a foot the band holds, in the band included, and refuses one past
+    /// it or no number. Red where either reads on a logged door.
+    #[test]
+    #[allow(clippy::unwrap_used, clippy::panic)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, assertion: the row reads the log a reading leaves, held as a value"
+    )]
+    fn a_wall_images_miss_and_standoff_readings_are_off_the_log() {
+        use super::{SsiError, SsiLimb, image_miss, off_wall};
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let in_band = 0.5 * (band.zero() + band.escalate());
+        for (x, miss_decides, passes) in [
+            (0.0, true, true),
+            (in_band, false, true),
+            (10.0 * band.escalate(), true, false),
+            (f64::NAN, false, false),
+        ] {
+            let ((miss, off), log) =
+                geom_core::k_stats::detached(|| (image_miss(x, band), off_wall(x, band)));
+            let log = log.recorded();
+            assert!(
+                log.verdicts.is_empty() && log.escalations.is_empty(),
+                "{x:e}: the readings leave {:?} and {:?} on the log",
+                log.verdicts,
+                log.escalations
+            );
+            match miss {
+                SsiError::CertificateLimb {
+                    limb: SsiLimb::ImageMiss,
+                    ..
+                } => assert!(miss_decides, "{x:e}: the miss decided"),
+                SsiError::CertificateEscalated {
+                    limb: SsiLimb::ImageMiss,
+                    ..
+                } => assert!(!miss_decides, "{x:e}: the miss read in the band"),
+                other => panic!("{x:e}: the miss names {other:?}"),
+            }
+            assert_eq!(off.is_none(), passes, "{x:e}: the standoff reads {off:?}");
         }
     }
 

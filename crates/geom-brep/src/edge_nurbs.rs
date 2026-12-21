@@ -3565,11 +3565,7 @@ where
         geom_core::scalar_map::Reads::bracket_middles(wall),
         Point3::new(mid(point.x), mid(point.y), mid(point.z)),
     );
-    let reads = |run| {
-        crate::stopped_foot::foot(run, band, "chart_foot")
-            .ok()
-            .map(crate::stopped_foot::Foot::into_iterate)
-    };
+    let reads = crate::carrier_image::wall_foot(band, "chart_foot");
     let Ok(found) = wall.invert_within(point, band.escalate(), reads) else {
         return Err(unsettled);
     };

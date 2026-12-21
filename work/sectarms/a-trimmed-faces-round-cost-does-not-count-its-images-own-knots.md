@@ -4,6 +4,7 @@ kind: issue
 title: A trimmed face's round cost does not count its image's own knots
 status: open
 opened: 2026-12-10
+priority: P0
 ---
 
 
@@ -80,3 +81,10 @@ this site the largest holder; main stops in 22 s. Main has since
 refined point knots in place (`plan_inputs::refine_in_place`), an
 insertion costing the degree and not the row, and PR 7537 takes that
 in its merge of main.
+
+**2026-12-21, banded P0.** The tour's lily wall 8 (the lofted leaf
+grown out of the stem's torus) builds at ε = 1e-12 on PR 7537 and stops
+at its result's volume on this limit: a leaf wall's face lies under a
+trim image past `TRIM_IMAGE_SPANS`. The join is one of
+`work/splice/curved-demo-joins-build.md`'s stops, a P0 row, and a
+blocker takes the band of what waits on it.

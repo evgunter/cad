@@ -54,8 +54,8 @@ use geom_core::Tol;
 use topo::AtRestBody;
 
 use crate::common::op_census::{
-    COARSE, ONE_OP, PARTS, Rows, Run, Stops, Unmeasured, assert_one_meet, at_1e_12, band,
-    kernel_invariant, measure, names_its_own_face, result_volume, runs,
+    COARSE, PARTS, Rows, Run, Stops, Unmeasured, assert_one_meet, at_1e_12, band, kernel_invariant,
+    measure, names_its_own_face, result_volume, runs,
 };
 use crate::common::torus_walls::vessel_cavity;
 use sweep::test_support::{finished, loft_prism, lofted_cylinder};
@@ -169,6 +169,7 @@ fn census(
         if ops.is_empty() {
             continue;
         }
+        pins.ran(&case(p));
         let (x, y, z) = p.brick;
         let brick = finished("the brick", brick_with_fresh_keys::<f64>(x, y, z, tol), tol);
         assert!(
@@ -183,7 +184,7 @@ fn census(
             pair,
             keep,
             got,
-        } in runs(operand, &brick, ops)
+        } in runs(&case(p), operand, &brick, ops)
         {
             let line = format!("{name} / {} / {op}: ", p.name);
             match got {
@@ -420,46 +421,8 @@ mod a_slab_through_the_lofted_cylinders_wall {
     }
 }
 
-/// At ε 1e-12 only, one row per op ([`ONE_OP`]) of each of
-/// [`DEAR_AT_1E_12`]: each builds its op's two operands and that op.
-macro_rules! one_op_rows {
-    ($($module:ident => $case:expr;)*) => {$(
-        mod $module {
-            use super::{ONE_OP, Rows, all_three, at_1e_12};
-            fn one(ops: &'static [&'static str]) {
-                if at_1e_12() {
-                    all_three(&Rows::Part { case: $case, ops });
-                }
-            }
-            #[test]
-            fn o_meet_b() {
-                one(ONE_OP[0]);
-            }
-            #[test]
-            fn b_meet_o() {
-                one(ONE_OP[1]);
-            }
-            #[test]
-            fn o_union_b() {
-                one(ONE_OP[2]);
-            }
-            #[test]
-            fn b_union_o() {
-                one(ONE_OP[3]);
-            }
-            #[test]
-            fn o_less_b() {
-                one(ONE_OP[4]);
-            }
-            #[test]
-            fn b_less_o() {
-                one(ONE_OP[5]);
-            }
-        }
-    )*};
-}
-
-one_op_rows! {
+crate::common::op_census::one_op_rows! {
+    all_three;
     a_slab_through_the_lofted_cylinders_wall_at_1e_12 => super::DEAR_AT_1E_12[0];
     a_slab_through_the_loft_prisms_walls_at_1e_12 => super::DEAR_AT_1E_12[1];
 }

@@ -56,8 +56,8 @@ use sweep::test_support::{
 use topo::{AtRestBody, BooleanResult, SolidContainment};
 
 use crate::common::op_census::{
-    COARSE, ONE_OP, PARTS, Rows, Run, Stops, Unmeasured, assert_one_meet, at_1e_12, band,
-    kernel_invariant, result_volume, runs, six_runs,
+    COARSE, PARTS, Rows, Run, Stops, Unmeasured, assert_one_meet, at_1e_12, band, kernel_invariant,
+    result_volume, runs, six_runs,
 };
 
 fn tol() -> Tol {
@@ -219,11 +219,12 @@ fn case(
     if ops.is_empty() {
         return Vec::new();
     }
+    pins.ran(name);
     let (lo, hi) = sample_box([o, b]);
     let pts = samples(lo, hi);
     let mut lines = Vec::new();
     let mut implied: Vec<(&str, f64, f64)> = Vec::new();
-    for Run { op, keep, got, .. } in runs(o, b, ops) {
+    for Run { op, keep, got, .. } in runs(name, o, b, ops) {
         let line = format!("{name} / {op}: ");
         match got {
             Err(e) => {
@@ -408,16 +409,22 @@ const DEAREST: [&str; 3] = [
     "lofted cylinder × a slab through every wall",
 ];
 
-/// The cases that run one op per row at ε 1e-12 ([`at_1e_12`]), where
-/// one op of theirs alone takes many minutes: [`DEAREST`], and two whose
-/// ops at 1e-12 take four to thirty minutes each, most of them to refuse
+/// The cases that run one op per row at ε 1e-12 ([`at_1e_12`]), so
+/// that the light row stays inside the nightly cap: [`DEAREST`], whose
+/// ops at 1e-12 take one to two minutes each, two more of the lofted
+/// cylinder's and the loft prism's that take twenty to thirty seconds
+/// each, and the wavy loft's slab and brick, whose ops took about two
+/// and a half and one and a quarter minutes each, half the light row's
+/// time between them
 /// (`work/sectarms/the-lofted-cylinders-cut-booleans-take-minutes-each-at-eps-1e-12.md`).
-const DEAR_AT_1E_12: [&str; 5] = [
+const DEAR_AT_1E_12: [&str; 7] = [
     DEAREST[0],
     DEAREST[1],
     DEAREST[2],
     "loft prism × a slab through every wall",
     "lofted cylinder × a lofted cylinder across the wall",
+    "wavy loft × a slab through every wall",
+    "wavy loft × a brick across the wall",
 ];
 
 /// Every op of every case of the loft prism, the wavy loft and the
@@ -460,51 +467,15 @@ macro_rules! dearest_rows {
     )*};
 }
 
-/// At ε 1e-12 only, one row per op ([`ONE_OP`]) of each of
-/// [`DEAR_AT_1E_12`]: each builds its op's two operands and that op.
-macro_rules! one_op_rows {
-    ($($module:ident => $case:expr;)*) => {$(
-        mod $module {
-            use super::{ONE_OP, Rows, at_1e_12, census};
-            fn one(ops: &'static [&'static str]) {
-                if at_1e_12() {
-                    census(&Rows::Part { case: $case, ops });
-                }
-            }
-            #[test]
-            fn o_meet_b() {
-                one(ONE_OP[0]);
-            }
-            #[test]
-            fn b_meet_o() {
-                one(ONE_OP[1]);
-            }
-            #[test]
-            fn o_union_b() {
-                one(ONE_OP[2]);
-            }
-            #[test]
-            fn b_union_o() {
-                one(ONE_OP[3]);
-            }
-            #[test]
-            fn o_less_b() {
-                one(ONE_OP[4]);
-            }
-            #[test]
-            fn b_less_o() {
-                one(ONE_OP[5]);
-            }
-        }
-    )*};
-}
-
-one_op_rows! {
+crate::common::op_census::one_op_rows! {
+    census;
     a_brick_across_the_lofted_cylinders_wall_at_1e_12 => super::DEAR_AT_1E_12[0];
     a_rod_across_the_lofted_cylinders_wall_at_1e_12 => super::DEAR_AT_1E_12[1];
     a_slab_through_the_lofted_cylinders_wall_at_1e_12 => super::DEAR_AT_1E_12[2];
     a_slab_through_the_loft_prisms_walls_at_1e_12 => super::DEAR_AT_1E_12[3];
     a_lofted_cylinder_across_the_lofted_cylinders_wall_at_1e_12 => super::DEAR_AT_1E_12[4];
+    a_slab_through_the_wavy_lofts_walls_at_1e_12 => super::DEAR_AT_1E_12[5];
+    a_brick_across_the_wavy_lofts_wall_at_1e_12 => super::DEAR_AT_1E_12[6];
 }
 
 dearest_rows! {

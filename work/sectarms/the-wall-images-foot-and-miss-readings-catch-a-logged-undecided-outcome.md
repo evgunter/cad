@@ -2,8 +2,11 @@
 id: the-wall-images-foot-and-miss-readings-catch-a-logged-undecided-outcome
 kind: issue
 title: The wall image's foot and miss readings catch a logged undecided outcome
-status: open
+status: closed
 opened: 2026-12-21
+closed: 2026-12-21
+pr: 7537
+branch: sectarms/one-image-function
 ---
 
 
@@ -31,3 +34,14 @@ What it needs: `image_miss` hands its refusal out as a propagated `Err`
 (`check_unlogged`, with its row in `docs/predicate-dimension-audit.md`)
 as structure the image's certificate decides again at limb 1. Until
 then the gate is red on the branch.
+
+**Closed in PR 7537's fifth fix pass.** Both readings take
+`k_stats::check_unlogged` at `f64`, each under a name of its own
+(`ssi_wall_image_miss`, `ssi_wall_image_off_wall`) and not the
+certificate's, with a ledger row each in
+`docs/predicate-dimension-audit.md`: F56 (`image_miss`, F21's shape: it
+names a refusal already made) and F57 (`off_wall`, a steering read
+limb 1 decides again). The gate is green; the row
+`ssi::certify::tests::a_wall_images_miss_and_standoff_readings_are_off_the_log`
+holds both off the log. The `from_computed` sites went with the lift
+into `T`.

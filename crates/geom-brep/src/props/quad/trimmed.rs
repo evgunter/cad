@@ -3079,7 +3079,8 @@ mod tests {
     /// `0.175`.
     ///
     /// Red against reading `ℓ` at the chord's low end unclamped, which
-    /// rounds to `−5.6e-17` and asks the hull below the chart.
+    /// rounds to `−5.6e-17` and asks the hull below the chart, and against
+    /// an enclosure that holds the area only by being wide.
     #[test]
     fn a_near_vertical_chords_area_is_read_inside_the_chart() {
         let inside = |r: ParamRange| r.start() >= 0.0 && r.end() <= 1.0;
@@ -3114,6 +3115,11 @@ mod tests {
         assert!(
             area.is_certified() && area.lo() <= 0.175 + 1e-12 && area.hi() >= 0.175 - 1e-12,
             "the triangle's area: {area:?}"
+        );
+        assert!(
+            area.hi() - area.lo() <= 1e-12,
+            "the triangle's area is read to its rounding, not across the chart: {area:?}, {:e} wide",
+            area.hi() - area.lo()
         );
     }
 

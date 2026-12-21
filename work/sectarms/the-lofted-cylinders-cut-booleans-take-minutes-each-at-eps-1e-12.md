@@ -1,7 +1,7 @@
 ---
 id: the-lofted-cylinders-cut-booleans-take-minutes-each-at-eps-1e-12
 kind: issue
-title: At eps 1e-12 one boolean of the lofted cylinder against a part across its wall, or of the loft prism against a slab, takes six to ninety minutes
+title: At eps 1e-12 one boolean of a spline operand against a part across its wall takes twenty seconds to over two minutes
 status: open
 opened: 2026-12-15
 priority: P2
@@ -9,76 +9,52 @@ cost: M
 ---
 
 
-At ε 1e-12 the two spline censuses' dearest cases cost minutes to an
-hour and a half per op, where main's whole subtract census at 1e-12 takes
-745 s. The time is a performance defect: a user who asks for one of
-these booleans at a fine ε waits as long. The census rows run these cases
-one op per row at 1e-12, in the slow set, so only the nightly runs them
-(`crates/sweep/tests/spline_subtract_intersect_census.rs`
+At ε 1e-12 the two spline censuses' dearest cases cost twenty seconds
+to over two minutes per op, where main's whole subtract census at 1e-12
+takes 745 s. The time is a performance defect: a user who asks for one
+of these booleans at a fine ε waits as long. The census rows run these
+cases one op per row at 1e-12, in the slow set, so only the nightly
+runs them (`crates/sweep/tests/spline_subtract_intersect_census.rs`
 `DEAR_AT_1E_12`, `crates/sweep/tests/spline_spiric_operands.rs`
 `DEAR_AT_1E_12`, `crates/sweep/tests/common/op_census.rs` `at_1e_12`).
-Even one op per row, several of the measured ops below run past the
-nightly's 30-minute per-test cap (`.config/nextest-nightly.toml`) on
-this box. A hosted runner is faster, but whether they fit there is not
-yet known.
+Every one-op row runs well inside the nightly's 30-minute per-test cap
+(`.config/nextest-nightly.toml`), and so does the subtract census's
+light row of the rest at 1e-12 (196 s).
 
 ## Per op, at ε 1e-12
 
-Measured on PR 7537's branch (2026-12-15), libraries at opt-level 2 and
-the sweep test crate at 0, on a shared four-core box at load 11 to 27.
-Each figure is build + check (the check measures the result to the
-resolution). "Refused" means the op refuses typed, as its pin says.
+Measured on PR 7537's branch after its stacked cost PR (9425) merged,
+at opt-level 2 (the nightly's), one row per process, on a shared
+four-core box at load 2 to 4.5 (2026-12-21). Each figure is the row's
+whole time: its operands, its op's build and the check that measures
+the result to the resolution.
 
-- **lofted cylinder / slab through the wall** (spiric census), one op
-  per process:
-  - O∩B: 3586 + 567 s
-  - B∩O: 1781 + 215 s
-  - B∪O: 2300 + 2642 s
-  - O∖B: 2658 + 2525 s
-  - B∖O: 2035 + 139 s
-  - O∪B: not measured
-- **lofted cylinder × a brick across the wall** (subtract census):
-  - O∩B: 1206 + 356 s
-  - O∪B: past 1500 s, measured after an O∩B prefix of about 1500 s,
-    killed at 3000 s
-  - the other ops: not measured one by one; the four-part rows each
-    passed 2400 s
-- **lofted cylinder × a cylinder rod across the wall**: the four-part
-  rows each passed 2400 s; O∩B on its own is past 12 min and still
-  running at filing
-- **lofted cylinder × a slab through every wall**: O∩B's build alone
-  took 2621 s; its check was still running when the process was stopped
-- **loft prism × a slab through every wall** (subtract census), builds
-  only; each check takes seconds:
-  - O∪B: 400 s, refused
-  - B∪O: 387 s, refused
-  - O∩B: 347 s
-  - B∩O: 500 s
-  - O∖B: 418 s, refused
-  - B∖O: 436 s
-- **loft prism / slab through the walls** (spiric census):
-  - O∪B: 314 s, refused
-  - B∪O: 399 s, refused
-  - O∩B: 398 s
-  - B∩O: 353 s
-  - O∖B: 494 s, refused
-  - B∖O: 427 s
-- **lofted cylinder × a lofted cylinder across the wall** (subtract
-  census): all six refuse, but only after 601, 944, 1812, 368, 239 and
-  138 s (O∪B, B∪O, O∩B, B∩O, O∖B, B∖O)
+- **lofted cylinder × a slab through every wall** (subtract census):
+  109–124 s per op
+- **lofted cylinder / slab through the wall** (spiric census): 100–109 s
+  per op
+- **lofted cylinder × a cylinder rod across the wall**: 50–67 s per op
+- **lofted cylinder × a brick across the wall**: 57–70 s per op
+- **lofted cylinder × a lofted cylinder across the wall**: 20–29 s per op
+- **loft prism × a slab through every wall** (subtract census): 24–31 s
+  per op; the spiric census's loft prism / slab through the walls: 23–24 s
+- **wavy loft × a slab through every wall**: WAVY_SLAB
+- **wavy loft × a brick across the wall**: WAVY_BRICK
 
-- **wavy loft × a brick across the wall** (subtract census): O∪B
-  refuses after 1010 s. This case is not yet in `DEAR_AT_1E_12`. The
-  1e-12 walk of the subtract light row was stopped here, so the cases
-  after it (the rest of the wavy loft's and the saddle's) are not
-  measured at 1e-12.
+The two wavy loft cases joined `DEAR_AT_1E_12` on 2026-12-21. In the
+subtract light row at 1e-12 they took 935 s and 467 s of its 1662 s, so
+the row of the rest outran the cap some nights; without them it runs in
+196 s. Every other case of the light rows takes at most 75 s at 1e-12
+(the lofted cylinder × a lofted cylinder stacked on its cap; the
+saddle × its tangent half-space takes 28 s; the rest under 3 s).
 
-Every other case measured takes seconds per op at 1e-12, so it stays
-in the light rows.
+Before PR 9425 the same ops took six to ninety minutes each (this
+item's first figures, 2026-12-15, at load 11 to 27), most of it in the
+trimmed lane's first-round area pass, described below.
 
-## Where the time goes
+## Where the time went, before PR 9425
 
-Read from gdb stack samples taken every 60 s:
+Read from gdb stack samples taken every 60 s, on 2026-12-15:
 
 - **O∩B's build**, in its seam's certification: `zip_seam` →
   `fuse_by_joint` → `kev_describing` → `certify_rebased_run` →
@@ -108,6 +84,12 @@ things leave it unbounded:
   doc, `:521`);
 - `SignCertificate::at_round_zero` asks its budget only after the round
   is spent (`crates/topo/src/props.rs:1353`).
+
+Since PR 9425 a face whose `General` trim image holds more spans than
+`TRIM_IMAGE_SPANS` refuses its measure typed (`QuadratureUnsupported`)
+instead of running that round; that a round's cost does not count its
+images' own knots is
+`work/sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots.md`.
 
 The one image function's images (`crates/geom-brep/src/carrier_image.rs`)
 take a knot wherever their miss passes a sixteenth of the band

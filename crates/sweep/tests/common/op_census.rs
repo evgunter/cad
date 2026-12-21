@@ -55,9 +55,14 @@ pub enum Stops {
 /// the day its result is measured to the band. Each census holds its own
 /// table and asks [`Unmeasured::all_read`] at its end, so a pin whose
 /// name no result of this row carries is red too.
+///
+/// It also keeps the cases the row ran ([`Unmeasured::ran`]), which
+/// [`Unmeasured::all_read_of`] holds to the row's [`Rows`], so a row
+/// that ran nothing, a misspelt case name, is red.
 pub struct Unmeasured {
     cells: &'static [(&'static str, &'static [f64], Stops)],
     read: std::cell::RefCell<Vec<bool>>,
+    ran: std::cell::RefCell<Vec<String>>,
 }
 
 impl Unmeasured {
@@ -66,7 +71,13 @@ impl Unmeasured {
         Self {
             cells,
             read: std::cell::RefCell::new(vec![false; cells.len()]),
+            ran: std::cell::RefCell::new(Vec::new()),
         }
+    }
+
+    /// Records that the row ran the case `case` (some op of it).
+    pub fn ran(&self, case: &str) {
+        self.ran.borrow_mut().push(case.to_owned());
     }
 
     /// How the result `what` stops at this row, if it is pinned at it.
@@ -88,11 +99,14 @@ impl Unmeasured {
 
     /// [`Self::all_read`] over the pins a census row runs ([`Rows`]): a
     /// row that runs part of a census answers for the pins of that part.
+    /// And the row ran what it names ([`Rows::assert_ran`]).
     ///
     /// # Panics
     ///
-    /// Where a pin of `rows` at this row named no result the census read.
+    /// Where a pin of `rows` at this row named no result the census read,
+    /// or the row did not run what it names.
     pub fn all_read_of(&self, rows: &Rows) {
+        rows.assert_ran(&self.ran.borrow());
         let eps = Tol::witness().eps();
         let read = self.read.borrow();
         for (&(cell, at, _), &was) in self.cells.iter().zip(read.iter()) {
@@ -171,6 +185,32 @@ impl Rows {
         }
     }
 
+    /// **The row ran what it names**, `ran` being the cases it ran: a
+    /// part row its one case, a row of named cases each of them, and any
+    /// other row at least one case. A row a census skips at this ε (a
+    /// part row at 1e-12, a one-op row elsewhere) never calls a census,
+    /// so this holds every row at the ε it is meant for.
+    ///
+    /// # Panics
+    ///
+    /// Where it did not: a case name no case of the census carries runs
+    /// nothing, and would pass having built nothing.
+    pub fn assert_ran(&self, ran: &[String]) {
+        let eps = Tol::witness().eps();
+        let named: &[&str] = match self {
+            Rows::Part { case, .. } => core::slice::from_ref(case),
+            Rows::Cases { whole, .. } => whole,
+            Rows::All => &[],
+        };
+        for case in named {
+            assert!(
+                ran.iter().any(|r| r == case),
+                "{case}: the row names it, and ran no case of that name at ε = {eps:e}"
+            );
+        }
+        assert!(!ran.is_empty(), "the row ran no case at ε = {eps:e}");
+    }
+
     /// Whether this row runs the op `op` of `case` (any op, where `op` is
     /// empty).
     pub fn runs(&self, case: &str, op: &str) -> bool {
@@ -184,8 +224,8 @@ impl Rows {
 }
 
 /// Whether this run is the ε 1e-12 row. There a census's dearest cases
-/// run one op per row, because one op of theirs alone takes tens of
-/// minutes
+/// run one op per row, because their six ops together take minutes and
+/// the light row of the rest would otherwise outrun the nightly cap
 /// (`work/sectarms/the-lofted-cylinders-cut-booleans-take-minutes-each-at-eps-1e-12.md`).
 pub fn at_1e_12() -> bool {
     test_utils::kernel_limit::at_row(Tol::witness().eps(), &[1e-12])
@@ -194,6 +234,50 @@ pub fn at_1e_12() -> bool {
 /// Each op alone, as one-op parts ([`Rows::Part`]): [`SIX`]' names in
 /// the order of the rows that run them at ε 1e-12.
 pub const ONE_OP: [&[&str]; 6] = [&["O∩B"], &["B∩O"], &["O∪B"], &["B∪O"], &["O∖B"], &["B∖O"]];
+
+/// **At ε 1e-12 only, one row per op** ([`ONE_OP`]) of each case named,
+/// each row its own `#[test]` that builds its op's two operands and that
+/// op through `$census`, a census's runner of one [`Rows`]: the rows a
+/// census's dearest cases take where one op of theirs alone is dear.
+/// Elsewhere each row runs nothing, its case being another row's.
+macro_rules! one_op_rows {
+    ($census:ident; $($module:ident => $case:expr;)*) => {$(
+        mod $module {
+            use super::$census;
+            use $crate::common::op_census::{ONE_OP, Rows, at_1e_12};
+            fn one(ops: &'static [&'static str]) {
+                if at_1e_12() {
+                    $census(&Rows::Part { case: $case, ops });
+                }
+            }
+            #[test]
+            fn o_meet_b() {
+                one(ONE_OP[0]);
+            }
+            #[test]
+            fn b_meet_o() {
+                one(ONE_OP[1]);
+            }
+            #[test]
+            fn o_union_b() {
+                one(ONE_OP[2]);
+            }
+            #[test]
+            fn b_union_o() {
+                one(ONE_OP[3]);
+            }
+            #[test]
+            fn o_less_b() {
+                one(ONE_OP[4]);
+            }
+            #[test]
+            fn b_less_o() {
+                one(ONE_OP[5]);
+            }
+        }
+    )*};
+}
+pub(crate) use one_op_rows;
 
 /// How far a volume `v` may read from its oracle beyond the brackets.
 pub fn band(v: f64) -> f64 {
@@ -292,37 +376,59 @@ pub struct Run<'a> {
 }
 
 /// The six ops of `o` and `b`: ∪, ∩ and ∖, each in both operand orders.
-pub fn six_runs<'a>(o: &'a AtRestBody<f64>, b: &'a AtRestBody<f64>) -> Vec<Run<'a>> {
-    runs(o, b, &SIX)
+pub fn six_runs<'a>(
+    o: &'a AtRestBody<f64>,
+    b: &'a AtRestBody<f64>,
+) -> impl Iterator<Item = Run<'a>> {
+    runs("", o, b, &SIX)
 }
 
 /// The ops of `o` and `b` that `ops` names ([`SIX`]' names), in its
-/// order.
+/// order, each run when the iterator reaches it. Each op's time goes to
+/// stderr as it ends, under `case` ([`timed`]), so a row stopped by its
+/// time limit still says where the time went.
 ///
 /// # Panics
 ///
 /// At a name that is none of the six.
-pub fn runs<'a>(o: &'a AtRestBody<f64>, b: &'a AtRestBody<f64>, ops: &[&str]) -> Vec<Run<'a>> {
+pub fn runs<'a, 'n>(
+    case: &'n str,
+    o: &'a AtRestBody<f64>,
+    b: &'a AtRestBody<f64>,
+    ops: &'n [&'static str],
+) -> impl Iterator<Item = Run<'a>> + 'n
+where
+    'a: 'n,
+{
     let t = Tol::witness();
-    ops.iter()
-        .map(|&name| {
-            let (op, pair, keep, got) = match name {
-                "O∪B" => ("O∪B", [o, b], Keep::Union, topo::union(o, b, t)),
-                "B∪O" => ("B∪O", [b, o], Keep::Union, topo::union(b, o, t)),
-                "O∩B" => ("O∩B", [o, b], Keep::Meet, topo::intersect(o, b, t)),
-                "B∩O" => ("B∩O", [b, o], Keep::Meet, topo::intersect(b, o, t)),
-                "O∖B" => ("O∖B", [o, b], Keep::OLessB, topo::subtract(o, b, t)),
-                "B∖O" => ("B∖O", [b, o], Keep::BLessO, topo::subtract(b, o, t)),
-                other => panic!("no op is named {other}"),
-            };
-            Run {
-                op,
-                pair,
-                keep,
-                got,
-            }
-        })
-        .collect()
+    ops.iter().map(move |&name| {
+        let (op, pair, keep, got) = timed(&format!("{case} / {name}"), || match name {
+            "O∪B" => ("O∪B", [o, b], Keep::Union, topo::union(o, b, t)),
+            "B∪O" => ("B∪O", [b, o], Keep::Union, topo::union(b, o, t)),
+            "O∩B" => ("O∩B", [o, b], Keep::Meet, topo::intersect(o, b, t)),
+            "B∩O" => ("B∩O", [b, o], Keep::Meet, topo::intersect(b, o, t)),
+            "O∖B" => ("O∖B", [o, b], Keep::OLessB, topo::subtract(o, b, t)),
+            "B∖O" => ("B∖O", [b, o], Keep::BLessO, topo::subtract(b, o, t)),
+            other => panic!("no op is named {other}"),
+        });
+        Run {
+            op,
+            pair,
+            keep,
+            got,
+        }
+    })
+}
+
+/// `work`, its time written to stderr under `what` as it ends: a census's
+/// ops and measures, so a row the nightly stops at its time limit, whose
+/// stdout lines print only at its end, still says which of its cases
+/// spent the time.
+pub fn timed<R>(what: &str, work: impl FnOnce() -> R) -> R {
+    let start = std::time::Instant::now();
+    let out = work();
+    eprintln!("[census {:8.1} s] {what}", start.elapsed().as_secs_f64());
+    out
 }
 
 /// A built result's volume and bracket: `0` for an empty result, and
@@ -338,6 +444,13 @@ pub fn result_volume(what: &str, r: &BooleanResult<f64>, pins: &Unmeasured) -> O
         BooleanResult::Empty => return Some((0.0, 0.0)),
         BooleanResult::Body(b) => &b.body,
     };
+    timed(&format!("{what}: measured"), || {
+        result_volume_of(what, body, pins)
+    })
+}
+
+/// [`result_volume`] of a built body.
+fn result_volume_of(what: &str, body: &AtRestBody<f64>, pins: &Unmeasured) -> Option<(f64, f64)> {
     match pins.at(what) {
         None => Some(measure(what, body)),
         Some(Stops::Wide) => {
