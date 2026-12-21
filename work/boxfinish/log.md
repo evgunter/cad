@@ -5036,3 +5036,10 @@ Both sessions are archived.
 
 ## 2026-12-21 05:30 — PR 9716 merged
 - PR 9716 (the rounding bound reads no place) merged at 186fb36ad5 once gate and closure were green on 68f42b2321. Its lane is archived and the worktree is removed.
+
+## 2026-12-21 06:15 — PR 9698 delta reads adjudicated; second fix pass out
+- Both delta reads on `e33037882c` are NOT-MERGEABLE-AS-IS. The seam fix and per-piece metering held under both. The fix pass opened two regressions against main on honest faces:
+  - the tile cap also caps the first tiling, so a window over more than 64 cells reads `NoLever` and its flipped top passes check 6 (found by both);
+  - the `f64` outward rounding loses a far-side face by one ulp on a domain that starts away from zero (found by one).
+- `Fold` is wrong in both directions. Honest walls read `Fold` when the budget runs out or the element vanishes at a corner, and a fold beside a collapsed side reads a side. The cap's row holds only in a debug build.
+- The second fix list is the union, `probe/briefs/fix2-collapsed-side-lever.md` @ 53ff2e96ac. Both reviewers hold. Its adjudication is in the experiment record.
