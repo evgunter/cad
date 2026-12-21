@@ -1611,3 +1611,9 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - F2: a settled rung's lo can sit below the old layout's, so "7537 accepts ⇒ accepted" is not strict.
   - F3: nothing pins that every rung is charged.
   Ruled all three fixed before merging. A face 7537 handled must not get dearer or refuse; settlement should key on the gate's decision or similar. Resumed the imgcost lane for the second fix pass.
+
+- 2026-12-21 ~11:40Z — The imgcost lane handed back the second fix pass of 9425. The head `6b1e745163` is a base merge over `c717ec65d4`; hosted CI is green.
+  - The share now settles on the real extent gate's decision plus hi ≤ 3·lo; otherwise it reads 7537's layout.
+  - Teapot wall 3: 0 of 80 reads climbed; finish takes 142 s at 1e-12 (it was 199 s).
+  - The F3 row pins the exact spend.
+  Resumed the Fable reviewer (a38277e) for a focused delta review.
