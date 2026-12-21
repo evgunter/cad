@@ -133,12 +133,29 @@ impl<I> FootOn<I> {
     }
 }
 
+/// How `value` reads at `band`, under `row`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    /// It decides, with this sign.
+    Decides(Sign),
+    /// It is a number inside the band, which the band leaves undecided.
+    InBand,
+    /// It is no number the band can read (a `NaN`, a poisoned margin).
+    Unreadable,
+}
+
+/// `value` read at `band`, under `row`: the one decision this door takes.
+fn reading<T: Decide>(row: &'static str, value: T, band: Band) -> Reading {
+    match crate::dihedral::decide_reported(row, Margin::of(value), band) {
+        Ok(decided) => Reading::Decides(decided.sign),
+        Err(cause) if cause.margin.is_invalid() => Reading::Unreadable,
+        Err(_) => Reading::InBand,
+    }
+}
+
 /// Whether `value` decides with a sign in `signs` at `band`, under `row`.
 fn reads<T: Decide>(row: &'static str, value: T, band: Band, signs: &[Sign]) -> bool {
-    matches!(
-        crate::dihedral::decide_reported(row, Margin::of(value), band),
-        Ok(decided) if signs.contains(&decided.sign)
-    )
+    matches!(reading(row, value, band), Reading::Decides(sign) if signs.contains(&sign))
 }
 
 /// Whether `distance` decides within the band's zero, under `row`.
@@ -179,21 +196,27 @@ where
 
 /// Whether `iterate`, pressed against a side of its domain, reads as a
 /// foot there ([`foot_pressed`]): some parameter is at an end of its
-/// domain, every free parameter's along-residual decides zero, and no
-/// end's fall decides positive (into the domain).
+/// domain, every free parameter's along-residual decides zero, and every
+/// end's fall decides zero or negative (out of the domain) or is a number
+/// inside the band. A fall that decides positive (into the domain), or
+/// that the band cannot read at all (a `NaN`), refuses.
 fn pressed<I: Iterate>(iterate: &I, band: Band, row: &'static str) -> bool {
     let along = iterate.along();
     along.iter().any(|along| matches!(along, Along::Edge(_)))
         && along.iter().all(|along| match along {
             Along::Free(r) => reads(row, *r, band, &[Sign::Zero]),
-            Along::Edge(fall) => !reads(row, *fall, band, &[Sign::Positive]),
+            Along::Edge(fall) => matches!(
+                reading(row, *fall, band),
+                Reading::Decides(Sign::Zero | Sign::Negative) | Reading::InBand
+            ),
         })
 }
 
 /// `run` read at `band` under `row` as a [`Foot`], an end's fall the band
 /// leaves undecided read as pressed against that end: [`foot`], and
 /// besides it a best iterate at an end of its domain whose free
-/// residuals decide zero and whose falls decide nothing positive. The
+/// residuals decide zero and whose falls each decide zero or negative or
+/// lie inside the band; a fall the band cannot read refuses. The
 /// reading an inversion of a point the caller holds within the band of
 /// the surface takes (`carrier_image`'s path and cells, the chart foot):
 /// a foot on a side whose distance falls out of the domain by less than

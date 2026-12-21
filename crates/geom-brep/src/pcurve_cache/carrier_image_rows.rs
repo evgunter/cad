@@ -2195,3 +2195,70 @@ fn a_run_pressed_on_a_side_is_a_foot_only_where_it_stands_still_there() {
         assert!(reads(no_foot).is_none(), "{what} is no foot");
     }
 }
+
+/// **A point past a flat wall's rim within the band is a chart foot on
+/// the rim** (`edge_nurbs::chart_foot` reading through
+/// `carrier_image::wall_foot`). A point in [`flat_wall`]'s plane, past
+/// its `u = 0` rim by a distance between the band's zero and its
+/// escalation, has one chart foot, on the rim at its own `v`: the
+/// projection pins `u` at the rim with the distance falling out of the
+/// rectangle by an amount the band leaves undecided, which the pressed
+/// reading takes as that side's foot. Past the escalation it has none.
+/// The band is the row's own ε, so the row is keyed to it as the band
+/// is.
+///
+/// Red against: `chart_foot` reading the inversion through the door
+/// alone (`stopped_foot::foot`), which leaves the in-band fall unread and
+/// refuses the point as unsettled.
+#[test]
+fn a_point_past_a_flat_walls_rim_within_the_band_has_its_foot_on_the_rim() {
+    let wall = flat_wall();
+    let band = band();
+    let between = 0.5 * (band.zero() + band.escalate());
+    let near = crate::edge_nurbs::chart_foot(Point3::new(-between, 0.0, 0.5), &wall, band)
+        .unwrap_or_else(|e| panic!("a point past the rim by {between:e}: {e:?}"));
+    assert_eq!(
+        near.len(),
+        1,
+        "one foot past the rim by {between:e}: {near:?}"
+    );
+    assert!(
+        near[0].x == 0.0 && (near[0].y - 0.5).abs() <= 1e-9,
+        "the foot is on the rim at the point's own v: {near:?}"
+    );
+    let far = 2.0 * band.escalate();
+    let none = crate::edge_nurbs::chart_foot(Point3::new(-far, 0.0, 0.5), &wall, band)
+        .unwrap_or_else(|e| panic!("a point past the rim by {far:e}: {e:?}"));
+    assert!(none.is_empty(), "no foot past the escalation: {none:?}");
+}
+
+/// **A side's fall the band cannot read refuses the pressed foot**
+/// (`stopped_foot::foot_pressed`, through `carrier_image::wall_foot`). A
+/// best iterate on a side with its free residual zero and a `NaN` fall
+/// is no foot, whether its distance is a number or not.
+///
+/// Red against: the side's clause stated as "decides nothing positive"
+/// (a `NaN` decides nothing, so it read as a foot).
+#[test]
+fn a_pressed_run_whose_fall_is_no_number_is_no_foot() {
+    use geom::{Along, ProjectionStop, SurfaceProjection, SurfaceProjectionRun};
+    let band = band();
+    let reads = crate::carrier_image::wall_foot(band, "carrier_image_foot");
+    for distance in [1e-3, f64::NAN] {
+        let run = SurfaceProjectionRun {
+            stop: ProjectionStop::Zero,
+            iterations: 3,
+            best: Some(SurfaceProjection {
+                u: 0.0,
+                v: 0.5,
+                foot: Point3::new(0.0, 0.5, 0.0),
+                distance,
+                along: [Along::Edge(f64::NAN), Along::Free(0.0)],
+            }),
+        };
+        assert!(
+            reads(run).is_none(),
+            "a NaN fall at distance {distance:e} is no foot"
+        );
+    }
+}
