@@ -1605,3 +1605,9 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - Dispatched the m7537 lane (Opus): merge main into `sectarms/one-image-function` in parallel with the 9425 fix pass (`lane-7537main.md`).
 
 - 2026-12-21 ~10:00Z — imgcost lane handed back the PR 9425 fix pass at `43a86b17c4`, hosted CI green. M1 is fixed by rungs `[1, 8, ∞]` with the last rung being 7537's layout; 1:7:1 and 1:40:1 rows are in the slow set. n1, m1, m2, n2 and m3 are addressed; Q7 is left as is; the 1e-12 tour is unrun and over its bar. Resumed the Fable reviewer (a38277e) for the re-review. m7537 main merge still running.
+
+- 2026-12-21 ~10:30Z — 9425 re-review (Fable) at `43a86b17c4`: APPROVE-WITH-FIXES. M1, m1, m2, n1 and n2 are closed; the last rung is 7537's layout bit for bit; every new row goes red under its mutation. Three MINORs remain:
+  - F1: ordinary bicubic faces never settle at 1/16, so they climb to the last rung and read ~27% more than 7537; the teapot was not re-measured.
+  - F2: a settled rung's lo can sit below the old layout's, so "7537 accepts ⇒ accepted" is not strict.
+  - F3: nothing pins that every rung is charged.
+  Ruled all three fixed before merging. A face 7537 handled must not get dearer or refuse; settlement should key on the gate's decision or similar. Resumed the imgcost lane for the second fix pass.
