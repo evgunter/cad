@@ -2696,3 +2696,7 @@ mod chart_side_rows {
 #[cfg(test)]
 #[path = "spline_trim_review_rows.rs"]
 mod review_rows;
+
+#[cfg(test)]
+#[path = "spline_trim_csl4_rows.rs"]
+mod csl4_rows;
