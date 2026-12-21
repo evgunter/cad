@@ -8,6 +8,7 @@ priority: P1
 cost: M
 refs: [an-undecided-same-side-overlap-records-nothing-in-the-aligned-face-pair-arm]
 branch: boxfinish/opposed-pair-thin-over-a-box
+pr: 9731
 ---
 
 Found by the same-side-overlap unit's trace (branch
