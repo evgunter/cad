@@ -266,3 +266,12 @@ Track set `active`. P1 slate as read at pickup, and what each gets:
 - **Unit `a-wrong-sense-spline-wall-whose-loops-wind-a-closed-channel-passes-check-6`** (H): the closed-channel class, read by the strip form. Implementer on Opus 5.5. Review tier: single FULL review on Fable 5.2, because it is a new check arm on spline faces that refuses only a wrong-sense wall, which no door is known to build (plan's review posture: "a single review for a new check arm").
 
 The track is over budget (37/30 at pickup, 34/30 after the two closures by `work.py status`); the split waits until the forks report, since their answers decide which rows survive.
+- 2026-12-21 — **Fork `restfront-loop-simple` reconciled** (two designers, three rounds).
+  - Round 1: agreed the touch is handed to the gate by the coincidence path; crossed on an undecided pair.
+  - Round 2: both settled on escalating a pair sharing no end, as the ring arms do, retiring both once the embedding question is in `finish`.
+  - Round 3: the text is principle first, with that escalation marked as today's means.
+  - Off-question findings to file with the unit:
+    - the extrude height gate admits exactly `K·ε` against "more than K·ε apart" (`review_blend_k_rk_probes`);
+    - the loop and ring arms' undecided escalations retire together once the embedding question runs in `finish`;
+    - the figure-eight fixture's two point keys are already filed (`work/embedgate/the-figure-eight-fixture-mints-two-point-keys-and-no-record-at-its-pinch.md`).
+  - `[ev]` PR asks question 1 (the rule) and question 2 (two loops touching: split A / B / neither).

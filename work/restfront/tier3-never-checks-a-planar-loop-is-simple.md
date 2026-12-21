@@ -7,8 +7,7 @@ opened: 2026-10-01
 priority: P1
 cost: M
 design: true
-branch: restfront/planar-loop-simple
-pr: 9602
+branch: restfront/loop-simple-ev
 ---
 
 
@@ -156,3 +155,14 @@ and periodic edges) and the payload-rung row for its
 Whatever option lands has to treat pairs that share an end first (skip
 line–line pairs, and conic pairs sharing both ends), or the escalations
 above recur.
+
+## The recommendation (2026-12-21)
+
+Designer fork `restfront-loop-simple` (two designers, three rounds; fork-log row on the `[ev]` PR). Agreed:
+
+- **Tier 3 refuses a crossing, and only that.** It reads crossing against touch from the face's sectors at every self-meeting of the surface boundary: `pinch_corner_errors`' reading, extended to a vertex on an edge's interior, two vertices on two keys, tangent interiors and shared runs.
+- **Touches go to the gate.** Tier 3 hands each touch to the gate by the coincidence path (`census::unbacked`) and keeps no fact of it.
+- **Undecided readings.** It refuses, undecided, an unreadable sector at a decided meeting, and (as today's means) a pair that shares no end whose meeting it cannot decide. Curved pairs sharing an end get the crossing reading only.
+- **Distance is not tier 3's.** Nearness of parts that do not meet is the embedding question's.
+
+`[topology.tiers]`' "its cycles are simple and disjoint" is re-worded on the PR. Ev is asked a second question: may two loops of one face touch? The split there is between one representation for a point touch, a touch between loops on the same terms as one within a loop, and neither. This row stays `design: true` until Ev answers.
