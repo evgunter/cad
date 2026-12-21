@@ -4059,7 +4059,7 @@ fn straight_facing<T: Decide>(
             == Sign::Positive;
     Ok(if faces {
         Faced::Line(OnLine {
-            travel: g1.dir.dot((p2 - p1).map(Real::without_tangent)),
+            travel: (p2 - p1).map(Real::without_tangent).norm(),
             site: p2,
         })
     } else {
