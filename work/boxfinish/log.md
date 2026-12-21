@@ -5264,3 +5264,10 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
   - the mutants red.
 - **MINOR (the one to watch):** the "off the carrier → outside the closure" wording is false for planar faces, which decide no margin. The removed `Held::check` was the only guard there. The wording is fixed, with a plane check restored where it is true.
 - Other fixes: one leftover "release has no check" doc, and the body saying the cure is the escalation, not the new arm.
+
+**2026-12-21 23:25Z — PR 9731 delta read: APPROVE, no MAJOR. A last short pass is out; the orchestrator reads it.**
+- `opposed_sink` is sound: no ThinInBand where any member sinks a face past e. Shown on NOTE-5's tilts at c = 0.5 and 1 and at the f64 edge; corner sufficiency holds by inspection.
+- To pin:
+  - the "any Shallow wins" branch (MINOR-D, mutant reds 0);
+  - the item-6 escalation arms (MINOR-A, revert reds 0): a row, or a P3 on CENSUSREAD.
+- Texts: the box-caused escalation still reads IN_BAND's "cannot be read at this tolerance", the rest of MINOR-4's class.
