@@ -2,11 +2,12 @@
 id: an-opposed-pair-door-one-reads-undecided-over-a-box-is-called-thin-in-band
 kind: issue
 title: An opposed planar pair Door 1 reads undecided over a box is called ThinInBand, though its members overlap by the box's width
-status: open
+status: dispatched
 opened: 2026-12-20
 priority: P1
 cost: M
 refs: [an-undecided-same-side-overlap-records-nothing-in-the-aligned-face-pair-arm]
+branch: boxfinish/opposed-pair-thin-over-a-box
 ---
 
 Found by the same-side-overlap unit's trace (branch
