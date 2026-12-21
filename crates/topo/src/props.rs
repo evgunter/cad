@@ -1577,6 +1577,14 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
     /// ([`AtRestPolicy::quad_lane`]), under `certified`; at a dual, whose
     /// lane holds no values, off its sums under `names`.
     pub(crate) fn certify(&self, names: RoleNames, certified: RoleNames) -> Certified {
+        if T::WITNESS == geom_core::Witness::Exact {
+            return match read_sign(self.reading(), names) {
+                RoleRead::Decided(role) => Certified::Role(role),
+                RoleRead::Unread(u) if u.poisoned() => Certified::Poisoned(u),
+                RoleRead::Unread(u) if u.escalation().is_some() => Certified::Open(u),
+                RoleRead::Unread(u) => Certified::Unresolved(u, SignLimit::Scalar),
+            };
+        }
         certify_role(
             self.reading(),
             |tight| {
