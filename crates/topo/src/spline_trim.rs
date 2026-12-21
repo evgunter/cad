@@ -892,7 +892,7 @@ pub(crate) enum ChartSideUnread {
 }
 
 /// **One rung of the chart ladder** ([`chart_winding`]).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Rung {
     /// How many times each curved piece is halved: its own count, not the
     /// planar ladder's pieces per edge, since a rung doubles every curved
@@ -1000,7 +1000,17 @@ pub(crate) fn chart_side<T: Decide>(
     let cells =
         bezier_cells(&chart.value_view()).ok_or(ChartSideUnread::Chain(SplineTrimGap::NoCells))?;
     let periods = sheet.periods.map(|p| p.map(T::value_channel));
-    let tiling = Tiling::of(&cells, window, periods)?.held_about(origin);
+    let mut collapsed = [false; 4];
+    for (side, _) in geom_brep::chart_singularity::collapsed_sides(chart) {
+        let k = match (side.fixed, side.end) {
+            (geom_brep::ChartAxis::U, geom_brep::ChartEnd::Low) => 0,
+            (geom_brep::ChartAxis::U, geom_brep::ChartEnd::High) => 1,
+            (geom_brep::ChartAxis::V, geom_brep::ChartEnd::Low) => 2,
+            (geom_brep::ChartAxis::V, geom_brep::ChartEnd::High) => 3,
+        };
+        collapsed[k] = true;
+    }
+    let tiling = Tiling::of_chart(&cells, window, periods, collapsed)?.held_about(origin);
     chart_winding(pieces, tiling, band)
 }
 
@@ -1129,10 +1139,25 @@ impl<T: Decide<Value = T>> Tiling<T> {
     /// `NoLever` where the window overlaps no cell with area, a cell is
     /// not a surface, a speed has no finite upper bound, or the window
     /// asks for more tiles than [`TILE_READS`].
+    #[cfg(test)]
     fn of(
         cells: &[Patch<T>],
         window: Rect,
         periods: [Option<f64>; 2],
+    ) -> Result<Self, ChartSideUnread> {
+        Self::of_chart(cells, window, periods, [false; 4])
+    }
+
+    /// [`Self::of`], `collapsed` the chart's own collapsed sides (`u` low,
+    /// `u` high, `v` low, `v` high:
+    /// [`geom_brep::chart_singularity::collapsed_sides`]), as validation
+    /// reads them; a cell's own side whose control row is one point on the
+    /// value channel is collapsed too.
+    fn of_chart(
+        cells: &[Patch<T>],
+        window: Rect,
+        periods: [Option<f64>; 2],
+        collapsed: [bool; 4],
     ) -> Result<Self, ChartSideUnread> {
         let no = ChartSideUnread::NoLever;
         let domain = cells
@@ -1169,7 +1194,10 @@ impl<T: Decide<Value = T>> Tiling<T> {
             reads: 0,
         };
         for cell in cells {
-            let collapsed = collapsed_sides(cell, domain);
+            let mut sides = collapsed_sides(cell, domain);
+            for (k, side) in sides.iter_mut().enumerate() {
+                *side |= collapsed[k] && on_domain(cell.rect, domain)[k];
+            }
             for &du in &su {
                 for &dv in &sv {
                     let Some(part) = cell.rect.shifted(du, dv).overlap(window) else {
@@ -1188,7 +1216,7 @@ impl<T: Decide<Value = T>> Tiling<T> {
                     if own.u.0 >= own.u.1 || own.v.0 >= own.v.1 {
                         continue;
                     }
-                    let leaf = tiling.read(cell.restricted(own), (du, dv), collapsed, 0)?;
+                    let leaf = tiling.read(cell.restricted(own), (du, dv), sides, 0)?;
                     tiling.leaves.push(leaf);
                 }
             }
@@ -1410,7 +1438,14 @@ impl<T: Decide<Value = T>> Tiling<T> {
             let ((a, b), (c, d)) = cell.quartered();
             for q in [a, b, c, d] {
                 match self.read(q, shift, collapsed, leaf.tile.depth + 1) {
-                    Ok(l) => fresh.push(l),
+                    // A quarter lies in its parent, so the parent's bounds
+                    // hold on it too: quartering only tightens.
+                    Ok(mut l) => {
+                        let (child, parent) = (&mut l.tile, leaf.tile);
+                        child.element = child.element.max(parent.element);
+                        child.sup = [0, 1].map(|k| child.sup[k].min(parent.sup[k]));
+                        fresh.push(l);
+                    }
                     // A quarter that does not read leaves no bound on its
                     // speeds: the tiling reads nothing from here on.
                     Err(_) => {
@@ -1425,6 +1460,18 @@ impl<T: Decide<Value = T>> Tiling<T> {
     }
 }
 
+/// Which sides of `r` (`u` low, `u` high, `v` low, `v` high) lie on the
+/// domain's own.
+#[allow(clippy::float_cmp)] // a cell side on the domain's own side
+fn on_domain(r: Rect, domain: Rect) -> [bool; 4] {
+    [
+        r.u.0 == domain.u.0,
+        r.u.1 == domain.u.1,
+        r.v.0 == domain.v.0,
+        r.v.1 == domain.v.1,
+    ]
+}
+
 /// Which sides of `cell` (`u` low, `u` high, `v` low, `v` high) lie on
 /// the chart's knot domain and are one point: its control row there one
 /// point, read on the value channel.
@@ -1436,14 +1483,7 @@ fn collapsed_sides<T: Decide<Value = T>>(cell: &Patch<T>, domain: Rect) -> [bool
     let at = |i: usize, j: usize| points[i * (cell.pv + 1) + j];
     #[allow(clippy::float_cmp)] // one stored point, read twice
     let one = |row: Vec<[f64; 3]>| row.windows(2).all(|w| w[0] == w[1]);
-    let r = cell.rect;
-    #[allow(clippy::float_cmp)] // a cell side on the domain's own side
-    let on = [
-        r.u.0 == domain.u.0,
-        r.u.1 == domain.u.1,
-        r.v.0 == domain.v.0,
-        r.v.1 == domain.v.1,
-    ];
+    let on = on_domain(cell.rect, domain);
     [
         on[0] && one((0..=cell.pv).map(|j| at(0, j)).collect()),
         on[1] && one((0..=cell.pv).map(|j| at(cell.pu, j)).collect()),
@@ -1647,10 +1687,15 @@ fn chart_winding<S: Decide<Value = S>>(
                 }
                 _ => None,
             };
+            // A side stops the quartering; `Zero` may be the bound's, not
+            // the region's, so it quarters on.
             let decided = read.is_some_and(|m| {
-                crate::validate::decide("planar_winding_enclosure_refine", m, band).is_ok()
+                matches!(
+                    crate::validate::decide("planar_winding_enclosure_refine", m, band),
+                    Ok(Sign::Positive | Sign::Negative)
+                )
             });
-            // An undecided margin, or a fold the tiles may yet resolve.
+            // A margin with no side, or a fold the tiles may yet resolve.
             if !decided || tiling.folds() {
                 // The tiles that cost the margin, unread ones first.
                 let t = chosen.map_or(f64::INFINITY, |(t, _)| t);
@@ -1671,6 +1716,12 @@ fn chart_winding<S: Decide<Value = S>>(
             };
             if tiling.folds() {
                 return Err(ChartSideUnread::Fold);
+            }
+            // Short of the last rung, a margin with no side is passed
+            // over: `Zero` there may be a coarse tiling's, which a finer
+            // rung's tiles lift.
+            if !decided && Some(&rung) != CHART_RUNGS.last() {
+                return Err(ChartSideUnread::Undecided);
             }
             return Ok(read);
         }

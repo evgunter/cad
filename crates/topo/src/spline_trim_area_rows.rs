@@ -867,3 +867,50 @@ fn a_piece_is_metered_at_the_speeds_of_the_tiles_it_meets() {
     assert_eq!(read(ell()), Ok(Sign::Positive));
     assert_eq!(read(reversed(ell())), Ok(Sign::Negative));
 }
+
+/// **A tile whose element reads small is quartered where it costs the
+/// margin.** The one-cell wall of the collapsed-side row, but its `u = 0`
+/// row spread a micrometre either way instead of one point: the cell's
+/// element reads positive, a millionth or so of the rest of it, so no
+/// tile reads zero. At the cell alone the floor is that millionth; the
+/// ladder quarters the tile the floor holds back, and the quarters away
+/// from the short side read their own elements, so the wall reads its
+/// side at a band of a millimetre.
+///
+/// *Breaks if* only tiles that read no element are quartered: the cell
+/// is read whole, and its millionth floor is thin at that band.
+#[test]
+fn a_small_element_is_quartered_where_it_costs_the_margin() {
+    use geom_core::spline::KnotVector;
+    let k = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let control = [
+        [0.0, -1e-6, 0.0],
+        [0.0, 0.0, 0.0],
+        [0.0, 1e-6, 0.0],
+        [0.5, -0.25, 0.3],
+        [0.5, 0.0, 0.5],
+        [0.5, 0.25, 0.3],
+        [1.0, -0.5, 0.0],
+        [1.0, 0.0, 0.2],
+        [1.0, 0.5, 0.0],
+    ]
+    .map(|[x, y, z]| geom_core::Point3::new(x, y, z))
+    .to_vec();
+    let wall = geom::NurbsSurface::new(k(), k(), control, vec![1.0; 9]).unwrap();
+    let cells = super::bezier_cells(&wall).unwrap();
+    let unit = super::Rect {
+        u: (0.0, 1.0),
+        v: (0.0, 1.0),
+    };
+    let whole = super::Tiling::of(&cells, unit, [None, None]).unwrap();
+    let element = whole.tiles().next().unwrap().element;
+    assert!(
+        whole.leaves.len() == 1 && element > 0.0 && element < 1e-3,
+        "the cell reads one small element: {element}"
+    );
+    let square = || polygon::<f64>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]);
+    assert_eq!(
+        super::chart_winding(square(), whole, geom_core::Band::new(1e-3, 1.1e-3).unwrap()),
+        Ok(Sign::Positive)
+    );
+}
