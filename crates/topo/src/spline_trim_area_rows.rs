@@ -793,28 +793,22 @@ fn a_region_across_a_fold_reads_no_side() {
     assert_eq!(read_over(&bow), Err(ChartSideUnread::Fold));
 }
 
-/// **A chart with no area element is exempt, at a bounded cost.** A
-/// bilinear chart whose four corners lie on one line: its element is zero
-/// everywhere, so every tile it is quartered into reads none. The
-/// quartering stops at [`super::TILE_READS`] and the reading is
-/// `NoLever`, well under a second (unbounded, the six rungs' depth is
-/// over five thousand tile reads).
+/// **A chart with no area element is exempt when its budget is spent.**
+/// A bilinear chart whose four corners lie on one line: its element is
+/// zero everywhere, so every tile it is quartered into reads none. The
+/// quartering stops at [`super::TILE_READS`] quarter reads, short of the
+/// last rung's depth, and the reading is `Spent` (by the last rung's
+/// depth alone it would be `NoLever`, after over five thousand reads).
 ///
-/// *Breaks if* the tile reads are not capped (the reading takes many
-/// seconds), or a chart with no tile read is read as a fold.
+/// *Breaks if* the quarter reads are not capped, or the budget's end is
+/// read as a fold or as no lever.
 #[test]
-fn a_chart_with_no_area_element_is_exempt_at_a_bounded_cost() {
+fn a_chart_with_no_area_element_is_exempt_when_its_budget_is_spent() {
     let flat = bilinear([
         [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]],
         [[1.0, 0.0, 0.0], [2.0, 0.0, 0.0]],
     ]);
-    let start = std::time::Instant::now();
-    assert_eq!(read_over(&flat), Err(ChartSideUnread::NoLever));
-    let took = start.elapsed();
-    assert!(
-        took < std::time::Duration::from_secs(2),
-        "the reading took {took:?}"
-    );
+    assert_eq!(read_over(&flat), Err(ChartSideUnread::Spent));
 }
 
 /// **A piece is metered at the speeds of the tiles it meets, not the
@@ -998,34 +992,6 @@ fn dome_on(cells: usize, (from, to): (f64, f64)) -> geom::NurbsSurface<f64> {
     geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; count]).unwrap()
 }
 
-/// **A face on a chart of more cells than one reading's tile reads is
-/// read.** The domed cube's top on `9 x 9` cells, 81 tiles before any is
-/// quartered: its loop is the unit square, every cell's element is
-/// positive, and the reading on `main` reads its side. With the top's bit
-/// flipped the gate names it.
-///
-/// *Breaks if* a window over more cells than [`super::TILE_READS`] reads
-/// no lever: the face is exempt, and its flipped bit passes.
-#[test]
-#[ignore = "red at PR 9698's head e33037882c: a window over more than `TILE_READS` cells \
-            reads `NoLever` (the 9 x 9 dome; `main` reads `Positive`), and its flipped bit \
-            passes the gate. Run: cargo nextest run -p topo --run-ignored only -E \
-            'test(=spline_trim::area_rows::a_face_on_a_chart_of_more_cells_than_the_tile_cap_reads_its_side)'"]
-fn a_face_on_a_chart_of_more_cells_than_the_tile_cap_reads_its_side() {
-    use crate::validate::ValidationError;
-    let (body, top) = crate::test_support_fixtures::cube_topped_by(dome_on(9, (0.0, 1.0)));
-    let tol = geom_core::Tol::witness();
-    let band = geom_core::Band::linear(tol).unwrap();
-    assert_eq!(super::chart_side(&body, top, band), Ok(Sign::Positive));
-    let flipped = body.flipped_face_sense_for_tests(top, tol).unwrap();
-    let named = crate::validate_geometric(&flipped, tol)
-        .err()
-        .into_iter()
-        .flatten()
-        .any(|e| matches!(e, ValidationError::CurvedSenseInverted { face } if face == top));
-    assert!(named, "the flipped top is named");
-}
-
 /// **A face that runs along the far side of its chart is read whatever
 /// the chart's knots.** The domed cube's top with its knots over
 /// `[0.1, 0.7]` either way: the loop runs along the chart's four sides.
@@ -1038,14 +1004,17 @@ fn a_face_on_a_chart_of_more_cells_than_the_tile_cap_reads_its_side() {
 /// as boundary where no tile is: the face reads no lever, and its flipped
 /// bit passes.
 #[test]
-#[ignore = "red at PR 9698's head e33037882c: the far side's box, moved back outward, ends an \
-            ulp past the knot domain and the open channel reads `NoLever` (`main` reads \
-            `Positive`); so too over [0.2, 0.8], [0.3, 1.3], [1.52, 9.3]. \
-            Run: cargo nextest run -p topo --run-ignored only -E \
-            'test(=spline_trim::area_rows::a_face_along_the_far_side_of_a_chart_off_zero_reads_its_side)'"]
 fn a_face_along_the_far_side_of_a_chart_off_zero_reads_its_side() {
     let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
-    for knots in [(0.0, 1.0), (0.25, 1.0), (0.1, 0.7), (0.2, 0.8), (1.52, 9.3)] {
+    for knots in [
+        (0.0, 1.0),
+        (0.25, 1.0),
+        (0.1, 0.7),
+        (0.2, 0.8),
+        (0.3, 1.3),
+        (1.52, 9.3),
+        (-2.45, -0.63),
+    ] {
         let (body, top) = crate::test_support_fixtures::cube_topped_by(dome_on(1, knots));
         assert_eq!(
             super::chart_side(&body, top, band),
@@ -1065,11 +1034,6 @@ fn a_face_along_the_far_side_of_a_chart_off_zero_reads_its_side() {
 /// *Breaks if* a tile on a collapsed side is taken to vanish at that
 /// side alone: the reading decides `Positive` off the other tiles.
 #[test]
-#[ignore = "red at PR 9698's head e33037882c: a tile with a side on a collapsed side is never \
-            a fold's, so a fold at u = 0.3 beside the collapsed side u = 0 reads `Positive` \
-            (so at 0.02, 0.05, 0.1, 0.2; `Fold` at 0.6). \
-            Run: cargo nextest run -p topo --run-ignored only -E \
-            'test(=spline_trim::area_rows::a_fold_in_a_tile_on_a_collapsed_side_reads_no_side)'"]
 fn a_fold_in_a_tile_on_a_collapsed_side_reads_no_side() {
     use geom_core::spline::KnotVector;
     let c = 0.3_f64;
@@ -1120,4 +1084,32 @@ fn boundary_past_an_open_channels_domain_reads_no_lever() {
         geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
     );
     assert_eq!(read, Err(ChartSideUnread::NoLever));
+}
+
+/// **A stated tile meters only the pieces whose boxes meet it.** The unit
+/// square over an isometric tile under it, and beside it, past `u = 2`, a
+/// tile whose speeds reach a hundred. No piece's box meets the fast tile,
+/// so the square's margin is `2·1·1/4 = 0.5`: a side at a band of `0.4`
+/// to `0.45`.
+///
+/// *Breaks if* a piece is metered at a tile its box does not meet (a
+/// margin of `0.005`, thin there).
+#[test]
+fn a_stated_tile_meters_only_the_pieces_whose_boxes_meet_it() {
+    let rect = |u0, u1| super::Rect {
+        u: (u0, u1),
+        v: (0.0, 1.0),
+    };
+    let tiling = super::Tiling::of_tiles(vec![
+        super::Tile::over(rect(0.0, 1.0), 1.0, 1.0, [1.0, 1.0]),
+        super::Tile::over(rect(2.0, 3.0), 1.0, 1.0, [100.0, 100.0]),
+    ]);
+    assert_eq!(
+        super::chart_winding(
+            polygon::<f64>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]),
+            tiling,
+            geom_core::Band::new(0.4, 0.45).unwrap(),
+        ),
+        Ok(Sign::Positive)
+    );
 }

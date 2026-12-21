@@ -203,7 +203,7 @@ fn a_tiles_element_and_sups_bound_dense_samples_of_it() {
                         u: (f64::from(i) / f64::from(n), f64::from(i + 1) / f64::from(n)),
                         v: (f64::from(j) / f64::from(n), f64::from(j + 1) / f64::from(n)),
                     };
-                    let (tile, _) = Tiling::read_tile(cells[0].restricted(r)).unwrap();
+                    let tile = Tiling::read_tile(cells[0].restricted(r)).unwrap();
                     let (mut least, mut most) = (f64::INFINITY, [0.0_f64; 2]);
                     let m = 8;
                     for a in 0..=m {
@@ -513,10 +513,6 @@ fn cube_topped_in(cells: usize) -> (crate::Body<f64>, crate::FaceKey) {
 /// the gate names it. On `main` (553da751c4) all three read `Positive`
 /// and each flip is named.
 #[test]
-#[ignore = "red at e33037882c (PR 9698): the first tiling's reads count against `TILE_READS`, so a \
-            window over more than 64 cells is `NoLever` before anything is read, and the flipped \
-            top of 81 or 144 cells passes check 6 where main refuses it. \
-            Run: cargo test -p topo --lib -- --ignored a_flipped_face_over_more_cells_than_the_tile_cap_is_refused"]
 fn a_flipped_face_over_more_cells_than_the_tile_cap_is_refused() {
     use crate::validate::ValidationError;
     let tol = geom_core::Tol::witness();
@@ -556,10 +552,6 @@ fn tangent_corner() -> NurbsSurface<f64> {
 /// orientation is one over the region; its element is zero at a point of
 /// the boundary only.
 #[test]
-#[ignore = "red at e33037882c (PR 9698): the corner's tile never reads an element and lies on no \
-            collapsed side, so the face reads `Fold`; it read `Positive` at 891a4f3e68 and \
-            `NoLever` on main. \
-            Run: cargo test -p topo --lib -- --ignored an_element_vanishing_at_one_corner_is_not_read_as_a_fold"]
 fn an_element_vanishing_at_one_corner_is_not_read_as_a_fold() {
     let s = tangent_corner();
     // The premise: the Jacobian keeps its sign off the corner.
@@ -592,9 +584,9 @@ fn fold_beside_the_apex() -> NurbsSurface<f64> {
 /// chart's orientation turns twice under `v = 0.057`; the whole chart as
 /// the region crosses both.
 #[test]
-#[ignore = "red at e33037882c (PR 9698): a tile on a collapsed side is never read as a fold, and \
-            under `TILE_READS` those tiles stay a sixteenth of the cell deep, so the chart reads \
-            `Positive` across both turns. \
+#[ignore = "red at this PR's head: the fold lies inside the tiles on the collapsed side that \
+            `TILE_READS` leaves whole, so no pair of tiles reads it, and the chart reads \
+            `Positive`; held by BOXFINISH's `a-fold-the-tiles-do-not-resolve-reads-a-side`. \
             Run: cargo test -p topo --lib -- --ignored a_fold_inside_the_tiles_on_a_collapsed_side_reads_no_side"]
 fn a_fold_inside_the_tiles_on_a_collapsed_side_reads_no_side() {
     let s = fold_beside_the_apex();

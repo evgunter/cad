@@ -1679,9 +1679,11 @@ pub enum ValidationError {
     ///   bound on the loops' metric width (`NoLever`: a window over no
     ///   cell with area, a cell that is no surface, a speed with no finite
     ///   bound, no tile of the window reading a positive area element by
-    ///   the finest rung or the tile cap, or boundary past the domain on a
-    ///   channel the chart is not closed in); a tile with no area element
-    ///   off every collapsed side, where the chart may fold (`Fold`); and
+    ///   the finest rung, or boundary past the domain on a channel the
+    ///   chart is not closed in); the same where the quartering ran out of
+    ///   its budget first (`Spent`); two tiles that share an edge reading
+    ///   `S_u × S_v` against itself where the element vanishes, a fold
+    ///   (`Fold`); and
     ///   a width bound decided `Zero` (in band: only the bound, not
     ///   necessarily the region, is thinner than the band), or still in
     ///   band at the finest cut the reading reaches (its last rung, or the
