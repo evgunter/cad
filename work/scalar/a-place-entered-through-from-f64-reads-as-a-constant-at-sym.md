@@ -57,3 +57,15 @@ structure (the skin places its joints at `geom_brep::sub_arc_joint(k,
 m)`), and that rests on a comment at the site, not on a type: a strip
 whose `u` knots carried a tangent would have it dropped here with no
 error.
+
+**2026-12-20 (`boxfinish/place-node`, PR 9653): the premise corrected.**
+"whose one step to the scalar is opaque at `Sym`" no longer holds as
+stated. A place the code chose enters through `Real::from_place`, at
+`Sym` a node of its own that a read over the box takes at its number
+while the identity test and re-valuation keep it an unknown. The
+`geom::places` evaluators' step stays opaque (`from_computed`, class
+`found`), because they are also handed feet and iterates. So a site
+here that enters a chosen point goes to `from_place` (through a
+private step the gate lists), not to the evaluators' step; one that
+enters a found value goes opaque. The literal these sites use now is
+what lets the identity test prove a zero through the number.
