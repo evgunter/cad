@@ -29,3 +29,61 @@ Saved verbatim in `PR-strata-R1-report.md`. R1 approves with fixes: no MAJOR, fo
   2. `inside_span`'s strictness is unpinned.
   3. The `plane_feet` hull rule and its defect are unpinned.
   4. The brackets against the vertices' error in item 3's text.
+
+## R2's report (06:16Z)
+
+R2's report is saved verbatim in `PR-strata-R2-report.md`. R2 approves with fixes: no MAJOR, three MINORs and seven NOTEs.
+
+R1's report is A and R2's is B (blind byte 224 is even, so A = R1). The blinded copies sit with the blind coder's inputs, off this branch.
+
+## Correspondence pre-note
+
+This is the orchestrator's note, UNBLINDED, written before the blind coding.
+
+**BILATERAL:**
+- **The `plane_feet` hull rule and the defect it fixes are unpinned.** R1 M3 and R2 MINOR-2 are both MINOR, both DEMONSTRATED by surviving mutants (the old rule, no hull). R2 adds the cut counts under the old rule: 12 `Cuts`, 58,552 cuts.
+- **`inside_span`'s strictness is unpinned.** R1 M2 (MINOR) against R2 NOTE-2 (NOTE): a severity divergence.
+- **The changed test double is more generous than the placement near the trim.** R1 N1 and R2 NOTE-5.
+- **The 45° taper is measured only in an ignored row.** R1 N3 and R2 NOTE-4.
+- **The timings of `walls_parting_…` disagree.** R1 N4, and R2 claim 10.
+- **The README row describes 9713's placement**, and will drift with 9713's fix pass. R1 claim 10, and R2's spec deviations.
+- **Style, on both sides:**
+  - `PAST_A_HALF_TURN`;
+  - the span-enclosure/mean-value homes (`Stretch::of` against `piece_of` and `off_carrier_along`);
+  - the chart-point idiom, repeated;
+  - `off_edge` re-spelling the line's foot and offset;
+  - the third test counter, and `head_cuts`' read-and-reset;
+  - `piece_within` widened for a test door;
+  - `the_taper_charted`'s hook for an ignored row;
+  - the double re-implementing the placement.
+- Both found that the Lipschitz arm moved first survives, as reported.
+
+**UNI-A (R1):**
+- M1: the foot parameter's step term in the curved-against-a-line case is unpinned. DEMONSTRATED: under the mutant there is a wrong `true`. R2 ran the offset term alone, and both terms together, never the foot term alone.
+- M4: item 3's "past the end vertices' error" against the code's brackets (contract, by inspection).
+- N2: the lens section's reach was lost with `foot_on`.
+- N5: `every_carrier_floor_…` sits near the bar.
+- Style:
+  - the `off_` prefix used in two directions;
+  - `on_surface` answers a bool;
+  - `plane_feet` against `foot_uv`;
+  - `off_surface`'s `flat`;
+  - the chord spellings in the rows;
+  - the taper's `cuts <= 1024` bar;
+  - the README cell's size;
+  - "two at a time" in the nextest comment.
+
+**UNI-B (R2):**
+- MINOR-1: the circle stratum's height term is unpinned. DEMONSTRATED: under M7 there is a wrong `true`, which only R2's probe sees. R1 never dropped the height.
+- MINOR-3: the surface stratum's curved and non-plane arm is unexercised (M8 survives).
+- NOTE-1: `plane_feet`'s causal story is not what the mutants show.
+- NOTE-3: the taper rows' 1% slack.
+- NOTE-6: concentric looseness.
+- NOTE-7: the stored vertex lies off the carrier.
+- Style:
+  - `off_carrier_along`'s step from f64 subtractions, not rounded outward. It is pre-existing, and "a hair unsound for a bound from below";
+  - the circle arm belongs to the conic direction class;
+  - the turned taper's stand-down text;
+  - `station_near` sits in the middle arm only.
+
+**Tally candidates:** none. Neither review raises a MAJOR.
