@@ -14,7 +14,7 @@ closed: 2026-11-14
 
 Found by EPSROWS (CLEAR) while running the sweep's loft and sweep rows
 at every ε. At `CAD_TOLERANCE_EPS=1e-6`,
-`m5_s11_concave_sense::loft_concave_arc_walls_face_out_and_a_flip_is_invisible_below`
+`m5_s11_concave_sense::loft_concave_arc_walls_face_out_and_a_flip_is_refused_at_the_sense_gate`
 (`crates/sweep/tests/m5_s11_concave_sense.rs`, `assert_rational_volume`)
 fails on base `855f2757` and with the EPSROWS change alike, at the same
 value:

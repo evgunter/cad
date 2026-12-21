@@ -231,3 +231,52 @@ The residue the review raised is filed:
 `chord-on-place-and-the-harmonic-plane-map-chart-plane-points-off-the-one-spelling`
 (P3) and READREACH's
 `door-bracket-and-bracket-read-are-two-reads-of-one-boxed-value` (P2).
+
+## The corner off its own edge, read in three parts (embed/moving-corner-order-zero, 2026-12-20)
+
+Built from the means three designers agreed: the order-zero read of
+`a-round-hole-over-a-document-box-spends-the-pair-budget-on-the-departure-at-its-notch-corners`
+(on `embed/round-hole-notch-measure`), in its line-plane case (S1).
+
+- A plane built through one line edge is one value with that edge
+  (`injective::anchored::Anchored`, `Anchor::Through`). Only the
+  constructor that forms its normal square to the edge and its point on
+  the edge's line mints it.
+- A plane face's corner presentation (`present_plane`'s two-line corner
+  and quadrant) carries the edge whose chart end is its origin, and
+  whether tier 3's check 5 read that edge on the face's plane. That is a
+  new fact, `Tier3Facts::on_plane`.
+- `sign_on`'s `Zero::Point` arm reads such a corner in parts
+  (`injective::corner_on_its_edge`) where the two edges are one. The
+  along-part is not read. The edge's offset off its face is check 5's.
+  The frame's departure from orthonormal, `A·(I − G⁻¹)·o`, is decided
+  within ε. Elsewhere the corner is read by its value, as before.
+- `docs/DESIGN.md`'s order-zero "Today's means" is reworded to say so.
+
+**Asks 11 and 17 on main (`27fb180960`) do not certify with it.** Gate
+profile, the measurement lane's gate-ask harness (`instrument3/4.patch`)
+ported onto this branch, with the read on and off. The harness is not
+committed, so nothing here re-takes these numbers:
+
+| leaf | read off | read on |
+|---|---|---|
+| ask 11, `h ∈ [−0.03125, −0.0078]` | `Budget` on `1v1`/`3v3`, 8.0 s and 8.4 s, 2,904 and 3,339 discharged | `Budget` on `1v1`/`3v3`, 8.4 s and 8.5 s, 2,058 and 2,493 |
+| ask 17, `h ∈ [−0.0078, −0.0020]` | `Budget` on `2v1`/`3v3`, 24.5 s and 22.3 s | `Budget` on `2v1`/`3v3`, 23.2 s and 24.7 s |
+
+The f64 asks are `Embedded` with the read on and off, with identical
+receipts. Main lacks the pair chart (`embed/docbox-pair-chart`) and the
+placement mend that the measurement branch had merged; there these
+asks refused on `1v1`/`4v1`.
+
+**Where the read is asked, in ask 11's leaf** (counts per refusing
+`Sym` ask):
+- about 183k of the corner reads under separators not built through one
+  line (the vertex-alone plane, the graph);
+- about 51k under a line plane, with the corner read off the corner's
+  other edge;
+- about 37k read zero in parts;
+- about 19k refused on the frame's departure. Only the refusing reading
+  was counted, not why the frame's enclosure reads off orthonormal.
+
+**The `where_it_meets` blow-up** found on the way is filed:
+`shown-to-cross-halves-a-path-without-end-where-a-familys-value-never-narrows`.

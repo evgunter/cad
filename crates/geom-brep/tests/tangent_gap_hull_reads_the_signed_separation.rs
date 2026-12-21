@@ -278,17 +278,21 @@ fn the_touch_reads_a_gap_at_its_size_on_every_kind() {
         let s = lane
             .tangent_touch(&carrier, quarter, [(&surface, true), (&flat, true)], band())
             .unwrap_or_else(|e| panic!("{what}: the touch reads: {e:?}"));
+        let geom_brep::TouchMargin::Enclosure(s) = s else {
+            panic!("{what}: a point scalar's touch is its enclosure: {s:?}")
+        };
+        let s = (s.lo(), s.hi());
         assert!(
-            s.lo() <= g && g <= s.hi(),
+            s.0 <= g && g <= s.1,
             "{what}: the enclosure [{:e}, {:e}] holds the gap {g:e}",
-            s.lo(),
-            s.hi()
+            s.0,
+            s.1
         );
         assert!(
-            s.hi() > eps,
+            s.1 > eps,
             "{what}: the enclosure [{:e}, {:e}] does not clear ε",
-            s.lo(),
-            s.hi()
+            s.0,
+            s.1
         );
     }
 }
