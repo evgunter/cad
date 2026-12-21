@@ -786,3 +786,6 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - 2026-12-21 19:10Z: 9721's rework probe found that the gated ¾ stop alone ends the vertex-alone walks. Deepest unrefused pair: 25 / 25 / 45 at the three ε; refused walks reach 78–80. The pyramid at 1e-12 refuses at the floor in 34 s.
   - A cap at 56 would change the drums row's typed refusal at 1e-6. A cap that spares it (≥ 77) stops where the floor already does.
   - Ruled: drop the separate cap and keep the ¾ stop. Pins: untied rows "any Err", pyramid "refused" without naming the variant, drums keeps its typed refusal.
+- 2026-12-21 21:12Z: PR 9743 (second-order collapsed side: readings 1 and 2, RulingsWithinBand removed, two new public doors) is open into the gate at f1488aa529.
+  - Census: only the refusal kinds moved, and nothing moved from built to refused. The pinned joint now refuses on Pairs on 5v1 × 8v1 (new P1 row).
+  - Two Opus reviewers are dispatched: one on soundness, one on code, tests and tracker.
