@@ -4920,3 +4920,14 @@ The reviewer is archived.
   - The STYLE review on Fable is dispatched (brief `probe/briefs/review-drive-totals.md`).
 - **PR 9693's reviewer, early signal.** The unit's claim is falsified by execution: an aligned pair whose area does not read and whose cells' touches do not escalate is still named by nothing. Separately, the filed row's hole is demonstrated on main at `Sym`: a brick sunk up to 1e-2 into a cube over a box leaves one `ThinInBand` and no `MayOverlap`. That is a soundness hole, and its P2 will rise. Adjudication waits for the full report.
 - **PR 9698, early signal from one slot:** one soundness gap. Past a closed chart's cells, the uncovered boundary is metered at the covered tiles' speeds; the sign is unaffected. There is also no tile-count cap. Adjudication waits for both reports.
+
+## 2026-12-21 01:05 — PR 9692 merged
+
+PR 9692 (`Knots` and `Weights` cross scalars by the sealed walk only) merged as `cdfae0ee2e`, on the orchestrator's read of the last set at `809c3f6910`; `gate ok` and the closure were green. The last set:
+- `from_point_parts` became `Weights::points(values)`. It takes no channel: it refuses a weight wider than a point and reads the `f64` channel off the held values, so the two cannot disagree. The plan applier reads its channel the same way.
+- `Weights::selected` answers `None` out of range.
+- The `remove_knot_u` comment names its one `unreachable!`.
+The P1 row is closed in the PR, and so is NURBS's `weights-from-point-parts` row, raised to P1 by the review. Filed by the unit:
+- QUAD's `of_image` closure read (P2);
+- NURBS's `Knots::map`/`restructure` plain `assert!` (P3).
+Both sessions are archived.
