@@ -5178,3 +5178,8 @@ ARGUED DOWN:
 - S4: the probe evidence goes through the `unread` reasons, which is adequate.
 
 Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta read.
+
+**2026-12-21 20:30Z — PR 9698 merged** (a4f3352501).
+- Row closed on the PR branch.
+- Impl and -4 archived; unsubscribed from the PR.
+- The second-reviewer record notes that this unit records no row.
