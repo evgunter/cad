@@ -2,13 +2,14 @@
 id: a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it
 kind: issue
 title: A spline wall with a collapsed side reads no lever, so check 6 exempts it and its flipped bit passes
-status: dispatched
+status: closed
 opened: 2026-12-20
 priority: P1
 cost: H
 refs: [a-spline-faces-material-side-is-read-by-no-sense-gate]
 pr: 9698
 branch: boxfinish/collapsed-side-lever
+closed: 2026-12-21
 ---
 
 
@@ -69,3 +70,13 @@ Two more ways the lever can be lost, neither exhibited:
   such a chart reads `NoLever` whatever the face's size. Remote at a
   run's ε, since the arm is a rate per chart unit and a chart parametrized
   so finely is not one a constructor mints.
+
+## Closed
+
+Closed by PR 9698 (2026-12-21).
+- A spline wall's side is now read through a tiling of its chart. Each tile's speed is bounded, and the tiles are held about the same origin as the domain. That replaces the window lever that read zero at a collapsed side, so check 6 no longer exempts such a wall.
+- The strip form for closed channels (from PR 9729) is read through the same tiling.
+- Residue is filed:
+  - `a-rational-far-side-piece-reads-past-an-open-channels-domain`;
+  - `the-fold-evidence-is-a-point-sampled-normal-pair`;
+  - PCERT's `a-spline-chart-short-and-far-from-zero-fails-pcurve-certification`.
