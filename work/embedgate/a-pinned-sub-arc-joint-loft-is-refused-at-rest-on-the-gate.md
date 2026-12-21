@@ -37,3 +37,5 @@ Departure pair was not read.
 
 Read the merge's Departure pair at the half disc's pinned joint, then
 place it on the departure row that owns its shape.
+
+**With `embedgate/area-floor-bound`** its first finding is the collapsed side's self pair, `RulingsWithinBand` ("its rulings leave it within the band of one heading"), ahead of the Departure. That pair's own reading is `a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate`; the Departure on the two-face pair is this row's.

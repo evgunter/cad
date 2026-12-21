@@ -411,6 +411,19 @@ pub(crate) const SELF_INTERSECTION_MONOTONE: &str = "self_intersection_monotone"
 /// through the side's point, `D·n`, the order-one rate at which the cell
 /// leaves the plane from the vertex, read for its sign alone.
 pub(crate) const SELF_INTERSECTION_COLLAPSE_SIDE: &str = "self_intersection_collapse_side";
+/// The refusal site of a collapsed side whose rulings leave it in one
+/// heading ([`one_heading_at_collapse`], [`unturned_at_collapse`]): how
+/// far two of the chart's rulings part across the face's run from the
+/// side's vertex, `sin θ × run`, a length (m), decided against the band.
+/// It only refuses: in band and undecided both refuse the pair
+/// [`EngineRefusal::RulingsWithinBand`], and nothing it reads certifies.
+pub(crate) const SELF_INTERSECTION_COLLAPSE_ONE_HEADING: &str =
+    "self_intersection_collapse_one_heading";
+/// The refusal site's first gate ([`rulings_one`]): the dot product of
+/// `S_t` at two points of a collapsed side, read for its sign alone, so
+/// that two rulings leaving the side opposite ways are never read as one
+/// heading.
+pub(crate) const SELF_INTERSECTION_COLLAPSE_ONE_WAY: &str = "self_intersection_collapse_one_way";
 /// The funnel site of the monotone arm at a collapsed side
 /// ([`monotone_blown`]): the turn, the determinant of the hulls of `S_t`
 /// and `S_tr` over the rectangle grown to the side, projected on a plane,
@@ -1733,6 +1746,15 @@ pub(crate) fn certify_self(
         {
             return refused;
         }
+        if extent_of(x, y, near).is_some_and(|run| {
+            one_heading_at_collapse(x.surface, x.rect(), y.rect(), &end, run, band)
+        }) {
+            return Outcome::Refuse(EngineRefusal::RulingsWithinBand {
+                face: x.face,
+                side: Which::First,
+                vertex: v,
+            });
+        }
         return Outcome::Split {
             arm: CertificateArm::CollapsedSide,
             shared: SharedCell::Vertex(v),
@@ -1863,6 +1885,162 @@ fn parted_at_collapse(
         && enclosure_sign_as(dy.dot(n), SELF_INTERSECTION_COLLAPSE_SIDE) == Some(Sign::Negative)
 }
 
+/// **Two cells leave the collapsed side in one heading, within the
+/// band**: their reaches along the side are apart, and the chart's
+/// rulings at seven side points across the stretch the two span (each
+/// reach's middle and ends, and the middle of the gap between them) leave
+/// the side in headings that, levered at the face's run from the side's
+/// vertex, part by less than the band ([`rulings_one`]).
+///
+/// What it decides. [`parted_at_collapse`] certifies a pair only where its
+/// two hulls of `D`, each holding `S_t` at every point of its cell grown
+/// to the side ([`blown_jet`]), are certified on the two strict sides of
+/// one plane through the side's point. Every pair of smaller cells split
+/// from `x` and `y` that holds two of those side points has `S_t` at each
+/// in its two hulls. Where the headings there are exactly one, no plane
+/// has them on two strict sides, and no depth certifies. This reading does
+/// not show that: it decides, within the band, that the rulings part by
+/// less than ε across the face's run, a linearisation of their parting
+/// over that run. So a small face with a small nonzero angle between two
+/// headings may refuse here where a deeper walk would have certified it,
+/// and lose a build. It never certifies wrongly: it only refuses, with a
+/// variant of its own ([`EngineRefusal::RulingsWithinBand`]), a refusal
+/// and not a finding.
+///
+/// What it stands in for. Where faces leave along a common tangent
+/// direction, DESIGN `[topology.tiers]` has tier 3 read the side "one
+/// order down", and "an order is not enough where its derivative's
+/// enclosure holds zero at a point of what is shared … The next order is
+/// then read". The blow-up reads a collapsed side to first order only,
+/// `S_r = t·D_r`; the order past it is not built (`work/embedgate/a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate.md`). Unread, such a
+/// pair splits until "the walk's budgets refuse it", as DESIGN says of a
+/// pair neither certified nor shown to cross: ten minutes of work at the
+/// gate's bound on the pinned joint that found it. This refusal ends it
+/// at once instead. DESIGN records no early band refusal of this class
+/// (`work/embedgate/early-band-refusals-the-design-does-not-record.md`).
+///
+/// A refusal at a cell pair ends the walk, so it can mask a crossing
+/// elsewhere in the body that a deeper walk would have found (`work/embedcorner/a-depth-0-typed-refusal-ends-the-walk-before-a-crossing-elsewhere-is-reached.md`).
+///
+/// Such a wall's rulings part at second order: a ruled wall between two
+/// arcs tangent at a pinned point, each tangent the other's, `S_tr` zero
+/// along the side up to the rounding of its stored net.
+fn one_heading_at_collapse(
+    surface: &Surface<Interval>,
+    x: ((f64, f64), (f64, f64)),
+    y: ((f64, f64), (f64, f64)),
+    end: &SingularEnd,
+    run: Lever<Interval>,
+    band: Band,
+) -> bool {
+    let axis = end.0.axis();
+    let (a, b) = (axis.other().of(x), axis.other().of(y));
+    if !(a.1 < b.0 || b.1 < a.0) {
+        return false;
+    }
+    let (lo, hi) = if a.1 < b.0 { (a, b) } else { (b, a) };
+    let span = [
+        geom::mid_param(a.0, a.1),
+        geom::mid_param(b.0, b.1),
+        lo.0,
+        lo.1,
+        geom::mid_param(lo.1, hi.0),
+        hi.0,
+        hi.1,
+    ];
+    rulings_one(surface, end, &span, run, band)
+}
+
+/// **One cell's rulings leave its collapsed side in one heading, within
+/// the band**: [`rulings_one`] at three side points, the middle and the
+/// two ends of `rect`'s reach along the side.
+///
+/// What it decides. [`monotone_blown`] certifies a cell only where `turn`,
+/// the determinant of its hulls of `S_t` and `S_tr` over the cell grown to
+/// the side, projected on a plane, is certified one sign. Where `S_t`
+/// points exactly one way across the reach, `S_tr` is zero along it, and
+/// no depth certifies. As [`one_heading_at_collapse`] does, this reading
+/// decides that within the band, a linearisation over the face's run, and
+/// reads `S_tr` nowhere raw; it may lose a build on a small face, never
+/// certifies, and refuses [`EngineRefusal::RulingsWithinBand`]. It stands
+/// in for the same unbuilt second-order reading, and can mask a crossing
+/// elsewhere in the same way.
+fn unturned_at_collapse(
+    surface: &Surface<Interval>,
+    rect: ((f64, f64), (f64, f64)),
+    end: &SingularEnd,
+    run: Lever<Interval>,
+    band: Band,
+) -> bool {
+    let along = end.0.axis().other().of(rect);
+    along.0 < along.1
+        && rulings_one(
+            surface,
+            end,
+            &[geom::mid_param(along.0, along.1), along.0, along.1],
+            run,
+            band,
+        )
+}
+
+/// **The chart's rulings at the side points `span` leave its collapsed
+/// side in one heading, within the band**: against the first, `S_t` at
+/// each other side point is decided one way, its dot product positive
+/// ([`SELF_INTERSECTION_COLLAPSE_ONE_WAY`]), and the distance the two
+/// rulings part across the face's `run` from the side's vertex,
+/// `sin θ × run`, is not decided apart from zero at the band
+/// ([`SELF_INTERSECTION_COLLAPSE_ONE_HEADING`]): in band and undecided
+/// both read as one heading, since the reading only refuses.
+///
+/// It samples the points it is given and no others: rulings that turn
+/// away and back between two samples are read as one heading. The pair's
+/// seven points include the gap between the two reaches, so a wall
+/// wrapped past a full turn, whose rulings a turn apart share a heading
+/// but turn through every other one between, is not read as one.
+///
+/// The quantity decided against ε is a length: `sin θ`, the angle between
+/// two headings, levered by `run`, the face's run from the side's vertex
+/// as tier 3 kept it ([`vertex_run`]; for a pair, [`extent_of`]'s: the
+/// least over `near.vertices` of the lesser of the two faces' runs). So the band compares lengths with lengths, as the
+/// certified pair's own distance readings do. DESIGN `[topology.tiers]`
+/// binds a certified pair to multiply no rate by a length; this reading
+/// is in no certificate, and refuses only.
+fn rulings_one(
+    surface: &Surface<Interval>,
+    end: &SingularEnd,
+    span: &[f64],
+    run: Lever<Interval>,
+    band: Band,
+) -> bool {
+    let Some((&r, rest)) = span.split_first() else {
+        return false;
+    };
+    let da = side_heading(surface, end, r);
+    rest.iter().all(|&r_| {
+        let db = side_heading(surface, end, r_);
+        if enclosure_sign_as(da.dot(db), SELF_INTERSECTION_COLLAPSE_ONE_WAY) != Some(Sign::Positive)
+        {
+            return false;
+        }
+        let sin = da.cross(db).norm() / (da.norm() * db.norm());
+        definite_as(
+            SELF_INTERSECTION_COLLAPSE_ONE_HEADING,
+            Margin::levered(sin, run),
+            band,
+        )
+        .is_none()
+    })
+}
+
+/// `S_t` at the collapsed side, at `r` along it.
+fn side_heading(surface: &Surface<Interval>, end: &SingularEnd, r: f64) -> Vec3<Interval> {
+    let t = side_line(end);
+    match end.0.axis() {
+        Axis::U => surface.point_jet(t, r).du,
+        Axis::V => surface.point_jet(r, t).dv,
+    }
+}
+
 /// **The chart leaves its collapsed side at no first order at the
 /// middle of `rect`'s reach along it**: `S_t` there, at the side, is
 /// enclosed holding the zero vector. `D` at that point is that `S_t`, and
@@ -1944,9 +2122,11 @@ fn monotone_blown(
 /// net's collapsed side. The reading is of the face alone, so no edge
 /// the two cells share bars it. `Certified` where it holds at one;
 /// `CollapsedChart` naming the vertex where the chart leaves that side
-/// at no first order at `rect`'s middle ([`unled_at_collapse`]); `None`
-/// where `rect` reaches no such side, or none decides, and the pair is
-/// split as before.
+/// at no first order at `rect`'s middle ([`unled_at_collapse`]);
+/// `RulingsWithinBand` naming it where the chart's rulings across
+/// `rect`'s reach leave the side within the band of one heading
+/// ([`unturned_at_collapse`]); `None` where `rect` reaches no such side,
+/// or none decides, and the pair is split as before.
 pub(crate) fn monotone_at_collapse(
     surface: &Surface<Interval>,
     b: &Boundary,
@@ -1967,6 +2147,14 @@ pub(crate) fn monotone_at_collapse(
         }
         if unled_at_collapse(surface, rect, &end) {
             refused.get_or_insert(Outcome::Refuse(EngineRefusal::CollapsedChart {
+                face,
+                side: Which::First,
+                vertex: v,
+            }));
+        } else if vertex_run(b, v)
+            .is_some_and(|run| unturned_at_collapse(surface, rect, &end, run, band))
+        {
+            refused.get_or_insert(Outcome::Refuse(EngineRefusal::RulingsWithinBand {
                 face,
                 side: Which::First,
                 vertex: v,
@@ -21693,6 +21881,9 @@ fn every_piece_pair(
 /// is near (no facts, a length that did not cross, a vertex tier 3 kept
 /// no run from): a reading with no extent decides nothing.
 ///
+/// A vertex's run is read by [`vertex_run`], here and at a collapsed
+/// side's single cell.
+///
 /// The extent is the pair's, by what it is NEAR, not by what a
 /// presentation reads: a pair near an edge that is presented against one
 /// of that edge's vertices alone is still levered at the edge's.
@@ -21704,7 +21895,7 @@ fn extent_of(x: &Piece<'_>, y: &Piece<'_>, near: &Near) -> Option<Lever<Interval
     let runs: Option<Vec<Lever<Interval>>> = if near.edges.is_empty() {
         near.vertices
             .iter()
-            .map(|v| both(&|f| f.vertex_runs.get(v).copied()))
+            .map(|&v| Some(vertex_run(x.boundary, v)?.min(vertex_run(y.boundary, v)?)))
             .collect()
     } else {
         near.edges
@@ -21716,6 +21907,13 @@ fn extent_of(x: &Piece<'_>, y: &Piece<'_>, near: &Near) -> Option<Lever<Interval
             .collect()
     };
     runs?.into_iter().reduce(Lever::min)
+}
+
+/// **The face's run from `v`**, as tier 3 kept it (`Facts::vertex_runs`):
+/// `None` where the boundary holds no facts or tier 3 kept no run from
+/// `v` (a vertex that is no fan and is tied to nothing).
+fn vertex_run(b: &Boundary, v: VertexKey) -> Option<Lever<Interval>> {
+    b.facts.as_ref()?.vertex_runs.get(&v).copied()
 }
 
 /// **`edge`'s class from `x`'s face against `y`'s**: tier 3's class of
@@ -42089,6 +42287,177 @@ mod presentation_rows {
                 }
             }
         }
+    }
+
+    /// The collapsed side's end and the face's run from its vertex, as the
+    /// two readings at the side take them.
+    fn side_and_run(s: &Surface<Interval>, b: &Boundary) -> (SingularEnd, Lever<Interval>) {
+        let end = collapse_end(s, b, vertex(3), band()).expect("the side's end");
+        let run = vertex_run(b, vertex(3)).expect("the face's run from the tip");
+        (end, run)
+    }
+
+    /// **A wall whose rulings leave its collapsed side in one heading
+    /// refuses `RulingsWithinBand` there, through each reading**: a fan of
+    /// one heading at three lengths, on each of the four sides. Every pair
+    /// of cells reaching the side apart along it refuses by
+    /// [`one_heading_at_collapse`], and every pair that meets by
+    /// [`unturned_at_collapse`] through [`monotone_at_collapse`]. Red if
+    /// either reading is dropped from its arm (the pair then splits, the
+    /// cell answers `None`), or if it refuses `CollapsedChart`, whose causes
+    /// are certain.
+    #[test]
+    fn a_wall_whose_rulings_leave_its_side_in_one_heading_refuses_within_band() {
+        let fan = [pt3(1.0, 0.5, 0.2), pt3(1.5, 0.75, 0.3), pt3(2.0, 1.0, 0.4)];
+        for side in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
+            let (s, b) = blown_net(side, &[0.0, 1.0], &fan);
+            let depth = 2;
+            let m = 1usize << depth;
+            for i in 0..m {
+                for j in i + 2..m {
+                    let got = self_pair(&s, &b, at_side(side, depth, i), at_side(side, depth, j));
+                    assert!(
+                        matches!(got, Outcome::Refuse(EngineRefusal::RulingsWithinBand { vertex: v, .. }) if v == vertex(3)),
+                        "{side:?}: cells {i} and {j} apart along the side refuse within band: {got:?}"
+                    );
+                }
+                if i + 1 < m {
+                    let h = hull_of(at_side(side, depth, i), at_side(side, depth, i + 1));
+                    let got = monotone_at_collapse(&s, &b, FaceKey::default(), h, band());
+                    assert!(
+                        matches!(got, Some(Outcome::Refuse(EngineRefusal::RulingsWithinBand { vertex: v, .. })) if v == vertex(3)),
+                        "{side:?}: cells {i} and {} meeting at the side refuse within band: {got:?}",
+                        i + 1
+                    );
+                }
+            }
+        }
+    }
+
+    /// **Headings apart past the band across the face's run never fire
+    /// either reading**: the turning fan the blow-up certifies, and a fan
+    /// whose headings turn by `16 000 ε` radians across the side. Its
+    /// nearest two samples, a sixteenth of the side apart, part by about
+    /// `1000 ε` across its unit run, a hundred times the band's upper end
+    /// at the default K. At depth 3 neither
+    /// [`one_heading_at_collapse`] on any pair apart along the side nor
+    /// [`unturned_at_collapse`] on any cell at it reads one heading. Red if
+    /// the reading decides the angle rather than the parting, or refuses
+    /// within some multiple of the band.
+    #[test]
+    fn headings_apart_past_the_band_never_read_as_one() {
+        let fans = [
+            [pt3(1.0, 0.0, 0.0), pt3(1.0, 0.5, 0.2), pt3(1.0, 1.0, 0.6)],
+            {
+                let turn = 1.6e4 * Tol::witness().eps();
+                [
+                    pt3(1.0, 0.0, 0.0),
+                    pt3(1.0, 0.5 * turn, 0.0),
+                    pt3(1.0, turn, 0.0),
+                ]
+            },
+        ];
+        for fan in &fans {
+            for side in [Side::XLo, Side::YHi] {
+                let (s, b) = blown_net(side, &[0.0, 1.0], fan);
+                let (end, run) = side_and_run(&s, &b);
+                let depth = 3;
+                let m = 1usize << depth;
+                for i in 0..m {
+                    let x = at_side(side, depth, i);
+                    assert!(
+                        !unturned_at_collapse(&s, x, &end, run, band()),
+                        "{side:?} {fan:?}: cell {i} is not one heading"
+                    );
+                    for j in i + 2..m {
+                        let y = at_side(side, depth, j);
+                        assert!(
+                            !one_heading_at_collapse(&s, x, y, &end, run, band()),
+                            "{side:?} {fan:?}: cells {i} and {j} are not one heading"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **The reading decides the rulings' parting, not their angle**: one
+    /// unit fan turning by `θ` across the side, read at a stated run.
+    /// Turning by `1000 ε` at a run of 1e-4 parts its rulings by at most
+    /// `0.1 ε`, within the band: one heading. Turning by `ε` at a run of
+    /// 1e4 parts its nearest samples by over `1000 ε`, past the band: not
+    /// one heading, though the angle is within ε. Red if the angle is
+    /// decided bare, without the run as its lever: the first then reads
+    /// apart (its nearest samples' angle is over `100 ε`), the second one
+    /// heading.
+    #[test]
+    fn the_reading_decides_the_rulings_parting_across_the_run_not_their_angle() {
+        let eps = Tol::witness().eps();
+        let side = Side::XLo;
+        for (turn, run, one) in [(1e3 * eps, 1e-4, true), (eps, 1e4, false)] {
+            let fan = [
+                pt3(1.0, 0.0, 0.0),
+                pt3(1.0, 0.5 * turn, 0.0),
+                pt3(1.0, turn, 0.0),
+            ];
+            let (s, b) = blown_net(side, &[0.0, 1.0], &fan);
+            let (end, _) = side_and_run(&s, &b);
+            let run = geom_core::test_support::fixture_lever(at(run));
+            let (x, y) = (at_side(side, 2, 0), at_side(side, 2, 3));
+            assert_eq!(
+                one_heading_at_collapse(&s, x, y, &end, run, band()),
+                one,
+                "turning by {turn} across a run of {run:?}: one heading {one}"
+            );
+            assert_eq!(
+                unturned_at_collapse(&s, at_side(side, 0, 0), &end, run, band()),
+                one,
+                "the whole side, turning by {turn} across a run of {run:?}: one heading {one}"
+            );
+        }
+    }
+
+    /// **A wall wrapped past a full turn is not read as one heading**: a
+    /// flat fan turning once round, held at heading `(1, 0)` over the first
+    /// and last quarters of the side and turning through every other
+    /// heading between. The two quarter cells' rulings share a heading at
+    /// their middles and ends, but the gap between them turns through the
+    /// opposite one, so [`one_heading_at_collapse`] does not fire; nor does
+    /// [`unturned_at_collapse`] on the whole side, whose middle heads
+    /// opposite its ends. Red if the reading samples only the cells' own
+    /// reaches.
+    #[test]
+    fn a_wall_wrapped_past_a_full_turn_is_not_read_as_one_heading() {
+        let turn = core::f64::consts::TAU;
+        let angles = [
+            0.0,
+            0.0,
+            0.0,
+            turn / 4.0,
+            turn / 2.0,
+            3.0 * turn / 4.0,
+            turn,
+            turn,
+            turn,
+        ];
+        let fan: Vec<Point3<Interval>> =
+            angles.iter().map(|&a| pt3(a.cos(), a.sin(), 0.0)).collect();
+        let side = Side::XLo;
+        let (s, b) = blown_net(side, &[0.0, 1.0], &fan);
+        let (end, run) = side_and_run(&s, &b);
+        let (first, last) = (at_side(side, 2, 0), at_side(side, 2, 3));
+        assert!(
+            !one_heading_at_collapse(&s, first, last, &end, run, band()),
+            "the two quarters a turn apart are not one heading"
+        );
+        assert!(
+            rulings_one(&s, &end, &[0.125, 0.875, 0.0, 0.25, 0.75, 1.0], run, band()),
+            "the quarters' own points do read one heading: the gap is what tells them apart"
+        );
+        assert!(
+            !unturned_at_collapse(&s, at_side(side, 0, 0), &end, run, band()),
+            "the whole side is not one heading"
+        );
     }
 
     /// **A wall folding back through itself at its collapsed side is

@@ -13550,6 +13550,11 @@ fn embedding_refusal_words(refusal: &crate::clearance::EngineRefusal) -> Cow<'st
         R::CollapsedChart { .. } => {
             "a face's chart collapses a chart side to its vertex near a touching pair".into()
         }
+        R::RulingsWithinBand { .. } => {
+            "a face's chart collapses a chart side to its vertex, and its rulings leave it within \
+             the band of one heading"
+                .into()
+        }
         R::TurnContradicted { .. } => {
             "a turn the question proved across a crease is not the one tier 3 decided".into()
         }

@@ -1181,7 +1181,29 @@ pub enum EngineRefusal {
     /// vertex included. It refuses here where the chart leaves the side
     /// at no first order at a cell's middle, for two cells apart that
     /// share an edge, and at the side of any chart but a spline net's.
+    /// Where the chart's rulings there leave the side within the band of
+    /// one heading, it refuses [`Self::RulingsWithinBand`] instead.
     CollapsedChart {
+        /// The face.
+        face: FaceKey,
+        /// The side it is on.
+        side: Which,
+        /// The vertex of the face's body the chart collapses to.
+        vertex: VertexKey,
+    },
+    /// **A collapsed side whose rulings leave it within the band of one
+    /// heading**: a spline face's chart collapses a side to `vertex`, and
+    /// its rulings there, across the stretch of the side a touching cell
+    /// pair (or one cell) spans, leave the side in headings that, levered
+    /// at the face's run from `vertex`, are decided to part by less than
+    /// the band. That is a linearisation of their parting over the run, so
+    /// the walk is ended there ([`crate::injective`]'s
+    /// `one_heading_at_collapse` and `unturned_at_collapse`), where a
+    /// deeper walk might still certify a face whose rulings turn by a
+    /// nonzero angle. A refusal, not a finding that the face meets
+    /// itself: a reading past first order may part them
+    /// (`work/embedgate/a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate.md`).
+    RulingsWithinBand {
         /// The face.
         face: FaceKey,
         /// The side it is on.
@@ -1325,7 +1347,8 @@ impl EngineRefusal {
             Self::OpensWithinBand { a, b, vertex, edge } => {
                 format!("first={a:?} second={b:?} {vertex:?} {edge:?}")
             }
-            Self::CollapsedChart { face, side, vertex } => {
+            Self::CollapsedChart { face, side, vertex }
+            | Self::RulingsWithinBand { face, side, vertex } => {
                 format!("{}={face:?} {vertex:?}", side.name())
             }
             Self::TurnContradicted { a, b, edge } => format!("first={a:?} second={b:?} {edge:?}"),
@@ -1352,6 +1375,7 @@ impl EngineRefusal {
             Self::Uncertified { .. } => "uncertified",
             Self::OpensWithinBand { .. } => "opens_within_band",
             Self::CollapsedChart { .. } => "collapsed_chart",
+            Self::RulingsWithinBand { .. } => "rulings_within_band",
             Self::TurnContradicted { .. } => "turn_contradicted",
             Self::MaterialUnread { .. } => "material_unread",
         }
@@ -1632,6 +1656,16 @@ impl EngineRefusal {
                     f,
                     " collapses a chart side to its vertex {vertex:?} near a touching pair, and no \
                      certificate reads the chart there"
+                )
+            }
+            Self::RulingsWithinBand { face, side, vertex } => {
+                write!(f, "the chart of face {face:?} of ")?;
+                side.of(sides)(f)?;
+                write!(
+                    f,
+                    " collapses a chart side to its vertex {vertex:?}, and its rulings there are \
+                     decided to leave it within the band of one heading across the face's run, so \
+                     the walk ends there though a deeper one might part them"
                 )
             }
             Self::MaterialUnread { side, face, what } => {
