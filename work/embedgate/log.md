@@ -721,3 +721,11 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - 2026-12-21 00:00Z: the implementer lane placed the "hang". It is not endless: area_floor is cheap. The walk ends at the 2^26-decision bound after about 630 s, so the 9475 clause holds. The cause is a second-order collapsed side: S_tr = 0, so PR 9654's blow-up certificates fail at every depth. Ruled: two typed CollapsedChart readings, each a proof that no sub-pair can certify (refusing only). The second-order blow-up gets a row. The fix lands on main first if main's callers reach it there.
 - 2026-12-21 01:45Z: area-floor unit. Exact (a)+(b) cannot fire: the wall's control points carry rounding residue of about 5e-17. Ruled: the band reading. It decides a length (rulings' parting, sin × reach) Zero at ε and refuses CollapsedChart, refusal only. The certified-pair clause ([topology.tiers]) binds certificates, not refusals; the doc cites it. Rejected: (ii), a depth cap with no clause behind it, and (iii), the work bound, which costs about 10 min per ε in CI.
 - 2026-12-21 02:10Z: the 9689 slow-set job ran: 28 reds of 682, all placed. 9 are main's carry; main's recourse_roster red is filed on main (PR 9708, merged). 14 are gate-carried. 5 are tests main added that the gate refuses; these go to the landing census, not to rows.
+- 2026-12-21 05:00Z: area-floor-bound (9f5dbefa98) has both Opus reviews: sound, refusal only. The fix pass covers:
+  - MUST: unit rows pinning that the readings fire, the band, and the wrap check.
+  - SHOULDs:
+    - its own band-concession variant, a sibling of OpensWithinBand;
+    - its own predicate for the dot gate;
+    - proof text corrected (within the band, not "no depth");
+    - DESIGN 1020-1033 and 1096-1100 cited, plus a P2 design row on the unrecorded early-band-refusal class, for Ev;
+    - masking-hazard citation, stale docs, P1 row's Departure pins, and the no-run vertex gap.
