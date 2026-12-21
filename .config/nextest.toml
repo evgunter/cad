@@ -1575,7 +1575,7 @@ failure-output = "immediate-final"
 #    4.7 s  topo injective::lap_review_rows::lapped_is_reduceds_reading_on_every_deck_and_lap
 # The strip form's rows (this box, debug, alone):
 #    0.28 s  topo spline_trim::area_rows::a_wound_band_thinner_than_the_band_reads_no_side
-#    0.26 s  topo::all a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6
+#    0.52 s  topo::all a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6
 # The aligned face-pair arm's unread readings over a box, at the symbolic
 # scalar (review of PR 9693; local, opt 1, alone, the faster of two):
 #    0.445 s topo census::same_side_undecided::an_aligned_pair_whose_strip_is_a_box_of_both_signs_is_named_at_sym (PR 9693's hosted slow set, run 50691030086)

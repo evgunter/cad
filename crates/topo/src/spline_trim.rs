@@ -955,44 +955,25 @@ const CHART_HALVINGS: [usize; 5] = [0, 4, 7, 10, 13];
 const AREA_PIECES: usize = 1 << 12;
 
 /// **The side of a spline face its loops' traversal encodes**: the sign
-/// of their signed area in the face's chart, Green's `½∮(u dv − v du)`
-/// over every loop's chain ([`TrimChart::chain`]), metered to a length
-/// and decided as the planar arm's winding is
-/// ([`crate::loop_winding::winding_refined`], `bool_ring_run_winding`):
-/// a `Zero` there is a region thinner than the band, exempt. A loop that
-/// runs counterclockwise in `(u, v)` has its interior on the left about
-/// the chart normal `S_u × S_v`, so `Positive` claims the face's outward
-/// normal is the chart normal: the orientation the spline flux lanes
-/// take (`quad_lane`'s rectangle `Turn`, the trimmed lane's chord
-/// polygon), which read it uncertified and refuse a ring.
+/// of their signed area in the face's chart, over every loop's chain
+/// ([`TrimChart::chain_wound`]), metered to a length through the chart's
+/// least arm over the chains' window ([`window_arms`]) and decided as the
+/// planar arm's winding is ([`chart_winding`]); a `Zero` is a region
+/// thinner than the band, exempt. `Positive` claims the face's outward
+/// normal is the chart normal `S_u × S_v`: a loop counterclockwise in
+/// `(u, v)` has its interior on its left about it. The flux lanes' own
+/// readers of the same sign are QUAD's
+/// `a-loops-signed-chart-area-is-read-in-three-homes`.
 ///
-/// The reader is here because its input is this module's: the loops as
-/// the trim's chains of chart pieces, not `loop_winding`'s 3-D carriers.
-/// The decision is `loop_winding`'s; the flux lanes' own readers of the
-/// same sign are QUAD's `a-loops-signed-chart-area-is-read-in-three-homes`.
-///
-/// **Where a loop winds a closed channel** (a seamless tube's rims, each
-/// once round), the loops bound no chart polygon and Green's form is not
-/// one area. Where their windings sum to zero along one channel, on a
-/// chart not closed across it (where the levels place each loop), the
-/// area is read instead by the strip form, `−Σ∮ v du` along `u` (`∮ u
-/// dv` along `v`) over every loop's chain, each winding chain closed
-/// onto its start moved by its whole periods ([`TrimChart::chain_wound`]):
-/// the form a cylinder face's side is read by
-/// ([`geom_brep::props::strip_area`]). Metered and decided as above.
-///
-/// Each closed chain's area is the same wherever its pieces are held, so
-/// the rings need no move into the outer loop's cover; a winding chain's
-/// strip is the same from any start, and the loops' together from any
-/// anchor. The nodes are read
-/// as their scalar states them, `f64` values as real numbers, and every
-/// sum after that is in outward interval arithmetic
-/// ([`chart_winding`]).
+/// Where every loop closes the area is Green's form. Where loops wind a
+/// closed channel (a seamless tube's rims) they bound no chart polygon;
+/// where their windings sum to zero along one channel of a chart open
+/// across it, the area is the strip form ([`AreaForm::Strip`]), the form
+/// a cylinder face's side is read by. Any other winding is exempt
+/// ([`strip_channel`]).
 ///
 /// `band` decides two things: whether the chart is closed in a channel
-/// ([`TrimChart::of`]), and the side, held against it as a length
-/// through the chart's inf-side lever arms over the chains' window
-/// ([`window_arms`]).
+/// ([`TrimChart::of`]), and the side.
 ///
 /// # Errors
 ///
@@ -1069,8 +1050,14 @@ enum AreaForm {
     /// sum to zero: the strip form ([`geom_brep::props::strip_area`]),
     /// `−∮ v du` along `u` and `∮ u dv` along `v`, each chord a run at its
     /// ends' mean level, about `anchor` (in the pieces' held coordinates).
-    /// On a closed loop the strip form is Green's area; on a winding one
-    /// it alone is the same from any start.
+    /// On a closed loop the strip form is Green's area. On a winding chain
+    /// closed onto its start moved by its whole periods it is the same
+    /// from any start, and over chains whose advances sum to zero it is
+    /// the same about any anchor, both exactly in the reals. At `f64` the
+    /// moved start rounds, by up to half an ulp of `u`, so the advances
+    /// sum to that and the anchor biases the area by about that times the
+    /// window's half-height at the mid-window anchor taken here: far below
+    /// any band.
     Strip { along: Channel, anchor: f64 },
 }
 
@@ -1178,8 +1165,8 @@ struct AreaTerms {
     length: Interval,
 }
 
-/// **The side the closed chains `pieces` bound** ([`chart_side`]): their
-/// signed area `A` in the chart and their length `P`, as `2A·lever / P`,
+/// **The side the chains `pieces` bound** ([`chart_side`]): their signed
+/// area `A` in the chart by `form`, and their length `P`, as `2A·lever / P`,
 /// a length — the region's mean width in the chart taken to metres by
 /// `lever`, the least metres a unit of chart length is over the region —
 /// decided by the planar winding's ladder
@@ -1262,8 +1249,9 @@ fn chart_winding<S: Decide<Value = S>>(
             length = length + terms.length;
         }
         if let AreaForm::Strip { along, anchor } = form {
-            // from_f64: concrete — the anchor is a level the chains reach, and
-            // the strip is the same about any anchor.
+            // from_f64: concrete — the anchor is an f64 level the chains
+            // reach, exact as an interval; the sum leans on it only by the
+            // rounding of a wound chain's moved start (`AreaForm::Strip`).
             let strip = geom_brep::props::strip_area(runs, Interval::from_f64(anchor));
             area = match along {
                 Channel::U => strip,

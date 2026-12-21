@@ -1781,10 +1781,10 @@ fn cylinder_chart<T: Decide>(
 /// of `runs` a level `v` and the advance `Δu` taken at it, about the
 /// `anchor` `v_m`. Over runs whose advances sum to zero (a face's
 /// boundary, each loop closed or winding the closed channel `u`) the sum
-/// is the area the boundary bounds, whatever the anchor; the anchor is
-/// the conditioning, a level among the runs' own. A cylinder face's rims
-/// are its runs ([`cylinder_chart`]); a spline face's chords are
-/// (`topo`'s `spline_trim::chart_side`, a chord's level its ends' mean).
+/// is the area the boundary bounds, the same about any anchor in the
+/// reals; the anchor is the conditioning, a level among the runs' own,
+/// and where the advances' sum rounds off zero by `δ` the area leans on
+/// it by `δ` times the anchor's distance from the levels.
 pub fn strip_area<T: Real>(runs: impl IntoIterator<Item = (T, T)>, anchor: T) -> T {
     runs.into_iter()
         .fold(T::zero(), |a, (v, du)| a - (v - anchor) * du)
@@ -6436,12 +6436,10 @@ fn torus_chart<T: Decide>(
             .collect();
         let (lo, hi) = min_max(lifted.iter().map(|&(v, _)| v))?;
         let anchor = lo + (hi - lo) * half;
-        let (f_m, g_m) = (f(anchor), g(anchor));
-        let (flux, area) = lifted
-            .iter()
-            .fold((T::zero(), T::zero()), |(fl, ar), &(v, du)| {
-                (fl - (f(v) - f_m) * du, ar - (g(v) - g_m) * du)
-            });
+        // Each strip at its mapped level: the flux's `f(v)`, the area's
+        // `g(v)`.
+        let flux = strip_area(lifted.iter().map(|&(v, du)| (f(v), du)), f(anchor));
+        let area = strip_area(lifted.iter().map(|&(v, du)| (g(v), du)), g(anchor));
         per_loop.push((area, length));
         total.flux = total.flux + flux;
         total.area = total.area + area;

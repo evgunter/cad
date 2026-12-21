@@ -478,8 +478,8 @@ fn wound_band(h: f64) -> Vec<Piece<f64>> {
 /// into a chart closed along `v` the opposite of each, at both scalars
 /// and about any anchor (the runs' advances sum to zero).
 ///
-/// *Breaks if* the form's sign is flipped on either channel, a run's
-/// level is read off one end, or the reading leans on its anchor.
+/// *Breaks if* the form's sign is flipped on either channel, or the
+/// reading leans on its anchor.
 #[test]
 fn two_winding_chains_read_their_bands_side_by_the_strip_form() {
     use super::Channel::{U, V};
@@ -493,6 +493,43 @@ fn two_winding_chains_read_their_bands_side_by_the_strip_form() {
         ] {
             for (scalar, read) in strip_at_both_scalars(&chain, along, anchor) {
                 assert_eq!(read, Ok(want), "{scalar}, along {along:?}, anchor {anchor}");
+            }
+        }
+    }
+}
+
+/// **Each chord is a run at its ends' mean level.** Two wound bands
+/// under a roof at `v = 0.3` run back: one whose floor climbs a ramp from
+/// `(0, 0)` to `(1, 1)` and drops back to `(1, 0)`, one whose floor rises
+/// to `(0, 1)` and ramps down to `(1, 0)`. Along each floor `−∮ v du` is
+/// `−0.5` and along the roof `0.3`, so each reads `Negative` along `u`
+/// and, mirrored into a chart closed along `v`, `Positive`, at both
+/// scalars. Read at the ramp's first end the first floor adds `0`, and
+/// at its last end the second does: either reads `Positive`.
+///
+/// *Breaks if* a run's level is read off one end of its chord, on
+/// either channel.
+#[test]
+fn a_ramped_floor_reads_its_side_by_each_runs_mean_level() {
+    use super::Channel::{U, V};
+    let roof = Piece::segment(node(1.0, 0.3, 1.0), node(0.0, 0.3, 1.0));
+    let climbs = vec![
+        Piece::segment(node(0.0, 0.0, 1.0), node(1.0, 1.0, 1.0)),
+        Piece::segment(node(1.0, 1.0, 1.0), node(1.0, 0.0, 1.0)),
+        roof.clone(),
+    ];
+    let falls = vec![
+        Piece::segment(node(0.0, 0.0, 1.0), node(0.0, 1.0, 1.0)),
+        Piece::segment(node(0.0, 1.0, 1.0), node(1.0, 0.0, 1.0)),
+        roof,
+    ];
+    for (floor, chain) in [("climbing", climbs), ("falling", falls)] {
+        for (along, chain, want) in [
+            (U, chain.clone(), Sign::Negative),
+            (V, transposed(&chain), Sign::Positive),
+        ] {
+            for (scalar, read) in strip_at_both_scalars(&chain, along, 0.0) {
+                assert_eq!(read, Ok(want), "{floor} ramp, {scalar}, along {along:?}");
             }
         }
     }
@@ -555,6 +592,9 @@ fn the_strip_form_reads_loops_winding_one_channel_of_a_chart_open_across_it() {
         (vec![d(1, 0), d(1, 0)], open, none),
         (vec![d(1, 1), d(-1, -1)], open, none),
         (vec![d(1, 0), d(-1, 0), d(0, 1), d(0, -1)], open, none),
+        (vec![d(0, 1)], open, none),
+        (vec![d(0, 1), d(0, 1)], [false, true], none),
+        (vec![d(1, 0), d(-1, 0), d(0, 1)], [true, true], none),
     ] {
         assert_eq!(
             super::strip_channel(&decks, closed),
