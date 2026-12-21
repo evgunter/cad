@@ -1396,8 +1396,8 @@ impl<T: Real> Ruled<T> for DividedCone<'_, T> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Swept<T: Real> {
     /// Its two ends in the order the sweep walks it, where it is open:
-    /// each a certified root where it crosses the ball's boundary, or a
-    /// node it ends at.
+    /// each where it crosses the ball's boundary, placed in the cell that
+    /// isolates that root ([`Sweeper::settle`]), or a node it ends at.
     pub(crate) ends: Option<[End<T>; 2]>,
     /// A point of it decided inside the ball (module docs: where).
     pub(crate) witness: Point3<T>,
@@ -2552,11 +2552,13 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     }
 
     /// **A cut end placed in its cell** by bisection on the sides of the
-    /// meetings, stopping where the midpoint's reading lies within the
-    /// band of the boundary: a selection within the isolating cell, whose
-    /// root it narrows to the band. A midpoint whose reading straddles the
-    /// band, its enclosure wider than the band about the boundary, cannot
-    /// place the root there, and escalates on the cut's row.
+    /// meetings, stopping where the midpoint's side no longer decides
+    /// past the band's escalation edge: a selection within the isolating
+    /// cell, standing within that edge (`K·ε`, not the band's zero) of
+    /// the boundary, plus its reading's own width. A midpoint whose
+    /// reading straddles the band, its enclosure wider than the band
+    /// about the boundary, cannot place the root there, and escalates on
+    /// the cut's row.
     fn settle(
         &self,
         cell: &Cell<T>,

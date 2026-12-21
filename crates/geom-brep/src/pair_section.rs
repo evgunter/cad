@@ -1185,10 +1185,13 @@ pub struct SectionComponent<T: Real> {
     pub pad: f64,
     /// Its carrier.
     pub carrier: ClassCarrier<T>,
-    /// **Its two cut ends**, where the ruling sweep cut it open: the
-    /// certified roots where it crosses the boundary of the ball the
-    /// march ends at, each the end of exactly one marched branch, the
-    /// same one ([`PairSection::carry`]).
+    /// **Its two cut ends**, where the ruling sweep cut it open: where it
+    /// crosses the boundary of the ball the march ends at, each a point
+    /// of the section in the cell of the ruling angle that isolates that
+    /// crossing, within the band's escalation edge of the boundary (and
+    /// its reading's own width), not within its zero; each the end of
+    /// exactly one marched branch, the same one, read within the
+    /// branch's pad ([`PairSection::carry`]).
     pub cut_ends: Option<[Point3<T>; 2]>,
 }
 

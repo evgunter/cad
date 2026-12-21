@@ -2771,32 +2771,87 @@ fn carried_on_both(what: &str, section: &PairSection<f64>) -> CarriedSection<f64
     carried
 }
 
+/// **Each listed cut end meets its branch's end on the ball's sphere**,
+/// read apart from the carry, which reads it against the branch's pad
+/// (`PairSection::carry`; `0.13` to `0.16` m on the bite cut open, ε
+/// `1e-6` to `1e-12`). The two ends are two placements of one crossing
+/// of the ball's sphere, each off it radially by its own placement:
+///
+/// - the march's end, where its open-end decision ends the branch
+///   (`ssi_branch_open_end`, `Zero` or past) and its last chord is
+///   bisected onto the section inside the ball: within the band's zero
+///   of the sphere (measured at the carrier's end: under `0.18·ε`);
+/// - the cut end, a point of the section the ruling sweep's bisection
+///   stops at where the side of the sphere stops deciding at the band's
+///   escalation edge (`ruling::Sweeper::settle`): within that edge plus
+///   the reading's own width, so within twice the edge. Measured, it
+///   stands up to `1.18·K·ε` off (ε `1e-12`, the ball meeting the arc at a
+///   cosine of `0.17`), and `0.95·K·ε` on the bite cut open itself (ε
+///   `1e-9`).
+///
+/// Along the section they then stand apart by the difference of those
+/// two offsets over the cosine between the section's tangent (`∇a ×
+/// ∇b`, read at the cut end) and the sphere's normal, and by no more
+/// than the band's zero besides: the march's states lie on the section
+/// to its Newton tolerance, under the zero. Measured, the gap reads at
+/// most `0.986` of that bound over every pose of this row and
+/// [`a_listed_cut_end_meets_its_marchs_end_where_the_ball_cuts_obliquely`]
+/// at ε `1e-6`, `1e-9` and `1e-12`. A cut end placed short of its
+/// crossing, a march that ends inside the ball short of its sphere, or
+/// two ends that are not one crossing: red.
+fn cut_ends_meet_the_marchs_ends(
+    what: &str,
+    (a, b): (&Surface<f64>, &Surface<f64>),
+    region: ExtentBall<f64>,
+    carried: &CarriedSection<f64>,
+    listed: &[geom_brep::SectionComponent<f64>],
+) {
+    let off = |x: Point3<f64>| (x - region.center()).norm() - region.radius();
+    for (c, l) in carried.components().iter().zip(listed) {
+        let Some(ends) = l.cut_ends else { continue };
+        let (t0, t1) = c.span;
+        let got = [c.carrier.eval(t0), c.carrier.eval(t1)];
+        for g in got {
+            assert!(
+                off(g).abs() <= band().zero(),
+                "{what}: the march ends at {g:?}, {:e} off the ball's sphere",
+                off(g)
+            );
+        }
+        for e in ends {
+            assert!(
+                off(e).abs() <= 2.0 * band().escalate(),
+                "{what}: a cut end {e:?} {:e} off the ball's sphere",
+                off(e)
+            );
+            let g = *got
+                .iter()
+                .min_by(|x, y| (**x - e).norm().total_cmp(&(**y - e).norm()))
+                .unwrap();
+            let tangent = geom_brep::implicit_gradient(a, e)
+                .cross(geom_brep::implicit_gradient(b, e))
+                .normalize();
+            let cos = tangent.dot((e - region.center()).normalize()).abs();
+            let gap = (g - e).norm();
+            let bound = (off(e) - off(g)).abs() / cos + band().zero();
+            assert!(
+                gap <= bound,
+                "{what}: a cut end {e:?} {gap:e} off the march's ends, over {bound:e} \
+                 (the ball's sphere met at a cosine of {cos})"
+            );
+        }
+    }
+}
+
 /// **A cone pair's general components are carried**, both ways round:
 /// the ball's bite (one loop) and the two loops about the apex; the
 /// narrow cone through the side (two loops); the rod's bite on the
-/// oblique cylinder (one loop) and the region across it (one arc, its
-/// cut ends the march's ends). A march that does not find the counted
-/// components, finds one twice, or traces off either surface: red.
+/// oblique cylinder (one loop) and the region across it (two arcs, each
+/// cut end its branch's end, [`cut_ends_meet_the_marchs_ends`]). A
+/// march that does not find the counted components, finds one twice,
+/// or traces off either surface: red.
 #[test]
 fn a_cone_pairs_components_are_carried_on_both_surfaces() {
-    // Pinned red at ε 1e-6: the bite cut open lists a cut end 1.03e-6
-    // off the march's nearer end, over the row's 1e-6 bound; whether
-    // that bound is the band or the branch's pad is the open row
-    // (`work/sectcone/the-cone-pair-rows-cut-end-bound-is-the-band-or-the-branchs-pad.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6],
-        "the bite cut open at ε 1e-6",
-        &[
-            "the bite cut open: a cut end Point3 { x: -0.447212",
-            " 0.0000010325",
-            " off the march's ends",
-        ],
-        cone_pairs_components_are_carried_on_both_surfaces,
-    );
-}
-
-fn cone_pairs_components_are_carried_on_both_surfaces() {
     let narrow = cone_about(p(-5.0, 0.0, 2.0), Vec3::unit_x(), 0.2);
     let bite = cylinder(p(0.0, 1.3, 1.0), Vec3::unit_x(), 0.4);
     let rows: [(&str, Surface<f64>, ExtentBall<f64>, usize); 5] = [
@@ -2831,22 +2886,67 @@ fn cone_pairs_components_are_carried_on_both_surfaces() {
             let section = built(a, b, region);
             assert_eq!(section.counted().unwrap().len(), count, "{what}: the count");
             let carried = carried_on_both(what, &section);
-            for (c, l) in carried.components().iter().zip(section.counted().unwrap()) {
-                if let Some(ends) = l.cut_ends {
-                    let (t0, t1) = c.span;
-                    let got = [c.carrier.eval(t0), c.carrier.eval(t1)];
-                    for e in ends {
-                        let off = got
-                            .iter()
-                            .map(|g| (*g - e).norm())
-                            .fold(f64::INFINITY, f64::min);
-                        assert!(
-                            off < 1e-6,
-                            "{what}: a cut end {e:?} {off} off the march's ends"
-                        );
-                    }
-                }
-            }
+            cut_ends_meet_the_marchs_ends(
+                what,
+                (a, b),
+                region,
+                &carried,
+                section.counted().unwrap(),
+            );
+        }
+    }
+}
+
+/// **A listed cut end meets its march's end where the ball cuts the
+/// section obliquely**, both ways round ([`cut_ends_meet_the_marchs_ends`]):
+/// the rod's bite on the oblique cylinder over balls that cut its two
+/// arcs off the bite cut open's frame, and the bite cut open moved
+/// rigidly. The balls about `(0.15, 1.2, 1.1)` and `(0, 1.3, 1)` stand
+/// just inside a farthest point of a sheet from their centre (`0.688`
+/// and `0.883`), so the sphere meets the arc there at a cosine of
+/// `0.17` and `0.26` (read at every ε): there a radial offset stands
+/// six and four times longer along the arc. Each pose lists two arcs,
+/// each cut at both ends, at ε `1e-6`, `1e-9` and `1e-12`.
+#[test]
+fn a_listed_cut_end_meets_its_marchs_end_where_the_ball_cuts_obliquely() {
+    let rod = (p(0.0, 1.3, 1.0), Vec3::unit_x(), 0.4);
+    let mut poses = vec![
+        (
+            "the bite over the ball about (0.15, 1.2, 1.1)".to_owned(),
+            [unit_cone(), cylinder(rod.0, rod.1, rod.2)],
+            ExtentBall::fixture(p(0.15, 1.2, 1.1), 0.685),
+        ),
+        (
+            "the bite over the ball about the rod's axis".to_owned(),
+            [unit_cone(), cylinder(rod.0, rod.1, rod.2)],
+            ExtentBall::fixture(p(0.0, 1.3, 1.0), 0.875),
+        ),
+    ];
+    for (i, m) in [
+        Motion::new([1.0, 1.0, 1.0], 1.3, [0.2, 0.1, -0.3]),
+        Motion::new([0.2, -1.0, 0.4], 2.4, [-0.3, 0.5, 0.1]),
+    ]
+    .iter()
+    .enumerate()
+    {
+        poses.push((
+            format!("the bite cut open under motion {i}"),
+            m.pose(rod),
+            ExtentBall::fixture(m.point(p(0.0, 1.3, 1.0)), 0.6),
+        ));
+    }
+    for (what, [k, rod], region) in &poses {
+        for (order, (a, b)) in [("", (k, rod)), (", the rod first", (rod, k))] {
+            let what = format!("{what}{order}");
+            let section = built(a, b, *region);
+            let listed = section.counted().unwrap();
+            assert_eq!(listed.len(), 2, "{what}: the count");
+            assert!(
+                listed.iter().all(|l| l.cut_ends.is_some()),
+                "{what}: two arcs, each cut"
+            );
+            let carried = carried_on_both(&what, &section);
+            cut_ends_meet_the_marchs_ends(&what, (a, b), *region, &carried, listed);
         }
     }
 }
