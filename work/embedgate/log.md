@@ -794,3 +794,7 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - Code: two MUSTs, both stale text (the pin's blocker and timing; the spec row's status).
   - SHOULDs sent to the lane: the fold rows cannot catch four unsound mutants (ρ ≈ 1000ε on the fixture); turned_jet's span gate is unpinned; third_mixed duplicates jet's walk; containment slack 1e-9 and no domain-edge windows; doors' canonicity; overclaiming rows.
   - Ruled: drop ρ's t_far branch (ρ = t₀·M only). Where t_far < t₀ a length the walk chose gates the proof.
+- 2026-12-21 21:45Z: 9721 reviews are in. The walk change is sound.
+  - MUST: the four untied pins accepted a crossing (my "any Err" was too loose); pin them as the pyramid is pinned, never told it crosses.
+  - MUST: the issue still calls the pyramid red. File the pyramid's whole-body-ask follow-up as a P1.
+  - SHOULD: vertex_alone_deepest needs a reader; issue text fixes; run the near-band crossing rows in the slow set; CI census at the head.
