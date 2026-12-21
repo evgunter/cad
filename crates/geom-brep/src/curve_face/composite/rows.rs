@@ -497,7 +497,7 @@ fn rising_family(w: f64) -> NurbsCurve3<Interval> {
             )
         })
         .collect();
-    let knots = net.knot_values().lift(Interval::from_f64);
+    let knots = net.knot_values().fixture_at(Interval::from_f64);
     NurbsCurve3::new(knots, control, vec![Interval::one(); 4]).unwrap()
 }
 

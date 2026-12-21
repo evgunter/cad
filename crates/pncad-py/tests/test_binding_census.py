@@ -3874,6 +3874,11 @@ NOT_BOUND = {
     "ChamberSpan": SHAPE,
     "DivergedAt": SHAPE,
     "DEFAULT_MAX_DEPTH": SHAPE,
+    # A leaf's deciding node with `Unsettled`, the payload of
+    # `RefusalReason`'s `ReadsNoVariable` and `Budget` arms; whether
+    # Python should name a budget's node is
+    # `work/pydoor/notdecided-names-the-bound-but-not-the-node-it-stopped-on.md`.
+    "Deciding": SHAPE,
     "DEFAULT_MAX_LEAVES": SHAPE,
     "DEFAULT_SYM_MAX_DEGREE": SHAPE,
     "DEFAULT_SYM_MAX_TERMS": SHAPE,

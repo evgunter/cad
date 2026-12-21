@@ -12256,7 +12256,7 @@ mod beside_end_rows {
         use geom_core::{Band, Point3, Tol, Vec3};
         let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
         let segment = NurbsCurve3::new(
-            geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+            geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
             vec![Point3::new(-1.0, 0.0, 0.0), Point3::origin()],
             vec![geom_core::Real::one(); 2],
         )
