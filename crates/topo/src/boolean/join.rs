@@ -2814,7 +2814,7 @@ pub(super) fn face_pair_section_loops<T: crate::props::AtRestPolicy>(
     // refused as the pair's carry is, naming the conic where it is one
     // ([`held_off_the_value`], [`line_pair_at_the_face`]).
     if held_off_the_value(sections, (body_a, face_a), (body_b, face_b)) {
-        if line_pair_at_the_face((body_a, face_a), (body_b, face_b), band) {
+        if false && line_pair_at_the_face((body_a, face_a), (body_b, face_b), band) {
             return Ok(None);
         }
         return match sections.carried((body_a, face_a), (body_b, face_b)) {
