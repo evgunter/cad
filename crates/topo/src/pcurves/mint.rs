@@ -917,11 +917,11 @@ impl RowSpace {
 ///   to its `General` image. Every pick is then CERTIFIED by the full
 ///   iso lane.
 /// - A shared row (D2's structural selector) states its image on this
-///   chart, which leads the same schedule: a column with its `v` map at
+///   chart, which leads the same schedule (label
+///   `pcurve_iso_shared_row`), followed, for a column, by its `v` map at
 ///   each chart boundary and at the foot's column, as the wall-seam
-///   arm's, and a row as stated. A chart that is neither of the row's
-///   (re-seated under the description) is offered a column's `v` map
-///   the same way.
+///   arm's. A chart that is neither of the row's (re-seated under the
+///   description) is offered a column's `v` map the same way.
 ///
 /// **The chart's own domain, not the unit square (#327).** Every
 /// boundary above is the payload's KNOT domain end. On a chart whose
@@ -1254,10 +1254,10 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         }
         // **A row of both walls' charts, stated as one** (D2's
         // structural selector). Its image on this chart leads the
-        // schedule as the wall-seam arm's columns do, a column's `v` map
-        // offered at each chart boundary and at the column the start's
-        // foot names too, so a chart that moved under the description is
-        // judged at the probe rather than trusted.
+        // schedule, then, for a column, its `v` map at each chart boundary
+        // and at the column the start's foot names, as the wall-seam arm
+        // offers a neighbour's, so a chart that moved under the
+        // description is judged at the probe rather than trusted.
         geom_brep::EdgeDescription::Intersection {
             pair,
             selector:
@@ -1270,13 +1270,15 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
                 _ => None,
             };
             let stated = match row.image_on(pair, own) {
-                Some(image) => column(image).unwrap_or_else(|| vec![image.clone()]),
+                Some(image) => core::iter::once(image.clone())
+                    .chain(column(image).into_iter().flatten())
+                    .collect(),
                 // A chart re-seated under the description is neither of
                 // the row's: a column's `v` map is offered as the
                 // wall-seam arm offers another chart's.
                 None => row.images().iter().find_map(column).unwrap_or_default(),
             };
-            iso_schedule("pcurve_iso_wall_seam", stated)
+            iso_schedule("pcurve_iso_shared_row", stated)
         }
         // **The boundary-iso arms: an INTERSECTION seam, and any other
         // carrier but a circle in every form but a tangency — a LINE rim,

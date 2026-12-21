@@ -313,8 +313,12 @@ below and the first of the wall above; each strut is one straight
 boundary column per slab. A junction the two walls' nets hold value for
 value, a strut or a line rim, is stated as that row of both (D2's
 structural selector), so its certificate reads the walls' contact along
-it; an arc rim, or a junction the nets hold in other weights, is stated
-in the wall below or beside it. A rim on a
+it. A junction is stated in the wall below or beside it, and recorded
+with why (`Lofted::one_wall_junctions`), in five cases: the nets hold it
+in other weights; a wall collapses a side it ends on; it is an arc rim;
+the walls' contact turns along it, or is no crossing the reader reads;
+the reader decides no contact class along it. Each is read on the value channel, so a dual or symbolic
+build states its junctions as its base does. A rim on a
 row the other sections' joints refine is one rational-quadratic span at
 end weights that are not one value, which the arc rim's image states.
 Slab walls lie on distinct spline surfaces, which no merge glues (a spline pair is

@@ -31,12 +31,17 @@ The loft states each wall–wall junction as a shared row of both walls' charts 
 
 `a_lofts_arc_junction_is_one_row_of_both_walls` pins the description. The pcurve mint leads a shared row's schedule with its image (`nurbs_iso_derive` in `crates/topo/src/pcurves/mint.rs`), as it leads a wall seam's with the neighbour's column.
 
-Four kinds of junction keep one wall's image:
+Five kinds of junction keep one wall's image. Each is recorded with its reason in `Lofted::one_wall_junctions` (`sweep::OneWall`):
 
-- A strut whose nets hold the column in other weights. This is recorded on `a-shared-row-whose-charts-hold-different-nets-reads-no-touch`.
-- An interior section's arc rim. This is filed as `a-shared-row-on-iso-arc-images-is-not-read-by-the-net-identity`.
-- A junction on a wall that collapses a side across it (a pinned corner). The shared row refused on the pinned-corner lofts (`pinned_corners_build`), so `one_row` keeps those junctions on one wall.
-- A junction whose shared-row certificate refuses with a contact it does not read (`state_junction`). At a dual or `Sym` scalar this includes every smooth junction, filed as `a-smooth-shared-row-is-not-read-at-a-dual-or-symbolic-scalar`.
+- A strut whose nets hold the column in other weights (`Nets`). This is recorded on `a-shared-row-whose-charts-hold-different-nets-reads-no-touch`.
+- A junction on a wall that collapses a side across it, at a pinned corner (`CollapsedSide`). The shared row refused on the pinned-corner lofts (`pinned_corners_build`).
+- An interior section's arc rim (`ArcRim`). This is filed as `a-shared-row-on-iso-arc-images-is-not-read-by-the-net-identity`.
+- A junction whose walls' contact turns along it, or is no crossing the reader reads (`ContactTurns`, `NotTransverse`).
+- A junction whose contact class the reader does not decide (`ContactUndecided`).
+
+Each is read on the value channel. The net identity's premise is read there too (`Posed::same_row` through `SpanLocate::same_structure`), so a dual or symbolic build states its junctions as its base does (DUAL-DESIGN DL3). `a_smooth_junction_loft_copies_out_at_dual64` pins that, and it closes `a-smooth-shared-row-is-not-read-at-a-dual-or-symbolic-scalar`. `an_interior_line_rim_is_one_row_of_both_slab_walls` pins interior line rims as shared rows.
+
+An interior line rim stated as a shared row is a derived locus of both walls: it no longer carries the sketch segment's declared authority, so `replace_face` no longer refuses to re-extract it as a declared edge.
 
 No other builder mints spline wall–wall junctions: the path sweep's analytic walls already rest as shared rows (`swept::rest_shared_row`).
 

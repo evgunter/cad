@@ -228,6 +228,22 @@ pub trait SpanLocate: sealed::Sealed + Real {
         self.point_value().map(|v| (v, v))
     }
 
+    /// **Whether `other` stands for the values this does, on the value
+    /// channel**: one [`SpanLocate::structure_bracket`], bit for bit, and
+    /// `false` at poison. A structure two records share where they hold
+    /// one value (a row both nets of a junction hold) is read here, so it
+    /// is one answer at a value scalar and at every wrapper over it; a
+    /// derivative or a symbol a wrapper carries beside the value takes no
+    /// part.
+    fn same_structure(self, other: Self) -> bool {
+        match (self.structure_bracket(), other.structure_bracket()) {
+            (Some((a, b)), Some((c, d))) => {
+                a.to_bits() == c.to_bits() && b.to_bits() == d.to_bits()
+            }
+            _ => false,
+        }
+    }
+
     /// **The spans of a carrier whose knots are held in the scalar** and
     /// may be wider than a point (C6): every nonempty span some member's
     /// parameter can lie in, for some member's knots, hulled as the

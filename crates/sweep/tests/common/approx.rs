@@ -450,21 +450,20 @@ fn image_residual(
     image: &topo::Pcurve<f64>,
 ) -> Option<f64> {
     let (p0, pl) = image.iso_line_form()?;
-    let (u, v0, v1) = (
-        p0.x,
-        p0.y + pl.y * spec.param_start,
-        p0.y + pl.y * spec.param_end,
-    );
+    // A column holds `u` and a row `v`: the held coordinate's velocity is
+    // zero, so its end values are its point's, bit for bit.
+    let (a, b) = (p0 + pl * spec.param_start, p0 + pl * spec.param_end);
     let s = body.get_surface(surface).ok()?;
     let n = f64::from(geom_brep::CERT_SAMPLES - 1);
     let mut worst = 0.0_f64;
     for i in 0..geom_brep::CERT_SAMPLES {
         // The schedule parameter is the KERNEL's own
-        // (`geom_brep::sample_param`), so only the `v` affine map is
+        // (`geom_brep::sample_param`), so only the image's affine map is
         // replicated here — and `reattach_certifies_at` cross-checks
         // even that against the real classifier.
         let t = geom_brep::sample_param(spec.param_start, spec.param_end, i);
-        let v = v0 + (v1 - v0) * (f64::from(i) / n);
+        let f = f64::from(i) / n;
+        let (u, v) = (a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f);
         worst = worst.max(spec.carrier.eval(t).distance(s.eval(u, v)));
     }
     Some(worst)
