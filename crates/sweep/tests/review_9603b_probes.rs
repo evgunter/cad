@@ -181,7 +181,7 @@ fn run(name: &str, poses: &[Pose]) {
             let verdict = match &got {
                 Err(e) => {
                     let mut s = format!("{e:?}").replace('\n', " ");
-                    s.truncate(170);
+                    s.truncate(900);
                     format!("REFUSED {s}")
                 }
                 Ok(_) => {
@@ -336,4 +336,20 @@ fn review_9603b_other_side_flipped_small() {
         }
     }
     run("other", &v);
+}
+
+#[test]
+fn review_9603b_tip() {
+    let mut v = Vec::new();
+    for d in [1e-2, 1e-3, 1e-4, 3e-5, 1e-5] {
+        for w in [0.1, 0.3, 0.5] {
+            for off in [0.0, 0.5, -0.5, 0.9] {
+                // a frustum whose near rim stands `d` along the axis past its apex
+                let mut q = std_pose(-0.3, w, off);
+                q.y = (-0.3 + d, 1.0);
+                v.push(q);
+            }
+        }
+    }
+    run("tip", &v);
 }
