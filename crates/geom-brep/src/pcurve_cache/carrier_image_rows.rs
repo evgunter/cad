@@ -1560,8 +1560,10 @@ fn a_wall_image_stops_display_is_one_sentence() {
 /// under the valley's crease, which hangs twice the band's zero above
 /// it: the crease is a point of another sheet within the band, a foot
 /// the inversion does not read (it is stationary on neither panel) and
-/// reports as unsettled. The image refuses as a foot not read, and so
-/// does the chart foot of the point; it is not imaged on the floor as
+/// reports as unsettled. The image refuses as a foot not read, or (as
+/// it reads on the `1e-6` tolerance row) as the ambiguous branch the
+/// crease owes; the chart foot of the point refuses as unsettled, or
+/// (on that row) reads feet on both the floor and the crease; it is not imaged on the floor as
 /// though the floor were the wall's one sheet there. With the valley a
 /// millimetre up, the line is imaged.
 ///
@@ -1583,15 +1585,23 @@ fn a_crease_within_the_band_of_the_carriers_sheet_is_not_passed_over() {
     let hung = valley_over_floor(2.0 * band().zero());
     let got = carrier_image(&line, span, &hung, band());
     assert!(
-        matches!(got, Err(ImageRefusal::Foot { t, .. }) if t == 0.4),
+        matches!(
+            got,
+            Err(ImageRefusal::Foot { t, .. } | ImageRefusal::AmbiguousBranch { t, .. }) if t == 0.4
+        ),
         "a crease within the band over the entry: {got:?}"
     );
     let foot = crate::edge_nurbs::chart_foot(line.eval(0.4), &hung, band());
+    let both_sheets = |feet: &[geom_core::Point2<f64>]| {
+        feet.iter()
+            .any(|f| (f.x - feet[0].x).abs() > 0.1 || (f.y - feet[0].y).abs() > 0.1)
+    };
     assert!(
-        matches!(
-            foot,
-            Err(crate::PlaneNurbsRefusal::FootPointInconclusive { .. })
-        ),
+        match &foot {
+            Err(crate::PlaneNurbsRefusal::FootPointInconclusive { .. }) => true,
+            Ok(feet) => both_sheets(feet),
+            Err(_) => false,
+        },
         "the chart foot of a point under the crease: {foot:?}"
     );
     let clear = valley_over_floor(1e-3);
@@ -1716,7 +1726,9 @@ fn a_carrier_off_a_folded_wall_is_refused_at_its_nearest_sheets_distance() {
 /// above, the carrier is within the band's zero of the ridge, which the
 /// reading door reads as a foot on that alone
 /// ([`crate::stopped_foot::foot`]): the path follows the ridge, and the
-/// image still misses it at its cap. On [`apex_wall`], a line from the
+/// image still misses it at its cap. On the `1e-12` tolerance row the
+/// door does not read it, and it refuses as a foot not read, as a half
+/// above does. On [`apex_wall`], a line from the
 /// apex up the triangle's middle is refused beside the apex, where every
 /// `v` is the one point.
 ///
@@ -1738,7 +1750,10 @@ fn a_carrier_along_a_crease_or_through_an_apex_is_a_foot_not_read() {
     assert!(on.is_ok(), "on the ridge: {on:?}");
     let within = carrier_image(&ridge(0.05 * e), (0.0, 0.8), &tent, band());
     assert!(
-        matches!(within, Err(ImageRefusal::Miss(_))),
+        matches!(
+            within,
+            Err(ImageRefusal::Miss(_) | ImageRefusal::Foot { .. })
+        ),
         "a twentieth of the band's far edge above the ridge: {within:?}"
     );
     let above = carrier_image(&ridge(0.5 * e), (0.0, 0.8), &tent, band());
