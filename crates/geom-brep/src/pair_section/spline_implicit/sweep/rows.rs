@@ -434,27 +434,27 @@ fn a_corner_touch_reads_alike_wherever_the_planes_origin_is_stored() {
     );
 }
 
-/// **The corner's exact empty answer is the stored plane's.** The same
-/// plane moved `10⁻¹⁷` m along `x` either way, far inside the band: the
-/// one clear of the corner meets the wall nowhere, and the one cutting
-/// it is a `Corner` region. The plane read at its pivot stands off both
-/// by more than they stand off each other. Red against the corner's sign
-/// read on the plane at its pivot (both read alike), and against the
-/// stored plane's clear corner read as a region.
+/// **A corner within ε of the plane is a `Corner` region on either side
+/// of it** (C3, D4: within ε the corner's distance is zero, so its sign
+/// is never read). The plane through the wall's corner moved `10⁻¹⁷` m
+/// along `x` either way, far inside the band: the one cutting the corner
+/// and the one clear of it are each a `Corner` region, in either operand
+/// order. Red against the corner's sign read within ε, which answered
+/// the clear one apart.
 #[test]
-fn the_corners_exact_empty_answer_is_the_stored_planes() {
+fn a_corner_within_eps_of_the_plane_is_its_region_on_either_side() {
     let n = Vec3::new(1.0, 0.0, 1.0);
     let corner = Got::Reaching(ChartReach::corner(ChartCorner {
         u: ChartEnd::Low,
         v: ChartEnd::Low,
     }));
-    for (dx, want) in [(-1e-17, Got::Apart), (1e-17, corner)] {
+    for dx in [-1e-17, 1e-17] {
         let p = plane(pt(dx, 0.0, 0.0), n);
         for (order, got) in [
             ("plane first", got(&p, &flat())),
             ("wall first", got(&flat(), &p)),
         ] {
-            assert_eq!(got, want, "the plane moved {dx:e} m along x, {order}");
+            assert_eq!(got, corner, "the plane moved {dx:e} m along x, {order}");
         }
     }
 }

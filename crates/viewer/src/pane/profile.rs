@@ -1847,9 +1847,13 @@ fn landed_builds(
     let Some(run) = session.evaluation() else {
         return WholeBuilds::CannotSay;
     };
+    // standing-read: admitted — `landed_builds` asks whether the landed run built the edited
+    // profile, to cap the move check before a row shown as written; it draws nothing
     if run.built(edit.node).is_ok() {
         return WholeBuilds::All;
     }
+    // failure-read: admitted — `landed_builds` reads which step the landed run refused the edited
+    // profile at, to cap the move check before a row shown as written; it says no word
     match run.node_error(edit.node) {
         Some(error) if error.node == edit.node => match &error.kind {
             NodeErrorKind::ProfileReplay {

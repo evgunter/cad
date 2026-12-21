@@ -68,6 +68,8 @@ PR's merge base `68635fc5a` in a hosted `probe.yml` run (topo, default
 ε, slow set on), and the review replayed `0xd941cd11ef9eae20` red on
 that base.
 
+And `CAD_FUZZ_SEED=0x16de85c40284a99f` at ε 1e-12 (2026-12-15, HELDRECORDS PR 9314's probe, run 49407369903): three mismatches; replayed red on its merge base `37b0bbf87f` and on the PR's head alike.
+
 ## Another seed (2026-12-15, PR 9303's slow set)
 
 `CAD_FUZZ_SEED=0xbfbd2dbdc446311c CAD_FUZZ_EFFORT=1` gives one mismatch,
@@ -89,3 +91,21 @@ Seed `0x0b9be76382298aa0` (PR 9303's hosted slow set at `48f3705268`) gives thre
 And `CAD_FUZZ_SEED=0x4941bd15b5bb3ba2` (2026-12-14, `heldrecords/one-foot-parity`'s hosted probe of topo at 1e-12, slow set on), red at the head only. The branch does not touch `section_cert`.
 
 Another seed, 2026-12-15 (ONEROUND, from PR 9008's slow set, run 49480719744): `CAD_FUZZ_SEED=0x0cc5819b3cfd2479` at `EFFORT=1` gives 3 mismatches on PR 9008's head `3e7b5fa5d1` and the same 3 on main `91c0e25b8c` (the apex-gap lane's clean worktree).
+
+Two more seeds from PR 9303's hosted slow set (2026-12-15), one mismatch each: `CAD_FUZZ_SEED=0x2f6ade185e2dee62` (PR 9303 at `cb784519a3`) and `CAD_FUZZ_SEED=0x5b399a4c672c6527` (PR 9303 at `9800b0810b`). Neither has been re-run on main.
+
+## 2026-12-15 — another seed on main `b19fa7ac8b`
+
+HELDRECORDS' `heldrecords/bridge-touch-end` ran its merge base locally (default profile, dev build) and hit one mismatch at `CAD_FUZZ_SEED=0xf91815bd54db9adc CAD_FUZZ_EFFORT=1`: "a strip crossing at a tube circle's top", R 0.2543131041088019, r 0.07918989965409631, tilt 0, R-tan at `Degeneracy`. The branch's own run used another seed and passed.
+
+## 2026-12-20 — another seed (SECTCONE PR 9603's slow set)
+
+`CAD_FUZZ_SEED=0x2fd268734349318a CAD_FUZZ_EFFORT=1` gives one mismatch, "a strip crossing at a tube circle's top", R 0.69726204137724, r 0.2629759376527413, tilt 0, read `R-tan` at `Degeneracy` (`Tangent("section_torus_square_wall_fold_half")`). PR 9603's head reports it (CI run 50653915259), and main `12dd46912b` reports it identically with the seed pinned (hosted probe run 50659590374). PR 9603 touches `section_cert.rs` only in a comment, which is why the slow set ran the row.
+
+## 2026-12-21 — two more seeds red on main (SECTCONE PR 9603's fix pass)
+
+PR 9603's slow set drew `CAD_FUZZ_SEED=0x15496010e9e6ac17` (CI run 50699572416: R 74.81, r 62.64) and `0x20e2695cd63e8c68` (CI run 50704432542: R 4.786, r 4.461), one mismatch each, a strip crossing at a tube circle's top, `Tangent("section_torus_square_wall_fold_half")`. Each replays identically on main `770cfd773d` with the seed pinned (hosted probe runs 50703323281 and 50710205834). The PR does not touch `section_cert`.
+
+## 2026-12-21 — another seed red on main (SECTCONE PR 9603's second fix pass)
+
+PR 9603's slow set drew `CAD_FUZZ_SEED=0x99f909ef73689c02` (CI run 50728748111 on `15e176eb27`): three mismatches, each a strip crossing at a tube circle's top read `R-tan` at `Degeneracy` (`Tangent("section_torus_square_wall_fold_half")`; R 0.0988, 0.0349 and 0.355). Main `d51faef84e` gives the identical three with the seed pinned (hosted probe run 50731492824). The PR does not touch the torus arm.

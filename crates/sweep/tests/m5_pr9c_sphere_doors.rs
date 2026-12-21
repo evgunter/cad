@@ -216,12 +216,12 @@ fn a_trimmed_sphere_face_is_classified_through_its_chart_rectangle() {
 #[test]
 fn curved_revert_reverts_the_ball_instead_of_refusing() {
     let body = topo::test_support::finished("body", ball(), Tol::witness());
-    let before: Vec<bool> = body.faces().map(|(_, f)| f.sense).collect();
+    let before: Vec<geom_brep::FaceSense> = body.faces().map(|(_, f)| f.sense).collect();
     let v = topo::test_support::pinned_volume("the measured body", &body, Tol::witness()).volume;
 
     let rev = body.revert().unwrap();
-    let after: Vec<bool> = rev.faces().map(|(_, f)| f.sense).collect();
-    assert_eq!(after, before.iter().map(|s| !s).collect::<Vec<_>>());
+    let after: Vec<geom_brep::FaceSense> = rev.faces().map(|(_, f)| f.sense).collect();
+    assert_eq!(after, before.iter().map(|s| !*s).collect::<Vec<_>>());
     // The sphere CHART is untouched — no negative radius anywhere near
     // this, which is exactly what the parity finding demanded.
     for (k, s) in body.described_surfaces() {

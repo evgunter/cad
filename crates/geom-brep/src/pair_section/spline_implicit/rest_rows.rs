@@ -216,7 +216,10 @@ fn a_carried_rim_arc_certifies_at_rest_and_refuses_once_a_surface_stands_off_it(
                 "s = {s}, {what}: a witness a thousand ε along the arc's partner is not the \
                  carrier's middle: {slid:?}"
             );
-            let foot = chart(&w).project(mid).expect("the middle's foot settles");
+            let foot = chart(&w)
+                .project(mid)
+                .best
+                .expect("the middle's run holds an iterate");
             let beside = chart(&w).eval(foot.u, foot.v + 1e-3);
             let (off, key) = witnessed(&comp.carrier, comp.span, beside, partner, &w, extent);
             assert!(
@@ -319,7 +322,7 @@ fn least_sine(
     (1..last)
         .map(|i| {
             let p = carrier.eval(t0 + (t1 - t0) * f64::from(i) / f64::from(last));
-            let foot = wall.project(p).expect("the foot settles");
+            let foot = wall.project(p).best.expect("the run holds an iterate");
             let jet = wall.ders(foot.u, foot.v);
             let (n, r) = (jet.du.cross(jet.dv), jet.point - center);
             r.cross(n).norm() / (r.norm() * n.norm())
@@ -427,6 +430,25 @@ enum StandOff {
     Escalates,
     /// Past the escalation bound: off the locus, definitely.
     Refuses,
+    /// Past the escalation bound on a moved wall: definitely off where
+    /// limb 1's best iterate reads as a foot, and otherwise undecided on
+    /// the iterate's straddle, the enclosure from zero to its distance
+    /// ([`stopped_short`]).
+    PastTheBand,
+}
+
+/// Whether `read` refuses undecided on limb 1's straddle of a best
+/// iterate that is no foot: an escalation of the on-locus residual whose margin, at
+/// `f64`, is an enclosure, which only the straddle mints there.
+fn stopped_short(read: &Result<EdgeCurve<f64>, CertifyError>) -> bool {
+    matches!(
+        read,
+        Err(CertifyError::Escalated {
+            check: CertCheck::PlaneNurbsOnLocus,
+            cause,
+            ..
+        }) if cause.margin.kind() == geom_core::MarginKind::Enclosure
+    )
 }
 
 impl StandOff {
@@ -451,6 +473,7 @@ impl StandOff {
                     } | PlaneNurbsRefusal::WallImage(WallImageStop::OffWall { .. })
                 ))
             ),
+            Self::PastTheBand => Self::Refuses.holds(read) || stopped_short(read),
         }
     }
 }
@@ -458,7 +481,9 @@ impl StandOff {
 /// **The band the stand-off is decided on is the run's**: a carried arc
 /// against a partner swollen, or a wall pushed out, by a multiple of ε
 /// certifies up to ε, escalates on the on-locus residual from there to
-/// ten ε, and refuses on it definitely past that. The cylinder's arc is
+/// ten ε, and refuses on it past that: definitely, or on a moved wall
+/// undecided where limb 1's best iterate is no foot ([`StandOff::PastTheBand`],
+/// DESIGN `[tolerance.recourse]` (iv)). The cylinder's arc is
 /// read at seven multiples either side of both bounds; the sphere's at
 /// `s = 0.01`, whose certificates are the dearer,
 /// at the three nearest them. The wall is pushed along `y`, which is
@@ -469,7 +494,7 @@ impl StandOff {
 /// 2 or 10 times wider.
 #[test]
 fn the_stand_off_is_decided_on_the_runs_band() {
-    use StandOff::{Certifies, Escalates, Refuses};
+    use StandOff::{Certifies, Escalates, PastTheBand, Refuses};
     let eps = band().zero();
     let whole = [
         (0.5, Certifies),
@@ -507,6 +532,10 @@ fn the_stand_off_is_decided_on_the_runs_band() {
         };
         for (moved, (dr, dy)) in [("the partner", (1.0, 0.0)), ("the wall", (0.0, 1.0))] {
             for &(k, expected) in *ladder {
+                let expected = match expected {
+                    Refuses if dy > 0.0 => PastTheBand,
+                    other => other,
+                };
                 let read = against(k * eps * dr, k * eps * dy);
                 // The sphere's arc with the wall 0.75 ε off it, at
                 // ε = 1e-12: the arc's foot path lands on the wall's side

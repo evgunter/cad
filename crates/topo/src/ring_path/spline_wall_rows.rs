@@ -68,7 +68,7 @@ fn island_in<T: geom_core::Decide>(
     let ((u0, u1), (v0, v1)) = ISLAND;
     let swapped = chart.transposed();
     let side = |net: &geom::NurbsSurface<f64>, at: f64, span: (f64, f64)| {
-        let iso = geom_brep::interior_iso_u(net, at).unwrap().map_scalar(lift);
+        let iso = geom_brep::interior_iso_u(net, at).unwrap().fixture_at(lift);
         LoopArc::Spline(
             SplineArc::on_by_construction(
                 &geom::Curve3::Nurbs(Arc::new(iso)),
@@ -654,7 +654,7 @@ fn at_a_dual_a_walls_paths_lean_and_cross_as_the_f64_builds_do() {
     let seed = |x: f64| Dual64::new(x, 1.0e3 * (0.37 - x));
     let chart = wall();
     let surface = geom::Surface::Nurbs(Arc::new(chart.clone()));
-    let lifted = geom::Surface::Nurbs(Arc::new(chart.map_scalar(seed)));
+    let lifted = geom::Surface::Nurbs(Arc::new(chart.fixture_at(seed)));
     let plain = Carrier::of(&surface).unwrap();
     let dual = Carrier::of(&lifted).unwrap();
     let (arcs, arcs_dual) = (island(&chart), island_in(&chart, seed));

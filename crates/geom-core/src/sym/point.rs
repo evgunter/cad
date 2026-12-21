@@ -25,7 +25,8 @@
 //! (E12). The point read here is a point of the box, and the reading
 //! encloses the margin's real value there, node by node:
 //!
-//! - a parameter is the point itself, a literal its own `f64`, `π` its
+//! - a parameter is the point itself, a literal and a place their own
+//!   `f64` (a place is one number over the leaf that chose it), `π` its
 //!   rounded bracket, and every ring op and function is `Interval`'s
 //!   certified enclosure of the real op;
 //! - a `select`, `min` or `max` is the construction's own decision: at the
@@ -147,6 +148,8 @@ fn reading(sess: &mut Session, id: SymId) -> Option<Interval> {
             // from_f64: concrete — the f64 point the session pins a parameter at, exactly
             point_of(symbol, lo, hi).map(Interval::from_f64)
         },
+        // from_f64: concrete — a place's own number, the point the leaf evaluated at, exactly
+        &|x| Some(Interval::from_f64(x)),
         &select_arms,
     );
     sess.points = memo;
@@ -159,8 +162,11 @@ fn reading(sess: &mut Session, id: SymId) -> Option<Interval> {
 /// node is numbered by the function that numbered it when it was minted
 /// ([`super::scalar::number`], over [`super::scalar::operands`]), so a
 /// graph re-values to its own bits at the scalar it was built at. A
-/// parameter is `param` of its symbol; an opaque value, a hull, a free
-/// variable and a node no table holds have no value. A `select` reads its
+/// parameter is `param` of its symbol, and a place `place` of its number
+/// (its point over the leaf that chose it, and no value where the graph
+/// is valued at other inputs, which would choose another place); an
+/// opaque value, a hull, a free variable and a node no table holds have
+/// no value. A `select` reads its
 /// decision first and then only the arm that decision takes (both where
 /// it straddles), so an arm the computation does not take at this value
 /// cannot leave it without one. Without recursion, since a margin's
@@ -170,6 +176,7 @@ pub(super) fn evaluate<T: Real>(
     memo: &mut IdMap<Option<T>>,
     root: SymId,
     param: &dyn Fn(u64) -> Option<T>,
+    place: &dyn Fn(f64) -> Option<T>,
     arms: &dyn Fn(Option<T>) -> &'static [usize],
 ) -> Option<T> {
     let mut stack = vec![(root, false)];
@@ -210,6 +217,7 @@ pub(super) fn evaluate<T: Real>(
         // none (memoised) rather than returning from the walk.
         let v = (|| match n.op {
             SymOp::Param => param(n.payload),
+            SymOp::Place => n.held_number().and_then(place),
             SymOp::Select => kid(&n.kids[0]).and_then(|d| match *arms(Some(d)) {
                 [k] => number(n.op, 0, &[d, kid(&n.kids[k])?, kid(&n.kids[k])?]),
                 [a, b] => number(n.op, 0, &[d, kid(&n.kids[a])?, kid(&n.kids[b])?]),
@@ -370,7 +378,25 @@ mod tests {
         (sign, forms_built() - before)
     }
 
+    /// The shipped rules with the read door shut: these rows count the
+    /// forms the identity test builds, and the door builds a margin's
+    /// normal form of its own where its first-order read leaves a valid
+    /// value unsettled (`sym::read`), refuted or not. What the door
+    /// builds on these rows' refuted margins is pinned with it open
+    /// (`with_the_door_open_a_refuted_margin_is_read_on_its_normal_form`).
+    fn rules() -> SymRules {
+        SymRules {
+            read_door: false,
+            ..SymRules::shipped()
+        }
+    }
+
     fn shipped<R>(f: impl FnOnce() -> R) -> (R, SymCounts) {
+        with_session_rules(budget(), rules(), f)
+    }
+
+    /// The shipped rules, the read door open.
+    fn shipped_open<R>(f: impl FnOnce() -> R) -> (R, SymCounts) {
         with_session_rules(budget(), SymRules::shipped(), f)
     }
 
@@ -494,7 +520,7 @@ mod tests {
     /// **Values with no expression decline**: a `free_identity` margin,
     /// read by the `SymOp::Free` it mints (its number is a measured bound,
     /// not its expression's value; the variable is minted here as the
-    /// door mints it, the door's one caller being limb 2), an
+    /// door's one minting site mints it), an
     /// opaque value, a hull and a parameter with no bracket each read
     /// nothing, and the tier is asked as before. The row asserts the
     /// reading DECLINED (the memo holds no value for the margin), so it
@@ -736,21 +762,120 @@ mod tests {
     }
 
     /// **With the shape report installed, a refuted decision records its
-    /// numeric outcome and renders nothing**: no form is built (the
-    /// renderer builds the plain and early forms of what it renders) and
-    /// its record has no form. Red under the mutant that renders before
-    /// the refutation.
+    /// numeric outcome and renders nothing**: the renderer builds no form
+    /// for it (it builds the plain and early forms of what it renders)
+    /// and its record has no form. With the read door shut nothing builds
+    /// a form; with it open the door reads the margin on its normal form
+    /// (four forms, the door's own read, the same as with no report), and
+    /// the record still has none. Red under the mutant that renders
+    /// before the refutation.
     #[test]
     fn a_refuted_decision_renders_no_form_for_the_shape_report() {
-        let ((forms, shapes), _) = shipped(|| {
-            super::super::report::start_shape_report();
+        let reported = |open: bool| {
+            let run = || {
+                super::super::report::start_shape_report();
+                let x = param("x", -1.0, 1.0);
+                let (_, forms) = asked(x * x - lit(0.01));
+                (forms, super::super::report::take_shape_report())
+            };
+            if open {
+                shipped_open(run).0
+            } else {
+                shipped(run).0
+            }
+        };
+        for (open, built) in [(false, 0), (true, 4)] {
+            let (forms, shapes) = reported(open);
+            assert_eq!(
+                forms, built,
+                "door open {open}: forms built, the render's included"
+            );
+            assert_eq!(shapes.len(), 1, "{shapes:?}");
+            assert!(shapes[0].form.is_none(), "{:?}", shapes[0]);
+        }
+        let ((_, unreported), _) = shipped_open(|| {
             let x = param("x", -1.0, 1.0);
-            let (_, forms) = asked(x * x - lit(0.01));
-            (forms, super::super::report::take_shape_report())
+            asked(x * x - lit(0.01))
         });
-        assert_eq!(forms, 0, "no form built, the render's included");
-        assert_eq!(shapes.len(), 1, "{shapes:?}");
-        assert!(shapes[0].form.is_none(), "{:?}", shapes[0]);
+        assert_eq!(unreported, 4, "the door builds as many with no report");
+    }
+
+    /// **With the read door open, a refuted margin is read on its normal
+    /// form** (C1 of the read door's review: the door keeps the normal
+    /// form for a refuted margin, a non-identity whose sign is to be
+    /// had). The refuter's rows above run with the door shut and build no
+    /// form; with it open the door builds the margin's forms where its
+    /// first-order read leaves the value unsettled: 4 for `x² − 0.01`, 4
+    /// for `max(x, −x) − x`, 5 and 10 for the refuted selects. Every
+    /// decision's sign and the session's counts (the tier's symbolic and
+    /// numeric decisions, its retries and its frozen walks) are the
+    /// same open and shut: the door's forms are its own read, not the
+    /// identity test's. Red where the door stops reading a refuted
+    /// margin's normal form, or where it changes what the tier is asked.
+    #[test]
+    fn with_the_door_open_a_refuted_margin_is_read_on_its_normal_form() {
+        let (name, p) = below_centre();
+        type Row = (&'static str, Box<dyn Fn() -> S>, usize);
+        let margins: [Row; 4] = [
+            (
+                "x² − 0.01",
+                Box::new(|| {
+                    let x = param("x", -1.0, 1.0);
+                    x * x - lit(0.01)
+                }),
+                4,
+            ),
+            (
+                "max(x, −x) − x",
+                Box::new({
+                    let name = name.clone();
+                    move || {
+                        let x = param(&name, -1.0, 1.0);
+                        Real::max(x, -x) - x
+                    }
+                }),
+                4,
+            ),
+            (
+                "select(x, 1, x − p)",
+                Box::new({
+                    let name = name.clone();
+                    move || {
+                        let x = param(&name, -1.0, 1.0);
+                        x.select_le_zero(lit(1.0), x - lit(p))
+                    }
+                }),
+                5,
+            ),
+            (
+                "select(π − fl(π), x − p + 0.05, 0.5)",
+                Box::new({
+                    let name = name.clone();
+                    move || {
+                        let x = param(&name, -1.0, 1.0);
+                        let d = S::pi() - lit(core::f64::consts::PI);
+                        d.select_le_zero(x - lit(p) + lit(0.05), lit(0.5))
+                    }
+                }),
+                10,
+            ),
+        ];
+        for (label, m, built) in &margins {
+            let ((shut, shut_forms), shut_counts) = shipped(|| asked(m()));
+            let ((open, open_forms), open_counts) = shipped_open(|| asked(m()));
+            assert_eq!(
+                (shut_forms, open_forms),
+                (0, *built),
+                "{label}: forms shut, open"
+            );
+            assert_ne!(open, Some(Sign::Zero), "{label}: refuted, no zero");
+            assert_eq!(shut, open, "{label}: one sign, door open or shut");
+            assert_eq!(
+                format!("{shut_counts:?}"),
+                format!("{open_counts:?}"),
+                "{label}: the tier's counts, door shut and open"
+            );
+        }
     }
 
     /// **A sub-graph several margins share is read once per leaf**: after
@@ -782,17 +907,27 @@ mod tests {
     /// alone.
     #[test]
     fn a_margin_another_leaf_recorded_is_read() {
+        // The read door shut, then open: it builds the margin's forms of
+        // its own over the drive's table (C1).
+        for (rules, built) in [(rules(), 0), (SymRules::shipped(), 4)] {
+            read_across_leaves(rules, built);
+        }
+    }
+
+    /// Leaf B decides the margin leaf A minted, under `rules`, and builds
+    /// `built` forms.
+    fn read_across_leaves(rules: SymRules, built: usize) {
         use super::super::{DriveMemo, with_session_memo};
-        let table = std::sync::Arc::new(DriveMemo::new(budget(), SymRules::shipped()));
+        let table = std::sync::Arc::new(DriveMemo::new(budget(), rules));
         let table = &table;
-        let ((cached, forms), _) = with_session_memo(budget(), SymRules::shipped(), table, || {
+        let ((cached, forms), _) = with_session_memo(budget(), rules, table, || {
             let x = param("x", -1.0, 1.0);
             let m = x * x - lit(0.01);
             // Leaf B runs while A is open, so A's cache is not one it can
             // be handed.
             std::thread::scope(|s| {
                 s.spawn(move || {
-                    with_session_memo(budget(), SymRules::shipped(), table, || {
+                    with_session_memo(budget(), rules, table, || {
                         let _ = param("x", -1.0, 1.0);
                         let cached = SESSION.with(|s| {
                             s.borrow()
@@ -808,7 +943,7 @@ mod tests {
             })
         });
         assert!(!cached, "leaf B does not hold the margin in its own cache");
-        assert_eq!(forms, 0, "read through the drive's table and refuted");
+        assert_eq!(forms, built, "read through the drive's table and refuted");
     }
 
     /// **A dual lane reads through its inner scalar**: `Sym<Dual<Interval>>`
@@ -917,16 +1052,19 @@ mod tests {
     #[cfg(feature = "sym-revalue-testing")]
     #[test]
     fn refuted_asks_climbed_anyway_prove_no_zero() {
-        let ((report, decisions), _) = shipped(|| {
+        let run = || {
             let ((), decisions) = super::super::revalue::record(|| {
                 let x = param("x", -1.0, 1.0);
                 let _ = asked(x * x - lit(0.01));
                 let _ = asked((x * lit(3.0)).sin() * x - lit(0.2));
             });
             (check(&decisions).expect("in a session"), decisions.len())
-        });
-        assert_eq!(decisions, 2);
-        assert_eq!(report.refuted, 2, "{report:?}");
-        assert!(report.zeros.is_empty(), "{report:?}");
+        };
+        // The read door shut and open: its reads are not the climb's.
+        for (report, decisions) in [shipped(run).0, shipped_open(run).0] {
+            assert_eq!(decisions, 2);
+            assert_eq!(report.refuted, 2, "{report:?}");
+            assert!(report.zeros.is_empty(), "{report:?}");
+        }
     }
 }

@@ -27,7 +27,9 @@ root's own types hold at the root, not under an operation's directory.
 
 `scripts/gates/engine-leaves.counts`: `names-boolean` on `finish.rs`
 (14), `validate.rs` (19 → 30, nine of them a test fixture) and `census/finding_solids.rs` (1) rose
-with the change and cite this row.
+with the change and cite this row; `over_base.rs` (3: its import and a dual
+pair's `records` as a finished body and as a leaf) cites it from the
+replay switch (PR 9610).
 
 ## Owed
 

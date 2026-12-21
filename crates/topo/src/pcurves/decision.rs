@@ -278,7 +278,7 @@ impl<T: Decide> geom_brep::ReadAbove<T> for Nearer<T> {
 #[derive(Clone, Copy)]
 pub(crate) struct JointSides<'a, T: Decide> {
     /// The sense of the face the loop bounds.
-    sense: bool,
+    sense: geom_brep::FaceSense,
     /// Whether the walk leaves the vertex along the edge it arrived on:
     /// the two halves are one edge's two.
     mates: bool,
@@ -300,7 +300,7 @@ impl<'a, T: Decide> JointSides<'a, T> {
     /// of a loop of a face of sense `sense`, with the rest of that loop
     /// where it is known (`rest`).
     pub(crate) fn of_halves(
-        sense: bool,
+        sense: geom_brep::FaceSense,
         arrived: JointHalf<'a, T>,
         leaving: JointHalf<'a, T>,
         rest: Option<Winding>,
@@ -371,6 +371,7 @@ pub(super) fn edge_reach<T: Decide>(
     let points: Vec<_> = points.into_iter().collect();
     let below = crate::wedge_reach::reach_over(carrier, (t0, t1), points.iter().copied());
     let at = carrier.mid_point(t0, t1);
+    // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
     let above = crate::cover::minted_face_cover(face.0, face.1, &points, band)
         .map(|cover| geom_brep::ExtentBall::of_cover_from(Some(&cover), at).lever());
     TurnReach { below, above }
@@ -614,7 +615,7 @@ pub(crate) enum WalkFail<E> {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn walk_cycle<T: Decide, I: WalkImage<T>, E>(
     chart: DescribedChart<'_, T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     len: usize,
     mut item: impl FnMut(usize) -> Result<WalkItem<T, I>, E>,
     kept: impl Fn(usize) -> Option<JointElement>,
@@ -958,7 +959,7 @@ pub(super) fn joint_refusal(half_edge: HalfEdgeKey, miss: PinMiss) -> PcurveMint
 pub(super) fn walk_runs<T: AtRestPolicy>(
     body: &Body<T>,
     chart: DescribedChart<'_, T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     cycle: &[HalfEdgeKey],
     band: Band,
     out: &mut Vec<Walked<T>>,
@@ -1987,7 +1988,7 @@ pub(super) fn decide_plain_joint<T: Decide>(
         periods,
         band,
         JointSides::of_halves(
-            true,
+            geom_brep::FaceSense::ALONG,
             JointHalf {
                 carrier: &arrived,
                 entry: T::one(),

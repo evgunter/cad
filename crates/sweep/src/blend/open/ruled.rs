@@ -91,6 +91,8 @@ pub(in crate::blend) struct RuledPlan<'a, T: Real> {
     ends: [EndCut<T>; 2],
 }
 
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the ruled
+// band, reading brackets only through the piece meters and seam_split_param's window test
 impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
     /// Plan one ruled link's carve.
     ///
@@ -224,6 +226,8 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
 /// [`BlendError::UnbuiltEnd`] / [`BlendError::UnsupportedGeometry`]
 /// from a cut-off ([`cut_off`]); [`BlendError::BodyNotIntact`] where a
 /// cycle read disagrees with the plan.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the ruled
+// band, reading brackets only through the piece meters and seam_split_param's window test
 pub(in crate::blend) fn ruled_phase<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
     plan: &RuledPlan<'_, T>,

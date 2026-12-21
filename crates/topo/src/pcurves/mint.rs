@@ -37,7 +37,7 @@ pub enum PcurveMintError {
         key: EntityId,
     },
     /// `half_edge`'s edge is null scaffolding
-    /// ([`crate::null::CurveGeom::NullScaffold`], minted by
+    /// ([`crate::null::CurveGeom::NoCarrier`], minted by
     /// [`crate::Body::mev_null`](crate::construction::Construct::mev_null)): it has no carrier yet, so there is
     /// no chart image to derive over it. Scaffolding is a legal state
     /// mid-surgery; tier 2 refuses it at rest.
@@ -239,18 +239,18 @@ impl PcurveMintError {
             ),
             Self::NoCarrier { half_edge } => write!(
                 f,
-                "the edge of half-edge {half_edge:?} is null scaffolding with no carrier yet, \
+                "the edge of half-edge {half_edge} is null scaffolding with no carrier yet, \
                  so it has no chart image. Recourse: describe the edge \
                  (`Body::set_edge_curve`), then ask again"
             ),
             Self::Certify { half_edge, error } => write!(
                 f,
-                "the pcurve of half-edge {half_edge:?} failed certification: {}",
+                "the pcurve of half-edge {half_edge} failed certification: {}",
                 geom_brep::recourse::read_at(error, at)
             ),
             Self::LoopDiscontinuity { half_edge } => write!(
                 f,
-                "the pcurve of half-edge {half_edge:?} does not meet its predecessor's in \
+                "the pcurve of half-edge {half_edge} does not meet its predecessor's in \
                  its face's chart. \
                  Recourse: drop the face's rows if it was edited after they were stored, \
                  for the finish to derive them again; if that derivation refuses too, repair \
@@ -258,7 +258,7 @@ impl PcurveMintError {
             ),
             Self::LoopNotClosed { face } => write!(
                 f,
-                "the pcurves of a loop of face {face:?} do not close in its chart (the \
+                "the pcurves of a loop of face {face} do not close in its chart (the \
                  azimuth advance is neither zero nor one full period). Recourse: drop the \
                  loop's rows after any surgery, for the finish to derive them again; if that \
                  derivation refuses too, repair the loop"
@@ -269,14 +269,14 @@ impl PcurveMintError {
                 half_edge,
             } => write!(
                 f,
-                "loop {lp:?} of face {face:?} passes so near a sphere pole or cone apex at \
-                 half-edge {half_edge:?} that its azimuth period is decided with less room than \
+                "loop {lp} of face {face} passes so near a sphere pole or cone apex at \
+                 half-edge {half_edge} that its azimuth period is decided with less room than \
                  the joint bound, so its winding is not read; there is nothing in the body to \
                  repair. {JOINT_WITHOUT_ROOM_RECOURSE}"
             ),
             Self::MissingCache { half_edge } => write!(
                 f,
-                "half-edge {half_edge:?} carries no pcurve although its face's chart mints \
+                "half-edge {half_edge} carries no pcurve although its face's chart mints \
                  them: the body changed after its rows were completed. Recourse: finish the \
                  body, which completes its rows, and report the op that returned it"
             ),
@@ -289,28 +289,27 @@ impl PcurveMintError {
             ),
             Self::RowInterval { half_edge } => write!(
                 f,
-                "the pcurve of half-edge {half_edge:?} is stated over a carrier interval that \
+                "the pcurve of half-edge {half_edge} is stated over a carrier interval that \
                  is not its edge's: the body changed after minting. Recourse: re-mint the \
                  body, and report the op that returned it"
             ),
-            Self::Escalated { half_edge, cause } => write!(
-                f,
-                "the pcurve at half-edge {half_edge:?} escalated: {cause}"
-            ),
+            Self::Escalated { half_edge, cause } => {
+                write!(f, "the pcurve at half-edge {half_edge} escalated: {cause}")
+            }
             Self::NetStretchUndecided { half_edge, cause } => write!(
                 f,
-                "the joint into half-edge {half_edge:?} lies on a spline net closed in v whose \
+                "the joint into half-edge {half_edge} lies on a spline net closed in v whose \
                  v sections are too close to collapsing to decide its v periods: {cause}"
             ),
             Self::SingularTurn { half_edge, miss } => write!(
                 f,
-                "the joint into half-edge {half_edge:?} lies on its face's pole or apex, and \
+                "the joint into half-edge {half_edge} lies on its face's pole or apex, and \
                  {miss}, so the face's side of the point is not decided. {SINGULAR_TURN_RECOURSE}"
             ),
             Self::Band(e) => write!(f, "{e}"),
             Self::PlaceholderChart { face } => write!(
                 f,
-                "face {face:?}: {}, so nothing on it can be metred. {PLACEHOLDER_RECOURSE}",
+                "face {face}: {}, so nothing on it can be metred. {PLACEHOLDER_RECOURSE}",
                 geom_brep::PENDING_SURFACE
             ),
         }
@@ -917,6 +916,12 @@ impl RowSpace {
 ///   boundary-iso schedule below, as an `Intersection` seam does, down
 ///   to its `General` image. Every pick is then CERTIFIED by the full
 ///   iso lane.
+/// - A shared row (D2's structural selector) states its image on this
+///   chart, which leads the same schedule (label
+///   `pcurve_iso_shared_row`), followed, for a column, by its `v` map at
+///   each chart boundary and at the foot's column, as the wall-seam
+///   arm's. A chart that is neither of the row's (re-seated under the
+///   description) is offered a column's `v` map the same way.
 ///
 /// **The chart's own domain, not the unit square (#327).** Every
 /// boundary above is the payload's KNOT domain end. On a chart whose
@@ -1181,6 +1186,27 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
             // ---- Nothing exact holds: the general image, admitted. ----
             general()
         };
+    // A wall–wall seam's stated column, its `v` map verbatim, as a column
+    // of this chart: at each chart boundary, then at each column the
+    // start's measured feet name (a chart wider than the face it trims).
+    // They lead the boundary-iso schedule, which judges every candidate at
+    // the probe, so a stated map this chart does not share is passed over
+    // rather than trusted. A foot that will not converge places no column:
+    // that candidate is dropped, and the schedule goes on.
+    let seam_columns = |at0: T, rate: T| -> Vec<Pcurve<T>> {
+        let column = |x: T| Pcurve::IsoLine {
+            line: geom_brep::ChartLine::column(x),
+            at0,
+            rate,
+        };
+        let at_feet = derive_chart_foot(carrier.eval(t0), surface, band)
+            .ok()
+            .flatten()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|foot| column(computed_foot::<T>(foot).x));
+        [cu0, cu1].map(column).into_iter().chain(at_feet).collect()
+    };
     let own = half_edge_surface_key(body, half_edge);
     match half_edge_description(body, half_edge)? {
         // **This face's OWN chart image is the answer.** Since the
@@ -1228,32 +1254,40 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
             pcurve: Pcurve::IsoLine { line, at0, rate },
             ..
         }) => {
-            // The neighbour's column, its `v` map verbatim, as a column
-            // of this chart: at each chart boundary, then at the column
-            // the start's measured foot names (a chart wider than the
-            // face it trims). They lead the boundary-iso schedule, which
-            // judges every candidate at the probe, so a stated map this
-            // chart does not share is passed over rather than trusted;
-            // a neighbour's ROW states no column. A foot that will not
-            // converge places no column: that candidate is dropped, and
-            // the schedule goes on.
-            let column = |x: T| Pcurve::IsoLine {
-                line: geom_brep::ChartLine::column(x),
-                at0,
-                rate,
-            };
             let stated = if line.axis == geom_brep::ChartAxis::U {
-                let at_feet = derive_chart_foot(carrier.eval(t0), surface, band)
-                    .ok()
-                    .flatten()
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|foot| column(computed_foot::<T>(foot).x));
-                [cu0, cu1].map(column).into_iter().chain(at_feet).collect()
+                seam_columns(at0, rate)
             } else {
                 Vec::new()
             };
             iso_schedule("pcurve_iso_wall_seam", stated)
+        }
+        // **A row of both walls' charts, stated as one** (D2's
+        // structural selector). Its image on this chart leads the
+        // schedule, then, for a column, its `v` map at each chart boundary
+        // and at the column the start's foot names, as the wall-seam arm
+        // offers a neighbour's, so a chart that moved under the
+        // description is judged at the probe rather than trusted.
+        geom_brep::EdgeDescription::Intersection {
+            pair,
+            selector:
+                geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(ref row)),
+        } => {
+            let column = |image: &Pcurve<T>| match *image {
+                Pcurve::IsoLine { line, at0, rate } if line.axis == geom_brep::ChartAxis::U => {
+                    Some(seam_columns(at0, rate))
+                }
+                _ => None,
+            };
+            let stated = match row.image_on(pair, own) {
+                Some(image) => core::iter::once(image.clone())
+                    .chain(column(image).into_iter().flatten())
+                    .collect(),
+                // A chart re-seated under the description is neither of
+                // the row's: a column's `v` map is offered as the
+                // wall-seam arm offers another chart's.
+                None => row.images().iter().find_map(column).unwrap_or_default(),
+            };
+            iso_schedule("pcurve_iso_shared_row", stated)
         }
         // **The boundary-iso arms: an INTERSECTION seam, and any other
         // carrier but a circle in every form but a tangency — a LINE rim,

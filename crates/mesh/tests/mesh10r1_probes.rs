@@ -83,10 +83,19 @@ fn split_donut(i: usize, fracs: &[f64]) -> Body<f64> {
 
 /// **The matrix, re-measured.** Every edge of the tour donut at both
 /// of the issue-653 sweep's patterns: the door, the flux lane, the
-/// side and `mass_properties`, each compared BITWISE against the
-/// unsplit donut. Independent of the unit's own row.
+/// side and `mass_properties`' area, each compared BITWISE against the
+/// unsplit donut, and its volume within `f64::EPSILON` of the unsplit
+/// donut's relative, about an ulp. Independent of the unit's own row.
+///
+/// The volume is not held bitwise because each face is read closed
+/// through its carriers and its vertices' stored points
+/// (`[geom-brep.face-anchored.closed]`): the donut's seam meridian ends
+/// about 4.9e-16 off its vertices, the segments that join them are summed
+/// with each edge in its loop's running sum, and a split groups them
+/// differently, so edge 3 split twice reads one ulp off
+/// (`a-split-donut-seam-moves-the-volume-an-ulp-through-its-closure-segments`).
 #[test]
-fn r1_every_donut_split_is_the_donut_bitwise() {
+fn r1_every_donut_split_is_the_donut() {
     let tol = Tol::witness();
     let base = donut();
     let r0 = receipts(&base);
@@ -128,18 +137,15 @@ fn r1_every_donut_split_is_the_donut_bitwise() {
             let vol_ok = mp
                 .as_ref()
                 .map(|m| {
-                    (
-                        m.enclosure.volume.to_bits(),
-                        m.enclosure.surface_area.to_bits(),
-                    ) == (
-                        mp0.enclosure.volume.to_bits(),
-                        mp0.enclosure.surface_area.to_bits(),
-                    )
+                    (m.enclosure.volume - mp0.enclosure.volume).abs()
+                        <= f64::EPSILON * mp0.enclosure.volume.abs()
+                        && m.enclosure.surface_area.to_bits()
+                            == mp0.enclosure.surface_area.to_bits()
                 })
                 .unwrap_or(false);
             let faces_ok = r == r0;
             println!(
-                "edge {i} @{fracs:?}: faces_bitwise={faces_ok} mp_bitwise={vol_ok} mp={:?}",
+                "edge {i} @{fracs:?}: faces_bitwise={faces_ok} mp_held={vol_ok} mp={:?}",
                 mp.as_ref().map(|m| m.enclosure.volume)
             );
             if !(vol_ok && faces_ok) {
@@ -147,7 +153,7 @@ fn r1_every_donut_split_is_the_donut_bitwise() {
             }
         }
     }
-    assert!(bad.is_empty(), "not bitwise the donut: {bad:#?}");
+    assert!(bad.is_empty(), "not the donut: {bad:#?}");
 }
 
 /// The same door, on an UNSPLIT edge given the same shifted interval —

@@ -149,9 +149,9 @@ fn distance_to_carrier(carrier: &NurbsCurve3<f64>, p: Point3<f64>) -> f64 {
             best = (t, d);
         }
     }
-    match carrier.project_from_seed(p, best.0) {
-        Ok(pr) => pr.distance.min(best.1),
-        Err(_) => best.1,
+    match carrier.project_from_seed(p, best.0).best {
+        Some(pr) => pr.distance.min(best.1),
+        None => best.1,
     }
 }
 
@@ -541,7 +541,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
     // span hull padded by exactly `radius`, so nothing contains this.
     let off = out.branches[0].witness + Vec3::new(0.0, 0.0, 3.0 * radius);
     assert!(
-        carrier.project(off).unwrap().distance > radius,
+        carrier.project(off).best.unwrap().distance > radius,
         "DEDUP: the probe must start outside every tube or the row proves nothing"
     );
     // Marched from there, it re-traces the branch that already exists:
@@ -558,7 +558,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
     );
     for (i, p) in pts.iter().enumerate() {
         assert!(
-            carrier.project(*p).unwrap().distance <= radius,
+            carrier.project(*p).best.unwrap().distance <= radius,
             "DEDUP: sample {i} of the duplicate trace left the found branch's tube"
         );
     }
@@ -2414,14 +2414,15 @@ fn ssi_transversality_trio() {
 #[test]
 fn ssi_closure_return_trio() {
     // Margin is `h − ‖x − x₀‖`: Positive ⇒ the next step would step
-    // over the seed (returned); Negative ⇒ still away; Zero ⇒ in-band,
-    // and the marcher treats it as a return (the conservative reading —
-    // closing a loop that then has to certify is safer than marching
-    // past a seed forever).
+    // over the seed (returned); Negative ⇒ still away. The predicate
+    // decides Zero and escalates in the band, and the march reads both
+    // as a return: where a sample lands is the stepper's, the closure
+    // tangent reads every return, and the certificate the loop it
+    // closes. Only a poisoned margin escalates the march.
     let (d, z, e) = trio("ssi_closure_return");
     assert_eq!(d, geom_core::Sign::Positive);
     assert_eq!(z, geom_core::Sign::Zero);
-    assert!(e);
+    assert!(e, "the predicate escalates in the band");
     let neg = geom_core::k_stats::decide(
         "ssi_closure_return",
         Margin::of(-definitely_positive()),
@@ -3378,6 +3379,21 @@ fn wall_box(w: f64, extent: f64) -> SsiDomain {
     }
 }
 
+/// The one region an outcome reports and no branch, for a plane within
+/// ε of a corner or side but off the wall: the region's reach is at
+/// most `2ε`. The receipt excludes every cell, since no point of the
+/// wall meets the plane exactly; the region is the boundary pass's.
+fn one_region_off_the_wall(what: &str, r: Result<geom_brep::SsiOutcome, SsiError>) -> f64 {
+    let out = r.unwrap_or_else(|e| panic!("{what}: expected a region, got {e}"));
+    assert!(out.branches.is_empty(), "{what}: no branch: {out:?}");
+    let [region] = out.boundary.as_slice() else {
+        panic!("{what}: expected one region, got {:?}", out.boundary);
+    };
+    let reach = region_reach(*region);
+    assert!(reach <= 2.0 * band().zero(), "{what}: reach {reach:e}");
+    reach
+}
+
 /// The one region an outcome reports and no branch, with its rendered
 /// text checked to say "region".
 fn one_region(what: &str, r: Result<geom_brep::SsiOutcome, SsiError>) -> SsiBoundaryContact {
@@ -3481,16 +3497,18 @@ fn a_plane_flush_with_a_walls_edge_reports_a_side_region() {
     }
 }
 
-/// **No answer inside the band forks on its sign, and a region is
-/// reported only where the locus is within ε of the boundary.** The
-/// corner clip `x + z = d` and the edge plane `x = d` on the 1 m wall,
-/// half an ε, three ε and four fifths of `Kε` inside and outside it.
-/// Inside, half an ε is coincident with the corner or side, and the
-/// answer is its region, with a reach that holds the crossings; three ε
-/// and `0.8Kε` are not, and the answer is the branch: the clip's
-/// `d·√2` between its crossings, the edge plane's 1 m along the side.
-/// Outside, the plane misses the domain, and the exact empty answer
-/// stands. Every ε.
+/// **No answer within ε forks on its sign, and a region is reported
+/// only where the locus is within ε of the boundary.** The corner clip
+/// `x + z = d` and the edge plane `x = d` on the 1 m wall, half an ε,
+/// three ε and four fifths of `Kε` inside and outside it. Half an ε is
+/// decided Zero (D4: within ε the distance is zero, whatever its sign),
+/// so inside and outside alike the answer is the corner's or side's
+/// region, with a reach that holds the crossings inside and the empty
+/// strip outside. Three ε and `0.8Kε` are not Zero: inside, the answer
+/// is the branch, the clip's `d·√2` between its crossings, the edge
+/// plane's 1 m along the side; outside, the plane misses the domain, and
+/// the exact empty answer stands. Every ε. Red under a distance within ε
+/// read by its sign.
 #[test]
 fn an_offset_inside_the_band_answers_by_its_distance_never_by_its_sign() {
     let eps = band().zero();
@@ -3523,13 +3541,18 @@ fn an_offset_inside_the_band_answers_by_its_distance_never_by_its_sign() {
             (format!("the corner clip −{k}ε"), corner_clip(-d)),
             (format!("the edge plane −{k}ε"), edge_plane(-d)),
         ] {
-            let out = ssi::plane_nurbs_ssi(&plane, &wall, wall_box(1.0, 1.0), band())
-                .unwrap_or_else(|e| panic!("{what} outside: {e}"));
-            assert!(
-                out.branches.is_empty() && out.boundary.is_empty(),
-                "{what} outside: the empty answer, got {out:?}"
-            );
-            assert_eq!(out.exhaustiveness.contact, 0, "{what} outside");
+            let what = format!("{what} outside");
+            let out = ssi::plane_nurbs_ssi(&plane, &wall, wall_box(1.0, 1.0), band());
+            if d <= eps {
+                one_region_off_the_wall(&what, out);
+            } else {
+                let out = out.unwrap_or_else(|e| panic!("{what}: {e}"));
+                assert!(
+                    out.branches.is_empty() && out.boundary.is_empty(),
+                    "{what}: the empty answer, got {out:?}"
+                );
+                assert_eq!(out.exhaustiveness.contact, 0, "{what}");
+            }
         }
     }
 }
@@ -3585,7 +3608,8 @@ fn one_branch(
 /// corner. Within ε of the corner or side the answer is its region,
 /// with a reach that holds those crossings; past ε the clip is the
 /// branch `d·√2` long, and on a uniform net the edge plane is the
-/// branch a metre long; outside the wall, nothing. Every ε.
+/// branch a metre long; outside the wall, the region within ε and
+/// nothing past it. Every ε.
 ///
 /// A mixed net's edge plane past `0.3ε` is left out: its side's
 /// certified distance reads loose with those weights, so it traces the
@@ -3641,8 +3665,12 @@ fn a_walls_weights_move_no_answer() {
                     corner_clip(-d),
                 ),
             ] {
-                let out = ssi::plane_nurbs_ssi(&plane, &wall, wall_box(1.0, 1.0), band())
-                    .unwrap_or_else(|e| panic!("{what}: {e}"));
+                let r = ssi::plane_nurbs_ssi(&plane, &wall, wall_box(1.0, 1.0), band());
+                if d <= eps {
+                    one_region_off_the_wall(&what, r);
+                    continue;
+                }
+                let out = r.unwrap_or_else(|e| panic!("{what}: {e}"));
                 assert!(
                     out.branches.is_empty() && out.boundary.is_empty(),
                     "{what}: the empty answer, got {out:?}"
@@ -3681,6 +3709,65 @@ fn plane_off(at: Point3<f64>, n: Vec3<f64>, off: f64) -> Surface<f64> {
     Surface::Plane {
         frame: geom::Frame::new(at + n * off, n, u_ref * (1.0 / u_ref.norm())),
     }
+}
+
+/// **A corner decided Zero whose cover reads past ε answers the exact
+/// branch cutting it, and one clear of the plane its region.** On the
+/// flat 1 m wall in `y = 0`, the plane of normal `(1, 3, 1)` stands
+/// `0.9ε` from the `(0, 0)` corner: decided Zero, its sign never read.
+/// The wall's inward slopes against it are `1/√11` of its own, so the
+/// corner cell's cover reaches `c = 0.9ε·√11 ≈ 3ε` along each side, past
+/// ε, and no region is reported. Into the wall the answer is the one
+/// branch cutting the cell, `x + z = c`: it ends on the corner's two
+/// sides, one end on each, each at the cover's bound `c` from the
+/// corner. Out of the wall the cell is clear and the corner is its
+/// region, of reach ε. Every ε. Red under `Through` answering a branch
+/// that does not cut the corner's cell, or none, and under a clear cell
+/// of a corner decided Zero read empty.
+#[test]
+fn a_corner_within_eps_whose_cover_reads_past_eps_answers_the_branch_cutting_it() {
+    let eps = band().zero();
+    let wall = flat_wall(1.0, 1.0);
+    let origin = Point3::new(0.0, 0.0, 0.0);
+    let n = Vec3::new(1.0, 3.0, 1.0);
+    let run = |off: f64| {
+        ssi::plane_nurbs_ssi(
+            &plane_off(origin, n, off),
+            &wall,
+            wall_box(1.0, 1.0),
+            band(),
+        )
+    };
+    let what = "the corner plane 0.9ε into the wall";
+    let (out, _) = one_branch(what, run(0.9 * eps));
+    let b = &out.branches[0];
+    let cover = 0.9 * eps * n.norm();
+    let ends = [b.carrier.eval(b.params.0), b.carrier.eval(b.params.1)];
+    for p in ends {
+        let from = (p - origin).norm();
+        assert!(
+            (from - cover).abs() <= 1.0e-2 * cover,
+            "{what}: the end {p:?} lies {from:e} from the corner, the cover {cover:e}"
+        );
+    }
+    // On the `u = 0` side `x = 0`, on the `v = 0` side `z = 0`.
+    let on = |p: Point3<f64>, x_side: bool| (if x_side { p.x } else { p.z }).abs() <= eps;
+    assert!(
+        (on(ends[0], true) && on(ends[1], false)) || (on(ends[0], false) && on(ends[1], true)),
+        "{what}: one end on each side through the corner: {ends:?}"
+    );
+    let what = "the corner plane 0.9ε off the wall";
+    let out = run(-0.9 * eps).unwrap_or_else(|e| panic!("{what}: {e}"));
+    assert!(out.branches.is_empty(), "{what}: no branch: {out:?}");
+    let [SsiBoundaryContact::Corner { corner, reach }] = out.boundary.as_slice() else {
+        panic!("{what}: the corner's region alone: {:?}", out.boundary);
+    };
+    assert_eq!(
+        (corner.u, corner.v),
+        (ChartEnd::Low, ChartEnd::Low),
+        "{what}"
+    );
+    assert_eq!(*reach, eps, "{what}: a clear cell's reach is ε");
 }
 
 /// **A region is reported only where the locus is within ε of the
@@ -3815,7 +3902,8 @@ fn rational_walls() -> [(&'static str, NurbsSurface<f64>); 3] {
 /// the corner or side or `0.3ε` from it is coincident, and the answer
 /// is its region, whose reach holds the offset; the corner plane from
 /// `0.9ε` is not, and the answer is the short branch between the
-/// corner's crossings. Out of the wall, nothing, from zero to `0.8Kε`.
+/// corner's crossings. Out of the wall, within ε the region too
+/// (no answer within ε forks on its sign), and past it nothing, to `0.8Kε`.
 /// Every ε. The side plane past `0.3ε` in is
 /// `a_rational_walls_plane_three_eps_off_its_edge_meets_the_certificate_limit`'s.
 #[test]
@@ -3836,6 +3924,10 @@ fn a_rational_walls_corner_and_side_in_band_answer_a_region_only_where_coinciden
                         edge_plane(-off),
                     ),
                 ] {
+                    if off <= eps {
+                        one_region_off_the_wall(&what, run(&plane));
+                        continue;
+                    }
                     let out = run(&plane).unwrap_or_else(|e| panic!("{what}: {e}"));
                     assert!(
                         out.branches.is_empty() && out.boundary.is_empty(),
@@ -5112,7 +5204,7 @@ fn rounds_at_the_wall(
 /// One refinement round fits the budget, to about 19 560 samples, and its
 /// refused residual does not fall (8.611e-15 to 8.607e-15 m), so the
 /// wall refuses before the next round, naming the two refused rounds and
-/// the arithmetic's floor. At 8.5e-15 the loop certifies, so 8.2e-15 is
+/// the stall. At 8.5e-15 the loop certifies, so 8.2e-15 is
 /// where this row's subject is. A branch never grows past the wall, and
 /// the refusal is the resource limit, not a verdict on the carrier. (The
 /// plane's ℝ⁴ trace, read at 8e-15 when the wall's boxes were
@@ -5150,22 +5242,22 @@ fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
         "the march's samples: {rounds:?}"
     );
     assert!(
-        shown.contains("stopped falling") && shown.contains("the arithmetic's floor"),
-        "the floor claimed: {shown}"
+        shown.contains("over two rounds the refused residual stayed in band")
+            && !shown.contains("floor"),
+        "the stall named, no cause claimed: {shown}"
     );
 }
 
-/// **Refinement past the arithmetic's floor meets the wall typed, with
-/// the floor in its history.** At ε 8e-15 limb 2 reads the dome's `z =
-/// 0.2` arc in band at 9.0–9.4e-15 m whatever its samples: the enclosure's
-/// width, not a between-sample error, so halving every refused gap
-/// doubles the samples and leaves the margin where it was. At 9e-15 the
-/// arc certifies, so the floor sits between the two. The rounds
-/// run from about 4 490 samples until the next would overrun the
-/// branch's step budget, every one in band: on limb 2 at the same width,
-/// or on limb 1 where the wall image's own resolution, a few `f64` ulps
-/// of the wall's point and above this ε, is what the foot reads. The
-/// refusal is the wall's, its ending naming the floor.
+/// **Refinement whose margin does not fall meets the wall typed, with
+/// the margin in its history.** At ε 8e-15 limb 2 reads the dome's `z =
+/// 0.2` arc in band at 9.0–9.4e-15 m whatever its samples, so halving
+/// every refused gap doubles the samples and leaves the margin where it
+/// was. At 9e-15 the arc certifies. The rounds run from about 4 490
+/// samples until the next would overrun the branch's step budget, every
+/// one in band: on limb 2 at the same width, or on limb 1 where the wall
+/// image's own resolution, a few `f64` ulps of the wall's point and above
+/// this ε, is what the foot reads. The refusal is the wall's, its ending
+/// naming the stall.
 ///
 /// "The same width" is read against what the alternative would show: a
 /// between-sample error falls at least as fast as the gaps, so over a
@@ -5173,7 +5265,7 @@ fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
 /// puts the line at `√G`, the geometric midpoint between flat (`1`) and
 /// that (`G`); measured `hi/lo` is about 1.04 against `√G ≥ 1.73`.
 #[test]
-fn refinement_past_the_arithmetics_floor_meets_the_wall_typed() {
+fn refinement_whose_margin_does_not_fall_meets_the_wall_typed() {
     let d = 1.0;
     let (_, dom) = dome_tilt(d);
     let zcut = Surface::Plane {
@@ -5191,14 +5283,14 @@ fn refinement_past_the_arithmetics_floor_meets_the_wall_typed() {
     assert_eq!(
         trend,
         ResidualTrend::Stalled,
-        "the floor stalled the residual"
+        "the flat margin stalled the residual"
     );
     assert!(
         shown.contains(
-            "the refused residual stopped falling, so at this ε and scale it is the \
-             arithmetic's floor"
+            "over two rounds the refused residual stayed in band or its bound never fell when \
+             the step budget stopped refinement"
         ),
-        "the ending names the floor: {shown}"
+        "the ending names the stall: {shown}"
     );
     let (first, last) = (rounds[0].samples, rounds[rounds.len() - 1].samples);
     assert!(

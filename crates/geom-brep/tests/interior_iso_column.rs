@@ -91,12 +91,12 @@ fn imported_wall(perturb: Option<usize>) -> NurbsSurface<f64> {
 /// The surface lifted to `T`: control points, weights and knots
 /// through `from_f64`.
 fn lift_surface<T: Real>(s: &NurbsSurface<f64>) -> NurbsSurface<T> {
-    s.map_scalar(T::from_f64)
+    s.fixture_at(T::from_f64)
 }
 
 /// The curve lifted to `T`, as [`lift_surface`].
 fn lift_curve<T: Real>(c: &NurbsCurve3<f64>) -> NurbsCurve3<T> {
-    c.map_scalar(T::from_f64)
+    c.fixture_at(T::from_f64)
 }
 
 /// `certify` of the column `u = u_star` traversing the whole `v`

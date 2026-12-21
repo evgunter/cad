@@ -2,10 +2,11 @@
 id: chord-joins-ring-side-reads-the-splitting-engines-loop-containment
 kind: issue
 title: the in-plane loop containment (splitting::containment, its reader, answer, error and payloads) is read from outside the splitting engine by chord_join, census, validate and boolean
-status: open
+status: closed
 opened: 2026-11-09
 priority: P3
 cost: M
+closed: 2026-12-16
 ---
 
 
@@ -61,3 +62,7 @@ the same error at `SlitHoming`, inside the engine.
 ## 2026-12-07 — one more reader (HELDRECORDS, `heldrecords/split-escalation-typed`)
 
 `finish.rs` `CensusDecision::Containment` holds the containment escalation's `splitting::Escalation` whole, so a door's census refusal keeps the walk's typed reason. That is one `names-splitting` site, pinned in `engine-leaves.counts` with this row cited. It moves with the rest when the containment leaves the engine.
+
+## Closed
+
+`splitting::containment` moved whole to the crate root (`crate::containment`), with the arc readers it reads (`pieced_arc`, `spline_arc`, `spiric_arc`), by `census-engine-items-are-private-to-their-engine`'s first PR; `lib.rs` re-exports its doors from there, and every reader above names it at the root.

@@ -2,11 +2,10 @@
 id: the-plane-pairs-offset-encloses-wider-than-mains-where-an-origin-stands-far-along-its-plane
 kind: issue
 title: The plane pair's offset encloses wider than the signed difference did where an origin stands far along its plane
-status: parked
+status: open
 opened: 2026-11-29
 priority: P2
 cost: M
-blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 

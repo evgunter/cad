@@ -156,7 +156,9 @@ pub(crate) const EMPTY_PROFILE: &str =
     "the profile has no loops — nothing to sweep. Recourse: add a loop to the profile";
 
 pub use extrude::{ExtrudeError, ExtrudeSide, Extruded, Extrusion, SideWall, extrude};
-pub use loft::{LoftError, Lofted, LoopSegment, PinnedSite, loft_body, loft_profiles, sweep_body};
+pub use loft::{
+    LoftError, Lofted, LoopSegment, OneWall, PinnedSite, loft_body, loft_profiles, sweep_body,
+};
 pub use path_sweep::{PathLeg, PathSlab, PathSweepError, PathSwept, PathWall, path_sweep};
 pub use revolve::tube::{
     TubeDecision, TubeError, TubeWindow, tube_along_arc, tube_along_arc_hollow,
@@ -173,7 +175,7 @@ pub use revolve::{
 // are `Section`s — lists of `profile::ProfileLoop` tables or of the
 // path lattice's `profile::ConstructedLoop`s, re-exported here so
 // section authors need not depend on `profile` directly.
-pub use geom_brep::SketchSegment;
+pub use geom_brep::{ChordRefusal, SketchLine, SketchSegment};
 pub use profile::{ConstructedLoop, ProfileLoop};
 pub use skin::{
     ArcSweepDecision, LoftGeometry, PathDecision, ProfileRefusal, Section, SectionLoop,
@@ -210,8 +212,9 @@ mod restatement_census {
     /// caller's.
     const DOORS: [&str; 2] = ["set_edge_curve", "set_face_surfaces_describing"];
 
-    /// Each call of a door in [`DOORS`], by file and door: a loft strut's
-    /// boundary iso of its wall (`loft.rs`), a blend's contact edge on
+    /// Each call of a door in [`DOORS`], by file and door: a loft strut,
+    /// as the column of both walls it parts or its one wall's boundary
+    /// iso (`loft.rs`), a blend's contact edge on
     /// the carrier its surgery builds (`blend/surgery.rs`), and that
     /// file's junction-verdict row moving a face onto a record of its own
     /// that it copies from the face (`blend/surgery.rs`).

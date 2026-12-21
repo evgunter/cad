@@ -39,3 +39,14 @@ with the run's shape the row reads, or fix the run.
 
 Measured on that branch, where the row fails as on main (same assertion; main's 1e-12 probe at `798b30e38` agrees). The cuts either side of the tip, the boss's at azimuth `±1e-4` and the hole's at `±3e-4`, are one point to first order but `0.15·s² − 0.45·s² ≈ 3e-9` apart in `x` at second order, far past the 1e-12 band. So at 1e-12 the short arcs do not lie on each other: the rims only touch at the tip, and the union has no run to pinch. The built `A ∪ B` is `OK SOUND` at `v = 2.267035376` with every mesh edge used twice, windings balanced, which is the shape a point touch gives. At 1e-6 and 1e-9 the same cuts lie within the band and the run is real. This reads as the 1e-12 cell owing a re-pin to built-with-no-run, rather than a missing run. Not re-pinned there: the row is GREEN's.
 
+
+## 2026-12-13 — evidence from PR 9083 (BOXFINISH line-pair)
+
+On that PR's head (probe run 49075024030, ε 1e-12) this row is red at a
+different case than on main: main's first miss is `both, s = 1e-4`
+(`A ∪ B: Ok("a body")`, probe run 49076582836 on `origin/main`), the
+PR's is `both, s = 1e-6` (`A ∪ B` escalates at
+`Coincidence(CornerCrossing, Moot)`, margin `1.2e-12` against the band
+`(1e-12, 1e-11)`), with `s = 1e-4` reading as pinned there. The PR reads
+a line's recorded director and length in the sweep's line carriers and
+walls; whoever re-pins this row reads both cases after it lands.

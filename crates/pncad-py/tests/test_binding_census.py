@@ -780,6 +780,12 @@ BOUND_AS = {
     "ClearanceRefusal": "Verdict.refusal",
     "Witness": "Verdict.pair",
     "GeometryWitness": "ClearancePair",
+    # What decided it is a pair on `Verdict.pair`, or a point of one
+    # seat in the other's material on `Verdict.buried`.
+    "Evidence": "Verdict.buried",
+    "BuriedWitness": "Verdict.buried",
+    # A crossing told by a change of side reads on `Verdict.side_change`.
+    "SideChangeWitness": "Verdict.side_change",
     "DocumentId": "Doc.id",
     "IN": "inch",
     # THE SECOND SAME-SPELLED PAIR was here, and this roster is where
@@ -812,11 +818,9 @@ BOUND_AS = {
     # effect is real. Before, a new arm on the kernel type showed up
     # here as an unaccounted member; now it does not. What pins the
     # arms instead is `crate::tags::expr_dimension_error_tag`'s own
-    # exhaustive match — a new arm stops the BUILD — and
-    # `TAG_INVENTORY`'s row for it, held by
-    # `tests::the_whole_tag_table_matches_its_committed_inventory`. The
-    # census sees LESS than it did; those two are why that is
-    # survivable, not why it did not happen.
+    # exhaustive match — a new arm stops the BUILD. The census sees
+    # LESS than it did; that match is why that is survivable, not why
+    # it did not happen.
     "DimensionError": "ParseError.kind",
     "NodeErrorKind": "EvaluationError.kind",
     # `NodeErrorKind`'s class, which is exactly what that tag is: the
@@ -3177,6 +3181,10 @@ NOT_BOUND = {
     "FilletLegShape": INTERIOR,
     "Filleted": INTERIOR,
     "Lofted": INTERIOR,
+    # `Lofted::one_wall_junctions`' reason: behind the same door as
+    # `Lofted`, a record of the loft's descriptions no door hands to
+    # Python.
+    "OneWall": INTERIOR,
     "LoopProgram": INTERIOR,
     # A11's member vocabulary, and the structural answer it gives.
     # `member_of` is the admission rule an authoring door gates on:
@@ -3856,6 +3864,8 @@ NOT_BOUND = {
     "EngineRefusal": SHAPE,
     "SelectionRefusal": SHAPE,
     "CellBudget": SHAPE,
+    "NearPart": SHAPE,
+    "StrangerPart": SHAPE,
     "SharedCell": SHAPE,
     "CertificateArm": SHAPE,
     "Which": SHAPE,
@@ -3868,6 +3878,11 @@ NOT_BOUND = {
     "ChamberSpan": SHAPE,
     "DivergedAt": SHAPE,
     "DEFAULT_MAX_DEPTH": SHAPE,
+    # A leaf's deciding node with `Unsettled`, the payload of
+    # `RefusalReason`'s `ReadsNoVariable` and `Budget` arms; whether
+    # Python should name a budget's node is
+    # `work/pydoor/notdecided-names-the-bound-but-not-the-node-it-stopped-on.md`.
+    "Deciding": SHAPE,
     "DEFAULT_MAX_LEAVES": SHAPE,
     "DEFAULT_SYM_MAX_DEGREE": SHAPE,
     "DEFAULT_SYM_MAX_TERMS": SHAPE,
@@ -4106,6 +4121,8 @@ MEMBERS_BOUND_AS = {
     "ValidationError::EssentialCyclesUnpaired": "ValidationFinding.variant",
     "ValidationError::RingMeetsRing": "ValidationFinding.variant",
     "ValidationError::RingPairContactEscalated": "ValidationFinding.variant",
+    "ValidationError::RingInsideRing": "ValidationFinding.variant",
+    "ValidationError::RingPairNestingUndecided": "ValidationFinding.variant",
     "ValidationError::PinchCornerCrossed": "ValidationFinding.variant",
     "ValidationError::PinchCornerEscalated": "ValidationFinding.variant",
     "ValidationError::TiedVertexUnread": "ValidationFinding.variant",
@@ -4161,11 +4178,11 @@ MEMBERS_BOUND_AS = {
     "ValidationError::ScaffoldingEmptyLoop": "ValidationFinding.variant",
     "ValidationError::ScaffoldingStrutVertex": "ValidationFinding.variant",
     "ValidationError::ShellDisconnected": "ValidationFinding.variant",
-    "ValidationError::NullScaffoldShared": "ValidationFinding.variant",
+    "ValidationError::NoCarrierShared": "ValidationFinding.variant",
     "ValidationError::LeakedNullFaceRecord": "ValidationFinding.variant",
     "ValidationError::StaleNullFaceLoop": "ValidationFinding.variant",
     "ValidationError::StaleNullFaceOwnership": "ValidationFinding.variant",
-    "ValidationError::NullEdgeAtRest": "ValidationFinding.variant",
+    "ValidationError::NoCarrierAtRest": "ValidationFinding.variant",
     "ValidationError::NullFaceAtRest": "ValidationFinding.variant",
     # --- an arm or a field that crosses as a DOOR ------------------
     # An analyzed axis's DIMENSION, which is the parameter's own — the

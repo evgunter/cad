@@ -138,7 +138,7 @@ fn a_far_cone_sections_arc_is_bounded_on_its_cone() {
         let edge = crate::shared::topo::edge(section, t - half, t + half, 0, 1);
         // The one edge does not close a loop, so the lane answers
         // `ChartLoopOpen` after every edge's incidence has passed.
-        match curved_face_loops(&cone, &[&[edge]], true, band()) {
+        match curved_face_loops(&cone, &[&[edge]], geom_brep::FaceSense::ALONG, band()) {
             Err(PropsError::ChartLoopOpen) => {}
             other => {
                 panic!("δ = {delta:e}, a = {a:e}: the arc on the cone is not read on it: {other:?}")
@@ -170,7 +170,12 @@ fn against_moved_cone(
         half_angle: geom::HalfAngle::fixture(0.5),
     };
     let edge = crate::shared::topo::edge(section, t - half, t + half, 0, 1);
-    Some(curved_face_loops(&moved, &[&[edge]], true, band()))
+    Some(curved_face_loops(
+        &moved,
+        &[&[edge]],
+        geom_brep::FaceSense::ALONG,
+        band(),
+    ))
 }
 
 #[test]
@@ -287,11 +292,11 @@ fn each_term_of_the_plane_envelope_holds_its_own_miss() {
             let iv = <geom_core::Interval as geom_core::Real>::from_f64;
             let embed = geom_core::lift::Embed;
             let got = geom_brep::PcurveCache::certify(
-                image.map_scalar(embed),
+                image.fixture_at(embed),
                 iv(m - w),
                 iv(m + w),
-                &carrier.map_scalar(embed),
-                &plane.map_scalar(embed),
+                &carrier.fixture_at(embed),
+                &plane.fixture_at(embed),
                 band(),
             );
             assert_eq!(
@@ -316,11 +321,11 @@ fn envelope_at_interval(
     let iv = <geom_core::Interval as geom_core::Real>::from_f64;
     let embed = geom_core::lift::Embed;
     geom_brep::PcurveCache::certify(
-        image.map_scalar(embed),
+        image.fixture_at(embed),
         iv(m - w),
         iv(m + w),
-        &carrier.map_scalar(embed),
-        &plane.map_scalar(embed),
+        &carrier.fixture_at(embed),
+        &plane.fixture_at(embed),
         band(),
     )
     .map(|c| geom_core::Bounds::hi(c.certificate().envelope))
@@ -446,10 +451,10 @@ fn miss_on(cone: &Surface<f64>, section: &Curve3<f64>, q: Point3<f64>) -> (f64, 
     let half = 0.5 / b.min(a);
     let embed = geom_core::lift::Embed;
     let iv = <geom_core::Interval as geom_core::Real>::from_f64;
-    let Surface::Cone { frame, half_angle } = cone.map_scalar(embed) else {
+    let Surface::Cone { frame, half_angle } = cone.fixture_at(embed) else {
         unreachable!("a cone")
     };
-    let curve = section.map_scalar(embed);
+    let curve = section.fixture_at(embed);
     let (sin_a, cos_a) = half_angle.sin_cos();
     let arc: Vec<geom_core::Interval> = (0..=128)
         .map(|i| t - half + 2.0 * half * f64::from(i) / 128.0)

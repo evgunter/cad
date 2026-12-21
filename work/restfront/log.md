@@ -239,3 +239,30 @@ Ev decided on PR 8059 that tier 3 decides a tied vertex (two faces' corners, or 
 - 2026-12-03 — **Seam (EMBEDCORNER, PR 8097's fix pass):** `pinch_corner_errors` now takes the `Tier3Facts` the tied-vertex reading kept, and the corner arm reads two tied sides' order from the kept tie (`TieReads::ray_pair`, `TiedPairs`); a pair tier 3 refused is not read again, so an in-band tie at a pinch refuses once. Tier 3 now refuses a tie whose parting reads Zero (`TieRefused::HigherOrder`) but for two coincident lines. (EMBEDCORNER tied-vertex implementer)
 - 2026-12-09 — **From VERDICT:** filed `a-spline-faces-material-side-is-read-by-no-sense-gate` here (P3 H, design) and appended the rimless-band naming residual to `same-surface-faces-sharing-an-edge-need-not-carry-one-sense-bit`; both came from VERDICT's closed M6 sense-gate tracker. (VERDICT orchestrator)
 - 2026-12-13 — (TESSLIE, lane `tesslie/finished-body`, PR 9054) Evidence added to `validators-accept-a-lamina-slit-or-zero-area-membrane-face`: the a3 self-slit plate, rebuilt from its recipe, passes `validate` and `validate_closed`, and `topo::finish` refuses it (`ScaffoldAtRest` on both slit edges, `RingMeetsRing`).
+- 2026-12-17 — (lane `restfront/check-9-ring-inside-ring`) Check 9's ring-vs-ring nesting arm: `RingInsideRing` / `RingPairNestingUndecided` on every ring pair of a planar face the contact arms clear, read by the outer-loop nesting arm's instrument (`contain::loop_placement`); row `check_9_refuses_a_ring_inside_another_ring`. `check-9-does-not-check-a-ring-nested-inside-another-ring` to review.
+- 2026-12-17 — (lane `restfront/check-9-ring-inside-ring`, PR 9509's fix pass) The pair arm reads both rings and reports a definite reading of either over the other's refusal; a lone-vertex ring is now read against the face's other rings (`ring_pairs` boxes it at its point; `lone_rings_contact` for two lone vertices). Filed and closed `check-9-reads-a-lone-vertex-ring-against-no-other-ring`. A ring that is one whole-turn circle refuses `RingPairNestingUndecided` against a ring whose box meets it (the walk's `CorruptLoop`), stated at check 9's banner.
+- 2026-12-17 — (cross-program sitting) PR 9509 merged after a FULL review (mergeable with folds) and its fix pass; `check-9-does-not-check-a-ring-nested-inside-another-ring` closed.
+- 2026-12-19 — (cross-program sitting) Worked `tier3-never-checks-a-planar-loop-is-simple` while RESTFRONT is `ready`: PR 9602 builds check 9's simple-loop arm (`topo::loop_simple`, `LoopMeetsItself` / `LoopSelfContactUndecided`, read through `geom_brep::curve_pair::meet`), and its CI showed the acceptance contradicts the README's recorded self-touch clauses (a vertex resting on an edge of its own loop is the record (vertex, edge)). Row set `design: true` with the census and three options; not closed. Filed `check-9-simple-loop-arm-skips-spiric-nurbs-and-periodic-edges` (the arm's residue, if it lands). (cross-program sitting)
+- 2026-12-19 — (cross-program sitting) The arm is withdrawn from PR 9602, which now carries only the design section on `tier3-never-checks-a-planar-loop-is-simple` (`design: true`, three options, the census of what the arm refused). The code stays at `54c359eddd` on the branch. The row is RESTFRONT's to take to designers.
+
+## 2026-12-20 — (BOXFINISH orchestrator) a row claimed
+
+`a-spline-faces-material-side-is-read-by-no-sense-gate` is claimed by
+BOXFINISH, moving by `git mv` in `boxfinish/spline-sense-gate`'s PR at
+P1. A wrong-sense question on BOXFINISH's slate turned out to be this
+row: two designers agree that check 6 should read a spline face's sense
+bit against its chart's signed loop area. On main `69edb32daf`, three
+bodies with one or two flipped spline walls pass `topo::finish`. The
+record is on BOXFINISH's log (2026-12-20 08:30).
+
+## 2026-12-21 — sitting opens (RESTFRONT orchestrator)
+
+Track set `active`. P1 slate as read at pickup, and what each gets:
+
+- **Closed at pickup**: `check-9-lines-meet-falls-through-to-a-definite-meet-off-both-spans` (PR 8862 merged; the row was left at `review`) and `an-inside-out-slab-thin-enough-for-its-volume-to-be-in-band-finishes-at-rest` (closed by `[ev]` PR 4990, its pins on main; nobody closed it).
+- **Design fork `restfront-check4-meter`**: `check-4-levers-a-wedge-at-the-farther-faces-run-…` and `check-4s-fold-reads-a-crease-…` are one question, what meter says check 4's wedge is real (each row says to weigh it with the other). Draw on `analysis/design-fork/restfront-check4-meter`: three designers.
+- **Design fork `restfront-loop-simple`**: `tier3-never-checks-a-planar-loop-is-simple`, against the recorded self-touches PR 9602's census found. Draw on `analysis/design-fork/restfront-loop-simple`: two designers. The row's own option list is a lane's sketch, so the brief states the problem and points at the census as evidence.
+- **Measure first, `tier-3-admits-two-solids-of-one-body-whose-material-overlaps`**: tier 3 is local by its own banner (`validate_geometric`'s "Tier 3 is local": a check across two solids is the census's), a `⊔` gate decides meetings between arrivals, and HELDRECORDS owns flipping the gate (`the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`, P1). A lane measures whether the row's witnesses (the graft pair, the blend's island) still finish on main before anything is built. Tier: orchestrator's read for the measurement.
+- **Unit `a-wrong-sense-spline-wall-whose-loops-wind-a-closed-channel-passes-check-6`** (H): the closed-channel class, read by the strip form. Implementer on Opus 5.5. Review tier: single FULL review on Fable 5.2, because it is a new check arm on spline faces that refuses only a wrong-sense wall, which no door is known to build (plan's review posture: "a single review for a new check arm").
+
+The track is over budget (37/30 at pickup, 34/30 after the two closures by `work.py status`); the split waits until the forks report, since their answers decide which rows survive.

@@ -210,6 +210,8 @@ impl GlueCensus {
 ///
 /// [`BooleanError::ClassificationInvariant`] where the face tree returns
 /// an index past its input; a face box's own refusal.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the glue door's box sweep, the
+// amendment's funnel shape
 pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
@@ -282,15 +284,10 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
         _ => f64::INFINITY,
     };
     let crossed = |fa: FaceKey, fb: FaceKey, rim: crate::rim_wedge::Rim<T>, reach: f64| {
-        let circle = geom::cover::Around::Circle(geom::cover::Core {
-            axis: geom::Line {
-                origin: rim.center(),
-                dir: rim.axis(),
-            },
-            radius: rim.radius(),
-        });
+        let circle = rim.around();
         [(a, fa), (b, fb)].into_iter().any(|(body, glued)| {
             body.edges().any(|(e, _)| {
+                // cover-reader: refuses — an edge's distance from a glued coaxial circle (against the sweep's pad), and from a torus face's core (against the face's reach), decides whether the glue door glues the circle: a looser edge cover reads it nearer and leaves the circle unglued
                 crate::cover::edge_cover(body, e)
                     .ok()
                     .is_none_or(|cover| cover.range_about(&circle).0.lo() <= reach)
@@ -303,6 +300,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             .into_iter()
             .any(|(body, face, other)| {
                 body.proven_face(face).expect_described().kind() == geom::SurfaceKind::Torus && {
+                    // cover-reader: refuses — the torus face's reach from its core, against which the distance of an edge that is not a circle decides whether the glue door glues a coaxial circle: a looser face cover reaches farther and keeps the pair's section refusal
                     let torus = crate::cover::face_cover(body, face, band).ok();
                     let core = torus.as_ref().and_then(|cover| {
                         cover
@@ -314,6 +312,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                         Some((torus, core)) => {
                             let reach = torus.range_about(&core).1.hi() + pad;
                             other.edges().any(|(e, _)| {
+                                // cover-reader: refuses — an edge's distance from a glued coaxial circle (against the sweep's pad), and from a torus face's core (against the face's reach), decides whether the glue door glues the circle: a looser edge cover reads it nearer and leaves the circle unglued
                                 !crate::census::edge_is_circle(other, e)
                                     && crate::cover::edge_cover(other, e)
                                         .ok()
@@ -510,6 +509,8 @@ fn ruled(kinds: (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
 ///
 /// A face box's own refusal; [`BooleanError::ClassificationInvariant`]
 /// where the face tree returns an index past its input.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the glue door's box sweep, the
+// amendment's funnel shape
 pub(super) fn overlapping_pairs<T: geom_brep::ScalarLanes + Bounds>(
     site: geom_core::k_stats::QuerySite,
     a: &Body<T>,
@@ -519,6 +520,7 @@ pub(super) fn overlapping_pairs<T: geom_brep::ScalarLanes + Bounds>(
 ) -> Result<Vec<(FaceKey, FaceKey)>, BooleanError> {
     let pad = boxes::sweep_pad(band);
     let boxed = |body: &Body<T>| -> Result<Vec<(FaceKey, bvh::Aabb)>, BooleanError> {
+        // cover-reader: prunes — both operands' face boxes feed the glue sweep: a loose box only adds pairs the carrier ladder reads and leaves apart
         body.face_views()
             .filter(|face| face.surface().is_ok_and(&keep))
             .map(|face| Ok((face.key(), boxes::face_box(body, face.key(), pad, band))))
@@ -537,12 +539,6 @@ const SECTION_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySi
     "bool_section_pairs",
     "the face pairs whose boxes meet, read for their sections",
 );
-/// [`section_door`]'s plane and cone pairs.
-const PLANE_CONE_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
-    "bool_plane_cone_pairs",
-    "the plane and cone face pairs whose boxes meet",
-);
-
 /// **The cross pairs among two lists of face boxes whose boxes
 /// overlap**, in `a`'s order and `b`'s within each.
 ///
@@ -594,6 +590,8 @@ fn pairs_among(
 /// both operands at this door's pad and band (`reduce::face_tree`), so a
 /// face box refused here would refuse there, and the door only meets it
 /// first.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the glue door's box sweep, the
+// amendment's funnel shape
 #[allow(clippy::type_complexity)] // (table, rows) — one door's reading
 pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
     a: &Body<T>,
@@ -643,12 +641,14 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
     // face's for the region, the served faces' boxes for the pairs.
     let pad = boxes::sweep_pad(band);
     let covered = |body: &Body<T>| -> Vec<(FaceKey, crate::cover::FaceCovered<T>)> {
+        // cover-reader: two-sided — every face's cover is boxed and the operands' hulls meet within the band as the operation's region, which bounds the section's trace and levers its pose decisions (parallel or coaxial on Zero, transverse on nonzero, both read): Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
         body.face_views()
             .map(|face| (face.key(), crate::cover::face_cover(body, face.key(), band)))
             .collect()
     };
     let (a_covers, b_covers) = (covered(a), covered(b));
     let boxed = |covers: &[(FaceKey, crate::cover::FaceCovered<T>)]| -> Vec<(FaceKey, bvh::Aabb)> {
+        // cover-reader: two-sided — every face's cover is boxed and the operands' hulls meet within the band as the operation's region, which bounds the section's trace and levers its pose decisions (parallel or coaxial on Zero, transverse on nonzero, both read): Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
         covers
             .iter()
             .map(|(k, c)| (*k, boxes::cover_box(c, pad)))
@@ -659,9 +659,11 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
         boxed.iter().map(|&(_, bx)| bx).reduce(|h, bx| h.hull(&bx))
     };
     let hull = |covers: Vec<(FaceKey, crate::cover::FaceCovered<T>)>| {
+        // cover-reader: two-sided — every face's cover is boxed and the operands' hulls meet within the band as the operation's region, which bounds the section's trace and levers its pose decisions (parallel or coaxial on Zero, transverse on nonzero, both read): Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
         crate::cover::hull_of_covers(covers.into_iter().map(|(_, c)| c))
     };
     let region = match (box_hull(&a_boxes), box_hull(&b_boxes)) {
+        // cover-reader: two-sided — every face's cover is boxed and the operands' hulls meet within the band as the operation's region, which bounds the section's trace and levers its pose decisions (parallel or coaxial on Zero, transverse on nonzero, both read): Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
         (Some(ha), Some(hb)) if ha.overlaps(&hb) => hull(a_covers)
             .zip(hull(b_covers))
             .map(|(ca, cb)| crate::cover::meet_within(&ca, &cb, boxes::sweep_pad_width(band))),
@@ -706,51 +708,6 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
             }
         }
     }
-    // Each plane×cone surface pair whose faces' boxes meet, read once
-    // for the operation at the surface pair's reach
-    // (`join::surface_pair_reach`), taken over every met face pair on it,
-    // so no one face's extent sets the lever its pieces and siblings
-    // read at. A pair whose reach does not read is not held; the join
-    // reads it face by face, and refuses there.
-    let plane_or_cone = |s: &geom::Surface<T>| {
-        matches!(s, geom::Surface::Plane { .. } | geom::Surface::Cone { .. })
-    };
-    let kept = |body: &Body<T>, boxed: &[(FaceKey, bvh::Aabb)]| -> Vec<(FaceKey, bvh::Aabb)> {
-        boxed
-            .iter()
-            .filter(|&&(k, _)| plane_or_cone(&surface(body, k).1))
-            .copied()
-            .collect()
-    };
-    let mut met: std::collections::BTreeMap<_, (geom::Surface<T>, geom::Surface<T>, Vec<_>)> =
-        std::collections::BTreeMap::new();
-    for (fa, fb) in pairs_among(PLANE_CONE_PAIRS, &kept(a, &a_boxes), &kept(b, &b_boxes))? {
-        let ((ka, sa), (kb, sb)) = (surface(a, fa), surface(b, fb));
-        if super::join::plane_and_cone(&sa, &sb).is_none() {
-            continue;
-        }
-        met.entry((ka, kb))
-            .or_insert_with(|| (sa, sb, Vec::new()))
-            .2
-            .push((fa, fb));
-    }
-    for ((ka, kb), (sa, sb, faces)) in met {
-        let cone_first = matches!(sa, geom::Surface::Cone { .. });
-        let (bodies, pairs): (_, Vec<(FaceKey, FaceKey)>) = if cone_first {
-            ((a, b), faces)
-        } else {
-            ((b, a), faces.into_iter().map(|(fa, fb)| (fb, fa)).collect())
-        };
-        let Some((plane, cone)) = super::join::plane_and_cone(&sa, &sb) else {
-            continue;
-        };
-        let Ok(reach) = super::join::surface_pair_reach(bodies, &pairs, cone, band) else {
-            continue;
-        };
-        table.read_plane_cone((ka, kb), || {
-            super::join::pk_section(plane, cone, &reach, band)
-        });
-    }
     Ok((table.finish(), rows))
 }
 
@@ -768,9 +725,10 @@ fn face_read(kind: geom::SurfaceKind, partner: &[geom::SurfaceKind]) -> bool {
 /// **The record a coincidence the section value decided is kept as**:
 /// the relation it decides and its own site. A cone's apex on its
 /// partner keeps none: it is a point of the section, a node or a touch,
-/// not a relation of the two carriers, and no carried component ends
-/// there (`NoCarrier::ConeNode`, `NoCarrier::ApexTouch`), so the join
-/// refuses the pair where the faces meet.
+/// not a relation of the two carriers. A touch carries no component
+/// there (`NoCarrier::ApexTouch`); a node's arcs are carried to it, but
+/// the join's node pass reads no cone face (`node::mint_nodes`), so the
+/// join refuses the pair where the faces meet.
 fn coincidence_site(
     decided: geom_brep::Coincident,
 ) -> Option<(crate::Relation, crate::DecisionSite)> {
@@ -863,8 +821,8 @@ mod face_read_rows {
     /// caps or with cone faces) is read through the march door, as a
     /// plane is; against planes alone a torus forms the plane × torus
     /// pair, and against a cone the cone × torus pair; a cone against
-    /// planes forms none. Red where the filter reads only classified
-    /// pairs and excepts planes alone.
+    /// planes forms the plane × cone pair. Red where the filter reads only
+    /// classified pairs and excepts planes alone.
     #[test]
     fn a_face_is_read_wherever_a_pair_it_forms_is_built() {
         for kind in [Torus, Cylinder, Sphere, Plane] {
@@ -876,7 +834,7 @@ mod face_read_rows {
             }
         }
         assert!(super::face_read(Torus, &[Plane]));
-        assert!(!super::face_read(Cone, &[Plane]));
+        assert!(super::face_read(Cone, &[Plane]));
         assert!(super::face_read(Torus, &[Cone, Plane]));
         assert!(super::face_read(Cone, &[Torus]));
         assert!(!super::face_read(Nurbs, &[Nurbs, Cone]));

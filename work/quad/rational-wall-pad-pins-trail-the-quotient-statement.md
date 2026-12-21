@@ -49,7 +49,7 @@ were taken under the old hulls.
 
 **The third pin of the family**, found by the sweep at 1e-6:
 `crates/sweep/tests/m5_s11_concave_sense.rs`
-`loft_concave_arc_walls_face_out_and_a_flip_is_invisible_below`
+`loft_concave_arc_walls_face_out_and_a_flip_is_refused_at_the_sense_gate`
 (`LOFTED_CONCAVE_PAD_AT_1E6`) read 8.9566e-4 against 1.3816e-3. Same
 cause, opposite sign. The prism's two rational walls converged at
 rounds 2 and 1 and now both converge at round 0 (width_len 5.52e-4

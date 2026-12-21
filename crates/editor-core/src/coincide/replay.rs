@@ -355,7 +355,58 @@ fn prove_row(
     }
     Ok(deferred::discharge_or_why(replayed.margin)
         .map(|()| Rung::MarginIdentity)
-        .map_err(|why| (numeric(why), component)))
+        .map_err(|why| {
+            let (replay, recourse) = numeric(why);
+            // Where a carrier component is left, its own words give the
+            // whole edit (a revolved wall's two ends among them), and the
+            // deciding margin is not the row's whole residual.
+            let recourse = match (recourse, component) {
+                (Recourse::OneConstruction, None) => {
+                    one_variable(doc, replayed.margin).unwrap_or(recourse)
+                }
+                (recourse, _) => recourse,
+            };
+            ((replay, recourse), component)
+        }))
+}
+
+/// **The variable edit a deciding margin names**: where its form is a
+/// constant times the difference of two symbols
+/// ([`deferred::difference_of_two_symbols`]), each a free variable of
+/// `doc` ([`crate::analysis::symbol_in`]), the two of one kind, the slot
+/// reading one reads the other: the named one where one of the two is
+/// named, else the one declared first. Their values are equal: each
+/// binds its value plus its symbol ([`crate::analysis::var_env_symbolic`]),
+/// so the two values cancelled in the form. `None` for any other margin.
+fn one_variable(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    margin: geom_core::MarginDiag,
+) -> Option<Recourse> {
+    let [a, b] = deferred::difference_of_two_symbols(margin)?;
+    let scope = crate::analysis::symbol_scope(doc.id(), None);
+    let var = |symbol| {
+        doc.free_vars()
+            .map(|(id, _)| id)
+            .find(|&id| crate::analysis::symbol_in(scope, id) == symbol)
+    };
+    let (a, b) = (var(a)?, var(b)?);
+    let kind = |v| doc.var(v).map(|held| held.kind());
+    if kind(a)? != kind(b)? {
+        return None;
+    }
+    let named = |v| doc.var_name(v).is_some();
+    // `VarId`s order by their mint ordinal: declaration order.
+    let (from, to) = match (named(a), named(b)) {
+        (false, true) => (a, b),
+        (true, false) => (b, a),
+        _ if a < b => (b, a),
+        _ => (a, b),
+    };
+    Some(Recourse::OneVariable {
+        from,
+        to,
+        to_named: named(to),
+    })
 }
 
 /// The name a traced sweep's heading off its traced face's axis is
@@ -448,11 +499,16 @@ fn axis_in_sketch(face: &crate::TracedFace<Lane>) -> Option<geom_core::Vec3<Lane
 /// as far as the door can tell, its recourse one construction where the
 /// tier read the form whole, the budget where the form outgrew it, and
 /// the assertion where it keeps a value computed apart from the
-/// variables.
+/// variables, which no construction of them exposes. One that keeps a
+/// place, a number the code chose, was read at that choice: it is no
+/// coincidence to assert, and the advice is one construction, so that
+/// the residual can be read without going through a chosen number
+/// (advice, not a certificate that it will).
 fn numeric(why: deferred::Undischarged) -> Left {
     (
         Unreplayed::Numeric,
         match why {
+            deferred::Undischarged::KeepsAPlace => Recourse::OneConstruction,
             deferred::Undischarged::KeepsAnOpaqueAtom => Recourse::Assert,
             deferred::Undischarged::OverTheBudget => Recourse::Budget,
             deferred::Undischarged::Otherwise => Recourse::OneConstruction,

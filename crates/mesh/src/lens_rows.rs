@@ -33,7 +33,7 @@ fn cut_at(
     }
     let mut bounds = crate::nurbs_cert::FaceBounds::new();
     let routes = crate::tessellate::Routes::witness(body);
-    let mut chains = crate::chords::chains(
+    let (mut chains, _) = crate::chords::chains(
         body,
         delta,
         &std::collections::HashSet::new(),

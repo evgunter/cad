@@ -685,16 +685,16 @@ pub fn boundary<T: geom::StoresFoot>(
 }
 
 impl BoundaryRefusal {
-    /// What this refusal is to a ladder ([`crate::ladder::Refusal`]): a
+    /// What this refusal is to a ladder ([`geom_core::ladder::Refusal`]): a
     /// vertex's place ranked by its margin, and a meeting's as its group
     /// stands ([`MeetKind::refusal`]).
     ///
     /// # Errors
     ///
-    /// [`crate::ladder::Aborts`] for a kernel fault.
-    pub fn refusal(&self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
+    /// [`geom_core::ladder::Aborts`] for a kernel fault.
+    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         match self {
-            Self::Escalated(diag) => Ok(crate::ladder::Refusal::Margin(*diag)),
+            Self::Escalated(diag) => Ok(geom_core::ladder::Refusal::Margin(*diag)),
             Self::Met(kind) => kind.refusal(),
         }
     }
@@ -762,13 +762,15 @@ pub use cross::{
 pub use pose::{Form, Pose, PoseRefusal, PoseRung, Singular, Touch};
 pub use store::{Candidates, StoreRefusal, Stored, StoresCrossing};
 
+#[cfg(test)]
+mod bracket_rows;
 pub mod carrier_distance;
 pub mod circle_roots;
 pub mod circle_torus;
 pub mod composite;
 pub mod stretch;
-// The conic rows' shared test oracles (test builds, and `topo`'s through
-// `test-support`).
+// The conic rows' shared test oracles (test builds, and through
+// `test-support` this crate's integration tests, `topo`'s and `sweep`'s).
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 #[allow(
@@ -783,6 +785,8 @@ mod cull_rows;
 #[cfg(test)]
 mod door_reach_rows;
 pub mod ellipse_torus;
+#[cfg(test)]
+mod end_gap_edge_rows;
 pub mod end_root;
 #[cfg(test)]
 mod end_rule_rows;
@@ -799,6 +803,8 @@ mod pose_rows;
 mod review_rows;
 #[cfg(test)]
 mod rows;
+#[cfg(test)]
+mod slack_end_rows;
 pub mod spiric_plane;
 pub mod spline_face;
 mod store;

@@ -135,13 +135,13 @@ impl core::fmt::Display for Unbounded {
             BoundaryFailure::IndexOutOfRange { index } => {
                 return write!(
                     f,
-                    "mesh of solid {solid:?}: position index {index} out of range"
+                    "mesh of solid {solid}: position index {index} out of range"
                 );
             }
             BoundaryFailure::NotFinite { index } => {
                 return write!(
                     f,
-                    "mesh of solid {solid:?}: position {index} has no finite f32 coordinates"
+                    "mesh of solid {solid}: position {index} has no finite f32 coordinates"
                 );
             }
             BoundaryFailure::Edge {
@@ -152,14 +152,19 @@ impl core::fmt::Display for Unbounded {
                 faces,
             } => write!(
                 f,
-                "the mesh of solid {solid:?} at δ = {delta} bounds no region: the edge \
-                 {from:?} → {to:?} is used {forward} times one way and {backward} the \
-                 other (faces {faces:?})"
+                "the mesh of solid {solid} at δ = {delta} bounds no region: the edge \
+                 {from} → {to} is used {forward} times one way and {backward} the \
+                 other (faces {faces})",
+                faces = geom_core::prose::List(faces),
+                from = geom_core::prose::List(&from.map(|x| geom_core::Readable(f64::from(x)))),
+                to = geom_core::prose::List(&to.map(|x| geom_core::Readable(f64::from(x))))
             )?,
             BoundaryFailure::Winding { at, winding, faces } => write!(
                 f,
-                "the mesh of solid {solid:?} at δ = {delta} bounds no region: points \
-                 beside {at:?} wind {winding} about it (faces {faces:?})"
+                "the mesh of solid {solid} at δ = {delta} bounds no region: points \
+                 beside {at} wind {winding} about it (faces {faces})",
+                faces = geom_core::prose::List(faces),
+                at = geom_core::prose::List(&at.map(geom_core::Readable))
             )?,
             BoundaryFailure::Side {
                 at,
@@ -169,9 +174,11 @@ impl core::fmt::Display for Unbounded {
                 faces,
             } => write!(
                 f,
-                "the mesh of solid {solid:?} at δ = {delta} bounds no region: at {at:?} it \
-                 winds {behind} behind a triangle of face {face:?} and {front} in front of \
-                 it (faces {faces:?})"
+                "the mesh of solid {solid} at δ = {delta} bounds no region: at {at} it \
+                 winds {behind} behind a triangle of face {face} and {front} in front of \
+                 it (faces {faces})",
+                faces = geom_core::prose::List(faces),
+                at = geom_core::prose::List(&at.map(geom_core::Readable))
             )?,
         }
         write!(f, "; a finer δ may separate the faces")

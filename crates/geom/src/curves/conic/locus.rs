@@ -391,6 +391,7 @@ impl Locus {
 
 #[cfg(test)]
 mod tests {
+    use geom_core::scalar_map::Included as _;
     use geom_core::{Interval, Point3, Real, Size, Vec3};
 
     use crate::curves::conic::{Circle, Conic, Ellipse};
@@ -710,8 +711,8 @@ mod tests {
     fn a_wide_enclosure_decides_no_locus() {
         let f = Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_z(), Vec3::unit_x());
         let point = |e: &Ellipse<f64>| {
-            e.map_scalar(
-                |f: &Frame<f64>| f.map_scalar(Interval::from_f64),
+            e.fixture_at(
+                |f: &Frame<f64>| f.included::<geom_core::Interval>(),
                 &geom_core::lift::Embed,
             )
         };
@@ -723,7 +724,7 @@ mod tests {
         ));
         assert_eq!(held.same_locus(&centred), Some(true));
         let wide = Ellipse::new(
-            f.map_scalar(Interval::from_f64).with_origin(Point3::new(
+            f.included::<geom_core::Interval>().with_origin(Point3::new(
                 Interval::from_f64(-1.0),
                 Interval::from_f64(2.0),
                 Interval::from_f64(3.0),

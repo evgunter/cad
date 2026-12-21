@@ -30,18 +30,39 @@
 #      `whole` a whole carrier's cover (`.cover()`), where a consumed span
 #              or face reads its own.
 #  - The READERS of `topo`'s cover doors are what the rule asks for, so
-#    they are not held to the base but REGISTERED in `cover-kind-match.readers`:
-#    one line per file, enclosing fn and door, with its count and the
-#    DIRECTION it reads looseness in, argued. A new reader lands by adding
-#    its line, and so does a swap of one door for another in one fn; a
-#    reader that goes drops its line; a moved count is re-read. A fn name
-#    a file declares twice is qualified by its impl's self type
-#    (`Type::name`), and by its order where that is shared too. The
-#    doors are every public free fn of `topo`'s `cover.rs` and `boxes.rs`
-#    (less the counter's NOT_DOORS), so a new door is read from the day
-#    it lands. The registry is the direction column `boxes.rs`' module
-#    docs argue door by door; it recites the direction rather than
-#    computing it (`S234`).
+#    they are not held to the base: each reference carries the direction
+#    it reads looseness in where it is written, as an ordinary comment
+#    line (`scripts/gates/README.md`, "What a census compares the tree
+#    against")
+#
+#      // cover-reader: DIRECTION — ARGUMENT
+#
+#    on the reference's line or above it in the same statement. The walk
+#    up from a reference is `site_markers.py`'s: it passes comment-only
+#    lines and the lines of its own statement and stops where another
+#    statement ends, and the nearest marker it meets is the reference's,
+#    so one marker covers every reference of its statement below it, and
+#    two references of one statement read in different directions each
+#    carry their own. The DIRECTIONS (COVER_READER_DIRECTIONS):
+#      `prunes`    a looser cover costs work, never an answer;
+#      `refuses`   looser refuses more, never grants wrongly;
+#      `examines`  looser sends more to an exact reading;
+#      `two-sided` the bound must be the entity's own: either way is a
+#                  different answer (every lever whose consumer reads
+#                  both signs is one, since `Margin::levered` is x times
+#                  the arm);
+#      `namesake`  the token names another item, so no direction applies.
+#    The ARGUMENT says why. The gate reds on a reference with no marker,
+#    on an unknown direction or an empty argument, and on a marker no
+#    reference's walk reaches. There is no table and no count: a new
+#    reader lands with its marker, a reader that goes takes its marker
+#    with it, and a door swapped for another in one statement keeps the
+#    marker already there, re-read for the new door. The doors are every
+#    public free fn of `topo`'s `cover.rs` and `boxes.rs` (less the
+#    counter's NOT_DOORS), so a new door is read from the day it lands.
+#    The markers are the direction column `boxes.rs`' module docs argue
+#    door by door; they recite the direction rather than computing it
+#    (`S234`).
 #
 # A MOVED FILE KEEPS ITS BASE COUNT: git's rename detection between the
 # base and the tree carries it to the new path. A SPLIT FILE names its
@@ -59,9 +80,11 @@ set -euo pipefail
 # shellcheck source=scripts/gates/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 CENSUS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/cover_kind_match.py"
+MARKERS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/site_markers.py"
 
-READERS=scripts/gates/cover-kind-match.readers
-RULE='`[one-way.places]` (docs/DESIGN.md): the region an entity can occupy is its cover. Read the bound as a method on it (`support`, `box_in`, `range_along`, `distance_range`, `ball`, `aabb`) of `topo::face_cover`, `topo::edge_cover` or `geom`'"'"'s `Curve3::cover_over` over the span consumed, and register the read in '"$READERS"' with the direction it reads looseness in; a tighter construction goes into the cover'"'"'s arm (`geom::cover`, `crates/topo/src/cover.rs`), never at the reader. Move the code; do not raise the count'
+COVER_READER_DIRECTIONS_RE='^(prunes|refuses|examines|two-sided|namesake)$'
+MARKER="'// cover-reader: DIRECTION — ARGUMENT'"
+RULE='`[one-way.places]` (docs/DESIGN.md): the region an entity can occupy is its cover. Read the bound as a method on it (`support`, `box_in`, `range_along`, `distance_range`, `ball`, `aabb`) of `topo::face_cover`, `topo::edge_cover` or `geom`'"'"'s `Curve3::cover_over` over the span consumed, and mark the read with the direction it reads looseness in ('"$MARKER"'); a tighter construction goes into the cover'"'"'s arm (`geom::cover`, `crates/topo/src/cover.rs`), never at the reader. Move the code; do not raise the count'
 
 # The counter over the tree at the working directory (lib.sh, "THE
 # BASE'S CENSUS").
@@ -72,12 +95,16 @@ census_of_tree() {
 }
 
 gate() {
-  gate_require_file "$READERS"
   local report now=$GATE_VIEW_FILE.census-now raised=$GATE_VIEW_FILE.raised
+  local lines=$GATE_VIEW_FILE.lines sites=$GATE_VIEW_FILE.readers files=$GATE_VIEW_FILE.files
   local base_note="no base given (GATE_BASE unset), so no count was compared with one"
   local based=false
   gate_base_census_start 'crates/*/src/**' && based=true
-  if ! census_of_tree --readers "$READERS" ${LINES_FOR:+--lines "$LINES_FOR"} > "$now"; then
+  gate_require_crate_sources
+  gate_production_sources
+  printf '%s\n' "${GATE_PRODUCTION_FILES[@]}" > "$files"
+  if ! gate_rust_code --skip-cfg-test "${GATE_PRODUCTION_FILES[@]}" > "$lines" ||
+    ! python3 "$CENSUS" --reader-sites "$sites" ${LINES_FOR:+--lines "$LINES_FOR"} < "$lines" > "$now"; then
     gate_error "$(gate_name): the counter failed under $PWD (its own message is above, if it had one) — the gate could not read its subject, which is not a pass"
     exit 1
   fi
@@ -86,6 +113,21 @@ gate() {
     gate_error "$(gate_name): the counter exited without its TOTAL line — it did not finish its census, which is not a pass"
     exit 1
   fi
+  local marked status=0
+  marked=$(python3 "$MARKERS" cover-reader "$sites" "$lines" "$files") || status=$?
+  [ "$status" -eq 0 ] || gate_reader_died_refusal "the marker walk (site_markers.py)" "$status" "What it did not read is unknown."
+  # One verdict per reader without a marker, per marker with an unknown
+  # direction or no argument, and per marker no reader's walk reaches.
+  local verdicts
+  verdicts=$(printf '%s\n' "$marked" | awk -F'\t' -v DIR_RE="$COVER_READER_DIRECTIONS_RE" '
+    /^STALE / { print; next }
+    /^MALFORMED / { print "DIRECTION " substr($0, 11) " (not // cover-reader: DIRECTION — ARGUMENT)"; next }
+    NF >= 6 {
+      site = $4 ": " $3 " in " $2
+      if ($5 == "-") print "UNMARKED " site
+      else if ($5 !~ DIR_RE) print "DIRECTION " site ": direction " $5
+      else if ($6 ~ /^[ \t]*$/) print "DIRECTION " site ": " $5 " with no argument"
+    }')
   : > "$raised"
   if [ "$based" = true ]; then
     gate_base_census_compare "$now" "$raised" crates
@@ -98,29 +140,28 @@ gate() {
     gate_error "a region is read outside its cover more often than at the merge base (above; LINES_FOR=FILE lists a file's counted sites). A file moved by git keeps its base count; a file split from another names it (\`// census-origin: OLD_PATH\`), and its count is summed with the origin's. Otherwise — $RULE"
     failed=1
   fi
-  if grep -q '^BADREASON ' <<<"$report"; then
-    grep '^BADREASON ' <<<"$report"
-    gate_error "$READERS has a line it cannot read (above): each is FILE, FN, DOOR, COUNT, DIRECTION (prunes, refuses, examines, two-sided or namesake) and the argument for it, tab-separated, once per file, fn and door"
+  if grep -q '^UNMARKED ' <<<"$verdicts"; then
+    grep '^UNMARKED ' <<<"$verdicts"
+    gate_error "a reader of topo's cover doors carries no marker (above). Reading the cover is the rule's answer: mark the reference $MARKER, on its line or above it in the same statement, with the direction it reads looseness in (a looser cover prunes, refuses, examines, or is two-sided; namesake where the token names another item) and why (crates/topo/src/boxes.rs' module docs argue each door)"
     failed=1
   fi
-  if grep -qE '^(UNARGUED|MOVED) ' <<<"$report"; then
-    grep -E '^(UNARGUED|MOVED) ' <<<"$report"
-    gate_error "a reader of topo's cover doors has no line in $READERS, or its count moved (above). Reading the cover is the rule's answer: add or update its line with the direction it reads looseness in (a looser cover prunes, refuses, examines, or is two-sided) and why (crates/topo/src/boxes.rs' module docs argue each door)"
+  if grep -q '^DIRECTION ' <<<"$verdicts"; then
+    grep '^DIRECTION ' <<<"$verdicts"
+    gate_error "a cover-reader marker has an unknown direction or no argument, or does not parse (above): it is $MARKER, the DIRECTION one of prunes, refuses, examines, two-sided or namesake"
     failed=1
   fi
-  if grep -q '^VANISHED ' <<<"$report"; then
-    grep '^VANISHED ' <<<"$report"
-    gate_error "a registered reader of topo's cover doors is gone (above): drop its line in $READERS"
+  if grep -q '^STALE ' <<<"$verdicts"; then
+    grep '^STALE ' <<<"$verdicts"
+    gate_error "a cover-reader marker covers no reader of topo's cover doors (above; the walk up from every reference stops before it, or its reference is gone): remove it with the reference it was about, or move it into that reference's statement"
     failed=1
   fi
   [ "$failed" = 0 ] || exit 1
-  gate_ok "the regions read outside their covers at no more sites than the base, and every reader of topo's cover doors registered with its direction ($(sed -n 's/^TOTAL //p' <<<"$report")); counts: $base_note"
+  gate_ok "the regions read outside their covers at no more sites than the base, and every reader of topo's cover doors marked with its direction ($(sed -n 's/^TOTAL //p' <<<"$report")); counts: $base_note"
 }
 
 gate_plant_clean() {
   gate_plant_clean_sources "$1"
   mkdir -p "$1/scripts/gates" "$1/crates/geom/src/cover" "$1/crates/topo/src"
-  printf '# file fn door count direction argument\n' > "$1/$READERS"
   # The kinds, read off their declarations.
   printf 'pub enum Surface<T> {\n    Plane { origin: P<T> },\n    Sphere { radius: T },\n    Torus { major_radius: T, minor_radius: T },\n}\n' \
     > "$1/crates/geom/src/surfaces.rs"
@@ -166,7 +207,7 @@ commit_base() {
 }
 
 append() { printf '%s\n' "$2" >> "$1/crates/clean/src/lib.rs"; }
-register() { printf '%s\n' "$2" >> "$1/$READERS"; }
+mark() { append "$1" "// cover-reader: $2"; }
 
 plant_arm_box() { append "$1" 'pub fn b(c: &Curve3) -> Aabb { match c { Curve3::Circle(k) => Aabb::of(k.radius), _ => Aabb::poison() } }'; }
 plant_arm_inline_speed() { append "$1" 'pub fn f(c: &Curve3, q: P) -> f64 { match *c { Curve3::Ellipse(e) => q.d() - e.speed_lo(), _ => 0.0 } }'; }
@@ -191,34 +232,53 @@ plant_ball_two_tori() { append "$1" 'pub fn rate(major: f64, minor: f64, r_major
 plant_ball_sphere_reversed() { append "$1" 'pub fn s(s: &S, c: P, q: &Q) -> f64 { s.radius + c.distance(q.center()) }'; }
 plant_whole() { append "$1" 'pub fn w(c: &Curve3) -> f64 { c.cover().unwrap().ball().1 }'; }
 plant_reader_point_free() { append "$1" 'pub fn r(b: &B, fs: &[F]) -> Vec<A> { fs.iter().copied().map(face_cover).collect() }'; }
-plant_reader_registered() {
-  plant_reader_point_free "$1"
-  register "$1" "$(printf 'crates/clean/src/lib.rs\tr\tface_cover\t1\tprunes\ta fixture reader whose looser cover only adds work here')"
+WHY='prunes — a fixture reader whose looser cover only adds work here'
+plant_reader_marked() { mark "$1" "$WHY"; plant_reader_point_free "$1"; }
+plant_reader_trailing() { append "$1" "pub fn r(fs: &[F]) -> Vec<A> { fs.iter().copied().map(face_cover).collect() } // cover-reader: $WHY"; }
+# One marker heads a statement rustfmt wrapped over lines, and covers
+# both its references.
+plant_reader_statement() {
+  append "$1" 'pub fn r(fs: &[F], es: &[E]) -> bool {'
+  mark "$1" "$WHY"
+  append "$1" '    fs.iter().copied().map(face_cover).count()'
+  append "$1" '        > es.iter().copied().map(edge_box).count()'
+  append "$1" '}'
 }
-plant_reader_vanished() { register "$1" "$(printf 'crates/clean/src/lib.rs\tgone\tface_cover\t1\tprunes\ta fixture reader that is no longer in the tree')"; }
-plant_reader_bad_direction() {
-  plant_reader_point_free "$1"
-  register "$1" "$(printf 'crates/clean/src/lib.rs\tr\tface_cover\t1\tloose\ta fixture reader with no direction the gate knows')"
+# A marker covers the statement it heads, never the next one.
+plant_reader_next_statement() {
+  append "$1" 'pub fn r(fs: &[F]) -> usize {'
+  mark "$1" "$WHY"
+  append "$1" '    let n = fs.len();'
+  append "$1" '    n + fs.iter().copied().map(face_cover).count()'
+  append "$1" '}'
 }
-# The fn r registered for face_cover now reads edge_box: a swap keeps the
-# count and is still a new reader.
+plant_reader_stale() { mark "$1" "$WHY"; append "$1" 'pub fn gone() {}'; }
+plant_reader_bad_direction() { mark "$1" 'loose — a fixture reader with no direction the gate knows'; plant_reader_point_free "$1"; }
+plant_reader_no_argument() { mark "$1" 'prunes —'; plant_reader_point_free "$1"; }
+plant_reader_bare_direction() { mark "$1" 'prunes'; plant_reader_point_free "$1"; }
+# The marked fn r now reads edge_box where it read face_cover: the marker
+# already at the statement covers the new door, with no table to edit.
 plant_reader_swapped() {
+  mark "$1" "$WHY"
   append "$1" 'pub fn r(b: &B, fs: &[F]) -> Vec<A> { fs.iter().copied().map(edge_box).collect() }'
-  register "$1" "$(printf 'crates/clean/src/lib.rs\tr\tface_cover\t1\tprunes\ta fixture reader whose looser cover only adds work here')"
 }
-# Two impls' fns named alike are two readers, each under its type.
-twins() {
-  append "$1" 'impl A { fn r(&self) { face_cover(); } }'
-  append "$1" 'impl<T: Real> Tr for B<T> { fn r(&self) { face_cover(); } }'
-}
+# Two impls' fns named alike are two readers, each marked at its own.
 plant_reader_twins() {
-  twins "$1"
-  register "$1" "$(printf 'crates/clean/src/lib.rs\tA::r\tface_cover\t1\tprunes\ta fixture reader whose looser cover only adds work here')"
-  register "$1" "$(printf 'crates/clean/src/lib.rs\tB::r\tface_cover\t1\tprunes\ta fixture reader whose looser cover only adds work here')"
+  append "$1" 'impl A {'
+  append "$1" "    // cover-reader: $WHY"
+  append "$1" '    fn r(&self) { face_cover(); }'
+  append "$1" '}'
+  append "$1" 'impl<T: Real> Tr for B<T> {'
+  append "$1" "    // cover-reader: $WHY"
+  append "$1" '    fn r(&self) { face_cover(); }'
+  append "$1" '}'
 }
-plant_reader_twins_merged() {
-  twins "$1"
-  register "$1" "$(printf 'crates/clean/src/lib.rs\tr\tface_cover\t2\tprunes\ta fixture reader whose looser cover only adds work here')"
+plant_reader_twin_unmarked() {
+  append "$1" 'impl A {'
+  append "$1" "    // cover-reader: $WHY"
+  append "$1" '    fn r(&self) { face_cover(); }'
+  append "$1" '}'
+  append "$1" 'impl<T: Real> Tr for B<T> { fn r(&self) { face_cover(); } }'
 }
 plant_at_base() { plant_arm_box "$1"; plant_whole "$1"; commit_base "$1"; }
 plant_no_kinds() { rm "$1/crates/geom/src/curves.rs"; }
@@ -280,13 +340,18 @@ gate_selftest() {
     plant_whole; do
     gate_selftest_case "more often than at the merge base" "$c"
   done
-  gate_selftest_case "has no line in" plant_reader_point_free
-  gate_selftest_passes "a registered reader" plant_reader_registered
-  gate_selftest_case "a registered reader of topo's cover doors is gone" plant_reader_vanished
-  gate_selftest_case "has a line it cannot read" plant_reader_bad_direction
-  gate_selftest_case "has no line in" plant_reader_swapped
-  gate_selftest_passes "two impls' like-named readers, each under its type" plant_reader_twins
-  gate_selftest_case "has no line in" plant_reader_twins_merged
+  gate_selftest_case "carries no marker" plant_reader_point_free
+  gate_selftest_passes "a marked reader" plant_reader_marked
+  gate_selftest_passes "a reader marked on its own line" plant_reader_trailing
+  gate_selftest_passes "one marker heading a wrapped statement of two readers" plant_reader_statement
+  gate_selftest_passes "a door swapped under the marker already at its statement" plant_reader_swapped
+  gate_selftest_passes "two impls' like-named readers, each marked" plant_reader_twins
+  gate_selftest_case "carries no marker" plant_reader_twin_unmarked
+  gate_selftest_case --also "covers no reader" "carries no marker" plant_reader_next_statement
+  gate_selftest_case "covers no reader" plant_reader_stale
+  gate_selftest_case "has an unknown direction or no argument" plant_reader_bad_direction
+  gate_selftest_case "has an unknown direction or no argument" plant_reader_no_argument
+  gate_selftest_case "has an unknown direction or no argument" plant_reader_bare_direction
   gate_selftest_case "the counter failed" plant_no_kinds
   gate_selftest_passes "sites at their base counts" plant_at_base
   gate_selftest_passes "a site gone, with nothing else edited" plant_fallen
@@ -299,7 +364,7 @@ gate_selftest() {
   GATE_BASE='' gate_selftest_passes "a new site with no base to compare (GATE_BASE unset)" plant_whole
   gate_selftest_test_module_homes "more often than at the merge base" plant_home_breach
   unset GATE_BASE
-  printf '%s selftest OK: passes a clean fixture (the cover homes'"'"' own kind matches, balls and door reads; a kind arm that builds no region or builds a std Box; a chart metric, a difference of squares and the difference bound, the radii'"'"'s perturbations; a constructed kind; a span'"'"'s cover; a use of a door, a namesake declared outside the homes, a home'"'"'s method name and a pad), sites at their base counts, a site gone with no other edit, a registered reader, like-named readers of two impls under their types, a moved file, a split file whose halves name their origin, and a new site with no base given; fires against the base on a kind arm building a box, an inline speed floor, a nested pattern in a pivot fn, a let-else, an if-let, a matches!, an alias, an imported variant, Self:: in the enum'"'"'s impl and a distance, on a literal torus ball by name, by receiver, wrapped over lines, after an offset or its abs, grouped beside a distance or first, and two tori summed, and a sphere ball either way round and padded, on a whole carrier'"'"'s cover, one kind swapped for another in a file, a moved file whose count rose and a split half naming no origin; fires on an unregistered point-free reader, a vanished one, one with no known direction, a door swapped in a fn and like-named fns of two impls read as one; refuses a base that is not a commit and a tree whose kinds it cannot read; reads only production code; diagnoses a counter that cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture (the cover homes'"'"' own kind matches, balls and door reads; a kind arm that builds no region or builds a std Box; a chart metric, a difference of squares and the difference bound, the radii'"'"'s perturbations; a constructed kind; a span'"'"'s cover; a use of a door, a namesake declared outside the homes, a home'"'"'s method name and a pad), sites at their base counts, a site gone with no other edit, a marked reader (above it, on its line, one marker over a wrapped statement'"'"'s two, a door swapped under its marker, like-named fns of two impls each marked), a moved file, a split file whose halves name their origin, and a new site with no base given; fires against the base on a kind arm building a box, an inline speed floor, a nested pattern in a pivot fn, a let-else, an if-let, a matches!, an alias, an imported variant, Self:: in the enum'"'"'s impl and a distance, on a literal torus ball by name, by receiver, wrapped over lines, after an offset or its abs, grouped beside a distance or first, and two tori summed, and a sphere ball either way round and padded, on a whole carrier'"'"'s cover, one kind swapped for another in a file, a moved file whose count rose and a split half naming no origin; fires on an unmarked point-free reader, an unmarked twin, a marker over the statement before its reader, a marker with no reader, an unknown direction and a marker with no argument; refuses a base that is not a commit and a tree whose kinds it cannot read; reads only production code; diagnoses a counter that cannot run\n' "$(gate_name)"
 }
 
 plant_home_breach() { printf 'pub fn w(c: &Curve3) -> f64 { c.cover().unwrap().ball().1 }\n' >> "$1"; }

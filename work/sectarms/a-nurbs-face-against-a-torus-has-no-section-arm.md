@@ -7,7 +7,7 @@ opened: 2026-10-29
 priority: P0
 cost: H
 refs: [a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm, a-spline-span-against-a-curved-face-is-not-dispatched-to-the-composite]
-blocked_on: [c5-plane-torus-cone-cylinder-arms, the-chart-tube-never-narrows-a-window-below-its-pcurve-span, an-unread-rider-related-only-by-its-own-vertices-refuses]
+blocked_on: [the-chart-tube-never-narrows-a-window-below-its-pcurve-span, an-unread-rider-related-only-by-its-own-vertices-refuses]
 ---
 
 
@@ -110,3 +110,7 @@ At the K sweep's scalar the pin still reads `NoMarch`. — (SSIARITH orchestrato
 ## Re-parked (2026-12-10, PR 8922)
 
 `ssiedge/a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero` closed with PR 8922. At 1e-6 lily wall 8 now escalates on the minted section edge's chart tube, whose span-sized windows hold zero at every rung: `ssiedge/the-chart-tube-never-narrows-a-window-below-its-pcurve-span` replaces it as the blocker.
+
+## 2026-12-17 — a blocker pruned by SECTTORUS's c5 survey
+
+`c5-plane-torus-cone-cylinder-arms` closed and is off `blocked_on`: lily wall 8's tilted cap is read on the section value's march, and wall 8 builds at ε 1e-9 (`demos/tour/src/lily.rs` `wall8_measures`). Whether this row's own NURBS × torus arm is now carried, so that the row itself closes, was not measured.

@@ -122,6 +122,7 @@ pub(crate) fn face_read<T: geom_brep::ScalarLanes>(
     f: FaceKey,
     band: Band,
 ) -> Option<Read<T>> {
+    // cover-reader: refuses — each face's cover's distance range from an axis or a centre clears on a depth gap: a looser cover raises the greatest depth and lowers the least, refusing a pair that is apart
     Some(read_under(body, f, face_cover(body, f, band).ok()?))
 }
 
@@ -137,6 +138,7 @@ pub(crate) fn face_read_within<T: geom_brep::ScalarLanes>(
     band: Band,
     allowance: RowAllowance<T>,
 ) -> Option<Read<T>> {
+    // cover-reader: refuses — the clearance engine's face cover at the allowance its window holds, read as face_read's: a looser cover raises the greatest depth and lowers the least, refusing a pair that is apart
     Some(read_under(
         body,
         f,
@@ -289,7 +291,9 @@ fn least_on<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Option<T> {
     let near = match *around {
+        // cover-reader: refuses — a face's nearest distance where its least lies on the boundary: a looser reading lowers the least depth, refusing a pair that is apart
         Around::Line(line) => face_nearest(body, f, &read.cover, &Site::Line(line), band),
+        // cover-reader: refuses — a face's nearest distance where its least lies on the boundary: a looser reading lowers the least depth, refusing a pair that is apart
         Around::Point(center) => face_nearest(body, f, &read.cover, &Site::Point(center), band),
         Around::Circle(_) => read.cover.range_about(around).0,
     };

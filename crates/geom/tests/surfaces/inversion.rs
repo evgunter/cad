@@ -6,11 +6,27 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom::SurfaceInversionRefusal;
 use geom::test_support::walls::{
     apex_wall, closed_wall, flat_wall_of_cells, folded_wall, tent_wall,
 };
+use geom::{Along, SurfaceInversionRefusal, SurfaceProjection, SurfaceProjectionRun};
 use geom_core::Point3;
+
+/// The band these rows read a Newton run at, in metres.
+const BAND: f64 = 1e-12;
+
+/// A run read as a foot at [`BAND`], as `geom_brep::stopped_foot::foot`
+/// reads one at a caller's band: its distance within the band, or every
+/// free residual along the surface within it and every edge's fall into
+/// the domain at most it.
+fn foot(run: SurfaceProjectionRun<f64>) -> Option<SurfaceProjection<f64>> {
+    let best = run.best?;
+    let stationary = best.along.iter().all(|along| match along {
+        Along::Free(r) => r.abs() <= BAND,
+        Along::Edge(fall) => *fall <= BAND,
+    });
+    (best.distance <= BAND || stationary).then_some(best)
+}
 
 /// **On a folded wall the door answers the sheet the point is on, and
 /// both sheets once the radius reaches the other.** A point of the upper
@@ -39,13 +55,13 @@ fn a_folded_walls_point_is_answered_on_its_own_sheet() {
         };
         let (u, v) = (0.8, 0.3);
         let p = wall.eval(u, v);
-        let seeded = wall.project(p).unwrap();
+        let seeded = wall.project(p).best.unwrap();
         assert!(
             seeded.distance > 0.5 * gap,
             "the fixture ({dense} cuts): the seed grid's foot is on the far sheet, {:e} m off",
             seeded.distance
         );
-        let near = wall.invert_within(p, 0.01 * gap).unwrap();
+        let near = wall.invert_within(p, 0.01 * gap, foot).unwrap();
         assert!(near.unsettled.is_empty(), "every leaf settles");
         let [own] = near.feet.as_slice() else {
             panic!("{dense} cuts: one foot within a hundredth of the gap: {near:?}");
@@ -54,7 +70,7 @@ fn a_folded_walls_point_is_answered_on_its_own_sheet() {
             (own.u - u).abs() <= 1e-9 && (own.v - v).abs() <= 1e-9 && own.distance <= 1e-12,
             "{dense} cuts: the foot is the point's own chart point: {own:?}"
         );
-        let wide = wall.invert_within(p, 2.0 * gap).unwrap();
+        let wide = wall.invert_within(p, 2.0 * gap, foot).unwrap();
         assert!(wide.unsettled.is_empty(), "every leaf settles");
         assert!(
             wide.feet.len() == 2
@@ -79,7 +95,7 @@ fn a_folded_walls_point_is_answered_on_its_own_sheet() {
 fn a_seam_point_is_answered_at_both_chart_points() {
     let wall = closed_wall();
     let on = wall
-        .invert_within(Point3::new(1.0, 0.0, 0.5), 1e-9)
+        .invert_within(Point3::new(1.0, 0.0, 0.5), 1e-9, foot)
         .unwrap();
     let mut us: Vec<f64> = on.feet.iter().map(|f| f.u).collect();
     us.sort_by(f64::total_cmp);
@@ -89,7 +105,7 @@ fn a_seam_point_is_answered_at_both_chart_points() {
     );
     for (azimuth, low) in [(1e-3_f64, true), (-1e-3, false)] {
         let p = Point3::new(azimuth.cos(), azimuth.sin(), 0.5);
-        let beside = wall.invert_within(p, 1e-9).unwrap();
+        let beside = wall.invert_within(p, 1e-9, foot).unwrap();
         let [foot] = beside.feet.as_slice() else {
             panic!("a point {azimuth} rad off the seam has one chart point: {beside:?}");
         };
@@ -110,7 +126,9 @@ fn a_seam_point_is_answered_at_both_chart_points() {
 #[test]
 fn a_point_off_the_wall_has_no_foot_within_the_radius() {
     let wall = closed_wall();
-    let off = wall.invert_within(Point3::new(0.0, 0.0, 0.5), 0.5).unwrap();
+    let off = wall
+        .invert_within(Point3::new(0.0, 0.0, 0.5), 0.5, foot)
+        .unwrap();
     assert!(
         off.feet.is_empty() && off.unsettled.is_empty(),
         "nothing of the wall is within half a metre of its axis: {off:?}"
@@ -118,7 +136,7 @@ fn a_point_off_the_wall_has_no_foot_within_the_radius() {
     for radius in [0.0, -1.0, f64::NAN, f64::INFINITY] {
         assert!(
             matches!(
-                wall.invert_within(Point3::new(1.0, 0.0, 0.5), radius),
+                wall.invert_within(Point3::new(1.0, 0.0, 0.5), radius, foot),
                 Err(SurfaceInversionRefusal::Radius { .. })
             ),
             "a radius of {radius} is refused"
@@ -142,7 +160,7 @@ fn an_on_wall_point_is_its_own_foot_at_every_radius() {
     let p = wall.eval(0.7, 0.5);
     let mut seen = 0;
     for r in [1e-8, 0.01, 0.1, 1.0, 3.0, 5.0] {
-        let got = wall.invert_within(p, r).unwrap();
+        let got = wall.invert_within(p, r, foot).unwrap();
         assert!(got.unsettled.is_empty(), "r = {r}: {got:?}");
         assert!(
             got.feet
@@ -180,7 +198,7 @@ fn a_point_off_an_apex_wall_has_its_foot_at_every_radius() {
     let on = wall.eval(u, v);
     let p = Point3::new(on.x, on.y, on.z + h);
     for r in [1e-8, 1e-3, 0.1, 0.5, 2.0] {
-        let got = wall.invert_within(p, r).unwrap();
+        let got = wall.invert_within(p, r, foot).unwrap();
         assert!(got.unsettled.is_empty(), "r = {r}: {got:?}");
         assert!(
             got.feet.iter().any(|f| (f.distance - h).abs() <= 1e-15
@@ -204,15 +222,15 @@ fn a_point_off_an_apex_wall_has_its_foot_at_every_radius() {
 fn a_foot_past_the_radius_is_not_an_answer() {
     let wall = folded_wall(0.02);
     let p = wall.eval(0.8, 0.3);
-    let both = wall.invert_within(p, 0.04).unwrap();
+    let both = wall.invert_within(p, 0.04, foot).unwrap();
     let d = both.feet.iter().map(|f| f.distance).fold(0.0_f64, f64::max);
     assert!(both.feet.len() == 2 && d > 0.01, "the fixture: {both:?}");
-    let near = wall.invert_within(p, 0.99 * d).unwrap();
+    let near = wall.invert_within(p, 0.99 * d, foot).unwrap();
     assert!(
         near.feet.len() == 1 && near.feet[0].distance <= 1e-12 && near.unsettled.is_empty(),
         "within less than the lower sheet's distance: {near:?}"
     );
-    let far = wall.invert_within(p, 1.01 * d).unwrap();
+    let far = wall.invert_within(p, 1.01 * d, foot).unwrap();
     assert_eq!(far.feet.len(), 2, "within more: {far:?}");
 }
 
@@ -244,7 +262,7 @@ fn feet_a_little_apart_in_the_chart_are_each_an_answer() {
     // The feet beside the bottom are at `x² = h − ½`.
     let x0 = 5e-3_f64;
     let p = Point3::new(0.0, 0.5, 0.5 + x0 * x0);
-    let got = wall.invert_within(p, 0.6).unwrap();
+    let got = wall.invert_within(p, 0.6, foot).unwrap();
     let mut us: Vec<f64> = got.feet.iter().map(|f| f.u).collect();
     us.sort_by(f64::total_cmp);
     assert!(
@@ -268,7 +286,7 @@ fn feet_a_little_apart_in_the_chart_are_each_an_answer() {
 fn a_wall_of_many_cells_is_answered_by_what_survives() {
     let wall = flat_wall_of_cells(260);
     let p = Point3::new(0.4321, 0.6789, 0.0);
-    let got = wall.invert_within(p, 1e-8).unwrap();
+    let got = wall.invert_within(p, 1e-8, foot).unwrap();
     let [foot] = got.feet.as_slice() else {
         panic!("one foot: {got:?}");
     };
@@ -296,13 +314,13 @@ fn a_wall_of_many_cells_is_answered_by_what_survives() {
 fn a_foot_on_a_crease_is_reported_unsettled() {
     let wall = tent_wall(0.25);
     let above = Point3::new(0.5, 0.5, 0.25 + 1e-9);
-    let got = wall.invert_within(above, 1e-8).unwrap();
+    let got = wall.invert_within(above, 1e-8, foot).unwrap();
     assert!(
         got.feet.is_empty() && !got.unsettled.is_empty(),
         "the ridge's foot: {got:?}"
     );
     let on_panel = wall.eval(0.3, 0.5);
-    let got = wall.invert_within(on_panel, 1e-8).unwrap();
+    let got = wall.invert_within(on_panel, 1e-8, foot).unwrap();
     assert!(
         got.feet.len() == 1 && got.unsettled.is_empty(),
         "a panel's foot: {got:?}"
@@ -345,7 +363,7 @@ fn a_wall_far_longer_than_the_radius_is_answered() {
     }
     let wall = geom::NurbsSurface::new(ku, kv, control, weights).unwrap();
     let found = wall
-        .invert_within(Point3::new(0.5 * r, 0.0, 0.5), r / 1.25)
+        .invert_within(Point3::new(0.5 * r, 0.0, 0.5), r / 1.25, foot)
         .expect("the door answers");
     assert!(found.unsettled.is_empty(), "nothing unsettled: {found:?}");
     let [foot] = found.feet.as_slice() else {

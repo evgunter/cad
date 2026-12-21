@@ -19,10 +19,10 @@ use core::f64::consts::{FRAC_PI_2, FRAC_PI_3, PI, TAU};
 use geom::{Curve3, Frame, Surface};
 use geom_core::{Band, Point3, Rounded, Vec3};
 
-use super::conic_oracle::exact::Dd;
 use super::conic_oracle::{distance, graze, torus};
 use super::{CrossWhy, Pose, PoseRefusal, PoseRung, cross, pose};
 use crate::curve_pair::Span;
+use geom_core::exact::Dd;
 
 fn band(eps: f64) -> Band {
     Band::new(eps, 10.0 * eps).unwrap()
@@ -289,15 +289,15 @@ fn a_line_by_a_cones_apex_in_band_is_a_window_over_its_spread() {
 /// The series `asin(s) = s + s³/6 + 3s⁵/40 + 15s⁷/336 + 105s⁹/3456` in
 /// double-double, for `s ≤ 0.01`, where its next term is below `1e-21·s`.
 fn asin_dd(s: Dd) -> f64 {
-    let s2 = s.mul(s);
+    let s2 = s * s;
     let mut term = s;
     let mut sum = s;
     // Each term over the last: `s²·(2k+1)²/((2k+2)(2k+3))`.
     for ratio in [1.0 / 6.0, 9.0 / 20.0, 25.0 / 42.0, 49.0 / 72.0] {
-        term = term.mul(s2).mul(Dd::of(ratio));
-        sum = sum.add(term);
+        term = term * s2 * Dd::of(ratio);
+        sum = sum + term;
     }
-    sum.to_f64()
+    sum.hi()
 }
 
 /// **A touch's in-band arc keeps its digits** (`pose::arc`'s harmonic
@@ -350,7 +350,7 @@ fn a_circle_crossing_a_plane_near_its_belly_is_placed_within_the_band() {
         let got = cross(&Span::new(&c, (0.0, PI)), &plane_z(), b)
             .unwrap_or_else(|r| panic!("{label}: two crossings, got {r:?}"));
         assert_eq!(got.meetings.len(), 2, "{label}: {got:?}");
-        let want = Dd::of(h).mul(Dd::of(6.0 - h)).sqrt().to_f64();
+        let want = (Dd::of(h) * Dd::of(6.0 - h)).sqrt().hi();
         for m in &got.meetings {
             let off = (m.place.point().x.abs() - want).abs();
             assert!(
@@ -508,7 +508,7 @@ fn a_refused_root_slack_is_a_window_over_the_slack() {
         error: 1e-6,
     };
     let meter = crate::half_angle::RootSlack {
-        row: "conic_quadric_sub_root_slack",
+        row: "half_angle_guard_root_slack",
         residual: &rounded,
         f_per_metre_hi: 1.0,
     };
@@ -526,7 +526,7 @@ fn a_refused_root_slack_is_a_window_over_the_slack() {
         .unwrap_or_else(|r| panic!("the walk read past its refusals: {r:?}"));
     assert!(got.roots.is_empty(), "no root certified: {:?}", got.roots);
     assert_eq!(got.refused.len(), 2, "two windows: {:?}", got.refused);
-    for (want, &((lo, hi), _)) in [-FRAC_PI_3, FRAC_PI_3].iter().zip(&got.refused) {
+    for (want, &((lo, hi), _, _)) in [-FRAC_PI_3, FRAC_PI_3].iter().zip(&got.refused) {
         assert!(
             lo <= *want - 1e-6 && *want + 1e-6 <= hi,
             "the window {:?} holds {want} and its slack",
@@ -789,8 +789,8 @@ fn a_first_harmonics_refused_slack_is_local_and_refuses_nothing_off_the_arc() {
     // The crossings in double-double: `|p|² = 1` at `cos θ = (1 − d² −
     // ρ²)/(2dρ)`, read here as `θ ≈ ±√(2(1 − cos θ))` to first order.
     let d = 0.5 + delta;
-    let one_minus = Dd::of(1.0).sub(Dd::of(d).add(Dd::of(0.5)).mul(Dd::of(d).add(Dd::of(0.5))));
-    let theta = (2.0 * -one_minus.to_f64() / (2.0 * d * 0.5)).sqrt();
+    let one_minus = Dd::of(1.0) - (Dd::of(d) + Dd::of(0.5)) * (Dd::of(d) + Dd::of(0.5));
+    let theta = (2.0 * -one_minus.hi() / (2.0 * d * 0.5)).sqrt();
     match cross(&Span::new(&c, (-PI, PI)), &sphere, b) {
         Err(r) => {
             assert!(r.found.is_empty(), "{r:?}");
@@ -942,8 +942,8 @@ fn a_line_cones_refused_slack_is_a_window_over_each_root() {
         origin: Point3::new(-2.0, y, 1.0),
         dir: geom_core::UnitVec3::exact_x(),
     });
-    let depth = Dd::of(r).sub(Dd::of(y));
-    let half = depth.mul(Dd::of(2.0 * r).sub(depth)).sqrt().to_f64();
+    let depth = Dd::of(r) - Dd::of(y);
+    let half = (depth * (Dd::of(2.0 * r) - depth)).sqrt().hi();
     let Err(got) = cross(&Span::new(&l, (0.0, 4.0)), &cone, b) else {
         panic!("the slack refuses")
     };
@@ -1019,10 +1019,14 @@ fn a_line_lying_near_a_cone_by_its_apex_is_refused_over_all_it_lies_near() {
 /// Every true crossing of `c` with `s` on the span, clear of its ends,
 /// is found or lies in a window, at any turn; every found meeting is a
 /// true one. `roots` are the true crossings in `[0, 2π)`; `rho` the
-/// carrier's radius.
+/// carrier's radius. With the exact oracle's `truth`, a found meeting
+/// stands for a true crossing by the settled standard
+/// ([`super::conic_oracle::settled`]: the carrier within the zero band
+/// from one to the other, not where along the arc it stands); without
+/// it, by arc length within `Kε`.
 fn every_crossing_answered(
     label: &str,
-    c: &Curve3<f64>,
+    (c, truth): (&Curve3<f64>, Option<&super::conic_oracle::exact::Truth>),
     s: &Surface<f64>,
     span: (f64, f64),
     roots: &[f64],
@@ -1030,7 +1034,17 @@ fn every_crossing_answered(
     b: Band,
 ) {
     let eps = b.zero();
-    let near = |t: f64, u: f64| ((t - u + PI).rem_euclid(TAU) - PI).abs() * rho;
+    let arc = |t: f64, u: f64| ((t - u + PI).rem_euclid(TAU) - PI).abs() * rho;
+    // The arc from `t` to `u`, zero where `t` stands for `u`.
+    let near = |t: f64, u: f64| match truth {
+        Some(truth) => {
+            let u = t + (u - t + PI).rem_euclid(TAU) - PI;
+            let stands =
+                (0..=16).all(|k| truth.distance_at(t + (u - t) * f64::from(k) / 16.0).abs() <= eps);
+            if stands { 0.0 } else { arc(t, u) }
+        }
+        None => arc(t, u),
+    };
     let (m, h) = ((span.0 + span.1) / 2.0, (span.1 - span.0) / 2.0);
     let on_span = |t: f64| {
         let turn = (m - t).rem_euclid(TAU);
@@ -1112,7 +1126,8 @@ fn ring(center: Point3<f64>, r: f64, u: Vec3<f64>) -> Curve3<f64> {
 /// hair inside) the seam — a plane's belly, a torus's walk, a wall's
 /// ladder, a sphere's first-harmonic extreme, each dipped `3ε`, `30ε` and
 /// a slack's depth. Each true crossing clear of the arc's ends is found
-/// or lies in a window, at every `ε`. Red where a window crossing the
+/// (standing for it by the settled standard) or lies in a window, at
+/// every `ε`. Red where a window crossing the
 /// seam is clipped at the span's ends by its one copy (it then keeps
 /// only `(2π − w, 2π)` and drops the crossing at `θ ≈ w`).
 #[test]
@@ -1164,11 +1179,27 @@ fn a_window_across_the_seam_holds_its_crossings_at_either_end() {
             ];
             for &span in &spans {
                 let label = format!("plane, ε {eps:e}, dip {dip:e}, span {span:?}");
-                every_crossing_answered(&label, &belly, &plane_z(), span, &[w, TAU - w], 1.0, b);
+                every_crossing_answered(
+                    &label,
+                    (&belly, None),
+                    &plane_z(),
+                    span,
+                    &[w, TAU - w],
+                    1.0,
+                    b,
+                );
                 for (name, c, s) in &cases {
                     let label = format!("{name}, ε {eps:e}, dip {dip:e}, span {span:?}");
                     let truth = exact::truth(c, s);
-                    every_crossing_answered(&label, c, s, span, &truth.roots, 0.5, b);
+                    every_crossing_answered(
+                        &label,
+                        (c, Some(&truth)),
+                        s,
+                        span,
+                        &truth.roots,
+                        0.5,
+                        b,
+                    );
                 }
             }
         }
@@ -1414,11 +1445,8 @@ fn each_window_source_holds_what_the_band_cannot_read() {
         geom_core::Size::fixture(0.5),
         Vec3::unit_x(),
     );
-    let lift = Dd::of(d)
-        .add(Dd::of(0.5))
-        .mul(Dd::of(d).add(Dd::of(0.5)))
-        .sub(Dd::of(1.0));
-    let half_chord = lift.mul(Dd::of(1.0 / (4.0 * d * 0.5))).sqrt();
+    let lift = (Dd::of(d) + Dd::of(0.5)) * (Dd::of(d) + Dd::of(0.5)) - Dd::of(1.0);
+    let half_chord = (lift * Dd::of(1.0 / (4.0 * d * 0.5))).sqrt();
     let theta = 2.0 * asin_dd(half_chord);
     let root_held =
         |label: &str, windows: &[super::Undecided<f64, CrossWhy>], root: f64, reach: f64| {
@@ -1471,8 +1499,8 @@ fn each_window_source_holds_what_the_band_cannot_read() {
         origin: Point3::new(-2.0, y, 1.0),
         dir: geom_core::UnitVec3::exact_x(),
     });
-    let depth = Dd::of(rc).sub(Dd::of(y));
-    let half = depth.mul(Dd::of(2.0 * rc).sub(depth)).sqrt().to_f64();
+    let depth = Dd::of(rc) - Dd::of(y);
+    let half = (depth * (Dd::of(2.0 * rc) - depth)).sqrt().hi();
     let Err(r) = cross(&Span::new(&l, (0.0, 4.0)), &cone, b12) else {
         panic!("the line × cone slack refuses")
     };
