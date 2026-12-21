@@ -2,10 +2,11 @@
 id: a-fitted-section-arc-ending-at-a-cones-apex-has-no-image-on-the-cone-chart
 kind: issue
 title: A fitted section arc ending at a cone's apex has no image on the cone's chart, so a ball or rod through the apex stops at the finish
-status: open
+status: dispatched
 opened: 2026-12-17
 priority: P1
 cost: M
+branch: sectcone/apex-arc-chart
 ---
 
 
