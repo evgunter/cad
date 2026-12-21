@@ -11,6 +11,9 @@
 //!   exactly.
 //! - A pair of opposed walls a box wider than the band parts or sinks
 //!   into each other may hide an overlap.
+//! - Two faces apart by more than the band share no area, at any
+//!   distance past it; and over a box the separation answers only where
+//!   every member is apart.
 
 #![allow(clippy::expect_used, clippy::panic)]
 
@@ -380,4 +383,92 @@ fn opposed_walls_over_a_box_wider_than_the_band_may_overlap() {
              cube, and no finding says the two may overlap: {boxed:?}"
         );
     });
+}
+
+/// **A brick in a block's hole, three bands clear of its rim, reads no
+/// overlap.** The brick's top lies in the block's top plane, facing the
+/// same way, and its nearest side stands off the hole's rim by three
+/// times the band's escalation threshold: decidedly apart, as every
+/// sweep reads it (no touch escalates, none is a contact). The region
+/// door escalates on the pair as it does at any distance (it asks a
+/// holed face for an area that is exactly zero), so the separation is
+/// what answers it.
+///
+/// Red on PR 9693's fix pass `187089470e`: the separation reading clears
+/// two edges only past the band and both pads (about 3.4 escalation
+/// widths), so between one band and that the pair is named alone,
+/// `MayOverlap`, "not decided: within the tolerance band", on a body
+/// that reads clean on `b27eb98244` and on main (with the naming switched
+/// off, the census here is empty).
+#[test]
+fn a_brick_three_bands_clear_of_a_holes_rim_reads_no_overlap() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let gap = 3.0 * band.escalate();
+    let body = block_and_brick((1.5 + gap, 2.0), (0.75, 1.25), (1.0, 2.0), tol);
+    let findings = census!(&body, tol, band);
+    assert!(
+        findings.is_empty(),
+        "three bands clear of the rim: the two are apart, and nothing is refused: {findings:?}"
+    );
+}
+
+/// The block of [`block_and_brick`] at the symbolic scalar, and a brick
+/// `[x₀ + d, x₁ + d] × [¾, 1¼] × [1, 2]` in its hole, `d` a box of both
+/// signs `w` wide either way: the census's findings.
+fn boxed_brick_in_the_hole(x: (f64, f64), w: f64, symbol: &str) -> Vec<ValidationError> {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 16,
+    };
+    let (findings, _) = geom_core::sym::with_session(budget, || {
+        let d = Sym::param_over(
+            ParamSymbol::new(test_utils::symbol_id(symbol)),
+            Interval::from_bounds(-w, w),
+            -w,
+            w,
+        );
+        let lift = |v: f64| geom_core::test_support::fixture::<Sym<Interval>>(v);
+        let mut body = holed_block::<Sym<Interval>>(4.0, &[2.0], tol);
+        prism_ops(
+            &mut body,
+            &[(x.0, 0.75), (x.1, 0.75), (x.1, 1.25), (x.0, 1.25)],
+            (1.0, 2.0),
+            |px, py, pz| Point3::new(lift(px) + d, lift(py), lift(pz)),
+            FaceGeometry::Certified,
+            tol,
+        );
+        describe_as_intersections(&mut body, tol);
+        census!(&body, tol, band)
+    });
+    findings
+}
+
+/// **Over a box, the separation answers only where every member is
+/// apart.** A brick in the block's hole, its top in the block's top, its
+/// place along `x` a box a hundredth wide either way. Two hundredths
+/// clear of the rim at the box's middle, every member is clear by a
+/// hundredth: the pair reads apart and nothing is refused. Half a
+/// hundredth clear at the middle, members of the box sink the brick half
+/// a hundredth into the block: the pair is its finding, and it may hide
+/// an overlap.
+///
+/// Red if the separation clears a pair on a box that straddles contact
+/// (read at the box's middle, say), or if an aligned pair apart over its
+/// whole box is refused.
+#[test]
+fn a_boxed_brick_in_a_hole_reads_apart_only_where_every_member_is() {
+    let clear = boxed_brick_in_the_hole((1.52, 2.0), 1e-2, "same_side_review_hole_clear");
+    assert!(
+        clear.is_empty(),
+        "every member is a hundredth clear of the rim: {clear:?}"
+    );
+    let straddling = boxed_brick_in_the_hole((1.505, 2.0), 1e-2, "same_side_review_hole_rim");
+    assert!(
+        may_overlap(&straddling),
+        "members sink the brick into the block, and no finding says the two may overlap: \
+         {straddling:?}"
+    );
 }
