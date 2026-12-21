@@ -8,9 +8,11 @@ priority: P1
 closed: 2026-12-20
 ---
 
-Found by `embed/rest-of-an-edge` while it wired the rest ask
-(`crates/topo/src/clearance/part_distance.rs:1774`, `ask`). The rest is
-read at `:1821` by `distance_to_face` (`:640`).
+Found by `embed/rest-of-an-edge` while it wired the rest ask beside the
+part ask in `ask` (`crates/topo/src/clearance/part_distance.rs`, `ask`,
+:1796; unwired there). The rest is read as a part, by
+`distance_to_face` (:639), and on that branch only by the test door
+`rest_reads` (`crates/topo/src/clearance.rs`, :471).
 
 **What it blocks.** With the rest ask wired, `topo::all`'s
 `the_fin_crown_winds_as_a_solid::the_fin_crown_is_embedded_at_the_gates_budgets`
@@ -32,7 +34,7 @@ it.
   - Count and cost: 4 rests at rest, 8 at each other pose, about
     0.8 s each (opt-level 1).
 - **The slotted pyramid at `s = 1e-6`**
-  (`crates/topo/src/rest_rows/rows.rs:138`, `base`).
+  (`crates/topo/src/rest_rows/mod.rs`, `slotted_base`, :11).
   - 4 of its 144 rests: the edges from the apex to `(3, ±s, 0)`.
   - Each is coplanar with the face it is read against: carrier
     distance `[-7.8e-16, 6.7e-16]`.
@@ -87,6 +89,14 @@ its own.
   boundary, so the part's distance to the face is its trim distance:
   `Clear`. Any other answer leaves the cells to read.
 
+**What it reads.** B reads `docs/DESIGN.md` `[topology.tiers]`'s
+sentence on the bound from below directly (EMBED orchestrator,
+2026-12-20: no change to the text, and not Ev's): "That distance is
+bounded from below over the face's surface less what is decided outside
+its trim". The placement decides the part's feet `Outside`, so the face
+as trimmed is reached only at its trim. The trim distance is then a
+bound from below over that same set.
+
 Measured with the rest ask wired locally (not committed), f64, opt
 level 1:
 - `topo::all` `the_fin_crown_is_embedded_at_the_gates_budgets`: green,
@@ -114,9 +124,29 @@ Both are edge `9v1` from `(-1, -1, 0)` to the apex, read against face
   apex, is a tenth of a band past it.
 - From a head at two bands both clear.
 - At `f64`, and at `Interval` at 1e-9 and 1e-6, every rest clears.
-- Not traced further. A likely reading: at `Interval` the stops carry
-  no certified error (`StopError::Band`), so the projection must clear
-  the apex by the band, where its in-plane distance is about 0.7 of a
-  band.
+- **Traced (2026-12-20).** The guess that the stops carry no certified
+  error at `Interval` was wrong: face `6v1`'s stops carry `Certified`
+  ≈ 1.0017e-12 there.
+  - The rests' trim distance (1.09998e-11) passes the band, and the
+    projection placement is asked. It answers `Undecided`.
+  - The projection's distance to the failing stops is 4.49e-12, against
+    the set's reach of 3.8e-12 to 6.3e-12 plus the stop's error.
+  - That reach is the station's distance from the projection. It is not
+    a loose reading: refining the near run, or reading it against the
+    projection's own middle, leaves it where it is.
+  - It is the projection's own width. The part's ends are tight (at most
+    3e-15), but their projections onto `6v1`'s plane are 4.4e-12 to
+    6.4e-12 wide.
+  - The projection runs through the `Interval` plane's frame, where the
+    normal's width, times the lever from the frame's origin, comes to
+    about the margin these rests have past the error.
+  - So at ε = 1e-12 the carrier is resolved only to about that width at
+    `Interval`. A first report called this a station-offset defect,
+    which it is not.
+  - A projection taken about a point of the plane near the part would
+    shorten the lever, but it needs that point decided on the plane.
+    That is a means question, not settled here: filed as
+    `the-projection-onto-an-interval-plane-is-as-wide-as-its-normals-width-times-the-lever`
+    (P3).
 - `rest_rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width`
   stands down under ε = 1e-10 and says why.

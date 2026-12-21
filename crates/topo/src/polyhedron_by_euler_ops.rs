@@ -1,6 +1,6 @@
 //! **A polyhedron by Euler ops**, from named corners and faces: the
-//! builder the tongue rows and the revolved notch rows read, at either
-//! scalar.
+//! builder the tongue rows, the revolved notch rows, the near-run bodies
+//! and the neck prism read, at either scalar.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use crate::Body;

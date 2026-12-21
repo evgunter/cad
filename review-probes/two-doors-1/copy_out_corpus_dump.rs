@@ -45,7 +45,17 @@ fn dump_the_copy_out_corpus() {
     section(&mut out, "union Dual64", &unioned::<Dual64>(), tol);
     section(&mut out, "fillet Dual64", &filleted::<Dual64>(), tol);
     section(&mut out, "box DualInterval", &boxed::<DualInterval>(), tol);
-    section(&mut out, "union DualInterval", &unioned::<DualInterval>(), tol);
-    section(&mut out, "fillet DualInterval", &filleted::<DualInterval>(), tol);
+    section(
+        &mut out,
+        "union DualInterval",
+        &unioned::<DualInterval>(),
+        tol,
+    );
+    section(
+        &mut out,
+        "fillet DualInterval",
+        &filleted::<DualInterval>(),
+        tol,
+    );
     std::fs::write(path, out).unwrap();
 }

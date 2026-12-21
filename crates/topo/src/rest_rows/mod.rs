@@ -4,9 +4,25 @@
 mod at_f64;
 mod at_interval;
 pub(crate) mod neck;
+mod oracle;
 
-/// **The timing harness of the asks beside what two faces share**: the
-/// two rows of
+/// The slotted base of `clearance::vertex_alone_rows`, its slot `2s`
+/// wide.
+fn slotted_base(s: f64) -> [[f64; 3]; 8] {
+    [
+        [-1.0, -1.0, 0.0],
+        [3.0, -1.0, 0.0],
+        [3.0, -s, 0.0],
+        [0.5, -s, 0.0],
+        [0.5, s, 0.0],
+        [3.0, s, 0.0],
+        [3.0, 1.0, 0.0],
+        [-1.0, 1.0, 0.0],
+    ]
+}
+
+/// **The timing harness of the asks beside what two faces share** (the
+/// part asks and the wholeness asks, not the rests): the two rows of
 /// `work/embed/the-part-ask-costs-twenty-to-thirty-times-mains-walk-on-a-vertex-alone-pair-and-a-needle-tip.md`,
 /// each run with its asks' readings tallied
 /// ([`crate::clearance::ask_times`]), one line per row: its seconds, and
@@ -15,7 +31,7 @@ pub(crate) mod neck;
 /// build and keeps each row's fastest pass.
 #[test]
 #[ignore = "a timing harness: local-scripts/time-part-asks.sh"]
-fn time_the_part_asks() {
+fn time_the_asks_beside_what_faces_share_on_two_rows() {
     use crate::clearance::ask_times;
     let rows: [(&str, fn()); 2] = [
         (

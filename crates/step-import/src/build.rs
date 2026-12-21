@@ -2903,7 +2903,7 @@ mod tests {
             let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
             Curve3::Nurbs(std::sync::Arc::new(
                 geom::NurbsCurve3::new(
-                    geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                    geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                     vec![
                         Point3::new(-1.0, 0.0, z[0]),
                         Point3::new(0.0, 0.0, z[1]),
@@ -2965,7 +2965,7 @@ mod tests {
             let z = [-0.1, 0.2, 0.2, end];
             Curve3::Nurbs(std::sync::Arc::new(
                 geom::NurbsCurve3::new(
-                    geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                    geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                     (0..4u8)
                         .map(|i| Point3::new(f64::from(i) / 3.0, 0.0, z[usize::from(i)]))
                         .collect(),

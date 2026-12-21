@@ -936,13 +936,12 @@ fn make_compatible_at_interval_runs_the_knot_algebra_homogeneous() {
     use geom::NurbsCurve3;
     use geom_core::spline::{Knots, SplineError};
     use geom_core::{Bounds, Interval, Point3};
-    use sweep::{SketchSegment, SkinError, make_compatible, segment_curve};
+    use sweep::{SketchLine, SketchSegment, SkinError, make_compatible, segment_curve};
     let i = Interval::from_f64;
     let p = |x: f64, y: f64| Point2::new(i(x), i(y));
-    let line = segment_curve::<Interval>(SketchSegment::Line {
-        a: p(0.0, 0.0),
-        b: p(1.0, 0.0),
-    })
+    let line = segment_curve::<Interval>(SketchSegment::Line(
+        SketchLine::through(p(0.0, 0.0), p(1.0, 0.0)).expect("two distinct points"),
+    ))
     .expect("a line converts at Interval");
     let three = NonZeroUsize::new(3).expect("three");
     let quadratic = |w: f64| {
@@ -1177,7 +1176,7 @@ fn at_height<T: Real>(z: T) -> SketchPlane<T> {
 /// chord lengths, and the averaged v knots hold one interior knot.
 fn strip_skin<T: geom_core::spline::ProjectiveScalar>(b: T) -> geom::NurbsSurface<T> {
     use geom_core::Arc2;
-    use sweep::{SketchSegment, make_compatible, segment_curve, skin};
+    use sweep::{SketchLine, SketchSegment, make_compatible, segment_curve, skin};
     let (a, e) = (
         Point2::new(T::one(), -T::one()),
         Point2::new(T::one(), T::one()),
@@ -1187,7 +1186,12 @@ fn strip_skin<T: geom_core::spline::ProjectiveScalar>(b: T) -> geom::NurbsSurfac
         b: e,
         arc: Arc2::from_chord(a, e, x, geom_core::ArcSweep::Ccw),
     };
-    let segs = [arc(b), SketchSegment::Line { a, b: e }, arc(b + b), arc(b)];
+    let segs = [
+        arc(b),
+        SketchSegment::Line(SketchLine::through(a, e).expect("two distinct points")),
+        arc(b + b),
+        arc(b),
+    ];
     let curves: Vec<geom::NurbsCurve3<T>> = segs
         .into_iter()
         .zip([0.0, 1.0, 2.0, 4.0])

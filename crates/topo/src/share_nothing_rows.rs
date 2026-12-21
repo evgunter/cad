@@ -281,7 +281,7 @@ macro_rules! whole_slit_rows_at {
                     || matches!(
                         got,
                         Embedding::Refused(EngineRefusal::BandGap { separation: (lo, _), .. })
-                            if lo <= k
+                            if zero < lo && lo <= k
                     ),
                 "{what}: a slit K·ε wide refuses at the band's edge, the cap's edge across it \
                  named in the band or stalled there: {got:?}"
