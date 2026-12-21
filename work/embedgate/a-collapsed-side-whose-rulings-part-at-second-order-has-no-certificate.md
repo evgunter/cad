@@ -39,7 +39,7 @@ Spec a second-order blow-up at a collapsed side. Where `S_tr` holds zero along t
 
 ## Spec: the blow-up read one order down
 
-Nothing below is built yet. It is a new certificate, so it is weighed before code.
+It is a new certificate, so it was weighed before code (Opus weighing, 2026-12-21; the Fable read follows). Reading 1 is built on this branch with the weighing's fixes. Readings 2 and 3 are drafted here with its changes, and wait for the second read.
 
 ### Coordinates and what is already conceded
 
@@ -57,18 +57,23 @@ The separator is a plane through `x`, square to a unit `n`. `f = (S − x)·n` i
 
 `f(t) ≥ (h·n)·t + ½·m·t² ≥ −(h·n)²/(2m)`,
 
-where `m` is the least of `S_tt·n` over the grown cell. That is DESIGN's **depth**, "(the largest first derivative on what is shared)² ÷ (2 × the least second derivative over the piece)", with `crate::order_two::depth_within`'s reading as it stands. The function is already in metres, so `metres_per_unit = 1`.
+where `m` is the least of `S_tt·n` over the grown cell, positive where the bend is decided so. On `Y`, oriented so its side is positive, that is the least of `−S_tt·n`, `−hi(S_tt·n)`: the bend's least magnitude, as `depth_within`'s contract asks (`order_two.rs:30`). The most negative value, the largest magnitude, would shrink the depth and is unsound. That is DESIGN's **depth**, "(the largest first derivative on what is shared)² ÷ (2 × the least second derivative over the piece)", with `crate::order_two::depth_within`'s reading as it stands. The function is already in metres, so `metres_per_unit = 1`.
 
 The readings, over cells `X` and `Y`:
-- `n` is the unit part, square to `h`'s middle heading, of the difference of the two cells' middle `S_tt` headings, themselves taken square to `h`. It is a choice the signs then decide; any `n` is sound.
+- `n` is [`bisector`] across the two cells' middle `S_tt` headings, square to `X`'s middle `h`: the existing helper, which keeps the parting where the dihedral is small and `a − b` loses it to rounding. It is a choice the signs then decide; any `n` is sound.
+- `h` is read on the side line itself: the interval jet at the side's `t` as a point, against the cell's reach along `r`, oriented along `t` (negated on a high side). `S_tt` is read over the grown rectangle, and is even in `t`'s sign.
 - **Sign** `SELF_INTERSECTION_COLLAPSE_BEND`: `S_tt·n` over `X` grown to the side is decided positive, and over `Y` decided negative, off the enclosure. Dimension `m/[t]²`, read for its sign alone.
-- **Distance** `SELF_INTERSECTION_COLLAPSE_DEPTH`: each cell's depth `max|h·n|²/(2·|m|)`, with `h` hulled over the cell's reach on the side, in metres. Each is decided within ε on its own (`depth_within`, `Zero`), and the two are not summed (DESIGN: "held within ε on its own").
+- **Distance** `SELF_INTERSECTION_COLLAPSE_DEPTH`: each cell's depth `max|h·n|²/(2·m)`, with `m` the least magnitude above and `h` hulled over the cell's reach on the side, in metres. It is decided within ε (`depth_within`, `Zero`) only where `h·n` holds zero at the side, `depth_within`'s premise, as `bends_onto_face` checks. Where `h·n` is decided on the bend's side, no depth is needed, since `f > 0` off the side. Where it is decided the other way, the cell is not read at this order. Each cell's depth is decided on its own and never summed with the other's, because each cell is held to its own side of the plane and its depth is how far it may stand past it. The depth joins the module's list of ε concessions (`injective.rs`, "The ε concessions").
 
 **Why it certifies.** Off the side, `f > −d_X` over `X` and `f < d_Y` over `Y`. So the two cells meet only where both are within their depths of the plane: at the side, which is `x`, or in the conceded crossing. That crossing is also confined beside `x`. Over `X`, `f ≤ d_Y` forces `t ≤ (|h·n| + √((h·n)² + 2m·d_Y))/m`, so it lies within that `t` times `max|S_t|` of `x`. The depth is invariant under any reparametrisation of `t`, since `(h·n)²/m` carries `[t]` out. It scales with the body as a length.
 
 On this row's wall, `h·n` encloses the 1e-17 residue, so the depth is ~1e-34 m. `S_tt` at the side is `(1 − v)·A₀″(1) + v·A₁″(1)`. Its part square to `h` sweeps monotonically through the turn between the two sections' curvature vectors. So two cells whose reaches along the side are apart have `S_tt` headings on two strict sides of a plane through `h`, once their hulls narrow.
 
 ### 2. One cell, or two that meet: monotone at order two (`monotone_blown_two`)
+
+**Orientation (weighing, MUST).** The reading is not even in `t`'s sign. `α = det[PA, Pḡ]` is even, while `β` is odd. So on a high side (`u = 1`, this row's wall) `S_t` and `S_tr` are read along `t`, both negated from the chart's own, before `α` and `β` are formed. Otherwise `t₀` reads 0 where `σα` is negative, and a real fold is missed. The fold row is pinned on a low side and a high side.
+
+"Order" here counts the power of `t` in `S_r`: `S_r = t·g + t²·F` is the blow-up's second order, the turn of the side's rulings. It is not DESIGN's order of contact three, which is not read.
 
 Take 9654's proof, for `p = (t₁, r₁)` and `q = (t₂, r₂)` in the grown rectangle with `t₂ ≥ t₁` (swap the points if not), along `(t₁, r₁) → (t₂, r₁) → (t₂, r₂)`. That gives `S(p) − S(q) = Δt·A + Δr·S̄_r(t₂)`, with `A` in the hull of `S_t`. Now one order further: `S_r(t, r) = t·g(r) + t²·F(t, r)`, where `F = ∫₀¹(1 − τ)·S_ttr(τt, r) dτ` lies in ½·hull(`S_ttr`). So `S̄_r = t₂·(ḡ + t₂·F̄)`. Projected on a plane `(c, e)`:
 
@@ -78,17 +83,17 @@ where `α = det[PA, Pḡ]` and `β = det[PA, PF̄]`, each enclosed over its hull
 
 The readings:
 - **Sign** `SELF_INTERSECTION_COLLAPSE_MONOTONE_TWO`: `β` is decided one sign, `σ`, off its enclosure. Dimension `m²/([t]³[r])`, read for its sign alone.
-- **Distance** `SELF_INTERSECTION_COLLAPSE_FOLD`: the fold's reach `ρ = t₀·M`, with `t₀ = max(0, −lo(σα))/lo(σβ)` and `M` the upper bound of `|S_t|` over the grown cell, in metres, decided within ε (`decide(…, Margin::of(ρ))` reads `Zero`).
+- **Distance** `SELF_INTERSECTION_COLLAPSE_FOLD`: the fold's reach `ρ = min(t₀, t_far)·M`, with `t₀ = max(0, −lo(σα))/lo(σβ)`, `t_far` the grown cell's far `t`, and `M` the upper bound of `|S_t|` over the grown cell, in metres, decided within ε (`decide(…, Margin::of(ρ))` reads `Zero`).
 
-**Why it certifies.** For `t₂ > t₀` the determinant is one sign, so `S(p) = S(q)` forces `Δt = 0` and `Δr = 0`. Any other coincidence has both points at `t ≤ t₀`. Their images then lie within `t₀·max|D| ≤ ρ` of `x`, since `|S − x| = t·|D|` with `D` in the hull of `S_t`: a crossing beside `x`, conceded within ε. `α` is the order-one turn, zero to within the stored data, and `β` is the order-two turn. `ρ` is in metres: `α/β` carries `[t]` and `M` carries `m/[t]`, so it is invariant under reparametrising `t` and `r` and scales as a length. `c` is `S_t`'s middle heading and `e` the part of `F`'s middle square to it, choices the sign decides.
+**Why it certifies.** For `t₂ > t₀` the determinant is one sign, so `S(p) = S(q)` forces `Δt = 0` and `Δr = 0`. Any other coincidence has both points at `t ≤ t₀`. Their images then lie within `t₀·max|D| ≤ ρ` of `x`, since `|S − x| = t·|D|` with `D` in the hull of `S_t`: a crossing beside `x`, conceded within ε. The license is DESIGN `[topology.tiers]`'s "a **distance**, decided within ε where the proof concedes it beside what the cells share" (`docs/DESIGN.md:1085-1086`, Ev on PR 8533). The fold joins the module's list of ε concessions beside the depth. `α` is the order-one turn, zero to within the stored data, and `β` is the order-two turn. `ρ` is in metres: `α/β` carries `[t]` and `M` carries `m/[t]`, so it is invariant under reparametrising `t` and `r` and scales as a length. `c` is `S_t`'s middle heading and `e` the part of `F`'s middle square to it, choices the sign decides.
 
-On this row's wall, `β ≈ |h|·|A₁″(1) − A₀″(1)|⊥ ≠ 0` and `|α|` encloses the residue, so `ρ` is ~1e-17 m.
+On this row's wall, `β ≈ ½·|h|·|A₁″(1) − A₀″(1)|⊥ ≠ 0`, since `F` lies in ½·hull(`S_ttr`), and `|α|` encloses the residue, so `ρ` is ~1e-17 m.
 
 ### 3. Where the two readings go, and the refusals they gate
 
 Both go after the first-order reading fails and before the refusals: in `certify_self`'s collapsed branch after `parted_at_collapse`, and in `monotone_at_collapse` after `monotone_blown`.
 
-`one_heading_at_collapse` and `unturned_at_collapse` must not refuse a pair that a deeper cell would certify at order two. Kept as they are, a shallow pair whose hulls are still too wide refuses `RulingsWithinBand` before the depth where the second order parts it. So each gains a second gate. It refuses only where the rulings are one heading to second order too: `rulings_one` read again on `S_tt`'s part square to `h` at the same side points, with the same lever (`sin θ × run`, refusal only, same site family). The refusal then states "the rulings and their bends are one within the band", and the third order, which DESIGN does not read ("a contact of order three or more is not"), is what it stands in for. Where the first-order gate holds and the second does not, the pair splits, and the second-order reading certifies it at depth.
+`one_heading_at_collapse` and `unturned_at_collapse` must not refuse a pair that a deeper cell would certify at order two. Kept as they are, a shallow pair whose hulls are still too wide refuses `RulingsWithinBand` before the depth where the second order parts it. So each gains a second gate. The weighing found that a lever on `S_tt⊥`'s angle does not measure the second-order parting, so the gate is a sign with no lever, per DESIGN's "An order is not enough where its derivative's enclosure holds zero at a point of what is shared. No smaller cell holding that point changes that. The next order is then read" (`docs/DESIGN.md:1138-1141`). At the same side points the readings already sample, take each point's `S_tt` part square to `h`, a point jet at the side. The refusal stands only where those parts are **not decided apart**: for some pair of sample points, the [`bisector`] across them does not sign the two parts strictly opposite off their enclosures. At points enclosed at the side as points, no smaller cell changes that reading. Where every pair is decided apart, the pair splits, and the order-two reading certifies it once the cells' hulls narrow. The refusal then states "the rulings leave in one heading within the band, and their bends are not decided apart". The order past that is the one DESIGN does not read.
 
 A second-order analogue of `unled_at_collapse` (`S_tt` square to `h` holding zero at the cell's middle) is not added. A wall whose bend vanishes at a side point is outside this row, and it splits to the budget as a first-order zero off a cell's middle does today.
 
@@ -98,9 +103,9 @@ A second-order analogue of `unled_at_collapse` (`S_tt` square to `h` holding zer
 |---|---|---|---|
 | `self_intersection_collapse_bend` | `S_tt·n` over a cell grown to the side, `n` unit | m/[t]², sign alone | OK (a sign held against no band) |
 | `self_intersection_collapse_depth` | `max\|S_t·n\|²/(2·min\|S_tt·n\|)` at the side | m | OK (DESIGN's depth through `order_two::depth_within`, decided within ε) |
-| `self_intersection_collapse_monotone_two` | `det[P S_t, ½·P S_ttr]` over the grown cell | m²/([t]³[r]), sign alone | OK (a sign) |
-| `self_intersection_collapse_fold` | `t₀·sup\|S_t\|`, `t₀ = (−σα)⁺/(σβ)` | m | OK (a distance beside the shared point, decided within ε) |
-| `self_intersection_collapse_one_heading` (amended) | also `sin θ × run` between `S_tt⊥` headings | m | OK (refusal only, as now) |
+| `self_intersection_collapse_monotone_two` | `det[P S_t, ½·P S_ttr]` over the grown cell, both along `t` | m²/([t]³[r]), sign alone | OK (a sign) |
+| `self_intersection_collapse_fold` | `min(t₀, t_far)·sup\|S_t\|`, `t₀ = (−σα)⁺/(σβ)` | m | OK (a distance beside the shared point, decided within ε) |
+| `self_intersection_collapse_bends_apart` (gate) | `S_tt⊥` at two side points against their bisector | m/[t]², sign alone | OK (a sign; refusal only) |
 
 ### Rows to pin it (each kills a mutant)
 

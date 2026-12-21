@@ -2667,6 +2667,24 @@ struct CellPointAt {
     net: CellPointNet<Interval>,
 }
 
+/// **A spline wall's jet to second order over a closed chart rectangle**,
+/// enclosed: [`NurbsBoxes::jet`] at [`JetOrder::Second`], each touched
+/// knot cell's restricted nets read once and hulled, the partials each
+/// span's own. A rectangle of no width on an axis reads that axis's line.
+/// It is the restricted-net reading of the second partials that the
+/// surface's own [`NurbsSurface::rect_jet`] stops short of, so it
+/// narrows with the rectangle, where the interval evaluation
+/// [`NurbsSurface::ders`] at the rectangle's intervals does not. `None`
+/// as [`NurbsBoxes::jet`]: a rectangle not inside the knot rectangle, an
+/// inverted one, or a refused cell.
+pub fn rect_second_jet<T: CertifiedBounds>(
+    surface: &NurbsSurface<T>,
+    u: (f64, f64),
+    v: (f64, f64),
+) -> Option<geom::SurfaceJet<Interval>> {
+    NurbsBoxes::new(surface).jet(UvWindow::new(u.0, u.1, v.0, v.1)?, JetOrder::Second)
+}
+
 /// How far [`NurbsBoxes::jet`] reads: the point, then the first
 /// partials, then the second. A reader names the least it takes, and
 /// each order restricts only its own nets.
