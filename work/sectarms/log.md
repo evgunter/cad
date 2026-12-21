@@ -1648,3 +1648,14 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
     - M3: re-derive lily wall 8's pin and `CURVED_JOIN_STOPS`; run the full 1e-12 walk and report its time.
     - m1: narrow `wall_foot`; plus the probe rows.
   - Resumed the m7537 lane (aedf84c) for the fifth fix pass.
+
+- 2026-12-21 ~19:20Z — The m7537 lane handed back the fifth fix pass at `d99da278aa`; every hosted job is green, including the 1e-12 tour walk (82.6 min).
+  - The light subtract row takes 196 s at 1e-12 (it was 1662 s); the two wavy cases moved to one-op rows.
+  - F56 and F57 are ledger rows; reader-door-catches is green. Two gate counts moved (`reporting-margin-door` allowlist, `system-libm-scopes` = 4).
+  - Lily wall 8 is re-pinned.
+  - `wall_foot` is narrowed to `foot_pressed`. **`chart_foot` now shares that reader, which widens what it accepts.**
+  - A window-oracle fuzzer seed fails on the head (0x358bdfdadb892529), not checked on main.
+  - The 1e-12 tour walk takes 4918 s against main's 814 s; the teapot alone takes 3943 s. The job bar is 25 min.
+  - Resumed the reviewer (a297870) for a focused re-review. Its focus: the `chart_foot` widening's soundness for the mint, the gate loosenings, the mutations, and the fuzzer seed on main.
+  - Dispatched the teacost lane (Opus), stacked on 7537, to profile and cut the teapot's and lily wall 8's 1e-12 cost toward the 25-min bar (brief `scratchpad/lane-teacost.md`).
+  - Ruling: I do not hold 7537 for the tour cost. It is typed-sound, the cost is filed P0, and a lane is already on it. Ev is told in chat.
