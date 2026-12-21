@@ -5103,3 +5103,7 @@ Both sessions are archived.
   - The d3 argument is in `AreaUnread::named`'s doc and the README. Filed P2 `an-unbuilt-or-region-refused-aligned-area-is-not-named-alone`.
   - d5 is red on main: filed P1 `the-census-panics-where-a-confirmed-pairs-touch-reads-in-band-of-its-own-carrier`. `held.rs` is in no program's territory.
 - I read the delta and agree. One mutant is uncaught: removing the `faces_apart` fallback, which no row now holds alone. I filed P3 `the-aligned-arms-separation-fallback-has-no-row-it-alone-decides` on the unit branch with the row's close-out (`fd260a25b9`, pushed after closure is green).
+
+## 2026-12-21 09:30 — PR 9693 merged; the opposed-pair unit is out
+- PR 9693 merged at e5137ad373, once closure was green on `1199238c00` and the work-only close-out `fd260a25b9` was added. The row is closed, and P3 `the-aligned-arms-separation-fallback-has-no-row-it-alone-decides` is filed. Implementer and reviewer are archived; the worktree is removed.
+- Dispatched the P1 opposed-pair unit, `an-opposed-pair-door-one-reads-undecided-over-a-box-is-called-thin-in-band`: impl `session_013QoYWYcmScidPTTAvkG8z5`, branch `boxfinish/opposed-pair-thin-over-a-box`, brief `probe/briefs/unit-opposed-pair-thin-over-a-box.md`. Tier: single FULL Fable review.
