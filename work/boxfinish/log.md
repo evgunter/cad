@@ -5094,3 +5094,12 @@ Both sessions are archived.
   - The fold beside a collapsed side is closed for c ≥ 0.1. The rest is filed P2 (`a-fold-the-tiles-do-not-resolve-reads-a-side`), and claim 3 is narrowed.
   - Corpus: every former `NoLever` reads a side except 12 elbow reads, which end `Spent`. No read changed sign.
 - The mutant table was not re-run. Both reviewers read the delta concurrently on identical briefs (`delta2-collapsed-side-lever.md` @ e3f3213eb4). The implementer holds.
+
+## 2026-12-21 09:30 — PR 9693 second fix pass read; merging on closure green
+- Head `1199238c00`.
+  - The swallowed face's ring deduction is its own cause (`Deduced`), and the faces' own reading (`face_interiors_meet`) answers it at the band. That closes d1 (a clear brick in a hole reads no overlap past one band width) and d2 (its text).
+  - The plug set exactly now reads no shared interior, and arm 2 names the body `{Solid, Solid, MayOverlap}`. The row asserts that.
+  - Naming runs before arm 2, so `blocks` reads it (d4). `flush_pairs` goes through the one classifier (S1).
+  - The d3 argument is in `AreaUnread::named`'s doc and the README. Filed P2 `an-unbuilt-or-region-refused-aligned-area-is-not-named-alone`.
+  - d5 is red on main: filed P1 `the-census-panics-where-a-confirmed-pairs-touch-reads-in-band-of-its-own-carrier`. `held.rs` is in no program's territory.
+- I read the delta and agree. One mutant is uncaught: removing the `faces_apart` fallback, which no row now holds alone. I filed P3 `the-aligned-arms-separation-fallback-has-no-row-it-alone-decides` on the unit branch with the row's close-out (`fd260a25b9`, pushed after closure is green).
