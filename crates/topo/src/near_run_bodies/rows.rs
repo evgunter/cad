@@ -1435,9 +1435,9 @@ fn tapers_leave() -> f64 {
     crate::clearance::head_level(band_of()) * length / s4[2]
 }
 
-/// **The taper's head reaches where its edge leaves the level, in a few
-/// cuts.** The taper's control ([`the_taper`] at [`clear`], as built and
-/// turned about a generic axis): `S`'s edge from `P0` to `S4` runs a
+/// **The taper's head from `P0` in `pose` reaches where its edge leaves
+/// the level, in a few cuts** (the rows below): `S`'s edge from `P0` to
+/// `S4` in the taper's control ([`the_taper`] at [`clear`]) runs a
 /// thousandth of a radian in plan from `P`'s edge `P0P1` and rises off
 /// `P`, so its feet on `P` lie in a thin sliver beside that edge, and its
 /// distance to `P` is its height ([`tapers_leave`]). Its head from `P0`
@@ -1450,23 +1450,43 @@ fn tapers_leave() -> f64 {
 /// long as a thousandth of its place: the budget, 4096, spent near
 /// `0.003`). It makes about 310, most of them cutting to the floor at
 /// its leave.
+fn the_tapers_head_reaches_its_leave(pose: Pose) {
+    let leave = tapers_leave();
+    let built = the_taper(clear(), pose);
+    let (reached, head, cuts) = tapers_head(&built);
+    let what = format!("{} at {SCALAR}, ε {}", pose.name, tol().eps());
+    assert!(
+        reached >= 0.9 * leave,
+        "{what}: the head reached {reached:e} of a leave at {leave:e}: {head:?}"
+    );
+    assert!(
+        reached <= 1.01 * leave,
+        "{what}: the head read past its leave {leave:e}: {reached:e}"
+    );
+    assert!(cuts <= 1024, "{what}: the head made {cuts} cuts");
+}
+
+/// **The taper's head reaches where its edge leaves the level**, as
+/// built ([`the_tapers_head_reaches_its_leave`]).
 #[test]
 fn the_tapers_head_reaches_where_its_edge_leaves_the_level() {
-    let leave = tapers_leave();
-    for pose in [POSES[0], POSES[1]] {
-        let built = the_taper(clear(), pose);
-        let (reached, head, cuts) = tapers_head(&built);
-        let what = format!("{} at {SCALAR}, ε {}", pose.name, tol().eps());
-        assert!(
-            reached >= 0.9 * leave,
-            "{what}: the head reached {reached:e} of a leave at {leave:e}: {head:?}"
+    the_tapers_head_reaches_its_leave(POSES[0]);
+}
+
+/// **The turned taper's head reaches where its edge leaves the level**
+/// ([`the_tapers_head_reaches_its_leave`]), turned about a generic axis,
+/// where [`poses`] builds it: `P`'s edge and plane read off the axes.
+#[test]
+fn the_turned_tapers_head_reaches_where_its_edge_leaves_the_level() {
+    let turned = POSES[1];
+    if !poses().iter().any(|p| p.name == turned.name) {
+        test_utils::vacuity::stood_down(
+            "the turned taper's head",
+            "under ε 1e-9 the posed bodies are not built (poses)",
         );
-        assert!(
-            reached <= 1.01 * leave,
-            "{what}: the head read past its leave {leave:e}: {reached:e}"
-        );
-        assert!(cuts <= 1024, "{what}: the head made {cuts} cuts");
+        return;
     }
+    the_tapers_head_reaches_its_leave(turned);
 }
 
 /// **The taper's heads, measured** (as built, turned about a generic
