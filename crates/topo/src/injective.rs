@@ -411,6 +411,14 @@ pub(crate) const SELF_INTERSECTION_MONOTONE: &str = "self_intersection_monotone"
 /// through the side's point, `D·n`, the order-one rate at which the cell
 /// leaves the plane from the vertex, read for its sign alone.
 pub(crate) const SELF_INTERSECTION_COLLAPSE_SIDE: &str = "self_intersection_collapse_side";
+/// The refusal site of a collapsed side whose rulings leave it in one
+/// heading ([`one_heading_at_collapse`], [`unturned_at_collapse`]): how
+/// far two of the chart's rulings part across the cells' reach from the
+/// side's point, `sin θ × reach`, a length (m), decided against the band.
+/// It only refuses: Zero refuses the pair `CollapsedChart`, and nothing
+/// it reads certifies.
+pub(crate) const SELF_INTERSECTION_COLLAPSE_ONE_HEADING: &str =
+    "self_intersection_collapse_one_heading";
 /// The funnel site of the monotone arm at a collapsed side
 /// ([`monotone_blown`]): the turn, the determinant of the hulls of `S_t`
 /// and `S_tr` over the rectangle grown to the side, projected on a plane,
@@ -1730,7 +1738,9 @@ pub(crate) fn certify_self(
         if [x.rect(), y.rect()]
             .into_iter()
             .any(|r| unled_at_collapse(x.surface, r, &end))
-            || one_heading_at_collapse(x.surface, x.rect(), y.rect(), &end)
+            || extent_of(x, y, near).is_some_and(|reach| {
+                one_heading_at_collapse(x.surface, x.rect(), y.rect(), &end, reach, band)
+            })
         {
             return refused;
         }
@@ -1864,71 +1874,138 @@ fn parted_at_collapse(
         && enclosure_sign_as(dy.dot(n), SELF_INTERSECTION_COLLAPSE_SIDE) == Some(Sign::Negative)
 }
 
-/// **Two cells leave the collapsed side in one heading**: at the middles
-/// of `x`'s and `y`'s reaches along the side, which are apart, the two
-/// enclosures of `S_t` at the side are not shown apart in heading: their
-/// cross product holds the zero vector and their dot product is positive.
+/// **Two cells leave the collapsed side in one heading, within the
+/// band**: at the middles of `x`'s and `y`'s reaches along the side,
+/// which are apart, `S_t` at the side points one way, there and at the
+/// reaches' ends and across the gap between them ([`rulings_one`]): the
+/// rulings part, across the cells' reach from the side's point, by less
+/// than the band.
 ///
 /// Why no smaller pair certifies. [`parted_at_collapse`] certifies a pair
 /// only where its two hulls of `D`, each holding `S_t` at every point of
 /// its cell grown to the side ([`blown_jet`]), are certified on the two
 /// strict sides of one plane through the side's point. Every pair of
 /// smaller cells split from `x` and `y` that holds the two side points
-/// has the true `S_t` at each in its two hulls. Where those two values
-/// are positively parallel, as on a wall whose rulings leave the side in
-/// one direction, no plane has one strictly on each side, so that pair
-/// fails at every depth, and `x` and `y` with it.
+/// has `S_t` at each in its two hulls. Where those two are positively
+/// parallel, as on a wall whose rulings leave the side in one direction,
+/// no plane has one strictly on each side, so that pair fails at every
+/// depth, and `x` and `y` with it. Read within the band, they are: the
+/// two rulings stand within ε of each other across the cells, which the
+/// gate cannot tell apart, as it cannot tell any two points within ε.
 ///
-/// Why it never certifies wrongly. It only refuses: where the two values
-/// are not parallel but within the enclosures' rounding of it, the pair
-/// refuses early where a deeper walk might have certified, which costs a
+/// Why it never certifies wrongly. It only refuses: where the two
+/// headings are apart but within the band of one across the reach, the
+/// pair refuses where a deeper walk might have certified it, which costs a
 /// build and claims nothing.
 ///
 /// Such a wall's rulings part at second order (a ruled wall between two
 /// arcs tangent at a pinned point, each tangent the other's: `S_tr` is
-/// zero along the side). The blow-up reads `S_r = t·D_r` to first order
-/// only (`work/embedgate/a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate.md`).
+/// zero along the side, up to the rounding of its stored net). The
+/// blow-up reads `S_r = t·D_r` to first order only
+/// (`work/embedgate/a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate.md`).
 fn one_heading_at_collapse(
     surface: &Surface<Interval>,
     x: ((f64, f64), (f64, f64)),
     y: ((f64, f64), (f64, f64)),
     end: &SingularEnd,
+    reach: Lever<Interval>,
+    band: Band,
 ) -> bool {
     let axis = end.0.axis();
     let (a, b) = (axis.other().of(x), axis.other().of(y));
     if !(a.1 < b.0 || b.1 < a.0) {
         return false;
     }
-    let st = |r: f64| side_partials(surface, end, r).0;
-    let (da, db) = (st(geom::mid_param(a.0, a.1)), st(geom::mid_param(b.0, b.1)));
-    holds_zero(da.cross(db)) && enclosure_sign_as(da.dot(db), SELF_INTERSECTION_COLLAPSE_SIDE) == Some(Sign::Positive)
+    let ra = geom::mid_param(a.0, a.1);
+    let rb = geom::mid_param(b.0, b.1);
+    let (lo, hi) = if a.1 < b.0 { (a, b) } else { (b, a) };
+    let span = [ra, rb, lo.0, lo.1, geom::mid_param(lo.1, hi.0), hi.0, hi.1];
+    rulings_one(surface, end, &span, reach, band)
 }
 
-/// **The chart's rulings leave its collapsed side in one direction at
-/// the middle of `rect`'s reach along it**: `S_tr` there, at the side, is
-/// enclosed holding the zero vector.
+/// **The chart's rulings leave its collapsed side in one heading across
+/// `rect`'s reach along it, within the band**: [`rulings_one`] at the
+/// middle and the two ends of the cell's reach along the side.
 ///
 /// Why no smaller cell certifies. [`monotone_blown`] certifies a cell only
 /// where `turn`, the determinant of its hulls of `S_t` and `S_tr` over the
 /// cell grown to the side, projected on a plane, is certified one sign.
-/// Every smaller cell holding that side point has the true `S_tr` there
-/// in its hull. Where that value is zero, `turn` at it is zero, so its
-/// enclosure holds zero and the cell fails at every depth.
-///
-/// Why it never certifies wrongly: it only refuses, as
-/// [`one_heading_at_collapse`] does, and for the same reason costs at
-/// most a build where the zero is only the enclosure's rounding.
+/// Where `S_t` points one way at both ends of the reach, its rate along
+/// the side, `S_tr`, has a zero in the reach's heading across it, so
+/// `turn` holds zero in every cell holding the reach and no smaller cell
+/// decides its sign. Read within the band, as
+/// [`one_heading_at_collapse`] reads its two points; it only refuses,
+/// and for the same reason costs at most a build.
 fn unturned_at_collapse(
     surface: &Surface<Interval>,
     rect: ((f64, f64), (f64, f64)),
     end: &SingularEnd,
+    reach: Lever<Interval>,
+    band: Band,
 ) -> bool {
     let along = end.0.axis().other().of(rect);
-    holds_zero(side_partials(surface, end, geom::mid_param(along.0, along.1)).1)
+    along.0 < along.1
+        && rulings_one(
+            surface,
+            end,
+            &[geom::mid_param(along.0, along.1), along.0, along.1],
+            reach,
+            band,
+        )
+}
+
+/// **The chart's rulings at the side points `span` leave its collapsed
+/// side in one heading, within the band**: against the first, `S_t` at
+/// each other side point is decided one way (its dot product positive),
+/// and the distance the two rulings part across the face's `reach` from
+/// the side's point, `sin θ × reach`, is decided Zero at the band
+/// ([`SELF_INTERSECTION_COLLAPSE_ONE_HEADING`]). The points run across the
+/// whole stretch of the side the cells span, the gap between them
+/// included, so rulings that turn through a full turn between two cells
+/// (a wall wrapped past one, which crosses itself) are not read as one
+/// heading.
+///
+/// The quantity decided against ε is a length: `sin θ`, the angle
+/// between two headings, levered by `reach`, the face's run from the
+/// side's vertex (the boundary's `Facts::vertex_runs`, read off its
+/// consumed geometry; the shorter of the two faces' for a pair,
+/// [`extent_of`]). Not definitely apart refuses, Zero or undecided alike:
+/// the reading only refuses. So the band compares
+/// lengths with lengths, as the certified pair's own distance readings
+/// do. DESIGN `[topology.tiers]` binds a certified pair to multiply no
+/// rate by a length; this reading is in no certificate, and refuses only.
+fn rulings_one(
+    surface: &Surface<Interval>,
+    end: &SingularEnd,
+    span: &[f64],
+    reach: Lever<Interval>,
+    band: Band,
+) -> bool {
+    let Some((&r, rest)) = span.split_first() else {
+        return false;
+    };
+    let da = side_partials(surface, end, r).0;
+    rest.iter().all(|&r_| {
+        let db = side_partials(surface, end, r_).0;
+        if enclosure_sign_as(da.dot(db), SELF_INTERSECTION_COLLAPSE_SIDE) != Some(Sign::Positive) {
+            return false;
+        }
+        let sin = da.cross(db).norm() / (da.norm() * db.norm());
+        definite_as(
+            SELF_INTERSECTION_COLLAPSE_ONE_HEADING,
+            Margin::levered(sin, reach),
+            band,
+        )
+        .is_none()
+    })
 }
 
 /// `S_t` and `S_tr` at the collapsed side, at `r` along it.
-fn side_partials(surface: &Surface<Interval>, end: &SingularEnd, r: f64) -> (Vec3<Interval>, Vec3<Interval>) {
+fn side_partials(
+    surface: &Surface<Interval>,
+    end: &SingularEnd,
+    r: f64,
+) -> (Vec3<Interval>, Vec3<Interval>) {
     let t = side_line(end);
     match end.0.axis() {
         Axis::U => {
@@ -1940,13 +2017,6 @@ fn side_partials(surface: &Surface<Interval>, end: &SingularEnd, r: f64) -> (Vec
             (jet.dv, jet.duv)
         }
     }
-}
-
-/// Whether every component of `v` holds zero (or is not certified).
-fn holds_zero(v: Vec3<Interval>) -> bool {
-    [v.x, v.y, v.z]
-        .iter()
-        .all(|c| !c.is_certified() || (c.lo() <= 0.0 && 0.0 <= c.hi()))
 }
 
 /// **The chart leaves its collapsed side at no first order at the
@@ -2051,7 +2121,13 @@ pub(crate) fn monotone_at_collapse(
         if monotone_blown(surface, rect, &end) {
             return Some(Outcome::Certified { corner: false });
         }
-        if unled_at_collapse(surface, rect, &end) || unturned_at_collapse(surface, rect, &end) {
+        let reach = b
+            .facts
+            .as_ref()
+            .and_then(|f| f.vertex_runs.get(&v).copied());
+        if unled_at_collapse(surface, rect, &end)
+            || reach.is_some_and(|reach| unturned_at_collapse(surface, rect, &end, reach, band))
+        {
             refused.get_or_insert(Outcome::Refuse(EngineRefusal::CollapsedChart {
                 face,
                 side: Which::First,
