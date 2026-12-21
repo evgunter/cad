@@ -836,3 +836,236 @@ fn check_five_keeps_its_residual_with_how_it_was_decided() {
     let charge = at_interval.charge(band());
     assert!(charge.hi() == 0.0, "the value read's enclosure, {charge:?}");
 }
+
+/// REVIEW PROBES (moving-corner-2 review): each prints what it reads.
+mod review_probes {
+    use super::*;
+    use geom_brep::DecidedBy::{Band, Identity, Value};
+
+    /// Edge 1 of the family, its lift off the face an enclosure.
+    fn edge_lifted(delta: f64, lift: Interval) -> Rim {
+        let theta = Interval::from_bounds(THETA - delta, THETA + delta);
+        let (s, c) = theta.sin_cos();
+        Rim {
+            arc: Some((
+                Curve3::line(
+                    Point3::new(iv0(0.0), iv0(0.0), lift),
+                    geom_core::UnitVec3::checked(Vec3::new(c, s, iv0(0.0))),
+                ),
+                (iv0(0.0), iv0(1.0)),
+            )),
+            ..edge_one(delta, 0.0)
+        }
+    }
+
+    /// Claim 7a: a family whose edge leaves the plane past the band at
+    /// some members is signed nowhere.
+    #[test]
+    fn probe_a_family_leaving_the_plane_is_not_signed() {
+        let surface = plane();
+        for hi in [20.0, 2.0, 1.01] {
+            let rim = edge_lifted(1e-3, Interval::from_bounds(0.0, hi * eps()));
+            let from = checked(&rim, &surface);
+            eprintln!("PROBE7a hi={hi}: on_plane={} held={:?}", from.on_plane, from.held);
+            assert!(!from.on_plane, "hi {hi}: check 5 must not read it on");
+            let (through, on) = built_through(&rim);
+            let p = corner_piece(&surface, end_of(&rim), from);
+            assert!(
+                sign_on(&Psi::Anchored(through), Some(&on), &p, None, band()).is_none(),
+                "hi {hi}: signed under the edge's plane"
+            );
+            let (psi, on) = at_the_vertex(&rim);
+            let mut from = from;
+            from.pin = Some(recorded(0.0, Identity));
+            let p = corner_piece(&surface, end_of(&rim), from);
+            assert!(
+                sign_on(&psi, Some(&on), &p, None, band()).is_none(),
+                "hi {hi}: signed under the vertex's plane"
+            );
+        }
+        // Within the band at every member: a value read counted from above.
+        let rim = edge_lifted(1e-3, Interval::from_bounds(0.0, 0.9 * eps()));
+        let from = checked(&rim, &surface);
+        let held = from.held.expect("held");
+        let charge = held.charge(band());
+        eprintln!("PROBE7a 0.9: by={:?} charge={charge:?} eps={}", held.by(), eps());
+        assert!(from.on_plane && held.by() == Value && charge.hi() >= 0.9 * eps());
+        let (psi, on) = at_the_vertex(&rim);
+        for (pin, signs) in [
+            (recorded(0.0, Identity), true),
+            (recorded(0.2, Value), false),
+            (recorded(0.05, Value), true),
+            (recorded(1.0, Band), false),
+        ] {
+            let mut from = from;
+            from.pin = Some(pin);
+            let p = corner_piece(&surface, end_of(&rim), from);
+            let got = sign_on(&psi, Some(&on), &p, None, band()).is_some();
+            eprintln!("PROBE7a 0.9 + pin {:?}: signed={got} expected={signs}", pin);
+            assert_eq!(got, signs);
+        }
+    }
+
+    /// Claim 7b and the sum's edge.
+    #[test]
+    fn probe_b_sums_at_the_edge_of_the_band() {
+        let surface = plane();
+        let rim = edge_one(1e-3, 0.0);
+        let (psi, on) = at_the_vertex(&rim);
+        for ((x, by), (y, also)) in [
+            ((1.0, Band), (0.9, Value)),
+            ((1.0, Band), (0.0, Value)),
+            ((0.5, Value), (0.5, Value)),
+            ((0.5, Value), (0.5000001, Value)),
+            ((1.0, Value), (0.0, Identity)),
+            ((1.0000001, Value), (0.0, Identity)),
+            ((5.0, Identity), (5.0, Identity)),
+        ] {
+            let p = spelled_from_the_edge(&surface, &rim, recorded(x, by), recorded(y, also));
+            let got = sign_on(&psi, Some(&on), &p, None, band()).is_some();
+            eprintln!("PROBE7b {x} {by:?} + {y} {also:?}: signed={got}");
+        }
+    }
+
+    /// Claim 1, Band: the largest lift check 5 reads on at f64, in ε, for
+    /// a line of half-length `l`.
+    #[test]
+    fn probe_c_the_level_a_band_pass_is_taken_at() {
+        fn on(l: f64, lift: f64) -> bool {
+            let plane = Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 0.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+            };
+            let line = Curve3::line(
+                Point3::new(0.3, 0.7, lift),
+                geom_core::UnitVec3::checked(Vec3::new(0.6, 0.8, 0.0)),
+            );
+            let mut facts = crate::Tier3Facts::<f64>::default();
+            crate::validate::edge_on_plane(
+                &mut facts,
+                (face(1), edge(1)),
+                &line,
+                (0.0, 2.0 * l),
+                &plane,
+                band(),
+            )
+            .is_none()
+        }
+        for l in [1.0, 1e3, 1e5, 1e6, 1e7] {
+            let (mut lo, mut hi) = (0.0, 20.0 * eps());
+            for _ in 0..60 {
+                let mid = 0.5 * (lo + hi);
+                if on(l, mid) { lo = mid } else { hi = mid }
+            }
+            eprintln!("PROBE1 half-length {l:e}: largest lift read On (Band) = {} eps", lo / eps());
+        }
+    }
+
+    /// Claim 4: with an end pin missing the corner is spelled from the
+    /// first edge whatever the pair shares.
+    #[test]
+    fn probe_d_spelling_without_both_pins() {
+        let local = both_rims_and_vertex_1();
+        let about = (-0.5, 0.5);
+        for drop in [None, Some(1u64), Some(2u64)] {
+            let mut f = floor(1e-3, 0.0);
+            if let Some(k) = drop {
+                f.1.facts.as_mut().unwrap().end_pins.remove(&edge(k));
+            }
+            let x = cell_keyed(1, &f, &local, about, about);
+            for (edges, vertices) in [(&[0][..], &[][..]), (&[1], &[]), (&[], &[vertex(1)])] {
+                let read = present_plane(&x, edges, vertices, band()).expect("presented");
+                let spelled: Vec<_> = read
+                    .pieces()
+                    .into_iter()
+                    .filter_map(|p| p.origin.map(|o| (o.at, o.pin.map(|r| r.by()))))
+                    .collect();
+                eprintln!("PROBE4 drop={drop:?} near edges={edges:?} vertices={vertices:?}: {spelled:?}");
+            }
+        }
+    }
+
+    /// Production wiring of the vertex anchor and of the composed read:
+    /// the floor against a face sharing vertex 1 alone.
+    #[test]
+    fn probe_e_the_vertex_anchor_through_the_presentation() {
+        let read = |drop: Option<u64>, gap: f64, lift: f64, vlift: f64| {
+            let d = heading(60.0);
+            let phi = 0.5_f64;
+            let w = [-d[1] * phi.cos(), d[0] * phi.cos(), phi.sin()];
+            let n = [d[1] * phi.sin(), -d[0] * phi.sin(), phi.cos()];
+            let mut f = floor(gap, lift);
+            if vlift != 0.0 {
+                // the stored vertex lifted off the floor's plane
+                let v = f.1.vertices.get_mut(&vertex(1)).unwrap();
+                *v = *v + Vec3::new(iv0(0.0), iv0(0.0), iv0(vlift));
+                let mut kept = crate::Tier3Facts::<Interval>::default();
+                for (&v, &p) in &f.1.vertices {
+                    crate::validate::vertex_on_plane(&mut kept, (face(1), v), p, &f.0, band());
+                }
+                let read = Facts::of(&kept, face(1), &[], &BTreeMap::new());
+                f.1.facts.as_mut().unwrap().vertices_on_plane = read.vertices_on_plane;
+            }
+            if let Some(k) = drop {
+                f.1.facts.as_mut().unwrap().end_pins.remove(&edge(k));
+            }
+            let g = sector_at_vertex_1(n, d, w, (8, 9));
+            let local = both_rims_and_vertex_1();
+            let about = (-0.5, 0.5);
+            let (x, y) = (
+                cell_keyed(1, &f, &local, about, about),
+                cell_keyed(2, &g, &local, about, about),
+            );
+            let near = Near {
+                edges: Vec::new(),
+                vertices: vec![vertex(1)],
+            };
+            let (px, py) = (
+                present_plane(&x, &[], &[vertex(1)], band()),
+                present_plane(&y, &[], &[vertex(1)], band()),
+            );
+            let (Ok(px), Ok(py)) = (px, py) else {
+                eprintln!("PROBEe drop={drop:?} gap={gap:e} lift={lift:e} vlift={vlift:e}: not presented");
+                return;
+            };
+            let mut n_planes = 0;
+            for p in px.pieces() {
+                let Zero::Point(s, t, _) = p.zero else { continue };
+                for q in py.pieces() {
+                    for (psi, on) in planes_through(&x, &y, &near, p, q) {
+                        n_planes += 1;
+                        let anchor = match &psi {
+                            Psi::Anchored(a) => format!("{:?}", a.anchor()),
+                            _ => "none".into(),
+                        };
+                        let value = psi
+                            .corner_value(p.corner(s, t))
+                            .is_some_and(|x| is_zero(x / psi.gradient_norm(), band()));
+                        eprintln!(
+                            "PROBEe drop={drop:?} gap={gap:e} lift={lift:e} vlift={vlift:e}: anchor={anchor} origin={:?} on_plane={:?} value={value} parts={:?} signed={}",
+                            p.origin.map(|o| o.at),
+                            p.origin.map(|o| o.on_plane),
+                            corner_on_its_anchor(&psi, p, (s, t), band()),
+                            sign_on(&psi, Some(&on), p, Some(q), band()).is_some(),
+                        );
+                    }
+                }
+            }
+            eprintln!("PROBEe drop={drop:?} gap={gap:e} lift={lift:e} vlift={vlift:e}: planes={n_planes}");
+        };
+        read(None, 0.0, 0.0, 0.0);
+        read(None, 0.0, 0.0, 10.0 * eps());
+        read(None, 0.0, 0.0, 0.5 * eps());
+        read(Some(1), 0.0, 0.0, 0.0);
+        read(Some(2), 0.0, 0.0, 0.0);
+        read(Some(1), 0.6 * eps(), 0.0, 0.0);
+        read(Some(2), 0.6 * eps(), 0.0, 0.0);
+        read(Some(1), 0.0, 0.6 * eps(), 0.0);
+        read(Some(2), 0.0, 0.6 * eps(), 0.0);
+        read(Some(1), 3.0 * eps(), 0.0, 0.0);
+        read(Some(2), 3.0 * eps(), 0.0, 0.0);
+    }
+}

@@ -9055,7 +9055,9 @@ pub(crate) fn tier3_local_checks_marked<
         ) {
             Ok(certificate) => {
                 let Ok(pins) = end_pins::<T>(&certificate);
-                facts.keep_end_pins(edge_key, pins);
+                if !geom_brep::recorded::review_mutant("R6") {
+                    facts.keep_end_pins(edge_key, pins);
+                }
             }
             Err(error) => errors.push(ValidationError::EdgeCertification {
                 edge: edge_key,

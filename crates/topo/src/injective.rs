@@ -1082,6 +1082,7 @@ impl Facts {
                 .collect(),
             end_pins: edges
                 .iter()
+                .filter(|_| !geom_brep::recorded::review_mutant("R8"))
                 .filter_map(|e| {
                     let pins = <T as geom_core::CertifiedEnclosure>::held(kept.end_pins(e.key)?);
                     Some((e.key, pins.map(|p| p.crossed(Interval::from_certified))))
@@ -1096,6 +1097,8 @@ impl Facts {
         let pins = self.end_pins.get(&edge.key)?;
         match edge.ends {
             [a, b] if a == b => None,
+            [a, _] if a == v && geom_brep::recorded::review_mutant("R7") => Some(pins[1]),
+            [_, b] if b == v && geom_brep::recorded::review_mutant("R7") => Some(pins[0]),
             [a, _] if a == v => Some(pins[0]),
             [_, b] if b == v => Some(pins[1]),
             _ => None,
@@ -8914,8 +8917,10 @@ fn present_plane<'a>(
         // bounded by them, each decided within ε by check 2. Elsewhere,
         // `e1`'s end, where a miss between the two ends shows in the
         // corner's own value.
-        let pinned = facts.is_some_and(|f| f.pin(r1, vtx).is_some() && f.pin(r2, vtx).is_some());
+        let pinned = facts.is_some_and(|f| f.pin(r1, vtx).is_some() && f.pin(r2, vtx).is_some())
+            || geom_brep::recorded::review_mutant("R4");
         let (o, from) = if near_edges.contains(&e1)
+            || geom_brep::recorded::review_mutant("A5")
             || !pinned
             || !near_vertices.contains(&vtx) && !near_edges.contains(&e2)
         {
@@ -20629,13 +20634,29 @@ fn corner_on_its_anchor(
     (s, t): (Side, Side),
     band: Band,
 ) -> Result<bool, AnchorRefused> {
-    let (Psi::Anchored(plane), Some(from), Map::Affine { .. }, Surface::Plane { frame }) =
+    let (Psi::Anchored(plane), Some(from), Map::Affine { o, .. }, Surface::Plane { frame }) =
         (*psi, p.origin, p.map, p.surface)
     else {
         return Ok(false);
     };
+    if geom_brep::recorded::review_mutant("OFF") {
+        return Ok(false);
+    }
+    if geom_brep::recorded::review_mutant("A4") {
+        // part 1's read of the frame over the family
+        let n = plane.bare_n();
+        let (u, v) = (frame.u_ref(), frame.v_ref());
+        let (g11, g12, g22) = (u.dot(u), u.dot(v), v.dot(v));
+        let det = g11 * g22 - g12.powi(2);
+        let (m11, m12, m22) = (at(1.0) - g22 / det, g12 / det, at(1.0) - g11 / det);
+        let z = [m11 * o[0] + m12 * o[1], m12 * o[0] + m22 * o[1]];
+        if !is_zero(n.dot(u * z[0] + v * z[1]) / n.norm(), band) {
+            return Ok(false);
+        }
+    }
     let at_origin = matches!((s, t), (Side::XLo, Side::YLo)) && p.x.0 == 0.0 && p.y.0 == 0.0;
-    if !from.on_plane || !at_origin {
+    let skip_check_3 = geom_brep::recorded::review_mutant("R10") && matches!(from.at, anchored::Anchor::At(_));
+    if (!from.on_plane && !skip_check_3) || !at_origin {
         return Ok(false);
     }
     let parts = match (plane.anchor(), from.at) {
@@ -20646,21 +20667,58 @@ fn corner_on_its_anchor(
         },
         _ => return Ok(false),
     };
+    let parts_kind = if matches!(parts, Parts::Composed(_)) { 1 } else { 0 };
     // The frame's part: a rotation at each member by its type, so only
     // its rounding remains, read only where it is zero.
     let (axis, seam) = frame.rounding();
     if ![axis, seam].iter().all(|r| r.lo() == 0.0 && r.hi() == 0.0) {
         return Err(AnchorRefused::FrameNotARotation);
     }
-    Ok(match parts {
+    let signed = match parts {
         Parts::Anchor => true,
+        Parts::Composed(_) if geom_brep::recorded::review_mutant("A3") => false,
+        Parts::Composed(residuals) if geom_brep::recorded::review_mutant("R1") => is_zero(
+            residuals.iter().fold(at(0.0), |sum, r| {
+                let c = r.charge(band);
+                sum + if r.by() == geom_brep::DecidedBy::Value {
+                    at(0.5 * (c.lo() + c.hi()))
+                } else {
+                    c
+                }
+            }),
+            band,
+        ),
+        Parts::Composed(residuals) if geom_brep::recorded::review_mutant("R5") => is_zero(
+            at(residuals.iter().map(|r| r.charge(band).hi()).sum::<f64>()),
+            band,
+        ),
         Parts::Composed(residuals) => is_zero(
             residuals
                 .iter()
                 .fold(at(0.0), |sum, r| sum + r.charge(band)),
             band,
         ),
-    })
+    };
+    if signed && let Ok(path) = std::env::var("REVIEW_TRACE_FILE") {
+        use std::io::Write as _;
+        let value = psi
+            .corner_value(p.corner(s, t))
+            .is_some_and(|x| is_zero(x / psi.gradient_norm(), band));
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = writeln!(
+                f,
+                "{} parts={} value_also={} anchor={:?} origin={:?} held={:?} pin={:?}",
+                std::thread::current().name().unwrap_or("?"),
+                if matches!(parts_kind, 1) { "composed" } else { "anchor" },
+                value,
+                plane.anchor(),
+                from.at,
+                from.held.map(|r| r.by()),
+                from.pin.map(|r| r.by()),
+            );
+        }
+    }
+    Ok(signed)
 }
 
 /// **How a corner spelled from a cell of the pair is read off its
@@ -23427,6 +23485,9 @@ fn planes_through(
                     run: None,
                     banded: Banded::default(),
                 };
+                if geom_brep::recorded::review_mutant("R11") {
+                    return Some((Psi::Linear { n: lift(n), q }, on));
+                }
                 Some((Psi::Anchored(anchored::Anchored::at(v, q, lift(n))), on))
             }
             ([_], [r]) => about(r).map(|(plane, on)| (Psi::Anchored(plane), on)),
@@ -23543,6 +23604,10 @@ mod anchored {
         /// The normal, for a row that reads its length.
         #[cfg(test)]
         pub(super) fn n(self) -> Vec3<Interval> {
+            self.n
+        }
+
+        pub(super) fn bare_n(self) -> Vec3<Interval> {
             self.n
         }
 

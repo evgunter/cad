@@ -14,6 +14,13 @@
 
 use geom_core::{Band, Certifies, Decided, Real, Witness};
 
+/// REVIEW PROBE ONLY: a runtime mutant switch (`REVIEW_MUT=<name>`).
+#[doc(hidden)]
+#[must_use]
+pub fn review_mutant(name: &str) -> bool {
+    std::env::var("REVIEW_MUT").is_ok_and(|v| v == name)
+}
+
 /// **How a residual's zero was decided**, which is what a composed read
 /// may count it as ([`Recorded::charge`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,7 +52,7 @@ impl<T: Certifies> Recorded<T> {
     /// the symbolic tier proved it, else by the scalar's witness kind.
     #[must_use]
     pub fn of(value: T, decided: &Decided) -> Self {
-        let by = if decided.margin.proven() {
+        let by = if decided.margin.proven() || review_mutant("R3") {
             DecidedBy::Identity
         } else {
             match T::WITNESS {
@@ -80,6 +87,9 @@ impl<T: Real> Recorded<T> {
     #[must_use]
     pub fn charge(&self, band: Band) -> T {
         match self.by {
+            DecidedBy::Identity if review_mutant("A2") => self.value.abs(),
+            DecidedBy::Band if review_mutant("A1") => T::zero(),
+            DecidedBy::Band if review_mutant("R2") => band.escalate_width().at::<T>(),
             DecidedBy::Identity => T::zero(),
             DecidedBy::Value => self.value.abs(),
             DecidedBy::Band => band.zero_width().at::<T>(),
