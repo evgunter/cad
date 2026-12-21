@@ -87,3 +87,39 @@ This is the orchestrator's note, UNBLINDED, written before the blind coding.
   - `station_near` sits in the middle arm only.
 
 **Tally candidates:** none. Neither review raises a MAJOR.
+
+## Blind coding (06:30Z)
+
+The blind coder read only `rules-5-6.md`, A.md, B.md and `format-example.md`. Its coding is saved in `PR-strata-blind-coding.md`: 41 findings coded, **tally 0**.
+- Neither review raises a MAJOR, so criterion (a) empties the tally.
+- The near misses are two unilateral, execution-demonstrated wrong-`true` test gaps, each labelled MINOR: A's (R1's) foot-parameter step term, and B's (R2's) circle height term.
+- The unilateral MINORs run two each way.
+  - From A: the foot term, and the brackets against the vertices' error.
+  - From B: the circle height, and the surface stratum's self-placed arm.
+
+It agrees with the pre-note. The coder codes the lens's lost reach as BILATERAL, since B names the fact as an author-reported deviation; the pre-note had it UNI-A. That is a NOTE either way.
+
+## Adjudication
+
+Taken, in the fix-pass brief `briefs/fix-strata.md` on `embed/w3-briefs` @ `2d9f1df3c9`:
+1. Pin the foot term.
+2. Pin the circle's height.
+3. Pin the hull rule and the stall it fixes by the head-cut counter, and correct the causal story.
+4. Pin `inside_span`'s strictness, or argue it at the site.
+5. Exercise the surface stratum's cylinder arm.
+6. Make the code read the vertices' error, or correct item 3 with the argument.
+7. The real placement in the heads row, or an honest double.
+8. Guards for the measured claims; the taper's 1% slack bounded; the stand-down text.
+9. The lens's lost reach, stated.
+10. The README row and timings after the merges.
+11. One home for the mean value, rounded outward (R2's pre-existing note).
+12. Names that say the direction.
+13. Small style.
+
+Argued down:
+- the Lipschitz order;
+- concentric looseness;
+- where `station_near` is asked;
+- the README cell's length.
+
+The fix pass is dispatched after the placement's fix pass lands, since it merges the fixed placement first.
