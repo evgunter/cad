@@ -920,3 +920,62 @@ fn a_drive_counts_a_parts_run_once_over_its_leaves() {
         "the leaves past the first add the plate's results, and the part's run never again"
     );
 }
+
+/// **A part two documents instance is run once under each, and a drive
+/// of one leaf says what its total makes of the two runs** (a
+/// reviewer's row). The cylinder under two middles, both instanced by
+/// one top: the descent shares a part's row within a document and not
+/// across two, so the one leaf runs the cylinder twice, under one
+/// reference, and its receipt holds both runs.
+///
+/// Red while the drive's total, which keys a part's run by its
+/// reference alone, counts the two runs of one leaf as one and so
+/// falls short of the receipt of the only leaf it totals.
+#[test]
+fn a_drive_of_one_leaf_totals_that_leafs_receipt_when_a_part_is_run_under_two_documents() {
+    let tol = Tol::witness();
+    let mut store = crate::fixture::resolver::PartStore::new();
+    let leaf_ref = store.insert(cylinder("session-state-shared-leaf", tol), tol);
+    let mut middle = |label: &str| {
+        let doc = ProfileDoc::empty(editor_core::DocumentId::derive(label), tol);
+        let (doc, _) = crate::fixture::insert(doc, crate::fixture::mated_instance(leaf_ref));
+        store.insert(crate::fixture::assemble_world_copies(doc), tol)
+    };
+    let first = middle("session-state-middle-a");
+    let second = middle("session-state-middle-b");
+    let top = ProfileDoc::empty(editor_core::DocumentId::derive("session-state-two-middles"), tol);
+    let (top, _) = crate::fixture::insert(top, crate::fixture::mated_instance(first));
+    let (top, _) = crate::fixture::insert(top, crate::fixture::mated_instance(second));
+    let top = crate::fixture::assemble_world_copies(top);
+    let resolver: Arc<dyn editor_core::PartResolver> = Arc::new(store);
+
+    let (ev, session) = one_leaf(&top, Some(Arc::clone(&resolver)), None, &table(), tol);
+    let runs_of_the_leaf: Vec<_> = ev
+        .parts_sym
+        .iter()
+        .filter(|(doc_ref, _)| *doc_ref == leaf_ref)
+        .map(|(_, run)| run.counts())
+        .collect();
+    assert_eq!(
+        runs_of_the_leaf.len(),
+        2,
+        "premise: the leaf runs the shared part once under each middle"
+    );
+    assert!(
+        runs_of_the_leaf[0].decisions() > 0,
+        "premise: the shared part decides"
+    );
+    assert_eq!(session, carried(&ev).0, "the receipt holds both runs");
+
+    let root = ParamBox::of(&analyzed_box(&top, &AnalysisPolicy::default()));
+    let (total, receipts) =
+        editor_core::test_support::drive_total_over(&top, &[root], Arc::clone(&resolver), tol);
+    assert_eq!(
+        total.decisions(),
+        receipts[0].decisions(),
+        "a drive of one leaf totals that leaf's receipt: short by {} of the shared part's {} \
+         a run",
+        receipts[0].decisions() - total.decisions().min(receipts[0].decisions()),
+        runs_of_the_leaf[0].decisions(),
+    );
+}
