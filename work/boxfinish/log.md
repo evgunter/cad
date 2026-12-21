@@ -5132,3 +5132,24 @@ Both sessions are archived.
   - PR 9719: its DUAL H review runs on Opus when due, with no draw and no row.
 - 2026-12-21 17:50 — PR 9698 confirming read -3: APPROVE, no MAJOR or MINOR. The fix holds: 140 built shaped pairs and 400 seeded pairs read their side. The merge holds: the tube on five domains, wound bands on pyramids. No lever survives on `chart_side`'s path. NOTEs: `held_out`'s outward rounding at a bracketed origin has no row (inert while the origin is a stated knot); a 12-gon pyramid at period 0.5 off zero reads `Undecided` (main `NoLever`; covered by the fold-evidence row's cost item). Rows at `boxfinish/review-collapsed-side-lever-3` @ 87596b3b67. Held for -4.
 - 2026-12-21 17:55 — Plate PR 9719 final: head 5255664810 (main merged). CI 50853876957 is green but for the slow set's `certified_endpoint_census` (main's GREEN-held drift alone); closure 50853876832 green. Six rows re-pinned (reach loss named in the body); the plate's row and `check-7s-volume-reading-is-loose-over-a-box` closed; `delete-the-box-scalar-sweep-leaf-switch` opened (its blocker closed); GREEN P2 filed for the filleted box's machine-dependent verdict. Dual review (H) dispatched on Opus with no draw and no row (outage; Ev's 16:13 answer): -1 `session_013QoYWVh7nwgVdJp5scbFSU`, -2 `session_013QoYWYPYwihPfdHMgMgrwN`, identical brief `review-plate-past-the-junction.md` @ 1e7dc18870, frozen head 5255664810.
+
+**2026-12-21 18:25Z — PR 9698: both Opus confirming reads in; fix pass out.**
+- Read -3 is APPROVE and read -4 is APPROVE-WITH-FIXES; neither raises a MAJOR.
+- Adjudicated union, TAKEN:
+  - one home for the `Spent` fact: the Spent and chart_winding_by docs were narrower than the code, and validate.rs is right;
+  - stale pre-fix prose (area_rows' far-side *Breaks if*, the rational issue's `held_out` wording);
+  - the wound-band row's overclaiming *Breaks if*;
+  - validate.rs citing a closed RESTFRONT issue;
+  - one home for directed outward rounding (`held_out`/`moved_out` twin);
+  - held tile rects stored on the tiling;
+  - the test-only `chart_winding` wrapper deleted;
+  - a row pinning `held_out`'s outward rounding at a bracketed origin (mutant M3 survived every row);
+  - the Strip anchor-bias claim given a guard or a reason;
+  - the module header names the tiling;
+  - the 12-gon Undecided evidence added to the fold-evidence row.
+- Filing, as a class finding: fixtures refuse a spline channel short and far from zero (`pcurve_spline_chart_straddle`, 88/228 and 15/64 shaped pairs across the two reviews) and the Interval tube off [0,1] (`pcurve_spline_chart_foot`).
+- ARGUED DOWN:
+  - isometric stated-chain rows: the merged reviewer rows meter the strip form through real cells;
+  - the budget constructor row: it goes red if `Tiling::of` charges.
+- Both review branches merge into the PR.
+- Read -4 does the delta read of the fix pass. Read -3 is archived.
