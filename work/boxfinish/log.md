@@ -5246,3 +5246,12 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
 - CENSUSREAD's row was claimed and closed in the PR.
 - `station_place` was argued safe: its locus was decided Zero. Not filed.
 - Main merged to clear the conflict.
+
+**2026-12-21 23:05Z — PR 9719 fix pass in (4efb2bfec2). Delta read out to -1.**
+- CI: gate is green except the slow set's `certified_endpoint_census`, which is main's GREEN-held drift only. Closure is green.
+- All 19 items are done:
+  - `mid_pad` rounds outward, and the sweep found and fixed `carried`;
+  - the Quadrature limit is kept;
+  - the f64 refusal propagates again;
+  - `volume_sign::<T>()` is derived from the scalar's own facts;
+  - `one_circle`'s re-ask is kept, argued as already decided by `judge_joints`.
