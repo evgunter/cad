@@ -1061,8 +1061,8 @@ pub struct Replay<T: AtRestPolicy> {
 /// ([`AtRestPolicy::leaf_assembled_completed`]), its taker
 /// ([`AtRestPolicy::take`]) and its census read
 /// ([`AtRestPolicy::leaf_census`]), which the `Interval` and `Sym` arms of
-/// [`AtRestPolicy`] both call. Their `leaf_completed` stays in each arm
-/// (`work/boxfinish/the-certifying-scalar-arms-of-at-rest-policy-copy-their-finish-and-census-bodies.md`).
+/// [`AtRestPolicy`] both call. A sweep's box leaf is [`Replay::of`] the
+/// built body, which each arm calls.
 pub(crate) mod box_leaf {
     use super::{
         AtRestPolicy, CensusedLeaf, CompletedAssembled, LeafCensus, NotFinished, Replay, Tol,
@@ -1105,6 +1105,70 @@ pub(crate) mod box_leaf {
     ) -> Option<Result<LeafCensus<T>, NotFinished>> {
         leaf.gate(|assembled| T::finish_assembled(assembled, tol))
             .map(|run| run.outcome.clone())
+    }
+}
+
+/// **The switch's leaf where it is the finished body** (`f64`, `Probe`;
+/// [`AtRestPolicy::leaf`]): the finish, its decisions held off this
+/// node's verdict log and kept on the body for the taker to relog
+/// (`docs/predicate-dimension-audit.md` F34), and that taker. A refusal
+/// has no taker: its record is relogged here, so the failure carries what
+/// its frame recorded on the way to it.
+pub(crate) mod held_leaf {
+    use super::{AtRestBody, AtRestPolicy, CensusedLeaf, CompletedAssembled, NotFinished};
+    use geom_core::k_stats::{Bracket, Recorded, relog};
+    use std::sync::Arc;
+
+    /// `finish` run inside a bracket: its outcome and the record it
+    /// left, that record relogged here where it refuses.
+    fn held<B>(
+        finish: impl FnOnce() -> Result<B, NotFinished>,
+    ) -> Result<(B, Recorded), NotFinished> {
+        let scope = Bracket::open();
+        let finished = finish();
+        let record = scope.finish();
+        match finished {
+            Ok(finished) => Ok((finished, record)),
+            Err(refused) => {
+                relog(&record);
+                Err(refused)
+            }
+        }
+    }
+
+    /// [`AtRestPolicy::leaf_completed`]: `finish`, that arm's
+    /// [`AtRestPolicy::finish_completed`], held.
+    pub(crate) fn completed<T: AtRestPolicy>(
+        finish: impl FnOnce() -> Result<AtRestBody<T>, NotFinished>,
+    ) -> Result<AtRestBody<T>, NotFinished> {
+        held(finish).map(|(body, record)| body.holding(record))
+    }
+
+    /// [`AtRestPolicy::leaf_assembled_completed`]: the `⊔`'s gate, held.
+    pub(crate) fn assembled<T>(
+        assembled: CompletedAssembled<T>,
+        tol: super::Tol,
+    ) -> Result<CensusedLeaf<T>, NotFinished>
+    where
+        T: AtRestPolicy<Finished = AtRestBody<T>, Leaf = AtRestBody<T>>,
+    {
+        let (censused, record) = held(|| T::finish_assembled_completed(assembled, tol))?;
+        let body = Arc::new(censused.body.holding(record));
+        Ok(CensusedLeaf::Finished {
+            leaf: Arc::clone(&body),
+            body,
+            rows: censused.rows,
+            findings: censused.findings,
+        })
+    }
+
+    /// [`AtRestPolicy::take`]: the same `Arc`, its held record relogged.
+    pub(crate) fn take<T>(leaf: &Arc<AtRestBody<T>>) -> Result<Arc<AtRestBody<T>>, NotFinished>
+    where
+        T: AtRestPolicy,
+    {
+        leaf.relog_held();
+        Ok(Arc::clone(leaf))
     }
 }
 
