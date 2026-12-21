@@ -2183,10 +2183,10 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// to.
     fn enclosed_point(&self, win: SurfaceWindow<'_, T>, u: f64, v: f64) -> Point3<Interval> {
         let (ku, kv) = self.knots.get_or_init(|| {
-            let lift = |x: T| Interval::from_certified(x);
+            use geom_core::scalar_map::Reads;
             (
-                self.surface.knot_values_u().lift(lift),
-                self.surface.knot_values_v().lift(lift),
+                self.surface.knot_values_u().read_brackets(),
+                self.surface.knot_values_v().read_brackets(),
             )
         });
         let (Some(su), Some(sv)) = (ku.span(win.span_u().index()), kv.span(win.span_v().index()))
