@@ -2801,7 +2801,8 @@ mod rows {
 
     /// **An edge's heads end where it leaves the level of a face, and its
     /// rest runs between them.** Against the unit square in `z = 0`, its
-    /// boundary by key, every cell inside:
+    /// boundary by key, every cell inside, and the feet of a straight
+    /// piece placed inside where they lie strictly within the square:
     /// - a half circle over its side `y = 0`, both ends on it (an edge
     ///   whose two ends lie on what two faces share): a head from each
     ///   end, each stopped where it leaves, and a rest between them, clear;
@@ -2899,7 +2900,32 @@ mod rows {
                     crate::FaceContainment::Out
                 },
             )),
-            RegionAsk::Near(..) => RegionAnswer::Cell(CellRegion::Undecided),
+            // The feet of a straight piece or a point strictly inside the
+            // square lie on the face; any other set is left undecided.
+            RegionAsk::Near(near, _) => {
+                use crate::cell_region::NearPiece;
+                let inside = |p: &Point3<Interval>| {
+                    use geom_core::spline::SpanLocate as _;
+                    [p.x, p.y].iter().all(|c| {
+                        c.structure_bracket()
+                            .is_some_and(|(lo, hi)| lo > 0.0 && hi < 1.0)
+                    })
+                };
+                let held = match &near.piece {
+                    NearPiece::Point(p) => inside(p),
+                    NearPiece::Span(arc) => {
+                        let (carrier, (t0, t1)) = (&arc.0, arc.1);
+                        carrier.as_line().is_some()
+                            && inside(&carrier.eval(t0))
+                            && inside(&carrier.eval(t1))
+                    }
+                };
+                RegionAnswer::Cell(if held {
+                    CellRegion::Inside
+                } else {
+                    CellRegion::Undecided
+                })
+            }
             RegionAsk::Part(..) => RegionAnswer::Part(super::super::PartGap::Unread),
         };
         let mut regions = Regions { read: &mut read };
