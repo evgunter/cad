@@ -76,9 +76,14 @@ test the placement at all. Near a grazing crossing that width answers a
 desync (filed: `a-cut-end-near-a-grazing-crossing-lies-on-two-branches-within-their-pads`).
 
 **The row now** reads each end against its own placement (the march's
-within the zero, the cut end within twice the escalation edge) and their
-gap against the radial difference over the cosine, plus the zero
-(`cut_ends_meet_the_marchs_ends`). The 1e-6 pin is off. A new slow row,
+within the zero, the cut end within twice the escalation edge, the
+measured case: `settle` bounds it by the edge plus a reading's width it
+does not cap) and their gap along the section against `(2·K·ε + zero) /
+cos + zero`, the farthest apart two ends of one crossing stand at those
+placements (`cut_ends_meet_the_marchs_ends`; at first the gap was read
+against the two ends' own radial difference over the cosine, which grows
+with a misplaced cut end's offset and so could not go red on one: PR
+9723's review). The 1e-6 pin is off. A new slow row,
 `a_listed_cut_end_meets_its_marchs_end_where_the_ball_cuts_obliquely`,
 reads two balls near a sheet's farthest point (cosines 0.17 and 0.26)
 and the bite cut open under two rigid motions, both orders. The code is

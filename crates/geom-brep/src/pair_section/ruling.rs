@@ -16,10 +16,12 @@
 //!   `Δ > 0` over the whole turn is two loops, one per sheet; a crossing
 //!   tangency is a node every walk through it passes, the loops cut into
 //!   arcs that end there;
-//! - **cuts them by the domain**: a cut end is a certified root where a
-//!   sheet crosses the boundary of the ball the march ends at, in a cell
-//!   where that sheet is monotone against the ball and its two ends lie
-//!   on opposite sides; the stretches between cut ends that lie inside
+//! - **cuts them by the domain**: a cut end stands where a sheet crosses
+//!   the boundary of the ball the march ends at, a point of the sheet in
+//!   the cell that isolates that crossing, one where the sheet is
+//!   monotone against the ball and its two ends lie on opposite sides,
+//!   placed within the band's escalation edge of the boundary plus its
+//!   reading's own width ([`Sweeper::settle`]); the stretches between cut ends that lie inside
 //!   the ball are the open components, and a loop no root cuts is one
 //!   component inside the ball or none;
 //! - **witnesses** each component it lists at a point decided inside the

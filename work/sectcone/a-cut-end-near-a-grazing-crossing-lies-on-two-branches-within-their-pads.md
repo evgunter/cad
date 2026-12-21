@@ -29,8 +29,10 @@ Desync("a listed cut end lies on two of the march's branches")
 at ε `1e-9` and `1e-12`, in both operand orders (local, this box, a
 scratch probe beside `cone_pair_section.rs`). At `1e-6` the same pose's
 march refuses typed first (`BranchOpenEnd`, `ssi_branch_open_end`
-escalated at `−6.0e-6`). At radius `0.88` it is carried at `1e-9` and
-`1e-12`, the ball meeting the arcs at a cosine of `0.16` to `0.17`.
+escalated at `−2.98e-6`; at radius `0.88` the same refusal reads
+`−6.00e-6`, hosted run 50848978332). At radius `0.88` it is carried at
+`1e-9` and `1e-12`, the ball meeting the arcs at a cosine of `0.16` to
+`0.17`.
 
 The carry reads which branch a cut end lies on by
 `CarriedComponent::holds`, the point within the band padded by the
