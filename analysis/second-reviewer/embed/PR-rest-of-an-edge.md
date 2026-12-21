@@ -40,3 +40,9 @@
   - The tongue at ε 1e-12 is CONFIRMED red on base `c06d756d19` with the same payload: not this diff's.
   - Fast lib set 4,342 of 4,342. Clippy, the no-feature build and sweep were not run.
 - Orchestrator: the open MINOR and the counter are taken to the lane as one more pass: a synthetic tied-frontier row, and the counter out of the production loop.
+- **Final pass** reported 2026-12-21T00:14:19Z at `e7e78601b8`, by the fix lane `session_018u3gVFgvvRfvBL47HQcP5z`.
+  - `00b3045c04` moves the two lens-walled rows into the slow set.
+  - R1's open MINOR is closed by the new fast row `clearance::part_distance::rows::a_tied_frontier_wider_than_the_stall_worked_through_is_no_stall` (0.015 s). Its tied frontier peaks at 408 pairs, over `STALL_CUTS` = 256; the longest idle run is 12, and it reads `Clear`. It is red under `idle_old` (`AtBand`), and green at ε 1e-9, 1e-6 and 1e-12.
+  - R1's new style item is taken: the `longest` counter, `read_with` and `RestLine.paid_run` are gone. `read_to_face` keeps only the stall threshold as a parameter. The slow oracle row reads at `STALL_CUTS/2` and excludes `AtBand`, which pins the 2× margin without a count.
+  - Checks: fmt, clippy (four configurations), rustdoc, run-gates (a closure renamed for the engine-leaves gate), topo fast set 5464/5464, the slow oracle row (19.3 s) and the slit ring row (18.5 s), and work.py lint.
+  - No reviewer delta was asked for this pass. It closes a non-blocking MINOR with a row, and removes test scaffolding from a production signature.
