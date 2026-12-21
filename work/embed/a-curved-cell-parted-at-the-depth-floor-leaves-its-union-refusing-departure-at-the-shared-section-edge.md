@@ -209,7 +209,8 @@ poses read `Embedded`. Pose 0's deepest wall/top split is then at depth
   degrades to `Trv`. It reds 56 rows.
 
 `review_curved`'s `A ∪ B` refusal (plane `1v1` against cylinder `6v1`
-at `Edge(1v1)`) does not move under the switch. Its cause is another.
+at `Edge(1v1)`) did not move under the switch, as read on 2026-12-20.
+That refusal is gone: see the section below.
 
 ## Closed (2026-12-21, PR 9703)
 

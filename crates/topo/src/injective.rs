@@ -2295,10 +2295,11 @@ type RectJet = (Vec3<Interval>, Vec3<Interval>, Vec3<Interval>);
 /// `|v|·sin α`, so its partials are enclosed at the rectangle's far slant
 /// as well as its near one). A spline rectangle with no extent on an
 /// axis, or one the net door does not read, is the whole line, which
-/// bounds nothing: a reading it levers decides nothing unless what it
-/// levers is exactly zero, which it carries to zero ([`on_vertex`] reads
-/// an exactly zero gap under it as one point, one chart point being one
-/// image point).
+/// bounds nothing. What a reader makes of it is the reader's: the
+/// interval lever in [`on_vertex`] carries an exactly zero gap to zero,
+/// so it reads such a gap as one point (one chart point being one image
+/// point), while `crate::order_two::depth_within` refuses a lever that is not
+/// finite, zero depth or not.
 fn rect_jet(s: &Surface<Interval>, u: (f64, f64), v: (f64, f64)) -> RectJet {
     match s {
         Surface::Nurbs(net) => net.rect_jet(u, v).unwrap_or_else(|| {
