@@ -147,13 +147,13 @@ fn assert_refused_at_the_root_for(
     assert!(
         matches!(
             reasons.as_slice(),
-            [RefusalReason::ReadsNoVariable {
+            [RefusalReason::ReadsNoVariable(editor_core::Deciding {
                 node: named,
                 unsettled: editor_core::drive::Unsettled::Failed {
                     class: editor_core::NodeErrorClass::Skin,
                     ..
                 },
-            }] if *named == node
+            })] if *named == node
         ),
         "{label}: {reasons:?}"
     );

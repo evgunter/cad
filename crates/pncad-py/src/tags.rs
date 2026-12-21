@@ -854,8 +854,8 @@ pub fn refusal_reason_tag(reason: &RefusalReason) -> &'static str {
         RefusalReason::Parted { .. } => "parted",
         RefusalReason::Bifurcation(_) => "bifurcation",
         RefusalReason::Infeasible => "infeasible",
-        RefusalReason::ReadsNoVariable { .. } => "reads_no_variable",
-        RefusalReason::Budget(_) => "budget",
+        RefusalReason::ReadsNoVariable(_) => "reads_no_variable",
+        RefusalReason::Budget { .. } => "budget",
     }
 }
 

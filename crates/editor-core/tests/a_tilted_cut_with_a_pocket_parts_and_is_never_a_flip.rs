@@ -182,7 +182,7 @@ fn the_leaves_that_differ_are_parted_and_none_is_a_flip() {
                 (
                     verdict.certified().len(),
                     parted,
-                    count(|r| matches!(r, RefusalReason::Budget(_))),
+                    count(|r| matches!(r, RefusalReason::Budget { .. })),
                 ),
                 (16, 32, 16),
                 "door shut: certified, parted and budget leaves: {}",

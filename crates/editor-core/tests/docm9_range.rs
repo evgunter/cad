@@ -402,9 +402,16 @@ fn a_depth_too_small_is_not_decided_and_never_a_bound() {
     let hi = starved.hi();
     assert!(hi.end().is_none(), "a starved side has no end: {hi:?}");
     let gap = hi.not_decided().expect("the starved side is undecided");
-    assert_eq!(
-        *gap.reason(),
-        Unproven::Floor(RefusalReason::Budget(BudgetKind::Depth { max_depth: 1 }))
+    assert!(
+        matches!(
+            gap.reason(),
+            Unproven::Floor(RefusalReason::Budget {
+                kind: BudgetKind::Depth { max_depth: 1 },
+                stopped_on: Some(_),
+            })
+        ),
+        "{:?}",
+        gap.reason()
     );
     assert!(!gap.more_time_helps());
     assert!(
