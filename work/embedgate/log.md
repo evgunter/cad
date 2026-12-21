@@ -741,3 +741,8 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - the sub-arc joint;
   - the second-order collapsed side.
   The pinned joint's fix (embedgate/area-floor-bound) is in its fix pass.
+- 2026-12-21 08:00Z: the vertex-alone prototype (4c524db1e7) is withdrawn after both Opus reviews.
+  - MUST: it never checked "vertices alone", so every pair of plane faces sharing a straight edge was un-routed.
+  - Deeper: DESIGN:1083-1103 lists no verifier-told coincidence for faces that meet. Telling one along a rim between two shared vertices is a reading of ratified text, so it goes to an [ev] PR, after designers weigh it.
+  - The prototype is parked on a side branch. On vertex-alone-walk: only the stated, charged bound, so the 1e-12 pyramid and the untied record_ties cases refuse fast. The record_ties rows stay red, held by the issue.
+  - Two [ev] PRs owed: this one, and the early-band-refusals class (9720's P2).
