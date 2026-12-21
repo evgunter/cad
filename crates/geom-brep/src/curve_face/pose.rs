@@ -996,7 +996,7 @@ fn plane_line<T: ScalarLanes>(
         Err(diag) => {
             return match axis_offset(at_mid, half_drift, band) {
                 Ok(Constant::Apart) => Ok(Pose::Apart),
-                Ok(Constant::Lies(_)) => on_surface(span, surface, band),
+                Ok(Constant::Lies(_)) if false => on_surface(span, surface, band),
                 _ => Err(PoseRefusal::in_band(PoseRung::AxisParallel)(diag)),
             };
         }
