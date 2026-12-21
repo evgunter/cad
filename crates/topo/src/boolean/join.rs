@@ -1401,6 +1401,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         let antipode = if let Some(edge) = &site_loop {
             let p = germ_site(red, &germ)?;
             let reading = (&red.sections, &red.a, &red.b);
+            // question-mark: not-a-search — the segment's own germ's foot, read once per operation.
             let (t, _) = edge_foot(reading, edge, (&germ, p), band)?;
             let half = edge.carrier.span.1 - edge.carrier.span.0;
             let half = half / (T::one() + T::one());
