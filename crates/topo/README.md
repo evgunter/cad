@@ -2072,6 +2072,25 @@ material test does not refuse on a vertex of such a pair's touch, and
 recorded at rest; a `MayOverlap` finding blocks them. The flush arm
 leaves Door 1's in-band pairs to the census.
 
+An aligned pair on a carrier Door 1 decided whose area does not read
+is an unread pair too, unless it reads no overlap another way: where
+the region door reads the area only less the holes of either face, to
+a sign its gate cannot use, the faces' own reading answers, and two
+faces the census's separation reading proves apart share none
+(`aligned_area`). Its finding says the cause the reading met
+(`AreaUnread`): an undecided meeting reads `ThinInBand` or `MayOverlap`
+as above, and a deduction, a reading not built, a kernel fault or the
+region door's typed refusal reads `MayOverlap`. An undecided meeting
+that may hide an overlap, and a kernel fault, are the pair's one
+finding whether or not a touch of its cells escalates, pushed before
+arm 2 runs, so arm 2 reads it as standing. A thin meeting hides no
+overlap thicker than the band. A deduction, a reading not built and a
+region door's search not made decide nothing of the pair; they are
+found, as an in-band pair is, where a touch of their cells escalates,
+and otherwise rest on arm 2's reading of line-bounded faces and arm
+1's of arcs, as before. The flush arm says the same finding of the
+same pair, and at rest the two are held once (`with_flush_findings`).
+
 The edge-on-face lane cuts an edge at every boundary vertex on it and
 every place a boundary edge crosses it, each placed in metres along
 both (a crossing within the band of an arc's end is that end's vertex),
