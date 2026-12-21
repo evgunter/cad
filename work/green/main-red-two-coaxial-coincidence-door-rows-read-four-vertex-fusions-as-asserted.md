@@ -28,3 +28,16 @@ rows were green on 2026-12-13 (line-pair's probe 49073829087 ran them
 on a tree merged with main of that day). Which merge between moved
 them is not yet bisected, nor whether `Assert` or the pin is right.
 
+
+## Evidence (2026-12-21, from PR 9714's review folds)
+
+`two_copies_on_one_axis_glue_their_walls_on_one_axis` is wider than
+"four of the eight `OnCarrier` rows": its eight `OnCarrier
+VertexFusion` rows match the pin, and all eight of its `Meet
+VertexFusion` rows differ, four reading `unproven/Numeric/Budget` and
+four `unproven/Numeric/Assert` where the pin has `OneConstruction`.
+Seen so in main's nightly 50585610945 (main at `3cee88e99a`,
+2026-12-20, the 1e-12 shard jobs that run the row) and locally on
+`coincide/door-names-its-residual` merged with main at `35d1fd1d9a`.
+`a_bushing_stacked_on_its_own_axis_glues_its_walls` is as described:
+four of its eight `OnCarrier VertexFusion` rows read `Assert`.
