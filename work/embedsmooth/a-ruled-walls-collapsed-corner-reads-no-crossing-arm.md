@@ -40,5 +40,24 @@ a curved ruled wall needs its normal read with the factor divided out,
 as a cone's ruling and a spindle's meridian are in the reader's
 `Field`.
 
+**The same corner at `Interval`.** The pinned square's wall
+(`a_pinned_corners_wall_is_embedded_at_interval_as_built_and_far_out`,
+`crates/sweep/tests/a_wall_against_itself_at_its_collapsed_side.rs:208`)
+has a rim against its turned cap plane that ends at the collapsed
+corner. `end_read` (`crates/geom-brep/src/contact.rs:803`) concedes the
+sine's lower orders there only when every coefficient is exactly zero,
+since the norms' bound is unbounded where the chart's normal vanishes;
+at `Interval` the order-0 coefficient at that end reads
+`[0, 4.4e-15]`, an enclosure of the zero the collapse makes, not the
+zero itself, so the end is not conceded and the rim is refused at rest
+(`contact_touch`, margin `Invalid`, at every ε). It went red when this
+PR merged `origin/main` at `ed7d45b3f2`; the branch's own head
+`8dc300c08c` passed it (hosted probe 50692858722). Read structurally,
+the end lies on the chart's collapsed side, where `S_v` is identically
+zero, so the order-0 coefficient there is zero whatever its enclosure;
+that fact, read off the chart instead of off the coefficients' values,
+concedes the end.
+
 **Done when** a ruled wall's collapsed corner bounds its curvature off
-the divided normal, and the row above builds at v-degree 1.
+the divided normal, an end on a collapsed side is conceded by the side
+and not by its coefficients' exactness, and both rows above build.

@@ -16,8 +16,12 @@ loft builds")` at `demos/tour/src/skinned.rs:700`. With an unread edge
 refused at rest, the loft refuses: `NotFinished` with
 `SliverDihedral { check: Span }` on its struts and top rims
 (`contact_crossing`, margin `Invalid`), at the default ε and at 1e-12.
-The tour walk panics there, so the scenes after it do not run, and
+The tour walk panics there, and
 `eps_regression::tour_runs_green_at_eps_1e_12` fails on the same panic.
+With the scene caught and skipped by a local, uncommitted edit, the walk
+runs every later scene to the end with no other panic (census of
+`an-unread-edge-is-left-unmarked-not-refused-at-rest`, run at
+`8dc300c08c`), so this is the one demo the refusal breaks.
 
 **Why.** The contact reader reaches these edges (the struts as a row of
 both walls' charts, the top rims by the plane cover) and
