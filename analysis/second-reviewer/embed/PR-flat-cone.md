@@ -79,3 +79,17 @@
   - The cache key is each component's (lo bits, hi bits, `is_certified()`).
   - Topo fast set 5503/5503; the new rows take 0.005–0.006 s each.
 - **9652 FIGURES** at `aac005abb8` (docs and work only, on top of `c643906a5d`): the flat-cone row at k = 100 takes 0.95 s, with splits 0 as built and 31/23/52/52 turned. The tracker figures are marked as measured at 25ε. The row doc's ±0.56 claim is reworded to what was measured.
+- **R1 DELTA2** on `c643906a5d` (verbatim in `PR-flat-cone/R1-delta2.md`): CLOSED, with no MAJOR or MINOR left.
+  - The spline meet removal held: 79 fast and 3283 slow readings, none narrower.
+  - The cache key is sound: `cache_check` was clean over 8558 calls.
+  - The k = 100 row took 1.3 s on R1's box and went red under `world`.
+  - geom, topo and sweep fast sets passed 9316/9316.
+  - Four NOTEs:
+    - The four-sites doc is wider than the code: `quadrant` builds `Map::Affine` on any surface.
+    - `key_bounds_only` survives.
+    - The flat_guard row goes red by stack overflow, not by panic.
+    - Three slow rows were red on R1's box.
+  - Attribution of the three slow rows: the orchestrator places all three on main, not this PR.
+    - The two cusp-loft rows are named by open EMBEDSMOOTH and RESTFRONT rows.
+    - The lens-blade row is GREEN's P3 `a-lofted-lens-blade-row-fails-in-a-release-build-and-no-row-holds-it`.
+    - The PR touches none of their files.
