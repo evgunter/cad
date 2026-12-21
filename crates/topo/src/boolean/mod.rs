@@ -288,6 +288,7 @@ pub(in crate::boolean) use carrier_pair::{CarrierUse, OneCarrierGlue};
 pub use carrier_pair::{
     PairUnread, PairVerdict, SameCarrier, carrier_pair_arm, carrier_pair_decided,
     carrier_pair_relation, cylinder_pair_data, flush_pair_relation, seated_pair_decided,
+    seated_planes_over_ball,
 };
 pub use contact_verify::{rest_pair_verdict, tangent_pair_relation};
 pub use voids::{
@@ -363,9 +364,11 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         }
         // The coincidences these names decide.
         "bool_vertex_face_side" => Coincide::VertexOnFace.subject(),
-        reduce::factored_crossing::FACTORED_PLANE_SIDE => Coincide::VertexOnCurvedFace.subject(),
+        reduce::factored_crossing::FACTORED_PLANE_SIDE
+        | reduce::factored_crossing::FACTORED_END_ON_PARTNER => {
+            Coincide::VertexOnCurvedFace.subject()
+        }
         reduce::factored_crossing::FACTORED_IN_BISECTOR => Coincide::EdgeOnCurvedFace.subject(),
-        reduce::PLANE_END_TANGENCY => Coincide::EdgeOnPlane.subject(),
         crate::vertex_section::VERTEX_SECTION_SIDE => Coincide::VertexOnSection.subject(),
         crate::vertex_section::VERTEX_SECTION_SINE
         | crate::vertex_section::VERTEX_SECTION_SINE_STRADDLE => {

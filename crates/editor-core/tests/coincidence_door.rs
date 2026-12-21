@@ -3569,7 +3569,9 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
 /// top, every row unproven. The two axes are one line in the symbols,
 /// each revolve's own `axis` output; each radius is a literal coordinate
 /// less `ax`, its own symbol, so the bores and the walls are left at the
-/// radius.
+/// radius. The base and the top are two heights typed alike, so their
+/// plane row names the edit that reads one for both, read off their
+/// gap over the ball the two annuli lie in.
 ///
 /// Red if the scene's rows change in kind, site or proof, or the walls'
 /// residual stops naming the radius.
@@ -3583,7 +3585,7 @@ fn two_revolves_reading_one_axis_glue_unproven() {
         lines,
         [
             carrier,
-            "SameOpposite PlaneLadder unproven/Numeric/OneConstruction",
+            "SameOpposite PlaneLadder unproven/Numeric/OneVariable",
             carrier,
             on,
             on,

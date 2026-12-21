@@ -43,6 +43,7 @@ fn signed_area_sign<S: Decide<Value = S>>(chain: Vec<Piece<S>>) -> Result<Sign, 
         chain,
         1.0,
         geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        super::AreaForm::Green,
     )
 }
 
@@ -420,6 +421,185 @@ fn a_stretched_charts_face_is_metered_by_its_least_arm() {
         assert!(
             matches!(read, Err(ChartSideUnread::Thin | ChartSideUnread::NoLever)),
             "u over [0, {span}]: thinner than the band in metres, got {read:?}"
+        );
+    }
+}
+
+/// The strip form's reading ([`super::AreaForm::Strip`]) of `chain` along
+/// `along` about `anchor`, at both scalars, on a chart whose unit is a
+/// metre, at the witness band.
+fn strip_at_both_scalars(
+    chain: &[Piece<f64>],
+    along: super::Channel,
+    anchor: f64,
+) -> [(&'static str, Result<Sign, ChartSideUnread>); 2] {
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+    let form = super::AreaForm::Strip { along, anchor };
+    let interval = chain
+        .iter()
+        .map(|p| Piece::<Interval> {
+            net: p.net.iter().map(|h| h.map(Interval::from_f64)).collect(),
+        })
+        .collect();
+    [
+        ("f64", super::chart_winding(chain.to_vec(), 1.0, band, form)),
+        ("Interval", super::chart_winding(interval, 1.0, band, form)),
+    ]
+}
+
+/// `chain` with its channels swapped, which mirrors it.
+fn transposed(chain: &[Piece<f64>]) -> Vec<Piece<f64>> {
+    chain
+        .iter()
+        .map(|p| Piece {
+            net: p.net.iter().map(|&[x, y, w]| [y, x, w]).collect(),
+        })
+        .collect()
+}
+
+/// A band of the chart closed along `u` with period 1, as its two
+/// winding chains: its floor from `u = 0` once round in `+u`, a run
+/// that dips through a curved piece and climbs through a kink, and its
+/// roof at `v = h` once round in `−u`, starting at `u = 0.3` (where a
+/// loop's chain starts is gauge). Its area is `h + 1/30 + 0.1`.
+fn wound_band(h: f64) -> Vec<Piece<f64>> {
+    vec![
+        curve(&[[0.0, 0.0, 1.0], [0.25, -0.2, 1.0], [0.5, 0.0, 1.0]]),
+        Piece::segment(node(0.5, 0.0, 1.0), node(0.7, -0.4, 1.0)),
+        Piece::segment(node(0.7, -0.4, 1.0), node(1.0, 0.0, 1.0)),
+        Piece::segment(node(0.3, h, 1.0), node(-0.7, h, 1.0)),
+    ]
+}
+
+/// **A band whose loops each wind the closed channel reads its side by
+/// the strip form**, `−∮ v du` along `u` and `∮ u dv` along `v`: the
+/// band counterclockwise in the chart (its floor in `+u`, its roof in
+/// `−u`) reads `Positive`, run the other way `Negative`, and mirrored
+/// into a chart closed along `v` the opposite of each, at both scalars
+/// and about any anchor (the runs' advances sum to zero).
+///
+/// *Breaks if* the form's sign is flipped on either channel, or the
+/// reading leans on its anchor.
+#[test]
+fn two_winding_chains_read_their_bands_side_by_the_strip_form() {
+    use super::Channel::{U, V};
+    let band = wound_band(0.5);
+    for anchor in [0.0, 0.25, -3.0, 40.0] {
+        for (chain, along, want) in [
+            (band.clone(), U, Sign::Positive),
+            (reversed(band.clone()), U, Sign::Negative),
+            (transposed(&band), V, Sign::Negative),
+            (transposed(&reversed(band.clone())), V, Sign::Positive),
+        ] {
+            for (scalar, read) in strip_at_both_scalars(&chain, along, anchor) {
+                assert_eq!(read, Ok(want), "{scalar}, along {along:?}, anchor {anchor}");
+            }
+        }
+    }
+}
+
+/// **Each chord is a run at its ends' mean level.** Two wound bands
+/// under a roof at `v = 0.3` run back: one whose floor climbs a ramp from
+/// `(0, 0)` to `(1, 1)` and drops back to `(1, 0)`, one whose floor rises
+/// to `(0, 1)` and ramps down to `(1, 0)`. Along each floor `−∮ v du` is
+/// `−0.5` and along the roof `0.3`, so each reads `Negative` along `u`
+/// and, mirrored into a chart closed along `v`, `Positive`, at both
+/// scalars. Read at the ramp's first end the first floor adds `0`, and
+/// at its last end the second does: either reads `Positive`.
+///
+/// *Breaks if* a run's level is read off one end of its chord, on
+/// either channel.
+#[test]
+fn a_ramped_floor_reads_its_side_by_each_runs_mean_level() {
+    use super::Channel::{U, V};
+    let roof = Piece::segment(node(1.0, 0.3, 1.0), node(0.0, 0.3, 1.0));
+    let climbs = vec![
+        Piece::segment(node(0.0, 0.0, 1.0), node(1.0, 1.0, 1.0)),
+        Piece::segment(node(1.0, 1.0, 1.0), node(1.0, 0.0, 1.0)),
+        roof.clone(),
+    ];
+    let falls = vec![
+        Piece::segment(node(0.0, 0.0, 1.0), node(0.0, 1.0, 1.0)),
+        Piece::segment(node(0.0, 1.0, 1.0), node(1.0, 0.0, 1.0)),
+        roof,
+    ];
+    for (floor, chain) in [("climbing", climbs), ("falling", falls)] {
+        for (along, chain, want) in [
+            (U, chain.clone(), Sign::Negative),
+            (V, transposed(&chain), Sign::Positive),
+        ] {
+            for (scalar, read) in strip_at_both_scalars(&chain, along, 0.0) {
+                assert_eq!(read, Ok(want), "{floor} ramp, {scalar}, along {along:?}");
+            }
+        }
+    }
+}
+
+/// **A wound band thinner than the band reads no side by the strip form,
+/// as a closed region does**: its floor and roof straight and `10⁻³ε`
+/// apart are decided `Zero` (`Thin`), and a curved run and its reverse,
+/// which bound no area, are still in band at the finest cut
+/// (`Undecided`), along either channel and at both scalars.
+///
+/// *Breaks if* the strip form answers an enclosure holding zero as a
+/// sign, or skips the band.
+#[test]
+fn a_wound_band_thinner_than_the_band_reads_no_side() {
+    use super::Channel::{U, V};
+    let w = geom_core::Tol::witness().eps() * 1e-3;
+    let straight = vec![
+        Piece::segment(node(0.0, 0.0, 1.0), node(1.0, 0.0, 1.0)),
+        Piece::segment(node(1.0, w, 1.0), node(0.0, w, 1.0)),
+    ];
+    let arch = curve(&[[0.0, 0.0, 1.0], [0.5, 0.3, 1.0], [1.0, 0.0, 1.0]]);
+    let curved = vec![arch.clone(), arch.reversed()];
+    for (chain, want) in [
+        (straight, ChartSideUnread::Thin),
+        (curved, ChartSideUnread::Undecided),
+    ] {
+        for (along, chain) in [(U, chain.clone()), (V, transposed(&chain))] {
+            for (scalar, read) in strip_at_both_scalars(&chain, along, 0.0) {
+                assert_eq!(read, Err(want), "{scalar}, along {along:?}");
+            }
+        }
+    }
+}
+
+/// **Which loops the strip form reads**, as a table of windings: loops
+/// that all close take Green's form; loops winding one channel by
+/// windings that sum to zero take the strip form along it, on a chart
+/// open across it; and windings that do not sum to zero, wind both
+/// channels, or wind one channel of a chart closed in both read nothing.
+///
+/// *Breaks if* a chart closed across the wound channel is read by its
+/// loops' levels, which place each loop on its own sheet there: a band
+/// between levels `0.9` and `1.1` lifted to `0.9` and `0.1` would read
+/// the side of the other band.
+#[test]
+fn the_strip_form_reads_loops_winding_one_channel_of_a_chart_open_across_it() {
+    use super::Channel::{U, V};
+    let d = |u, v| crate::joint::Deck { u, v, twin: false };
+    let open = [false, false];
+    let none = Err(SplineTrimGap::NoClosedLift);
+    for (decks, closed, want) in [
+        (vec![d(0, 0), d(0, 0)], [true, true], Ok(None)),
+        (vec![d(1, 0), d(-1, 0)], open, Ok(Some(U))),
+        (vec![d(1, 0), d(0, 0), d(-1, 0)], [true, false], Ok(Some(U))),
+        (vec![d(0, -1), d(0, 1)], [false, true], Ok(Some(V))),
+        (vec![d(1, 0), d(-1, 0)], [true, true], none),
+        (vec![d(0, 1), d(0, -1)], [true, true], none),
+        (vec![d(1, 0)], open, none),
+        (vec![d(1, 0), d(1, 0)], open, none),
+        (vec![d(1, 1), d(-1, -1)], open, none),
+        (vec![d(1, 0), d(-1, 0), d(0, 1), d(0, -1)], open, none),
+        (vec![d(0, 1)], open, none),
+        (vec![d(0, 1), d(0, 1)], [false, true], none),
+        (vec![d(1, 0), d(-1, 0), d(0, 1)], [true, true], none),
+    ] {
+        assert_eq!(
+            super::strip_channel(&decks, closed),
+            want,
+            "{decks:?} on a chart closed {closed:?}"
         );
     }
 }
