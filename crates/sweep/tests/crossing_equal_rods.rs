@@ -544,17 +544,20 @@ fn sloped_off(shift: f64) -> AtRestBody<f64> {
     }
 }
 
-/// **A rim whose bisector-plane window `cross` refuses escalates on it**
-/// (the factored read's refused window): `A`'s rim on the plane
-/// `z = ½x + ½`, moved `±ζ` along its normal, against `B` from `x = ½`. The
-/// rim's crossing of the `z = x` bisector plane falls within the band of its
-/// end, where `cross` cannot place it against the end
-/// (`curve_pair_span_end_chord`), and the factored read refuses as the
-/// planar lane does: the crossing's interiority escalates.
+/// **A rim whose end stands on a bisector plane and off the partner's band
+/// escalates on that end**: `A`'s rim on the plane `z = ½x + ½`, moved
+/// `±ζ` along its normal, against `B` from `x = ½`. The rim's crossing of
+/// the `z = x` bisector plane falls within the band of its end and is
+/// joined to it by a run on the plane, so it is that end's meeting (C5's
+/// end rule), and the endpoint posture reads the end on the partner wall:
+/// its distance from the plane times the plane's lever, about `1.1ζ`, in
+/// the gap (`bool_factored_end_on_partner`). The factored read refuses on
+/// it, typed.
 ///
-/// Red where a refused bisector-plane window is read as no factored pair
-/// (`Ok(None)`): the edge then reaches the curved lane's frontier,
-/// `CurvedPierceUnsupported`.
+/// Red where the joined root is read at its own place (a window on the
+/// end's chord), and where the end is held on the partner wall by its
+/// plane distance alone: the containment's held reading of the wall then
+/// meets the end `1.1ζ` off.
 #[test]
 fn a_rim_whose_bisector_window_is_refused_escalates_on_it() {
     let tol = Tol::witness();
@@ -566,11 +569,14 @@ fn a_rim_whose_bisector_window_is_refused_escalates_on_it() {
             matches!(
                 &r,
                 Err(BooleanError::Escalated {
-                    decision: topo::BooleanDecision::Crossing(topo::CrossingDecision::OnEdge),
+                    decision: topo::BooleanDecision::Coincidence(
+                        topo::Coincide::VertexOnCurvedFace,
+                        _
+                    ),
                     diag,
-                }) if diag.predicate == Some("curve_pair_span_end_chord")
+                }) if diag.predicate == Some("bool_factored_end_on_partner")
             ),
-            "shift {shift:e}: A ∪ B escalates on the crossing's place at the rim's end, got {r:?}"
+            "shift {shift:e}: A ∪ B escalates on the rim's end on the partner wall, got {r:?}"
         );
     }
 }

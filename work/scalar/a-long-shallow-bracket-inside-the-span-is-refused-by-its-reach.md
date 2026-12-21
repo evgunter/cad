@@ -55,3 +55,7 @@ long bracket stands inside the span?
 What answers is decided here, not assumed from either reading.
 
 *2026-12-14, read against the leg-reach unit* (work/scalar/a-kept-crossings-place-along-a-leg-is-read-at-the-candidate-alone.md). That unit reads a kept crossing along a region leg, and the leg's section side, with the bracket's arc as its reach. It does not touch the end rule this row is about (`clear_of_ends`, `Along::decide_every`, `crates/geom-brep/src/curve_face/cross.rs`), so this row stands whole. What changes is downstream: a shallow crossing the end rule does clear now reaches a region leg, where it is decided where its reach clears the leg's start, end and section, and set aside in band otherwise, instead of being blocked as a stretch.
+
+## 2026-12-21: PR 9688 deletes `own_place`
+
+SPLICE's `one-owner-of-an-end` (PR 9688) deletes `cross::own_place`: no reader re-places a root that the end rule gave an end. `cross::place` and `clear_of_ends`, the reading this row is about, are unchanged and still read every candidate against the span's ends.
