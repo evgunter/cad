@@ -29,3 +29,62 @@ Saved verbatim in `PR-placement-R1-report.md`. R1 approves with fixes, no MAJOR,
 3. five mutants survive;
 4. the author's mutants are undefined;
 5. the timings disagree.
+
+## R2's report (04:12Z)
+
+R2's report is saved verbatim in `PR-placement-R2-report.md`. R2 approves with fixes: one MAJOR (M1, the soundness lines unpinned), seven MINORs and three NOTEs.
+
+R2's report is A and R1's is B (blind byte 99 is odd, so A = R2). The blinded copies sit with the blind coder's inputs, off this branch.
+
+## Correspondence pre-note
+
+This is the orchestrator's note, UNBLINDED, written before the blind coding.
+
+**BILATERAL:**
+
+- **Mutants survive the unit's rows.** R2 M1 is MAJOR: `high` for `low` in step 1 gives wrong `Clear`s in R2's fuzz, and the `noplane`, `noline` and `posed` gate mutants survive too. R1 MINOR 3 covers `M_HIGH`, `M_NOOFF`, `M_ONEDGE`, `M_NOHULL` and R1's own `M_NOGATE`. R2 m2 covers `nooff`, `nohull` and `onedge`. All of these are DEMONSTRATED.
+  - **The severities diverge across the MAJOR line** for `high`.
+  - The three gate mutants (plane, line, motion) appear only in R2. R1 claim 5 calls the exclusions HELD by reading and never says whether any row pins them. Whether they are a separate UNILATERAL MAJOR, or deduplicate with `high` under "the soundness lines are unpinned", is the open coding question.
+- **`Near`'s connectivity is false for a piece that leaves the carrier.** R1 MINOR 1 and R2 m1 are both MINOR, both DEMONSTRATED with a red probe (an arc standing on the top face), and both say the one caller cannot reach it.
+- **The stand-down is wider than its cause; f64 passes.** R1 MINOR 2 and R2 m4 are both MINOR.
+  - R1 also finds the row red at ε = 1e-10 at `Interval`, and the bound to go as s·ε. R2 measured 1e-12 only.
+- **The neck row's "Red where" names a projection failure it cannot see.** R1 (under MINOR 3, and in style) and R2 m3.
+- **The author's mutants M4, P1 and P2 are undefined.** R1 MINOR 4 and R2 m5.
+- **Three disagreeing sets of timings.** R1 MINOR 5 and R2 m6.
+- **Two stubs answer `Inside`, not one.** R1 claim 5 and R2 n2.
+- **`Clear` is bounded by `trim_low` less the stop's error, not by `trim_low`.** R1 claim 1 NOTE and R2 n1. It is the same on main.
+- **The roster red is main's.** Both.
+- **Style, on both sides:**
+  - the foot triple, written three times;
+  - the quarter rule, with two homes;
+  - the placement tail, copied from the cell reading;
+  - a `Ball` whose centre is unread;
+  - `by_projection`'s doc names a `trim_low` it does not take;
+  - the `Undecided` stubs, unexplained;
+  - the square row's door, which re-derives a crossing test;
+  - `NEAR_CUTS`;
+  - `RegionAsk`'s lost `Copy`;
+  - the cost of the near run on every plane-face part, unmeasured.
+
+**A divergent reading:** DESIGN `[topology.tiers]`.
+- R1 claim 7 says "reads the sentence directly" is overstated: the code is a new means under the principle, decided by a nearest-point lemma. NOTE.
+- R2 claim 7 says it is the sentence read directly.
+- Neither says the principle changes.
+
+**UNI-B (R1):**
+- the gate sits only in the caller (`M_NOGATE` survives);
+- plane rounding (NOTE);
+- the closed row's "4 rests at s = 1e-6" holds at 1e-5 too (NOTE);
+- `docs/predicate-dimension-audit.md` has no `cell_region_near_gap` line (unsure);
+- the `Bounded` arm has no row (style);
+- production part and wholeness asks are unmeasured.
+
+**UNI-A (R2):**
+- a fuzz, 0 wrong in 8,100;
+- m7: the P3 row's stale line pointers, and two patches on the implementer's box;
+- n3: the ci count, 5504 against 5539;
+- the module doc covers cells only;
+- `by_placement` and `by_projection` are two placements in sequence;
+- the test module's chart coordinates are written twice.
+
+**Tally candidates:** only R2 M1's gate mutants, if they do not deduplicate with `high` (BILATERAL).
