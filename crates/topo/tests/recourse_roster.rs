@@ -268,9 +268,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("walk_slot_d", &UNIT_TEST),
     ("rh_straddle", &UNIT_TEST),
     ("t", &UNIT_TEST),
-    // `boolean::join`'s unit row that builds an ellipse frame's
-    // escalation by hand, under the curve door's own name.
-    ("ellipse_frame", &UNIT_TEST),
     // `offset_axial`'s unit row does the same for a spiric's frame.
     ("spiric_frame", &UNIT_TEST),
 ];
@@ -401,6 +398,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("EE_OVERLAP_CHARGED"),
     NameCarrier::Const("END_VERTEX"),
     NameCarrier::Const("FACTORED_PLANE_SIDE"),
+    NameCarrier::Const("FACTORED_END_ON_PARTNER"),
     NameCarrier::Const("FACTORED_IN_BISECTOR"),
     NameCarrier::Const("RUN_BOX_APART"),
     NameCarrier::Const("GAP"),
@@ -424,6 +422,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("LINK_TIE"),
     NameCarrier::Const("LINK_WEDGE"),
     NameCarrier::Const("SELF_INTERSECTION_MONOTONE"),
+    NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_SIDE"),
+    NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_MONOTONE"),
     NameCarrier::Const("SELF_INTERSECTION_NAPPE"),
     NameCarrier::Const("NEAREST_FOOT"),
     NameCarrier::Const("SELF_INTERSECTION_ON_SHARED"),
@@ -539,7 +539,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("ahead_of"),
     NameCarrier::Call("on_the_sheet"),
     NameCarrier::Call("enclosure_sign_as"),
-    NameCarrier::Const("PLANE_END_TANGENCY"),
     NameCarrier::Const("RIDER_CLOSED_DISC"),
     NameCarrier::Const("SELF_INTERSECTION_PENCIL"),
     NameCarrier::Const("MOVED_RADIUS"),
@@ -590,8 +589,6 @@ const CLOSURE_FORWARDS: &str = "a closure bound in this `fn` hands on its caller
                                 keyed by its `fn` until the census keys a closure by its binding \
                                 (`work/onecopy/the-census-keys-no-closure-forwarder-by-its-binding.md`)";
 
-const SAME_NAMED_STRADDLE: &str = "factored_crossing.rs's local `straddle`, a bool sharing the \
-                                   declared `straddle` carrier's token, read up to its `if` arm";
 const SAME_NAMED_SINE: &str = "the revolved notch rows' fixture `sine()`, which shares the declared \
                                `sine` carrier's token and takes no name";
 const SAME_NAMED_AHEAD: &str = "link/second_order.rs's closure `ahead_of`, which shares the \
@@ -642,10 +639,6 @@ const INDIRECT: &[(&str, &str)] = &[
         NOT_A_NAME,
     ),
     (
-        "boolean/cone_frame_rows.rs: declared_equal_walls_meeting_at_a_sliver_are_the_bisector_loops: x",
-        NOT_A_NAME,
-    ),
-    (
         "boolean/contact_verify.rs: a_rim_the_pose_reads_tangent_can_still_escalate_along_the_rim: &first",
         NOT_A_NAME,
     ),
@@ -656,7 +649,6 @@ const INDIRECT: &[(&str, &str)] = &[
     // `geom_brep`'s pose doors (`ConeTorusPose::decide`,
     // `ConeRuledPose::decide*`) take the two surfaces first, not a name.
     ("boolean/join.rs: conic_section_frame_at: sa", NOT_A_NAME),
-    ("boolean/join.rs: line_of: name", CLOSURE_FORWARDS),
     (
         "boolean/join.rs: travel: [name, \"bool_join_arc_clear\"]",
         PAIRED,
@@ -1123,10 +1115,6 @@ const INDIRECT: &[(&str, &str)] = &[
     ),
     ("vertex_section.rs: decide_vertex_on_plane: name", FORWARDS),
     ("vertex_section.rs: side_as: name", FORWARDS),
-    (
-        "boolean/factored_crossing.rs: plane_reads: Vec::new()",
-        SAME_NAMED_STRADDLE,
-    ),
     (
         "boolean/ops/interior_cuts.rs: closing_meridians: name",
         CLOSURE_FORWARDS,

@@ -8,8 +8,9 @@
 //! one conic to both, walking it either way, and asks for one cyclic
 //! order. The conics are the section value's own: a circle on a sphere
 //! (plane × sphere), tilted ellipses on a cylinder (plane × cylinder),
-//! and a torus's meridian and concentric circles (plane × torus),
-//! carried ([`geom_brep::pair_section`]).
+//! a torus's meridian and concentric circles (plane × torus), and a
+//! tilted ellipse and an axis-normal circle on an oblique cone with its
+//! apex moved (plane × cone), carried ([`geom_brep::pair_section`]).
 //!
 //! The sites, listed counter-clockwise from the germ: one mid-arc; a
 //! pair thirty bands apart on the flank; a pair straddling the conic's
@@ -536,6 +537,58 @@ fn a_partner_on_a_torus_other_circle_never_faces() {
             }
         }
     }
+}
+
+/// The cone of half-angle `1/2` about the oblique axis `(1, 2, 2)/3`, its
+/// apex moved off the origin, the plane `cut(apex, axis)` builds against
+/// it, and the region about them.
+fn cone_cut(
+    cut: impl Fn(Point3<f64>, Vec3<f64>) -> (Point3<f64>, Vec3<f64>),
+) -> (Surface<f64>, Surface<f64>, geom_brep::ExtentBall<f64>) {
+    let apex = Point3::new(0.4, -0.3, 0.2);
+    let axis = Vec3::new(1.0, 2.0, 2.0).normalize();
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
+        half_angle: geom::HalfAngle::fixture(0.5),
+    };
+    let (origin, normal) = cut(apex, axis);
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(origin, normal, normal.orthonormal_basis().0),
+    };
+    (
+        plane,
+        cone,
+        geom_brep::ExtentBall::fixture(apex + axis, 4.0),
+    )
+}
+
+/// **A tilted ellipse on a cone (plane × cone) walks one order in both
+/// lanes**: the plane a unit up the oblique axis of [`cone_cut`], its
+/// normal turned `0.8` off the axis (short of the parabola's `π/2 − 1/2`,
+/// so the flank is live), carried on the section value and read by its
+/// foot like any carried loop.
+#[test]
+fn a_tilted_ellipse_on_a_cone_walks_one_order_in_both_lanes() {
+    let (plane, cone, region) = cone_cut(|apex, axis| {
+        let side = axis.orthonormal_basis().0;
+        let normal = axis * 0.8f64.cos() + side * 0.8f64.sin();
+        (apex + axis, normal)
+    });
+    let (section, conic) = carried(&plane, &cone, region);
+    assert!(matches!(conic, Curve3::Ellipse(_)), "{conic:?}");
+    let ts = sites_about_the_seam(&section, &conic, 0.4);
+    hold("cone ellipse", (&cone, &section), &conic, &ts);
+}
+
+/// **An axis-normal circle on a cone (plane × cone, the plane square to
+/// the oblique axis of [`cone_cut`]) walks one order in both lanes.**
+#[test]
+fn an_axis_normal_circle_on_a_cone_walks_one_order_in_both_lanes() {
+    let (plane, cone, region) = cone_cut(|apex, axis| (apex + axis * 1.5, axis));
+    let (section, conic) = carried(&plane, &cone, region);
+    assert!(matches!(conic, Curve3::Circle(_)), "{conic:?}");
+    let ts = sites_about_the_seam(&section, &conic, 0.4);
+    hold("cone circle", (&cone, &section), &conic, &ts);
 }
 
 /// An ellipse of aspect 30 on a cylinder (plane × cylinder), carried,

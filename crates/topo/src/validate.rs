@@ -1669,8 +1669,11 @@ pub enum ValidationError {
     ///   variant of `crate::spline_trim::ChartSideUnread`, which
     ///   `crate::spline_trim::chart_side`'s `# Errors` cites: a pending
     ///   face; a chart decided closed in a channel it states no period
-    ///   for, or another; an outer loop that lifts to no row, or a loop
-    ///   that winds a closed channel and so bounds no chart polygon; a
+    ///   for, or another; an outer loop that lifts to no row, or loops
+    ///   that wind a closed channel by windings that do not sum to zero
+    ///   along one channel, or on a chart closed in both channels (loops
+    ///   that wind one channel of a chart open across it are read by the
+    ///   strip form); a
     ///   loop whose rows do not lift (a row unstored, a joint element
     ///   missing); a row moved by a period the chart does not decide
     ///   closed, or onto the twin sheet; an image of a kind the trim reads
@@ -9442,7 +9445,8 @@ pub(crate) fn tier3_local_checks_marked<
         }
         if surface.spline_chart().is_some() {
             // A spline face's side is the sign of its loops' signed area
-            // in its chart, metered and decided as a planar loop's
+            // in its chart (by the strip form where its loops wind a
+            // closed channel), metered and decided as a planar loop's
             // winding is (`crate::spline_trim::chart_side`), held against
             // the bit as the analytic kinds' is. A face whose side does
             // not read is exempt, its cause typed and not kept (the
