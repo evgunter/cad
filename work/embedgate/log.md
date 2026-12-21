@@ -778,3 +778,8 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - 2026-12-21 16:58Z: Ev approved PR 9737 ("sounds good!"), and it is merged to main. An edge with no rest that the census reads on the other face is told `UnrecordedContact`.
   - The fork log has the answer and the mapping (A = Fable 5.2, B = Opus 5.5).
   - The gate lane is told to record the row's two-step final state: wire the rest ask, then the census tell, which needs the CENSUSREAD defect fixed.
+- 2026-12-21 17:05Z: measurements on the pinned joint, with RulingsWithinBand removed.
+  - Reading 1 alone: Decisions refusal on 5v1 × 5v1 at 611 s. The meeting cells never certify.
+  - Reading 2 (prototype): the self pairs certify at depth 0–1. The pin then refuses Pairs 65,536 on the two-face pair 5v1 × 8v1 at 241 s.
+  - Ruled: build reading 2 with a general third-order door. Its ρ-within-ε concession is licensed by DESIGN 1085-1086 (PR 8533), so no `[ev]`. Reading 1 stays.
+  - 5v1 × 8v1 is out of scope. The lane is to find or file its row; the pin stays red on that row.
