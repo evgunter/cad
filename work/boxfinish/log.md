@@ -5255,3 +5255,12 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
   - the f64 refusal propagates again;
   - `volume_sign::<T>()` is derived from the scalar's own facts;
   - `one_circle`'s re-ask is kept, argued as already decided by `judge_joints`.
+
+**2026-12-21 23:20Z — PR 9742 delta read: APPROVE-WITH-FIXES, text only. A last pass is out; the orchestrator reads it.**
+- The code holds:
+  - the "neither carrier" hold admits no wrong verdict;
+  - `station_place` is safe;
+  - the rule held at K down to 1.05;
+  - the mutants red.
+- **MINOR (the one to watch):** the "off the carrier → outside the closure" wording is false for planar faces, which decide no margin. The removed `Held::check` was the only guard there. The wording is fixed, with a plane check restored where it is true.
+- Other fixes: one leftover "release has no check" doc, and the body saying the cure is the escalation, not the new arm.
