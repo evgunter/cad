@@ -5,6 +5,7 @@ title: The tour's document scenes leave as STEP through the body writer, never t
 status: closed
 closed: 2026-12-21
 branch: pydoor/tour-scenes-document-step
+pr: 9740
 opened: 2026-12-10
 priority: P1
 cost: M
