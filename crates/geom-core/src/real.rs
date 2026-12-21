@@ -2404,16 +2404,7 @@ pub mod bounds_allowlist {
     //! never compiles; and examples and `demos/tour` deny nothing.
     //! `AtRestPolicy::
     //! anchor_place` is public and not listed, so only the slide's listing
-    //! stands between the door and a use. Nothing holds the slid origin's
-    //! coordinates: `topo::props::rounding_bound` reads them back as a
-    //! point. It anchors every face, so it is also the slide's plane arm's
-    //! only production reader (a plane with loops goes to `planar_face`
-    //! first). It slides the stored surface again, which is a second place
-    //! read and not the datum the closed form used (that one slides the
-    //! surface moved by `−about`), so its lever's number differs with the
-    //! place and the sentence does not admit it. BOXFINISH's
-    //! `the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point`
-    //! row holds it.
+    //! stands between the door and a use.
 }
 
 /// **"May this value enter certified code?"** — the other half of what
