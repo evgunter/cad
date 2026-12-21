@@ -36,8 +36,8 @@ fn lamina<T: AtRestPolicy>(lift: f64) -> (Body<T>, [HalfEdgeKey; 2]) {
         .unwrap();
     let unit = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let net = NurbsSurface::new(
-        Knots::from(unit()).lift(Real::from_f64),
-        Knots::from(unit()).lift(Real::from_f64),
+        Knots::from(unit()).fixture_at(Real::from_f64),
+        Knots::from(unit()).fixture_at(Real::from_f64),
         [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
             .into_iter()
             .map(chart)

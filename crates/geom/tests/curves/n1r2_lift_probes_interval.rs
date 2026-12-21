@@ -196,7 +196,7 @@ fn n1r2_composed_lift_is_the_hand_re_spelling_bit_for_bit() {
             .collect();
         let lift = |x: f64| Dual::constant(Interval::from_f64(x));
         let hand: NurbsCurve3<Dual<Interval>> = NurbsCurve3::new(
-            c.knot_values().lift(lift),
+            c.knot_values().fixture_at(lift),
             ctrl,
             c.weights().iter().map(|w| lift(*w)).collect(),
         )

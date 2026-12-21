@@ -1686,7 +1686,7 @@ mod refine_rows {
                 if agrees(&knots, &at_f64, add, &format!("{label}: {what}, f64")) {
                     answered += 1;
                 }
-                let lifted = knots.lift(Interval::from_f64);
+                let lifted = knots.fixture_at(Interval::from_f64);
                 let at_interval: Vec<Control<Interval, 3>> = row
                     .iter()
                     .map(|c| c.map(|x| Interval::from_bounds(x, x + 1e-12)))

@@ -6965,7 +6965,7 @@ mod tests {
             .unwrap();
             let one = S::one();
             let c = geom::NurbsCurve3::new(
-                geom_core::spline::Knots::from(kv).lift(S::from_f64),
+                geom_core::spline::Knots::from(kv).fixture_at(S::from_f64),
                 control(1.0),
                 vec![one, one, w, one, one],
             )
