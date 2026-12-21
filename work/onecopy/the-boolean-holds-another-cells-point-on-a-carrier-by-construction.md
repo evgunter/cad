@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-21
 priority: P2
 cost: E
-refs: [the-census-panics-where-a-confirmed-pairs-touch-reads-in-band-of-its-own-carrier]
+refs: [9742, the-census-panics-where-a-confirmed-pairs-touch-reads-in-band-of-its-own-carrier]
 ---
 
 Found by the sweep of `boxfinish/census-held-panic`, which cured the

@@ -2,11 +2,13 @@
 id: the-census-panics-where-a-confirmed-pairs-touch-reads-in-band-of-its-own-carrier
 kind: issue
 title: The census panics where a point held on a confirmed pair's touch reads its own carrier a hair past the band's zero (census::placed, Held::check)
-status: open
+status: dispatched
 opened: 2026-12-21
 priority: P1
 cost: M
 refs: [a-station-far-from-the-origin-reads-indeterminate-on-its-own-carrier-and-panics, 9693]
+pr: 9742
+branch: boxfinish/census-held-panic
 ---
 
 
