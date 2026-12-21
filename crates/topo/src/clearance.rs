@@ -1969,6 +1969,12 @@ pub struct CellReceipt {
     /// [`min_separation`] a level that did not fit the pair budget, each
     /// pair priced into the bracket's `lo` unexamined.
     pub abandoned: usize,
+    /// The most splits any cell pair of two faces that share a vertex
+    /// alone, routed to the certificate, had taken when the walk came to
+    /// split it: how deep the walk reads such pairs, which no budget of
+    /// their own caps (the depth floor and the pair budget end the walk).
+    /// Not a count of the forest.
+    pub vertex_alone_deepest: u32,
 }
 
 impl CellReceipt {
@@ -2026,6 +2032,7 @@ impl CellReceipt {
             certified: self.certified + other.certified,
             by_kind: self.by_kind + other.by_kind,
             abandoned: self.abandoned + other.abandoned,
+            vertex_alone_deepest: self.vertex_alone_deepest.max(other.vertex_alone_deepest),
         }
     }
 }
@@ -3028,12 +3035,19 @@ impl Walk {
     /// fits — then the `f64` grid, where `cut` cannot bisect. A refusal
     /// is counted here; what it reports is the question's. `N` is
     /// `cut`'s array length, so the count admission prices is the count
-    /// the split commits.
+    /// the split commits. A pair of two faces that share a vertex alone,
+    /// routed to the certificate (`vertex_alone`), is recorded in
+    /// [`CellReceipt::vertex_alone_deepest`] whether or not it splits.
     fn split<const N: usize>(
         &mut self,
         task: Task,
+        vertex_alone: bool,
         cut: impl FnOnce(u32) -> Result<[CellPair; N], Uncut>,
     ) -> Result<(), CellBudget> {
+        if vertex_alone {
+            self.receipt.vertex_alone_deepest =
+                self.receipt.vertex_alone_deepest.max(task.pair.depth);
+        }
         let r = &self.receipt;
         // What is already final, what this level has left to fold, and
         // what is queued for the next level.
@@ -3562,7 +3576,7 @@ where
                 let lb = self.locals.get(true, task.j, y, pair.b, band);
                 let near = Near::of(sh, &la, &lb);
                 if !near.is_empty() {
-                    Some((near, la, lb, false))
+                    Some((near, la, lb, false, false))
                 } else if !same
                     && !{
                         let region = &mut self.region;
@@ -3584,7 +3598,7 @@ where
                         )
                     }
                 {
-                    Some((sh.as_near(), la, lb, true))
+                    Some((sh.as_near(), la, lb, true, !sh.shares_edge()))
                 } else {
                     None
                 }
@@ -3602,7 +3616,7 @@ where
                                 refine: None,
                             })
                     }
-                } else if let Some((near, la, lb, routed)) = &near {
+                } else if let Some((near, la, lb, routed, _)) = &near {
                     let (px, py) = (piece_of(x, pair.a, la), piece_of(y, pair.b, lb));
                     let faces = (&x.poses, &y.poses);
                     let read = if same {
@@ -3711,20 +3725,21 @@ where
                             fresh: true,
                             ..pair
                         };
+                        let vertex_alone = near.as_ref().is_some_and(|(_, _, _, _, alone)| *alone);
                         let split = if itself {
-                            walk.split(task, |floor| {
+                            walk.split(task, vertex_alone, |floor| {
                                 split_self(pair, x, floor).map(|c| c.map(fresh))
                             })
                         } else {
-                            walk.split(task, |floor| {
+                            walk.split(task, vertex_alone, |floor| {
                                 // A routed pair's near set is what its faces
                                 // share (`Shared::as_near`), read to route it;
                                 // it is cut as any other pair, never off a
                                 // shared line's side.
                                 let near = near
                                     .as_ref()
-                                    .filter(|(_, _, _, routed)| !routed)
-                                    .map(|(near, _, _, _)| near);
+                                    .filter(|(_, _, _, routed, _)| !routed)
+                                    .map(|(near, _, _, _, _)| near);
                                 split_by(
                                     pair,
                                     x,
@@ -4031,7 +4046,7 @@ where
             open: split,
             ..task
         };
-        if let Err(stop) = walk.split(task, |floor| {
+        if let Err(stop) = walk.split(task, false, |floor| {
             split_by(pair, x, y, axes, None, None, floor).map(|(lo, hi)| [lo, hi])
         }) {
             let refusal = EngineRefusal::Budget {
@@ -5029,7 +5044,7 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
         // A pair the walk cannot split — at the depth floor, past the
         // pair budget, or on the `f64` grid — is REFUSED: it was
         // examined, and its own lower bound floors the bracket.
-        match walk.split(task, |floor| {
+        match walk.split(task, false, |floor| {
             split(pair, x, y, floor).map(|(lo, hi)| [lo, hi])
         }) {
             Ok(()) => {
@@ -18257,6 +18272,12 @@ mod vertex_alone_rows {
     ///   edges there and not the apex: certified, by the plane through the
     ///   apex. Red where the routed pair is read near nothing
     ///   ([`Shared::as_near`] dropping the vertex).
+    ///
+    /// On the gate the body is refused at its finish at every ε but 1e-6,
+    /// the whole-body ask ending on a bound: the row then pins that it is
+    /// refused, never told it crosses, and asks no pair. At 1e-6 it
+    /// finishes, and that leg is the one that asks the pairs above; the row
+    /// is red there if the finish refuses.
     #[test]
     fn a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier() {
         use super::{
@@ -18270,12 +18291,35 @@ mod vertex_alone_rows {
         use std::collections::BTreeMap;
 
         let (s, r) = (10.0 * Band::linear(tol()).unwrap().escalate(), 1e-2);
-        let body = crate::test_support_meeting::posed_pyramid_at::<Interval>(
+        let body = match crate::test_support_meeting::posed_pyramid_kept::<Interval>(
             &base(s),
             [0.0, 0.0, 1.0],
             &Pose::rest(),
             tol(),
-        );
+        ) {
+            Ok(body) => body,
+            // The gate's whole-body ask refuses this valid body at every ε
+            // but 1e-6 (work/embedgate/a-pair-sharing-a-vertex-alone-routed-
+            // to-the-certificate-cannot-be-told-a-touch-away-from-it.md):
+            // refused, by whichever bound ends the walk, never told it
+            // crosses.
+            Err(e) => {
+                assert!(
+                    e.as_slice()
+                        .iter()
+                        .all(|f| matches!(f, crate::ValidationError::EmbeddingUncertified { .. })),
+                    "the slotted pyramid is refused, never told it crosses: {e:?}"
+                );
+                // At 1e-6 the whole-body ask certifies the pyramid, and that
+                // leg is where the pair asks below run: a refusal there is a
+                // regression, not the gate's standing refusal.
+                assert!(
+                    tol().eps() != 1e-6,
+                    "the slotted pyramid finishes at 1e-6, where its pair asks run: {e:?}"
+                );
+                return;
+            }
+        };
         let of = body.geometric();
         let w =
             Side::windows_of(&of, body.faces().map(|(k, _)| k).collect(), Which::First).unwrap();
@@ -18469,5 +18513,86 @@ mod vertex_alone_rows {
                 "the pyramid at s = {s}: {whole:?}"
             );
         }
+    }
+}
+
+/// **What a walk records of the pairs of two faces that share a vertex
+/// alone** ([`CellReceipt::vertex_alone_deepest`]).
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod vertex_alone_deepest_rows {
+    use geom_core::{Band, Tol};
+
+    use super::{Budgets, DEFAULT_MAX_CELL_DEPTH, DEFAULT_MAX_DECISIONS, Embedding, embedded};
+    use crate::FaceKey;
+    use crate::test_support_meeting::{Pose, posed_box, posed_pyramid};
+
+    fn tol() -> Tol {
+        Tol::witness()
+    }
+
+    fn whole(body: &crate::AtRestBody<f64>) -> super::EmbeddingReport {
+        embedded(
+            &body.geometric(),
+            body.faces().map(|(f, _)| f).collect::<Vec<FaceKey>>(),
+            Band::linear(tol()).expect("the witness band"),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 1 << 16,
+                max_decisions: DEFAULT_MAX_DECISIONS,
+            },
+        )
+    }
+
+    /// **A walk records how deep it read the pairs of two faces that share
+    /// a vertex alone, within the depth floor.** The slotted pyramid with a
+    /// slot of half-width `0.1`, its apex `(0, 0, 1)`: its two faces over
+    /// `x = 3` lie in one plane and share the apex alone, and the walk
+    /// splits their cell pairs beside it before it certifies the body, so
+    /// the receipt's deepest such pair is above zero and within twice the
+    /// cell depth floor (a pair's split count halves each of its two cells
+    /// at most that often). A box's faces share an edge or nothing, so its
+    /// walk records none. Red where the walk stops recording the route, or
+    /// records a pair that shares an edge.
+    #[test]
+    fn a_walk_records_how_deep_it_read_a_pair_sharing_a_vertex_alone() {
+        let s = 0.1;
+        let pyramid = posed_pyramid(
+            &[
+                [-1.0, -1.0, 0.0],
+                [3.0, -1.0, 0.0],
+                [3.0, -s, 0.0],
+                [0.5, -s, 0.0],
+                [0.5, s, 0.0],
+                [3.0, s, 0.0],
+                [3.0, 1.0, 0.0],
+                [-1.0, 1.0, 0.0],
+            ],
+            [0.0, 0.0, 1.0],
+            &Pose::rest(),
+            tol(),
+        );
+        let read = whole(&pyramid);
+        assert!(
+            matches!(read.verdict, Embedding::Embedded),
+            "{:?}",
+            read.verdict
+        );
+        let deepest = read.receipt.vertex_alone_deepest;
+        assert!(
+            0 < deepest && deepest <= 2 * DEFAULT_MAX_CELL_DEPTH,
+            "the pyramid's walk read its faces over x = 3 beside the apex: {deepest}"
+        );
+        let cube = posed_box("the cube", [(0.0, 1.0); 3], &Pose::rest(), tol());
+        let read = whole(&cube);
+        assert!(
+            matches!(read.verdict, Embedding::Embedded),
+            "{:?}",
+            read.verdict
+        );
+        assert_eq!(
+            read.receipt.vertex_alone_deepest, 0,
+            "a box's faces share an edge or nothing"
+        );
     }
 }
