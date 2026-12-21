@@ -3976,8 +3976,8 @@ fn edge_foot_of<T: crate::props::AtRestPolicy>(
     let tangent = carrier.carrier.ders1(t).1;
     let heading = Margin::of(dir.dot(tangent.map(Real::without_tangent)));
     let up = match decide("bool_join_edge_heading", heading, band) {
-        Ok(Sign::Positive) => true,
-        Ok(Sign::Negative) => false,
+        Ok(Sign::Positive) => false,
+        Ok(Sign::Negative) => true,
         Ok(Sign::Zero) => {
             return Err(FootRefusal::Desync(
                 "a germ leaves its site across its edge's conic, not along it",
