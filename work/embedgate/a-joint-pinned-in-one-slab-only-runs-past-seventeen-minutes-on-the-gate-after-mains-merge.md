@@ -30,11 +30,15 @@ default ε, 1e-6 and 1e-12. Main's certificate gets the loft past the
 refusal it failed on, and the run then hangs. So the hang is a gate×main
 interaction, and the merge's.
 
-**The loft never reaches a refusal.** A bounded refusal would be a
-correct answer here, as the row's degree-2 case pins one. A search with no
-end is the defect: the run spins inside main's
-`geom::NurbsSurface::area_floor` (`stretch_pieces` → `cell_quotients` →
-`grid_pieces`), below.
+**It reaches a bounded refusal, slowly** (corrected 2026-12-21). In CI's
+kernel job on PR 9689 (156425260579, opt-level 1) it fails after 854 s,
+837 s and 491 s at the default ε, 1e-6 and 1e-12, refused
+`Budget { Decisions 67,108,864 }` on the self-pair `4v1 × 4v1`; in PR 9561
+it refused `CollapsedChart` at once. So it is not a search with no end:
+the walk spends the decision budget, about fourteen minutes a leg, inside
+main's `geom::NurbsSurface::area_floor` (`stretch_pieces` →
+`cell_quotients` → `grid_pieces`), below. Locally at dev it was still
+running at 1,020 s.
 
 **Where it spends its time** (three `gdb` samples of the running test,
 at 120 s and after): the gate's at-rest walk verifying a candidate's
