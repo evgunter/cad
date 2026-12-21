@@ -7831,6 +7831,40 @@ mod foot_rows {
         }
     }
 
+    /// **The straight facing test hands the partner's foot on the germ's
+    /// line, not the chord** ([`super::straight_facing`]): a germ at the
+    /// origin leaving along `x`, its partner at `(1, 0.3)` leaving back
+    /// toward it, reads `1` along the line where the chord is `1.044`.
+    #[test]
+    fn the_straight_facing_test_hands_the_partners_foot_on_the_germs_line() {
+        let germ = |dir| super::HalfGerm {
+            he: crate::entity::HalfEdgeKey::default(),
+            a_face: crate::entity::FaceKey::default(),
+            b_face: crate::entity::FaceKey::default(),
+            a_locus: super::super::Locus::InFace(crate::entity::FaceKey::default()),
+            b_locus: super::super::Locus::InFace(crate::entity::FaceKey::default()),
+            dir,
+            branch: geom_brep::SectionPick::Only,
+        };
+        let (p1, p2) = (Point3::origin(), Point3::new(1.0, 0.3, 0.0));
+        let back = geom_core::Vec3::new(-1.0, -0.3, 0.0).normalize();
+        let got = super::straight_facing(
+            &germ(geom_core::Vec3::unit_x()),
+            &germ(back),
+            p1,
+            p2,
+            band(),
+        );
+        let Ok(super::Faced::Line(line)) = got else {
+            panic!("the two face along the line");
+        };
+        assert!(
+            (line.travel - 1.0).abs() < 1e-12,
+            "the foot on the germ's line, got {}",
+            line.travel
+        );
+    }
+
     /// **A straight germ's partners are ordered by their feet on its
     /// line, not by the chord** (`bool_join_line_travel`): a partner at
     /// `x = 1` stood `0.3` off the line is nearer along it than one on
