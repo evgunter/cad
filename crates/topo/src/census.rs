@@ -1121,13 +1121,13 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         trace,
         &mut errors,
     );
-    // An aligned pair whose area did not read and may hide an overlap is
-    // its own one finding whether or not a touch of its cells escalated:
-    // where one did, the finding already stands for it
-    // (`Declared::absorb`). A thin one hides none thicker than the band,
-    // so, as an in-band pair, it is found where its cells escalate.
+    // An aligned pair whose area did not read where it met the band or a
+    // kernel fault, and that may hide an overlap, is its own one finding
+    // whether or not a touch of its cells escalated: where one did, the
+    // finding already stands for it (`Declared::absorb`). Every other
+    // unread area is found where its cells escalate (`AreaUnread::named`).
     for pair in &found.unread {
-        if matches!(pair.read, UnreadOf::Area(_)) && pair.reason == Undecidable::MayOverlap {
+        if matches!(&pair.read, UnreadOf::Area(cause) if cause.named(pair.reason)) {
             let finding = unread_finding(pair);
             if !errors.contains(&finding) {
                 errors.push(finding);
@@ -7322,9 +7322,9 @@ struct FacePairs {
     /// The pairs the census cannot look at: each its own one finding.
     /// A pair Door 1 left undecided is found where an escalation of its
     /// faces' cells stands for it ([`Declared::absorb`]), and so is an
-    /// aligned pair whose area did not read and hides nothing thicker than
-    /// the band; one that may hide an overlap is found whether or not one
-    /// does.
+    /// aligned pair whose area did not read, but for an undecided meeting
+    /// that may hide an overlap and a kernel fault, which are found whether
+    /// or not one does.
     unread: Vec<UnreadPair>,
     /// The curved aligned pairs whose interiors are certified apart
     /// ([`curved_same_side_pairs`]), both orientations: no overlap, so
@@ -7392,6 +7392,25 @@ impl AreaUnread {
             SameSideUnread::Interiors(InteriorsUnread::Unbuilt) => Self::Unbuilt,
             SameSideUnread::Interiors(InteriorsUnread::NormalFault) => Self::NormalFault,
             SameSideUnread::Region(cause) => Self::Region(cause),
+        }
+    }
+
+    /// **Whether the pair is its own finding with no escalation of its
+    /// cells to stand for**: an undecided meeting that may hide an
+    /// overlap, which the reading met at the pair itself, and a kernel
+    /// fault. A meeting thinner than the band hides no overlap thicker
+    /// than it (coincidence under D4), and a reading not built or a
+    /// region door's search not made is the reader's own reach: none of
+    /// these decides anything of the pair, whose cells the sweeps read and
+    /// whose solids arm 2 of [`sweep_cross_solid_backstop`] reads as any
+    /// others, so each is found where its cells escalate, as an in-band
+    /// pair is. Naming them regardless refuses bodies the census decides
+    /// (two blocks glued face to face, a split's two lobes on its plane).
+    fn named(&self, reason: Undecidable) -> bool {
+        match self {
+            Self::Meeting => reason == Undecidable::MayOverlap,
+            Self::NormalFault => true,
+            Self::Unbuilt | Self::Region(_) => false,
         }
     }
 
@@ -7568,10 +7587,13 @@ fn door_one<T: geom_brep::ScalarLanes>(
 ///   one finding of the same pair, [`area_unread_finding`]). An undecided
 ///   meeting where the two share no slab wider than the band
 ///   ([`aligned_unread`]) hides no overlap thicker than the band
-///   ([`Undecidable::ThinInBand`]), coincidence under D4: as an in-band
-///   pair, it is found where its cells escalate. Any other undecided
-///   area may hide an overlap ([`Undecidable::MayOverlap`]) and is found
-///   whether or not a touch of its cells escalates. The sweeps and arm 2 of
+///   ([`Undecidable::ThinInBand`]), coincidence under D4; any other may
+///   hide one ([`Undecidable::MayOverlap`]), as may every other cause. An
+///   undecided meeting that may hide an overlap, and a kernel fault, are
+///   found whether or not a touch of its cells escalates; a thin meeting,
+///   a reading not built and a region door's search not made are found
+///   where its cells escalate, as an in-band pair is ([`AreaUnread`]'s
+///   `named`). The sweeps and arm 2 of
 ///   [`sweep_cross_solid_backstop`] read the pair's cells and its two
 ///   solids as they read any others.
 ///
@@ -14649,7 +14671,7 @@ mod tests {
             reason: Undecidable::ThinInBand,
             read: UnreadOf::Carrier,
         };
-        declared.add_unread(&[pair.clone()]);
+        declared.add_unread(std::slice::from_ref(&pair));
         let edge = geo
             .edges
             .iter()

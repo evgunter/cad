@@ -1323,6 +1323,7 @@ fn gate3_findings(
 /// by one reading, and the gate's refusal names it once. Red if the
 /// gate adds the flush door's finding beside the census's own.
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
 mod gate3_rows {
     use super::*;
     use topo::test_support::{brick, describe_as_intersections, holed_block};

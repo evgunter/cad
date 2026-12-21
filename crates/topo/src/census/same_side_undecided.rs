@@ -263,8 +263,11 @@ fn the_flush_doors_finding_is_held_once_and_nothing_else_is_dropped() {
 /// region door and an undecided faces' reading are one undecided
 /// meeting, with the pair's reason; a reading not built and a normal
 /// that does not read are each their own text, `MayOverlap`; any other
-/// region refusal is the door's own typed refusal. Red if the causes
-/// collapse into one text, or a kernel fault reads as the band's.
+/// region refusal is the door's own typed refusal. An undecided meeting
+/// that may hide an overlap and a kernel fault are named with no
+/// escalation to stand for; the rest are not. Red if the causes collapse
+/// into one text, a kernel fault reads as the band's, or which causes
+/// are named alone moves.
 #[test]
 fn each_cause_of_an_unread_area_is_its_own_finding() {
     let (_body, pairs) = beside::<f64>(0.0, Tol::witness());
@@ -272,7 +275,7 @@ fn each_cause_of_an_unread_area_is_its_own_finding() {
     let band = Band::linear(Tol::witness()).expect("the witness band");
     let escalated = ChartRegionError::Escalated(
         decide(
-            "same_side_undecided_cause",
+            "pm_census_unread_slab",
             Margin::of(0.5 * band.escalate()),
             band,
         )
@@ -315,5 +318,19 @@ fn each_cause_of_an_unread_area_is_its_own_finding() {
         ),
     ] {
         assert_eq!(finding(unread), want);
+    }
+    // Which causes are the pair's finding with no escalation to stand for.
+    for (cause, reason, named) in [
+        (AreaUnread::Meeting, Undecidable::MayOverlap, true),
+        (AreaUnread::Meeting, Undecidable::ThinInBand, false),
+        (AreaUnread::NormalFault, Undecidable::MayOverlap, true),
+        (AreaUnread::Unbuilt, Undecidable::MayOverlap, false),
+        (
+            AreaUnread::Region(ChartRegionError::RayExhausted),
+            Undecidable::MayOverlap,
+            false,
+        ),
+    ] {
+        assert_eq!(cause.named(reason), named, "{cause:?}, {reason:?}");
     }
 }

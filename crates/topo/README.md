@@ -2077,9 +2077,11 @@ is an unread pair too, unless the census's separation reading proves
 its two faces apart (`aligned_area`). Its finding says the cause the
 reading met (`AreaUnread`): an undecided meeting reads `ThinInBand` or
 `MayOverlap` as above, and a reading not built, a kernel fault or the
-region door's typed refusal reads `MayOverlap`. A `MayOverlap` pair is
-its one finding whether or not a touch of its cells escalates; a
-`ThinInBand` one, as an in-band pair, where one does. The flush arm
+region door's typed refusal reads `MayOverlap`. An undecided meeting
+that may hide an overlap, and a kernel fault, are the pair's one
+finding whether or not a touch of its cells escalates; a thin meeting,
+a reading not built and a region door's search not made decide nothing
+of the pair, and are found, as an in-band pair is, where one does. The flush arm
 says the same finding of the same pair, and at rest the two are held
 once (`with_flush_findings`).
 
