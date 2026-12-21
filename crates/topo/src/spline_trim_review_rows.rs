@@ -635,3 +635,136 @@ fn a_bodys_face_across_a_closed_charts_seam_reads_under_its_true_width() {
         "a side past its width {truth} (A_m {area}, P_m {length}): {past:?}"
     );
 }
+
+// ---- The second delta read's rows (PR 9698 at d7676ab601) ----
+
+/// The dome on the knot domain `u x v`, topping the unit cube.
+fn cube_topped_on(u: (f64, f64), v: (f64, f64)) -> (crate::Body<f64>, crate::FaceKey) {
+    let knots = |(a, b): (f64, f64)| KnotVector::clamped(vec![a, a, a, b, b, b], 2).unwrap();
+    let control: Vec<_> = [0.0, 0.5, 1.0]
+        .iter()
+        .flat_map(|&x| {
+            [0.0, 0.5, 1.0].map(move |y| {
+                let z = if x == 0.5 && y == 0.5 { 1.4 } else { 1.0 };
+                Point3::new(x, y, z)
+            })
+        })
+        .collect();
+    let top = NurbsSurface::new(knots(u), knots(v), control, vec![1.0; 9]).unwrap();
+    crate::test_support_fixtures::cube_topped_by(top)
+}
+
+/// **A face reads its side whatever its chart's knot domain.** The domed
+/// top on four domains off zero on both channels, each with a far end
+/// `d1` that the move about the chart's start does not give back:
+/// `(d1 − d0) + d0`, rounded down, is past `d1`. On `main` (553da751c4)
+/// each reads `Positive` and its flipped top is named, as do all 150
+/// seeded domains these four were found among.
+#[test]
+#[ignore = "red at d7676ab601 (PR 9698): a piece on the far side, moved back into chart coordinates \
+            (`moved_out` in `Tiling::speeds_over`), lies strictly past its tile's edge, meets no \
+            tile and has no speed bound, so the face reads `NoLever` or `Spent` and its flipped \
+            bit passes check 6. \
+            Run: cargo test -p topo --lib -- --ignored a_face_reads_its_side_whatever_its_charts_knot_domain"]
+fn a_face_reads_its_side_whatever_its_charts_knot_domain() {
+    use crate::validate::ValidationError;
+    let tol = geom_core::Tol::witness();
+    let domains = [
+        ((-0.32, 7.28), (-1.83, 0.999_999_999_999_999_8)),
+        ((-0.75, 1.91), (-7.41, -2.090_000_000_000_000_7)),
+        (
+            (-1.95, 0.080_000_000_000_000_07),
+            (-2.1, 1.929_999_999_999_999_3),
+        ),
+        ((8.33, 9.25), (-0.95, 1.530_000_000_000_000_2)),
+    ];
+    let read: Vec<_> = domains
+        .into_iter()
+        .map(|(u, v)| {
+            let (body, top) = cube_topped_on(u, v);
+            let side = super::chart_side(&body, top, geom_core::Band::linear(tol).unwrap());
+            let flipped = body.flipped_face_sense_for_tests(top, tol).unwrap();
+            let named = crate::validate_geometric(&flipped, tol)
+                .err()
+                .into_iter()
+                .flatten()
+                .any(|e| matches!(e, ValidationError::CurvedSenseInverted { face } if face == top));
+            (side, named)
+        })
+        .collect();
+    assert_eq!(read, [(Ok(Sign::Positive), true); 4]);
+}
+
+/// A tent: two flat wings from the apex `(0, 0, 1)` (the collapsed side
+/// `v = 0`) meeting along the ridge to `(1, 0, 0)`, their far corners at
+/// `(0.5, ∓h, 0)`. One chart of two linear cells, creased at `u = 0.5`.
+fn tent(h: f64) -> NurbsSurface<f64> {
+    let apex = [0.0, 0.0, 1.0];
+    let grid = vec![
+        vec![apex, [0.5, -h, 0.0]],
+        vec![apex, [1.0, 0.0, 0.0]],
+        vec![apex, [0.5, h, 0.0]],
+    ];
+    surface((2, 1), (1, 1), &grid, None)
+}
+
+/// **A sharp crease that runs into a collapsed side is no fold.** The
+/// tent's wings are flat and keep one side of the sheet across the
+/// ridge; at `h = 0.2` their normals stand `121°` apart. The two tiles
+/// either side of the ridge at the apex read no element (the collapsed
+/// side) with normals against each other, at every depth. A blunt tent
+/// (`h = 0.6`, `61°`) reads its side.
+#[test]
+#[ignore = "red at d7676ab601 (PR 9698): the pair of tiles across the ridge at the apex is read as \
+            a fold at every depth, the quartering spends its budget on it, and the wall reads \
+            `Spent`. \
+            Run: cargo test -p topo --lib -- --ignored a_sharp_crease_into_a_collapsed_side_is_not_read_as_a_fold"]
+fn a_sharp_crease_into_a_collapsed_side_is_not_read_as_a_fold() {
+    assert_eq!(read_at(&tent(0.6), UNIT, 1e-9), Ok(Sign::Positive));
+    let sharp = tent(0.2);
+    let (a, b) = (sharp.ders(0.25, 0.5), sharp.ders(0.75, 0.5));
+    let (m, n) = (cross(a.du, a.dv), cross(b.du, b.dv));
+    assert!(
+        m.x * n.x + m.y * n.y + m.z * n.z < 0.0,
+        "the wings' normals are more than a right angle apart"
+    );
+    assert_eq!(read_at(&sharp, UNIT, 1e-9), Ok(Sign::Positive));
+}
+
+/// A planar chart of two cells along `u`: `x = u` over the first, and
+/// over the second a parabola that turns back at `u = 0.95`
+/// (`x` from `0.5` up to `0.905` and back to `0.9`); `y = v`. The chart
+/// folds along `u = 0.95`, inside the second cell and three quarterings
+/// from its far side.
+fn fold_near_the_far_side() -> NurbsSurface<f64> {
+    let grid: Vec<Vec<[f64; 3]>> = [0.0, 0.25, 0.5, 0.95, 0.9]
+        .iter()
+        .map(|&x| vec![[x, 0.0, 0.0], [x, 1.0, 0.0]])
+        .collect();
+    surface((2, 2), (1, 1), &grid, None)
+}
+
+/// **No side is read past a tile that reads no element and may yet be
+/// quartered.** The whole chart of [`fold_near_the_far_side`] crosses the
+/// fold. Uncut, its first cell reads an element and its second none,
+/// with one normal at both middles: no pair of tiles shows the fold, and
+/// the first cell's floor alone would decide a side. Quartered three
+/// times the second cell's far column lies past the fold, and the
+/// reading is no side.
+///
+/// *Red under* a side read at a coarse rung while a zero-element tile
+/// can still be quartered (`Tiling::unresolved` always false).
+#[test]
+fn no_side_is_read_past_a_tile_that_may_yet_be_quartered() {
+    let s = fold_near_the_far_side();
+    let (a, b) = (s.ders(0.6, 0.5), s.ders(0.98, 0.5));
+    assert!(
+        cross(a.du, a.dv).z * cross(b.du, b.dv).z < 0.0,
+        "the chart turns between u = 0.6 and u = 0.98"
+    );
+    let read = read_at(&s, UNIT, 1e-9);
+    assert!(
+        !matches!(read, Ok(Sign::Positive | Sign::Negative)),
+        "a side across the fold: {read:?}"
+    );
+}
