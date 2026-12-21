@@ -3564,16 +3564,7 @@ where
                 if !near.is_empty() {
                     Some((near, la, lb, false))
                 } else if !same
-                    && !{
-                        let region = &mut self.region;
-                        spans_shared_vertices(x, y, &mut |side_b, p| {
-                            let (index, w) = if side_b { (task.j, y) } else { (task.i, x) };
-                            matches!(
-                                region.station(side_b, index, w, p),
-                                Some(FaceContainment::In | FaceContainment::OnEdge(_))
-                            )
-                        })
-                    }
+                    && !spans_shared_vertices(x, y, &mut self.region, (task.i, task.j))
                     && !{
                         let region = &mut self.region;
                         let mut off = |side_b: bool, p: (f64, f64)| {
@@ -7957,14 +7948,33 @@ fn apart_by_support(
 /// **What it reads.** Both faces are planes. The rim is straight by its
 /// edge's carrier (not curved), runs between two distinct vertices both
 /// faces hold, and its middle, evaluated on that carrier at the middle of
-/// its span, is placed `In` or `OnEdge` the other face. A rim whose middle
-/// is not so placed (a chord that leaves a non-convex face's trim) leaves
-/// the pair routed.
-fn spans_shared_vertices<T: Real>(
+/// its span, is placed `In` the other face, by the region door. A rim
+/// whose middle is not so placed (a chord that leaves a non-convex face's
+/// trim, or one on the other face's boundary) leaves the pair routed, and
+/// so does a pair that shares an edge: that pair is routed beside its edge.
+fn spans_shared_vertices<T: Real + geom_brep::ScalarLanes + CertifiedBounds>(
     x: &Window<'_, T>,
     y: &Window<'_, T>,
-    placed: &mut dyn FnMut(bool, (f64, f64)) -> bool,
+    region: &mut RegionMemo,
+    (i, j): (usize, usize),
 ) -> bool {
+    // Vertices alone: a shared edge is a straight rim with both ends
+    // shared, and its middle is on both faces; such a pair is 9557's to
+    // route beside its edge.
+    if !Shared::of(&x.boundary, &y.boundary, false)
+        .as_near()
+        .side(false)
+        .is_empty()
+    {
+        return false;
+    }
+    let mut placed = |side_b: bool, p: (f64, f64)| {
+        let (index, w) = if side_b { (j, y) } else { (i, x) };
+        matches!(
+            region.station(side_b, index, w, p),
+            Some(FaceContainment::In)
+        )
+    };
     let frame_of = |w: &Window<'_, T>| match &w.surface {
         Surface::Plane { frame } => Some(*frame),
         _ => None,
@@ -7995,7 +8005,8 @@ fn spans_shared_vertices<T: Real>(
 
 /// [`spans_shared_vertices`] for the faces `a` and `b` of `of`, read on the
 /// windows the at-rest gate asks (their cells named by `of`'s ties), each
-/// middle placed by the region door at `band`: for the rows.
+/// middle placed by the region door at `band`: the walk's own reading, for
+/// the rows.
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 pub(crate) fn spans_shared_vertices_of(
@@ -8011,14 +8022,7 @@ pub(crate) fn spans_shared_vertices_of(
     let w = side
         .windows_tied(Which::First, None, &ties)
         .expect("the two faces' windows");
-    let mut region = RegionMemo::at(band);
-    spans_shared_vertices(&w.of[0], &w.of[1], &mut |side_b, p| {
-        let index = usize::from(side_b);
-        matches!(
-            region.station(side_b, index, &w.of[index], p),
-            Some(FaceContainment::In | FaceContainment::OnEdge(_))
-        )
-    })
+    spans_shared_vertices(&w.of[0], &w.of[1], &mut RegionMemo::at(band), (0, 1))
 }
 
 /// Whether one of the distance path's clears past the box and the

@@ -3478,7 +3478,9 @@ fn a_tetrahedron_on_a_us_two_tips() -> AtRestBody<f64> {
 /// between them, but the rim runs across the U's open end, outside the
 /// top's trim. The pair stays the certificate's
 /// (`clearance::spans_shared_vertices` reads the rim's middle off the
-/// top), so the body is never told it meets itself. Red where a straight
+/// top), so the body refinishes and is never told it meets itself; and a
+/// pair sharing a straight edge, the top against the U's front, is routed
+/// beside its edge as before. Red where a straight
 /// rim between two shared vertices is read as a shared segment without
 /// its middle placed in the other face.
 #[test]
@@ -3488,11 +3490,8 @@ fn a_chord_between_two_shared_vertices_outside_the_other_trim_is_no_coincidence(
     assert_eq!(b.solids().count(), 1, "the post and the bar make one solid");
     let refinished = refinished(b, body.records().clone());
     assert!(
-        !refinished.as_ref().err().is_some_and(|r| r
-            .as_slice()
-            .iter()
-            .any(|f| matches!(f, crate::ValidationError::BoundaryMeetsItself { .. }))),
-        "the U and the tetrahedron are never told they meet: {refinished:?}"
+        refinished.is_ok(),
+        "the U and the tetrahedron refinish, never told they meet: {refinished:?}"
     );
     // The pair itself: the U's top against each of the tetrahedron's two
     // faces on `P₁P₂` shares those two vertices and a straight rim between
@@ -3530,4 +3529,18 @@ fn a_chord_between_two_shared_vertices_outside_the_other_trim_is_no_coincidence(
             "the top against {f:?}: the chord is off the top, so the pair is routed"
         );
     }
+    // A pair sharing a straight edge, the top against the U's front
+    // `y = 0`: its edge is a rim between two shared vertices whose middle
+    // is on the top's boundary, and the pair is routed beside its edge.
+    let front = *faces
+        .iter()
+        .find(|&&f| {
+            plane(f)
+                .is_some_and(|fr| fr.axis_unit().get().y.abs() > 0.99 && on(&fr, [1.5, 0.0, 0.5]))
+        })
+        .expect("the U's front");
+    assert!(
+        !crate::clearance::spans_shared_vertices_of(&g, (top, front), band()),
+        "the top against the front shares an edge, so the pair is routed"
+    );
 }
