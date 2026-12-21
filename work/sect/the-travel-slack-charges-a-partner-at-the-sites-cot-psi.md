@@ -2,8 +2,9 @@
 id: the-travel-slack-charges-a-partner-at-the-sites-cot-psi
 kind: issue
 title: The join's travel slack charges the partner site's offset at the reading site's cot psi, which holds only near the site and, on a centrally symmetric conic, at the half-turn
-status: open
+status: closed
 opened: 2026-10-12
+closed: 2026-12-21
 ---
 
 
@@ -48,3 +49,7 @@ and the rule's reading is right there anyway.
 From SECT, cut on its priority seam (SECT measured 46 budget points against 31) in a chat-approved refold. Read SECT's step 3 first: SECT's plan says several of these may close by retirement then.
 
 Moved from SECTTAIL to SECT on 2026-11-02, by `git mv`, when SECTTAIL merged back into SECT: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so SECT and the three tracks cut from it (SECTTAIL, SECTRUNG, SECTSITE) came in under one budget.
+
+## Closed (2026-12-21, SECTCONE U4, `sectcone/turn-lane-retires`)
+
+Settled by retirement: `off_conic_slack` and `turned_past` are gone. Each site is read at its own orthogonal foot on the carrier (a carried component, or a conic edge's closed carrier, `join::edge_facing`), so neither the site's offset nor the partner's is charged at another site's `cot ψ`: neither moves its own foot. The spiric oval rides the carried lane since PR 9507. Successor row: `join::edge_foot_rows::a_site_moved_across_the_conic_keeps_its_order`.

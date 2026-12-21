@@ -6034,7 +6034,8 @@ mod edge_foot_rows {
     //! the walk, so the chord picks the far partner, and a site's
     //! distance across the conic, which the retired turn read as
     //! `2ε cot ψ` of slack, moves no foot. `Δ` is in bands of the run's
-    //! ε.
+    //! ε. Each row reads the ellipse as written and again placed on an
+    //! oblique axis with its centre moved ([`Placed::oblique`]).
 
     use super::super::section_table::FootRefusal;
     use super::{
@@ -6042,24 +6043,31 @@ mod edge_foot_rows {
         foot_travel,
     };
     use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
+    use geom_core::test_support::Placed;
     use geom_core::{Band, Point3, Sign, Tol, Vec3};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
     }
 
-    /// The edge loop on the ellipse of aspect `k`, at `T`.
+    /// The placements every row reads.
+    fn placements() -> [Placed; 2] {
+        [Placed::identity(), Placed::oblique()]
+    }
+
+    /// The edge loop on the ellipse of aspect `k`, placed by `pl`, at `T`.
     fn ellipse<T: crate::props::AtRestPolicy + geom_core::Decide<Value = T>>(
         k: f64,
+        pl: Placed,
     ) -> EdgeLoop<T> {
-        let v = |x: f64, y: f64, z: f64| Vec3::new(T::from_f64(x), T::from_f64(y), T::from_f64(z));
+        let v = |w: Vec3<f64>| pl.vec(w).map(T::from_f64);
         let size = |a: f64| geom_core::Size::fixture(T::from_f64(a));
         let curve = geom::Curve3::ellipse(
-            Point3::origin(),
-            v(0.0, 0.0, 1.0),
+            pl.point(Point3::origin()).map(T::from_f64),
+            v(Vec3::unit_z()),
             size(k),
             size(1.0),
-            v(1.0, 0.0, 0.0),
+            v(Vec3::unit_x()),
         )
         .unwrap();
         EdgeLoop {
@@ -6068,15 +6076,14 @@ mod edge_foot_rows {
     }
 
     /// The point at `t`, moved `off` along the conic's outward normal
-    /// there, and the unit tangent counter-clockwise there.
-    fn at(k: f64, t: f64, off: f64) -> (Point3<f64>, Vec3<f64>) {
+    /// there, and the unit tangent counter-clockwise there, placed by
+    /// `pl`.
+    fn at(k: f64, t: f64, off: f64, pl: Placed) -> (Point3<f64>, Vec3<f64>) {
         let tangent = Vec3::new(-k * t.sin(), t.cos(), 0.0);
         let tangent = tangent * (1.0 / tangent.norm());
         let normal = Vec3::new(tangent.y, -tangent.x, 0.0);
-        (
-            Point3::new(k * t.cos(), t.sin(), 0.0) + normal * off,
-            tangent,
-        )
+        let p = Point3::new(k * t.cos(), t.sin(), 0.0) + normal * off;
+        (pl.point(p), pl.vec(tangent))
     }
 
     /// A site and the direction a germ leaves it, at `T`.
@@ -6116,13 +6123,27 @@ mod edge_foot_rows {
         })
     }
 
-    /// The germ at `(0, 1)` leaving clockwise on the ellipse of aspect
-    /// `k`, and its partners at `ts` (each `off` across the conic),
-    /// facing back counter-clockwise.
-    fn partners<const N: usize>(k: f64, ts: [(f64, f64); N]) -> [PartnerDistance<f64>; N] {
-        let edge = ellipse::<f64>(k);
-        let (gp, gd) = at(k, FRAC_PI_2, 0.0);
-        ts.map(|(t, off)| partner(&edge, (gp, -gd), at(k, t, off), band()).unwrap())
+    /// The germ `germ` on the ellipse of aspect `k` placed by `pl`, and
+    /// its partners at `ts` (each `off` across the conic), facing back
+    /// counter-clockwise.
+    fn partners_of<const N: usize>(
+        k: f64,
+        germ: Germ<f64>,
+        ts: [(f64, f64); N],
+        pl: Placed,
+    ) -> [PartnerDistance<f64>; N] {
+        let edge = ellipse::<f64>(k, pl);
+        ts.map(|(t, off)| partner(&edge, germ, at(k, t, off, pl), band()).unwrap())
+    }
+
+    /// [`partners_of`] the germ at `(0, 1)` leaving clockwise.
+    fn partners<const N: usize>(
+        k: f64,
+        ts: [(f64, f64); N],
+        pl: Placed,
+    ) -> [PartnerDistance<f64>; N] {
+        let (gp, gd) = at(k, FRAC_PI_2, 0.0, pl);
+        partners_of(k, (gp, -gd), ts, pl)
     }
 
     /// `bands` bands of arc along the ellipse of aspect `k` from `t`, in
@@ -6150,13 +6171,16 @@ mod edge_foot_rows {
     /// chord shrinks along the walk; and on a circle.
     #[test]
     fn the_partner_nearer_along_the_conic_is_taken_where_the_chord_says_the_other() {
-        for (k, bands) in [(10.0, 24.0), (60.0, 100.0), (1.0, 24.0)] {
-            let near = -FRAC_PI_4;
-            let [near, far] = partners(k, [(near, 0.0), (near - arc(k, near, bands), 0.0)]);
-            if k > 1.0 {
-                assert!(far.chord < near.chord, "k = {k}: the chord must disagree");
+        for pl in placements() {
+            for (k, bands) in [(10.0, 24.0), (60.0, 100.0), (1.0, 24.0)] {
+                let near = -FRAC_PI_4;
+                let ts = [(near, 0.0), (near - arc(k, near, bands), 0.0)];
+                let [near, far] = partners(k, ts, pl);
+                if k > 1.0 {
+                    assert!(far.chord < near.chord, "k = {k}: the chord must disagree");
+                }
+                ordered(near, far, &format!("k = {k}, {pl:?}"));
             }
-            ordered(near, far, &format!("k = {k}"));
         }
     }
 
@@ -6169,9 +6193,11 @@ mod edge_foot_rows {
     fn a_site_moved_across_the_conic_keeps_its_order() {
         let (k, t) = (60.0, -FRAC_PI_4);
         let off = 0.9 * band().zero();
-        for (a, b) in [(off, -off), (-off, off), (off, off), (0.0, -off)] {
-            let [near, far] = partners(k, [(t, a), (t - arc(k, t, 24.0), b)]);
-            ordered(near, far, &format!("offsets {a:e}, {b:e}"));
+        for pl in placements() {
+            for (a, b) in [(off, -off), (-off, off), (off, off), (0.0, -off)] {
+                let [near, far] = partners(k, [(t, a), (t - arc(k, t, 24.0), b)], pl);
+                ordered(near, far, &format!("offsets {a:e}, {b:e}, {pl:?}"));
+            }
         }
     }
 
@@ -6184,73 +6210,64 @@ mod edge_foot_rows {
     fn a_partner_past_the_half_turn_is_ordered_by_its_travel() {
         let k = 10.0;
         let germ_t = -FRAC_PI_4;
-        let (gp, gd) = at(k, germ_t, 0.0);
         let anti = germ_t + PI;
-        let before = anti + arc(k, anti, 24.0);
-        let after = anti - arc(k, anti, 24.0);
-        let [before, after] = partners_from(k, (gp, -gd), [before, after]);
-        ordered(before, after, "f64");
-        let edge = ellipse::<geom_core::Interval>(k);
-        let read = |t| partner(&edge, lift((gp, -gd)), lift(at(k, t, 0.0)), band()).unwrap();
-        let (b, a) = (
-            read(anti + arc(k, anti, 24.0)),
-            read(anti - arc(k, anti, 24.0)),
-        );
-        assert!(
-            matches!(along_sign(b, a, band()), Ok(Sign::Negative)),
-            "Interval: {:?}",
-            along_sign(b, a, band())
-        );
-    }
-
-    /// The partners at `ts` of the germ `germ`, facing back.
-    fn partners_from<const N: usize>(
-        k: f64,
-        germ: Germ<f64>,
-        ts: [f64; N],
-    ) -> [PartnerDistance<f64>; N] {
-        let edge = ellipse::<f64>(k);
-        ts.map(|t| partner(&edge, germ, at(k, t, 0.0), band()).unwrap())
+        let (before, after) = (anti + arc(k, anti, 24.0), anti - arc(k, anti, 24.0));
+        for pl in placements() {
+            let (gp, gd) = at(k, germ_t, 0.0, pl);
+            let germ = (gp, -gd);
+            let [b, a] = partners_of(k, germ, [(before, 0.0), (after, 0.0)], pl);
+            ordered(b, a, &format!("f64, {pl:?}"));
+            let edge = ellipse::<geom_core::Interval>(k, pl);
+            let read = |t| partner(&edge, lift(germ), lift(at(k, t, 0.0, pl)), band()).unwrap();
+            let (b, a) = (read(before), read(after));
+            assert!(
+                matches!(along_sign(b, a, band()), Ok(Sign::Negative)),
+                "Interval, {pl:?}: {:?}",
+                along_sign(b, a, band())
+            );
+        }
     }
 
     /// **A germ's heading along its edge's conic is decided, never
     /// assumed**: a direction within the band of square to the conic
     /// escalates (`bool_join_edge_heading`), one exactly across it is a
-    /// desync, and a site off the conic is a desync.
+    /// desync, and a site off the conic is a desync; counter-clockwise is
+    /// rising parameter.
     #[test]
     fn a_heading_across_the_conic_refuses_and_a_site_off_it_desyncs() {
-        let edge = ellipse::<f64>(1.0);
         let b = band();
-        let p = Point3::new(1.0, 0.0, 0.0);
         let lean = 0.5 * b.zero() + 0.5 * b.escalate();
-        assert!(
-            matches!(
-                edge_foot_of(&edge.carrier, (Vec3::new(1.0, lean, 0.0), p), b),
-                Err(FootRefusal::Heading(diag)) if diag.predicate == Some("bool_join_edge_heading")
-            ),
-            "an in-band heading escalates"
-        );
-        assert!(
-            matches!(
-                edge_foot_of(&edge.carrier, (Vec3::new(1.0, 0.0, 0.0), p), b),
-                Err(FootRefusal::Desync(_))
-            ),
-            "a germ square to the conic desyncs"
-        );
-        assert!(
-            matches!(
-                edge_foot_of(
-                    &edge.carrier,
-                    (Vec3::new(0.0, 1.0, 0.0), Point3::new(1.1, 0.0, 0.0)),
-                    b
+        for pl in placements() {
+            let edge = ellipse::<f64>(1.0, pl);
+            let p = pl.point(Point3::new(1.0, 0.0, 0.0));
+            let heading =
+                |d: Vec3<f64>, at: Point3<f64>| edge_foot_of(&edge.carrier, (pl.vec(d), at), b);
+            assert!(
+                matches!(
+                    heading(Vec3::new(1.0, lean, 0.0), p),
+                    Err(FootRefusal::Heading(diag))
+                        if diag.predicate == Some("bool_join_edge_heading")
                 ),
-                Err(FootRefusal::Desync(_))
-            ),
-            "a site off the conic desyncs"
-        );
-        let up = edge_foot_of(&edge.carrier, (Vec3::new(0.0, 1.0, 0.0), p), b).unwrap();
-        let down = edge_foot_of(&edge.carrier, (Vec3::new(0.0, -1.0, 0.0), p), b).unwrap();
-        assert!(up.up && !down.up, "counter-clockwise is rising parameter");
+                "{pl:?}: an in-band heading escalates"
+            );
+            assert!(
+                matches!(heading(Vec3::unit_x(), p), Err(FootRefusal::Desync(_))),
+                "{pl:?}: a germ square to the conic desyncs"
+            );
+            assert!(
+                matches!(
+                    heading(Vec3::unit_y(), pl.point(Point3::new(1.1, 0.0, 0.0))),
+                    Err(FootRefusal::Desync(_))
+                ),
+                "{pl:?}: a site off the conic desyncs"
+            );
+            let up = heading(Vec3::unit_y(), p).unwrap();
+            let down = heading(-Vec3::unit_y(), p).unwrap();
+            assert!(
+                up.up && !down.up,
+                "{pl:?}: counter-clockwise is rising parameter"
+            );
+        }
     }
 }
 
