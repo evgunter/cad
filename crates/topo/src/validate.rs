@@ -1671,7 +1671,9 @@ pub enum ValidationError {
     ///   face; a chart decided closed in a channel it states no period
     ///   for, or another; an outer loop that lifts to no row, or loops
     ///   that wind a closed channel by windings that do not sum to zero
-    ///   along one channel (loops that do are read by the strip form); a
+    ///   along one channel, or on a chart closed in both channels (loops
+    ///   that wind one channel of a chart open across it are read by the
+    ///   strip form); a
     ///   loop whose rows do not lift (a row unstored, a joint element
     ///   missing); a row moved by a period the chart does not decide
     ///   closed, or onto the twin sheet; an image of a kind the trim reads

@@ -918,8 +918,9 @@ pub(crate) enum ChartSideUnread {
     /// [`TrimChart::chain_wound`]): the face is pending (`Placeholder`);
     /// the chart is decided closed in a channel it states no period for,
     /// or another (`Periods`); the outer loop lifts to no row, the loops'
-    /// windings do not sum to zero, or they wind both channels or through
-    /// the twin sheet (`NoClosedLift`); a row is moved by a period the chart does not
+    /// windings do not sum to zero, or they wind both channels, through
+    /// the twin sheet, or one channel of a chart closed in both
+    /// (`NoClosedLift`); a row is moved by a period the chart does not
     /// decide closed, or onto the twin sheet (`Moved`); an image is of a
     /// kind the trim reads no pieces of (`NoPieces`); a node's weight is
     /// not shown positive, or a coordinate has no finite bracket
@@ -972,7 +973,8 @@ const AREA_PIECES: usize = 1 << 12;
 ///
 /// **Where a loop winds a closed channel** (a seamless tube's rims, each
 /// once round), the loops bound no chart polygon and Green's form is not
-/// one area. Where their windings sum to zero along one channel, the
+/// one area. Where their windings sum to zero along one channel, on a
+/// chart not closed across it (where the levels place each loop), the
 /// area is read instead by the strip form, `−Σ∮ v du` along `u` (`∮ u
 /// dv` along `v`) over every loop's chain, each winding chain closed
 /// onto its start moved by its whole periods ([`TrimChart::chain_wound`]):
@@ -1019,7 +1021,8 @@ pub(crate) fn chart_side<T: Decide>(
         pieces.extend(chain);
         decks.push(deck);
     }
-    let strip = strip_channel(&decks).map_err(ChartSideUnread::Chain)?;
+    let strip = strip_channel(&decks, sheet.periods.map(|p| p.is_some()))
+        .map_err(ChartSideUnread::Chain)?;
     // The window the chains reach, in the chart's own coordinates (the
     // pieces are held about its start), and the least metres a chart
     // length is over it.
@@ -1071,15 +1074,18 @@ enum AreaForm {
     Strip { along: Channel, anchor: f64 },
 }
 
-/// The channel a face's loops wind, each loop's winding one of `decks`:
-/// `None` where every loop closes.
+/// The channel a face's loops wind, each loop's winding one of `decks`,
+/// on a chart decided closed in each channel `closed` says: `None` where
+/// every loop closes.
 ///
 /// # Errors
 ///
 /// [`SplineTrimGap::NoClosedLift`]: the windings do not sum to zero, so
-/// the loops bound no region of the chart; or the loops wind both
-/// channels.
-fn strip_channel(decks: &[Deck]) -> Result<Option<Channel>, SplineTrimGap> {
+/// the loops bound no region of the chart; the loops wind both channels;
+/// or the chart is closed across the channel they wind as well, where
+/// each loop's lift starts on its own sheet of that channel and which of
+/// the two regions between them they bound is not read off their levels.
+fn strip_channel(decks: &[Deck], closed: [bool; 2]) -> Result<Option<Channel>, SplineTrimGap> {
     let (u, v) = decks.iter().fold((0_i64, 0_i64), |(u, v), d| {
         (u + i64::from(d.u), v + i64::from(d.v))
     });
@@ -1090,9 +1096,9 @@ fn strip_channel(decks: &[Deck]) -> Result<Option<Channel>, SplineTrimGap> {
     match (along_u, along_v) {
         _ if u != 0 || v != 0 => Err(SplineTrimGap::NoClosedLift),
         (false, false) => Ok(None),
-        (true, false) => Ok(Some(Channel::U)),
-        (false, true) => Ok(Some(Channel::V)),
-        (true, true) => Err(SplineTrimGap::NoClosedLift),
+        (true, false) if !closed[1] => Ok(Some(Channel::U)),
+        (false, true) if !closed[0] => Ok(Some(Channel::V)),
+        _ => Err(SplineTrimGap::NoClosedLift),
     }
 }
 

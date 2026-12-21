@@ -527,3 +527,39 @@ fn a_wound_band_thinner_than_the_band_reads_no_side() {
         }
     }
 }
+
+/// **Which loops the strip form reads**, as a table of windings: loops
+/// that all close take Green's form; loops winding one channel by
+/// windings that sum to zero take the strip form along it, on a chart
+/// open across it; and windings that do not sum to zero, wind both
+/// channels, or wind one channel of a chart closed in both read nothing.
+///
+/// *Breaks if* a chart closed across the wound channel is read by its
+/// loops' levels, which place each loop on its own sheet there: a band
+/// between levels `0.9` and `1.1` lifted to `0.9` and `0.1` would read
+/// the side of the other band.
+#[test]
+fn the_strip_form_reads_loops_winding_one_channel_of_a_chart_open_across_it() {
+    use super::Channel::{U, V};
+    let d = |u, v| crate::joint::Deck { u, v, twin: false };
+    let open = [false, false];
+    let none = Err(SplineTrimGap::NoClosedLift);
+    for (decks, closed, want) in [
+        (vec![d(0, 0), d(0, 0)], [true, true], Ok(None)),
+        (vec![d(1, 0), d(-1, 0)], open, Ok(Some(U))),
+        (vec![d(1, 0), d(0, 0), d(-1, 0)], [true, false], Ok(Some(U))),
+        (vec![d(0, -1), d(0, 1)], [false, true], Ok(Some(V))),
+        (vec![d(1, 0), d(-1, 0)], [true, true], none),
+        (vec![d(0, 1), d(0, -1)], [true, true], none),
+        (vec![d(1, 0)], open, none),
+        (vec![d(1, 0), d(1, 0)], open, none),
+        (vec![d(1, 1), d(-1, -1)], open, none),
+        (vec![d(1, 0), d(-1, 0), d(0, 1), d(0, -1)], open, none),
+    ] {
+        assert_eq!(
+            super::strip_channel(&decks, closed),
+            want,
+            "{decks:?} on a chart closed {closed:?}"
+        );
+    }
+}
