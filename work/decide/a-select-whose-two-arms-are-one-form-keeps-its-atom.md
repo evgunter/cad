@@ -1,0 +1,31 @@
+---
+id: a-select-whose-two-arms-are-one-form-keeps-its-atom
+kind: issue
+title: a Select whose two arms are one form keeps its atom, so a gap zero as a form over an arc's crests reads not zero
+status: open
+opened: 2026-12-21
+priority: P3
+cost: M
+refs: [two-caps-flush-on-one-constant-plane-are-not-shown-identically-zero]
+---
+
+
+Filed by COINCIDE's `two-caps-flush-on-one-constant-plane-are-not-shown-identically-zero` lane, 2026-12-21, from a measured replay.
+
+## Finding
+
+Two planar faces on one plane, one of them bounded by a circle (a pin's start cap flush with a plate's, `crates/editor-core/tests/two_caps_flush_on_one_plane.rs`), replayed with every variable a symbol. The kernel's verdict (`topo::boolean::seated_pair_decided`) stands on three Zeros. The plane ladder's tilt and offset are `0` as forms and discharge. The gap over the faces (`geom_brep::plane_gap::FacesReach::sup`) does not. Its early form, rendered twelve atoms deep, is
+
+```text
+max(max(0, abs(abs(max(min(max(0, select(min(π − 2·abs(atan(1)), 0), 0, 0)),
+                           max(0, select(min(−abs(π) + π, 0), 0, 0))), 0)))),
+    abs(abs(max(min(max(0, select(min(π − 2·abs(atan(1)), 0), 0, 0)), …), 0))))
+```
+
+The circle's cover reads the gap through `geom::curves::boxes::ArcWindow::extent`, whose crest test is a `select_le_zero(crest, end)`. The gap's normal and offset are zero as forms, so both arms are the zero form. The `Select` door in `combine` (`crates/geom-core/src/sym.rs`, the `SymOp::Select` arm) folds only where A0 reads a constant rational decision or the decision read certifies its sign. Its own comment says a both-candidates-equal fold "would still have to prove the decision describable, and does not happen here". Here the decision is `min(π − π/2, 0)`, exactly `0`. A0 cannot read it as a rational, and the decision read declines a tie by design (`signed::read_decision`'s docs). So the atom stays, and every `max`/`abs` above it stays, around a form that is zero whichever arm is taken.
+
+## What is open
+
+Whether `select(d, x, x)` may fold to `x`. At `f64`, `select_le_zero(NaN, x, x)` is NaN (`crates/geom-core/src/real.rs`), so the fold changes the function where `d` is not describable. Whether that matters under E12's conditioning (a theorem only where the construction takes the decisions it took) is this program's call, which the code comment leaves open.
+
+The coincidence door no longer waits on this for planes. It reads two planes over their ball (`topo::boolean::seated_planes_over_ball`), whose bound is zero as a form wherever the carriers are. Any other reading of a quantity through an arc's crests that a door asks the tier about meets the same atom: a margin read over a curved region whose function vanishes identically.

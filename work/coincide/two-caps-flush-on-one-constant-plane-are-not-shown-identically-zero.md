@@ -2,11 +2,13 @@
 id: two-caps-flush-on-one-constant-plane-are-not-shown-identically-zero
 kind: issue
 title: a pin subtracted flush with a plate's bottom leaves the two caps on the constant plane z = 0 'not shown identically zero': measure the plain case, then through a pattern
-status: open
+status: closed
 opened: 2026-12-13
+closed: 2026-12-21
 priority: P1
 cost: M
-refs: [a-row-of-holes-lights-the-checks, a-seat-between-two-constructions-of-one-carrier-is-unproven]
+refs: [a-row-of-holes-lights-the-checks, a-seat-between-two-constructions-of-one-carrier-is-unproven, a-select-whose-two-arms-are-one-form-keeps-its-atom]
+branch: coincide/flush-caps-on-one-plane
 ---
 
 
@@ -45,3 +47,23 @@ Report each case's `Undischarged` arm and the residual's form.
 ## Priority and cost
 
 P1. It blocks the recommendation on `a-row-of-holes-lights-the-checks` (P1, design): whether a correct row of holes raises cautions cannot be settled while the door may be failing to prove a trivially true row. A blocker takes the band of what waits on it (`work/README.md`, Priority). M: one measurement test with two cases, and a fix whose site is one of two named candidates. It goes to H if the cause is the replay's frame algebra for families in general.
+
+## Measured (2026-12-21)
+
+The GUI drive, re-run on main at `e91a1a51a3` (`crates/viewer/examples/drive.rs`, the script above, fused): `checks: 1 warning, 8 cautions, 1 note`, the same eight cautions. The saved document is two free extrudes (a 10 mm rectangle 3 mm deep and a 1 mm circle at x = −3 mm 10 mm long), the pattern a `Place` into the pin's own space whose bundle is `k·pitch` on the x slide and the constant `0` on every other freedom, its `Union`, the union's identity `Place` into the plate's space, and the subtract. No value moves either cap's plane.
+
+The design review's repro, `crates/editor-core/tests/two_caps_flush_on_one_plane.rs`, before the fix:
+
+1. **The plain case is unproven**, with no pattern: the pin stood in the plate's space and subtracted reads `SameOriented PlaneLadder unproven/Numeric/OneConstruction`, `Undischarged::Otherwise`. So the defect is the replay's reading of two constructions on one constant plane, not the family's frame.
+2. The fused row (four plane rows) and one member stood alone (one) read the same.
+
+Neither candidate cause. The kernel's verdict stands on three Zeros. The plane ladder's tilt and offset are `0` as forms and discharge. The third is the gap over the faces' boundaries (`geom_brep::plane_gap::FacesReach::sup`), read over the pin's circular rim through `ArcWindow::extent`'s crest test. Its form is a nest of `max` and `abs` around `select(min(π − 2·abs(atan(1)), 0), 0, 0)`: both arms the zero form, the decision exactly zero. The tier keeps such a `Select` as an atom (filed on DECIDE as `a-select-whose-two-arms-are-one-form-keeps-its-atom`). The row's own margin (`prove_row`'s second rung) carries the same bound. A polygon's boundary is read as points, so two rectangles flush prove (`g_ring_closure_measure::flush_tops_sharing_one_long_span_are_proven_at_every_length`), and a circle's rim does not.
+
+## Closed
+
+The door reads two planes whose verdict over their faces does not discharge over the ball enclosing them as well: `topo::boolean::seated_planes_over_ball`, the same ladder with no face read (`geom_brep::carrier_eq::pair_door_reading`). Its bound `‖n₁ × n₂‖·R + |e|` is zero as a form wherever the two carriers are one plane as forms, which is a theorem that they are one plane at every value. `replay::carrier_verdict` tries it only for a plane pair whose kernel verdict over the faces is left. All the flush cap rows of the repro prove (`CarrierVerdict`). The drive's four member-3 cautions stay: member 3 grazes the plate's side wall at the current values, which is item 4 and `the-pattern-tool-asks-nothing`, not this row.
+
+Pinned by `two_caps_flush_on_one_plane::a_pins_cap_flush_with_a_plates_proves_one_carrier` (the plain case, every row) and `two_caps_flush_on_one_plane::a_row_of_pins_flush_with_a_plate_proves_each_cap_one_carrier` (fused and one member), both red before the change. Both are in the slow set.
+
+Sweep: the symbolic readers of a plane pair's verdict (`seated_pair_decided`, `carrier_pair_decided`, `pair_door_reading_over`, `FacesReach`, every `deferred::discharge` site in `editor-core`) and the door's tests asserting a plane row unproven. The hit list and dispositions are in the PR body.
+
