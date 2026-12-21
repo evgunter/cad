@@ -5183,3 +5183,8 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
 - Row closed on the PR branch.
 - Impl and -4 archived; unsubscribed from the PR.
 - The second-reviewer record notes that this unit records no row.
+**2026-12-21 20:25Z — PR 9698 lands.**
+- Delta read by -4 at 2e052a2300: APPROVE, no MAJOR or MINOR. Every mutant (A, B, C, M3) reds its rows; the refactor is behaviour-preserving.
+- Its NOTE: mutant C (`uncovered` zeroed) is caught only by an Interval row in the slow set, so the nightly catches it and the PR gate does not. That gap predates this pass and was accepted.
+- Row `a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it` closed.
+- No experiment row: reviews were dispatched during the Fable outage (protocol clause 12).
