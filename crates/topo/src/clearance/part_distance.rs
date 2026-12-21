@@ -2530,9 +2530,9 @@ mod rows {
     ///   over it at `y = 0.3`, passing `0.1` over the edge `y = 0`, both
     ///   ends outside it at `y = −0.1`: its chord's feet are one point
     ///   off the face. Red where a curved part is read by its chord.
-    /// - on a unit cylinder's wall trimmed to `z ∈ [0.25, 1]` (all but
-    ///   the azimuths within a radian of `+x`), a segment tangent to it
-    ///   half a band out at `−x`, `z = 0.5`: its projection onto
+    /// - on a unit cylinder's wall trimmed to `z ∈ [0.25, 1]` and the
+    ///   azimuths within a radian of `+x`, a segment tangent to it half a
+    ///   band out at `+x`, `z = 0.5`: its projection onto
     ///   the plane through the frame's origin square to the axis lies on
     ///   the wall below the face. Red where a curved face is read by a
     ///   plane's projection.
@@ -2589,10 +2589,10 @@ mod rows {
             None,
             (-1.0, 1.0),
             (0.25, 1.0),
-            geom_brep::FaceSense::ALONG,
+            geom_brep::FaceSense::AGAINST,
             tol,
         );
-        let (line, span) = exact_segment([-1.0 - 0.5 * b, -0.1, 0.5], [-1.0 - 0.5 * b, 0.1, 0.5]);
+        let (line, span) = exact_segment([1.0 + 0.5 * b, -0.1, 0.5], [1.0 + 0.5 * b, 0.1, 0.5]);
         got.push((
             "tangent to a cylinder's wall",
             read(&sheet, wall, None, &PartAt::Edge(&line, span)),
@@ -2638,6 +2638,31 @@ mod rows {
             });
             assert!(matches!(got, Some(Read::Clear)), "{what}: {got:?}");
         }
+    }
+
+    /// **The projection is not read where the trim distance is inside
+    /// the band** (`by_projection`, asked alone through the engine's
+    /// region door): on the described cube's top face, a segment in its
+    /// plane 3ε outside its edge `y = 0`, its trim distance read as `3ε`.
+    /// Its feet are decided off the face past the stop's error, so a
+    /// projection read without its premise would clear a part 3ε from
+    /// the face. The asks never hand it one: a boundary whose distance is
+    /// inside the band reads `InBand` before the projection is asked (the
+    /// row `the_projection_clears_only_what_its_premises_hold` reads the
+    /// same part whole). Red where the projection does not check the
+    /// premise itself.
+    #[test]
+    fn the_projection_is_not_read_where_the_trim_distance_is_inside_the_band() {
+        use crate::injective::near_run::PartAt;
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let eps = band.zero();
+        let (cube, top) = cube_top(tol);
+        let (line, span) = exact_segment([0.2, -3.0 * eps, 1.0], [0.8, -3.0 * eps, 1.0]);
+        let got = on_body(&cube, top, None, band, |w, _, regions| {
+            super::by_projection(&PartAt::Edge(&line, span), w, 3.0 * eps, regions, band)
+        });
+        assert!(got.is_none(), "3 eps outside: {got:?}");
     }
 
     /// **The wholeness search finds the point over a hole**: a plateau
