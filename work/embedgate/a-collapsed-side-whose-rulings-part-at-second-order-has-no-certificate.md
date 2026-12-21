@@ -49,7 +49,7 @@ Write `h(r) = S_t(0, r)` for the heading the chart leaves the side along, and `g
 
 **Where Taylor holds.** Both readings expand in `t` from the side. So they are asked only where the rectangle grown to the side ([`blown_jet`]'s growth) lies in the knot span next to the side along `t`, where `S_t` and `S_tr` are smooth. Along `r` the hulls may span knots: every expansion is along `t` at fixed `r`, and every average along `r` is of a piecewise-smooth function.
 
-**The hulls.** The second and third partials are hulled over the grown rectangle by the interval jets the chart already has: `NurbsSurface::ders` (`S_tt`) and `NurbsSurface::ders3` (`S_ttr`) at the rectangle's two intervals. They hull every knot cell the rectangle meets. They are wider than `rect_jet`'s restricted net, but they narrow with the cell. A tighter restricted-net hull of the second partials is an optimisation and not needed for soundness.
+**The hulls.** The interval evaluation `NurbsSurface::ders` at the rectangle's intervals does not narrow enough to read: on an exact fixture it hulled `S_tt`'s first coordinate to `[−20, 19]`, and `h` to `[0.6, 1.67]`. So the second partials are read off the restricted second-order nets that SSI already builds (`cell_second_net`), through `geom_brep::ssi::enclose::rect_second_jet`, which is `NurbsBoxes::jet` at `JetOrder::Second`. It hulls every knot cell the rectangle meets and narrows with it. `h` is read there over a window of no width on the side line. Reading 2's `S_ttr` needs a third-order net, which is not built yet.
 
 ### 1. Two cells that do not meet: parted by a plane at order two (`parted_at_collapse_two`)
 
