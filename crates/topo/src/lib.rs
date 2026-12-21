@@ -209,6 +209,8 @@ pub(crate) mod order_two;
 #[cfg(test)]
 mod polyhedron_by_euler_ops;
 pub(crate) mod region;
+#[cfg(test)]
+mod rest_rows;
 mod rim_wedge;
 pub(crate) mod ruled_region;
 pub mod solid_contain;
