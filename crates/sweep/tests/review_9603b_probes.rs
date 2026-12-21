@@ -340,7 +340,7 @@ fn review_9603b_other_side_flipped_small() {
 
 fn tip(apex_y: f64) -> Vec<Pose> {
     let mut v = Vec::new();
-    for d in [1e-2, 1e-3, 1e-4, 3e-5, 1e-5, 3e-6, 1e-6] {
+    for d in [3e-7, 1e-7, 3e-8, 1e-8, 3e-9] {
         for w in [0.1, 0.3, 0.5] {
             for off in [0.0, 0.5, -0.5, 0.9, -0.9] {
                 // a frustum whose near rim stands `d` along the axis past its apex
