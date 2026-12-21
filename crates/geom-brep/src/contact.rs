@@ -1112,6 +1112,10 @@ fn conic_piece<T: Decide>(
     (Homogeneous { x, q, d }, ParamMap::HalfAngle(c, tau))
 }
 
+/// One knot span of a spline carrier: its homogeneous row and the map
+/// from its own parameter to the carrier's.
+type SpanPiece<T> = (Homogeneous<T>, ParamMap<T>);
+
 /// **A spline carrier over `(t0, t1)`, one piece per knot span the edge
 /// reaches past the band**: each span's homogeneous point `x` and weight
 /// `q` in Bernstein form, by the blossom
@@ -1127,7 +1131,7 @@ fn nurbs_pieces<T: Decide>(
     curve: &geom::NurbsCurve3<T>,
     (ua, ub): (T, T),
     band: Band,
-) -> Result<Option<Vec<(Homogeneous<T>, ParamMap<T>)>>, Indeterminate> {
+) -> Result<Option<Vec<SpanPiece<T>>>, Indeterminate> {
     use geom_core::Sign;
     let place = |x: T| crate::dihedral::decide("contact_row_span", Margin::of(x), band);
     if place(ub - ua)? != Sign::Positive {
