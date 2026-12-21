@@ -751,3 +751,7 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - 2026-12-21 11:00Z: PR 9732 (k_stats doc links) merged into the gate. Gate lint is fully green on it.
 - 2026-12-21 11:10Z: PR 9721 (the ¾ stop in where_it_meets; the VertexAloneSplits cap at 1024, sized from a probe of 21,111 fast tests) is with two Opus reviewers. The second-order collapsed-side spec is in its row (2756e41585). Reading 1 is DESIGN's order-two depth verbatim and is being built now. Reading 2 (a fold radius ρ conceded within ε) and the RulingsWithinBand gate wait for an Opus review now and a Fable review at about 14:00Z. If ρ is a new concession, it goes to Ev.
 - 2026-12-21 11:25Z: 9721's reviews found it sound, but the per-walk split count was a second bound on work, against the 9475 clause (DESIGN.md:2529), and it would refuse faceted bodies with many benign pairs. Re-ruled: a per-pair depth cap. It is a Budgets field checked in Walk::split, refuses Budget{VertexAloneDepth}, and is sized at three ε. The ¾ stop fires only near the floor. MUST: rows that pin the stop. The tracker and nextest notes get updated.
+- 2026-12-21 14:20Z: design forks dispatched per the protocol at e4f7f90fbdb, with blinding on analysis/design-fork/vertex-alone-coincidence and analysis/design-fork/early-band-refusals.
+  - Fork 1 (the vertex-alone coincidence): two designers.
+  - Fork 2 (the early-band-refusal class): three designers, by the draw.
+  - Also dispatched: a Fable weighing of the second-order spec, beside the Opus one.
