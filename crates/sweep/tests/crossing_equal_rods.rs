@@ -20,21 +20,17 @@
 //! edge-plane lane rather than the parallel pair's radical plane. That
 //! lane copies its edge on the edge's own side, the ellipse's own curve.
 //! Past the copy, at every spin pinned, every op builds a sound body at
-//! its closed form, the walls' own section riding the carried lane. Above
-//! ε = 1e-12 the certified enclosure is wider than `differential`'s
-//! budget (to `1.1e-5` m³ at ε = 1e-9, `5.7e-5` at 1e-6), so it is
-//! judged against [`PAD_CEILING`]. An op that refuses `UnpairedLooseEnds`
-//! (`honejoin/the-edge-plane-lane-copies-no-ellipse-edge`), as every op
-//! off spins `(0, 0)` did under the retired bisector lane, moves the
-//! pins.
+//! its closed form, the walls' own section riding the carried lane, held
+//! to the narrowest enclosure a measurement at ε can certify
+//! ([`pad_ceiling`]).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI};
 
-use crate::common::differential::{VOLUME_PAD_BUDGET, Verdict, judged_within, outcome};
+use crate::common::differential::{VOLUME_PAD_BUDGET, Verdict, judged_within};
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::test_support::{brick, finished};
-use topo::{AtRestBody, BooleanError, BooleanResult, JoinError};
+use topo::{AtRestBody, BooleanError, BooleanResult};
 
 /// A rod of radius 1 about `z` over `z ∈ [z0, z1]`, spun `spin` about
 /// `z`.
@@ -98,52 +94,30 @@ fn shared(x0: f64) -> f64 {
     f(1.0) - f(x0)
 }
 
-/// How one op ends past the edge-plane lane's copy of `A`'s ellipse
-/// edge.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Ending {
-    /// A body `differential` judges `SOUND` against an enclosure no
-    /// wider than [`PAD_CEILING`].
-    Builds,
-    /// The join's loose ends left unpaired.
-    LooseEnds,
-}
-
-/// The lines of the six ops at `(spin A, spin B, x0)` that do not end
-/// as `want`, each with what it did against its closed form.
-fn not_ending((sa, sb, x0): (f64, f64, f64), want: Ending) -> Vec<String> {
+/// The lines of the six ops at `(spin A, spin B, x0)` that do not build
+/// a sound body at their closed form ([`held`]).
+fn not_building((sa, sb, x0): (f64, f64, f64)) -> Vec<String> {
     let tol = Tol::witness();
     let (a, b) = (mitred(sa), crossing(sb, x0));
     let (va, vb, s) = (3.0 * PI, (3.0 - x0) * PI, shared(x0));
-    let mut lines = Vec::new();
-    for (op, r, volume) in [
+    [
         ("A ∪ B", topo::union(&a, &b, tol), va + vb - s),
         ("B ∪ A", topo::union(&b, &a, tol), va + vb - s),
         ("A ∩ B", topo::intersect(&a, &b, tol), s),
         ("B ∩ A", topo::intersect(&b, &a, tol), s),
         ("A ∖ B", topo::subtract(&a, &b, tol), va - s),
         ("B ∖ A", topo::subtract(&b, &a, tol), vb - s),
-    ] {
-        let loose = matches!(
-            &r,
-            Err(BooleanError::Join(j)) if matches!(j.error(), JoinError::UnpairedLooseEnds { .. })
-        );
-        let (ending, line) = if loose {
-            (Some(Ending::LooseEnds), outcome(r, volume, tol))
-        } else {
-            let j = judged_within(r, Some(volume), tol, PAD_CEILING);
-            (
-                (j.verdict == Verdict::Sound).then_some(Ending::Builds),
-                j.line,
-            )
-        };
-        if ending != Some(want) {
-            lines.push(format!(
-                "spins ({sa}, {sb}), B from x = {x0} | {op} | {line}"
-            ));
-        }
-    }
-    lines
+    ]
+    .into_iter()
+    .filter_map(|(op, r, want)| {
+        held(
+            &format!("spins ({sa}, {sb}), B from x = {x0} | {op}"),
+            r,
+            want,
+            tol,
+        )
+    })
+    .collect()
 }
 
 /// **The crossing pair is not read as parallel**: at the row's pose
@@ -153,7 +127,7 @@ fn not_ending((sa, sb, x0): (f64, f64, f64), want: Ending) -> Vec<String> {
 /// that refuses moves this pin.
 #[test]
 fn crossing_rods_build_past_the_ellipse_edge_copy() {
-    let moved = not_ending((0.4, 0.3, 0.2), Ending::Builds);
+    let moved = not_building((0.4, 0.3, 0.2));
     assert!(
         moved.is_empty(),
         "every op builds at its closed form\n{}",
@@ -166,14 +140,10 @@ fn crossing_rods_build_past_the_ellipse_edge_copy() {
 /// `x = 0.5`: every op builds.
 #[test]
 fn crossing_rods_build_past_the_ellipse_edge_copy_at_every_spin() {
-    let moved: Vec<String> = [
-        ((1.0, -0.7, 0.2), Ending::Builds),
-        ((0.0, 0.0, 0.2), Ending::Builds),
-        ((0.4, 0.3, 0.5), Ending::Builds),
-    ]
-    .into_iter()
-    .flat_map(|(pose, want)| not_ending(pose, want))
-    .collect();
+    let moved: Vec<String> = [(1.0, -0.7, 0.2), (0.0, 0.0, 0.2), (0.4, 0.3, 0.5)]
+        .into_iter()
+        .flat_map(not_building)
+        .collect();
     assert!(
         moved.is_empty(),
         "each pose builds at its closed form\n{}",
@@ -214,56 +184,33 @@ fn the_shared_closed_form_agrees_with_a_slicing() {
     }
 }
 
-/// The widest certified volume enclosure (`volume_pad`, m³) these
-/// bodies are judged against at any ε the suite runs, in place of
-/// `differential::VOLUME_PAD_BUDGET`, which they do not meet above
-/// ε = 1e-12: measured at review of PR 5940 (2026-10-28) at most
-/// `5.7e-5` for the rods and `4.3e-4` for the halves (ε = 1e-6),
-/// `1.1e-5` and `6.6e-6` at 1e-9.
-const PAD_CEILING: f64 = 1e-3;
+/// An upper bound on the surface area (m²) of any body built here: a
+/// result's boundary lies on its operands', and `A` (wall `6π`, mitre
+/// ellipse `π√2`, cap `π`) with `B` from `x = 0.2` (wall `5.6π`, caps
+/// `2π`) come to 50.3, the rod's two halves to 52.9.
+const AREA: f64 = 53.0;
 
-/// How far the enclosure's midpoint may sit from the closed form, m³:
-/// measured at review at most `1.4e-6` (the rods' intersection, ε =
-/// 1e-6) and under `1e-7` everywhere else.
-const MIDPOINT: f64 = 1e-5;
+/// **The narrowest certified volume half-width (m³) a body here is
+/// held to at `tol`**: `differential::VOLUME_PAD_BUDGET`, or where ε is
+/// too coarse for any measurement to reach it, `ε·AREA/2`. A measurement
+/// at resolution `len` is at most `len·A/2` wide over a surface of area
+/// `A` (`differential::resolution_pad`'s reading), and the finest
+/// resolution `differential` asks is ε, so at ε = 1e-6 the half-width
+/// meets no tighter bound (measured to `1.5e-5` there).
+fn pad_ceiling(tol: Tol) -> f64 {
+    VOLUME_PAD_BUDGET.max(tol.eps() * AREA / 2.0)
+}
 
-/// `r` judged `SOUND` against [`PAD_CEILING`], its enclosure's midpoint
-/// within [`MIDPOINT`] of `want`, and at ε ≤ 1e-12 its enclosure within
-/// `differential`'s own budget. The failing line otherwise.
+/// `r` judged `SOUND` against [`pad_ceiling`]. The failing line,
+/// headed `what`, otherwise.
 fn held(
     what: &str,
     r: Result<BooleanResult<f64>, BooleanError>,
     want: f64,
     tol: Tol,
 ) -> Option<String> {
-    let j = judged_within(r, Some(want), tol, PAD_CEILING);
-    let midpoint = j.volume.is_some_and(|v| (v - want).abs() <= MIDPOINT);
-    let tight = tol.eps() > 1e-12 || j.pad.is_some_and(|pad| pad <= VOLUME_PAD_BUDGET);
-    (!(j.verdict == Verdict::Sound && midpoint && tight)).then(|| format!("{what} | {}", j.line))
-}
-
-/// **At spins `(0, 0)` the six ops hold their closed forms to a
-/// bounded enclosure** (review of PR 5940): what
-/// [`crossing_rods_build_past_the_ellipse_edge_copy_at_every_spin`] reads
-/// as `Builds`, held here to [`MIDPOINT`] as well.
-#[test]
-fn crossing_rods_at_rest_spins_hold_a_bounded_enclosure() {
-    let tol = Tol::witness();
-    let x0 = 0.2;
-    let (a, b) = (mitred(0.0), crossing(0.0, x0));
-    let (va, vb, s) = (3.0 * PI, (3.0 - x0) * PI, shared(x0));
-    let bad: Vec<String> = [
-        ("A ∪ B", topo::union(&a, &b, tol), va + vb - s),
-        ("B ∪ A", topo::union(&b, &a, tol), va + vb - s),
-        ("A ∩ B", topo::intersect(&a, &b, tol), s),
-        ("B ∩ A", topo::intersect(&b, &a, tol), s),
-        ("A ∖ B", topo::subtract(&a, &b, tol), va - s),
-        ("B ∖ A", topo::subtract(&b, &a, tol), vb - s),
-    ]
-    .into_iter()
-    .filter_map(|(op, r, want)| held(op, r, want, tol))
-    .collect();
-    assert!(bad.is_empty(), "{}", bad.join("\n"));
+    let j = judged_within(r, Some(want), tol, pad_ceiling(tol));
+    (j.verdict != Verdict::Sound).then(|| format!("{what} | {}", j.line))
 }
 
 /// **The rod cut by `z = x` and glued back is the rod** (review of PR
