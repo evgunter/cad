@@ -17,7 +17,7 @@ the BOXFINISH orchestrator's ruling: a verdict that depends on the machine is a 
 pins a refusal: the filleted box at `Sym<Interval>` over its analyzed box refuses at its finish,
 `VolumeUncomputable` at `props_chart_junction_closed`.
 
-**What it reads, by machine, at main `8e57f74293`** (and at PR 9719's head `ab452380ec`):
+**What it reads, by machine, at main `8e57f74293`** (and at PR 9719's heads `ab452380ec` and `5255664810`, where both of its reviewers reproduced the red in their containers):
 
 - In a Claude Code cloud container, the box finishes and its top reads eight stored tangents:
   `Ok([(Outer, [(Tangent, Stored) × 8])])`. The row is red there. It was measured three times:

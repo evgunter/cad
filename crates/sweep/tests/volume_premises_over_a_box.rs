@@ -180,8 +180,11 @@ fn ceiling(wall: Wall) -> f64 {
 /// **A curved wall over a box wider than the band finishes its volume
 /// role walk at the symbolic box scalar, and the volume it reads holds
 /// every member's**: a seamless cylinder and a torus of boxed radius, a
-/// sphere of boxed position, each against the same body at `f64` at the
-/// box's two ends and its middle.
+/// sphere of boxed position, each read at the box's two ends and its
+/// middle. A member's volume is its closed form ([`exact`]: the drum
+/// `π p²`, the torus `4π² p²`, the half ball `(2/3)π R³` at every
+/// position), and it lies in the box's bracket and in the member's own
+/// `f64` one.
 ///
 /// Each fixture is one the closed form run again refuses, which the row
 /// reads first (`closed_form_reads`), so it cannot pass on a body the
@@ -192,23 +195,27 @@ fn ceiling(wall: Wall) -> f64 {
 /// Red where every scalar reads the re-derivation (the closed form run
 /// again over the lifted geometry): the walk refuses
 /// `VolumeUncomputable` at `props_rim_fit` `[-0.1, 0.1]` on the
-/// cylinder.
+/// cylinder. Red too where the box's bracket drops a member's volume:
+/// a sum that is not an enclosure, or a quadrature bracket read end by
+/// end where its hull is meant.
 #[test]
 fn a_boxed_curved_wall_reads_a_volume_that_holds_every_members() {
     let tol = Tol::witness();
     for wall in WALLS {
         let n = nominal(wall);
-        let members: Vec<(f64, f64)> = [n - HALF, n, n + HALF]
-            .into_iter()
-            .map(|p| {
-                let (body, hits) = fixture::<f64>(wall, p, tol);
-                assert!(hits > 0, "{wall:?}: the member's table restated nothing");
-                let (role, volume) = volume_role_reading(&body, tol)
-                    .unwrap_or_else(|e| panic!("{wall:?} at f64 {p}: {e:?}"));
-                assert_eq!(role, Some(topo::ShellRole::Outer), "{wall:?} at f64 {p}");
-                volume
-            })
-            .collect();
+        let members = [n - HALF, n, n + HALF];
+        for p in members {
+            let (body, hits) = fixture::<f64>(wall, p, tol);
+            assert!(hits > 0, "{wall:?}: the member's table restated nothing");
+            let (role, (m_lo, m_hi)) = volume_role_reading(&body, tol)
+                .unwrap_or_else(|e| panic!("{wall:?} at f64 {p}: {e:?}"));
+            assert_eq!(role, Some(topo::ShellRole::Outer), "{wall:?} at f64 {p}");
+            let v = exact(wall, p);
+            assert!(
+                m_lo <= v + slack(v) && v - slack(v) <= m_hi,
+                "{wall:?} at f64 {p}: [{m_lo}, {m_hi}] misses its exact volume {v}"
+            );
+        }
         boxed(|param| {
             let (body, hits) = fixture::<Boxed>(wall, param("boxed", n - HALF, n + HALF), tol);
             assert!(hits > 0, "{wall:?}: the box's table restated nothing");
@@ -229,19 +236,32 @@ fn a_boxed_curved_wall_reads_a_volume_that_holds_every_members() {
                 "{wall:?}: the box's volume [{lo}, {hi}] is wider than {}",
                 ceiling(wall)
             );
-            // Each member's volume lies in its own bracket and in the
-            // box's, so the two meet; neither need hold the other, since
-            // a member's bracket is the re-derivation's outward reading
-            // of one body and the box's is its walk's own sum.
-            for (member, &(m_lo, m_hi)) in members.iter().enumerate() {
+            for p in members {
+                let v = exact(wall, p);
                 assert!(
-                    lo <= m_hi && m_lo <= hi,
-                    "{wall:?}: the box's volume [{lo}, {hi}] misses member {member}'s \
-                     [{m_lo}, {m_hi}]"
+                    lo <= v + slack(v) && v - slack(v) <= hi,
+                    "{wall:?}: the box's volume [{lo}, {hi}] misses member {p}'s exact {v}"
                 );
             }
         });
     }
+}
+
+/// The exact volume of `wall`'s member at `p`: the drum `π p²` (height
+/// 1), the torus `4π² p²` (a circle of radius `p` about a centre 2 from
+/// the axis), the half ball `(2/3)π R³` wherever it sits.
+fn exact(wall: Wall, p: f64) -> f64 {
+    use core::f64::consts::PI;
+    match wall {
+        Wall::Cylinder => PI * p * p,
+        Wall::Torus => 4.0 * PI * PI * p * p,
+        Wall::Sphere => 2.0 / 3.0 * PI * R * R * R,
+    }
+}
+
+/// The few ulps [`exact`]'s own `f64` arithmetic may be off by.
+fn slack(v: f64) -> f64 {
+    1e-13 * v.abs()
 }
 
 /// **Over a box the drum's volume is its walk's own sum**, read at the
@@ -572,53 +592,4 @@ fn a_rim_that_fits_only_at_the_nominal_is_not_accepted_over_a_box() {
             "refused, but not as an open props_rim_fit: {text}"
         );
     });
-}
-
-/// **The volume a wall's box reads holds every member's exact volume**,
-/// the stronger true half of the row above, whose members' brackets
-/// only meet the box's: the drum `π p²` (height 1), the torus
-/// `4π² p²` (a circle of radius `p` about a centre 2 from the axis),
-/// and the half ball `(2/3)π R³`, which is the same at every position
-/// `p`. Each member's exact volume lies in the box's bracket, and in the
-/// member's own `f64` bracket.
-///
-/// Red where a box scalar's bracket drops a member's volume: the box's
-/// read narrower than its range (a sum that is not an enclosure, or a
-/// quadrature bracket read end by end where its hull is meant).
-#[test]
-fn a_boxed_walls_volume_holds_every_members_exact_volume() {
-    use core::f64::consts::PI;
-    let tol = Tol::witness();
-    let exact = |wall: Wall, p: f64| match wall {
-        Wall::Cylinder => PI * p * p,
-        Wall::Torus => 4.0 * PI * PI * p * p,
-        Wall::Sphere => 2.0 / 3.0 * PI * R * R * R,
-    };
-    for wall in WALLS {
-        let n = nominal(wall);
-        let ps = [n - HALF, n, n + HALF];
-        let slack = |v: f64| 1e-13 * v.abs();
-        for p in ps {
-            let (body, _) = fixture::<f64>(wall, p, tol);
-            let (_, (m_lo, m_hi)) = volume_role_reading(&body, tol).unwrap();
-            let v = exact(wall, p);
-            println!("{wall:?} f64 {p}: [{m_lo}, {m_hi}] exact {v}");
-            assert!(
-                m_lo <= v + slack(v) && v - slack(v) <= m_hi,
-                "{wall:?} at {p}: [{m_lo}, {m_hi}] misses {v}"
-            );
-        }
-        boxed(|param| {
-            let (body, _) = fixture::<Boxed>(wall, param("boxed", n - HALF, n + HALF), tol);
-            let (_, (lo, hi)) = volume_role_reading(&body, tol).unwrap();
-            println!("{wall:?} box: [{lo}, {hi}]");
-            for p in ps {
-                let v = exact(wall, p);
-                assert!(
-                    lo <= v + slack(v) && v - slack(v) <= hi,
-                    "{wall:?}: the box's [{lo}, {hi}] misses member {p}'s exact {v}"
-                );
-            }
-        });
-    }
 }

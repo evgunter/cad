@@ -78,10 +78,12 @@ use crate::validate::ValidationError;
 /// (`work/nearpoint/a-planar-face-sums-its-area-about-a-far-carrier-origin`),
 /// however small the body.
 ///
-/// **The rule for a reader:** a decision on a zero-pad value re-derives
-/// it (`certify_role`: the body's interval re-derivation, or a stated
-/// bound on its rounding where there is no lane), or decides on an
-/// enclosure of it. It never takes a zero pad as exactness.
+/// **The rule for a reader:** at a scalar that rounds, a decision on a
+/// zero-pad value re-derives it (`certify_role`: the body's interval
+/// re-derivation, or a stated bound on its rounding where there is no
+/// lane), or decides on an enclosure of it. It never takes a zero pad as
+/// exactness. At a scalar whose sums are enclosures the value is itself
+/// an enclosure, and is read as one ([`Round::certify`]).
 #[derive(Clone, Copy, Debug)]
 pub struct MassProperties<T: Real> {
     /// The **signed** enclosed volume by the divergence theorem —
@@ -111,42 +113,34 @@ impl<T: Real> MassProperties<T> {
     /// # The ends are RECONSTRUCTED, and what that costs
     ///
     /// The stored form is a midpoint and a half-width
-    /// (`quad_lane::mid_pad`), so neither end here is interval arithmetic
-    /// interval's own endpoint: each is two `f64` roundings away from
-    /// it (the halving that built the pair, and this arithmetic). The
-    /// LOWER end is the one that now decides an ACCEPTANCE — check 7
-    /// passes on a definitely-positive `volume_lo` — so a
-    /// reconstruction that landed above the true lower end would err
-    /// toward admitting, which is the direction that matters and the
-    /// direction that did not exist before that exit did.
+    /// (`quad_lane::mid_pad`), the half-width rounded up from both of the
+    /// enclosure's ends, so `midpoint ± half-width` holds the enclosure.
+    /// What the ends here are worth then depends on the scalar's sums.
     ///
-    /// **What the ends are off by, and what reads them.** Three
-    /// roundings stand between them and the sum they stand for:
-    ///
-    /// - the fold's (`fold_runs`): `volume` is the faces' flux terms
-    ///   summed at the walk's scalar, round to nearest, so off by up to
+    /// - **At a scalar whose sums are enclosures** (`Interval`,
+    ///   `Sym<Interval>`), the fold (`fold_runs`) is interval arithmetic,
+    ///   the pads and their sum and third are rounded up, and this
+    ///   reconstruction rounds outward: the ends are a certified
+    ///   enclosure of the faces' sum. **Check 7 reads them there**, as
+    ///   one value, their hull ([`Round::certify`]).
+    /// - **At a scalar that rounds** (`f64`), `volume` is the faces' flux
+    ///   terms summed round to nearest, so off by up to
     ///   `≈ (n − 1)·u·Σ_f |flux_f| / 3` over `n` faces. That scales with
     ///   the terms, not with `|volume|`: a body at distance `D` from the
     ///   origin has `Σ_f |flux_f| ≈ D·A`, so its fold error is
     ///   `≈ n·u·D·A/3` however small its volume. Against check 7's
     ///   threshold `volume_lo / surface_area ≥ K·ε` it reaches the band
     ///   at `D ≈ 3·K·ε / (n·u)`: `≈ 10⁷ m` for ten faces at `ε = 10⁻⁹`,
-    ///   `K = 10`, and proportionally nearer for more;
-    /// - the pads': each face's half-width is its enclosure's rounded to
-    ///   nearest (`quad_lane::mid_pad`), and their sum, and its third,
-    ///   are rounded up, so the pad stands for no less than the faces'
-    ///   half-widths summed;
-    /// - this reconstruction's: a few ulps of `|volume|`.
+    ///   `K = 10`, and proportionally nearer for more. This
+    ///   reconstruction adds a few ulps of `|volume|`. The pads cover the
+    ///   quadrature, not the fold, so **no certified sign reads these
+    ///   ends there**: check 7 reads the round re-derived in interval
+    ///   arithmetic about a corner of the body (`rederive`), whose terms
+    ///   are the body's own size wherever it sits.
+    /// - **At a dual**, whose lane holds no values, these ends decide
+    ///   against a stated bound on their rounding ([`certify_role`]).
     ///
-    /// The pads cover the quadrature, not the fold, so these ends are
-    /// no certificate against the fold's rounding. **No certified sign
-    /// reads them**: check 7's certified read (`certify_role`) decides
-    /// off the walk's faces read as intervals about a corner of the body
-    /// (`rederive`: each re-derived, or a curved closed-form face's own
-    /// sum where the scalar's sums are enclosures), whose terms are the
-    /// body's own size wherever it sits, at every scalar that certifies;
-    /// these ends decide only at a dual, whose lane holds no values
-    /// ([`certify_role`]), and give a refusal its words.
+    /// Everywhere they give a refusal its words.
     ///
     /// The UPPER end's arithmetic is untouched and deliberately so:
     /// it is the end the +V refusal has always read, its rounding is
@@ -880,7 +874,7 @@ pub(crate) fn measure_to<'b, T: AtRestPolicy + geom_core::Bounds>(
 /// settles or stops in the band, or the question can refine no further.
 ///
 /// **A settlement is read as the scalar reads a volume's sign**
-/// ([`AtRestPolicy::VOLUME_SIGN`]). Where the scalar's sums are
+/// ([`volume_sign`]). Where the scalar's sums are
 /// enclosures, the walk's own settlement stands. Where they round, it is
 /// confirmed on the round re-derived in interval arithmetic
 /// ([`Round::interval_volume`]), whatever lane the walk was measured
@@ -915,8 +909,12 @@ fn deciding_walk<T: AtRestPolicy>(
                 }
                 Some(Ok(_)) => settle::Step::Refine,
                 Some(Err(source)) => return Ask::Decided(Err(source)),
-                None if T::VOLUME_SIGN == VolumeSignRead::OwnSum => settled,
-                None => step(round.props().enclosure()),
+                None => match volume_sign::<T>() {
+                    VolumeSignRead::OwnSum => settled,
+                    VolumeSignRead::Rederived | VolumeSignRead::AtBase => {
+                        step(round.props().enclosure())
+                    }
+                },
             },
             read => read,
         };
@@ -1530,17 +1528,17 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
     }
 }
 
-/// **What a volume's sign is read off at a scalar**
-/// ([`AtRestPolicy::VOLUME_SIGN`]).
-#[doc(hidden)]
+/// **What a volume's sign is read off at a scalar** ([`volume_sign`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum VolumeSignRead {
-    /// The role walk's own sum, through the scalar's own sign read (the
-    /// read door at `Sym<Interval>`): at a scalar whose sums are
-    /// enclosures (`Interval`, `Sym<Interval>`). Every decision on the
-    /// walk's path decided or refused, so the sum is interval arithmetic
-    /// along branches every member of the box takes, and it keeps what
-    /// the faces share, which a bracket of each coordinate drops.
+pub(crate) enum VolumeSignRead {
+    /// The role walk's own sum, through the scalar's own sign read: at a
+    /// scalar whose sums are enclosures (`Interval`, `Sym<Interval>`).
+    /// Every decision on the walk's path decided or refused, so the sum
+    /// is interval arithmetic along branches every member of the box
+    /// takes. Its value channel brackets each coordinate as the
+    /// re-derivation does, and is no tighter for it; what keeps a
+    /// parameter the faces share is the expression the symbolic tier
+    /// reads through the read door, which only the walk's own sum has.
     OwnSum,
     /// The walk's round re-derived in interval arithmetic ([`rederive`]):
     /// at a scalar that rounds (`f64`, `Sym<f64>`, a probe), whose sums
@@ -1552,12 +1550,59 @@ pub enum VolumeSignRead {
     AtBase,
 }
 
+/// **What a volume's sign is read off at scalar `T`**, read off the
+/// scalar's own facts, so no scalar can state one and be another: a
+/// scalar with no quadrature lane is a dual
+/// ([`AtRestPolicy::quad_lane`]: `None` is a dual's only answer), whose
+/// roles are its base's; otherwise its witness says whether its sums are
+/// enclosures ([`geom_core::Witness::Exact`]) or round.
+pub(crate) fn volume_sign<T: AtRestPolicy>() -> VolumeSignRead {
+    if T::quad_lane().is_none() {
+        return VolumeSignRead::AtBase;
+    }
+    match T::WITNESS {
+        geom_core::Witness::Exact => VolumeSignRead::OwnSum,
+        geom_core::Witness::Inexact => VolumeSignRead::Rederived,
+    }
+}
+
+/// **A walk's runs re-derived where the scalar reads its volume so**
+/// ([`VolumeSignRead::Rederived`], [`rederive`]); `None` at a scalar whose
+/// sums are enclosures, whose own sums are what a decision reads, and at
+/// a dual. The one home of the re-derivation's gate.
+fn rederived_round<T: AtRestPolicy>(
+    body: &Body<T>,
+    band: Band,
+    tol: Tol,
+    runs: &[FaceRun<T>],
+    tight: bool,
+) -> Option<Result<Rederived, MassPropsError>> {
+    match volume_sign::<T>() {
+        VolumeSignRead::Rederived => {
+            T::quad_lane().map(|lane| lane.rederive(body, band, tol, runs, tight))
+        }
+        VolumeSignRead::OwnSum | VolumeSignRead::AtBase => None,
+    }
+}
+
+/// **A certified read's role**, or why it has none: decided, poisoned,
+/// open (the enclosure's width is the body's, or the box's), or
+/// unresolved by `limit`, a limit of how the volume was measured.
+fn certified_of(read: RoleRead, limit: Option<SignLimit>) -> Certified {
+    match (read, limit) {
+        (RoleRead::Decided(role), _) => Certified::Role(role),
+        (RoleRead::Unread(unread), _) if unread.poisoned() => Certified::Poisoned(unread),
+        (RoleRead::Unread(unread), None) => Certified::Open(unread),
+        (RoleRead::Unread(unread), Some(limit)) => Certified::Unresolved(unread, limit),
+    }
+}
+
 /// **One round of a sign walk, as its `settle` reads it**: the walk's
 /// own sums, and, at a scalar that rounds, the same round re-derived in
 /// interval arithmetic.
 ///
 /// What certifies the round's sign is the scalar's
-/// ([`AtRestPolicy::VOLUME_SIGN`]). Where the scalar's sums are
+/// ([`volume_sign`]). Where the scalar's sums are
 /// enclosures, [`Self::reading`] is the certified value and
 /// [`Self::certify`] reads its sign through the scalar's own sign read.
 /// Where they round (at `f64` a closed-form face's flux and the fold
@@ -1593,18 +1638,12 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
     ///
     /// [`rederive`]'s.
     pub(crate) fn interval_volume(&self) -> Option<Result<(Interval, Interval), MassPropsError>> {
-        if T::VOLUME_SIGN != VolumeSignRead::Rederived {
-            return None;
-        }
-        let lane = T::quad_lane()?;
-        Some(
-            lane.rederive(self.body, self.band, self.tol, self.runs, true)
-                .map(|r| (r.volume, r.area)),
-        )
+        rederived_round(self.body, self.band, self.tol, self.runs, true)
+            .map(|r| r.map(|r| (r.volume, r.area)))
     }
 
     /// The role this round certifies, by the scalar's
-    /// ([`AtRestPolicy::VOLUME_SIGN`]), under `certified` wherever it
+    /// ([`volume_sign`]), under `certified` wherever it
     /// certifies: where its sums are enclosures, the sign of its own sum
     /// ([`read_sign`]); where they round, off the round's interval
     /// re-derivation through the scalar's own lane ([`certify_role`]). A
@@ -1613,37 +1652,38 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
     /// name. At a dual, whose lane holds no values, off its sums under
     /// `names`.
     pub(crate) fn certify(&self, names: RoleNames, certified: RoleNames) -> Certified {
-        if T::VOLUME_SIGN == VolumeSignRead::OwnSum {
-            // One check is one verdict at every scalar: a quadrature
-            // bracket is read as its hull, one value, as the re-derivation
-            // a scalar that rounds reads is.
-            let reading = match self.reading() {
-                SignReading::Bracket(e) => SignReading::exact(
-                    geom_core::SpanLocate::enclosure_hull(e.volume_lo, e.volume_hi),
-                    e.surface_area,
-                ),
-                exact @ SignReading::Exact { .. } => exact,
-            };
-            return match read_sign(reading, certified) {
-                RoleRead::Decided(role) => Certified::Role(role),
-                RoleRead::Unread(unread) if unread.poisoned() => Certified::Poisoned(unread),
-                // The sum is the certified value itself, so what holds
-                // zero is the body's, or the box's: no measurement limit.
-                RoleRead::Unread(unread) => Certified::Open(unread),
-            };
+        match volume_sign::<T>() {
+            VolumeSignRead::OwnSum => {
+                // A check is one verdict at every scalar, so a quadrature
+                // bracket is read as one value, its hull; a scalar that
+                // rounds reads one value too, the re-derivation. The
+                // bracket's pad is the quadrature's (or its region's
+                // carry's) width, a limit of the measurement; a sum with
+                // no pad is the certified value, whose width is the
+                // body's or the box's.
+                let (reading, limit) = match self.reading() {
+                    SignReading::Bracket(e) => (
+                        SignReading::exact(
+                            geom_core::SpanLocate::enclosure_hull(e.volume_lo, e.volume_hi),
+                            e.surface_area,
+                        ),
+                        Some(SignLimit::Quadrature),
+                    ),
+                    exact @ SignReading::Exact { .. } => (exact, None),
+                };
+                certified_of(read_sign(reading, certified), limit)
+            }
+            VolumeSignRead::Rederived | VolumeSignRead::AtBase => certify_role(
+                self.reading(),
+                |tight| {
+                    rederived_round(self.body, self.band, self.tol, self.runs, tight)
+                        .map(|r| r.map(|r| (SignReading::exact(r.volume, r.area), r.limit())))
+                },
+                || rounding_bound(self.body, self.runs),
+                names,
+                certified,
+            ),
         }
-        certify_role(
-            self.reading(),
-            |tight| {
-                T::quad_lane().map(|lane| {
-                    lane.rederive(self.body, self.band, self.tol, self.runs, tight)
-                        .map(|r| (SignReading::exact(r.volume, r.area), r.limit()))
-                })
-            },
-            || rounding_bound(self.body, self.runs),
-            names,
-            certified,
-        )
     }
 }
 
@@ -1916,12 +1956,7 @@ pub(crate) fn certify_role<T: Decide>(
     let read = |got: Option<IntervalRead>| {
         got.map(|got| match got {
             Err(source) => Certified::Refused(source),
-            Ok((exact, limit)) => match (read_sign(exact, certified), limit) {
-                (RoleRead::Decided(role), _) => Certified::Role(role),
-                (RoleRead::Unread(unread), _) if unread.poisoned() => Certified::Poisoned(unread),
-                (RoleRead::Unread(unread), None) => Certified::Open(unread),
-                (RoleRead::Unread(unread), Some(limit)) => Certified::Unresolved(unread, limit),
-            },
+            Ok((exact, limit)) => certified_of(read_sign(exact, certified), limit),
         })
     };
     let lane_free = || match rounding() {
@@ -2688,17 +2723,15 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
 
     /// The volume as the faces stand, re-derived in interval arithmetic
     /// through the scalar's own lane ([`rederive`]), whatever lane the
-    /// faces were measured through: the bracket a refusal reports, whose
-    /// ends are directed outward where the walk's own sums at a scalar
-    /// that rounds are not. `None` at a dual, whose lane holds no values,
-    /// or where the re-derivation refuses.
+    /// faces were measured through, at a scalar that rounds: the bracket
+    /// a refusal reports, whose ends are directed outward where the
+    /// walk's own sums there are not. `None` at a scalar whose sums are
+    /// enclosures (its walk's own enclosure is the bracket,
+    /// [`Self::outward_volume`]), at a dual, whose lane holds no values,
+    /// and where the re-derivation refuses.
     pub(crate) fn interval_volume(&self) -> Option<(f64, f64)> {
-        if T::VOLUME_SIGN != VolumeSignRead::Rederived {
-            return None;
-        }
-        let lane = T::quad_lane()?;
-        lane.rederive(self.body, self.band, self.tol, &self.runs, true)
-            .ok()
+        rederived_round(self.body, self.band, self.tol, &self.runs, true)
+            .and_then(Result::ok)
             .map(|r| (r.volume.lo(), r.volume.hi()))
     }
 
@@ -2813,13 +2846,14 @@ impl<T: AtRestPolicy + geom_core::Bounds> SignCertificate<'_, T> {
     /// **The volume's one outward bracket**, `(lo, hi)` (m³), the one a
     /// refusal reports — [`MassPropsError::Undecided`]'s `volume` and
     /// check 7's [`crate::ValidationError::VolumeSignUnresolved`] read
-    /// it alike. It is the faces' interval re-derivation
-    /// ([`Self::interval_volume`]), whose ends are directed outward.
-    /// At a dual, whose lane holds no values, or where the
-    /// re-derivation refuses, it FALLS BACK to
+    /// it alike. At a scalar that rounds it is the faces' interval
+    /// re-derivation ([`Self::interval_volume`]), whose ends are directed
+    /// outward. At a scalar whose sums are enclosures, at a dual, whose
+    /// lane holds no values, and where the re-derivation refuses, it is
     /// the walk's own enclosure, `volume ∓ pad` with each end stepped one
     /// ulp outward. Either way the volume lies between the ends: the
-    /// fallback is as sound as the lane the walk ran on, and no tighter.
+    /// walk's enclosure is as sound as the lane the walk ran on, and no
+    /// tighter.
     pub(crate) fn outward_volume(&self) -> (f64, f64) {
         self.interval_volume().unwrap_or_else(|| {
             let enclosure = self.enclosure();
@@ -4485,7 +4519,7 @@ pub fn every_door(
     Ok(out)
 }
 
-/// One curved closed-form face read both ways ([`closed_form_reads`]),
+/// One curved closed-form face read two ways ([`closed_form_reads`]),
 /// each a `(flux, area)` pair of `(lo, hi)` enclosures about the face's
 /// reference. Test vocabulary.
 #[cfg(any(test, feature = "test-support"))]
@@ -4503,9 +4537,13 @@ pub struct ClosedFormRead {
     pub lifted: Result<[(f64, f64); 2], MassPropsError>,
 }
 
-/// **Every curved closed-form face of `body` read both ways the
-/// re-derivation can read it**, off a role walk's round 0. Test
-/// vocabulary: the rows that hold the two readings against each other.
+/// **Every curved closed-form face of `body` read two ways**, off a role
+/// walk's round 0: the walk's own sums lifted as they stand (at a scalar
+/// whose sums are enclosures, where check 7 reads them), and the closed
+/// form run again over the lifted geometry (what the re-derivation reads
+/// at a scalar that rounds). Planes and quadrature faces are left out.
+/// Test vocabulary: the rows that hold the two readings against each
+/// other.
 ///
 /// # Errors
 ///
@@ -4540,7 +4578,7 @@ pub fn closed_form_reads<T: CertifiedPolicy + geom_core::CertifiedBounds>(
         }
         reads.push(ClosedFormRead {
             face: run.face,
-            walked: (T::VOLUME_SIGN == VolumeSignRead::OwnSum).then(|| {
+            walked: matches!(volume_sign::<T>(), VolumeSignRead::OwnSum).then(|| {
                 ends((
                     lane.lift(run.contribution.flux),
                     lane.lift(run.contribution.area),
@@ -4554,14 +4592,17 @@ pub fn closed_form_reads<T: CertifiedPolicy + geom_core::CertifiedBounds>(
 
 /// **Check 7's volume reading of `body`, finished or not**: the role walk
 /// over every face through the certified lane under check 7's names, as
-/// the at-rest gate makes it, and the interval re-derivation it leaves
-/// (`(lo, hi)`). The role is `None` where the walk ends with the sign
-/// unread. Test vocabulary: the rows that read the volume of a body no
-/// door finishes.
+/// the at-rest gate makes it, and the volume's bracket it leaves
+/// (`(lo, hi)`): at a scalar that rounds, the interval re-derivation; at
+/// one whose sums are enclosures, the walk's own enclosure stepped
+/// outward ([`SignCertificate::outward_volume`]). The role is `None`
+/// where the walk ends with the sign unread. Test vocabulary: the rows
+/// that read the volume of a body no door finishes.
 ///
 /// # Errors
 ///
-/// The walk's refusal of a face, at round 0 or in the re-derivation.
+/// The walk's refusal of a face at round 0, and at a scalar that rounds
+/// the re-derivation's refusal.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
@@ -4585,7 +4626,14 @@ pub fn volume_role_reading<T: CertifiedPolicy + geom_core::CertifiedBounds>(
         Err(RoleWalkRefusal::Refused(source)) => return Err(source),
         Err(RoleWalkRefusal::Poisoned(_) | RoleWalkRefusal::Unread { .. }) => None,
     };
-    Ok((role, certificate.outward_volume()))
+    let volume = match rederived_round(body, band, tol, &certificate.runs, true) {
+        Some(rederived) => {
+            let volume = rederived?.volume;
+            (geom_core::Bounds::lo(volume), geom_core::Bounds::hi(volume))
+        }
+        None => certificate.outward_volume(),
+    };
+    Ok((role, volume))
 }
 
 /// One door [`every_door`] entered: its name, what it answered, and every
@@ -6611,7 +6659,7 @@ impl<T: Real> FaceRun<T> {
                 // from_computed: owed(volume-bracket-ends-are-t-fields-built-from-f64-bounds) — carried:
                 //   an f64 flux middle added at T
                 c.flux = c.flux + T::from_computed(mid);
-                c.flux_pad += pad;
+                c.flux_pad = interval::add_up(c.flux_pad, pad);
             }
         }
         self
@@ -8862,14 +8910,6 @@ pub trait AtRestPolicy:
     /// derivation is written.
     fn shell_door() -> Option<Self::ShellDoor>;
 
-    /// **What a volume's sign is read off at this scalar** (check 7, a
-    /// shell's role, a settled relation; [`Round::certify`]). A scalar
-    /// whose own sums are enclosures reads them ([`VolumeSignRead::OwnSum`]);
-    /// one that rounds reads its round re-derived in interval arithmetic
-    /// ([`VolumeSignRead::Rederived`]); a dual reads its roles at its
-    /// base ([`VolumeSignRead::AtBase`]).
-    const VOLUME_SIGN: VolumeSignRead;
-
     /// What this scalar holds [`AtRestPolicy::quad_lane`]'s lane as: the
     /// lane where the scalar certifies, [`geom_core::NoLane`] at a dual.
     type QuadLane: QuadLaneOf<Self>;
@@ -9369,9 +9409,6 @@ impl AtRestPolicy for f64 {
         Some(ShellDoor::certified())
     }
 
-    /// It rounds: its round is re-derived.
-    const VOLUME_SIGN: VolumeSignRead = VolumeSignRead::Rederived;
-
     type QuadLane = QuadLane<Self>;
 
     fn quad_lane() -> Option<Self::QuadLane> {
@@ -9530,9 +9567,6 @@ impl AtRestPolicy for geom_core::Probe {
         Some(ShellDoor::certified())
     }
 
-    /// It rounds, as `f64` does.
-    const VOLUME_SIGN: VolumeSignRead = VolumeSignRead::Rederived;
-
     type QuadLane = QuadLane<Self>;
 
     fn quad_lane() -> Option<Self::QuadLane> {
@@ -9685,9 +9719,6 @@ impl AtRestPolicy for geom_core::interval::Interval {
     fn shell_door() -> Option<Self::ShellDoor> {
         Some(ShellDoor::certified())
     }
-
-    /// Its sums are enclosures: the walk's own is read.
-    const VOLUME_SIGN: VolumeSignRead = VolumeSignRead::OwnSum;
 
     type QuadLane = QuadLane<Self>;
 
@@ -9860,10 +9891,6 @@ where
     fn shell_door() -> Option<Self::ShellDoor> {
         Some(ShellDoor::certified())
     }
-
-    /// Its base's: the tier changes how a margin decides, not what it
-    /// is read off.
-    const VOLUME_SIGN: VolumeSignRead = T::VOLUME_SIGN;
 
     type QuadLane = QuadLane<Self>;
 
@@ -10053,9 +10080,6 @@ where
     fn shell_door() -> Option<Self::ShellDoor> {
         None
     }
-
-    /// Its roles are read at its base.
-    const VOLUME_SIGN: VolumeSignRead = VolumeSignRead::AtBase;
 
     type QuadLane = geom_core::NoLane;
 
@@ -12022,6 +12046,71 @@ mod lifted_pass_rows {
                 assert_eq!(what, "the row's planted refusal of the lifted pass");
             }
             other => panic!("the re-derivation did not refuse the wall by its payload: {other:?}"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod own_sum_limit_rows {
+    #![allow(clippy::panic)]
+
+    use super::*;
+
+    /// One face run at the interval scalar: flux `flux` with half-width
+    /// `pad` (a quadrature face's where `pad > 0`), a unit area.
+    fn run(flux: Interval, pad: f64) -> FaceRun<Interval> {
+        FaceRun {
+            face: FaceKey::null(),
+            contribution: FaceFlux {
+                flux,
+                area: Interval::from_bounds(1.0, 1.0),
+                flux_pad: pad,
+                area_pad: 0.0,
+                enclosure: (pad > 0.0).then(|| {
+                    (
+                        Interval::from_bounds(-pad, pad),
+                        Interval::from_bounds(1.0, 1.0),
+                    )
+                }),
+            },
+            state: FaceState::Closed,
+            about: ReadAbout::Shell(Point3::new(
+                Interval::from_bounds(0.0, 0.0),
+                Interval::from_bounds(0.0, 0.0),
+                Interval::from_bounds(0.0, 0.0),
+            )),
+        }
+    }
+
+    fn certified(runs: &[FaceRun<Interval>]) -> Certified {
+        let body = Body::<Interval>::new();
+        let round = Round {
+            body: &body,
+            band: Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("{e:?}")),
+            tol: Tol::witness(),
+            runs,
+        };
+        round.certify(crate::validate::PLUS_V, crate::validate::PLUS_V_EXACT)
+    }
+
+    /// **At an enclosing scalar a straddle the quadrature leaves is
+    /// unresolved at its limit, and one with no pad is the body's own**
+    /// ([failure.taxonomy]): check 7 reads the walk's own sum there
+    /// ([`VolumeSignRead::OwnSum`]), and a sum carrying a quadrature pad
+    /// that straddles zero answers `Unresolved(_, Quadrature)`, which
+    /// refuses as `VolumeSignUnresolved`; a padless sum that straddles
+    /// answers `Open`. Red where the own-sum read maps every straddle to
+    /// `Open`.
+    #[test]
+    fn an_interval_walks_quadrature_straddle_reads_its_quadrature_limit() {
+        assert!(matches!(volume_sign::<Interval>(), VolumeSignRead::OwnSum));
+        match certified(&[run(Interval::from_bounds(0.0, 0.0), 1.0)]) {
+            Certified::Unresolved(_, SignLimit::Quadrature) => {}
+            other => panic!("a quadrature straddle read {other:?}"),
+        }
+        match certified(&[run(Interval::from_bounds(-1.0, 1.0), 0.0)]) {
+            Certified::Open(_) => {}
+            other => panic!("a padless straddle read {other:?}"),
         }
     }
 }

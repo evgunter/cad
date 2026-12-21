@@ -1,14 +1,15 @@
 //! **Check 7 over a box holds every member's true volume, and certifies
 //! no box with a member of zero volume**: review rows for check 7's read
 //! of an enclosing scalar's own sum (`topo::props`' `Round::certify`,
-//! `AtRestPolicy::VOLUME_SIGN`).
+//! `volume_sign`).
 //!
-//! `volume_premises_over_a_box.rs` holds the box's bracket against each
-//! `f64` member's own outward bracket, and those two need only meet.
-//! These rows hold it against each member's volume in closed form,
-//! enclosed in interval arithmetic: a drum, a torus and a half ball, each
-//! at the interval scalar and at the symbolic box scalar. And they ask
-//! that a box one of whose members has no volume certifies no role.
+//! `volume_premises_over_a_box.rs` holds the box's bracket against the
+//! closed-form volumes of three members, each over a box the closed form
+//! run again refuses. These rows hold it against 33 members' closed
+//! forms, enclosed in interval arithmetic: a drum, a torus and a half
+//! ball, each at the interval scalar and at the symbolic box scalar. And
+//! they ask that a box one of whose members has no volume certifies no
+//! role.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -157,16 +158,12 @@ fn boxed<Out>(read: impl FnOnce(&dyn Fn(f64, f64) -> Boxed) -> Out) -> Out {
     .0
 }
 
-/// What the box reads at both enclosing scalars: `(scalar, role,
-/// (lo, hi))`, or the walk's refusal as text.
-fn readings(
-    shape: Shape,
-    lo: f64,
-    hi: f64,
-) -> Vec<(
-    &'static str,
-    Result<(Option<ShellRole>, (f64, f64)), String>,
-)> {
+/// A volume role reading: the role and the volume's `(lo, hi)`, or the
+/// walk's refusal as text.
+type Reading = Result<(Option<ShellRole>, (f64, f64)), String>;
+
+/// What the box reads at both enclosing scalars: `(scalar, reading)`.
+fn readings(shape: Shape, lo: f64, hi: f64) -> Vec<(&'static str, Reading)> {
     let tol = Tol::witness();
     let at_interval = volume_role_reading(
         &body::<Interval>(shape, Interval::from_bounds(lo, hi), tol),

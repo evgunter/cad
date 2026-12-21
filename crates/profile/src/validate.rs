@@ -2453,6 +2453,15 @@ fn point_in_loop<T: Decide>(
 /// The circle a loop of arcs lies on, where every arc and the next
 /// decide one carrier; `None` for a loop with a line, or arcs on
 /// circles that differ.
+///
+/// Only the open chain's pairs are asked: identity is transitive, so
+/// arcs that each share the next one's carrier all lie on the first's,
+/// and the wrap pair (last, first) would decide nothing new. Every pair
+/// asked here is a joint step 4 (`judge_joints`) already asked the same
+/// question of, at the same band, and a loop reaches containment only
+/// where each of those answers was definite: the re-ask reproduces them
+/// and cannot escalate. It is asked again rather than threaded through
+/// because the joint verdicts keep no carrier class past step 4.
 fn one_circle<T: Decide>(
     segs: &[Seg<T>],
     band: Band,
@@ -2469,7 +2478,7 @@ fn one_circle<T: Decide>(
     };
     for w in arcs.windows(2) {
         let identity = seg::carrier_pair(w[0], w[1]).pair().identity();
-        // question-mark: not-a-search — every pair must decide one carrier for the loop to be one circle, and the simplicity pass asked each pair the same question
+        // question-mark: not-a-search — each arc and the next must decide one carrier for the loop to be one circle, and step 4 (`judge_joints`) already decided each of these joints at this band
         if decide(Gate::CarrierCirclesIdentity, Margin::of(identity), band)? == Sign::Positive {
             return Ok(None);
         }

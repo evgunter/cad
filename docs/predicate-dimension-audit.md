@@ -2155,8 +2155,8 @@ Flagged, NOT fixed here (dispositions):
   premise, only the repeat.
 
   **What keeps it off the log**: a scalar whose sums are enclosures
-  takes the walk's sums and asks nothing again (`walked_closed_form`),
-  so a logged repeat is recorded by the `f64` witness and by no
+  reads its walk's own sum for check 7 and runs no re-derivation
+  (`volume_sign`, `Round::certify`), so a logged repeat is recorded by the `f64` witness and by no
   interval leaf, and the two verdict vectors part at it with no
   decision differing.
 

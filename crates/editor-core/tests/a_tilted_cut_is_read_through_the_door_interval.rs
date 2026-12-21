@@ -293,7 +293,7 @@ fn parted_at_the_subtract(v: &ParamBoxVerdict, half: f64) -> Vec<(f64, f64)> {
 /// closes. Red where a leaf parts anywhere but the subtract, is refused
 /// for any other reason, or the counts move.
 #[test]
-fn the_cut_certifies_whole_where_the_door_carries_it_to_the_subtract() {
+fn where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there() {
     let at_1e_6 = Tol::witness().eps().to_bits() == 1e-6f64.to_bits();
     for (half, certified, parted) in [
         (0.05, 0, 1),
@@ -533,7 +533,7 @@ fn review_where_the_cuts_whole_box_leaf_stops() {
 /// (`work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`),
 /// and this row goes red when that row closes (the extra pair gone).
 #[test]
-fn review_the_cuts_root_leaf_still_parts_behind_an_undecided_volume_check() {
+fn review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided() {
     use editor_core::analysis::ParamBox;
     use editor_core::{CancelToken, EvalOptions, Evaluation, evaluate};
     let half = 0.05;

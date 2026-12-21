@@ -468,9 +468,11 @@ fn read_decision(d: &Form, sess: &Session) -> Option<bool> {
     None
 }
 
-/// `e`, the term-by-term enclosure of `p`, or, where it straddles zero
-/// and `p` is a perfect square (`poly_sqrt`), the square of its root's
-/// enclosure: the sum read monomial by monomial counts each
+/// `e`, the term-by-term enclosure of `p`, met, where it straddles zero
+/// and `p` is a perfect square (`poly_sqrt`), with the square of its
+/// root's enclosure: both enclose `p`, so their meet
+/// ([`Certification::meet_sound`]) is never looser than either and
+/// still sound. The sum read monomial by monomial counts each
 /// indeterminate once per term, and a square's cross terms then cancel
 /// nothing (`1/16 + x/2 + x²` reads `[−0.0175, 0.088]` over
 /// `x ∈ [−0.16, 0]`, `(1/4 + x)²` reads `[0.0081, 0.0625]`).
@@ -480,7 +482,7 @@ fn square_tightened(p: &Poly, e: Interval, sess: &Session) -> Interval {
     }
     poly_sqrt(p, sess.budget)
         .and_then(|root| enclose_deep(&root, &sess.params, &sess.atoms, Places::Unknown, 0))
-        .map_or(e, |root| root.powi(2))
+        .map_or(e, |root| e.meet_sound(root.powi(2)))
 }
 
 /// **The certified ORDER read** at `min`/`max` — `max(A, B)` IS

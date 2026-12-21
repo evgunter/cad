@@ -53,9 +53,13 @@ Signed: (BOXFINISH orchestrator)
   `QuadLane::lift`: `Interval::from_certified` of each coordinate's value
   channel, with the expression in hand dropped, deciding the sign outside
   the read door. At an enclosing scalar it now reads the walk's own sum
-  through the scalar's sign read (`AtRestPolicy::VOLUME_SIGN`). The lift
-  remains only at a scalar that rounds, where it embeds one stored body
-  exactly.
+  through the scalar's sign read (`topo::props::volume_sign`), so the
+  sign no longer passes through the lift there. The lift itself remains
+  at `Sym<Interval>`: the quadrature lane lifts the point a face is read
+  about and the face's geometry (`round_hook`, `lifted_closed_form`,
+  `region_carries`), and the value channel is all it reads. At a scalar
+  that rounds the re-derivation lifts too, where it embeds one stored
+  body exactly.
   The closed gate row
   `work/boxfinish/nothing-stops-a-new-reader-from-consulting-a-box-values-bracket-outside-the-read-door.md`
   did not catch `QuadLane::lift` at a box value. Either its reach or its

@@ -152,7 +152,8 @@ enclosures.
   is the read door.
 - **Scalars that round:** the interval re-derivation stays their certifying
   read.
-- **The policy:** `topo::AtRestPolicy::VOLUME_SIGN` holds the choice.
+- **The policy:** `topo::props::volume_sign` derives the choice from the
+  scalar's witness and its lane.
   `walked_closed_form` is gone.
 - **The name:** the record keeps `positive_volume_exact` as the check's
   certified name at every certifying scalar.

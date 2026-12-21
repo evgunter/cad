@@ -315,10 +315,10 @@ drive reads a leaf's escalations before it compares its vector, so it
 bisects that leaf and never compares it, and the narrower leaves do not
 hold the extra pair. The acceptance above is therefore **not** met: the
 pair walk still hands on the extra pair. `editor-core`'s
-`a_tilted_cut_is_read_through_the_door_interval::review_the_cuts_root_leaf_still_parts_behind_an_undecided_volume_check`
+`a_tilted_cut_is_read_through_the_door_interval::review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided`
 records the latent parting (red when the walk stops handing on the pair,
 or when the volume check is decided and the parting reaches the
-verdict again); `the_cut_certifies_whole_where_the_door_carries_it_to_the_subtract`
+verdict again); `where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there`
 and the ± 0.4 row's `parted_at_the_subtract(..) == []` pin the drive's
 outcome only, so a parting that bisects shows there only as their leaf
 counts moving. Which change on main put the volume check ahead of the
@@ -355,17 +355,17 @@ them were not bisected. (BOXFINISH read-door lane)
   `editor-core` rows, before → after (ε 1e-9; 1e-6 where it differs),
   each re-pinned to the after counts, which go back to the before
   counts when this row closes:
-  - `a_tilted_cut_is_read_through_the_door_interval::the_cut_certifies_whole_where_the_door_carries_it_to_the_subtract`:
+  - `a_tilted_cut_is_read_through_the_door_interval::where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there`:
     certified/parted ±0.05 3/0 → 0/1; ±0.1 6/0 → 0/2; ±0.2 12/0 → 3/2
     (3/3 at 1e-6).
-  - `…::review_the_cuts_root_leaf_still_parts_behind_an_undecided_volume_check`:
+  - `…::review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided`:
     the subtract's `positive_volume_exact`, undecided over ±0.05 → decided.
     The drive: certified 3 → certified 0, the root leaf parted.
   - `…::the_tilted_cuts_certified_set_ends_short_of_its_real_change`:
     ±0.4, parted at the subtract 0 → 4 (5 at 1e-6).
-  - `a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_certifies_whole_at_narrow_widths`:
+  - `a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk`:
     door open, ±0.05, certified/parted 3/0 → 0/1.
-  - `…::a_tilted_cut_read_on_a_later_aim_certifies_whole`:
+  - `…::a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open`:
     door open, ±0.2, 12/0 → 3/2 (3/3 at 1e-6).
   - `a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip::the_leaves_that_differ_are_parted_and_none_is_a_flip`:
     door shut, certified/parted/budget 16/32/16 → 16/35/13.

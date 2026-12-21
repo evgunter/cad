@@ -1081,7 +1081,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          `mean_boundary_displacement` meters, which refuses a width that is not finite, so a \
          NaN pad is refused and a wider bound only meters the surface coarser",
     ),
-    ("crates/topo/src/props/quad_lane.rs", 27, 27, ""),
+    ("crates/topo/src/props/quad_lane.rs", 25, 25, ""),
     (
         "crates/topo/src/separation.rs",
         4,

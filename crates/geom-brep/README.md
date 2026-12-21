@@ -2381,12 +2381,13 @@ at that distance.
   through the offset, which the error-free evaluation takes at the
   face's extent wherever the record's origin stands. Over a closed
   shell the fans meet at their shared segments (`.closed`), so the sum
-  is the volume they bound about any reference. At a scalar that
-  rounds, the interval lane encloses the same flux about the same
-  anchor (`topo`'s `props::quad_lane::planar_face_about`: its part
-  along the normal and a slack for the part across it), so the two
-  scalars read one flux. A scalar whose sums are enclosures reads its
-  walk's own sum of this flux (`topo`'s `props::Round::certify`).
+  is the volume they bound about any reference. The interval lane
+  encloses the same flux about the same anchor (`topo`'s
+  `props::quad_lane::planar_face_about`: its part along the normal and
+  a slack for the part across it), so the two scalars read one flux.
+  Check 7 decides on that enclosure at a scalar that rounds; a scalar
+  whose sums are already enclosures decides on its walk's own sum of
+  this flux (`topo`'s `props::Round::certify`).
 - **`[geom-brep.face-anchored.datum]` One re-anchoring, for
   coincidence.** `extent::anchored_at` slides a datum along the orbit
   its kind's symmetry forgets (`Forgets`) to the point of it nearest a

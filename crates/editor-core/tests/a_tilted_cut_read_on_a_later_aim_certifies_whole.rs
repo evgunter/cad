@@ -188,7 +188,7 @@ fn span(b: &ParamBox) -> (f64, f64) {
 /// edge in band bisects; and with the read door shut in the shipped drive
 /// (more leaves where it is open).
 #[test]
-fn a_tilted_cut_certifies_whole_at_narrow_widths() {
+fn a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk() {
     for (door, half, certified, parted, splits) in [
         (true, 0.025, 1, 0, 0),
         (true, 0.05, 0, 1, 0),
@@ -245,7 +245,7 @@ fn a_tilted_cut_certifies_whole_at_narrow_widths() {
 /// default ε and 1e-6, one of 116 at 1e-12. Red with the read door shut
 /// in the shipped drive (58 leaves).
 #[test]
-fn a_tilted_cut_read_on_a_later_aim_certifies_whole() {
+fn a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open() {
     let half = 0.2;
     let at_1e_6 = Tol::witness().eps().to_bits() == 1e-6f64.to_bits();
     let shut_leaves = if at_1e_6 { 59 } else { 58 };
