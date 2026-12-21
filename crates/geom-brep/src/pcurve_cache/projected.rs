@@ -5,10 +5,12 @@
 //! cone not shown a ruling)
 //! is the chart's own
 //! inverse applied to the carrier, `P(t) = ψ(C(t))`. It is exact, not a
-//! fit. One case reads one channel off another exact function: a conic
+//! fit. Two cases read one channel off another exact function: a conic
 //! edge with an end on a sphere's pole reads its azimuth off the reduced
 //! radial, which names the same direction away from the pole and has a
-//! value at it (An end on the pole, below).
+//! value at it (An end on the pole, below), and a net on a cone with an
+//! end on the apex reads its azimuth off its end span's reduced radial
+//! the same way (An end on the apex, below).
 //!
 //! # What the row stores
 //!
@@ -139,7 +141,8 @@
 //!
 //! **The sector condition**, decided per piece: the piece's radial hull
 //! (its Bézier controls rotated by `−θ_k`, or a conic's or a line's
-//! harmonic box, or on an image with a pole end the reduced radial's box)
+//! harmonic box, or on an image with a pole end or an apex end the
+//! reduced radial's box)
 //! lies in the open half-plane `x′ > 0`, and on a torus the same for
 //! `(ρ − R, z)` rotated by `−φ_k`; consecutive branch centres are at most
 //! a quarter turn apart, so the image is one continuous branch. The
@@ -148,8 +151,8 @@
 //! piece at or within the band of the singular set (a sphere's pole, the
 //! cone's axis, the torus's core) refuses typed
 //! ([`PcurveCertifyError::SectorRefused`]), unless the image reads that
-//! piece's azimuth off a pole end, whose reduced radial does not reach
-//! the axis. Sector, branch and incidence
+//! piece's azimuth off a pole end or an apex end, whose reduced radial
+//! does not reach the axis. Sector, branch and incidence
 //! are decided over the pieces and spans the edge's interval `[t0, t1]`
 //! overlaps; a piece wholly outside it is not the edge's. The azimuth
 //! period gate reads the image's sweep on a cover finer than its pieces
@@ -182,8 +185,49 @@
 //! part at the pole (zero at a true pole end, rounding there), through the
 //! sphere's Lipschitz bound ([`pole_term`]).
 //!
-//! A net, a line, or any chart but the sphere reads `ψ(C(t))` throughout,
-//! and its piece on the singular set refuses its sector.
+//! # An end on the apex
+//!
+//! A cone's apex is a vertex of every face whose closure holds it, so a
+//! section arc through it (a node's arc, C5) reaches it as an edge's end,
+//! and the march's fitted net there ends on the apex: its end control is
+//! the apex. The piece holding that end has a radial hull on the axis.
+//! A net whose producer states an end on the apex ([`SingularEnds`],
+//! decided where its joint is), at the net's own domain end, reads its
+//! azimuth on that end's knot span off the span's reduced radial `G`
+//! ([`apex_span`]): the span's radial numerator with the apex control's
+//! term dropped and divided by `s` (`1 − s` arriving), a Bézier
+//! polynomial one degree down, nonzero at the apex, where it points along
+//! the carrier's tangent's radial part. Every azimuth reading of the
+//! image reads `G` on that span — the point ([`ProjectedImage::eval`]),
+//! each piece's box and so its sector, branch and window, and the sweep —
+//! while `ρ` and `z`, and so the slant `v`, stay the carrier's, and the
+//! other spans read the carrier's own radial. At the far end of the span
+//! `G` points along the carrier's radial exactly (the dropped term's
+//! Bernstein polynomial vanishes there), so the image is one branch
+//! across the break.
+//!
+//! **The image's end reads the chart's degenerate edge.** At the apex the
+//! image's point is `(α(G(t_p)), 0)`: the slant is the carrier's, zero at
+//! a true apex end, and the azimuth the end's limit along the edge, the
+//! node ray's. `S(u, 0)` is the apex for every `u`, so the end's point is
+//! the apex whatever the azimuth reads, and reading it off `G` only
+//! makes the image continuous up to its end.
+//!
+//! **The certificate** reads the apex part apart (`apex_reading`). Check
+//! 4 grades each end span toward the apex (`apex_cuts`, a schedule), so
+//! the part ending at the apex has a reach under a share of the band, and
+//! bounds that part whole, `|Ŝ(P) − C| ≤ |v_P| + |ξ̂|`, which reads no
+//! azimuth. Every other part reads its incidence, its Lipschitz bound and
+//! the pole term (the dropped apex control's radial part, zero at a true
+//! apex end) on its own floors. The pieces and parts by the apex lie
+//! within the band of the axis by construction, so on such an image each
+//! sector and lever is decided over its box's reach
+//! ([`ProjectedImage::sector_margin`]), by its direction rather than by
+//! its distance from the axis.
+//!
+//! A net with no apex end stated, a line, or any other chart reads
+//! `ψ(C(t))` throughout, and its piece on the singular set refuses its
+//! sector.
 //!
 //! A net's hull terms are certification arithmetic (C9), so they run
 //! through the fitted door ([`crate::FittedLane`]); a conic's and a
@@ -390,6 +434,10 @@ pub struct ProjectedImage<T: Real> {
     /// The edge's end on the chart's pole, where a conic image reads its
     /// azimuth off the reduced radial ([`PoleEnd`]); `None` elsewhere.
     pub(super) pole: Option<PoleEnd<T>>,
+    /// The ends of a net on a cone chart that lie on the apex, where the
+    /// image reads its azimuth off the end span's reduced radial (module
+    /// docs, "An end on the apex"); neither elsewhere.
+    pub(super) apex: SingularEnds,
 }
 
 /// **An end of a conic edge on a sphere chart's pole** (module docs, "An
@@ -515,11 +563,133 @@ pub(super) fn in_frame<T: Real>(v: Vec2<T>) -> Vec3<T> {
 }
 
 /// Whether `carrier`'s projected image on `surface` reads a stated end on
-/// the singular set ([`PoleEnd`]): a conic's on a sphere. A producer asks
-/// before it decides its ends, so no other pair decides any.
+/// the singular set: a conic's on a sphere ([`PoleEnd`]), and a spline's
+/// on a cone ([`ProjectedImage::apex`]). A producer asks before it
+/// decides its ends, so no other pair decides any.
 pub fn reads_singular_ends<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> bool {
-    matches!(carrier, Curve3::Circle(..) | Curve3::Ellipse(..))
-        && matches!(surface, Surface::Sphere { .. })
+    match surface {
+        Surface::Sphere { .. } => matches!(carrier, Curve3::Circle(..) | Curve3::Ellipse(..)),
+        Surface::Cone { .. } => matches!(carrier, Curve3::Nurbs(_)),
+        _ => false,
+    }
+}
+
+/// **The end span of a net on a cone's apex** (module docs, "An end on
+/// the apex"): the net's knot span holding `[lo, hi]` where it is the
+/// first and the net leaves the apex there (`apex.start`), or the last
+/// and the net arrives there (`apex.end`), as the net's `f64` breaks
+/// `(a, b)` and their held values, with the radial controls of the
+/// reduced numerator `G`. On the span, with `s = (t − a)/(b − a)`, the
+/// carrier's homogeneous radial numerator is `N(s) = Σ wᵢ·Rᵢ·Bᵢⁿ(s)` (`Rᵢ`
+/// the span's Bézier controls' radial parts, `wᵢ` their weights), and the
+/// image's azimuth reads the direction of `N` less its apex controls'
+/// terms,
+///
+/// ```text
+/// N − w₀R₀B₀ⁿ        = s·G,         Gⱼ = n·wⱼ₊₁Rⱼ₊₁ / (j + 1)               (leaving),
+/// N − wₙRₙBₙⁿ        = (1 − s)·G,   Gⱼ = n·wⱼRⱼ / (n − j)                    (arriving),
+/// N − w₀R₀B₀ⁿ − wₙRₙBₙⁿ = s(1 − s)·G, Gⱼ = n(n − 1)·wⱼ₊₁Rⱼ₊₁ / ((j + 1)(n − 1 − j)) (both),
+/// ```
+///
+/// `G` a Bézier polynomial in `s` of degree `n − 1` (`n − 2` on a span
+/// that is both), from `Bᵢⁿ = s·(n/i)·Bᵢ₋₁ⁿ⁻¹`, `Bᵢⁿ = (1 − s)·(n/(n − i))·Bᵢⁿ⁻¹`
+/// and their product. `None` off those spans, and on a span too low in
+/// degree to drop its ends.
+pub(super) fn apex_span<T: SpanLocate>(
+    net: &NurbsCurve3<T>,
+    apex: SingularEnds,
+    (lo, hi): (f64, f64),
+) -> Option<ApexSpan<T>> {
+    let (d0, d1) = net.knots_f64_interim().domain();
+    let knots = net.knots_f64_interim().knots();
+    let (k1, kl) = (
+        *knots.iter().find(|&&k| k > d0)?,
+        *knots.iter().rev().find(|&&k| k < d1)?,
+    );
+    let (leaves, arrives) = (apex.start && hi <= k1, apex.end && lo >= kl);
+    let (a, b) = match (leaves, arrives) {
+        (true, _) => (d0, k1),
+        (false, true) => (kl, d1),
+        (false, false) => return None,
+    };
+    let q = piece_controls(net, ParamRange::new(a, b)?);
+    let n = q.len().checked_sub(1)?;
+    let int = |k: usize| u32::try_from(k).map(T::integer);
+    let radial = |i: usize| radial_of(q[i].0) * q[i].1;
+    let g = match (leaves, arrives) {
+        (true, true) if n >= 2 => (0..n - 1)
+            .map(|j| Ok(radial(j + 1) * int(n)? * int(n - 1)? / (int(j + 1)? * int(n - 1 - j)?)))
+            .collect::<Result<Vec<_>, core::num::TryFromIntError>>()
+            .ok()?,
+        (true, false) if n >= 1 => (0..n)
+            .map(|j| Ok(radial(j + 1) * int(n)? / int(j + 1)?))
+            .collect::<Result<Vec<_>, core::num::TryFromIntError>>()
+            .ok()?,
+        (false, true) if n >= 1 => (0..n)
+            .map(|j| Ok(radial(j) * int(n)? / int(n - j)?))
+            .collect::<Result<Vec<_>, core::num::TryFromIntError>>()
+            .ok()?,
+        _ => return None,
+    };
+    let held = net.knot_values();
+    Some(ApexSpan {
+        span: (a, b),
+        held: (held_param(held, a), held_param(held, b)),
+        g,
+    })
+}
+
+/// One end span of a net on a cone's apex ([`apex_span`]).
+#[derive(Clone, Debug)]
+pub(super) struct ApexSpan<T: Real> {
+    /// The span's breaks, as the net's `f64` knots.
+    pub(super) span: (f64, f64),
+    /// The same breaks' held values.
+    pub(super) held: (T, T),
+    /// `G`'s radial controls, unrotated, in the chart frame.
+    pub(super) g: Vec<Vec2<T>>,
+}
+
+impl<T: Real> ApexSpan<T> {
+    /// `s` of the net parameter `t` on the span.
+    fn share(&self, t: T) -> T {
+        (t - self.held.0) / (self.held.1 - self.held.0)
+    }
+
+    /// `G` at the net parameter `t`, by de Casteljau.
+    pub(super) fn at(&self, t: T) -> Vec2<T> {
+        let s = self.share(t);
+        blossom(&self.g, &vec![s; self.g.len() - 1])
+    }
+
+    /// `G`'s Bézier controls over the net parameters `[p, q]`, a part of
+    /// the span: its blossom at `(s_p^{n−1−m}, s_q^m)`, `m = 0…n − 1`, so
+    /// they enclose `G` over the part.
+    pub(super) fn controls_over(&self, (p, q): (T, T)) -> Vec<Vec2<T>> {
+        let (sp, sq) = (self.share(p), self.share(q));
+        let degree = self.g.len() - 1;
+        (0..=degree)
+            .map(|m| {
+                let mut at = vec![sp; degree - m];
+                at.extend(core::iter::repeat_n(sq, m));
+                blossom(&self.g, &at)
+            })
+            .collect()
+    }
+}
+
+/// The blossom of the Bézier polynomial with controls `c` at `at`
+/// (`at.len() == c.len() − 1`): de Casteljau's steps, the `k`-th at
+/// `at[k]`.
+fn blossom<T: Real>(c: &[Vec2<T>], at: &[T]) -> Vec2<T> {
+    let mut b = c.to_vec();
+    for (k, &u) in at.iter().enumerate() {
+        let r = T::one() - u;
+        for i in 0..b.len() - 1 - k {
+            b[i] = b[i] * r + b[i + 1] * u;
+        }
+    }
+    b[0]
 }
 
 use super::Pcurve;
@@ -586,6 +756,26 @@ impl<T: Real> ProjectedImage<T> {
         self.pole
     }
 
+    /// The ends of a net on a cone chart the image reads on the apex
+    /// (module docs, "An end on the apex"); neither on any other image.
+    #[must_use]
+    pub fn apex(&self) -> SingularEnds {
+        self.apex
+    }
+
+    /// Which ends the image reads on its chart's singular set, as a
+    /// producer states them: a pole end's, or the apex ends. What a stored
+    /// row is re-derived from.
+    pub(super) fn stated_ends(&self) -> SingularEnds {
+        match self.pole {
+            Some(pole) => SingularEnds {
+                start: pole.leaves,
+                end: !pole.leaves,
+            },
+            None => self.apex,
+        }
+    }
+
     pub(crate) fn pieces(&self) -> usize {
         self.breaks.control_count().saturating_sub(1)
     }
@@ -635,7 +825,7 @@ impl<T: Real> ProjectedImage<T> {
     /// [`Self::raw`] with the azimuth read at `at` (the reduced radial's
     /// point, [`Self::azimuth_point`]) and every other channel at `p`.
     fn raw_at(&self, p: Vec3<T>, at: Vec3<T>, k: usize) -> Point2<T> {
-        if self.pole.is_none() {
+        if self.pole.is_none() && self.apex == SingularEnds::default() {
             return self.raw(p, k);
         }
         Point2::new(self.raw(at, k).x, self.raw(p, k).y)
@@ -713,6 +903,7 @@ impl<T: Real> ProjectedImage<T> {
                 at: f(p.at),
                 leaves: p.leaves,
             }),
+            apex: self.apex,
         }
     }
 }
@@ -942,8 +1133,25 @@ impl<T: SpanLocate> ProjectedImage<T> {
                 let g = pole.reduced(radial_of(*a), radial_of(*b), t);
                 Vec3::new(g.x, g.y, p.z)
             }
+            (None, FramedCarrier::Net(net)) => match self.apex_span_holding(net, t) {
+                Some(end) => {
+                    let g = end.at(t);
+                    Vec3::new(g.x, g.y, p.z)
+                }
+                None => p,
+            },
             _ => p,
         }
+    }
+
+    /// The apex end span ([`apex_span`]) whose closure holds every value
+    /// `t` stands for, on an image that reads that end on the apex; `None`
+    /// elsewhere, where the azimuth reads the carrier's own radial.
+    fn apex_span_holding(&self, net: &NurbsCurve3<T>, t: T) -> Option<ApexSpan<T>> {
+        if self.apex == SingularEnds::default() {
+            return None;
+        }
+        apex_span(net, self.apex, t.structure_bracket()?)
     }
 
     /// The pieces `[t0, t1]` overlaps, `lo ≤ hi`, or `None` when an
@@ -1004,10 +1212,26 @@ impl<T: SpanLocate> ProjectedImage<T> {
                 // ([`Self::window`]): not the chart box's point fold
                 // (`pcurve_cache`'s `point_hull`), which boxes a chart
                 // image's controls already in chart coordinates.
-                let controls: Vec<(Vec3<T>, T)> = stretches
-                    .into_iter()
-                    .flat_map(|stretch| piece_controls(net, stretch))
-                    .collect();
+                // A stretch of an apex end span reads its azimuth off `G`
+                // there ([`apex_span`]); its points' `ρ` and `z` stay the
+                // carrier's.
+                let apex = self.apex != SingularEnds::default();
+                let mut radial: Vec<Vec2<T>> = Vec::new();
+                let mut controls: Vec<(Vec3<T>, T)> = Vec::new();
+                for stretch in stretches {
+                    let own = piece_controls(net, stretch);
+                    let end = apex
+                        .then(|| apex_span(net, self.apex, (stretch.start(), stretch.end())))
+                        .flatten();
+                    match end {
+                        Some(end) => radial.extend(end.controls_over((
+                            net_param(net, stretch.start()),
+                            net_param(net, stretch.end()),
+                        ))),
+                        None => radial.extend(own.iter().map(|(c, _)| radial_of(*c))),
+                    }
+                    controls.extend(own);
+                }
                 let first = controls[0].0;
                 let mut x = (first.x, first.x);
                 let mut y = (first.y, first.y);
@@ -1017,12 +1241,21 @@ impl<T: SpanLocate> ProjectedImage<T> {
                     y = (y.0.min(c.y), y.1.max(c.y));
                     z = (z.0.min(c.z), z.1.max(c.z));
                 }
+                let rho = apex.then(|| Self::rho_range(&FrameBox { x, y, z, rho: None }));
+                if apex {
+                    let g0 = radial[0];
+                    (x, y) = radial[1..]
+                        .iter()
+                        .fold(((g0.x, g0.x), (g0.y, g0.y)), |(x, y), g| {
+                            ((x.0.min(g.x), x.1.max(g.x)), (y.0.min(g.y), y.1.max(g.y)))
+                        });
+                }
                 let (x, y) = if matches!(self.chart, ProjectedChart::Plane) {
                     (x, y)
                 } else {
                     rotate_box(theta, scale(x, sigma), scale(y, sigma))
                 };
-                FrameBox { x, y, z, rho: None }
+                FrameBox { x, y, z, rho }
             }
             FramedCarrier::Conic { .. } | FramedCarrier::Line { .. } => {
                 let zero = Vec3::zero();
@@ -1140,6 +1373,22 @@ impl<T: SpanLocate> ProjectedImage<T> {
         let gap = |(lo, hi): (T, T)| lo.max(T::zero() - hi).max(T::zero());
         let (gx, gy) = (gap(b.x), gap(b.y));
         ((gx.powi(2) + gy.powi(2)).sqrt(), (sq(b.x) + sq(b.y)).sqrt())
+    }
+
+    /// **The azimuth sector's margin over a box**: `x′`'s lower end, or on
+    /// an image with an apex end that lower end over the box's reach
+    /// `√(max x′² + max y′²)` (module docs, "An end on the apex"). The
+    /// reach is a root of squares, never negative, so the quotient
+    /// decides positive only where `x′`'s lower end is positive, and
+    /// decides it relative to the box's own size: the pieces by the apex
+    /// lie within the band of the axis by construction, and are read by
+    /// their direction, not by their distance from it.
+    pub(crate) fn sector_margin(&self, b: &FrameBox<T>) -> T {
+        if self.apex == SingularEnds::default() {
+            return b.x.0;
+        }
+        let sq = |(lo, hi): (T, T)| lo.powi(2).max(hi.powi(2));
+        b.x.0 / (sq(b.x) + sq(b.y)).sqrt()
     }
 
     /// The tube channel's rotated box `(ρ − R, z)` by `−φ_k`.
@@ -1400,7 +1649,7 @@ impl<T: SpanLocate> ProjectedImage<T> {
     /// names it on. A divisor (`ρ`, `|p|`, the tube's `√(m² + z²)`) that
     /// does not decide positive over the piece refuses
     /// ([`NoSpeedBound::ThroughSingularSet`]), as does an image with a
-    /// pole end, whose azimuth is the reduced radial's. A net's image
+    /// pole end or an apex end, whose azimuth is a reduced radial's. A net's image
     /// asked past the net's knot domain refuses
     /// ([`NoSpeedBound::OutsideDomain`]), as a general image's does:
     /// there the image is the end span's polynomial extended, and each
@@ -1417,7 +1666,7 @@ impl<T: SpanLocate> ProjectedImage<T> {
         side: Option<geom::ParamSide>,
     ) -> Result<ChartWindow<T>, NoSpeedBound> {
         use super::rate::{div_pos, mul, positive, sqr, sub, window};
-        if self.pole.is_some() {
+        if self.pole.is_some() || self.apex != SingularEnds::default() {
             return Err(NoSpeedBound::ThroughSingularSet);
         }
         // The asked span against the domain, before any piece clips it
@@ -1744,7 +1993,11 @@ fn piece_sector<T: Decide>(
         return Ok(None);
     }
     let b = image.frame_box(k, t0, t1);
-    if !positive_as("pcurve_projected_sector", Margin::of(b.x.0), band)? {
+    if !positive_as(
+        "pcurve_projected_sector",
+        Margin::of(image.sector_margin(&b)),
+        band,
+    )? {
         return Ok(Some(SectorChannel::Azimuth));
     }
     if let ProjectedChart::Torus { major } = image.chart {
@@ -1774,7 +2027,7 @@ fn choose_quarters<T: Decide>(image: &mut ProjectedImage<T>, k: usize, t0: T, t1
     for m in 0..4 {
         image.azimuth[k] = Quarter(m);
         let b = image.frame_box(k, t0, t1);
-        if clear(b.x.0) {
+        if clear(image.sector_margin(&b)) {
             break;
         }
     }
@@ -2005,9 +2258,27 @@ fn period_gate(
     }
 }
 
+/// [`project_ending`] with no end stated on the singular set.
+#[cfg(test)]
+pub(crate) fn project<T: Decide>(
+    carrier: &Curve3<T>,
+    span: Option<(T, T)>,
+    surface: &Surface<T>,
+    band: Band,
+) -> Result<ProjectedImage<T>, PcurveCertifyError> {
+    project_ending(carrier, span, SingularEnds::default(), surface, band)
+}
+
 /// The projected image of `carrier` on `surface` (module docs), over the
 /// carrier's knot domain for a net and over `span` (or the carrier's own
-/// interval, `own_interval`) for a conic or a line.
+/// interval, `own_interval`) for a conic or a line, with the edge's ends
+/// on the chart's singular set as its producer stated them (`ends`) or as
+/// a stored row holds them ([`ProjectedImage::stated_ends`]): a conic edge
+/// on a sphere reads its azimuth at its pole end off the reduced radial
+/// ([`PoleEnd::stated`]), and a net on a cone at each end on the apex off
+/// its end span's reduced radial, where that end is the net's domain end
+/// ([`apex_span`]). Any other carrier, chart or end, or a carrier with no
+/// interval, reads `ψ(C(t))` throughout.
 ///
 /// # Errors
 ///
@@ -2022,28 +2293,10 @@ fn period_gate(
 /// On a pair with no projected lane ([`has_lane`]): every caller reads
 /// that list before the call, so such a pair here is a kernel bug, not a
 /// refusal.
-pub(crate) fn project<T: Decide>(
-    carrier: &Curve3<T>,
-    span: Option<(T, T)>,
-    surface: &Surface<T>,
-    band: Band,
-) -> Result<ProjectedImage<T>, PcurveCertifyError> {
-    project_ending(carrier, span, None, surface, band)
-}
-
-/// [`project`] for an edge with an end on the chart's singular set, as
-/// its producer stated it ([`PoleEnd::stated`]) or as a stored row holds
-/// it: a conic edge on a sphere reads its azimuth there off the reduced
-/// radial ([`PoleEnd`]). Any other carrier or chart, or a carrier with no
-/// interval, takes the image [`project`] does.
-///
-/// # Errors
-///
-/// As [`project`].
 pub(crate) fn project_ending<T: Decide>(
     carrier: &Curve3<T>,
     span: Option<(T, T)>,
-    pole: Option<PoleEnd<T>>,
+    ends: SingularEnds,
     surface: &Surface<T>,
     band: Band,
 ) -> Result<ProjectedImage<T>, PcurveCertifyError> {
@@ -2095,8 +2348,23 @@ pub(crate) fn project_ending<T: Decide>(
     };
     let chart = chart_of(surface, &framed, band)?;
     let pole = match (&framed, &chart, span) {
-        (FramedCarrier::Conic { .. }, ProjectedChart::Sphere, Some(_)) => pole,
+        (FramedCarrier::Conic { .. }, ProjectedChart::Sphere, Some(span)) => {
+            PoleEnd::stated(ends, span)
+        }
         _ => None,
+    };
+    // An apex end is read where it is the net's own end: there the end
+    // span's apex control is the end's point.
+    let apex = match (&framed, &chart, span) {
+        (FramedCarrier::Net(net), ProjectedChart::Cone { .. }, Some((t0, t1))) => {
+            let (d0, d1) = net.knots_f64_interim().domain();
+            let at = |t: T, d: f64| t.structure_bracket() == Some((d, d));
+            SingularEnds {
+                start: ends.start && at(t0, d0),
+                end: ends.end && at(t1, d1),
+            }
+        }
+        _ => SingularEnds::default(),
     };
     let mut image = ProjectedImage {
         chart,
@@ -2108,6 +2376,7 @@ pub(crate) fn project_ending<T: Decide>(
         v_off: T::zero(),
         v_sign: T::one(),
         pole,
+        apex,
     };
     // The top-level pieces: a net's knot spans (a piece's hull is one
     // span's Bézier restriction), a conic's or a line's one interval.
@@ -3028,6 +3297,267 @@ pub(crate) fn window_of<T: Decide>(
     })
 }
 
+/// The halvings of an apex end span [`apex_cuts`] spends at most.
+const APEX_GRADE: u32 = 60;
+
+/// The share of the band's zero an apex part's reach is cut down to by
+/// [`apex_cuts`]' schedule: the part is then bounded whole
+/// ([`apex_reading`]).
+const APEX_SHARE: f64 = 1.0 / 64.0;
+
+/// **The cuts that grade a net's apex end spans toward the apex**, for
+/// check 4 of an image with an apex end (module docs, "An end on the
+/// apex"): each end span `[a, b]` is cut at `a + (b − a)·2⁻ʲ`
+/// (leaving; `b − (b − a)·2⁻ʲ` arriving), `j = 1…J`, `J` the first
+/// halving at which a schedule's estimate of the apex part's reach, the
+/// span's Bernstein speed bound `n·max|Qᵢ − Q_e|` (weighted by the
+/// span's weight ratio) times its length share, reads under
+/// [`APEX_SHARE`] of the band's zero, and at most [`APEX_GRADE`]. The
+/// graded parts each keep their `|v|`-over-`ρ` ratio near the ruling's,
+/// so the parts past the apex part read their levers and Lipschitz
+/// bounds as any part off the axis does. A schedule: the bounds are
+/// read in certification arithmetic on whatever parts it gives, and an
+/// estimate that falls short only makes the envelope refuse. Empty off
+/// an image with an apex end.
+fn apex_cuts<T: Decide>(
+    image: &ProjectedImage<T>,
+    twin_net: &NurbsCurve3<T>,
+    band: Band,
+) -> Vec<f64> {
+    let mut cuts = Vec::new();
+    for (on, leaves) in [(image.apex.start, true), (image.apex.end, false)] {
+        if !on {
+            continue;
+        }
+        let (d0, d1) = twin_net.knots_f64_interim().domain();
+        let at = if leaves { d0 } else { d1 };
+        let Some(end) = apex_span(twin_net, image.apex, (at, at)) else {
+            continue;
+        };
+        let (a, b) = end.span;
+        let speed = ParamRange::new(a, b).and_then(|span| {
+            let q = piece_controls(twin_net, span);
+            let e = if leaves { q.first()? } else { q.last()? }.0;
+            let hi = |x: T| x.structure_bracket().map(|(_, hi)| hi.abs());
+            let (mut w_lo, mut w_hi, mut far) = (f64::INFINITY, 0.0_f64, 0.0_f64);
+            for (c, w) in &q {
+                let w = hi(*w)?;
+                (w_lo, w_hi) = (w_lo.min(w), w_hi.max(w));
+                far = far.max(hi((*c - e).norm())?);
+            }
+            #[allow(clippy::cast_precision_loss)]
+            let degree = (q.len() - 1) as f64;
+            Some(degree * far * w_hi / w_lo)
+        });
+        let target = band.zero() * APEX_SHARE;
+        for j in 1..=APEX_GRADE {
+            let share = 0.5_f64.powi(i32::try_from(j).unwrap_or(i32::MAX));
+            let cut = if leaves {
+                a + (b - a) * share
+            } else {
+                b - (b - a) * share
+            };
+            if !(a < cut && cut < b) {
+                break;
+            }
+            cuts.push(cut);
+            if speed.is_some_and(|v| v * share <= target) {
+                break;
+            }
+        }
+    }
+    cuts
+}
+
+/// A part's reach, `√(ρ_max² + |z|_max²)`: the farthest its points are
+/// from the chart's origin, the apex on a cone.
+fn part_reach_of<T: Real>(span: &SpanHull) -> T {
+    let (_, far) = abs_z(span.z);
+    // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — part_reach_of:
+    //   a span bound as a T operand
+    let (rho_hi, z_hi) = (T::from_computed(span.rho_hi), T::from_computed(far));
+    (rho_hi.powi(2) + z_hi.powi(2)).sqrt()
+}
+
+/// [`apex_cuts`], for the rows.
+#[cfg(test)]
+pub(super) fn apex_cuts_for_rows<T: Decide>(
+    image: &ProjectedImage<T>,
+    twin_net: &NurbsCurve3<T>,
+    band: Band,
+) -> Vec<f64> {
+    apex_cuts(image, twin_net, band)
+}
+
+/// [`apex_reading`]'s pole term over a stored net equal to its twin, for
+/// the rows.
+#[cfg(test)]
+pub(super) fn apex_pole_for_rows<T: Decide>(
+    image: &ProjectedImage<T>,
+    net: &NurbsCurve3<T>,
+    hull: &ProjectedHull,
+    window: (T, T),
+    twin: &Surface<T>,
+    band: Band,
+) -> Result<T, PcurveCertifyError> {
+    apex_reading(image, net, hull, window, twin, T::zero(), band).map(|read| read.pole)
+}
+
+/// What [`apex_reading`] reads of an image with an apex end.
+struct ApexRead<T> {
+    /// The parts' incidence, the apex parts' whole bound among them.
+    incidence: T,
+    /// The least radial floor of the stored carrier over the parts off
+    /// the apex.
+    rho_floor: T,
+    /// The largest `(|s| + d)/(ρ − d)` over the parts off the apex: the
+    /// cone's Lipschitz bound there is `1 + ratio·sin α`.
+    ratio: T,
+    /// The pole term: how far reading the azimuth off `G` moves the
+    /// image's point off `N(ξ)` on the parts off the apex.
+    pole: T,
+}
+
+/// **Check 4's reading of a net image with an apex end** (module docs,
+/// "An end on the apex"). The window's parts are read in two kinds.
+///
+/// - **An apex part**, the one ending (leaving: starting) at the apex
+///   end, is bounded whole. On the orthonormal twin `Ŝ(u, v)` is at
+///   distance `|v|` from the apex `ô` whatever `u` is, and the carrier
+///   is at `|ξ̂|` from it, so `|Ŝ(P) − C| ≤ |v_P| + |ξ̂|`, with
+///   `|v_P| ≤ |v_off| + |v_sign|·(R + d)·(|sin α| + |cos α|)` (`v = z cos α
+///   + σρ sin α` at the stored point, within `d` of the twin's) and `R`
+///   the part's reach, `√(ρ_max² + z_max²)` off its controls. The bound
+///   reads no azimuth, so it holds for whichever `u` the image names
+///   there. It is the Incidence term's share, beside the frame term the
+///   envelope adds for `S` against `Ŝ`.
+/// - **Every other part** reads its incidence as any net's does
+///   ([`net_incidence_past`]), and its Lipschitz ratio `(|s|_max + d)/(ρ_min −
+///   d)` (`|s|_max = ρ_max sin α + |z|_max cos α`), `ρ_min − d` decided
+///   positive. The image's azimuth there is `G`'s direction on an end
+///   span and the carrier's radial elsewhere. On an end span `s·G/W =
+///   r − q` with `q = w_e·R_e·B_e(s)/W(s)`, so `|q| ≤ |R_e|·w_e/w_min`,
+///   `R_e` the stored net's apex control's radial part (zero at a true
+///   apex end, rounding there), and the image's point is within
+///   `|s|·sin α·2|q|/ρ ≤ 2|q|·ratio·sin α` of `N(ξ)`: the pole term,
+///   charged as fidelity.
+///
+/// # Errors
+///
+/// [`PcurveCertifyError::ImageMismatch`] where a stated apex end is not
+/// the edge's end at the net's domain end, or an apex part's reach is
+/// not certified; a part's floor not decided positive refuses
+/// [`PcurveCertifyError::ResidualExceeded`] at the fidelity term; and
+/// [`net_incidence_past`]'s.
+#[allow(clippy::too_many_arguments)]
+fn apex_reading<T: Decide>(
+    image: &ProjectedImage<T>,
+    net: &NurbsCurve3<T>,
+    hull: &ProjectedHull,
+    (t0, t1): (T, T),
+    twin: &Surface<T>,
+    d: T,
+    band: Band,
+) -> Result<ApexRead<T>, PcurveCertifyError> {
+    let refuse = |why| PcurveCertifyError::ImageMismatch {
+        image: PcurveKind::Projected,
+        why,
+    };
+    let (ProjectedChart::Cone { sin, cos, .. }, Surface::Cone { half_angle, .. }) =
+        (image.chart, twin)
+    else {
+        return Err(refuse(
+            "an image with an apex end is a net's on a cone chart",
+        ));
+    };
+    let (d0, d1) = net.knots_f64_interim().domain();
+    let at = |t: T, end: f64| t.structure_bracket() == Some((end, end));
+    if (image.apex.start && !at(t0, d0)) || (image.apex.end && !at(t1, d1)) {
+        return Err(refuse(
+            "an apex end of the image is not the edge's end at the net's domain end",
+        ));
+    }
+    let window = window_of(hull, (t0, t1))?.parts;
+    let apex: Vec<usize> = window
+        .clone()
+        .filter(|&j| {
+            let (a, b) = hull.spans[j].range;
+            (image.apex.start && a <= d0) || (image.apex.end && b >= d1)
+        })
+        .collect();
+    // ---- The apex parts, bounded whole. ----
+    let mut incidence = T::zero();
+    for &j in &apex {
+        let span = &hull.spans[j];
+        if !(span.rho_hi.is_finite() && span.z.0.is_finite() && span.z.1.is_finite()) {
+            return Err(refuse("an apex part's reach is not certified"));
+        }
+        let reach = part_reach_of::<T>(span);
+        let v = image.v_off.abs() + image.v_sign.abs() * (reach + d) * (sin.abs() + cos.abs());
+        incidence = incidence.max(v + reach);
+    }
+    // ---- The parts off the apex. ----
+    let (rest, rho_floor) = net_incidence_past(
+        hull,
+        (t0, t1),
+        image.chart.locus(),
+        twin,
+        d,
+        band,
+        false,
+        &apex,
+        true,
+    )?;
+    let (s, c) = (half_angle.sin().abs(), half_angle.cos().abs());
+    let mut ratio = T::zero();
+    for j in window.filter(|j| !apex.contains(j)) {
+        let span = &hull.spans[j];
+        let (_, far) = abs_z(span.z);
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — apex_reading:
+        //   a span bound as a T operand
+        let (rho_lo, rho_hi, z_hi) = (
+            T::from_computed(span.rho_lo),
+            T::from_computed(span.rho_hi),
+            T::from_computed(far),
+        );
+        // Decided over the part's reach, as its lever is.
+        let floor = rho_lo - d;
+        require_positive_as(
+            "pcurve_projected_reach",
+            floor / part_reach_of::<T>(span),
+            band,
+            PcurveCheck::EnvelopeTerm(EnvelopeTerm::Fidelity),
+            j,
+            PcurveCertifyError::ResidualExceeded {
+                check: PcurveCheck::EnvelopeTerm(EnvelopeTerm::Fidelity),
+                sample: u32::try_from(j).unwrap_or(u32::MAX),
+            },
+        )?;
+        ratio = ratio.max((rho_hi * s + z_hi * c + d) / floor);
+    }
+    // ---- The pole term: the apex controls' radial parts. ----
+    let w = net.weights();
+    let w_min = w[1..].iter().fold(w[0], |m, &x| m.min(x));
+    let controls = net.control();
+    let ends = [
+        (image.apex.start, controls[0], w[0]),
+        (image.apex.end, controls[controls.len() - 1], w[w.len() - 1]),
+    ];
+    // Summed: on a net of one span both apex terms are dropped from it.
+    let miss = ends
+        .into_iter()
+        .filter(|&(on, ..)| on)
+        .fold(T::zero(), |m, (_, c, we)| {
+            m + radial_of(c - Point3::origin()).norm() * we / w_min
+        });
+    Ok(ApexRead {
+        incidence: incidence.max(rest),
+        rho_floor,
+        ratio,
+        pole: T::from_f64(2.0) * miss * ratio * s,
+    })
+}
+
 /// The incidence of a net's re-derived twin over the parts of it the
 /// window `[t0, t1]` overlaps (the edge's interval; a part past its ends
 /// is not the edge's): per part, the canonical composite's bound `|f|`
@@ -3062,12 +3592,33 @@ pub(crate) fn window_of<T: Decide>(
 /// a cone or sheet part through [`Meters::apex_part`] (limb 2's reading).
 pub(super) fn net_incidence<T: Decide>(
     hull: &ProjectedHull,
+    window: (T, T),
+    locus: Locus,
+    twin: &Surface<T>,
+    d: T,
+    band: Band,
+    apex: bool,
+) -> Result<(T, T), PcurveCertifyError> {
+    net_incidence_past(hull, window, locus, twin, d, band, apex, &[], false)
+}
+
+/// [`net_incidence`] over every part the window reads but those in
+/// `skip`: the apex parts of an image with an apex end, which
+/// [`apex_reading`] bounds whole. Where `relative`, each lever is decided
+/// over the part's reach ([`part_reach_of`]), as the sector is on such
+/// an image ([`ProjectedImage::sector_margin`]): a root of squares, so
+/// the quotient decides positive only where the lever is.
+#[allow(clippy::too_many_arguments)]
+fn net_incidence_past<T: Decide>(
+    hull: &ProjectedHull,
     (t0, t1): (T, T),
     locus: Locus,
     twin: &Surface<T>,
     d: T,
     band: Band,
     apex: bool,
+    skip: &[usize],
+    relative: bool,
 ) -> Result<(T, T), PcurveCertifyError> {
     let refuse = |why| PcurveCertifyError::ImageMismatch {
         image: PcurveKind::Projected,
@@ -3080,7 +3631,7 @@ pub(super) fn net_incidence<T: Decide>(
         unreachable!("a projected chart is analytic")
     };
     for (j, span) in hull.spans.iter().enumerate() {
-        if !window.contains(&j) {
+        if !window.contains(&j) || skip.contains(&j) {
             continue;
         }
         if !span.f_sup.is_finite() {
@@ -3105,6 +3656,11 @@ pub(super) fn net_incidence<T: Decide>(
         // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — net_incidence:
         //   a span bound as a T operand
         let f = T::from_computed(span.f_sup);
+        let scale = if relative {
+            part_reach_of::<T>(span)
+        } else {
+            T::one()
+        };
         // Not [`Meters::part_bound`]: this reading is at the lane scalar
         // `T`, and decides each lever at the band, escalating where the
         // band cannot tell, where `part_bound` reads interval enclosures
@@ -3122,12 +3678,13 @@ pub(super) fn net_incidence<T: Decide>(
                 };
                 require_positive_as(
                     "pcurve_projected_lever",
-                    lever,
+                    lever / scale,
                     band,
                     PcurveCheck::Sector,
                     j,
                     sector_refused(j, channel),
                 )
+                .map(|_| lever)
             },
         );
         let disp = meters.settled(f, over, || {
@@ -3676,19 +4233,29 @@ pub(super) fn projected_envelope<T: Decide>(
         ));
     };
     let met: Vec<usize> = (lo..=hi).collect();
+    // An image with an apex end: the Lipschitz ratio of its parts off the
+    // apex and its pole term ([`apex_reading`]).
+    let mut apex_ratio: Option<(T, T)> = None;
     // ---- Incidence, raw fidelity and the radial floor. ----
     let (incidence, d, rho_floor) = match (&image.carrier, carrier) {
         (FramedCarrier::Net(net), Curve3::Nurbs(c)) => {
             let twin_net = framed_net(c, o, &e);
             let d = net_fidelity(net, &twin_net);
             let lane = lane.ok_or(PcurveCertifyError::FittedLaneUnsupported { scalar: T::NAME })?;
-            let hull = lane.projected_hull(image, &twin_net, &twin, parts, &[])?;
+            let cuts = apex_cuts(image, &twin_net, band);
+            let hull = lane.projected_hull(image, &twin_net, &twin, parts, &cuts)?;
             for &k in &met {
                 hull_sector::<T>(&hull.pieces[k], k, &image.chart, band)?;
             }
-            let (incidence, rho_floor) =
-                net_incidence(&hull, (t0, t1), image.chart.locus(), &twin, d, band, false)?;
-            (incidence, d, rho_floor)
+            if image.apex == SingularEnds::default() {
+                let (incidence, rho_floor) =
+                    net_incidence(&hull, (t0, t1), image.chart.locus(), &twin, d, band, false)?;
+                (incidence, d, rho_floor)
+            } else {
+                let read = apex_reading(image, net, &hull, (t0, t1), &twin, d, band)?;
+                apex_ratio = Some((read.ratio, read.pole));
+                (read.incidence, d, read.rho_floor)
+            }
         }
         (FramedCarrier::Conic { centre, a, b, .. }, Curve3::Circle(..) | Curve3::Ellipse(..)) => {
             let Some(form) = super::carrier_harmonic(carrier) else {
@@ -3837,9 +4404,10 @@ pub(super) fn projected_envelope<T: Decide>(
             (radius.get() / reach(radius.get() - incidence - d)?).max(T::one())
         }
         Surface::Sphere { radius, .. } => radius.get() / reach(radius.get() - incidence - d)?,
-        Surface::Cone { half_angle, .. } => {
-            T::one() + (boxed.v_reach() + d) * half_angle.sin().abs() / reach(rho_floor)?
-        }
+        Surface::Cone { half_angle, .. } => match apex_ratio {
+            Some((ratio, _)) => T::one() + ratio * half_angle.sin().abs(),
+            None => T::one() + (boxed.v_reach() + d) * half_angle.sin().abs() / reach(rho_floor)?,
+        },
         Surface::Torus { ring, .. } => {
             let major_radius = ring.major_radius();
             let minor_radius = ring.minor_radius();
@@ -3857,6 +4425,9 @@ pub(super) fn projected_envelope<T: Decide>(
         }
     };
     terms.add(EnvelopeTerm::Fidelity, lipschitz * d);
+    if let Some((_, pole)) = apex_ratio {
+        terms.add(EnvelopeTerm::Fidelity, pole);
+    }
     if let Some(pole) = image.pole {
         terms.add(
             EnvelopeTerm::Fidelity,
