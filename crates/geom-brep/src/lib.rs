@@ -333,7 +333,7 @@ pub use reach::{
     Acts, EverySign, Levered, Order, REACH_FOLD_BINDS, ReachBounds, ReachRows, ReadAbove,
     TangentFree, ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
 };
-pub use recorded::{DecidedBy, Recorded};
+pub use recorded::{DecidedBy, Recorded, review_mutant};
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
 pub use shared_run::{
     AlongDomain, ChartBoundary, ChartPiece, ChartStep, FaceRun, RunLocus, RunUnread, SagittaArm,

@@ -1096,8 +1096,8 @@ impl Facts {
         let pins = self.end_pins.get(&edge.key)?;
         match edge.ends {
             [a, b] if a == b => None,
-            [a, _] if a == v => Some(pins[0]),
-            [_, b] if b == v => Some(pins[1]),
+            [a, _] if a == v => Some(pins[usize::from(geom_brep::review_mutant("pin_swap"))]),
+            [_, b] if b == v => Some(pins[usize::from(!geom_brep::review_mutant("pin_swap"))]),
             _ => None,
         }
     }
@@ -8914,8 +8914,9 @@ fn present_plane<'a>(
         // bounded by them, each decided within ε by check 2. Elsewhere,
         // `e1`'s end, where a miss between the two ends shows in the
         // corner's own value.
-        let pinned = facts.is_some_and(|f| f.pin(r1, vtx).is_some() && f.pin(r2, vtx).is_some());
-        let (o, from) = if near_edges.contains(&e1)
+        let pinned = facts.is_some_and(|f| f.pin(r1, vtx).is_some() && f.pin(r2, vtx).is_some())
+            || geom_brep::review_mutant("unpinned");
+        let (o, from) = if geom_brep::review_mutant("e1_always") || near_edges.contains(&e1)
             || !pinned
             || !near_vertices.contains(&vtx) && !near_edges.contains(&e2)
         {
@@ -20629,11 +20630,14 @@ fn corner_on_its_anchor(
     (s, t): (Side, Side),
     band: Band,
 ) -> Result<bool, AnchorRefused> {
-    let (Psi::Anchored(plane), Some(from), Map::Affine { .. }, Surface::Plane { frame }) =
+    let (Psi::Anchored(plane), Some(from), Map::Affine { o, .. }, Surface::Plane { frame }) =
         (*psi, p.origin, p.map, p.surface)
     else {
         return Ok(false);
     };
+    if geom_brep::review_mutant("anchor_off") {
+        return Ok(false);
+    }
     let at_origin = matches!((s, t), (Side::XLo, Side::YLo)) && p.x.0 == 0.0 && p.y.0 == 0.0;
     if !from.on_plane || !at_origin {
         return Ok(false);
@@ -20641,6 +20645,7 @@ fn corner_on_its_anchor(
     let parts = match (plane.anchor(), from.at) {
         (anchor, at) if anchor == at => Parts::Anchor,
         (anchored::Anchor::At(_), anchored::Anchor::Through(_)) => match (from.pin, from.held) {
+            (Some(_), Some(_)) if geom_brep::review_mutant("composed_off") => return Ok(false),
             (Some(pin), Some(held)) => Parts::Composed([pin, held]),
             _ => return Ok(false),
         },
@@ -20652,15 +20657,51 @@ fn corner_on_its_anchor(
     if ![axis, seam].iter().all(|r| r.lo() == 0.0 && r.hi() == 0.0) {
         return Err(AnchorRefused::FrameNotARotation);
     }
-    Ok(match parts {
+    if geom_brep::review_mutant("frame_family") {
+        let n = plane.n_probe();
+        let (u, v) = (frame.u_ref(), frame.v_ref());
+        let (g11, g12, g22) = (u.dot(u), u.dot(v), v.dot(v));
+        let det = g11 * g22 - g12.powi(2);
+        let (m11, m12, m22) = (at(1.0) - g22 / det, g12 / det, at(1.0) - g11 / det);
+        let z = [m11 * o[0] + m12 * o[1], m12 * o[0] + m22 * o[1]];
+        if !is_zero(n.dot(u * z[0] + v * z[1]) / n.norm(), band) {
+            return Ok(false);
+        }
+    }
+    let _ = o;
+    let ok = match parts {
         Parts::Anchor => true,
+        Parts::Composed(residuals) if geom_brep::review_mutant("sum_nearest") => {
+            let hi = residuals.iter().fold(0.0_f64, |s, r| s + r.charge(band).hi());
+            is_zero(at(hi), band)
+        }
+        Parts::Composed(residuals) if geom_brep::review_mutant("sum_lo") => {
+            let lo = residuals.iter().fold(0.0_f64, |s, r| s + r.charge(band).lo());
+            is_zero(at(lo), band)
+        }
+        Parts::Composed(residuals) if geom_brep::review_mutant("value_mid") => is_zero(
+            residuals.iter().fold(at(0.0), |sum, r| {
+                let c = r.charge(band);
+                sum + if r.by() == geom_brep::DecidedBy::Value { at(0.5 * (c.lo() + c.hi())) } else { c }
+            }),
+            band,
+        ),
         Parts::Composed(residuals) => is_zero(
             residuals
                 .iter()
                 .fold(at(0.0), |sum, r| sum + r.charge(band)),
             band,
         ),
-    })
+    };
+    if ok && geom_brep::review_mutant("log_anchor") {
+        eprintln!(
+            "REVIEW-ANCHOR parts={} held={:?} pin={:?}",
+            if matches!(parts, Parts::Anchor) { "anchor" } else { "composed" },
+            from.held.map(|r| r.by()),
+            from.pin.map(|r| r.by())
+        );
+    }
+    Ok(ok)
 }
 
 /// **How a corner spelled from a cell of the pair is read off its
@@ -23538,6 +23579,11 @@ mod anchored {
                 q,
                 anchor: Anchor::At(v),
             }
+        }
+
+        /// REVIEW PROBE.
+        pub(super) fn n_probe(self) -> Vec3<Interval> {
+            self.n
         }
 
         /// The normal, for a row that reads its length.

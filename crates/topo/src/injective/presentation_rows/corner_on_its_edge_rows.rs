@@ -836,3 +836,131 @@ fn check_five_keeps_its_residual_with_how_it_was_decided() {
     let charge = at_interval.charge(band());
     assert!(charge.hi() == 0.0, "the value read's enclosure, {charge:?}");
 }
+
+// ---- REVIEW PROBES (moving-corner-2 review; not for merge) ----
+
+/// Edge 1 of [`edge_one`] at `θ₀ ± δ`, its line's start raised by the
+/// enclosure `[lo, hi]`, as a family whose edge leaves the face's plane
+/// by up to `hi` at some members.
+fn edge_raised(delta: f64, (lo, hi): (f64, f64)) -> Rim {
+    let theta = Interval::from_bounds(THETA - delta, THETA + delta);
+    let (s, c) = theta.sin_cos();
+    Rim {
+        arc: Some((
+            Curve3::line(
+                Point3::new(iv0(0.0), iv0(0.0), Interval::from_bounds(lo, hi)),
+                geom_core::UnitVec3::checked(Vec3::new(c, s, iv0(0.0))),
+            ),
+            (iv0(0.0), iv0(1.0)),
+        )),
+        ..edge_one(0.0, 0.0)
+    }
+}
+
+/// Probe 7a: a family whose edge leaves the face's plane by up to 3ε at
+/// some members, its check 5 read for real at `Interval`; under the vertex
+/// plane with a zero pin, and under the plane through it, never signed.
+#[test]
+fn review_probe_a_family_off_its_plane_at_some_members_is_never_signed() {
+    let surface = plane();
+    for delta in [1e-3, 0.0] {
+        let rim = edge_raised(delta, (0.0, 3.0 * eps()));
+        let from = checked(&rim, &surface);
+        assert!(!from.on_plane, "check 5 refuses the raised family");
+        let (psi, on) = at_the_vertex(&rim);
+        let p = corner_piece(
+            &surface,
+            end_of(&rim),
+            Origin {
+                pin: Some(recorded(0.0, geom_brep::DecidedBy::Identity)),
+                ..from
+            },
+        );
+        assert!(sign_on(&psi, Some(&on), &p, None, band()).is_none());
+        let (through, on) = built_through(&rim);
+        let p = corner_piece(&surface, end_of(&rim), from);
+        assert!(sign_on(&Psi::Anchored(through), Some(&on), &p, None, band()).is_none());
+    }
+}
+
+/// Probe 7a': check 5 passes a family up to 0.9ε off (a real value read);
+/// with a pin read `[0, 0.3ε]` the composed sum is past the band and the
+/// corner is refused; with `[0, 0.05ε]` it is within and signed.
+#[test]
+fn review_probe_a_real_value_read_beside_a_pin_is_summed() {
+    let surface = plane();
+    let rim = edge_raised(1e-3, (0.0, 0.9 * eps()));
+    let from = checked(&rim, &surface);
+    assert!(from.on_plane, "check 5 passes 0.9ε");
+    let held = from.held.expect("a record");
+    eprintln!("held {:?} charge {:?}", held.by(), held.charge(band()));
+    assert_eq!(held.by(), geom_brep::DecidedBy::Value);
+    let (psi, on) = at_the_vertex(&rim);
+    for (pin, signs) in [(0.3, false), (0.05, true)] {
+        let p = corner_piece(
+            &surface,
+            end_of(&rim),
+            Origin {
+                pin: Some(recorded(pin, geom_brep::DecidedBy::Value)),
+                ..from
+            },
+        );
+        assert_eq!(
+            sign_on(&psi, Some(&on), &p, None, band()).is_some(),
+            signs,
+            "pin {pin}ε"
+        );
+    }
+}
+
+/// Probe 7b: a pin passed at the band beside a check 5 value read near the
+/// band (0.9ε family) is refused, and beside a pass at the band too.
+#[test]
+fn review_probe_a_band_pin_beside_a_near_band_offset_is_refused() {
+    let surface = plane();
+    let rim = edge_raised(1e-3, (0.0, 0.9 * eps()));
+    let from = checked(&rim, &surface);
+    let (psi, on) = at_the_vertex(&rim);
+    for held in [from.held, Some(recorded(0.0, geom_brep::DecidedBy::Band))] {
+        let p = corner_piece(
+            &surface,
+            end_of(&rim),
+            Origin {
+                pin: Some(recorded(1.0, geom_brep::DecidedBy::Band)),
+                held,
+                ..from
+            },
+        );
+        assert!(sign_on(&psi, Some(&on), &p, None, band()).is_none());
+    }
+}
+
+/// Probe: the vertex plane's point off the edge's end by `d` across the
+/// separator, the pin recorded honestly as `d`. Signed only where the corner
+/// truly is within the band of it.
+#[test]
+fn review_probe_an_honest_pin_bounds_the_corners_offset() {
+    let surface = plane();
+    let rim = edge_one(1e-3, 0.0);
+    let (through, _) = built_through(&rim);
+    let n = through.n();
+    let unit = n * (iv0(1.0) / n.norm());
+    for (d, signs) in [(0.9, true), (1.2, false)] {
+        let q = end_of(&rim) + unit * iv0(d * eps());
+        let plane = anchored::Anchored::at(vertex(1), q, n);
+        let on = On {
+            vertices: vec![vertex(1)],
+            ..On::default()
+        };
+        let psi = Psi::Anchored(plane);
+        let p = spelled_from_the_edge(
+            &surface,
+            &rim,
+            checked(&rim, &surface).held.expect("held"),
+            geom_brep::Recorded::stated(iv0(d * eps()), geom_brep::DecidedBy::Value),
+        );
+        let off = (psi.corner_value(p.corner(Side::XLo, Side::YLo)).unwrap() / psi.gradient_norm()).abs();
+        eprintln!("d {d}: corner value off {off:?}");
+        assert_eq!(sign_on(&psi, Some(&on), &p, None, band()).is_some(), signs, "d {d}");
+    }
+}

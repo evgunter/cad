@@ -45,7 +45,7 @@ impl<T: Certifies> Recorded<T> {
     /// the symbolic tier proved it, else by the scalar's witness kind.
     #[must_use]
     pub fn of(value: T, decided: &Decided) -> Self {
-        let by = if decided.margin.proven() {
+        let by = if decided.margin.proven() || review_mutant("identity_any") {
             DecidedBy::Identity
         } else {
             match T::WITNESS {
@@ -80,8 +80,11 @@ impl<T: Real> Recorded<T> {
     #[must_use]
     pub fn charge(&self, band: Band) -> T {
         match self.by {
+            DecidedBy::Identity if review_mutant("identity_value") => self.value.abs(),
             DecidedBy::Identity => T::zero(),
             DecidedBy::Value => self.value.abs(),
+            DecidedBy::Band if review_mutant("band0") => T::zero(),
+            DecidedBy::Band if review_mutant("band_esc") => band.escalate_width().at::<T>(),
             DecidedBy::Band => band.zero_width().at::<T>(),
         }
     }
@@ -95,4 +98,13 @@ impl<T: Real> Recorded<T> {
             by: self.by,
         }
     }
+}
+
+/// REVIEW PROBE: a mutant switch read from `REVIEW_MUTANT`.
+#[doc(hidden)]
+pub fn review_mutant(name: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("REVIEW_MUTANT").unwrap_or_default())
+        .split(',')
+        .any(|m| m == name)
 }
