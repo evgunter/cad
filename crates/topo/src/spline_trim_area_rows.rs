@@ -815,3 +815,55 @@ fn a_chart_with_no_area_element_is_exempt_at_a_bounded_cost() {
         "the reading took {took:?}"
     );
 }
+
+/// **A piece is metered at the speeds of the tiles it meets, not the
+/// window's fastest.** A bilinear chart of `2 x 2` cells, isometric but
+/// for the top right cell, whose far corner is pulled out to
+/// `(1000, 1000)`: its speeds run to thousands. The region is an L along
+/// the bottom and left, a tenth wide: its window holds the fast cell, but
+/// no piece of its boundary meets it. The region is `0.19` of area and
+/// `4` of boundary, a mean width of `0.095`, every element at least one:
+/// it reads its side at a band of `0.05` to `0.06`.
+///
+/// *Breaks if* every piece is metered at the window's greatest speeds
+/// (a margin under `10⁻⁴`, thin there).
+#[test]
+fn a_piece_is_metered_at_the_speeds_of_the_tiles_it_meets() {
+    use geom_core::spline::KnotVector;
+    let k = || KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
+    let control: Vec<_> = (0..3)
+        .flat_map(|i| {
+            (0..3).map(move |j| {
+                let (x, y) = (0.5 * f64::from(i), 0.5 * f64::from(j));
+                let far = i == 2 && j == 2;
+                geom_core::Point3::new(
+                    if far { 1000.0 } else { x },
+                    if far { 1000.0 } else { y },
+                    0.0,
+                )
+            })
+        })
+        .collect();
+    let chart = geom::NurbsSurface::new(k(), k(), control, vec![1.0; 9]).unwrap();
+    let ell = || {
+        polygon::<f64>(&[
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [1.0, 0.1],
+            [0.1, 0.1],
+            [0.1, 1.0],
+            [0.0, 1.0],
+        ])
+    };
+    let cells = super::bezier_cells(&chart).unwrap();
+    let window = super::Trim::reach_of(&ell()).unwrap();
+    let read = |chain| {
+        super::chart_winding(
+            chain,
+            super::Tiling::of(&cells, window, [None, None]).unwrap(),
+            geom_core::Band::new(0.05, 0.06).unwrap(),
+        )
+    };
+    assert_eq!(read(ell()), Ok(Sign::Positive));
+    assert_eq!(read(reversed(ell())), Ok(Sign::Negative));
+}
