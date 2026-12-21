@@ -459,7 +459,7 @@ pub fn stop(tol: Tol) -> TourStop {
         bodies: vec![
             SceneBody::plain("bracket", [0.36, 0.56, 0.86], body)
                 .named(&ev, rims)
-                .from_node(&ev, rims, tol),
+                .of_node(&ev, rims, tol),
         ],
     }
 }

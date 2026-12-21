@@ -3182,25 +3182,25 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 )
                 .transparent(45)
                 .named(&ev, r.joined)
-                .from_node(&ev, r.joined, tol),
+                .of_node(&ev, r.joined, tol),
                 SceneBody::plain("teapotlid", [0.58, 0.64, 0.72], rolled)
                     .named(&ev, r.lid)
-                    .from_node(&ev, r.lid, tol),
+                    .of_node(&ev, r.lid, tol),
             ],
             None => vec![
                 SceneBody::plain("teapotvessel", [0.72, 0.70, 0.66], cup)
                     .transparent(45)
                     .named(&ev, r.cup)
-                    .from_node(&ev, r.cup, tol),
+                    .of_node(&ev, r.cup, tol),
                 SceneBody::plain("teapotlid", [0.58, 0.64, 0.72], rolled)
                     .named(&ev, r.lid)
-                    .from_node(&ev, r.lid, tol),
+                    .of_node(&ev, r.lid, tol),
                 SceneBody::plain("teapotspout", [0.72, 0.70, 0.66], spout)
                     .named(&ev, r.spout)
-                    .from_node(&ev, r.spout, tol),
+                    .of_node(&ev, r.spout, tol),
                 SceneBody::plain("teapothandle", [0.58, 0.64, 0.72], handle)
                     .named(&ev, r.handle)
-                    .from_node(&ev, r.handle, tol),
+                    .of_node(&ev, r.handle, tol),
             ],
         },
     }]

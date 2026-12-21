@@ -1063,7 +1063,7 @@ fn layout_scene(ws: &Workspace, doc: &ProfileDoc, pattern: RecipeNodeId, tol: To
         assembly.body,
         assembly.contacts,
     )
-    .from_product(doc, &ev, tol)
+    .of_product(doc, &ev, tol)
 }
 
 /// The assembled bench at its authored swing: the near post's world
@@ -1460,7 +1460,7 @@ fn points(body: &Body<f64>) -> Vec<[f64; 3]> {
     body.points().map(|(_, p)| [p.x, p.y, p.z]).collect()
 }
 
-/// The product at rest and its record set.
+/// The product at rest, as it stands in the world, and its record set.
 struct AtRest {
     body: Body<f64>,
     contacts: pncad::topo::ContactRecords,
@@ -1493,10 +1493,11 @@ fn at_rest(doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -> AtRest {
         report.spoken(doc)
     );
     let contacts = product.contacts().clone();
-    AtRest {
-        body: product.body.into_body(),
-        contacts,
-    }
+    let body = pncad::export::product_body_in_space(&product, tol)
+        .unwrap_or_else(|e| panic!("the stand stands in the world: {}", e.spoken(doc)))
+        .into_owned()
+        .into_body();
+    AtRest { body, contacts }
 }
 
 // ---- The refusal walk ----

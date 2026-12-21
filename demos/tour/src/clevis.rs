@@ -334,7 +334,7 @@ pub fn stop(tol: Tol) -> TourStop {
         bodies: vec![
             SceneBody::plain("clevis", [0.62, 0.48, 0.80], body)
                 .named(&ev, r.part)
-                .from_node(&ev, r.part, tol),
+                .of_node(&ev, r.part, tol),
         ],
     }
 }

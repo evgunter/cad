@@ -129,7 +129,7 @@ pub struct SceneBody {
     /// deviation than its own [`TourStop::delta`]. See [`SceneBody::finer`].
     delta: Option<f64>,
     /// The STEP file the body's document wrote, where it came out of
-    /// one; `None` writes the body itself. See [`SceneBody::from_node`].
+    /// one; `None` writes the body itself. See [`SceneBody::of_node`].
     step: Option<String>,
 }
 
@@ -283,14 +283,14 @@ impl SceneBody {
     /// **This body is `node`'s value in `ev`**, so its STEP file leaves
     /// through the document's own door ([`node_step`]) rather than the
     /// body writer.
-    fn from_node(self, ev: &Evaluation<f64>, node: RecipeNodeId, tol: Tol) -> Self {
+    fn of_node(self, ev: &Evaluation<f64>, node: RecipeNodeId, tol: Tol) -> Self {
         let step = node_step(&self.name, ev, node, tol);
         self.with_step(step)
     }
 
     /// **This body is `doc`'s product in `ev`**, so its STEP file is
     /// the whole document's ([`product_step`]).
-    fn from_product(self, doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -> Self {
+    fn of_product(self, doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -> Self {
         let step = product_step(&self.name, doc, ev, tol);
         self.with_step(step)
     }
@@ -751,20 +751,11 @@ fn run_body(
     let doc = match &sb.step {
         None => written,
         Some(document) => {
-            if *document != written {
-                std::fs::write(format!("{outdir}/{label}.bodydoor.step"), &written).unwrap();
-                let first = document
-                    .lines()
-                    .zip(written.lines())
-                    .position(|(a, b)| a != b);
-                println!(
-                    "   [{label}] TEMPDIAG STEP MISMATCH: doc {} lines, body {} lines, first diff at {first:?}",
-                    document.lines().count(),
-                    written.lines().count()
-                );
-            } else {
-                println!("   [{label}] TEMPDIAG STEP IDENTICAL");
-            }
+            assert!(
+                *document == written,
+                "{label}: the document's STEP door and the body writer write different \
+                 files for the same body"
+            );
             document.clone()
         }
     };
