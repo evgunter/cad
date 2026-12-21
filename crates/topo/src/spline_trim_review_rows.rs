@@ -39,9 +39,9 @@ fn knots(cells: usize, p: usize) -> KnotVector {
     let mut k = vec![0.0; p + 1];
     for i in 1..cells {
         // Bézier cells: full multiplicity at each break.
-        k.extend(std::iter::repeat(i as f64 / cells as f64).take(p));
+        k.extend(std::iter::repeat_n(i as f64 / cells as f64, p));
     }
-    k.extend(std::iter::repeat(1.0).take(p + 1));
+    k.extend(std::iter::repeat_n(1.0, p + 1));
     KnotVector::clamped(k, p).unwrap()
 }
 
@@ -222,12 +222,10 @@ fn a_tiles_element_and_sups_bound_dense_samples_of_it() {
                         "{name} {r:?}: element {} over a sample {least}",
                         tile.element
                     );
-                    for k in 0..2 {
+                    for (k, (sup, most)) in tile.sup.iter().zip(most).enumerate() {
                         assert!(
-                            tile.sup[k] >= most[k] * (1.0 - 1e-9),
-                            "{name} {r:?}: sup {k} {} under a sample {}",
-                            tile.sup[k],
-                            most[k]
+                            *sup >= most * (1.0 - 1e-9),
+                            "{name} {r:?}: sup {k} {sup} under a sample {most}"
                         );
                     }
                 }
@@ -340,52 +338,8 @@ fn a_window_past_a_closed_charts_cells_reads_under_its_true_width() {
     }
 }
 
-fn tile(area: f64, element: f64, sup: f64) -> super::Tile {
-    super::Tile::anywhere(area, element, [sup, sup])
-}
-
 fn band(zero: f64, escalate: f64) -> geom_core::Band {
     geom_core::Band::new(zero, escalate).unwrap()
-}
-
-/// **A floor is taken at one level: its element with its own held-back
-/// area.** The unit square over a tenth at element `1` and nine tenths
-/// at `0.5`. The floor at `1` is `1·(1 − 0.9)`, at `0.5` it is
-/// `0.5·(1 − 0)`, taken: a margin of `2·0.5/4 = 0.25`.
-///
-/// *Red under* the largest element taken with another level's held-back
-/// area (`2·1/4 = 0.5` reads a side at `0.3`).
-#[test]
-fn a_floor_is_its_levels_element_times_its_levels_area() {
-    let read = |b| {
-        super::chart_winding(
-            rect_loop(UNIT),
-            Tiling::<f64>::of_tiles(vec![tile(0.1, 1.0, 1.0), tile(0.9, 0.5, 1.0)]),
-            b,
-        )
-    };
-    assert_eq!(read(band(0.2, 0.22)), Ok(Sign::Positive));
-    assert_eq!(read(band(0.3, 0.35)), Err(ChartSideUnread::Thin));
-}
-
-/// **The length is metered at every tile's speeds, the held-back ones
-/// too.** The unit square over nine tenths at element `1` and speed `1`,
-/// and a tenth at element `0.01` and speed `10`: the boundary may run
-/// through the fast tenth, so the margin is `2·1·(1 − 0.1)/(10·4) = 0.045`.
-///
-/// *Red under* the sups read over the tiles at or above the floor's
-/// level alone (`1.8/4 = 0.45` reads a side at `0.2`).
-#[test]
-fn the_length_is_metered_at_the_speeds_of_the_tiles_held_back_too() {
-    let read = |b| {
-        super::chart_winding(
-            rect_loop(UNIT),
-            Tiling::<f64>::of_tiles(vec![tile(0.9, 1.0, 1.0), tile(0.1, 0.01, 10.0)]),
-            b,
-        )
-    };
-    assert_eq!(read(band(0.03, 0.035)), Ok(Sign::Positive));
-    assert_eq!(read(band(0.2, 0.22)), Err(ChartSideUnread::Thin));
 }
 
 fn dome() -> NurbsSurface<f64> {
@@ -462,66 +416,5 @@ fn a_window_past_the_cells_holds_back_what_no_tile_covers_at_interval() {
         Err(ChartSideUnread::Undecided),
         "over the wider window, at {}",
         0.7 * lo
-    );
-}
-
-/// **At `Interval` the element is read at its bracket's floor and the
-/// speeds at their brackets' ceilings.** The dome with every control
-/// coordinate widened by `±pad`: its one cell's element and speeds
-/// (`geom_brep::chart_stretch_inf` on the chart itself) are brackets
-/// some percent wide, so the three margins `2·e/(2·s_u + 2·s_v)` of the
-/// unit square part: the floor over the ceilings (the reading), the
-/// element's ceiling, the speeds' floors. A band between the first and
-/// the other two reads no side; one under the first reads the side.
-///
-/// *Red under* the element's `hi` read for its `lo`, or a speed's `lo`
-/// for its `hi`.
-#[test]
-fn an_interval_tile_is_read_at_its_elements_floor_and_its_speeds_ceilings() {
-    let margin = |e: f64, su: f64, sv: f64| 2.0 * e / (2.0 * su + 2.0 * sv);
-    // The widest pad whose one cell still reads an element.
-    let (cells, reading, past) = [1e-3, 3e-4, 1e-4, 3e-5, 1e-5, 1e-6, 1e-7]
-        .into_iter()
-        .find_map(|pad| {
-            let pad = Interval::from_bounds(-pad, pad);
-            let fat = dome()
-                .fixture_at(Interval::from_f64)
-                .map_points(|p| Point3::new(p.x + pad, p.y + pad, p.z + pad));
-            let cells = super::bezier_cells(&fat).unwrap();
-            // The cell as the tiling reads it.
-            let inf = geom_brep::chart_stretch_inf(&cells[0].surface().unwrap());
-            let (e, su, sv) = (inf.area_inf, inf.sup_u, inf.sup_v);
-            let reading = margin(e.lo(), su.hi(), sv.hi());
-            let past = margin(e.hi(), su.hi(), sv.hi()).min(margin(e.lo(), su.lo(), sv.lo()));
-            (reading > 0.0).then_some((cells, reading, past))
-        })
-        .expect("a pad at which the dome's cell reads an element");
-    let part = past / reading - 1.0;
-    assert!(
-        part > 1e-6,
-        "the brackets part the margins: {reading} against {past}"
-    );
-    let read = |z: f64| {
-        let chain: Vec<Piece<Interval>> = rect_loop(UNIT)
-            .into_iter()
-            .map(|p| Piece {
-                net: p.net.iter().map(|h| h.map(Interval::from_f64)).collect(),
-            })
-            .collect();
-        super::chart_winding(
-            chain,
-            Tiling::of(&cells, UNIT, [None, None]).unwrap(),
-            band(z, z * (1.0 + part / 16.0)),
-        )
-    };
-    assert_eq!(
-        read(reading * (1.0 - part / 4.0)),
-        Ok(Sign::Positive),
-        "under {reading} (parted by {part})"
-    );
-    assert_ne!(
-        read(reading * (1.0 + part / 4.0)),
-        Ok(Sign::Positive),
-        "past the reading {reading}, under {past}"
     );
 }

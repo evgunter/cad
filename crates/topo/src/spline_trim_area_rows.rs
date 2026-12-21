@@ -748,3 +748,70 @@ fn a_window_past_a_closed_charts_seam_reads_no_width_its_boundary_does_not_have(
         "a face a tenth of the band wide reads a side: {read:?}"
     );
 }
+
+/// A bilinear chart from its four corners, `corner[i][j]` at `(u, v) =
+/// (i, j)`.
+fn bilinear(corner: [[[f64; 3]; 2]; 2]) -> geom::NurbsSurface<f64> {
+    use geom_core::spline::KnotVector;
+    let k = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control = [corner[0][0], corner[0][1], corner[1][0], corner[1][1]]
+        .map(|[x, y, z]| geom_core::Point3::new(x, y, z))
+        .to_vec();
+    geom::NurbsSurface::new(k(), k(), control, vec![1.0; 4]).unwrap()
+}
+
+/// The unit square read over `chart`'s own tiles at the witness band.
+fn read_over(chart: &geom::NurbsSurface<f64>) -> Result<Sign, ChartSideUnread> {
+    let unit = super::Rect {
+        u: (0.0, 1.0),
+        v: (0.0, 1.0),
+    };
+    let cells = super::bezier_cells(chart).unwrap();
+    super::chart_winding(
+        polygon::<f64>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]),
+        super::Tiling::of(&cells, unit, [None, None]).unwrap(),
+        geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+    )
+}
+
+/// **A region across a fold reads no side.** A bilinear bow-tie in the
+/// plane: `S_u × S_v` points up at `(0, 0)` and down at `(1, 1)`, so it
+/// vanishes along a curve inside the square and turns there. The square's
+/// chart area has a sign, but the chart's orientation is not one over it,
+/// so the sign is not a side: the tiles along the curve read no element
+/// off any collapsed side, and the reading is `Fold`.
+///
+/// *Breaks if* a tile with no element off a collapsed side is read past
+/// (the square reads `Positive`).
+#[test]
+fn a_region_across_a_fold_reads_no_side() {
+    let bow = bilinear([
+        [[0.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+        [[1.0, 1.0, 0.0], [1.0, 0.0, 0.0]],
+    ]);
+    assert_eq!(read_over(&bow), Err(ChartSideUnread::Fold));
+}
+
+/// **A chart with no area element is exempt, at a bounded cost.** A
+/// bilinear chart whose four corners lie on one line: its element is zero
+/// everywhere, so every tile it is quartered into reads none. The
+/// quartering stops at [`super::TILE_READS`] and the reading is
+/// `NoLever`, well under a second (unbounded, the six rungs' depth is
+/// over five thousand tile reads).
+///
+/// *Breaks if* the tile reads are not capped (the reading takes many
+/// seconds), or a chart with no tile read is read as a fold.
+#[test]
+fn a_chart_with_no_area_element_is_exempt_at_a_bounded_cost() {
+    let flat = bilinear([
+        [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]],
+        [[1.0, 0.0, 0.0], [2.0, 0.0, 0.0]],
+    ]);
+    let start = std::time::Instant::now();
+    assert_eq!(read_over(&flat), Err(ChartSideUnread::NoLever));
+    let took = start.elapsed();
+    assert!(
+        took < std::time::Duration::from_secs(2),
+        "the reading took {took:?}"
+    );
+}

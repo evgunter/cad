@@ -1082,12 +1082,19 @@ impl Tile {
     }
 }
 
-/// A tile, and where it came from: its cell, a period's shift from the
-/// cover's place, and the cell's collapsed sides (`u` low, `u` high, `v`
-/// low, `v` high). `None` for a row's stated tile.
+/// A tile, and where it came from (`None` for a row's stated tile).
 struct Leaf<T: Decide<Value = T>> {
     tile: Tile,
-    cell: Option<(Patch<T>, (f64, f64), [bool; 4])>,
+    cell: Option<Source<T>>,
+}
+
+/// Where a tile came from: its cell, the whole periods it is shifted by
+/// into the cover, and the cell's collapsed sides (`u` low, `u` high, `v`
+/// low, `v` high).
+struct Source<T: Decide<Value = T>> {
+    cell: Patch<T>,
+    shift: (f64, f64),
+    collapsed: [bool; 4],
 }
 
 /// **The chains' window cut into tiles**, each read for its area element
@@ -1250,7 +1257,11 @@ impl<T: Decide<Value = T>> Tiling<T> {
         };
         Ok(Leaf {
             tile,
-            cell: Some((cell, shift, collapsed)),
+            cell: Some(Source {
+                cell,
+                shift,
+                collapsed,
+            }),
         })
     }
 
@@ -1388,7 +1399,12 @@ impl<T: Decide<Value = T>> Tiling<T> {
         let mut fresh = Vec::new();
         for i in chosen {
             let leaf = self.leaves.swap_remove(i);
-            let Some((cell, shift, collapsed)) = leaf.cell else {
+            let Some(Source {
+                cell,
+                shift,
+                collapsed,
+            }) = leaf.cell
+            else {
                 unreachable!("a chosen leaf holds a cell")
             };
             let ((a, b), (c, d)) = cell.quartered();
@@ -1650,13 +1666,13 @@ fn chart_winding<S: Decide<Value = S>>(
                     continue;
                 }
             }
-            if tiling.leaves.is_empty() || !bounded {
+            let Some(read) = read else {
                 return Err(ChartSideUnread::NoLever);
-            }
+            };
             if tiling.folds() {
                 return Err(ChartSideUnread::Fold);
             }
-            return read.ok_or(ChartSideUnread::NoLever);
+            return Ok(read);
         }
     };
     match crate::loop_winding::winding_refined(&CHART_RUNGS, margin, band)? {
