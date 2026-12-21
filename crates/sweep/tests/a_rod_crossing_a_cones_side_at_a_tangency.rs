@@ -490,6 +490,19 @@ fn poses(tol: Tol) -> Vec<Pose> {
         at: q,
         normal: n,
     });
+    // A ball on K's axis, cutting its side in circles.
+    let (c, r) = (Point3::new(0.0, 0.8, 0.0), 0.7);
+    out.push(Pose {
+        what: "ball on the axis".to_owned(),
+        k: k(tol),
+        other: (
+            finished("the ball", ball_poled_z(r, c - Point3::origin(), tol), tol),
+            Convex::Ball { centre: c, r },
+        ),
+        along: z,
+        at: Point3::new(0.0, 0.8, 0.6),
+        normal: Vec3::unit_z(),
+    });
     // The rod tangent on K's seam meridian at (0, 1, 0.5).
     let qs = Point3::new(0.0, 1.0, 0.5);
     let ns = Vec3::new(0.0, 0.5, 1.0).normalize();
@@ -509,7 +522,7 @@ fn probe(name: &str) {
     let pose = poses(tol).into_iter().find(|p| p.what == name).unwrap();
     let started = std::time::Instant::now();
     run_pose(&pose, tol);
-    eprintln!("PROBE {}: {:?}", pose.what, started.elapsed());
+    panic!("PROBE {}: done in {:?}", pose.what, started.elapsed());
 }
 
 #[test]
@@ -545,6 +558,11 @@ fn crossing_probe_p6_narrow_cone() {
 #[test]
 fn crossing_probe_p7_ball() {
     probe("ball");
+}
+
+#[test]
+fn crossing_probe_p9_ball_on_the_axis() {
+    probe("ball on the axis");
 }
 
 #[test]
