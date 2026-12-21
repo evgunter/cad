@@ -61,3 +61,9 @@
   - **Taken:** the sliver count (item 2); the module doc and R2 S10 and S11 (item 3); what `Band` shows (item 4); the record type closed and failing loudly, with R2 S6 (item 5); the filings (item 6); the f64 claim (item 7); `floor()` (item 8); the dead refusal removed (item 9); one spelling of each incidence read, with n3 (item 10); the stale docs, "check 3", and DESIGN's "as before" (item 11).
   - **Argued down:** `value`'s unused payload (the implementer's call); `checked`'s `pin: None`; DL5.3 restated (R2 S8); `Tier3Facts`' `insert` (R2 S12); `Debug` hiding `ends`; `sum_nearest` / `R5` (equivalent at row resolution); DESIGN's principle beside the sliver (already listed, with an open P2 row).
 - **Fix pass** dispatched at 01:37Z to a fresh Opus lane, `session_018u3gVGXxD1qQL3dzFqeb7Q` (brief @ 9df90c9accb).
+- **Fix pass** reported 2026-12-21T02:44:49Z at `3c27c4b997` (lane `session_018u3gVGXxD1qQL3dzFqeb7Q`). Recorded verbatim in `PR-moving-corner-anchored/fix-pass-report.md`.
+  - The branch: main merged at `617ef61e1e`, then code and rows at `79ab8ad23a`, then docs and filings.
+  - All eleven items are reported done.
+  - R6–R11 are now red, on a body row (the slot, poses 0 and 1, 0.16–0.20 s) and on the cube-pin and check-3 rows.
+  - The dead refusal is removed, and the incidence reads are one spelling each.
+  - The PR body must be re-worded.
