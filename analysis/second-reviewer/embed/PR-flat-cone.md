@@ -99,3 +99,4 @@
     - `quadrant` builds `Map::Affine` on any surface.
     - If a spline did arrive there, soundness would not suffer; a refusal could.
   - No topo reader reads more of a cached decoration than `is_certified()`.
+- **Merged** 2026-12-21T01:46:16Z as `06fbb7d4d75` (the row committed last at `5cd4b14246`; `gate ok` success).
