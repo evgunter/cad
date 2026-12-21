@@ -129,6 +129,9 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SPHERE_REACH"),
     // `curve_face::cross`'s end reading with a searched crossing's reach.
     NameCarrier::Const("END_REACH"),
+    // `curve_face::ends_agree`'s reading of a carrier's end against its
+    // vertex.
+    NameCarrier::Const("END_AGREEMENT"),
     // The ring composite's walk: the residual at a located crossing or
     // an end, an end's stretch, and a crossing's chord to a crease, each
     // decided under its constant.
