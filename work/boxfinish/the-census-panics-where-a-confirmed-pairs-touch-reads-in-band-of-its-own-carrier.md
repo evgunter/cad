@@ -2,11 +2,14 @@
 id: the-census-panics-where-a-confirmed-pairs-touch-reads-in-band-of-its-own-carrier
 kind: issue
 title: The census panics where a point held on a confirmed pair's touch reads its own carrier a hair past the band's zero (census::placed, Held::check)
-status: open
+status: closed
 opened: 2026-12-21
 priority: P1
 cost: M
 refs: [a-station-far-from-the-origin-reads-indeterminate-on-its-own-carrier-and-panics, 9693]
+pr: 9742
+branch: boxfinish/census-held-panic
+closed: 2026-12-21
 ---
 
 
@@ -60,3 +63,27 @@ the census's own site.
 **What closes it.** The census's `placed` reads a held point's
 indeterminate carrier reading as a refusal (or reads the touch within
 the band), and the three rows are un-ignored and green.
+
+## Closed
+
+PR 9742. Two edits close the panic.
+- `census::in_overlap_closure` places the touch of a confirmed pair without
+  holding it on either carrier, since the touch was itself read only in band.
+  It does this through `census::placement`.
+- `census::placed` takes the point and states the held premise once, for
+  points that a reading decided on the carrier.
+
+A sweep found a second panic of the same cause, a tangent pair's touch at the
+escalate edge, where the residual reads `g²/2r` past the distance. It closed
+here, under
+`a-tangent-pairs-touch-in-band-can-read-definitely-off-the-other-carrier-and-panic`.
+
+Rows:
+- `census::touch_beside_its_carrier_rows`
+- `census::held_tangent_touch_rows`
+- `held::a_point_definitely_off_its_carrier_fails_the_in_band_premise`
+
+Residue, on ONECOPY:
+`the-boolean-holds-another-cells-point-on-a-carrier-by-construction`
+(eight sites, with `census::placement` and `contain::placement_unheld`
+named as near-copies).
