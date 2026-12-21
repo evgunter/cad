@@ -61,8 +61,9 @@
 //!    ([`ValidatedLoop::decided_joints`]), for the
 //!    `unproven-coincidence` lint. A turn in band escalates at the
 //!    joint's segment pair.
-//! 5. **Containment forest** — trilean point-in-loop by ray parity
-//!    (rays through arc segments included); a grazing ray is refused and
+//! 5. **Containment forest** — trilean point-in-loop: against a loop
+//!    of arcs on one circle, the point's side of that circle; otherwise
+//!    by ray parity (rays through arc segments included); a grazing ray is refused and
 //!    the next candidate ray tried deterministically (Mäntylä ch. 13's
 //!    retry made principled); exhaustion is a typed escalation. Depth 0
 //!    = the outer boundary, depth 1 = holes; deeper nesting or multiple
@@ -1820,8 +1821,8 @@ fn validate_loops<T: Decide, L: LoopInput<T>>(
             rep_index.push(idx);
         }
 
-        // 4: containment forest by ray parity — RE-RUN under guidance,
-        // parity being an ordinary decided predicate, and compared.
+        // 4: containment forest — RE-RUN under guidance, containment
+        // being an ordinary decided predicate, and compared.
         let n = loops_in.len();
         let mut depth = vec![0usize; n];
         let mut within: Vec<Vec<usize>> = vec![Vec::new(); n];
@@ -2407,8 +2408,15 @@ fn judge_joints<T: Decide>(
     Ok(verdicts)
 }
 
-/// Ray-parity containment of point `p` in the loop with segments
-/// `segs`, retrying grazing rays deterministically (module docs).
+/// Containment of point `p` in the loop with segments `segs`. A loop
+/// whose segments are all arcs of one circle (**`carrier_circles_identity`**
+/// between each arc and the next, as a joint reads it) bounds that
+/// circle's disc, and `p` is inside it where it stands nearer the centre
+/// than the radius (**`circle_side`**): decisions about the loops
+/// themselves, with no ray chosen whose own carrier question can turn
+/// over a box while the containment does not. Every other loop, and a
+/// point those decisions leave open, is read by ray parity, retrying
+/// grazing rays deterministically (module docs).
 fn point_in_loop<T: Decide>(
     p: Point2<T>,
     segs: &[Seg<T>],
@@ -2416,6 +2424,13 @@ fn point_in_loop<T: Decide>(
     loop_index: usize,
     against_loop: usize,
 ) -> Result<bool, ProfileError> {
+    if let Some(disc) = one_circle(segs, band) {
+        match seg::circle_side(disc, p, band) {
+            Ok(Sign::Negative) => return Ok(true),
+            Ok(Sign::Positive) => return Ok(false),
+            Ok(Sign::Zero) | Err(_) => {}
+        }
+    }
     'ray: for (c, s) in RAYS {
         let dir = Vec2::new(T::lit(c), T::lit(s));
         let mut crossings = 0usize;
@@ -2431,6 +2446,29 @@ fn point_in_loop<T: Decide>(
         loop_index,
         against_loop,
     })
+}
+
+/// The circle a loop of arcs lies on, where every arc and the next
+/// decide one carrier; `None` for a loop with a line, or arcs on
+/// circles that differ or are not decided one.
+fn one_circle<T: Decide>(segs: &[Seg<T>], band: Band) -> Option<&seg::ArcGeom<T>> {
+    let arcs: Vec<&seg::ArcGeom<T>> = segs
+        .iter()
+        .map(|s| match &s.kind {
+            SegKind::Arc(g) => Some(g),
+            SegKind::Line => None,
+        })
+        .collect::<Option<_>>()?;
+    let first = *arcs.first()?;
+    arcs.windows(2)
+        .all(|w| {
+            let identity = seg::carrier_pair(w[0], w[1]).pair().identity();
+            matches!(
+                decide(Gate::CarrierCirclesIdentity, Margin::of(identity), band),
+                Ok(Sign::Zero | Sign::Negative)
+            )
+        })
+        .then_some(first)
 }
 
 /// Compares two points in the canonical lexicographic order (least x,
