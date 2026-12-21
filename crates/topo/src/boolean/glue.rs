@@ -284,13 +284,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
         _ => f64::INFINITY,
     };
     let crossed = |fa: FaceKey, fb: FaceKey, rim: crate::rim_wedge::Rim<T>, reach: f64| {
-        let circle = geom::cover::Around::Circle(geom::cover::Core {
-            axis: geom::Line {
-                origin: rim.center(),
-                dir: rim.axis(),
-            },
-            radius: rim.radius(),
-        });
+        let circle = rim.around();
         [(a, fa), (b, fb)].into_iter().any(|(body, glued)| {
             body.edges().any(|(e, _)| {
                 // cover-reader: refuses — an edge's distance from a glued coaxial circle (against the sweep's pad), and from a torus face's core (against the face's reach), decides whether the glue door glues the circle: a looser edge cover reads it nearer and leaves the circle unglued

@@ -15,3 +15,15 @@ Found by `the-cone-sites-read-every-bounds-side-through-bound-read`'s sweep (§5
 Owed: read the pair's codes on `link::metric::Reading::tied` over the pair's offset (as `partner_side` now does, `vtxfac::tests::a_partners_descended_bound_is_read_over_its_offset`), or show the offset cannot reach a decided code; with its outcome diff, since these codes key Table I's records (the edge-sector site's own `flank_read` stays on the band, item 2 of `the-line-cone-reads-a-flanks-side-beside-the-one-bound-side-reading`'s `## Decided`, so a change here is a design question about whether the pair pass's codes are a cone site's).
 
 Moved from ONEREAD to HONEONE on 2026-11-20, by `git mv`, when ONEREAD merged into HONEONE: ONEREAD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEONE carries.
+
+- 2026-12-20 (SPLICE, `splice/drum-pins`, read on main `12dd46912b`) —
+  **The premise above is stale since PR 8579.** `sectors::pair_codes`
+  reads each bound through `bound_code` → `side_read` (a bound's
+  departure where it has one, else `charged_read` against a carried
+  face), no longer `sector_code` → `datum_code`. `datum_code`'s one
+  non-test reader is `sector_code` in `fan::face_side_code`'s
+  `StarFace::Tangent` arm, and `face_side_code`'s one caller is
+  `side_read`'s `StarFace::Apex` arm, which never reaches it. What this
+  row owes should be re-read against `side_read`; whether `datum_code`,
+  `sector_code` and that arm still earn their place outside the tests
+  is open.

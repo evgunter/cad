@@ -106,7 +106,15 @@
 //! one-margin case [`check_unlogged`](crate::k_stats::check_unlogged) are the deliberate exception: what
 //! they decide reaches neither channel of the caller's frame (their own
 //! docs say why), so "every escalation this funnel produces" would be
-//! one door too wide. A site whose escalation a definite outcome of the same
+//! one door too wide. Inside an attempt of the reader door
+//! ([`read_in_turn`](crate::k_stats::read_in_turn)) a check's escalation reaches the attempt's frame,
+//! which reaches a node only where the attempt answered past it.
+//!
+//! **The reader door** ([`read_in_turn`](crate::k_stats::read_in_turn)) is the one place code may
+//! catch an undecided reading and try another: a reader that tries
+//! sufficient readings in turn records its answer once and nothing of
+//! its route (ERROR-DESIGN E6). `scripts/gates/reader-door-catches.sh`
+//! registers every catch outside it. A site whose escalation a definite outcome of the same
 //! op superseded splices that reading with [`splice_superseded`], which
 //! carries its verdicts and samples and leaves the escalation out. The
 //! tangency certificate (`geom_brep::certify`) does; `topo`'s contact
@@ -161,7 +169,7 @@ use core::mem::ManuallyDrop;
 
 use crate::decision::Names;
 #[cfg(feature = "test-support")]
-use crate::k_stats::margin_watch;
+use crate::k_stats::Watches;
 #[cfg(feature = "probe")]
 use crate::k_stats::{MarginSample, SINK};
 use crate::predicate::{Indeterminate, Sign};
@@ -179,12 +187,20 @@ thread_local! {
     /// The role the verdicts decided now are recorded in ([`checking`]):
     /// [`Role::Choice`] unless a caller that only checks has said so.
     static ROLE: Cell<Role> = const { Cell::new(Role::Choice) };
+    /// How many attempts of [`read_in_turn`](crate::k_stats::read_in_turn) are open on this thread:
+    /// inside one, [`check_unlogged`](crate::k_stats::check_unlogged) hands its escalation to the frame
+    /// around it, so the attempt's frame holds every undecided reading
+    /// taken inside it.
+    static ATTEMPTS: Cell<usize> = const { Cell::new(0) };
 }
 
 /// **What one frame keeps of the decisions taken under it.** A
 /// [`Bracket`] keeps all of them: its reader reads them. An [`unlogged`]
-/// scope drops everything it records unread, so its frame keeps nothing,
-/// and [`unlogged_but_escalations`]'s keeps the escalations it may relog.
+/// scope drops everything it records unread, so its frame keeps nothing;
+/// [`unlogged_but_escalations`]'s keeps the escalations it may relog, and
+/// [`unlogged_escalations`]'s (the one frame of
+/// [`check_unlogged`](crate::k_stats::check_unlogged)) keeps the
+/// escalations it may hand on inside an attempt of the reader door.
 /// The frame still exists, so a decision under it reaches no frame
 /// outside it either, and a [`detached`] run under it still keeps all of
 /// its own, since a caller may read its recording; spliced here, it is
@@ -259,6 +275,42 @@ fn with_role<R>(role: Role, work: impl FnOnce() -> R) -> R {
     work()
 }
 
+/// `work` with `depth` attempts of [`read_in_turn`](crate::k_stats::read_in_turn) open on this thread,
+/// the outer count restored on exit and on unwind: [`par_map`] hands a
+/// job its spawner's count, and the door raises it by one per attempt.
+pub(crate) fn with_attempts<R>(depth: usize, work: impl FnOnce() -> R) -> R {
+    struct Restore(usize);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            ATTEMPTS.with(|a| a.set(self.0));
+        }
+    }
+    let _restore = Restore(ATTEMPTS.with(Cell::get));
+    ATTEMPTS.with(|a| a.set(depth));
+    work()
+}
+
+/// How many attempts of [`read_in_turn`](crate::k_stats::read_in_turn) are open on this thread.
+pub(crate) fn attempt_depth() -> usize {
+    ATTEMPTS.with(Cell::get)
+}
+
+/// **Hands `escalations` to the innermost open frame, inside an attempt
+/// only**: [`check_unlogged`](crate::k_stats::check_unlogged)'s reading, which reaches no frame of
+/// the caller's outside an attempt of the reader door. A frame that
+/// keeps nothing ([`unlogged`]'s) keeps none of them either.
+pub(crate) fn hand_on_in_attempt(escalations: Vec<Escalation>) {
+    if attempt_depth() > 0 {
+        FRAMES.with(|f| {
+            if let Some(top) = f.borrow_mut().last_mut()
+                && top.keep != Keep::Nothing
+            {
+                top.recorded.escalations.extend(escalations);
+            }
+        });
+    }
+}
+
 /// **`work` recorded as `role`, for a reader that states its use of an
 /// outcome as a value**: a [`checking`] scope for [`Role::Check`], and
 /// the caller's own scope unchanged for [`Role::Choice`], so a check
@@ -291,14 +343,15 @@ where
 {
     use rayon::prelude::*;
     let role = current_role();
+    let attempts = attempt_depth();
     #[cfg(feature = "test-support")]
-    let watch = margin_watch::current();
+    let watches = Watches::current();
     items
         .into_par_iter()
         .map(|item| {
             #[cfg(feature = "test-support")]
-            let _carried = margin_watch::carried(watch.clone());
-            with_role(role, || run(item))
+            let _carried = watches.carry();
+            with_attempts(attempts, || with_role(role, || run(item)))
         })
         .collect()
 }
@@ -306,8 +359,10 @@ where
 /// **Records `sign` under `name` as a verdict of this thread's role**,
 /// for an answer its caller builds from that is a function of decisions
 /// the funnel recorded as checks, so that no verdict states it
-/// (`topo`'s side reader: its rays are checks, which side they read is
-/// not). Inside a check scope it is a check like the rest.
+/// (`geom_brep`'s within-band reading). Inside a check scope it is a
+/// check like the rest. [`read_in_turn`](crate::k_stats::read_in_turn) records its answer the same
+/// way: `topo`'s side reader runs its rays and its volume as checks,
+/// and the door records which side they read in the caller's role.
 ///
 /// Nothing is classified here and no margin is read, so no escalation
 /// and no K sample is recorded: the decisions the answer was read off
@@ -481,8 +536,9 @@ pub(crate) fn record_verdict(verdict: Verdict) {
 /// remembering to log it. The minters are `k_stats`'s `classify`, for the
 /// funnel's own escalation; `mint_rejection` / [`gate_measured`](crate::k_stats::gate_measured), for
 /// the requirement a predicate puts on an answer the funnel gave
-/// definitely; and [`straddle`](crate::k_stats::straddle), for two decided bounds on one quantity
-/// that straddle the band.
+/// definitely; [`straddle`](crate::k_stats::straddle), for two decided bounds on one quantity
+/// that straddle the band; and [`read_in_turn`](crate::k_stats::read_in_turn), for a question no
+/// attempt answered.
 ///
 /// It is not the only place the channel is WRITTEN: [`splice`] extends
 /// it with a [`detached`] run's escalations, which this function minted
@@ -533,6 +589,21 @@ pub fn unlogged<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
     let out = work();
     drop(scope.finish());
     out
+}
+
+/// [`unlogged`] keeping the escalations its frame records, which reach
+/// no frame of the caller's: [`check_unlogged`](crate::k_stats::check_unlogged)'s one body, which
+/// hands them on inside an attempt of the reader door
+/// ([`hand_on_in_attempt`]). Its frame keeps nothing else, as
+/// [`unlogged`]'s keeps nothing.
+pub(crate) fn unlogged_escalations<R>(
+    ledger_row: &'static str,
+    work: impl FnOnce() -> R,
+) -> (R, Vec<Escalation>) {
+    let _ = ledger_row;
+    let scope = Bracket::keeping(Keep::Escalations);
+    let out = work();
+    (out, scope.finish().escalations)
 }
 
 /// **Runs `work` with its verdicts and marks held off the log, and its
@@ -1007,6 +1078,10 @@ pub fn detached<R>(work: impl FnOnce() -> R) -> (R, Detached) {
 /// decisions are not the node's: one frame for every record a node
 /// carries, so a record added to the node later is framed here, or
 /// missed in one place only.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: a symbolic trial's run, kept or dropped as the trial decides"
+)]
 pub fn trial<R>(words: &[u64], work: impl FnOnce() -> R) -> R {
     crate::sym::trial(words, || {
         let (out, recorded) = detached(work);
@@ -1100,6 +1175,10 @@ pub struct Replayable {
 /// `work`, run under its own frame, its record spliced where this
 /// thread's decisions go, and handed back with the role it was taken in
 /// for a certificate to keep and [`relog`] in place of deriving again.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: a derivation's record, spliced and kept for a certificate to replay"
+)]
 pub fn run_replayable<R>(work: impl FnOnce() -> R) -> (R, Replayable) {
     let taken_as = current_role();
     let (out, recording) = detached(work);
@@ -1181,6 +1260,10 @@ fn splice_channels(mut recording: Detached, escalations: bool) {
 /// asserts it (a `debug_assert!`, and this workspace builds every
 /// profile with debug assertions on), so a caller that skipped the test
 /// panics here rather than recording a schedule-shaped answer.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: each parallel job's run, handed back for its caller to splice in order"
+)]
 pub fn map_detached<I: Sync, R: Send>(
     items: &[I],
     run: impl Fn(&I) -> R + Send + Sync,

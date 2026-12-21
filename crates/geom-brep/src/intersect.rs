@@ -2555,17 +2555,9 @@ pub fn apex_ruling_miss(
     (a1, alpha1): (Vec3<f64>, f64),
     (a2, alpha2): (Vec3<f64>, f64),
 ) -> [f64; 3] {
+    // `Dot2` (Ogita–Rump–Oishi): `f64`'s `difference_dot` from the origin.
     fn exact_dot(a: Vec3<f64>, b: Vec3<f64>) -> f64 {
-        let (mut hi, mut lo) = (0.0f64, 0.0f64);
-        for (x, y) in [(a.x, b.x), (a.y, b.y), (a.z, b.z)] {
-            let p = x * y;
-            let e = x.mul_add(y, -p);
-            let t = hi + p;
-            let z = t - hi;
-            lo += (hi - (t - z)) + (p - z) + e;
-            hi = t;
-        }
-        hi + lo
+        <f64 as Real>::difference_dot([a.x, a.y, a.z], [0.0; 3], [b.x, b.y, b.z])
     }
     let (sum, diff) = (a1 + a2, a1 - a2);
     let (n1, n2) = (a1.norm(), a2.norm());
@@ -3238,11 +3230,9 @@ pub enum PlaneTorusSection<T: Real> {
     /// Axis-normal plane at `|h| = r`: the tangency circle of radius
     /// `R` — **classification data, not a constructible edge** (the
     /// `TangentLine`/`TangentPoint` lineage, C7: the transversality
-    /// margin dies along the whole locus). No production consumer of
-    /// this arm exists yet (tests only); when one arrives, the
-    /// pattern is the sphere-pair join dispatch's — match the
-    /// tangency variant and refuse typed (`topo::boolean/join.rs`'s
-    /// "is not a locus" refusal).
+    /// margin dies along the whole locus). The section value lists it
+    /// as the tangency's locus ([`crate::ClassCarrier::Tangent`], under
+    /// `pt_cap_gap`), which no section carries.
     TangentCircle(Curve3<T>),
     /// Axis-normal plane at `|h| > r`: no intersection.
     Empty,
@@ -3315,6 +3305,22 @@ pub fn plane_torus_section<T: Decide>(
     extent: geom_core::Lever<T>,
     band: Band,
 ) -> Result<PlaneTorusSection<T>, SectionError> {
+    plane_torus_section_read(plane, torus, extent, band).map(|(section, _)| section)
+}
+
+/// [`plane_torus_section`], with the cap gap's `Zero` margin where it
+/// decided the tangent circle ([`PlaneTorusSection::TangentCircle`]): the
+/// tangency the section value lists that circle's component under.
+///
+/// # Errors
+///
+/// As [`plane_torus_section`].
+pub(crate) fn plane_torus_section_read<T: Decide>(
+    plane: &impl SectionPlane<T>,
+    torus: &Surface<T>,
+    extent: geom_core::Lever<T>,
+    band: Band,
+) -> Result<ReportedSection<T>, SectionError> {
     plane_torus_read(plane, torus, extent, band, ClassRead::Lane)
 }
 
@@ -3413,7 +3419,7 @@ fn plane_torus_read<T: Decide>(
     extent: geom_core::Lever<T>,
     band: Band,
     class: ClassRead,
-) -> Result<PlaneTorusSection<T>, SectionError> {
+) -> Result<ReportedSection<T>, SectionError> {
     let parts = plane_torus_parts(plane, torus)?;
     let (site, [big_r, r], ring) = (parts.site, parts.radii, parts.ring);
     let n = site.normal();
@@ -3453,10 +3459,13 @@ fn plane_torus_read<T: Decide>(
                     let m = n.cross(a).normalize();
                     let circle_at =
                         |center: Point3<T>| section_circle(center, (n, a), ring.minor());
-                    Ok(PlaneTorusSection::MeridianCircles {
-                        c1: circle_at(c + m * big_r),
-                        c2: circle_at(c - m * big_r),
-                    })
+                    Ok((
+                        PlaneTorusSection::MeridianCircles {
+                            c1: circle_at(c + m * big_r),
+                            c2: circle_at(c - m * big_r),
+                        },
+                        None,
+                    ))
                 }
                 Sign::Positive | Sign::Negative => {
                     // Off the axis: the spiric's regime, read with the
@@ -3494,19 +3503,24 @@ fn plane_torus_read<T: Decide>(
                             }
                         })
                     };
-                    Ok(PlaneTorusSection::SpiricOvals {
-                        s1: oval(n, d)?,
-                        s2: oval(-n, -d)?,
-                    })
+                    Ok((
+                        PlaneTorusSection::SpiricOvals {
+                            s1: oval(n, d)?,
+                            s2: oval(-n, -d)?,
+                        },
+                        None,
+                    ))
                 }
             }
         }
-        false => axis_normal(&parts, band, class)?.ok_or(SectionError::RoutesToGeneralRung {
-            pair: "plane×torus",
-            why: "generic tilt cuts a spiric quartic — the bitangent \
+        false => {
+            axis_normal_reported(&parts, band, class)?.ok_or(SectionError::RoutesToGeneralRung {
+                pair: "plane×torus",
+                why: "generic tilt cuts a spiric quartic — the bitangent \
                   (Villarceau) two-circle configuration included — which is \
                   the general rung's pose (crate::PlaneTorusPose)",
-        }),
+            })
+        }
     }
 }
 
@@ -3521,8 +3535,8 @@ fn axis_normal<T: Decide>(
     axis_normal_reported(parts, band, class).map(|read| read.map(|(section, _)| section))
 }
 
-/// An axis-normal section with the cap gap's margin where it read `Zero`
-/// ([`axis_normal_reported`]).
+/// A plane × torus section with the cap gap's margin where it read
+/// `Zero` ([`axis_normal_reported`]).
 type ReportedSection<T> = (PlaneTorusSection<T>, Option<MarginDiag>);
 
 /// [`axis_normal`], with the margin the cap gap was decided on where it

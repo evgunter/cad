@@ -156,20 +156,22 @@ fn extent_along<T: Real>(
     conic.extent_along(window, origin, n)
 }
 
-/// The conic carrier with every scalar entered as the [`Interval`] of
-/// its bracket; `None` for another kind. A conic's second reference direction is crossed after the
-/// lift, so its rounding is the interval's and not `T`'s.
-// sole-bounds: payload — `lift` over a conic carrier, before its readings
-fn lifted<T: Bounds>(carrier: &Curve3<T>) -> Option<Curve3<Interval>> {
-    Some(match carrier {
-        Curve3::Circle(c) => {
-            Curve3::Circle(c.map_scalar(|at| at.map_scalar(lift), &geom_core::lift::Bracket))
-        }
-        Curve3::Ellipse(e) => {
-            Curve3::Ellipse(e.map_scalar(|at| at.map_scalar(lift), &geom_core::lift::Bracket))
-        }
-        _ => return None,
-    })
+/// The conic carrier read as the [`Interval`] of each value's bracket:
+/// projected first ([`geom_core::scalar_map::MapScalar::projected`]), so
+/// at a dual the brackets read are its value part's, then each number's
+/// bracket ([`geom_core::scalar_map::Reads::read_brackets`]); `None` for
+/// another kind. A conic's second reference direction is crossed after
+/// the read, so its rounding is the interval's and not `T`'s.
+// sole-bounds: payload — a conic carrier projected, then read as its value part's brackets
+fn lifted<T: Bounds>(carrier: &Curve3<T>) -> Option<Curve3<Interval>>
+where
+    T::Value: geom_core::CertifiedEnclosure,
+{
+    use geom_core::scalar_map::{MapScalar, Reads};
+    match carrier {
+        Curve3::Circle(_) | Curve3::Ellipse(_) => Some(carrier.projected().read_brackets()),
+        _ => None,
+    }
 }
 
 /// **A circle or ellipse arc's extent along a direction**: the
@@ -213,7 +215,10 @@ pub fn conic_arc_extent_along_bracketed<T: Bounds>(
     theta1: T,
     origin: Point3<T>,
     n: Vec3<T>,
-) -> Option<(f64, f64)> {
+) -> Option<(f64, f64)>
+where
+    T::Value: geom_core::CertifiedEnclosure,
+{
     let lifted = lifted(carrier)?;
     let conic = lifted.conic()?;
     let origin = Point3::new(lift(origin.x), lift(origin.y), lift(origin.z));
@@ -289,7 +294,10 @@ pub fn circle_arc_aabb<T: Bounds>(
     theta1: T,
     end0: Point3<T>,
     end1: Point3<T>,
-) -> Option<Aabb> {
+) -> Option<Aabb>
+where
+    T::Value: geom_core::CertifiedEnclosure,
+{
     let Curve3::Circle(_) = carrier else {
         return None;
     };
@@ -316,7 +324,10 @@ pub fn ellipse_arc_aabb<T: Bounds>(
     theta1: T,
     end0: Point3<T>,
     end1: Point3<T>,
-) -> Option<Aabb> {
+) -> Option<Aabb>
+where
+    T::Value: geom_core::CertifiedEnclosure,
+{
     let Curve3::Ellipse(_) = carrier else {
         return None;
     };
@@ -395,7 +406,10 @@ pub fn conic_arc_aabb<T: Bounds>(
     theta1: T,
     end0: Point3<T>,
     end1: Point3<T>,
-) -> Option<Aabb> {
+) -> Option<Aabb>
+where
+    T::Value: geom_core::CertifiedEnclosure,
+{
     match carrier {
         Curve3::Circle(..) => circle_arc_aabb(carrier, theta0, theta1, end0, end1),
         Curve3::Ellipse(..) => ellipse_arc_aabb(carrier, theta0, theta1, end0, end1),

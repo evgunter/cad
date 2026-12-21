@@ -68,6 +68,10 @@ const HELD_MINTS: &[(&str, &str)] = &[
         "Advance",
         "a line's walk of a spline chart, on a region shown to hold one crossing",
     ),
+    (
+        "Located",
+        "a conic's walk, on a root it located but did not settle within the band, held only where the root and its slack are one span end's meeting",
+    ),
 ];
 
 /// **Every variant of `Held` is a named mint**: its variants, read off

@@ -133,10 +133,7 @@ fn classify(got: &Result<EdgeCurve<f64>, CertifyError>) -> Out {
 
 /// The exact parameter defect `2π − (t1 − t0)` (double-double).
 fn true_defect(t0: f64, t1: f64) -> f64 {
-    let s = t1 - t0;
-    // two-sum error of t1 + (−t0)
-    let bp = s - t1;
-    let err = (t1 - (s - bp)) + (-t0 - bp);
+    let (s, err) = geom_core::exact::two_sum(t1, -t0);
     (TAU - s) + TAU_LO - err
 }
 

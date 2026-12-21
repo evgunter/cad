@@ -871,14 +871,14 @@ fn certify_line_at_interval(
 ) {
     let lift = Interval::from_f64;
     let (k1, k2, map) = arena2(
-        s1.map_scalar(geom_core::lift::Stated(&lift)),
-        s2.map_scalar(geom_core::lift::Stated(&lift)),
+        s1.fixture_at(geom_core::lift::Stated(&lift)),
+        s2.fixture_at(geom_core::lift::Stated(&lift)),
     );
     let carrier = Curve3::line(
         Point3::new(x, 0.0, 0.0),
         geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
     )
-    .map_scalar(geom_core::lift::Stated(lift));
+    .fixture_at(geom_core::lift::Stated(lift));
     let (t0, t1) = (lift(0.0), lift(1.0));
     let (p0, p1) = (carrier.eval(t0), carrier.eval(t1));
     let spec = EdgeCurveSpec {
@@ -951,8 +951,8 @@ fn a_renamed_refusal_leaves_no_second_order_escalation_on_the_log() {
     let tilt = 0.9f64.asin();
     let lift = Interval::from_f64;
     let so = geom_brep::tangent_second_order(
-        &cylinder_of(r).map_scalar(geom_core::lift::Stated(&lift)),
-        &plane_through_line(r, tilt).map_scalar(geom_core::lift::Stated(&lift)),
+        &cylinder_of(r).fixture_at(geom_core::lift::Stated(&lift)),
+        &plane_through_line(r, tilt).fixture_at(geom_core::lift::Stated(&lift)),
         Point3::new(lift(r), lift(0.0), lift(0.5)),
         Vec3::new(lift(0.0), lift(0.0), lift(1.0)),
         geom_brep::ReachBounds::exact(fixture_lever(lift(1.0))),

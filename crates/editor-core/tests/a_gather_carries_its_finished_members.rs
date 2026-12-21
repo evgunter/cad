@@ -348,32 +348,63 @@ fn two_copies_in_one_place_are_found_overlapping_at_f64() {
 }
 
 /// **What the census reads between carried members at `Sym<Interval>`
-/// over the joint's box: undecided, in one place and apart alike.** The
-/// gather carries both copies finished; the census between them reads its
-/// residuals over the turned copy's box and escalates whether the copies
-/// overlap or stand 6 cm apart, so at this scalar it tells neither from
-/// the other (`work/boxfinish/the-census-between-carried-members-at-plain-interval-reads-undecided-for-copies-apart.md`;
-/// at plain `Interval`, which no longer binds the box, it read the same).
+/// over the joint's box: the overlap in one place, and nothing apart.**
+/// The gather carries both copies finished; the census between them
+/// reads its residuals over the turned copy's box. With the read door
+/// open (the shipped session) a margin definite at every member of the
+/// box is read on its expression, where the box's parameter cancels as
+/// in every member: with the copies in one place the census names their
+/// faces' interference (`SameSideInterference`), as it does at `f64`,
+/// beside findings it leaves undecided, and with them 6 cm apart it
+/// finds nothing. With the door shut each margin is read on its value,
+/// which reads the turned copy's box twice, and the census holds only
+/// undecided findings in both places, so it tells neither from the other
+/// (`work/boxfinish/the-census-between-carried-members-at-plain-interval-reads-undecided-for-copies-apart.md`).
+/// Red with the door shut in the shipped session.
 #[test]
-fn at_the_pair_the_census_between_carried_members_reads_undecided_in_one_place_and_apart() {
+fn at_the_pair_the_census_between_carried_members_finds_the_overlap_in_one_place_and_none_apart() {
     let tol = Tol::witness();
-    for (what, at_rest) in [("in one place", 0.03), ("apart", -0.03)] {
-        let (doc, _) = product(true, at_rest);
-        let census = fixture::in_session(|| {
-            let ev: Evaluation<Sym<Interval>> =
-                evaluate(&doc, None, &CancelToken::new(), &over_the_box(&doc), tol);
-            editor_core::product_recorded(&doc, &ev, tol).map(|p| p.census)
-        })
-        .unwrap_or_else(|e| panic!("{what}: the product gathers: {e:?}"));
-        assert!(
-            !census.is_empty()
-                && census.iter().all(|f| matches!(
-                    f,
-                    topo::ValidationError::CensusEscalated { .. }
-                        | topo::ValidationError::CensusUndecidable { .. }
-                )),
-            "{what}: the census escalates and finds nothing definite: {census:?}"
-        );
+    let dials = editor_core::drive::SymbolicDials::default();
+    let mut shut = dials.rules;
+    shut.read_door = false;
+    let undecided = |f: &topo::ValidationError| {
+        matches!(
+            f,
+            topo::ValidationError::CensusEscalated { .. }
+                | topo::ValidationError::CensusUndecidable { .. }
+        )
+    };
+    for (door, rules) in [("open", dials.rules), ("shut", shut)] {
+        for (what, at_rest) in [("in one place", 0.03), ("apart", -0.03)] {
+            let (doc, _) = product(true, at_rest);
+            let census =
+                geom_core::sym::with_session_retry(dials.budget(), rules, dials.retry, || {
+                    let ev: Evaluation<Sym<Interval>> =
+                        evaluate(&doc, None, &CancelToken::new(), &over_the_box(&doc), tol);
+                    editor_core::product_recorded(&doc, &ev, tol).map(|p| p.census)
+                })
+                .0
+                .unwrap_or_else(|e| panic!("door {door}, {what}: the product gathers: {e:?}"));
+            let definite: Vec<_> = census.iter().filter(|f| !undecided(f)).collect();
+            match (door, what) {
+                ("open", "in one place") => assert!(
+                    !definite.is_empty()
+                        && definite.iter().all(|f| matches!(
+                            f,
+                            topo::ValidationError::SameSideInterference { .. }
+                        )),
+                    "door open, {what}: the census names the copies' interference: {census:?}"
+                ),
+                ("open", _) => assert!(
+                    census.is_empty(),
+                    "door open, {what}: the census finds nothing: {census:?}"
+                ),
+                _ => assert!(
+                    !census.is_empty() && definite.is_empty(),
+                    "door shut, {what}: the census escalates and finds nothing definite: {census:?}"
+                ),
+            }
+        }
     }
 }
 

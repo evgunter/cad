@@ -40,7 +40,7 @@
 //! edge's tip ([`wrap_tips`]), every
 //! shell's incidence complex connected (c = 1,
 //! [`ValidationError::ShellDisconnected`]), and — since M3 PR 1 — no
-//! null entities ([`ValidationError::NullEdgeAtRest`] /
+//! null entities ([`ValidationError::NoCarrierAtRest`] /
 //! [`ValidationError::NullFaceAtRest`]; see `crate::null`). A solid
 //! may hold **multiple shells** (M3 multi-shell results — voids,
 //! disjoint unions); tier 2 constrains each shell, never the count.
@@ -148,7 +148,7 @@
 //!     its record).
 //! 13. **Null-entity referential coherence (M3 PR 1).** A null-scaffold
 //!     curve entry is referenced by at most one edge
-//!     ([`ValidationError::NullScaffoldShared`]), a null-face record
+//!     ([`ValidationError::NoCarrierShared`]), a null-face record
 //!     never outlives its face
 //!     ([`ValidationError::LeakedNullFaceRecord`]), and every loop key
 //!     a record names resolves
@@ -1825,7 +1825,7 @@ pub enum ValidationError {
     ///   torus wall, a torus wall whose loops carry a spiric, or a sphere
     ///   face bounded by circles, which a boolean pierce leaves in the
     ///   face it pierces.
-    /// * `Corrupt`, `NullScaffoldEdge` — **row 1** by their own docs:
+    /// * `Corrupt`, `NoCarrierEdge` — **row 1** by their own docs:
     ///   unresolvable structure and a mid-surgery body carrying M3
     ///   null-edge scaffolding.
     /// * `Band` — neither: a misconfigured ambient tolerance, a
@@ -2811,12 +2811,12 @@ pub enum ValidationError {
         /// How many components its complex has (≥ 2).
         components: usize,
     },
-    /// **Tier 1, pass 13 (M3 PR 1).** A null-scaffold curve entry
-    /// (`crate::CurveGeom::NullScaffold`) is referenced by more than
-    /// one edge: the F9 attribute is per-edge data, so sharing is a
-    /// corrupt state (each null edge mints its own entry; zero
+    /// **Tier 1, pass 13 (M3 PR 1).** A curve entry with no carrier
+    /// (`crate::CurveGeom::NoCarrier`) is referenced by more than
+    /// one edge: it is per-edge data (a null edge's F9 attribute), so
+    /// sharing is a corrupt state (each such edge mints its own entry; zero
     /// references is pass 8's `OrphanGeometry` report).
-    NullScaffoldShared {
+    NoCarrierShared {
         /// The multiply-referenced scaffolding entry.
         curve: CurveKey,
         /// How many edges reference it (≥ 2).
@@ -2853,11 +2853,11 @@ pub enum ValidationError {
         /// The named loop, live but not the face's own.
         named_loop: LoopKey,
     },
-    /// **Tier 2 (M3 PR 1).** A null edge at rest: the edge's curve
-    /// entry is `crate::CurveGeom::NullScaffold` — mid-surgery
+    /// **Tier 2 (M3 PR 1).** An edge with no carrier at rest: the edge's
+    /// curve entry is `crate::CurveGeom::NoCarrier` — mid-surgery
     /// scaffolding (ch. 14/15 splitting/boolean transients) that must
     /// be consumed before a body rests.
-    NullEdgeAtRest {
+    NoCarrierAtRest {
         /// The scaffolding edge.
         edge: EdgeKey,
     },
@@ -3310,7 +3310,10 @@ pub enum WedgeCheck {
     /// the spans between them, where the faces' normal bound does not
     /// carry a crease over some span, or a tangency, which no span carries
     /// ([`geom_brep::WedgeRung::Span`]): a kernel gap, the bound's slack or
-    /// a turn between stations. Check 4 reads it
+    /// a turn between stations; or the contact reader decides another
+    /// class over the edge than its stations read
+    /// ([`geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS`]), the two
+    /// readings disagreeing. Check 4 reads it
     /// as no class and no finding (the edge stays unmarked); a door that
     /// needs the class refuses with it.
     Span,
@@ -3964,7 +3967,7 @@ fn classify_band(e: &BandError) -> &'static str {
 const CARRIER_ENCLOSURE: &str = "the check cannot enclose a curve over part of its range, so it \
      cannot bound how far the curve strays from its faces between samples";
 
-fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Standing) {
+pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Standing) {
     use geom_brep::AnalyticRung3Refusal as A;
     use geom_brep::PlaneNurbsRefusal as P;
     const MISMATCH: &str = "its stored description does not match its geometry";
@@ -4112,6 +4115,15 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Stand
             "its surfaces' normals change from agreeing to opposing along it, where its \
              description says they are tangent all along it"
         }
+        CertifyError::ContactTurns { .. } => {
+            "its faces do not meet one way all along it, as its description says they do"
+        }
+        CertifyError::ContactContrary { crossing: true } => {
+            "its faces cross all along it, where its description says they are tangent"
+        }
+        CertifyError::ContactContrary { crossing: false } => {
+            "its faces touch all along it, where its description says they cross"
+        }
         CertifyError::ArmCollapsed { .. } => {
             concat!("it is not ", geom_brep::dihedral_arm_clause!())
         }
@@ -4240,7 +4252,9 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Stand
             // (`PlaneNurbsRefusal::ending`, `AnalyticRung3Refusal::ending`).
             | CertifyError::PlaneNurbs(_)
             | CertifyError::AnalyticRung3(_)
-            | CertifyError::TangentOrientationFlips { .. } => {
+            | CertifyError::TangentOrientationFlips { .. }
+            | CertifyError::ContactTurns { .. }
+            | CertifyError::ContactContrary { .. } => {
                 unreachable!("a refusal whose ending its own type gives always has one")
             }
         },
@@ -4611,7 +4625,7 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
             NOT_YET_ENDING.into(),
             Ok(Refusal::Limit),
         ),
-        M::Corrupt { .. } | M::NullScaffoldEdge { .. } => {
+        M::Corrupt { .. } | M::NoCarrierEdge { .. } => {
             reading("its structure is incomplete", DEFECT.into(), Err(Aborts))
         }
         M::PendingFace { .. } => reading(
@@ -4620,6 +4634,51 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
             Err(Aborts),
         ),
         M::NoOutline(_) => reading(LONE_LOOP, DEFECT.into(), Err(Aborts)),
+        // A dual reads its volume's sign at its base on the body copied
+        // out; the copy is refused by the base's door for one record, so
+        // the reading is that door's refusal of the record, as the base
+        // reads it. A dual mints its edges without certifying them, so an
+        // edge its base finds ill-conditioned at this ε is the base's
+        // escalation here, not a defect.
+        M::BaseUncopied { source } => {
+            use crate::copy_out::{CopyOutError as C, CopyStop};
+            let (why, recourse, standing) = match (source.stopped_on(), &**source) {
+                (CopyStop::PendingFace(_), _) => (
+                    geom_brep::PENDING_SURFACE,
+                    crate::pcurves::PLACEHOLDER_RECOURSE.into(),
+                    Err(Aborts),
+                ),
+                (CopyStop::NoCarrier(_), _) => {
+                    ("its structure is incomplete", DEFECT.into(), Err(Aborts))
+                }
+                (CopyStop::Other, source) => match source {
+                    C::Edge { error, .. } => classify_certify(error),
+                    C::Row { half_edge, error } => {
+                        classify_pcurve(&crate::pcurves::PcurveMintError::Certify {
+                            half_edge: *half_edge,
+                            error: error.clone(),
+                        })
+                    }
+                    C::RowCarrier { error, .. } => classify_pcurve(error),
+                    C::Approx { error, .. } => classify_offset_fit(error),
+                    C::ApproxUnfitted { .. } => (
+                        "the base scalar fits no offset of an approximating surface",
+                        NOT_YET_ENDING.into(),
+                        Ok(Refusal::Limit),
+                    ),
+                    C::Band(error) => (classify_band(error), TOLERANCE.into(), Err(Aborts)),
+                    C::OrphanCurve { .. } => {
+                        ("its structure is incomplete", DEFECT.into(), Err(Aborts))
+                    }
+                    C::RowOnPendingFace { .. } => (
+                        geom_brep::PENDING_SURFACE,
+                        crate::pcurves::PLACEHOLDER_RECOURSE.into(),
+                        Err(Aborts),
+                    ),
+                },
+            };
+            reading(why, recourse, standing)
+        }
         M::ResolutionFinerThanEps { .. } => reading(
             "a measurement was asked for finer than the tolerance",
             "Recourse: ask for a resolution of at least the tolerance".into(),
@@ -4961,6 +5020,12 @@ pub(crate) fn classify_point_in_solid(
             crate::pcurves::PLACEHOLDER_RECOURSE.into(),
             Err(Aborts),
         ),
+        S::BaseUncopied { source, .. } => {
+            let read = classify_mass_props(&crate::props::MassPropsError::BaseUncopied {
+                source: source.clone(),
+            });
+            (read.why.into(), read.recourse, read.standing)
+        }
         S::Loop(L::LoneLoop { .. }) => (LONE_LOOP.into(), DEFECT.into(), Err(Aborts)),
         S::Loop(L::Uncrossable(u)) | S::EdgeCarrierUnsupported { cause: u, .. } => {
             (uncrossable(u), NOT_YET_ENDING.into(), Ok(Refusal::Limit))
@@ -5671,7 +5736,7 @@ impl ValidationError {
                 )
             ),
             Self::ChartSingularityUndecided { point, reading, .. } => {
-                use geom_brep::chart_singularity::{SideUnread, Undecided};
+                use geom_brep::chart_singularity::{CuspKind, SideUnread, Undecided};
                 let what = singularity_noun(*point);
                 let ending = at.map(|at| reading.recourse(at));
                 match reading {
@@ -5687,21 +5752,38 @@ impl ValidationError {
                             ending
                         )
                     ),
-                    Undecided::Side(SideUnread::Banded(cause)) => write!(
-                        f,
-                        "{}",
-                        undecided_at(
-                            cause,
-                            format_args!(
-                                "which side of a face's boundary on that surface {what} lies on"
-                            ),
-                            ending
+                    // reader_door: refusal — the chart singularity's own SideUnread (not the side reader's), ranked or rendered into its refusal
+                    Undecided::Side(SideUnread::Banded(cause) | SideUnread::InBand(_, cause)) => {
+                        write!(
+                            f,
+                            "{}",
+                            undecided_at(
+                                cause,
+                                format_args!(
+                                    "which side of a face's boundary on that surface {what} lies on"
+                                ),
+                                ending
+                            )
                         )
-                    ),
+                    }
                     Undecided::Side(SideUnread::Straddle) => write!(
                         f,
                         "which side of a face's boundary on that surface {what} lies on cannot \
                          be read: the reading lies within its own error bound{}",
+                        ended(ending)
+                    ),
+                    Undecided::Side(SideUnread::Cusp(CuspKind::Tangent, _)) => write!(
+                        f,
+                        "which side of a face's boundary on that surface {what} lies on cannot \
+                         be read: two of the boundary's edges leave a vertex along one direction \
+                         within the tolerance{}",
+                        ended(ending)
+                    ),
+                    Undecided::Side(SideUnread::Cusp(CuspKind::Sliver, _)) => write!(
+                        f,
+                        "which side of a face's boundary on that surface {what} lies on cannot \
+                         be read: two of the boundary's edges lie within the tolerance of each \
+                         other past the vertex they share{}",
                         ended(ending)
                     ),
                     Undecided::SplineSide => write!(
@@ -6271,7 +6353,7 @@ impl ValidationError {
                 f,
                 "shell {shell} falls into {components} separate pieces, not one"
             ),
-            Self::NullScaffoldShared { curve, edges } => write!(
+            Self::NoCarrierShared { curve, edges } => write!(
                 f,
                 "construction curve {curve} is shared by {edges} edges, not one"
             ),
@@ -6288,7 +6370,7 @@ impl ValidationError {
                 "a construction record on face {face} names loop {named_loop}, which \
                  that face no longer holds"
             ),
-            Self::NullEdgeAtRest { edge } => write!(
+            Self::NoCarrierAtRest { edge } => write!(
                 f,
                 "edge {edge} is a construction edge left in a finished body"
             ),
@@ -6566,11 +6648,11 @@ impl ValidationError {
             | Self::ScaffoldingEmptyLoop { .. }
             | Self::ScaffoldingStrutVertex { .. }
             | Self::ShellDisconnected { .. }
-            | Self::NullScaffoldShared { .. }
+            | Self::NoCarrierShared { .. }
             | Self::LeakedNullFaceRecord { .. }
             | Self::StaleNullFaceLoop { .. }
             | Self::StaleNullFaceOwnership { .. }
-            | Self::NullEdgeAtRest { .. }
+            | Self::NoCarrierAtRest { .. }
             | Self::NullFaceAtRest { .. } => Err(Aborts),
         }
     }
@@ -7076,11 +7158,8 @@ pub(crate) fn closed_by_tier<T: Real>(
     // ch. 14/15 surgery transients, refused by name exactly like the
     // other scaffolding shapes (see `crate::null`).
     for (edge_key, edge) in body.edges.iter() {
-        if matches!(
-            body.curves.get(edge.curve),
-            Some(CurveGeom::NullScaffold(_))
-        ) {
-            errors.push(ValidationError::NullEdgeAtRest { edge: edge_key });
+        if matches!(body.curves.get(edge.curve), Some(CurveGeom::NoCarrier(_))) {
+            errors.push(ValidationError::NoCarrierAtRest { edge: edge_key });
         }
     }
     for (face_key, _) in body.null_faces.iter() {
@@ -7319,9 +7398,8 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///     read again)
 ///     (`work/restfront/the-region-arm-is-silent-on-spline-faces-and-off-admits-edges.md`);
 ///   - on a plane, the loops that walk cannot read at a point — a NURBS
-///     edge on the loop read against, a `Spiric` edge every ray from the
-///     point was abandoned on, or a ring that is one whole-turn circle,
-///     the nesting arm's own residue, enumerated at check 9's banner;
+///     edge on the loop read against, or a `Spiric` edge every ray from
+///     the point was abandoned on;
 ///   - check 9's CONTACT half off a plane and on an `Ellipse`, `Spiric`
 ///     or NURBS edge, where a ring crossing its outer loop at a point no
 ///     vertex carries is not seen;
@@ -7724,9 +7802,13 @@ construction_facts!(
 /// every door makes it), and **certifies its sign as every door does**:
 /// through the scalar's own interval re-derivation
 /// ([`crate::props::Round::certify`]), so on a body the closed form
-/// computes it reads [`validate_geometric`]'s verdict; at a dual, whose
-/// lane holds no values, the walk's sums against their stated rounding
-/// bound. A face that needed the quadrature is refused typed
+/// computes it reads [`validate_geometric`]'s verdict. At a dual, whose
+/// lane holds no values, the sign is its base's: the body is copied out,
+/// every edge and chart row of it certified at the base, and each solid's
+/// faces walked there through the base's lane
+/// ([`crate::AtRestPolicy::roles_at_base`]); the certificate this door
+/// hands on is still the dual's own round 0. A face the closed form does
+/// not compute is refused typed at the scalar's own round 0
 /// ([`ValidationError::VolumeUncomputable`]) rather than passed
 /// unbounded. **Check 2 is the scalar's**, as at every door: each edge
 /// certified again through [`geom_brep::EdgeCurve::reattach`], every
@@ -8293,6 +8375,36 @@ pub(crate) enum PlusVVerdict {
     Undecided(Option<Indeterminate>),
 }
 
+/// Check 7's walk read as the side reader's last attempt
+/// ([`crate::side_reader::side_at_infinity`]): its undecided sign is a
+/// reading a narrower box may decide (on its margin where it carries
+/// one), and a limit or no walk reads nothing.
+/// **Why check 7's walk gives the side reader no side**: the refusal of
+/// its fallback ([`plus_v_errors`]).
+#[derive(Debug, Clone, Copy)]
+enum WalkUnread {
+    /// The walk could not read the volume's sign, for a limit of how it
+    /// was measured ([`crate::props::SignLimit`]).
+    Limit(crate::props::SignLimit),
+    /// The volume's sign was not decided: on this margin, or on none
+    /// where its enclosure straddles by its own rounding.
+    Undecided(Option<Indeterminate>),
+    /// No verdict to read: the walk was uncomputable (check 7 reports
+    /// that itself) or was not taken.
+    Unwalked,
+}
+
+impl crate::side_reader::VolumeRefusal for WalkUnread {
+    fn ending(&self) -> geom_core::k_stats::AttemptEnd {
+        use geom_core::k_stats::AttemptEnd;
+        match self {
+            Self::Undecided(Some(source)) => AttemptEnd::Undecided(*source),
+            Self::Undecided(None) => AttemptEnd::Unsettled,
+            Self::Limit(_) | Self::Unwalked => AttemptEnd::Unread,
+        }
+    }
+}
+
 /// Check 7's names: the bracket's high end under `positive_volume`, the
 /// refusal this check has always made, and its low end under
 /// `positive_volume_enclosure`, whether the sign is already certain.
@@ -8381,21 +8493,28 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
     let volume = || match walked {
         Some(PlusVVerdict::Pass) => Ok(SolidContainment::Out),
         Some(PlusVVerdict::Refuse) => Ok(SolidContainment::In),
-        Some(PlusVVerdict::Unresolved { limit, .. }) => Err(Some(Err(*limit))),
-        Some(PlusVVerdict::Undecided(reading)) => Err(Some(Ok(*reading))),
-        Some(PlusVVerdict::Uncomputable(_)) | None => Err(None),
+        Some(PlusVVerdict::Unresolved { limit, .. }) => Err(WalkUnread::Limit(*limit)),
+        Some(PlusVVerdict::Undecided(reading)) => Err(WalkUnread::Undecided(*reading)),
+        Some(PlusVVerdict::Uncomputable(_)) | None => Err(WalkUnread::Unwalked),
     };
     let read =
         SolidFaces::select(body, faces).and_then(|sel| side_at_infinity(body, &sel, band, volume));
     match read {
         Ok(Ok(SolidContainment::In)) => errors.push(ValidationError::NegativeVolume { solid }),
         // Uncomputable: reported above, the certificate's.
-        Ok(Ok(_)) | Ok(Err(SideUnread::Fallback { volume: None, .. })) => {}
+        // reader_door: refusal — no side read: check 7 reports the walk's own finding, or none
+        Ok(Ok(_))
+        | Ok(Err(SideUnread::Fallback {
+            volume: WalkUnread::Unwalked,
+            ..
+        })) => {}
+        // reader_door: refusal — check 7's finding: the orientation is undecided on the pair
         Ok(Err(SideUnread::InBand(pair))) => {
             errors.push(undecided(OrientationUnread::Pair(Box::new(pair))));
         }
+        // reader_door: refusal — check 7's finding: the volume's sign is unresolved
         Ok(Err(SideUnread::Fallback {
-            volume: Some(Err(limit)),
+            volume: WalkUnread::Limit(limit),
             ..
         })) => {
             let volume = match walked {
@@ -8408,8 +8527,9 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
                 volume,
             });
         }
+        // reader_door: refusal — check 7's finding: the orientation is undecided on the volume
         Ok(Err(SideUnread::Fallback {
-            volume: Some(Ok(margin)),
+            volume: WalkUnread::Undecided(margin),
             aimed,
             set_aside,
         })) => errors.push(undecided(OrientationUnread::Volume {
@@ -8857,6 +8977,35 @@ fn flatten_area<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<FlatLoops<T>
         .collect()
 }
 
+/// **Tier 3's check 5 on one face**: the edge's carrier read on the
+/// face's plane over its span `(t0, t1)` by the mint's own incidence
+/// decider ([`geom_brep::read_edge_incidence`]), a finding where it is not
+/// read on it. A line edge read on it is within ε of the plane over its
+/// span, and is kept ([`crate::Tier3Facts::on_plane`]).
+pub(crate) fn edge_on_plane<T: Decide>(
+    facts: &mut crate::Tier3Facts<T>,
+    (face, edge): (FaceKey, EdgeKey),
+    carrier: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+    plane: &Surface<T>,
+    band: Band,
+) -> Option<ValidationError> {
+    match geom_brep::read_edge_incidence(carrier, t0, t1, plane, band)
+        .map_err(|e| geom_brep::IncidenceRead::of(&e))
+    {
+        Ok(()) => {
+            if matches!(carrier, geom::Curve3::Line(_)) {
+                facts.keep_on_plane(face, edge);
+            }
+            None
+        }
+        Err(Some(geom_brep::IncidenceRead::Undecided(cause))) => {
+            Some(ValidationError::PlanarBoundaryEscalated { face, edge, cause })
+        }
+        Err(_) => Some(ValidationError::PlanarBoundaryResidual { face, edge }),
+    }
+}
+
 // bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
 // or a pass those doors share
 pub(crate) fn tier3_local_checks_marked<
@@ -9252,24 +9401,14 @@ pub(crate) fn tier3_local_checks_marked<
             let Some(plane @ Surface::Plane { .. }) = body.get_surface(surface_key).ok() else {
                 continue;
             };
-            match geom_brep::read_edge_incidence(curve.carrier(), t0, t1, plane, band)
-                .map_err(|e| geom_brep::IncidenceRead::of(&e))
-            {
-                Ok(()) => {}
-                Err(Some(geom_brep::IncidenceRead::Undecided(cause))) => {
-                    errors.push(ValidationError::PlanarBoundaryEscalated {
-                        face: face_key,
-                        edge: edge_key,
-                        cause,
-                    });
-                }
-                Err(_) => {
-                    errors.push(ValidationError::PlanarBoundaryResidual {
-                        face: face_key,
-                        edge: edge_key,
-                    });
-                }
-            }
+            errors.extend(edge_on_plane(
+                facts,
+                (face_key, edge_key),
+                curve.carrier(),
+                (t0, t1),
+                plane,
+                band,
+            ));
         }
     }
 
@@ -10060,13 +10199,8 @@ pub(crate) fn tier3_local_checks_marked<
     // instrument, premise and residue as against the outer loop. A
     // lone-vertex ring is the point it stands at: it is read against
     // another ring's edges and region, and against another lone vertex
-    // by position (`lone_rings_contact`). One residue is the walk's: a
-    // ring that is one whole-turn circle on one vertex (what the Euler
-    // doors' `mef` along a circle mints) is a loop it refuses
-    // (`LoopUnreadable`), so a pair whose boxes meet that no vertex places
-    // definitely refuses `RingPairNestingUndecided`, valid or not, as a
-    // ring inside such an outer loop refuses `RingNestingUndecided`.
-    // And where one loop
+    // by position (`lone_rings_contact`). A ring that is one whole-turn
+    // circle on one vertex is read as its circle. And where one loop
     // passes a point key at two or more corners, each corner must be a
     // slice of the face: its wedge holds none of that loop's other
     // edges at the point (`pinch_corner_errors`, which states its
@@ -10257,7 +10391,7 @@ pub(crate) fn mergeable_at_rest_errors<T: crate::props::AtRestPolicy>(
 /// for every vertex the join's predicate takes, and a
 /// [`ValidationError::JoinUndecidedAtRest`] for every one it reads in
 /// `band`, in vertex-arena order. Answers at every scalar the join
-/// reads at, so the dual result gate asks it too.
+/// reads at; a dual's finish asks it of its base.
 pub(crate) fn joinable_at_rest_errors<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
@@ -10549,7 +10683,7 @@ pub(crate) fn point_corners<T: Decide>(
 /// finding, and a caller that needs the normal refuses its absence
 /// (`splitting::section_cones`). A torus off its convention, which
 /// check 1 refuses, reads `None` here too; at a dual, see
-/// [`crate::Replay`]'s "A tier-3 premise at a dual".
+/// [`crate::OverBase`]'s "A tier-3 premise at a dual".
 ///
 /// # Errors
 ///
@@ -12407,7 +12541,8 @@ impl Bar {
 /// ([`AtRestBody::moved_by`]) and a `⊔` of them
 /// ([`crate::Assembled::carries_its_arrivals`]), which carry verdicts a
 /// finish derived; a scalar without certification rights cannot construct one
-/// (its finished type is [`crate::Replay`]). Nothing else can reach
+/// (a dual's finished type is [`crate::OverBase`], whose base is the base
+/// scalar's own). Nothing else can reach
 /// inside: the body is read through [`Deref`](core::ops::Deref) and
 /// never borrowed mutably, and [`AtRestBody::into_body`] hands it back
 /// only by giving up the verdict. So a kept verdict is carried only to
@@ -13331,6 +13466,7 @@ where
         unreachable!("the engine names faces of the body it was asked about")
     };
     Some(
+        // reader_door: refusal — the witness's undecided gap is the pair's WitnessUnverified refusal, no answer read past it
         match geom_core::k_stats::decide(SELF_INTERSECTION_GAP, Margin::of((pa - pb).norm()), band)
         {
             Ok(Sign::Zero | Sign::Negative) => ValidationError::BoundaryMeetsItself {
@@ -13379,6 +13515,31 @@ fn embedding_refusal_words(refusal: &crate::clearance::EngineRefusal) -> Cow<'st
             stop: CellBudget::Resolution,
             ..
         } => "a cell pair could not be bisected further".into(),
+        R::Budget {
+            stop: CellBudget::RunCuts { max_run_cuts },
+            ..
+        } => format!(
+            "a part's distance to the other face was cut {max_run_cuts} times beside a shared \
+             cell, its budget"
+        )
+        .into(),
+        R::Budget {
+            stop: CellBudget::RunFloor,
+            ..
+        } => "a part's distance to the other face beside a shared cell could not be cut further"
+            .into(),
+        R::Budget {
+            stop: CellBudget::WitnessCells { max_witness_cells },
+            ..
+        } => format!(
+            "the search for a point of a face clear of the other read {max_witness_cells} cells, \
+             its budget"
+        )
+        .into(),
+        R::Budget {
+            stop: CellBudget::WitnessFloor,
+            ..
+        } => "the search for a point of a face clear of the other could not halve a cell".into(),
         R::Unsupported { carrier, .. } => format!("the engine does not read {carrier}").into(),
         R::WitnessUnverified { .. } => "a near pair was not confirmed by the verifier".into(),
         R::PoisonEnclosure { .. } => "an enclosure between two faces did not evaluate".into(),
@@ -13393,6 +13554,12 @@ fn embedding_refusal_words(refusal: &crate::clearance::EngineRefusal) -> Cow<'st
             "a turn the question proved across a crease is not the one tier 3 decided".into()
         }
         R::BoxDependent { .. } => "the parameter box does not decide a near pair".into(),
+        R::OpensWithinBand { .. } => {
+            "two plane faces open from a shared vertex at an angle within the band".into()
+        }
+        R::MaterialUnread { .. } => {
+            "whether a piece of one side lies in the other side's material was not read".into()
+        }
         R::BandGap { .. } => {
             "two faces that share nothing stand within the band of each other, which the band \
              does not decide"
@@ -14171,7 +14338,7 @@ fn tier1<T: Real>(body: &Body<T>) -> Tier1Report {
     let mut referers: SecondaryMap<CurveKey, usize> = body
         .curves
         .iter()
-        .filter(|(_, entry)| matches!(entry, CurveGeom::NullScaffold(_)))
+        .filter(|(_, entry)| matches!(entry, CurveGeom::NoCarrier(_)))
         .map(|(curve_key, _)| (curve_key, 0))
         .collect();
     for edge in body.edges.values() {
@@ -14182,7 +14349,7 @@ fn tier1<T: Real>(body: &Body<T>) -> Tier1Report {
     // A secondary map iterates in slot order: curve-arena order.
     for (curve_key, &edges) in &referers {
         if edges >= 2 {
-            errors.push(ValidationError::NullScaffoldShared {
+            errors.push(ValidationError::NoCarrierShared {
                 curve: curve_key,
                 edges,
             });
@@ -14467,7 +14634,7 @@ mod tests {
     }
 
     /// **Check 1's analytic verdicts at BOTH scalars**, one surface
-    /// lifted from `f64` to `Interval` through `Surface::map_scalar`
+    /// lifted from `f64` to `Interval` through `Surface`'s walk
     /// and handed to the same door. The rows a scalar-shaped
     /// degradation would red: the zero normal (`[0,0]/[0,0]` is the
     /// empty interval, poison), a NaN datum (NaI at the interval
@@ -14539,7 +14706,7 @@ mod tests {
         ];
         for (name, surface, expected) in rows {
             let at_f64 = surface_datum_errors(face, &surface);
-            let lifted: Surface<Interval> = surface.map_scalar(geom_core::lift::Embed);
+            let lifted: Surface<Interval> = surface.fixture_at(geom_core::lift::Embed);
             let at_interval = surface_datum_errors(face, &lifted);
             assert_eq!(at_f64, expected, "{name}, at f64");
             assert_eq!(at_interval, expected, "{name}, at Interval");
@@ -17268,13 +17435,14 @@ mod tests {
         }
     }
 
-    /// **A ring that is one whole-turn circle is read from its vertex
-    /// alone.** The walk refuses such a loop, so a disc nested in a
-    /// triangle refuses `RingInsideRing` at the disc's vertex in either
-    /// planting order, its own reading definite over the triangle's
-    /// refused one; the same disc beside the triangle, inside its box,
-    /// is a valid pair the arm cannot place, one
-    /// `RingPairNestingUndecided` in either order (check 9's banner).
+    /// **A ring that is one whole-turn circle is read as its circle.**
+    /// A disc nested in a triangle refuses `RingInsideRing` at the
+    /// disc's vertex in either planting order; the same disc beside the
+    /// triangle, inside its box, is a valid pair and passes in either
+    /// order. A triangle inside a disc, the disc's vertex outside the
+    /// triangle, refuses `RingInsideRing`, and a disc whose circle
+    /// crosses a triangle refuses `RingMeetsRing`, in either order: a
+    /// check that read the disc as its one vertex would pass both.
     #[test]
     fn check_9_reads_a_whole_turn_disc_ring_against_another_ring() {
         let tol = Tol::witness();
@@ -17307,23 +17475,28 @@ mod tests {
             }
         }
         let beside = Planted::Disc(Point3::new(2.6, 2.0, 0.0), 0.8);
-        for ((_, face, held, words), disc_at) in
-            both_orders([Planted::Polygon(&LARGE), beside], tol)
-                .into_iter()
-                .zip([1, 0])
-        {
+        for (_, _, _, words) in both_orders([Planted::Polygon(&LARGE), beside], tol) {
             assert!(
-                matches!(
-                    &words[..],
-                    [ValidationError::RingPairNestingUndecided {
-                        face: f,
-                        ring,
-                        other,
-                        source: ContainError::LoopUnreadable(unread),
-                    }] if (*f, *ring, *other, *unread)
-                        == (face, held[1 - disc_at], held[disc_at], held[disc_at])
-                ),
-                "one RingPairNestingUndecided, the triangle read against the disc: {words:?}"
+                words.is_empty(),
+                "the disc beside the triangle, inside its box, is read as its circle and \
+                 passes: {words:?}"
+            );
+        }
+        let tri = small(0.0, 0.0);
+        let around = Planted::Disc(Point3::new(0.0, 0.0, 0.0), 3.0);
+        for (_, _, _, words) in both_orders([Planted::Polygon(&tri), around], tol) {
+            assert!(
+                matches!(&words[..], [ValidationError::RingInsideRing { .. }]),
+                "the triangle inside the disc's circle: {words:?}"
+            );
+        }
+        let across = Planted::Disc(Point3::new(1.2, 0.0, 0.0), 1.0);
+        for (_, _, _, words) in both_orders([Planted::Polygon(&tri), across], tol) {
+            assert!(
+                words
+                    .iter()
+                    .any(|w| matches!(w, ValidationError::RingMeetsRing { .. })),
+                "the disc's circle across the triangle: {words:?}"
             );
         }
     }

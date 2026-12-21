@@ -9,10 +9,11 @@
 # after classifying.
 #
 # A red runs scripts/closure-red.py in a job of its own, the only one here
-# holding a write token: it comments on the PR, and once the PR has merged it
-# files an issue on GREEN's slate unless every failing test is already named
-# by an open work/ item. A ci.yml dispatch that gates a PR's merge has no run
-# here; the PR's own pull_request runs do.
+# holding a write token: it comments on the PR, and once the PR has merged
+# into main it files an issue on GREEN's slate unless every failing test is
+# already named by an open work/ item; a PR merged into another branch gets
+# its comment and nothing is filed. A ci.yml dispatch that gates a PR's
+# merge has no run here; the PR's own pull_request runs do.
 name: closure
 
 on:

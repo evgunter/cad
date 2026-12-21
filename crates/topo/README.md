@@ -57,7 +57,7 @@ that what you need belongs at the root or below.
 | A face's rings in its outer loop's sheet | `src/pcurves_rings.rs` (`Body::face_lift`, `FaceLift`, `PlacedRing`, `RingPlacementError`, `place_ring`): each ring's lift moved by the one whole number of periods per closed channel that puts its first point in the region the outer loop's lift bounds, decided against the outer loop alone in the chart's cover. An analytic chart reads the point by the ray parity over the lifted rows' chart boxes, each clearance metered by the chart's inf-side arms; a spline chart reads it by its trim (`src/spline_trim.rs`), which places its own rings by the same rule. An outer loop or a ring that does not close in the chart, a ring no shift places, one two shifts place, and a spline trim that is not read (`SplineTrimGap`: a pending chart, no Bézier cells, a period stated but not decided, a lift that winds, a row moved by a period on a channel the chart states but does not decide closed or onto the twin sheet, an image with no piece reading, a box with no value, naming the ring where it is a ring's chain) each answer typed; the work bounds of both readers live beside the rule, and the ray parity both run is `src/chain_parity.rs` (`ray_parity_as` over each family's `ChainPiece`) |
 | A point against a spline face's trim | `src/spline_trim.rs` (`Trim`, `bezier_cells`, `Patch`, `ring_decks`): a face's loops in its spline chart as rational Bézier pieces, each ring moved into its outer loop's cover by the ring rule, and a query placed by the ray parity of its centre (`src/chain_parity.rs`), every piece decided clear of it in metres through the chart's inf-side arms over a window; the chart's Bézier cells, which meter the window's arms and the boolean's carrier walk (`src/spline_region.rs`), each box widened by its `f64` rounding |
 | A face's azimuth window on its chart | `src/chart_window.rs` (`face_azimuth_window`): the first-channel hull of the outer loop's lift, decided at the reader's band since its readers run mid-operation too, refusing in its own `ChartWindowError` |
-| Chart cells against a face's region | `src/cell_region.rs` (`cell_region`, `station_region`, `CellRegion`): a cell of a face's stored chart decided `Inside`, `Outside` or `Undecided` off the face's edges on their carriers and its point-in-face door; `src/pcurves/tier3.rs` (`loop_windings`) |
+| Chart cells against a face's region | `src/cell_region.rs` (`cell_region`, `station_region`, `CellRegion`): a cell of a face's stored chart decided `Inside`, `Outside` or `Undecided` off the face's edges on their carriers and its point-in-face door. Both steps decide at the trim's certified error, where the face's edges carry one: the cell's ball clears each stop past how far it may lie from the face's carrier (an `Intersection` between analytic surfaces whose certificate's locus pair holds the face's carrier by value carries its locus band's zero; a line edge adds its end residuals, since the point door reads its chord; a vertex takes the greatest of its edges' there with their end residuals), and the centre is placed by the point door at a band whose top is the greatest such error. A stop with no such bound is cleared at the verdict's band: a scaffold, chart, mapped or tangent-intersection edge, a null edge, a lone vertex, an edge of a moved body (its locus is matched by value to the carrier it was certified on), and every edge at `Sym` or `Probe` (whose values are never the same). A face with any such stop, or whose chart has a singular point (a cone, sphere, torus or spindle carrier, a spline's collapsed side), places its centre at the verdict's band; `src/pcurves/tier3.rs` (`loop_windings`) |
 | The clearance engine's body-level half | `src/clearance.rs` (`Side`, `Sweep`, `Candidate`, `Enclosure`, `EngineRefusal`, `min_separation`): carrier windows and the cell subdivision between two sets of faces, one fused sweep reading a pair against a lower bound, an upper bound or both (a band) with a caller's pair verifier, and the certified minimum-separation bracket the sweep suites read beside it |
 | Plane splitting | `src/splitting/` (`classify`, `neighborhood`, `rules`, `insert`, `order`, `join`, `finish`, `section`, `containment`), `src/chord_join.rs`, `src/ring_path.rs`, `src/null.rs` |
 | Shells carved out of a solid | `src/carve.rs` (`carve`, `single_solid`, `CarveError`, `NotOneSolid`): the sub-body a set of a solid's shells spans, and the one solid an operation's operand is read as |
@@ -1593,11 +1593,22 @@ stand there. `Undecided` escalates
 `pair_contact` reads the same pair by), read over both faces at each
 crossing the pair is asked about: `SameOpposite` is `OppositeSides`, `SameOriented` is
 `SameSide`, and two distinct planes answer for nothing. The census reads sides in three
-other places, all through the touch analysis's `rest` module: pass 4,
-of an edge lying in a face of its own solid (`edge_in_own_face`, by
-`rest::judge`, a cylinder or cone face the edge is a ruling of read as
-its chord across the edge, `FaceSector::chord`); arm 2's touches between two solids
-(`TouchSite::verdict`, by `rest::judge`); and every point where one
+other places. Along one line it reads them by one wedge reading: two
+coincident edges' material wedges (pass 5, `line_wedges`, the reading
+the Boolean's result gate takes too), and an edge lying in a face of its
+own solid, planar or curved (pass 4, `edge_in_own_face`), each edge's
+wedge from its two faces' sheets at a point, a direction strictly inside
+it by tier 3's pinch-corner reading under names of its own, and a face
+as the straight wedge its tangent plane makes. Against a planar face,
+a wall on its plane is read one order down by `rest::judge`, and so is
+every edge with a cylinder or cone face it is a ruling of, that face
+read as its chord across the edge (`FaceSector::chord`): the wedge
+reading would take such a face's side from its tangent at the edge's
+length, where the arc may already have bent back across the plane, and
+the chord reading takes it at the face's own lever. A wall on a curved
+face's tangent plane refuses in band. The other two places read through the touch analysis's `rest` module: arm 2's
+touches between two solids (`TouchSite::verdict`, by `rest::judge`);
+and every point where one
 solid touches itself, its whole link there (`sweep_self_touch_points`,
 by `rest::one_material`), a link holding a curved face, a face with a
 curved edge held at its corner, a planar face with a spline edge, or a

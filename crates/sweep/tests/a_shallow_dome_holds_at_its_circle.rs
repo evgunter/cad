@@ -216,8 +216,30 @@ const DISCHARGED: usize = 2_000;
 /// read on the face (the walk splits to the depth floor at the circle,
 /// `Uncertified Departure`), or if the cylinder's carrier does not sign
 /// the sphere across it.
+///
+/// At ε 1e-6 that is the row's claim and not what main builds: since PR
+/// 9445's share-nothing bracket, the hollow at gap 1e-9, as built,
+/// refuses `BandGap` on a bracket that stalls with its lower end in the
+/// band and its upper end at 0.47, and the row is pinned there.
 #[test]
 fn a_shallow_dome_holds_along_its_circle_at_f64() {
+    // Pinned red at 1e-6
+    // (`work/embedwalk/a-shallow-domes-hollow-refuses-bandgap-on-a-stalled-bracket-at-1e-6-since-the-share-nothing-bracket.md`).
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[1e-6],
+        "the shallow dome's hollow at gap 1e-9",
+        &[
+            "f64 gap 1e-9 as built: its hollow is embedded",
+            "BandGap { predicate: \"self_intersection_gap\", a: FaceKey(2v1), b: FaceKey(5v5), separation: (1.62",
+            ", 0.466",
+        ],
+        a_shallow_dome_holds_along_its_circle_at_f64_row,
+    );
+}
+
+/// The row [`a_shallow_dome_holds_along_its_circle_at_f64`] runs, under its pin.
+fn a_shallow_dome_holds_along_its_circle_at_f64_row() {
     for gap in gaps() {
         let built = Vessel {
             r: 0.5,

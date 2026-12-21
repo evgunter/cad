@@ -1852,7 +1852,7 @@ They are grouped below by the first refusal their panic text names. The ε rows 
 
 **"whether the boundary meets itself is undecided", or `Budget`: 35**
 
-- `editor-core names::emit_sweep::tests::a_loft_with_pinned_corners_is_named_whole` (1E-06, 1E-12, default)
+- `editor-core names::emit_sweep::tests::a_loft_with_pinned_corners_is_named_whole` (1E-06, 1E-12, default): passes at the default ε on main's merge (PR 9689), which takes EMBED's spline-wall certificate (PR 9654)
 - `editor-core::all intent_s6_c_trace::the_union_records_the_constructed_tangency_proven_by_its_heading` (1E-06, 1E-12, default)
 - `editor-core::all intent_s6_d_tangency::a_boss_on_a_revolved_band_is_unproven` (1E-06, 1E-12, default)
 - `editor-core::all intent_s6_d_tangency::a_boss_traced_off_the_walls_axis_is_tangent_by_construction` (1E-06, 1E-12, default)
@@ -1886,7 +1886,7 @@ They are grouped below by the first refusal their panic text names. The ε rows 
 - `sweep::all band_turn_overrun_fillet_model::the_model_reads_the_box_corner_by_hand_and_every_witness` (1E-12)
 - `sweep::all blend_junction_verdict::a_band_crossing_a_period_cut_carries_on_as_one_face` (1E-12)
 - `sweep::all contact_edge_must_carry::the_contact_recourse_is_followable_at_each_site_kind` (1E-12)
-- `sweep::all pinned_corners_at_the_loft_door::a_sweep_turning_about_a_profile_edge_builds_its_wedge` (1E-12)
+- `sweep::all pinned_corners_at_the_loft_door::a_sweep_turning_about_a_profile_edge_builds_its_wedge` (1E-12): passes at the default ε on main's merge (PR 9689); its 1e-12 leg was not re-run
 
 **Held by EMBEDCORNER's concave-crease row (2026-12-20): 19 of these 35.**
 The 9 `intent_s6_d_tangency` and 10 `intent_s6_e_traced_on_a_face` rows above are the
@@ -1906,6 +1906,15 @@ is which reading is not read.
 - `intent_s6_c_trace::the_union_records_the_constructed_tangency_proven_by_its_heading`
   is the same construction on the cylinder's own frame, but the row did not
   measure it, so it is not counted.
+
+**On main's merge (PR 9689, 2026-12-20).** The concave-crease row closed
+on main (PR 9516). On the merge, at the default ε, 18 of the 20
+`intent_s6` rows above pass (the 19 and `intent_s6_c_trace`'s). The
+other two refuse `Departure`, and EMBEDCORNER's
+`the-editor-core-tangency-unions-beside-the-tip-to-tip-horns-still-refuse-departure-through-the-gate`
+holds them: `a_tangent_arc_leaving_the_trace_proves` and
+`a_boss_traced_on_a_hole_drilled_through_the_same_chart_proves`. The
+1e-6 and 1e-12 rows were not re-run.
 
 The other rows the concave-crease row names are not in this census:
 - `verbs_germarms::a_bar_tangent_to_the_wall_answers_at_its_closed_forms`;
@@ -1963,3 +1972,16 @@ The other rows the concave-crease row names are not in this census:
 - `sweep::all review_6020_seam_probes::review_6020_seam_poses` (1E-12)
 - `sweep::all review_blend_k_rk_probes::the_crossover_sits_where_the_algebra_says` (1E-12)
 - `sweep::all review_cleave_wrongarc::steep_tube_neighbours_of_the_check_5_pose_answer_and_are_right` (1E-12)
+
+## Landing census: the main merge's slow-set reds (PR 9689, 2026-12-20)
+
+CI's slow-set job on PR 9689 at `0144d487a7` (job 156425260544) found 28 reds. PR 9561's slow-set run was cancelled, so there is no earlier run to diff against, and each red was placed directly.
+
+- **Main's carry (9).** Seven are red in main's nightly 50585610945 (`3cee88e99a`). `topo::all recourse_roster::every_decided_name_has_its_door_and_every_site_is_read` is main's too: PR 9654 added two consts with no roster lines, and main filed it as an EMBED P0 (PR 9708). `geom-brep pcurve_cache::circle_lane_rows::a_cone_sections_form_stays_within_its_bound` passes on the gate and is held by main's open `main-red-a-cone-sections-form-leaves-its-bound-at-a-wide-cone`.
+- **Gate-before (14).** Each is red on the gate tip `c4175e1de3` in a local run at dev, the same way. They include `certified_endpoint_census` (main's drift, filed on main), four `self_intersection_proves_injectivity` rows, three `sheets_part_on_slanted_rims` rows, and the two Steinmetz rows of `verbs_germarms2`.
+- **Main-new (5).** Each is a test main added, which does not exist on the gate. Each is red on the merge, so the gate refuses it. They are landing blockers, as 9444's main-new rows are.
+  - `sweep::all a_wall_against_itself_at_its_collapsed_side::a_loft_turning_past_a_full_turn_crosses_itself`. It passes on main `1f6c5958fc` (local, dev). On the merge, "a near pair was not confirmed by the verifier".
+  - `sweep::all band_turn_overrun_fillet_model::a_brick_across_the_fillet_cylinder_by_its_ruling_crosses_at_interval_and_one_past_its_trim_is_clear`. It passes on main. On the merge it is refused `Uncertified { 2v1, 12v1, Edge(20v1), Departure }` at Interval.
+  - `topo revolved_notch_bodies::at_f64::rows::a_proved_crossing_outranks_a_refusal_the_asks_hold`. It passes on main. On the merge the turned notch reads `BoundaryMeetsItself` at `4v1 × 6v1`.
+  - `topo revolved_notch_bodies::at_interval::rows::a_proved_crossing_outranks_a_refusal_the_asks_hold`, the same as at f64.
+  - `sweep::all sheets_part_on_slanted_rims::no_body_at_the_crossing_rims_is_told_it_crosses`. On the merge it is refused `Uncertified { 5v1, 8v7, Vertex(10v1), Departure }` at tilts (0, 0.3). On main, local at dev, it was still running after 21 minutes, against `.config/nextest.toml`'s note of 320 s (hosted), and was stopped. So whether it passes on main is not decided here. Its time on main is main's to explain.

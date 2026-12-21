@@ -85,7 +85,7 @@ fn read<T: crate::ScalarLanes + crate::curve_face::StoresCrossing>(
     let span = Span::new(&carrier, (T::zero(), T::from_f64(stop)));
     let walked = super::method(&span, surface, band());
     let reaches = walked.reaches();
-    let on = |_| false;
+    let on = |_| super::super::carrier_distance::RunReading::Off;
     let every = place(&span, &walked.roots, &reaches, &on, band());
     let at = |placed: &crate::curve_face::cross::Placed<T>| {
         placed.meetings.first().map(|m| match m.1 {
@@ -166,9 +166,9 @@ fn a_leaf_and_its_witness_place_a_crossing_alike_or_refuse() {
     };
     let point = |x: f64| Interval::from_bounds(x, x);
     let fat = net
-        .map_scalar(point)
+        .fixture_at(point)
         .map_points(|q| Point3::new(q.x, q.y, q.z + Interval::from_bounds(-h, h)));
-    let fat_ground = ground.map_scalar(geom_core::lift::Stated(&point));
+    let fat_ground = ground.fixture_at(geom_core::lift::Stated(&point));
     let both = |stop: f64| {
         (
             read(&net, &ground, stop, (|t| t, |r| r.metres())),
@@ -343,13 +343,13 @@ fn on_a_ring_the_crossing_is_the_residuals_and_its_reach_its_bracket() {
 fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
     let point = |x: f64| Interval::from_bounds(x, x);
     let lifted =
-        |net: &NurbsCurve3<f64>| geom::Curve3::Nurbs(std::sync::Arc::new(net.map_scalar(point)));
+        |net: &NurbsCurve3<f64>| geom::Curve3::Nurbs(std::sync::Arc::new(net.fixture_at(point)));
     let ground = Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     }
-    .map_scalar(geom_core::lift::Stated(&point));
+    .fixture_at(geom_core::lift::Stated(&point));
     let unit_span = (point(0.0), point(1.0));
-    let on = |_: (Interval, Interval)| false;
+    let on = |_: (Interval, Interval)| super::super::carrier_distance::RunReading::Off;
 
     // Roots apart.
     let carrier = lifted(&segment(3, Point3::origin(), Point3::new(1.0, 0.0, 0.0)));
@@ -440,7 +440,7 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
         panic!("the f64 crossing is stored on the whole span");
     };
     let carrier = lifted(&net);
-    let fat_ring = ring.map_scalar(geom_core::lift::Stated(&point));
+    let fat_ring = ring.fixture_at(geom_core::lift::Stated(&point));
     let span = Span::new(
         &carrier,
         (point(0.0), point(found + 0.5 * ZERO / 1e-3 / len)),
@@ -568,10 +568,61 @@ fn a_point_that_reads_on_is_inside_a_shallow_bracket_or_no_candidate() {
         );
         refused_far(
             &format!("{tag}, Interval"),
-            &net.map_scalar(point),
-            &ring.map_scalar(geom_core::lift::Stated(&point)),
+            &net.fixture_at(point),
+            &ring.fixture_at(geom_core::lift::Stated(&point)),
             farthest,
             (point, Bounds::lo),
+        );
+    }
+}
+
+/// **Past the exact binomials' degree the composite arm refuses, typed.**
+/// The straight segment of the ring row (10 m by 1 m, sine `10⁻²`) as a
+/// Bézier carrier of rising degree: against a torus the composite has
+/// four times the carrier's degree and its slope row `N′D − ND′` twice
+/// that less one, which the exact binomials
+/// ([`geom_core::spline::derivative::QUOTIENT_MAX_DEGREE`]) hold through
+/// carrier degree 7 (a slope row of degree 55). Degree 7 is crossed
+/// inside the span; degree 8, the next on the torus's step of four, and
+/// degree 9 are refused with the arm's own reason, as is degree 40,
+/// whose slope row's binomials would pass even a `u128` fold. None
+/// panics, and none is read from wrapped weights.
+#[test]
+fn past_the_exact_binomials_the_composite_arm_refuses_typed() {
+    let (ring, cubic, _) = leaving_the_equator(10.0, 1.0, 1e-2);
+    let (a, b) = (cubic.eval(0.0), cubic.eval(1.0));
+    let answer = |degree: usize| {
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(segment(degree, a, b)));
+        cross(&Span::new(&carrier, (0.0, 1.0)), &ring, band())
+    };
+    match answer(7) {
+        Ok(found) => assert!(
+            matches!(found.meetings[..], [m] if matches!(m.on_span, OnSpan::Inside)),
+            "degree 7: one crossing inside: {:?}",
+            found.meetings
+        ),
+        Err(refused) => panic!("degree 7 is within the exact binomials: {refused:?}"),
+    }
+    for degree in [8, 9, 40] {
+        let refused = match answer(degree) {
+            Ok(found) => panic!("degree {degree} is past the exact binomials: {found:?}"),
+            Err(refused) => refused,
+        };
+        assert!(
+            refused.found.is_empty()
+                && matches!(
+                    refused.windows[..],
+                    [ref w] if matches!(
+                        w.why,
+                        CrossWhy::Method {
+                            fault: MeetFault::Unsupported {
+                                pose: "the composite's degree passes the exact binomials' degree"
+                            },
+                            ..
+                        }
+                    )
+                ),
+            "degree {degree}: refused for the binomials' degree: {refused:?}"
         );
     }
 }

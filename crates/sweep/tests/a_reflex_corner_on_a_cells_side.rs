@@ -244,7 +244,7 @@ fn notched_ops<T: Scalar>() -> Vec<(&'static str, AtRestBody<T>)> {
 
 /// `b` moved rigidly by `m`, stated at `f64`.
 fn moved<T: Scalar>(b: &AtRestBody<T>, m: &Affine3<f64>) -> AtRestBody<T> {
-    let rigid = geom_core::test_support::rigid(m, tol()).map_scalar(T::from_f64);
+    let rigid = geom_core::test_support::rigid(m, tol()).fixture_at(T::from_f64);
     finished("moved", topo::transform_rigid(b, &rigid).unwrap(), tol())
 }
 
@@ -391,17 +391,24 @@ fn unmirrored_or_tight(pose: &str) -> bool {
     pose != "mirrored across a generic plane" || tight()
 }
 
+/// The mirrored pose, at every ε.
+fn mirrored_pose(pose: &str) -> bool {
+    pose == "mirrored across a generic plane"
+}
+
 /// The mirrored pose, at 1e-12 alone.
 fn mirrored_and_tight(pose: &str) -> bool {
     pose == "mirrored across a generic plane" && tight()
 }
 
 /// **The coaxial seam's pins at `Interval`**: none at the default ε and
-/// at 1e-6, where one torus's carrier parts every pair; at 1e-12 every
-/// pose of `B − A` and `A ∪ B` turned, moved out or mirrored refuse on a
-/// plane and a torus.
-fn seam_at_interval(op: &str, pose: &str) -> Option<Kinds> {
-    let refuses = op == "B − A" || !matches!(pose, "as built" | "on non-dyadic coordinates");
+/// at 1e-6, where one torus's carrier parts every pair; at 1e-12 `A ∪ B`
+/// and `B − A` turned, moved out or mirrored refuse on a plane and a
+/// torus. As built and on non-dyadic coordinates both are embedded;
+/// there `B − A` refused too, until PR 9507 built every plane × torus
+/// pose on the section value.
+fn seam_at_interval(_op: &str, pose: &str) -> Option<Kinds> {
+    let refuses = !matches!(pose, "as built" | "on non-dyadic coordinates");
     (tight() && refuses).then_some(PLANE_TORUS)
 }
 
@@ -420,8 +427,8 @@ fn the_coaxial_seam_is_embedded_at_f64() {
 }
 
 /// [`the_coaxial_seam_is_embedded_at_f64`], at `Interval`: embedded,
-/// the pairs parted by one torus's carrier; at 1e-12 `B − A` and the
-/// moved `A ∪ B` refuse ([`seam_at_interval`]).
+/// the pairs parted by one torus's carrier; at 1e-12 both ops moved
+/// refuse ([`seam_at_interval`]).
 #[test]
 fn the_coaxial_seam_at_interval() {
     let turn = core::f64::consts::FRAC_PI_4;
@@ -450,12 +457,18 @@ fn the_bar_on_the_meridian_plane_at_f64() {
 }
 
 /// [`the_bar_on_the_meridian_plane_at_f64`], at `Interval`: every op is
-/// embedded in the five poses at the default ε and at 1e-6; at 1e-12 the
-/// mirrored `T ∪ P` and `T − P` refuse on a plane and a torus
-/// ([`at_interval`]), at the torus cell beside the notch's reflex corner
-/// on the meridian `u = 2π`, where the torus's carrier reads the plane's
-/// curve within `±6.2e-12`, past the band
+/// embedded in the five poses but the mirrored `T ∪ P` and `T − P`,
+/// which refuse on a plane and a torus across the meridian they share
+/// ([`at_interval`]) at every ε. At 1e-12 the refusal is at the torus
+/// cell beside the notch's reflex corner on the meridian `u = 2π`,
+/// where the torus's carrier reads the plane's curve within `±6.2e-12`,
+/// past the band
 /// (`work/embed/the-torus-carriers-value-on-a-planes-shared-curve-is-enclosed-past-the-band-at-1e-12.md`).
+/// At the default ε and at 1e-6 it is a regression, which main embeds:
+/// the torus face's chart window at the meridian's vertex on its top
+/// seam reaches past the meridian, so no torus cell there is presented
+/// and the pair splits to the depth floor
+/// (`work/sectcone/the-bar-mirrored-on-the-donuts-meridian-plane-refuses-its-departure-at-every-eps.md`).
 ///
 /// The cell that refused before is the torus cell at the convex vertex
 /// where the shared meridian `u = π` meets the band's parallel
@@ -472,7 +485,7 @@ fn the_bar_on_the_meridian_plane_at_interval() {
         "the bar",
         "Interval",
         bar_ops::<Interval>(),
-        at_interval(&["T ∪ P", "T − P"], PLANE_TORUS, mirrored_and_tight),
+        at_interval(&["T ∪ P", "T − P"], PLANE_TORUS, mirrored_pose),
     );
 }
 

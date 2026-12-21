@@ -555,6 +555,7 @@ fn conic_bend(margin: f64) -> Result<(), BooleanError> {
         Vec3::new(1.0, 0.0, 0.0),
         BoundSupport::Conic {
             extent: geom_core::test_support::fixture_lever(extent),
+            reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(extent)),
             bend,
             arc: None,
         },
@@ -2148,6 +2149,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::SplitLineage
         | BooleanErrorKind::EdgeUndescribed
         | BooleanErrorKind::MixedSeam
+        | BooleanErrorKind::SeamUnspanned
         | BooleanErrorKind::JoinCarrierUnsupported
         | BooleanErrorKind::TornComponent
         | BooleanErrorKind::ShellWitnessExhausted

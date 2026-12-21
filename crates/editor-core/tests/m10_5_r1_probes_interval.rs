@@ -136,7 +136,10 @@ fn recomputed_distance(report: &ClearanceReport) -> f64 {
     let ClearanceVerdict::Violated(v) = report.verdict() else {
         panic!("expected a violation, got {}", report.serialize());
     };
-    let (a, b) = (v.geometry.a_point, v.geometry.b_point);
+    let (a, b) = (
+        crate::fixture::pair(v).a_point,
+        crate::fixture::pair(v).b_point,
+    );
     let (dx, dy, dz) = (a.x - b.x, a.y - b.y, a.z - b.z);
     (dx * dx + dy * dy + dz * dz).sqrt()
 }
@@ -367,7 +370,7 @@ fn an_l_shaped_face_holds_where_it_has_no_material() {
     );
     assert_eq!(
         (r.candidates, r.discharged, r.splits, r.outside),
-        (1, 644, 643, 244),
+        (1, 610, 609, 228),
         "the measured receipt, pinned — and load-bearing beyond this row's own subject: \
          a drop rule that lets an in-band or poison margin separate, or a region reading \
          tightened at the 0.05 scale, changes these counts while leaving every verdict \
@@ -390,7 +393,10 @@ fn an_l_shaped_face_holds_where_it_has_no_material() {
          station's frame: the stored cap's chart is anchored at the sketch origin carried \
          by the sweep, not at its corners' centroid, so the window is cut from another \
          origin; the sweep reaches the same verdict in 643 splits and proves 244 cells \
-         outside: {}",
+         outside. RE-BASELINED from (1, 644, 643, 244) when a line's edge carrier read \
+         its recorded stride (with that carrier alone spelled from one chord read the \
+         receipt is the earlier one): the sweep reaches the same verdict in 609 splits \
+         and proves 228 cells outside: {}",
         tight.serialize()
     );
 }
@@ -647,8 +653,8 @@ fn a_partial_revolve_about_z_is_the_control_for_the_hulled_band() {
         println!(
             "[r1] z-axis phantom-turn witness d = {}: {:?} -> {:?}",
             recomputed_distance(&report),
-            v.geometry.a_point,
-            v.geometry.b_point
+            crate::fixture::pair(v).a_point,
+            crate::fixture::pair(v).b_point
         );
     }
 }

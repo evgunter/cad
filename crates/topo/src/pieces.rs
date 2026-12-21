@@ -16,6 +16,24 @@
 //! moves nothing: beside at most one decided `Outer` it cannot make a
 //! second piece, and check 10 refuses it at the at-rest gate the
 //! caller runs next, where its scalar runs one (`ShellRoleUndecided`).
+//! A role refused because the base refused the body's copy (a dual's)
+//! refuses the sort wherever it stands ([`PieceSortError::RoleUnread`]):
+//! no gate at a dual reads a role.
+//!
+//! What a role is at each scalar the sort admits:
+//!
+//! - `f64` and the probe: the side its aimed rays read, or else the
+//!   sign of its volume certified through the scalar's own lane.
+//! - `Interval`: the same side, each decision certified over the
+//!   enclosures the body's intervals hold.
+//! - `Sym` over a certifying base: the base's reading run at `Sym`
+//!   itself, a margin identically zero deciding as zero.
+//! - A dual over `f64` or over `Interval`: the side its rays read on the
+//!   value channel, and where none reads, the sign of its volume read at
+//!   its base on the body copied out
+//!   ([`AtRestPolicy::roles_at_base`](crate::props::AtRestPolicy::roles_at_base)):
+//!   the base's role, or its refusal of the walk or of the copy; it states
+//!   nothing about the tangent.
 //!
 //! In a solid with two or more decided `Outer`s, every shell is read
 //! where it stands ([`witness_insides`], the crate's witness ladder,
@@ -122,8 +140,8 @@ pub enum PieceSortError {
 
 // The shell rides in `Debug`; the message names it in words. The sort
 // can read an operand as well as a result (a split whose plane misses
-// its operand sorts the operand, which at a dual carries no verdict),
-// so a shape no verb builds may have been read from a file.
+// its operand sorts the operand), so a shape no verb builds may have
+// been read from a file.
 // Every arm is one sentence and then its one ending; an arm that
 // carries a refusal ends in that refusal's.
 impl PieceSortError {
@@ -247,6 +265,13 @@ fn pieces_of<T: Decide + crate::props::AtRestPolicy>(
         .flatten()
         .filter(|r| r.role == ShellRole::Outer)
         .count();
+    // A role refused for want of the body's copy at the base refuses here,
+    // wherever it stands: no gate at this scalar reads a role.
+    if let Some(Err(refused)) = read.iter().find(|r| {
+        matches!(r, Err(PieceSortError::RoleUnread { source, .. }) if source.base_uncopied().is_some())
+    }) {
+        return Err(refused.clone());
+    }
     // At most one decided `Outer`: nothing moves, and a role left unread
     // here is refused by check 10 at the at-rest gate the caller runs
     // next, where its scalar runs one (`ShellRoleUndecided`).
@@ -519,9 +544,10 @@ mod tests {
 
     /// The two cubes of the rows below beside a third whose every plane's
     /// origin is NaN, at a dual: no aimed ray reads it, and the dual reads
-    /// its volume's sign off the walk's sums, which the NaN poisons (a
-    /// certifying scalar reads it off the cube's corners, which hold no
-    /// NaN); `two` keeps both cubes, else only the first.
+    /// its volume's sign at its base on the body copied out, which the
+    /// base refuses (an edge on a NaN plane does not certify; a certifying
+    /// scalar reads the sign off the cube's corners, which hold no NaN);
+    /// `two` keeps both cubes, else only the first.
     fn beside_a_poisoned_cube(two: bool) -> Body<geom_core::Dual64> {
         use geom_core::Real as _;
         let tol = Tol::witness();
@@ -549,12 +575,12 @@ mod tests {
         body
     }
 
-    /// **A role read over a poisoned volume is the kernel's, never a
-    /// loosening**: beside two cubes, a third whose every plane's origin
-    /// is NaN, so its volume cannot be read. Its sign is read off its
-    /// enclosure alone, which no tolerance reads otherwise, and a NaN is
-    /// no rounding a measurement limit covers, so no tolerance is offered
-    /// and the ending is the kernel's.
+    /// **A role read over a poisoned body is the kernel's or the file's,
+    /// never a loosening**: beside two cubes, a third whose every plane's
+    /// origin is NaN. At a dual its sign is read at the base on the body
+    /// copied out, and the base refuses the copy on an edge of a NaN
+    /// plane: a NaN is no rounding a measurement limit covers, so no
+    /// tolerance is offered and the ending is the kernel's or the file's.
     #[test]
     fn a_poisoned_role_beside_two_pieces_offers_no_tolerance() {
         let mut body = beside_a_poisoned_cube(true);
@@ -565,30 +591,48 @@ mod tests {
             "{err:?}"
         );
         let text = err.render(geom_brep::recourse::Reading::Build);
-        assert_eq!(
-            text,
-            format!(
-                "whether a shell of the body bounds material or a cavity could not be decided, \
-                 so the piece it belongs to is unknown: the sign of a shell's volume cannot be \
-                 read: its volume could not be read (NaN or a refused enclosure). \
-                 {}",
-                geom_core::KERNEL_DEFECT_ENDING
-            ),
-            "the kernel's, with no tolerance offered"
+        let head = "whether a shell of the body bounds material or a cavity could not be decided, \
+                    so the piece it belongs to is unknown: a dual reads a volume's sign at its \
+                    base scalar, on the body copied out, and the base refused the copy: an edge: \
+                    the residual against one of the edge's surfaces at sample 0 escalated: margin \
+                    is invalid (NaN or a refused enclosure) against the ambiguity band";
+        assert!(text.starts_with(head), "{text}");
+        assert!(
+            text.ends_with(geom_core::KERNEL_OR_FILE_DEFECT_ENDING),
+            "the kernel's or the file's: {text}"
         );
+        assert!(!text.contains("tolerance"), "no tolerance offered: {text}");
         assert_eq!(body.solids().count(), 1, "nothing moved");
     }
 
     /// **An undecided shell beside one decided `Outer` stays under its
-    /// solid** (the residue the sort leaves by design): the poisoned cube
-    /// beside one cube is a second piece that no reader can name, and the
-    /// sort moves nothing; check 10 refuses it at the at-rest gate.
+    /// solid** (the residue the sort leaves by design): at `f64`, a cube
+    /// whose surfaces are all pending, beside one cube, is a second piece
+    /// no reader can name, and the sort moves nothing; check 10 refuses it
+    /// at the at-rest gate. At a dual the same place refuses: its role is
+    /// refused for want of the body's copy at the base, which no gate at a
+    /// dual reads (the poisoned cube's copy refuses on its NaN planes).
     #[test]
     fn an_unread_shell_beside_one_piece_stays_under_its_solid() {
-        let mut body = beside_a_poisoned_cube(false);
+        let tol = Tol::witness();
+        let mut body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let mut pending = brick::<f64>((6.0, 7.0), (0.0, 1.0), (0.0, 1.0), tol);
+        for surface in pending.surfaces.values_mut() {
+            *surface = crate::SurfaceSlot::pending();
+        }
+        crate::graft_disjoint_all_keyed(&mut body, &pending).unwrap();
+        body.merge_all_solids().unwrap();
         let before: Vec<_> = body.shells().map(|(k, _)| k).collect();
         sort_at(&mut body).expect("silent beside one decided Outer");
         assert_eq!(filed_with(&body, before[1]), before, "nothing moved");
+        let mut dual = beside_a_poisoned_cube(false);
+        let poisoned = dual.shells().nth(1).unwrap().0;
+        match sort_at(&mut dual) {
+            Err(PieceSortError::RoleUnread { shell, source })
+                if shell == poisoned && source.base_uncopied().is_some() => {}
+            other => panic!("the dual refuses on the copy: {other:?}"),
+        }
+        assert_eq!(dual.solids().count(), 1, "nothing moved at the dual");
     }
 
     /// The solid holding `shell` after the sort, and its shells.

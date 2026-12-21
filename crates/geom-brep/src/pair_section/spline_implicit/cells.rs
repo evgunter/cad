@@ -153,7 +153,7 @@ impl<'a> Reader<'a> {
         // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — Reader::new: an f64
         //   carrier lifted to Interval to read a tube bound, as pad_and_reach lifts it
         let lift = <Interval as Real>::from_computed;
-        let lifted = carrier.map_scalar(lift);
+        let lifted = geom_core::scalar_map::Included::included::<Interval>(carrier);
         let length: f64 = carrier
             .control()
             .windows(2)

@@ -2,7 +2,7 @@
 id: chart-turns-are-read-off-stored-ends-and-the-injective-slack-goes
 kind: unit
 title: Chart turns are read off stored ends as data, and the injective charts' ulp slack goes
-status: review
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: M
@@ -10,6 +10,7 @@ parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/chart-turns
 refs: [8299]
 pr: 9030
+closed: 2026-12-15
 ---
 
 
@@ -35,3 +36,7 @@ bodies that newly refuses is reported to Ev before the unit lands.
 
 M. A single FULL review on Fable 5.2: the touch grants decide whether a
 face's chart is injective, and five EMBED programs own the ground.
+
+## Closed
+
+Merged as PR 9030 on 2026-12-15. The row was left open on the tracker by an oversight and closed on 2026-12-18 (found by the definite-sign re-scoping).

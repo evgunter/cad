@@ -7,6 +7,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::scalar_map::Included as _;
 use std::f64::consts::FRAC_PI_2;
 use std::sync::Arc;
 
@@ -128,7 +129,7 @@ fn in_file_words(eps_in: f64) -> String {
 }
 
 fn lift(c: &NurbsCurve3<f64>) -> NurbsCurve3<Interval> {
-    c.map_scalar(Interval::from_f64)
+    c.included::<geom_core::Interval>()
 }
 
 /// **The plane side of a plane × cylinder rung-3 edge is stated by the
@@ -548,7 +549,7 @@ fn limb_two_halves_the_parts_whose_bound_does_not_clear() {
         &lifted,
         (Interval::from_f64(d0), Interval::from_f64(d1)),
         &plane(),
-        &side.map_scalar(geom_core::lift::Embed),
+        &side.fixture_at(geom_core::lift::Embed),
         band(),
     );
     assert!(got.is_ok(), "Interval: {got:?}");
@@ -646,7 +647,7 @@ fn limb_two_halves_then_stops_on_a_breaks_miss() {
         &lifted,
         (Interval::from_f64(d0), Interval::from_f64(d1)),
         &plane(),
-        &side.map_scalar(geom_core::lift::Embed),
+        &side.fixture_at(geom_core::lift::Embed),
         band,
     );
     assert!(refused(&got), "Interval: {got:?}");
@@ -938,7 +939,7 @@ fn a_read_records_what_a_derivation_records() {
 fn door_then_rest<T: geom_core::Decide>(
     shift: f64,
 ) -> Result<Result<(), CertifyError>, CertifyError> {
-    let carrier = bulged(8, 0.0).map_scalar(T::from_f64);
+    let carrier = bulged(8, 0.0).fixture_at(T::from_f64);
     let c = Curve3::Nurbs(Arc::new(carrier.clone()));
     let (d0, d1) = carrier.domain();
     let (t0, t1) = (T::from_f64(d0), T::from_f64(d1));
@@ -989,7 +990,7 @@ fn door_then_rest<T: geom_core::Decide>(
 /// The dual's half pins today's shape (geom-core DL5.3: a dual runs no
 /// certify half). Whether a dual's edge door runs checks 3–6 on its value
 /// channel, or a finish repeats them, is BOXFINISH's design row
-/// (`work/boxfinish/a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six.md`);
+/// (`work/dualfinish/a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six.md`);
 /// a ruling there that the dual refuses inverts the dual's assertions,
 /// and that inversion is the ruling's, not a regression.
 #[test]

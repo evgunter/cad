@@ -6,7 +6,6 @@ status: open
 opened: 2026-10-07
 priority: P3
 cost: E
-rides_with: a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12
 ---
 
 ## What
@@ -52,3 +51,7 @@ at the true distance from the cone: `props_rim_fit`,
 `props_cone_circle_off_axis` (`o·cos α`), one row each. Each is the
 exact distance with the other two held, and the three can sum to up to
 three times the band.
+
+- 2026-12-18 — No longer rides with the circle-off-axis row: PR 9506 shares
+  one reading (`across_axis`) for the centre row but still decides the axis
+  and the centre one at a time, and summing them needs its own design.

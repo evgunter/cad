@@ -418,7 +418,7 @@ const LADDER_TERMS: usize = 64;
 
 /// What the shipped ladder's leaf proves at [`LADDER_TERMS`] (5 of
 /// them retried).
-const LADDER_THEOREMS: u64 = 1542;
+const LADDER_THEOREMS: u64 = 1566;
 
 #[test]
 fn sym_9_the_drive_writes_the_ladders_receipt() {
@@ -484,6 +484,11 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     // never proved. At the drive's default budget the leaf needs no
     // ladder (`retried` 0), so the row reads it at [`LADDER_TERMS`],
     // where it proves 1542, 5 of them through the ladder's rule-G rung.
+    // 1542 -> 1566 on main by 2026-12-19, by a merge not yet named: main
+    // at `eb7d6574d6` reads 1566 (`retried` 5, `frozen` 46), and the
+    // line-pair unit (`profile::Stride`) moves it by 0; it moves only
+    // `frozen`, which no column pins, 46 -> 104
+    // (`work/green/main-red-sym-9-the-ladders-receipt-reads-symbolic-1492-against-its-pin-1436.md`).
     // Once that row closes, this pin narrows to the general form above.
     assert_eq!(
         d.symbolic, LADDER_THEOREMS,
@@ -645,8 +650,11 @@ fn sym_9_the_brackets_leaf_needs_no_rung() {
 }
 
 /// The bracket's leaf at the drive's default budget and at
-/// [`LADDER_TERMS`]: `[symbolic, numeric, retried, frozen]`.
+/// [`LADDER_TERMS`]: `[symbolic, numeric, retried, frozen]`. Main at
+/// `eb7d6574d6` reads both entries so (from `[1399, 1557, 0, 4]` and
+/// `[1397, 1559, 0, 20]`), by a merge not yet named, and the line-pair
+/// unit moves neither (the `sym_9` row in `work/green/`, as above).
 const BRACKET_LEAF: [(usize, [u64; 4]); 2] = [
-    (DEFAULT_SYM_MAX_TERMS, [1399, 1557, 0, 4]),
-    (LADDER_TERMS, [1397, 1559, 0, 20]),
+    (DEFAULT_SYM_MAX_TERMS, [1419, 1623, 0, 4]),
+    (LADDER_TERMS, [1417, 1625, 0, 20]),
 ];

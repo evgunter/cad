@@ -12,13 +12,11 @@
 //! the crossed cylinders' sliced volume (`common::crossed_cylinders`).
 //!
 //! - `δ = 1e-6`: the departure decides at the default band and both
-//!   orders build SOUND; at 1e-6 the body's enclosure is wider than the
-//!   shared budget (pinned); at 1e-12 the bound reaches the charged
-//!   reading, which refuses the charge's Zero (pinned).
+//!   orders build SOUND, at 1e-12 as well; at 1e-6 the body's enclosure
+//!   is wider than the shared budget (pinned).
 //! - `δ ≈ 2.68e-8`, the turn `1.5707963` the pose was filed at: its
 //!   first-order rise (8.4e-9) is in the default band, and the departure
-//!   decides, so both orders build SOUND there too, and at 1e-12 as well:
-//!   the turn closer to square builds where the microradian turn refuses.
+//!   decides, so both orders build SOUND there too, and at 1e-12 as well.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -86,32 +84,18 @@ fn sound(turn: f64) {
 }
 
 /// **A microradian short of square, the departure decides the bound's
-/// side at the default band**, and both orders build SOUND. At 1e-12 the
-/// bound reaches the charged reading, which refuses the charge's Zero
-/// (1.05e-13) in both orders.
+/// side at the default band**, and both orders build SOUND, at 1e-12 as
+/// well.
 #[test]
 fn a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume() {
     // Pinned red at 1e-6: the union's enclosure holds the closed form and
     // is wider than the row's ceiling
     // (`work/spiricarm/main-red-three-cylinder-pair-volume-pads-pass-the-fixed-budget-at-1e-6.md`).
-    // Pinned red at 1e-12: the sector bound reaches the charged reading
-    // there, which refuses the charge's Zero
-    // (`work/splice/the-microradian-drum-unions-sector-bound-reads-no-departure-at-1e-12.md`).
-    let eps = Tol::witness().eps();
-    // The pins hold `A ∪ B`'s stop alone.
-    let says: &[&str] = if test_utils::kernel_limit::at_row(eps, &[1e-12]) {
-        &[
-            "A ∪ B: ERR CurvedSectorSideUnsupported",
-            "MarginDiag(Value(1.04999999",
-        ]
-    } else {
-        &["A ∪ B: OK BAD", "v=2.660151792 pad=2.5e-7 want=2.660151791"]
-    };
     test_utils::pinned_red::row(
-        eps,
-        &[1e-6, 1e-12],
+        Tol::witness().eps(),
+        &[1e-6],
         "a microradian short of square",
-        says,
+        &["A ∪ B: OK BAD", "v=2.660151792 pad=2.5e-7 want=2.660151791"],
         || sound(FRAC_PI_2 - 1e-6),
     );
 }
@@ -156,24 +140,15 @@ fn the_filed_turn_builds_at_its_sliced_volume_at_the_default_band() {
 /// depth floor.
 #[test]
 fn the_unions_ask_refuses_where_the_stuck_wall_meets_the_row() {
-    // Pinned red at 1e-12: the union itself refuses its sector side there,
-    // its bound reaching the charged reading
-    // (`work/splice/the-microradian-drum-unions-sector-bound-reads-no-departure-at-1e-12.md`).
-    // The pin holds `A ∪ B`'s stop alone.
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-12],
-        "the microradian union's ask",
-        &["A ∪ B: builds, got CurvedSectorSideUnsupported"],
-        unions_ask_refuses_early,
-    );
+    unions_ask_refuses_early();
 }
 
 /// **The most splits an early refusal takes.** Each order's ask refuses
 /// early in 221 to 278 splits at the default band and at 1e-6, and at the
 /// depth floor in 935 to 1,630 (`unsigned_by_row` acting nowhere), as
-/// measured on main `47fbdfc848`. 512 sits about 1.8 times past the most
-/// of the first and short of the least of the second. The ceiling itself
+/// measured on main `47fbdfc848`; at 1e-12 early, in 221 and 230, on
+/// main `12dd46912b`. 512 sits about 1.8 times past the most of the first
+/// and short of the least of the second. The ceiling itself
 /// guards the first count; nothing re-takes the second, since only a walk
 /// with the reading disabled reaches it, so a walk change that brings the
 /// depth-floor refusal under 512 leaves this row green and separating

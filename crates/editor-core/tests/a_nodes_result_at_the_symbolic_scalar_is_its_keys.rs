@@ -30,8 +30,10 @@ fn budget() -> SymBudget {
 /// in lowest terms (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`)
 /// the pad freezes nothing the ladder takes at the drive's default, so
 /// the rows that need a retry read it where its forms still outgrow the
-/// budget: 64 terms, where the pad's drive retries 22 decisions and its
-/// root leaf 11 (measured, the test profile).
+/// budget: 64 terms. Below `3e4·ε` the read door certifies the pad whole
+/// at its root box, its root leaf retrying 11 decisions; at `3e4·ε` the
+/// three-leaf drive splits into two leaves and retries 24 (measured, the
+/// test profile).
 const RETRY_TERMS: usize = 64;
 
 fn retry_budget() -> SymBudget {
@@ -285,16 +287,17 @@ fn driven(
 #[test]
 fn two_drives_are_the_same_on_one_thread_or_many_and_with_the_table_or_without() {
     let tol = Tol::witness();
-    // The pad past the box it certifies whole, so the drive splits; its
-    // leaves are the costliest here, so three of them.
+    // The pad past the box it certifies whole, so the drive splits (below
+    // 3e4·ε the read door certifies it whole); its leaves are the
+    // costliest here, so three of them.
     for (label, doc, max_leaves) in [
-        ("retrying", retrying(1.0e4, tol), (3, RETRY_TERMS)),
+        ("retrying", retrying(3.0e4, tol), (3, RETRY_TERMS)),
         ("registering", registering(tol), (8, DEFAULT_SYM_MAX_TERMS)),
     ] {
         let reference = driven(&doc, max_leaves, false, editor_core::MemoDial::Table, tol);
         assert!(
             reference.certified().len() + reference.refused().len() > 1,
-            "{label}: the drive has more than one leaf"
+            "premise: the {label} drive splits (re-cut it where the read door certifies it whole)"
         );
         assert!(
             label != "retrying" || reference.decisions().retried > 0,

@@ -221,6 +221,13 @@ fn the_block_carries_the_keel_as_a_slit_of_the_bore() {
 /// tie at the tip; so no solid refuses `SecondOrder` naming it. Red if
 /// two coincident lines are kept as a tie, or the question reads a tie
 /// from anything but a kept one.
+///
+/// What the 12-face keel solid reads is not pinned here. Its two slit
+/// faces share the tip alone and touch across the slit. Distance read
+/// that touch as `Crosses(Coincidence)`; since a pair of faces that share
+/// a vertex is the certificate's (PR 9557), it is split to the pair budget
+/// and refused `Budget { Pairs }`, which costs this row about 37 s
+/// (`work/embedchart/two-faces-that-share-a-vertex-alone-and-touch-anywhere-in-the-band-spend-the-pair-budget.md`).
 #[test]
 fn the_keel_at_the_tip_keeps_no_tie_and_refuses_nothing_there() {
     let body = slit_block();

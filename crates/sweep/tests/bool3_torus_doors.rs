@@ -860,8 +860,10 @@ fn a_boolean_on_a_torus_decides_no_ring() {
 /// is its at-rest walk's. Re-pinned on each merge of main into the gate
 /// that moves the walk's readings: `(53, 0), (41, 1), (4, 0)` until main
 /// `2c4601fa37`, whose merge reads four more legs of each of the first two
-/// at every ε and leaves tier 3's alone.
-const READINGS: [[(usize, usize); 3]; 2] = [[(0, 0); 3], [(57, 0), (45, 1), (4, 0)]];
+/// at every ε and leaves tier 3's alone; `(57, 0), (45, 1), (4, 0)` until
+/// main `1f6c5958fc`, whose merge (PR 9689) reads two fewer frames and ten
+/// fewer grazes and two more parallels at every ε, tier 3's again alone.
+const READINGS: [[(usize, usize); 3]; 2] = [[(0, 0); 3], [(55, 0), (35, 1), (6, 0)]];
 
 /// **The refusal that stays.** The torus arm retires `KindUnsupported`
 /// for `Torus` and for nothing else; a spindle sheet's kind keeps the

@@ -587,9 +587,14 @@ fn refuses_by_its_order(
 /// equal bore or rod along, or on a rod's end rim. The ball's seam
 /// meridian ends on the circle at each pole, and whether it rides the
 /// circle there is no reading the glue door's guard takes as the
-/// faces' own, so no circle is glued (`glue::decided_glue`), and every
-/// op refuses at the crossing layer as on main
-/// (`CurvedPierceUnsupported`). Every op, both orders, at rest and
+/// faces' own. The ball's axis is square to the circle's, so its meridian
+/// is not the circle's and its run off the circle reads no window: the
+/// glue door's table refuses the pair as not certifiable
+/// (`TangencyUnsupported`, `crates/topo/README.md` tier 3′, the faces'
+/// shared run) against the equal bore and the equal rod, where on main
+/// every op refused at the crossing layer (`CurvedPierceUnsupported`).
+/// On the rod's end rim, where the ball touches no wall, every op still
+/// refuses at the crossing layer. Every op, both orders, at rest and
 /// turned
 /// (`work/tang/a-ball-with-its-poles-on-a-coaxial-touch-circle-refuses.md`).
 #[test]
@@ -609,7 +614,11 @@ fn a_ball_with_its_poles_on_the_circle_refuses_typed() {
             for (op, got, _) in every_op_both_orders(&a, &b, (0.0, 0.0, 0.0), tol()) {
                 let label = format!("{name}, turned {turned}, {op}");
                 assert!(
-                    matches!(got, Err(topo::BooleanError::CurvedPierceUnsupported { .. })),
+                    if name == "a rod's end" {
+                        matches!(got, Err(topo::BooleanError::CurvedPierceUnsupported { .. }))
+                    } else {
+                        matches!(got, Err(topo::BooleanError::TangencyUnsupported))
+                    },
                     "{label}: refuses typed, got {got:?}"
                 );
             }

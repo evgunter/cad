@@ -2002,6 +2002,10 @@ fn window_mid<T: Decide + Bounds>(uv: &FaceUv<T>) -> T {
 /// band — a nearly-full wrap is neither a band nor a general window
 /// and must not be silently classified as either.
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a cylinder wrap read forward: spliced where it reads a span, superseded where the answer comes from the other way round"
+)]
 pub(crate) fn wrap_band<T: Decide + Bounds>(
     outer: &[Point2<T>],
     radius: T,

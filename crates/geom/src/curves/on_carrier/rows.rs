@@ -301,7 +301,7 @@ fn boxed(p: Point3<f64>, r: f64) -> Point3<geom_core::Interval> {
 fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
     use geom_core::{Bounds, Interval, Real, scope::detached};
     let (c, p) = hairpin(0.2);
-    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let seed = Interval::from_f64(0.92);
     let (foot, rec) = detached(|| ci.foot(boxed(p, 0.1), seed, band()));
     assert!(
@@ -359,7 +359,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
 fn a_box_reads_on_from_a_seed_on_the_far_branch() {
     use geom_core::{Bounds, Interval, Real};
     let (c, p) = hairpin(0.2);
-    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let on = ci.on_carrier(boxed(p, 1e-10), Interval::from_f64(0.92), band());
     assert!(
         matches!(on, Ok(OnCarrier::On { t, .. }) if (t.lo() - 0.08).abs() < 1e-9 && t.lo() == t.hi()),
@@ -377,7 +377,7 @@ fn a_box_reads_on_from_a_seed_on_the_far_branch() {
 fn a_box_reads_on_from_a_knot_spans_sample() {
     use geom_core::{Bounds, Interval, Real};
     let (c, p) = hairpin(0.2);
-    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let on = ci.on_carrier(boxed(p, 1e-10), Interval::from_f64(0.125), band());
     assert!(
         matches!(on, Ok(OnCarrier::On { t, .. }) if (t.lo() - 0.08).abs() < 1e-9),
@@ -453,7 +453,7 @@ fn a_seed_no_search_admitted_certifies_no_parameter() {
 fn a_hairpin_closer_than_the_band_certifies_on_at_the_seeds_branch_at_interval() {
     use geom_core::{Bounds, Interval, Real};
     let (c, p) = hairpin(1e-10);
-    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let on = ci.on_carrier(boxed(p, 1e-10), Interval::from_f64(0.92), band());
     assert!(
         matches!(on, Ok(OnCarrier::On { t, .. }) if t.lo() > 0.5),
@@ -995,7 +995,7 @@ fn a_periodic_cubics_foot_over_a_span_is_held_to_it() {
 fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar() {
     use geom_core::{Bounds, Interval, Real, scope::detached};
     let c = circle();
-    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let centre = Point3::new(0.0, 0.0, 1.0);
     let logged = |rec: &geom_core::scope::Detached| -> Vec<_> {
         rec.recorded()
@@ -1080,7 +1080,7 @@ fn a_point_on_a_circles_axis_names_no_nearest_parameter_at_every_scalar() {
             geom_core::Size::fixture(3.0),
             Vec3::unit_x(),
         );
-        let ci: Curve3<Interval> = c.map_scalar(Embed);
+        let ci: Curve3<Interval> = c.fixture_at(Embed);
         let q = Point3::new(o, -o, o + 4.0);
         assert_eq!(
             c.nearest(q, 0.3),
@@ -1193,7 +1193,7 @@ fn a_direction_whose_squares_underflow_still_has_an_angle() {
         geom_core::Size::fixture(3.0),
         Vec3::unit_x(),
     );
-    let ci: Curve3<Interval> = c.map_scalar(Embed);
+    let ci: Curve3<Interval> = c.fixture_at(Embed);
     let thin = |rho: f64| {
         Point3::new(
             Interval::from_f64(rho),

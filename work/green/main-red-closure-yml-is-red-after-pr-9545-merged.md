@@ -2,9 +2,10 @@
 id: main-red-closure-yml-is-red-after-pr-9545-merged
 kind: issue
 title: main red: closure.yml is red after PR 9545 merged (editor-core a_loft_with_pinned_corners_is_named_whole)
-status: open
+status: closed
 opened: 2026-12-17
 priority: P1
+closed: 2026-12-18
 ---
 
 
@@ -25,3 +26,17 @@ Failing tests:
 
 Done when: each is green on main, or pinned on a row that owns it, and
 the cause is traced to PR 9545 or to a merge beside it.
+
+## Closed (2026-12-18): not a red on main
+
+Closed by GREEN's lane A (PR 9574). PR 9545 merged into `embedgate/gate`,
+EMBEDGATE's staging branch, not main: its merge `693463eee7` is on that
+branch and not on main. On main all eight pass with the slow set (probe
+50235574480 on `82e0d19424`, 9 of 9). The eight failures are the embedding
+gate's own refusals on that branch (`EmbeddingUncertified`: `Uncertified`
+on the departure arm, `Budget` at 65536 cell pairs, and the undecided
+self-meeting), and each is already listed on the gate branch's landing
+census in `work/embedgate/the-at-rest-gate-certifies-embedding.md`, which
+EMBEDGATE owns; they reach main only with the gate. The reporter filed
+this because it reads whether a PR merged and not where:
+`closure-red-files-a-main-red-for-a-pr-merged-into-a-branch-that-is-not-main`.

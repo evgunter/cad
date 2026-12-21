@@ -455,12 +455,12 @@ fn a_move_refuses_an_image_whose_reach_is_not_a_number() {
     for (what, map) in [
         (
             "not a number",
-            RigidMotion::<f64>::identity().map_scalar(|x| x * f64::NAN),
+            RigidMotion::<f64>::identity().fixture_at(|x| x * f64::NAN),
         ),
         (
             "infinite",
             RigidMotion::<f64>::identity()
-                .map_scalar(|x| if x == 0.0 { 0.0 } else { f64::INFINITY }),
+                .fixture_at(|x| if x == 0.0 { 0.0 } else { f64::INFINITY }),
         ),
     ] {
         let moved = gather::<f64>(&[(&a, None), (&a, Some(map))], tol).map(|_| ());
@@ -610,58 +610,28 @@ fn no_public_door_carries_over_a_body_no_gate_read() {
     );
 }
 
-/// **A `⊔` grafted through a map that is no proper motion derives, and
-/// refuses as a finish of the image does**: `RigidMotion::map_scalar`
-/// carries a point inversion as a motion (`x -> -x`,
-/// `work/boxfinish/rigid-motion-map-scalar-carries-a-mirror-as-a-rigid-motion.md`).
-/// Carried, the arrival's verdict would stand on a reflected image with
-/// its ties' sides unswapped; the gate reads the frame's handedness, ends
-/// the carry, and derives, refusing each moved plane's datum.
-#[test]
-fn a_gather_through_an_inversion_derives_and_refuses_its_image() {
-    let tol = Tol::witness();
-    let a = fin((1.0, 2.0), (1.0, 2.0), (1.0, 2.0));
-    let inversion = RigidMotion::<f64>::identity().map_scalar(|x| -x);
-    let mut assembled = topo::Assembled::<f64>::new();
-    assembled
-        .graft_finished(&a, None, tol)
-        .expect("the arrival grafts");
-    assembled
-        .graft_finished(&a, Some(inversion), tol)
-        .expect("the inverted image grafts: it is finite and in the box");
-    assert!(
-        !assembled.carries_its_arrivals(),
-        "an arrival moved by a map that is no proper motion is not carried"
-    );
-    let refused = topo::finish_assembled(assembled, tol)
-        .map(|_| ())
-        .expect_err("the gate derives the inverted image and refuses it");
-    assert!(
-        refused
-            .as_slice()
-            .iter()
-            .any(|f| matches!(f, topo::ValidationError::PoisonedSurfaceDatum { .. })),
-        "refused on the image's surface data, as a finish of it is: {refused:?}"
-    );
-}
-
-/// **A box of turns whose sign certifies still carries**: the guard against
-/// a motion that is no proper isometry certifies the sign of its frame's
-/// `(u × v) · w` over the box (its enclosure's low end above zero), which a
-/// box of rotations widens. A `±0.6` rad turn (`[0.299, 1.549]` at plain
-/// `Interval` and at `Sym<Interval>` alike) and a turn over `[0.2, 1.0]`
-/// rad (`[0.186, 2.402]`) certify and carry. (A `±0.8` rad turn reads
-/// `[-0.038, 1.974]` and four joints of `±0.3` rad `[-0.579, 2.772]`: their
-/// carry is lost, the cost recorded on
-/// `work/boxfinish/rigid-motion-map-scalar-carries-a-mirror-as-a-rigid-motion.md`,
-/// and not pinned here.)
+/// **A box of turns carries however wide**: a [`RigidMotion`] is proper
+/// by its doors (its mints, `compose`, `inverse`, `translated`, and the
+/// projection and the inclusion, which read a stored motion and mirror
+/// none), so the carry reads no handedness. A `±0.6` rad turn, a turn
+/// over `[0.2, 1.0]` rad, a `±0.8` rad turn (whose `(u × v) · w` reads
+/// `[-0.038, 1.974]` at plain `Interval`) and four joints of `±0.3` rad
+/// (`[-0.579, 2.772]`) all carry. Red with a carry that refuses a box
+/// whose determinant's enclosure reaches zero.
 #[test]
 fn a_gather_under_a_wide_box_of_turns_still_carries() {
     let tol = Tol::witness();
-    for (lo, hi) in [(-0.6, 0.6), (0.2, 1.0)] {
-        let turn =
+    let turns = [(-0.6, 0.6), (0.2, 1.0), (-0.8, 0.8)].map(|(lo, hi)| {
+        (
+            format!("a z-turn over [{lo}, {hi}] rad"),
             RigidMotion::<Interval>::rotation(UnitVec3::exact_z(), Interval::from_bounds(lo, hi))
-                .expect("a finite box of angles");
+                .expect("a finite box of angles"),
+        )
+    });
+    for (what, turn) in turns
+        .into_iter()
+        .chain([("four joints of ±0.3 rad".to_owned(), four_joints())])
+    {
         let (a, b) = (
             finished(brick::<Interval>(-0.02), tol).expect("the brick finishes"),
             finished(brick::<Interval>(0.03), tol).expect("the brick finishes"),
@@ -672,10 +642,10 @@ fn a_gather_under_a_wide_box_of_turns_still_carries() {
             .expect("the arrival grafts");
         assembled
             .graft_finished(&b, Some(turn), tol)
-            .unwrap_or_else(|e| panic!("[{lo}, {hi}] rad: the turned arrival grafts: {e:?}"));
+            .unwrap_or_else(|e| panic!("{what}: the turned arrival grafts: {e:?}"));
         assert!(
             assembled.carries_its_arrivals(),
-            "a z-turn over [{lo}, {hi}] rad certifies its sign, and its arrival is carried"
+            "{what}: the turned arrival is carried"
         );
     }
 }
@@ -692,32 +662,4 @@ fn four_joints() -> RigidMotion<Interval> {
         .and_then(|m| m.compose(turn(UnitVec3::exact_z())))
         .and_then(|m| m.compose(turn(UnitVec3::exact_x())))
         .expect("the joints compose")
-}
-
-/// **A box of reflections is not carried**: the wide four-joint frame with
-/// every entry negated through `RigidMotion::map_scalar` (the inversion
-/// row's door) is a box of point inversions of rotations, each improper.
-/// Its enclosure of `(u × v) · w` is the four-joint frame's negated, which
-/// reaches above zero, so only a certified sign (every member's
-/// `(u × v) · w` positive) keeps it out of the carry (PR 7723's delta read:
-/// a guard on the enclosure's high end read it as proper).
-#[test]
-fn a_gather_through_a_box_of_reflections_is_not_carried() {
-    let tol = Tol::witness();
-    let reflections = four_joints().map_scalar(|x| -x);
-    let (a, b) = (
-        finished(brick::<Interval>(-0.02), tol).expect("the brick finishes"),
-        finished(brick::<Interval>(0.03), tol).expect("the brick finishes"),
-    );
-    let mut assembled = topo::Assembled::<Interval>::new();
-    assembled
-        .graft_finished(&a, None, tol)
-        .expect("the arrival grafts");
-    assembled
-        .graft_finished(&b, Some(reflections), tol)
-        .expect("the reflected image grafts: it is finite and in the box");
-    assert!(
-        !assembled.carries_its_arrivals(),
-        "an arrival grafted through a box of reflections is not carried"
-    );
 }
