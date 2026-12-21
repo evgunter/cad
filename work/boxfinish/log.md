@@ -5107,3 +5107,15 @@ Both sessions are archived.
 ## 2026-12-21 09:30 — PR 9693 merged; the opposed-pair unit is out
 - PR 9693 merged at e5137ad373, once closure was green on `1199238c00` and the work-only close-out `fd260a25b9` was added. The row is closed, and P3 `the-aligned-arms-separation-fallback-has-no-row-it-alone-decides` is filed. Implementer and reviewer are archived; the worktree is removed.
 - Dispatched the P1 opposed-pair unit, `an-opposed-pair-door-one-reads-undecided-over-a-box-is-called-thin-in-band`: impl `session_013QoYWYcmScidPTTAvkG8z5`, branch `boxfinish/opposed-pair-thin-over-a-box`, brief `probe/briefs/unit-opposed-pair-thin-over-a-box.md`. Tier: single FULL Fable review.
+
+## 2026-12-21 10:05 — PR 9698 second delta reads adjudicated; third fix pass out
+- Both reads of `d7676ab601` are NOT-MERGEABLE-AS-IS on the same MAJOR, found by both. `speeds_over` tests a box in held coordinates, then moves it back to chart coordinates to match tiles, so a far-side piece on an off-zero domain meets no tile. One read found 50 of 250 domes, the other 4 of 150 domains; main reads all of them. One reviewer's earlier `dome_on` helper had baked the rounding into its knots, so the PR's far-side row tested other domains than it named.
+- The cap, `Spent`, the seam and `held_domain` hold. No former side moved and no sign changed.
+- Taken:
+  - the MAJOR, fixed at its cause (one box, one coordinate system);
+  - the rational far side, fixed if it falls out, else filed P2;
+  - the honest crease or cone into a collapsed side that spends the budget on the fold test, filed P2 as a class (main read them `NoLever`);
+  - unpinned terms get rows, and the mutant table is re-run;
+  - the cost goes in the body.
+- Brief `fix3-collapsed-side-lever.md` @ aa2a05bb5f. Both reviewers hold for a confirming read.
+- Class, one more instance: a value held about an origin and moved back loses the far end, at a coarser ulp than the end's own, where the end is near zero. It already bit twice in this unit (the open-channel test, then tile matching). The lane is told to read in one coordinate system.
