@@ -6452,6 +6452,139 @@ mod edge_foot_rows {
         }
     }
 
+    /// The retired turn lane's order of `near` against `far` (the base's
+    /// `Turn::facing`, `germ_arm`, `along_sign`), at `f64`: `Negative`
+    /// where `near` is taken first.
+    fn r2_old_order(
+        c: Point3<f64>,
+        axis: Vec3<f64>,
+        (pg, dg): Germ<f64>,
+        near: Germ<f64>,
+        far: Germ<f64>,
+        band: Band,
+    ) -> Result<Sign, String> {
+        use geom_core::Margin;
+        let turn_of = |p: Point3<f64>, v: Vec3<f64>| axis.dot((p - c).cross(v));
+        let sense = |p: Point3<f64>, d: Vec3<f64>| -> Result<f64, String> {
+            match crate::validate::decide("bool_join_edge_heading", Margin::of(turn_of(p, d)), band)
+            {
+                Ok(Sign::Positive) => Ok(1.0),
+                Ok(Sign::Negative) => Ok(-1.0),
+                Ok(Sign::Zero) => Err("radial".to_string()),
+                Err(_) => Err("facing escalated".to_string()),
+            }
+        };
+        let s = sense(pg, dg)?;
+        for (p, d) in [near, far] {
+            if sense(p, d)? == s {
+                return Err("not facing".to_string());
+            }
+        }
+        let travel = |name: &'static str,
+                      (site, tan): Germ<f64>,
+                      p: Point3<f64>|
+         -> Result<Sign, String> {
+            let datum = turn_of(site, p - site) * s / turn_of(site, tan).abs();
+            let cot = tan.dot(site - c).abs() * axis.norm() / turn_of(site, tan).abs();
+            let slack = (cot + cot) * band.zero();
+            geom_core::k_stats::decide_across([name, "bool_join_foot_ahead"], datum, slack, band)
+                .map_err(|_| format!("{name} escalated"))
+        };
+        let arm = |p: Point3<f64>| -> Result<bool, String> {
+            Ok(travel("bool_join_foot_ahead", (pg, dg), p)? != Sign::Negative)
+        };
+        let (an, af) = (arm(near.0)?, arm(far.0)?);
+        if an != af {
+            return Ok(if an { Sign::Negative } else { Sign::Positive });
+        }
+        match travel("bool_join_foot_travel", far, near.0)? {
+            Sign::Zero => Err("travel tie".to_string()),
+            sign => Ok(sign),
+        }
+    }
+
+    #[test]
+    fn r2_probe_feet2() {
+        use std::collections::BTreeMap;
+        let zero = band().zero();
+        let shapes = [
+            (60.0, 1.0),
+            (100.0, 1.0),
+            (200.0, 1.0),
+            (300.0, 1.0),
+            (500.0, 1.0),
+            (1e3, 1.0),
+            (1.0, 1e-3),
+            (10.0, 1e-2),
+            (1e3, 10.0),
+            (1e4, 100.0),
+        ];
+        let tgs = [0.0, 0.05, 0.3, FRAC_PI_4, FRAC_PI_2, 2.0, PI, -2.0, -0.3];
+        let mut out = String::new();
+        for (a, b) in shapes {
+            let gap = 40.0 * zero / b;
+            let s1s = [0.3, 1.0, PI - 0.01, PI + 0.01, 2.0 * PI - 0.3];
+            let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+            let mut by_tg: BTreeMap<String, usize> = BTreeMap::new();
+            let mut sample: Option<String> = None;
+            for pl in placements() {
+                let (c, axis) = (pl.point(Point3::origin()), pl.vec(Vec3::unit_z()));
+                let edge = r2_loop(a, b, pl);
+                for tg in tgs {
+                    for ccw in [true, false] {
+                        for s1 in s1s {
+                            let sgn = if ccw { 1.0 } else { -1.0 };
+                            let (gp, gd) = r2_at(a, b, tg, 0.0, pl);
+                            let germ = (gp, gd * sgn);
+                            let site = |s: f64| {
+                                let (p, d) = r2_at(a, b, tg + sgn * s, 0.0, pl);
+                                (p, d * (-sgn))
+                            };
+                            let (near, far) = (site(s1), site(s1 + 1000.0 * gap));
+                            let new = std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+                                || -> Result<(), String> {
+                                    let n = partner(&edge, germ, near, band())
+                                        .map_err(|e| format!("{e:?}"))?;
+                                    let f = partner(&edge, germ, far, band())
+                                        .map_err(|e| format!("{e:?}"))?;
+                                    match along_sign(n, f, band()) {
+                                        Ok(Sign::Negative) => Ok(()),
+                                        other => Err(format!("ORDER {other:?}")),
+                                    }
+                                },
+                            ))
+                            .unwrap_or_else(|_| Err("PANIC".to_string()));
+                            let old = r2_old_order(c, axis, germ, near, far, band());
+                            let key = format!(
+                                "new={} old={}",
+                                if new.is_ok() { "ok" } else { "REFUSE" },
+                                match &old {
+                                    Ok(Sign::Negative) => "ok".to_string(),
+                                    Ok(s) => format!("WRONG{s:?}"),
+                                    Err(e) => format!("refuse({e})"),
+                                }
+                            );
+                            *tally.entry(key).or_default() += 1;
+                            if let Err(e) = &new {
+                                *by_tg.entry(format!("{tg:.2}")).or_default() += 1;
+                                if sample.is_none() && matches!(old, Ok(Sign::Negative)) {
+                                    sample = Some(format!(
+                                        "tg={tg} ccw={ccw} s1={s1}: {}",
+                                        e.chars().take(900).collect::<String>()
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            out += &format!(
+                "R2FEET2 shape a={a:e} b={b:e}: {tally:?}\n   refusals by tg: {by_tg:?}\n   sample: {sample:?}\n"
+            );
+        }
+        panic!("\n{out}");
+    }
+
     #[test]
     fn r2_probe_feet() {
         use std::collections::BTreeMap;
