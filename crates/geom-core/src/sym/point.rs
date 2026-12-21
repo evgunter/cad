@@ -512,7 +512,7 @@ mod tests {
     /// **Values with no expression decline**: a `free_identity` margin,
     /// read by the `SymOp::Free` it mints (its number is a measured bound,
     /// not its expression's value; the variable is minted here as the
-    /// door mints it, the door's one caller being limb 2), an
+    /// door's one minting site mints it), an
     /// opaque value, a hull and a parameter with no bracket each read
     /// nothing, and the tier is asked as before. The row asserts the
     /// reading DECLINED (the memo holds no value for the margin), so it

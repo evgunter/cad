@@ -2,11 +2,11 @@
 id: an-analytic-pairs-stations-stand-for-the-whole-edge-with-no-span-argument
 kind: issue
 title: Beside analytic faces alone the stations' agreement stands for the whole edge, its class, sign and tangency, with no argument over the spans between them
-status: dispatched
+status: closed
 opened: 2026-12-15
 priority: P1
 cost: M
-blocked_on: [9374]
+closed: 2026-12-20
 ---
 
 
@@ -52,3 +52,5 @@ or the tangency certificate's tube where its drift bound reaches.
 A span argument for the analytic walk too, or a stated reason, held
 where it binds, why the stations suffice for the analytic pairs the
 fold is handed.
+
+**Closed 2026-12-20 by PR 9514**, the whole-edge contact reader.
