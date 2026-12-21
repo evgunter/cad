@@ -3566,16 +3566,6 @@ where
                 } else if !same
                     && !{
                         let region = &mut self.region;
-                        spans_shared_vertices(x, y, &mut |side_b, p| {
-                            let (index, w) = if side_b { (task.j, y) } else { (task.i, x) };
-                            matches!(
-                                region.station(side_b, index, w, p),
-                                Some(FaceContainment::In | FaceContainment::OnEdge(_))
-                            )
-                        })
-                    }
-                    && !{
-                        let region = &mut self.region;
                         let mut off = |side_b: bool, p: (f64, f64)| {
                             let (index, w) = if side_b { (task.j, y) } else { (task.i, x) };
                             matches!(
@@ -7932,92 +7922,6 @@ fn apart_by_support(
     };
     support_separation((x, a, ha), (y, b, hb)).is_some_and(|five| {
         apart(five.1) || (search && apart(searched_separation(ha, hb, five, apart)))
-    })
-}
-
-/// **Two plane faces that share vertices alone and hold a segment in
-/// common** (`[topology.tiers]`; PR 9557): a straight rim of one face
-/// whose two ends are both vertices the faces share, its middle placed in
-/// the other face's trim (`placed(side_b, station)`, the other face's side
-/// and its chart station). Such a pair is not routed to the certificate:
-/// distance reads it, and the verifier tells the coincidence it is.
-///
-/// **Why this is not clearing.** DESIGN's injectivity text says that
-/// between cells of the two faces themselves "a distance only clears", and
-/// PR 9557 holds a pair of faces that share a vertex alone to the
-/// certificate beside it, so a parting within the band of a shared vertex
-/// is never told a false crossing. This pair does not part there: the rim
-/// is a segment of a line through two points of the other face's plane, so
-/// it lies in that plane, and its middle lies in that face's trim, so the
-/// two faces hold that piece of segment in common. Distance clears nothing
-/// here; it reaches the verifier, which confirms a coincidence at stations
-/// it does not join, inside both faces' trims, as for any pair it is
-/// offered.
-///
-/// **What it reads.** Both faces are planes. The rim is straight by its
-/// edge's carrier (not curved), runs between two distinct vertices both
-/// faces hold, and its middle, evaluated on that carrier at the middle of
-/// its span, is placed `In` or `OnEdge` the other face. A rim whose middle
-/// is not so placed (a chord that leaves a non-convex face's trim) leaves
-/// the pair routed.
-fn spans_shared_vertices<T: Real>(
-    x: &Window<'_, T>,
-    y: &Window<'_, T>,
-    placed: &mut dyn FnMut(bool, (f64, f64)) -> bool,
-) -> bool {
-    let frame_of = |w: &Window<'_, T>| match &w.surface {
-        Surface::Plane { frame } => Some(*frame),
-        _ => None,
-    };
-    let (Some(fx), Some(fy)) = (frame_of(x), frame_of(y)) else {
-        return false;
-    };
-    let shared =
-        |k: &VertexKey| x.boundary.vertices.contains_key(k) && y.boundary.vertices.contains_key(k);
-    let mid = |c: Interval| 0.5 * (c.lo() + c.hi());
-    let mut spans = |w: &Window<'_, T>, other: &geom::Frame<Interval>, side_b: bool| {
-        w.boundary.edges.iter().any(|r| {
-            let Some((carrier, (t0, t1))) = r.arc.as_ref() else {
-                return false;
-            };
-            if r.ends[0] == r.ends[1] || !r.ends.iter().all(shared) || carrier.is_curved() {
-                return false;
-            }
-            let d = carrier.eval(Interval::from_f64(0.5 * (t0.lo() + t1.hi()))) - other.origin();
-            placed(
-                side_b,
-                (mid(d.dot(other.u_ref())), mid(d.dot(other.v_ref()))),
-            )
-        })
-    };
-    spans(x, &fy, true) || spans(y, &fx, false)
-}
-
-/// [`spans_shared_vertices`] for the faces `a` and `b` of `of`, read on the
-/// windows the at-rest gate asks (their cells named by `of`'s ties), each
-/// middle placed by the region door at `band`: for the rows.
-#[cfg(test)]
-#[allow(clippy::expect_used)]
-pub(crate) fn spans_shared_vertices_of(
-    of: &crate::Geometric<'_, f64>,
-    (a, b): (FaceKey, FaceKey),
-    band: Band,
-) -> bool {
-    let side = Side {
-        body: of.body(),
-        faces: vec![a, b],
-    };
-    let ties = PointTies::of_tied(side.body, of.facts().record_ties());
-    let w = side
-        .windows_tied(Which::First, None, &ties)
-        .expect("the two faces' windows");
-    let mut region = RegionMemo::at(band);
-    spans_shared_vertices(&w.of[0], &w.of[1], &mut |side_b, p| {
-        let index = usize::from(side_b);
-        matches!(
-            region.station(side_b, index, &w.of[index], p),
-            Some(FaceContainment::In | FaceContainment::OnEdge(_))
-        )
     })
 }
 
