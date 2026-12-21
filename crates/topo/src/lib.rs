@@ -209,6 +209,8 @@ pub(crate) mod order_two;
 #[cfg(test)]
 mod polyhedron_by_euler_ops;
 pub(crate) mod region;
+#[cfg(test)]
+mod rest_rows;
 mod rim_wedge;
 pub(crate) mod ruled_region;
 pub mod solid_contain;
@@ -1628,10 +1630,14 @@ mod turn_rows;
 pub(crate) mod unresolved;
 pub mod validate;
 pub use edge_wedge::{edge_wedge, edge_wedge_description, edge_wedge_walk};
+mod loop_joints;
+pub use loop_joints::{
+    JointRead, LoopJoint, LoopJointKind, LoopJointRefusal, LoopJoints, face_loop_joints,
+};
 mod rest_facts;
 #[cfg(any(test, feature = "test-support"))]
 pub use rest_facts::KeptRun;
-pub use rest_facts::{EdgeClass, Geometric, TiedVertex, Tier3Facts};
+pub use rest_facts::{EdgeClass, Geometric, HeldResidual, TiedVertex, Tier3Facts};
 mod wedge_reach;
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
 pub(crate) mod vertex_section;

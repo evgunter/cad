@@ -154,21 +154,24 @@ impl<T: Real> SurfaceDescription<T> {
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> SurfaceDescription<U> {
-        self.walk_by(f)
+        self.walk_by(&geom_core::lift::Stated(f))
     }
 
     /// The same description read at another scalar (its surface's walk):
     /// the base through its net's walk (which states why the net's
-    /// invariants survive), the distance through `f`. A structural map,
-    /// exact whenever `f` is; this enum carries no invariant of its own
-    /// beyond its base's, so there is nothing here for a check to
+    /// invariants survive), the distance through `walk`. A structural
+    /// map, exact whenever the walk is; this enum carries no invariant of
+    /// its own beyond its base's, so there is nothing here for a check to
     /// re-establish.
     #[must_use]
-    pub(crate) fn walk_by<U: Real>(&self, f: impl Fn(T) -> U) -> SurfaceDescription<U> {
+    pub(crate) fn walk_by<W: geom_core::lift::Walk<T>>(
+        &self,
+        walk: &W,
+    ) -> SurfaceDescription<W::To> {
         match self {
             SurfaceDescription::Offset { base, d } => SurfaceDescription::Offset {
-                base: Arc::new(base.walk_by(&f)),
-                d: f(*d),
+                base: Arc::new(base.walk_by(walk)),
+                d: walk.of(*d),
             },
         }
     }
@@ -266,23 +269,23 @@ impl<T: Real> ApproxSurface<T> {
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> ApproxSurface<U> {
-        ApproxSurface::new(self.spec_at(f))
+        ApproxSurface::new(self.spec_at(&geom_core::lift::Stated(f)))
     }
 
-    /// The spec at another scalar, each field through `f`: the walk a
+    /// The spec at another scalar, each field through `walk`: the walk a
     /// surface's record map takes. Every field is bound by name, so a
     /// field added to the surface does not compile here until it is
     /// walked or dropped by name.
     #[must_use]
-    pub(crate) fn spec_at<U: Real>(&self, f: impl Fn(T) -> U) -> SurfaceSpec<U> {
+    pub(crate) fn spec_at<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> SurfaceSpec<W::To> {
         let Self {
             description,
             fit,
             window,
         } = self;
         SurfaceSpec {
-            description: description.walk_by(&f),
-            fit: fit.walk_by(&f),
+            description: description.walk_by(walk),
+            fit: fit.walk_by(walk),
             window: *window,
         }
     }

@@ -1678,10 +1678,16 @@ impl<T: Decide> Posed<T> {
 
     /// Whether `other`'s `v`-start row is this one's, value for value:
     /// one `u` knot structure, its knots one up to a shift (a reversed
-    /// chart's are negated), one row net and weights.
+    /// chart's are negated), one row net and weights. Each value is read
+    /// on the value channel ([`geom_core::SpanLocate::same_structure`]),
+    /// one point each and the same real: the identity is a premise of the
+    /// reading, which a dual or a symbolic build reads as its base does
+    /// (DUAL-DESIGN DL3), and the contact class is then derived at this
+    /// scalar. An enclosure wider than a point is never read as one value,
+    /// so two rows held in such enclosures read no identity.
     fn same_row(&self, other: &Self) -> bool {
         let (a, b) = (self.chart.knot_values_u(), other.chart.knot_values_u());
-        let same = |x: T, y: T| x.same_value(y);
+        let same = |x: T, y: T| x.same_structure(y);
         let (a0, b0) = (a.values()[0], b.values()[0]);
         a.structure() == b.structure()
             && a.values()

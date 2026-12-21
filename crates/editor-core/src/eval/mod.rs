@@ -193,20 +193,22 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// **Each node's space, as the recipe derives it**
     /// ([`crate::Doc::spaces`]): what [`Self::across_spaces`] reads.
     spaces: Arc<BTreeMap<RecipeNodeId, crate::VarId>>,
-    /// The parts this run entered and evaluated, carried for the run
-    /// that names it as its prior.
     /// **What each part run this evaluation made left in the symbolic
-    /// session** ([`geom_core::sym::NodeRecord`]), in the order run: a
-    /// part is built once in a replay however many nodes instantiate
-    /// it, so its decisions are counted here, once, and not on a node.
-    /// A replay's receipt is its nodes' records, these, and its
-    /// product's ([`crate::product::Product::sym`]).
-    pub parts_sym: Vec<Arc<geom_core::sym::NodeRecord>>,
+    /// session** ([`geom_core::sym::NodeRecord`]), under the reference
+    /// it ran, in the order run. A document's parts are run once
+    /// however many of its nodes instantiate them, so a part's
+    /// decisions are counted here and not on a node; a part two
+    /// documents of one replay instantiate is run under each, and is
+    /// here once per run. A replay's receipt is its nodes' records,
+    /// these, and its product's ([`crate::product::Product::sym`]).
+    pub parts_sym: Vec<(crate::DocRef, Arc<geom_core::sym::NodeRecord>)>,
     /// Which symbolic expression table this evaluation's values were
     /// built under ([`geom_core::sym::table`]); `None` outside a
     /// symbolic session. A prior is read only under the table it was
     /// built under ([`PriorRefusal::Table`]).
     sym_table: Option<u64>,
+    /// The parts this run entered and evaluated, carried for the run
+    /// that names it as its prior.
     parts: parts::Carried<T>,
     /// The resolver this run crossed the document seam with: what a
     /// replay of the same document at another scalar resolves its parts
@@ -5685,6 +5687,7 @@ pub fn evaluate<T>(
 where
     T: OwnRecord,
 {
+    counters::evaluation();
     let mut ev = evaluate_at_descent(
         doc,
         Prior::run(prior),

@@ -2254,3 +2254,40 @@ still calls the bar less the ring untraced — the carrier moves it.
   - The change: `on_vertex` measured a corner's vertex gap by the sum of the levered axes, which rejected gaps of 0.78 to 0.96 ε. It now measures the gap with the chart's first fundamental form: the length of the partials, over the enclosure, applied to the gap. The strut's unions become `Embedded` through their seam vertex in all 6 poses.
   - **Review tier: dual, letter H** (a concurrent pair on the frozen head the lane reports). Reason: the change is a certificate's metric at a vertex, the bound that lets a corner be decided on the vertex. If the length is too small, the certificate accepts a corner that is not on the vertex, and that is a silent wrong `Embedded`.
 
+## 2026-12-21 00:15Z — the moving corner's part 2 to review; the near-vertex sliver ruled (orchestrator)
+
+- **The moving corner, part 2** (`embed/moving-corner-anchored`): built at 718934115d.
+  - The notch, the slot and the round hole's asks 11 and 17 read `Embedded` at Interval in 0.14–0.16 s. On main they hit the budget.
+  - Each two-fact read is decided through the composed sum of the recorded residuals, (A) as ruled.
+  - The frame's part is read per member, and refuses by name where the frame's rounding is not zero.
+  - The probes found a fix: a corner is spelled from what its pair shares only where tier 3 holds both edges' end pins at the vertex, and otherwise from the read edge's end, as on main.
+  - The DESIGN order-zero means sentence changes with the code. It came from 0287786c09, the fix pass of PR 9666, not from Ev.
+- **Ruled (unilateral): the sliver near the vertex is listed as an ε concession, not closed now.**
+  - Within (|ψ(c)| + r)/sin α of the vertex, a wedge point may lie past the separator by |ψ(c)| + r: two residuals, each decided at the band.
+  - The alternative was to add r to the corner's recorded sum. It would undecide every one-fact read that a point scalar settles at f64 today, and it would leave untouched the value read's sliver, which predates this unit.
+  - Whether a vertex's concession should be held to one band stays an open row.
+  - **Review tier: dual, letter H** (a concurrent pair on the frozen head the lane reports).
+    - Reason: the unit adds a certificate read that decides a corner by summing two recorded residuals, each counted by how it was decided.
+    - It also changes which point a corner is spelled from.
+    - If a kind were miscounted, or the origin chosen where the pins do not hold, a corner off the separator would be signed. That is a silent wrong `Embedded`.
+
+
+## 2026-12-21 02:20Z — the flat cone and the strut finished; the rest head's placement and strata to review (orchestrator)
+
+- **PR 9652** (the flat cone) merged at 01:46:16Z. Its second-reviewer row is its last commit. R1's three remaining NOTEs are filed at P3 (`the-flat-cone-pr-leaves-three-small-notes`).
+- **PR 9703** (the strut):
+  - R1's delta check closed with no MAJOR or MINOR left.
+  - Main is merged in, and R1's two doc NOTEs are fixed.
+  - The row is its last commit, and it merges on `gate ok`.
+- **PR 9706** (the moving corner, part 2):
+  - Both reviews are APPROVE-WITH-FIXES, and the blind tally is 0.
+  - The unpinned production chain is taken at MAJOR (R1's severity).
+  - The fix pass is with a fresh lane.
+- **The rest head's placement** (`embed/rest-trim-bound`, row B: `near_region_lifted`, which places a piece's feet in a face's region by a near run) is stacked on PR 9669. It goes to review as its own unit once 9669 merges and the branch takes main.
+  - **Review tier: dual, letter H** (a concurrent pair on the frozen head the lane reports).
+  - Reason: the placement decides whether a foot lies inside a face's trim, and so which part of the face a rest's distance is read against. A foot placed Inside when it is outside reads a rest's distance against surface the face does not have. The rest then reads Clear where it touches: a silent wrong verdict.
+- **The rest head's three strata** (`embed/rest-head-strata`, row C's third item) are built at 167066003d, stacked on the placement.
+  - The head now reads three strata, cheapest first: a vertex, then a boundary edge where the feet lie inside its span, then the surface within the level, placed by the above. The Lipschitz arm stays last.
+  - On EMBEDCORNER's 48 bodies, the junction's and the ruling's InBand rests (24 and 54) all read Clear. The taper's head reaches its floor in 313 cuts.
+  - **Review tier: dual, letter H.** It is reviewed as its own unit after the placement, against the placement's head.
+  - Reason: each stratum is a lower bound on a distance. One read too large (a foot taken inside a span or a sector it is not in, or a mean-value bound missing a term) lets a head pass a stop it should not. A rest then reads Clear where its piece touches a face: a silent wrong verdict.
