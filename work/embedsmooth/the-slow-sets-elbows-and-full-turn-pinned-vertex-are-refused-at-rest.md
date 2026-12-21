@@ -9,7 +9,8 @@ cost: M
 ---
 
 
-**What happens.** With an unread edge refused at rest (PR 9707), four
+**What happens.** With an unread edge refused at rest (the refusal
+kept as a patch by `an-unread-edge-is-left-unmarked-not-refused-at-rest`), four
 slow-set rows in `crates/sweep/tests/pinned_corners_at_the_loft_door.rs`
 go red at the default ε. Each loft refuses `NotFinished` with
 `SliverDihedral { check: Span }` on its rims (`contact_crossing`, margin
@@ -23,7 +24,8 @@ go red at the default ε. Each loft refuses `NotFinished` with
 - `an_elbow_reads_alike_from_every_spelling` (`:869`), first at tilt
   0.3, axis 1.001, turn 0.1
 
-The gate's slow-set job on PR 9707 (job 156463383003) shows the four.
+The gate's slow-set job on PR 9707 while it carried the refusal (job
+156463383003) shows the four.
 The mesh row `trimmed::collapsed_rows::a_collapsed_side_walls_samples_stay_under_their_certificates`
 (`crates/mesh/src/trimmed_collapsed_rows.rs:143`) refuses the same way in
 the budget-meter job (job 156463382880): its class holds a corner pinned

@@ -35,7 +35,7 @@ collapsed at `u₀` (`A(u₀) = B(u₀)`), `S_v = B − A` carries the factor
 tends to `A′(u₀) × B′(u₀)`, one direction whatever the approach: the
 wall's curvature is bounded at the corner though its cells bound none.
 A cell flat by its net already reads no curvature there
-(`flat_cell`, PR for `an-unread-edge-is-left-unmarked-not-refused-at-rest`);
+(`flat_cell`, PR 9707);
 a curved ruled wall needs its normal read with the factor divided out,
 as a cone's ruling and a spindle's meridian are in the reader's
 `Field`.
@@ -50,8 +50,8 @@ since the norms' bound is unbounded where the chart's normal vanishes;
 at `Interval` the order-0 coefficient at that end reads
 `[0, 4.4e-15]`, an enclosure of the zero the collapse makes, not the
 zero itself, so the end is not conceded and the rim is refused at rest
-(`contact_touch`, margin `Invalid`, at every ε). It went red when this
-PR merged `origin/main` at `ed7d45b3f2`; the branch's own head
+(`contact_touch`, margin `Invalid`, at every ε). Under the refusal it went red when PR 9707
+merged `origin/main` at `ed7d45b3f2`; the branch's own head
 `8dc300c08c` passed it (hosted probe 50692858722). Read structurally,
 the end lies on the chart's collapsed side, where `S_v` is identically
 zero, so the order-0 coefficient there is zero whatever its enclosure;

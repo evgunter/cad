@@ -4,7 +4,7 @@ kind: issue
 title: The skinned scene's twisted loft is refused at rest: its walls' cells bound no arm near the top rim, so its creases are unread
 status: open
 opened: 2026-12-20
-priority: P0
+priority: P1
 cost: M
 ---
 
@@ -42,6 +42,10 @@ confirmed at the skin's own (chord-average) parameters.
 `crates/sweep/tests/pinned_corners_at_the_loft_door.rs`), hosted probe
 runs 50691684534 and 50692856466 at ε 1e-12, with `UR arm_within` prints
 in `chart_arm_over` and `ChartArmCells::arm_within`.
+
+**Why P1.** The refusal waits on this row (PR 9707 landed the readings
+without it), so no demo breaks today; the row is a prerequisite of the
+refusal.
 
 **Done when** the twisted loft builds at rest and the tour walks past
 the skinned scene.
