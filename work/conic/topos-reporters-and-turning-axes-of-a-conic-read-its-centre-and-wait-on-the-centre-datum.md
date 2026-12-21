@@ -27,3 +27,7 @@ Filed by `conic/poly-topo` (2026-12-13), which moved topo's readers of where a c
 ## Not this row's
 
 `ring_path.rs` `misses_in_plane`'s one-circle test (two centres' distance) and `coplanar_apart` beside it compare two conics: `two-conics-are-compared-through-three-doors`.
+
+- 2026-12-18 (`sectcone/plane-cone-on-the-value`): `pk_section` is gone;
+  `germ_section_loops` no longer mints a plane × cone loop axis (the pair
+  rides the carried lane).

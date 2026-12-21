@@ -1250,7 +1250,11 @@ impl<T: Decide> Nodes<T> {
 
 /// `lines[1]` turned counterclockwise from `lines[0]` about `normal` by
 /// less than a half turn: whether that reversed it, and the line.
-fn turned<T: Decide>(lines: [Vec3<T>; 2], normal: Vec3<T>, band: Band) -> (bool, Vec3<T>) {
+pub(super) fn turned<T: Decide>(
+    lines: [Vec3<T>; 2],
+    normal: Vec3<T>,
+    band: Band,
+) -> (bool, Vec3<T>) {
     // NO-DECISION: an orientation of two lines the pose read apart, a selection.
     let turn = lines[0].cross(lines[1]).dot(normal).sign_within(band);
     let flip = matches!(
@@ -1265,7 +1269,10 @@ fn turned<T: Decide>(lines: [Vec3<T>; 2], normal: Vec3<T>, band: Band) -> (bool,
 
 /// **`above` at a node** ([`SectionNode::above`]): `cone` where the
 /// reading on sector 0 is positive, the partner otherwise.
-fn above_where(read: Result<Decided, geom_core::Indeterminate>, cone: PairSide) -> PairSide {
+pub(super) fn above_where(
+    read: Result<Decided, geom_core::Indeterminate>,
+    cone: PairSide,
+) -> PairSide {
     match read {
         Ok(Decided {
             sign: Sign::Positive,

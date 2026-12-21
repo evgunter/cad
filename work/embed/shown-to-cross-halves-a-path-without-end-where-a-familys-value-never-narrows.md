@@ -44,7 +44,12 @@ than its own by some fraction, or cap the depth at the walk's
 told that was not.
 
 **Owed once it clears**: the body-level row of
-`injective::corner_on_its_edge` at `Sym`, a notched or boxed body
+`injective::corner_on_its_anchor` at `Sym`, a notched or boxed body
 whose plane corners are read in parts through `embedded`, which every
 such body asked at body level aborts on today. Its fixture-level rows
 are `injective::presentation_rows::corner_on_its_edge_rows`.
+(2026-12-21: one such body row exists without waiting on this row. The
+slotted plate whose floor moves, at `Sym<Interval>`, is `Embedded`
+through `embedded` with its corners read off their anchors,
+`corner_on_its_edge_rows::a_slot_whose_floor_moves_is_embedded_in_pose_{0,1}`;
+a notched or boxed body is still owed.)
