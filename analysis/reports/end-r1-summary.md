@@ -1,0 +1,12 @@
+# Round-1 answers, the end-rule readers (orchestrator's summary of both)
+
+**Agreed by both A and B:**
+- `classify`: delete the window arm and `curve_face::window_at_an_end`; a window left at an end refuses `CrossingEscalated`. Keep the joined arm's record check.
+- `reduce::end_owned_tangencies`: delete both halves, and its predicate (`bool_plane_end_tangency`), which re-decides the pose's belly. A joined touch whose run a face's boundary reaches goes to `face_reading::joined_on_face` like any joined end. Measured by A (and checked by B against A's probe): with the set-aside off, all 43 crescent and closed-conic rows pass, so B's expected cost (the crescent refuses) does not occur.
+- `curve_face::own_place` goes, from both its readers (the bisector conic arm in `factored_crossing::plane_reads`, and `reduce::covered_posture`). A joined end is the end's meeting; in `covered_posture` that is the zero posture its doc proves safe.
+- Not a question for Ev: it applies C5's end rule as Ev approved it on PR 7887 and changes only agent-written text (the per-reader "Implemented" list in C5, the U4c spec lines, the docs of `own_place` and `OnSpan::Joined::several`).
+- A new typed refusal class, *stacking* (a vertex decided on the object while its carrier's end reads in the band's gap), belongs to the open P0 row's gap-band question, not here.
+
+**Line arms (A changed to B's position in round 1):** A withdrew "keep the line's closed form, stated once": the run certificate on a line over a plane already is the closed form, so the line arms add over `cross` only one thing, reading the vertex in place of the carrier's end, which is the stand-in A's own rule forbids. Both: every line arm reads `cross`; `Inside` is a crossing to land, `End`/`Joined` the end's meeting; the vertex sides and the straddle survive only as an agreement check, never a drop. They differed only on where the agreement check lives (A: one two-way check for every carrier kind, written once where `cross`'s consumers hold vertices; B: one shared function for the three line arms). The implementer built A's form.
+
+**Measurements both asked for:** the full topo and sweep suites with everything in; counters at the agreement check; `crossing_equal_rods` (`sloped_off`) and `a_rim_whose_bisector_window_is_refused_escalates_on_it` with `own_place` removed (typed refusal, never a panic); a row for A's worked example (a dip beside a recorded vertex).
