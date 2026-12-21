@@ -511,7 +511,7 @@ pub(crate) fn enclosed_winding_with<T: geom_core::Certifies>(
         let (area, perimeter) = winding_sum(&points, point(end), term(&closing)?, open, normal);
         Ok::<_, Unwound>(Margin::over_lever(area, perimeter))
     };
-    winding_refined(&ENCLOSURE_PIECES, margin, band)
+    winding_refined(&ENCLOSURE_PIECES, margin, band, true)
 }
 
 /// **A winding read off enclosures refined to a decision**: the margin
@@ -524,11 +524,17 @@ pub(crate) fn enclosed_winding_with<T: geom_core::Certifies>(
 /// is the answer. The one ladder for a loop's signed area metered by its
 /// perimeter: a planar cycle's enclosed bulges here, and a spline face's
 /// loops in its chart (`crate::spline_trim::chart_side`), whose rungs
-/// are its curved pieces' halvings.
-pub(crate) fn winding_refined<E>(
-    rungs: &[usize],
-    mut margin: impl FnMut(usize) -> Result<Margin<geom_core::Interval>, E>,
+/// are its curved pieces' halvings and its window's tile depths.
+///
+/// `zero_settles`: whether a coarse rung's `Zero` decides. A planar
+/// cycle's margin only tightens round its value, so a coarse `Zero`
+/// stands; a chart's is a lower bound on a width that a finer tiling
+/// raises, so there a coarse rung decides only a side.
+pub(crate) fn winding_refined<R: Copy, E>(
+    rungs: &[R],
+    mut margin: impl FnMut(R) -> Result<Margin<geom_core::Interval>, E>,
     band: geom_core::Band,
+    zero_settles: bool,
 ) -> Result<Result<Decided, Indeterminate>, E> {
     let Some((&finest, coarser)) = rungs.split_last() else {
         unreachable!("every caller's rungs are a non-empty constant")
@@ -537,7 +543,9 @@ pub(crate) fn winding_refined<E>(
         let Ok(read) = margin(pieces) else {
             continue;
         };
-        if crate::validate::decide("planar_winding_enclosure_refine", read, band).is_ok() {
+        if crate::validate::decide("planar_winding_enclosure_refine", read, band)
+            .is_ok_and(|sign| zero_settles || sign != geom_core::Sign::Zero)
+        {
             return Ok(crate::validate::decide_reported(
                 WINDING_PREDICATE,
                 read,
