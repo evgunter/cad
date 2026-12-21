@@ -1573,6 +1573,9 @@ failure-output = "immediate-final"
 #   37.5 s  topo injective::lap_review_rows::a_second_lap_crossing_the_first_is_two_runs
 #    4.7 s  topo injective::lap_review_rows::a_run_read_as_one_graph_is_monotone_over_its_parameters
 #    4.7 s  topo injective::lap_review_rows::lapped_is_reduceds_reading_on_every_deck_and_lap
+# The strip form's rows (this box, debug, alone):
+#    0.28 s  topo spline_trim::area_rows::a_wound_band_thinner_than_the_band_reads_no_side
+#    0.26 s  topo::all a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6
 default-filter = """
 not (
   (binary_id(editor-core::all) & (test(=a_faces_loop_reads_each_joint_off_the_body::a_pipes_end_cap_reads_each_joint_a_seam_by_identity_over_its_box_and_in_the_replay) | test(=a_faces_loop_reads_each_joint_off_the_body::a_filleted_boxs_top_reads_eight_stored_tangents_in_the_replay) | test(=a_faces_loop_reads_each_joint_off_the_body::a_filleted_boxs_top_reads_eight_stored_tangents_at_f64_and_interval) | test(=a_faces_loop_reads_each_joint_off_the_body::a_filleted_box_refuses_over_its_box_at_a_blend_faces_volume) | test(=a_faces_loop_reads_each_joint_off_the_body::a_stadiums_drawn_tangent_joints_read_stored_over_its_box) | test(=a_faces_loop_reads_each_joint_off_the_body::a_stadiums_drawn_tangent_joints_read_stored_at_f64_interval_and_in_the_replay) | test(=a_faces_loop_reads_each_joint_off_the_body::a_lunes_drawn_cusp_refuses_as_a_cusp_at_f64_interval_and_in_the_replay))) |
@@ -2176,7 +2179,9 @@ not (
   (binary_id(sweep::all) & test(=a_boxed_filleted_rectangle_keeps_its_fillet_axes::a_boxed_filleted_rectangle_keeps_its_fillet_axes)) |
   (binary_id(geom-brep::all) & test(=a_touch_identity_is_zero_only_where_every_member_is_on_both_operands::a_boxed_touch_against_a_torus_decides_zero_over_its_minor_radius)) |
   (binary_id(sweep::all) & test(=offc_r1_probes::the_twisted_reattach_threshold_is_where_it_was_measured)) |
-  (binary_id(sweep::all) & (test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_circle_of_arcs_lofts_with_its_junctions_tangent) | test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_lens_lofts_with_its_tips_creased)))
+  (binary_id(sweep::all) & (test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_circle_of_arcs_lofts_with_its_junctions_tangent) | test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_lens_lofts_with_its_tips_creased))) |
+  (binary_id(topo) & test(=spline_trim::area_rows::a_wound_band_thinner_than_the_band_reads_no_side)) |
+  (binary_id(topo::all) & test(=a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6))
 )
 """
 

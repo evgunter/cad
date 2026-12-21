@@ -424,3 +424,106 @@ fn a_stretched_charts_face_is_metered_by_its_least_arm() {
         );
     }
 }
+
+/// The strip form's reading ([`super::AreaForm::Strip`]) of `chain` along
+/// `along` about `anchor`, at both scalars, on a chart whose unit is a
+/// metre, at the witness band.
+fn strip_at_both_scalars(
+    chain: &[Piece<f64>],
+    along: super::Channel,
+    anchor: f64,
+) -> [(&'static str, Result<Sign, ChartSideUnread>); 2] {
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+    let form = super::AreaForm::Strip { along, anchor };
+    let interval = chain
+        .iter()
+        .map(|p| Piece::<Interval> {
+            net: p.net.iter().map(|h| h.map(Interval::from_f64)).collect(),
+        })
+        .collect();
+    [
+        ("f64", super::chart_winding(chain.to_vec(), 1.0, band, form)),
+        ("Interval", super::chart_winding(interval, 1.0, band, form)),
+    ]
+}
+
+/// `chain` with its channels swapped, which mirrors it.
+fn transposed(chain: &[Piece<f64>]) -> Vec<Piece<f64>> {
+    chain
+        .iter()
+        .map(|p| Piece {
+            net: p.net.iter().map(|&[x, y, w]| [y, x, w]).collect(),
+        })
+        .collect()
+}
+
+/// A band of the chart closed along `u` with period 1, as its two
+/// winding chains: its floor from `u = 0` once round in `+u`, a run
+/// that dips through a curved piece and climbs through a kink, and its
+/// roof at `v = h` once round in `−u`, starting at `u = 0.3` (where a
+/// loop's chain starts is gauge). Its area is `h + 1/30 + 0.1`.
+fn wound_band(h: f64) -> Vec<Piece<f64>> {
+    vec![
+        curve(&[[0.0, 0.0, 1.0], [0.25, -0.2, 1.0], [0.5, 0.0, 1.0]]),
+        Piece::segment(node(0.5, 0.0, 1.0), node(0.7, -0.4, 1.0)),
+        Piece::segment(node(0.7, -0.4, 1.0), node(1.0, 0.0, 1.0)),
+        Piece::segment(node(0.3, h, 1.0), node(-0.7, h, 1.0)),
+    ]
+}
+
+/// **A band whose loops each wind the closed channel reads its side by
+/// the strip form**, `−∮ v du` along `u` and `∮ u dv` along `v`: the
+/// band counterclockwise in the chart (its floor in `+u`, its roof in
+/// `−u`) reads `Positive`, run the other way `Negative`, and mirrored
+/// into a chart closed along `v` the opposite of each, at both scalars
+/// and about any anchor (the runs' advances sum to zero).
+///
+/// *Breaks if* the form's sign is flipped on either channel, a run's
+/// level is read off one end, or the reading leans on its anchor.
+#[test]
+fn two_winding_chains_read_their_bands_side_by_the_strip_form() {
+    use super::Channel::{U, V};
+    let band = wound_band(0.5);
+    for anchor in [0.0, 0.25, -3.0, 40.0] {
+        for (chain, along, want) in [
+            (band.clone(), U, Sign::Positive),
+            (reversed(band.clone()), U, Sign::Negative),
+            (transposed(&band), V, Sign::Negative),
+            (transposed(&reversed(band.clone())), V, Sign::Positive),
+        ] {
+            for (scalar, read) in strip_at_both_scalars(&chain, along, anchor) {
+                assert_eq!(read, Ok(want), "{scalar}, along {along:?}, anchor {anchor}");
+            }
+        }
+    }
+}
+
+/// **A wound band thinner than the band reads no side by the strip form,
+/// as a closed region does**: its floor and roof straight and `10⁻³ε`
+/// apart are decided `Zero` (`Thin`), and a curved run and its reverse,
+/// which bound no area, are still in band at the finest cut
+/// (`Undecided`), along either channel and at both scalars.
+///
+/// *Breaks if* the strip form answers an enclosure holding zero as a
+/// sign, or skips the band.
+#[test]
+fn a_wound_band_thinner_than_the_band_reads_no_side() {
+    use super::Channel::{U, V};
+    let w = geom_core::Tol::witness().eps() * 1e-3;
+    let straight = vec![
+        Piece::segment(node(0.0, 0.0, 1.0), node(1.0, 0.0, 1.0)),
+        Piece::segment(node(1.0, w, 1.0), node(0.0, w, 1.0)),
+    ];
+    let arch = curve(&[[0.0, 0.0, 1.0], [0.5, 0.3, 1.0], [1.0, 0.0, 1.0]]);
+    let curved = vec![arch.clone(), arch.reversed()];
+    for (chain, want) in [
+        (straight, ChartSideUnread::Thin),
+        (curved, ChartSideUnread::Undecided),
+    ] {
+        for (along, chain) in [(U, chain.clone()), (V, transposed(&chain))] {
+            for (scalar, read) in strip_at_both_scalars(&chain, along, 0.0) {
+                assert_eq!(read, Err(want), "{scalar}, along {along:?}");
+            }
+        }
+    }
+}
