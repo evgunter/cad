@@ -77,4 +77,4 @@
     - `span_rows`' doc.
   - ARGUED DOWN: `rect_jet` read twice (cached); `Margin::of`'s door (not new); `#[track_caller]`.
   - A m5 and B NOTE 2 (the misnamed doc paragraph) and the body's "its pin is unchanged" are the orchestrator's, fixed in the body.
-- **Fix pass dispatched** 00:48Z to a fresh Opus 5.5 session (configured `opus`), brief `briefs/fix-strut.md` @ 7876861576e.
+- **Fix pass dispatched** 00:48Z to a fresh Opus 5.5 session (configured `opus`), `session_018u3gVFfZ4hAQWEs5Hhzs6Q` (created 00:48:16Z), brief `briefs/fix-strut.md` @ 7876861576e.
