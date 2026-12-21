@@ -904,22 +904,30 @@ struct Rung {
 
 /// The chart ladder's rungs, coarse to fine, the chains as stored and
 /// the cells as cut first.
-const CHART_RUNGS: [Rung; 5] = [
+const CHART_RUNGS: [Rung; 7] = [
     Rung {
         halvings: 0,
         depth: 0,
     },
     Rung {
-        halvings: 4,
+        halvings: 2,
         depth: 1,
     },
     Rung {
-        halvings: 7,
+        halvings: 4,
         depth: 2,
+    },
+    Rung {
+        halvings: 7,
+        depth: 3,
     },
     Rung {
         halvings: 10,
         depth: 4,
+    },
+    Rung {
+        halvings: 12,
+        depth: 5,
     },
     Rung {
         halvings: 13,
@@ -1038,19 +1046,6 @@ const TILE_READS: usize = 64;
 fn rect_area(r: Rect) -> Interval {
     let side = |(a, b): (f64, f64)| Interval::from_bounds(b, b) - Interval::from_bounds(a, a);
     side(r.u) * side(r.v)
-}
-
-/// `r` grown by a few ulps on each side, so a box that touches it in the
-/// reals is read as touching it whatever an `f64` step rounded.
-fn grown(r: Rect) -> Rect {
-    let out = |(a, b): (f64, f64)| {
-        let pad = 4.0 * f64::EPSILON * a.abs().max(b.abs()).max(f64::MIN_POSITIVE);
-        (a - pad, b + pad)
-    };
-    Rect {
-        u: out(r.u),
-        v: out(r.v),
-    }
 }
 
 /// Whether `a` and `b` meet, edges included.
@@ -1276,7 +1271,9 @@ impl<T: Decide<Value = T>> Tiling<T> {
             || (collapsed[2] && r.v.0 == self.domain.v.0)
             || (collapsed[3] && r.v.1 == self.domain.v.1);
         let tile = Tile {
-            rect: r.shifted(shift.0, shift.1),
+            // Its place in the cover, rounded outward: a box that meets
+            // it in the reals is read as meeting it.
+            rect: moved_out(r, [(shift.0, shift.0), (shift.1, shift.1)]),
             area: rect_area(r),
             element,
             sup,
@@ -1387,7 +1384,7 @@ impl<T: Decide<Value = T>> Tiling<T> {
         }
         let (mut sup, mut from) = ([0.0_f64; 2], [usize::MAX; 2]);
         for (i, leaf) in self.leaves.iter().enumerate() {
-            if touches(grown(leaf.tile.rect), b) {
+            if touches(leaf.tile.rect, b) {
                 for k in 0..2 {
                     if from[k] == usize::MAX || leaf.tile.sup[k] > sup[k] {
                         (sup[k], from[k]) = (leaf.tile.sup[k], i);
@@ -1557,9 +1554,10 @@ fn area_terms(piece: &Piece<Interval>) -> Option<(Interval, Option<Interval>, [I
 /// signed area `A` in the chart, metered to a lower bound on the region's
 /// mean width in metres `2·A_m/P_m` over `tiling`, and decided by the
 /// planar winding's ladder ([`crate::loop_winding::winding_refined`]).
-/// At each rung ([`CHART_RUNGS`]) the curved pieces are halved, and the
-/// tiles that cost the margin quartered until it decides, the rung's
-/// depth or [`TILE_READS`]. The nodes are lifted to [`Interval`] as their
+/// At each rung ([`CHART_RUNGS`]) the curved pieces are halved and the
+/// tiles that cost the last rung's margin quartered once, under the
+/// rung's depth and [`TILE_READS`]; short of the last rung only a side
+/// decides, since a coarse tiling's `Zero` may be its bound's alone. The nodes are lifted to [`Interval`] as their
 /// scalar brackets them and halved there.
 ///
 /// **The area.** The region lies in the window. Where the loops wind it
@@ -1581,9 +1579,11 @@ fn area_terms(piece: &Piece<Interval>) -> Option<(Interval, Option<Interval>, [I
 /// A box past the domain on an open channel meets no tile, has no speed
 /// bound, and the rung reads `NoLever`.
 ///
-/// **What is quartered.** While a rung is undecided, the tiles that cost
-/// it: those whose element is not shown positive, those the chosen floor
-/// holds back (an element under `t`), and those that set a piece's speed.
+/// **What is quartered.** The tiles that cost a rung's margin: those
+/// whose element is not shown positive, those the chosen floor holds back
+/// (an element under `t`), and those that set a piece's speed. A quarter
+/// keeps its parent's bounds where its own are looser, so quartering
+/// only tightens.
 ///
 /// **A fold.** Where a tile whose element is not shown positive lies off
 /// every collapsed side of the chart, `S_u × S_v` may vanish inside the
@@ -1620,6 +1620,9 @@ fn chart_winding<S: Decide<Value = S>>(
     let mut cut: Vec<Piece<Interval>> = lifted;
     let mut cut_at = 0;
     let curved = cut.iter().filter(|p| p.net.len() > 2).count();
+    // What the last rung's margin was costed by: its floor's element and
+    // the leaves that set a piece's speed.
+    let mut costly: Option<(f64, Vec<usize>)> = None;
     let margin = |rung: Rung| -> Result<Margin<Interval>, ChartSideUnread> {
         // A rung is cut whole or not at all: one past the cap leaves the
         // finest rung reached to answer it.
@@ -1658,75 +1661,52 @@ fn chart_winding<S: Decide<Value = S>>(
         // The least `|A|` the enclosure allows, which picks the floor.
         let least = area.lo().max(-area.hi()).max(0.0);
         let up = |x: f64| Interval::from_bounds(x, x);
-        loop {
-            let floors = tiling.floors();
-            let chosen = floors
-                .iter()
-                .copied()
-                .max_by(|a, b| (a.0 * (least - a.1)).total_cmp(&(b.0 * (least - b.1))));
-            // The length, each piece at the speeds of the tiles it meets,
-            // and the leaves that set them.
-            let mut length = Interval::zero();
-            let mut fast = Vec::new();
-            let mut bounded = true;
-            for &(held, [ru, rv]) in &terms {
-                let Some(([su, sv], from)) = tiling.speeds_over(held) else {
-                    bounded = false;
-                    break;
-                };
-                length = length + up(su) * up(ru.hi()) + up(sv) * up(rv.hi());
-                fast.extend(from);
-            }
-            let read = match (chosen, bounded) {
-                (Some((t, below)), true) => {
-                    let area = area + Interval::from_bounds(-below, below);
-                    Some(Margin::over_lever(
-                        area * Interval::from_f64(2.0) * up(t),
-                        up(length.hi()),
-                    ))
-                }
-                _ => None,
-            };
-            // A side stops the quartering; `Zero` may be the bound's, not
-            // the region's, so it quarters on.
-            let decided = read.is_some_and(|m| {
-                matches!(
-                    crate::validate::decide("planar_winding_enclosure_refine", m, band),
-                    Ok(Sign::Positive | Sign::Negative)
-                )
-            });
-            // A margin with no side, or a fold the tiles may yet resolve.
-            if !decided || tiling.folds() {
-                // The tiles that cost the margin, unread ones first.
-                let t = chosen.map_or(f64::INFINITY, |(t, _)| t);
-                let mut costly: Vec<usize> = (0..tiling.leaves.len())
-                    .filter(|&i| tiling.leaves[i].tile.element <= 0.0)
-                    .collect();
-                costly.extend((0..tiling.leaves.len()).filter(|&i| {
-                    let e = tiling.leaves[i].tile.element;
-                    e > 0.0 && e < t
-                }));
-                costly.extend(fast);
-                if tiling.quarter(&costly, rung.depth) {
-                    continue;
-                }
-            }
-            let Some(read) = read else {
-                return Err(ChartSideUnread::NoLever);
-            };
-            if tiling.folds() {
-                return Err(ChartSideUnread::Fold);
-            }
-            // Short of the last rung, a margin with no side is passed
-            // over: `Zero` there may be a coarse tiling's, which a finer
-            // rung's tiles lift.
-            if !decided && Some(&rung) != CHART_RUNGS.last() {
-                return Err(ChartSideUnread::Undecided);
-            }
-            return Ok(read);
+        // The tiles that cost the last rung's margin, quartered once: the
+        // ones that read no element first, then the ones its floor held
+        // back, then the ones that set a piece's speed.
+        if let Some((t, fast)) = costly.take() {
+            let mut order: Vec<usize> = (0..tiling.leaves.len())
+                .filter(|&i| tiling.leaves[i].tile.element <= 0.0)
+                .collect();
+            order.extend((0..tiling.leaves.len()).filter(|&i| {
+                let e = tiling.leaves[i].tile.element;
+                e > 0.0 && e < t
+            }));
+            order.extend(fast);
+            tiling.quarter(&order, rung.depth);
         }
+        let floors = tiling.floors();
+        let chosen = floors
+            .iter()
+            .copied()
+            .max_by(|a, b| (a.0 * (least - a.1)).total_cmp(&(b.0 * (least - b.1))));
+        // The length, each piece at the speeds of the tiles it meets, and
+        // the leaves that set them.
+        let mut length = Interval::zero();
+        let mut fast = Vec::new();
+        let mut bounded = true;
+        for &(held, [ru, rv]) in &terms {
+            let Some(([su, sv], from)) = tiling.speeds_over(held) else {
+                bounded = false;
+                break;
+            };
+            length = length + up(su) * up(ru.hi()) + up(sv) * up(rv.hi());
+            fast.extend(from);
+        }
+        costly = Some((chosen.map_or(f64::INFINITY, |(t, _)| t), fast));
+        let (Some((t, below)), true) = (chosen, bounded) else {
+            return Err(ChartSideUnread::NoLever);
+        };
+        if tiling.folds() {
+            return Err(ChartSideUnread::Fold);
+        }
+        let area = area + Interval::from_bounds(-below, below);
+        Ok(Margin::over_lever(
+            area * Interval::from_f64(2.0) * up(t),
+            up(length.hi()),
+        ))
     };
-    match crate::loop_winding::winding_refined(&CHART_RUNGS, margin, band)? {
+    match crate::loop_winding::winding_refined(&CHART_RUNGS, margin, band, false)? {
         Ok(decided) => match decided.sign {
             Sign::Zero => Err(ChartSideUnread::Thin),
             side => Ok(side),

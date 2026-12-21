@@ -308,12 +308,13 @@ fn arches(n: usize) -> Vec<Piece<f64>> {
 
 /// **A trim of more curved pieces than one reading may cut reads its
 /// side off the finest cut it reaches.** A counterclockwise square whose
-/// bottom side is `300` arches: the first rung would cut them into
-/// `300·2⁴ = 4800` pieces, past [`super::AREA_PIECES`], so the reading
-/// stays at the chains as stored, whose enclosure already decides.
+/// bottom side is `1100` arches: the first rung that halves would cut
+/// them into `1100·2² = 4400` pieces, past [`super::AREA_PIECES`], so the
+/// reading stays at the chains as stored, whose enclosure already
+/// decides.
 #[test]
 fn a_trim_past_the_piece_cap_reads_its_side_off_the_cut_it_reaches() {
-    let mut chain = arches(300);
+    let mut chain = arches(1100);
     chain.extend(polygon::<f64>(&[
         [2.0, 0.0],
         [2.0, 2.0],
@@ -331,19 +332,19 @@ fn a_trim_past_the_piece_cap_reads_its_side_off_the_cut_it_reaches() {
     });
 }
 
-/// **A trim still in band at the piece cap reads `Undecided`.** `150`
+/// **A trim still in band at the piece cap reads `Undecided`.** `550`
 /// arches run out and back (no area between them) beside a separate
-/// counterclockwise square of area `2·10⁻³`. Uncut, the arches' lune
-/// bounds sum to about `5·10⁻³`, wider than the square: in band. The
-/// first rung would cut `300` curved pieces into `4800`, past
-/// [`super::AREA_PIECES`] (it would decide: their bounds fall sixteenfold),
-/// so the reading stops uncut and escalates.
+/// counterclockwise square of area `5·10⁻⁴`. Uncut, the arches' lune
+/// bounds sum to about `1.4·10⁻³`, wider than the square: in band. The
+/// first rung that halves would cut `1100` curved pieces into `4400`,
+/// past [`super::AREA_PIECES`] (it would decide: their bounds fall
+/// fourfold), so the reading stops uncut and escalates.
 #[test]
 fn a_trim_still_in_band_at_the_piece_cap_reads_undecided() {
-    let out = arches(150);
+    let out = arches(550);
     let mut chain = out.clone();
     chain.extend(reversed(out));
-    let side = 2e-3_f64.sqrt();
+    let side = 5e-4_f64.sqrt();
     chain.extend(polygon::<f64>(&[
         [3.0, 0.0],
         [3.0 + side, 0.0],
