@@ -5228,3 +5228,15 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
 - The pass adds real logic: `opposed_sink`, which reads each polygon face's deepest corner through the reader door. It answers MINOR-2 (the gap-side over-refusal) and, for polygon faces, the e + zero slack.
 - The aligned gate is removed, with the reason stated at the site.
 - Filed on CENSUSREAD: `an-opposed-pair-with-a-curved-edge-reads-thin-off-door-ones-offset-to-the-band-plus-zero` (P2).
+
+**2026-12-21 22:00Z — PR 9742 review: APPROVE-WITH-FIXES, no MAJOR; fix pass out.**
+- **The class is wider than the unit.** A tangent-pair touch panics `census::placed` at the escalate edge: the gap is decided on distance, then re-read on the implicit residual, which reads g + g²/2r, a systematic excess and not an ulp. That panics at ε = 1e-9 and 1e-6.
+- The ruling: fix it in this PR at its cause, claiming CENSUSREAD's row. If that cannot be done cleanly, re-band the row P1 with the case.
+- Also TAKEN:
+  - the claim that "release runs no check" is false, since release builds keep debug assertions;
+  - a third panic route, via `station_place`;
+  - a sweep of the other `in_band` sites on curved carriers;
+  - `strut_in_run`'s premise;
+  - `placed` takes one premise;
+  - docs, renames, and the reproducers asserting their finding.
+- **Class note:** a point whose position was decided on one quantity, then checked on another (distance against residual), at either edge of the band.
