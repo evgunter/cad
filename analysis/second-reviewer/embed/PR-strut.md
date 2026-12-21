@@ -97,3 +97,4 @@
     - N3: the review probe's doc and red pin belong to GREEN.
     - N4: the past-`R` item's `graph_read` clause was not traced.
   - Main is not merged in. `git merge-tree` shows the merge is textually clean.
+- After the delta, the orchestrator merged main (`056f57eddef`; textually clean, and topo and sweep tests build) and fixed R1's delta N1 and N2 in `de25323ffff` (docs only). The body rewrite and the row are drafting.
