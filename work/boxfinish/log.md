@@ -5271,3 +5271,13 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
   - the "any Shallow wins" branch (MINOR-D, mutant reds 0);
   - the item-6 escalation arms (MINOR-A, revert reds 0): a row, or a P3 on CENSUSREAD.
 - Texts: the box-caused escalation still reads IN_BAND's "cannot be read at this tolerance", the rest of MINOR-4's class.
+
+**2026-12-21 23:35Z — PR 9719 delta read (-1): APPROVE-WITH-FIXES, no MAJOR. A last short pass is out; the orchestrator reads it.**
+- Item 1 (outward `mid_pad`) is proven and simulated: 0 misses in 1.48 M inputs, where the old pad missed 296 693.
+- Items 2, 7 and 11 hold. Item 2 has one exception, a walk with no faces, where Interval reads Open.
+- Fixes:
+  - the plate sweep row holds only the loose value channel and survives both bracket mutants (D1);
+  - one row doc overclaims (D2).
+- Filed, pre-existing:
+  - `quad/net.rs` `widen` rounds to nearest (D3), the same class as the 20:50 line;
+  - if uncovered, the read door's enclosure, which no row holds against members (D6).
