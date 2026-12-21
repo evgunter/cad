@@ -356,4 +356,29 @@ mod tests {
         let (wall, at) = uncertified_station();
         Held::in_band(at).check(&wall, band());
     }
+
+    /// **An `f64` point past the zero band and short of the escalate edge
+    /// holds in band.** Red where the in-band premise asks for `Zero`.
+    #[test]
+    fn an_f64_point_that_reads_undecided_holds_in_band() {
+        let wall = wall::<f64>();
+        let Surface::Plane { frame, .. } = wall else {
+            unreachable!("a Newell wall is a plane")
+        };
+        let near = wall.eval_at(0.3, 0.1) + frame.axis() * 3e-12;
+        Held::in_band(near).check(&wall, band());
+    }
+
+    /// **A point definitely off its carrier fails the in-band premise.**
+    /// Green where the in-band premise passes every read.
+    #[test]
+    #[cfg_attr(debug_assertions, should_panic(expected = "(read in band) reads Ok"))]
+    fn a_point_definitely_off_its_carrier_fails_the_in_band_premise() {
+        let wall = wall::<f64>();
+        let Surface::Plane { frame, .. } = wall else {
+            unreachable!("a Newell wall is a plane")
+        };
+        let off = wall.eval_at(0.3, 0.1) + frame.axis() * 1e-10;
+        Held::in_band(off).check(&wall, band());
+    }
 }
