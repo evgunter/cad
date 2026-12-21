@@ -83,3 +83,4 @@
     - n5: the rows file's name.
   - The PR body is stale.
 - After the delta, the orchestrator merged main in at `f1571553a2`, with main's two new `origin_edge: None` written as `origin: None`. topo (all features, tests) and mesh `budget` build. The body rewrite and the row are drafting.
+- **Row** committed last at `707bfeab93`; the body was rewritten to the branch. It merges on `gate ok`. The DESIGN means sentence is this PR's and PR 9666's wording, not Ev's (checked with `git log -S`), so it lands with the code.
