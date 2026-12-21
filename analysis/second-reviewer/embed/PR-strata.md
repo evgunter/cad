@@ -123,3 +123,7 @@ Argued down:
 - the README cell's length.
 
 The fix pass is dispatched after the placement's fix pass lands, since it merges the fixed placement first.
+
+## Fix pass dispatched (06:33Z)
+
+The fix pass runs in `session_018u3gVJKKk79NRtmaA1dSTJ` (Opus, fresh), from the brief at `2d9f1df3c9`. It merges the fixed placement (`4ed2a9380a`), then main.
