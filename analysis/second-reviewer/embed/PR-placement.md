@@ -121,3 +121,15 @@ Argued down:
 - the `Bounded` arm, which item 2 decides;
 - `by_placement` against `by_projection`, a sentence on the open sliver row;
 - editing DESIGN. The reviewers differ on "directly" against "a new means", and neither finds that the principle moves. The row and the body say "a new means under the sentence".
+
+## Fix pass (06:33Z)
+
+The fix pass ran in `session_018u3gVHNTxwvENK3GRAobai` (Opus, fresh). It reports at `4ed2a9380a`, and its report is saved verbatim in `PR-placement-fix-pass-report.md`. Main was merged twice, carrying 9715.
+- Every mutant is now red on a committed row except `onedge`. That arm is now an explicit `witness` answering `Undecided`, with its argument at the site, and the mutant is dropped.
+- `Near`'s premise is checked at the function (`piece_off_carrier`).
+- The stand-down is at `Interval` only, for s·ε < 1e-15.
+- M4, P1 and P2 are defined.
+- The cost on production asks is measured and not material.
+- Checks: topo 5562/5562 at three ε; sweep 3061/3061; fmt, clippy, gates, rustdoc and lint clean.
+
+Next: R1's delta check.
