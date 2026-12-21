@@ -54,3 +54,20 @@ Fix list: `probe/briefs/fix2-collapsed-side-lever.md` on `boxfinish/briefs` @ `5
 | `moved_out` at `f64` against the module's posture | — | style | DUPLICATE of D2 |
 
 Both reads executed: probes on main and the head, mutants by runtime switch, corpus slices at several ε. The delta reads are not blind-coded (rule 7 measures the concurrent first reviews); they are recorded here.
+
+## Second delta reads at `d7676ab601` (both NOT-MERGEABLE-AS-IS), adjudicated 2026-12-21 10:05Z
+
+Fix list: `probe/briefs/fix3-collapsed-side-lever.md` on `boxfinish/briefs` @ `aa2a05bb5f`.
+
+| finding | R1 | R2 | call |
+|---|---|---|---|
+| Off-zero domain: box moved back to chart coordinates meets no tile; `NoLever`/`Spent` where main reads `Positive` | M-1 | E1 | TAKEN, MAJOR, bilateral |
+| The PR's far-side row's fixture bakes the rounding into its knots (`dome_on`) | — | E1 (own helper) | TAKEN, R2 only |
+| Rational far-side piece reads `NoLever` (named residue, no row, measured reach ~3/4) | m-3 | E2 | TAKEN (fix if it falls out, else file P2), bilateral |
+| Honest wall (tent crease / cone over sharp rim into a collapsed side) spends the budget on the fold test | m-1 | E3 | TAKEN as a filed P2 class row (main read `NoLever`), bilateral |
+| Unpinned terms: `unresolved` / Fold-named-when-spent / first tiling charged / `borders`→`touches` | m-2 (unresolved, borders) | E4 (unresolved, Fold-name, first tiling) | TAKEN, bilateral on `unresolved` |
+| Cost: every collapsed wall runs to the budget's end | n-7 (partial) | E5 | TAKEN into the body; cheaper rule if small |
+| One box in two coordinate systems | S1 | — | DUPLICATE of M-1 |
+| `Fold` vs `Spent` decided by budget; raw `< 0.0` on point normals | S3, S4 | style | folded into E3's row |
+| `Spent` names three causes | — | style | TAKEN (doc) |
+| `borders` float `==` across neighbouring cells | — | style (unsure) | not taken (no case shown) |
