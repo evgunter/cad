@@ -1032,6 +1032,7 @@ fn a_corner_spelled_from_an_edge_carries_its_certificates_pin_at_that_vertex() {
             v: (cv - 0.25, cv + 0.25),
             local: &local,
             ball: Ball::holding(origin(), origin()),
+            toward: None,
         };
         for &i in &at_v {
             let key = boundary.edges[i].key;

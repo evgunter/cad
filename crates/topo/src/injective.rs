@@ -1559,6 +1559,10 @@ pub(crate) struct Piece<'a> {
     pub(crate) local: &'a Local,
     /// The cell's ball: its reach levers a decision into metres.
     pub(crate) ball: Ball,
+    /// A shared edge the presentation is asked to read, as an index
+    /// into `boundary`, though the cell does not reach it ([`strip`]):
+    /// a wall of the piece besides its local boundary's ([`Piece::walls`]).
+    pub(crate) toward: Option<usize>,
 }
 
 impl<'a> Piece<'a> {
@@ -1582,7 +1586,28 @@ impl<'a> Piece<'a> {
             v,
             local,
             ball,
+            toward: self.toward,
         }
+    }
+
+    /// This piece, presented toward its face's edge `i` ([`strip`]).
+    fn presented_toward(&self, i: usize) -> Piece<'a> {
+        Piece {
+            toward: Some(i),
+            ..self.grown((self.u, self.v), self.local, self.ball)
+        }
+    }
+
+    /// **The edges a presentation reads as the piece's walls**: its
+    /// local boundary's, and the edge it is presented [`toward`](Piece::toward).
+    fn walls(&self) -> Vec<usize> {
+        let mut walls = self.local.edges.clone();
+        if let Some(i) = self.toward
+            && !walls.contains(&i)
+        {
+            walls.push(i);
+        }
+        walls
     }
 
     /// Whether the cell holds the face's vertex `v`: its ball is not
@@ -2042,44 +2067,58 @@ pub(crate) fn certify_pair_in(
 ///
 /// **What a certificate claims.** [`certify_pair_in`] answering
 /// `Certified` on pieces `X` and `Y` says: for `p` a point of `X`'s face
-/// in `X`'s rectangle and `q` one of `Y`'s face in `Y`'s, `S(p) = S(q)`
-/// only on a shared cell the pair is near, where `f` is injective, but
-/// for the points the presentations drop (the module's ε concessions).
-/// Every separator signs `ψ` over the whole presented rectangle (its
-/// jet and image are the rectangle's, [`sign_on`]), whose pieces cover
-/// the face's part of the piece's rectangle ([`Presented`], and
-/// [`departure`] on a face presented in two pieces), so the claim
+/// in `X`'s presented region and `q` one of `Y`'s face in `Y`'s,
+/// `S(p) = S(q)` only on a shared cell the pair is near, where `f` is
+/// injective, but for the points the presentations drop (the module's ε
+/// concessions). Every separator signs `ψ` over the whole presented
+/// rectangle (its jet and image are the rectangle's, [`sign_on`]), whose
+/// pieces cover the face's part of the region presented ([`Presented`],
+/// and [`departure`] on a face presented in two pieces), so the claim
 /// is of point sets and is monotone in them: certified on `X' ⊇ X` and
 /// `Y' ⊇ Y` it holds on `X` and `Y`.
 ///
-/// **The hull.** For each shared edge, each piece's rectangle is grown
+/// Both pieces are grown: a piece that holds no shared cell is
+/// presented with no zero, read by the separator's value against the
+/// band, which is what a pair parting within the band beside a shallow
+/// wedge cannot pass. Each shared edge is tried in turn, and the pair is
+/// asked near that edge alone or near what the grown pieces reach.
+///
+/// **A line edge on a plane: the hull.** Each piece's rectangle is grown
 /// to hold that edge's chart image on its own face ([`strip_rect`]),
 /// the grown piece's ball ([`chart_ball`], read as a cell's is) and
-/// [`Local`] are read afresh, and the pair is asked as any pair near a
-/// shared cell is: near the features
-/// [`Near::of`] reads on the two grown locals, and levered by
-/// [`extent_of`] at the least run over every shared edge the grown
-/// balls take in. Both pieces are grown: a piece that holds
-/// no shared cell is presented with no zero, read by the separator's
-/// value against the band, which is what a pair parting within the band
-/// beside a shallow wedge cannot pass.
+/// [`Local`] are read afresh, and the pair is asked near the features
+/// [`Near::of`] reads on the two grown locals, levered by [`extent_of`]
+/// at the least run over every shared edge the grown balls take in.
+/// No separator's claim needs a piece inside its face's boundary. The
+/// presentation clips the grown rectangle by the grown piece's own
+/// `Local`; chart points it keeps off the face only widen what is
+/// signed. A side read past the shared cell ([`Zero::Past`]) rests on
+/// the carrier's own injectivity over its chart ([`by_kind`]), not on
+/// the trim. The carrier arm holds a piece lying along a crease to tier
+/// 3's turn of that edge ([`held_to_turns`]): the grown piece lies along
+/// it by construction. Of `X`, the grown reading drops only points near
+/// a line of the face or near a side of the grown rectangle that is a
+/// side of `X`'s rectangle too, which `X`'s own reading drops.
 ///
-/// **Chart the grown rectangle holds off the face.** No separator's
-/// claim needs a piece inside its face's boundary. The presentation
-/// clips the grown rectangle by the grown piece's own `Local`; chart
-/// points it keeps off the face only widen what is signed. A side read
-/// past the shared cell ([`Zero::Past`]) rests on the carrier's own
-/// injectivity over its chart ([`by_kind`]), not on the trim. The
-/// carrier arm holds a piece lying along a crease to tier 3's turn of
-/// that edge ([`held_to_turns`]): the grown piece lies along it by
-/// construction. Of `X`, the grown reading drops only points near a
-/// line of the face or near a side of the grown rectangle that is a side
-/// of `X`'s rectangle too, which `X`'s own reading drops.
+/// **A curved edge: presented toward it.** Each piece keeps its cell,
+/// local boundary and ball, and is asked to read the shared edge as one
+/// of its walls ([`Piece::toward`]), near that edge alone. Where the
+/// edge is the wall read, [`present_curved`] grows the cell itself to
+/// `R`, the cell's columns times the hull of the cell and the curve's
+/// run over them nearest the cell on the chart's cover (its step 1), so
+/// the part of the edge beside the cell and no more; it reads the
+/// boundary afresh over `R` where `R` grew, and vets every edge and
+/// vertex `R` reaches (its step 2). `R ⊇` the cell, and the region
+/// presented holds every point of the face in `R`, so it holds every
+/// point of the face in the cell: the claim above, made on the grown
+/// regions, holds on the cells. Any other reading of the walls reads
+/// the one more wall as it reads a wall in reach: a line the cell stops
+/// short of clips nothing ([`present_chart`]).
 ///
-/// `None` where no hull certifies, a grown pair's refusal included: it
-/// is the grown rectangle's, not the pair's, and the pair goes on as a
-/// pair near every shared edge. Only a line edge on a plane is grown
-/// to; any other shared edge is skipped.
+/// `None` where no strip certifies, a grown pair's refusal or split
+/// included: it is the grown region's, not the pair's, and the pair goes
+/// on as a pair near every shared edge. A line edge off a plane is
+/// skipped.
 pub(crate) fn strip(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -2088,18 +2127,29 @@ pub(crate) fn strip(
     faces: (&FacePoses, &FacePoses),
 ) -> Option<Outcome> {
     shared.edges.iter().find_map(|&(i, j)| {
-        let ((ux, vx), (uy, vy)) = (strip_rect(x, i)?, strip_rect(y, j)?);
-        let (bx, by) = (chart_ball(x.surface, ux, vx), chart_ball(y.surface, uy, vy));
-        let (lx, ly) = (
-            Local::of(x.boundary, bx, band),
-            Local::of(y.boundary, by, band),
-        );
-        let near = Near::of(shared, &lx, &ly);
-        if near.is_empty() {
-            return None;
-        }
-        let (hx, hy) = (x.grown((ux, vx), &lx, bx), y.grown((uy, vy), &ly, by));
-        match certify_pair_in(&hx, &hy, &near, band, faces) {
+        let (carrier, _) = x.boundary.edges.get(i)?.arc.as_ref()?;
+        let read = if carrier.is_curved() {
+            let (tx, ty) = (x.presented_toward(i), y.presented_toward(j));
+            let near = Near {
+                edges: vec![(i, j)],
+                vertices: Vec::new(),
+            };
+            certify_pair_in(&tx, &ty, &near, band, faces)
+        } else {
+            let ((ux, vx), (uy, vy)) = (strip_rect(x, i)?, strip_rect(y, j)?);
+            let (bx, by) = (chart_ball(x.surface, ux, vx), chart_ball(y.surface, uy, vy));
+            let (lx, ly) = (
+                Local::of(x.boundary, bx, band),
+                Local::of(y.boundary, by, band),
+            );
+            let near = Near::of(shared, &lx, &ly);
+            if near.is_empty() {
+                return None;
+            }
+            let (hx, hy) = (x.grown((ux, vx), &lx, bx), y.grown((uy, vy), &ly, by));
+            certify_pair_in(&hx, &hy, &near, band, faces)
+        };
+        match read {
             certified @ Outcome::Certified { .. } => Some(certified),
             _ => None,
         }
@@ -7201,7 +7251,7 @@ fn present_chart_in<'a>(
     {
         return Err(Unpresented::Collapsed(v));
     }
-    for &ei in &piece.local.edges {
+    for ei in piece.walls() {
         let Some(e) = b.edges.get(ei) else {
             return Err(Unpresented::Local(None));
         };
@@ -8173,6 +8223,7 @@ fn present_posed<'h>(
             v: p.y,
             local: &p.local,
             ball: p.ball,
+            toward: None,
         };
         let got = present_chart_in(&posed, near_edges, near_vertices, band, true);
         if let Ok(read) = got {
@@ -8249,6 +8300,7 @@ fn beside_line<'a>(
     };
     let alone = Piece {
         local: &local,
+        toward: piece.toward.filter(|&i| i != w),
         ..*piece
     };
     let read = present_chart_in(&alone, near_edges, near_vertices, band, posed).ok()?;
@@ -8894,10 +8946,8 @@ fn present_plane<'a>(
     let b = piece.boundary;
     let orientation = b.orientation();
     let edges: Vec<usize> = piece
-        .local
-        .edges
-        .iter()
-        .copied()
+        .walls()
+        .into_iter()
         .filter(|&i| b.edges.get(i).is_some_and(|e| e.arc.is_some()))
         .collect();
     let cell_u = iv(piece.u);
@@ -10787,14 +10837,13 @@ fn near_at<'v>(
     (at_v, shared_v)
 }
 
-/// **The walls of a cell on a chart**: the edges of its local boundary
-/// that bound the face there, each an arc and no seam.
+/// **The walls of a cell on a chart**: the edges of its walls
+/// ([`Piece::walls`]) that bound the face there, each an arc and no
+/// seam.
 fn chart_walls(piece: &Piece<'_>) -> Vec<usize> {
     piece
-        .local
-        .edges
-        .iter()
-        .copied()
+        .walls()
+        .into_iter()
         .filter(|&i| {
             piece
                 .boundary
@@ -11291,7 +11340,11 @@ fn chart_regular(surface: &Surface<Interval>, y: (f64, f64)) -> bool {
 ///    the run nearest the cell on the other axis, which need not meet
 ///    it, its column coordinate strictly monotone over it and running
 ///    past both ends of `A` ([`monotone_run`]). So each column holds
-///    exactly one point of that run, `(a, g(a))`.
+///    exactly one point of that run, `(a, g(a))`. The edge need not be
+///    in the cell's reach at all: a piece presented toward a shared
+///    edge ([`Piece::toward`], [`strip`]) reads it from beside, and `R`
+///    grows to the part of it over the cell's columns, its boundary
+///    read afresh over `R` wherever `R` is not the cell.
 /// 2. No other run, nor any other copy of this one across the other
 ///    axis, meets `R` ([`apart`]); every vertex in reach of `R`'s ball is
 ///    an end of the curve, or through a corner the far end of its other
@@ -16449,6 +16502,7 @@ fn notch_wedge<'a>(
         v: rect.1,
         local: piece.local,
         ball: piece.ball,
+        toward: piece.toward,
     };
     let cell_mid = [
         at(geom::mid_param(rect.0.0, rect.0.1)),
@@ -25408,6 +25462,7 @@ mod presentation_rows {
             vertices: vertices.to_vec(),
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface,
             whole: false,
@@ -26366,6 +26421,7 @@ mod presentation_rows {
             vertices: vec![vertex(9)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -26534,6 +26590,7 @@ mod presentation_rows {
                 vertices: vec![vertex(9)],
             };
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -26632,6 +26689,7 @@ mod presentation_rows {
             vertices: vec![vertex(9)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -27737,6 +27795,7 @@ mod presentation_rows {
             },
         );
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -27851,6 +27910,7 @@ mod presentation_rows {
             },
         );
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -28773,6 +28833,7 @@ mod presentation_rows {
             vertices: Vec::new(),
         };
         let piece = |u, v| Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &plane,
             whole: false,
@@ -28854,6 +28915,7 @@ mod presentation_rows {
             vertices: Vec::new(),
         };
         let piece = |u, v| Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &plane,
             whole: false,
@@ -28941,6 +29003,7 @@ mod presentation_rows {
         };
         let read = |b: &Boundary, at: (f64, f64)| {
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &plane,
                 whole: false,
@@ -29099,6 +29162,7 @@ mod presentation_rows {
         v: (f64, f64),
     ) -> Piece<'a> {
         Piece {
+            toward: None,
             face: face(n),
             surface: &s.0,
             whole: false,
@@ -30644,6 +30708,7 @@ mod presentation_rows {
         // shared edge a cusp).
         let reach = Ball::holding(origin(), Point3::new(iv0(0.5), iv0(0.5), iv0(0.5)));
         let y = Piece {
+            toward: None,
             face: face(2),
             surface: &s,
             whole: false,
@@ -32448,6 +32513,7 @@ mod presentation_rows {
     ) -> Result<Presentation<'a>, Unpresented> {
         let near: Vec<VertexKey> = near.iter().map(|&n| vertex(n)).collect();
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: plane,
             whole: false,
@@ -32536,6 +32602,7 @@ mod presentation_rows {
             let ball = chart_ball(&plane, u, v);
             let local = Local::of(b, ball, band());
             let cell = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &plane,
                 whole: false,
@@ -33390,6 +33457,7 @@ mod presentation_rows {
             vertices: vec![vertex(2), vertex(3)],
         };
         let piece = |surface, boundary, (u, v), local, face| Piece {
+            toward: None,
             face,
             surface,
             whole: false,
@@ -33543,6 +33611,7 @@ mod presentation_rows {
         let (lf, bf) = real_local(&mut f, cf);
         let (lg, bg) = real_local(&mut g, cg);
         let piece = |boundary, (u, v): ((f64, f64), (f64, f64)), local, ball, n| Piece {
+            toward: None,
             face: face(n),
             surface: &plane,
             whole: false,
@@ -33637,6 +33706,7 @@ mod presentation_rows {
             let (local, ball) = real_local(&mut b, cell);
             assert_eq!(local.edges, held, "{what}: the cell's own boundary");
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &plane,
                 whole: false,
@@ -33841,6 +33911,7 @@ mod presentation_rows {
         let (local, ball) = real_local(&mut b, cell);
         let plane = segments(&[]).0;
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &plane,
             whole: false,
@@ -34078,6 +34149,7 @@ mod presentation_rows {
                     continue;
                 }
                 let piece = Piece {
+                    toward: None,
                     face: FaceKey::default(),
                     surface: &plane,
                     whole: false,
@@ -34270,6 +34342,7 @@ mod presentation_rows {
                 }
                 let shared: &[usize] = [&[][..], &[0], &[1]][(rng.unit() * 3.0) as usize];
                 let piece = Piece {
+                    toward: None,
                     face: FaceKey::default(),
                     surface: &plane,
                     whole: false,
@@ -34421,6 +34494,7 @@ mod presentation_rows {
         half: f64,
     ) -> Piece<'a> {
         Piece {
+            toward: None,
             face: FaceKey::default(),
             surface,
             whole: false,
@@ -34579,6 +34653,7 @@ mod presentation_rows {
         (u, v): ((f64, f64), (f64, f64)),
     ) -> Piece<'a> {
         Piece {
+            toward: None,
             face: face(1),
             surface,
             whole: false,
@@ -35167,6 +35242,7 @@ mod presentation_rows {
         let s = cylinder_through_origin();
         let wall = wall_through_vertex_1(Axis::U, [2, 3]);
         let piece = Piece {
+            toward: None,
             face: face(1),
             surface: &s,
             whole: false,
@@ -35310,6 +35386,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let x = Piece {
+            toward: None,
             face: face(1),
             surface: &s,
             whole: false,
@@ -35419,6 +35496,7 @@ mod presentation_rows {
             vertices: Vec::new(),
         });
         let piece = |b, (u, v): ((f64, f64), (f64, f64)), local, n| Piece {
+            toward: None,
             face: face(n),
             surface: &s,
             whole: false,
@@ -35497,6 +35575,7 @@ mod presentation_rows {
                 vertices: Vec::new(),
             });
             let piece = |b, (u, v): ((f64, f64), (f64, f64)), local, n| Piece {
+                toward: None,
                 face: face(n),
                 surface: &s,
                 whole: false,
@@ -35632,6 +35711,7 @@ mod presentation_rows {
             vertices: Vec::new(),
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -35678,6 +35758,7 @@ mod presentation_rows {
             vertices: Vec::new(),
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -35750,6 +35831,7 @@ mod presentation_rows {
             let local = Local::of(&b, chart_ball(&s, u, v), band());
             assert_eq!(local.edges, vec![0], "the rim is in reach of {u:?} × {v:?}");
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -35982,6 +36064,7 @@ mod presentation_rows {
         let disk_b = disk(0.7, x, true, geom_brep::FaceSense::ALONG);
         let pair = |twin: &Boundary| {
             let [a, b] = [(&disk_b, face(1)), (twin, face(2))].map(|(boundary, face)| Piece {
+                toward: None,
                 face,
                 surface: &s,
                 whole: false,
@@ -36150,6 +36233,7 @@ mod presentation_rows {
             disk(0.35, x, false, geom_brep::FaceSense::ALONG),
         );
         let piece = |boundary, face, (u, v)| Piece {
+            toward: None,
             face,
             surface: &s,
             whole: false,
@@ -36274,6 +36358,7 @@ mod presentation_rows {
             |b: &Boundary, edges: Vec<usize>, vertices: Vec<VertexKey>, near: &[usize], u, v| {
                 let local = Local { edges, vertices };
                 let piece = Piece {
+                    toward: None,
                     face: FaceKey::default(),
                     surface: &s,
                     whole: false,
@@ -36535,6 +36620,7 @@ mod presentation_rows {
         let s = floor();
         let local = Local { edges, vertices };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -36578,6 +36664,7 @@ mod presentation_rows {
     fn quarter_curve(b: &Boundary, local: &Local, u: (f64, f64), v: (f64, f64)) -> Curved {
         let s = floor();
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -36906,6 +36993,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface,
             whole,
@@ -37320,6 +37408,7 @@ mod presentation_rows {
                 vertices: vec![vertex(1)],
             };
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -37396,6 +37485,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -37478,6 +37568,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface,
             whole: false,
@@ -38272,6 +38363,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -38419,6 +38511,7 @@ mod presentation_rows {
                 vertices: vec![vertex(1)],
             };
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -39330,6 +39423,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -39517,6 +39611,7 @@ mod presentation_rows {
         n: u64,
     ) -> Piece<'a> {
         Piece {
+            toward: None,
             face: face(n),
             surface: s,
             whole: false,
@@ -40493,6 +40588,7 @@ mod presentation_rows {
         let cyl = cylinder();
         let on_cylinder = |b: &Boundary| {
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &cyl,
                 whole: false,
@@ -40640,6 +40736,7 @@ mod presentation_rows {
         let mut asked = 0;
         for (hx, hy) in [(0.02, 0.15), (0.15, 0.02), (0.01, 0.3)] {
             let cell = |b, n, h: f64| Piece {
+                toward: None,
                 face: face(n),
                 surface: &s,
                 whole: false,
@@ -40713,6 +40810,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -40961,6 +41059,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -41528,6 +41627,7 @@ mod presentation_rows {
                          inside: &dyn Fn(f64, f64) -> bool,
                          what: &str| {
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -41781,6 +41881,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -41819,6 +41920,7 @@ mod presentation_rows {
         };
         let both = |b: &Boundary| {
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -42001,6 +42103,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -42134,6 +42237,7 @@ mod presentation_rows {
                 vertices: vec![vertex(3)],
             };
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -42168,6 +42272,7 @@ mod presentation_rows {
             vertices: vec![vertex(3)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -42359,6 +42464,7 @@ mod presentation_rows {
             vertices: vec![vertex(3)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: s,
             whole: false,
@@ -42647,6 +42753,7 @@ mod presentation_rows {
                 vertices: vec![vertex(1), vertex(3)],
             };
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -42755,6 +42862,7 @@ mod presentation_rows {
             vertices: vec![vertex(3)],
         };
         let piece = |(u, v)| Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: s,
             whole: false,
@@ -43103,6 +43211,7 @@ mod presentation_rows {
             vertices: vec![vertex(3)],
         };
         let piece = |b, u| Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -43199,6 +43308,7 @@ mod presentation_rows {
         .with_singular(&[vertex(1)]);
         let read = |b: &Boundary, u: (f64, f64), local: Local| {
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &fan,
                 whole: true,
@@ -43283,6 +43393,7 @@ mod presentation_rows {
                 core::iter::successors(Some(0.07), |w| Some(w * 0.5)).take_while(|w| *w > 1e-14);
             for w in widths {
                 let piece = Piece {
+                    toward: None,
                     face: FaceKey::default(),
                     surface: &s,
                     whole: false,
@@ -43330,6 +43441,7 @@ mod presentation_rows {
             vertices: vec![vertex(3)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -43373,6 +43485,7 @@ mod presentation_rows {
                 vertices: vec![vertex(3)],
             };
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -43433,6 +43546,7 @@ mod presentation_rows {
         };
         let at_pole = |u: (f64, f64)| {
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -43500,6 +43614,7 @@ mod presentation_rows {
                 vertices: vec![vertex(3)],
             };
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -43568,6 +43683,7 @@ mod presentation_rows {
             vertices: vec![vertex(3)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -43656,6 +43772,7 @@ mod presentation_rows {
             vertices: vec![vertex(3)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -43934,6 +44051,7 @@ mod presentation_rows {
                 vertices: vec![vertex(9)],
             };
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -43969,6 +44087,7 @@ mod presentation_rows {
             vertices: vec![vertex(9)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -44072,6 +44191,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let [a, c] = [(&b, face(1)), (&twin, face(2))].map(|(boundary, face)| Piece {
+            toward: None,
             face,
             surface: &s,
             whole: false,
@@ -44186,6 +44306,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -44595,6 +44716,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -44930,6 +45052,7 @@ mod presentation_rows {
             vertices: holds,
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -45239,6 +45362,7 @@ mod presentation_rows {
             vertices: holds.to_vec(),
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -45695,6 +45819,7 @@ mod presentation_rows {
                 vertices: vec![vertex(1)],
             };
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -45860,6 +45985,7 @@ mod presentation_rows {
                 )
             };
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -45965,6 +46091,7 @@ mod presentation_rows {
             vertices: vec![vertex(1), vertex(3)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -46060,6 +46187,7 @@ mod presentation_rows {
                 vertices: holds,
             };
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -46167,6 +46295,7 @@ mod presentation_rows {
             vertices: ends.clone(),
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -46468,6 +46597,7 @@ mod presentation_rows {
                 vertices: ends.clone(),
             };
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -47319,6 +47449,7 @@ mod presentation_rows {
             vertices: Vec::new(),
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -47506,6 +47637,7 @@ mod presentation_rows {
         (u, v): ((f64, f64), (f64, f64)),
     ) -> Piece<'a> {
         Piece {
+            toward: None,
             face: face(n),
             surface: s,
             whole: false,
@@ -48359,6 +48491,7 @@ mod presentation_rows {
             vertices: vec![vertex(3)],
         };
         let cap = Piece {
+            toward: None,
             face: face(1),
             surface: &sphere,
             whole: false,
@@ -49021,6 +49154,7 @@ mod presentation_rows {
                 vertices: vec![vertex(1), vertex(2)],
             };
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -49120,6 +49254,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -49195,6 +49330,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -49270,6 +49406,7 @@ mod presentation_rows {
             .iter()
             .filter_map(|&(u, v)| {
                 let piece = Piece {
+                    toward: None,
                     face: FaceKey::default(),
                     surface: &s,
                     whole: false,
@@ -49368,6 +49505,187 @@ mod presentation_rows {
         assert!(
             !presented_beside(&b, &BESIDE_CELLS).is_empty(),
             "small cells read it alone"
+        );
+    }
+
+    /// **A cylinder face over `u ∈ [−1, 1]` above the curve
+    /// `v = 0.2·sin u`** (edge 0, vertices 1 and 2), with the wall
+    /// `v = c + k·cos u` (edge 1, vertices 3 and 4, over `u ∈ [0, 0.6]`).
+    /// Each is a plane's section of [`cylinder`], an ellipse carried as
+    /// itself, so a ball reads its distance from either.
+    fn toward_face(c: f64, k: f64) -> Boundary {
+        let size = |a: f64| geom_core::Size::fixture(iv0(a));
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let n = 1.04_f64.sqrt();
+        let over =
+            |key: u64, ends: [u64; 2], h: Harmonic, carrier: Curve3<Interval>, t: (f64, f64)| Rim {
+                arc: Some((carrier, (iv0(t.0), iv0(t.1)))),
+                ..harmonic_rim(key, ends, h, t)
+            };
+        let curve = over(
+            10,
+            [1, 2],
+            harmonic([0.0, 0.0], 1.0, (0.0, 0.2, 0.0)),
+            Curve3::ellipse(
+                origin(),
+                v3(0.0, -0.2 / n, 1.0 / n),
+                size(1.0),
+                size(n),
+                v3(1.0, 0.0, 0.0),
+            )
+            .unwrap(),
+            (-1.0, 1.0),
+        );
+        let m = (1.0 + k * k).sqrt();
+        let wall = over(
+            11,
+            [3, 4],
+            harmonic([0.0, c], 1.0, (k, 0.0, 0.0)),
+            Curve3::ellipse(
+                Point3::new(iv0(0.0), iv0(0.0), iv0(c)),
+                v3(-k / m, 0.0, 1.0 / m),
+                size(m),
+                size(1.0),
+                v3(1.0 / m, 0.0, k / m),
+            )
+            .unwrap(),
+            (0.0, 0.6),
+        );
+        Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: geom_brep::FaceSense::ALONG,
+            edges: vec![curve, wall],
+            vertices: BTreeMap::from([
+                (vertex(1), on_cyl(-1.0, 0.2 * (-1.0_f64).sin())),
+                (vertex(2), on_cyl(1.0, 0.2 * 1.0_f64.sin())),
+                (vertex(3), on_cyl(0.0, c + k)),
+                (vertex(4), on_cyl(0.6, c + k * 0.6_f64.cos())),
+            ]),
+            extent: Some([(-1.2, 1.2), (-0.5, 1.0)]),
+            outer: None,
+            facts: None,
+        }
+        .with_runs()
+    }
+
+    /// [`toward_face`]'s cell `(0.25, 0.35) × (0.12, 0.15)`, which reaches
+    /// neither edge, presented toward edge 0.
+    fn presented_toward_curve(b: &Boundary) -> Read {
+        let s = cylinder();
+        let local = Local::default();
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: b,
+            u: (0.25, 0.35),
+            v: (0.12, 0.15),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+            toward: Some(0),
+        };
+        let got = present_chart(&piece, &[0], &[], band());
+        let curve = matches!(&got, Ok(Presentation::Of(q)) if matches!(q.zero, Zero::Curve(..)));
+        let read = read(got);
+        assert!(
+            curve || !matches!(read, Read::Of(..)),
+            "presented toward the curve, a rectangle has it for its zero: {read:?}"
+        );
+        read
+    }
+
+    /// **A wall crossing the curve a piece is presented toward, inside
+    /// the region grown to it, is never presented**: [`toward_face`]'s
+    /// wall `v = cos 0.3 + 0.2·sin 0.3 − cos u` crosses the curve at
+    /// `u = 0.3`, inside the columns of a cell above the curve that
+    /// reaches neither, and lies under it in `R` short of the crossing.
+    /// Presented toward the curve, the cell grows to `R` over its columns
+    /// down to the curve, which holds the crossing, so the face's side of
+    /// the curve in `R` is not known and nothing is presented. The
+    /// control, the wall `v = 0.5 − 0.3·cos u` clear above `R`, is
+    /// presented by the curve over `R`. Red if `R`'s boundary is not read
+    /// afresh when `R` grew past the cell, whose own local boundary holds
+    /// neither edge.
+    #[test]
+    fn a_wall_crossing_the_curve_inside_the_region_grown_toward_it_is_never_presented() {
+        let clear = presented_toward_curve(&toward_face(0.5, -0.3));
+        assert!(
+            matches!(clear, Read::Of((u0, u1), (v0, v1))
+                if u0 <= 0.25 && 0.35 <= u1 && v0 < 0.06 && 0.15 <= v1),
+            "the control is presented over R, the cell grown down to the curve: {clear:?}"
+        );
+        let crossing = 0.3_f64.cos() + 0.2 * 0.3_f64.sin();
+        let crossed = presented_toward_curve(&toward_face(crossing, -1.0));
+        assert_eq!(
+            crossed,
+            Read::Local,
+            "a wall crossing the curve in R leaves the cell unpresented, for a smaller cell"
+        );
+    }
+
+    /// **A plane piece presented toward a curved shared edge it does not
+    /// reach reads the edge as its wall** ([`present_plane`]): the quarter
+    /// disc's cell `(0.6, 0.62)²`, about `0.13` inside the arc and far
+    /// from both lines, with no boundary in its own reach. Presented
+    /// toward the arc, it is read by the arc, its zero, over `R` grown
+    /// out to it. Red if the plane's walls are its local boundary alone.
+    #[test]
+    fn a_plane_piece_presented_toward_a_curved_edge_is_read_by_it() {
+        let b = quarter(
+            segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)),
+            vec![segment(21, [2, 3], (0.0, 1.0), (0.0, 0.0))],
+        );
+        let s = floor();
+        let local = Local::default();
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u: (0.6, 0.62),
+            v: (0.6, 0.62),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+            toward: Some(0),
+        };
+        let got = present_plane(&piece, &[0], &[], band());
+        assert!(
+            matches!(&got, Ok(Presentation::Of(q))
+                if matches!(q.zero, Zero::Curve(..)) && (q.x.1 > 0.62 || q.y.1 > 0.62)),
+            "read by the arc over R grown out to it: {:?}",
+            read(got)
+        );
+    }
+
+    /// **A chart piece presented toward an iso line edge it does not reach
+    /// reads the line as its wall** ([`present_chart_in`]'s line loop):
+    /// the half band's cell `(4.0, 4.1) × (0.9, 0.96)`, `0.04` under its
+    /// top line `v = 1` (edge 1), less than the cell is tall, and no boundary
+    /// in its own reach. Presented toward the line, the rectangle is
+    /// widened to it. Red if the line loop reads the local boundary alone.
+    #[test]
+    fn a_chart_piece_presented_toward_an_iso_line_is_widened_to_it() {
+        let b = half_band((core::f64::consts::PI, TURN));
+        let s = cylinder();
+        let local = Local::default();
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u: (4.0, 4.1),
+            v: (0.9, 0.96),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+            toward: Some(1),
+        };
+        assert_eq!(
+            read(present_chart(&piece, &[1], &[], band())),
+            Read::Of((4.0, 4.1), (0.9, 1.0)),
+            "the rectangle reaches the line"
         );
     }
 
@@ -49580,6 +49898,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let piece = |surface, boundary, (u, v): ((f64, f64), (f64, f64)), face| Piece {
+            toward: None,
             face,
             surface,
             whole: false,
@@ -50041,6 +50360,7 @@ mod presentation_rows {
             vertices: Vec::new(),
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: s,
             whole: false,
@@ -50111,6 +50431,7 @@ mod presentation_rows {
             vertices: Vec::new(),
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -50401,6 +50722,7 @@ mod presentation_rows {
             vertices: Vec::new(),
         };
         let piece = |surface, boundary| Piece {
+            toward: None,
             face: FaceKey::default(),
             surface,
             whole: false,
@@ -51619,6 +51941,7 @@ mod presentation_rows {
             vertices: Vec::new(),
         };
         let piece = |surface, boundary| Piece {
+            toward: None,
             face: FaceKey::default(),
             surface,
             whole: false,
@@ -52515,6 +52838,7 @@ mod presentation_rows {
         (u, v): ((f64, f64), (f64, f64)),
     ) -> Result<Presentation<'a>, Unpresented> {
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface,
             whole: false,
@@ -52845,6 +53169,7 @@ mod presentation_rows {
             vertices: Vec::new(),
         };
         let piece = |surface, boundary, (u, v): ((f64, f64), (f64, f64)), face| Piece {
+            toward: None,
             face,
             surface,
             whole: false,
@@ -53866,6 +54191,7 @@ mod presentation_rows {
     /// The piece of [`notch_corner`]'s cell at the vertex.
     fn notch_piece<'a>(s: &'a Surface<Interval>, b: &'a Boundary, local: &'a Local) -> Piece<'a> {
         Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: s,
             whole: false,
@@ -54193,6 +54519,7 @@ mod presentation_rows {
         let (u, v) = (fat::ye().atan2(fat::W), fat::tv());
         let (d, w) = (0.01, 0.001);
         let x = Piece {
+            toward: None,
             face: face(1),
             surface: &s,
             whole: false,
@@ -54203,6 +54530,7 @@ mod presentation_rows {
             ball: Ball::holding(origin(), origin()),
         };
         let y = Piece {
+            toward: None,
             face: face(2),
             surface: &plane,
             whole: false,
@@ -54273,6 +54601,7 @@ mod presentation_rows {
             b.vertices.insert(vertex(1), at);
             pb.vertices.insert(vertex(1), at);
             let x = Piece {
+                toward: None,
                 face: face(1),
                 surface: &s,
                 whole: false,
@@ -54283,6 +54612,7 @@ mod presentation_rows {
                 ball: Ball::holding(origin(), origin()),
             };
             let y = Piece {
+                toward: None,
                 face: face(2),
                 surface: &plane,
                 whole: false,
@@ -54686,6 +55016,7 @@ mod presentation_rows {
                 vertices: Vec::new(),
             };
             let piece = |surface, boundary, (u, v): ((f64, f64), (f64, f64)), face| Piece {
+                toward: None,
                 face,
                 surface,
                 whole: false,
@@ -54813,6 +55144,7 @@ mod presentation_rows {
             vertices: Vec::new(),
         };
         let piece = |boundary, face| Piece {
+            toward: None,
             face,
             surface: &s,
             whole: false,
@@ -54997,6 +55329,7 @@ mod presentation_rows {
         };
         let vacuous = |b: &Boundary, v| {
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &plane,
                 whole: false,
@@ -55088,6 +55421,7 @@ mod presentation_rows {
             v: (f64, f64),
         ) -> Box<Presented<'a>> {
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: s,
                 whole: false,
@@ -55312,6 +55646,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let piece = |face, surface, boundary, u, v| Piece {
+            toward: None,
             face,
             surface,
             whole: false,
@@ -55381,6 +55716,7 @@ mod presentation_rows {
                 vertices: vec![vertex(1)],
             };
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -55557,6 +55893,7 @@ mod presentation_rows {
             .insert(vertex(2), Point3::new(iv0(1.0), iv0(0.0), iv0(0.0)));
         let local = only_edge();
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -55626,6 +55963,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -55742,6 +56080,7 @@ mod presentation_rows {
         let ball = chart_ball(&s, u, v);
         let local = Local::of(&b, ball, band());
         let piece = Piece {
+            toward: None,
             face: face(1),
             surface: &s,
             whole: false,
@@ -55772,6 +56111,7 @@ mod presentation_rows {
         let ball = chart_ball(&s, u, v);
         let local = Local::of(&b, ball, band());
         let piece = Piece {
+            toward: None,
             face: face(1),
             surface: &s,
             whole: false,
@@ -55811,6 +56151,7 @@ mod presentation_rows {
         let ball = chart_ball(&s, u, v);
         let local = Local::of(&b, ball, band());
         let piece = Piece {
+            toward: None,
             face: face(1),
             surface: &s,
             whole: false,
@@ -56050,6 +56391,7 @@ mod presentation_rows {
         let ball = chart_ball(&s, u, v);
         let local = Local::of(b, ball, band());
         let piece = Piece {
+            toward: None,
             face: face(1),
             surface: &s,
             whole: false,
@@ -56168,6 +56510,7 @@ mod presentation_rows {
         let ball = chart_ball(&s, u, v);
         let local = Local::of(b, ball, band());
         let piece = Piece {
+            toward: None,
             face: face(1),
             surface: &s,
             whole: false,
@@ -57811,6 +58154,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -58032,6 +58376,7 @@ mod presentation_rows {
                 ((0.97, 1.01), (0.45, 0.51))
             };
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole,
@@ -58182,6 +58527,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let piece = |face: FaceKey, surface, boundary, u, v, local| Piece {
+            toward: None,
             face,
             surface,
             whole: false,
@@ -58348,6 +58694,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &cone,
             whole: false,
@@ -58513,6 +58860,7 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let piece = |face: FaceKey, surface, boundary, u, v, local| Piece {
+            toward: None,
             face,
             surface,
             whole: false,
@@ -59346,6 +59694,7 @@ mod presentation_rows {
         (u, v): ((f64, f64), (f64, f64)),
     ) -> Piece<'a> {
         Piece {
+            toward: None,
             face: face(n),
             surface: s,
             whole: false,
@@ -60567,6 +60916,7 @@ mod posed_rows {
     ) -> Result<Posed, Unpresented> {
         let (local, ball) = reach(surface, b, cell);
         let piece = Piece {
+            toward: None,
             face: face(1),
             surface,
             whole: false,
@@ -60604,6 +60954,7 @@ mod posed_rows {
     ) -> (usize, bool, bool) {
         let (local, ball) = reach(surface, b, cell);
         let piece = Piece {
+            toward: None,
             face: face(1),
             surface,
             whole: false,
@@ -60823,6 +61174,7 @@ mod posed_rows {
         let read = |cell: ((f64, f64), (f64, f64))| {
             let (local, ball) = reach(&s, &b, cell);
             let piece = Piece {
+                toward: None,
                 face: face(1),
                 surface: &s,
                 whole: false,
@@ -60940,6 +61292,7 @@ mod posed_rows {
             .filter(|v| local.vertices.contains(v))
             .collect();
         let piece = Piece {
+            toward: None,
             face: face(1),
             surface: &s,
             whole: false,
@@ -61255,6 +61608,7 @@ mod posed_rows {
         for cell in cells {
             let (local, ball) = reach(&s, &b, cell);
             let piece = Piece {
+                toward: None,
                 face: face(1),
                 surface: &s,
                 whole: false,
@@ -61425,6 +61779,7 @@ mod posed_rows {
             let (lf, ballf) = reach(&sf, bf, (fu, fv));
             let (lg, ballg) = reach(&sg, &bg, (gu, gv));
             let piece = |surface, boundary, u, v, local, ball| Piece {
+                toward: None,
                 face: face(1),
                 surface,
                 whole: false,
@@ -61499,6 +61854,7 @@ mod posed_rows {
         let cell = ((1.15, 1.28), (0.6, 0.66));
         let (local, ball) = reach(&s, &b, cell);
         let piece = Piece {
+            toward: None,
             face: face(1),
             surface: &s,
             whole: false,
@@ -61553,6 +61909,7 @@ mod posed_rows {
             vertices: Vec::new(),
         };
         let piece = Piece {
+            toward: None,
             face: face(1),
             surface: &s,
             whole: false,
@@ -61854,6 +62211,7 @@ mod posed_rows {
             vertices: Vec::new(),
         };
         let piece = Piece {
+            toward: None,
             face: face(1),
             surface: &s,
             whole: false,
@@ -62217,6 +62575,7 @@ mod posed_rows {
         let (s, cell) = (sphere(), ((1.29, 1.34), (-0.03, 0.03)));
         let (local, ball) = reach(&s, &b, cell);
         let piece = Piece {
+            toward: None,
             face: face(1),
             surface: &s,
             whole: false,
@@ -63090,6 +63449,7 @@ mod margin_rows {
             local: &'a Local,
         ) -> Piece<'a> {
             Piece {
+                toward: None,
                 face: key(face),
                 surface,
                 whole: false,
@@ -63198,6 +63558,7 @@ mod margin_reach_rows {
         (u, v): ((f64, f64), (f64, f64)),
     ) -> Piece<'a> {
         Piece {
+            toward: None,
             face: key(face),
             surface,
             whole: false,
@@ -65129,6 +65490,7 @@ mod focal_rows {
             },
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &s,
             whole: false,
@@ -65431,6 +65793,7 @@ mod focal_rows {
         let (px, py) = (rho * corner.0.cos(), rho * corner.0.sin());
         let got = certify_pair(
             &Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -65441,6 +65804,7 @@ mod focal_rows {
                 ball: Ball::holding(origin(), origin()),
             },
             &Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &floor,
                 whole: false,
@@ -65629,6 +65993,7 @@ mod focal_rows {
                 vertices: vec![vertex(1), vertex(3)],
             };
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -67083,6 +67448,7 @@ mod tied_rows {
         let (w, b) = (wall(), bore(v3(1.0, 0.0, 0.0), 1.0));
         let (boundary, local) = (Boundary::default(), Local::default());
         let cell = |surface| Piece {
+            toward: None,
             face: FaceKey::default(),
             surface,
             whole: false,
@@ -67165,6 +67531,7 @@ mod tied_rows {
         let (b, w) = (bore(v3(1.0, 0.0, 0.0), 1.0), plane(a, v3(0.0, 0.0, 1.0)));
         let (boundary, local) = (Boundary::default(), Local::default());
         let cell = |surface| Piece {
+            toward: None,
             face: FaceKey::default(),
             surface,
             whole: false,
@@ -67521,6 +67888,7 @@ mod tied_rows {
                 ..Boundary::default()
             };
             let cell = |surface, boundary| Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface,
                 whole: false,
@@ -67599,6 +67967,7 @@ mod tied_rows {
     fn implicit_of_cylinder(surface: &Surface<Interval>) -> Implicit {
         let (boundary, local) = (Boundary::default(), Local::default());
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface,
             whole: false,
@@ -68262,6 +68631,7 @@ mod lens_reading_rows {
             facts: Some(facts),
         }));
         Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: xy_plane(),
             whole: false,
@@ -68515,6 +68885,7 @@ mod lens_reading_rows {
             vertices: vec![key(11), key(12)],
         };
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface: &surface,
             whole: false,
@@ -68880,6 +69251,7 @@ mod lens_reading_rows {
             }),
         }));
         Piece {
+            toward: None,
             face: FaceKey::default(),
             surface,
             whole: false,
@@ -70728,6 +71100,7 @@ mod crease_rows {
                 corners: Vec::new(),
             };
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -70757,6 +71130,7 @@ mod crease_rows {
                 corners: Vec::new(),
             };
             let piece = Piece {
+                toward: None,
                 face: FaceKey::default(),
                 surface: &s,
                 whole: false,
@@ -71841,6 +72215,7 @@ mod torus_carrier_rows {
     fn piece_on<R>(surface: &Surface<Interval>, f: impl FnOnce(&Piece<'_>) -> R) -> R {
         let (b, local) = (Boundary::default(), Local::default());
         let piece = Piece {
+            toward: None,
             face: FaceKey::default(),
             surface,
             whole: false,
