@@ -5056,3 +5056,13 @@ Both sessions are archived.
 - The third stop is check 7's `positive_volume_exact`, now 31 first escalations. The plain-`Interval` re-derivation reads each face about a corner that moves with the box, and lifts each flux to a bare interval before summing. It reads `[−1.80, 4.72]` against a true `[1.29, 1.64]`; the planes carry 17.2 of the 19.56 width.
 - The lane stopped rather than choose what certifies check 7 at a box scalar, since that changes it for every box-scalar body. I take it as a fork.
 - Draw at 06:49:12Z, bytes 111, 242: two designers, record `analysis/design-fork/check-7-volume-over-a-box`. The brief, `probe/briefs/designer-check-7-volume-over-a-box.md` @ 910f212c83, gives the problem only, without the lane's options or prototype. The implementer holds.
+
+## 2026-12-21 07:05 — Check 7's fork decided without Ev; the plate lane builds it
+- Both designers agree in their first reports (A 06:57Z, B 07:00Z; record `analysis/design-fork/check-7-volume-over-a-box`).
+- The decision: at an enclosing scalar (`Interval`, `Sym<Interval>`), check 7 reads the role walk's own sum at that scalar through its ordinary sign read, which at `Sym<Interval>` is the read door. The interval re-derivation certifies only at scalars that round (`f64`, `Sym<f64>`), as PRs 3844 and 3977 built it.
+- Why no ratified text changes: E12, as amended by Ev's PRs 7852 and 8421, already forbids reading a bracket of a box value as the only read, and `QuadLane::lift` over a box is one. PR 7344's soundness argument for walked curved faces is not specific to curved faces. The last sentence of `[geom-brep.face-anchored.plane]` narrows to scalars that round, a re-wording that lands with the code.
+- Both designers rejected the framing as a new fork: it is the parked third question of `check-7s-volume-reading-is-loose-over-a-box`, and an instance of READREACH's bracket-reads row. Not a design-fork row (rule 1).
+- Open, decided by measurement: whether to meet the walk with the re-derivation at an enclosing scalar. The mutant runs across the slow sets at three ε.
+- One premise to check first: whether the plate's 31 stops are refused finishes, or finishes that passed by aimed rays while the drive bisects on a logged escalation. The latter is a second defect, to be filed.
+- Brief: `probe/briefs/plate-check-7-decided.md` @ 4787c88d63, sent to the plate lane. Both designers are archived.
+- **Review tier, logged before the draw: dual, letter H.** PR 9719 changes what certifies check 7 for every body at an enclosing scalar, and touches profile containment and the symbolic decision read.
