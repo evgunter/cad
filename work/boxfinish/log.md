@@ -5077,3 +5077,11 @@ Both sessions are archived.
 - d3, the implementer's call that `ThinInBand`, `Unbuilt` and typed `Region` are named only on an escalation, is accepted. `ThinInBand` is proved by `thin_overlap`. For the other two, silence rests on arm 2's and arm 1's completeness, as on main. The lane states that argument and files the residue as a P2 row.
 - d5: the census panics (`held.check`, `held_on_carrier` Indeterminate) on 2 of 1,200 posed bodies. To be filed as a P1 row after a run on main.
 - Brief `probe/briefs/fix2-same-side-overlap-undecided.md` @ 00dafbbc22. The orchestrator reads the delta; the reviewer holds.
+
+## 2026-12-21 08:30 — The plate's measurements: the name ruled; the parting is held for a trace
+- M-B: the premise holds. All 31 leaves end `NotFinished{OrientationUndecided{reading: Volume}}`, so check 7 refuses and there is no second defect.
+- M-A, partial (runners died in editor-core): the mutant stops at "anything else turns red".
+  1. A leaf at `Sym<Interval>` recorded check 7 under the walk's name while its `f64` witness recorded `positive_volume_exact`, so drives parted on the name alone. My brief had said an enclosing scalar reads under the walk names, and that was wrong. Ruled: `positive_volume_exact` names check 7's certified sign at every certifying scalar, whichever read certifies it. A record names the predicate, not the method.
+  2. Deciding the volume unmasks a latent parting at the subtract in the tilted-cut family, which a row's doc already attributes to ATTEMPTS' pair walk. One row goes from certified 16 to 0, and no verdict flips. Held: the lane traces each row under the name fix before I rule whether BOXFINISH takes the pair-walk row first.
+  3. A filleted-box pin now reads `Ok(Outer)`.
+- The draft build certifies the plate whole with the switch on and off (certified 1, splits 0). The drum reads [1.741, 2.422], as the designers predicted.
