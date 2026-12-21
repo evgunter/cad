@@ -293,8 +293,8 @@ plane face whose edge is a line (`strip_rect`). These are cylinders
 and ellipse arcs, so it returns `None`.
 
 **Outcome: stopped.** This is
-`work/embed/a-curved-pair-parting-within-two-bands-of-a-shared-edge-is-not-read-on-the-strip`
-(EMBED, P2). These 12 are the first measured body for that row, which
+`work/embedchart/a-curved-pair-parting-within-two-bands-of-a-shared-edge-is-not-read-on-the-strip`
+(then EMBED's, P2; moved and closed by PR 9676). These 12 are the first measured body for that row, which
 had none. Its note on what a curved strip needs, "the copy nearest the
 cell on a periodic axis", is this case: the arc the cell lies beside is
 on the far copy of `6v3`'s seam. EMBED is active, so the evidence stays
@@ -329,7 +329,7 @@ main `51b3e7aa0e` before and with the branch after, ask by ask:
 
 No `Crosses` and no `Budget` refusal moved. Of cause A's 12, 10 are
 read there. The 2 left (`7v3 × 8v3` at `22v1`, `4v1 × 10v9` at `25v1`,
-both `A ∖ B` turned or mirrored) hold on main `bd01af7b21`:
+both `A ∖ B` turned or mirrored) hold on main `bd01af7b21` plus this branch:
 with PR 9629's cylinder walk windows and the strip, the seam test reads
 56 E and the oblique seam test 56 E, so cause A is read whole. They
 were not traced. On that main the rod's 6 and the slanted bores' 5

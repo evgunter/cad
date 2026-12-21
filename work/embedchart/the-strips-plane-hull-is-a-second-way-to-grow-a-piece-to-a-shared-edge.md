@@ -37,3 +37,34 @@ readers of a piece's walls: a sphere piece's poses (`present_posed`,
 does not read as a coordinate line is read on the stored chart alone.
 That only misses a certificate (a reading without the edge is the
 cell's own reading). No body is known to need it.
+
+## From the review of PR 9676 (2026-12-21)
+
+Citations are at PR 9676's head, `crates/topo/src/injective.rs`:
+`strip` :2015, `strip_rect` :2056, `Piece::walls` :1496.
+
+**Readers of `local.edges` that ignore `toward`.** Each reads the cell's
+own reach alone, so a piece presented toward an edge is read there as
+its cell. Each is a missed certificate at worst, never a false one,
+since the strip keeps only `Certified`:
+- `plane_part_corners` (:4586, :4591): the plane part reading;
+- `unplaced_line` (:5254): a line in reach with no place at any depth;
+- `poses_of` (:7451): the sphere's poses, as above;
+- `strip_empty` (:18172);
+- `needs_smaller` (:21617): a shared edge in reach presented with no zero.
+
+**A curved shared edge that is a coordinate line on one face** (a
+circle on a cylinder or a cone, a latitude on a sphere) is no chart
+wall there, so a piece presented toward it is read by
+`present_chart_in`'s line loop (:6626), which widens the rectangle to
+the line only where the gap is no wider than the cell. It is never
+grown to the edge as `present_curved` grows a curve. Reviewer A's
+MINOR-3. The one rule asked for above would cover it.
+
+**Pinned by nothing.**
+- `Piece::walls`' dedupe (:1499, `!walls.contains(&i)`): removing it
+  leaves every row green, as a wall read twice reads the same.
+- The mutant that skips re-reading `Local` over a grown `R`
+  (`graph_read`) is red on one row only, the presentation row
+  `injective::presentation_rows::a_wall_crossing_the_curve_inside_the_region_grown_toward_it_is_never_presented`;
+  no pair or body row reaches it.

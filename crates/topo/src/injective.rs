@@ -48573,9 +48573,73 @@ mod presentation_rows {
         );
         let crossing = 0.3_f64.cos() + 0.2 * 0.3_f64.sin();
         let crossed = presented_toward_curve(&toward_face(crossing, -1.0));
+        assert_eq!(
+            crossed,
+            Read::Local,
+            "a wall crossing the curve in R leaves the cell unpresented, for a smaller cell"
+        );
+    }
+
+    /// **A plane piece presented toward a curved shared edge it does not
+    /// reach reads the edge as its wall** ([`present_plane`]): the quarter
+    /// disc's cell `(0.6, 0.62)²`, about `0.13` inside the arc and far
+    /// from both lines, with no boundary in its own reach. Presented
+    /// toward the arc, it is read by the arc, its zero, over `R` grown
+    /// out to it. Red if the plane's walls are its local boundary alone.
+    #[test]
+    fn a_plane_piece_presented_toward_a_curved_edge_is_read_by_it() {
+        let b = quarter(
+            segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)),
+            vec![segment(21, [2, 3], (0.0, 1.0), (0.0, 0.0))],
+        );
+        let s = floor();
+        let local = Local::default();
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u: (0.6, 0.62),
+            v: (0.6, 0.62),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+            toward: Some(0),
+        };
+        let got = present_plane(&piece, &[0], &[], band());
         assert!(
-            !matches!(crossed, Read::Of(..) | Read::Pair(..) | Read::Vacuous),
-            "a wall crossing the curve in R leaves the cell unpresented: {crossed:?}"
+            matches!(&got, Ok(Presentation::Of(q))
+                if matches!(q.zero, Zero::Curve(..)) && (q.x.1 > 0.62 || q.y.1 > 0.62)),
+            "read by the arc over R grown out to it: {:?}",
+            read(got)
+        );
+    }
+
+    /// **A chart piece presented toward an iso line edge it does not reach
+    /// reads the line as its wall** ([`present_chart_in`]'s line loop):
+    /// the half band's cell `(4.0, 4.1) × (0.9, 0.96)`, `0.04` under its
+    /// top line `v = 1` (edge 1), less than the cell is tall, and no boundary
+    /// in its own reach. Presented toward the line, the rectangle is
+    /// widened to it. Red if the line loop reads the local boundary alone.
+    #[test]
+    fn a_chart_piece_presented_toward_an_iso_line_is_widened_to_it() {
+        let b = half_band((core::f64::consts::PI, TURN));
+        let s = cylinder();
+        let local = Local::default();
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u: (4.0, 4.1),
+            v: (0.9, 0.96),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+            toward: Some(1),
+        };
+        assert_eq!(
+            read(present_chart(&piece, &[1], &[], band())),
+            Read::Of((4.0, 4.1), (0.9, 1.0)),
+            "the rectangle reaches the line"
         );
     }
 

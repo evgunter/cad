@@ -62,6 +62,6 @@ everything the region reaches. The plane hull for a line edge
 Through the census door (main `51b3e7aa0e`, `f64`), the seam test goes
 from 48 `Embedded` and 8 refused to 54 and 2, and the oblique seam test
 from 52 and 4 to 56 and 0; no `Crosses` or `Budget` refusal moved. The
-two asks left hold on later main, with PR 9629's walk windows (56 and
-56), and the seam witness's `A ∖ B` holds in all five poses at both
+two asks left hold on main `bd01af7b21` plus this branch, with PR
+9629's walk windows (56 and 56); main alone refuses in all five poses, and the seam witness's `A ∖ B` holds in all five poses at both
 scalars (`crates/sweep/tests/a_curved_pair_parting_beside_a_shared_arc.rs`).
