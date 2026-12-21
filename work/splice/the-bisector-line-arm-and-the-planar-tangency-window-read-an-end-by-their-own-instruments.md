@@ -2,11 +2,13 @@
 id: the-bisector-line-arm-and-the-planar-tangency-window-read-an-end-by-their-own-instruments
 kind: issue
 title: factored_crossing's line arm and the planar lane's end_owned_tangencies each read what an end owns by an instrument of their own
-status: open
+status: closed
+pr: 9688
+branch: splice/one-owner-of-an-end
 opened: 2026-12-02
 priority: P1
 cost: M
-design: true
+closed: 2026-12-21
 ---
 
 
@@ -29,3 +31,12 @@ Found in the review of PR 7920 (`one-end-rule-for-every-lane`) and by its fix pa
 ## What to decide
 
 Whether each reads `place_root` and the one guard, or stays as the reading of the windows the certificate leaves, with that stated at its site. Both files are shared ground (`python3 scripts/work.py territory --files -`).
+
+## Closed
+
+PR 9688 (`one-owner-of-an-end`), 2026-12-21. Neither reader keeps an instrument of its own. What an end owns is `Span::place_root`'s answer through `cross`, and whether its vertex lies on the object is the vertex rows'. One check, `curve_face::ends_agree`, holds the two against each other, in both directions and for every carrier kind. A disagreement refuses typed on the carrier's end: `Escalated` in the band's gap, `Contradiction` past it.
+
+- **The bisector line arm.** `factored_crossing::plane_reads` takes `cross`'s answer as the rule gives it. `Inside` is a crossing to land. `End` and `Joined` are that end's meeting and go to the endpoint posture. `own_place` and the line branch that decided ownership are gone. `plane_side` and the straddle test survive only as agreement checks. The posture reads an end on the partner wall by its plane distance times the plane's lever, so `crossing_equal_rods`' sloped rim escalates typed on that end, where the containment's held reading panicked.
+- **The planar lane's tangency window.** `end_owned_tangencies` and its predicate `bool_plane_end_tangency` are deleted. The planar lane's line arm reads `cross` through the trim as the conic arm does. `covered_posture` reads a joined end as a meeting at that end.
+
+What it cost is recorded on the unit's rows. A boundary meeting between a joined root on the face and an end off it refuses typed (`a-joined-runs-boundary-meeting-is-not-read-as-its-event`). A vertex decided on the plane while its carrier's end reads in the band's gap reaches the join with its end's root (a stacking instance on `an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out`).
