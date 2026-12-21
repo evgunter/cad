@@ -139,9 +139,19 @@ jobs:
           if [ "$EPS" != default ]; then export CAD_TOLERANCE_EPS="$EPS"; fi
           echo "CAD_TOLERANCE_EPS=${CAD_TOLERANCE_EPS:-default}"
           rc=0
+          export CAD_SCRATCH_CTR="$RUNNER_TEMP/ctr.log"
+          touch "$CAD_SCRATCH_CTR"
           cargo nextest run "${args[@]}" "${run[@]}" ${FILTER:+-E "$FILTER"} || rc=$?
+          echo "SCRATCH-CTR summary:"
+          cut -f1-5 "$CAD_SCRATCH_CTR" | sort | uniq -c | sed 's/^/SCRATCH-CTR /'
           scripts/nextest-failures.py "eps $EPS" "$rc"
           exit $rc
+      - name: the counter's log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scratch-ctr
+          path: ${{ runner.temp }}/ctr.log
       - name: failing tests (name, panic, seed)
         if: failure()
         run: cat "$RUNNER_TEMP/nextest-failures.txt" 2>/dev/null || echo "no nextest row failed; the red is in another step"

@@ -754,12 +754,21 @@ pub(super) fn joined_on_face<T: geom_brep::ScalarLanes + Bounds>(
     band: Band,
 ) -> Result<JoinedRead<T>, BooleanError> {
     let carrier = span.carrier();
+    let ctr = |what: &str| {
+        geom_brep::scratch_ctr(&format!(
+            "JOINED\t{:?}\t{:?}\t{what}\t-",
+            carrier.kind(),
+            surface.kind()
+        ));
+    };
     // cover-reader: prunes — a boundary edge's box clear of the joined run's ball box on one side is clear at once (run_clear_of_boundary, edge_clear_of_ball's reject on the value channel), any other is decided on its arc's floor: a bigger box costs that floor, and refuses only where the edge has no certified curve
     let boxed = |edge| crate::boxes::edge_box(y, edge, crate::boxes::sweep_pad(band));
     if run_clear_of_boundary(y, face, surface, carrier, run, boxed, band)? {
+        ctr("vertex-clear");
         return Ok(JoinedRead::Vertex);
     }
     if several {
+        ctr("refused-several");
         return Ok(JoinedRead::Refused(CrossWhy::Pose(
             geom_brep::curve_face::PoseRefusal::Unbuilt(geom_brep::curve_face::Route {
                 door: geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
@@ -787,8 +796,15 @@ pub(super) fn joined_on_face<T: geom_brep::ScalarLanes + Bounds>(
         each => every_candidates_walk(each),
     };
     let Some(walked) = walked else {
+        ctr("refused-reach");
         return reach(door);
     };
+    ctr(match &walked {
+        Ok(Ok(true)) => "vertex-walked",
+        Ok(Ok(false)) => "inside-walked",
+        Ok(Err(_)) => "refused-walk",
+        Err(_) => "fault",
+    });
     match walked {
         Ok(Ok(true)) => Ok(JoinedRead::Vertex),
         Ok(Ok(false)) => Ok(JoinedRead::Inside(*place)),
@@ -905,6 +921,13 @@ fn walk_joined<T: geom_brep::ScalarLanes + Bounds>(
             Ok(geom_brep::curve_pair::Place::Inside)
         )
     };
+    let toward = read.toward_end((lo, hi), at);
+    geom_brep::scratch_ctr(&format!(
+        "TOWARD\t{:?}\t{:?}\t{toward:?}\t{:?}",
+        carrier.kind(),
+        surface.kind(),
+        read.at_every((lo, hi))
+    ));
     match read.at_every((lo, hi)) {
         At::Past | At::On(Side::End | Side::Out | Side::Clear) => Ok(Ok(true)),
         At::On(Side::In | Side::Meeting) if inside(lo) && inside(hi) => Ok(Ok(false)),

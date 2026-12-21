@@ -54,6 +54,22 @@
 //! `Dual<f64>`, `Interval`, and `Dual<Interval>`.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+/// A probe's counter (not for review): appends `line` and the running
+/// test's name to the file `CAD_SCRATCH_CTR` names.
+#[doc(hidden)]
+pub fn scratch_ctr(line: &str) {
+    use std::io::Write;
+    if let Ok(path) = std::env::var("CAD_SCRATCH_CTR")
+        && let Ok(mut f) = std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(path)
+    {
+        let name = std::thread::current().name().unwrap_or("?").to_owned();
+        let _ = writeln!(f, "{line}\t{name}");
+    }
+}
+
 pub mod carrier_eq;
 mod carrier_net;
 pub mod carrier_pose;
