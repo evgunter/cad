@@ -789,3 +789,8 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - 2026-12-21 21:12Z: PR 9743 (second-order collapsed side: readings 1 and 2, RulingsWithinBand removed, two new public doors) is open into the gate at f1488aa529.
   - Census: only the refusal kinds moved, and nothing moved from built to refused. The pinned joint now refuses on Pairs on 5v1 × 8v1 (new P1 row).
   - Two Opus reviewers are dispatched: one on soundness, one on code, tests and tracker.
+- 2026-12-21 21:35Z: 9743 reviews are in.
+  - Soundness: no MUST; both readings hold.
+  - Code: two MUSTs, both stale text (the pin's blocker and timing; the spec row's status).
+  - SHOULDs sent to the lane: the fold rows cannot catch four unsound mutants (ρ ≈ 1000ε on the fixture); turned_jet's span gate is unpinned; third_mixed duplicates jet's walk; containment slack 1e-9 and no domain-edge windows; doors' canonicity; overclaiming rows.
+  - Ruled: drop ρ's t_far branch (ρ = t₀·M only). Where t_far < t₀ a length the walk chose gates the proof.
