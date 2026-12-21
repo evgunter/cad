@@ -551,6 +551,10 @@ fn by_projection(
     region: &mut Regions<'_>,
     band: Band,
 ) -> Option<Read> {
+    use crate::cell_region::probe;
+    if probe("M_NOPROJ") {
+        return None;
+    }
     if w.posed || !matches!(w.surface.kind(), geom::SurfaceKind::Plane) {
         return None;
     }
@@ -568,7 +572,7 @@ fn by_projection(
     // A projection shorter than its ends' enclosures (a part square to
     // the plane) is read as the hull of its two ends. `lo` is never NaN:
     // it reads zero where nothing is certified.
-    let (piece, mid) = if lo(length) <= 0.0 {
+    let (piece, mid) = if lo(length) <= 0.0 && !probe("M_NOHULL") {
         use geom_core::spline::SpanLocate as _;
         let hull = Point3::new(
             ends[0].x.enclosure_hull(ends[1].x),
@@ -592,8 +596,22 @@ fn by_projection(
     }
     let uv = (place_mid(foot.uv.x), place_mid(foot.uv.y));
     let near = crate::cell_region::Near { piece, within: 0.0 };
-    match region.near(w, near, uv) {
+    let answer = region.near(w, near, uv);
+    if probe("P_TRACE") {
+        let wd = |x: Interval| hi(x) - lo_signed(x);
+        eprintln!(
+            "PTRACE normal_w=({:e},{:e},{:e}) origin_w=({:e},{:e},{:e}) end0_w={:e} end1_w={:e} mid_w={:e} len=({:e},{:e}) lever0={:e} answer={answer:?}",
+            wd(normal.x), wd(normal.y), wd(normal.z),
+            wd(origin.x), wd(origin.y), wd(origin.z),
+            width(&ends[0]), width(&ends[1]), width(&mid),
+            lo_signed(length), hi(length),
+            hi((ends[0] - origin).norm()),
+        );
+    }
+    match answer {
         CellRegion::Outside => Some(Read::Clear),
+        CellRegion::Inside if probe("M_INSIDE") => Some(Read::Clear),
+        CellRegion::Undecided if probe("M_UNDEC") => Some(Read::Clear),
         CellRegion::Inside | CellRegion::Undecided => None,
     }
 }
@@ -789,12 +807,14 @@ pub(super) fn read_to_face(
             Some(lo(run.low()))
         };
         if let Some(trim_low) = trim_low
-            && past_the_band(trim_low, band)
+            && (past_the_band(trim_low, band) || crate::cell_region::probe("M_NOGATE"))
         {
             if let Some(read) = by_projection(at, w, region, band) {
                 return read;
             }
-            if let Some(read) = by_placement(at, w, trim_low, region, band) {
+            if past_the_band(trim_low, band)
+                && let Some(read) = by_placement(at, w, trim_low, region, band)
+            {
                 return read;
             }
         }
