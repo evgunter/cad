@@ -127,9 +127,10 @@
 //! channel too: at every point scalar a junction is a shared row, or
 //! held on one wall for the same [`OneWall`], as at `f64`, and a dual
 //! build's copied-out base states its junctions as the base build does.
-//! At `Interval` the class is certified, so a junction whose contact
-//! escalates there can be held on one wall where the `f64` loft states
-//! it as a shared row.
+//! At `Interval` the class is certified, and a value wider than a point
+//! is never read as the same value, so a junction held in such values,
+//! or whose contact escalates there, is held on one wall where the `f64`
+//! loft states it as a shared row.
 
 mod stacking;
 
@@ -290,7 +291,10 @@ pub enum OneWall {
     /// The two nets hold the junction in other knots, weights or points:
     /// the skin shares a junction's points (`skin::pin_strips`), not its
     /// weights, so a rational strip refined at another section's joint
-    /// can end on a weight that is not its neighbour's.
+    /// can end on a weight that is not its neighbour's. At an enclosure
+    /// scalar, also a junction held in values wider than a point, which
+    /// are not proven to be one value whatever their ends
+    /// (`SpanLocate::same_structure`).
     Nets,
     /// A wall collapses a side the junction ends on (a pinned corner).
     CollapsedSide,
