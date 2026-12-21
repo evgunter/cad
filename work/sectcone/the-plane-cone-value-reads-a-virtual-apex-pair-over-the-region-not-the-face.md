@@ -15,7 +15,7 @@ Filed by PR 9603's fix pass (U3, `sectcone/plane-cone-on-the-value`), from findi
 
 `PlaneConePose` reads a plane × cone pose once, over the operation's region ball (`crates/geom-brep/src/pair_section/plane_cone.rs:97`, `plane_cone_section_read` at `Reach::Ball(region)`), and levers it from the apex across that ball (`plane_cone.rs:294`). The pose class: the region holds a cone's virtual apex, the plane stands within ε of it, and the section's far branch starts `|δ|/D` past ε from it. Over the region the reading then refuses (`pn_apex_pair_reach`, `ApexStandOff`) between ε and K·ε, and past K·ε reads a hyperbola (`PlaneConeSection::OpenConic`), which has no carrier. Over the cone face's own reach, which stays clear of the apex (a frustum), the same pair reads as the line pair through the apex, which stands within ε of the section there (sweep `a_plane_moved_to_a_cone_apex`'s `pair_miss` oracle).
 
-PR 9603 builds these poses by having the plane wall lane read the pair at the face's reach (`crates/topo/src/boolean/join.rs:2848`, `line_pair_at_the_face`; `held_off_the_value`'s doc, `join.rs:3657`), as `chord_join::section_case` already does (`crates/topo/src/chord_join.rs:1996`, which mints `Straight([l1, l2])`). That regrows a straight locus and a partner-on-its-own-line test for held-off pairs, and leaves the held value saying hyperbola (or holding a refusal) while the join orders on the line pair: one face pair, two readings at two reaches.
+PR 9603 builds these poses by having the plane wall lane read the pair at the face's reach (`crates/topo/src/boolean/join.rs`, `pair_at_the_face` and `face_line_pair`; `held_off_the_value`'s doc), as `chord_join::section_case` already does (`crates/topo/src/chord_join.rs:1996`, which mints `Straight([l1, l2])`). That regrows a straight locus and a partner-on-its-own-line test for held-off pairs, and leaves the held value saying hyperbola (or holding a refusal) while the join orders on the line pair: one face pair, two readings at two reaches.
 
 ## Why it is not built yet (the review's sizing: M to H, a C3/C5 decision)
 
@@ -28,4 +28,15 @@ Which reach the value reads a pair at is C5's, and a window that is not a ball i
 
 ## Done when
 
-The value holds such a pair as the face's reach reads it (the line pair, cut by the window), so the join's ordering and the held section agree, and `line_pair_at_the_face` and its partner test retire. The rows `a_plane_moved_to_a_cone_apex::a_box_face_through_a_virtual_apex_builds_every_op` and `…a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op` stay green at 1e-6, 1e-9 and 1e-12.
+The value holds such a pair as the face's reach reads it (the line pair, cut by the window), so the join's ordering and the held section agree, and `pair_at_the_face`, `face_line_pair` and its partner test retire. The rows `a_plane_moved_to_a_cone_apex::a_box_face_through_a_virtual_apex_builds_every_op`, `…a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op` and `…a_frustum_whose_near_rim_stands_near_its_virtual_apex_builds_every_op` stay green at 1e-6, 1e-9 and 1e-12.
+
+## 2026-12-21: the near-apex end (PR 9603's second fix pass)
+
+PR 9603's confirming review found frustums whose near rim stands close to
+the virtual apex refusing where main builds. The second fix pass reads a
+straight partner against the line pair the face's reach decided, and on
+the review's near-apex table extended to both apex heights, `d` from
+1e-2 to 3e-9 and `off` to ±0.9 every pose builds or refuses as on main
+`48aea303da` at the default ε, 1e-6 and 1e-12 (probe runs 50722360340,
+50723822181). No near-apex pose was found that needs this item; its
+scope is unchanged.

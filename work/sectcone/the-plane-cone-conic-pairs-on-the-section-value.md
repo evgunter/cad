@@ -105,7 +105,7 @@ The single FULL review found the virtual-apex refusal wider than filed:
 a region holding a cone's virtual apex, the plane within ε of it and the
 far branch past ε refused at every ε where main builds. Direction 2: a
 germ inside both faces of a pair held off the value is read at the cone
-face's reach (`join::line_pair_at_the_face`), where the line pair is a
+face's reach (`join::pair_at_the_face`), where the line pair is a
 straight locus, and its straight partner must lie on its own line
 (`join::partners`). The held value still reads the region's conic there
 (`join::held_off_the_value`'s doc). Rows: `a_plane_moved_to_a_cone_apex`'s
@@ -115,3 +115,36 @@ two virtual-apex rows. Direction 1 filed:
 rows for a loop and an apex touch clear of the region, the node's normal
 sense and the section's lever; the near-tangent radius-1e4 ball filed
 (`a-plane-through-a-cone-apex-near-tangency-over-a-wide-ball-lists-two-open-cuts-and-no-node`, P3).
+
+## Second fix pass (2026-12-21, PR 9603, on the confirming review of `88b800ea7a`)
+
+The confirming review found the class still narrower than the fix pass
+claimed: a frustum whose near rim stands within `d` of its virtual apex
+refused where main builds (`bool_join_on_ruling` escalations and
+`JoinPairsTied`; at the default ε `d = 3e-5` and `1e-5`, at 1e-6
+`d = 1e-3` and `1e-4`; review probe run 50719938530). The own-line test
+read the germ's own tangent across the whole chord, and a hyperbola arm
+near the apex leans off the line pair. Now the test reads the line pair
+the cone face's reach decided (`join::face_line_pair`, `on_one_line`:
+both sites on one line of it), only for a germ inside both faces where
+that reading is the line pair; `join::pair_at_the_face` returns what it
+read, so a refusal names the face's reading.
+
+Which poses build as on main, measured on the second fix pass's head
+against main `48aea303da` (probe runs 50722360340 at the default ε, 1e-6
+and 1e-12, and 50723822181 at the default ε): the review's near-apex
+table extended to both apex heights, `w` 0.1, 0.3, 0.5, `off` 0, ±0.5,
+±0.9 and `d` from 1e-2 to 3e-9 (3780 pose-ops), and the review's first
+table, cone, other-side and small-box poses (3024 pose-ops). On every
+pose either both build or both refuse; no body is wrong on one and right
+on the other (the small-box oracle's nine `BUILT-BAD` pose-ops are the
+same on both). Refusals change kind only: `Escalated pn_apex_pair_reach`
+on main reads `GermSectionUnbuilt` naming the same decision here (the
+face's reading), and at `d ≈ 30·ε`, `w = 0.3`, `off = −0.9` an
+`enters_material` escalation. Main itself stops building near the apex:
+at the default ε below `d = 3e-7`, at 1e-6 below `1e-3` (`1e-4` at
+`w = 0.3`), at 1e-12 below `1e-3` (`ResultInvalid`); the head refuses
+or builds the same there. No near-apex pose needed direction 1. Row:
+`a_plane_moved_to_a_cone_apex::a_frustum_whose_near_rim_stands_near_its_virtual_apex_builds_every_op`
+(slow set). `within_span`'s narrowing is pinned by a site past a cut
+generator's ends (`each_pose_carries_as_its_components_say`).

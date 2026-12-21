@@ -974,9 +974,14 @@ fn a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op() {
 /// reach read, both sites on one line of it.
 ///
 /// The poses, per ε, are where main `48aea303da` builds them (probe runs
-/// 50722360340 and 50723822181): at the default ε, `d` from `3e-5` to the
-/// smallest main builds; at 1e-6, `d = 1e-3`, and `1e-4` at `w = 0.3`; at
-/// 1e-12, `d = 1e-2` and `1e-3`. Both apex heights, every op in both
+/// 50722360340 and 50723822181): at the default ε, `d` from `3e-5` down
+/// to `1e-6`; at 1e-6, `d = 1e-3`, and `1e-4` at `w = 0.3`; at 1e-12,
+/// `d = 1e-2` and `1e-3`. Below those main refuses or builds an invalid
+/// body, except at the default ε, where main builds `d = 3e-7` at
+/// `w = 0.1` on the probe's runner but one such pose refuses a pcurve's
+/// certification (`pcurve_envelope`, 1.5·ε) on another machine: the row
+/// stops short of it.
+/// Both apex heights, every op in both
 /// orders, against volume, tier 3 and `point_in_solid`; it asserts the
 /// class (the face within ε of the apex, the line pair within ε of the
 /// section over the frustum).
