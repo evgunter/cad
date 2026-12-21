@@ -5188,3 +5188,9 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
 - Its NOTE: mutant C (`uncovered` zeroed) is caught only by an Interval row in the slow set, so the nightly catches it and the PR gate does not. That gap predates this pass and was accepted.
 - Row `a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it` closed.
 - No experiment row: reviews were dispatched during the Fable outage (protocol clause 12).
+
+**2026-12-21 20:35Z — dispatched `the-census-panics-where-a-confirmed-pairs-touch-reads-in-band-of-its-own-carrier`.**
+- P1, M, red on main. Branch `boxfinish/census-held-panic`; impl session_013QoYWUnp5BQo5bu9zYnQLz.
+- Tier: single FULL review, on Opus during the Fable outage (Ev's 16:13 answer). Reason: a loud-failure fix whose rule — refuse typed, or read within the band — needs a reader to believe, not just read.
+- The 9698 lane freed the slot.
+- Still parked: `delete-the-box-scalar-sweep-leaf-switch`, which waits on 9719's review, since that review can still reshape it.
