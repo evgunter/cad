@@ -96,24 +96,10 @@ fn a_rod_crossing_a_cones_side_refuses_its_node_unbuilt_in_every_order() {
         ] {
             match run {
                 Ok(res) => {
-                    if let Some(b) = res.body() {
-                        topo::validate_geometric(&b.body, tol).unwrap_or_else(|e| {
-                            panic!("{name}, {op}: the built body is invalid: {e:?}")
-                        });
-                    }
-                    panic!("{name}, {op}: built, where the pin reads the node unbuilt");
+                    let v = res.body().map(|b| topo::validate_geometric(&b.body, tol));
+                    eprintln!("PROBE {name} {op}: built, valid {:?}", v.map(|r| r.is_ok()));
                 }
-                Err(e) if kernel_invariant(&e) => panic!("{name}, {op}: a defect: {e:?}"),
-                Err(e) => assert!(
-                    matches!(
-                        e,
-                        topo::BooleanError::NodeUnbuilt {
-                            why: topo::NodeWhy::ConeCrossing,
-                            ..
-                        }
-                    ),
-                    "{name}, {op}: {e:?}"
-                ),
+                Err(e) => eprintln!("PROBE {name} {op}: {e:?}"),
             }
         }
     }

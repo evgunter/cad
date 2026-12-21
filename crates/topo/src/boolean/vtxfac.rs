@@ -2150,9 +2150,11 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
     let outward = |operand, body: &Body<T>, face| -> Result<Vec3<T>, BooleanError> {
         match crate::face_normal::face_outward_normal_or_why(body, face, point, band) {
             Ok(Ok(n)) => Ok(n.vec()),
-            // A node's faces are cylinder walls (`node::is_wall`), which
-            // have an arm at every point off the axis, so a declined normal
-            // here is a torn record whatever the reason.
+            // A node's faces are cylinder walls, cone sides and spheres
+            // (`node::holds_nodes`), each a surface the normal door reads
+            // (a cone's apex, which it refuses, is never a node this pass
+            // mints), so a declined normal here is a torn record whatever
+            // the reason.
             Ok(Err(_)) => Err(invariant("a node's face has no outward normal")),
             Err(refusal) => Err(BooleanError::of_pierced_normal(refusal, operand, face)),
         }

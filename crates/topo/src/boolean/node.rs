@@ -14,6 +14,15 @@
 //! value lists there, one per end, each riding its arc's component; the
 //! arcs then join like any others, on the carried lane.
 //!
+//! A cone face's crossing tangency with a cylinder, cone or sphere face
+//! (C5, `geom_brep::pair_section::ConeStance::Sheets`) is read the same
+//! way where it lies inside a face of each operand: the pair's value
+//! lists it with its four rays and which surface lies on its normal's
+//! side in each sector, decided (`ruling_crossing_turn`,
+//! `ruling_crossing_side`), and each face takes a ring vertex there. No
+//! vertex the sweep records is tagged at such a node, so one on an edge
+//! or a vertex of either face refuses ([`super::NodeWhy::UntaggedBoundary`]).
+//!
 //! It also holds the readers of a cone's apex on a face of the other
 //! operand, curved or a plane through it, which the vertex pierce calls
 //! (`vtxfac`), not this pass: the node the pair's carried section reads the apex at
@@ -54,11 +63,13 @@ enum Placed {
 /// otherwise. That
 /// reading chooses between two refusals and builds nothing.
 ///
-/// The section puts the node on both walls of the equal pair only to
-/// within the band (each wall's outward radial there is the node's
-/// normal to within `band.escalate()`, as `geom_brep`'s bisector pose
-/// asserts), so it is held in band ([`crate::held::Held::in_band`]). A
-/// reading off a wall is a desync.
+/// The section puts the node on both faces only to within the band
+/// (each wall's outward radial there is the node's normal to within
+/// `band.escalate()`, as `geom_brep`'s bisector pose asserts; a
+/// crossing is listed at the ruling sweep's point, which the march's
+/// node cube about the tangency's Krawczyk zero holds), so it is held in
+/// band ([`crate::held::Held::in_band`]). A reading off a face is a
+/// desync.
 fn placed<T: geom_brep::ScalarLanes>(
     (operand, body): (Operand, &Body<T>),
     face: crate::entity::FaceKey,
@@ -95,7 +106,7 @@ fn placed<T: geom_brep::ScalarLanes>(
             }))
         }
         CurvedPlacement::OffCarrier => Err(BooleanError::JoinDesync {
-            what: "a node of an equal cylinder pair reads off a wall it lies on",
+            what: "a node of a pair's section reads off a face it lies on",
         }),
     }
 }
@@ -104,6 +115,74 @@ fn placed<T: geom_brep::ScalarLanes>(
 /// overlapping pairs [`mint_nodes`] reads.
 pub(super) fn is_wall<T: Decide>(s: &geom::Surface<T>) -> bool {
     matches!(s, geom::Surface::Cylinder { .. })
+}
+
+/// Whether a face's surface is a side of some pair whose nodes
+/// [`mint_nodes`] reads ([`NodePair`]): a cylinder wall, a cone's side or
+/// a sphere.
+pub(super) fn holds_nodes<T: Decide>(s: &geom::Surface<T>) -> bool {
+    matches!(
+        s,
+        geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. } | geom::Surface::Sphere { .. }
+    )
+}
+
+/// **A face pair whose section's nodes [`mint_nodes`] reads, by its
+/// kinds**: two cylinder walls (the bisector pose's two nodes), or a
+/// cone's side against a cylinder, a cone or a sphere (its crossing
+/// tangencies, C5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NodePair {
+    Walls,
+    Cone,
+}
+
+impl NodePair {
+    /// The kind of node pair A's face of kind `a` and B's of kind `b`
+    /// form, if any.
+    fn of((a, b): (geom::SurfaceKind, geom::SurfaceKind)) -> Option<Self> {
+        use geom::SurfaceKind::{Cone, Cylinder, Sphere};
+        match (a, b) {
+            (Cylinder, Cylinder) => Some(Self::Walls),
+            (Cone, Cylinder | Cone | Sphere) | (Cylinder | Sphere, Cone) => Some(Self::Cone),
+            _ => None,
+        }
+    }
+
+    /// **Whether the pass mints the nodes `held` lists**: every node of a
+    /// wall pair; a cone pair's where its pose stands on the rulings'
+    /// sheets, its nodes the crossing tangencies. A cone pair's node at
+    /// its apex (`ConeStance::Node`) is the pierce pass's (`vtxfac`,
+    /// [`apex_node`]): the apex is a vertex of the cone's face, never a
+    /// point inside it.
+    ///
+    /// # Errors
+    ///
+    /// A desync where a cone pair's section lists a node on a pose that
+    /// is no cone pair's ruled pose, or on a touch at its apex.
+    fn mints<T: crate::props::AtRestPolicy>(
+        self,
+        held: &geom_brep::PairSection<T>,
+    ) -> Result<bool, BooleanError> {
+        use geom_brep::pair_section::ConeStance;
+        match self {
+            Self::Walls => Ok(true),
+            Self::Cone => match held.pose() {
+                geom_brep::PairPose::ConeCylinder(pose)
+                | geom_brep::PairPose::ConeCone(pose)
+                | geom_brep::PairPose::ConeSphere(pose) => match pose.stance() {
+                    ConeStance::Sheets => Ok(true),
+                    ConeStance::Node { .. } => Ok(false),
+                    ConeStance::Touch { .. } => Err(BooleanError::JoinDesync {
+                        what: "a cone pair whose apex touches its partner lists a node",
+                    }),
+                },
+                _ => Err(BooleanError::JoinDesync {
+                    what: "a cone pair lists a node on no ruled pose",
+                }),
+            },
+        }
+    }
 }
 
 /// **One node the sweep recorded vertices at**: the tags of every face
@@ -230,9 +309,9 @@ pub(super) fn claims(
     Ok(claims)
 }
 
-/// **Every node of every equal cylinder pair of the two operands,
-/// built** ([`super::vtxfac::mint_node`]), each with a site in each
-/// operand.
+/// **Every node of every equal cylinder pair of the two operands, and
+/// every crossing tangency of a cone face's pair, built**
+/// ([`super::vtxfac::mint_node`]), each with a site in each operand.
 ///
 /// A node the sweep recorded a vertex at (`claims`) takes that vertex as
 /// the operand's site, and the other operand's where it has one; an
@@ -241,8 +320,11 @@ pub(super) fn claims(
 /// pair it leaves between, on that pair's own section value.
 ///
 /// Every other node the values list is placed in its two faces of the
-/// unmutated operands, over `walls`, the face pairs of A's and B's
-/// cylinder walls whose boxes overlap ([`is_wall`]): definitely outside
+/// unmutated operands, over `pairs`, the face pairs of A's and B's
+/// cylinder, cone and sphere faces whose boxes overlap ([`holds_nodes`]),
+/// read where they form a node pair ([`NodePair`]): two cylinder walls,
+/// every node; a cone face and a cylinder, cone or sphere face, each
+/// crossing tangency (the apex is the pierce's). Definitely outside
 /// either face it is no point of the pair's section there; inside both it
 /// is minted with a ring vertex in each. One germ per arc end the value
 /// lists, in the rays' turn, the germs' order metered at the section's
@@ -253,10 +335,10 @@ pub(super) fn claims(
 /// [`BooleanError::NodeUnbuilt`] for a node on the boundary of a face
 /// that holds it with no vertex the sweep recorded there, or that a
 /// face's trim cannot place, unless the other face holds it definitely
-/// outside, and for a crossing tangency of a cone face's pair
-/// (`NodeWhy::ConeCrossing`) inside both faces; a desync for a node whose arc ends are other than one along
-/// each of its four rays, or whose recorded vertices name faces no one
-/// section holds; the containment door's refusals;
+/// outside; a desync for a node whose arc ends are other than one along
+/// each of its four rays, whose recorded vertices name faces no one
+/// section holds, or of a node pair a glue door's table neither holds
+/// nor read elsewhere ([`NodePair::mints`]'s too); the containment door's refusals;
 /// [`super::vtxfac::mint_node`]'s. A pair whose reading refuses is
 /// skipped here, not silently: a germ riding it refuses the reading's
 /// refusal at the join's guard.
@@ -265,7 +347,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (a, b): (&mut Body<T>, &mut Body<T>),
     (a_operand, b_operand): (&Body<T>, &Body<T>),
-    walls: &[(crate::entity::FaceKey, crate::entity::FaceKey)],
+    pairs: &[(crate::entity::FaceKey, crate::entity::FaceKey)],
     (claims, line_sides, mints): (&Claims, &super::reduce::LineSides, &super::Mints),
     tips: &[crate::sector_shape::SlitTips; 2],
     band: Band,
@@ -376,26 +458,36 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
             tol,
         )?);
     }
-    for &(fa, fb) in walls {
+    for &(fa, fb) in pairs {
+        let kinds = (
+            a_operand.proven_face(fa).expect_described().kind(),
+            b_operand.proven_face(fb).expect_described().kind(),
+        );
+        let Some(pair) = NodePair::of(kinds) else {
+            continue;
+        };
         // A refused section mints no node here and pre-empts nothing: the
         // pair keeps the route its germs take, and a germ that rides it
-        // reads the same refusal at the join (`join::cylinder_read`), so
-        // no node of a pair the boolean builds goes unminted. The table
-        // holds every pair of served faces whose boxes overlap at the
-        // sweep's pad (`glue::section_door`), the boxes `walls` was read
-        // at, so a pair a glue door's table does not hold is a desync; a
+        // reads the same refusal at the join (`join::cylinder_read`,
+        // `join::germ_branch`), so no node of a pair the boolean builds
+        // goes unminted. The table holds every pair of served faces whose
+        // boxes overlap at the sweep's pad (`glue::section_door`), the
+        // boxes `pairs` was read at, or keeps the key of one the value
+        // reads elsewhere (a closed form, or none), so a pair a glue
+        // door's table neither holds nor read elsewhere is a desync; a
         // sweep-only door's table holds none and mints no node.
         let held = match sections.held((a_operand, fa), (b_operand, fb)) {
             Some(Ok(held)) => held,
             Some(Err(_)) => continue,
+            None if sections.read_elsewhere((a_operand, fa), (b_operand, fb)) => continue,
             None if !sections.unheld_is_desync() => continue,
             None => {
                 return Err(desync(
-                    "two overlapping cylinder walls the section table does not hold",
+                    "two overlapping faces of a node pair the section table does not hold",
                 ));
             }
         };
-        if held.nodes().is_empty() {
+        if held.nodes().is_empty() || !pair.mints(held)? {
             continue;
         }
         let listed = held
@@ -444,65 +536,6 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
                 band,
                 tol,
             )?);
-        }
-    }
-    // A cone face's crossing tangency (C5) is a node of its pair the
-    // pass mints none of: one inside both faces refuses here, a limit,
-    // before the chord join meets the arcs ending at it. The apex's node
-    // is the pierce pass's.
-    let cones = |body: &Body<T>| -> Vec<(crate::entity::FaceKey, bool)> {
-        body.face_views()
-            .filter_map(|f| {
-                let s = f.surface().ok()?;
-                let quadric = matches!(
-                    s,
-                    geom::Surface::Cone { .. }
-                        | geom::Surface::Cylinder { .. }
-                        | geom::Surface::Sphere { .. }
-                );
-                quadric.then_some((f.key(), matches!(s, geom::Surface::Cone { .. })))
-            })
-            .collect()
-    };
-    let b_faces = cones(b_operand);
-    for (fa, a_cone) in cones(a_operand) {
-        for &(fb, b_cone) in &b_faces {
-            if !(a_cone || b_cone) {
-                continue;
-            }
-            let Some(Ok(held)) = sections.held((a_operand, fa), (b_operand, fb)) else {
-                continue;
-            };
-            let crossings = match held.pose() {
-                geom_brep::PairPose::ConeCylinder(pose)
-                | geom_brep::PairPose::ConeCone(pose)
-                | geom_brep::PairPose::ConeSphere(pose) => {
-                    matches!(pose.stance(), geom_brep::pair_section::ConeStance::Sheets)
-                }
-                _ => false,
-            };
-            if !crossings {
-                continue;
-            }
-            for node in held.nodes() {
-                let unbuilt = |why| BooleanError::NodeUnbuilt {
-                    a_face: fa,
-                    b_face: fb,
-                    why,
-                };
-                match (
-                    placed((Operand::A, a_operand), fa, node.point, band)?,
-                    placed((Operand::B, b_operand), fb, node.point, band)?,
-                ) {
-                    (Placed::Out, _) | (_, Placed::Out) => {}
-                    (Placed::In, Placed::In) => {
-                        return Err(unbuilt(super::NodeWhy::ConeCrossing));
-                    }
-                    (Placed::Unbuilt(why), _) | (_, Placed::Unbuilt(why)) => {
-                        return Err(unbuilt(why));
-                    }
-                }
-            }
         }
     }
     Ok(out)

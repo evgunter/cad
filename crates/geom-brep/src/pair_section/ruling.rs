@@ -1301,6 +1301,8 @@ impl<T: Real> RuledCone<T> {
             lines: slopes.map(|m| (v * m + dv * t).normalize()),
             slopes,
             form: [a, b, c],
+            steps: [dv * t, v],
+            gradient: gradient.norm(),
             // copysign-mint: owed — the crossing's outward side, the sign of κ; the nominal census
             // not re-asked since it arrived;
             // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
@@ -1328,6 +1330,12 @@ pub(crate) struct Crossing<T: Real> {
     pub(crate) slopes: [T; 2],
     /// `[A, B, C]`.
     pub(crate) form: [T; 3],
+    /// The images of a unit step in `φ` and in `t` there, `t·v′` and
+    /// `v`: a step `(δφ, δt)` moves `δφ·t·v′ + δt·v` along the cone.
+    pub(crate) steps: [Vec3<T>; 2],
+    /// The norm of the partner's residual's gradient there, which turns
+    /// the form's values into metres off the partner.
+    pub(crate) gradient: T,
     /// `+1` where the partner's form grows outward (a cylinder), `−1`
     /// where it shrinks (a cone).
     pub(crate) outward: T,

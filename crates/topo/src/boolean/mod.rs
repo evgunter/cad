@@ -3550,10 +3550,6 @@ pub enum NodeWhy {
     /// whose two lines all but coincide, as at a cone's apex on a curved
     /// face near the tilt where the face's tangent plane leaves the cone.
     SeamRaysUnparted,
-    /// The node is a crossing tangency of a cone face with a cylinder,
-    /// cone or sphere face, inside both: the node pass mints nodes on
-    /// two cylinder walls only.
-    ConeCrossing,
 }
 
 thread_local! {
@@ -4787,15 +4783,18 @@ pub enum BooleanError {
         /// The conic.
         conic: geom_brep::OpenConic,
     },
-    /// **A node of an equal cylinder pair's section that the Boolean
-    /// does not build.** Two equal cylinder walls whose axes meet cut
-    /// each other in two ellipses that cross at two NODES, `p ± r·n̂`
+    /// **A node of a pair's section that the Boolean does not build.**
+    /// Two equal cylinder walls whose axes meet cut each other in two
+    /// ellipses that cross at two NODES, `p ± r·n̂`
     /// (`n̂ = unit(â₁ × â₂)`), where the walls are tangent. A node inside
     /// a face of each wall, on a seam of either, or on a rim whose wall
     /// ends at a plane cap, convex or reflex, is built
-    /// (`vtxfac::mint_node`, reading each operand's vertex as a star);
-    /// every other node refuses here, naming A's and B's faces and why
-    /// ([`NodeWhy`]).
+    /// (`vtxfac::mint_node`, reading each operand's vertex as a star).
+    /// A cone face's crossing tangency with a cylinder, cone or sphere
+    /// face (C5) is built where it lies inside both faces; on an edge or
+    /// a vertex of either, or where a trim places it nowhere, it refuses
+    /// here (`UntaggedBoundary`, `Unplaced`). Every other node refuses
+    /// here, naming A's and B's faces and why ([`NodeWhy`]).
     ///
     /// Radius equality and coplanar axes are decided by their margins
     /// (`geom_brep::cylinder_cylinder_section`); at definitely unequal
@@ -6488,7 +6487,7 @@ impl BooleanError {
                     ),
                     NodeWhy::EdgesInOneSector(_) => (
                         "where they cross, which two edges of the parts leave between the same \
-                         two ellipses",
+                         two curves",
                         "move or turn the parts so that fewer edges of either part meet at a \
                          crossing point",
                     ),
@@ -6532,7 +6531,7 @@ impl BooleanError {
                     ),
                     NodeWhy::EdgeAlongBranch(_) => (
                         "where they cross, which an edge of either part leaves along one of \
-                         the ellipses",
+                         the curves",
                         "move or turn the parts so that no edge of either part runs along \
                          the other's wall from a crossing point",
                     ),
@@ -6545,22 +6544,14 @@ impl BooleanError {
                              parts so that the branches cross at a clearer angle"
                         );
                     }
-                    // Not an equal cylinder pair's node: its own sentence.
-                    NodeWhy::ConeCrossing => {
-                        return write!(
-                            f,
-                            "a cone face of one part is tangent to a curved face of the other \
-                             at a point where the two faces cross, and the Boolean cannot yet \
-                             build that point. Recourse: move or turn the parts so that the \
-                             curved face cuts the cone's side rather than resting tangent on it"
-                        );
-                    }
                 };
                 write!(
                     f,
-                    "two cylinder walls of equal radius whose axes cross meet along two \
-                     ellipses that cross each other, and the Boolean cannot yet build a \
-                     point {where_}. Recourse: {recourse}"
+                    "two curved faces tangent where their meeting curves cross each other \
+                     (two cylinder walls of equal radius whose axes cross, or a cone face \
+                     and a cylinder, cone or sphere face crossing at a tangency) meet \
+                     there, and the Boolean cannot yet build a point {where_}. Recourse: \
+                     {recourse}"
                 )
             }
             Self::NonFiniteSectorChord { .. } => write!(
@@ -7612,9 +7603,9 @@ const UNREAD_FIRST_FACE: BooleanError = BooleanError::ClassificationInvariant {
 };
 
 /// [`boolean_reduce_declared_strategy`]'s equal cylinder wall pairs.
-const WALL_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
-    "bool_wall_pairs",
-    "the cylinder wall pairs whose boxes meet, read for their nodes",
+const NODE_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+    "bool_node_pairs",
+    "the cylinder, cone and sphere face pairs whose boxes meet, read for their nodes",
 );
 
 /// [`boolean_reduce`] with an explicit [`SweepStrategy`] —
@@ -8016,15 +8007,16 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         }
     }
 
-    // The nodes of the equal cylinder pairs' sections, each minted in
-    // both walls (`node::mint_nodes`), with the class of every edge of a
-    // claimed vertex.
-    let walls = glue::overlapping_pairs(WALL_PAIRS, a_operand, b_operand, node::is_wall, band)?;
+    // The nodes of the equal cylinder pairs' sections and the cone pairs'
+    // crossing tangencies, each minted in both faces (`node::mint_nodes`),
+    // with the class of every edge of a claimed vertex.
+    let node_pairs =
+        glue::overlapping_pairs(NODE_PAIRS, a_operand, b_operand, node::holds_nodes, band)?;
     for minted in node::mint_nodes(
         &declared.sections,
         (&mut a, &mut b),
         (a_operand, b_operand),
-        &walls,
+        &node_pairs,
         (&claims, &line_sides, &mints),
         &tips,
         band,
