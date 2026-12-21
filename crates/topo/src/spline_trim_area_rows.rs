@@ -43,6 +43,7 @@ fn signed_area_sign<S: Decide<Value = S>>(chain: Vec<Piece<S>>) -> Result<Sign, 
         chain,
         1.0,
         geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        super::AreaForm::Green,
     )
 }
 

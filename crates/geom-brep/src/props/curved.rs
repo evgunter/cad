@@ -1759,9 +1759,10 @@ fn cylinder_chart<T: Decide>(
     let anchor = geom::bracket_mid((lo, hi));
     // One loop's anchored chart area and boundary length.
     let loop_chart = |rims: &[(T, T)], lines: T| {
-        rims.iter().fold((T::zero(), lines), |(a, l), &(v, du)| {
-            (a - (v - anchor) * du, l + radius * du.abs())
-        })
+        (
+            strip_area(rims.iter().copied(), anchor),
+            rims.iter().fold(lines, |l, &(_, du)| l + radius * du.abs()),
+        )
     };
     let (area, length) = loop_chart(&rims, length);
     if spans.len() > 1 {
@@ -1774,6 +1775,19 @@ fn cylinder_chart<T: Decide>(
         )?;
     }
     Ok(CylinderChart { area, length })
+}
+
+/// **The strip form of a chart's Green area**, `−Σ (v − v_m)·Δu`: each
+/// of `runs` a level `v` and the advance `Δu` taken at it, about the
+/// `anchor` `v_m`. Over runs whose advances sum to zero (a face's
+/// boundary, each loop closed or winding the closed channel `u`) the sum
+/// is the area the boundary bounds, whatever the anchor; the anchor is
+/// the conditioning, a level among the runs' own. A cylinder face's rims
+/// are its runs ([`cylinder_chart`]); a spline face's chords are
+/// (`topo`'s `spline_trim::chart_side`, a chord's level its ends' mean).
+pub fn strip_area<T: Real>(runs: impl IntoIterator<Item = (T, T)>, anchor: T) -> T {
+    runs.into_iter()
+        .fold(T::zero(), |a, (v, du)| a - (v - anchor) * du)
 }
 
 /// **A cylinder face's loops close on its chart and wind it as a face's
