@@ -375,10 +375,12 @@ fn all_three(rows: &Rows) {
     }
 }
 
-/// The cases that run one op per row at ε 1e-12 ([`at_1e_12`]), where
-/// one op of theirs alone takes many minutes: [`DEAREST`], and the loft
-/// prism's slab, whose ops build or refuse in seconds at the default ε
-/// and take five to eight minutes each at 1e-12
+/// The cases that run one op per row at ε 1e-12 ([`at_1e_12`]):
+/// [`DEAREST`], whose ops take about a minute and three quarters each
+/// there, and the loft prism's slab, whose ops build or refuse in
+/// seconds at the default ε and take twenty to thirty seconds each at
+/// 1e-12; together, twelve ops of theirs would take a light row of
+/// about thirteen minutes, where without them it takes seconds
 /// (`work/sectarms/the-lofted-cylinders-cut-booleans-take-minutes-each-at-eps-1e-12.md`).
 const DEAR_AT_1E_12: [&str; 2] = [DEAREST, "loft prism / slab through the walls"];
 

@@ -413,9 +413,9 @@ const DEAREST: [&str; 3] = [
 /// that the light row stays inside the nightly cap: [`DEAREST`], whose
 /// ops at 1e-12 take one to two minutes each, two more of the lofted
 /// cylinder's and the loft prism's that take twenty to thirty seconds
-/// each, and the wavy loft's slab and brick, whose ops took about two
-/// and a half and one and a quarter minutes each, half the light row's
-/// time between them
+/// each, and the wavy loft's slab and brick, whose ops take about three
+/// minutes and a minute and a half each, and which took 1400 s of the
+/// light row's 1660 s between them
 /// (`work/sectarms/the-lofted-cylinders-cut-booleans-take-minutes-each-at-eps-1e-12.md`).
 const DEAR_AT_1E_12: [&str; 7] = [
     DEAREST[0],

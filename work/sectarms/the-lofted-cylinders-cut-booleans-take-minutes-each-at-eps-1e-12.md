@@ -1,7 +1,7 @@
 ---
 id: the-lofted-cylinders-cut-booleans-take-minutes-each-at-eps-1e-12
 kind: issue
-title: At eps 1e-12 one boolean of a spline operand against a part across its wall takes twenty seconds to over two minutes
+title: At eps 1e-12 one boolean of a spline operand against a part across its wall takes twenty seconds to over three minutes
 status: open
 opened: 2026-12-15
 priority: P2
@@ -10,7 +10,7 @@ cost: M
 
 
 At ε 1e-12 the two spline censuses' dearest cases cost twenty seconds
-to over two minutes per op, where main's whole subtract census at 1e-12
+to over three minutes per op, where main's whole subtract census at 1e-12
 takes 745 s. The time is a performance defect: a user who asks for one
 of these booleans at a fine ε waits as long. The census rows run these
 cases one op per row at 1e-12, in the slow set, so only the nightly
@@ -38,8 +38,8 @@ the result to the resolution.
 - **lofted cylinder × a lofted cylinder across the wall**: 20–29 s per op
 - **loft prism × a slab through every wall** (subtract census): 24–31 s
   per op; the spiric census's loft prism / slab through the walls: 23–24 s
-- **wavy loft × a slab through every wall**: WAVY_SLAB
-- **wavy loft × a brick across the wall**: WAVY_BRICK
+- **wavy loft × a slab through every wall**: 161–190 s per op
+- **wavy loft × a brick across the wall**: 86–101 s per op
 
 The two wavy loft cases joined `DEAR_AT_1E_12` on 2026-12-21. In the
 subtract light row at 1e-12 they took 935 s and 467 s of its 1662 s, so
