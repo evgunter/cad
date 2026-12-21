@@ -1631,3 +1631,20 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - The lane claims these topo reds are red on main too: `offer_rows`, `square_search` and, new, `cone_fuzz::the_consumers_paths_never_contradict_the_exact_oracle`.
   - Its account is at `scratchpad/m7537-handback.md`.
   - Dispatched a Fable re-review of `a7a84fc69b..de2b6a50b4`, which has had no review since the third. It covers the fourth fix pass, the merge resolutions (edge_nurbs main side dropped, a deleted test and mutant, `wall_foot`, `invert_within`'s reader), the crease pins and the CI reds. Brief: `scratchpad/rereview4-7537.md`.
+
+- 2026-12-21 ~15:00Z — 7537 re-review 4 (Fable) of `a7a84fc69b..de2b6a50b4`: NOT-MERGEABLE-AS-IS. No wrong body was found. Three blockers:
+  - M1: the light subtract census row runs 1751–1805 s at 1e-12, against the 1800 s cap.
+  - M2: reader-door-catches is red from the branch's `image_miss` and `off_wall`.
+  - M3: the tour walk at 1e-12 panics at lily wall 8 on the branch's `TRIM_IMAGE_SPANS` stop, and the body claims otherwise.
+  - MINORs: `wall_foot` is broader than its motive and has a false doc premise; the owed markers cite the wrong item; the crease pins are not keyed to ε; the body is stale; the census can pass vacuously.
+  - Confirmed:
+    - the merge resolutions kept main's pinned behaviour (the knot-line crossing and the projection pose both probed);
+    - the area root cause is fixed;
+    - every one-op 1e-12 row runs ≤ 124 s;
+    - the three topo reds are main's.
+  - Rulings in `scratchpad/fix-7537-r5.md`:
+    - M1: per-case timing; split until the light row is ≤ 900 s.
+    - M2: ledger rows via `check_unlogged`, on the F21 precedent; the live audit doc takes routine additions.
+    - M3: re-derive lily wall 8's pin and `CURVED_JOIN_STOPS`; run the full 1e-12 walk and report its time.
+    - m1: narrow `wall_foot`; plus the probe rows.
+  - Resumed the m7537 lane (aedf84c) for the fifth fix pass.
