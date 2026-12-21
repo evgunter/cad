@@ -4964,3 +4964,9 @@ Both sessions are archived.
 - Rows: the reviewer's rows are merged, and the holed slab went to the slow set.
 - Filed: LATHE's `a-sliver-join-over-a-box-carries-an-invalid-margin` (P3 M) and the class row, BOXFINISH `a-door-reading-a-world-vector-against-a-frame-cancels-only-over-the-reals` (P2 E).
 - The reviewer reads the delta, asked in particular whether `proves_zero` can spell zero what is not, and whether `permuted`'s `unreachable!` should be a typed refusal.
+
+## 2026-12-21 01:45 — PR 9690 merged
+
+- Delta read: APPROVE. `proves_zero` is sound as far as the reviewer could reach. It also proves orthogonality on a plane turned about a generic axis, and the f64 dump is bit-identical. `permuted`'s `unreachable!` is right: only constant pairs reach it.
+- One MINOR, text: the fix covers a coordinate that is zero, so a vector leaning across a plane's turning axis over a boxed rise still refuses, loudly, at `extrusion_obliquity`. Every member builds at f64. I took the reviewer's row, which pins today's truth, named the residue in the class row and the body, and closed the unit row in the PR.
+- Merged `a13f58ba1c` at `724caf2484`. That head adds a test and tracker text over the green `6c3df60189`; the reviewer ran the new row green. Both sessions archived.
