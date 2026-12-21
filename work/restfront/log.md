@@ -254,3 +254,16 @@ row: two designers agree that check 6 should read a spline face's sense
 bit against its chart's signed loop area. On main `69edb32daf`, three
 bodies with one or two flipped spline walls pass `topo::finish`. The
 record is on BOXFINISH's log (2026-12-20 08:30).
+- 2026-12-21 — **Closed `tier-3-admits-two-solids-of-one-body-whose-material-overlaps`** on the measurement (lane `restfront/two-solids-measure`, orchestrator's read: tests only): superseded by Ev's PR 7068 rule (an overlap between pieces is reported, not refused) and tier 3's locality. Its residue, a bare `finish` of overlapping solids passing silently, went as a section onto HELDRECORDS's gate-flip row. Five pin rows land with it.
+
+## 2026-12-21 — sitting opens (RESTFRONT orchestrator)
+
+Track set `active`. P1 slate as read at pickup, and what each gets:
+
+- **Closed at pickup**: `check-9-lines-meet-falls-through-to-a-definite-meet-off-both-spans` (PR 8862 merged; the row was left at `review`) and `an-inside-out-slab-thin-enough-for-its-volume-to-be-in-band-finishes-at-rest` (closed by `[ev]` PR 4990, its pins on main; nobody closed it).
+- **Design fork `restfront-check4-meter`**: `check-4-levers-a-wedge-at-the-farther-faces-run-…` and `check-4s-fold-reads-a-crease-…` are one question, what meter says check 4's wedge is real (each row says to weigh it with the other). Draw on `analysis/design-fork/restfront-check4-meter`: three designers.
+- **Design fork `restfront-loop-simple`**: `tier3-never-checks-a-planar-loop-is-simple`, against the recorded self-touches PR 9602's census found. Draw on `analysis/design-fork/restfront-loop-simple`: two designers. The row's own option list is a lane's sketch, so the brief states the problem and points at the census as evidence.
+- **Measure first, `tier-3-admits-two-solids-of-one-body-whose-material-overlaps`**: tier 3 is local by its own banner (`validate_geometric`'s "Tier 3 is local": a check across two solids is the census's), a `⊔` gate decides meetings between arrivals, and HELDRECORDS owns flipping the gate (`the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`, P1). A lane measures whether the row's witnesses (the graft pair, the blend's island) still finish on main before anything is built. Tier: orchestrator's read for the measurement.
+- **Unit `a-wrong-sense-spline-wall-whose-loops-wind-a-closed-channel-passes-check-6`** (H): the closed-channel class, read by the strip form. Implementer on Opus 5.5. Review tier: single FULL review on Fable 5.2, because it is a new check arm on spline faces that refuses only a wrong-sense wall, which no door is known to build (plan's review posture: "a single review for a new check arm").
+
+The track is over budget (37/30 at pickup, 34/30 after the two closures by `work.py status`); the split waits until the forks report, since their answers decide which rows survive.

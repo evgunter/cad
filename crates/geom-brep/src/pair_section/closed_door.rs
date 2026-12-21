@@ -11,8 +11,8 @@ use geom_core::{Band, Decide, Lever, Point3, Real};
 
 use super::PairSide;
 use crate::intersect::{
-    ConeSphereSection, ConeTorusSection, PlaneConeSection, PlanePlaneSection, SectionError,
-    cone_sphere_section, cone_torus_section, plane_cone_section, plane_plane_section,
+    ConeSphereSection, ConeTorusSection, PlanePlaneSection, SectionError, cone_sphere_section,
+    cone_torus_section, plane_plane_section,
 };
 use crate::{LeverBounds, Reach};
 
@@ -23,11 +23,6 @@ use crate::{LeverBounds, Reach};
 pub enum ClosedDoor {
     /// Two planes: their line, or none ([`plane_plane_section`]).
     PlanePlane,
-    /// A plane and a cone, every pose ([`plane_cone_section`]).
-    PlaneCone {
-        /// Which of the two is the plane.
-        plane: PairSide,
-    },
     /// A sphere centred on a cone's axis: circles about it
     /// ([`cone_sphere_section`]).
     ConeSphereCoaxial {
@@ -56,8 +51,6 @@ pub enum ClosedDoor {
 pub enum ClosedSection<T: Real> {
     /// [`ClosedDoor::PlanePlane`]'s.
     PlanePlane(PlanePlaneSection<T>),
-    /// [`ClosedDoor::PlaneCone`]'s.
-    PlaneCone(PlaneConeSection<T>),
     /// [`ClosedDoor::ConeSphereCoaxial`]'s.
     ConeSphere(ConeSphereSection<T>),
     /// [`ClosedDoor::ConeTorusCoaxial`]'s.
@@ -71,12 +64,10 @@ pub enum DoorReach<'r, T: Real> {
     /// region's ball from its centre, the coaxial doors theirs at the
     /// region's far side from the farther of the two anchors.
     Region(&'r Reach<T>),
-    /// An edge being re-stated, its cover `region`, its reach `lever` and
-    /// its middle `at`: plane × plane levers at the reach from below and
-    /// anchors its line at `at`, the coaxial doors read both bounds.
+    /// An edge being re-stated, its reach `lever` and its middle `at`:
+    /// plane × plane levers at the reach from below and anchors its line
+    /// at `at`, the coaxial doors read both bounds.
     Edge {
-        /// The edge's cover.
-        region: &'r Reach<T>,
         /// The edge's reach.
         lever: LeverBounds<T>,
         /// The edge's middle.
@@ -85,12 +76,6 @@ pub enum DoorReach<'r, T: Real> {
 }
 
 impl<'r, T: Real> DoorReach<'r, T> {
-    fn region(self) -> &'r Reach<T> {
-        match self {
-            Self::Region(region) | Self::Edge { region, .. } => region,
-        }
-    }
-
     /// The coaxial doors' lever: the edge's, or the region's far side from
     /// the farther of the two anchors. A coaxial door's operands are a
     /// cone and a sphere or a torus, each placed at its anchor (the apex,
@@ -144,10 +129,6 @@ impl ClosedDoor {
                     DoorReach::Edge { lever, at, .. } => (lever.below(), at),
                 };
                 plane_plane_section(a, b, lever, at, band).map(ClosedSection::PlanePlane)
-            }
-            &Self::PlaneCone { plane } => {
-                let (plane, cone) = pair(plane);
-                plane_cone_section(plane, cone, reach.region(), band).map(ClosedSection::PlaneCone)
             }
             &Self::ConeSphereCoaxial { cone } => {
                 let (cone, sphere) = pair(cone);

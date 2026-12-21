@@ -23,6 +23,7 @@
 
 use super::{SESSION, SymBudget, SymCounts, SymId, SymRetry, SymRules};
 use crate::predicate::{Decided, Indeterminate, MarginDiag, Sign};
+use core::ops::ControlFlow;
 
 /// One entry of a deferring session's list: a Zero's margin, a proof
 /// already in hand, or two entries a decision stands on together
@@ -167,30 +168,70 @@ pub fn discharge_or_why(margin: MarginDiag) -> Result<(), Undischarged> {
 /// [`discharge_or_why`], reading the failed Zero's form only when
 /// `why`.
 fn discharged(margin: MarginDiag, why: bool) -> Result<(), Undischarged> {
-    let mut stack = vec![margin.pending().ok_or(Undischarged::Otherwise)?];
+    let kept = |node| {
+        if !why {
+            Undischarged::Otherwise
+        } else if super::keeps_a(node, super::SymOp::Place) == Some(true) {
+            Undischarged::KeepsAPlace
+        } else if super::keeps_a(node, super::SymOp::Opaque) == Some(true) {
+            Undischarged::KeepsAnOpaqueAtom
+        } else if super::froze_on_its_budget(node) == Some(true) {
+            Undischarged::OverTheBudget
+        } else {
+            Undischarged::Otherwise
+        }
+    };
+    match open_zeros(margin, |node| ControlFlow::Break(kept(node))) {
+        Some(ControlFlow::Continue(())) => Ok(()),
+        Some(ControlFlow::Break(why)) => Err(why),
+        None => Err(Undischarged::Otherwise),
+    }
+}
+
+/// **The two parameter symbols `margin`'s open Zeros are a difference
+/// of**, in their order: where every Zero `margin` stands on that does
+/// not discharge, and at least one does not, has an early form
+/// `c·(s₁ − s₂)` over one pair of symbols, a constant `c` over a
+/// constant denominator, or the absolute value of one such, so that
+/// reading one symbol for both makes each of them zero. `None` for any
+/// other margin, one that is proven, or outside the session that
+/// decided it.
+#[must_use]
+pub fn difference_of_two_symbols(margin: MarginDiag) -> Option<[super::ParamSymbol; 2]> {
+    let mut pair = None;
+    let walked = open_zeros(margin, |node| match super::difference_of_two_params(node) {
+        Some(this) if *pair.get_or_insert(this) == this => ControlFlow::Continue(()),
+        _ => ControlFlow::Break(()),
+    })?;
+    match walked {
+        ControlFlow::Continue(()) => pair,
+        ControlFlow::Break(()) => None,
+    }
+}
+
+/// **Each Zero `margin` stands on that does not discharge**, handed to
+/// `open` in [`discharge`]'s order until it breaks. `None` where the
+/// margin, or an entry it stands on, is not one the installed session
+/// holds.
+fn open_zeros<B>(
+    margin: MarginDiag,
+    mut open: impl FnMut(SymId) -> ControlFlow<B>,
+) -> Option<ControlFlow<B>> {
+    let mut stack = vec![margin.pending()?];
     while let Some(next) = stack.pop() {
         match next {
             Pending::Proven => {}
-            Pending::Zero(node, enclosure) => match super::discharge_checked(node, enclosure) {
-                Some(_) => {}
-                None if why && super::keeps_a(node, super::SymOp::Place) == Some(true) => {
-                    return Err(Undischarged::KeepsAPlace);
+            Pending::Zero(node, enclosure) => {
+                if super::discharge_checked(node, enclosure).is_none()
+                    && let ControlFlow::Break(b) = open(node)
+                {
+                    return Some(ControlFlow::Break(b));
                 }
-                None if why && super::keeps_a(node, super::SymOp::Opaque) == Some(true) => {
-                    return Err(Undischarged::KeepsAnOpaqueAtom);
-                }
-                None if why && super::froze_on_its_budget(node) == Some(true) => {
-                    return Err(Undischarged::OverTheBudget);
-                }
-                None => return Err(Undischarged::Otherwise),
-            },
-            Pending::Both(a, b) => match (entry(a), entry(b)) {
-                (Some(a), Some(b)) => stack.extend([a, b]),
-                _ => return Err(Undischarged::Otherwise),
-            },
+            }
+            Pending::Both(a, b) => stack.extend([entry(a)?, entry(b)?]),
         }
     }
-    Ok(())
+    Some(ControlFlow::Continue(()))
 }
 
 /// The entry at `index` of the installed session's list.
