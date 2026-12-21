@@ -128,6 +128,12 @@ pub fn discharge(margin: MarginDiag) -> bool {
 /// **Why a margin is not proven** ([`discharge_or_why`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Undischarged {
+    /// The Zero that did not discharge keeps a place in its early form
+    /// ([`super::SymOp::Place`]): a number the code chose, so the
+    /// coincidence was read at that choice and may not hold at another.
+    /// Read before an opaque value, since asserting such a coincidence
+    /// would hide that.
+    KeepsAPlace,
     /// The Zero that did not discharge keeps an opaque value in its
     /// early form: a value computed apart from the parameter symbols
     /// ([`super::SymOp::Opaque`]), which no rebuilding of the variables
@@ -167,7 +173,10 @@ fn discharged(margin: MarginDiag, why: bool) -> Result<(), Undischarged> {
             Pending::Proven => {}
             Pending::Zero(node, enclosure) => match super::discharge_checked(node, enclosure) {
                 Some(_) => {}
-                None if why && super::keeps_an_opaque_atom(node) == Some(true) => {
+                None if why && super::keeps_a(node, super::SymOp::Place) == Some(true) => {
+                    return Err(Undischarged::KeepsAPlace);
+                }
+                None if why && super::keeps_a(node, super::SymOp::Opaque) == Some(true) => {
                     return Err(Undischarged::KeepsAnOpaqueAtom);
                 }
                 None if why && super::froze_on_its_budget(node) == Some(true) => {
