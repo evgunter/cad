@@ -85,3 +85,4 @@
   - Two P3 items were filed: the past-`R` concession, and `straight_through`'s sine at the linear band (found while sweeping the audit doc).
   - The `review_curved` filing was withdrawn and the P1 item closed.
   - Main was not merged in.
+- **R1 delta check** dispatched at 01:38Z to `session_018u3gVK4Efk2kV3cmbxAhec`, on `522e8b3354`.
