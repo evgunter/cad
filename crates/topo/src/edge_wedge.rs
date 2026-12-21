@@ -139,8 +139,18 @@ fn verdict_of<T: Decide>(
     band: Band,
     side: geom_core::k_stats::Role,
 ) -> geom_brep::WedgeVerdict {
-    one_surface_seam(body, read.sides)
-        .unwrap_or_else(|| geom_brep::edge_wedge_over_as(&read.walk, reach, band, side))
+    one_surface_seam(body, read.sides).unwrap_or_else(|| fold_of(read, reach, band, side))
+}
+
+/// The whole-edge fold of an edge's walk, levered at `reach`: the arm
+/// of [`verdict_of`] after the seam by identity.
+fn fold_of<T: Decide>(
+    read: &EdgeRead<'_, T>,
+    reach: geom_brep::ReachBounds<'_, T>,
+    band: Band,
+    side: geom_core::k_stats::Role,
+) -> geom_brep::WedgeVerdict {
+    geom_brep::edge_wedge_over_as(&read.walk, reach, band, side)
 }
 
 /// An edge's walk and what `compose` reads over it, levered at its
@@ -204,12 +214,7 @@ pub(crate) fn edge_wedge_fold_class<T: crate::props::AtRestPolicy>(
     band: Band,
 ) -> Option<geom_brep::WedgeClass> {
     levered(body, edge, band, |read, reach| {
-        geom_brep::WedgeClass::from(geom_brep::edge_wedge_over_as(
-            &read.walk,
-            reach,
-            band,
-            geom_core::k_stats::Role::Check,
-        ))
+        geom_brep::WedgeClass::from(fold_of(read, reach, band, geom_core::k_stats::Role::Check))
     })
     .map(|(_, class)| class)
 }
