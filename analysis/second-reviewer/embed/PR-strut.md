@@ -86,3 +86,14 @@
   - The `review_curved` filing was withdrawn and the P1 item closed.
   - Main was not merged in.
 - **R1 delta check** dispatched at 01:38Z to `session_018u3gVK4Efk2kV3cmbxAhec`, on `522e8b3354`.
+- **R1 delta**, recorded verbatim in `PR-strut/R1-delta.md`. **CLOSED** on `522e8b3354`.
+  - Every brief item landed, and no MAJOR or MINOR is left.
+  - The mutant table matches the lane's: `mid` and `unwidened` now die on fast rows.
+  - The new rows take 0.00–0.03 s, and the strut row reads 6/6 `Embedded`.
+  - The PR body is stale and must be updated before merge.
+  - NOTEs:
+    - N1: `rect_jet`'s zero-lever sentence reads as general.
+    - N2: the P1 item's dated trace still says the union refuses.
+    - N3: the review probe's doc and red pin belong to GREEN.
+    - N4: the past-`R` item's `graph_read` clause was not traced.
+  - Main is not merged in. `git merge-tree` shows the merge is textually clean.
