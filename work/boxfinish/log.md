@@ -4870,3 +4870,15 @@ PR 9698 (a collapsed-side spline wall reads its side), head `891a4f3e68`, `gate 
 - The wedge row is un-ignored, and each flipped wall is refused by name.
 - The body argues that the old gauge `2λA/P` was not a lower bound in general.
 The concurrent pair is dispatched on that frozen head, per `docs/SECOND-REVIEWER-PROTOCOL.md` (letter H, logged 21:08). The brief is `probe/briefs/review-collapsed-side-lever.md`. The record is on `analysis/second-reviewer/boxfinish-collapsed-side-lever`.
+
+## 2026-12-21 00:06 — PR 9702 merged: the washer's numeric count re-pinned
+
+PR 9702 merged as `365818c565`, on the orchestrator's read of a test-only re-pin with its cause; `gate ok` was green, and the slow set ran the row.
+- **The bisect:** green at `46f92ad1cb`, red at `cee484d9fd` (PR 9514, EMBEDSMOOTH's contact reader). That is the only src-touching merge in the range, so BOXFINISH's PRs 9657, 9650, 9656 and 9641 are cleared.
+- **The cause:** every added decision is under C7's `geom_brep::contact`, read twice per edge, once by `edge_wedge::fold` and once by the certificate's `certify::edge_contact`. They are signs of definite crease margins, so they are numeric only.
+- **The new pins:** full washer (291, 570), partial (497, 872). The partial is read again for the first time since the red.
+- **Rows:** both green rows on the washer are closed.
+
+Left with the lane's note, not filed: each edge's contact is read twice, once by the fold and once by the certificate. That looks like the certificate's intended independence, and it is EMBEDSMOOTH's ground.
+
+Blind spot, noted: other `SymCounts` pins in files PR 9514 did not edit may have moved too. Those slow rows run only at the nightly, and no nightly has run since PR 9514. Read the next nightly's reds with this in mind. PR 9690's lane was told to keep main's copy of the green row.
