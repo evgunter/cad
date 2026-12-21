@@ -20435,7 +20435,7 @@ fn passes(
         return None;
     }
     let along = |t: f64| (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
-    let (s0, s1) = where_it_meets(x, &psi, (p, q), (0.0, 1.0), band)
+    let (s0, s1) = where_it_meets(x, &psi, (p, q), (0.0, 1.0), band, f64::INFINITY)
         .ok()
         .flatten()?;
     let (a, b) = (along(s0), along(s1));
@@ -20459,19 +20459,39 @@ fn passes(
     })
 }
 
+/// **How much of its parent's width a half of a piece's value may keep
+/// and still be halved** ([`where_it_meets`]). A value straight along
+/// the path halves its width with its piece, plus the enclosure's own
+/// floor; a half keeping more than three quarters of its parent's width
+/// is one whose floor outweighs what the halving takes off (the floor is
+/// more than the part of the width the piece's length contributes).
+const NARROWED: f64 = 0.75;
+
 /// **Where the path `ends.0 → ends.1` of `x`'s chart can meet `psi`'s
 /// carrier**: the hull, in the path's parameter over its part `s`, of its
 /// pieces not decided past the band: `Ok(None)` where every piece is
 /// decided past it, `Err(())` where a value does not certify. A piece
 /// not decided is kept whole where its value lies within the band (all
-/// of it can meet the carrier) or spans no more than the band, and is
-/// halved otherwise, until its parameters no longer halve.
+/// of it can meet the carrier), spans no more than the band, or spans
+/// more than [`NARROWED`] of the piece it was halved from (`parent`, the
+/// width of that piece's value), and is halved otherwise, until its
+/// parameters no longer halve.
+///
+/// The third stop is for a value whose enclosure keeps a width of its own
+/// however short the piece: rounding in the chart's evaluation and the
+/// frame's own width. Where that floor passes the band, as it does at a
+/// fine ε, neither of the first two stops can hold, and every piece of
+/// the stretch whose value straddles the band's edge would halve to the
+/// last bit of the parameter: a count of pieces doubling with each bit.
+/// A halving that no longer narrows the value reads nothing new, so the
+/// piece is kept whole.
 fn where_it_meets(
     x: &Piece<'_>,
     psi: &Psi,
     ends: ((f64, f64), (f64, f64)),
     s: (f64, f64),
     band: Band,
+    parent: f64,
 ) -> Result<Option<(f64, f64)>, ()> {
     let (p, q) = ends;
     let at = |t: f64| (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
@@ -20490,11 +20510,13 @@ fn where_it_meets(
     // widens the hull, and decides no side.
     let within = value.lo() > -band.escalate() && value.hi() < band.escalate();
     let mid = geom::mid_param(s.0, s.1);
-    if within || value.hi() - value.lo() <= band.escalate() || !(s.0 < mid && mid < s.1) {
+    let width = value.hi() - value.lo();
+    if within || width <= band.escalate() || width > NARROWED * parent || !(s.0 < mid && mid < s.1)
+    {
         return Ok(Some(s));
     }
-    let lo = where_it_meets(x, psi, ends, (s.0, mid), band)?;
-    let hi = where_it_meets(x, psi, ends, (mid, s.1), band)?;
+    let lo = where_it_meets(x, psi, ends, (s.0, mid), band, width)?;
+    let hi = where_it_meets(x, psi, ends, (mid, s.1), band, width)?;
     Ok(match (lo, hi) {
         (Some(l), Some(h)) => Some((l.0, h.1)),
         (l, h) => l.or(h),
