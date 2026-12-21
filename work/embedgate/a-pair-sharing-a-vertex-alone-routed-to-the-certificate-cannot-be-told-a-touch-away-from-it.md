@@ -79,3 +79,72 @@ fixed, so the kernel job finishes inside its cap. The slow-set job runs
 it at the default ε only, where it refuses in about 6 s; the nightly's
 1e-12 shards, which take the slow set, still meet it. It blocks the gate's landing. The probes are kept with the lane, not
 committed.
+
+## The span prototype, parked (2026-12-21)
+
+The fix's second branch was tried and is parked on
+`embedgate/vertex-alone-span-prototype` (`4c524db1e7`), pending Ev's
+reading of DESIGN. The prototype is `clearance::spans_shared_vertices`:
+where both faces are planes, and one face's rim runs straight between two
+vertices the pair shares (read from the carrier), and the rim's middle
+places inside the other face's trim, the pair is not routed and is left to
+the verifier. With it all 28 `record_ties` rows pass.
+
+What the two reviews found:
+
+- **Must: it never checks "vertices alone".** A shared straight edge is a
+  rim with both ends shared, and its middle places `OnEdge`, so every pair
+  of plane faces sharing a straight edge is un-routed. That reopens the
+  edge routing 9557 kept; the shallow sector sliver
+  (`crates/sweep/tests/contact9_side_codes.rs:532`) is a likely red. The
+  check wants `sh.as_near()`'s edges empty, and `In` only, not `OnEdge`.
+- **The pin is weak.** It should assert that the refinish is `Ok`, reach
+  the predicate through the call site rather than a helper's copy of its
+  closure, and add a shared-edge row.
+- **It is a reading of ratified text.** DESIGN's cell-pair outcomes
+  (`docs/DESIGN.md`:1083–1103: certified, shown to cross, split, or
+  refused by the walk's budgets; "a touch from one side away from both
+  faces' boundaries never resolves") list no verifier-confirmed
+  coincidence for faces that share vertices alone. The segment here lies
+  on one face's boundary, where the text is arguably silent, so whether it
+  may be told is Ev's to say. The orchestrator asks it in an `[ev]` PR.
+
+Until then, the four untied `record_ties` rows stay red, held by this
+issue.
+
+## The pyramid, traced (2026-12-21)
+
+- **Main never asks.** Main's finish asks no embedding question:
+  `solid_embedding_finding`, `embedded_at_rest` and `EmbeddingUncertified`
+  are not on main. Main's 0.02 s is the row's own pair asks alone. On the
+  gate the row is red before it reaches them: the fixture's finish
+  (`posed_pyramid_at`, `crates/topo/src/test_support_meeting.rs:798`) is
+  refused by the whole-body ask.
+- **At the default ε and 1e-9** the refusal is immediate and named,
+  `Uncertified { 3v1, 6v1, Vertex(9v1), Departure }`: `first_order`'s
+  "stuck together, no lens" arm (`crates/topo/src/injective.rs`, the
+  `lens(..)` refusal). It takes 5–6 s (dev). At 1e-6 the row passes, in
+  0.9 s.
+- **At 1e-12, two causes, stacked.**
+  1. `injective::where_it_meets`, which `shown_to_cross` asks on each
+     routed Split, halved to the parameter's last bit. The signed
+     distance's enclosure keeps a width of 1.147e-11 against a band of
+     1e-11 however short the piece, so neither stop could hold: over 21M
+     calls on one path. Fixed on `embedgate/vertex-alone-walk`
+     (`6e4ed3e5a1`): a half that keeps more than ¾ of its parent's width
+     is kept whole. After it the row ends refused `Budget { Depth 40 }` on
+     `2v1 × 6v1`, in 146 s (dev).
+  2. Of the 53,273 cell-pair reads left, 52,525 are Splits of one routed
+     vertex-alone pair, `4v1 × 8v1` (the two faces over `x = 3`, which
+     share the apex alone). Its frontier doubles about every four
+     pair-depths, 306 pairs at depth 40 and 9,834 at 60, and nothing
+     bounds it short of the cell-depth floor.
+
+The bound being added is a named `CellBudget` stop for the vertex-alone
+route, charged on that route's split count and sized from a workspace
+probe. With it the walk refuses fast, as DESIGN's "the walk's budgets
+refuse it" allows.
+
+Why the whole-body ask cannot certify a slotted pyramid at the default ε
+is the next unit. The fixture stays as it is: it is main's valid body, and
+the gate refusing it is a landing blocker.
