@@ -1675,11 +1675,15 @@ pub enum ValidationError {
     ///   missing); a row moved by a period the chart does not decide
     ///   closed, or onto the twin sheet; an image of a kind the trim reads
     ///   no pieces of; a weight not shown positive or a coordinate with no
-    ///   finite bracket; a chart whose Bézier cells do not cut; a chart
-    ///   over whose loops' window no tile reads a positive area element
-    ///   at the finest depth the reading quarters to, or a tile's speeds
-    ///   no finite bound;
-    ///   and an area decided `Zero` (thinner than the band), or still in
+    ///   finite bracket; a chart whose Bézier cells do not cut; no
+    ///   bound on the loops' metric width (`NoLever`: a window over no
+    ///   cell with area, a cell that is no surface, a speed with no finite
+    ///   bound, no tile of the window reading a positive area element by
+    ///   the finest rung or the tile cap, or boundary past the domain on a
+    ///   channel the chart is not closed in); a tile with no area element
+    ///   off every collapsed side, where the chart may fold (`Fold`); and
+    ///   a width bound decided `Zero` (in band: only the bound, not
+    ///   necessarily the region, is thinner than the band), or still in
     ///   band at the finest cut the reading reaches (its last rung, or the
     ///   last under its piece cap). The rest is
     ///   filed as RESTFRONT's

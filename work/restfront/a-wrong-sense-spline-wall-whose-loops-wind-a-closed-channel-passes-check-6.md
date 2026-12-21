@@ -40,12 +40,12 @@ variants). The classes this row holds:
   that refuse elsewhere (`r1_lane0_e2e::the_interval_seam_refuses_at_every_public_door`,
   `offc_r1_probes::a_skinned_base_approx_face_earns_the_germ_pair_refusal`).
   A body carried at a dual scalar with fitted rows stores none.
-- **No lever** (`NoLever`): no tile of the loops' window reads a
-  positive area element at the finest depth the reading quarters to, or
-  a tile's speeds have no finite bound. A wall with a collapsed side
-  reads its side since BOXFINISH's
-  `a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it`;
-  0 reads over the `sweep` fast set after it, at `f64` and `Interval`.
+- **No lever** (`NoLever`) and **a fold** (`Fold`): no bound on the
+  loops' metric width, or a tile with no area element off every
+  collapsed side (`ChartSideUnread`'s docs list each cause). A wall
+  with a collapsed side reads its side since BOXFINISH's
+  `a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it`
+  (PR 9698).
 - **`Undecided` and `Thin`**: an area whose metered enclosure escalates,
   or is decided `Zero` (thinner than the band). `Thin` is the posture
   (no side to hold a bit against), not a gap.
