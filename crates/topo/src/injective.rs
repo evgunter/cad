@@ -84,7 +84,10 @@
 //! the chart, of a line the face's boundary is placed on, or within the
 //! rounding of `τ`, in the curve's parameter, of a closed edge's vertex,
 //! or within the band, in metres, of a corner's other edge or of a
-//! vertex two edges of one line meet at. Where a chart value is moved
+//! vertex two edges of one line meet at, or, at a plane face's two-line
+//! corner, in the sliver past a rim not spelled from its edge, within
+//! that edge's miss of the rim ("The sliver past a corner's unspelled
+//! rim", below). Where a chart value is moved
 //! by whole turns it is moved by their enclosure ([`wrap_by`]), the line
 //! and the extent alike, and an extent wraps where it spans a whole turn
 //! ([`whole_turn`]):
@@ -255,7 +258,8 @@
 //! about the presented corner, held
 //! within ε on its own and not summed with the vertex's residual; along
 //! the separator it reaches no farther than ε over the lesser departure
-//! sine from that corner. The vertex must still be listed, or held to the
+//! sine from that corner. The one exception is the sliver past a plane
+//! face's unspelled rim, below, which lies deeper near the vertex. The vertex must still be listed, or held to the
 //! band: that is what puts the corner's zero on a cell the pair shares,
 //! so that a common point on both zero sets is on the shared cell
 //! ([`read_apart`]'s argument), and a corner at a vertex the separator
@@ -263,16 +267,34 @@
 //!
 //! **The sliver past a corner's unspelled rim.** A plane face's two-line
 //! corner is presented as a frame whose rims are chords from the spelled
-//! vertex to each edge's far end (`two_edges`), so the face's part may lie
-//! past a rim not spelled from its edge by a wedge `r` wide at the vertex,
-//! `r` that edge's end's distance from the spelled vertex, tapering to
-//! nothing at the far end. Past `s = (|ψ(c)| + r)/sin α` from the vertex,
-//! `α` the lesser departure sine read at the corner, the wedge is on the
-//! face's side by the corner's first-order sign. Within it, a point of
-//! the wedge may lie past the separator by up to `|ψ(c)| + r`: two
-//! residuals, each decided at the band, conceded together near the
-//! vertex. The value read of a corner carries the same sliver, from
-//! before the corner was read in parts
+//! vertex to each edge's far end (`two_edges`). An edge's own line meets
+//! its chord at the far end and misses it at the vertex by `r`, its own
+//! end's distance from the spelled vertex, so the face's part may lie past
+//! a rim not spelled from its edge by a wedge `r` wide at the vertex,
+//! tapering to nothing at the far end. `r` is, by the spelling:
+//! - **from one edge's end** (an edge of the pair, tier 3 holding both
+//!   edges' end pins at the vertex): nothing for that edge's rim, and for
+//!   the other's the distance between the two ends, at most the two end
+//!   pins together, two residuals;
+//! - **at the stored vertex**: each edge's own end pin, one residual per
+//!   rim;
+//! - **from the first edge's end where tier 3 lacks either pin** (the
+//!   fallback): the distance between the two ends, which tier 3 does not
+//!   bound at all.
+//!
+//! Past `s = (|ψ(c)| + r)/sin α` from the vertex, `α` the lesser departure
+//! sine read at the corner, the wedge is on the face's side by the
+//! corner's first-order sign: a point of it `s` along the rim lies at
+//! least `s·sin α − r` past the corner's own offset `ψ(c)`. Within it, a
+//! point of the wedge may lie past the separator by up to `|ψ(c)| + r`,
+//! conceded near the vertex: spelled from one edge's end, three residuals
+//! (the corner's offset and the two end pins), each decided at the band;
+//! spelled at the stored vertex, two (the corner's offset and that rim's
+//! pin); in the fallback, the corner's offset and a distance tier 3 does
+//! not decide. Where the other rim stands near a right angle to the
+//! spelled one, the wedge may also fall outside the quadrant the corner
+//! is presented as, so face points in it are dropped rather than read past
+//! a separator. The value read of a corner carries the same sliver
 //! (`work/embed/the-two-edge-frame-concedes-an-unstated-sliver-past-its-second-rim.md`).
 //!
 //! The graph separator at a vertex the pair shares alone ([`graphs_of`])
@@ -8877,29 +8899,12 @@ fn present_plane<'a>(
         // corner edge's own end, else the stored vertex where only it is
         // shared, so a separator anchored on that cell reads the corner off
         // its own anchor ([`corner_on_its_anchor`]); else, and wherever tier
-        // 3 holds no end pin of either edge at the vertex, `e1`'s end.
-        //
-        // **The sliver past a rim not spelled from it**
-        // (`work/embed/the-two-edge-frame-concedes-an-unstated-sliver-past-its-second-rim.md`).
-        // The frame's rims are chords from the spelled vertex to each
-        // edge's far end. An edge's own line meets its chord at the far
-        // end and misses it at the vertex by `r`, its own end's distance
-        // from the spelled vertex: nothing for the edge the vertex is
-        // spelled from, that edge's end pin at the stored vertex, and the
-        // two edges' end pins together at the other edge's end. So the
-        // face's part of the cell may lie past each such rim by a wedge
-        // `r` wide at the vertex, tapering to nothing at the far end, and
-        // every hold claim below holds the face's part up to it.
-        //
-        // Where that wedge crosses a separator through the vertex: a point
-        // of it `s` along the rim lies at least `s·sin α − r` past the
-        // corner's own offset `ψ(c)`, `α` the lesser sine the corner's
-        // departure was decided at ([`sign_on`]), so the first-order sign
-        // holds over the wedge past `s = (|ψ(c)| + r)/sin α` from the
-        // vertex. Nearer, a point of it may lie past the separator by
-        // `|ψ(c)| + r`: the corner's offset and the rim's miss, two
-        // residuals at one point, conceded together near the vertex: the
-        // module docs, "The sliver past a corner's unspelled rim".
+        // 3 holds no end pin of either edge at the vertex, `e1`'s end. The
+        // frame's rims are chords from the spelled vertex to each edge's far
+        // end, so the face's part may lie past a rim not spelled from its
+        // edge by a sliver, and every hold claim below holds the face's part
+        // up to it: the module docs, "The sliver past a corner's unspelled
+        // rim", which counts it by spelling.
         let facts = b.facts.as_ref();
         let through = |r: &Rim| {
             let held = facts.and_then(|f| f.on_plane.get(&r.key));
@@ -8918,7 +8923,7 @@ fn present_plane<'a>(
         let pinned = facts.is_some_and(|f| f.pin(r1, vtx).is_some() && f.pin(r2, vtx).is_some());
         let (o, from) = if near_edges.contains(&e1)
             || !pinned
-            || !near_vertices.contains(&vtx) && !near_edges.contains(&e2)
+            || (!near_vertices.contains(&vtx) && !near_edges.contains(&e2))
         {
             (o, through(r1))
         } else if near_edges.contains(&e2) {
@@ -9054,7 +9059,8 @@ fn present_plane<'a>(
     // where it is decided convex and acute, else cut on the ray into the
     // face into two convex pieces, whatever its angle. The sector is
     // spanned by the frame's rims, so it holds the face's part up to the
-    // sliver past a rim not spelled from it (`two_edges`).
+    // sliver past a rim not spelled from it (the module docs, "The sliver
+    // past a corner's unspelled rim").
     let pieces = |e1: usize, e2: usize, vtx: VertexKey| -> Result<Presentation<'a>, Unpresented> {
         if piece.local.vertices.iter().any(|&w| w != vtx) {
             return Err(Unpresented::Local(None));
@@ -9131,7 +9137,8 @@ fn present_plane<'a>(
         //
         // - **A superset of the face's part of the cell.** That part is
         //   the corner's sector, as for the two pieces below, up to the
-        //   sliver past a rim not spelled from it (`two_edges`); the sector
+        //   sliver past a rim not spelled from it (the module docs, "The
+        //   sliver past a corner's unspelled rim"); the sector
         //   lies in the quadrant, its other edge at an angle in
         //   `(0, π/2)` from `e` towards `n`, so each of its points has
         //   both coordinates non-negative, and no greater than the
@@ -9317,7 +9324,8 @@ fn present_plane<'a>(
     // the face is on its face side of each visit's two edges, between
     // them: the sector of that visit, which its corner's reading holds
     // whatever its angle (one quadrant or two pieces), up to the sliver
-    // past a rim not spelled from it (`two_edges`). So every point of
+    // past a rim not spelled from it (the module docs, "The sliver past a
+    // corner's unspelled rim"). So every point of
     // the face in the cell lies in a piece of one of the two sectors. A
     // piece's points off the face, the other sector's rims among them,
     // are points of the plane its reading holds anyway, as at any corner:
@@ -20344,9 +20352,13 @@ impl On {
 /// cells it vanishes on (`on`). A corner point ([`Zero::Point`]) is
 /// zero where it lies at a vertex the separator lists, or holds to the
 /// band, and `ψ`'s value at the corner as presented, over `|∇ψ|`, is
-/// decided zero within ε ([`is_zero`]), or, under a plane built through
-/// the line edge the corner is presented off, its three parts are
-/// ([`corner_on_its_anchor`]); the graph's value is read off its root at that vertex,
+/// decided zero within ε ([`is_zero`]), or, under a plane anchored on a
+/// cell the pair shares (a line edge's line or the stored vertex) where
+/// the corner is spelled from that cell, its parts are, each read by what
+/// decided it; or, under the vertex's plane where the corner is spelled
+/// from the shared edge's end, the edge's end pin and check 5's residual
+/// summed and decided once ([`corner_on_its_anchor`]); the graph's value
+/// is read off its root at that vertex,
 /// and across a run's junction off the next edge's root too
 /// ([`Psi::corner_value`]; the module docs, "A corner at a listed
 /// vertex"). A zero side or curve
@@ -20530,10 +20542,10 @@ fn sign_on(
         }
         Zero::Point(s, t, v) => {
             // The corner as presented, by `ψ`'s value over `|∇ψ|` decided
-            // within ε, or in three parts off the edge an anchored plane
-            // holds ([`corner_on_its_anchor`]), at a vertex the separator
-            // lists; the graph's read off its roots at that vertex (the
-            // module docs, "A corner at a listed vertex").
+            // within ε, or by its parts off the cell an anchored plane holds
+            // ([`corner_on_its_anchor`]), at a vertex the separator lists;
+            // the graph's read off its roots at that vertex (the module
+            // docs, "A corner at a listed vertex").
             let zero = match on {
                 Some(on) => {
                     let at_v = Along::at(*v);

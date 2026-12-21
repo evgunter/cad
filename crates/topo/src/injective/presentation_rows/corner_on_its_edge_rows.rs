@@ -1,6 +1,9 @@
-//! Rows of [`corner_on_its_anchor`]: a plane face's corner presented off
-//! the line edge its separator was built through, read in three parts at
-//! order zero, and the corners that are read by their value instead.
+//! Rows of [`corner_on_its_anchor`]: a plane face's corner spelled from
+//! the cell its separator is anchored on (a line edge's end or the stored
+//! vertex), read by its parts at order zero; a corner spelled from the
+//! shared edge's end under the vertex's plane, read by the composed sum
+//! of its recorded residuals; and the corners that are read by their
+//! value instead.
 //!
 //! Each fixture of the first rows is a family over a parameter box, as
 //! the engine holds a body at `Sym<Interval>`: edge 1 runs from the
@@ -10,7 +13,9 @@
 //! face, its origin edge 1's end placed in the plane's chart, as
 //! `present_plane` reads it. Whether edge 1 is on the face's plane is
 //! check 5's own answer ([`checked`]). The last rows read a corner
-//! through `present_plane` and `planes_through`.
+//! through `present_plane` and `planes_through`, and run tier 3's chain on
+//! a body: its records kept, read into a face's facts, and read at the
+//! corner.
 
 use super::*;
 use geom_core::Tol;
@@ -389,7 +394,7 @@ fn a_short_normal_reads_the_frames_part_per_member() {
 /// **Every member's corner lies within what the read concedes**: the
 /// family of the first row, its edge on the face and lifted `0.5ε` off it
 /// (which check 5 reads on the plane), at 41 members across `θ₀ ± 10⁻³`.
-/// The read in three parts signs the family's corner; at each member, in
+/// The read by its parts signs the family's corner; at each member, in
 /// `f64`, the member's own plane through its own edge, its corner placed
 /// through the frame lies within ε of that plane. Red if the read signs a
 /// family with a member whose corner lies more than ε off its own plane.
@@ -434,7 +439,7 @@ fn every_members_corner_lies_within_what_the_read_concedes() {
 
 /// **A corner read zero whose sector turns through the plane is not
 /// signed** (the must-refuse (a)): the corner off edge 1, read zero in
-/// three parts, its piece's axes turned with the family so that the axis
+/// its parts, its piece's axes turned with the family so that the axis
 /// across the face leaves the plane above it at one end of the box and
 /// below it at the other: the face crosses the other face's side at some
 /// members. The order-zero read makes the corner a zero; the rates across
@@ -473,7 +478,14 @@ fn a_corner_read_zero_whose_sector_turns_through_the_plane_is_not_signed() {
 /// along `+x` from the vertex, rim 0 (key 2) back along `170°` into it,
 /// that rim's start moved `gap` up the chart's `v` and each rim lifted
 /// `lift` off the plane. Its facts hold what check 5 reads of each rim
-/// on the face's plane ([`checked`]).
+/// on the face's plane ([`checked`]) and what check 3 reads of each
+/// vertex, and end pins the floor states by hand: each rim's ends'
+/// distances from its vertices, recorded as value reads whatever their
+/// size. Check 2 would keep no pin of a rim whose end stands more than ε
+/// off its vertex, so a floor with `gap` past ε is a state tier 3 does not
+/// reach; the rows that take one read the shared spelling alone, and the
+/// production chain's pins are read by
+/// [`a_corner_spelled_from_an_edge_carries_its_certificates_pin_at_that_vertex`].
 fn floor(gap: f64, lift: f64) -> (Surface<Interval>, Boundary) {
     let (surface, mut boundary) = sector_at_vertex_1(PZ, PX, heading(170.0), (1, 2));
     let up = Vec3::new(iv0(0.0), iv0(gap), iv0(lift));
@@ -498,8 +510,8 @@ fn floor(gap: f64, lift: f64) -> (Surface<Interval>, Boundary) {
         crate::validate::vertex_on_plane(&mut kept, (face(1), v), p, &surface, band());
     }
     let read = Facts::of(&kept, face(1), &[], &BTreeMap::new());
-    // Each rim's end pins as check 2 would hold them: its ends' distances
-    // from the vertices they end at, read here off the fixture's points.
+    // Each rim's end pins, stated: its ends' distances from the vertices
+    // they end at, read off the fixture's points.
     let pins = boundary
         .edges
         .iter()
@@ -519,10 +531,11 @@ fn floor(gap: f64, lift: f64) -> (Surface<Interval>, Boundary) {
     (surface, boundary)
 }
 
-/// **A corner piece's origin is the point it names**: the floor's two
-/// rims' ends at vertex 1 a millimetre apart, so that each piece
-/// `present_plane` cuts at the corner has its origin at one rim's end or
-/// at the stored vertex. Near rim 0 the origin is rim 0's end, near rim 1
+/// **A corner piece's origin is the point it names** (the shared
+/// spelling's naming alone, in a state the floor states by hand): the
+/// floor's two rims' ends at vertex 1 a millimetre apart, their end pins
+/// stated, so that each piece `present_plane` cuts at the corner has its
+/// origin at one rim's end or at the stored vertex. Near rim 0 the origin is rim 0's end, near rim 1
 /// rim 1's, near the vertex alone the stored vertex's
 /// ([`Presented::origin`]), each with tier 3's reading of it, check 5's
 /// or check 3's. Red if a piece names a point its origin is not at, or a
@@ -583,7 +596,7 @@ fn a_corner_piece_names_the_edge_its_origin_is_the_end_of() {
 /// edge's end whichever edge the pair shares.
 ///
 /// **A poke past a rim at the vertex end, within the residual, is held**
-/// (`two_edges`' sliver, row
+/// (the module docs' sliver past a corner's unspelled rim, row
 /// `the-two-edge-frame-concedes-an-unstated-sliver-past-its-second-rim`):
 /// rim 0's end at the vertex `0.5ε` off rim 1's, so the frame spelled
 /// from rim 0's end has its second rim a chord that rim 1's own line
@@ -869,8 +882,8 @@ fn slotted<T: geom_core::Decide + crate::props::AtRestPolicy>(t: T, pose: usize)
 /// The slotted plate whose floor is the family `t ∈ [0.999, 1.001]`, as
 /// the engine holds it at `Sym<Interval>`, asked whether its faces are
 /// embedded ([`crate::clearance::embedded`]).
-fn the_slot_is_embedded(pose: usize) -> bool {
-    use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+fn the_slot_is_embedded(pose: usize) -> crate::clearance::Embedding {
+    use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, embedded};
     use geom_core::{ParamSymbol, Sym, SymBudget};
     let budget = SymBudget {
         max_terms: 64,
@@ -890,10 +903,7 @@ fn the_slot_is_embedded(pose: usize) -> bool {
             max_cell_pairs: 65_536,
         };
         let faces = body.faces().map(|(k, _)| k).collect();
-        matches!(
-            embedded(&g, faces, band(), budgets).verdict,
-            Embedding::Embedded
-        )
+        embedded(&g, faces, band(), budgets).verdict
     })
     .0
 }
@@ -908,14 +918,15 @@ fn the_slot_is_embedded(pose: usize) -> bool {
 /// the stored vertex alone, and, where a corner spelled from the shared
 /// edge's end meets the vertex's plane, by the composed sum of the edge's
 /// end pin at that vertex and check 5's residual. Every face is embedded
-/// in each pose; read by their value alone, the moving corners split to
-/// the pair budget. Red if tier 3 keeps no end pins, the question drops
-/// them, or the vertex-alone plane claims no anchor.
+/// in each pose. Red if tier 3 keeps no end pins, the question drops
+/// them, the vertex-alone plane claims no anchor, or the composed read is
+/// not taken.
 #[test]
 fn a_slot_whose_floor_moves_is_embedded_in_pose_0() {
+    let verdict = the_slot_is_embedded(0);
     assert!(
-        the_slot_is_embedded(0),
-        "pose 0: the slotted plate is embedded"
+        matches!(verdict, crate::clearance::Embedding::Embedded),
+        "pose 0: the slotted plate is embedded, {verdict:?}"
     );
 }
 
@@ -923,9 +934,10 @@ fn a_slot_whose_floor_moves_is_embedded_in_pose_0() {
 /// turned.
 #[test]
 fn a_slot_whose_floor_moves_is_embedded_in_pose_1() {
+    let verdict = the_slot_is_embedded(1);
     assert!(
-        the_slot_is_embedded(1),
-        "pose 1: the slotted plate is embedded"
+        matches!(verdict, crate::clearance::Embedding::Embedded),
+        "pose 1: the slotted plate is embedded, {verdict:?}"
     );
 }
 

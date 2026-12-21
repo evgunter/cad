@@ -95,7 +95,10 @@ impl<T: Real> Recorded<T> {
     /// for an identity, the value's magnitude for a value read, the band
     /// for a pass at the band. A sum of these decided within the band at
     /// the read's level is one decision; two passes at the band sum past
-    /// it, so a sum holding two never decides.
+    /// it, so a sum holding two never decides. A pass counts `band.zero`
+    /// alone: for check 5's pass that leaves out the rounding it
+    /// discounted before deciding, the concession [`DecidedBy::Band`]
+    /// names; an end pin's pass has no discount to leave out.
     #[must_use]
     pub fn count(&self, band: Band) -> T {
         match self.by {

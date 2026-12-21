@@ -13046,7 +13046,8 @@ pub fn read_edge_incidence_held<T: Decide>(
     band: Band,
 ) -> Result<T::Carries<Option<crate::Recorded<T>>>, PcurveCertifyError> {
     let held = edge_incidence(carrier, t0, t1, surface, band)?;
-    Ok(T::certified(Mint(held))?)
+    let record = T::certified(Mint(held))?;
+    Ok(record)
 }
 
 /// **[`read_point_incidence`], its residual held where the scalar
@@ -13064,7 +13065,8 @@ pub fn read_point_incidence_held<T: Decide>(
     band: Band,
 ) -> Result<T::Carries<Option<crate::Recorded<T>>>, PcurveCertifyError> {
     let held = point_incidence(point, surface, band)?;
-    Ok(T::certified(Mint(held))?)
+    let record = T::certified(Mint(held))?;
+    Ok(record)
 }
 
 /// The sampled incidence test of a spline carrier: [`chart_incidence`]'s,
