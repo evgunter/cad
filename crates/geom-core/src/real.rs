@@ -601,11 +601,27 @@ pub trait Real:
     ///
     /// Which code may call it is DL5.2 (the crate README, "Reading a
     /// bracket where nothing certifies"): the solved-value door
-    /// ([`crate::solved::decide_admit`]), a scalar's own impl, and a
-    /// place-taking evaluator's private step. The calls the rule does not
+    /// ([`crate::solved::decide_admit`]), a scalar's own impl, and an
+    /// evaluator's private step for a value found by iteration that it
+    /// only reads at (a foot, an iterate). The calls the rule does not
     /// yet allow are owed, each listed with the work item that retires it
     /// (`scripts/gates/from-computed-sites.sh`).
     fn from_computed(x: f64) -> Self;
+
+    /// Embeds a **place**: an `f64` the code chose to evaluate at (DL5.2),
+    /// one number for the whole run. Its value is [`Real::from_f64`]'s,
+    /// and at [`crate::Sym`] it is a node of its own carrying that number:
+    /// a read over the box that chose it reads
+    /// it as its point, while the identity test keeps it an unknown of
+    /// its own and the re-valuation instrument makes no claim through
+    /// it, since a build at other values would choose another place.
+    /// Declared, never defaulted, like [`Real::from_computed`].
+    ///
+    /// Only a place-taking evaluator's private step calls it, and a
+    /// scalar's own impl (`scripts/gates/from-computed-sites.sh` names
+    /// the steps): a value that stands in for a moving quantity entered
+    /// here would read as a constant of the box.
+    fn from_place(x: f64) -> Self;
 
     /// **What this scalar reads as in a sentence**: its value, its
     /// enclosure, or nothing ([`crate::told::Reading`]). The one
@@ -3024,6 +3040,10 @@ impl Real for f64 {
     }
 
     fn from_computed(x: f64) -> Self {
+        x
+    }
+
+    fn from_place(x: f64) -> Self {
         x
     }
 

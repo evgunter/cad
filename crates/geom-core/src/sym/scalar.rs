@@ -114,13 +114,15 @@ fn pair<T: Real>(entry: Pair, x: &[T]) -> [T; 2] {
 /// **The one valuation**: the number a node of `op` and `payload` makes
 /// from its operands' numbers `x` (a [`SymOp::Reading`]'s operands are
 /// its group's, [`operands`]). `None` for an input, whose number comes
-/// from outside (a parameter, an opaque value, the free variable), for
-/// a hull, whose number is a function of its operands' enclosures and
-/// not of their reals ([`Sym::hull`]), and for a group, which is no
-/// number.
+/// from outside (a parameter, an opaque value, a place, the free
+/// variable), for a hull, whose number is a function of its operands'
+/// enclosures and not of their reals ([`Sym::hull`]), and for a group,
+/// which is no number.
 pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
     Some(match op {
-        SymOp::Param | SymOp::Opaque | SymOp::Free | SymOp::Hull | SymOp::Group => return None,
+        SymOp::Param | SymOp::Opaque | SymOp::Place | SymOp::Free | SymOp::Hull | SymOp::Group => {
+            return None;
+        }
         // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — none of the four: a Lit
         //   node's own f64, the constant the node stands for, entered at T by the one valuation
         //   (EX2), which numbers the build (Sym's from_f64, through Sym::literal) and the point
@@ -296,6 +298,22 @@ impl<T> Sym<T> {
     #[must_use]
     pub fn node(self) -> SymId {
         self.node
+    }
+
+    /// **A place** ([`crate::Real::from_place`]): `value` is the place
+    /// `x` at the lane scalar, and the node carries `x` and a name of its
+    /// own, minted as [`Self::opaque`] mints one, so two places are two
+    /// unknowns to the normal form whatever their numbers.
+    #[must_use]
+    pub(super) fn place(value: T, x: f64) -> Self {
+        let (scope, ordinal) = mint::take();
+        let node = SymNode::place(scope, ordinal, x);
+        #[cfg(feature = "sym-profile-testing")]
+        super::profile::record_place(node.place_indet());
+        Self {
+            value,
+            node: intern(node),
+        }
     }
 
     /// A value carrying NO tracked expression: **its own fresh
