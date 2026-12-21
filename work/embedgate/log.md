@@ -729,3 +729,8 @@ Two designers weighed this and agree. A face–face record inside one solid is r
     - proof text corrected (within the band, not "no depth");
     - DESIGN 1020-1033 and 1096-1100 cited, plus a P2 design row on the unrecorded early-band-refusal class, for Ev;
     - masking-hazard citation, stale docs, P1 row's Departure pins, and the no-run vertex gap.
+- 2026-12-21 06:00Z: 9689's kernel run hit the 6 h cap, with nearly all tests run. Its two blockers trace to main's PR 9557: a pair of faces sharing a vertex alone goes to the certificate, never to distance.
+  - Ruled (A), main's rule. It implements DESIGN's ratified "distance only clears beside what two faces share". The gate's shares_edge condition would tell a valid slotted pyramid it crosses.
+  - One P1 blocks the gate's landing: the certificate's walk beside a vertex shared alone does not end. It holds the 4 untied record_ties rows (now Budget) and the pyramid at 1e-12.
+  - The pyramid goes to the slow set so the kernel job fits the cap.
+  - Merge 9689 on the final commit's lint.
