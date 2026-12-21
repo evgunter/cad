@@ -217,3 +217,42 @@ fn the_worst_of_two_zeros_reads_the_larger_and_is_proven_only_when_both_are() {
         "poison poisons"
     );
 }
+
+/// **A margin that is a difference of two symbols names them**, in
+/// their order: `x − y`, `3·(y − x) / 2` and `|y − x|`, each at `x = y`;
+/// `(x − z) + (z − y)`, whose `z` cancels; `x − y` joined with an
+/// identity, which discharges, and with `|y − x|`, which names the same
+/// two. Every other margin names nothing: `x + y − 2`, whose constants do
+/// not cancel; a product `x·y − x`; a difference against an opaque
+/// value; `x − y` joined with `y − z`, which name two pairs; an
+/// identity, which leaves no difference. Reds if a sum, a product, an
+/// opaque value or two pairs read as one difference.
+#[test]
+fn a_difference_of_two_symbols_names_both() {
+    use geom_core::sym::deferred::difference_of_two_symbols;
+    let s = |name: &str| ParamSymbol::new(test_utils::symbol_id(name));
+    let xy = {
+        let (x, y) = (s("x"), s("y"));
+        Some([x.min(y), x.max(y)])
+    };
+    let (got, _) = with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
+        let (x, y, z) = (p("x", 1.0), p("y", 1.0), p("z", 1.0));
+        let c = |v: f64| <Sym<f64> as geom_core::Real>::from_f64(v);
+        let apart = zero(x - y);
+        [
+            apart,
+            zero(c(1.5) * (y - x)),
+            zero(geom_core::Real::abs(y - x)),
+            zero((x - z) + (z - y)),
+            apart.jointly(zero(z - z)),
+            apart.jointly(zero(geom_core::Real::abs(y - x))),
+            zero(x + y - c(2.0)),
+            zero(x * y - x),
+            zero(Sym::opaque(1.0) - x),
+            apart.jointly(zero(y - z)),
+            zero(x - x),
+        ]
+        .map(difference_of_two_symbols)
+    });
+    assert_eq!(got, [xy, xy, xy, xy, xy, xy, None, None, None, None, None]);
+}

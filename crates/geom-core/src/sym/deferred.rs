@@ -184,6 +184,36 @@ fn discharged(margin: MarginDiag, why: bool) -> Result<(), Undischarged> {
     Ok(())
 }
 
+/// **The two parameter symbols `margin`'s open Zeros are a difference
+/// of**, in their order: where every Zero `margin` stands on that does
+/// not discharge, and at least one does not, has an early form
+/// `c·(s₁ − s₂)` over one pair of symbols, a constant `c` over a
+/// constant denominator, or the absolute value of one such, so that
+/// reading one symbol for both makes each of them zero. `None` for any
+/// other margin, one that is proven, or outside the session that
+/// decided it.
+#[must_use]
+pub fn difference_of_two_symbols(margin: MarginDiag) -> Option<[super::ParamSymbol; 2]> {
+    let mut pair = None;
+    let mut stack = vec![margin.pending()?];
+    while let Some(next) = stack.pop() {
+        match next {
+            Pending::Proven => {}
+            Pending::Zero(node, enclosure) => {
+                if super::discharge_checked(node, enclosure).is_some() {
+                    continue;
+                }
+                let this = super::difference_of_two_params(node)?;
+                if *pair.get_or_insert(this) != this {
+                    return None;
+                }
+            }
+            Pending::Both(a, b) => stack.extend([entry(a)?, entry(b)?]),
+        }
+    }
+    pair
+}
+
 /// The entry at `index` of the installed session's list.
 pub(crate) fn entry(index: u32) -> Option<Pending> {
     SESSION.with(|s| s.borrow().as_ref()?.deferred.as_ref()?.get(&index).copied())

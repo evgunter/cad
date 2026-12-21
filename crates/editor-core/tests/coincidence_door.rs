@@ -1825,6 +1825,103 @@ fn two_variables_typed_equal_are_one_constant_to_the_analysis_lane_and_two_symbo
     );
 }
 
+/// **Two variables typed equal name the edit that reads one for both**
+/// (the door's recourse, "make the slot reading `v` read `w`").
+/// `blocks_on_one_floor` stands two unit cubes on one floor, each
+/// extruded by a height of its own typed one metre, so the union's
+/// flush tops differ by the two heights' difference alone: the door
+/// reads that residual off the replay, `|h₀ − h₁|`, and names both, the
+/// second cube's height to read the first's, the one declared first.
+/// The finding says the edit, naming the first height, which no name
+/// holds, before the second slot reads it. Making the second extrude
+/// read the first height, named, proves the tops.
+///
+/// Red if the residual stops naming the two heights, names them the
+/// other way round, the finding stops saying the edit, or the edit it
+/// names does not prove the row.
+#[test]
+fn two_heights_typed_equal_name_the_edit_that_reads_one_for_both() {
+    let cd = crate::corpus::blocks_on_one_floor::document();
+    let ev = run(&cd.doc);
+    let extrudes: Vec<RecipeNodeId> = cd
+        .doc
+        .ids()
+        .into_iter()
+        .filter(|&id| matches!(cd.doc.node(id), Some(Node::Extrude { .. })))
+        .collect();
+    let height = |node| {
+        cd.doc
+            .slot(node, editor_core::SlotId::Distance)
+            .expect("an extrude reads its distance")
+    };
+    // The floor, then the two cubes, in recipe order.
+    let [_, first, second] = extrudes[..] else {
+        panic!("three extrudes: {extrudes:?}")
+    };
+    let named: Vec<(NamedCoincidence, coincide::Recourse)> = proved_rows(&cd.doc, &ev)
+        .into_iter()
+        .flat_map(|(_, rows, proofs)| rows.into_iter().zip(proofs))
+        .filter_map(|(row, proof)| match proof {
+            Proof::Unproven {
+                recourse: recourse @ coincide::Recourse::OneVariable { .. },
+                ..
+            } => Some((row, recourse)),
+            Proof::Unproven { .. } | Proof::Structural(_) => None,
+        })
+        .collect();
+    let (from, to) = (height(second), height(first));
+    assert_eq!(
+        named.iter().map(|(_, r)| *r).collect::<Vec<_>>(),
+        [coincide::Recourse::OneVariable { from, to }],
+        "the tops alone, the second height to read the first: {named:?}"
+    );
+    let (row, _) = &named[0];
+    // An unnamed variable is said by its id, and named before a second
+    // slot reads it.
+    let edit = format!(
+        "name #{} and make the slot reading #{} read it",
+        to.0, from.0
+    );
+    let findings: Vec<String> = unproven(&cd.doc, &ev)
+        .iter()
+        .filter(|f| {
+            matches!(&f.evidence, CheckEvidence::UnprovenCoincidence { row: r, .. } if **r == *row)
+        })
+        .map(ToString::to_string)
+        .collect();
+    assert!(
+        findings.len() == 1 && findings[0].contains(&edit),
+        "the tops' finding names the edit {edit:?}: {findings:?}"
+    );
+    let (doc, _) = crate::fixture::step(
+        cd.doc.clone(),
+        editor_core::DocEdit::RenameVar {
+            var: to.into(),
+            name: Some(editor_core::VarName::new("cube").expect("a name")),
+        },
+    );
+    let (doc, _) = crate::fixture::step(
+        doc,
+        editor_core::DocEdit::SetParam {
+            node: second,
+            slot: editor_core::SlotId::Distance,
+            value: Formula::var(to, editor_core::Dimension::Length).into(),
+            fresh: Vec::new(),
+        },
+    );
+    let ev = run(&doc);
+    let tops: Vec<Proof> = proved_rows(&doc, &ev)
+        .into_iter()
+        .flat_map(|(_, rows, proofs)| rows.into_iter().zip(proofs))
+        .filter(|(r, _)| r.cells == row.cells && r.relation == row.relation)
+        .map(|(_, proof)| proof)
+        .collect();
+    assert!(
+        matches!(tops[..], [Proof::Structural(_)]),
+        "one height read twice proves the tops: {tops:?}"
+    );
+}
+
 /// **A formula's constant is exact at `Sym`**: `Ratio::eval` embeds
 /// its numerator and denominator and divides, and the symbolic tier
 /// holds the quotient as the rational it is, so `(1/3)·3 − 1` and
@@ -1913,6 +2010,10 @@ fn census_the_door_per_row_over_the_corpus() {
 fn proof_words(proof: &Proof) -> String {
     match proof {
         Proof::Structural(rung) => format!("{rung:?}"),
+        Proof::Unproven {
+            residual,
+            recourse: coincide::Recourse::OneVariable { .. },
+        } => format!("unproven/{:?}/OneVariable", residual.replay),
         Proof::Unproven { residual, recourse } => {
             format!("unproven/{:?}/{recourse:?}", residual.replay)
         }
@@ -3354,13 +3455,15 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
     let cd = crate::corpus::blocks_on_one_floor::document();
     let (_, lines) = door_lines(&cd);
     let flush = "SameOriented PlaneLadder unproven/Numeric/OneConstruction";
+    // The tops, each cube's height its own variable typed one metre.
+    let tops = "SameOriented PlaneLadder unproven/Numeric/OneVariable";
     let on = "OnCarrier VertexFusion unproven/Numeric/OneConstruction";
     // The world `⊔`'s census row, on its value, read off the copies.
     let census = "SameOpposite CensusAtRest CarrierVerdict";
     assert_eq!(
         lines,
         [
-            flush,
+            tops,
             "SameOriented PlaneLadder SameConstruction",
             flush,
             "SameOpposite PlaneLadder unproven/Numeric/OneConstruction",
@@ -3391,7 +3494,7 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
     assert_eq!(
         exchanged,
         [
-            flush,
+            tops,
             "SameOriented PlaneLadder SameConstruction",
             flush,
             flush,

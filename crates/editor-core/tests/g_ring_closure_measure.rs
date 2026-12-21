@@ -595,6 +595,10 @@ fn flush_tops_on_one_long_span(terms: usize, sloped: bool) -> Vec<String> {
         .map(|(row, proof)| {
             let proof = match proof {
                 editor_core::Proof::Structural(rung) => format!("{rung:?}"),
+                editor_core::Proof::Unproven {
+                    residual,
+                    recourse: editor_core::coincide::Recourse::OneVariable { .. },
+                } => format!("unproven/{:?}/OneVariable", residual.replay),
                 editor_core::Proof::Unproven { residual, recourse } => {
                     format!("unproven/{:?}/{recourse:?}", residual.replay)
                 }
@@ -607,8 +611,10 @@ fn flush_tops_on_one_long_span(terms: usize, sloped: bool) -> Vec<String> {
 /// **Two flush tops whose sides share one long span are one plane by
 /// construction, however long the span is written.** The union's four
 /// flush plane rows are proven by their stored carriers at spans of 1
-/// to 12 terms, the tops level and sloped, and the abutting pair stays
-/// the one unproven row. Red under a plane reading that asks a normal's
+/// to 12 terms, the tops level and sloped, and the two end caps, each
+/// block's depth its own variable typed one metre, stay the one
+/// unproven row, naming the edit that reads one depth for both. Red
+/// under a plane reading that asks a normal's
 /// square to fold: the shared factor's square passes the term budget
 /// from four terms, and the rows read `unproven/Numeric/Budget`.
 #[test]
@@ -624,7 +630,7 @@ fn flush_tops_sharing_one_long_span_are_proven_at_every_length() {
             assert_eq!(
                 planes,
                 [
-                    "unproven/Numeric/OneConstruction",
+                    "unproven/Numeric/OneVariable",
                     "CarrierVerdict",
                     "CarrierVerdict",
                     "CarrierVerdict",

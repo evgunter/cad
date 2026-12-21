@@ -5079,6 +5079,55 @@ fn froze_on_its_budget(id: SymId) -> Option<bool> {
     })
 }
 
+/// **The two parameter symbols whose difference the early form of `id`
+/// is**, in their order: `s₁, s₂` where that form is `c·(s₁ − s₂)` for a
+/// constant `c` over a constant denominator, or the absolute value of
+/// one such, so that reading one symbol for both makes it zero. `None`
+/// for any other form, a poisoned one, one that froze a node (which
+/// enters as an indeterminate of its own, no symbol), or outside a
+/// session.
+fn difference_of_two_params(id: SymId) -> Option<[ParamSymbol; 2]> {
+    SESSION.with(|s| {
+        let mut slot = s.borrow_mut();
+        let sess = slot.as_mut()?;
+        let early = early_form(sess, id);
+        let sess = &*sess;
+        let symbol = |indet: u128| {
+            sess.nodes
+                .values()
+                .find(|n| n.op == SymOp::Param && indet_param(n.payload) == indet)
+                .map(|n| ParamSymbol(n.payload))
+        };
+        let mut form = &*early;
+        loop {
+            if form.poisoned {
+                return None;
+            }
+            form.den.as_constant()?;
+            match form.num.terms() {
+                [(a, ca), (b, cb)] => {
+                    let ([(x, 1)], [(y, 1)]) = (a.as_slice(), b.as_slice()) else {
+                        return None;
+                    };
+                    if !ca.add(cb)?.is_zero() {
+                        return None;
+                    }
+                    let (x, y) = (symbol(*x)?, symbol(*y)?);
+                    return Some([x.min(y), x.max(y)]);
+                }
+                // `|r|`, read as `r`: zero exactly where `r` is.
+                [(a, _)] => match (a.as_slice(), sess.atoms.get(&a.first()?.0)) {
+                    ([(_, 1)], Some(atom)) if atom.op == SymOp::Abs => {
+                        form = atom.args[0].as_deref()?;
+                    }
+                    _ => return None,
+                },
+                _ => return None,
+            }
+        }
+    })
+}
+
 /// **Whether any indeterminate `form` reaches answers `hit`** — the
 /// one walk over a form's indeterminates, descending through every
 /// atom's argument forms ([`Session::atoms`]) and asking `hit` of each

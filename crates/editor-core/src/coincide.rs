@@ -636,6 +636,19 @@ pub enum Recourse {
     /// the replay read whole is a function of the variables alone that
     /// the door did not show zero.
     OneConstruction,
+    /// Make the slot reading `from` read `to`, naming `to` first where it
+    /// has no name, or assert the coincidence where an assertion says
+    /// it: the residual the replay read is a constant times the
+    /// difference of two free variables of one kind and equal value, or
+    /// its absolute value, so read as one variable it is zero (the offer
+    /// a typed value draws, in edit form). `to` is the one the document
+    /// declared first.
+    OneVariable {
+        /// The variable whose slot would read the other.
+        from: crate::VarId,
+        /// The variable it would read.
+        to: crate::VarId,
+    },
     /// Assert the coincidence where an assertion says it, else build it
     /// as a construction the door reads: the door has no form of the
     /// row's residual to read ([`Unreplayed`] other than
@@ -695,6 +708,34 @@ impl Recourse {
                 Some(claim) => crate::sentence!(ONE_CONSTRUCTION, ", or assert ", claim),
                 None => crate::Sentence::from(ONE_CONSTRUCTION),
             },
+            Self::OneVariable { from, to } => {
+                // Two slots read an anonymous variable only once it is
+                // named (VR2), as the offer it is asks.
+                let edit = match by.held_var(to).name() {
+                    Some(_) => crate::sentence!(
+                        "Recourse: make the slot reading ",
+                        by.said_var(from),
+                        " read ",
+                        by.said_var(to)
+                    ),
+                    None => crate::sentence!(
+                        "Recourse: name ",
+                        by.said_var(to),
+                        " and make the slot reading ",
+                        by.said_var(from),
+                        " read it"
+                    ),
+                };
+                let edit = crate::sentence!(
+                    edit,
+                    ", so the two equal values are one variable and the coincidence holds \
+                     whatever it is"
+                );
+                match &claim {
+                    Some(claim) => crate::sentence!(edit, ", or assert ", claim),
+                    None => edit,
+                }
+            }
             Self::Assert => either(ASSERT_WHY),
             Self::Budget => either(BUDGET_WHY),
             Self::ReadTheAxis => {
@@ -723,7 +764,10 @@ impl Recourse {
         match self {
             Self::Assert => crate::Sentence::from(ASSERT_WHY),
             Self::Budget => crate::Sentence::from(BUDGET_WHY),
-            Self::OneConstruction | Self::ReadTheAxis | Self::MemberBudget => self.words(None, by),
+            Self::OneConstruction
+            | Self::OneVariable { .. }
+            | Self::ReadTheAxis
+            | Self::MemberBudget => self.words(None, by),
         }
     }
 }

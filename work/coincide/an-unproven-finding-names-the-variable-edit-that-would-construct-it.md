@@ -24,3 +24,14 @@ Ev, on `[ev]` #6086 (2026-10-30): "might be worth adding a row to have the gui s
 Where no such edit exists (imported geometry with fixed numbers, a value inside a part not exposed at its doors, a quantity only an operation computes), say so; the assertion is then the recourse.
 
 **Design question.** How to search for the edit: rung two's symbolic residual, solving for one written leaf at a time, is the obvious candidate. It goes to the designer pair before a build.
+
+## Evidence (2026-12-21, `the-door-names-its-residual`)
+
+One case of the search is built: a residual that is a constant times
+the difference of two free variables of one kind and equal value (or
+its absolute value) recourses `coincide::Recourse::OneVariable { from,
+to }`, "make the slot reading `from` read `to`", naming `to` first
+where it is anonymous. The viewer does not yet offer it as a one-click
+edit (its coincidence offer is the assertion's `Commit` alone,
+`crates/viewer/src/recourse.rs`), and every other residual is still
+the open question here.
