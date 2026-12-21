@@ -4882,3 +4882,18 @@ PR 9702 merged as `365818c565`, on the orchestrator's read of a test-only re-pin
 Left with the lane's note, not filed: each edge's contact is read twice, once by the fold and once by the certificate. That looks like the certificate's intended independence, and it is EMBEDSMOOTH's ground.
 
 Blind spot, noted: other `SymCounts` pins in files PR 9514 did not edit may have moved too. Those slow rows run only at the nightly, and no nightly has run since PR 9514. Read the next nightly's reds with this in mind. PR 9690's lane was told to keep main's copy of the green row.
+
+## 2026-12-21 00:20 — PR 9690 review adjudicated
+
+The review returned APPROVE-WITH-FIXES with no MAJOR. In 22 box builds no stored frame missed a member, all six mutants were seen, and `f64` moved by ulps only. The finding that matters (MINOR 1): the walls are exact on `SketchPlane::xy()` only. On a plane turned 0.4, a normal vector over a box stores walls 6.98e-2 wide (0.399 on the base), and a leaning vector is still refused at the obliquity gate. `v·u` and `v·v` cancel only over the reals, and the stored `lean` is the plain enclosure, not the read door's identity.
+
+Decided: the read door first, if it is small. Otherwise file the residue, and the row does not close as "exact". The rest of the fix list:
+- merge the reviewer's rows (an independent truth that sees the spin's sign) and main (the washer re-pin);
+- correct the body's tour and bit-move claims;
+- rewrite the LATHE row with the payloads a build shows, and file the `Invalid` margin inside a `SliverJoin` over a box;
+- add a note to EMBED's main red, whose three generic-axis rows the PR moves;
+- fix the names and style items.
+
+Class, filed by the fix pass: a door that reads a world vector against a frame cancels only over the reals, as `v/‖v‖` did. Where to look next: `skin.rs`'s path tangents and the callers of `Placing::direction`.
+
+The brief named the rows branch wrongly (`review-vecwalls-weights-seal`), a replace slip in brief-making; it also hit PR 9698's pair, corrected at 23:31.
