@@ -84,7 +84,10 @@ fn read<T: crate::props::AtRestPolicy>(
             let (Some(fa), Some(fb)) = (planar_face(&geo, a), planar_face(&geo, b)) else {
                 panic!("the cubes' faces are planar");
             };
-            aligned_area(body, &geo, lane, fa, fb, band).is_err()
+            let read = |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
+                lane.declared_overlap(body, x.key, body, y.key, premise, band)
+            };
+            aligned_area(body, &geo, read, fa, fb, band).is_err()
         })
         .collect();
     let found = planar_face_pairs(body, &geo, band, Some(lane), cands);

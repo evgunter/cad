@@ -1121,11 +1121,13 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         trace,
         &mut errors,
     );
-    // An aligned pair whose area did not read is its own one finding
-    // whether or not a touch of its cells escalated: where one did, the
-    // finding already stands for it (`Declared::absorb`).
+    // An aligned pair whose area did not read and may hide an overlap is
+    // its own one finding whether or not a touch of its cells escalated:
+    // where one did, the finding already stands for it
+    // (`Declared::absorb`). A thin one hides none thicker than the band,
+    // so, as an in-band pair, it is found where its cells escalate.
     for pair in &found.unread {
-        if matches!(pair.read, UnreadOf::Area(_)) {
+        if matches!(pair.read, UnreadOf::Area(_)) && pair.reason == Undecidable::MayOverlap {
             let finding = unread_finding(pair);
             if !errors.contains(&finding) {
                 errors.push(finding);
@@ -7319,8 +7321,10 @@ struct FacePairs {
     same_side: Vec<FoundPair>,
     /// The pairs the census cannot look at: each its own one finding.
     /// A pair Door 1 left undecided is found where an escalation of its
-    /// faces' cells stands for it ([`Declared::absorb`]); an aligned pair
-    /// whose area did not read is found whether or not one does.
+    /// faces' cells stands for it ([`Declared::absorb`]), and so is an
+    /// aligned pair whose area did not read and hides nothing thicker than
+    /// the band; one that may hide an overlap is found whether or not one
+    /// does.
     unread: Vec<UnreadPair>,
     /// The curved aligned pairs whose interiors are certified apart
     /// ([`curved_same_side_pairs`]), both orientations: no overlap, so
@@ -7560,12 +7564,14 @@ fn door_one<T: geom_brep::ScalarLanes>(
 ///   separation reading proves apart share no area, however the area
 ///   reads ([`aligned_area`]). Any other area the reading does not
 ///   decide is never "no overlap": it is the pair's own one finding,
-///   pushed whether or not a touch of its cells escalates, saying the
-///   cause the reading met ([`AreaUnread`], the flush door's one finding
-///   of the same pair, [`area_unread_finding`]). An undecided meeting
-///   hides no overlap thicker than the band where the two share no
-///   wider slab ([`aligned_unread`]), and may hide one otherwise; every
-///   other cause may hide one. The sweeps and arm 2 of
+///   saying the cause the reading met ([`AreaUnread`], the flush door's
+///   one finding of the same pair, [`area_unread_finding`]). An undecided
+///   meeting where the two share no slab wider than the band
+///   ([`aligned_unread`]) hides no overlap thicker than the band
+///   ([`Undecidable::ThinInBand`]), coincidence under D4: as an in-band
+///   pair, it is found where its cells escalate. Any other undecided
+///   area may hide an overlap ([`Undecidable::MayOverlap`]) and is found
+///   whether or not a touch of its cells escalates. The sweeps and arm 2 of
 ///   [`sweep_cross_solid_backstop`] read the pair's cells and its two
 ///   solids as they read any others.
 ///
@@ -7671,7 +7677,10 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                     });
                 }
             } else {
-                match aligned_area(body, geo, lane, fa, fb, band) {
+                let read = |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
+                    lane.declared_overlap(body, x.key, body, y.key, premise, band)
+                };
+                match aligned_area(body, geo, read, fa, fb, band) {
                     Ok(true) => found.same_side.push(FoundPair {
                         a: fa.key,
                         b: fb.key,
@@ -7942,10 +7951,14 @@ fn aligned_unread<T: Decide>(
 /// answers two faces clear of each other on one plane, a brick standing
 /// in a block's hole with its top in the block's, whose area the region
 /// door asks for exactly and escalates on.
-fn aligned_area<T: crate::props::AtRestPolicy>(
+fn aligned_area<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
-    lane: T::RegionLane,
+    read: impl Fn(
+        &FaceGeo<T>,
+        &FaceGeo<T>,
+        crate::chart_region::CarrierPremise,
+    ) -> Result<crate::chart_region::ChartOverlap, ChartRegionError>,
     fa: &FaceGeo<T>,
     fb: &FaceGeo<T>,
     band: Band,
@@ -7953,9 +7966,7 @@ fn aligned_area<T: crate::props::AtRestPolicy>(
     same_side_overlap(
         body,
         geo,
-        |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
-            lane.declared_overlap(body, x.key, body, y.key, premise, band)
-        },
+        read,
         fa,
         fb,
         crate::chart_region::CarrierPremise::Decided,
@@ -13573,7 +13584,10 @@ fn flush_pairs<T: crate::props::AtRestPolicy>(
                         });
                         continue;
                     };
-                    aligned_area(body, geo, lane, x, y, band)
+                    let read = |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
+                        lane.declared_overlap(body, x.key, body, y.key, premise, band)
+                    };
+                    aligned_area(body, geo, read, x, y, band)
                 }
                 None => face_interiors_meet(body, geo, fa, fb, Facing::Same, band)
                     .map_err(|unread| AreaUnread::of(SameSideUnread::Interiors(unread))),
