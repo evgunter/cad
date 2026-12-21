@@ -15,3 +15,38 @@
   - Verdict: APPROVE-WITH-FIXES.
   - 1 MAJOR, 7 MINOR, 4 NOTE.
   - Probe branch: `embed/moving-corner-2-review-b246e5` @ `254027a4a8`.
+- **R2's report** arrived 2026-12-21T01:34:55Z from `session_018u3gVHmjhnAKfM4ByRGo2S`, after about 70 min of wall-clock. Recorded verbatim in `PR-moving-corner-anchored/R2-report.md`.
+  - Verdict: APPROVE-WITH-FIXES.
+  - No MAJOR, 4 MINOR, 4 NOTE, 13 style items.
+  - Probe branch: `embed/moving-corner-2-review-fea8ec` @ `fa8cecc740`.
+- **Blinding** (blind byte 185, so A = R2 and B = R1): `A.md` and `B.md`. The header line and the probe-branch name are stripped; nothing else is changed.
+- **Correspondence pre-note** (the orchestrator's, UNBLINDED, written before the blind coding):
+  - **BILATERAL:**
+    - The composed read's production chain is unpinned (the end-pin selection mutant survives). R1 M1 (MAJOR: six surviving mutants, no body reaches the read) against R2 M3 (MINOR: `pin_swap` survives, no row goes through `Facts::of`). Both DEMONSTRATED. **Severity divergence across the MAJOR line.**
+    - The sliver's count is three residuals, not "two". R1 m2 and R2 M1: both MINOR, both by inspection.
+    - `Band` counts `band.zero`, but check 5 passes more than that by its rounding discount. R1 m1 (MINOR, measured) against R2 N2 (NOTE). Severity divergence.
+    - "No f64 verdict can move" holds where measured, not by construction. R1 m3 (MINOR) against R2 N1 (NOTE). Severity divergence.
+    - `Recorded::crossed<U>` is unbounded. R1 m4 (MINOR) against R2 N3 (NOTE). Severity divergence.
+    - `Recorded::of` never checks the decision is Zero. R1 m5 (MINOR) against R2 N3 and S7.
+    - The filings do not carry the measurement, and the round-hole row is unedited. R1 m7 and R2 M4: both MINOR.
+    - `AnchorRefused` is dead. R1 n1 and a style item against R2 S5 and claim 3.
+    - The sliver is not stated in DESIGN. R1 n2 against R2 N4.
+    - The record path skips the incidence mutant switch. R1 n3 against part of R2 S2.
+    - Style on both sides:
+      - the three decider twins in `pcurve_cache.rs`;
+      - the `ran: &mut bool` side channel;
+      - `keep_first` under `keep_once`'s doc;
+      - the rows-file header's "three parts";
+      - `Debug` hiding `ends` (both unsure).
+  - **R1-only:**
+    - m6, `floor()` states pins check 2 would refuse;
+    - n4, hosted runs unresolved.
+    - Style: `end_residual` is a third copy of the match; `value` carried unused; "charge" means two things; `sign_on`'s doc is stale; `corner_on_its_anchor` is titled "three parts" and lists four; the unreachable "never read by value" sentence; the unparenthesised spelling condition; the sliver argument restated; the stale `corner_on_its_edge` names; `checked` sets `pin: None`; DESIGN's "as before".
+  - **R2-only:**
+    - M2: the module doc's "no deeper than ε" contradicts the next paragraph. R1 n2 touches DESIGN's wording, not this line.
+    - S4, "check 3" names two checks;
+    - S6, the wildcard `At` arm;
+    - S8, DL5.3 restated at six sites;
+    - S10, "within the band" while r can be 2·zero;
+    - S11, the quadrant arm drops the sliver;
+    - S12, `insert` against `keep_first` in `Tier3Facts`.
