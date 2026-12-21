@@ -6988,7 +6988,11 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     Ok(Certificate {
         samples: CERT_SAMPLES,
         max_residual,
-        ends,
+        ends: if crate::recorded::review_mutant("R9") {
+            [ends[1], ends[0]]
+        } else {
+            ends
+        },
         locus,
     })
 }

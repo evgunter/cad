@@ -1104,6 +1104,7 @@ impl Facts {
                 .collect(),
             end_pins: edges
                 .iter()
+                .filter(|_| !geom_brep::recorded::review_mutant("R8"))
                 .filter_map(|e| {
                     let pins = <T as geom_core::CertifiedEnclosure>::held(kept.end_pins(e.key)?);
                     Some((e.key, pins.map(|p| p.crossed(Interval::from_certified))))
@@ -1118,6 +1119,8 @@ impl Facts {
         let pins = self.end_pins.get(&edge.key)?;
         match edge.ends {
             [a, b] if a == b => None,
+            [a, _] if a == v && geom_brep::recorded::review_mutant("R7") => Some(pins[1]),
+            [_, b] if b == v && geom_brep::recorded::review_mutant("R7") => Some(pins[0]),
             [a, _] if a == v => Some(pins[0]),
             [_, b] if b == v => Some(pins[1]),
             _ => None,
@@ -8920,8 +8923,10 @@ fn present_plane<'a>(
         // bounded by them, each decided within ε by check 2. Elsewhere,
         // `e1`'s end, where a miss between the two ends shows in the
         // corner's own value.
-        let pinned = facts.is_some_and(|f| f.pin(r1, vtx).is_some() && f.pin(r2, vtx).is_some());
+        let pinned = facts.is_some_and(|f| f.pin(r1, vtx).is_some() && f.pin(r2, vtx).is_some())
+            || geom_brep::recorded::review_mutant("R4");
         let (o, from) = if near_edges.contains(&e1)
+            || geom_brep::recorded::review_mutant("A5")
             || !pinned
             || (!near_vertices.contains(&vtx) && !near_edges.contains(&e2))
         {
@@ -20639,11 +20644,80 @@ fn corner_on_its_anchor(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band
         return false;
     };
     let at_origin = matches!((s, t), (Side::XLo, Side::YLo)) && p.x.0 == 0.0 && p.y.0 == 0.0;
-    if !from.on_plane || !at_origin {
+    if geom_brep::recorded::review_mutant("OFF") {
         return false;
     }
+    let skip_check_3 = geom_brep::recorded::review_mutant("R10") && matches!(from.at, anchored::Anchor::At(_));
+    if (!from.on_plane && !skip_check_3) || !at_origin {
+        return false;
+    }
+    let trace = |kind: &str| {
+        if let Ok(path) = std::env::var("REVIEW_TRACE_FILE") {
+            use std::io::Write as _;
+            let value = psi
+                .corner_value(p.corner(s, t))
+                .is_some_and(|x| is_zero(x / psi.gradient_norm(), band));
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                let _ = writeln!(
+                    f,
+                    "{} parts={kind} value_also={value} anchor={:?} origin={:?} held={:?} pin={:?}",
+                    std::thread::current().name().unwrap_or("?"),
+                    plane.anchor(),
+                    from.at,
+                    from.held.map(|r| r.by()),
+                    from.pin.map(|(_, r)| r.by()),
+                );
+            }
+        }
+    };
     match (plane.anchor(), from.at) {
-        (anchor, at) if anchor == at => true,
+        (anchor, at) if anchor == at => {
+            trace("anchor");
+            true
+        }
+        (anchored::Anchor::At(_), anchored::Anchor::Through(_)) if geom_brep::recorded::review_mutant("A3") => false,
+        (anchored::Anchor::At(v), anchored::Anchor::Through(_)) if geom_brep::recorded::review_mutant("S6") => {
+            // the vertex match dropped
+            let _ = v;
+            match (from.pin, from.held) {
+                (Some((_, pin)), Some(held)) => is_zero(
+                    [pin, held].iter().fold(at(0.0), |sum, r| sum + r.count(band)),
+                    band,
+                ),
+                _ => false,
+            }
+        }
+        (anchored::Anchor::At(v), anchored::Anchor::Through(_)) if geom_brep::recorded::review_mutant("R1") => {
+            match (from.pin, from.held) {
+                (Some((w, pin)), Some(held)) if w == v => is_zero(
+                    [pin, held].iter().fold(at(0.0), |sum, r| {
+                        let c = r.count(band);
+                        sum + if r.by() == geom_brep::DecidedBy::Value {
+                            at(0.5 * (c.lo() + c.hi()))
+                        } else {
+                            c
+                        }
+                    }),
+                    band,
+                ),
+                _ => false,
+            }
+        }
+        (anchored::Anchor::At(v), anchored::Anchor::Through(_)) if std::env::var("REVIEW_TRACE_FILE").is_ok() => {
+            match (from.pin, from.held) {
+                (Some((w, pin)), Some(held)) if w == v => {
+                    let z = is_zero(
+                        [pin, held].iter().fold(at(0.0), |sum, r| sum + r.count(band)),
+                        band,
+                    );
+                    if z {
+                        trace("composed");
+                    }
+                    z
+                }
+                _ => false,
+            }
+        }
         (anchored::Anchor::At(v), anchored::Anchor::Through(_)) => match (from.pin, from.held) {
             (Some((w, pin)), Some(held)) if w == v => is_zero(
                 [pin, held]
@@ -23400,6 +23474,9 @@ fn planes_through(
                     run: None,
                     banded: Banded::default(),
                 };
+                if geom_brep::recorded::review_mutant("R11") {
+                    return Some((Psi::Linear { n: lift(n), q }, on));
+                }
                 Some((Psi::Anchored(anchored::Anchored::at(v, q, lift(n))), on))
             }
             ([_], [r]) => about(r).map(|(plane, on)| (Psi::Anchored(plane), on)),
