@@ -71,4 +71,8 @@ What spends it: face `4v1`'s self-pair at its collapsed side, where the rulings 
 
 ## Fix
 
-On `embedgate/area-floor-bound`, two readings refuse `CollapsedChart` where the rulings part by less than the band across the face's run, so no depth can certify: `one_heading_at_collapse` for a pair, `unturned_at_collapse` for one cell. The run now refuses typed in 0.4 s. The pin stays red, asserting the build main makes, and the second-order row holds it. Main asks no at-rest question there (`asked_at_stall` is the gate's), so this is no main bug, and main's own callers of `area_floor` never reach it.
+On `embedgate/area-floor-bound`, two readings refuse `RulingsWithinBand`, a variant of its own apart from `CollapsedChart`, where the wall's rulings across the cells' stretch of the side part by less than the band across the face's run from the side's vertex: `one_heading_at_collapse` for a pair, `unturned_at_collapse` for one cell. This is a linearisation of the rulings' parting over that run, not a proof that no depth certifies: no depth certifies only where the headings are exactly one, and a small face with a small nonzero angle may refuse here and lose a build. The readings only refuse.
+
+The run now refuses typed in 0.4 s. The pin stays red, asserting the build main makes, and the second-order row holds it. Main asks no at-rest question there (`asked_at_stall` is the gate's), so this is no main bug, and main's own callers of `area_floor` never reach it.
+
+**Where it still walks to the bound.** At a collapsed side whose vertex tier 3 kept no run from (no fan, tied to nothing), both readings stay silent, and such a wall still splits to the work bound: `a-collapsed-side-at-a-vertex-with-no-kept-run-walks-to-the-work-bound`. Whether DESIGN records this class of early band refusal is `early-band-refusals-the-design-does-not-record`.

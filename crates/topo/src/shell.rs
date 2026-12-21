@@ -915,6 +915,11 @@ fn cavity_refusal_said(
         R::CollapsedChart { .. } => {
             "a wall's chart collapses a side to a point the certificate does not read there".into()
         }
+        R::RulingsWithinBand { .. } => {
+            "a wall's chart collapses a side to a point its rulings leave within the ambiguity \
+             band of one heading, and the certificate cannot part them there"
+                .into()
+        }
         R::TurnContradicted { .. } => {
             "two walls leave an edge they share the other way than the validity check read \
              there"
@@ -952,7 +957,8 @@ fn cavity_refusal_ending(
         R::Unsupported { .. }
         | R::Uncertified { .. }
         | R::OpensWithinBand { .. }
-        | R::CollapsedChart { .. } => NOT_YET_ENDING.into(),
+        | R::CollapsedChart { .. }
+        | R::RulingsWithinBand { .. } => NOT_YET_ENDING.into(),
         // The cavity asks the strict question, which has no upper bound
         // to prove, so a pointwise-only proof is the engine's defect.
         R::PoisonEnclosure { .. }

@@ -11,14 +11,6 @@
 //! chart points as two points at distance zero, a crossing. So each body
 //! is embedded.
 //!
-//! The certificate is read before the two readings that refuse a
-//! collapsed side whose rulings leave it in one heading
-//! (`topo::injective`'s `one_heading_at_collapse` and
-//! `unturned_at_collapse`), and those only refuse. So these rows also pin
-//! that the readings never fire on a wall the certificate certifies: each
-//! wall's rulings leave its side in many headings, and each body stays
-//! embedded with them on.
-//!
 //! Each body in the program's five poses, at `f64` and `Interval`; the
 //! lune at `Interval` is refused at the loft door, its arc's rational
 //! weight an enclosure wider than a point (`CarrierWeightNotAPoint`).
