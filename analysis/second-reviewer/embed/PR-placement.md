@@ -12,3 +12,11 @@
   - second reviewer: byte **155**, odd, so the second reviewer is Fable (**FF**);
   - blind: byte **99**, odd, so **A = R2**.
 - R1 is Fable (`claude-fable-5-2`), as the protocol sets; R2 is Fable by the draw.
+
+## Dispatch (03:33Z)
+
+- PR 9713 opened on `embed/rest-trim-bound` at the frozen head `2b81a56124`.
+- The brief is `briefs/review-placement.md` on `embed/w3-briefs` @ `20bde6adcb`.
+- Both reviewers were dispatched together, at 03:33:32Z and 03:33:34Z:
+  - R1 (Fable): `session_018u3gVJHJhbMvwySVEFVghT`
+  - R2 (Fable, by draw): `session_018u3gVFNiniedGGTv54JVM5`
