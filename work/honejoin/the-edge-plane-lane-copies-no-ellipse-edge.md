@@ -164,10 +164,13 @@ ceiling it is read against, so it never refined. Held to
 `differential::VOLUME_PAD_BUDGET` (`1e-7`), the re-measure gives at most
 `9.1e-8` at ε 1e-9 and `2.1e-8` at 1e-12 over all 24 runs. At 1e-6 the
 finest resolution `differential` asks is ε itself, so the half-width
-floors at `ε·A/2` (measured to `1.5e-5`). The pins now read
-`pad_ceiling(tol) = max(VOLUME_PAD_BUDGET, ε·AREA/2)`, `AREA` the stated
-bound on the operands' surface area (53 m²): at ε ≤ 1e-9 that is the
-shared budget. `PAD_CEILING` and `MIDPOINT` are gone, and
+floors at about `ε·A/2` (`1.5e-5` measured at `len = ε`). The pins now
+read `differential::finest_pad(tol, AREA) = max(VOLUME_PAD_BUDGET,
+ε·AREA/2)`, `AREA` the bound on the operands' surface area taken
+together (`2·(7 + √2)·π`, the rod's two halves, 52.87 m²): at ε ≤ 1e-9
+that is the shared budget. `AREA` bounds the operands, not the result,
+so at 1e-6 the re-measure asks `len = ε·AREA/A_body` and the half-width
+measures up to about `1.75e-5`. `PAD_CEILING` and `MIDPOINT` are gone, and
 `crossing_rods_at_rest_spins_hold_a_bounded_enclosure`, which then read
 the `(0, 0)` pose exactly as `…_at_every_spin` does, is deleted (and its
 slow-set entry with it).
@@ -176,4 +179,6 @@ Pinned by `crossing_rods_build_past_the_ellipse_edge_copy`,
 `crossing_rods_build_past_the_ellipse_edge_copy_at_every_spin` and
 `a_rod_cut_obliquely_and_glued_back_is_the_rod`. The sweep's hit list
 (an arm admitting a carrier its consumer then refuses as an invariant)
-is in the PR body; no hit is a live instance.
+is in the PR body; no hit is a live instance. The hand ceiling this
+change retired has siblings, filed as
+`work/ciw/a-hand-pad-ceiling-never-asks-the-measurement-to-refine`.

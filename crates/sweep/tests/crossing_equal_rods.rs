@@ -20,14 +20,16 @@
 //! edge-plane lane rather than the parallel pair's radical plane. That
 //! lane copies its edge on the edge's own side, the ellipse's own curve.
 //! Past the copy, at every spin pinned, every op builds a sound body at
-//! its closed form, the walls' own section riding the carried lane, held
-//! to the narrowest enclosure a measurement at ε can certify
-//! ([`pad_ceiling`]).
+//! its closed form, the walls' own section riding the carried lane, its
+//! volume enclosure held to `differential`'s budget, or `ε·AREA/2` where
+//! ε is too coarse to reach it ([`pad_ceiling`]). The live check is
+//! `|v − want| ≤ 1e-7 + pad`: the pad's own ceiling holds by
+//! construction when the measurement's stop is `Met`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use core::f64::consts::{FRAC_PI_2, PI};
+use core::f64::consts::{FRAC_PI_2, PI, SQRT_2};
 
-use crate::common::differential::{VOLUME_PAD_BUDGET, Verdict, judged_within};
+use crate::common::differential::{Verdict, finest_pad, judged_within};
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::test_support::{brick, finished};
 use topo::{AtRestBody, BooleanError, BooleanResult};
@@ -184,21 +186,19 @@ fn the_shared_closed_form_agrees_with_a_slicing() {
     }
 }
 
-/// An upper bound on the surface area (m²) of any body built here: a
-/// result's boundary lies on its operands', and `A` (wall `6π`, mitre
+/// An upper bound on the surface area (m²) of any body [`held`] reads:
+/// a result's boundary lies on its operands'. `A` (wall `6π`, mitre
 /// ellipse `π√2`, cap `π`) with `B` from `x = 0.2` (wall `5.6π`, caps
-/// `2π`) come to 50.3, the rod's two halves to 52.9.
-const AREA: f64 = 53.0;
+/// `2π`) come to 50.3; the rod's two halves, each of `A`'s area, are
+/// the most (52.87).
+const AREA: f64 = 2.0 * (7.0 + SQRT_2) * PI;
 
-/// **The narrowest certified volume half-width (m³) a body here is
-/// held to at `tol`**: `differential::VOLUME_PAD_BUDGET`, or where ε is
-/// too coarse for any measurement to reach it, `ε·AREA/2`. A measurement
-/// at resolution `len` is at most `len·A/2` wide over a surface of area
-/// `A` (`differential::resolution_pad`'s reading), and the finest
-/// resolution `differential` asks is ε, so at ε = 1e-6 the half-width
-/// meets no tighter bound (measured to `1.5e-5` there).
+/// **The volume half-width (m³) a body here is held to at `tol`**
+/// ([`finest_pad`] over [`AREA`]). At ε = 1e-6 the re-measure asks
+/// `len = ε·AREA/A_body`, so the half-width measures up to about
+/// `1.75e-5` there.
 fn pad_ceiling(tol: Tol) -> f64 {
-    VOLUME_PAD_BUDGET.max(tol.eps() * AREA / 2.0)
+    finest_pad(tol, AREA)
 }
 
 /// `r` judged `SOUND` against [`pad_ceiling`]. The failing line,
@@ -216,8 +216,7 @@ fn held(
 /// **The rod cut by `z = x` and glued back is the rod** (review of PR
 /// 5940): the two halves' rims are one plane section of one cylinder,
 /// so the germ join reads them as one segment
-/// (`sectors::same_construction`), at two spins and in both orders
-/// (six unions at three spins took about 240 s in debug at review).
+/// (`sectors::same_construction`), at two spins and in both orders.
 /// The halves' intersection and differences are not this row's: they
 /// refuse `FallbackExtentUnsupported` upstream of the join.
 #[test]
