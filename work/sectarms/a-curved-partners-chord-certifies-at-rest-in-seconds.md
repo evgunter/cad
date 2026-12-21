@@ -4,6 +4,8 @@ kind: issue
 title: A sphere or torus chord on a spline wall costs 5 to 12 s to certify at rest in debug: the union of a ball across a loft wall takes 24 s where it refused in 7
 status: parked
 blocked_on: [a-node-arcs-chord-misses-its-at-rest-chart-image]
+pr: 9744
+branch: sectarms/teapot-tour-cost
 opened: 2026-11-12
 priority: P2
 cost: M
@@ -91,3 +93,28 @@ wall's chart on its own cells before the certificate's grid:
 The tube still has one box per span of the image, and the image holds
 the carrier's knots, so a bent arc's certificate is still seconds. Each
 chord still pays for the whole carrier.
+
+## The tube hulls runs of spans (2026-12-21, PR 9744)
+
+The second remedy above is built: `ssi::certify::chart_tube` hulls a
+run of consecutive spans into one window while the run's hull stays
+within its pad, a span wider than its pad a run alone. On PR 7537's head
+at ε 1e-12 (`ci-tour`, opt 1) the teapot's recipe evaluation probed 496
+tubes over 341 682 windows (about 690 a tube, `one_arc` 2615 s of
+3671 s); with runs, 5 328 windows, `one_arc` 77 s, the evaluation 409 s,
+the same call counts. The tour walk at 1e-12 went from 4993 s to 1378 s
+locally, its output byte-identical.
+
+The first remedy still stands. Counted by a hash of the support
+(carrier, interval, band) at each `certify_branch` over a second, the
+residual × NURBS lane's at-rest certificate (`residual_nurbs_limbs`) is
+derived again for one support 2 to 5 times on the teapot's evaluation
+and 6 times on the lily's wall 8, at `describe_intersection`,
+`gate_new_edge` (mef, mekr), `graft_door`, `join_vertices_onto`'s
+`reattach` and validate's `reattach`. A read by support as analytic
+pairs have (`LocusCertificate`) would take each once. Two things make
+it more than an extension: `cell_region` reads any held locus
+certificate's `decided_miss` (it reads a spline lane's at the band
+today), and the agreement pin re-derives every read in test builds,
+which for a spline lane is the limb 3 walk again.
+
