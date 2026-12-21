@@ -8026,19 +8026,30 @@ enum Sink {
     Spread,
 }
 
+/// The reader-door question [`opposed_sink`] asks: whether some face of
+/// an opposed pair reads no deeper into the other's solid than the band.
+const OPPOSED_SINK: &str = "pm_census_opposed_sink";
+/// The reading each of its attempts takes: one face's deepest corner.
+const OPPOSED_SINK_CORNER: &str = "pm_census_opposed_sink_corner";
+
 /// **How deep an opposed planar pair Door 1 left undecided may sink one
 /// face into the other's solid.** A point of one face lying behind the
 /// other's plane, against that face's outward normal, lies inside the
 /// other's solid, and the overlap there is as thick as it lies deep. The
 /// depth is linear along the face, so over the area the two share it is
-/// no deeper than at a corner of either polygon. The pair is
-/// [`Sink::Shallow`] where every corner of one face reads no deeper
-/// than the band's edge: decided at most zero, or undecided with no
-/// value at or past the upper edge ([`geom_core::EdgeReach`]). Otherwise
-/// the first face read says which: a corner decided past the edge
-/// ([`Sink::Past`]), else a reading spanning past it ([`Sink::Spread`]).
-/// Two faces with a curved edge, whose corners do not bound them, read
-/// Door 1's own coincidence reading on the same edge instead.
+/// no deeper than at the deepest corner of either polygon.
+///
+/// The two faces are the attempts of one question, read in turn
+/// ([`geom_core::k_stats::read_in_turn`]), each reading its deepest
+/// corner once. A face whose deepest corner is decided no deeper than
+/// zero answers [`Sink::Shallow`]. A face that does not answer reports
+/// why: decided past the band's edge ([`Sink::Past`]); undecided with no
+/// value at or past the upper edge ([`geom_core::EdgeReach`]), so no
+/// deeper than the band ([`Sink::Shallow`]); or undecided spanning past
+/// it ([`Sink::Spread`]). Where no face answers, the pair is shallow if
+/// some face reported so, and otherwise the first face's cause. Two
+/// faces with a curved edge, whose corners do not bound them, read Door
+/// 1's own coincidence reading on the same edge instead.
 fn opposed_sink<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -8046,47 +8057,66 @@ fn opposed_sink<T: geom_brep::ScalarLanes>(
     door_one: &Indeterminate,
     band: Band,
 ) -> Sink {
-    let mut first = None;
-    for (x, y) in [(fa, fb), (fb, fa)] {
-        let Some(n) = crate::face_normal::face_outward_normal(body, y.key).map(|n| n.vec()) else {
-            continue;
+    use geom_core::k_stats::{AttemptEnd, Ended};
+    let deepest = |x: &FaceGeo<T>, y: &FaceGeo<T>| -> Option<T> {
+        let n = crate::face_normal::face_outward_normal(body, y.key)?.vec();
+        let mut depths = x
+            .boundary
+            .iter()
+            .map(|v| geo.vmap.get(v).map(|&p| -(p - y.origin).dot(n)));
+        let first = depths.next()??;
+        depths.try_fold(first, |deepest, depth| Some(deepest.max(depth?)))
+    };
+    let faces: Vec<T> = [(fa, fb), (fb, fa)]
+        .into_iter()
+        .filter(|(x, _)| x.polygon)
+        .filter_map(|(x, y)| deepest(x, y))
+        .collect();
+    if faces.is_empty() {
+        return if door_one.edge_reach().inside() {
+            Sink::Shallow
+        } else {
+            Sink::Spread
         };
-        let corners: Option<Vec<Point3<T>>> = x
-            .polygon
-            .then(|| {
-                x.boundary
-                    .iter()
-                    .map(|v| geo.vmap.get(v).copied())
-                    .collect()
-            })
-            .flatten();
-        let Some(corners) = corners else { continue };
-        let mut sink = Sink::Shallow;
-        for p in corners {
-            let depth = Margin::of(-(p - y.origin).dot(n));
-            match geom_core::k_stats::decide_reported("pm_census_opposed_sink", depth, band) {
-                Ok(geom_core::Decided {
-                    sign: Sign::Positive,
-                    ..
-                }) => {
-                    sink = Sink::Past;
-                    break;
-                }
-                Ok(_) => {}
-                Err(diag) if !diag.edge_reach().above => {}
-                Err(_) => sink = Sink::Spread,
-            }
-        }
-        if sink == Sink::Shallow {
-            return sink;
-        }
-        first.get_or_insert(sink);
     }
-    first.unwrap_or(if door_one.edge_reach().inside() {
+    let attempt = |depth: T| -> Result<Sign, Ended<Sink>> {
+        let decided =
+            geom_core::k_stats::decide_reported(OPPOSED_SINK_CORNER, Margin::of(depth), band)
+                .map_err(|diag| Ended {
+                    report: if diag.edge_reach().above {
+                        Sink::Spread
+                    } else {
+                        Sink::Shallow
+                    },
+                    ending: AttemptEnd::Undecided(diag),
+                })?;
+        match decided.sign {
+            Sign::Positive => Err(Ended {
+                ending: AttemptEnd::Unread,
+                report: Sink::Past,
+            }),
+            sign @ (Sign::Zero | Sign::Negative) => Ok(sign),
+        }
+    };
+    let read = geom_core::k_stats::read_in_turn(OPPOSED_SINK, faces, |depth| {
+        Ok::<_, core::convert::Infallible>(attempt(depth))
+    });
+    let unanswered = match read {
+        Ok(Ok(_)) => return Sink::Shallow,
+        Ok(Err(unanswered)) => unanswered,
+        Err(never) => match never {},
+    };
+    // reader_door: refusal — the pair's one finding (`unread_finding`), whose words the reports choose; no answer is read off them
+    let reports: Vec<Sink> = unanswered
+        .into_attempts()
+        .into_iter()
+        .map(|(_, r)| r)
+        .collect();
+    if reports.contains(&Sink::Shallow) {
         Sink::Shallow
     } else {
-        Sink::Spread
-    })
+        reports.first().copied().unwrap_or(Sink::Spread)
+    }
 }
 
 /// **Whether two planar faces on near one plane share no area thicker
