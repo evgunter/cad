@@ -19,3 +19,13 @@
 - Both reviewers were dispatched together, at 05:06:41Z and 05:06:44Z:
   - R1 (Fable): `session_018u3gVGvEeFBVL8qPGJ1QW6`
   - R2 (Opus, by draw): `session_018u3gVJK1PLwUebqJA7W5kr`
+
+## R1's report (05:45Z)
+
+Saved verbatim in `PR-strata-R1-report.md`. R1 approves with fixes: no MAJOR, four MINORs, five NOTEs.
+- No wrong `true` was found, by reading or in about 84,000 seeded random readings.
+- The MINORs:
+  1. The foot parameter's step term is unpinned, DEMONSTRATED (under the mutant, a wrong `true`).
+  2. `inside_span`'s strictness is unpinned.
+  3. The `plane_feet` hull rule and its defect are unpinned.
+  4. The brackets against the vertices' error in item 3's text.
