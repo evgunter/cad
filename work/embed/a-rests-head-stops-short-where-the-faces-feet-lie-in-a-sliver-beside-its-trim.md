@@ -128,6 +128,12 @@ The design:
 4. **The sibling** (`a-rest-parted-from-the-other-face-only-through-its-trim-…`)
    reads the same placement from below: Outside gives the boundary
    distance (exact within the carrier's reach). Not a second predicate.
+   Open here (PR 9713's review): on a plane face with a straight part,
+   `by_placement` still runs after `by_projection` leaves it undecided,
+   and what it decides there that the projection does not is this
+   row's question. A piece off the carrier is placed only at a reach of
+   at least its height: `cell_region::Near`'s premise, checked from
+   above.
 
 Expected: the taper's head passes the stop's error in about 17 cuts and
 reaches its leave at 0.22 in log cuts; both junction shapes reach their

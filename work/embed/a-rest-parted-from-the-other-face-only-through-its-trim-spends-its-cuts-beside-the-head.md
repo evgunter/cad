@@ -35,7 +35,9 @@ it.
     0.8 s each (opt-level 1).
 - **The slotted pyramid at `s = 1e-6`**
   (`crates/topo/src/rest_rows/mod.rs`, `slotted_base`, :11).
-  - 4 of its 144 rests: the edges from the apex to `(3, ±s, 0)`.
+  - 4 of its 144 rests: the edges from the apex to `(3, ±s, 0)`. The
+    same 4 read `Undecided(Cuts)` at `s = 1e-5` with the projection
+    off (PR 9713's first review).
   - Each is coplanar with the face it is read against: carrier
     distance `[-7.8e-16, 6.7e-16]`.
   - 17 810 fringe cuts land near the head, against 1 460 at
@@ -89,13 +91,14 @@ its own.
   boundary, so the part's distance to the face is its trim distance:
   `Clear`. Any other answer leaves the cells to read.
 
-**What it reads.** B reads `docs/DESIGN.md` `[topology.tiers]`'s
-sentence on the bound from below directly (EMBED orchestrator,
-2026-12-20: no change to the text, and not Ev's): "That distance is
-bounded from below over the face's surface less what is decided outside
-its trim". The placement decides the part's feet `Outside`, so the face
-as trimmed is reached only at its trim. The trim distance is then a
-bound from below over that same set.
+**What it reads.** B is a new means under `docs/DESIGN.md`
+`[topology.tiers]`'s sentence on the bound from below (EMBED
+orchestrator, 2026-12-20: no change to the text, and not Ev's): "That
+distance is bounded from below over the face's surface less what is
+decided outside its trim". The placement decides the part's feet
+`Outside`, so the face as trimmed is reached only at its trim, to
+within the stop's certified error. The trim distance less that error
+is then a bound from below over that same set.
 
 Measured with the rest ask wired locally (not committed), f64, opt
 level 1:
@@ -149,4 +152,6 @@ Both are edge `9v1` from `(-1, -1, 0)` to the apex, read against face
     `the-projection-onto-an-interval-plane-is-as-wide-as-its-normals-width-times-the-lever`
     (P3).
 - `rest_rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width`
-  stands down under ε = 1e-10 and says why.
+  stands down, at `Interval` only, each half-width whose `s·ε` is under
+  1e-15, and says why. The limit goes as `s·ε`, not as one ε (the
+  projection row records the sweep).

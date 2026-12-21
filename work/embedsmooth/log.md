@@ -521,3 +521,19 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
   - **Census:** 0 verdicts moved, counted over topo and sweep. It is a lower bound, because a disk-full spell may have dropped some logs.
   - **Review:** I lowered the tier from a single review to my own check, since the diff is tests and the row's closing note. I confirmed that `on_both_carriers` is gone from main. CI was green throughout.
 - 2026-12-21: PR 9677 (loft-shared-row) is in single Opus review. CI's aggregate check passed.
+- 2026-12-21: merged PR 9677 (loft junctions as a `SharedRow` of both charts).
+  - **Review:** single Opus review. Two MAJORs, both fixed.
+  - **DL3:** a junction's description is now a function of the value channel alone (`SpanLocate::same_structure`), pinned by a copy-out differential at `Dual64`.
+  - **Demos:** the demo junction verdicts are pinned by `demos/tour/tests/loft_junctions.rs`. It costs about 187 s in the demos job; move it to nightly if that is too much per PR.
+  - **A gap I found:** `same_structure` first read two equal wide intervals as one value, a gap carried over from `same_enclosure`. It is now point-only.
+  - **CI:** all green at 70cf01b839.
+- 2026-12-21: PR 9695 (cone arm), full review by two Opus reviewers.
+  - **Reader:** sound in all 85 cases reviewer A probed.
+  - **Demos:** reviewer B's census is clean. The demos are byte-identical to the merge base, and 100/100 tour tests pass.
+  - **Fixes sent back:**
+    - narrow the C7 wording to the code;
+    - wire the `Contrary` refusal into the six consumers that still offer a recourse;
+    - the minors.
+  - **Ev:** closing an end on a collapsing arm extends the 9374 Q4 ruling, so it gets a one-line `[ev]` question on 9695 before merge.
+- 2026-12-21: PR 9707 (unread refusal) came back with 11 rows red, all caused by the refusal.
+  - **Split:** the readings land now. The refusal waits as a patch, and its row reopens, blocked on the residue rows filed there.
