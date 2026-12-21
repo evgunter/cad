@@ -1599,8 +1599,13 @@ failure-output = "immediate-final"
 #    1.0 s   topo census::same_side_review_rows::a_boxed_brick_in_a_hole_reads_apart_only_where_every_member_is (the delta read of 187089470e; local, opt 1, alone, the faster of two)
 #    0.84 s  topo census::same_side_undecided::a_brick_clear_by_more_than_the_band_reads_no_overlap_at_every_gap (PR 9693 fix 2; local, dev profile, in a run of 14)
 #    9.1 s   topo census::same_side_undecided::a_brick_in_a_hole_over_a_box_reads_as_its_members_do (PR 9693 fix 2; local, dev profile, in a run of 14)
+# The slab crossing one section circle four times, under every boolean,
+# past the bar when PR 9734's fix pass edited its file's module doc (the
+# gate's re-run alone, PR 9734's first head, run 50789251559):
+#    0.657 s sweep::all four_crossings_on_one_section_circle::a_slab_crossing_one_section_circle_four_times_builds_under_every_boolean
 default-filter = """
 not (
+  (binary_id(sweep::all) & test(=four_crossings_on_one_section_circle::a_slab_crossing_one_section_circle_four_times_builds_under_every_boolean)) |
   (binary_id(topo) & (test(=spline_trim::review_rows::a_reading_is_under_the_true_width_by_quadrature) | test(=spline_trim::review_rows::a_tiles_element_and_sups_bound_dense_samples_of_it) | test(=spline_trim::review_rows::a_window_past_the_cells_holds_back_what_no_tile_covers_at_interval) | test(=spline_trim::review_rows::a_rectangle_anywhere_on_a_closed_charts_cover_reads_under_its_true_width) | test(=spline_trim::review_rows::a_bodys_face_across_a_closed_charts_seam_reads_under_its_true_width))) |
   (binary_id(sweep::all) & test(=pinned_corners_build::a_hinge_in_its_first_middle_or_last_slab_builds)) |
   (binary_id(topo) & (test(=spline_trim::csl4_rows::a_dome_reads_its_side_over_the_reviewers_domains) | test(=spline_trim::csl4_rows::a_dome_reads_its_side_over_seeded_two_decimal_domains) | test(=spline_trim::review_rows::a_face_reads_its_side_on_seeded_two_decimal_domains_each_channel_its_own) | test(=spline_trim::review_rows::a_wound_band_beside_a_collapsed_side_reads_its_side_anywhere_on_the_period) | test(=spline_trim::csl4_rows::a_wound_band_reads_no_side_past_its_true_width) | test(=spline_trim::csl4_rows::a_band_dipping_to_the_apex_reads_its_side_on_any_period))) |

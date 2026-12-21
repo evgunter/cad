@@ -2529,25 +2529,10 @@ impl<T: Decide> PairSection<T> {
             .iter()
             .zip(slot)
             .map(|(c, fitted)| match (&c.carrier, fitted) {
-                (ClassCarrier::Closed(curve), _) => {
-                    let Some(turn) = curve.period() else {
-                        return Err(CarryError::Desync(
-                            "a component the classification closes on a carrier that does not repeat",
-                        ));
-                    };
-                    Ok(CarriedComponent {
-                    carrier: curve.clone(),
-                    span: (T::zero(), turn.length()),
-                    shape: ComponentShape::Loop,
-                    certificate: None,
-                    winds: c.winds,
-                    pad: 0.0,
-                    reach: 0.0,
-                    witness: curve.eval(turn.half()),
-                    boxes: Vec::new(),
-                    runs: Vec::new(),
-                })
-                }
+                (ClassCarrier::Closed(curve), _) => CarriedComponent::closed_loop(curve, c.winds)
+                    .ok_or(CarryError::Desync(
+                        "a component the classification closes on a carrier that does not repeat",
+                    )),
                 (ClassCarrier::Span { curve, span }, _) => Ok(CarriedComponent {
                     carrier: curve.clone(),
                     span: *span,
@@ -4028,6 +4013,30 @@ impl TubeRun {
 }
 
 impl<T: Decide> CarriedComponent<T> {
+    /// **A closed form's loop: the whole of `curve`**, one period of it
+    /// from parameter zero, read by its closed-form foot (no pad, no
+    /// pieces, no certificate), winding about each surface as `winds`
+    /// says. `None` where `curve` does not repeat. The classification's
+    /// closed components are these; so is a closed conic a reader orders
+    /// sites along by foot parameter with no section behind it (`topo`'s
+    /// join, a germ along a conic edge).
+    #[must_use]
+    pub fn closed_loop(curve: &Curve3<T>, winds: [bool; 2]) -> Option<Self> {
+        let turn = curve.period()?;
+        Some(CarriedComponent {
+            carrier: curve.clone(),
+            span: (T::zero(), turn.length()),
+            shape: ComponentShape::Loop,
+            certificate: None,
+            winds,
+            pad: 0.0,
+            reach: 0.0,
+            witness: curve.eval(turn.half()),
+            boxes: Vec::new(),
+            runs: Vec::new(),
+        })
+    }
+
     /// Whether it is a loop.
     #[must_use]
     pub fn closed(&self) -> bool {
