@@ -241,7 +241,7 @@ pub enum SsiTube<T> {
         nodes: CubeHalves,
     },
     /// The chart arm (plane × NURBS): a chain of windows over runs of
-    /// the wall pcurve's spans ([`chart_tube_windows`]), padded per axis
+    /// the wall pcurve's spans ([`chart_tube`]), padded per axis
     /// in chart units. The rung is the ladder radius in metres that was
     /// tried, a label and not a metre bound on the region; the pads are
     /// that radius divided by each axis's chart speed, and they are the
@@ -2311,7 +2311,7 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
     })
 }
 
-/// One run of spans of a pcurve's chart tube ([`chart_tube_windows`]):
+/// One run of spans of a pcurve's chart tube ([`chart_tube`]):
 /// the run's hull padded per axis, and the run's parameter midpoint,
 /// where the probe reads the pcurve's tangent; or, at an end that is a
 /// node, the box about the node its own reading holds.
@@ -2326,37 +2326,6 @@ pub(crate) struct ChartWindow {
     /// Whether it is a node's box (C2's node end): limb 3's claim over
     /// it is the node's own reading, not the transverse enclosure.
     pub(crate) node: bool,
-}
-
-/// The chart tube's windows: **one padded rectangle per run of
-/// consecutive nonempty spans** of the pcurve, the run's hull widened by
-/// `pad = (pad_u, pad_v)`, a run growing while its hull's extent along
-/// each axis stays within that axis's pad (a span wider than its pad is
-/// a run alone). Limb 3's probe proves over exactly these, and the
-/// accounting pass banks exactly these, so the two read one region.
-///
-/// Per run, deliberately — not one rectangle around the whole pcurve:
-/// a bounding box of a curve that wanders across its domain contains
-/// regions the curve never enters, and the accounting pass would
-/// account for cells nobody proved anything about; a window of several
-/// spans is at most three of its pads across. Nor one window per span:
-/// the one-arc proof walks every window's boundary, so its cost grows
-/// with their count, and a pcurve refined to a fine band holds many
-/// spans to a pad.
-///
-/// `None` when any span's hull is refused: a refused hull is NaI, and
-/// its NaN endpoints are no window. No span of such a pcurve is
-/// bounded, so the probe has nothing to prove over and the accounting
-/// pass banks nothing — the stricter answer for both. The window hull
-/// maps any refusal to NaI, so `!is_certified()` and `Real::is_poison`
-/// agree on it today; the check asks `is_certified` because that is the
-/// question that stays right if the hull ever hands a refusal on with
-/// real endpoints.
-pub(crate) fn chart_tube_windows<T: geom_core::CertifiedBounds>(
-    pcurve: &NurbsCurve2<T>,
-    pad: (f64, f64),
-) -> Option<Vec<ChartWindow>> {
-    chart_tube(pcurve, pad, [None, None])
 }
 
 /// The share of its distance from a node a window's pad is, at most
@@ -2405,9 +2374,23 @@ pub(crate) const NODE_PAD_REACH: f64 = 1.0;
 /// before it overlaps the box about their shared knot.
 pub(crate) const NODE_BOX_REACH: f64 = 2.0;
 
-/// **The chart tube's windows, graded toward its node ends** (C2): one
-/// window per run of the pcurve's nonempty spans, as
-/// [`chart_tube_windows`] lays and pads them, except that
+/// **The chart tube's windows** (C2): **one padded rectangle per run of
+/// consecutive nonempty spans** of the pcurve, the run's hull widened by
+/// `pad = (pad_u, pad_v)`, a run growing while its hull's extent along
+/// each axis stays within that axis's pad (a span wider than its pad is
+/// a run alone). Limb 3's probe proves over exactly these, and the
+/// accounting pass banks exactly these, so the two read one region.
+///
+/// Per run, deliberately — not one rectangle around the whole pcurve:
+/// a bounding box of a curve that wanders across its domain contains
+/// regions the curve never enters, and the accounting pass would
+/// account for cells nobody proved anything about; a window of several
+/// spans is at most three of its pads across. Nor one window per span:
+/// the one-arc proof walks every window's boundary, so its cost grows
+/// with their count, and a pcurve refined to a fine band holds many
+/// spans to a pad.
+///
+/// **Graded toward its node ends**:
 ///
 /// - at an end that is a node, with the half-widths `nodes` records
 ///   ([`SsiTube::Chart`]), the end span's window is the box of those
@@ -2419,10 +2402,16 @@ pub(crate) const NODE_BOX_REACH: f64 = 2.0;
 ///   ratio (each pad is the rung over that axis's chart speed), so the
 ///   tube's radius narrows box by box toward the node.
 ///
-/// `None` where [`chart_tube_windows`] refuses, where the pcurve's end at
-/// a node does not read, or where a node end leaves no window beside its
-/// box: a chain of one window ending at a node holds no arc the tube
-/// reads.
+/// `None` when any span's hull is refused: a refused hull is NaI, and
+/// its NaN endpoints are no window. No span of such a pcurve is
+/// bounded, so the probe has nothing to prove over and the accounting
+/// pass banks nothing — the stricter answer for both. The window hull
+/// maps any refusal to NaI, so `!is_certified()` and `Real::is_poison`
+/// agree on it today; the check asks `is_certified` because that is the
+/// question that stays right if the hull ever hands a refusal on with
+/// real endpoints. `None` too where the pcurve's end at a node does not
+/// read, or where a node end leaves no window beside its box: a chain of
+/// one window ending at a node holds no arc the tube reads.
 pub(crate) fn chart_tube<T: geom_core::CertifiedBounds>(
     pcurve: &NurbsCurve2<T>,
     pad: (f64, f64),
@@ -2557,7 +2546,7 @@ struct SpanHull {
 pub(crate) type NodeHalves = [Option<(f64, f64)>; 2];
 
 /// Each nonempty span of the pcurve ([`SpanHull`]). `None` when any
-/// span's hull is refused ([`chart_tube_windows`], [`span_windows`]).
+/// span's hull is refused ([`chart_tube`], [`span_windows`]).
 fn span_hulls<T: geom_core::CertifiedBounds>(pcurve: &NurbsCurve2<T>) -> Option<Vec<SpanHull>> {
     let kv = pcurve.knots_f64_interim();
     let coords = pcurve.certified_coords();
@@ -2619,7 +2608,7 @@ fn pcurve_end<T: geom_core::CertifiedBounds>(
 /// - Where it does, [`one_arc`] decides whether the chain holds one arc
 ///   spanning the carrier between its `ends`, and nothing else.
 ///
-/// The region is [`chart_tube_windows`] at `pad`, the ladder's `rung`
+/// The region is [`chart_tube`] at `pad`, the ladder's `rung`
 /// over each axis's chart speed.
 ///
 /// `Ok(None)` when no window can be probed at this pad; a smaller rung
@@ -5452,7 +5441,7 @@ mod tests {
         use geom_core::Point2;
         use geom_core::spline::KnotVector;
 
-        use super::chart_tube_windows;
+        use super::chart_tube;
 
         let pc = NurbsCurve2::new(
             KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
@@ -5461,7 +5450,7 @@ mod tests {
         )
         .unwrap();
         let (pad_u, pad_v) = (0.125, 0.375);
-        let windows = chart_tube_windows(&pc, (pad_u, pad_v)).expect("certified hulls");
+        let windows = chart_tube(&pc, (pad_u, pad_v), [None, None]).expect("certified hulls");
         assert_eq!(windows.len(), 1, "one span, one window");
         let w = windows[0];
         let got = [w.rect.u.0, w.rect.u.1, w.rect.v.0, w.rect.v.1, w.mid].map(f64::to_bits);
@@ -5487,7 +5476,7 @@ mod tests {
         use geom_core::Point2;
         use geom_core::spline::KnotVector;
 
-        use super::chart_tube_windows;
+        use super::chart_tube;
 
         let knots = [0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 8.0];
         let pc = NurbsCurve2::new(
@@ -5498,7 +5487,7 @@ mod tests {
             vec![geom_core::Real::one(); 9],
         )
         .unwrap();
-        let wide = chart_tube_windows(&pc, (0.25, 0.25)).expect("certified hulls");
+        let wide = chart_tube(&pc, (0.25, 0.25), [None, None]).expect("certified hulls");
         let ends: Vec<(f64, f64)> = wide.iter().map(|w| w.ends).collect();
         assert_eq!(
             ends,
@@ -5516,7 +5505,7 @@ mod tests {
             first.rect,
             first.mid
         );
-        let narrow = chart_tube_windows(&pc, (0.05, 0.05)).expect("certified hulls");
+        let narrow = chart_tube(&pc, (0.05, 0.05), [None, None]).expect("certified hulls");
         assert_eq!(
             narrow.iter().map(|w| w.ends).collect::<Vec<_>>(),
             (0..8)
@@ -5540,7 +5529,7 @@ mod tests {
     ///   pad returns another margin, so the agreement is about the pad;
     /// - the slower axis's pad is wider than the max-folded pad that
     ///   accounting used to bank on both axes;
-    /// - the windows accounting banks are [`chart_tube_windows`] at the
+    /// - the windows accounting banks are [`chart_tube`] at the
     ///   recorded pad, bit for bit.
     ///
     /// ε-invariant: the band is fixed, so the env row does not move it.
@@ -5551,7 +5540,7 @@ mod tests {
         use geom_core::spline::KnotVector;
         use geom_core::{Band, Margin, Point3, Vec3};
 
-        use super::{Box3, Interval, NurbsBoxes, SsiTube, chart_tube_windows, probe_tube_chart};
+        use super::{Box3, Interval, NurbsBoxes, SsiTube, chart_tube, probe_tube_chart};
         use crate::ssi::{ChartedNurbs, SsiDomain, branch_chart_tubes, plane_nurbs_ssi};
 
         let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
@@ -5697,7 +5686,7 @@ mod tests {
             );
 
             // Accounting banks the probe's windows, bit for bit.
-            let probed: Vec<_> = chart_tube_windows(pc, (pad_u, pad_v))
+            let probed: Vec<_> = chart_tube(pc, (pad_u, pad_v), [None, None])
                 .expect("a certified pcurve's hulls are certified")
                 .into_iter()
                 .map(|w| w.rect)

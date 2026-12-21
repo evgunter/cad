@@ -1625,7 +1625,7 @@ mod tests {
     use geom_core::{Band, Interval, Point2, Point3, Vec3};
 
     use super::super::ChartAxis;
-    use super::super::certify::chart_tube_windows;
+    use super::super::certify::chart_tube;
     use super::super::enclose::{Box3, ChartPhi, NurbsBoxes, UvWindow};
     use super::super::exhaust::UvRect;
     use super::{
@@ -1756,7 +1756,7 @@ mod tests {
     /// The probe's windows with their `e⊥`, for a straight pcurve along
     /// `v`: `e⊥ = (−1, 0)`.
     fn windows(pc: &NurbsCurve2<f64>, pad: (f64, f64)) -> Vec<(super::ChartWindow, (f64, f64))> {
-        chart_tube_windows(pc, pad)
+        chart_tube(pc, pad, [None, None])
             .unwrap()
             .into_iter()
             .map(|w| (w, (-1.0, 0.0)))
@@ -2632,7 +2632,7 @@ mod tests {
         pts: &[(f64, f64)],
         pad: f64,
     ) -> Vec<(super::ChartWindow, (f64, f64))> {
-        chart_tube_windows(pc, (pad, pad))
+        chart_tube(pc, (pad, pad), [None, None])
             .unwrap()
             .into_iter()
             .zip(pts.windows(2))
