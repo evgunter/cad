@@ -4353,10 +4353,12 @@ impl<T: Decide> CarriedComponent<T> {
     /// **Whether the foot parameter `t` lies within the span**, where
     /// that is a question: on an open arc of a circle or an ellipse,
     /// whose carrier runs on past the span's ends round the whole conic,
-    /// and on an open component on a line with an end at a node (a ray
-    /// of plane × cone's apex node), read at each end as below
-    /// ([`clear_of`]). Any other line component reads no span: its foot is
-    /// its own wherever it falls on the line.
+    /// and on an open component on a line with an end at a node, read at
+    /// each end as below ([`clear_of`]). The test is the node end, not the
+    /// pair: today only plane × cone's apex node mints a line component
+    /// with one (its rays, `pair_section::plane_cone::apex_node`). Any
+    /// other line component reads no span: its foot is its own wherever
+    /// it falls on the line.
     /// `t` is read in the turn the span starts, and decided under its
     /// last end by its gap from that end in metres
     /// ([`Span::end_gap`](crate::curve_pair::Span::end_gap), at the inf of

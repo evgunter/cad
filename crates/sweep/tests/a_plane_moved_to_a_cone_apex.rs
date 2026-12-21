@@ -636,19 +636,19 @@ fn a_half_space_flush_with_a_frustum_wedge_cap_builds_the_union_row() {
 }
 
 /// The frustum of the cone of half-angle π/6 about `+y` with its apex at
-/// `(0, apex_y, 0)`, from `y = 1/4` to `y = 1`, and the box
+/// `(0, apex_y, 0)`, from `y = y0` to `y = 1`, and the box
 /// `[0, 2] × [−2, 2]²` turned about the apex until its `x = 0` face is a
 /// plane through the apex `w` rad past the tangent plane along a
 /// generator (`D = sin w`), then moved `shift` along that face's normal,
 /// the pair posed together by `pose`.
 fn frustum_and_virtual_apex_box(
-    apex_y: f64,
+    (apex_y, y0): (f64, f64),
     pose: &Affine3<f64>,
     (w, shift): (f64, f64),
 ) -> [(AtRestBody<f64>, Solid); 2] {
     let tol = Tol::witness();
     let t = FRAC_PI_6.tan();
-    let (y0, y1) = (0.25, 1.0);
+    let y1 = 1.0;
     let meridian = ProfileLoop::polygon([
         Point2::new(0.0, y0),
         Point2::new((y0 - apex_y) * t, y0),
@@ -699,7 +699,7 @@ fn frustum_and_virtual_apex_box(
 fn every_op_builds(
     label: &str,
     [(frustum, sf), (boxed, sb)]: [(&AtRestBody<f64>, &Solid); 2],
-    (apex_y, w): (f64, f64),
+    (apex_y, y0, w): (f64, f64, f64),
     pose: &Affine3<f64>,
     slack: f64,
 ) {
@@ -711,16 +711,16 @@ fn every_op_builds(
     let n = 20000;
     let vi = (0..n)
         .map(|i| {
-            let y = 0.25 + 0.75 * (i as f64 + 0.5) / n as f64;
+            let y = y0 + (1.0 - y0) * (i as f64 + 0.5) / n as f64;
             let (r, h) = ((y - apex_y) * t, (y - apex_y) * (t - tp));
             r * r * ((r - h) / r).acos() - (r - h) * (2.0 * r * h - h * h).sqrt()
         })
         .sum::<f64>()
-        * 0.75
+        * (1.0 - y0)
         / n as f64;
-    let vf = PI * t * t * ((1.0 - apex_y).powi(3) - (0.25 - apex_y).powi(3)) / 3.0;
+    let vf = PI * t * t * ((1.0 - apex_y).powi(3) - (y0 - apex_y).powi(3)) / 3.0;
     let vb = 32.0;
-    let points: Vec<_> = solid_truth::grid(p(-0.7, 0.2, -0.7), p(0.7, 1.05, 0.7), 7)
+    let points: Vec<_> = solid_truth::grid(p(-0.7, y0 - 0.05, -0.7), p(0.7, 1.05, 0.7), 7)
         .into_iter()
         .map(|q| pose.transform_point(q))
         .collect();
@@ -807,7 +807,8 @@ fn a_box_face_through_a_virtual_apex_builds_every_op() {
         * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 2.0, 3.0).normalize(), 0.3);
     let mut own = Vec::new();
     for apex_y in [-0.3, -0.17] {
-        let [(frustum, sf), (boxed, sb)] = frustum_and_virtual_apex_box(apex_y, &pose, (1e-6, 0.0));
+        let [(frustum, sf), (boxed, sb)] =
+            frustum_and_virtual_apex_box((apex_y, 0.25), &pose, (1e-6, 0.0));
         let cone = cone_of(&frustum);
         let Surface::Cone { frame, .. } = cone else {
             unreachable!("a cone")
@@ -870,7 +871,7 @@ fn a_box_face_through_a_virtual_apex_builds_every_op() {
         every_op_builds(
             &label,
             [(&frustum, &sf), (&boxed, &sb)],
-            (apex_y, 1e-6),
+            (apex_y, 0.25, 1e-6),
             &pose,
             0.0,
         );
@@ -905,7 +906,7 @@ fn a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op() {
     for apex_y in [-0.3, -0.17] {
         for off in [0.5, -0.5] {
             let [(frustum, sf), (boxed, sb)] =
-                frustum_and_virtual_apex_box(apex_y, &pose, (w, off * eps));
+                frustum_and_virtual_apex_box((apex_y, 0.25), &pose, (w, off * eps));
             let cone = cone_of(&frustum);
             let Surface::Cone { frame, .. } = cone else {
                 unreachable!("a cone")
@@ -952,10 +953,104 @@ fn a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op() {
             every_op_builds(
                 &format!("{label} (start {:.3}·ε)", far / eps),
                 [(&frustum, &sf), (&boxed, &sb)],
-                (apex_y, w),
+                (apex_y, 0.25, w),
                 &pose,
                 4.0 * eps,
             );
+        }
+    }
+}
+
+/// **A frustum whose near rim stands close to its virtual apex builds
+/// every op against a box face moved within ε of that apex.** The
+/// frustum of [`frustum_and_virtual_apex_box`] starts `d` along the axis
+/// past its apex, and its box face is turned `w` past the tangent plane
+/// and moved `±ε/2` along its normal. The near rim's germs then lie
+/// `≈ d` from the apex, where the section, a hyperbola arm whose far
+/// branch starts `ε/(2·D)` from the apex, leans off the line pair by
+/// `≈ (a/x)²/2` at a site `x` from the apex: read as the germ's own
+/// tangent carried along the chord, the lean stands past the band, so a
+/// straight partner is tested against the line pair the cone face's
+/// reach read, both sites on one line of it.
+///
+/// The poses, per ε, are where main `48aea303da` builds them (probe runs
+/// 50722360340 and 50723822181): at the default ε, `d` from `3e-5` to the
+/// smallest main builds; at 1e-6, `d = 1e-3`, and `1e-4` at `w = 0.3`; at
+/// 1e-12, `d = 1e-2` and `1e-3`. Both apex heights, every op in both
+/// orders, against volume, tier 3 and `point_in_solid`; it asserts the
+/// class (the face within ε of the apex, the line pair within ε of the
+/// section over the frustum).
+#[test]
+fn a_frustum_whose_near_rim_stands_near_its_virtual_apex_builds_every_op() {
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    let pose = Affine3::translation(Vec3::new(0.3, 0.1, 0.2))
+        * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 2.0, 3.0).normalize(), 0.3);
+    let poses: &[(f64, f64)] = if eps >= 1e-7 {
+        &[(1e-3, 0.1), (1e-3, 0.5), (1e-4, 0.3)]
+    } else if eps <= 1e-11 {
+        &[(1e-2, 0.1), (1e-3, 0.1), (1e-3, 0.5)]
+    } else {
+        &[
+            (3e-5, 0.1),
+            (1e-5, 0.1),
+            (1e-5, 0.5),
+            (1e-6, 0.1),
+            (1e-6, 0.5),
+        ]
+    };
+    for apex_y in [-0.3, -0.17] {
+        for &(d, w) in poses {
+            for off in [0.5, -0.5] {
+                let y0 = apex_y + d;
+                let [(frustum, sf), (boxed, sb)] =
+                    frustum_and_virtual_apex_box((apex_y, y0), &pose, (w, off * eps));
+                let cone = cone_of(&frustum);
+                let Surface::Cone { frame, .. } = cone else {
+                    unreachable!("a cone")
+                };
+                let (apex, axis) = (frame.origin(), frame.axis());
+                let (origin, normal) = boxed
+                    .faces()
+                    .filter_map(|(f, _)| match surface_of(&boxed, f) {
+                        Surface::Plane { frame, .. } => Some((frame.origin(), frame.axis())),
+                        _ => None,
+                    })
+                    .min_by(|x, y| {
+                        let gap = |(o, n): &(Point3<f64>, Vec3<f64>)| (apex - *o).dot(*n).abs();
+                        gap(x).total_cmp(&gap(y))
+                    })
+                    .expect("the box face nearest the apex");
+                let label = format!("apex at {apex_y}, near rim {d:e} past it, w = {w}, {off}·ε");
+                let gap = (apex - origin).dot(normal);
+                assert!(
+                    gap.abs() < eps,
+                    "{label}: the face stands within ε of the apex, {:.3}·ε",
+                    gap / eps
+                );
+                let rims =
+                    [y0, 1.0].map(|y| (pose.transform_point(p(0.0, y, 0.0)) - apex).dot(axis));
+                let (lo, hi) = (rims[0].min(rims[1]), rims[0].max(rims[1]));
+                assert!(
+                    (lo - d).abs() < 1e-9,
+                    "{label}: the near rim stands {lo:e} along the axis from the apex"
+                );
+                let bound = pair_miss(&cone, (origin, normal), (lo, hi));
+                assert_eq!(
+                    start_class(bound),
+                    Start::Served,
+                    "{label}: the pair stands {:.3}·ε off the section over the frustum",
+                    bound / eps
+                );
+                let (_, _, far) = nappe_starts(&cone, origin, normal);
+                every_op_builds(
+                    &format!("{label} (start {:.3}·ε)", far / eps),
+                    [(&frustum, &sf), (&boxed, &sb)],
+                    (apex_y, y0, w),
+                    &pose,
+                    4.0 * eps,
+                );
+            }
         }
     }
 }

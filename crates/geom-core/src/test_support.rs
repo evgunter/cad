@@ -762,12 +762,10 @@ impl Placed {
         }
     }
 
-    /// `v` turned (Rodrigues).
+    /// `v` turned ([`Affine3::rotation_about_axis`]).
     #[must_use]
     pub fn vec(self, v: crate::Vec3<f64>) -> crate::Vec3<f64> {
-        let (s, c) = crate::Real::sin_cos(self.angle);
-        let k = self.axis;
-        v * c + k.cross(v) * s + k * (k.dot(v) * (1.0 - c))
+        Affine3::rotation_about_axis(crate::Point3::origin(), self.axis, self.angle).linear * v
     }
 
     /// `p` turned and shifted.

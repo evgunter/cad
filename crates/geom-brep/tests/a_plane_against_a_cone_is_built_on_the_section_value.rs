@@ -462,9 +462,12 @@ fn node_rows(
 /// generator, the apex touch and each open conic refuse the carry naming
 /// what carries nothing, the open conic by its conic. On the apex's node
 /// the apex reads `AtNode`, and a point a third of the way along each ray
-/// reads its foot on that ray. Red against a carry that drops the open
-/// conic's branches (it then carries empty), and against rays that name
-/// one another's components.
+/// reads its foot on that ray. A cut generator, a line component with no
+/// node end, reads no span: a site a thousandth past either of its cut
+/// ends reads its foot on it. Red against a carry that drops the open
+/// conic's branches (it then carries empty), against rays that name
+/// one another's components, and against a span read on every open line
+/// component (the past site then reads off it).
 #[test]
 fn each_pose_carries_as_its_components_say() {
     for at in [Placed::identity(), Placed::oblique()] {
@@ -494,6 +497,22 @@ fn each_pose_carries_as_its_components_say() {
                             section.counted().unwrap().len(),
                             "{what}: every component carried"
                         );
+                        if let Listed::Lines = listed {
+                            // A cut generator has no node end, so it reads
+                            // no span: a site on it a thousandth past
+                            // either cut end reads its foot there.
+                            for (j, c) in carried.components().iter().enumerate() {
+                                let (lo, hi) = c.span;
+                                for t in [lo - 1e-3, hi + 1e-3] {
+                                    let got = carried.site(c.carrier.eval(t), band());
+                                    assert!(
+                                        matches!(got, Ok(SiteReading::OnArc(foot)) if foot.component == j),
+                                        "{what}: a site past a cut end of generator {j} reads \
+                                         its foot there, got {got:?}"
+                                    );
+                                }
+                            }
+                        }
                     }
                     Listed::Node => {
                         let carried =

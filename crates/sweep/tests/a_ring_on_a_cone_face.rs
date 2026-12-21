@@ -105,18 +105,12 @@ fn wedge_truth(s: f64, pose: Affine3<f64>) -> Solid {
     Solid::Brick([(0.0, 6.0), (0.0, 6.0), (-3.0, 3.0)]).posed(pose * to * turn)
 }
 
-/// **How far [`overlap`] is known to stand from the true overlap**, its
-/// own measurement (below): a volume enclosure meets the closed form when
+/// **How far [`overlap`] is known to stand from the true overlap**: its
+/// stated accuracy (below). A volume enclosure meets the closed form when
 /// it meets the closed form widened by this. The body's enclosure is
 /// certified for the body and the closed form is good to this, so an
 /// enclosure tighter than the quadrature can miss the quadrature's value
-/// and still hold the true overlap's: `cone ∖ box`'s
-/// enclosures, `1.4e-13` and `5.4e-14` wide, miss it by `3.0e-14` (at the
-/// certified scalar) and `7.3e-14` (through point maps), measured with
-/// plane × cone on the carried lane (PR 9603). What moved the enclosures
-/// by that much was not traced. The `1e-13` itself is [`overlap`]'s own
-/// stated accuracy, one comparison against a 30-digit adaptive quadrature
-/// at `s = 0.6`, which no row re-takes.
+/// and still hold the true overlap's.
 const OVERLAP_ACCURACY: f64 = 1e-13;
 
 /// The cone ∩ box at scale `s`, by an exact 1-D quadrature. The box's
