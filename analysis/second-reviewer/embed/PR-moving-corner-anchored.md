@@ -68,3 +68,4 @@
   - The dead refusal is removed, and the incidence reads are one spelling each.
   - The PR body must be re-worded.
 - **R1 delta check** dispatched at 02:45Z to `session_018u3gVHoWcHMJ7LAGespGtW`, on `3c27c4b997`.
+- Hosted CI at `3c27c4b997` is red, with E0560 `origin_edge` on the merge ref. PR 9652, merged to main at 01:46Z, adds `Presented` constructions under the old field name, which this branch renames to `origin`. Commented on the PR (7899929023). The fix, merging main with the rename, waits until R1's delta check reports.
