@@ -1622,3 +1622,12 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - Merged 9425 into `sectarms/one-image-function` at `de2b6a50b4` and unsubscribed from the PR.
   - Told m7537 the base moved: merge it before pushing.
   - Filed N1 (the gate half of `area_settled` is unpinned) and N2 (stale docs; the gate is now asked off the accepted round) as `work/sectarms/the-trimmed-area-share-asks-the-extent-gate-off-the-accepted-round.md`.
+
+- 2026-12-21 ~13:00Z — The m7537 lane handed back. Main is merged twice (`187212a1ec`, `ba034cb212`); the crease rows are pinned (`4055a5988c`); three rows went to the slow set. The branch now ends at `de2b6a50b4` (the 9425 merge).
+  - Hosted CI is green except:
+    - lint reader-door-catches (`ssi/certify.rs` 3 → 5, `off_wall` and `image_miss`; item filed);
+    - the demos tour walk at 1e-12 (the wall 8 "wall MOVED" panic, also on `4bc7ea7`);
+    - the sym instrument, still running.
+  - The lane claims these topo reds are red on main too: `offer_rows`, `square_search` and, new, `cone_fuzz::the_consumers_paths_never_contradict_the_exact_oracle`.
+  - Its account is at `scratchpad/m7537-handback.md`.
+  - Dispatched a Fable re-review of `a7a84fc69b..de2b6a50b4`, which has had no review since the third. It covers the fourth fix pass, the merge resolutions (edge_nurbs main side dropped, a deleted test and mutant, `wall_foot`, `invert_within`'s reader), the crease pins and the CI reds. Brief: `scratchpad/rereview4-7537.md`.
