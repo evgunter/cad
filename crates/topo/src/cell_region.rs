@@ -691,11 +691,14 @@ const CELL_REGION_NEAR: &str = "cell_region_near_gap";
 
 /// **The cuts a stop's near run may spend** ([`near_region_lifted`]'s
 /// step 1): each stop's distance to the piece is refined until its low
-/// end clears the stop or these are spent. A stop that clears does so
-/// within NEAR_CUTS_SPENT cuts on every row that reads this; a stop
-/// within the set's reach never clears, and costs the face the whole
-/// budget once, before the set is left undecided. 64 bounds that cost
-/// at a few times what a clearing stop spends.
+/// end clears the stop or these are spent, and the first stop that does
+/// not clear ends the step. So a set costs its face at most this many
+/// cuts per stop, beside a part's `1.5 · RUN_CUTS`
+/// (`injective::near_run`). On every row that reads this, each stop that
+/// clears does so at its first reading, with no cut; the budget is for a
+/// pair whose first low end is loose. No row varies it: 64 is a
+/// sixty-fourth of `RUN_CUTS`, a share a face of a few dozen stops
+/// spends without passing the part's own.
 const NEAR_CUTS: u32 = 64;
 
 /// **A piece a set of the carrier is read about** ([`Near`]): an edge's
@@ -951,9 +954,9 @@ mod margin_rows {
     ///   `y = 10ε`: `Inside`; at `y = 2ε`: `Undecided` (`2√2 ε` from the
     ///   edge, less its reach, is within the stop's error).
     ///
-    /// Red where a set is placed within its stops' error, where a piece's
-    /// cover is read by a ball (the long rows go undecided), or where the
-    /// reach is not taken off.
+    /// Red where step 1 is skipped, where a stop is cleared at no error
+    /// (the `ε/2` rows are placed), or where the reach is not taken off
+    /// (the `2ε` over, `2ε` in row is placed).
     #[test]
     fn a_set_about_a_piece_is_placed_past_the_trims_certified_error() {
         use super::{Near, NearPiece, near_region_lifted};
@@ -1111,9 +1114,10 @@ mod margin_rows {
     ///
     /// Red where a stop is cleared by the piece's distance from above
     /// rather than below (the shallow crossing, the end half an ε short
-    /// and the corner cut clear), or where the set's reach is `within`
+    /// and the corner cut clear), where the set's reach is `within`
     /// alone, the station's distance not taken (the station inside reads
-    /// `Inside`).
+    /// `Inside`), and where step 1 is skipped, a stop is cleared at no
+    /// error, or the reach is not taken off.
     #[test]
     fn a_set_whose_piece_comes_within_the_stops_error_anywhere_is_undecided() {
         use super::NearPiece;

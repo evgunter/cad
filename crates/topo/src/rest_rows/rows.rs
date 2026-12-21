@@ -306,10 +306,9 @@ const PROJECTION_WIDTH_LIMIT: f64 = 1e-15;
 /// returning to within half a band of the wall ([`neck`]): the eight
 /// rests that run along the pinch read inside the band, each with a
 /// distance under the band, and the other forty clear; a hundred bands
-/// clear, all forty-eight clear. Red where a rest past the pinch is
-/// cleared (a placement read on the wrong side of a face, or a
-/// projection that crosses the face's trim read as wholly off it), or
-/// where a clear rest is refused.
+/// clear, all forty-eight clear. Red where a placement is read on the
+/// wrong side of a face (`by_placement`'s station: a rest past the pinch
+/// clears).
 #[test]
 fn the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears() {
     let k = band().escalate();

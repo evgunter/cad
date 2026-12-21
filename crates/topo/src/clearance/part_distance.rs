@@ -2524,8 +2524,10 @@ mod rows {
     /// asks read it; each must read inside the band, never `Clear`:
     /// - on the described cube's top face, a segment in its plane 3ε
     ///   outside its edge `y = 0`: its feet are decided off the face, but
-    ///   its trim distance is inside the band. Red where the projection
-    ///   is read without its trim distance past the band.
+    ///   its trim distance is inside the band, and the boundary reads it
+    ///   inside the band before the projection is asked (the projection's
+    ///   own check of that premise is pinned by
+    ///   `the_projection_is_not_read_where_the_trim_distance_is_inside_the_band`).
     /// - on that face, an arc in `x = ½` over its inside, half a band
     ///   over it at `y = 0.3`, passing `0.1` over the edge `y = 0`, both
     ///   ends outside it at `y = −0.1`: its chord's feet are one point
