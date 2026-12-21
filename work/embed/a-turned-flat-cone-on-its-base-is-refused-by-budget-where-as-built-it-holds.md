@@ -105,6 +105,11 @@ the sites listed in
 `a-presentations-rate-along-a-cell-reads-the-charts-partials-in-world-coordinates-before-the-separators-gradient`,
 which stays open for the norm shape and curved separators. The witness
 is `self_intersection_proves_injectivity::a_flat_cone_on_its_base_holds_in_every_pose`:
-`Holds` at four turns, f64 and Interval, 1.2 s in the gate profile.
-Turned 0.3 about z it certifies after 39 splits (0 as built). At 500ε,
-turned, it takes 31.
+`Holds` at four turns, f64 and Interval. At the cone the row first
+asked (25ε), before main's contact reader refused that revolve turned at
+Interval, it took 1.2 s in the gate profile and certified turned 0.3
+about z after 39 splits (0 as built); at 500ε, turned, 31. The row now
+asks 100ε, the thinnest the revolve builds turned at Interval
+(`work/embedsmooth/a-turned-flat-cone-at-interval-is-refused-sliverjoin-by-the-contact-readers-touch.md`):
+0.95 s alone in the gate profile, 0 splits as built and 31, 23, 52 and 52
+in its four turns, the same at f64 and Interval.

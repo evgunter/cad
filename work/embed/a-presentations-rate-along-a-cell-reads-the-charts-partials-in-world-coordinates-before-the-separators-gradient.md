@@ -106,7 +106,8 @@ anything:
   on a speed, read per world component. `|Φ_w|` is a rigid invariant
   that the frame gives exactly (`|S_v| = 1` on a cone), so a reading
   there would need no direction. The turned flat cone now certifies
-  only after 39 splits where as built it certifies at its root; this
+  only after 39 splits at 25ε (23 to 52 at 100ε, the width its row asks
+  since main's contact reader) where as built it certifies at its root; this
   divisor is the likely cause and was not traced.
 - **A lens's straight side's direction**: `rect_jet`'s `Φ_v` over the
   corner's rectangle, handed to `lens_leaves` as `n` and dotted with the

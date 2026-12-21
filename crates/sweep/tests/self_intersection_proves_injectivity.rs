@@ -747,8 +747,10 @@ const FLAT_CONE_TURNS: [([f64; 3], f64); 4] = [
 /// each of [`FLAT_CONE_TURNS`], at `f64` and `Interval`. The cone's
 /// departure off the disc's plane is read in the carrier's frame, so it
 /// decides turned as it does as built. Red if the rate is read in world
-/// coordinates again: turned, it then encloses about `±0.56`, never signs
-/// in two of the turns, and the walk refuses on its pair budget. `k = 100`
+/// coordinates again: two of the turns then walk to the pair budget
+/// (65 533 splits) and the other two hold after 63 splits (measured with
+/// the world jets met with their centred form), where read in the frame
+/// the turns take 31, 23, 52 and 52 and as built 0. `k = 100`
 /// is about the thinnest cone the revolve builds at `Interval` in every
 /// one of these turns (95 builds, 90 is refused in one): thinner, the
 /// contact reader refuses the profile
