@@ -29,6 +29,10 @@ Each witness below is pinned to the typed refusal this row owes, and moves when 
   - `a_joined_ends_searched_root_reads_at_a_dual_as_its_base_build`: the same cubic at `Dual64`, which refuses as its base build does.
 - Bodies: the tilted needle of `topo::a_corner_reads_only_its_own_sectors::an_unglued_pair_parallel_at_the_arm_refuses_on_the_arms_tilt`, tilt `(0.6, −0.8)`, span `(30°, 60°)`: its three `A`-first cells (`A ∪ B`, `A ∩ B`, `A ∖ B`) at every θ the row reads. `A`'s far long edge ends in band of `B`'s top off the face and stays in band past `B`'s `60°` edge into it. Each refuses `CurvedPierceUnsupported { operand: A }` (`assert_the_far_edges_run_refused`). On main they answer the corner's crossing refusal, as the `B`-first cells still do.
 
+## The mirror case, silent
+
+The same unread event stands in the other orientation and does not refuse. A root in a piece the stretch reading reads `Out` (off the face), with the end on the face and a boundary meeting between them on the run, reads `Toward::Off` (`stretch_reading::RunRead::toward_end` folds `Out`, `End`, `Clear` and a root past the run into it). The joined end is then the end vertex's, and the boundary meeting between, where the span passes over the face's edge within the band of its carrier, is not read as an event either. This is silent, as it was on main, where the same root read off the face was also the end vertex's. Pinned by `topo::boolean::reduce::end_rule_rows::a_joined_ends_searched_root_past_the_trim_is_the_end_vertexs`: the cubic started inside the face's edge, its zero `2K·ε` past the edge, reads `NoInterior` at `f64` and `Dual64`. Whatever this row decides for `Across` decides this case too: if the boundary meeting is an on-edge event of the span, that row moves with it.
+
 ## Where
 
 - `crates/topo/src/boolean/face_reading.rs`: `walk_joined`, `RUN_PAST_THE_BOUNDARY`.

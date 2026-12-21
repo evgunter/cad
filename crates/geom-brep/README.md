@@ -1675,15 +1675,23 @@ unbuilt there
 (`work/germ/a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading.md`);
 and a reader of an untrimmed plane or carrier (the split plane, the
 bisector planes, the covered posture) takes it as the end's. What an
-end owns is `cross`'s answer and nothing else, and whether the end's
-vertex lies on the object is the vertex rows' (the boolean's
-`vertex_on_face` and `vertex_on_curved_face_at`, the endpoint posture,
-the split's record): a reader that holds both checks them against each
-other once (`curve_face::ends_agree`), a meeting at an end standing on
-a vertex not decided off the object and a vertex decided on it on its
-end's meeting, and decides neither by the other; where they disagree
-it refuses, escalating where the carrier's end reads in the band's
-gap), the boundary pass
+end owns is `cross`'s answer, and whether the end's vertex lies on the
+object is the vertex rows'. A reader that holds both decides neither by
+the other and checks them one way (`curve_face::ends_agree`): a meeting
+at an end, or the span lying in the object, stands on a vertex not
+decided off it; where it does not, the read refuses on the carrier's
+end, escalating where that end reads in the band's gap, and on a
+surface with no distance (a cone, a spline) the end is unread and
+nothing is checked. The readers that call it are the plane readers:
+the split's record (`classify`), the bisector planes
+(`factored_crossing`) and the boolean's planar lane, against the
+vertex's offset from the plane. Readers outside `cross` remain:
+`census::point`
+(`work/censusread/census-point-touch-re-places-a-joined-touch-by-its-chord.md`),
+the junction window
+(`work/splice/the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross.md`),
+and the cone apex in `topo::boolean::face_reading`, which calls
+`Span::place_root` with a run reading of its own), the boundary pass
 (`curve_face::boundary`), which the boolean's sweep reads ahead of the
 carrier for a spline face and through which its on-carrier crossing
 reading reads every face's boundary, each meeting's stretch

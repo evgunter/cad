@@ -398,6 +398,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("EE_OVERLAP_CHARGED"),
     NameCarrier::Const("END_VERTEX"),
     NameCarrier::Const("FACTORED_PLANE_SIDE"),
+    NameCarrier::Const("FACTORED_END_ON_PARTNER"),
     NameCarrier::Const("FACTORED_IN_BISECTOR"),
     NameCarrier::Const("RUN_BOX_APART"),
     NameCarrier::Const("GAP"),

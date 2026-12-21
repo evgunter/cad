@@ -48,6 +48,11 @@ pub(in crate::boolean) const FACTORED_IN_BISECTOR: &str = "bool_factored_in_bise
 /// whether the end lies on the partner wall, read through the planes.
 pub(in crate::boolean) const FACTORED_PLANE_SIDE: &str = "bool_factored_plane_side";
 
+/// The predicate an end on a bisector plane is decided on the partner wall
+/// by: its distance from the plane times the plane's lever, in metres off
+/// the partner.
+pub(in crate::boolean) const FACTORED_END_ON_PARTNER: &str = "bool_factored_end_on_partner";
+
 /// **The crossing of `face`, a wall of an equal cylinder pair with
 /// meeting axes, by an edge of `x` lying on the pair's other wall**,
 /// read through the two bisector planes (module docs). `Ok(None)` is no
@@ -245,7 +250,7 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
         let on = {
             let (centre, normal) = planes[i];
             geom_core::k_stats::decide_reported(
-                FACTORED_PLANE_SIDE,
+                FACTORED_END_ON_PARTNER,
                 Margin::of(
                     (pw - centre).dot(normal) * axis.cross(normal).norm() * T::from_f64(2.0),
                 ),
@@ -392,14 +397,14 @@ fn plane_reads<T: geom_brep::ScalarLanes>(
         };
         let answer = geom_brep::curve_face::cross(&span, &plane, band);
         // What an end owns is `cross`'s answer, and whether its vertex is
-        // on the plane is `ends`' reading: the two agree, or the read
-        // refuses.
-        let vertex_on = |end: usize| Some(ends[end][i].sign == Sign::Zero);
+        // off the plane is `ends`' reading: a meeting at an end stands on
+        // a vertex not decided off, or the read refuses.
+        let vertex_off = |end: usize| ends[end][i].sign != Sign::Zero;
         if let Err(fault) = geom_brep::curve_face::ends_agree(
             &span,
             &plane,
             &answer,
-            ([vertex_on(0), vertex_on(1)], false),
+            ([vertex_off(0), vertex_off(1)], false),
             band,
         ) {
             let why = geom_brep::curve_face::CrossWhy::Method {

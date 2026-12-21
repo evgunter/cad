@@ -1307,16 +1307,19 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
             };
             let unstored = |why| crossing_unstored(why, (x_is.other(), face), &door_escalates);
             // What an end owns is `cross`'s answer, and whether its vertex
-            // lies on the face's plane is its offset's verdict, the vertex
-            // rows' first reading (`None` where it is in band, for the
-            // rows to refuse on): the two agree, or the face refuses
-            // ([`geom_brep::curve_face::ends_agree`]). Which side a vertex
-            // on the plane is read on, by its sections, is the rows' alone.
-            let ends_on = [pu, pv].map(|p| {
+            // lies off the face's plane is its raw offset's verdict, the
+            // vertex rows' first reading: a meeting at an end stands on a
+            // vertex not decided off, or the face refuses
+            // ([`geom_brep::curve_face::ends_agree`]). The offset and not
+            // the record-aware side ([`vertex_face_side`]): that side reads
+            // a vertex on the plane by its sections, `Positive` or
+            // `Negative` as its sectors leave, which is no distance from
+            // the plane. An offset in band is not decided off, for the rows
+            // to refuse on.
+            let ends_off = [pu, pv].map(|p| {
                 Offset::of(plane.origin, plane.normal, p)
                     .side_as("bool_vertex_face_side", band)
-                    .ok()
-                    .map(|side| side.strict().is_none())
+                    .is_ok_and(|side| side.strict().is_some())
             });
             let agree = |span: &geom_brep::curve_pair::Span<'_, T>,
                          answer: &Result<
@@ -1327,7 +1330,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     span,
                     &surface,
                     answer,
-                    (ends_on, u == v),
+                    (ends_off, u == v),
                     band,
                 ) {
                     Ok(()) => Ok(()),
@@ -1340,11 +1343,11 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
             };
             if let geom::Curve3::Line(_) = carrier {
                 // **A line**: `cross`'s answer read through the face's trim,
-                // as a conic's is. Its ends' sides, read record-aware
+                // as a conic's is, and checked against its ends' offsets
+                // (`agree`). Its ends' sides, read record-aware
                 // ([`vertex_face_side`]: a tip or a vertex the record puts
-                // on the face reads `Zero`), are its vertex rows, which the
-                // answer agrees with, and say which side each piece leaves
-                // on.
+                // on the face reads `Zero`), say whether its ends straddle
+                // the plane and which side each piece leaves on.
                 let side = |w: VertexKey, p: Point3<T>| {
                     vertex_face_side(
                         (x, tips),
@@ -1560,9 +1563,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
             let verdict = if carrier.conic().is_some() {
                 use geom_brep::curve_face::{Crossings, Pose};
                 let answer = geom_brep::curve_face::cross(&span, &surface, band);
-                if touch_at_end.is_none() {
-                    agree(&span, &answer)?;
-                }
+                agree(&span, &answer)?;
                 match answer {
                     Ok(Crossings {
                         pose: Pose::Apart, ..
@@ -1628,13 +1629,13 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     super::EdgeCarrierSite::PlanarCrossing,
                     band,
                 )?;
+                agree(&span, &answer)?;
                 let answer = if touch_at_end.is_some() {
                     answer.map_err(|refusal| geom_brep::curve_face::CrossRefusal {
                         found: Vec::new(),
                         ..refusal
                     })
                 } else {
-                    agree(&span, &answer)?;
                     answer
                 };
                 let escalated = |diag| BooleanError::Escalated {

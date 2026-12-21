@@ -1299,82 +1299,63 @@ impl<T: Decide> Walked<T> {
     }
 }
 
-/// The predicate a disagreement at an end is typed by ([`ends_agree`]):
-/// the carrier's end's distance from the surface, in metres.
-const END_AGREEMENT: &str = "curve_face_end_agreement";
-
-/// **What `cross` gives an end and what a reader's vertex rows decide of
-/// that end's vertex, checked against each other** (C5's curve × face
-/// clause). What an end owns is [`cross()`]'s answer, by the span's end
-/// rule; whether the end's vertex lies on the surface is the vertex rows'.
-/// A reader that holds both combines them here and decides neither by the
-/// other, whatever the carrier:
+/// **What `cross` gives an end checked against what a reader's vertex
+/// rows decide of that end's vertex** (C5's curve × face clause). What an
+/// end owns is [`cross()`]'s answer, by the span's end rule; whether the
+/// end's vertex lies on the surface is the vertex rows'. A reader that
+/// holds both combines them here and decides neither by the other. The
+/// check runs one way: a meeting `cross` gives an end (by its chord or its
+/// run), or the span lying on the surface, stands on a vertex not decided
+/// off it. The other way, a vertex decided on the surface with no meeting
+/// at its end, is not checked.
 ///
-/// - a meeting `cross` gives an end (by its chord or its run), or the span
-///   lying on the surface, stands on a vertex not decided off it;
-/// - a vertex decided on the surface stands on a meeting at its end, or
-///   on the span lying on it.
-///
-/// `on` is each end's vertex as the reader decided it, the start's first:
-/// `Some(true)` on the surface, `Some(false)` off it, `None` not read.
-/// Where `one_vertex`, both ends are one vertex (a closed edge), and a
-/// meeting at either end is its. A refusal's windows may hold an end's
-/// meeting, so of a refused answer only the meetings found are read, and
-/// only the first way.
+/// `off` is each end's vertex as the reader decided it, the start's first:
+/// `true` where decided off the surface. Where `one_vertex`, both ends are
+/// one vertex (a closed edge), and a meeting at either end is its. A
+/// refusal's windows may hold an end's meeting, so of a refused answer
+/// only the meetings found are read.
 ///
 /// # Errors
 ///
-/// Where the two disagree, the carrier's own end read against the surface
-/// ([`END_AGREEMENT`]): in the band's gap, [`MeetFault::Escalated`] on it;
-/// decided past it, or the vertex decided off beside a carrier's end on
-/// the surface, [`MeetFault::Contradiction`]. A vertex on the surface whose
-/// carrier's end is decided on it too, with no meeting at that end, is no
-/// disagreement: a root inside the span that runs on the surface join to
-/// both ends is neither end's.
+/// Where a met end's vertex is decided off, the carrier's own end read
+/// against the surface ([`super::carrier_distance::end_reading`]): in the
+/// band's gap, [`MeetFault::Escalated`] on it; decided either way,
+/// [`MeetFault::Contradiction`]. On a surface with no distance here (a
+/// cone, a spline) the carrier's end is unread and nothing is checked.
 pub fn ends_agree<T: Decide>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     answer: &Result<Crossings<T>, CrossRefusal<T>>,
-    (on, one_vertex): ([Option<bool>; 2], bool),
+    (off, one_vertex): ([bool; 2], bool),
     band: Band,
 ) -> Result<(), MeetFault> {
-    let (meetings, whole, lies) = match answer {
-        Ok(found) => (
-            &found.meetings[..],
-            true,
-            matches!(found.pose, Pose::Lies(_)),
-        ),
-        Err(refusal) => (&refusal.found[..], false, false),
+    let (meetings, lies) = match answer {
+        Ok(found) => (&found.meetings[..], matches!(found.pose, Pose::Lies(_))),
+        Err(refusal) => (&refusal.found[..], false),
     };
     let met = |end: SpanEnd| {
         lies || meetings
             .iter()
             .any(|m| m.on_span.end().is_some_and(|at| at == end || one_vertex))
     };
-    for ((end, vertex), (t, _)) in [SpanEnd::Start, SpanEnd::Stop]
+    for ((end, off), (t, _)) in [SpanEnd::Start, SpanEnd::Stop]
         .into_iter()
-        .zip(on)
+        .zip(off)
         .zip(span.ends())
     {
-        let (off, unmet) = match vertex {
-            Some(false) if met(end) => (true, false),
-            Some(true) if whole && !met(end) => (false, true),
-            _ => continue,
-        };
-        let carrier_end = super::carrier_distance::distance(surface, span.carrier().eval(t))
-            .map(|(dist, ..)| decide(END_AGREEMENT, Margin::of(dist), band));
-        return Err(match carrier_end {
-            Some(Err(diag)) => MeetFault::Escalated(diag),
-            Some(Ok(Sign::Zero)) if unmet => continue,
-            _ if off => MeetFault::Contradiction {
-                readings: "a meeting the crossing reading gives an edge's end, and that end's \
-                           vertex decided off the surface",
-            },
-            _ => MeetFault::Contradiction {
-                readings: "an edge's end vertex decided on the surface, and its carrier's end \
-                           decided off it with no meeting there",
-            },
-        });
+        if !off || !met(end) {
+            continue;
+        }
+        match super::carrier_distance::end_reading(surface, span.carrier(), t, band) {
+            RunReading::Unread => {}
+            RunReading::Uncertified(Some(diag)) => return Err(MeetFault::Escalated(diag)),
+            RunReading::On | RunReading::Off | RunReading::Uncertified(None) => {
+                return Err(MeetFault::Contradiction {
+                    readings: "a meeting the crossing reading gives an edge's end, and that \
+                               end's vertex decided off the surface",
+                });
+            }
+        }
     }
     Ok(())
 }

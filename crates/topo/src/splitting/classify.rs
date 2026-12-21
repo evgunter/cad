@@ -361,9 +361,10 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
 /// - The vertex sides are a record ([`classify_vertices`]), read ahead of
 ///   the crossing reading and checked against it
 ///   ([`geom_brep::curve_face::ends_agree`]): a meeting the reading gives
-///   an end stands on that end's vertex recorded on the plane, and a
-///   vertex recorded on it on a meeting at its end or the edge lying in
-///   it. Nothing is inserted at an end.
+///   an end, or the edge lying in the plane, stands on that end's vertex
+///   recorded on it (every vertex is recorded on the plane or decided
+///   past the band, so one not recorded is decided off). Nothing is
+///   inserted at an end.
 /// - Vertex sides decided opposite past the band, while the reading
 ///   finds no meeting inside the span and none at an end, contradict
 ///   each other ([`MeetFault::Contradiction`]): a kernel fault, never a
@@ -616,7 +617,7 @@ fn edge_roots<T: geom_brep::ScalarLanes>(
         &span,
         surface,
         &answer,
-        ([Some(ends_recorded.0), Some(ends_recorded.1)], one_vertex),
+        ([!ends_recorded.0, !ends_recorded.1], one_vertex),
         band,
     )
     .map_err(|fault| CrossWhy::Method {
@@ -830,8 +831,51 @@ mod tests {
         );
     }
 
-    /// **A root in band of a vertex on the plane is the vertex's; one in
-    /// band of a vertex off it refuses.** A unit cylinder-wall sheet over
+    /// **A line whose two ends lie on the plane lies in it, however its
+    /// drift reads.** A unit cube against a plane through the middle of
+    /// its top, tilted along `x` so the top's offset runs `k` zeros of the
+    /// band across it, from `−k/2` to `k/2` zeros: each top vertex is on
+    /// the plane, each top edge along `y` has no drift, and each along `x`
+    /// drifts `k` zeros, in the band's gap at `1.2` and `1.6`. A line's
+    /// offset is affine, so both ends within the zero put every point
+    /// between within it: the four top edges lie in the plane, and nothing
+    /// is inserted. Red where a line's pose reads its drift in the gap
+    /// with both ends on the plane (`CrossingEscalated` on the
+    /// axis-parallel rung).
+    #[test]
+    fn a_line_with_both_ends_on_the_plane_lies_in_it() {
+        let tol = geom_core::Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        for k in [0.6, 1.2, 1.6] {
+            let mut body = crate::test_support_fixtures::geometric_cube::<f64>(tol).body;
+            let plane = crate::test_support_fixtures::split_plane(
+                Point3::new(0.5, 0.5, 1.0),
+                Vec3::new(-k * band.zero(), 0.0, 1.0),
+                tol,
+            );
+            let (mut sides, mut on, on_plane) =
+                super::classify_vertices(&body, &plane, band).unwrap();
+            assert_eq!(
+                on.len(),
+                4,
+                "{k} zeros: the top's four vertices are on the plane"
+            );
+            let got =
+                super::insert_crossings(&mut body, &plane, (&mut sides, &mut on, &on_plane), tol);
+            let Ok((_, lies)) = &got else {
+                panic!("{k} zeros: the split inserts its crossings: {got:?}")
+            };
+            assert_eq!(
+                lies.len(),
+                4,
+                "{k} zeros: the top's four edges lie in the plane"
+            );
+            assert_eq!(body.edges().count(), 12, "{k} zeros: no edge is split");
+        }
+    }
+
+    /// **A root the end rule joins to a vertex on the plane is that end's;
+    /// beside a vertex off the plane it contradicts.** A unit cylinder-wall sheet over
     /// `u ∈ [4.2, 4.4]`, and a plane through `0.5ε` off its corner `P` at
     /// `u = 4.2`, at a slope of `0.15` along the rim there: each rim
     /// crosses the plane about `3.3ε` from `P` by its chord, in the band's
@@ -843,7 +887,7 @@ mod tests {
     /// run's end has no record on the plane, and the split refuses the
     /// two readings as a contradiction.
     #[test]
-    fn a_window_at_a_vertex_on_the_plane_is_the_vertexs_and_elsewhere_refuses() {
+    fn a_joined_root_beside_a_vertex_on_the_plane_is_its_ends_and_off_it_contradicts() {
         let tol = geom_core::Tol::witness();
         let band = Band::linear(tol).unwrap();
         let u0: f64 = 4.2;

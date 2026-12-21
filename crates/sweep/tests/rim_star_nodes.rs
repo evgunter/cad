@@ -1153,6 +1153,11 @@ fn a_corner_at_a_node_refuses_by_name() {
 /// Pinned as found.
 #[test]
 fn the_steep_foot_off_the_node_answers_by_operand_order() {
+    fn volume(b: &impl topo::FinishedBody<Scalar = f64>) -> (f64, f64) {
+        let tol = Tol::witness();
+        let m = topo::mass_properties(b, tol, topo::test_support::pinned_resolution(tol)).unwrap();
+        (m.enclosure.volume, m.enclosure.volume_pad)
+    }
     let tol = Tol::witness();
     let zero = geom_core::Band::linear(tol).unwrap().zero();
     let lift = geom_core::Affine3::from_parts(
@@ -1167,29 +1172,57 @@ fn the_steep_foot_off_the_node_answers_by_operand_order() {
     let lifted = || {
         topo::transform_rigid(&steep_foot(), &geom_core::test_support::rigid(&lift, tol)).unwrap()
     };
+    let built = |op: &str, r: Result<BooleanResult<f64>, topo::BooleanError>| match r {
+        Ok(BooleanResult::Body(out)) => volume(&out.body),
+        other => panic!("{op}: builds, got {other:?}"),
+    };
+    let alike = |what: &str, (a, pa): (f64, f64), (b, pb): (f64, f64)| {
+        assert!(
+            (a - b).abs() <= pa + pb + 1e-9,
+            "{what}: {a} ± {pa} against {b} ± {pb}"
+        );
+    };
     let (x, y) = as_extruded(|| (fin(lifted()), fin(oblique_rod())));
-    for (op, r) in [
+    let (foot, rod) = (volume(&x), volume(&y));
+    let extruded = [
         ("foot ∪ rod", topo::union(&x, &y, tol)),
         ("rod ∪ foot", topo::union(&y, &x, tol)),
         ("foot ∩ rod", topo::intersect(&x, &y, tol)),
         ("rod ∩ foot", topo::intersect(&y, &x, tol)),
         ("foot ∖ rod", topo::subtract(&x, &y, tol)),
         ("rod ∖ foot", topo::subtract(&y, &x, tol)),
-    ] {
-        assert!(
-            matches!(r, Ok(BooleanResult::Body(_))),
-            "{op}, as extruded: builds, got {r:?}"
-        );
-    }
+    ]
+    .map(|(op, r)| (op, built(&format!("{op}, as extruded"), r)));
+    // The volumes are one body's: union and intersection add to the two
+    // operands, and each difference is an operand less the intersection.
+    let [(_, union), _, (_, common), _, (_, foot_less), (_, rod_less)] = extruded;
+    alike(
+        "union and intersection, as extruded, against foot and rod",
+        (union.0 + common.0, union.1 + common.1),
+        (foot.0 + rod.0, foot.1 + rod.1),
+    );
+    alike(
+        "foot ∖ rod and foot ∩ rod against the foot, as extruded",
+        (foot_less.0 + common.0, foot_less.1 + common.1),
+        foot,
+    );
+    alike(
+        "rod ∖ foot and foot ∩ rod against the rod, as extruded",
+        (rod_less.0 + common.0, rod_less.1 + common.1),
+        rod,
+    );
     let (x, y) = (fin(lifted()), fin(oblique_rod()));
-    for (op, r, foot_first) in [
+    for (k, (op, r, foot_first)) in [
         ("foot ∪ rod", topo::union(&x, &y, tol), true),
         ("rod ∪ foot", topo::union(&y, &x, tol), false),
         ("foot ∩ rod", topo::intersect(&x, &y, tol), true),
         ("rod ∩ foot", topo::intersect(&y, &x, tol), false),
         ("foot ∖ rod", topo::subtract(&x, &y, tol), true),
         ("rod ∖ foot", topo::subtract(&y, &x, tol), false),
-    ] {
+    ]
+    .into_iter()
+    .enumerate()
+    {
         if foot_first {
             assert!(
                 matches!(
@@ -1202,10 +1235,9 @@ fn the_steep_foot_off_the_node_answers_by_operand_order() {
                 "{op}: the foot first escalates, got {r:?}"
             );
         } else {
-            assert!(
-                matches!(r, Ok(BooleanResult::Body(_))),
-                "{op}: the rod first builds, got {r:?}"
-            );
+            // The rod first builds the volumes built as extruded.
+            let (_, as_extruded) = extruded[k];
+            alike(op, built(&format!("{op}: the rod first"), r), as_extruded);
         }
     }
 }

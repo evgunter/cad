@@ -231,13 +231,24 @@ pub fn line_run_from_a_root<T: Decide>(
     (_, end): (T, T),
     band: Band,
 ) -> RunReading {
-    distance(surface, carrier.eval(end))
-        .map_or(RunReading::Unread, |(dist, _, _)| end_reading(dist, band))
+    end_reading(surface, carrier, end, band)
 }
 
-/// **A run's end read by its distance `dist` from the surface**: on within
-/// the band's zero, off past it, uncertified in its gap.
-fn end_reading<T: Decide>(dist: T, band: Band) -> RunReading {
+/// **The carrier's point at `t` read by its distance from the surface**:
+/// on within the band's zero, off past it, uncertified in its gap, and
+/// [`RunReading::Unread`] on a surface with no distance here (a cone, a
+/// spline).
+pub(super) fn end_reading<T: Decide>(
+    surface: &geom::Surface<T>,
+    carrier: &geom::Curve3<T>,
+    t: T,
+    band: Band,
+) -> RunReading {
+    distance(surface, carrier.eval(t)).map_or(RunReading::Unread, |(dist, ..)| end_at(dist, band))
+}
+
+/// [`end_reading`] of a point at distance `dist` from the surface.
+fn end_at<T: Decide>(dist: T, band: Band) -> RunReading {
     match decide("curve_face_end_run_at", Margin::of(dist), band) {
         Ok(Sign::Zero) => RunReading::On,
         Ok(Sign::Positive | Sign::Negative) => RunReading::Off,
@@ -524,7 +535,7 @@ pub fn run_within_reading<T: Decide>(
     let mut an_end_in_the_gap = false;
     for end in [run.0, run.1] {
         if let Some((dist, _)) = dist(carrier.eval(end)) {
-            match end_reading(dist, band) {
+            match end_at(dist, band) {
                 RunReading::Off => return RunReading::Off,
                 RunReading::On => {}
                 _ => an_end_in_the_gap = true,
