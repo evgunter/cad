@@ -2306,4 +2306,65 @@ mod tests {
             "the covered reading is superseded: {escalations:?}"
         );
     }
+
+    /// **An undecided reading is within the band where no member reaches
+    /// its edge** ([`super::within_band`]), and only there. A point in the
+    /// sliver band, an enclosure inside it, and one straddling zero inside
+    /// the edge are; an enclosure reaching the edge, one past it on one
+    /// side, and a poisoned reading are not. The straddle of zero is where
+    /// it parts from [`super::in_band`]. Red if the verdict reads the
+    /// subdivision question, or reads the edge as inside.
+    #[test]
+    fn an_undecided_reading_is_within_the_band_where_no_member_reaches_its_edge() {
+        use crate::{Decide, Interval};
+        let band = band();
+        let undecided = |x: Interval| x.sign_within(band).expect_err("undecided");
+        let mid = 0.5 * (band.zero() + band.escalate());
+        let point = 5e-9_f64.sign_within(band).expect_err("in the sliver band");
+        let cases = [
+            ("a point in the sliver band", point, true, true),
+            (
+                "an enclosure inside the sliver band",
+                undecided(Interval::from_bounds(2e-9, mid)),
+                true,
+                true,
+            ),
+            (
+                "an enclosure straddling zero inside the edge",
+                undecided(Interval::from_bounds(-mid, mid)),
+                true,
+                false,
+            ),
+            (
+                "an enclosure reaching the edge",
+                undecided(Interval::from_bounds(-mid, band.escalate())),
+                false,
+                false,
+            ),
+            (
+                "a box wider than the band",
+                undecided(Interval::from_bounds(-1e-3, 1e-3)),
+                false,
+                false,
+            ),
+            (
+                "a poisoned reading",
+                f64::NAN.sign_within(band).expect_err("poison"),
+                false,
+                false,
+            ),
+        ];
+        for (label, diag, within, subdivision) in cases {
+            assert_eq!(
+                super::within_band(&diag),
+                within,
+                "{label}: within the band"
+            );
+            assert_eq!(
+                super::in_band(&diag),
+                subdivision,
+                "{label}: in band for subdivision"
+            );
+        }
+    }
 }

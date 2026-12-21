@@ -408,6 +408,93 @@ fn opposed_walls_over_a_box_wider_than_the_band_may_overlap() {
     });
 }
 
+/// [`against_the_wall`] at the symbolic scalar, `d` a box of both signs
+/// `w` wide either way: the census's findings, and the unread pairs the
+/// face-pair arm found, whose reasons are the ones arm 2's material probe
+/// reads its exemptions off ([`answered_in_band`]).
+fn walls_over_a_box(w: f64, symbol: &str) -> (Vec<ValidationError>, Vec<UnreadPair>) {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 16,
+    };
+    let (read, _) = geom_core::sym::with_session(budget, || {
+        let d = Sym::param_over(
+            ParamSymbol::new(test_utils::symbol_id(symbol)),
+            Interval::from_bounds(-w, w),
+            -w,
+            w,
+        );
+        let body = against_the_wall::<Sym<Interval>>(d, tol);
+        let geo = snapshot(&body);
+        let cands = Candidates::build(&body, &geo, band, CensusStrategy::Realized, None);
+        let lane = <Sym<Interval> as crate::props::AtRestPolicy>::region_lane();
+        let found = planar_face_pairs(&body, &geo, band, lane, &cands);
+        (census!(&body, tol, band), found.unread)
+    });
+    read
+}
+
+/// **The review's hundredth box: the walls' pair may overlap, and it
+/// answers for no vertex in band.** The brick `[1 - d, 2 - d] × [¼, ¾]²`
+/// against the unit cube, `d` over `[-1e-2, 1e-2]`: members sink the
+/// brick a hundredth into the cube. The walls' pair is unread, its
+/// reason `MayOverlap`, and the census names it so; no unread pair is
+/// thin, so arm 2 exempts none of the brick's vertices from its material
+/// probe. Red where Door 1's undecided opposed reading is read as in
+/// band whatever its width.
+#[test]
+fn opposed_walls_over_the_reviews_hundredth_box_answer_for_no_vertex_in_band() {
+    let (findings, unread) = walls_over_a_box(1e-2, "same_side_review_wall_hundredth");
+    let walls = unread
+        .iter()
+        .find(|p| p.read == UnreadOf::Carrier)
+        .unwrap_or_else(|| panic!("the walls' pair is unread on its carriers: {unread:?}"));
+    assert_eq!(
+        walls.reason,
+        Undecidable::MayOverlap,
+        "the walls over a hundredth box may overlap: {walls:?}"
+    );
+    assert!(
+        findings.contains(&unread_finding(walls)),
+        "the census names the walls' pair, may overlap: {findings:?}"
+    );
+    assert!(
+        unread.iter().all(|p| p.reason == Undecidable::MayOverlap),
+        "no unread pair answers for a vertex in band: {unread:?}"
+    );
+}
+
+/// **Opposed walls over a box inside the band stay thin.** `d` over a box
+/// of both signs reaching the middle of the band: Door 1 reads the walls
+/// undecided, and every member lies within the band, so the walls' pair
+/// hides no overlap thicker than it and is the census's one finding,
+/// `ThinInBand`. Red where every undecided opposed reading over a box is
+/// read as wide.
+#[test]
+fn opposed_walls_over_a_box_inside_the_band_stay_thin() {
+    let band = Band::linear(Tol::witness()).expect("the witness band");
+    let mid = 0.5 * (band.zero() + band.escalate());
+    let (findings, unread) = walls_over_a_box(mid, "same_side_review_wall_mid");
+    assert!(
+        matches!(
+            unread[..],
+            [UnreadPair {
+                reason: Undecidable::ThinInBand,
+                read: UnreadOf::Carrier,
+                ..
+            }]
+        ),
+        "the walls' pair is the one unread pair, thin: {unread:?}"
+    );
+    assert_eq!(
+        findings,
+        vec![unread_finding(&unread[0])],
+        "the walls' pair, thin, is the one finding"
+    );
+}
+
 /// **A brick in a block's hole, three bands clear of its rim, reads no
 /// overlap.** The brick's top lies in the block's top plane, facing the
 /// same way, and its nearest side stands off the hole's rim by three
