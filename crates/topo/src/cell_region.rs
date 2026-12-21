@@ -659,6 +659,11 @@ const CELL_REGION_NEAR: &str = "cell_region_near_gap";
 /// the stop or spends these.
 const NEAR_CUTS: u32 = 64;
 
+/// REVIEW PROBE: a mutant switch read from the environment.
+pub(crate) fn mu(name: &str) -> bool {
+    std::env::var("PLACEMENT_MUT").is_ok_and(|v| v == name)
+}
+
 /// **A piece a set of the carrier is read about** ([`Near`]): an edge's
 /// carrier over a span, or a point.
 #[derive(Clone, Debug)]
@@ -735,7 +740,7 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     else {
         return CellRegion::Undecided;
     };
-    let within = near.within.max(off);
+    let within = if mu("nooff") { near.within } else { near.within.max(off) };
     let under_reach = match reach {
         geom_brep::curve_face::carrier_distance::MedialDistance::Unbounded => within.is_finite(),
         geom_brep::curve_face::carrier_distance::MedialDistance::Bounded(r) => {
@@ -748,14 +753,15 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     }
     let ball = Ball {
         centre: station,
-        reach: Interval::from_bounds(within, within),
+        reach: if mu("noreach") { Interval::from_bounds(0.0, 0.0) } else { Interval::from_bounds(within, within) },
     };
     let clear = |target: RunPart<'_, Interval>, error: StopError| {
         let Some(mut run) = NearRun::of(from, &[target]) else {
             return false;
         };
         loop {
-            if stop_clear(CELL_REGION_NEAR, run.low(), ball, error, band) {
+            let floor = if mu("high") { run.high().map_or(run.low(), |(h, _)| h) } else { run.low() };
+            if stop_clear(CELL_REGION_NEAR, floor, ball, error, band) {
                 return true;
             }
             if run.cuts() >= NEAR_CUTS || !run.step() {
@@ -768,7 +774,37 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
         BoundaryStop::Arc(arc, error) => clear(RunPart::Edge(&arc.0, arc.1), *error),
         BoundaryStop::Unreadable => false,
     });
-    if !boundary_free {
+    if std::env::var("PLACEMENT_TRACE").is_ok() {
+        let br = |x: Interval| geom_core::CertifiedEnclosure::certified_bracket(x);
+        let wid = |p: Point3<Interval>| [p.x, p.y, p.z].map(|c| br(c).map(|(l, h)| h - l));
+        let piece = match &near.piece {
+            NearPiece::Span(arc) => format!(
+                "span ends width {:?} .. {:?}",
+                wid(arc.0.eval(arc.1.0)),
+                wid(arc.0.eval(arc.1.1))
+            ),
+            NearPiece::Point(p) => format!("point width {:?}", wid(*p)),
+        };
+        eprintln!("TRACE near: boundary_free {boundary_free} off {off:e} within {within:e} {piece}");
+        for stop in boundary {
+            let (target, error) = match stop {
+                BoundaryStop::Vertex(p, e) => (RunPart::Vertex(*p), *e),
+                BoundaryStop::Arc(arc, e) => (RunPart::Edge(&arc.0, arc.1), *e),
+                BoundaryStop::Unreadable => continue,
+            };
+            if !clear(target, error) {
+                let mut run = NearRun::of(from, &[target]).unwrap();
+                while run.cuts() < NEAR_CUTS && run.step() {}
+                eprintln!(
+                    "TRACE   stop not clear: low {:?} high {:?} error {error:?} cuts {}",
+                    br(run.low()),
+                    run.high().and_then(|(h, _)| br(h)),
+                    run.cuts()
+                );
+            }
+        }
+    }
+    if !boundary_free && !mu("nostep1") {
         return CellRegion::Undecided;
     }
     match place(
@@ -780,6 +816,9 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     ) {
         Some(FaceContainment::In) => CellRegion::Inside,
         Some(FaceContainment::Out) => CellRegion::Outside,
+        Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)) if mu("onedge") => {
+            CellRegion::Outside
+        }
         Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)) | None => {
             CellRegion::Undecided
         }
@@ -988,6 +1027,59 @@ mod margin_rows {
             CellRegion::Undecided,
             "the cell spanning the 3ε segment, by its ball"
         );
+    }
+
+    /// REVIEW PROBE: a curved piece that leaves the plane and comes back to
+    /// it on the other side of the trim. The set read (every carrier point
+    /// within `eps` of the piece) is two discs, one on the face and one off
+    /// it; a sound placement is `Undecided` from either station.
+    #[test]
+    fn probe_a_piece_that_leaves_the_carrier_and_returns_across_the_trim() {
+        use super::{Near, NearPiece, near_region_lifted};
+        let eps = band().zero();
+        let body = cube(true);
+        let face = top(&body);
+        let stored = body.face(face).unwrap().surface().unwrap();
+        let surface = geom_core::scalar_map::Reads::read_brackets(stored);
+        let boundary = lift_boundary(&body, face);
+        let geom::Surface::Plane { frame } = *stored else {
+            unreachable!()
+        };
+        let uv = |p: [f64; 3]| {
+            let d = Point3::new(p[0], p[1], p[2]) - frame.origin();
+            (d.dot(frame.u_ref()), d.dot(frame.v_ref()))
+        };
+        // The half circle of radius 0.2 about (0.5, 0, 1) in the plane
+        // x = 0.5, from (0.5, 0.2, 1) on the face up over the edge y = 0
+        // and down to (0.5, -0.2, 1) off it.
+        let arc: geom::Curve3<Interval> = geom_core::scalar_map::Reads::read_brackets(
+            &geom::Curve3::<f64>::circle(
+                Point3::new(0.5, 0.0, 1.0),
+                geom_core::Vec3::new(1.0, 0.0, 0.0),
+                geom_core::Size::fixture(0.2),
+                geom_core::Vec3::new(0.0, 1.0, 0.0),
+            ),
+        );
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let mut got = Vec::new();
+        for (what, station) in [("from the face", [0.5, 0.2, 1.0]), ("from off it", [0.5, -0.2, 1.0])] {
+            let r = near_region_lifted(
+                &body,
+                face,
+                (stored, &surface, &boundary),
+                &Near {
+                    piece: NearPiece::Span(Box::new((arc.clone(), (at(0.0), at(core::f64::consts::PI))))),
+                    within: eps,
+                },
+                uv(station),
+                band(),
+            );
+            got.push((what, r));
+        }
+        eprintln!("PROBE curved piece: {got:?}");
+        for (what, r) in got {
+            assert_eq!(r, CellRegion::Undecided, "{what}");
+        }
     }
 
     /// The errors of a face's stops, arcs then vertices.

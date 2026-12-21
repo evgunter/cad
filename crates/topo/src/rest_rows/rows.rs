@@ -254,7 +254,7 @@ fn walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_
 /// `a-rest-parted-from-the-other-face-only-through-its-trim-…` records it).
 #[test]
 fn every_rest_of_the_slotted_pyramid_clears_at_every_slot_width() {
-    if tol().eps() < 1e-10 {
+    if tol().eps() < 1e-10 && !crate::cell_region::mu("nostand") {
         test_utils::vacuity::stood_down(
             "the slotted pyramid's rests",
             "at eps under 1e-10 two rests beside the apex read undecided at the floor at Interval",

@@ -527,6 +527,11 @@ fn by_placement(
     Some(Read::Clear)
 }
 
+std::thread_local! {
+    /// REVIEW PROBE: how many parts the projection reading cleared.
+    pub(crate) static PROJ_CLEARS: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
+}
+
 /// **A straight part beside a plane face, read by its projection**
 /// (`docs/DESIGN.md` `[topology.tiers]`): `trim_low` is a distance from
 /// the part to the face's trim from below, past the band.
@@ -551,7 +556,8 @@ fn by_projection(
     region: &mut Regions<'_>,
     band: Band,
 ) -> Option<Read> {
-    if w.posed || !matches!(w.surface.kind(), geom::SurfaceKind::Plane) {
+    let mu = crate::cell_region::mu;
+    if (w.posed && !mu("posed")) || (!matches!(w.surface.kind(), geom::SurfaceKind::Plane) && !mu("noplane")) {
         return None;
     }
     let frame = w.surface.frame()?;
@@ -560,7 +566,7 @@ fn by_projection(
     let ends = match at {
         PartAt::Point(p) => [project(*p); 2],
         PartAt::Edge(carrier, span) => {
-            carrier.as_line()?;
+            if !mu("noline") { carrier.as_line()?; }
             [project(carrier.eval(span.0)), project(carrier.eval(span.1))]
         }
     };
@@ -568,7 +574,7 @@ fn by_projection(
     // A projection shorter than its ends' enclosures (a part square to
     // the plane) is read as the hull of its two ends. `lo` is never NaN:
     // it reads zero where nothing is certified.
-    let (piece, mid) = if lo(length) <= 0.0 {
+    let (piece, mid) = if lo(length) <= 0.0 && !mu("nohull") {
         use geom_core::spline::SpanLocate as _;
         let hull = Point3::new(
             ends[0].x.enclosure_hull(ends[1].x),
@@ -593,7 +599,11 @@ fn by_projection(
     let uv = (place_mid(foot.uv.x), place_mid(foot.uv.y));
     let near = crate::cell_region::Near { piece, within: 0.0 };
     match region.near(w, near, uv) {
-        CellRegion::Outside => Some(Read::Clear),
+        CellRegion::Outside => {
+            PROJ_CLEARS.with(|c| c.set(c.get() + 1));
+            Some(Read::Clear)
+        }
+        CellRegion::Inside if mu("inside") => Some(Read::Clear),
         CellRegion::Inside | CellRegion::Undecided => None,
     }
 }

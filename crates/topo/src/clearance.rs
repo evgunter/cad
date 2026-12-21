@@ -214,6 +214,8 @@ use lift::{Lift, certified_lift};
 pub const CLEARANCE_MARGIN: &str = "clearance_margin";
 
 mod part_distance;
+#[cfg(test)]
+mod placement_probe;
 
 /// **A stand-in for the asks that refuses** (test support): while a row
 /// runs under [`ask_stand_in::refusing`], every pair of faces that meet
@@ -5589,7 +5591,7 @@ impl RegionMemo {
         near: &crate::cell_region::Near,
         uv: (f64, f64),
     ) -> CellRegion {
-        if w.placed.is_some() {
+        if w.placed.is_some() && !crate::cell_region::mu("posed") {
             return CellRegion::Undecided;
         }
         match w.region {
