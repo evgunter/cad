@@ -96,3 +96,7 @@ PR 9603's map, checked against the tree at `e270ca79ca`:
   straight read (`face_pair_section_loops`, `face_line_pair`,
   `on_one_line`, unchanged).
 
+## Measured (2026-12-21, PR 9734)
+
+Against main `a045fe24d0`, hosted probes with the slow set: every row red on the head is red on main the same way, and no other, at the default ε (`topo`, `sweep` and `geom-brep` in full), 1e-6 and 1e-12 (the touched rows: those the edge-lane-straight mutant turns red, and the join, carried-lane, plane × cone and `pair_section::` rows). Run ids on the PR and in `work/sectcone/log.md`.
+
