@@ -45,7 +45,7 @@ about the area beside it.
 The trimmed lane's area (`chord_polygon_area`) has the same shape: it is
 taken once at a call's entering round and never refines with the
 rounds. Since PR 9425 its resolution is each chord's share of 64 `u`
-cells across the region. It climbs to 64 cells a chord only where that
-enclosure is wider than a 16th of its middle or not positive
-(`area_settled`), so a converged trimmed face can carry an area up to a
-16th wide.
+cells across the region. It reads 64 cells a chord only where the
+gate refuses that enclosure or its upper bound passes three times its
+lower (`area_settled`), so a converged trimmed face can carry an area
+whose bounds stand up to a factor 3 apart.

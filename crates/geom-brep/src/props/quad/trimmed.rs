@@ -279,10 +279,10 @@ const INNER_INIT_PIECES: usize = 2;
 /// never does, and refusing is the honest answer for it.
 const MONOTONE_BISECTIONS: usize = 4;
 /// Cells per axis of the trimmed lane's AREA rule: up each column in
-/// `v`, and in `u` under each chord at most, its share of them across the
-/// trim region's `u` reach at [`AREA_SHARES`]' first rungs, and the
-/// whole count under every chord at its last ([`chord_area_cuts`],
-/// [`chord_u_pieces`]).
+/// `v`, and in `u` under each chord at most: its share of them across the
+/// trim region's `u` reach first, and the whole count under every chord
+/// where that share's area is not settled ([`area_settled`],
+/// [`chord_area_cuts`], [`chord_u_pieces`]).
 ///
 /// The rule under each chord is the rectangle lane's own cell rule
 /// ([`chord_polygon_area`]), so its pad is `½h_u·sup|∂_u g| +
@@ -294,35 +294,29 @@ const MONOTONE_BISECTIONS: usize = 4;
 /// `DegenerateFace`.
 const CHORD_AREA_CELLS: usize = 64;
 
-/// **The rungs of the area pass's `u` resolution**, as multiples of the
-/// region's share ([`chord_u_pieces`]): a chord `w` wide in a region
-/// `R` wide takes `⌈64·s·w/R⌉` of [`CHORD_AREA_CELLS`] `u` cells at rung
-/// `s`, at least one and at most 64. The lane reads the area at the
-/// first rung, and climbs only while the enclosure is not settled
-/// ([`area_settled`]); the last rung (`∞`) lays all 64 under every chord,
-/// the layout that read 64 × 64 cells a chord before the share, so a face
-/// whose share reads too wide is read as that layout read it, and refuses
-/// only where it refused (PR 9425's review: a (2, 1) rational chart with
-/// weights 1 : 7 : 1 along `u` read `[−0.099, 1.347]` at the share and
-/// `[0.217, 0.722]` at 64 a chord). Each rung read is charged to the
-/// call's entry.
-const AREA_SHARES: [f64; 3] = [1.0, 8.0, f64::INFINITY];
-
-/// **The area's width a rung settles at**, as a fraction of its middle
-/// ([`area_settled`]): wide enough that a census face settles at the
-/// share's rung, narrow enough that the convergence meter, which divides
-/// by the area's middle, reads it to within a 32nd.
-const AREA_SETTLED_FRACTION: f64 = 1.0 / 16.0;
-
-/// **A rung's area is enough** ([`AREA_SHARES`]): `raw`, the chord
-/// polygon's own enclosure (oriented), is no wider than
-/// [`AREA_SETTLED_FRACTION`] of its middle, and `area`, the face's after
-/// its pads, is positive, so the extent gate's reading is not the share's
-/// coarseness. A rung that misses either climbs.
-fn area_settled(raw: Interval, area: Interval) -> bool {
-    raw.is_certified()
-        && area.lo() > 0.0
-        && raw.width() <= AREA_SETTLED_FRACTION * geom::mid_param(raw.lo(), raw.hi()).abs()
+/// **The share's area is enough**: `area`, the face's enclosure read at
+/// each chord's share of the `u` cells ([`chord_u_pieces`] at scale 1),
+/// is the answer the whole count's would be used for. The area is read
+/// for two things, and the share settles only where it gives both:
+///
+/// - the extent gate's own decision ([`face_extent`], asked here at the
+///   lane's scalar, exactly as the accepting caller asks it): the share
+///   settles only where the gate accepts its enclosure, so a face the
+///   gate accepts at the whole count, as the layout of 64 cells a chord
+///   always read it, is never refused for the share;
+/// - the convergence meter's lever, the area's middle
+///   ([`mean_boundary_displacement`](super::run::mean_boundary_displacement)):
+///   the share settles only where `hi ≤ 3·lo`, so its middle is within a
+///   factor 2 of the true area (`lo ≤ A ≤ hi`), and the meter reads the
+///   resolution within that factor. The whole count makes no such
+///   promise of its own; the factor bounds what the share may move it.
+///
+/// A share that misses either is read again at the whole count, and that
+/// reading is the answer as it stands. PR 9425's review: a (2, 1) rational
+/// chart with weights 1 : 7 : 1 along `u` read `[−0.099, 1.347]` at the
+/// share, which the gate refuses, and `[0.217, 0.722]` at 64 a chord.
+fn area_settled<T: Decide>(area: Interval, perimeter: f64, band: Band) -> bool {
+    area.hi() <= 3.0 * area.lo() && face_extent::<T>(area, perimeter, band).is_ok()
 }
 
 /// A chart-space point bracket (`(u, v)`).
@@ -2446,9 +2440,10 @@ fn chord_area_cuts(lo: f64, hi: f64, knots: &[f64], pieces: usize) -> Vec<f64> {
 }
 
 /// The `u` cells a chord `width` wide takes of [`CHORD_AREA_CELLS`]
-/// across a trim region `reach` wide at the rung `scale`
-/// ([`AREA_SHARES`]): `scale` times its share, rounded up, at least one
-/// and at most the whole count. A reach that is not a positive number,
+/// across a trim region `reach` wide at `scale`: `scale` times its
+/// share, rounded up, at least one and at most the whole count. The lane
+/// reads at scale 1, and at `∞` (the whole count under every chord) where
+/// that is not settled ([`area_settled`]). A reach that is not a positive number,
 /// or a share that is not a number, gives the chord the whole count.
 fn chord_u_pieces(width: f64, reach: f64, scale: f64) -> usize {
     if reach.partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
@@ -2499,17 +2494,16 @@ fn chord_u_pieces(width: f64, reach: f64, scale: f64) -> usize {
 ///
 /// First order and fixed resolution, exactly as the rectangle's area
 /// is: the area is a DENOMINATOR (the convergence meter's lever) and a
-/// GAUGE (the extent gate), never the meter itself. At the rung `scale`
-/// ([`AREA_SHARES`]) a chord's `u` cells are `scale` times its share of
+/// GAUGE (the extent gate), never the meter itself. At `scale` a chord's `u` cells are `scale` times its share of
 /// [`CHORD_AREA_CELLS`] across the polygon's `u` reach
-/// ([`chord_u_pieces`]): at the first rung the pass reads about
+/// ([`chord_u_pieces`]): at scale 1 the pass reads about
 /// `CHORD_AREA_CELLS·(CHORD_AREA_CELLS·k + n)` cells for a boundary of
 /// `n` chords that crosses the reach `k` times, which grows with `n`
 /// (every chord keeps a column) and is linear in it once `n` passes
-/// `CHORD_AREA_CELLS·k`; at the last it reads `CHORD_AREA_CELLS²·n`.
+/// `CHORD_AREA_CELLS·k`; at `∞` it reads `CHORD_AREA_CELLS²·n`.
 /// It answers the cells it read, which the lane charges to the face's
 /// entry at [`w_trimmed_area`] each, and whether every chord took the
-/// whole count (a rung above it reads the same cells).
+/// whole count (a larger scale reads the same cells).
 #[allow(clippy::too_many_arguments)]
 fn chord_polygon_area<'g>(
     cell_reading: &dyn Fn(ParamRange, ParamRange) -> (Interval, f64, f64),
@@ -2866,7 +2860,8 @@ fn trimmed_rounds<T: Decide>(
     let mut round = run.first();
     let mut pieces = IMAGE_INIT_PIECES << round;
     // **The AREA is taken once per call, at the ENTERING round's
-    // chords**, climbing [`AREA_SHARES`] until it settles. Its read
+    // chords**: at the share, then at the whole count where the share
+    // is not settled ([`area_settled`]). Its read
     // grows with the chord count (every chord keeps a column,
     // [`chord_polygon_area`]), so a call entered at a later round reads
     // more; what a caller gets back is round `window.first`'s whatever
@@ -2987,9 +2982,8 @@ fn trimmed_rounds<T: Decide>(
         let area = match area_at_first {
             Some(area) => area,
             None => {
-                let mut rungs = AREA_SHARES.iter();
+                let mut scale = 1.0;
                 let area = loop {
-                    let scale = rungs.next().copied().unwrap_or(f64::INFINITY);
                     let (raw, read, whole) = match &chart {
                         Chart::Polynomial(c) => {
                             let (su, sv) = (c.su.as_ref(), c.sv.as_ref());
@@ -3035,9 +3029,10 @@ fn trimmed_rounds<T: Decide>(
                             + gap_u * col_g * v_reach
                             + boundary_defect,
                     );
-                    if whole || scale.is_infinite() || area_settled(signed, area) {
+                    if whole || scale.is_infinite() || area_settled::<T>(area, perimeter, band) {
                         break area;
                     }
+                    scale = f64::INFINITY;
                 };
                 area_at_first = Some(area);
                 area
@@ -3246,37 +3241,83 @@ mod tests {
         );
     }
 
-    /// **A share too wide for the extent gate climbs to the whole
-    /// count.** Two faces `0 ≤ u ≤ 1` under a bulged top, one round, the
-    /// caller accepting:
+    /// The area pass's reads on a rational face's round-0 cells, at the
+    /// share and at the whole count, and round 0's own cost: what
+    /// [`trimmed_rounds`] reads and charges on entering, read here from
+    /// the same cells.
+    fn rational_area_reads(net: &PatchNet<'_>, chords: &[TrimChord]) -> (usize, usize, usize) {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (tb_u, tb_v) = trim_box(chords);
+        let chart = Chart::of(net, tb_u, tb_v).unwrap();
+        let cells = trim_cells::<f64>(chords, IMAGE_INIT_PIECES, &chart, band).unwrap();
+        let Chart::Rational(q) = &chart else {
+            panic!("a rational fixture reads a rational chart")
+        };
+        let (kv_u, kv_v) = (net.knots_u(), net.knots_v());
+        let read = |scale: f64| {
+            chord_polygon_area(
+                &|u, v| q.blocks.area_over(u, v),
+                &|u| Box::new(q.area_column(u)),
+                kv_u,
+                kv_v,
+                &cells,
+                scale,
+            )
+            .1
+        };
+        let rule = OuterRule::Rational(Box::new(q.integrand()));
+        let isos = chords.iter().filter(|c| c.piece.is_none()).count();
+        let images = chords.len() - isos;
+        (
+            read(1.0),
+            read(f64::INFINITY),
+            rule.round_cost((kv_u.degree(), kv_v.degree()), images, isos, 0),
+        )
+    }
+
+    /// **The area pass climbs to the whole count only where the share is
+    /// not the answer, and charges each count it reads.** Faces
+    /// `0 ≤ u ≤ 1` under a bulged top, one round, the caller accepting;
+    /// each call spends round 0's cost and the area cells it read at
+    /// [`w_trimmed_area`], exactly:
     ///
-    /// - on the lofted wall's rational bidegree (2, 1) with weights
-    ///   1 : 7 : 1 along `u`, above `v = 0.3`: the share alone (PR 9425 at
-    ///   `1e0b8c716a`) read the area `[−0.093, 1.497]` and the extent gate
-    ///   answered `DegenerateFace`; 64 cells a chord read `[0.247, 0.798]`
-    ///   and the face is accepted;
-    /// - on (2, 2) with 1 : 40 : 1, from `v = 0`: the share read
-    ///   `[0.058, 15.98]`, 18 times as wide as 64 cells a chord's
-    ///   `[0.629, 1.492]`.
+    /// - (2, 1) rational, weights 1 : 7 : 1 along `u`, above `v = 0.3`: the
+    ///   share reads `[−0.093, 1.497]`, which the extent gate refuses (PR
+    ///   9425 at `1e0b8c716a` answered `DegenerateFace`), so the call reads
+    ///   the share and then 64 cells a chord, `[0.247, 0.798]`, and is
+    ///   accepted;
+    /// - (2, 2), 1 : 40 : 1, from `v = 0`: the share reads `[0.058, 15.98]`,
+    ///   which the gate accepts but whose middle is 8 times the area, so the
+    ///   call reads both and answers 64 a chord's `[0.629, 1.492]`;
+    /// - (2, 1), 1 : 2 : 1, from `v = 0`: the share settles, and the call
+    ///   reads it alone, under a quarter of 64 a chord's cells.
     ///
-    /// Each face is accepted with a positive area no wider than half again
-    /// its middle: the lane climbs [`AREA_SHARES`] until the area settles,
-    /// and its last rung is 64 cells a chord.
+    /// Red against settling on the share alone (the first two refuse or
+    /// read 8 times wide), against charging only the last count read, and
+    /// against climbing where the share settles.
     #[test]
-    fn a_share_too_wide_for_the_extent_gate_climbs_to_the_whole_count() {
-        let faces: [(&str, reference::Chart, f64); 2] = [
+    fn the_area_pass_climbs_only_where_the_share_is_not_the_answer() {
+        let faces: [(&str, reference::Chart, f64, bool); 3] = [
             (
                 "(2, 1) 1:7:1",
                 curved_rational((2, 1), (&[], &[]), &|i, _| [1.0, 7.0, 1.0][i]),
                 0.3,
+                true,
             ),
             (
                 "(2, 2) 1:40:1",
                 curved_rational((2, 2), (&[], &[0.4]), &|i, _| [1.0, 40.0, 1.0][i]),
                 0.0,
+                true,
+            ),
+            (
+                "(2, 1) 1:2:1",
+                curved_rational((2, 1), (&[], &[]), &|i, _| [1.0, 2.0, 1.0][i]),
+                0.0,
+                false,
             ),
         ];
-        for (label, chart, bottom) in &faces {
+        for (label, chart, bottom, climbs) in &faces {
             let (ku, kvv, control) = net_of(chart);
             let net = patch(&ku, &kvv, &control, &chart.weights);
             let chords = vec![
@@ -3301,12 +3342,28 @@ mod tests {
                 },
             );
             let area = seen.unwrap_or_else(|| panic!("{label}: no round was read: {run:?}"));
-            let middle = geom::mid_param(area.lo(), area.hi());
+            let out = run.unwrap_or_else(|e| {
+                panic!("{label}: the face is ordinary; its area read {area:?}, and {e:?}")
+            });
             assert!(
-                run.is_ok() && area.lo() > 0.0 && area.width() <= 1.5 * middle,
-                "{label}: the face is ordinary; its area read {area:?} and the lane answered \
-                 {run:?}"
+                area.lo() > 0.0 && (*climbs || area.hi() <= 3.0 * area.lo()),
+                "{label}: {area:?}"
             );
+            let (share, whole, round_0) = rational_area_reads(&net, &chords);
+            let read = if *climbs { share + whole } else { share };
+            assert_eq!(
+                out.spent,
+                round_0 + read * w_trimmed_area(ku.degree(), kvv.degree()),
+                "{label}: the call spent {} against round 0's {round_0} and the area's \
+                 {share} cells at the share and {whole} at the whole count (climbs: {climbs})",
+                out.spent
+            );
+            if !*climbs {
+                assert!(
+                    share * 4 < whole,
+                    "{label}: the share read {share} of {whole}"
+                );
+            }
         }
     }
 

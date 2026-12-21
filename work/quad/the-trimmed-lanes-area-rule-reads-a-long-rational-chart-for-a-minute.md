@@ -45,12 +45,12 @@ default-ε tour walk (nightly), so nothing per-PR waits on it.
 
 PR 9425 changes the premise above. The area no longer lays 64 × 64
 cells under every chord. It first lays each chord's share of 64 `u`
-cells across the region's `u` reach (`chord_u_pieces`, `AREA_SHARES`'
-first rung). It climbs to 8× the share, then to 64 cells a chord, only
-while the enclosure is wider than a 16th of its middle or not positive
-(`area_settled`), and charges every rung it reads to the call's entry
-(`Run::charge_entry`, `w_trimmed_area`). On the census's lofted
+cells across the region's `u` reach (`chord_u_pieces`). It reads 64
+cells a chord again only where the share's enclosure is not the answer
+(`area_settled`): the extent gate refuses it, or its upper bound passes
+three times its lower. It charges each count it reads to the call's
+entry (`Run::charge_entry`, `w_trimmed_area`). On the census's lofted
 cylinder wall, a brick face's area went from 8.2 s to 0.19 s. Lily wall
 8 was not re-measured. Its read is about 64 × (64 + chords) cells where
-the share settles. A face whose share stays wide reads as before, at the
-same cost plus the lower rungs.
+the share settles. A face whose share is not the answer reads as before,
+at the same cost plus the share's read.

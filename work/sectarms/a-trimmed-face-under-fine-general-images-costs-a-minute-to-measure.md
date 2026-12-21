@@ -62,14 +62,16 @@ nothing priced it: 8.1 to 8.4 s of a brick face's round 0 at the default
 of them by its u reach (at least one), about `64·(64k + n)` cells for `k`
 loops' `n` chords: 12,032 cells and 0.19 s for the same face. The lane
 charges the cells it read to the call's entry (`Run::charge_entry`) at
-`w_trimmed_area`, measured per chart degree. The share is only the first
-rung (`AREA_SHARES`). Where its enclosure is not positive, or is wider
-than a 16th of its middle (`area_settled`), the pass climbs to 8× the
-share and then to 64 cells a chord, the old layout, and charges each
-rung it reads. So a face the old layout accepted is accepted (PR 9425's
-review: a rational (2, 1) wall with weights 1 : 7 : 1 along `u` read
-`[−0.099, 1.347]` at the share alone, and the gate refused it). Every
-census face settles at the share, on the same brackets.
+`w_trimmed_area`, measured per chart degree. Where the share's enclosure
+is not the answer (`area_settled`), the pass reads 64 cells a chord, the
+old layout, and charges both reads. The share is not the answer where
+the extent gate's own decision refuses it, or where its upper bound
+passes three times its lower, which would put its middle (the
+convergence meter's lever) more than a factor 2 from the area. So the
+gate accepts every face the old layout's area accepts, by construction
+(PR 9425's review: a rational (2, 1) wall with weights 1 : 7 : 1 along
+`u` read `[−0.099, 1.347]` at the share alone, and the gate refused it).
+Every census face settles at the share, on the same brackets.
 
 Measured on `sectarms/image-area-cost` against PR 7537's head merged
 with main, one box, the same build profile:
