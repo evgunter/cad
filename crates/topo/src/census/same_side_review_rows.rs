@@ -369,13 +369,7 @@ fn may_overlap(findings: &[ValidationError]) -> bool {
 /// thin. At the symbolic scalar, `d` a box of both signs a thousandth
 /// wide: members of the box sink the brick a thousandth into the cube,
 /// far past the band, so some finding owes `MayOverlap`.
-///
-/// The symbolic half is red on PR 9693's head `b27eb98244` and on its
-/// merge base: the census's one finding is the walls' pair,
-/// `ThinInBand`
-/// (`work/boxfinish/an-opposed-pair-door-one-reads-undecided-over-a-box-is-called-thin-in-band.md`).
 #[test]
-#[ignore = "red in its Sym half until work/boxfinish/an-opposed-pair-door-one-reads-undecided-over-a-box-is-called-thin-in-band.md closes: cargo nextest run -p topo --lib --run-ignored only -E 'test(opposed_walls_over_a_box)'"]
 fn opposed_walls_over_a_box_wider_than_the_band_may_overlap() {
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("the witness band");

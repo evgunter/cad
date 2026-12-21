@@ -2849,6 +2849,15 @@ impl MarginDiag {
         }
     }
 
+    /// **Whether no value this reading holds reaches `band`'s escalation
+    /// edge**, the edge the classifier held it against: a verdict, read
+    /// as a bit, for [`crate::ladder::within_band`] alone. `false` for a
+    /// poisoned reading.
+    pub(crate) fn short_of_escalation(self, band: Band) -> bool {
+        self.magnitudes()
+            .is_some_and(|(_, far)| far < band.escalate)
+    }
+
     /// The reading's nearer and farther distance from zero, or `None` for
     /// a poisoned one: a straddling enclosure is nearest at zero.
     fn magnitudes(self) -> Option<(f64, f64)> {

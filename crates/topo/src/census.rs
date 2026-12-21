@@ -7640,6 +7640,10 @@ fn door_one<T: geom_brep::ScalarLanes>(
 /// - **In band**: Door 1 reads the carriers' coincidence in band, or
 ///   escalates, and the pair is one the census cannot look at, its own
 ///   one finding where its faces' cells escalate ([`Declared::absorb`]).
+///   The reading is in band only where no value it holds reaches the
+///   band's edge; one undecided for being wider than the band (a box
+///   whose members stand past it) is no in-band premise, and the pair
+///   is what [`in_band_reading`] reads of it without one.
 ///   An opposed pair in band ([`Undecidable::ThinInBand`]) hides no
 ///   overlap thicker than the band: its two materials lie on either
 ///   side. Aligned, both materials lie behind both faces, so the area
@@ -7898,13 +7902,21 @@ enum InBand {
 }
 
 /// **A pair Door 1 did not decide** ([`planar_face_pairs`]'s in-band
-/// arm): opposed in band is [`Undecidable::ThinInBand`]; aligned in band
-/// is an overlap where the region door reads a positive area,
-/// `ThinInBand` where it reads none or where the two share no area
-/// thicker than the band ([`thin_overlap`]: the region door's carrier
-/// gate refuses a pair standing off in band), and
-/// [`Undecidable::MayOverlap`] where neither is read; anything else
-/// Door 1 refused may hide an overlap.
+/// arm). Door 1's reading is in band only where no value it holds
+/// reaches the band's edge ([`geom_core::ladder::within_band`]); a
+/// reading undecided for being wider than the band (a box some of whose
+/// members stand past it) is not, and licenses no in-band premise.
+///
+/// - Opposed in band is [`Undecidable::ThinInBand`]; opposed over a
+///   reading wider than the band is [`Undecidable::MayOverlap`], since
+///   members may sink one face into the other's solid by its width.
+/// - Aligned in band is an overlap where the region door reads a
+///   positive area on the in-band premise, `ThinInBand` where it reads
+///   none, and what [`aligned_unread`] reads where it reads neither (the
+///   region door's carrier gate refuses a pair standing off in band).
+///   Aligned over a reading wider than the band reads no region door:
+///   it is what [`aligned_unread`] reads.
+/// - Anything else Door 1 refused may hide an overlap.
 fn in_band_reading<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -7925,8 +7937,13 @@ fn in_band_reading<T: geom_brep::ScalarLanes>(
     else {
         return InBand::Unread(Undecidable::MayOverlap);
     };
+    let in_band = geom_core::ladder::within_band(&diag);
     match relation {
-        CarrierRelation::SameOpposite => InBand::Unread(Undecidable::ThinInBand),
+        CarrierRelation::SameOpposite if in_band => InBand::Unread(Undecidable::ThinInBand),
+        CarrierRelation::SameOpposite => InBand::Unread(Undecidable::MayOverlap),
+        CarrierRelation::SameOriented if !in_band => {
+            InBand::Unread(aligned_unread(geo, fa, fb, band))
+        }
         CarrierRelation::SameOriented => {
             let premise = crate::chart_region::CarrierPremise::InBand;
             match same_side_overlap(body, geo, read, fa, fb, premise, band) {

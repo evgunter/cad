@@ -1288,6 +1288,22 @@ pub fn in_band(diag: &Indeterminate) -> bool {
     }
 }
 
+/// **Whether an undecided reading is undecided for lying in the band,
+/// not for being wide**: no value it holds reaches the band's escalation
+/// edge. A point margin is, and so is an enclosure inside that edge on
+/// both sides, one straddling zero included: every member stands within
+/// the band. An enclosure reaching the edge (a box wider than the band,
+/// a bound summing past it, [`data_beneath_sum`]) holds members the band
+/// may not answer for, and a poisoned margin holds nothing.
+///
+/// [`in_band`] asks the narrower question a subdivision driver asks:
+/// whether no finer reading can decide it, which an enclosure
+/// straddling zero inside the band does not satisfy.
+#[must_use]
+pub fn within_band(diag: &Indeterminate) -> bool {
+    diag.margin.short_of_escalation(diag.band)
+}
+
 /// **Why [`argmin_decided`] picked no minimum.**
 #[derive(Clone, Debug, PartialEq)]
 pub enum Unpicked<C, E> {
