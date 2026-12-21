@@ -21,3 +21,7 @@ Raised by review B of PR 9317 (`embedchart/collinear-chain`). All in `crates/top
 
 Each answers a near neighbour of one question (one line, one direction, parallel, may be one) at a different strength: as values, as numbers stated, by enclosure, or by value at a band. No row shows any of them wrong, but a reader choosing one has five to compare. Consolidation would state the strengths once and have each caller name the one it needs.
 
+
+## 2026-12-15: PR 9408
+
+PR 9408 keeps the straight arm, so `one_stored_line` still serves both the chain arm and the straight corner. The PR adds no line predicate. Its vertex rule decides a vertex on a carrier by the carrier's implicit at the vertex (`on_both_carriers`), not by any of the five.

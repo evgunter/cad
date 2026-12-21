@@ -29,8 +29,9 @@
 //!   convex on it, so it has one least point there, stationary or clamped.
 //!   Away from every side, a Hessian whose determinant keeps either sign
 //!   does the same for stationary points. Newton
-//!   ([`NurbsSurface::project_from_seed`]) from such a cell's centre that
-//!   lands in the cell has found that foot, and the cell is settled. One
+//!   ([`NurbsSurface::project_from_seed`]) from such a cell's centre whose
+//!   best iterate the caller reads as a foot and that lands in the cell
+//!   has found that foot, and the cell is settled. One
 //!   that lands elsewhere has found some other cell's foot, which says
 //!   nothing of this one, and the cell is cut again.
 //! - **The floor.** A cell none of the above settles is cut, across the
@@ -67,7 +68,7 @@ use geom_core::interval::{dot, norm_sq};
 use geom_core::spline::Span;
 use geom_core::{Bounds, CertifiedBounds, Interval, Point3, Real, SpanLocate};
 
-use crate::surfaces::{NurbsSurface, SurfaceProjection, SurfaceWindow};
+use crate::surfaces::{NurbsSurface, SurfaceProjection, SurfaceProjectionRun, SurfaceWindow};
 
 /// The most halvings of a knot-span cell, both directions together
 /// (D9). Each cut goes across the direction the cell runs farther
@@ -412,6 +413,11 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
     /// it is proved to hold no foot, or one at most that Newton from its
     /// centre reaches in it, or is at the floor.
     ///
+    /// `foot` reads a Newton run ([`Self::project_from_seed`]) as a foot
+    /// or not, at the caller's band: the run holds no tolerance, so its
+    /// best iterate is a foot only where the caller's reading says so
+    /// (`geom_brep::stopped_foot::foot`).
+    ///
     /// # Errors
     ///
     /// [`SurfaceInversionRefusal`]: a radius that is no finite positive
@@ -422,6 +428,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         &self,
         p: Point3<T>,
         radius: f64,
+        foot: impl Fn(SurfaceProjectionRun<T>) -> Option<SurfaceProjection<T>>,
     ) -> Result<SurfaceInversion<T>, SurfaceInversionRefusal> {
         if !(radius.is_finite() && radius > 0.0) {
             return Err(SurfaceInversionRefusal::Radius { radius });
@@ -574,7 +581,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                 };
                 let within =
                     |x: f64, (a, b): (f64, f64), slack: f64| a - slack <= x && x <= b + slack;
-                let landed = self.project_from_seed(p, mu, mv).ok().filter(|foot| {
+                let landed = foot(self.project_from_seed(p, mu, mv)).filter(|foot| {
                     within(foot.u, (cu.a, cu.b), slack.0) && within(foot.v, (cv.a, cv.b), slack.1)
                 });
                 if let Some(foot) = &landed {
@@ -669,7 +676,7 @@ mod tests {
             v,
             foot: Point3::new(0.0, 0.0, 0.0),
             distance: 0.0,
-            iterations: 0,
+            along: [crate::Along::Free(0.0); 2],
         }
     }
 

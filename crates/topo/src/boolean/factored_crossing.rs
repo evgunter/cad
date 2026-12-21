@@ -202,7 +202,11 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
             }
         };
         let landed = match node {
+            // question-mark: not-a-search — both parameters' landings are needed, a crossing's at a
+            // node or off one.
             Some(_) => node_landing((&*y, x_is.other(), face), held, planes, band)?,
+            // question-mark: not-a-search — both parameters' landings are needed, a crossing's at a
+            // node or off one.
             None => landing_held(y, face, held, band)?,
         };
         match landed {
@@ -240,6 +244,8 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
         if ends[k][1 - i].sign == Sign::Zero {
             use crate::contain::FaceContainment;
             let held = crate::held::Held::decided(pw, on.margin);
+            // question-mark: not-a-search — each end's node landing and posture; both ends are
+            // read.
             placed[k] = Some(
                 match node_landing((&*y, x_is.other(), face), held, planes, band)? {
                     Landing::At(at, landed) => {
@@ -277,6 +283,7 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
             );
             continue;
         }
+        // question-mark: not-a-search — each end's node landing and posture; both ends are read.
         let (placement, _) =
             vertex_on_curved_face_at(x_is, y, w, pw, face, Some(on.margin), contacts, band, tol)?;
         placed[k] = Some(placement);
@@ -696,6 +703,9 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
             }
             let mut unread = false;
             for edge in edges {
+                // question-mark: not-a-search — the pass leaves at the first edge through the node,
+                // but an edge in band there refuses the Boolean in its own sweep whichever is read
+                // first: a premise of every later reading.
                 match passes(y, edge, p, (planes, face_axis), band)? {
                     Some(Pass::Through) => {
                         return Ok(Landing::At(FaceContainment::OnEdge(edge), None));

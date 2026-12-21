@@ -721,8 +721,8 @@ kernel validity decision. The tessellation promise is
 guarantee the mesh lies within δ of the true surface (honestly δ+ε,
 plus ≤1 ulp per coordinate from STL's f32 narrowing) — an export
 promise, not a kernel invariant. The mesh layer never reads ε for
-sizing (the inventory is a computed pin,
-`mesh/tests/all.rs::the_eps_inventory_is_pinned`); the one ε read
+sizing (each production ε read carries its class at its site, held by
+`scripts/gates/mesh-eps-reads.sh`); the one ε read
 that is a classification — pole identification — owes a guard so an
 ε flip can never move emitted coordinates with δ held fixed (#896).
 **The tessellation criterion is DISTANCE-ONLY**, as ε is
@@ -1036,12 +1036,19 @@ tiers".
     boundary that does not meet what they share (an edge with no
     vertex on it, a vertex off it) is more than the band from the
     other face.
-  - **The rest of an edge that meets what they share.** An unshared
-    edge that does meet what they share is followed from each of its
-    ends on what they share to where it first leaves the band of the
-    other face. The rest of the edge, past where it first leaves, is
-    more than the band from that face. An edge that never leaves the
-    band refuses.
+  - **An unshared edge that meets what they share.** Such an edge is
+    within the band of the other face beside each of its ends on what
+    they share, since every face is thin at its corner, and nowhere
+    else. Where it stops being within the band, its distance to that
+    face is the band itself, which no reading decides, so nothing asks
+    where that is. The edge is read instead as a *head* from each such
+    end and a *rest*, and nothing asks where one stops and the other
+    starts. Every point of a head is within the band of that face, to
+    the model's precision ([tolerance.measure]). Today's means: its
+    greatest distance is at most the band and ε. The rest is more than
+    the band from that face, as a part is. An edge with no rest
+    refuses. An edge of no extent is its vertex, and is asked nothing
+    here.
   - **Neither face wholly inside the other's band.** Neither face
     lies wholly within the band of the other. A face is shown not to
     lie wholly within it by one point of the face decided more than
@@ -1059,13 +1066,16 @@ tiers".
     nothing asks where on the face the least is attained. More than
     the band clears the part or the rest. A reading inside the band
     refuses, naming the part, the face and the gap.
+  - A head is asked its greatest distance to the other face, bounded
+    from above by points decided on the face.
   - A part's or a rest's distance is one between pieces that do not
     meet, and it may refuse. Between cells of the two faces themselves
     a distance only clears.
   - These are facts of the two faces. They are enclosed over the faces
     themselves whatever cells the reading refines, and never read off
     a cell the walk holds. Each is refined until it resolves against
-    the band ([tolerance.measure]).
+    the level it is asked at: the band, or for a head the band and ε
+    ([tolerance.measure]).
 
   **A certified pair of cells** is proved to meet only on what the
   cells share. No length gates that proof, and it answers for no part
@@ -1112,7 +1122,29 @@ tiers".
     separator is bounded as one distance and decided within ε. That
     crossing the proof concedes. It is held within ε on its own,
     beside the error of the shared edge or vertex itself; the two are
-    not summed.
+    not summed. Order zero is among the lower orders: a shared vertex
+    or edge lies on each of its faces' surfaces only to within its
+    residual ([tolerance.residuals]), so the proof reads it as on a
+    separator through it where its offset is decided within ε. Today's
+    means: the value of the separator's implicit at the point the corner
+    is presented from, over its gradient's length, decided zero at the
+    band; or each part read by what already decided it, where a plane
+    face's corner is spelled once from what its pair shares (a shared
+    line edge's end, the first edge read's where both are shared, else
+    the stored vertex) and a plane separator holds that cell by its
+    construction. It is spelled so only where tier 3 holds both edges'
+    end pins at the vertex, and otherwise from the end of the first edge
+    read. Along the cell the offset is zero by
+    the plane's construction. Off the face it is the cell's own error
+    as tier 3 decided it, check 5 for the edge and check 3 for the
+    vertex. The frame's part is zero at each member by the frame's type,
+    a rigid motion whose rounding is zero at an enclosure scalar. Where
+    the separator is through the vertex and the corner is spelled from
+    the edge's end, the edge's end pin and its offset off the face are
+    two residuals at one point. Their recorded values are summed, each
+    as its decision counts it (an identity nothing, a value read its
+    enclosure, a pass at the band the band), and the sum is decided zero
+    at the band, so a sum holding two passes never decides.
 
   An order is not enough where its derivative's enclosure holds zero
   at a point of what is shared. No smaller cell holding that point
@@ -1334,8 +1366,9 @@ tiers".
 message naming its own blocker, and its standing is `Refusal::Unbuilt`
 ([failure.taxonomy], row 2). Its prose inventory is
 `docs/KERNEL-VERBS.md` — the "present today" paragraph, the crate
-READMEs, and the standing frontier entries (c)–(f) older citations
-name — and its schedule is the tracker.
+READMEs, and the standing frontier entries (c), (d) and (f) older
+citations name ((e), the NURBS extent test, is discharged) — and its
+schedule is the tracker.
 
 
 ### Edges `[edges]`
@@ -2503,7 +2536,13 @@ library spelling of.
   refusal: it reports that a bug has already happened.** Read it as *a
   firing panic is evidence of a bug*, never as *a panic in the source is
   a defect to remove*. The two halves are separate rules over disjoint
-  state classes. Every traversal is bounded: never a hang.
+  state classes. Every traversal is bounded: never a hang. A kernel
+  question that refines until it resolves states one fixed bound on its
+  work, in one unit, and its refusal reads that bound; the unit is the
+  question's own, named on its design page ([tolerance.measure]'s
+  per-question constant, read for work as well as for measurement).
+  Caps on what it holds or how fine it reads may stand beside that
+  bound; none of them is its bound on work.
   The closure property behind the no-known-panic half: every public mutation
   path preserves tier 1, **checked at every observable boundary** —
   the Euler operators by the soundness theorem, the non-operator
@@ -2515,8 +2554,7 @@ library spelling of.
   `work/perf/d1-per-op-tier1-sweep-price`, Ev, PR 2305); what is
   checked is unchanged. The claim is that property, not a count of
   doors;
-  `topo`'s `review_m1_pr5_internal::every_public_mutation_path_preserves_tier1`
-  checks it against the real surface, both spellings. **What holds a
+  `scripts/gates/mutation-doors.sh` checks it against the real surface, both spellings. **What holds a
   scope closed is the borrow, not that walk**: a scope opened through
   the RAII guard is released only by a close or a drop, and both
   decrement. The walk adds a lexical read on top — a `pub fn … &mut
@@ -3156,7 +3194,7 @@ Where the clauses of this document at commit `95c77e152a` now live.
 | Old | Now |
 |---|---|
 | The central commitment | [pure-model] |
-| D1 | [topology]; D1's frontier (c)–(f) moved to `docs/KERNEL-VERBS.md` |
+| D1 | [topology]; D1's frontier (c)–(f) moved to `docs/KERNEL-VERBS.md`, where (c), (d) and (f) stand and (e) is discharged |
 | D2 | [edges] |
 | D3 | [surfaces]; "One reading per question" is [one-way.readings]; "What a consumer does with the answer" is [verdicts.consumers] |
 | D4 | [tolerance]; ¶1 is [tolerance.epsilon] with [tolerance.recourse] (the two-tolerance principle and its (i)–(iv)), [tolerance.chordal], [tolerance.measure] and [tolerance.margins]; ¶2 [tolerance.residuals]; ¶3 [tolerance.typed-failure]; ¶4 [tolerance.units]; ¶5 [tolerance.boundary] |

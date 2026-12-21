@@ -123,8 +123,7 @@ use geom_core::Tol;
 /// payload-free tag enum, that tag's `ALL` (every variant, in
 /// declaration order), and the payload → tag read-back method. The tag
 /// is spelled as an `enum` item at each call site so that a reader
-/// searching for its declaration — and `pncad-py`'s prose census, which
-/// resolves `profile::Verb` by one — finds it under its own name.
+/// searching for its declaration finds it under its own name.
 ///
 /// Its callers are `target_forms!`, `arc_modes!` and
 /// `transition_table!`. Each declares its payload enum from the same
@@ -1935,11 +1934,11 @@ transition_table! {
             /// no degenerate segment is emitted, the tip carries the arc as its
             /// incoming carrier, the arc's outgoing joint is left unconstructed
             /// (the side ends here, so the next direction is free — a joint
-            /// there would be a claim, not a construction), and the authored anchor is
-            /// ABSORBED into the tangent point the fit gate just classified as
-            /// coincident with it, rather than emitted as a second vertex a
-            /// hair away. That absorption is the hand door's behaviour too, and
-            /// keeping it is what keeps the two doors emitting identical bits.
+            /// there would be a claim, not a construction), and one vertex ends
+            /// the side, not two a hair apart: the authored anchor on an
+            /// arc-carrier fillet (a Zero fit lands the fillet there), and on a
+            /// straight pair the tangent point the fit gate classified as within
+            /// ε of it, as the hand door does.
             ///
             /// At the ENTRY (direction bound, no fillet open) there is no
             /// arrival side to end, and this refuses
@@ -2160,24 +2159,14 @@ transition_table! {
 }
 
 impl<T: Real> Step<T> {
-    /// **The same recorded step, read at another scalar**: every scalar
-    /// the author wrote goes through `f`, and every structural field —
-    /// a target's form, an arc's winding and side, a split count — is
-    /// carried verbatim.
-    ///
-    /// Named by `geom`'s `scalar_lift` convention, as
-    /// [`ProfileLoop::map_scalar`] is: `map_scalar` on a type with
-    /// structure to carry, [`Point2::map`] at the leaves. It is a
-    /// structural map and performs no arithmetic, so it is exact
-    /// wherever `f` is — `U::from_f64` embeds a recorded `f64` program
-    /// at a lane scalar for [`replay`] to run there.
-    ///
-    /// `f` reaches lengths, angles and bulges alike, so this is a
-    /// change of SCALAR, never of geometry: a similarity scale, which
-    /// moves lengths and leaves angles and bulges, is not spelled with
-    /// it.
+    /// **A test's fixture step built at `U`**: every scalar the author
+    /// wrote goes through `f`, and every structural field (a target's
+    /// form, an arc's winding and side, a split count) is carried
+    /// verbatim. A structural map with no arithmetic, exact wherever
+    /// `f` is; test builds only.
     #[must_use]
-    pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> Step<U> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> Step<U> {
         // Exhaustive over the step vocabulary, and through the two rungs
         // over the arc-spec modes and the target forms, with no wildcard
         // arm: a variant any of the three gains fails to compile here
@@ -2193,18 +2182,18 @@ impl<T: Real> Step<T> {
             Step::Cusp => Step::Cusp,
             Step::Turn(delta) => Step::Turn(f(delta)),
             Step::Line(len) => Step::Line(f(len)),
-            Step::LineTo(t) => Step::LineTo(t.map_scalar(&f)),
-            Step::ContinueTo(t) => Step::ContinueTo(t.map_scalar(&f)),
-            Step::ArcTo(spec) => Step::ArcTo(spec.map_scalar(&f)),
-            Step::TangentArcTo(t) => Step::TangentArcTo(t.map_scalar(&f)),
-            Step::ArcOnto(t) => Step::ArcOnto(t.map_scalar(&f)),
+            Step::LineTo(t) => Step::LineTo(t.fixture_at(&f)),
+            Step::ContinueTo(t) => Step::ContinueTo(t.fixture_at(&f)),
+            Step::ArcTo(spec) => Step::ArcTo(spec.fixture_at(&f)),
+            Step::TangentArcTo(t) => Step::TangentArcTo(t.fixture_at(&f)),
+            Step::ArcOnto(t) => Step::ArcOnto(t.fixture_at(&f)),
             Step::Fillet { radius } => Step::Fillet { radius: f(radius) },
             Step::FilletArc { radius, spec } => Step::FilletArc {
                 radius: f(radius),
-                spec: spec.map_scalar(&f),
+                spec: spec.fixture_at(&f),
             },
             Step::ArcFillet { spec, radius } => Step::ArcFillet {
-                spec: spec.map_scalar(&f),
+                spec: spec.fixture_at(&f),
                 radius: f(radius),
             },
             Step::ArcFilletArc {
@@ -2212,9 +2201,9 @@ impl<T: Real> Step<T> {
                 radius,
                 spec2,
             } => Step::ArcFilletArc {
-                spec: spec.map_scalar(&f),
+                spec: spec.fixture_at(&f),
                 radius: f(radius),
-                spec2: spec2.map_scalar(&f),
+                spec2: spec2.fixture_at(&f),
             },
             Step::FarEndTo(p) => Step::FarEndTo(p.map(&f)),
             Step::CloseTo => Step::CloseTo,
@@ -2247,10 +2236,11 @@ impl<T: Real> Step<T> {
 }
 
 impl<T: Real> Target<T> {
-    /// The same target at another scalar — [`Step::map_scalar`]'s rung
+    /// The same target at another scalar — [`Step::fixture_at`]'s rung
     /// for the target a verb or an arc spec carries. The form is
     /// structural and travels unchanged.
-    pub(crate) fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> Target<U> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> Target<U> {
         match *self {
             Target::Point(p) => Target::Point(p.map(f)),
             Target::Start => Target::Start,
@@ -2260,24 +2250,25 @@ impl<T: Real> Target<T> {
 }
 
 impl<T: Real> ArcData<T> {
-    /// The same arc spec at another scalar — [`Step::map_scalar`]'s
+    /// The same arc spec at another scalar — [`Step::fixture_at`]'s
     /// rung for the spec an arc verb carries. The mode, winding and
     /// side are structural and travel unchanged.
-    pub(crate) fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> ArcData<U> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> ArcData<U> {
         match *self {
             ArcData::Radius { r, side } => ArcData::Radius { r: f(r), side },
             ArcData::Bulge { target, b } => ArcData::Bulge {
-                target: target.map_scalar(&f),
+                target: target.fixture_at(&f),
                 b: f(b),
             },
             ArcData::Via { q, target } => ArcData::Via {
                 q: q.map(&f),
-                target: target.map_scalar(&f),
+                target: target.fixture_at(&f),
             },
             ArcData::Center { c, winding, target } => ArcData::Center {
                 c: c.map(&f),
                 winding,
-                target: target.map_scalar(&f),
+                target: target.fixture_at(&f),
             },
             ArcData::Sweep { r, side, angle } => ArcData::Sweep {
                 r: f(r),
@@ -3886,20 +3877,40 @@ impl<T: geom_core::spline::SpanLocate> ConstructedLoop<T> {
 }
 
 /// **The fixture door for a constructed loop**: a table read as if the
-/// lattice had built it, its constructors having made `joints` tangent
-/// and recorded no direction. It exists for the rows that pin what
-/// validation does with a constructor's joint the geometry
-/// contradicts, which the lattice itself never builds. Absent from
-/// every shipped build.
+/// lattice had built it, its constructors having made `joints` tangent,
+/// recorded no arc's radials, and minted each line's stride from its
+/// chord as the chain does for a line whose verb measured none
+/// (`seg::mint_stride`). It exists for the rows that pin what validation
+/// does with a constructor's joint the geometry contradicts, which the
+/// lattice itself never builds. Absent from every shipped build.
 #[cfg(any(test, feature = "test-support"))]
-impl<T: Real> ConstructedLoop<T> {
+impl<T: geom_core::Decide> ConstructedLoop<T> {
     /// The fixture (type docs).
+    ///
+    /// # Panics
+    ///
+    /// Where a side lies along an axis and which way is undecided over
+    /// the box: the mint's refusal, which a fixture does not carry.
+    #[must_use]
+    #[expect(
+        clippy::panic,
+        reason = "a fixture door, absent from every shipped build, whose callers hand it tables"
+    )]
     pub fn fixture(loop_: ProfileLoop<T>, joints: Vec<usize>) -> Self {
+        let vertices = loop_.vertices();
+        let n = vertices.len();
         let segments = loop_
             .segments()
             .iter()
-            .map(|&segment| match segment {
-                crate::Segment::Line => ConstructedSegment::Line { director: None },
+            .enumerate()
+            .map(|(k, &segment)| match segment {
+                crate::Segment::Line => {
+                    let chord = vertices[(k + 1) % n] - vertices[k];
+                    let Ok(stride) = crate::seg::mint_stride(chord) else {
+                        panic!("the fixture's side {k} lies along an axis with its sense undecided")
+                    };
+                    ConstructedSegment::Line { stride }
+                }
                 crate::Segment::Arc(arc) => ConstructedSegment::Arc { arc, radials: None },
             })
             .collect();

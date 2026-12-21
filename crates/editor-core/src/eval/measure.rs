@@ -720,6 +720,7 @@ pub(crate) fn reach_of<T: geom_brep::ScalarLanes>(
     origin: Point3<T>,
     band: Band,
 ) -> Option<T> {
+    // cover-reader: two-sided — a face's farthest distance from a part origin is the lever of a parallelism tilt: the measure grants parallel only on Zero and refuses on nonzero, but the mate solve, the at-rest check and the wire pose read it too and grant a non-parallel verdict on nonzero, so a bigger cover reads in-band tilts as decided there; a smaller one certifies a parallelism that does not hold.
     let cover = topo::face_cover(body, k, band).ok()?;
     Some(far_from(&cover, origin))
 }
@@ -972,6 +973,7 @@ fn angle<T: Decide>(a: &Carrier<'_, T>, b: &Carrier<'_, T>) -> Result<T, Primiti
         _ => return unsupported("angle", a, b),
     };
     let (u, v) = (pair.0.get(), pair.1.get());
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
     Ok(u.cross(v).norm().atan2(u.dot(v)))
 }
 
@@ -1639,7 +1641,7 @@ mod tests {
         Carrier::Plane {
             origin,
             normal: geom::stated_direction(outward),
-            outward: OutwardNormal::from_chart(outward, true),
+            outward: OutwardNormal::from_chart(outward, geom_brep::FaceSense::ALONG),
             reach: 10.0,
         }
     }

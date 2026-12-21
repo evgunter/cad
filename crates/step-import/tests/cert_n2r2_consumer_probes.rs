@@ -3,6 +3,7 @@
 //! file — not for merge. Every row prints what LEAVES the door.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, dead_code)]
 
+use geom_core::scalar_map::Included as _;
 use profile::SketchPlane;
 use std::sync::Arc;
 use topo::construction::Construct;
@@ -98,7 +99,7 @@ fn masqueraded(
         wall,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(masq.clone())),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -143,7 +144,7 @@ fn n2r2_class3_chart_stretch_sup_inf_interval() {
     // compile at all.
     use geom_core::{Interval, Real};
     let (_, _, masq) = masqueraded(poison_x);
-    let mi: NurbsSurface<Interval> = masq.map_scalar(Interval::from_f64);
+    let mi: NurbsSurface<Interval> = masq.included::<geom_core::Interval>();
     assert!(!mi.is_finite());
     let s = Surface::Nurbs(Arc::new(mi));
     // Spline charts, not cones: the door answers a pair here.

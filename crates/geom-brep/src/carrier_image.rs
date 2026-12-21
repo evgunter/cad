@@ -408,8 +408,8 @@ impl<T: geom_core::Real> Read<'_, T> {
         } else if at == 1.0 {
             self.ends.1
         } else {
-            // from_computed: place-step — Read::point: a place stepped inside the image's own
-            //   evaluator of its carrier
+            // from_computed: found — Read::point: a foot path's fraction, a Greville station or
+            //   a halving iterate of a crossing or a landing, read at and never held
             T::from_computed(self.param(at))
         })
     }
@@ -439,35 +439,75 @@ const RESOLUTION_ULPS: f64 = 64.0;
 
 /// The length `f64` resolves at the wall point `p`
 /// ([`RESOLUTION_ULPS`]).
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: the
+// length f64 resolves at a wall point, read off its coordinates' middles, at carrier_image's bound;
+// decides nothing
 fn resolution<T: Decide + Bounds>(p: Point3<T>) -> f64 {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     RESOLUTION_ULPS * f64::EPSILON * mid(p.x).abs().max(mid(p.y).abs()).max(mid(p.z).abs())
 }
 
 /// **The wall's foot of the carrier's point at `at`, from the seed
-/// `(u, v)`**: Newton's ([`NurbsSurface::project_from_seed`]), accepted
-/// as the projection accepts it and no looser.
+/// `(u, v)`**: Newton's run ([`NurbsSurface::project_from_seed`]), its
+/// best iterate read as a foot at the band ([`wall_foot`]).
 ///
 /// # Errors
 ///
-/// The last distance read, where the projection does not settle.
+/// The best iterate's distance (NaN where the run held none), where it
+/// does not read as a foot.
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: one
+// foot of the path, the wall evaluated at the caller's scalar and its distance's middle read, at
+// carrier_image's bound; decides on no bracket
 fn settle<T>(
     read: &Read<'_, T>,
     wall: &NurbsSurface<T>,
+    band: Band,
     at: f64,
     (u, v): (f64, f64),
 ) -> Result<Foot, f64>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    wall.project_from_seed(read.point(at), u, v)
+    let run = wall.project_from_seed(read.point(at), u, v);
+    let last = run.best.map_or(f64::NAN, |best| mid(best.distance));
+    wall_foot(band)(run)
         .map(|foot| Foot {
             at,
             uv: Point2::new(foot.u, foot.v),
             standoff: mid(foot.distance),
         })
-        .map_err(|e| e.last_distance)
+        .ok_or(last)
 }
 
+/// **A Newton run on the wall read as a foot at `band`**: the reading
+/// the path's feet and the all-answers inversion's cells take. A best
+/// iterate pressed against a side of the wall's rectangle is the foot
+/// there, whatever its reading along the side says at the band: the
+/// projection holds such a coordinate only where the distance falls out
+/// of the rectangle, and the caller holds the carrier within the band of
+/// it (the path's [`crate::ssi::certify::off_wall`], the inversion's
+/// radius). Any other iterate is a foot where the reading door reads it
+/// as one ([`crate::stopped_foot::foot`]).
+pub(crate) fn wall_foot<T: Decide>(
+    band: Band,
+) -> impl Fn(geom::SurfaceProjectionRun<T>) -> Option<geom::SurfaceProjection<T>> {
+    move |run| {
+        let pressed = run.best.as_ref().is_some_and(|best| {
+            best.along
+                .iter()
+                .any(|along| matches!(along, geom::Along::Edge(_)))
+        });
+        if pressed {
+            return run.best;
+        }
+        crate::stopped_foot::foot(run, band, "carrier_image_foot")
+            .ok()
+            .map(crate::stopped_foot::Foot::into_iterate)
+    }
+}
+
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: a
+// bracket's middle, the f64 structure every helper of carrier_image reads; decides nothing
 fn mid<T: Decide + Bounds>(x: T) -> f64 {
     geom::mid_param(x.lo(), x.hi())
 }
@@ -481,6 +521,9 @@ fn mid<T: Decide + Bounds>(x: T) -> f64 {
 /// # Errors
 ///
 /// [`ImageRefusal`].
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: the
+// image of every carrier on a spline chart, which the trace, the pcurve mint and the edge
+// certificate read, at chart_image's bound; necessity in geom-core real.rs
 pub(crate) fn carrier_image<T>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -503,6 +546,9 @@ where
 /// # Errors
 ///
 /// [`ImageRefusal`], the first wall's first.
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: a
+// spline pair's two images on the union of their knots, at carrier_image's bound; reads no bracket
+// of its own
 pub(crate) fn carrier_images<T>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -526,6 +572,9 @@ fn domain_refusal(t0: f64, t1: f64, e: &geom_core::spline::SplineError) -> Image
 
 /// The image on the unit interval, in `f64`, and the carrier's span it
 /// is re-expressed on.
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: a
+// helper of carrier_image's one body, at its bound; reads the carrier's span through its middles
+// and decides nothing
 fn on_unit<T>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -596,8 +645,12 @@ where
             let nodes = greville(&chain, degree);
             let first = match first {
                 Some(first) => first,
+                // question-mark: not-a-search — the entry is read once, at the carrier's own point; a
+                //   carrier off the wall or on two sheets there is the image's refusal at every round.
                 None => *first.insert(entry(&read, wall, band, enter, &nodes)?),
             };
+            // question-mark: not-a-search — each round's foot path is the premise of its interpolant;
+            //   a path that cannot be followed is the image's refusal at every round.
             let mut feet = path(&read, wall, &nodes, first, band)?;
             landed |= feet
                 .windows(2)
@@ -722,6 +775,9 @@ type KnotLine = (usize, f64, usize);
 /// of multiplicity `m` in a degree-`p` direction, is below the image's
 /// `C^(degree−1)`: the foot path is only as smooth as the wall across
 /// one, and an image smoother than that misses it by its kink.
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: the
+// wall's knot lines a degree-p image cannot follow across, read off the held runs' middles, at
+// carrier_image's bound; decides nothing
 fn knot_lines<T: Decide + Bounds>(wall: &NurbsSurface<T>, degree: usize) -> Vec<KnotLine> {
     [wall.knot_values_u(), wall.knot_values_v()]
         .into_iter()
@@ -739,6 +795,8 @@ fn knot_lines<T: Decide + Bounds>(wall: &NurbsSurface<T>, degree: usize) -> Vec<
 /// A held knot vector's interior runs, each value at its bracket's
 /// middle with its multiplicity: structure the image's chain and breaks
 /// are placed by.
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: a
+// knot vector's interior runs, read at their middles, at carrier_image's bound; decides nothing
 fn interior<T: Decide + Bounds>(knots: &geom_core::spline::Knots<T>) -> Vec<(f64, usize)> {
     let runs: Vec<(f64, usize)> = knots.runs().map(|(k, m)| (mid(k), m)).collect();
     runs.get(1..runs.len().saturating_sub(1))
@@ -748,6 +806,8 @@ fn interior<T: Decide + Bounds>(knots: &geom_core::spline::Knots<T>) -> Vec<(f64
 
 /// The wall's knot rectangle, `u`'s interval first, each end at its
 /// bracket's middle.
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: the
+// wall's knot rectangle, read at its bracket's middles, at carrier_image's bound; decides nothing
 fn rectangle<T: Decide + Bounds>(wall: &NurbsSurface<T>) -> [(f64, f64); 2] {
     [wall.knot_values_u(), wall.knot_values_v()].map(|knots| {
         let (lo, hi) = knots.domain();
@@ -762,6 +822,9 @@ fn rectangle<T: Decide + Bounds>(wall: &NurbsSurface<T>) -> [(f64, f64); 2] {
 /// one side of every line, or a middle's foot is not reached. A foot on
 /// a line, its neighbour off it, is the crossing itself. Of two lines
 /// crossed, the first listed.
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: a
+// break where the path crosses a wall knot line, by halving between two feet, at carrier_image's
+// bound; reads middles and decides on no bracket
 fn crossing<T>(
     read: &Read<'_, T>,
     wall: &NurbsSurface<T>,
@@ -791,6 +854,8 @@ where
         if !(near.at < at && at < far.at) {
             break;
         }
+        // question-mark: not-a-search — the halving follows the path between two feet it already
+        //   holds; a foot reached is the next halving's premise.
         let foot = follow(read, wall, near, at, band, FOLLOW_HALVINGS).ok()?;
         if (along(&foot, axis) > k) == start {
             near = foot;
@@ -810,6 +875,9 @@ where
 /// where the two feet are on the same sides, where the path is on the
 /// side at the one foot and nowhere short of it, or where a middle's
 /// foot is not reached.
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: a
+// break where the path lands on a side of the rectangle, by halving between two feet, at
+// carrier_image's bound; reads middles and decides on no bracket
 fn landing<T>(
     read: &Read<'_, T>,
     wall: &NurbsSurface<T>,
@@ -834,6 +902,8 @@ where
         if !((off.at < at && at < on.at) || (on.at < at && at < off.at)) {
             break;
         }
+        // question-mark: not-a-search — the halving follows the path between two feet it already
+        //   holds; a foot reached is the next halving's premise.
         let foot = follow(read, wall, off, at, band, FOLLOW_HALVINGS).ok()?;
         if along(&foot, axis) == side {
             on = foot;
@@ -873,6 +943,9 @@ fn chain_degree<T: geom_core::Real>(carrier: &Curve3<T>) -> usize {
 /// at the multiplicity that keeps its continuity at the image's degree,
 /// and a closed form's uniform spans. `None` where a spline's domain has
 /// no width or a periodic one has no view over the span.
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: the
+// image's knot chain, the carrier's own knots read at their middles, at carrier_image's bound;
+// decides nothing
 fn chain<T>(carrier: &Curve3<T>, params: (T, T), (t0, t1): (f64, f64)) -> Option<Vec<f64>>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
@@ -950,6 +1023,9 @@ fn span_middle(knots: &[f64], at: f64) -> Option<f64> {
 /// # Errors
 ///
 /// The path's refusal where it is not followed to `at` ([`stopped`]).
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: the
+// image's measured miss of the foot path, the carrier evaluated at the caller's scalar and middles
+// read, at carrier_image's bound; decides on no bracket
 fn miss<T>(
     read: &Read<'_, T>,
     wall: &NurbsSurface<T>,
@@ -981,6 +1057,9 @@ where
 /// the span's middle, but for a periodic carrier, whose own extent is
 /// its period. There it is the period's middle, at the turn of it
 /// nearest the span's middle, and so may lie outside the span.
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review:
+// where the path is entered, a function of the carrier's span alone read at its middles, at
+// carrier_image's bound; decides nothing
 fn entry_fraction<T>(carrier: &Curve3<T>, (t0, t1): (f64, f64)) -> f64
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
@@ -1009,6 +1088,9 @@ where
 /// than the band, that are not one point's two sides of a seam;
 /// [`ImageRefusal::Foot`] where the inversion is refused, or leaves
 /// unsettled a stretch of the wall it read no foot in.
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: the
+// path's entry, the wall's inversion at the caller's scalar, its feet's middles read, at
+// carrier_image's bound; decides on no bracket
 fn entry<T>(
     read: &Read<'_, T>,
     wall: &NurbsSurface<T>,
@@ -1031,7 +1113,7 @@ where
         last_distance,
     };
     let found = wall
-        .invert_within(p, band.escalate())
+        .invert_within(p, band.escalate(), wall_foot(band))
         .map_err(|_| unsettled(f64::NAN))?;
     // A stretch of the wall within the band that the inversion read no
     // foot in: the feet it answered may not be all of them.
@@ -1049,10 +1131,13 @@ where
             // Nothing of the wall is within the band. The distance the
             // refusal carries is the wall's nearest foot's, searched
             // within the distance of the foot the seed grid reaches.
+            // The best iterate's distance bounds the wall's above, and
+            // nothing tighter.
             let reached = wall
                 .project(p)
-                .map(|foot| mid(foot.distance))
-                .map_err(|e| unsettled(e.last_distance))?;
+                .best
+                .map(|best| mid(best.distance))
+                .ok_or_else(|| unsettled(f64::NAN))?;
             let d = standoff(wall, p, reached, band);
             match crate::ssi::certify::off_wall::<T>(d, band) {
                 Some(read) => Err(ImageRefusal::OffWall {
@@ -1089,6 +1174,9 @@ where
 /// seam, and the one pressed against the side is dropped: the path is
 /// the other's, on the side the carrier is on. A point on the seam
 /// itself has its two chart points and no other, and keeps one.
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: a
+// seam's two chart points counted once, Newton from the far copy read at the band, at
+// carrier_image's bound; decides on no bracket
 fn one_a_seam<'a, T>(
     read: &Read<'_, T>,
     wall: &NurbsSurface<T>,
@@ -1109,7 +1197,9 @@ where
         let Some(across) = across_seam(wall, Point2::new(f.u, f.v), band) else {
             continue;
         };
-        let Ok(reached) = wall.project_from_seed(read.point(at), across.x, across.y) else {
+        let Some(reached) =
+            wall_foot(band)(wall.project_from_seed(read.point(at), across.x, across.y))
+        else {
             continue;
         };
         dropped[i] = feet.iter().enumerate().any(|(j, other)| {
@@ -1128,6 +1218,9 @@ where
 /// that inversion does not answer, the band's far edge, which the wall
 /// is proved farther than: a bound that understates, never the distance
 /// of whichever foot was reached.
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: the
+// wall's distance from a point, the inversion's feet's middles read, at carrier_image's bound;
+// decides on no bracket
 fn standoff<T>(wall: &NurbsSurface<T>, p: Point3<T>, reached: f64, band: Band) -> f64
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
@@ -1138,7 +1231,7 @@ where
     }
     // The foot reached is folded in below whether or not the search at
     // its own distance holds it.
-    match wall.invert_within(p, reached) {
+    match wall.invert_within(p, reached, wall_foot(band)) {
         Ok(found) if found.unsettled.is_empty() => found
             .feet
             .iter()
@@ -1155,11 +1248,14 @@ where
 /// and lost is read by [`stopped`] instead, where the path's own foot
 /// stands beside a stretch left unsettled; a node past it has no foot
 /// of its own, so only every sheet read puts it off the wall.
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review:
+// whether no sheet of the wall is within the band, by the inversion at the caller's scalar, at
+// carrier_image's bound; decides on no bracket
 fn off_every_sheet<T>(read: &Read<'_, T>, wall: &NurbsSurface<T>, band: Band, at: f64) -> bool
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    wall.invert_within(read.point(at), band.escalate())
+    wall.invert_within(read.point(at), band.escalate(), wall_foot(band))
         .is_ok_and(|found| found.feet.is_empty() && found.unsettled.is_empty())
 }
 
@@ -1175,6 +1271,9 @@ where
 /// carrier off its wall is refused as that
 /// ([`ImageRefusal::OffWall`]) naming every node it stands off at,
 /// whatever else stopped the path; any other refusal is the first read.
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: the
+// foot path by continuation, its feet read at their middles, at carrier_image's bound; decides on
+// no bracket
 fn path<T>(
     read: &Read<'_, T>,
     wall: &NurbsSurface<T>,
@@ -1281,6 +1380,9 @@ where
 /// refusal at the wall's distance there ([`standoff`], within the foot
 /// the seed grid reaches). `None` where that distance is not decided
 /// past the band.
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: the
+// carrier off the wall at a fraction, the wall's distance read at its middle, at carrier_image's
+// bound; decides on no bracket
 fn off_at<T>(
     read: &Read<'_, T>,
     wall: &NurbsSurface<T>,
@@ -1293,7 +1395,8 @@ where
     let p = read.point(at);
     let reached = wall
         .project(p)
-        .map_or(band.escalate(), |foot| mid(foot.distance));
+        .best
+        .map_or(band.escalate(), |best| mid(best.distance));
     let distance = standoff(wall, p, reached, band);
     let t = read.param(at);
     crate::ssi::certify::off_wall::<T>(distance, band).map(|limb| ImageRefusal::OffWall {
@@ -1309,6 +1412,9 @@ where
 /// of the wall's rectangle that the wall closes across: the same point
 /// of the far side. Whether a wall closes is the one rule every reader
 /// of a spline chart's closure shares ([`crate::spline_net_closes`]).
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: the
+// chart point across a seam, read through the wall's closure rule at the bracket's middles, at
+// carrier_image's bound; decides nothing
 fn across_seam<T>(wall: &NurbsSurface<T>, uv: Point2<f64>, band: Band) -> Option<Point2<f64>>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
@@ -1369,6 +1475,9 @@ struct Stopped {
 ///   reads one, so a caller that refines the carrier where it is off the
 ///   wall is told where; the refusal says the other sheets went unread
 ///   (`every_sheet: false`).
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: why
+// the path stopped, the inversion at the caller's scalar read at its feet's middles, at
+// carrier_image's bound; decides on no bracket
 fn stopped<T>(
     read: &Read<'_, T>,
     wall: &NurbsSurface<T>,
@@ -1390,7 +1499,7 @@ where
         Stop::Off(limb, uv, reached) => {
             // Lost to another sheet: the inversion reads a foot within
             // the band's far edge (or cannot be asked).
-            let found = wall.invert_within(read.point(stop.at), band.escalate());
+            let found = wall.invert_within(read.point(stop.at), band.escalate(), wall_foot(band));
             let lost_to_a_sheet = found.as_ref().map_or(true, |found| !found.feet.is_empty());
             let every_sheet = found.is_ok_and(|found| found.unsettled.is_empty());
             if lost_to_a_sheet {
@@ -1429,6 +1538,9 @@ where
 ///
 /// Where no halving reaches a foot within the band: the fraction
 /// nearest the last foot it stopped short of, and why.
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: the
+// next foot of the path, Newton from the last read at the band and halved, at carrier_image's
+// bound; decides on no bracket
 fn follow<T>(
     read: &Read<'_, T>,
     wall: &NurbsSurface<T>,
@@ -1440,7 +1552,7 @@ fn follow<T>(
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let why = match settle(read, wall, at, (last.uv.x, last.uv.y)) {
+    let why = match settle(read, wall, band, at, (last.uv.x, last.uv.y)) {
         Ok(foot) => match crate::ssi::certify::off_wall::<T>(foot.standoff, band) {
             None => return Ok(foot),
             Some(read) => Stop::Off(read, foot.uv, foot.standoff),

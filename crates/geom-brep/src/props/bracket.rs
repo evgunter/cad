@@ -17,6 +17,7 @@ pub(super) fn pt(x: f64) -> Interval {
 /// `τ` as a bracket: it lies between the `f64` nearest it, which rounds
 /// below, and that value's successor.
 pub(super) fn tau_bracket() -> Interval {
+    // period: home — an enclosure or bracket of τ itself, the number, not a turn
     Interval::hull(
         pt(core::f64::consts::TAU),
         pt(core::f64::consts::TAU.next_up()),

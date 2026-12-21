@@ -18,3 +18,7 @@ Found by `embedchart/collinear-chain` while pinning its crossing negative.
 - Fix: give the 180° case a face vertex off the line (`straight_at_vertex_1`), or drop it in favour of the sibling row.
 
 
+
+## 2026-12-15: PR 9408
+
+PR 9408 keeps the straight arm, so the evidence above about `past_read`'s guard stands. Its new vertex rule reaches this row: with a tagged piece certified unread (mutant M7), the row goes red. Which of its `end` legs goes red was not checked, so whether the 180° case still asserts nothing is open.

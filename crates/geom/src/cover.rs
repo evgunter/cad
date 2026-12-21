@@ -42,11 +42,14 @@ use geom_core::{Bounds, Point3, Real, RigidMotion, UnitVec3, Vec3};
 use crate::curves::boxes::ArcWindow;
 use crate::{Conic, CurveKind, Ellipse, Frame, Line, SurfaceKind};
 
+mod carrier;
 #[cfg(test)]
 mod chart_rows;
 mod gauge;
 mod readings;
-pub(crate) use gauge::{EllipseGauge, semi_axes};
+pub use carrier::{arc_off_cone_or_torus, cone_lines, least_magnitude};
+pub use gauge::EllipseGauge;
+pub(crate) use gauge::semi_axes;
 pub use readings::{Apex, SPLINE_PIECES, is_direction};
 #[cfg(test)]
 mod tests;
@@ -1391,6 +1394,8 @@ impl<T: Real> Pieced<T> {
     }
 }
 
+// sole-bounds: payload — `Cover::aabb`: the cover's world box read at its brackets' outer ends, an
+// f64 box and nothing else; a dual's bracket is its value channel's
 impl<T: Bounds> Cover<T> {
     /// **The world box, bracketed and padded by `pad`**: each end of
     /// [`Cover::box_in`] at [`BoxAxes::World`] taken at its bracket's outer

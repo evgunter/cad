@@ -207,9 +207,9 @@ pub enum LoopEdgesError {
         /// What failed to resolve (static description).
         what: &'static str,
     },
-    /// An edge is M3 null-edge scaffolding (no carrier by type): the
+    /// An edge has no carrier (by type, [`crate::NoCarrier`]): the
     /// body is mid-surgery.
-    NullScaffoldEdge {
+    NoCarrierEdge {
         /// The scaffolding edge.
         edge: crate::entity::EdgeKey,
     },
@@ -219,7 +219,7 @@ impl From<LoopEdgesError> for MassPropsError {
     fn from(e: LoopEdgesError) -> Self {
         match e {
             LoopEdgesError::Corrupt { what } => MassPropsError::Corrupt { what },
-            LoopEdgesError::NullScaffoldEdge { edge } => MassPropsError::NullScaffoldEdge { edge },
+            LoopEdgesError::NoCarrierEdge { edge } => MassPropsError::NoCarrierEdge { edge },
         }
     }
 }
@@ -269,10 +269,17 @@ pub enum MassPropsError {
     /// A face's outer loop is a lone vertex: the face has no outline,
     /// so no region to measure ([`crate::NoOutline`]).
     NoOutline(crate::NoOutline),
-    /// An edge is M3 null-edge scaffolding (no carrier by type — see
+    /// The body's copy at its base scalar, which a dual reads a volume's
+    /// sign on, is refused ([`AtRestPolicy::roles_at_base`]): at a dual no
+    /// copy is no role.
+    BaseUncopied {
+        /// Why the base refused the copy.
+        source: Box<crate::copy_out::CopyOutError>,
+    },
+    /// An edge has no carrier (by type — see
     /// `crate::null`): the body is mid-surgery, and mass properties are
     /// defined on at-rest bodies only (tier 2 refuses null entities).
-    NullScaffoldEdge {
+    NoCarrierEdge {
         /// The scaffolding edge.
         edge: crate::entity::EdgeKey,
     },
@@ -342,6 +349,8 @@ impl MassPropsError {
             Self::Face { source, .. } => write!(
                 f,
                 "a face's share of the volume and surface area cannot be computed: {}",
+                // reads-at: at_rest — a face's share of mass properties is read at rest at every
+                // door
                 geom_brep::recourse::read_at(source, geom_brep::recourse::at_rest(at))
             ),
             Self::RingOnCurvedFace { .. } => write!(
@@ -357,13 +366,53 @@ impl MassPropsError {
                 "the body's structure is incomplete ({what}). {}",
                 geom_core::KERNEL_OR_FILE_DEFECT_ENDING
             ),
+            Self::BaseUncopied { source } => {
+                use crate::copy_out::CopyOutError as E;
+                use geom_brep::recourse::{at_rest, read_at};
+                let head = "a dual reads a volume's sign at its base scalar, on the body copied \
+                            out, and the base refused the copy";
+                match &**source {
+                    E::Edge { error, .. } => {
+                        write!(f, "{head}: an edge: {}", read_at(error, at_rest(at)))
+                    }
+                    E::Row { error, .. } => {
+                        write!(f, "{head}: a chart row: {}", read_at(error, at_rest(at)))
+                    }
+                    E::Approx { error, .. } => write!(
+                        f,
+                        "{head}: an approximating surface: {}",
+                        read_at(error, at_rest(at))
+                    ),
+                    E::ApproxUnfitted { .. } => write!(
+                        f,
+                        "{head}: an approximating surface the base fits no offset of. {}",
+                        geom_core::NOT_YET_ENDING
+                    ),
+                    E::Band(error) => write!(f, "{head}: {error}"),
+                    E::OrphanCurve { .. } => write!(
+                        f,
+                        "{head}: a curve no edge names. {}",
+                        geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                    ),
+                    E::RowCarrier { error, .. } => write!(
+                        f,
+                        "{head}: a chart row's edge holds no carrier: {}",
+                        read_at(error, at_rest(at))
+                    ),
+                    E::RowOnPendingFace { .. } => write!(
+                        f,
+                        "{head}: a chart row on a face that has no surface yet. {}",
+                        crate::pcurves::PLACEHOLDER_RECOURSE
+                    ),
+                }
+            }
             Self::NoOutline(_) => write!(
                 f,
                 "a face's outline is a single vertex, so the face bounds no region to \
                  measure. {}",
                 geom_core::KERNEL_OR_FILE_DEFECT_ENDING
             ),
-            Self::NullScaffoldEdge { .. } => write!(
+            Self::NoCarrierEdge { .. } => write!(
                 f,
                 "an edge is a placeholder a construction leaves while it is under way, which a \
                  body at rest never carries. {}",
@@ -371,7 +420,7 @@ impl MassPropsError {
             ),
             Self::PendingFace { face } => write!(
                 f,
-                "face {face:?} has no surface yet, which a body at rest never carries. {}",
+                "face {face} has no surface yet, which a body at rest never carries. {}",
                 crate::pcurves::PLACEHOLDER_RECOURSE
             ),
             Self::ResolutionFinerThanEps { resolution, eps } => write!(
@@ -453,16 +502,16 @@ impl std::error::Error for MassPropsError {}
 ///
 /// ```
 /// use geom_core::{Dual64, Tol};
-/// use topo::{Replay, mass_properties_structural};
-/// fn measure(b: &Replay<Dual64>, tol: Tol) {
+/// use topo::{AtRestPolicy, mass_properties_structural};
+/// fn measure(b: &<Dual64 as AtRestPolicy>::Finished, tol: Tol) {
 ///     let _ = mass_properties_structural(b, tol);
 /// }
 /// ```
 ///
 /// ```compile_fail,E0277
 /// use geom_core::{Dual64, Tol};
-/// use topo::{Question, Replay, mass_properties};
-/// fn measure(b: &Replay<Dual64>, tol: Tol, question: Question<Dual64>) {
+/// use topo::{AtRestPolicy, Question, mass_properties};
+/// fn measure(b: &<Dual64 as AtRestPolicy>::Finished, tol: Tol, question: Question<Dual64>) {
 ///     let _ = mass_properties(b, tol, question);
 /// }
 /// ```
@@ -478,6 +527,7 @@ impl std::error::Error for MassPropsError {}
 /// resolves. A test whose subject is the walk on a body tier 3 refuses
 /// measures through `topo::test_support::measure_unvalidated`, and says
 /// why.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 pub fn mass_properties<F: crate::FinishedBody>(
     body: &F,
     tol: Tol,
@@ -513,6 +563,7 @@ pub(crate) mod raw_door {
     /// # Errors
     ///
     /// As [`mass_properties`].
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
     #[cfg_attr(not(any(test, feature = "test-support")), allow(unreachable_pub))]
     pub fn measure_body<T: CertifiedPolicy + geom_core::CertifiedBounds>(
         body: &Body<T>,
@@ -547,6 +598,7 @@ pub(crate) mod raw_door {
     /// # Errors
     ///
     /// As [`classify_shells`].
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
     #[cfg_attr(not(any(test, feature = "test-support")), allow(unreachable_pub))]
     pub fn classify_body<T: CertifiedPolicy + geom_core::CertifiedBounds>(
         body: &Body<T>,
@@ -562,6 +614,7 @@ pub(crate) mod raw_door {
     /// # Errors
     ///
     /// As [`classify_shells_of`].
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
     #[cfg_attr(not(any(test, feature = "test-support")), allow(unreachable_pub))]
     pub fn classify_body_of<T: CertifiedPolicy + geom_core::CertifiedBounds>(
         body: &Body<T>,
@@ -629,6 +682,7 @@ fn resolution_len(len: Length, tol: Tol) -> Result<f64, MassPropsError> {
 /// over three times their summed area (`[tolerance.measure]`: a
 /// resolution is read over the measured surface as a whole, so a face
 /// cut into tiles meets it exactly where the whole face does).
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 fn whole_width_len<T: Decide + geom_core::Bounds>(runs: &[FaceRun<T>]) -> Result<f64, PropsError> {
     let whole = fold_runs(runs);
     let flux = (Interval::from_bounds(whole.volume_pad, whole.volume_pad)
@@ -649,6 +703,7 @@ fn whole_width_len<T: Decide + geom_core::Bounds>(runs: &[FaceRun<T>]) -> Result
 /// outright, or whose kept enclosure has no width to meter
 /// ([`FaceRun::width_len`]), is the refusal, and otherwise why the walk
 /// stopped ([`SignCertificate::ran_out`]). `None` while it can refine.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 fn resolution_stop<T: AtRestPolicy + geom_core::Bounds>(
     certificate: &SignCertificate<'_, T>,
     len: f64,
@@ -677,6 +732,7 @@ fn resolution_stop<T: AtRestPolicy + geom_core::Bounds>(
 /// **A resolution's walk**: the question's faces refined widest first
 /// ([`walk_set`]) until the measured surface as a whole meets `len`, or
 /// the question can refine no further ([`resolution_stop`]).
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 fn resolution_walk<T: AtRestPolicy + geom_core::Bounds>(
     certificate: &mut SignCertificate<'_, T>,
     len: f64,
@@ -719,7 +775,7 @@ fn round_hook<T: AtRestPolicy>(
 ) -> impl for<'r> Fn(
     &Body<T>,
     &Surface<T>,
-    bool,
+    geom_brep::FaceSense,
     &[FlatLoop<T>],
     Band,
     Tol,
@@ -794,6 +850,7 @@ fn round_hook<T: AtRestPolicy>(
 /// [`MassPropsError`] where a face has no enclosure at all, a
 /// predicate's margin is poisoned, a resolution is finer than ε, which
 /// the model defines no measure to, or the budget is under one reading.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 pub(crate) fn measure_to<'b, T: AtRestPolicy + geom_core::Bounds>(
     body: &'b Body<T>,
     faces: &[FaceKey],
@@ -1528,7 +1585,7 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
                         .map(|r| (SignReading::exact(r.volume, r.area), r.limit()))
                 })
             },
-            || rounding_bound(self.body, self.runs, T::anchor_place()),
+            || rounding_bound(self.body, self.runs),
             names,
             certified,
         )
@@ -1783,9 +1840,9 @@ impl SignLimit {
 ///   as the enclosure `[V − b, V + b]`, `b` the stated bound on their
 ///   rounding (`rounding`, [`rounding_bound`]); one that holds zero is
 ///   [`SignLimit::Scalar`], a capability limit. Never `V/A` against the
-///   run's band. A dual's role is owed its base's read on the value
-///   channel, which needs the body at its base scalar
-///   (`work/oneround/a-duals-role-is-its-bases-read-and-the-stated-rounding-bound-goes.md`).
+///   run's band. No role read reaches this arm: a dual reads its roles at
+///   its base ([`AtRestPolicy::roles_at_base`]); its deletion is
+///   `work/oneround/a-duals-role-is-its-bases-read-and-the-stated-rounding-bound-goes.md`'s.
 ///
 /// `interval(tight)` is read in two stages, so a decision costs one read
 /// of each face wherever one suffices. Untight (`false`), a quadrature
@@ -1844,9 +1901,11 @@ pub(crate) fn certify_role<T: Decide>(
 /// **The stated bound on a dual's walk's rounding** ([`certify_role`]'s
 /// `b`): `ROUNDING_TERMS · u · Σ_f (n_f + 1) · R_f · D_f²` over the walk's
 /// faces, `u` the unit roundoff and `n_f` a face's edge count. A face's
-/// closed form is taken about its surface's anchor (a plane's or a
-/// cylinder's origin re-anchored at the face's mean vertex; a
-/// cone's apex; a sphere's or a torus's centre), on
+/// closed form is taken about its surface's anchor (a plane's anchor,
+/// the mean of its loops' vertices, through which its record is read,
+/// its record's offset taken before the move; a cylinder's origin
+/// re-anchored at that mean; a cone's apex; a sphere's or a torus's
+/// centre), on
 /// its geometry moved by `−c`, `c` its shell's reference
 /// ([`shell_reference`]): `R_f` is the larger 1-norm of the anchor and of
 /// the face's loop points about `c` (their distance from the point the
@@ -1863,42 +1922,35 @@ pub(crate) fn certify_role<T: Decide>(
 /// a stated bound, not a certificate: a dual, whose lane holds no values,
 /// has none to give, and what this read certifies is only that the sums'
 /// sign is not within the rounding the model puts on them.
-fn rounding_bound<T: Decide>(
-    body: &Body<T>,
-    runs: &[FaceRun<T>],
-    place: Option<geom_brep::AnchorPlace<T>>,
-) -> Result<T, MassPropsError> {
+fn rounding_bound<T: Decide>(body: &Body<T>, runs: &[FaceRun<T>]) -> Result<T, MassPropsError> {
     let one_norm = |x: T, y: T, z: T| x.abs() + y.abs() + z.abs();
     let mut bound = T::zero();
     for run in runs {
         let face = body.proven_face(run.face);
         let loops = face_loops(face)?;
         let surface = face.expect_described();
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "anchor_place: NOT admitted. The lever below reads the slid origin back as a point, a second place read whose number differs with the place (work/boxfinish/the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point.md)"
-        )]
-        let surface = match geom_brep::props::loops_anchor(&loops) {
-            Some(anchor) => geom_brep::surface_anchored_at(surface, anchor.at(), place),
-            None => surface.clone(),
-        };
         let c = run.about.point();
         let about = |p: Point3<T>| one_norm(p.x - c.x, p.y - c.y, p.z - c.z);
+        // A plane is read through its record at its own anchor
+        // (`[geom-brep.face-anchored.plane]`), so its spread is the
+        // face's own extent. A cylinder's axis origin is taken at the
+        // anchor's foot on the axis, the point the closed form slides it
+        // to; it is the anchor whole, read at no place of it. Every other
+        // anchor is the stored datum.
         let anchor = match surface {
-            Surface::Plane { frame, .. } | Surface::Cylinder { frame, .. } => {
-                let origin = frame.origin();
-                Some(origin)
-            }
-            Surface::Cone { frame, .. } => {
-                let apex = frame.origin();
-                Some(apex)
-            }
-            Surface::Sphere { frame, .. }
+            Surface::Plane { .. } => geom_brep::props::loops_anchor(&loops).map(|a| a.at()),
+            Surface::Cylinder { frame, .. } => Some(match geom_brep::props::loops_anchor(&loops) {
+                Some(anchor) => geom_brep::anchored_at(
+                    frame.origin(),
+                    geom_brep::Forgets::Axis(frame.axis_unit()),
+                    anchor.at(),
+                ),
+                None => frame.origin(),
+            }),
+            Surface::Cone { frame, .. }
+            | Surface::Sphere { frame, .. }
             | Surface::Torus { frame, .. }
-            | Surface::Spindle { frame, .. } => {
-                let center = frame.origin();
-                Some(center)
-            }
+            | Surface::Spindle { frame, .. } => Some(frame.origin()),
             Surface::Nurbs(_) | Surface::Approx(_) => None,
         };
         // One plus the face's edge count, kept in `T`.
@@ -1910,7 +1962,11 @@ fn rounding_bound<T: Decide>(
         for lp in &loops {
             for e in lp {
                 terms = terms + T::one();
-                for p in [e.carrier.eval(e.t0), e.carrier.eval(e.t1)] {
+                let stated = e.vertex_points().into_iter().flat_map(|(a, b)| [a, b]);
+                for p in [e.carrier.eval(e.t0), e.carrier.eval(e.t1)]
+                    .into_iter()
+                    .chain(stated)
+                {
                     reach = reach.max(about(p));
                     if let Some(a) = anchor {
                         spread = spread.max(one_norm(p.x - a.x, p.y - a.y, p.z - a.z));
@@ -1929,6 +1985,7 @@ fn rounding_bound<T: Decide>(
             bound = bound + terms * reach * spread.powi(2);
         }
     }
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     Ok(bound * T::from_f64(ROUNDING_TERMS * f64::EPSILON * 0.5))
 }
 
@@ -1945,7 +2002,7 @@ type ClosedFormAt<T> = fn(
     &Surface<T>,
     &[Vec<LoopEdge<T>>],
     &[Point3<T>],
-    bool,
+    geom_brep::FaceSense,
     Band,
     Point3<Interval>,
     Option<((Interval, Interval), Point3<Interval>)>,
@@ -1965,7 +2022,7 @@ fn closed_form_or_carried<T: Decide>(
         &Surface<T>,
         &[Vec<LoopEdge<T>>],
         &[Point3<T>],
-        bool,
+        geom_brep::FaceSense,
         Band,
         Point3<Interval>,
         Option<((Interval, Interval), Point3<Interval>)>,
@@ -1973,7 +2030,7 @@ fn closed_form_or_carried<T: Decide>(
     surface: &Surface<T>,
     loops: &[Vec<LoopEdge<T>>],
     held: &[Point3<T>],
-    sense: bool,
+    sense: geom_brep::FaceSense,
     band: Band,
     from: Point3<Interval>,
 ) -> Result<(FaceContribution<Interval>, bool), PropsError> {
@@ -2002,9 +2059,9 @@ fn closed_form_or_carried<T: Decide>(
 ///
 /// **What the volume encloses**:
 /// - **a shell of planes bounded by lines** ([`shell_polygons`]): the
-///   exact volume of the polyhedron its vertex points span, summed with
-///   no rounding ([`quad_lane::exact_polygon_volume`]), as an interval a
-///   few ulps wide; where a point is not exact, each face's plane distance
+///   exact volume its faces' closure rings bound read through their
+///   records, summed with no rounding ([`quad_lane::exact_record_volume`]),
+///   as an interval a few ulps wide; where a point is not exact, each face's plane distance
 ///   times its polygon's area, widened by the polygon's tilt off its plane
 ///   ([`quad_lane::polygon_face_about`]), which encloses the same value;
 /// - **otherwise** the divergence sum about `c` of the faces as stored:
@@ -2205,6 +2262,10 @@ fn walked_closed_form<T: geom_core::Certifies>(
 /// It is read off the log, for every caller: ledger row F48
 /// (`docs/predicate-dimension-audit.md`) says why, and what its
 /// decisions still steer.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F48): a closed-form face asked a second time at the interval scalar for check 7, its premises already on the log"
+)]
 fn lifted_closed_form<T: geom_core::Certifies>(
     body: &Body<T>,
     band: Band,
@@ -2233,29 +2294,34 @@ fn lifted_closed_form<T: geom_core::Certifies>(
     })
 }
 
-/// A face's loops as their vertex points, in traversal order, the outer
-/// loop first ([`vertex_rings`]).
+/// A face's loops as the polygons of their closure, in traversal order,
+/// the outer loop first ([`vertex_rings`]).
 type Rings = Vec<Vec<Point3<Interval>>>;
 
-/// A plane face read as its polygon: its [`Rings`] and its plane's
-/// stored normal, lifted.
-type PlanePolygon = (Rings, geom_core::Vec3<Interval>);
+/// A plane face read as its polygon: its [`Rings`], the points its anchor
+/// is taken over ([`geom_brep::props::anchor_points`]), and its plane
+/// record's stored origin and normal, lifted.
+type PlanePolygon = (
+    Rings,
+    Vec<Point3<Interval>>,
+    Point3<Interval>,
+    geom_core::Vec3<Interval>,
+);
 
-/// **A shell read as the polygons of its vertex points**: every run's
-/// face as its loops' vertex points in traversal order, lifted through
-/// `lane` ([`vertex_rings`]), with its plane's stored normal, or `None`
-/// where any face is not a plane bounded by lines. All or nothing: a line edge read as its
-/// vertices on one side and as its carrier's ends on the other would
-/// open a gap between the two readings.
+/// **A shell read as the polygons of its loops' closure**: every run's
+/// face as its closure rings ([`vertex_rings`]), the same closure every
+/// face's reading takes (`[geom-brep.face-anchored.closed]`), with the
+/// points its anchor is taken over and its record's origin and normal,
+/// lifted through `lane`; or `None` where any face is not a plane bounded
+/// by lines, whose terms then have no exact sum.
 ///
-/// The volume read off these polygons is the polyhedron's their points
-/// span ([`rederive_polygons`]). A face's plane distance times its
-/// polygon's area is not that polyhedron's flux: it drops the in-plane
-/// part of the anchor's lever against the polygon's tilt off the plane,
-/// which only the closed shell cancels, so a turned needle's terms once
-/// missed its exact volume by 1.4% at three hundred thousand widths
-/// (review R2 of PR 5119's second delta, measured in exact rationals);
-/// a face's own term is widened by that tilt where it is read at all
+/// The volume read off these polygons is each face read through its
+/// record at its anchor, summed without rounding
+/// ([`quad_lane::exact_record_volume`]). A face's plane distance times
+/// its rings' area about some other centre is not that reading: it
+/// drops the in-plane part of the centre's lever against the rings' tilt
+/// off the record, which a face a few ε wide makes a fraction of a
+/// radian, so a face's own term read that way is widened by that tilt
 /// ([`quad_lane::polygon_face_about`]).
 fn shell_polygons<T: geom_core::Certifies>(
     body: &Body<T>,
@@ -2269,18 +2335,22 @@ fn shell_polygons<T: geom_core::Certifies>(
     for run in runs {
         let face = body.proven_face(run.face);
         let surface = face.expect_described();
-        match (
-            vertex_rings(body, surface, &flat_loops(face)?, lane)?,
-            surface,
-        ) {
+        let loops = flat_loops(face)?;
+        let anchor = lifted_anchor_points(&loops, lane);
+        match (vertex_rings(surface, &loops, lane)?, surface) {
             (
                 Some(rings),
                 &Surface::Plane {
                     frame: plane_frame, ..
                 },
             ) => {
-                let normal = plane_frame.axis();
-                polygons.push((rings, lift(normal)))
+                let origin = plane_frame.origin();
+                let origin = Point3::new(
+                    lane.lift(origin.x),
+                    lane.lift(origin.y),
+                    lane.lift(origin.z),
+                );
+                polygons.push((rings, anchor, origin, lift(plane_frame.axis())))
             }
             _ => return Ok(None),
         }
@@ -2288,9 +2358,23 @@ fn shell_polygons<T: geom_core::Certifies>(
     Ok(Some(polygons))
 }
 
-/// [`rederive`] over [`shell_polygons`]: the exact volume of the
-/// polyhedron the faces' vertex points span
-/// ([`quad_lane::exact_polygon_volume`]) wherever every point is exact;
+/// A face's loops' anchor points ([`geom_brep::props::anchor_points`]),
+/// the points every reading of the face takes its anchor over, lifted
+/// through `lane`.
+pub(crate) fn lifted_anchor_points<T: geom_core::Certifies>(
+    loops: &[FlatLoop<T>],
+    lane: QuadLane<T>,
+) -> Vec<Point3<Interval>> {
+    loops
+        .iter()
+        .flat_map(|(edges, _)| geom_brep::props::anchor_points(edges))
+        .map(|p| Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z)))
+        .collect()
+}
+
+/// [`rederive`] over [`shell_polygons`]: the exact volume the faces'
+/// closure rings bound read through their records
+/// ([`quad_lane::exact_record_volume`]) wherever every point is exact;
 /// otherwise each face's flux about its shell's `c` ([`corner_of`]), its
 /// plane's distance times
 /// its polygon's signed area widened by the polygon's tilt off the plane
@@ -2302,20 +2386,19 @@ fn rederive_polygons<T: geom_core::Certifies>(
     runs: &[FaceRun<T>],
 ) -> Result<Rederived, MassPropsError> {
     let (mut flux, mut area) = (Interval::zero(), Interval::zero());
-    for ((rings, normal), run) in polygons.iter().zip(runs) {
+    for ((rings, anchor, origin, normal), run) in polygons.iter().zip(runs) {
         let centre = corner_of(lane, run);
-        let c = quad_lane::polygon_face_about(rings, *normal, centre).map_err(|source| {
-            MassPropsError::Face {
+        let c = quad_lane::polygon_face_about(rings, anchor, *origin, *normal, centre).map_err(
+            |source| MassPropsError::Face {
                 face: run.face,
                 source,
-            }
-        })?;
+            },
+        )?;
         flux = flux + c.flux;
         area = area + c.area;
     }
-    let rings: Vec<Rings> = polygons.iter().map(|(rings, _)| rings.clone()).collect();
     Ok(Rederived {
-        volume: quad_lane::exact_polygon_volume(&rings)
+        volume: quad_lane::exact_record_volume(polygons)
             .unwrap_or_else(|| flux / Interval::from_f64(3.0)),
         area,
         recentred: true,
@@ -2323,14 +2406,18 @@ fn rederive_polygons<T: geom_core::Certifies>(
     })
 }
 
-/// A planar face bounded by lines, as its loops' vertex points in
-/// traversal order, lifted through `lane`; `None` for any other face.
+/// A planar face bounded by lines, as its loops' closure polygons
+/// (`[geom-brep.face-anchored.closed]`): each edge's vertex point, then
+/// its carrier's traversal ends, in traversal order, a point equal to the
+/// one before it kept once, lifted through `lane`; `None` for any other
+/// face. Its polygons are the segments and carriers the fan route sums,
+/// so the two routes read one boundary.
 fn vertex_rings<T: geom_core::Certifies>(
-    body: &Body<T>,
     surface: &Surface<T>,
     loops: &[FlatLoop<T>],
     lane: QuadLane<T>,
 ) -> Result<Option<Rings>, MassPropsError> {
+    use geom_core::Bounds;
     let lines = loops
         .iter()
         .flat_map(|(edges, _)| edges)
@@ -2339,18 +2426,37 @@ fn vertex_rings<T: geom_core::Certifies>(
         return Ok(None);
     }
     let lift = |p: Point3<T>| Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z));
+    let bits = |x: Interval| (x.lo().to_bits(), x.hi().to_bits());
+    let same = |a: Point3<Interval>, b: Point3<Interval>| {
+        bits(a.x) == bits(b.x) && bits(a.y) == bits(b.y) && bits(a.z) == bits(b.z)
+    };
     loops
         .iter()
-        .map(|(_, hes)| {
-            hes.iter()
-                .map(|&he| {
-                    body.half_edge_start_point(he)
-                        .map(lift)
-                        .ok_or(MassPropsError::Corrupt {
-                            what: "a loop's half-edge has no start point",
-                        })
-                })
-                .collect()
+        .map(|(edges, _)| {
+            let mut ring: Vec<Point3<Interval>> = Vec::with_capacity(3 * edges.len());
+            for e in edges {
+                // The closure path's first three points: the start
+                // vertex, then the carrier's traversal ends; its end
+                // vertex is the next edge's start.
+                let [vertex, c_start, c_end, _] =
+                    e.closure_path().ok_or(MassPropsError::Corrupt {
+                        what: "a loop's edges state no vertex points",
+                    })?;
+                for p in [vertex, c_start, c_end].map(lift) {
+                    if ring.last().is_none_or(|&q| !same(p, q)) {
+                        ring.push(p);
+                    }
+                }
+            }
+            while ring.len() > 1
+                && ring
+                    .first()
+                    .zip(ring.last())
+                    .is_some_and(|(&a, &b)| same(a, b))
+            {
+                ring.pop();
+            }
+            Ok(ring)
         })
         .collect::<Result<_, _>>()
         .map(Some)
@@ -2579,6 +2685,8 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
     }
 }
 
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: SignCertificate::measure, whose
+// refusal REPORTS the enclosure's ends and never branches on them
 impl<T: AtRestPolicy + geom_core::Bounds> SignCertificate<'_, T> {
     /// The faces walked on under `settle` from where they stand: refined
     /// widest first until the measured surface meets a resolution, or a
@@ -2836,7 +2944,7 @@ pub(crate) fn mass_properties_closed_form_of<T: AtRestPolicy>(
 type QuadHook<'h, T> = dyn for<'r> Fn(
         &Body<T>,
         &Surface<T>,
-        bool,
+        geom_brep::FaceSense,
         &[FlatLoop<T>],
         Band,
         Tol,
@@ -2905,6 +3013,10 @@ type FaceDecision<T> = (Result<FaceRun<T>, MassPropsError>, Detached);
 /// session also writes the session's receipt and the shape report in
 /// place, and a face decided past the point the serial walk stopped
 /// would inflate both with no way to take it back.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: each face's run is spliced whole, in arena order"
+)]
 fn decide_faces<I: Sync, T: Decide>(
     items: &[I],
     run: impl Fn(&I) -> Result<FaceRun<T>, MassPropsError> + Send + Sync,
@@ -2956,6 +3068,10 @@ fn decide_faces_serially<I, T: Decide>(
 /// round records the same at every thread count; under a symbolic
 /// session the items are decided on the caller's thread, for
 /// [`decide_faces_serially`]'s reason.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: each item's run is spliced whole, in order"
+)]
 fn decide_each<I: Sync, R: Send>(items: &[I], run: impl Fn(&I) -> R + Send + Sync) -> Vec<R> {
     if geom_core::sym::decisions_are_thread_portable() {
         geom_core::k_stats::map_detached(items, run)
@@ -3665,7 +3781,7 @@ mod continuation_refusal_order_tests {
     fn refusal_at(threads: usize) -> MassPropsError {
         let mut body = Body::<f64>::new();
         let skeletal = body
-            .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .expect("the skeletal body builds")
             .face;
         let early = FaceKey::null();
@@ -3729,7 +3845,7 @@ mod continuation_refusal_order_tests {
         };
         let mut body = Body::<f64>::new();
         let face = body
-            .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .expect("a face key")
             .face;
         let mut runs = vec![run_of(face, LaneStop::Refinable)];
@@ -3784,7 +3900,7 @@ mod continuation_refusal_order_tests {
     fn a_later_rounds_outright_refusal_keeps_the_held_enclosure() {
         let mut body = Body::<f64>::new();
         let skeletal = body
-            .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .expect("the skeletal body builds")
             .face;
         let held = run_of(skeletal, LaneStop::Refinable);
@@ -3865,7 +3981,7 @@ mod continuation_refusal_order_tests {
     fn a_face_that_cannot_refine_answers_its_bracket_without_resuming() {
         let mut body = Body::<f64>::new();
         let skeletal = body
-            .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .expect("the skeletal body builds")
             .face;
         let resolution = Settle::Resolution(Length::from_meters(crate::test_support::pinned_len(
@@ -3915,7 +4031,7 @@ mod measure_door_rows {
     use super::*;
 
     fn unit_cube() -> Body<f64> {
-        crate::splitting::reassembly::quad_prism(
+        crate::test_support_fixtures::quad_prism(
             &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
             1.0,
             Tol::witness(),
@@ -4052,6 +4168,7 @@ pub type FaceTerm = (FaceKey, f64, f64);
 #[doc(hidden)]
 #[must_use]
 pub fn fold_order_bound(terms: &[FaceTerm]) -> (f64, f64) {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let u = f64::EPSILON / 2.0;
     #[allow(clippy::cast_precision_loss)]
     let k = terms.len().saturating_sub(1) as f64;
@@ -4355,6 +4472,7 @@ pub struct ClosedFormRead {
 /// # Errors
 ///
 /// The walk's refusal of a face.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub fn closed_form_reads<T: CertifiedPolicy + geom_core::CertifiedBounds>(
@@ -4401,6 +4519,7 @@ pub fn closed_form_reads<T: CertifiedPolicy + geom_core::CertifiedBounds>(
 /// # Errors
 ///
 /// The walk's refusal of a face, at round 0 or in the re-derivation.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub fn volume_role_reading<T: CertifiedPolicy + geom_core::CertifiedBounds>(
@@ -5152,21 +5271,24 @@ fn closed_form_of<U: Decide>(
     surface: &Surface<U>,
     loops: &[Vec<LoopEdge<U>>],
     held: &[Point3<U>],
-    sense: bool,
+    sense: geom_brep::FaceSense,
     band: Band,
     place: Option<geom_brep::AnchorPlace<U>>,
 ) -> Result<FaceContribution<U>, PropsError> {
     match *surface {
         // A plane with no loop that bounds area takes the empty rule's
         // dispatch below, which refuses it.
-        Surface::Plane { .. } if !loops.is_empty() => planar_face(loops),
+        Surface::Plane { frame } if !loops.is_empty() => {
+            planar_face(frame.origin(), frame.axis(), loops)
+        }
         _ => {
             // The face's measure reads no datum its kind forgets at a lever
-            // beyond the face (`[tolerance.epsilon]`): a plane's origin or a
-            // cylinder's axis point re-anchored at the face's mean vertex.
+            // beyond the face (`[tolerance.epsilon]`): a cylinder's axis
+            // point re-anchored at the face's mean vertex. A plane takes the
+            // arm above, read through its record at its anchor.
             #[expect(
                 clippy::disallowed_methods,
-                reason = "anchor_place: a plane's origin or an axis point slid along the orbit its kind forgets is the same carrier at every place, and the closed form reads the carrier"
+                reason = "anchor_place: an axis point slid along the orbit its kind forgets is the same carrier at every place, and the closed form reads the carrier"
             )]
             let surface = match geom_brep::props::loops_anchor(loops) {
                 Some(anchor) => geom_brep::surface_anchored_at(surface, anchor.at(), place),
@@ -5187,7 +5309,7 @@ fn closed_form_about<U: Decide>(
     surface: &Surface<U>,
     loops: &[Vec<LoopEdge<U>>],
     held: &[Point3<U>],
-    sense: bool,
+    sense: geom_brep::FaceSense,
     band: Band,
     about: Point3<U>,
     place: Option<geom_brep::AnchorPlace<U>>,
@@ -5195,6 +5317,18 @@ fn closed_form_about<U: Decide>(
     let unmoved = || PropsError::QuadratureUnsupported {
         what: "a closed-form face whose carrier has no datum to carry to its shell's reference",
     };
+    // A plane's record term is read from the record as stored, before
+    // the carry: its offset does not move with the point, and the carried
+    // origin would round at its own distance from `about`, which a
+    // record's origin slid far along its plane makes unbounded.
+    if let Surface::Plane { frame } = *surface
+        && !loops.is_empty()
+    {
+        let anchor = geom_brep::props::loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
+        let offset = geom_brep::props::plane_offset(&anchor, frame.origin(), frame.axis());
+        let (_, loops) = quad_lane::moved_by(surface, loops, about).ok_or_else(unmoved)?;
+        return geom_brep::props::planar_face_at_offset(offset, frame.axis(), &loops);
+    }
     let (moved, loops) = quad_lane::moved_by(surface, loops, about).ok_or_else(unmoved)?;
     let held: Vec<Point3<U>> = held
         .iter()
@@ -5203,17 +5337,30 @@ fn closed_form_about<U: Decide>(
     closed_form_of(&moved, &loops, &held, sense, band, place)
 }
 
-/// The stored start vertex of the outer loop of the face `face`, a face
-/// the walk read out of the arena or a solid's record: a boundary point
-/// of the face, which a lone outer loop's vertex is too. Every hop past
-/// the face is a link, and a miss panics naming its holder; only the
-/// first hop of the walk is read, so a raw door's torn body panics here
-/// only where the face's first corner is torn.
-fn face_start<T: Decide>(body: &Body<T>, face: FaceKey) -> Point3<T> {
+/// **The vertex a shell or region is read about**, on the face `face`:
+/// of its outer loop's first half-edge's two ends, the one whose stored
+/// point comes first by its coordinates in turn, x, then y, then z
+/// ([`first_by_coordinates`]); where an enclosure leaves that order open,
+/// the end the half-edge's edge starts at, where its carrier runs from
+/// (`start(he_plus)`); a lone outer loop's vertex where the loop has no
+/// edge. A stored vertex, so the levers about it are the body's own size
+/// and moving geometry by it rounds no more than the body's coordinates
+/// do. A pick that is never open keeps an interval body's reference one
+/// point, where a select would widen it to both. It depends on neither
+/// end's order nor on any key: `revert`, which keeps every loop's
+/// `first` and every edge's curve, swaps that half-edge's ends and swaps
+/// `he_plus` with `he_minus`, so neither rule moves; it reads a body and
+/// its reverse about one vertex, and their volumes negate bit for bit
+/// where each face's term does. A body written out and read back keeps
+/// its loops, its curves and its points but not its keys, and is read
+/// about the same vertex.
+fn face_reference<T: Decide>(body: &Body<T>, face: FaceKey) -> Point3<T> {
     use crate::entity::EntityId;
     let (outer, l) = body.proven_face(face).outer();
-    let (vertex, holder, field) = match l.boundary {
-        LoopBoundary::Empty { vertex } => (vertex, EntityId::Loop(outer), "boundary"),
+    match l.boundary {
+        LoopBoundary::Empty { vertex } => {
+            body.linked_vertex_point(vertex, EntityId::Loop(outer), "boundary")
+        }
         LoopBoundary::Cycle { first } => {
             let half = crate::live::linked(
                 &body.half_edges,
@@ -5222,10 +5369,42 @@ fn face_start<T: Decide>(body: &Body<T>, face: FaceKey) -> Point3<T> {
                 EntityId::Loop(outer),
                 "boundary",
             );
-            (half.start, EntityId::HalfEdge(first), "start")
+            let start = body.linked_vertex_point(half.start, EntityId::HalfEdge(first), "start");
+            let end = body.proven_half_edge_end(first);
+            let end = body.linked_vertex_point(end, EntityId::HalfEdge(half.next), "start");
+            match first_by_coordinates(start, end) {
+                Some(true) => start,
+                Some(false) => end,
+                None => {
+                    let edge = body.linked_edge(half.edge, EntityId::HalfEdge(first), "edge");
+                    if crate::live::claimed(first, half.edge, edge.record()).plus {
+                        start
+                    } else {
+                        end
+                    }
+                }
+            }
         }
-    };
-    body.linked_vertex_point(vertex, holder, field)
+    }
+}
+
+/// **Whether `p` comes before `q` by its coordinates in turn**: the
+/// lesser x, or, at equal x, the lesser y, or, at equal y, the lesser z;
+/// `false` where the two are one point, and `None` where an enclosure
+/// leaves a coordinate's order open. Decided on the least band
+/// ([`Band::least`]), the home of an exact order, so at `f64` it is the
+/// exact order and answers for every pair; it asks the same question of
+/// `q` and `p` whichever is passed first.
+fn first_by_coordinates<T: Decide>(p: Point3<T>, q: Point3<T>) -> Option<bool> {
+    for d in [p.x - q.x, p.y - q.y, p.z - q.z] {
+        // NO-DECISION: which of two stored vertices to read about, each a sound centre.
+        match d.sign_within(Band::least()).ok()?.sign {
+            Sign::Negative => return Some(true),
+            Sign::Positive => return Some(false),
+            Sign::Zero => {}
+        }
+    }
+    Some(false)
 }
 
 /// **Whether a face of a shell takes the quadrature**, as the shell's
@@ -5294,7 +5473,7 @@ fn quadrature_regions<T: Decide>(body: &Body<T>, shell: ShellKey) -> Vec<Vec<Fac
 
 /// **The point a shell's faces are read about** — its reference, and its
 /// first quadrature region's point:
-/// the stored start vertex of the outer loop of the shell's first face, in
+/// the reference vertex ([`face_reference`]) of the shell's first face, in
 /// its stored order, that takes the quadrature ([`quadrature_loops`]), or
 /// of its first face where none does (the world origin for a shell of no
 /// face, which sums nothing). A shell's sum does not depend on the point;
@@ -5320,7 +5499,7 @@ fn reference_of<T: Decide>(body: &Body<T>, shell: ShellKey, regions: &[Vec<FaceK
         let shell = crate::live::proven(&body.shells, shell, EntityId::Shell);
         shell.faces.first().copied()
     });
-    first.map_or_else(Point3::origin, |face| face_start(body, face))
+    first.map_or_else(Point3::origin, |face| face_reference(body, face))
 }
 
 /// **The points a door call reads its faces about**, found once per door
@@ -5380,7 +5559,7 @@ fn reference_of<T: Decide>(body: &Body<T>, shell: ShellKey, regions: &[Vec<FaceK
 /// ends, 83×
 /// (`a-shells-pad-still-depends-on-face-order-where-one-quadrature-region-spans-the-lever`, closed by PR 5801).
 ///
-/// **Its point** is the stored start of a curved face of it ([`region_point`]),
+/// **Its point** is the reference vertex of a curved face of it ([`region_point`]),
 /// not of a plane: a curved face's width is levered by its distance from
 /// the point, and the long top face's own start may lie a bar's length
 /// from the torus it carries. Measured, that choice is what matters: read
@@ -5566,15 +5745,7 @@ fn region_carries<T: geom_core::Certifies>(
     lane: QuadLane<T>,
 ) -> Vec<RegionCarry<T>> {
     let lift = |p: Point3<T>| Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z));
-    let lift_edge = |e: &LoopEdge<T>| LoopEdge {
-        carrier: lane.lift_carrier(&e.carrier),
-        carrier_id: e.carrier_id,
-        t0: lane.lift(e.t0),
-        t1: lane.lift(e.t1),
-        forward: e.forward,
-        start: e.start,
-        end: e.end,
-    };
+    let lift_edge = |e: &LoopEdge<T>| lane.lift_edge(e);
     let mut out = Vec::new();
     for faces in quadrature.into_iter().skip(1) {
         if !faces.iter().all(|f| held.contains(f)) {
@@ -5604,9 +5775,9 @@ fn region_carries<T: geom_core::Certifies>(
     out
 }
 
-/// **The point a region is read about** ([`References`]): the stored
-/// start vertex of its first face, in the shell's stored order, that is
-/// not a plane, or of its first face where every face is one. A curved
+/// **The point a region is read about** ([`References`]): the reference
+/// vertex ([`face_reference`]) of its first face, in the shell's stored
+/// order, that is not a plane, or of its first face where every face is one. A curved
 /// face's width is levered by its distance from the point, a plane's only
 /// by the point's distance off its plane.
 fn region_point<T: Decide>(body: &Body<T>, faces: &[FaceKey]) -> Point3<T> {
@@ -5614,7 +5785,7 @@ fn region_point<T: Decide>(body: &Body<T>, faces: &[FaceKey]) -> Point3<T> {
         .iter()
         .copied()
         .find(|&f| !matches!(body.proven_face(f).surface(), Ok(Surface::Plane { .. })));
-    face_start(body, curved.unwrap_or(faces[0]))
+    face_reference(body, curved.unwrap_or(faces[0]))
 }
 
 /// **Whether a region lies far enough from its shell's point `c` to be
@@ -5991,7 +6162,7 @@ pub(crate) fn seam_region<T: Decide>(
             loops.push(edges);
             half_edges.extend(hes);
         }
-        claims.push((view.sense(), first..loops.len()));
+        claims.push((view.sense().same_sense(), first..loops.len()));
         i += 1;
     }
     let mut inside_of = Vec::with_capacity(half_edges.len());
@@ -6448,7 +6619,7 @@ fn quadrature_contribution<T: Real>(
 /// # Errors
 ///
 /// [`LoopEdgesError::Corrupt`] where an edge's curve or a half-edge's
-/// mate does not resolve; [`LoopEdgesError::NullScaffoldEdge`] for a
+/// mate does not resolve; [`LoopEdgesError::NoCarrierEdge`] for a
 /// null scaffolding edge.
 #[allow(clippy::type_complexity)]
 pub fn loop_edges<T: Decide>(
@@ -6598,7 +6769,7 @@ pub(crate) fn run_edges<T: Decide>(
             return Err(corrupt("curve key does not resolve"));
         };
         let Some(curve) = entry.certified() else {
-            return Err(LoopEdgesError::NullScaffoldEdge { edge: he.edge });
+            return Err(LoopEdgesError::NoCarrierEdge { edge: he.edge });
         };
         let Some(end) = body.half_edge_end(he_key) else {
             return Err(corrupt("half-edge next does not resolve"));
@@ -6623,9 +6794,21 @@ pub(crate) fn run_edges<T: Decide>(
             forward: claim.plus,
             start: tag_of(he.start),
             end: tag_of(end),
+            vertices: None,
         });
     }
-    Ok(edges)
+    let points = tags
+        .iter()
+        .map(|&v| {
+            body.vertices
+                .get(v)
+                .and_then(|vertex| body.points.get(vertex.point))
+                .copied()
+        })
+        .collect::<Option<Vec<_>>>()
+        .ok_or(corrupt("vertex or point key does not resolve"))?;
+    geom_brep::props::state_vertex_points(edges, points)
+        .map_err(|_| corrupt("a loop's vertex tag names no vertex"))
 }
 
 /// The derived outer/void designation of one shell. The shell list
@@ -6901,6 +7084,40 @@ impl fmt::Display for ShellClassifyPayload<'_> {
     }
 }
 
+/// A shell role's volume refusal as the side reader's last attempt
+/// ends ([`crate::side_reader::side_at_infinity`]): a margin in band is
+/// a reading a narrower box may decide, an enclosure that straddles
+/// zero one that may settle, and every other refusal reads nothing.
+impl crate::side_reader::VolumeRefusal for ShellClassifyError {
+    fn ending(&self) -> geom_core::k_stats::AttemptEnd {
+        use geom_core::k_stats::AttemptEnd;
+        match self {
+            Self::Straddles { .. } => AttemptEnd::Unsettled,
+            other => match other.arm() {
+                Some(RefusedArm::Undecided(source)) => AttemptEnd::Undecided(*source),
+                Some(RefusedArm::Straddle) => AttemptEnd::Unsettled,
+                _ => AttemptEnd::Unread,
+            },
+        }
+    }
+}
+
+impl ShellClassifyError {
+    /// The copy's refusal, where this role was refused because the base
+    /// refused the body's copy (a dual's role, [`AtRestPolicy::roles_at_base`]),
+    /// the rays' corner beside it or not.
+    pub(crate) fn base_uncopied(&self) -> Option<&crate::copy_out::CopyOutError> {
+        match self {
+            Self::Props {
+                source: MassPropsError::BaseUncopied { source },
+                ..
+            } => Some(source),
+            Self::Corner { volume, .. } => volume.base_uncopied(),
+            _ => None,
+        }
+    }
+}
+
 impl ShellClassifyError {
     /// The refusal's data, with no key, label or ending.
     #[must_use]
@@ -7035,6 +7252,7 @@ impl std::error::Error for ShellClassifyError {}
 /// a sign it reads is walked within the kernel's fixed constant
 /// (`geom_brep::props::quad::KERNEL_QUESTION_WORK`), as the validity gate
 /// walks check 7's, not within a budget the caller states.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 pub fn classify_shells<F: crate::FinishedBody>(
     body: &F,
     tol: Tol,
@@ -7091,6 +7309,7 @@ pub fn classify_shells_structural<F: crate::FinishedBody>(
 ///
 /// A kernel question, as [`classify_shells`] is: its signs are walked
 /// within the kernel's fixed constant.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 pub fn classify_shells_of<F: crate::FinishedBody>(
     body: &F,
     shells: &[ShellKey],
@@ -7247,6 +7466,9 @@ pub(crate) fn shell_volume_role<T: AtRestPolicy>(
     quad: Option<T::QuadLane>,
 ) -> Result<ShellRole, ShellClassifyError> {
     let faces = body.get_shell(shell).map_or(&[][..], |s| &s.faces[..]);
+    if let Some(role) = role_at_base(body, faces, band, tol, crate::validate::PLUS_V_SIGN) {
+        return shell_role_of_walk(shell, role);
+    }
     let mut certificate = SignCertificate::at_round_zero(
         body,
         faces,
@@ -7266,10 +7488,18 @@ fn shell_volume_role_of<T: AtRestPolicy>(
     shell: ShellKey,
     certificate: &mut SignCertificate<'_, T>,
 ) -> Result<ShellRole, ShellClassifyError> {
-    let props = |source| ShellClassifyError::Props { shell, source };
     let Some(role) = role_walk_set(&mut [certificate], crate::validate::PLUS_V_SIGN).pop() else {
         unreachable!("a role walk over one member reads one role")
     };
+    shell_role_of_walk(shell, role)
+}
+
+/// A role walk's answer for `shell`, as a shell's role or its refusal.
+fn shell_role_of_walk(
+    shell: ShellKey,
+    role: Result<ShellRole, RoleWalkRefusal>,
+) -> Result<ShellRole, ShellClassifyError> {
+    let props = |source| ShellClassifyError::Props { shell, source };
     match role {
         Ok(role) => Ok(role),
         Err(RoleWalkRefusal::Refused(source)) => Err(props(source)),
@@ -7329,7 +7559,23 @@ pub(crate) enum RoleWalkRefusal {
 ///   walk's refusal of a face it needed (`VolumeUncomputable`);
 /// - point containment's side at infinity (`solid_contain`'s
 ///   `at_infinity_side`): the selection's faces, measured in closed form
-///   only, under its own names (`bool_point_in_solid_infinity`), so its decisions log apart.
+///   only (at a dual, at its base through its lane), under its own names
+///   (`bool_point_in_solid_infinity`), so its decisions log apart.
+///
+/// What the certificate it hands back claims, beside the role:
+///
+/// - at a certifying scalar (`f64`, the probe, `Interval`, `Sym` over
+///   one), the walk the role was read off, whose rounds' interval
+///   re-derivations ([`Round::certify`]) the role's sign was certified
+///   from;
+/// - at a dual, its own round 0 at the dual and nothing more: the role
+///   was read at the base on the body copied out
+///   ([`AtRestPolicy::roles_at_base`]), whose certificate is not kept, so
+///   its enclosure is no evidence for the role. Check 7 at a dual (the
+///   public `_structural` doors) assembles these round-0 parts into the
+///   body certificate it hands on, and reads an unresolved sign's bracket
+///   off them beside the base's refusal: there the two read as one
+///   finding (`work/dualfinish/check-7-at-a-dual-hands-on-its-own-round-zero-beside-roles-read-at-the-base.md`).
 ///
 /// # Errors
 ///
@@ -7373,6 +7619,20 @@ pub(crate) fn role_walk<'b, T: AtRestPolicy>(
 /// refusal. A member the walk runs out on with a face a later round
 /// refused outright reads that refusal ([`RoleWalkRefusal::Refused`]).
 pub(crate) fn role_walk_set<'b, T: AtRestPolicy>(
+    members: &mut [&mut SignCertificate<'b, T>],
+    names: SignNames,
+) -> Vec<Result<ShellRole, RoleWalkRefusal>> {
+    match members_at_base(members, names) {
+        Some(read) => read,
+        None => own_role_walk_set(members, names),
+    }
+}
+
+/// [`role_walk_set`] at the members' own scalar, never at its base: the
+/// walk of their sums, certified through the scalar's own lane. Its
+/// callers are [`role_walk_set`], and the rows that ask whether a dual's
+/// own walk would decide a body its base reads.
+pub(crate) fn own_role_walk_set<'b, T: AtRestPolicy>(
     members: &mut [&mut SignCertificate<'b, T>],
     names: SignNames,
 ) -> Vec<Result<ShellRole, RoleWalkRefusal>> {
@@ -7434,6 +7694,153 @@ pub(crate) fn role_walk_set<'b, T: AtRestPolicy>(
             })
         })
         .collect()
+}
+
+/// **The roles of `selections` read at the base of a dual** (the dual
+/// arm of [`AtRestPolicy::roles_at_base`]): `body` copied out
+/// ([`crate::copy_out::copied_out`]), each selection's faces read there
+/// from round 0 through the base's quadrature lane under the kernel's
+/// budget, and walked as one set, so each role or refusal is the base's
+/// and nothing of the base's certificates is kept. Where the base
+/// refuses the copy, every selection refuses with the copy's reason
+/// ([`MassPropsError::BaseUncopied`]): at a dual no copy is no role.
+///
+/// Every selection reads the whole body's copy, so each role read at a
+/// dual re-certifies every edge and chart row of its body for one sign;
+/// nothing memoises the copy across a Boolean's selections. The switch
+/// (`work/boxfinish/a-replay-finish-admits-a-body-the-builds-own-finish-refuses.md`)
+/// removes that: one copy per finish, read by the base's own passes.
+///
+/// A base refusal of the walk reaches a dual's role through the reader
+/// (a curved face whose half-edges carry no pcurve cache, which the base's
+/// quadrature refuses), but no body built through a door is known to
+/// reach it: `f64` signs every needle, tiny cube and incoherently
+/// oriented needle tried, a body it cannot sign (a pending or NaN surface)
+/// does not copy out, and a tilted split of a drum, which would leave a
+/// quadrature face, refuses at both scalars.
+fn base_roles<T>(
+    body: &Body<T>,
+    selections: &[&[FaceKey]],
+    band: Band,
+    tol: Tol,
+    names: SignNames,
+) -> Vec<Result<ShellRole, RoleWalkRefusal>>
+where
+    T: AtRestPolicy,
+    T::Value: AtRestPolicy,
+{
+    let base = match crate::copy_out::copied_out(body, tol) {
+        Ok(base) => base,
+        Err(source) => {
+            return selections
+                .iter()
+                .map(|_| {
+                    Err(RoleWalkRefusal::Refused(MassPropsError::BaseUncopied {
+                        source: Box::new(source.clone()),
+                    }))
+                })
+                .collect();
+        }
+    };
+    let mut rebuilt: Vec<Result<SignCertificate<'_, T::Value>, MassPropsError>> = selections
+        .iter()
+        .map(|faces| {
+            SignCertificate::at_round_zero(
+                &base,
+                faces,
+                band,
+                tol,
+                <T::Value as AtRestPolicy>::quad_lane(),
+                FaceWalk::Mapped,
+                Budget::KERNEL,
+            )
+        })
+        .collect();
+    let walked = {
+        let mut walking: Vec<&mut SignCertificate<'_, T::Value>> =
+            rebuilt.iter_mut().filter_map(|r| r.as_mut().ok()).collect();
+        role_walk_set(&mut walking, names)
+    };
+    let mut walked = walked.into_iter();
+    rebuilt
+        .into_iter()
+        .map(|member| match member {
+            Ok(_) => {
+                let Some(role) = walked.next() else {
+                    unreachable!("a sign walk reads every member it is handed")
+                };
+                role
+            }
+            Err(source) => Err(RoleWalkRefusal::Refused(source)),
+        })
+        .collect()
+}
+
+/// [`AtRestPolicy::roles_at_base`] of certificates already read: their
+/// one body and their faces. `None` where their scalar reads its own.
+/// Members on two bodies refuse [`MassPropsError::Corrupt`], every one,
+/// before any copy or walk: the base reads one body's copy, and another
+/// body's face keys need not name faces of it.
+fn members_at_base<T: AtRestPolicy>(
+    members: &[&mut SignCertificate<'_, T>],
+    names: SignNames,
+) -> Option<Vec<Result<ShellRole, RoleWalkRefusal>>> {
+    if !T::reads_roles_at_base(crate::lane_seal::Token(())) {
+        return None;
+    }
+    let first = members.first()?;
+    if members.iter().any(|m| !core::ptr::eq(m.body, first.body)) {
+        return Some(
+            members
+                .iter()
+                .map(|_| {
+                    Err(RoleWalkRefusal::Refused(MassPropsError::Corrupt {
+                        what: "a role walk's members on two bodies",
+                    }))
+                })
+                .collect(),
+        );
+    }
+    let faces: Vec<Vec<FaceKey>> = members
+        .iter()
+        .map(|m| m.runs.iter().map(|run| run.face).collect())
+        .collect();
+    let selections: Vec<&[FaceKey]> = faces.iter().map(Vec::as_slice).collect();
+    let crate::lane_seal::BaseRoles(read) = T::roles_at_base(
+        crate::lane_seal::Token(()),
+        first.body,
+        &selections,
+        first.band,
+        first.tol,
+        names,
+    )?;
+    Some(read)
+}
+
+/// **The role of `faces`, read before any round of it at `body`'s
+/// scalar** where that scalar reads its roles at its base
+/// ([`AtRestPolicy::roles_at_base`]), so a face the scalar's own round 0
+/// refuses does not stand between a dual and its base's read. `None`
+/// where the scalar reads its own.
+pub(crate) fn role_at_base<T: AtRestPolicy>(
+    body: &Body<T>,
+    faces: &[FaceKey],
+    band: Band,
+    tol: Tol,
+    names: SignNames,
+) -> Option<Result<ShellRole, RoleWalkRefusal>> {
+    let crate::lane_seal::BaseRoles(mut read) = T::roles_at_base(
+        crate::lane_seal::Token(()),
+        body,
+        &[faces],
+        band,
+        tol,
+        names,
+    )?;
+    let (Some(role), true) = (read.pop(), read.is_empty()) else {
+        unreachable!("the base reads one role per selection it is handed")
+    };
+    Some(role)
 }
 
 /// The refusal of a shell whose bracket `[lo, hi]` classified to neither
@@ -7549,7 +7956,7 @@ pub struct QuadLane<T: geom_core::Certifies> {
     cut_face_rounds: fn(
         &Body<T>,
         &Surface<T>,
-        bool,
+        geom_brep::FaceSense,
         &[FlatLoop<T>],
         Band,
         Tol,
@@ -7562,7 +7969,7 @@ pub struct QuadLane<T: geom_core::Certifies> {
     cut_face_cells: fn(
         &Body<T>,
         &Surface<T>,
-        bool,
+        geom_brep::FaceSense,
         &[FlatLoop<T>],
         Band,
         Tol,
@@ -7581,12 +7988,16 @@ pub struct QuadLane<T: geom_core::Certifies> {
     /// A value of the walk's scalar as the interval holding it —
     /// `Interval::from_certified` (`wiring_rows` pins the pointer).
     lift: fn(T) -> Interval,
-    /// A carrier at the walk's scalar as the interval carrier holding
-    /// it, each scalar through [`lift`](Self::lift)'s crossing as the
-    /// sealed lift it is ([`geom_core::lift::Certified`]), which a
-    /// spiric's ring crosses with — `quad_lane::lift_carrier`
-    /// (`wiring_rows` pins the pointer).
-    lift_carrier: fn(&geom::Curve3<T>) -> geom::Curve3<Interval>,
+    /// A loop edge at the walk's scalar read as each number's bracket, by
+    /// one read of the whole record
+    /// ([`geom_core::scalar_map::Reads::read_brackets`]), a spiric's ring
+    /// read with it — `quad_lane::certified_edge` (`wiring_rows` pins the
+    /// pointer).
+    lift_edge: fn(&LoopEdge<T>) -> LoopEdge<Interval>,
+    /// A traversed carrier and its span read the same way, by one read of
+    /// the pair — `quad_lane::certified_traversed` (`wiring_rows` pins the
+    /// pointer).
+    lift_traversed: fn(&geom::Curve3<T>, (T, T)) -> (geom::Curve3<Interval>, (Interval, Interval)),
     /// The side a cylinder or sphere face's loops encode where no
     /// closed form reads them — `quad_lane::material_sign`
     /// (`wiring_rows` pins the pointer).
@@ -7599,6 +8010,8 @@ pub struct QuadLane<T: geom_core::Certifies> {
     ) -> Result<geom_brep::props::MaterialSign, PropsError>,
 }
 
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: QuadLane::certified, the
+// certification right the lane value stands for
 impl<T: geom_core::Certifies + geom_core::CertifiedBounds> QuadLane<T> {
     /// The certified quadrature — the whole inventory of this door, and
     /// the only constructor there is. Its body is
@@ -7614,7 +8027,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> QuadLane<T> {
             cut_face_cells: quad_lane::cut_face_cells::<T>,
             closed_form: quad_lane::closed_form::<T>,
             lift: Interval::from_certified::<T>,
-            lift_carrier: quad_lane::lift_carrier::<T>,
+            lift_edge: quad_lane::certified_edge::<T>,
+            lift_traversed: quad_lane::certified_traversed::<T>,
             material_sign: quad_lane::material_sign::<T>,
         }
     }
@@ -7626,9 +8040,19 @@ impl<T: geom_core::Certifies> QuadLane<T> {
         (self.lift)(x)
     }
 
-    /// A carrier of the walk's scalar as the interval carrier holding it.
-    pub(crate) fn lift_carrier(self, c: &geom::Curve3<T>) -> geom::Curve3<Interval> {
-        (self.lift_carrier)(c)
+    /// A loop edge of the walk's scalar as the interval edge holding it.
+    pub(crate) fn lift_edge(self, e: &LoopEdge<T>) -> LoopEdge<Interval> {
+        (self.lift_edge)(e)
+    }
+
+    /// A traversed carrier and its span of the walk's scalar as the
+    /// interval pair holding them.
+    pub(crate) fn lift_traversed(
+        self,
+        carrier: &geom::Curve3<T>,
+        span: (T, T),
+    ) -> (geom::Curve3<Interval>, (Interval, Interval)) {
+        (self.lift_traversed)(carrier, span)
     }
 }
 
@@ -7650,7 +8074,7 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         self,
         body: &Body<T>,
         surface: &Surface<T>,
-        same_sense: bool,
+        same_sense: geom_brep::FaceSense,
         loops: &[FlatLoop<T>],
         band: Band,
         tol: Tol,
@@ -7666,7 +8090,7 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         self,
         body: &Body<T>,
         surface: &Surface<T>,
-        same_sense: bool,
+        same_sense: geom_brep::FaceSense,
         loops: &[FlatLoop<T>],
         band: Band,
         tol: Tol,
@@ -7724,7 +8148,7 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         self,
         body: &Body<T>,
         surface: &Surface<T>,
-        same_sense: bool,
+        same_sense: geom_brep::FaceSense,
         loops: &[FlatLoop<T>],
         band: Band,
         tol: Tol,
@@ -7741,7 +8165,7 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         self,
         body: &Body<T>,
         surface: &Surface<T>,
-        same_sense: bool,
+        same_sense: geom_brep::FaceSense,
         loops: &[FlatLoop<T>],
         band: Band,
         tol: Tol,
@@ -7804,7 +8228,7 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         self,
         _body: &Body<T>,
         _surface: &Surface<T>,
-        _same_sense: bool,
+        _same_sense: geom_brep::FaceSense,
         _loops: &[FlatLoop<T>],
         _band: Band,
         _tol: Tol,
@@ -7819,7 +8243,7 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         self,
         _body: &Body<T>,
         _surface: &Surface<T>,
-        _same_sense: bool,
+        _same_sense: geom_brep::FaceSense,
         _loops: &[FlatLoop<T>],
         _band: Band,
         _tol: Tol,
@@ -7907,6 +8331,8 @@ pub struct ShellDoor<T: geom_core::Certifies + AtRestPolicy> {
     open: fn(&T::Finished, T, &[FaceKey], Tol) -> Result<Shelled<T>, ShellError<T>>,
 }
 
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: ShellDoor's constructor,
+// QuadLane::certified's header for the same reason; reads no bracket
 impl<T: CertifiedPolicy + geom_core::CertifiedBounds> ShellDoor<T> {
     /// The certified hollowing door — the whole inventory of this
     /// door, and the only constructor there is. Its body is
@@ -8012,6 +8438,7 @@ mod wiring_rows {
     /// `quad_lane::cut_face_rounds`, `quad_lane::closed_form` and
     /// `quad_lane::material_sign`;
     /// otherwise the name of the field that moved.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
     fn holds_the_certified_quadrature<T: geom_core::Certifies + geom_core::CertifiedBounds>()
     -> Result<(), &'static str> {
         if !std::ptr::fn_addr_eq(
@@ -8039,10 +8466,16 @@ mod wiring_rows {
             return Err("lift is not `Interval::from_certified`");
         }
         if !std::ptr::fn_addr_eq(
-            QuadLane::<T>::certified().lift_carrier,
-            quad_lane::lift_carrier::<T> as fn(_) -> _,
+            QuadLane::<T>::certified().lift_edge,
+            quad_lane::certified_edge::<T> as fn(_) -> _,
         ) {
-            return Err("lift_carrier is not `quad_lane::lift_carrier`");
+            return Err("lift_edge is not `quad_lane::certified_edge`");
+        }
+        if !std::ptr::fn_addr_eq(
+            QuadLane::<T>::certified().lift_traversed,
+            quad_lane::certified_traversed::<T> as fn(_, _) -> _,
+        ) {
+            return Err("lift_traversed is not `quad_lane::certified_traversed`");
         }
         if !std::ptr::fn_addr_eq(
             QuadLane::<T>::certified().material_sign,
@@ -8055,6 +8488,7 @@ mod wiring_rows {
 
     /// `Ok(())` when the shell door holds `shell_open`; otherwise the
     /// name of the field that moved.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
     fn holds_the_certified_shell_door<
         T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
     >() -> Result<(), &'static str> {
@@ -8187,29 +8621,16 @@ mod wiring_rows {
 /// so it belongs to the scalars with certification rights (`f64`,
 /// the telemetry probe, the interval scalar, and the symbolic tier
 /// over any of them), whose impls here
-/// delegate to the validation doors verbatim. At a
-/// [`Dual`](geom_core::Dual) the gate is **structurally absent**:
-/// its finished type is [`crate::Replay`], which passed tier 2 alone
-/// and carries no verdict, so nothing that reads a verdict accepts a
-/// dual's body (`[topology.tiers]`). What makes the
-/// absence sound is the PAIRING OBLIGATION: a dual evaluation rides
-/// BESIDE a base-scalar evaluation of the same recipe, whose value
-/// channel is bit-identical (the dual contract) and which these same
-/// gates validate. Nothing in the type system enforces that pairing
-/// at the public doors today; the E4/E5 report enforces it where a
-/// dual's numbers are read, binding each pass to the validated base
-/// build by build identity (DL3). That is sound because
-/// a dual evaluation's value channel is bit-identical to the base
-/// scalar's run of the same recipe (the dual contract), which the
-/// base-scalar evaluation it rides beside already validates;
-/// re-validating the same bits through the dual's refusing
-/// certification arms adds no information. Asking a dual to
-/// validate IS asking it to certify, and a dual never certifies
-/// (DL1).
+/// delegate to the validation doors verbatim. A
+/// [`Dual`](geom_core::Dual) certifies nothing (DL1) and no body at a
+/// dual is finished: its finish copies the body's base values out as a
+/// body at the base scalar and runs the base scalar's own gates on that
+/// copy, and its finished type is the pair ([`crate::OverBase`]), the
+/// base's finished body beside the dual body it was copied from. Every
+/// verdict a reader takes is the base's.
 ///
 /// This is a compile-time, per-scalar policy — never a runtime flag,
-/// and never a swallowed per-face error: the dual arm does not run
-/// validation and discard refusals, it runs nothing. The validation
+/// and never a swallowed per-face error. The validation
 /// doors themselves keep their meaning at every scalar their own
 /// bounds admit; this trait only decides which scalars'
 /// evaluation-service gates consult them.
@@ -8413,11 +8834,47 @@ pub trait AtRestPolicy:
     /// sign read at the scalar is certified through, whatever lane its
     /// door measured with ([`Round::certify`]): no door hands one in. A
     /// dual's holder has no values, so `None` is the only answer its type
-    /// has, and its roles are read off the walk's sums against their
-    /// stated rounding ([`certify_role`]). As a measuring lane a door may
+    /// has, and its roles are read at its base
+    /// ([`AtRestPolicy::roles_at_base`]). As a measuring lane a door may
     /// pass it or `None` (closed forms only); certification rights, as
     /// [`AtRestPolicy::shell_door`].
     fn quad_lane() -> Option<Self::QuadLane>;
+
+    /// Whether this scalar reads its roles at its base
+    /// ([`Self::roles_at_base`] answers `Some`), asked before a set of
+    /// certificates is handed over, so their bodies are checked first.
+    #[doc(hidden)]
+    fn reads_roles_at_base(seal: crate::lane_seal::Token) -> bool {
+        let _ = seal;
+        false
+    }
+
+    /// **The roles of `selections` of `body` read at this scalar's
+    /// base**, one per selection in their order: `None` where the
+    /// scalar's own role read is its base's. At a dual, whose lane holds
+    /// no values, a role is its base's read and never its own: `body` is
+    /// copied out and the selections walked there through the base's lane
+    /// (`base_roles`), a selection resting on certifying arithmetic at the
+    /// value scalar (geom-core README, DL5.3); where the base refuses the
+    /// copy, every selection refuses [`MassPropsError::BaseUncopied`].
+    /// Sealed by its token, so the crate's role reader is its one caller:
+    /// a shell's volume ([`shell_volume_role`]) and point containment's
+    /// side at infinity ask it before any round is read at the dual, and
+    /// a walk of certificates already read ([`role_walk_set`]: check 7, a
+    /// shell classification, a certificate's continuation) asks it with
+    /// their faces.
+    #[doc(hidden)]
+    fn roles_at_base(
+        seal: crate::lane_seal::Token,
+        body: &Body<Self>,
+        selections: &[&[FaceKey]],
+        band: Band,
+        tol: Tol,
+        names: SignNames,
+    ) -> Option<crate::lane_seal::BaseRoles> {
+        let _ = (seal, body, selections, band, tol, names);
+        None
+    }
 
     /// What this scalar holds [`AtRestPolicy::region_lane`]'s lane as: the
     /// lane where the scalar certifies, [`geom_core::NoLane`] at a dual.
@@ -8469,8 +8926,9 @@ pub trait AtRestPolicy:
     /// **This scalar's finished body** (`[topology.tiers]`): what
     /// [`AtRestPolicy::finish`] constructs and every door that returns a
     /// body returns. [`crate::AtRestBody`] at the scalars with
-    /// certification rights; [`crate::Replay`] at a dual, which carries
-    /// no verdict (DUAL-DESIGN DL3).
+    /// certification rights; at a dual the pair ([`crate::OverBase`]):
+    /// the base scalar's finished body beside the dual body it was copied
+    /// out of (DUAL-DESIGN DL3).
     type Finished: crate::FinishedBody<Scalar = Self>;
 
     /// **The one place a body's verdict is derived**: its pcurve rows
@@ -8491,7 +8949,8 @@ pub trait AtRestPolicy:
 
     /// **The verdict of a completed body**: tier 3, whose first act is
     /// tiers 1 and 2, with the verdict kept beside the body, at a
-    /// certifying scalar; tier 2 alone at a dual. Reached only through
+    /// certifying scalar; at a dual the base scalar's own finish of the
+    /// body copied out ([`crate::OverBase`]). Reached only through
     /// [`AtRestPolicy::finish`] and [`AtRestPolicy::leaf`], whose
     /// completion is the one constructor of its argument.
     ///
@@ -8510,11 +8969,11 @@ pub trait AtRestPolicy:
     /// and derived otherwise, then the census as the deciding operation,
     /// recording each touch between two arrivals on the finished body and
     /// handing back what it reports besides. Nothing the census finds
-    /// refuses. At a dual, tier 2 alone and no census.
+    /// refuses. At a dual, the base's gate over the graft copied out.
     ///
     /// # Errors
     ///
-    /// [`crate::NotFinished`]: tier 3's findings (tier 2's at a dual).
+    /// [`crate::NotFinished`]: tier 3's findings.
     /// The graft's rows are completed first, as [`AtRestPolicy::finish`]
     /// completes a body's, then [`AtRestPolicy::finish_assembled_completed`].
     fn finish_assembled(
@@ -8538,9 +8997,10 @@ pub trait AtRestPolicy:
 
     /// **This scalar's leaf** ([`crate::LeafBody`]): what a sweep door
     /// (extrude, revolve, loft, sweep) returns, and what an evaluator
-    /// holds between doors. [`Self::Finished`] at `f64`, `Probe` and a
-    /// dual; [`crate::Replay`], tier 2 alone, at the box scalars
-    /// (`Interval`, `Sym`). See [`AtRestPolicy::leaf`].
+    /// holds between doors. [`Self::Finished`] at `f64` and `Probe`;
+    /// [`crate::Replay`], tier 2 alone, at the box scalars
+    /// (`Interval`, `Sym`); at a dual the base's leaf beside the dual
+    /// body ([`crate::OverBase`]). See [`AtRestPolicy::leaf`].
     type Leaf: crate::LeafBody<Scalar = Self>;
 
     /// **Whether [`AtRestPolicy::take`] finishes a leaf**, and so logs the
@@ -8548,8 +9008,8 @@ pub trait AtRestPolicy:
     /// (`Interval`, `Sym`), whose leaf is tier 2 alone (a sweep's leaf
     /// finished at each take, a `⊔`'s gate run once per value and its
     /// record relogged at each take, [`crate::Replay`]); `false` at `f64`
-    /// and `Probe`, whose taker relogs the leaf's held finish, and at a
-    /// dual, whose taker runs nothing. A move's session-box ask
+    /// and `Probe`, whose taker relogs the leaf's held finish; the base
+    /// scalar's at a dual, whose taker is the base's. A move's session-box ask
     /// ([`crate::Replay::moved_by`]) is held off the moving node's verdict
     /// log only where the taker logs the box of the same image, so both
     /// lanes log it once; elsewhere the move logs it itself.
@@ -8589,7 +9049,8 @@ pub trait AtRestPolicy:
     /// kept on the body, and the taker door relogs them where it takes
     /// the body (`docs/predicate-dimension-audit.md` F34). So both lanes
     /// log tier 3 at the taker, once, and the `f64` witness's verdict
-    /// vector is the box leaf's. At a dual it is the finish.
+    /// vector is the box leaf's. At a dual it is the base's leaf of the
+    /// body copied out.
     ///
     /// It retires when the box scalars' tier 3 reads what the box
     /// studies build: the rows
@@ -8654,21 +9115,24 @@ pub trait AtRestPolicy:
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished>;
 
     /// **`leaf` as the finished body it is**, where the switch finishes
-    /// a leaf where it is built (`f64`, `Probe`, a dual); `None` at the
-    /// box scalars, whose leaf is tier 2 alone.
+    /// a leaf where it is built (`f64`, `Probe`); `None` at the box
+    /// scalars, whose leaf is tier 2 alone, and at a dual, whose leaf and
+    /// finished body are two pairs.
     fn leaf_as_finished(leaf: &Self::Leaf) -> Option<&Self::Finished>;
 
     /// **The one taker door** ([`crate::take`]): `leaf` as the finished
     /// body a door that takes finished bodies takes. At `f64` and `Probe`
     /// the same `Arc`, its held finish record relogged
-    /// ([`AtRestPolicy::leaf`]); at a dual the same `Arc`; at the box
+    /// ([`AtRestPolicy::leaf`]); at a dual the base's taker on the base's
+    /// leaf, beside the same dual body; at the box
     /// scalars a sweep's leaf finished here and logged, and a `⊔`'s leaf
     /// through its gate's one run per value, that run's record relogged
     /// here at every take ([`crate::Replay`]).
     ///
     /// # Errors
     ///
-    /// [`crate::NotFinished`]: the finish's findings, at the box scalars.
+    /// [`crate::NotFinished`]: the finish's findings, where the taker
+    /// finishes.
     fn take(
         leaf: &std::sync::Arc<Self::Leaf>,
         tol: Tol,
@@ -8691,9 +9155,8 @@ pub trait AtRestPolicy:
     /// **The tier-3′ census over a finished body and its contact
     /// records**: [`crate::AtRestBody::validate_pseudomanifold`]'s
     /// findings, which pays the census alone, at the scalars with
-    /// certification rights. A replay carries no verdict for a census to
-    /// extend, so at a dual it finds nothing, as [`AtRestPolicy::flush_at_rest`]
-    /// finds nothing there (DUAL-DESIGN DL3).
+    /// certification rights; at a dual the base's, over the base body
+    /// beside the dual one.
     fn census_at_rest(
         body: &Self::Finished,
         contacts: &ContactRecords,
@@ -8703,11 +9166,13 @@ pub trait AtRestPolicy:
     /// The flush pairs between the groups `group` partitions a body at
     /// rest into ([`crate::census::flush_at_rest`]), through this
     /// scalar's region doors, at the scalars that run the at-rest gate;
-    /// nothing where the gate does not run.
+    /// at a dual the base's, on the body copied out, or the copy's
+    /// refusal as its finding.
     fn flush_at_rest(
         body: &Body<Self>,
         group: &dyn Fn(crate::SolidKey) -> Option<u32>,
         band: Band,
+        tol: Tol,
     ) -> crate::FlushAtRest;
 }
 
@@ -8728,6 +9193,70 @@ impl<T> CertifiedPolicy for T where
     T: geom_core::Certifies
         + AtRestPolicy<QuadLane = QuadLane<T>, RegionLane = crate::RegionLane<T>>
 {
+}
+
+/// **The certifying scalars' finish and census** (`f64`, `Probe`,
+/// `Interval`, `Sym`): tier 3 kept beside the body, a `⊔`'s gate, the
+/// census alone and the flush pairs, through the scalar's own region
+/// door. Each of those arms' methods is one call here.
+mod certifying {
+    use super::{Band, Body, CertifiedPolicy, Tol, ValidationError};
+    use crate::AtRestBody;
+
+    /// [`super::AtRestPolicy::finish_completed`].
+    // bounds: at-rest — 2026-09-02, the certified at-rest validator: reads no bracket, and carries
+    // the bound to call the validator's door
+    pub(super) fn finish<T>(
+        built: crate::Built<T>,
+        tol: Tol,
+    ) -> Result<AtRestBody<T>, crate::NotFinished>
+    where
+        T: CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::CertifiedBounds,
+    {
+        AtRestBody::validate(built, tol).map_err(crate::NotFinished::new)
+    }
+
+    /// [`super::AtRestPolicy::finish_assembled_completed`].
+    // bounds: at-rest — 2026-09-02, the certified at-rest validator: reads no bracket, and carries
+    // the bound to call the validator's door
+    pub(super) fn finish_assembled<T>(
+        assembled: crate::CompletedAssembled<T>,
+        tol: Tol,
+    ) -> Result<crate::Censused<T>, crate::NotFinished>
+    where
+        T: CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::CertifiedBounds,
+    {
+        AtRestBody::validate_assembled(assembled.into_assembled(), tol)
+            .map_err(crate::NotFinished::new)
+    }
+
+    /// [`super::AtRestPolicy::census_at_rest`].
+    // bounds: at-rest — 2026-09-02, the certified at-rest validator: reads no bracket, and carries
+    // the bound to call the validator's door
+    pub(super) fn census<T>(
+        body: &AtRestBody<T>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        contacts: &crate::ContactRecords,
+        tol: Tol,
+    ) -> Vec<ValidationError>
+    where
+        T: CertifiedPolicy + geom_core::CertifiedBounds,
+    {
+        body.validate_pseudomanifold(contacts, tol)
+            .err()
+            .unwrap_or_default()
+    }
+
+    /// [`super::AtRestPolicy::flush_at_rest`].
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: reads no bracket, and carries the
+    // bound to call the census's BVH pre-filter
+    pub(super) fn flush<T: super::AtRestPolicy + geom_core::Bounds>(
+        body: &Body<T>,
+        group: &dyn Fn(crate::SolidKey) -> Option<u32>,
+        band: Band,
+    ) -> crate::FlushAtRest {
+        crate::census::flush_at_rest(body, group, band, T::region_lane())
+    }
 }
 
 impl AtRestPolicy for f64 {
@@ -8824,64 +9353,32 @@ impl AtRestPolicy for f64 {
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
-        crate::AtRestBody::validate(crate::Built::completed(body, records), tol)
-            .map_err(crate::NotFinished::new)
+        certifying::finish(crate::Built::completed(body, records), tol)
     }
 
     fn finish_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
-        crate::AtRestBody::validate_assembled(assembled.into_assembled(), tol)
-            .map_err(crate::NotFinished::new)
+        certifying::finish_assembled(assembled, tol)
     }
     type Leaf = crate::AtRestBody<Self>;
     const TAKE_FINISHES: bool = false;
 
-    /// The finish, its decisions held off this node's verdict log and
-    /// kept on the body for the taker to relog
-    /// (`docs/predicate-dimension-audit.md` F34). A refusal has no
-    /// taker: its record is relogged here, so the failure carries what
-    /// its frame recorded on the way to it.
+    /// The switch's held arm ([`crate::finish::held_leaf`]).
     fn leaf_completed(
         body: crate::Completed<Self>,
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Leaf, crate::NotFinished> {
-        let scope = geom_core::k_stats::Bracket::open();
-        let finished = Self::finish_completed(body, records, tol);
-        let record = scope.finish();
-        match finished {
-            Ok(body) => Ok(body.holding(record)),
-            Err(refused) => {
-                geom_core::k_stats::relog(&record);
-                Err(refused)
-            }
-        }
+        crate::finish::held_leaf::completed(|| Self::finish_completed(body, records, tol))
     }
 
     fn leaf_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        let scope = geom_core::k_stats::Bracket::open();
-        let finished = Self::finish_assembled_completed(assembled, tol);
-        let record = scope.finish();
-        match finished {
-            Ok(censused) => {
-                let body = std::sync::Arc::new(censused.body.holding(record));
-                Ok(crate::CensusedLeaf::Finished {
-                    leaf: std::sync::Arc::clone(&body),
-                    body,
-                    rows: censused.rows,
-                    findings: censused.findings,
-                })
-            }
-            Err(refused) => {
-                geom_core::k_stats::relog(&record);
-                Err(refused)
-            }
-        }
+        crate::finish::held_leaf::assembled(assembled, tol)
     }
 
     fn leaf_as_finished(leaf: &Self::Leaf) -> Option<&Self::Finished> {
@@ -8892,8 +9389,7 @@ impl AtRestPolicy for f64 {
         leaf: &std::sync::Arc<Self::Leaf>,
         _tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
-        leaf.relog_held();
-        Ok(std::sync::Arc::clone(leaf))
+        crate::finish::held_leaf::take(leaf)
     }
 
     fn census_at_rest(
@@ -8901,17 +9397,16 @@ impl AtRestPolicy for f64 {
         contacts: &ContactRecords,
         tol: Tol,
     ) -> Vec<ValidationError> {
-        body.validate_pseudomanifold(contacts, tol)
-            .err()
-            .unwrap_or_default()
+        certifying::census(body, contacts, tol)
     }
 
     fn flush_at_rest(
         body: &Body<Self>,
         group: &dyn Fn(crate::SolidKey) -> Option<u32>,
         band: Band,
+        _tol: Tol,
     ) -> crate::FlushAtRest {
-        crate::census::flush_at_rest(body, group, band, Self::region_lane())
+        certifying::flush(body, group, band)
     }
 }
 
@@ -9016,64 +9511,32 @@ impl AtRestPolicy for geom_core::Probe {
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
-        crate::AtRestBody::validate(crate::Built::completed(body, records), tol)
-            .map_err(crate::NotFinished::new)
+        certifying::finish(crate::Built::completed(body, records), tol)
     }
 
     fn finish_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
-        crate::AtRestBody::validate_assembled(assembled.into_assembled(), tol)
-            .map_err(crate::NotFinished::new)
+        certifying::finish_assembled(assembled, tol)
     }
     type Leaf = crate::AtRestBody<Self>;
     const TAKE_FINISHES: bool = false;
 
-    /// The finish, its decisions held off this node's verdict log and
-    /// kept on the body for the taker to relog
-    /// (`docs/predicate-dimension-audit.md` F34). A refusal has no
-    /// taker: its record is relogged here, so the failure carries what
-    /// its frame recorded on the way to it.
+    /// The switch's held arm ([`crate::finish::held_leaf`]).
     fn leaf_completed(
         body: crate::Completed<Self>,
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Leaf, crate::NotFinished> {
-        let scope = geom_core::k_stats::Bracket::open();
-        let finished = Self::finish_completed(body, records, tol);
-        let record = scope.finish();
-        match finished {
-            Ok(body) => Ok(body.holding(record)),
-            Err(refused) => {
-                geom_core::k_stats::relog(&record);
-                Err(refused)
-            }
-        }
+        crate::finish::held_leaf::completed(|| Self::finish_completed(body, records, tol))
     }
 
     fn leaf_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        let scope = geom_core::k_stats::Bracket::open();
-        let finished = Self::finish_assembled_completed(assembled, tol);
-        let record = scope.finish();
-        match finished {
-            Ok(censused) => {
-                let body = std::sync::Arc::new(censused.body.holding(record));
-                Ok(crate::CensusedLeaf::Finished {
-                    leaf: std::sync::Arc::clone(&body),
-                    body,
-                    rows: censused.rows,
-                    findings: censused.findings,
-                })
-            }
-            Err(refused) => {
-                geom_core::k_stats::relog(&record);
-                Err(refused)
-            }
-        }
+        crate::finish::held_leaf::assembled(assembled, tol)
     }
 
     fn leaf_as_finished(leaf: &Self::Leaf) -> Option<&Self::Finished> {
@@ -9084,8 +9547,7 @@ impl AtRestPolicy for geom_core::Probe {
         leaf: &std::sync::Arc<Self::Leaf>,
         _tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
-        leaf.relog_held();
-        Ok(std::sync::Arc::clone(leaf))
+        crate::finish::held_leaf::take(leaf)
     }
 
     fn census_at_rest(
@@ -9093,17 +9555,16 @@ impl AtRestPolicy for geom_core::Probe {
         contacts: &ContactRecords,
         tol: Tol,
     ) -> Vec<ValidationError> {
-        body.validate_pseudomanifold(contacts, tol)
-            .err()
-            .unwrap_or_default()
+        certifying::census(body, contacts, tol)
     }
 
     fn flush_at_rest(
         body: &Body<Self>,
         group: &dyn Fn(crate::SolidKey) -> Option<u32>,
         band: Band,
+        _tol: Tol,
     ) -> crate::FlushAtRest {
-        crate::census::flush_at_rest(body, group, band, Self::region_lane())
+        certifying::flush(body, group, band)
     }
 }
 
@@ -9207,16 +9668,14 @@ impl AtRestPolicy for geom_core::interval::Interval {
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
-        crate::AtRestBody::validate(crate::Built::completed(body, records), tol)
-            .map_err(crate::NotFinished::new)
+        certifying::finish(crate::Built::completed(body, records), tol)
     }
 
     fn finish_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
-        crate::AtRestBody::validate_assembled(assembled.into_assembled(), tol)
-            .map_err(crate::NotFinished::new)
+        certifying::finish_assembled(assembled, tol)
     }
     /// The switch's box-scalar arm ([`AtRestPolicy::leaf`]).
     type Leaf = crate::Replay<Self>;
@@ -9260,25 +9719,28 @@ impl AtRestPolicy for geom_core::interval::Interval {
         contacts: &ContactRecords,
         tol: Tol,
     ) -> Vec<ValidationError> {
-        body.validate_pseudomanifold(contacts, tol)
-            .err()
-            .unwrap_or_default()
+        certifying::census(body, contacts, tol)
     }
 
     fn flush_at_rest(
         body: &Body<Self>,
         group: &dyn Fn(crate::SolidKey) -> Option<u32>,
         band: Band,
+        _tol: Tol,
     ) -> crate::FlushAtRest {
-        crate::census::flush_at_rest(body, group, band, Self::region_lane())
+        certifying::flush(body, group, band)
     }
 }
 
-/// **The symbolic tier over a certifying scalar**: the gates are the
-/// base scalar's, run at `Sym<T>`. A leaf the driver certifies is
-/// validated at rest exactly as it was before the tier existed —
-/// demoting to the dual's replay here would quietly drop the validator
-/// from the one replay that certifies.
+/// **The symbolic tier over a certifying scalar**: every door is the
+/// base scalar's, run at `Sym<T>`. The tier changes how an
+/// identically-zero margin decides and nothing else, so wrapping a
+/// scalar neither adds a derivation nor demotes a certifying door to an
+/// absent one (the driver's leaf replay would otherwise stop hollowing
+/// the bodies it certifies). A leaf the driver certifies is validated at
+/// rest exactly as it was before the tier existed.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing (SYMCLEAR): the symbolic arm
+// answers where its base scalar's does; asks the base's policy and reads no bracket
 impl<T> AtRestPolicy for geom_core::Sym<T>
 where
     geom_core::Sym<T>: Decide<Value = geom_core::Sym<T>> + geom_core::Bounds,
@@ -9287,18 +9749,13 @@ where
 {
     type OffsetFitLane = geom_brep::OffsetFitLane<Self>;
 
-    /// The fit is derived at `f64` only. The tier changes how a margin
-    /// DECIDES, not which derivations exist, so wrapping a scalar
-    /// cannot add one.
+    /// The fit is derived at `f64` only.
     fn offset_fit_lane() -> Option<Self::OffsetFitLane> {
         None
     }
 
     type FittedLane = geom_brep::FittedLane<Self>;
 
-    /// Every door is the base scalar's, run at `Sym<T>`: the tier
-    /// alters one decision rule inside the scalar, so a `Sym`-wrapped
-    /// certifying scalar still mints and re-derives fitted caches.
     fn fitted_lane() -> Option<Self::FittedLane> {
         Some(geom_brep::FittedLane::certified())
     }
@@ -9345,11 +9802,6 @@ where
 
     type ShellDoor = ShellDoor<Self>;
 
-    /// For the reason [`QuadLane`] gives at the symbolic tier: the
-    /// tier changes how an identically-zero margin decides and
-    /// nothing else, so wrapping a certifying base must not demote a
-    /// certifying door to an absent one — the driver's leaf replay
-    /// would otherwise stop hollowing the bodies it certifies.
     fn shell_door() -> Option<Self::ShellDoor> {
         Some(ShellDoor::certified())
     }
@@ -9368,9 +9820,7 @@ where
 
     type ClearanceLane = crate::ClearanceLane<Self>;
 
-    /// Exactly where the base scalar's engine answers: the tier
-    /// changes how a margin decides, not whether a bracket has
-    /// somewhere to go.
+    /// Exactly where the base scalar's engine answers.
     fn clearance_lane() -> Option<Self::ClearanceLane> {
         T::clearance_lane().map(|_| crate::ClearanceLane::certified())
     }
@@ -9391,16 +9841,14 @@ where
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
-        crate::AtRestBody::validate(crate::Built::completed(body, records), tol)
-            .map_err(crate::NotFinished::new)
+        certifying::finish(crate::Built::completed(body, records), tol)
     }
 
     fn finish_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
-        crate::AtRestBody::validate_assembled(assembled.into_assembled(), tol)
-            .map_err(crate::NotFinished::new)
+        certifying::finish_assembled(assembled, tol)
     }
     /// The switch's box-scalar arm ([`AtRestPolicy::leaf`]).
     type Leaf = crate::Replay<Self>;
@@ -9444,29 +9892,25 @@ where
         contacts: &ContactRecords,
         tol: Tol,
     ) -> Vec<ValidationError> {
-        body.validate_pseudomanifold(contacts, tol)
-            .err()
-            .unwrap_or_default()
+        certifying::census(body, contacts, tol)
     }
 
     fn flush_at_rest(
         body: &Body<Self>,
         group: &dyn Fn(crate::SolidKey) -> Option<u32>,
         band: Band,
+        _tol: Tol,
     ) -> crate::FlushAtRest {
-        crate::census::flush_at_rest(body, group, band, Self::region_lane())
+        certifying::flush(body, group, band)
     }
 }
 
-/// The dual arm: STRUCTURALLY ABSENT — no certifying door is named, so
-/// nothing certifies and no error exists to swallow; the finished body
-/// is a [`crate::Replay`], tier 2 alone, never a claim about the
-/// geometry beyond it (trait docs). The base-scalar evaluation
-/// of the same recipe is where these bits are validated — the DL3
-/// pairing obligation.
-impl<T, D> AtRestPolicy for geom_core::Dual<T, D>
+/// The dual arm: no certifying door is named, so nothing certifies at
+/// the dual (DL1). Every finish, leaf and take copies the body's base
+/// values out and runs the base scalar's own ([`crate::OverBase`]).
+impl<T: AtRestPolicy, D> AtRestPolicy for geom_core::Dual<T, D>
 where
-    geom_core::Dual<T, D>: Decide
+    geom_core::Dual<T, D>: Decide<Value = T>
         + geom_core::TangentTransport
         + geom_brep::ScalarLanes
         + geom_brep::curve_face::StoresCrossing,
@@ -9504,7 +9948,6 @@ where
         None
     }
 
-    /// The arm reads certified enclosures, which a dual does not hold.
     /// The arm reads certified enclosures, which a dual does not hold.
     fn spline_chart_meetings(
         _carrier: &geom::Curve3<Self>,
@@ -9558,6 +10001,23 @@ where
         None
     }
 
+    fn reads_roles_at_base(_: crate::lane_seal::Token) -> bool {
+        true
+    }
+
+    fn roles_at_base(
+        _: crate::lane_seal::Token,
+        body: &Body<Self>,
+        selections: &[&[FaceKey]],
+        band: Band,
+        tol: Tol,
+        names: SignNames,
+    ) -> Option<crate::lane_seal::BaseRoles> {
+        Some(crate::lane_seal::BaseRoles(base_roles(
+            body, selections, band, tol, names,
+        )))
+    }
+
     type RegionLane = geom_core::NoLane;
 
     fn region_lane() -> Option<Self::RegionLane> {
@@ -9576,85 +10036,89 @@ where
         None
     }
 
-    type Finished = crate::Replay<Self>;
+    /// The base's finished body over the dual body's copy
+    /// ([`crate::OverBase`]): no body at a dual is finished.
+    type Finished = crate::OverBase<Self, T::Finished>;
 
-    /// Tier 2 alone: a dual certifies nothing (DL1), so its finished
-    /// body is a replay's, carrying no verdict.
+    /// The completed dual body copied out to the base scalar and
+    /// finished there by the base's own finish.
     fn finish_completed(
         body: crate::Completed<Self>,
         records: crate::ContactRecords,
-        _tol: Tol,
+        tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
-        crate::Replay::of(crate::Built::completed(body, records))
+        crate::over_base::finish_completed(body, records, tol)
     }
 
-    /// Tier 2 alone, holding the records the arrivals carried: a dual
-    /// runs no census, so it records no touch between them.
+    /// The graft copied out and censused by the base's own gate; the
+    /// arrivals' verdicts are derived there.
     fn finish_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
-        _tol: Tol,
+        tol: Tol,
     ) -> Result<crate::Censused<Self>, crate::NotFinished> {
-        let assembled = assembled.into_assembled();
-        let built = crate::Built::of(assembled.body).recording(assembled.carried);
-        Ok(crate::Censused {
-            body: crate::Replay::of(built)?,
-            rows: Vec::new(),
-            findings: Vec::new(),
-        })
+        crate::over_base::finish_assembled_completed(assembled, tol)
     }
 
-    type Leaf = crate::Replay<Self>;
-    const TAKE_FINISHES: bool = false;
+    /// The base's leaf over the dual body's copy.
+    type Leaf = crate::OverBase<Self, T::Leaf>;
+    const TAKE_FINISHES: bool = T::TAKE_FINISHES;
 
     fn leaf_completed(
         body: crate::Completed<Self>,
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Leaf, crate::NotFinished> {
-        Self::finish_completed(body, records, tol)
+        crate::over_base::leaf_completed(body, records, tol)
     }
 
     fn leaf_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        Self::finish_assembled_completed(assembled, tol).map(|censused| {
-            let body = std::sync::Arc::new(censused.body);
-            crate::CensusedLeaf::Finished {
-                leaf: std::sync::Arc::clone(&body),
-                body,
-                rows: censused.rows,
-                findings: censused.findings,
-            }
-        })
+        crate::over_base::leaf_assembled_completed(assembled, tol)
     }
 
-    fn leaf_as_finished(leaf: &Self::Leaf) -> Option<&Self::Finished> {
-        Some(leaf)
+    fn leaf_as_finished(_leaf: &Self::Leaf) -> Option<&Self::Finished> {
+        None
     }
 
-    /// The leaf is the finished body: passed through as it is.
+    /// The base's taker, on the base's leaf.
     fn take(
         leaf: &std::sync::Arc<Self::Leaf>,
-        _tol: Tol,
+        tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
-        Ok(std::sync::Arc::clone(leaf))
+        crate::over_base::take(leaf, tol)
+    }
+
+    fn leaf_census(
+        leaf: &std::sync::Arc<Self::Leaf>,
+        tol: Tol,
+    ) -> Option<Result<crate::LeafCensus<Self>, crate::NotFinished>> {
+        crate::over_base::leaf_census(leaf, tol)
     }
 
     fn census_at_rest(
-        _body: &Self::Finished,
-        _contacts: &ContactRecords,
-        _tol: Tol,
+        body: &Self::Finished,
+        contacts: &ContactRecords,
+        tol: Tol,
     ) -> Vec<ValidationError> {
-        Vec::new()
+        T::census_at_rest(body.base(), contacts, tol)
     }
 
+    /// The base's, on the body copied out.
     fn flush_at_rest(
-        _body: &Body<Self>,
-        _group: &dyn Fn(crate::SolidKey) -> Option<u32>,
-        _band: Band,
+        body: &Body<Self>,
+        group: &dyn Fn(crate::SolidKey) -> Option<u32>,
+        band: Band,
+        tol: Tol,
     ) -> crate::FlushAtRest {
-        crate::FlushAtRest::default()
+        match crate::over_base::copied(body, tol) {
+            Ok(base) => T::flush_at_rest(&base, group, band, tol),
+            Err(refused) => crate::FlushAtRest {
+                findings: refused.into_findings(),
+                ..crate::FlushAtRest::default()
+            },
+        }
     }
 }
 
@@ -9860,11 +10324,15 @@ mod at_rest_policy_tests {
     /// scalar-generic refusing subject.
     fn refusing_body<T: Decide>() -> Body<T> {
         let mut b = Body::new();
-        b.mvfs(Point3::new(T::zero(), T::zero(), T::zero()), true)
-            .expect("mvfs has no preconditions");
+        b.mvfs(
+            Point3::new(T::zero(), T::zero(), T::zero()),
+            geom_brep::FaceSense::ALONG,
+        )
+        .expect("mvfs has no preconditions");
         b
     }
 
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
     fn certifying_arms_are_the_doors<
         T: super::CertifiedPolicy
             + AtRestPolicy<Finished = AtRestBody<T>, ShellDoor = super::ShellDoor<T>>
@@ -9966,17 +10434,17 @@ mod at_rest_policy_tests {
         certifying_arms_are_the_doors::<geom_core::interval::Interval>();
     }
 
-    /// The dual arm: its finish is tier 2 alone, a [`crate::Replay`]
-    /// carrying no verdict. The seed body's empty loop is tier 2's, so
-    /// the dual refuses it there; the overlapping pair passes tier 2, so
-    /// the dual finishes it where every certifying scalar's census
-    /// refuses it, and no verdict rides the replay to be misread.
+    /// The dual arm: its finish is the base's over the body copied out,
+    /// and its census the base's over that base body. Both are pinned on
+    /// subjects the base refuses: the seed body (refused before any copy,
+    /// as the base's own finish refuses it) and the overlapping pair (whose
+    /// census refuses at the base and so at the dual).
     ///
     /// `validate_geometric` cannot be CALLED at a dual — the composed
     /// entry carries the certified half's bound — but the `_structural`
     /// twin can, and still refuses.
     #[test]
-    fn dual_finish_is_a_replay_not_a_verdict() {
+    fn dual_finish_is_the_bases_over_its_copy() {
         type D = geom_core::Dual64;
         let tol = Tol::witness();
         let b = refusing_body::<D>();
@@ -9984,12 +10452,13 @@ mod at_rest_policy_tests {
             crate::validate::validate_geometric_structural(&b, tol).is_err(),
             "the `_structural` twin still runs, and still refuses, at a dual"
         );
-        let refused = <D as AtRestPolicy>::finish(crate::Built::of(b.clone()), tol)
-            .expect_err("a dual's finish is tier 2, which the seed body's empty loop fails");
+        let refused = <D as AtRestPolicy>::finish(crate::Built::of(b), tol)
+            .expect_err("the seed body's empty loop refuses at the dual's finish");
+        let base = <f64 as AtRestPolicy>::finish(crate::Built::of(refusing_body::<f64>()), tol)
+            .expect_err("and at the base's");
         assert_eq!(
-            refused.into_findings(),
-            crate::validate::validate_closed(&b).expect_err("tier 2 refuses the seed body"),
-            "a dual's finish refuses as tier 2, finding for finding"
+            refused, base,
+            "a dual's finish refuses as the base's, finding for finding"
         );
         let mut overlap = crate::test_support_fixtures::mapped_cube(identity_map::<D>, tol);
         crate::test_support_fixtures::cube_into(
@@ -9997,12 +10466,15 @@ mod at_rest_policy_tests {
             |x, y, z| identity_map::<D>(x + 0.5, y + 0.5, z + 0.5),
             tol,
         );
-        let replay = <D as AtRestPolicy>::finish(crate::Built::of(overlap), tol)
-            .expect("tier 2 passes the pair");
-        assert!(
-            <D as AtRestPolicy>::census_at_rest(&replay, &ContactRecords::default(), tol)
-                .is_empty(),
-            "a replay carries no verdict for a census to extend"
+        let pair = <D as AtRestPolicy>::finish(crate::Built::of(overlap), tol)
+            .expect("tier 3 alone passes the pair at the base");
+        let contacts = ContactRecords::default();
+        let door = crate::validate::validate_pseudomanifold(pair.base(), &contacts, tol)
+            .expect_err("the overlapping pair must refuse the census door at the base");
+        assert_eq!(
+            <D as AtRestPolicy>::census_at_rest(&pair, &contacts, tol),
+            door,
+            "a dual's census is the base's over its base body"
         );
         // The shell door's absence is the same fact one step earlier:
         // the call is never formed at all, so there is no refusal to
@@ -10040,7 +10512,7 @@ mod recourse_tests {
     /// prose of its own, so whatever this enum fails to say is simply
     /// absent from the message a user reads. Three arms said nothing
     /// past the condition (`RingOnCurvedFace`, `Corrupt`,
-    /// `NullScaffoldEdge`); the other two delegate, and this row is
+    /// `NoCarrierEdge`); the other two delegate, and this row is
     /// **transitive over them** — `Band` passes only while
     /// `geom_core::BandError` names a recourse and `Face` only while
     /// `geom_brep::PropsError` does, which is the assumption the
@@ -10073,7 +10545,7 @@ mod recourse_tests {
             MassPropsError::Corrupt {
                 what: "a loop of the face",
             },
-            MassPropsError::NullScaffoldEdge {
+            MassPropsError::NoCarrierEdge {
                 edge: crate::entity::EdgeKey::default(),
             },
         ];
@@ -10102,7 +10574,7 @@ mod face_list_door_tests {
     /// arenas (the census's subject), all planar so the closed form
     /// answers at every scalar.
     fn corpus() -> Vec<(&'static str, Body<f64>)> {
-        use crate::splitting::reassembly::quad_prism;
+        use crate::test_support_fixtures::quad_prism;
         let tol = Tol::witness();
         let unit = quad_prism(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], 1.0, tol);
         let skew = quad_prism(&[(0.0, 0.0), (2.0, 0.3), (1.7, 1.9), (-0.4, 1.2)], 0.7, tol);
@@ -10135,19 +10607,155 @@ mod face_list_door_tests {
         (body, face)
     }
 
+    /// The walk's runs over every face of `body`, read through the
+    /// scalar's own lane (none at a dual) as the role walk reads them.
+    fn walked_runs<T: AtRestPolicy>(body: &Body<T>, tol: Tol) -> Vec<FaceRun<T>> {
+        let band = Band::linear(tol).unwrap();
+        let faces = crate::query::all_faces(body);
+        let lane = T::quad_lane();
+        let hook = round_hook(lane);
+        let refs = References::of(body, faces.iter().copied(), band, lane);
+        decide_faces_serially(&faces, |&f| {
+            face_flux(
+                body,
+                f,
+                band,
+                &hook,
+                tol,
+                FaceRead::Window(RoundWindow::schedule(
+                    geom_brep::props::quad::KERNEL_QUESTION_WORK,
+                )),
+                &refs,
+                Some(crate::test_support::pinned_len(tol)),
+            )
+        })
+        .unwrap()
+    }
+
+    /// Every plane record of `body` slid `slide` along its own `u_ref`.
+    fn slide_plane_records<T: AtRestPolicy>(body: &mut Body<T>, slide: f64) {
+        for (_, slot) in body.surfaces.iter_mut() {
+            if let Some(Surface::Plane { frame, .. }) = slot.plain_mut_for_tests() {
+                *frame = frame.translated(frame.u_ref() * T::from_f64(slide));
+            }
+        }
+    }
+
+    /// **A plane record's origin slid far along its plane moves the walk
+    /// by no more than its stated rounding**: a brick turned off the axes,
+    /// every plane record's origin slid `1e3` to `1e12` along its own
+    /// plane, read by the walk at `f64` and at a dual, against the exact
+    /// reading of the same stored records
+    /// ([`quad_lane::exact_record_volume`]). The miss stays inside
+    /// [`rounding_bound`], which counts no origin, because each record's
+    /// offset is read from the record as stored, before the face is
+    /// carried to its shell's reference: carried first, the origin rounds
+    /// at its own distance, `1e8` along its plane missed by 110 times the
+    /// bound and `1e12` by `1.3e-5`. A dual's value channel is the `f64`
+    /// computation bit for bit, its walk and its bound with it.
+    #[test]
+    fn a_plane_records_origin_slid_far_along_its_plane_moves_the_walk_within_its_bound() {
+        let tol = Tol::witness();
+        use geom_core::Bounds;
+        let lane = QuadLane::<f64>::certified();
+        for slide in [1e3, 1e6, 1e8, 1e10, 1e12] {
+            let mut body = crate::test_support_fixtures::turned_brick::<f64>(
+                [0.7, 0.4, 0.9],
+                [0.3, -0.2, 0.5],
+                tol,
+            );
+            slide_plane_records(&mut body, slide);
+            let runs = walked_runs(&body, tol);
+            let volume = fold_runs(&runs).volume;
+            let bound = rounding_bound(&body, &runs).unwrap();
+            let polygons = shell_polygons(&body, lane, &runs).unwrap().unwrap();
+            let exact = quad_lane::exact_record_volume(&polygons).unwrap();
+            let miss = (volume - exact.lo()).max(exact.hi() - volume).max(0.0);
+            assert!(
+                miss <= bound,
+                "slide {slide:e}: the walk reads {volume} against the exact [{}, {}], a miss of \
+                 {miss:e} past its bound {bound:e}",
+                exact.lo(),
+                exact.hi()
+            );
+
+            type D = geom_core::Dual64;
+            let mut dual = crate::test_support_fixtures::turned_brick::<D>(
+                [0.7, 0.4, 0.9],
+                [0.3, -0.2, 0.5],
+                tol,
+            );
+            slide_plane_records(&mut dual, slide);
+            let runs = walked_runs(&dual, tol);
+            let dual_volume = fold_runs(&runs).volume.value;
+            let dual_bound = rounding_bound(&dual, &runs).unwrap().value;
+            assert_eq!(
+                (dual_volume.to_bits(), dual_bound.to_bits()),
+                (volume.to_bits(), bound.to_bits()),
+                "slide {slide:e}: the dual walk reads the f64 walk's volume and bound"
+            );
+        }
+    }
+
+    /// **A cylinder's lever in the stated rounding is its anchor's foot on
+    /// the axis, read alike at `f64` and at a dual**: a seamed drum whose
+    /// cylinder record is slid `1e6` along its axis keeps its
+    /// [`rounding_bound`] to within the slide's rounding, where a lever
+    /// taken at the stored origin would grow it a millionfold; and the dual
+    /// walk's bound is the `f64` walk's bit for bit, slid or not.
+    #[test]
+    fn a_cylinder_records_origin_slid_along_its_axis_keeps_the_bound_at_f64_and_a_dual() {
+        type D = geom_core::Dual64;
+        let tol = Tol::witness();
+        fn slide_cylinders<T: AtRestPolicy>(body: &mut Body<T>, slide: f64) {
+            for (_, slot) in body.surfaces.iter_mut() {
+                if let Some(Surface::Cylinder { frame, .. }) = slot.plain_mut_for_tests() {
+                    *frame = frame.translated(frame.axis() * T::from_f64(slide));
+                }
+            }
+        }
+        let mut read = Vec::new();
+        for slide in [0.0, 1e6] {
+            let mut body = crate::test_support_fixtures::seamed_drum::<f64>(0.7, 1.3, tol);
+            let mut dual = crate::test_support_fixtures::seamed_drum::<D>(0.7, 1.3, tol);
+            slide_cylinders(&mut body, slide);
+            slide_cylinders(&mut dual, slide);
+            let bound = rounding_bound(&body, &walked_runs(&body, tol)).unwrap();
+            let dual_bound = rounding_bound(&dual, &walked_runs(&dual, tol))
+                .unwrap()
+                .value;
+            assert_eq!(
+                dual_bound.to_bits(),
+                bound.to_bits(),
+                "slide {slide:e}: the dual walk's bound {dual_bound:e} is the f64 walk's {bound:e}"
+            );
+            read.push(bound);
+        }
+        let (home, slid) = (read[0], read[1]);
+        assert!(
+            home > 0.0 && (slid - home).abs() <= 1e-6 * home,
+            "the cylinder record slid 1e6 along its axis moves the bound from {home:e} to {slid:e}"
+        );
+    }
+
     /// **A reading of a face takes no datum its record's kind forgets**
     /// (`[tolerance.epsilon]`): sliding every plane record's origin far
     /// along its plane, and every cylinder record's far along its axis,
     /// changes no closed-form volume beyond rounding. Each plane record
-    /// is first turned `1e-9` about a corner of its face, which is not
-    /// the point the face is read about, so its loops stand off it as a
-    /// face moved onto a record in band of its own does: a reading that
-    /// took the stored origin would move by the face's area times that
-    /// lean times the slide. A cylinder's term reads its datum on the
-    /// axis at the lever its rounding is taken at: unanchored, the slide
-    /// rounds the term at its length squared.
+    /// is first turned `1e-9` about a vertex of its face, so its loops
+    /// stand off it as a face moved onto a record in band of its own
+    /// does, and the record term `(a − o)·N` is not zero. A cylinder's
+    /// term reads its datum on the axis at the lever its rounding is taken
+    /// at: unanchored, the slide rounds the term at its length squared.
+    /// The plane-only bodies are also slid `1e4` to `1e12` and read by
+    /// the walk against the exact reading of the records they then hold,
+    /// inside the walk's stated rounding ([`rounding_bound`]): a slide that
+    /// far moves each stored origin off its plane by its own rounding, so
+    /// only an exact reading of the stored records can say what the walk
+    /// should read.
     #[test]
     fn sliding_every_record_along_its_symmetry_moves_no_reading() {
+        use geom_core::Bounds;
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let lean = 1e-9;
@@ -10158,7 +10766,7 @@ mod face_list_door_tests {
         for (name, mut body) in bodies {
             let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
             for &f in &faces {
-                let at = face_start(&body, f);
+                let at = face_reference(&body, f);
                 let k = body.proven_face(f).record().surface;
                 let Some(Surface::Plane {
                     frame: carrier_frame,
@@ -10188,6 +10796,28 @@ mod face_list_door_tests {
                     .volume
             };
             let before = read(&body);
+            // The plane-only bodies, also slid far, against the exact
+            // reading of the records they then hold: a reading that took
+            // the origin after carrying the face to its shell's reference
+            // would round it at its own distance.
+            if name != "tilted wall" {
+                for far in [1e4, 1e8, 1e12] {
+                    let mut slid = body.clone();
+                    slide_plane_records(&mut slid, far);
+                    let runs = walked_runs(&slid, tol);
+                    let volume = fold_runs(&runs).volume;
+                    let bound = rounding_bound(&slid, &runs).unwrap();
+                    let lane = QuadLane::<f64>::certified();
+                    let polygons = shell_polygons(&slid, lane, &runs).unwrap().unwrap();
+                    let exact = quad_lane::exact_record_volume(&polygons).unwrap();
+                    let miss = (volume - exact.lo()).max(exact.hi() - volume).max(0.0);
+                    assert!(
+                        miss <= bound,
+                        "{name}: every record slid {far:e} along its plane reads {volume}, a miss \
+                         of {miss:e} past its bound {bound:e}"
+                    );
+                }
+            }
             for (_, slot) in body.surfaces.iter_mut() {
                 match slot.plain_mut_for_tests() {
                     Some(Surface::Plane { frame, .. }) => {
@@ -10529,79 +11159,172 @@ mod from_computed_rows {
 mod exact_enclosure_rows {
     #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
     //! The re-derivation's volume encloses the exact volume of the body's
-    //! vertex polyhedron (review R2's oracle on PR 5119's second delta,
-    //! `review-probes/pr5119-r2-delta2/enc_oracle.py`): every point of a
-    //! line-bounded plane shell an `f64`, the polyhedron's volume a
-    //! rational, summed here with no rounding at all over big integers and
-    //! compared with the interval's ends exactly.
+    //! faces read through their records (review R2's oracle on PR 5119's
+    //! second delta, `review-probes/pr5119-r2-delta2/enc_oracle.py`, read
+    //! through each record by `[geom-brep.face-anchored.plane]`): every
+    //! point of a line-bounded plane shell and of its records an `f64`,
+    //! the volume a rational, summed here with no rounding at all over big
+    //! integers and compared with the interval's ends exactly.
 
     use super::*;
+    use geom_core::exact::Dyadic;
     use geom_core::{Bounds, Tol};
-    use num_bigint::BigInt;
 
-    /// `x` as `(m, e)` with `x = m·2ᵉ` exactly.
-    fn split(x: f64) -> (BigInt, i32) {
-        if x == 0.0 {
-            return (BigInt::from(0), 0);
-        }
-        let bits = x.to_bits();
-        let sign = if bits >> 63 == 1 { -1i64 } else { 1 };
-        let exp = ((bits >> 52) & 0x7ff) as i32;
-        let frac = bits & ((1u64 << 52) - 1);
-        let (m, e) = if exp == 0 {
-            (frac, -1074)
-        } else {
-            (frac | (1u64 << 52), exp - 1075)
-        };
-        (BigInt::from(sign) * BigInt::from(m), e)
-    }
+    use geom_core::test_support::exact as d;
 
-    /// An exact dyadic rational `m·2ᵉ`.
-    #[derive(Clone, Debug)]
-    struct Dyadic(BigInt, i32);
+    /// A face's closure rings, the points its anchor is taken over, and
+    /// its record's origin and normal.
+    type Face = (Vec<Vec<[f64; 3]>>, Vec<[f64; 3]>, [f64; 3], [f64; 3]);
 
-    impl Dyadic {
-        fn of(x: f64) -> Self {
-            let (m, e) = split(x);
-            Self(m, e)
-        }
-        fn mul(&self, o: &Self) -> Self {
-            Self(&self.0 * &o.0, self.1 + o.1)
-        }
-        fn add(&self, o: &Self) -> Self {
-            let e = self.1.min(o.1);
-            let a = &self.0 << (self.1 - e) as usize;
-            let b = &o.0 << (o.1 - e) as usize;
-            Self(a + b, e)
-        }
-        fn neg(&self) -> Self {
-            Self(-&self.0, self.1)
-        }
-        /// `self ≤ o`, exactly.
-        fn le(&self, o: &Self) -> bool {
-            let d = o.add(&self.neg());
-            d.0 >= BigInt::from(0)
-        }
-    }
-
-    /// Six times the exact volume of the polyhedron the rings span.
-    fn six_volume(polygons: &[Vec<Vec<[f64; 3]>>]) -> Dyadic {
-        let mut sum = Dyadic::of(0.0);
-        for rings in polygons {
+    /// Six times the exact volume the faces bound read through their
+    /// records, as a fraction `(numerator, denominator)`, the denominator
+    /// positive: each face at its anchor `a`, the mean of its `n` anchor
+    /// points `pⱼ`, `2·[a·A⃗ − ((a − o)·N)(A⃗·N)/(N·N)]`, `A⃗` the rings'
+    /// vector area.
+    fn six_volume(faces: &[Face]) -> (Dyadic, Dyadic) {
+        use geom_core::exact::{cross, dot, sub};
+        let mut sum = (d(0.0), d(1.0));
+        for (rings, anchor, origin, normal) in faces {
+            let mut twice = [0.0, 0.0, 0.0].map(d);
             for ring in rings {
-                let r0 = ring[0];
-                for pair in ring[1..].windows(2) {
-                    let (q, r) = (pair[0], pair[1]);
-                    for (i, j, k) in [(0, 1, 2), (1, 2, 0), (2, 0, 1)] {
-                        let p = Dyadic::of(r0[i]);
-                        let plus = Dyadic::of(q[j]).mul(&Dyadic::of(r[k])).mul(&p);
-                        let minus = Dyadic::of(q[k]).mul(&Dyadic::of(r[j])).mul(&p);
-                        sum = sum.add(&plus).add(&minus.neg());
+                for (i, p) in ring.iter().enumerate() {
+                    let q = ring[(i + 1) % ring.len()];
+                    let k = cross(&p.map(d), &q.map(d));
+                    twice = [0, 1, 2].map(|j| twice[j].plus(&k[j]));
+                }
+            }
+            let n = normal.map(d);
+            let nn = dot(&n, &n);
+            let (mut levers, mut offsets) = (d(0.0), d(0.0));
+            for p in anchor {
+                levers = levers.plus(&dot(&p.map(d), &twice));
+                offsets = offsets.plus(&dot(&sub(&p.map(d), &origin.map(d)), &n));
+            }
+            #[allow(clippy::cast_precision_loss)]
+            let count = d(anchor.len() as f64);
+            let num = levers
+                .times(&nn)
+                .plus(&offsets.times(&dot(&twice, &n)).negated());
+            let den = nn.times(&count);
+            sum = (
+                sum.0.times(&den).plus(&num.times(&sum.1)),
+                sum.1.times(&den),
+            );
+        }
+        sum
+    }
+
+    /// A plane face as the oracle reads it, straight from the stored
+    /// boundary and none of the lane's own readers: each loop's closure
+    /// polygon, every edge's start vertex's stored point and then its
+    /// carrier evaluated at its traversal ends, a point equal to the one
+    /// before it kept once; the stored point of each of the face's
+    /// vertices, once; and its record's origin and normal.
+    fn raw_face(body: &Body<f64>, key: FaceKey) -> Face {
+        let face = body.proven_face(key);
+        let &Surface::Plane { frame, .. } = face.surface().unwrap() else {
+            panic!("a planar face");
+        };
+        let xyz = |p: Point3<f64>| [p.x, p.y, p.z];
+        let (mut rings, mut anchor) = (Vec::new(), Vec::new());
+        for (edges, hes) in flat_loops(face).unwrap() {
+            let (mut ring, mut seen) = (Vec::<[f64; 3]>::new(), Vec::new());
+            for (e, &he) in edges.iter().zip(&hes) {
+                let key = body.get_half_edge(he).unwrap().start;
+                let vertex = xyz(body.half_edge_start_point(he).unwrap());
+                if !seen.contains(&key) {
+                    seen.push(key);
+                    anchor.push(vertex);
+                }
+                let (from, to) = if e.forward {
+                    (e.t0, e.t1)
+                } else {
+                    (e.t1, e.t0)
+                };
+                for p in [vertex, xyz(e.carrier.eval(from)), xyz(e.carrier.eval(to))] {
+                    if ring.last() != Some(&p) {
+                        ring.push(p);
                     }
                 }
             }
+            while ring.len() > 1 && ring.first() == ring.last() {
+                ring.pop();
+            }
+            rings.push(ring);
         }
-        sum
+        let (o, n) = (frame.origin(), frame.axis());
+        (rings, anchor, xyz(o), [n.x, n.y, n.z])
+    }
+
+    /// The role walk's runs over every face of `body` at `f64`.
+    fn walked(body: &Body<f64>, band: Band, tol: Tol) -> Vec<FaceRun<f64>> {
+        let lane = QuadLane::<f64>::certified();
+        let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
+        let hook = round_hook(Some(lane));
+        let refs = References::of(body, faces.iter().copied(), band, Some(lane));
+        decide_faces_serially(&faces, |&f| {
+            face_flux(
+                body,
+                f,
+                band,
+                &hook,
+                tol,
+                FaceRead::Window(RoundWindow::schedule(
+                    geom_brep::props::quad::KERNEL_QUESTION_WORK,
+                )),
+                &refs,
+                Some(crate::test_support::pinned_len(tol)),
+            )
+        })
+        .unwrap()
+    }
+
+    /// **The re-derivation reads every face through its record, at the
+    /// mean of its vertices, closed through its carriers**, held against
+    /// an oracle that reads the stored boundary itself ([`raw_face`]): a
+    /// skew prism whose every vertex point is moved a few `2⁻¹²` off its
+    /// edges' carriers, so each face's carrier ends stand off its
+    /// vertices, and whose every plane record is turned `2⁻⁶` about its
+    /// `u_ref` through its origin, so each face's loops lean off its
+    /// record and its reading depends on the point it is read at. Each of
+    /// these readings moves the exact volume past the enclosure: dropping
+    /// the record term, taking the anchor over the carriers' starts, or
+    /// reading a face's polygon through its vertices alone.
+    #[test]
+    fn the_enclosure_holds_a_prism_whose_vertices_stand_off_its_carriers() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let lane = QuadLane::<f64>::certified();
+        let mut body = crate::test_support_fixtures::quad_prism(
+            &[(0.0, 0.0), (2.0, 0.3), (1.7, 1.9), (-0.4, 1.2)],
+            0.7,
+            tol,
+        );
+        let step = 2f64.powi(-12);
+        for (i, (_, p)) in body.points.iter_mut().enumerate() {
+            #[allow(clippy::cast_precision_loss)]
+            let k = (i % 5) as f64 - 2.0;
+            *p = Point3::new(p.x + k * step, p.y - 0.5 * k * step, p.z + 0.25 * k * step);
+        }
+        let lean = 2f64.powi(-6);
+        for (_, slot) in body.surfaces.iter_mut() {
+            if let Some(Surface::Plane { frame, .. }) = slot.plain_mut_for_tests() {
+                let (normal, u_ref) = (frame.axis(), frame.u_ref());
+                let turned = (normal + normal.cross(u_ref) * lean).normalize();
+                *frame = geom::Frame::new(frame.origin(), turned, u_ref);
+            }
+        }
+        let runs = walked(&body, band, tol);
+        let got = rederive(&body, band, tol, lane, &runs, true).unwrap();
+        let polygons: Vec<Face> = runs.iter().map(|run| raw_face(&body, run.face)).collect();
+        let (exact, den) = six_volume(&polygons);
+        let (lo, hi) = (got.volume.lo(), got.volume.hi());
+        let six = d(6.0);
+        assert!(
+            d(lo).times(&six).times(&den).le(&exact) && exact.le(&d(hi).times(&six).times(&den)),
+            "[{lo:e}, {hi:e}] holds the exact volume read off the stored boundary"
+        );
+        assert!(hi - lo < 1e-12, "a narrow enclosure: [{lo:e}, {hi:e}]");
     }
 
     fn rot(axis: [f64; 3], ang: f64) -> [[f64; 3]; 3] {
@@ -10631,8 +11354,8 @@ mod exact_enclosure_rows {
         )
     }
 
-    /// **The enclosure holds the vertex polyhedron's exact volume, and
-    /// decides its sign**, on turned needles `10.5ε` and `30ε` across in
+    /// **The enclosure holds the exact volume the faces bound read
+    /// through their records, and decides its sign**, on turned needles `10.5ε` and `30ε` across in
     /// four poses, at the origin, at `(37, −21, 13)` and at
     /// `(734.5, −587.25, 933)`, either way out: every one of the 48
     /// readings is taken at ε 1e-9 and 1e-6, and 12 at 1e-12, where the
@@ -10641,7 +11364,7 @@ mod exact_enclosure_rows {
     /// `(1234.5, −987.25, 3333)` before, whose needles that refusal left
     /// unbuilt.
     #[test]
-    fn the_enclosure_holds_the_vertex_polyhedrons_exact_volume() {
+    fn the_enclosure_holds_the_exact_volume_read_through_the_records() {
         let tol = Tol::witness();
         let Ok(band) = Band::linear(tol) else {
             return;
@@ -10698,31 +11421,16 @@ mod exact_enclosure_rows {
                         })
                         .unwrap();
                         let got = rederive(&body, band, tol, lane, &runs, true).unwrap();
-                        let polygons: Vec<Vec<Vec<[f64; 3]>>> = runs
-                            .iter()
-                            .map(|run| {
-                                let face = body.proven_face(run.face);
-                                let surface = face.surface().unwrap();
-                                vertex_rings(&body, surface, &flat_loops(face).unwrap(), lane)
-                                    .unwrap()
-                                    .expect("line-bounded")
-                                    .iter()
-                                    .map(|ring| {
-                                        ring.iter()
-                                            .map(|p| [p.x.lo(), p.y.lo(), p.z.lo()])
-                                            .collect()
-                                    })
-                                    .collect()
-                            })
-                            .collect();
-                        let exact = six_volume(&polygons);
+                        let polygons: Vec<Face> =
+                            runs.iter().map(|run| raw_face(&body, run.face)).collect();
+                        let (exact, den) = six_volume(&polygons);
                         let what =
                             format!("needle {m}ε, axis {axis:?}, at {c:?}, inverted {inverted}");
                         let (lo, hi) = (got.volume.lo(), got.volume.hi());
-                        let six = Dyadic::of(6.0);
+                        let six = d(6.0);
                         assert!(
-                            Dyadic::of(lo).mul(&six).le(&exact)
-                                && exact.le(&Dyadic::of(hi).mul(&six)),
+                            d(lo).times(&six).times(&den).le(&exact)
+                                && exact.le(&d(hi).times(&six).times(&den)),
                             "{what}: [{lo:e}, {hi:e}] holds the exact volume"
                         );
                         assert!(
@@ -10849,38 +11557,79 @@ mod shell_reference_rows {
         }
     }
 
-    /// **A shell with no quadrature face is read about its first face's
-    /// start**, the point every face was read about before the reference
-    /// moved to the first quadrature face: the reference is that vertex,
-    /// and the volume and area read the same bits as a walk about it.
+    /// Of the face `face`'s outer loop's first half-edge's two ends, the
+    /// one whose stored point comes first by x, then y, then z, read off
+    /// the stored points here (a lone outer loop's vertex where the loop
+    /// has no edge); at `f64` that order is never open.
+    fn reference_vertex_of(body: &Body<f64>, face: FaceKey) -> Point3<f64> {
+        let point = |v| body.vertex_points().find(|&(k, _)| k == v).unwrap().1;
+        match body
+            .get_loop(body.get_face(face).unwrap().outer)
+            .unwrap()
+            .boundary
+        {
+            LoopBoundary::Empty { vertex } => point(vertex),
+            LoopBoundary::Cycle { first } => {
+                let p = point(body.get_half_edge(first).unwrap().start);
+                let q = point(body.half_edge_end(first).unwrap());
+                if (p.x, p.y, p.z) < (q.x, q.y, q.z) {
+                    p
+                } else {
+                    q
+                }
+            }
+        }
+    }
+
+    /// **The order a shell's reference vertex is picked by is the exact
+    /// order at `f64`, and open where an enclosure is** ([`first_by_coordinates`]):
+    /// at `f64` it answers for every pair, alike whichever point is
+    /// passed first; at the interval scalar two ends whose x enclosures
+    /// overlap leave it open, so the pick falls to the edge's own start
+    /// and stays one point, rather than a select widening it to both.
     #[test]
-    fn a_shell_of_no_quadrature_face_reads_about_its_first_faces_start() {
+    fn the_reference_vertexs_order_is_exact_at_f64_and_open_where_enclosures_overlap() {
+        let p = Point3::new(1.0, 2.0, 3.0);
+        // (q, whether p comes first, whether q comes first)
+        for (q, p_first, q_first) in [
+            (Point3::new(1.0 + f64::EPSILON, 0.0, 0.0), true, false),
+            (Point3::new(1.0, 2.0 + 4.0 * f64::EPSILON, 0.0), true, false),
+            (Point3::new(1.0, 2.0, 3.0 - 4.0 * f64::EPSILON), false, true),
+            (p, false, false),
+        ] {
+            assert_eq!(first_by_coordinates(p, q), Some(p_first), "{q:?}");
+            assert_eq!(first_by_coordinates(q, p), Some(q_first), "{q:?}");
+        }
+        let wide = Interval::from_bounds;
+        let at = |x| Interval::from_bounds(x, x);
+        let p = Point3::new(wide(0.0, 1.0), at(0.0), at(0.0));
+        let q = Point3::new(wide(0.5, 2.0), at(-1.0), at(0.0));
+        assert_eq!(first_by_coordinates(p, q), None);
+        let q = Point3::new(wide(1.5, 2.0), at(-1.0), at(0.0));
+        assert_eq!(first_by_coordinates(p, q), Some(true));
+    }
+
+    /// **A shell with no quadrature face is read about its first face's
+    /// reference vertex** ([`face_reference`]), whichever end of its outer
+    /// loop's first half-edge comes first by its coordinates: the reference is that
+    /// point, and the volume and area read the same bits as a walk about
+    /// it.
+    #[test]
+    fn a_shell_of_no_quadrature_face_reads_about_its_first_faces_reference_vertex() {
         let tol = Tol::witness();
         for (name, body) in &closed_form_corpus(tol) {
             for (key, shell) in body.shells() {
-                let first = body.get_face(shell.faces[0]).unwrap();
-                let start = match body.get_loop(first.outer).unwrap().boundary {
-                    LoopBoundary::Empty { vertex } => vertex,
-                    LoopBoundary::Cycle { first } => body.get_half_edge(first).unwrap().start,
-                };
-                let want = body.vertex_points().find(|(v, _)| *v == start).unwrap().1;
+                let want = reference_vertex_of(body, shell.faces[0]);
                 let got = shell_reference(body, key);
                 assert_eq!(
                     [got.x, got.y, got.z].map(f64::to_bits),
                     [want.x, want.y, want.z].map(f64::to_bits),
-                    "{name}: the reference is the first face's start"
+                    "{name}: the reference is the first face's reference vertex"
                 );
             }
             let first_start = |f: FaceKey| {
                 let shell = body.get_face(f).unwrap().shell;
-                let first = body
-                    .get_face(body.get_shell(shell).unwrap().faces[0])
-                    .unwrap();
-                let start = match body.get_loop(first.outer).unwrap().boundary {
-                    LoopBoundary::Empty { vertex } => vertex,
-                    LoopBoundary::Cycle { first } => body.get_half_edge(first).unwrap().start,
-                };
-                body.vertex_points().find(|(v, _)| *v == start).unwrap().1
+                reference_vertex_of(body, body.get_shell(shell).unwrap().faces[0])
             };
             let band = Band::linear(tol).unwrap();
             let faces = crate::query::all_faces(body);
@@ -10938,7 +11687,7 @@ mod shell_reference_rows {
                     about_first.volume.to_bits(),
                     about_first.surface_area.to_bits()
                 ),
-                "{name}: the walk reads the bits it reads about the first face's start"
+                "{name}: the walk reads the bits it reads about the first face's reference vertex"
             );
         }
     }
@@ -10952,7 +11701,7 @@ mod shell_reference_rows {
         surface: &Surface<f64>,
         loops: &[Vec<LoopEdge<f64>>],
         held: &[Point3<f64>],
-        sense: bool,
+        sense: geom_brep::FaceSense,
         band: Band,
         centre: Point3<Interval>,
         measured: Option<((Interval, Interval), Point3<Interval>)>,
@@ -11164,7 +11913,7 @@ mod lifted_pass_rows {
         surface: &Surface<f64>,
         loops: &[Vec<LoopEdge<f64>>],
         held: &[Point3<f64>],
-        sense: bool,
+        sense: geom_brep::FaceSense,
         band: Band,
         centre: Point3<Interval>,
         measured: Option<((Interval, Interval), Point3<Interval>)>,

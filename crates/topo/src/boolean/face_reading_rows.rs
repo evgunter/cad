@@ -70,7 +70,7 @@ fn wall_face() -> (Body<f64>, FaceKey) {
         (0.0, 1.0),
         tol(),
     );
-    set_sheet_sense(&mut y, face, true, tol());
+    set_sheet_sense(&mut y, face, geom_brep::FaceSense::ALONG, tol());
     let at = |u: f64| {
         let p = Point3::new(u.cos(), u.sin(), 0.5);
         let held = crate::held::Held::constructed(p, "a point of the wall");
@@ -1258,7 +1258,7 @@ fn spline_wall_face(base: f64) -> (Body<f64>, FaceKey, geom::Surface<f64>) {
             vec![crate::construction::Rechart::new(
                 surface.clone(),
                 face,
-                true,
+                geom_brep::FaceSense::ALONG,
             )],
             &[],
             tol(),
@@ -1372,10 +1372,12 @@ fn a_lines_closed_crossing_on_a_spline_charts_trim_edge_reads_the_edge() {
 /// The storing door's check refuses it (DL5.2), and not for the
 /// bracket's width: with the closing let run on parts of no area, every
 /// bracket closes to a few scalars on the root and the door still
-/// answers `Off` (`spline_face_stored_root_on`). The refusal is the
-/// door's foot check at this knot magnitude, whose foot parameters are
-/// as coarse as the chart's. The face reading hands it back rather than
-/// placing a point the door did not admit.
+/// refuses (`spline_face_stored_root_on`). The refusal is the door's
+/// foot check at this knot magnitude, whose foot parameters are as
+/// coarse as the chart's: the candidate is `Off`, or its projection's
+/// best iterate does not read as a foot at the band (`NoFoot`), the
+/// residual along the chart a parameter step there. The face reading
+/// hands it back rather than placing a point the door did not admit.
 #[test]
 fn a_lines_crossing_of_a_spline_chart_on_far_knots_is_unstored() {
     use geom_brep::curve_face::{Place, StoreRefusal};
@@ -1400,9 +1402,10 @@ fn a_lines_crossing_of_a_spline_chart_on_far_knots_is_unstored() {
         assert!(
             matches!(
                 m.place.stored(&span, &surface, band()),
-                Err(StoreRefusal::Unadmitted(_))
+                Err(StoreRefusal::Unadmitted(_) | StoreRefusal::NoFoot)
             ),
-            "z {z}: the door's check refuses the crossing"
+            "z {z}: the door's check refuses the crossing: {:?}",
+            m.place.stored(&span, &surface, band())
         );
         let got = face_crossings(
             (&y, Operand::B),
@@ -1416,7 +1419,9 @@ fn a_lines_crossing_of_a_spline_chart_on_far_knots_is_unstored() {
         assert!(
             matches!(
                 got,
-                Ok(FaceCrossings::Unstored(StoreRefusal::Unadmitted(_)))
+                Ok(FaceCrossings::Unstored(
+                    StoreRefusal::Unadmitted(_) | StoreRefusal::NoFoot
+                ))
             ),
             "z {z}: the face reading hands the door's refusal back"
         );

@@ -309,7 +309,11 @@ fn geometry_reading(
 /// `radial` the direction of `p` from the axis, a sphere's direction from its centre, a torus's or a
 /// spindle's from the point of its tube's centre circle nearest `p`.
 /// `None` on a plane or a spline surface.
-fn outward(surface: &geom::Surface<f64>, sense: bool, p: Point3<f64>) -> Option<Vec3<f64>> {
+fn outward(
+    surface: &geom::Surface<f64>,
+    sense: geom_brep::FaceSense,
+    p: Point3<f64>,
+) -> Option<Vec3<f64>> {
     use geom::Surface as S;
     let radial = |w: Vec3<f64>, axis: Vec3<f64>| w - axis * w.dot(axis);
     let n = match *surface {
@@ -342,7 +346,7 @@ fn outward(surface: &geom::Surface<f64>, sense: bool, p: Point3<f64>) -> Option<
         }
         _ => return None,
     };
-    Some(if sense { n } else { -n })
+    Some(sense.signed(n))
 }
 
 /// **The distance from `p` to an analytic curved surface**, from its

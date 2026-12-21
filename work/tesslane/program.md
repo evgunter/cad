@@ -2,7 +2,7 @@
 id: tesslane
 kind: program
 title: TESSLANE — the tessellation lanes: which faces each lane meshes, and at what density
-status: active
+status: ready
 opened: 2026-11-14
 group: kernel/mesh
 prefix: tesslane/

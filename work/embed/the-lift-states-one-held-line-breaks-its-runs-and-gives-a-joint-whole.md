@@ -128,3 +128,20 @@ The topo reader rows at three ε, the sweep injectivity suite with its
 slow rows at three ε (its reds are main's, the same names on both), and
 the tour walk's 85 stops. `lift.rs` and `quad_lane.rs` have no diff, so
 the volume certificate was not re-read.
+
+## 2026-12-17: PR 8362 closed; what the redraw starts from
+
+PR 8362 is closed; the branch `embed/joint-lift` at `42a1aecdf4` is
+kept. Two things landed on main after its head, and the unit is drawn
+against them when the certificate's row dispatches it:
+
+- Ev's answer on `[ev]` PR 8697: a joint on the singular set holds the
+  singular line it walks, as a label stored with its element and read
+  with no band
+  (`work/charttail/a-joint-on-the-singular-set-holds-the-line-it-walks.md`,
+  "Coupled work: EMBED's joint record"). `Lift::joints` loses its band,
+  its `singular_at` loop and its `Indeterminate`.
+- EMBEDSMOOTH's `Lift::joint_reading` (PR 8821;
+  `crates/topo/src/pcurves/lift.rs`) reads a joint as the per-axis hull
+  of its meet and both images' values. `JointWhole` builds on it, or is
+  absorbed by it; it does not spell a second joint point.

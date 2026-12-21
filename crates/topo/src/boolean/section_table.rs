@@ -21,19 +21,10 @@
 //!   once per germ ([`SectionTable::germ_foot`]), keyed by the germ's
 //!   operand, its half-edge and the pair it was read on.
 //!
-//! A plane×torus pair the value reads closed (its pose's closed form,
-//! [`geom_brep::PlaneTorusPose::closed_form`]) holds its pose instead of
-//! a section, which the join's frame takes ([`SectionTable::plane_torus`]),
-//! so the frame reads the pose as the value did.
-//!
-//! It also holds each plane×cone surface pair whose faces' boxes meet,
-//! read once at the glue door at the surface pair's reach (taken over
-//! every met face pair on it, `join::surface_pair_reach`), not one
-//! face's: the pair's frame or its apex line pair
-//! ([`SectionTable::plane_cone`]). The germ mint and the join's frame
-//! read take it. The value does not build the pair
-//! ([`geom_brep::pair_section::serves`]), so no section of it is held
-//! among the sections, and the two maps never hold one pair.
+//! A pair the value reads elsewhere in its pose (a closed form, or
+//! none) is held among neither its sections nor its refusals, and only
+//! its key is kept ([`SectionTable::read_elsewhere`]), so a reader can
+//! tell it from a pair no door read.
 //!
 //! A pair the value classifies without a march is classified when the
 //! table is built; a spline wall against an implicit partner is held
@@ -51,7 +42,7 @@
 //! sweep-only door's.
 
 use std::cell::{OnceCell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use geom_brep::{
     CarriedComponent, CarriedSection, CarryError, ExtentBall, PairSection, SectionError, SiteFoot,
@@ -153,20 +144,6 @@ pub(crate) struct GermFoot<T: Real> {
     pub(crate) up: bool,
 }
 
-/// **A plane×cone pair's two lines through the cone's apex**
-/// ([`SectionTable::plane_cone`]): the apex, the lines' directions in
-/// the order `geom_brep::plane_cone_section` returns them, and the
-/// lever its decisions were read at. Each direction is a ruling of the
-/// cone's squared frame (`PlaneConeSection::ApexLinePair`), unit to
-/// rounding and never the zero vector, so a reader takes it as a line's
-/// direction with no decision.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct ApexLines<T: Real> {
-    pub(crate) apex: geom_core::Point3<T>,
-    pub(crate) dirs: [geom_core::UnitVec3<T>; 2],
-    pub(crate) lever: geom_core::Lever<T>,
-}
-
 /// Why a germ has no place on its section.
 #[derive(Clone, Debug)]
 pub(crate) enum FootRefusal {
@@ -199,13 +176,11 @@ pub(crate) struct SectionTable<T: crate::props::AtRestPolicy> {
     /// Whether a glue door read the table ([`Self::reader`]), not a
     /// sweep-only door's empty one (`Default`).
     at_a_door: bool,
-    plane_cone: BTreeMap<PairKey, PlaneCone<T>>,
-    plane_torus: BTreeMap<PairKey, geom_brep::PlaneTorusPose<T>>,
+    /// The pairs the reader asked whose section the value reads
+    /// elsewhere ([`geom_brep::SectionRead::Elsewhere`]): held nowhere
+    /// above, and no desync ([`Self::read_elsewhere`]).
+    elsewhere: BTreeSet<PairKey>,
 }
-
-/// A plane×cone pair's reading at the glue door: its section as the
-/// join takes it, or the reading's refusal.
-pub(super) type PlaneCone<T> = Result<super::join::PkSection<T>, super::join::FrameError>;
 
 /// **The table's one reader**: it reads pairs into a table at the band
 /// it was made with, so one table holds one band
@@ -224,8 +199,7 @@ impl<T: crate::props::AtRestPolicy> Default for SectionTable<T> {
             region: None,
             feet: RefCell::new(BTreeMap::new()),
             at_a_door: false,
-            plane_cone: BTreeMap::new(),
-            plane_torus: BTreeMap::new(),
+            elsewhere: BTreeSet::new(),
         }
     }
 }
@@ -250,20 +224,14 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
         let region = self.table.region_for(sa, sb);
         let lane = self.table.lane;
         let key = PairKey { a: ka, b: kb };
-        if self.table.plane_torus.contains_key(&key) {
-            return None;
-        }
         match self.table.pairs.entry(key) {
             Entry::Occupied(held) => Some(held.into_mut().read(lane)),
             Entry::Vacant(slot) => {
                 let read = match geom_brep::pair_section(sa, sb, region, lane, band) {
-                    Ok(geom_brep::SectionRead::Elsewhere(
-                        geom_brep::ClosedDoor::PlaneTorusClosed(pose),
-                    )) => {
-                        self.table.plane_torus.insert(key, pose);
+                    Ok(geom_brep::SectionRead::Elsewhere(_)) => {
+                        self.table.elsewhere.insert(key);
                         return None;
                     }
-                    Ok(geom_brep::SectionRead::Elsewhere(_)) => return None,
                     Ok(geom_brep::SectionRead::Built(section)) => Ok(section),
                     Err(e) => Err(e),
                 };
@@ -299,20 +267,6 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
                     band,
                 )
             });
-    }
-
-    /// **Holds surface `ka` of A against `kb` of B, a plane×cone pair**,
-    /// read by `read` on the pair's first offer and kept for the
-    /// operation ([`SectionTable::plane_cone`]).
-    pub(super) fn read_plane_cone(
-        &mut self,
-        (ka, kb): (SurfaceKey, SurfaceKey),
-        read: impl FnOnce() -> PlaneCone<T>,
-    ) {
-        self.table
-            .plane_cone
-            .entry(PairKey { a: ka, b: kb })
-            .or_insert_with(read);
     }
 
     /// The table read.
@@ -360,6 +314,14 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
     /// the routes that read their surfaces.
     pub(crate) fn unheld_is_desync(&self) -> bool {
         self.at_a_door
+    }
+
+    /// **Whether the reader asked A's face `fa` against B's `fb` and the
+    /// value reads their section elsewhere** ([`geom_brep::ClosedDoor`]):
+    /// a pair the table holds no section of and no desync, which a reader
+    /// needing the value's section refuses typed.
+    pub(super) fn read_elsewhere(&self, a: (&Body<T>, FaceKey), b: (&Body<T>, FaceKey)) -> bool {
+        self.elsewhere.contains(&Self::key(a, b))
     }
 
     /// The section held for A's face `fa` against B's `fb`, by their
@@ -495,49 +457,6 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         let answer = read();
         self.feet.borrow_mut().insert(key, answer.clone());
         answer
-    }
-
-    /// **A plane×cone pair's one reading** (module docs): A's face
-    /// `a`'s surface against B's `b`'s, as the glue door read it, its
-    /// frame, its apex line pair or its refusal. `None` where the door
-    /// held no reading of the pair: a pair whose boxes do not meet (no
-    /// germ lies on it), one whose reach does not read (the join reads it
-    /// face by face, and refuses there), or a table no glue door built (a
-    /// sweep-only door's, a row's). A stale face key panics, as at every
-    /// reader of the table.
-    pub(super) fn plane_cone(
-        &self,
-        a: (&Body<T>, FaceKey),
-        b: (&Body<T>, FaceKey),
-    ) -> Option<&PlaneCone<T>> {
-        self.plane_cone.get(&Self::key(a, b))
-    }
-
-    /// **The plane×torus pose held for A's face `fa` against B's `fb`**,
-    /// where the section value read it closed and so holds no section
-    /// of it: the one answer to whether the pose is the closed form's,
-    /// which the join's frame reads ([`geom_brep::PlaneTorusPose::closed_form`]).
-    /// `None` where the table holds no closed pose of the pair.
-    pub(super) fn plane_torus(
-        &self,
-        a: (&Body<T>, FaceKey),
-        b: (&Body<T>, FaceKey),
-    ) -> Option<&geom_brep::PlaneTorusPose<T>> {
-        self.plane_torus.get(&Self::key(a, b))
-    }
-
-    /// A table holding the one plane×cone reading `reading` for A's face
-    /// `a` against B's `b`, for rows.
-    #[cfg(test)]
-    pub(super) fn holding_plane_cone(
-        a: (&Body<T>, FaceKey),
-        b: (&Body<T>, FaceKey),
-        reading: PlaneCone<T>,
-    ) -> Self {
-        let mut table = Self::default();
-        let key = Self::key(a, b);
-        table.plane_cone.insert(key, reading);
-        table
     }
 
     fn entry(&self, a: (&Body<T>, FaceKey), b: (&Body<T>, FaceKey)) -> Option<&Held<T>> {

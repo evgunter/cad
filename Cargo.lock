@@ -2046,8 +2046,6 @@ dependencies = [
  "geom-core",
  "interval-transcendentals",
  "libm",
- "num-bigint",
- "num-integer",
  "profile",
  "rayon",
  "slotmap",

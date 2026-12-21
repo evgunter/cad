@@ -235,6 +235,9 @@ fn all_out<T: Decide + AtRestPolicy>(
 }
 
 /// Whether `p`'s box misses `hull`.
+// sole-bounds: payload — a point's bracket becomes an f64 `Aabb` through `Aabb::from_points` and is
+// tested against the f64 hull of the prototype's padded face boxes; the endpoints stop in that box,
+// as the `bvh` constructor's do
 fn misses<T: Bounds>(hull: &Aabb, p: Point3<T>) -> bool {
     Aabb::from_points([p]).is_some_and(|at| !hull.overlaps(&at))
 }
@@ -271,6 +274,8 @@ pub struct Separation<'b, T: geom_core::Real> {
     tree: Bvh,
 }
 
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: Separation::of, apart and may_meet,
+// reading the prototype's face boxes through image; none reads a bracket of its own
 impl<'b, T: Decide + Bounds + AtRestPolicy> Separation<'b, T> {
     /// Builds the prototype's boxes and tree.
     ///
@@ -287,6 +292,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> Separation<'b, T> {
         let mut boxes = Vec::new();
         let mut faces = Vec::new();
         for (f, _) in proto.faces() {
+            // cover-reader: refuses — both separation certificates grant on box non-overlap: a loose box withholds a certificate it should have given, never manufactures one
             boxes.push(face_box(proto, f, pad, band));
             faces.push(f);
         }
@@ -424,6 +430,8 @@ fn relative<T: Decide>(mi: &RigidMotion<T>, mj: &RigidMotion<T>) -> Option<Rigid
 /// `[lo, hi]` bracket (the Interval lane widens, never narrows), and the
 /// enclosures hulled. Non-finite input yields the poison box, which
 /// overlaps everything.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: image, a seam the ledger entry
+// enumerates
 fn image<T: Decide + Bounds>(b: &Aabb, m: &RigidMotion<T>) -> Aabb {
     let m = m.to_affine();
     let br = |v: T| Interval::from_bounds(v.lo(), v.hi());
@@ -569,6 +577,8 @@ pub struct SolidSeparation<'b, T: geom_core::Real> {
     index: slotmap::SecondaryMap<SolidKey, usize>,
 }
 
+// bounds: unledgered — rests on SolidSeparation's own doc (INHERITANCE from Separation, a
+// dual-admission argument, not the necessity standard) and OWES a ledger row
 impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
     /// Builds every solid's boxes and tree, once.
     ///
@@ -595,6 +605,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
                             what: "solid separation: a solid names a shell the body lost",
                         })?;
                 for &face in &shell.faces {
+                    // cover-reader: refuses — both separation certificates grant on box non-overlap: a loose box withholds a certificate it should have given, never manufactures one
                     boxes.push(face_box(body, face, pad, band));
                     faces.push(face);
                 }
@@ -795,8 +806,8 @@ mod owner_index {
     use crate::entity::{LoopBoundary, SolidKey, VertexKey};
     use crate::euler::MevSite;
     use crate::offset_together::Scope;
-    use crate::splitting::reassembly::quad_prism;
     use crate::test_support_fixtures::UNIT_SQUARE;
+    use crate::test_support_fixtures::quad_prism;
     use geom_core::{Point3, Tol};
 
     /// Three solids of one tier-1-valid body: a unit box; a bare `mvfs`
@@ -809,9 +820,13 @@ mod owner_index {
         let mut body = quad_prism(&UNIT_SQUARE, 1.0, tol);
         let brick = body.solids().next().expect("the box's solid").0;
 
-        let bare = body.mvfs(Point3::new(5.0, 0.0, 0.0), true).unwrap();
+        let bare = body
+            .mvfs(Point3::new(5.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
 
-        let grown = body.mvfs(Point3::new(9.0, 0.0, 0.0), true).unwrap();
+        let grown = body
+            .mvfs(Point3::new(9.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {

@@ -9,10 +9,11 @@
 # after classifying.
 #
 # A red runs scripts/closure-red.py in a job of its own, the only one here
-# holding a write token: it comments on the PR, and once the PR has merged it
-# files an issue on GREEN's slate unless every failing test is already named
-# by an open work/ item. A ci.yml dispatch that gates a PR's merge has no run
-# here; the PR's own pull_request runs do.
+# holding a write token: it comments on the PR, and once the PR has merged
+# into main it files an issue on GREEN's slate unless every failing test is
+# already named by an open work/ item; a PR merged into another branch gets
+# its comment and nothing is filed. A ci.yml dispatch that gates a PR's
+# merge has no run here; the PR's own pull_request runs do.
 name: closure
 
 on:
@@ -78,6 +79,8 @@ jobs:
           {
             echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
             echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+            # Opt-0 frames need a larger test thread stack (the wrapper says why).
+            echo "RUST_MIN_STACK=8388608"
           } >> "$GITHUB_ENV"
           touch "$RUNNER_TEMP/opt0-marker"
       - name: install cargo-nextest (pinned, official prebuilt)
@@ -205,7 +208,11 @@ jobs:
           OTHER_RED: ${{ needs.closure.outputs.other_red }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          other=()
-          [ "$OTHER_RED" = false ] || other=(--other-red)
+          # other_red is unset when the job stopped before its outcome step ran.
+          case "$OTHER_RED" in
+            false) other=() ;;
+            true) other=(--other-red) ;;
+            *) other=(--unfinished) ;;
+          esac
           scripts/closure-red.py --pr "$PR" --run-url "$RUN_URL" \
             --failures "$RUNNER_TEMP/closure-failures/nextest-failures.txt" "${other[@]}"

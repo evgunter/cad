@@ -2,11 +2,13 @@
 id: a-spline-solid-flush-on-a-plane-face-refuses-at-the-fallbacks-nurbs-re-gate
 kind: issue
 title: A spline solid flush on a brick's face refuses half its ops at the containment fallback's NURBS re-gate, before the join
-status: open
+status: review
 opened: 2026-12-14
 priority: P0
 cost: M
 refs: [a-spline-walls-rim-flush-on-a-plane-face-mints-no-carried-arc, the-join-reads-a-spline-implicit-section]
+branch: sectarms/flush-regate
+pr: 9319
 ---
 
 Filed by the `sectarms/flush-rim-carried` lane (2026-12-14).
@@ -51,3 +53,31 @@ mirror runs do, or the fallback decides a NURBS face that meets the
 other operand only along a rim lying in its face. Which of the two is
 the question this row has to answer first; the census rows above hold
 whichever lands, and the pinned row is re-pinned to all six then.
+
+## Built (`sectarms/flush-regate`)
+
+The second route: the fallback reads a NURBS face as it reads a torus,
+cylinder or cone face. The re-gate is retired, and every pair with a
+NURBS face on the containment fallback is the section pass's
+(`ops::SectionPath::Fallback`, `ops::section_pass_takes`), its sphere
+pairs included. The section certificate already reads a spline ×
+implicit pair (`section_cert::spline_implicit`) and clears a `Side`
+region by W1′: the rim is an edge of the wall lying in the plane face,
+so the component is not interior to the wall, and with premise S for
+the edges against a spline face it misses both interiors (argued at
+W1′ in `section_cert.rs`). Nothing raises
+`NurbsExtentUnsupported` any more, and the variant is retired.
+
+Every run of the three placements above builds, `validate_closed`, at
+its closed form (`a_lofted_cylinder_flush_on_a_brick_builds_every_op`).
+
+What the re-gate guaranteed is pinned end to end by
+`a_spline_cap_pierced_inside_a_partners_face_refuses_on_the_fallback`: a
+bumped NURBS cap poking through a brick's bottom face, or into a ball
+(sphere × NURBS), in a closed loop interior to both faces, refuses
+`FallbackExtentUnsupported` under every op, and the same partners held
+clear build. A fallback walk that skips NURBS pairs turns it red.
+
+The pyramid-apex pose the re-gate used to refuse now unions to a
+kernel invariant:
+`work/sectarms/a-pyramid-apex-touching-a-spline-wall-unions-to-a-contact-record-citing-no-decision.md`.

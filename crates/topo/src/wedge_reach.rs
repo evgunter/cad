@@ -461,8 +461,10 @@ impl<T: geom_brep::ScalarLanes> WedgeReach<'_, T> {
         read.cover
             .get_or_init(|| {
                 let covered = if self.lifts {
+                    // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
                     crate::cover::face_cover(self.body, face, self.band)
                 } else {
+                    // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
                     crate::cover::face_cover_unlifted(self.body, face, self.band)
                 };
                 let surface = self.body.proven_face(face).surface().ok();
@@ -483,6 +485,7 @@ fn held<T: geom_brep::ScalarLanes>(
     points: &[Point3<T>],
     band: Band,
 ) -> Option<Cover<T>> {
+    // cover-reader: refuses — a face's cover read as its reach's bound from above (geom_brep::ReachBounds) is kept only where it holds the face's stored vertices, which the reach's bound from below is read off: a plane face's cover holds them by construction and a miss panics; a surface's cover that misses one bounds nothing from above, and the door then refuses a Zero; a looser cover keeps a bound the true face reads farther than, a farther bound from above, which turns a Zero into a straddle the door refuses, never a different granted sign
     if crate::cover::holds_points(&cover, points, band) {
         return Some(cover);
     }
@@ -601,6 +604,7 @@ impl<T: geom_brep::ScalarLanes> ReadAbove<T> for EdgeReach<'_, '_, '_, T> {
             let at: Point3<T> = carrier.mid_point(t0, t1);
             let far = |cover: &Cover<T>| ExtentBall::of_cover_from(Some(cover), at).lever();
             let ends = (carrier.eval(t0), carrier.eval(t1));
+            // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
             let own = crate::cover::edge_cover_over(carrier, (t0, t1), ends).ok()?;
             let [a, b] = self.faces;
             let mut above = far(&own);
@@ -932,7 +936,7 @@ mod wedge_reach_rows {
             None,
             (0.0, 1.5),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             tol,
         );
         let edge = described_edge(&mut body, face, cyl);
@@ -983,7 +987,7 @@ mod wedge_reach_rows {
             None,
             (0.0, 1.5),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             tol,
         );
         let reads: Vec<_> = body
@@ -1032,7 +1036,7 @@ mod wedge_reach_rows {
             None,
             (0.0, core::f64::consts::TAU - 0.01),
             (0.0, 0.01),
-            true,
+            geom_brep::FaceSense::ALONG,
             tol,
         );
         let ruling = body
@@ -1159,7 +1163,10 @@ mod wedge_reach_rows {
     #[should_panic(expected = "does not hold a stored vertex of the face")]
     fn a_plane_faces_cover_that_misses_a_vertex_panics() {
         let mut body = Body::<f64>::new();
-        let face = body.mvfs(Point3::origin(), true).unwrap().face;
+        let face = body
+            .mvfs(Point3::origin(), geom_brep::FaceSense::ALONG)
+            .unwrap()
+            .face;
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
@@ -1173,7 +1180,10 @@ mod wedge_reach_rows {
     #[test]
     fn a_curved_faces_cover_that_misses_a_vertex_is_no_bound() {
         let mut body = Body::<f64>::new();
-        let face = body.mvfs(Point3::origin(), true).unwrap().face;
+        let face = body
+            .mvfs(Point3::origin(), geom_brep::FaceSense::ALONG)
+            .unwrap()
+            .face;
         let sphere = geom::Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, Tol::witness()),
@@ -1264,7 +1274,7 @@ mod wedge_reach_rows {
             None,
             (0.0, 1.5),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             tol,
         );
         let edge = described_edge(&mut body, face, cyl);

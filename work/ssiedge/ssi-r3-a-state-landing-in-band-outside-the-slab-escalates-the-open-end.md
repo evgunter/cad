@@ -48,3 +48,18 @@ its settled end lands in (for example by deciding the branch's end at
 the face crossing the boundary search finds, rather than at the step's
 end), the sweep escalates at none of its 423 cutting positions at
 ε 1e-6, and the row certifies there.
+
+## The seed is the same class (SECTCONE's lantern-weld lane, 2026-12-17, PR 9518)
+
+`open_end::seed` (`ssi/march.rs`, the open-end decision's module)
+decides `ssi_branch_open_end` on the settled seed's slab margin, and a
+seed settling in the escalation band escalates
+(`TraceDecision::BranchOpenEnd`). Where the seed settles is the seed
+generator's and Newton's choice, as where a step lands is the
+stepper's, so a seed in the zone refuses the op on sampling luck, not
+on the slab or the geometry. `SlabExit::after_step` and `open_end::seed`
+are this row's two places. PR 9518 fixed the third margin of this class
+in the march (`ssi_closure_return`, now read as a return in the band).
+It did not touch these two: an in-band open end chooses between ending
+the branch and marching on, and which reading is sound there (or
+deciding at the face crossing, as "Done when" says) is this row's.

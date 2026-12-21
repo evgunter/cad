@@ -56,6 +56,7 @@ pub(super) fn arcs_along<T: Decide>(
         let tangent = tangent.normalize();
         // A tilt of the tangent about `u` moves the arc, so it is levered
         // at the arc's farthest reach from `u`.
+        // cover-reader: two-sided — the arc's farthest reach from its vertex levers its tangent's tilt, and the arc is along a direction only on a Zero tilt: a longer arm rules out an arc the band holds along the tangent, a shorter one reads a departing arc as along it
         let arm = geom_brep::ExtentBall::of_cover_from(
             crate::cover::edge_cover_linked(body, edge).as_ref().ok(),
             at,

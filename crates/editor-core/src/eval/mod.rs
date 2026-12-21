@@ -193,20 +193,22 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// **Each node's space, as the recipe derives it**
     /// ([`crate::Doc::spaces`]): what [`Self::across_spaces`] reads.
     spaces: Arc<BTreeMap<RecipeNodeId, crate::VarId>>,
-    /// The parts this run entered and evaluated, carried for the run
-    /// that names it as its prior.
     /// **What each part run this evaluation made left in the symbolic
-    /// session** ([`geom_core::sym::NodeRecord`]), in the order run: a
-    /// part is built once in a replay however many nodes instantiate
-    /// it, so its decisions are counted here, once, and not on a node.
-    /// A replay's receipt is its nodes' records, these, and its
-    /// product's ([`crate::product::Product::sym`]).
-    pub parts_sym: Vec<Arc<geom_core::sym::NodeRecord>>,
+    /// session** ([`geom_core::sym::NodeRecord`]), under the reference
+    /// it ran, in the order run. A document's parts are run once
+    /// however many of its nodes instantiate them, so a part's
+    /// decisions are counted here and not on a node; a part two
+    /// documents of one replay instantiate is run under each, and is
+    /// here once per run. A replay's receipt is its nodes' records,
+    /// these, and its product's ([`crate::product::Product::sym`]).
+    pub parts_sym: Vec<(crate::DocRef, Arc<geom_core::sym::NodeRecord>)>,
     /// Which symbolic expression table this evaluation's values were
     /// built under ([`geom_core::sym::table`]); `None` outside a
     /// symbolic session. A prior is read only under the table it was
     /// built under ([`PriorRefusal::Table`]).
     sym_table: Option<u64>,
+    /// The parts this run entered and evaluated, carried for the run
+    /// that names it as its prior.
     parts: parts::Carried<T>,
     /// The resolver this run crossed the document seam with: what a
     /// replay of the same document at another scalar resolves its parts
@@ -3159,11 +3161,13 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::Extrude(e) => write!(
                 f,
                 "the extrude op refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::Revolve(e) => write!(
                 f,
                 "the revolve op refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             // The kernel error says which tube it is (solid or
@@ -3172,11 +3176,13 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::Tube(e) => write!(
                 f,
                 "the tube op refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::Split(e) => write!(
                 f,
                 "the split op refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::ContactCarry { refusal } => refusal.write_at_a_door(f),
@@ -3187,6 +3193,7 @@ impl crate::spoken::Say for NodeErrorKind {
             // instead (`NodeError::failure`), whose headline spells none.
             Self::Blend { verb, error, site } => {
                 let told = crate::spoken::ToldText::new(
+                    // reads-at: build — a node's refusal is read at the build that ran it
                     error.told_at(geom_brep::recourse::Reading::Build),
                 );
                 match site.entries.iter().find_map(|e| match &e.cited {
@@ -3208,16 +3215,19 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::Boolean { error: e, .. } => write!(
                 f,
                 "the Boolean op refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::Transform(e) => write!(
                 f,
                 "the transform op refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::Mirror(e) => write!(
                 f,
                 "the mirror refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::Motion(e) => write!(f, "the placement's motion refused: {e}"),
@@ -3225,11 +3235,13 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::Loft(e) => write!(
                 f,
                 "the loft assembly refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::PathSweep(e) => write!(
                 f,
                 "the path sweep refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::MissingInput { input } => {
@@ -3298,6 +3310,7 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::NotFinished { findings } => write!(
                 f,
                 "the body this operation produced is not a finished body: {}",
+                // reads-at: at_rest — the findings are the at-rest gate's
                 findings.render(geom_brep::recourse::Reading::AtRest)
             ),
             Self::PastSessionBox { stood, found } => {
@@ -3376,6 +3389,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 write!(
                     f,
                     "{}",
+                    // reads-at: at_rest — the findings are the at-rest gate's
                     findings.render(geom_brep::recourse::Reading::AtRest)
                 )
             }
@@ -3573,6 +3587,7 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::Shell(e) => write!(
                 f,
                 "the shell op refused: {}",
+                // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::ShellLaneUnsupported { scalar } => write!(
@@ -3932,6 +3947,8 @@ impl CancelToken {
 /// owns it — so the modules below this one (`parts`) name the
 /// requirement rather than restate it, and the compound `Bounds` bound
 /// stays inside the seam the 2026-07-29 Bounds scope rule ratified.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the evaluation-service seam's
+// scalar, confined to eval/{mod,parts}.rs by its doc (evalscalar-allowlist.sh)
 pub trait EvalScalar:
     Decide
     + ContentBits
@@ -3947,6 +3964,8 @@ pub trait EvalScalar:
 {
 }
 
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: EvalScalar's blanket impl, the
+// declaration's bound set spelled once
 impl<T> EvalScalar for T where
     T: Decide
         + ContentBits
@@ -4042,6 +4061,10 @@ pub(crate) mod leaf {
     /// session would be deciding, per file, which build it is reading —
     /// which is exactly the drift that made a perfectly good verdict
     /// report as "not of this build".
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "handoff: a replayed leaf's results are handed to their consumers at the lane's interval; no margin is decided on them here, and the range a measure reports is `a-reported-measures-range-over-a-box-is-its-values-bracket`'s"
+    )]
     pub(crate) fn replay_leaf(
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,
         opts: &EvalOptions,
@@ -4108,6 +4131,7 @@ pub(crate) mod leaf {
     /// The reads themselves, at whatever scalar the lane ran — `project`
     /// takes the lane scalar down to the numeric channel, which is where
     /// every number a consumer sees is quoted from.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the evaluation-service seam
     fn read_leaf<T: EvalScalar + geom_core::CertifiedEnclosure>(
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,
         ev: &Evaluation<T>,
@@ -4413,6 +4437,8 @@ impl ComputingTwist {
             self.axis
         };
         Self {
+            // period: angle — an angle by construction at f64, where Period::angle() would read the
+            // same τ
             axis,
             // An exact `fmod` into `[0, τ)` of any magnitude, read only as
             // a turn's angle: `Period::at_or_above` would name the same
@@ -4727,6 +4753,7 @@ where
     }
 
     fn solve_atan2(y: Self, x: Self) -> Self {
+        // atan2: user — an angle the user states or reads
         let angle = geom_core::Real::atan2(y, x);
         Self {
             value: T::solve_atan2(y.value, x.value),
@@ -4744,14 +4771,26 @@ impl<T: crate::mate::SolveScalar> crate::mate::SolveScalar for geom_core::Sym<T>
 where
     geom_core::Sym<T>: geom_core::Decide,
 {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "proposal: the solver's f64 proposal reads the value's number; its admitting check runs at the lane"
+    )]
     fn quoted(self) -> f64 {
         self.value().quoted()
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "sign: the solver reads the value's upper end, and `mate::solve::on_an_axis` reads it as a sign past the read door (work/msolve/a-mate-on-an-axis-reads-an-upper-end-as-a-sign-past-the-read-door.md)"
+    )]
     fn upper(self) -> f64 {
         self.value().upper()
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "exact zero: an enclosure of exactly [0, 0] is zero at every member, a definite answer of the value, which the door never re-asks"
+    )]
     fn exactly_zero(self) -> bool {
         self.value().exactly_zero()
     }
@@ -4762,6 +4801,10 @@ where
     /// claim ranges over every value of the symbols and the number is the
     /// nominal's alone (DESIGN `[scalars]`). The form's own zero is the
     /// follow-up (BOXFINISH's EX1, `Expression::proves_zero`).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "exact zero: an enclosure of exactly [0, 0] is zero at every member, a definite answer of the value, which the door never re-asks"
+    )]
     fn zero_everywhere(self) -> bool {
         self.value().exactly_zero()
     }
@@ -5264,27 +5307,24 @@ pub trait OwnRecord: EvalScalar {}
 impl<T> OwnRecord for T where T: EvalScalar + topo::AtRestPolicy<Finished = topo::AtRestBody<T>> {}
 
 /// **A scalar bound to a build of record** (DUAL-DESIGN DL3): a dual,
-/// whose finished body is tier 2 alone ([`topo::Replay`]), so the tier-3
-/// premise every reading downstream leans on holds only through the
-/// base-scalar evaluation of record, which validated the same bits.
-/// It evaluates only through [`evaluate_recorded`], which takes that
-/// record and refuses every node the record refused
-/// ([`NodeErrorKind::RecordRefused`]): this is the one place a dual
-/// operand's tier-3 premise is asserted, so topo's readings that state
-/// "tier 3 refuses it first" hold at a dual too
-/// ([`topo::Replay`]'s "A tier-3 premise at a dual").
+/// whose finished body is the base scalar's over the dual body's copy
+/// ([`topo::OverBase`]). It evaluates only through [`evaluate_recorded`],
+/// which takes the base-scalar evaluation of record and refuses every
+/// node the record refused ([`NodeErrorKind::RecordRefused`]), while the
+/// sensitivity request still reads the record beside the dual run.
 pub trait BoundToRecord: EvalScalar {
     /// The base scalar whose evaluation is this one's build of record.
     type Record: OwnRecord;
 }
 
-/// The one scalar whose finished body is [`topo::Replay`]: bounded on
-/// that `Finished`, so a scalar is bound to a record exactly where its
-/// own policy withholds tier 3, and never also its own record.
+/// The scalar whose finished body is the base's beside it
+/// ([`topo::OverBase`]): bounded on that `Finished`, so a scalar is bound
+/// to a record exactly where its own finish is its base's, and never also
+/// its own record.
 impl<B, D> BoundToRecord for geom_core::Dual<B, D>
 where
-    geom_core::Dual<B, D>:
-        EvalScalar + topo::AtRestPolicy<Finished = topo::Replay<geom_core::Dual<B, D>>>,
+    geom_core::Dual<B, D>: EvalScalar
+        + topo::AtRestPolicy<Finished = topo::OverBase<geom_core::Dual<B, D>, topo::AtRestBody<B>>>,
     B: OwnRecord,
 {
     type Record = B;
@@ -5333,6 +5373,29 @@ where
         ev.pin = Some(crate::persist::content_pin(doc, tol));
     }
     ev
+}
+
+/// **A dual evaluation bound to no record**: [`evaluate_recorded`]'s run
+/// with nothing refused before it runs, so every node's refusal is its own
+/// build's. A test door only (`crate::test_support::evaluate_unbound`):
+/// the comparison of a dual build's own gate with its record's.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn evaluate_unbound<T: BoundToRecord>(
+    doc: &Doc<ProfileProgram>,
+    cancel: &CancelToken,
+    opts: &EvalOptions,
+    tol: Tol,
+) -> Evaluation<T> {
+    evaluate_at_descent(
+        doc,
+        Prior::run(None),
+        cancel,
+        opts,
+        None,
+        None,
+        PassTwo::SkippedAtF64,
+        tol,
+    )
 }
 
 /// **Whether `record` is a build of the input a dual run of `doc` at
@@ -5624,6 +5687,7 @@ pub fn evaluate<T>(
 where
     T: OwnRecord,
 {
+    counters::evaluation();
     let mut ev = evaluate_at_descent(
         doc,
         Prior::run(prior),
@@ -5695,6 +5759,10 @@ pub(crate) fn recorded_at_process_eps<P>(doc: &Doc<P>, tol: Tol) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)] // the run-tolerance witness and the descent's two seams
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: each node of a level runs under a frame of its own, spliced onto its node; the nominal and midpoint f64 evaluations built beside a leaf are dropped (their log is the witness's, not the leaf's)"
+)]
 fn evaluate_at_descent<T>(
     doc: &Doc<ProfileProgram>,
     prior: Prior<'_, T>,
@@ -6288,6 +6356,7 @@ pub(crate) fn read_at<P>(
 }
 
 /// The all-nodes ToleranceConflict refusal (spec D4 door).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the evaluation-service seam
 fn refuse_tolerance_conflict<T>(
     doc: &Doc<ProfileProgram>,
     sched: schedule::Schedule,
@@ -6313,6 +6382,7 @@ where
 /// widened axis. Loud on every node rather than narrowed to the
 /// nominals — an `f64` run that silently ignored its box would report
 /// the nominal build's answer for a question about a box.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the evaluation-service seam
 fn refuse_param_box<T>(
     doc: &Doc<ProfileProgram>,
     sched: schedule::Schedule,
@@ -6336,6 +6406,7 @@ where
 /// carries no tangent channel. Loud on every node for the
 /// [`refuse_param_box`] reason — an evaluation that silently dropped
 /// its seed would report a build's answer for a sensitivity question.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the evaluation-service seam
 fn refuse_seed<T>(
     doc: &Doc<ProfileProgram>,
     sched: schedule::Schedule,
@@ -6357,6 +6428,7 @@ where
 /// A TOTAL evaluation in which every live node fails typed with the
 /// same document-level cause, and the appearance store resolves against
 /// all-failed states (typed losses, nothing silent).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the evaluation-service seam
 fn refuse_every_node<T>(
     doc: &Doc<ProfileProgram>,
     sched: schedule::Schedule,
@@ -6964,6 +7036,10 @@ fn nominal_reads<'v, T: topo::AtRestPolicy + Decide>(
 /// evaluation with (node, slot) context, content key, memo lookup, and
 /// the op wiring.
 #[allow(clippy::too_many_arguments)] // the node, its inputs, and the member it is
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the loops a failed node draws for its refusal's payload are made aside; the refusal decided none of them"
+)]
 fn eval_node_in<'a, T>(
     doc: &Doc<ProfileProgram>,
     env: &crate::expr::VarEnv<T>,

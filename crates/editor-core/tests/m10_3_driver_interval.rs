@@ -59,7 +59,7 @@ use editor_core::analysis::{
     AnalysisPolicy, AnalyzedBox, BoxAxis, ParamBox, analyzed_box, var_env_over,
 };
 use editor_core::drive::{
-    BudgetKind, DEFAULT_MAX_DEPTH, DriveConfig, DriveRefusal, FlipEvidence, ReasonClass,
+    BudgetKind, DEFAULT_MAX_DEPTH, Deciding, DriveConfig, DriveRefusal, FlipEvidence, ReasonClass,
     RefusalReason, SymbolicDials, Turn, VerdictVector, drive,
 };
 use editor_core::{
@@ -299,7 +299,7 @@ fn the_parameter_door_widens_exactly_the_declared_axes() {
     // A span of width binds at the pair inside a symbolic session, and
     // is read there: a value read after its session ends is read as
     // plain `Interval`
-    // (`work/boxfinish/a-sym-value-bound-in-a-session-is-read-after-it-as-plain-interval.md`).
+    // (`work/readreach/a-sym-value-bound-in-a-session-is-read-after-it-as-plain-interval.md`).
     let (radius, depth) = fixture::in_session(|| {
         let env =
             var_env_over::<Sym<Interval>, _>(&doc, &box_).expect("the box binds at Sym<Interval>");
@@ -687,9 +687,13 @@ fn the_certification_width_is_no_longer_bounded_by_epsilon() {
         v.receipt().certified > 0
             && v.receipt().splits > 0
             && v.refused().len() == 1
-            && v.refused()
-                .iter()
-                .all(|l| format!("{:?}", l.reason).starts_with("Budget(Depth")),
+            && v.refused().iter().all(|l| matches!(
+                l.reason,
+                RefusalReason::Budget {
+                    kind: BudgetKind::Depth { .. },
+                    ..
+                }
+            )),
         "past the ceiling the drive certifies after bisection and refuses only the sliver's \
          leaf, at the depth budget: {:?} refused={:?}",
         v.receipt(),
@@ -875,7 +879,7 @@ fn the_pair_with_its_rules_off_decides_every_decision_numerically() {
             assert!(
                 v.refused()
                     .iter()
-                    .all(|l| matches!(l.reason, RefusalReason::Budget(_))),
+                    .all(|l| matches!(l.reason, RefusalReason::Budget { .. })),
                 "{label}: every refusal is the budget's"
             );
             let budget = v.accounting().refused[&ReasonClass::Budget]
@@ -1576,9 +1580,13 @@ fn an_exhausted_leaf_budget_refuses_typed_and_priced() {
     .unwrap();
     assert!(v.receipt().holds(), "receipt: {:?}", v.receipt());
     assert!(
-        v.refused()
-            .iter()
-            .any(|l| matches!(l.reason, RefusalReason::Budget(BudgetKind::Leaves { .. }))),
+        v.refused().iter().any(|l| matches!(
+            l.reason,
+            RefusalReason::Budget {
+                kind: BudgetKind::Leaves { .. },
+                ..
+            }
+        )),
         "the tiny budget should have fired"
     );
     let priced = v.accounting().refused[&ReasonClass::Budget]
@@ -1590,7 +1598,10 @@ fn an_exhausted_leaf_budget_refuses_typed_and_priced() {
 }
 
 /// A depth budget of zero cannot split at all, so the whole box lands
-/// in ONE leaf — typed, never a silent certification.
+/// in ONE leaf — typed, never a silent certification, and naming the
+/// node it stopped on: the extrude, the first node that reads the depth.
+///
+/// Mutant: a depth refusal that keeps only its bound names no node.
 #[test]
 fn an_exhausted_depth_budget_refuses_the_whole_box() {
     let doc = slab(20.0 * eps(), 40.0 * eps());
@@ -1609,10 +1620,22 @@ fn an_exhausted_depth_budget_refuses_the_whole_box() {
     assert!(v.receipt().holds());
     assert_eq!(v.receipt().splits, 0);
     assert_eq!(v.receipt().certified + v.receipt().refused, 1);
-    assert!(matches!(
-        v.refused().first().map(|l| &l.reason),
-        Some(RefusalReason::Budget(BudgetKind::Depth { max_depth: 0 }))
-    ));
+    let extrudes: Vec<_> = doc
+        .free_reads()
+        .into_iter()
+        .filter(|(node, reads)| {
+            !reads.is_empty() && matches!(doc.node(*node), Some(Node::Extrude { .. }))
+        })
+        .map(|(node, _)| node)
+        .collect();
+    assert_eq!(extrudes.len(), 1, "premise: one extrude reads the depth");
+    match v.refused().first().map(|l| &l.reason) {
+        Some(RefusalReason::Budget {
+            kind: BudgetKind::Depth { max_depth: 0 },
+            stopped_on: Some(Deciding { node, .. }),
+        }) => assert_eq!(*node, extrudes[0], "the refusal names the extrude"),
+        other => panic!("expected a depth refusal naming its node: {other:?}"),
+    }
     // WHAT THE DEPTH BUDGET IS PER: the CHOSEN axis. A box whose split
     // axis has spent its budget refuses even if another varying axis
     // still has budget left — the driver does not fall through to a
@@ -1623,6 +1646,86 @@ fn an_exhausted_depth_budget_refuses_the_whole_box() {
     // difference from "the box refuses when every axis is exhausted",
     // and because falling through would make the split rule
     // non-deterministic in the budget's shadow.
+}
+
+/// **A split the leaf budget refuses names the node it stopped on, with
+/// what the node was unsettled on, and the goldening form spells both**
+/// (a reviewer's row). The slab of the depth row above at a leaf budget
+/// of one: the root is replayed, its extrude comes back undecided, and
+/// the two halves do not fit. At a depth budget of zero the same leaf
+/// stops on the same node for the other bound.
+///
+/// Red when the split-admission refusal carries no node (only a box the
+/// budget refused before replaying it has none); when a budget refusal
+/// names its node and drops or misstates what it was unsettled on; and
+/// when the goldening form of a budget refusal spells only its bound.
+#[test]
+fn a_budget_refusal_after_a_replay_names_its_node_and_kind_in_the_type_and_the_goldening_form() {
+    let doc = slab(20.0 * eps(), 40.0 * eps());
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let extrude = doc
+        .free_reads()
+        .into_iter()
+        .find(|(node, reads)| {
+            !reads.is_empty() && matches!(doc.node(*node), Some(Node::Extrude { .. }))
+        })
+        .map(|(node, _)| node)
+        .expect("premise: the extrude reads the depth");
+    let stopped = Some(Deciding {
+        node: extrude,
+        unsettled: editor_core::drive::Unsettled::Undecided,
+    });
+    for (config, kind, spelled) in [
+        (
+            DriveConfig {
+                max_leaves: 1,
+                ..DriveConfig::default()
+            },
+            BudgetKind::Leaves { max_leaves: 1 },
+            "leaves=1",
+        ),
+        (
+            DriveConfig {
+                max_depth: 0,
+                ..DriveConfig::default()
+            },
+            BudgetKind::Depth { max_depth: 0 },
+            "depth=0",
+        ),
+    ] {
+        let v = drive(
+            &doc,
+            &analyzed,
+            &config,
+            &editor_core::Stop::default(),
+            Tol::witness(),
+        )
+        .unwrap();
+        let [leaf] = v.refused() else {
+            panic!(
+                "{spelled}: premise: the root is the one leaf: {:?}",
+                v.receipt()
+            );
+        };
+        assert!(
+            leaf.decisions.decisions() > 0,
+            "{spelled}: premise: the leaf was replayed"
+        );
+        assert_eq!(
+            leaf.reason,
+            RefusalReason::Budget {
+                kind,
+                stopped_on: stopped.clone(),
+            },
+            "{spelled}: the refusal names the extrude, undecided"
+        );
+        let line = format!("budget {spelled} {} undecided", extrude.full());
+        assert!(
+            v.serialize().contains(&line),
+            "{spelled}: the goldening form names the node and its kind:\n{}",
+            v.serialize()
+        );
+    }
 }
 
 // ------------------------------------------------------- band pricing

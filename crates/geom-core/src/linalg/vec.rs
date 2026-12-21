@@ -1027,6 +1027,8 @@ impl<T: Real> Vec3<T> {
     /// enclosure of `like · self` that holds a zero turns it by the hull
     /// `[−1, 1]`, and an `f64` zero by its sign bit.
     pub fn turned_toward(self, like: Self) -> Self {
+        // copysign-mint: asked — Vec3::turned_toward, the one home of turning a direction to agree
+        // with another (topo's cone apex reads its nappe axis and rulings through it)
         self * like.dot(self).unit_sign()
     }
 

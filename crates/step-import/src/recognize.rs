@@ -315,15 +315,9 @@ fn in_range(v: Vec3<f64>) -> Vec3<f64> {
     if !m.is_finite() || m == 0.0 {
         return v;
     }
-    // `m`'s binary exponent, `⌊log₂ m⌋`, read off its bits (a subnormal's
-    // from its leading one).
-    let bits = m.to_bits();
-    let biased = i32::try_from(bits >> 52).unwrap_or(0);
-    let e = if biased == 0 {
-        -1011 - i32::try_from(bits.leading_zeros()).unwrap_or(0)
-    } else {
-        biased - 1023
-    };
+    // `m`'s binary exponent, `⌊log₂ m⌋`.
+    let e = geom_core::exact::exponent(m)
+        .unwrap_or_else(|| unreachable!("a finite nonzero largest component"));
     // Two exact factors, since `2^−e` itself can leave the format.
     let half = -e / 2;
     v * geom_core::pow2(half) * geom_core::pow2(-e - half)

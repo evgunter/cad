@@ -2868,6 +2868,7 @@ fn trimmed_rounds<T: Decide>(
     // round the flux converges at.
     let mut area_at_first: Option<Interval> = None;
     loop {
+        // question-mark: not-a-search — each round's extent is the premise of its estimate.
         let cells = trim_cells::<T>(chords, pieces, &chart, band)?;
         if cells.len() < 3 {
             return Err(PropsError::QuadratureUnsupported {

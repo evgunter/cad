@@ -1077,7 +1077,7 @@ pub fn plane_plane_blend<T: Decide>(
     let d = n_a.dot(n_b);
     let one = T::one();
     let center = p - (n_a + n_b) * (signed / (one + d));
-    let side = ball_side(convexity, true);
+    let side = ball_side(convexity, geom_brep::FaceSense::ALONG);
     let (a, b) = (
         SupportTrace::Straight { normal: n_a, side },
         SupportTrace::Straight { normal: n_b, side },
@@ -1183,7 +1183,7 @@ pub fn plane_sphere_blend<T: Decide>(
     sphere_c: Point3<T>,
     sphere_r: T,
     size: Size<T>,
-    sphere_convex: bool,
+    sphere_convex: geom_brep::FaceSense,
     convexity: Convexity,
     band: Band,
 ) -> Result<ArmRecord<T>, OrthonormalizeError> {
@@ -1276,7 +1276,7 @@ impl<T: Real> PlaneSphereFold<T> {
         sphere_c: Point3<T>,
         sphere_r: T,
         radius: T,
-        sphere_convex: bool,
+        sphere_convex: geom_brep::FaceSense,
         convexity: Convexity,
     ) -> Self {
         // The one fold (`battery::signed`): the ball is `r` INTO the
@@ -1324,7 +1324,7 @@ pub fn plane_sphere_room<T: Real>(
     sphere_c: Point3<T>,
     sphere_r: T,
     radius: T,
-    sphere_convex: bool,
+    sphere_convex: geom_brep::FaceSense,
     convexity: Convexity,
 ) -> T {
     let fold = PlaneSphereFold::of(
@@ -1619,6 +1619,9 @@ pub fn sheet_center<T: Real>(
                 // common tangent, and `toward` is that tangent's unit,
                 // both in the sheet), so no rounding chooses it.
                 Branch::Knife(toward) => {
+                    // copysign-mint: asked — the knife-edge rim's root side, the line-and-circle
+                    // pair's −b ± √(b² − D), signed by the common tangent toward, ±1 at a knife and
+                    // never near zero there
                     (b_coef.powi(2) - d_coef).sqrt().copysign(t.dot(toward)) - b_coef
                 }
             };
@@ -1654,6 +1657,8 @@ pub fn sheet_center<T: Real>(
                 // `toward·across` instead, which is ±1 there and never
                 // near zero (`toward` is the common tangent's unit, ⊥ the
                 // line of centres in the sheet, and so is `across`).
+                // copysign-mint: asked — the knife-edge rim's two circles' half-chord, signed by
+                // the common tangent toward, ±1 at a knife and never near zero there
                 Branch::Knife(toward) => h2.sqrt().copysign(toward.dot(across)),
             };
             offsets.chord_ends(across, y)[0]
@@ -1797,6 +1802,8 @@ impl<T: Real> Meridian<T> {
                 let (apex, axis) = (frame.origin(), frame.axis());
                 let (sin_a, cos_a) = half_angle.sin_cos();
                 let nappe =
+                    // copysign-mint: asked — the cone nappe the rim sits on, read off the apex by
+                    // sign alone
                     ((self.rim - apex).dot(axis) * axis.dot(self.axis().dir.get())).unit_sign();
                 Some((
                     SupportTrace::Straight {
@@ -2122,7 +2129,7 @@ pub fn corner_ball<T: Decide>(
     let c = anchor + num / det;
     // The feet lie along `n_i` from a convex rest and along `−n_i` from
     // a concave one — the same fold as the centre's.
-    let foot = |n: Vec3<T>| sided(ball_side(convexity, true), n);
+    let foot = |n: Vec3<T>| sided(ball_side(convexity, geom_brep::FaceSense::ALONG), n);
     Ok(CornerBall {
         frame: corner_chart(
             c,

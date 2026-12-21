@@ -17,3 +17,7 @@ Found by `conic/centre`, which moved the section loop's turning axis onto `geom:
 
 Neither is a wrong answer measured; the edge certificate's size limit keeps such a section below about 1.7e6 m at ε 1e-9 (`work/conic/plan.md`, "One constraint"). The reading the ratified text points to is the polynomial: a loop's turn about its axis read along the conic from its stored point, and the antipode as the point at `θ + π`. Settles when those readers no longer take the centre from the axis line, or the turning axis is shown to need no such charge.
 
+- 2026-12-18 (`sectcone/plane-cone-on-the-value`): `pk_section` is gone;
+  plane × cone rides the carried lane, so the tilted ellipse is a carried
+  component and no longer mints a `SectionLoops::conic` axis. The facing
+  readers named here remain for plane × plane and two cones of one apex.

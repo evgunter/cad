@@ -89,8 +89,10 @@ pub(crate) fn budget() -> usize {
 ///
 /// **What a forced guess is.** The lattice a natural run lays at the
 /// coarser target, with the angular cap its counts apply
-/// (`sizing::turn_count`), while the rims' own chord counts and every
-/// certificate stay at δ. So the first guess is a lattice some natural
+/// (`sizing::turn_count`), while every edge's chord count (an edge's own,
+/// or a rim's run's division, `crate::division`, which reads δ) and every
+/// certificate stay at δ; on a face of a run the division sets the
+/// columns too, so there a forced guess coarsens the rows alone. So the first guess is a lattice some natural
 /// run makes, on a face no natural run pairs it with: its triangles read
 /// over δ, which is what the rows need.
 pub(crate) fn first_guess_target(delta: f64) -> f64 {
@@ -393,17 +395,13 @@ pub(crate) mod tests {
     /// two-product expansion (`geom_core`'s predicate is over points of
     /// its own types; this row needs three bare pairs).
     fn robust_sign(ax: f64, ay: f64, bx: f64, by: f64, qx: f64, qy: f64) -> i8 {
-        let two_product = |x: f64, y: f64| {
-            let p = x * y;
-            (p, x.mul_add(y, -p))
-        };
+        use geom_core::exact::Dd;
         // (bx - ax)(qy - ay) - (by - ay)(qx - ax); the differences are
         // exact at this row's magnitudes (Sterbenz, or a power-of-two
         // spread under 2⁵³), so the sign is the sign of the two exact
-        // products' difference.
-        let (l, le) = two_product(bx - ax, qy - ay);
-        let (r, re) = two_product(by - ay, qx - ax);
-        let d = (l - r) + (le - re);
+        // products' difference, which a double-double difference keeps
+        // (it errs by less than itself).
+        let d = (Dd::product(bx - ax, qy - ay) - Dd::product(by - ay, qx - ax)).hi();
         if d > 0.0 {
             1
         } else if d < 0.0 {

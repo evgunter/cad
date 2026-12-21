@@ -357,6 +357,7 @@ fn face_reach<T: geom_brep::ScalarLanes>(
     at: Point3<T>,
     band: Band,
 ) -> Result<geom_brep::LeverBounds<T>, VertexRefusal> {
+    // cover-reader: two-sided — the entered face's cover's far distance from the vertex is the sine's lever from above, read beside the boundary's from below: a looser cover lengthens the arm, which reads a tangency Positive sooner only where the bound from below agrees
     let above = crate::cover::face_reach_from(body, face, at, band)
         .map_err(|why| VertexRefusal::Reach { face, why })?;
     let below = body
@@ -365,6 +366,7 @@ fn face_reach<T: geom_brep::ScalarLanes>(
         .filter_map(|member| match member {
             crate::live::BoundaryMember::Isolated { .. } => None,
             crate::live::BoundaryMember::Edge { edge, .. } => {
+                // cover-reader: two-sided — each entered face's boundary edges' reaches from the vertex, read from below and folded, are the bound from below of the lever the section's sine is posed at, which acts on every sign (Zero refuses as a tangency, Positive divides); the pose reads its bounds from below and from above and acts only where they agree, so a looser cover only widens the straddle
                 crate::cover::edge_reach_bounds(body, edge, at).map(|r| r.below())
             }
         })
@@ -543,7 +545,7 @@ mod tests {
         let alpha: f64 = 0.01;
         let at = |z: f64| Point3::new(z * alpha.tan(), 0.0, z);
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(at(1e-5), true).unwrap();
+        let seed = body.mvfs(at(1e-5), geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
@@ -551,7 +553,7 @@ mod tests {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                     half_angle: geom::HalfAngle::fixture(alpha),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

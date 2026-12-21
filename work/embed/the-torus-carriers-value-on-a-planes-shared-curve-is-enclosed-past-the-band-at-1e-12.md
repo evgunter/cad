@@ -87,3 +87,45 @@ yardstick for the curve's zero is EMBED's call (item 1 of
 **Reproducer:**
 `CAD_TOLERANCE_EPS=1e-12 TMP_B=1 TMP_SEAM=1 <sweep all> --exact a_reflex_corner_on_a_cells_side::tmp_probe_interval_verdicts --nocapture`
 on the measurement branch (about 3 min, dev opt-level 1).
+
+## Evidence (2026-12-15, EMBEDCHART lane `embedchart/band-extent`)
+
+**The bar on the donut's meridian plane joins the witnesses**, mirrored
+`T ∪ P` and `T − P` at `Interval` and 1e-12
+(`the_bar_on_the_meridian_plane_at_interval`, re-pinned to this row). A
+closing torus band's `v` hull now bounds its face (`face_extent`), so the
+bar's convex-vertex cell that refused it at every ε reads `Vacuous`, and
+its ten `T ∪ P` / `T − P` bodies are embedded at the default ε and at
+1e-6. At 1e-12 the mirrored pair refuses
+`Uncertified { Departure }` across `15v1` at the shape above:
+- the torus `4v1`'s cell `u ∈ (6.283183809151474, 6.283185307179587)`,
+  `v ∈ (0.4115143148004417, 0.4115262990253471)`, its high `u` side an
+  ulp past the meridian `u = 2π` (`15v1`) by the notch's reflex corner
+  `13v1`, is `Local(None)` at `sides_are_the_faces`;
+- the plane (`10v1` in `T ∪ P`, `2v9` in `T − P`) is presented,
+  `Curve(YHi)` along `15v1`, not past it and not run on;
+- the torus carrier's `ψ` on that curve is `±6.23e-12` against the band
+  zero `1e-12`, so it is not read zero; the departure is decided at sine
+  `0.9165`.
+
+Reproducer: `CAD_TOLERANCE_EPS=1e-12 TMP_B=1 TMP_SITE=1 TMP_BAR=1 <sweep all> --exact a_reflex_corner_on_a_cells_side::tmp_probe_interval_verdicts --nocapture`
+on `embedchart/band-extent-measure` (about 2 min, dev opt-level 1).
+
+**2026-12-18, SECTCONE (PR 9577), corrected 2026-12-20 in its fix
+pass: no witness leaves this row for that PR.**
+`topo::injective`'s `reaching_ranges` reads a near line's edge that
+leaves a vertex, by key, of a line the cell lies outside of, onto that
+line's face side, its stored end meeting that line, from that line's
+face-side bound. The first note here said six coaxial-seam witnesses
+left for it. They did not: the coaxial seam's `B − A` as built and on
+non-dyadic coordinates (in the three sweeps `π/4`, `0.7`, `0.9`) was
+already embedded at 1e-12 on main without PR 9577, which re-pinned it
+in `d8e78194d50` at PR 9507's reading; main's nightly 50448586029 on
+`819bd42a26` is red at the old pin with `Embedded`. The PR's review
+counted no cell at 1e-12 where the stop changes a reach verdict on the
+seam. `seam_at_interval` pins the turned, moved-out and mirrored poses
+of both ops, 18 bodies, which still refuse `Uncertified { Departure }`
+(`4v3`/`5v1` across `14v1`, `3v1`/`8v5` across `13v1`). The other witnesses (the mirrored bar, the mirrored vertex on the box
+face and the mirrored notched half donut) still refuse at 1e-12. The
+notched half donut's other four poses, which refused at every ε at
+`Interval`, are now embedded at every ε.

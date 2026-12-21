@@ -2,11 +2,12 @@
 id: the-split-keeps-an-in-plane-edge-it-doubles-at-a-dead-key
 kind: issue
 title: The split's lineage states an in-plane edge it turns into two coincident edges as kept under its own key, which neither side holds
-status: open
+status: closed
 opened: 2026-10-19
 priority: P1
 cost: M
 design: true
+closed: 2026-12-15
 ---
 
 
@@ -93,3 +94,19 @@ PR that adds this section:
 - the split checks that every cell a side holds is accounted for by its
   lineage;
 - the carry is unchanged.
+
+## Closed (2026-12-15, HELDRECORDS `heldrecords/edge-copies`, PR 9340)
+
+Built as Ev approved on `[ev]` PR 9330. The chord join logs each copy
+it mints of an edge standing in for a chord (`ChordJoiner::copies`,
+`SplitNaming::edge_copies`, beside `SplitNaming::vertex_copies`, both
+`Minted` lists). `Fate::Kept` and `Fate::Substituted` are one fate,
+`Fate::Held`. The split's lineage holds each copied cell by its copies
+a side holds: the keel by its two copies on the walls' side, none on
+the floor. The split's own coincident pairs are read off the rows (the
+segment-key readers `Tree::slit`'s pairing, `edge_pairs`' pinch branch
+and `keel_pairs` are gone), and the split refuses a side holding a cell
+its lineage does not name (`FinishDesync::CellUnstated`). Pinned in
+`a_keel_wrapped_at_both_ends_splits_as_a_ring::a_record_citing_the_keel_carries_onto_both_its_copies`,
+`a_split_along_an_edge_copies_it_onto_both_sides`, and the figure-eight's
+`the_census_passes_on_each_split_sides_records`, now green.

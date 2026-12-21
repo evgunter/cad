@@ -171,8 +171,8 @@ fn mint<T: geom_core::Certifies>(
     wall: &NurbsSurface<f64>,
 ) -> Minted {
     let lift = |x: f64| T::from_f64(x);
-    let carrier = carrier.map_scalar(geom_core::lift::Stated(lift));
-    let wall = wall.map_scalar(lift);
+    let carrier = carrier.fixture_at(geom_core::lift::Stated(lift));
+    let wall = wall.fixture_at(lift);
     let (t0, t1) = (lift(span.0), lift(span.1));
     let image = lane
         .fit(&carrier, (t0, t1), &wall, band())
@@ -297,9 +297,9 @@ fn straight_feet_keep_their_chain<T: geom_core::Certifies>(lane: FittedLane<T>) 
     );
     let image = lane
         .fit(
-            &off.map_scalar(geom_core::lift::Stated(|x: f64| T::from_f64(x))),
+            &off.fixture_at(geom_core::lift::Stated(|x: f64| T::from_f64(x))),
             (T::from_f64(0.0), T::from_f64(1.0)),
-            &flat_wall().map_scalar(|x: f64| T::from_f64(x)),
+            &flat_wall().fixture_at(|x: f64| T::from_f64(x)),
             band(),
         )
         .unwrap();
@@ -382,9 +382,9 @@ fn the_threshold_is_the_images_share<T: geom_core::Certifies>(lane: FittedLane<T
         let lift = |x: f64| T::from_f64(x);
         let image = lane
             .fit(
-                &uneven_line().map_scalar(geom_core::lift::Stated(lift)),
+                &uneven_line().fixture_at(geom_core::lift::Stated(lift)),
                 (lift(0.0), lift(l)),
-                &uneven_wall().map_scalar(lift),
+                &uneven_wall().fixture_at(lift),
                 band(),
             )
             .unwrap();
@@ -431,9 +431,9 @@ fn a_miss_beside_a_standoff_takes_a_knot<T: geom_core::Certifies>(lane: FittedLa
     let lift = |x: f64| T::from_f64(x);
     let image = lane
         .fit(
-            &off.map_scalar(geom_core::lift::Stated(lift)),
+            &off.fixture_at(geom_core::lift::Stated(lift)),
             (lift(0.0), lift(l)),
-            &uneven_wall().map_scalar(lift),
+            &uneven_wall().fixture_at(lift),
             band(),
         )
         .unwrap();
@@ -577,12 +577,15 @@ fn the_foot_path_stays_on_the_sheet_its_carrier_lies_on() {
     let jumps = (0..=64)
         .filter(|i| {
             let p = carrier.eval(f64::from(*i) / 64.0);
-            wall.project(p).is_ok_and(|foot| foot.distance > 0.5 * gap)
+            wall.project(p)
+                .best
+                .is_some_and(|foot| foot.distance > 0.5 * gap)
         })
         .count();
     let start_jumps = wall
         .project(carrier.eval(0.0))
-        .is_ok_and(|foot| foot.distance > 0.5 * gap);
+        .best
+        .is_some_and(|foot| foot.distance > 0.5 * gap);
     assert!(
         jumps > 0 && start_jumps,
         "the fixture folds: the projection's own seed reads the lower sheet at the carrier's \
@@ -603,6 +606,7 @@ fn the_foot_path_stays_on_the_sheet_its_carrier_lies_on() {
         .map(|i| {
             let t = f64::from(i) / 64.0;
             wall.project_from_seed(carrier.eval(t), 0.8 - 0.25 * t, 0.3 + 0.5 * t)
+                .best
                 .map_or(f64::INFINITY, |foot| foot.distance)
         })
         .fold(0.0, f64::max);
@@ -996,9 +1000,9 @@ fn the_image_at_each_scalar_is_one_curve_to_the_band() {
         let at_f64 = crate::carrier_image::carrier_image(&carrier, span, &wall, band()).unwrap();
         let lift = |x: f64| <Interval as geom_core::Real>::from_f64(x);
         let at_interval = crate::carrier_image::carrier_image(
-            &carrier.map_scalar(geom_core::lift::Stated(lift)),
+            &carrier.fixture_at(geom_core::lift::Stated(lift)),
             (lift(span.0), lift(span.1)),
-            &wall.map_scalar(lift),
+            &wall.fixture_at(lift),
             band(),
         )
         .unwrap();
@@ -1230,7 +1234,11 @@ fn two_sheets_within_the_band_are_an_ambiguous_branch() {
     let points: Vec<Point3<f64>> = (0..=1024).map(|i| at(f64::from(i) / 1024.0)).collect();
     let carrier = Curve3::Nurbs(Arc::new(NurbsCurve3::interpolate(&points, 3).unwrap()));
     let feet = wall
-        .invert_within(carrier.eval(0.5), band().escalate())
+        .invert_within(
+            carrier.eval(0.5),
+            band().escalate(),
+            crate::carrier_image::wall_foot(band()),
+        )
         .unwrap()
         .feet;
     let sheets = feet
@@ -1552,8 +1560,10 @@ fn a_wall_image_stops_display_is_one_sentence() {
 /// under the valley's crease, which hangs twice the band's zero above
 /// it: the crease is a point of another sheet within the band, a foot
 /// the inversion does not read (it is stationary on neither panel) and
-/// reports as unsettled. The image refuses as a foot not read, and so
-/// does the chart foot of the point; it is not imaged on the floor as
+/// reports as unsettled. The image refuses as a foot not read, or (as
+/// it reads on the `1e-6` tolerance row) as the ambiguous branch the
+/// crease owes; the chart foot of the point refuses as unsettled, or
+/// (on that row) reads feet on both the floor and the crease; it is not imaged on the floor as
 /// though the floor were the wall's one sheet there. With the valley a
 /// millimetre up, the line is imaged.
 ///
@@ -1575,15 +1585,23 @@ fn a_crease_within_the_band_of_the_carriers_sheet_is_not_passed_over() {
     let hung = valley_over_floor(2.0 * band().zero());
     let got = carrier_image(&line, span, &hung, band());
     assert!(
-        matches!(got, Err(ImageRefusal::Foot { t, .. }) if t == 0.4),
+        matches!(
+            got,
+            Err(ImageRefusal::Foot { t, .. } | ImageRefusal::AmbiguousBranch { t, .. }) if t == 0.4
+        ),
         "a crease within the band over the entry: {got:?}"
     );
     let foot = crate::edge_nurbs::chart_foot(line.eval(0.4), &hung, band());
+    let both_sheets = |feet: &[geom_core::Point2<f64>]| {
+        feet.iter()
+            .any(|f| (f.x - feet[0].x).abs() > 0.1 || (f.y - feet[0].y).abs() > 0.1)
+    };
     assert!(
-        matches!(
-            foot,
-            Err(crate::PlaneNurbsRefusal::FootPointInconclusive { .. })
-        ),
+        match &foot {
+            Err(crate::PlaneNurbsRefusal::FootPointInconclusive { .. }) => true,
+            Ok(feet) => both_sheets(feet),
+            Err(_) => false,
+        },
         "the chart foot of a point under the crease: {foot:?}"
     );
     let clear = valley_over_floor(1e-3);
@@ -1606,6 +1624,7 @@ fn swept_distance(wall: &NurbsSurface<f64>, p: Point3<f64>, v: f64) -> f64 {
         .map(|u| (u, wall.eval(u, v).distance(p)))
         .fold((0.0, f64::INFINITY), |a, b| if b.1 < a.1 { b } else { a });
     wall.project_from_seed(p, u, v)
+        .best
         .map_or(d, |foot| foot.distance.min(d))
 }
 
@@ -1681,7 +1700,7 @@ fn a_carrier_off_a_folded_wall_is_refused_at_its_nearest_sheets_distance() {
         Point3::new(on.x, 0.2, on.z + lift),
         geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)),
     );
-    let seeded = wall.project(line.eval(0.1)).unwrap().distance;
+    let seeded = wall.project(line.eval(0.1)).best.unwrap().distance;
     assert!(
         seeded > 5.0 * lift,
         "the fixture: the seed grid's foot is on the far sheet, {seeded:e} m off"
@@ -1701,11 +1720,17 @@ fn a_carrier_off_a_folded_wall_is_refused_at_its_nearest_sheets_distance() {
 /// is refused as a foot not read: pinned as it reads** (C2,
 /// `work/sectarms/a-wall-image-refuses-a-carrier-along-a-crease-of-its-wall.md`).
 /// On [`tent_wall`], a line along the ridge is imaged where it lies on
-/// the ridge exactly, and refused where it stands above the ridge by a
-/// twentieth or a half of the band's far edge: its foot is on the ridge,
-/// stationary on neither panel, which the inversion does not read. On
-/// [`apex_wall`], a line from the apex up the triangle's middle is
-/// refused beside the apex, where every `v` is the one point.
+/// the ridge exactly, and refused where it stands above the ridge. Its
+/// foot is on the ridge, stationary on neither panel. A half of the
+/// band's far edge above, the inversion does not read it. A twentieth
+/// above, the carrier is within the band's zero of the ridge, which the
+/// reading door reads as a foot on that alone
+/// ([`crate::stopped_foot::foot`]): the path follows the ridge, and the
+/// image still misses it at its cap. On the `1e-12` tolerance row the
+/// door does not read it, and it refuses as a foot not read, as a half
+/// above does. On [`apex_wall`], a line from the
+/// apex up the triangle's middle is refused beside the apex, where every
+/// `v` is the one point.
 ///
 /// Each of these carriers lies within the band of its wall and is owed
 /// an image. The row holds the refusal to its type, so that the day it
@@ -1723,13 +1748,19 @@ fn a_carrier_along_a_crease_or_through_an_apex_is_a_foot_not_read() {
     };
     let on = carrier_image(&ridge(0.0), (0.0, 0.8), &tent, band());
     assert!(on.is_ok(), "on the ridge: {on:?}");
-    for lift in [0.05 * e, 0.5 * e] {
-        let got = carrier_image(&ridge(lift), (0.0, 0.8), &tent, band());
-        assert!(
-            matches!(got, Err(ImageRefusal::Foot { .. })),
-            "{lift:e} m above the ridge: {got:?}"
-        );
-    }
+    let within = carrier_image(&ridge(0.05 * e), (0.0, 0.8), &tent, band());
+    assert!(
+        matches!(
+            within,
+            Err(ImageRefusal::Miss(_) | ImageRefusal::Foot { .. })
+        ),
+        "a twentieth of the band's far edge above the ridge: {within:?}"
+    );
+    let above = carrier_image(&ridge(0.5 * e), (0.0, 0.8), &tent, band());
+    assert!(
+        matches!(above, Err(ImageRefusal::Foot { .. })),
+        "half the band's far edge above the ridge: {above:?}"
+    );
     let up = Curve3::line(
         Point3::new(0.0, 0.0, 0.0),
         geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)),
