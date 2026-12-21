@@ -5,7 +5,7 @@ title: A spline wall whose rulings leave its collapsed side in one direction has
 status: open
 opened: 2026-12-21
 priority: P1
-refs: [a-joint-pinned-in-one-slab-only-runs-past-seventeen-minutes-on-the-gate-after-mains-merge, a-first-order-zero-off-a-cells-middle-at-a-collapsed-side-ends-at-the-budget, 9654]
+refs: [a-pinned-sub-arc-joint-loft-is-refused-at-rest-on-the-gate, a-joint-pinned-in-one-slab-only-runs-past-seventeen-minutes-on-the-gate-after-mains-merge, a-first-order-zero-off-a-cells-middle-at-a-collapsed-side-ends-at-the-budget, 9654]
 cost: M
 ---
 
@@ -31,7 +31,7 @@ Before PR 9654 the pair refused `CollapsedChart` in 0.6 s. After it, the walk sp
 
 **A second pin of the same shape.** `pinned_corners_at_the_loft_door::a_full_turns_pinned_vertex_builds` (`:89`) lofts a circle turned about the tangent at its vertex. The quarter walls beside the pinned vertex leave it in one heading, for the same reason. On the gate it was already red before `embedgate/area-floor-bound`, refusing `Uncertified { a: 1v1, b: 2v1, arm: Departure }` at the shared vertex (1.0 s, dev). With the readings its first finding is the self pair's, `RulingsWithinBand { face: 3v1 }`. Both are refusals, so this is no build → refused within the gate. The second-order reading clears only the self pair. The two-face Departure may still stand behind it, so whether this pin then builds is not known.
 
-**A third.** `pinned_corners_build::a_pinned_sub_arc_joint_builds_as_a_pinned_corner` (the half disc) was red on the gate refusing at the Departure arm. With the readings, its first finding is the self pair's, `RulingsWithinBand`. As for the full turn, the second-order reading clears only the self pair, and the Departure on its two-face pair may still stand.
+**A third.** `pinned_corners_build::a_pinned_sub_arc_joint_builds_as_a_pinned_corner` (the half disc) was red on the gate refusing at the Departure arm. With the readings, its first finding is the self pair's, `RulingsWithinBand`. As for the full turn, the second-order reading clears only the self pair, and the Departure on its two-face pair may still stand. That Departure is `a-pinned-sub-arc-joint-loft-is-refused-at-rest-on-the-gate`'s finding on the merge of main.
 
 ## Next
 
