@@ -2,11 +2,10 @@
 id: the-two-parameter-plates-volume-refuses-on-a-junction-margin-that-is-not-a-number
 kind: issue
 title: The two-parameter plate certifies nothing with the switch's box arm off; since the place node kind its replays stop at positive_volume_exact (17), props_meridian_on_surface (9) and carrier_line_circle (5), not at the junction
-status: dispatched
+status: open
 opened: 2026-11-24
 priority: P1
 cost: M
-branch: boxfinish/place-node
 pr: 9653
 ---
 
