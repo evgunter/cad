@@ -54234,6 +54234,7 @@ mod presentation_rows {
             b.vertices.insert(vertex(1), at);
             pb.vertices.insert(vertex(1), at);
             let x = Piece {
+                toward: None,
                 face: face(1),
                 surface: &s,
                 whole: false,
@@ -54244,6 +54245,7 @@ mod presentation_rows {
                 ball: Ball::holding(origin(), origin()),
             };
             let y = Piece {
+                toward: None,
                 face: face(2),
                 surface: &plane,
                 whole: false,
