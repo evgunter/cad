@@ -12,6 +12,8 @@ type S = Sym<Interval>;
 enum Op {
     P(usize),
     L(f64),
+    /// A place of this number ([`Real::from_place`]).
+    Place(f64),
     Pi,
     Add(usize, usize),
     Sub(usize, usize),
@@ -107,6 +109,7 @@ fn eval<T: Real>(g: &[Op], p: &[T]) -> Vec<T> {
         let x = match *op {
             Op::P(i) => p[i],
             Op::L(x) => T::from_f64(x),
+            Op::Place(x) => T::from_place(x),
             Op::Pi => T::pi(),
             Op::Add(a, b) => v[a] + v[b],
             Op::Sub(a, b) => v[a] - v[b],
@@ -145,7 +148,7 @@ fn evalf(g: &[Op], p: &[f64]) -> Vec<f64> {
     for op in g {
         let x = match *op {
             Op::P(i) => p[i],
-            Op::L(x) => x,
+            Op::L(x) | Op::Place(x) => x,
             Op::Pi => core::f64::consts::PI,
             Op::Add(a, b) => v[a] + v[b],
             Op::Sub(a, b) => v[a] - v[b],
@@ -324,6 +327,7 @@ struct Counts {
     held_member_invalid: u64,
     asks: u64,
     door_decided: u64,
+    door_decided_through_a_place: u64,
     decision_conflicts: u64,
 }
 
@@ -447,13 +451,94 @@ fn review_every_node_of_a_random_graph_encloses_its_members() {
 /// its point.
 #[test]
 fn review_a_decision_over_the_box_is_every_members() {
+    let k = decisions_over_the_box_are_every_members(0xD00D, |_, _| {});
+    assert!(k.door_decided > 0, "the door decided nothing: {k:?}");
+}
+
+/// **A decision through a place is every member's at that place.** The
+/// row above with literals of each graph entered as places
+/// ([`Real::from_place`]) instead: within a leaf a place is one number at
+/// every member, so a member's own reading at that number is what the
+/// door's answer speaks for. Red where the door reads a place at any
+/// number but its own (a place keyed by its name read at another place's
+/// number, a place read as a parameter of some bracket), and where it
+/// reads none (the count below): the door must decide through a place.
+#[test]
+fn review_a_decision_through_a_place_is_every_members_at_that_place() {
+    let k = decisions_over_the_box_are_every_members(0x91ACE, |rng, g| {
+        let mut places = 0;
+        for op in g.iter_mut() {
+            if let Op::L(x) = *op
+                && rng.below(4) != 0
+            {
+                *op = Op::Place(x);
+                places += 1;
+            }
+        }
+        // A graph that drew no literal reads one place all the same.
+        if places == 0 {
+            let root = g.len() - 1;
+            g.push(Op::Place(rng.range(-2.0, 2.0)));
+            g.push(Op::Add(root, root + 1));
+        }
+    });
+    assert!(
+        k.door_decided_through_a_place > 0,
+        "the door decided nothing through a place: {k:?}"
+    );
+}
+
+/// Whether the last node of `g` reads a place.
+fn reaches_a_place(g: &[Op]) -> bool {
+    let mut seen = vec![false; g.len()];
+    let mut stack = vec![g.len() - 1];
+    while let Some(i) = stack.pop() {
+        if core::mem::replace(&mut seen[i], true) {
+            continue;
+        }
+        match g[i] {
+            Op::Place(_) => return true,
+            Op::P(_) | Op::L(_) | Op::Pi => {}
+            Op::Neg(a)
+            | Op::Sqrt(a)
+            | Op::Powi(a, _)
+            | Op::Sin(a)
+            | Op::Cos(a)
+            | Op::Tan(a)
+            | Op::Atan(a)
+            | Op::Asin(a)
+            | Op::Acos(a)
+            | Op::LessSin(a)
+            | Op::Abs(a)
+            | Op::Floor(a) => stack.push(a),
+            Op::Add(a, b)
+            | Op::Sub(a, b)
+            | Op::Mul(a, b)
+            | Op::Div(a, b)
+            | Op::Min(a, b)
+            | Op::Max(a, b)
+            | Op::Copysign(a, b)
+            | Op::Atan2(a, b) => stack.extend([a, b]),
+            Op::Sel(a, b, c) => stack.extend([a, b, c]),
+        }
+    }
+    false
+}
+
+/// The body of the two rows above: `over` rewrites each drawn graph
+/// before it is read.
+fn decisions_over_the_box_are_every_members(
+    salt: u64,
+    over: impl Fn(&mut Rng, &mut Vec<Op>),
+) -> Counts {
     let (seed, n) = seeds();
-    let mut rng = Rng(seed ^ 0xD00D);
+    let mut rng = Rng(seed ^ salt);
     let mut k = Counts::default();
     let mut fails: Vec<String> = Vec::new();
     for gi in 0..n {
         let np = 1 + rng.below(3);
         let mut g = graph(&mut rng, np);
+        over(&mut rng, &mut g);
         let bx = a_box(&mut rng, np);
         let ms = members(&mut rng, &bx);
         // The root's point readings, to place thresholds by.
@@ -502,6 +587,7 @@ fn review_a_decision_over_the_box_is_every_members() {
             let (alone, Ok(d)) = out else { continue };
             if alone.is_err() {
                 k.door_decided += 1;
+                k.door_decided_through_a_place += u64::from(reaches_a_place(&g));
             }
             for (mi, m) in ms.iter().enumerate() {
                 let p: Vec<Interval> = m.iter().map(|&x| Interval::from_bounds(x, x)).collect();
@@ -526,8 +612,8 @@ fn review_a_decision_over_the_box_is_every_members() {
         }
     }
     eprintln!("{k:#?}");
-    assert_ne!(Sign::Zero, Sign::Positive);
     assert!(fails.is_empty(), "{}", fails.join("\n"));
+    k
 }
 
 /// **A bracket moved inside one session re-reads every node over the new
@@ -632,6 +718,80 @@ fn review_a_stale_value_is_not_read_to_a_zero_no_member_has() {
     assert!(
         !matches!(read, Ok(d) if d.sign == Sign::Zero),
         "the door reads Zero where the member x = -1e9 is -2: {read:?}"
+    );
+}
+
+/// `x·(x + 1) − (x·x + x)`: zero at every `x`, which the first-order
+/// reading encloses only to second order (two products, two remainders)
+/// and the normal form cancels exactly.
+fn second_order_zero(x: S) -> S {
+    x * (x + S::from_f64(1.0)) - (x * x + x)
+}
+
+/// **A place is read at its own number, whatever number its name is
+/// bound to where it is read.** Two leaves of one drive mint a place
+/// each at the root scope's first ordinal, `0.3` and then `0.7`: one
+/// name, two numbers, two nodes ([`super::super::mint`]: "two sessions
+/// mint the same names, and may bind them to two numbers"). A margin
+/// made in the first leaf over its place, `x·(x + 1) − (x·x + x) + (p −
+/// 0.5)`, is `−0.2` at every member; read in the second leaf, the door
+/// must answer Negative or decline. Red where the normal form's
+/// enclosure reads the first leaf's place at the number the second leaf
+/// bound its name to (`Session::places` keyed by the name alone).
+#[test]
+fn review_a_place_made_in_another_leaf_is_not_read_at_this_leafs_number() {
+    use super::super::{DriveMemo, with_session_memo};
+    let memo = Arc::new(DriveMemo::new(budget(), SymRules::shipped()));
+    let made = with_session_memo(budget(), SymRules::shipped(), &memo, || {
+        let x = params(&[(0.0, 1.0)])[0];
+        let m = second_order_zero(x) + (S::from_place(0.3) - S::from_f64(0.5));
+        (m, m.sign_within(band()).map(|d| d.sign))
+    })
+    .0;
+    assert_eq!(made.1, Ok(Sign::Negative), "in the leaf that made it");
+    let read = with_session_memo(budget(), SymRules::shipped(), &memo, || {
+        let _x = params(&[(0.0, 1.0)]);
+        let _other = S::from_place(0.7);
+        made.0.sign_within(band()).map(|d| d.sign)
+    })
+    .0;
+    assert!(
+        !matches!(read, Ok(Sign::Positive | Sign::Zero)),
+        "a margin that is -0.2 at every member read {read:?} in the second leaf"
+    );
+}
+
+/// **One name bound to two numbers is two unknowns where both are read
+/// in one leaf.** The row above, with the second leaf reading through
+/// its own place as well: the first leaf's margin (`−0.2` at every
+/// member), then a margin over this leaf's place of the same name
+/// (`+0.2`), then the first again, by which time both forms are built
+/// in this session. Each must read at its own node's number. Red where
+/// a place's indeterminate is keyed by its name without its number
+/// (the second place's number then stands under the first's name, and
+/// the first margin reads Positive on its second ask).
+#[test]
+fn review_two_places_of_one_name_are_each_read_at_their_own_number_in_one_leaf() {
+    use super::super::{DriveMemo, with_session_memo};
+    let memo = Arc::new(DriveMemo::new(budget(), SymRules::shipped()));
+    let over = |p: S, x: S| second_order_zero(x) + (p - S::from_f64(0.5));
+    let made = with_session_memo(budget(), SymRules::shipped(), &memo, || {
+        let x = params(&[(0.0, 1.0)])[0];
+        over(S::from_place(0.3), x)
+    })
+    .0;
+    let read = with_session_memo(budget(), SymRules::shipped(), &memo, || {
+        let x = params(&[(0.0, 1.0)])[0];
+        let sign = |m: S| m.sign_within(band()).map(|d| d.sign);
+        let first = sign(made);
+        let own = sign(over(S::from_place(0.7), x));
+        [first, own, sign(made)]
+    })
+    .0;
+    assert_eq!(
+        read,
+        [Ok(Sign::Negative), Ok(Sign::Positive), Ok(Sign::Negative)],
+        "the carried margin, this leaf's own, the carried margin again"
     );
 }
 
