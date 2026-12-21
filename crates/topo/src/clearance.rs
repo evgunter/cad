@@ -1059,6 +1059,17 @@ impl<T: Real> Windows<'_, T> {
         self.of.iter().map(|w| (w.face, w.u, w.v)).collect()
     }
 
+    /// **Each window's carrier and boundary**, by face, with the facts
+    /// [`Side::windows_of`] read onto it: what a cell of the window is
+    /// presented from.
+    #[cfg(test)]
+    pub(crate) fn boundaries(&self) -> Vec<(FaceKey, &Surface<Interval>, &Boundary)> {
+        self.of
+            .iter()
+            .map(|w| (w.face, &w.surface, &w.boundary))
+            .collect()
+    }
+
     /// **Each capped window's cap**, by face: `(face, north, outset)`,
     /// whether the pole is the window's north one and the outset in
     /// metres ([`Cap`]).

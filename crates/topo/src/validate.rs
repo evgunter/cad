@@ -8765,11 +8765,66 @@ fn flatten_area<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<FlatLoops<T>
         .collect()
 }
 
+/// **A re-certified edge's end pins, held** ([`geom_brep::Certificate::ends`]),
+/// as the body's scalar holds the certificate: read off it where the
+/// scalar certifies, and nothing at a dual, which holds no certificate.
+fn end_pins<T: geom_core::Real>(
+    certificate: &T::Carries<geom_brep::Certificate<T>>,
+) -> Result<T::Carries<[geom_brep::Recorded<T>; 2]>, core::convert::Infallible> {
+    struct Pins<'a, T: geom_core::Real>(&'a T::Carries<geom_brep::Certificate<T>>);
+    impl<T: geom_core::Real> geom_core::CertifyHalf<T> for Pins<'_, T> {
+        type Record = [geom_brep::Recorded<T>; 2];
+        type Finding = core::convert::Infallible;
+        // bounds: certify-half — 2026-12-03 (PR 8100), the certify half (geom-core README DL5.3): the
+        // clause on CertifyHalf::run, which makes a half no function at a dual; reads no bracket
+        fn run(self) -> Result<Self::Record, Self::Finding>
+        where
+            T: geom_core::Certifies + geom_core::CertifiedBounds,
+        {
+            Ok(<T as geom_core::CertifiedEnclosure>::held(self.0).ends())
+        }
+    }
+    let pins = T::certified(Pins(certificate))?;
+    Ok(pins)
+}
+
+/// **Tier 3's check 3 on one face**: the vertex's point read on the face's
+/// plane by the mint's own incidence decider
+/// ([`geom_brep::read_point_incidence_held`]), a finding where it is not
+/// read on it. A vertex read on it is within ε of the plane, and is kept
+/// ([`crate::Tier3Facts::vertices_on_plane`]) with the residual the read
+/// held.
+pub(crate) fn vertex_on_plane<T: Decide>(
+    facts: &mut crate::Tier3Facts<T>,
+    (face, vertex): (FaceKey, VertexKey),
+    point: geom_core::Point3<T>,
+    plane: &Surface<T>,
+    band: Band,
+) -> Option<ValidationError> {
+    match geom_brep::read_point_incidence_held(point, plane, band)
+        .map_err(|e| geom_brep::IncidenceRead::of(&e))
+    {
+        Ok(held) => {
+            facts.keep_vertex_on_plane(face, vertex, held);
+            None
+        }
+        Err(Some(geom_brep::IncidenceRead::Undecided(cause))) => {
+            Some(ValidationError::PlanarFaceEscalated {
+                face,
+                vertex,
+                cause,
+            })
+        }
+        Err(_) => Some(ValidationError::PlanarFaceResidual { face, vertex }),
+    }
+}
+
 /// **Tier 3's check 5 on one face**: the edge's carrier read on the
 /// face's plane over its span `(t0, t1)` by the mint's own incidence
-/// decider ([`geom_brep::read_edge_incidence`]), a finding where it is not
-/// read on it. A line edge read on it is within ε of the plane over its
-/// span, and is kept ([`crate::Tier3Facts::on_plane`]).
+/// decider ([`geom_brep::read_edge_incidence_held`]), a finding where it is
+/// not read on it. A line edge read on it is within ε of the plane over
+/// its span, and is kept ([`crate::Tier3Facts::on_plane`]) with the
+/// residual the read held, the supremum of its distance from the plane.
 pub(crate) fn edge_on_plane<T: Decide>(
     facts: &mut crate::Tier3Facts<T>,
     (face, edge): (FaceKey, EdgeKey),
@@ -8778,12 +8833,12 @@ pub(crate) fn edge_on_plane<T: Decide>(
     plane: &Surface<T>,
     band: Band,
 ) -> Option<ValidationError> {
-    match geom_brep::read_edge_incidence(carrier, t0, t1, plane, band)
+    match geom_brep::read_edge_incidence_held(carrier, t0, t1, plane, band)
         .map_err(|e| geom_brep::IncidenceRead::of(&e))
     {
-        Ok(()) => {
+        Ok(held) => {
             if matches!(carrier, geom::Curve3::Line(_)) {
-                facts.keep_on_plane(face, edge);
+                facts.keep_on_plane(face, edge, held);
             }
             None
         }
@@ -8988,7 +9043,7 @@ pub(crate) fn tier3_local_checks_marked<
         for (face, run) in faces.into_iter().zip(runs) {
             facts.keep_edge_run(face, edge_key, run);
         }
-        if let Err(error) = crate::policy_lane::reattach(
+        match crate::policy_lane::reattach(
             crate::policy_lane::Origin::Callers,
             curve,
             p_start,
@@ -8998,10 +9053,14 @@ pub(crate) fn tier3_local_checks_marked<
             band,
             stated.as_ref(),
         ) {
-            errors.push(ValidationError::EdgeCertification {
+            Ok(certificate) => {
+                let Ok(pins) = end_pins::<T>(&certificate);
+                facts.keep_end_pins(edge_key, pins);
+            }
+            Err(error) => errors.push(ValidationError::EdgeCertification {
                 edge: edge_key,
                 error,
-            });
+            }),
         }
         // **The transience fence** (U2's Q2 as corrected): the
         // scaffolding door is for edges whose surfaces do not exist
@@ -9035,24 +9094,13 @@ pub(crate) fn tier3_local_checks_marked<
         };
         for member in face.boundary() {
             let (vertex, point) = (member.vertex(), body.member_point(&member));
-            match geom_brep::read_point_incidence(point, plane, band)
-                .map_err(|e| geom_brep::IncidenceRead::of(&e))
-            {
-                Ok(()) => {}
-                Err(Some(geom_brep::IncidenceRead::Undecided(cause))) => {
-                    errors.push(ValidationError::PlanarFaceEscalated {
-                        face: face_key,
-                        vertex,
-                        cause,
-                    });
-                }
-                Err(_) => {
-                    errors.push(ValidationError::PlanarFaceResidual {
-                        face: face_key,
-                        vertex,
-                    });
-                }
-            }
+            errors.extend(vertex_on_plane(
+                facts,
+                (face_key, vertex),
+                point,
+                plane,
+                band,
+            ));
         }
     }
 

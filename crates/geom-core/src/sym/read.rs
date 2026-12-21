@@ -62,7 +62,14 @@
 //!   enclosure where the lift is one (`Bracket`, `Certified`, a dual's
 //!   value part). An opaque value (a proposal admitted within the band of
 //!   its point, an iterate) is no expression of its real: the door
-//!   declines on it.
+//!   declines on it. A place ([`SymOp::Place`]) is a number the build
+//!   chose and computed with at every member, so both methods read it
+//!   at that number, taken from its node; what the door then certifies
+//!   is the margin at that place. That stands for each member's own
+//!   build only where the margin's sign does not depend on which place
+//!   was chosen (a quantity of the set the place represents, as a turn
+//!   about an axis is the same from any point of it): the condition a
+//!   place step's callers answer for (DL5.2's place row).
 //!   Where the value is invalid, there is no value enclosure to meet,
 //!   and the expression's own reading is required to stay inside every
 //!   operation's domain at every member ([`Domain::Checked`]); where the
@@ -739,7 +746,10 @@ fn node(
                 }
             }
         }
-        SymOp::Lit => fresh(iv(f64::from_bits(n.payload)), np),
+        // A literal is its number; a place is one number at every member
+        // of the box whose build chose it, so its point is its enclosure
+        // there.
+        SymOp::Lit | SymOp::Place => fresh(iv(n.held_number()?), np),
         SymOp::Pi => fresh(<Interval as Real>::pi(), np),
         // An opaque value has no expression: a proposal a check admitted
         // (within the band of its point, not enclosed by it), a value
@@ -998,6 +1008,32 @@ mod tests {
         assert_eq!(d.sign, Sign::Positive);
         assert!(!d.margin.proven(), "a read is no theorem");
         assert_eq!((counts.symbolic, counts.numeric), (0, 1), "{counts:?}");
+    }
+
+    /// **The identity test proves no zero through a place's number**:
+    /// two places of one number are two unknowns, and a place is not the
+    /// literal of its number, while one place less itself is zero. Red
+    /// where a place's indeterminate is keyed by its bits, or its form is
+    /// its number's constant.
+    #[test]
+    fn the_identity_test_keeps_a_place_an_unknown() {
+        use crate::real::Expression;
+        let (out, _) = shipped(|| {
+            let (p, q) = (S::from_place(0.5), S::from_place(0.5));
+            [
+                (p - q).node().proves_zero().is_some(),
+                (p - lit(0.5)).node().proves_zero().is_some(),
+                ((p + lit(1.0)) - lit(1.0) - p)
+                    .node()
+                    .proves_zero()
+                    .is_some(),
+            ]
+        });
+        assert_eq!(
+            out,
+            [false, false, true],
+            "two places, a place and its literal, a place less itself"
+        );
     }
 
     /// **A cap at the largest float is read through**: `min(m, f64::MAX)`,
@@ -1622,3 +1658,8 @@ mod tests {
 )]
 #[path = "read_review_probe_rows.rs"]
 mod review_probe;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[path = "place_review_rows.rs"]
+mod place_review;
