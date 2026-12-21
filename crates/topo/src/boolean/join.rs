@@ -2577,7 +2577,7 @@ fn partners<T: crate::props::AtRestPolicy>(
                 // pairs the two rulings' rim germs across the apex.
                 Faced::Straight
                     if two_rulings(red, &rga, band)?
-                        || held_off_the_value(
+                        || false && held_off_the_value(
                             &red.sections,
                             (&red.a, rga.a_face),
                             (&red.b, rga.b_face),
