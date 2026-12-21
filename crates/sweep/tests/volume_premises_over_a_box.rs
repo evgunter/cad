@@ -573,3 +573,52 @@ fn a_rim_that_fits_only_at_the_nominal_is_not_accepted_over_a_box() {
         );
     });
 }
+
+/// **The volume a wall's box reads holds every member's exact volume**,
+/// the stronger true half of the row above, whose members' brackets
+/// only meet the box's: the drum `π p²` (height 1), the torus
+/// `4π² p²` (a circle of radius `p` about a centre 2 from the axis),
+/// and the half ball `(2/3)π R³`, which is the same at every position
+/// `p`. Each member's exact volume lies in the box's bracket, and in the
+/// member's own `f64` bracket.
+///
+/// Red where a box scalar's bracket drops a member's volume: the box's
+/// read narrower than its range (a sum that is not an enclosure, or a
+/// quadrature bracket read end by end where its hull is meant).
+#[test]
+fn a_boxed_walls_volume_holds_every_members_exact_volume() {
+    use core::f64::consts::PI;
+    let tol = Tol::witness();
+    let exact = |wall: Wall, p: f64| match wall {
+        Wall::Cylinder => PI * p * p,
+        Wall::Torus => 4.0 * PI * PI * p * p,
+        Wall::Sphere => 2.0 / 3.0 * PI * R * R * R,
+    };
+    for wall in WALLS {
+        let n = nominal(wall);
+        let ps = [n - HALF, n, n + HALF];
+        let slack = |v: f64| 1e-13 * v.abs();
+        for p in ps {
+            let (body, _) = fixture::<f64>(wall, p, tol);
+            let (_, (m_lo, m_hi)) = volume_role_reading(&body, tol).unwrap();
+            let v = exact(wall, p);
+            println!("{wall:?} f64 {p}: [{m_lo}, {m_hi}] exact {v}");
+            assert!(
+                m_lo <= v + slack(v) && v - slack(v) <= m_hi,
+                "{wall:?} at {p}: [{m_lo}, {m_hi}] misses {v}"
+            );
+        }
+        boxed(|param| {
+            let (body, _) = fixture::<Boxed>(wall, param("boxed", n - HALF, n + HALF), tol);
+            let (_, (lo, hi)) = volume_role_reading(&body, tol).unwrap();
+            println!("{wall:?} box: [{lo}, {hi}]");
+            for p in ps {
+                let v = exact(wall, p);
+                assert!(
+                    lo <= v + slack(v) && v - slack(v) <= hi,
+                    "{wall:?}: the box's [{lo}, {hi}] misses member {p}'s exact {v}"
+                );
+            }
+        });
+    }
+}
