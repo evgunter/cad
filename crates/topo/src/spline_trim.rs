@@ -884,14 +884,17 @@ pub(crate) enum ChartSideUnread {
     /// finest rung; or a piece of boundary reaches past the domain on a
     /// channel the chart is not closed in, where no tile is.
     NoLever,
-    /// As `NoLever` (no tile reads an element, or a piece has no speed
-    /// bound), where the quartering stopped at [`TILE_READS`] rather than
-    /// at the finest rung's depth: the reading ran out of its budget.
+    /// The quartering stopped at [`TILE_READS`] rather than at the
+    /// finest rung's depth, and what it left reads no side: no tile reads
+    /// an element, a piece has no speed bound, or a pair of tiles reads a
+    /// fold that may rest on a tile the budget left whole. The reading ran
+    /// out of its budget.
     Spent,
-    /// Two tiles that share an edge read `S_u × S_v` against itself
-    /// ([`Tiling::folds`]): the chart folds over the window, so its
-    /// orientation is not one over the region, nor the chart area's sign
-    /// the face's side ([`chart_winding`]).
+    /// Two tiles that share an edge read `S_u × S_v` against itself where
+    /// the element vanishes ([`Tiling::folds`]), with the budget left: the
+    /// chart folds over the window, so its orientation is not one over the
+    /// region, nor the chart area's sign the face's side
+    /// ([`chart_winding`]).
     Fold,
     /// The bound on the region's metric mean width is decided `Zero`: in
     /// band, so the traversal encodes no side the gate holds a bit
@@ -1586,7 +1589,8 @@ fn area_terms(piece: &Piece<Interval>) -> Option<(Interval, Option<Interval>, [I
 /// **A fold.** Where two tiles that share an edge read `S_u × S_v`
 /// against itself at their middles ([`Tiling::folds`]), the chart's
 /// orientation turns over the window, so `A`'s sign need not be the
-/// face's side: the reading is `Fold`. A fold the tiles do not resolve
+/// face's side: the reading is `Fold`, or `Spent` where the budget ran
+/// out first. A fold the tiles do not resolve
 /// (one inside a tile the budget leaves whole) is not seen, and the
 /// region reads as if the chart kept its orientation; BOXFINISH's
 /// `a-fold-the-tiles-do-not-resolve-reads-a-side` holds that residue.
@@ -1699,7 +1703,13 @@ fn chart_winding<S: Decide<Value = S>>(
         }
         costly = Some((chosen.map_or(f64::INFINITY, |(t, _)| t), fast));
         if tiling.folds() {
-            return Err(ChartSideUnread::Fold);
+            // A pair read while the budget ran out may rest on a tile the
+            // budget left whole: that is the budget's end, not a fold.
+            return Err(if tiling.exhausted {
+                ChartSideUnread::Spent
+            } else {
+                ChartSideUnread::Fold
+            });
         }
         let (Some((t, below)), true) = (chosen, bounded) else {
             return Err(if tiling.exhausted {

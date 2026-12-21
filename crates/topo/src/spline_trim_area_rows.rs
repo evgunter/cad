@@ -779,10 +779,11 @@ fn read_over(chart: &geom::NurbsSurface<f64>) -> Result<Sign, ChartSideUnread> {
 /// plane: `S_u × S_v` points up at `(0, 0)` and down at `(1, 1)`, so it
 /// vanishes along a curve inside the square and turns there. The square's
 /// chart area has a sign, but the chart's orientation is not one over it,
-/// so the sign is not a side: the tiles along the curve read no element
-/// off any collapsed side, and the reading is `Fold`.
+/// so the sign is not a side. The tiles along the curve are quartered while the budget lasts, so the
+/// reading ends `Fold`, or `Spent` where the budget ran out first: no
+/// side either way.
 ///
-/// *Breaks if* a tile with no element off a collapsed side is read past
+/// *Breaks if* a pair of tiles turned against each other is read past
 /// (the square reads `Positive`).
 #[test]
 fn a_region_across_a_fold_reads_no_side() {
@@ -790,7 +791,11 @@ fn a_region_across_a_fold_reads_no_side() {
         [[0.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
         [[1.0, 1.0, 0.0], [1.0, 0.0, 0.0]],
     ]);
-    assert_eq!(read_over(&bow), Err(ChartSideUnread::Fold));
+    let read = read_over(&bow);
+    assert!(
+        matches!(read, Err(ChartSideUnread::Fold | ChartSideUnread::Spent)),
+        "{read:?}"
+    );
 }
 
 /// **A chart with no area element is exempt when its budget is spent.**
@@ -1059,7 +1064,12 @@ fn a_fold_in_a_tile_on_a_collapsed_side_reads_no_side() {
         super::Tiling::of(&cells, window, [None, None]).unwrap(),
         geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
     );
-    assert_eq!(read, Err(ChartSideUnread::Fold));
+    // `Fold`, or `Spent` where quartering the tiles along the fold ran
+    // the budget out: no side either way.
+    assert!(
+        matches!(read, Err(ChartSideUnread::Fold | ChartSideUnread::Spent)),
+        "{read:?}"
+    );
 }
 
 /// **Boundary past the domain of a chart that is not closed has no
