@@ -966,3 +966,158 @@ fn a_window_past_a_closed_charts_seam_reads_its_side_through_the_cells_it_wraps_
     assert_eq!(read(0.4), Ok(Sign::Positive));
     assert_eq!(read(0.9), Err(ChartSideUnread::Thin));
 }
+
+/// The dome over the unit square (`x = u`, `y = v` along its sides, a
+/// bump of `0.4` at its middle) on `cells x cells` Bézier cells, its
+/// knots over `[from, to]` either way: one surface whatever the cells and
+/// the knots.
+fn dome_on(cells: usize, (from, to): (f64, f64)) -> geom::NurbsSurface<f64> {
+    use geom_core::spline::KnotVector;
+    let unit: Vec<f64> = [0.0; 3]
+        .into_iter()
+        .chain((1..cells).map(|i| i as f64 / cells as f64))
+        .chain([1.0; 3])
+        .collect();
+    // The Greville abscissae: a row of them is the line `x = u`.
+    let at: Vec<f64> = (0..cells + 2)
+        .map(|i| 0.5 * (unit[i + 1] + unit[i + 2]))
+        .collect();
+    let control: Vec<_> = at
+        .iter()
+        .flat_map(|&x| {
+            at.iter().map(move |&y| {
+                geom_core::Point3::new(x, y, 1.0 + 6.4 * x * (1.0 - x) * y * (1.0 - y))
+            })
+        })
+        .collect();
+    let knots = || {
+        let k = unit.iter().map(|t| from + (to - from) * t).collect();
+        KnotVector::clamped(k, 2).unwrap()
+    };
+    let count = control.len();
+    geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; count]).unwrap()
+}
+
+/// **A face on a chart of more cells than one reading's tile reads is
+/// read.** The domed cube's top on `9 x 9` cells, 81 tiles before any is
+/// quartered: its loop is the unit square, every cell's element is
+/// positive, and the reading on `main` reads its side. With the top's bit
+/// flipped the gate names it.
+///
+/// *Breaks if* a window over more cells than [`super::TILE_READS`] reads
+/// no lever: the face is exempt, and its flipped bit passes.
+#[test]
+#[ignore = "red at PR 9698's head e33037882c: a window over more than `TILE_READS` cells \
+            reads `NoLever` (the 9 x 9 dome; `main` reads `Positive`), and its flipped bit \
+            passes the gate. Run: cargo nextest run -p topo --run-ignored only -E \
+            'test(=spline_trim::area_rows::a_face_on_a_chart_of_more_cells_than_the_tile_cap_reads_its_side)'"]
+fn a_face_on_a_chart_of_more_cells_than_the_tile_cap_reads_its_side() {
+    use crate::validate::ValidationError;
+    let (body, top) = crate::test_support_fixtures::cube_topped_by(dome_on(9, (0.0, 1.0)));
+    let tol = geom_core::Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    assert_eq!(super::chart_side(&body, top, band), Ok(Sign::Positive));
+    let flipped = body.flipped_face_sense_for_tests(top, tol).unwrap();
+    let named = crate::validate_geometric(&flipped, tol)
+        .err()
+        .into_iter()
+        .flatten()
+        .any(|e| matches!(e, ValidationError::CurvedSenseInverted { face } if face == top));
+    assert!(named, "the flipped top is named");
+}
+
+/// **A face that runs along the far side of its chart is read whatever
+/// the chart's knots.** The domed cube's top with its knots over
+/// `[0.1, 0.7]` either way: the loop runs along the chart's four sides.
+/// Its pieces are held about the domain's start, and `0.7 − 0.1` is not
+/// a float, so the far side's box moved back outward ends an ulp past
+/// `0.7`. The face is the unit dome all the same, and `main` reads its
+/// side.
+///
+/// *Breaks if* a box an ulp past the domain by its own rounding is read
+/// as boundary where no tile is: the face reads no lever, and its flipped
+/// bit passes.
+#[test]
+#[ignore = "red at PR 9698's head e33037882c: the far side's box, moved back outward, ends an \
+            ulp past the knot domain and the open channel reads `NoLever` (`main` reads \
+            `Positive`); so too over [0.2, 0.8], [0.3, 1.3], [1.52, 9.3]. \
+            Run: cargo nextest run -p topo --run-ignored only -E \
+            'test(=spline_trim::area_rows::a_face_along_the_far_side_of_a_chart_off_zero_reads_its_side)'"]
+fn a_face_along_the_far_side_of_a_chart_off_zero_reads_its_side() {
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+    for knots in [(0.0, 1.0), (0.25, 1.0), (0.1, 0.7), (0.2, 0.8), (1.52, 9.3)] {
+        let (body, top) = crate::test_support_fixtures::cube_topped_by(dome_on(1, knots));
+        assert_eq!(
+            super::chart_side(&body, top, band),
+            Ok(Sign::Positive),
+            "knots over {knots:?}"
+        );
+    }
+}
+
+/// **A fold inside a tile on a collapsed side is a fold.** The chart
+/// `x = (u − 0.3)²`, `y = u·v`: its `u = 0` side is one point, and
+/// `S_u × S_v = 2u(u − 0.3)·ẑ` turns at `u = 0.3`, so the chart's
+/// orientation over `u < 0.3` is against the rest. The loop is the whole
+/// chart. Quartered once, the tiles under `u < 0.5` hold both the
+/// collapsed side and the fold and read no element; the others read one.
+///
+/// *Breaks if* a tile on a collapsed side is taken to vanish at that
+/// side alone: the reading decides `Positive` off the other tiles.
+#[test]
+#[ignore = "red at PR 9698's head e33037882c: a tile with a side on a collapsed side is never \
+            a fold's, so a fold at u = 0.3 beside the collapsed side u = 0 reads `Positive` \
+            (so at 0.02, 0.05, 0.1, 0.2; `Fold` at 0.6). \
+            Run: cargo nextest run -p topo --run-ignored only -E \
+            'test(=spline_trim::area_rows::a_fold_in_a_tile_on_a_collapsed_side_reads_no_side)'"]
+fn a_fold_in_a_tile_on_a_collapsed_side_reads_no_side() {
+    use geom_core::spline::KnotVector;
+    let c = 0.3_f64;
+    // `(u − c)²` and `u` as quadratic Bézier rows.
+    let (x, y) = ([c * c, c * c - c, (1.0 - c) * (1.0 - c)], [0.0, 0.5, 1.0]);
+    let control: Vec<_> = (0..3)
+        .flat_map(|i| [0.0, 1.0].map(move |v| geom_core::Point3::new(x[i], y[i] * v, 0.0)))
+        .collect();
+    let chart = geom::NurbsSurface::new(
+        KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        control,
+        vec![1.0; 6],
+    )
+    .unwrap();
+    let cells = super::bezier_cells(&chart).unwrap();
+    let window = super::Rect {
+        u: (0.0, 1.0),
+        v: (0.0, 1.0),
+    };
+    let read = super::chart_winding(
+        polygon::<f64>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]),
+        super::Tiling::of(&cells, window, [None, None]).unwrap(),
+        geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+    );
+    assert_eq!(read, Err(ChartSideUnread::Fold));
+}
+
+/// **Boundary past the domain of a chart that is not closed has no
+/// speed bound, though its box meets a tile.** The unit dome read under a
+/// triangle with a corner half a unit past `u = 0`: each of its sides'
+/// boxes meets the dome's one tile, and two of them run on past the
+/// domain, on a channel the chart is not closed in, where no speed is
+/// read.
+///
+/// *Breaks if* a box that reaches past an open channel's domain is
+/// metered at the tiles it meets (the triangle reads a side).
+#[test]
+fn boundary_past_an_open_channels_domain_reads_no_lever() {
+    let cells = super::bezier_cells(&dome_on(1, (0.0, 1.0))).unwrap();
+    let window = super::Rect {
+        u: (-0.5, 1.0),
+        v: (0.0, 1.0),
+    };
+    let read = super::chart_winding(
+        polygon::<f64>(&[[-0.5, 0.5], [1.0, 0.0], [1.0, 1.0]]),
+        super::Tiling::of(&cells, window, [None, None]).unwrap(),
+        geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+    );
+    assert_eq!(read, Err(ChartSideUnread::NoLever));
+}
