@@ -4897,3 +4897,16 @@ Decided: the read door first, if it is small. Otherwise file the residue, and th
 Class, filed by the fix pass: a door that reads a world vector against a frame cancels only over the reals, as `v/‖v‖` did. Where to look next: `skin.rs`'s path tangents and the callers of `Placing::direction`.
 
 The brief named the rows branch wrongly (`review-vecwalls-weights-seal`), a replace slip in brief-making; it also hit PR 9698's pair, corrected at 23:31.
+
+## 2026-12-21 00:25 — PR 9692 delta read APPROVE
+
+The delta read returned APPROVE, both closures shown by execution:
+- `from_point_parts` refuses at `f64`, `Interval`, `Sym<Interval>`, `Sym<f64>` and `Dual64`, by `new`'s own `certified`.
+- `NetLift` is no longer a `Walk` (E0277 pin).
+- A fuzz of 14,964 knot-algebra operations per scalar at `f64`, `Dual64` and `Sym<f64>` hit 0 panics on the one remaining `unreachable!`.
+The last small set, read by the orchestrator:
+- d1: `from_point_parts` does not check that the channel is the held values' value channel. Check it or file it.
+- d4: `Weights::selected` panics on an out-of-range index. Make it crate-private, or have it refuse typed.
+- Make the "D9: no panic path" comment true.
+- Correct the caller count in the body.
+The reviewer is archived.
