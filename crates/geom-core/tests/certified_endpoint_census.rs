@@ -786,14 +786,15 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-core/src/lift.rs",
-        4,
+        5,
         0,
         "none certification reads, blind spot 1: each is a `T: Bounds` read of the value a \
          lift is handed. `Bracket::of`'s 2 read a bracket into an enclosure without certifying \
-         it, as its docs say, for `geom`'s conic boxes at the evaluation scalar; \
-         `LowerEnd::try_of`'s 2 take a stored size's lower end, refusing a bracket across \
-         zero, for `clearance`'s `stated_carrier`, which reads it only at a point scalar \
-         (`Witness::Inexact`), where the two ends are the one stored value",
+         it, as its docs say, in test builds' fixture maps; `LowerEnd::try_of`'s 2 take a \
+         stored size's lower end, refusing a bracket across zero, and `LowerEnds::of`'s 1 a \
+         number's, for `geom::Curve3::stated_lower_ends` (`clearance`'s stated rims), which \
+         reads them only at a point scalar (`Witness::Inexact`), where the two ends are the \
+         one stored value",
     ),
     ("crates/geom-core/src/spline/algebra.rs", 1, 1, ""),
     ("crates/geom-core/src/spline/blossom.rs", 2, 2, ""),
@@ -811,11 +812,13 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ("crates/geom-core/src/spline/compose/tensor.rs", 5, 5, ""),
     (
         "crates/geom-core/src/sym/read.rs",
-        43,
+        48,
         22,
-        "the 21 that do not ask read a first-order form's range or a part `make` admitted \
+        "the 26 that do not ask read a first-order form's range or a part `make` admitted \
          (`make` and `fresh` return `None` for a part that is not certified, so every `Affine`'s \
-         `v` certifies by construction), or, in `meet`, the value's enclosure after the door \
+         `v` certifies by construction), `remainder_band`'s bands, each built from finite parts \
+         `make` admitted (it returns before building one from a midpoint or radius that is not \
+         finite), or, in `meet`, the value's enclosure after the door \
          asked `is_certified` and a method's enclosure",
     ),
     (
@@ -938,7 +941,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        435,
+        441,
         181,
         "Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
          c460cd0d68): 11 new reads are not yet dispositioned \
@@ -992,7 +995,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          spindle and `R` is decided clear of zero, so the origin box never arises) or a \
          spline chart's collapsed side at its held knot bound, asked `is_certified()`, as do \
          `within_touch`, `vacuous`, `present_line_corner` and `wall_past` of a placed line; \
-         `joints` and `run_on` read behind `forward`'s and `along`'s asks; `corner_cut` reads \
+         `joints` and `run_on` read behind `forward`'s and `along`'s asks, and so does \
+         `reaching_ranges` (6), its edges' ranges `along`'s and its stopping line one \
+         `placed_line` admits, read against the edge's end only to ask that the two meet; `corner_cut` reads \
          only the lines `chart_corners` admits (a corner whose line does not certify is no \
          corner), both where it cuts and where `within` holds the other line in the cell; `move_side` moves a side to a clip's line `placed_line` admits or a corner's \
          line `rect_corners` asks; `continues`, \

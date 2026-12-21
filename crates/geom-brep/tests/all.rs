@@ -72,6 +72,8 @@ mod a_plane_torus_closed_pose_is_built_on_the_section_value;
 mod a_shared_row_is_certified_per_wall;
 #[path = "a_thin_lemons_volume_keeps_its_digits.rs"]
 mod a_thin_lemons_volume_keeps_its_digits;
+#[path = "a_touch_identity_is_zero_only_where_every_member_is_on_both_operands.rs"]
+mod a_touch_identity_is_zero_only_where_every_member_is_on_both_operands;
 #[path = "an_iso_family_reads_the_edges_span.rs"]
 mod an_iso_family_reads_the_edges_span;
 #[path = "an_iso_image_holds_its_line.rs"]
@@ -217,6 +219,8 @@ mod props_sphere_pole_arc;
 mod props_sphere_pole_side;
 #[path = "r2_probe_sphere_polar.rs"]
 mod r2_probe_sphere_polar;
+#[path = "review_two_doors_1.rs"]
+mod review_two_doors_1;
 #[path = "section_acceleration_review.rs"]
 mod section_acceleration_review;
 #[path = "section_bounds.rs"]

@@ -20,14 +20,14 @@ fn a_dual_general_image_refuses_before_any_check_and_says_only_that() {
         vec![geom_core::Real::one(); 4],
     )
     .unwrap()
-    .map_scalar(lift);
+    .fixture_at(lift);
     let carrier = NurbsCurve3::new(
         geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
         vec![Point3::new(0.5, 0.0, 0.0), Point3::new(0.5, 1.0, 0.0)],
         vec![geom_core::Real::one(); 2],
     )
     .unwrap()
-    .map_scalar(lift);
+    .fixture_at(lift);
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(carrier));
     let params = (Dual64::from_f64(0.0), Dual64::from_f64(1.0));
     let err = admit_general_image(

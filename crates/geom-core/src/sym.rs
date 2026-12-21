@@ -1227,7 +1227,7 @@ enum SymOp {
     /// can carry different enclosures, so keying it by form would claim
     /// an equality that does not hold.
     Hull,
-    /// **The free parameter of a limb-2 identity**
+    /// **The free parameter of a carrier limb's identity**
     /// ([`Decide::free_identity`]): a carrier's parameter left free, one
     /// indeterminate whatever value it was minted at. Never bracketed —
     /// no session records a range for it — so the decision read
@@ -4959,10 +4959,12 @@ mod rung {
 /// by a [`SymOp::Free`] in the node's DAG, which is the door's mark and
 /// not an exact one: a margin built FROM a free identity's result (the
 /// identity plus another term) is exempt too, and an identity whose
-/// closure never calls `free` is not. Neither is reached by the door's one
-/// caller (`geom_brep::edge_nurbs::limb2_enclosure_as`, which decides the
-/// door's margin as returned and always mints the variable); both are
-/// pinned (`sym_contradiction_instrument_rows`).
+/// closure never calls `free` is not. Neither is reached today: the
+/// door is minted at one site (`geom_brep::edge_nurbs::identity_bracket`,
+/// the gate's one file), whose identities always mint the variable, and
+/// each consumer of what it mints decides the margin as returned (limb 2
+/// in place; the touch's through `TouchMargin::decide`). Both are pinned
+/// (`sym_contradiction_instrument_rows`).
 fn discharge_checked(id: SymId, enclosure: Option<(f64, f64)>) -> Option<(Rung, u8)> {
     let (rung, attempt) = discharge_in(id, Path::Decision)?;
     let exact = SESSION.with(|s| {
@@ -5494,8 +5496,8 @@ struct SymOf<F>(core::marker::PhantomData<F>);
 impl<F: crate::value_view::OverScalar> crate::value_view::OverScalar for SymOf<F> {
     type At<S: Real> = F::At<Sym<S>>;
 
-    fn map<S: Real, U: Real>(x: &F::At<Sym<S>>, f: impl crate::lift::Lift<S, U>) -> F::At<Sym<U>> {
-        F::map(x, crate::lift::Tangentless(|s: Sym<S>| s.lifted(&f)))
+    fn projected<S: Real>(x: &F::At<Sym<S>>) -> F::At<Sym<S::Value>> {
+        F::projected::<Sym<S>>(x)
     }
 }
 
@@ -5718,8 +5720,21 @@ impl<T: Bounds> Bounds for Sym<T> {
 /// whole box is a question about the numeric channel, and the symbolic
 /// tier neither widens nor narrows the answer.
 impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
+    fn bracket_read(self) -> crate::Interval {
+        // owed(tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it) — the value's
+        //   own enclosure, read outside E12's read door
+        crate::Interval::from_certified(self)
+    }
+
     fn certified_bracket(self) -> Option<(f64, f64)> {
         self.own_number().certified_bracket()
+    }
+
+    const DOOR: bool = true;
+
+    fn door_bracket(self) -> Option<(f64, f64)> {
+        let over = read::LaneBox::over_a_box(self.own_number())?;
+        read::bracket(self.node(), over).map(|x| (x.lo(), x.hi()))
     }
 
     fn carried<C: Clone + core::fmt::Debug + Send + Sync + 'static>(

@@ -2,10 +2,14 @@
 id: a-walls-aim-hangs-from-its-moving-edge-so-its-ray-reads-a-box-a-tenth-as-wide
 kind: issue
 title: A wall's aim hangs a fixed step under its moving top edge, so its ray reads only a box a tenth of the height wide
-status: open
+status: closed
 opened: 2026-11-15
 priority: P1
 cost: M
+closed: 2026-12-20
+branch: boxfinish/form-remainder-bound
+refs: [a-walls-ray-stops-at-the-top-caps-turn-past-three-tenths, the-read-doors-exact-method-reads-the-plain-form-where-a-selects-atoms-have-no-enclosure]
+pr: 9657
 ---
 
 
@@ -72,3 +76,90 @@ a first-order reading of the same asks reaches every width the fixed
 ray did and more, with no mechanism for the ray. The row now waits on
 the read door (`[ev]` PR 7852); when that is built, re-measure this
 row's fixture and close it or say what is left.
+
+## 2026-12-20: re-taken after the two doors
+
+**MOVED.** The walls' rays read twice as wide a box as the row says,
+and the closing test (all six aims at `± 0.25`) does not hold.
+
+Measured on main `3cee88e99a`, ε 1e-9, `Sym<Interval>`, each face's
+own aim (`sweep` `remeasure_after_the_doors::remeasure_door_slab_each_aim_per_face`
+and `topo` `side_reader_remeasure_rows.rs`, both `#[ignore]`d, added by
+this re-take):
+
+| body | walls read to (the row) | walls read to (main) | caps |
+|---|---|---|---|
+| the extrude door's slab | ± 0.05 | ± 0.1 | top ± 0.6, bottom ± 0.46 |
+| `lined_brick` | ± 0.05 | ± 0.1 | the same |
+
+**What stops them now**, each wall's ray across the top cap (face
+`1v1`), every wall alike:
+- at `± 0.12`: `side_at_infinity_winding`, the top cap's turn about the
+  crossing (`solid_contain::turned_inside`, solid_contain.rs:3559),
+  margin `[−4.71, 1.90]`;
+- from `± 0.15` to `± 0.46`: `side_at_infinity_edge`, the ray's gap
+  from the top cap's edges (`solid_contain::edge_meets`, the
+  `decide_magnitude` on `pass.gap[0]` from `census::line_passes`,
+  solid_contain.rs:3285), `[0, 0.657]` at `± 0.15`, `[0, 0.879]` to
+  `[0, 0.998]` at `± 0.25`;
+- at `± 0.6`: the same predicate at the wall's own face.
+
+So of the row's three readings the advance and the turn are lifted to
+`± 0.1` (the read door: the expression of `h − h` is zero), and the
+edge gap is now the first stop past `± 0.12`. The span test of an
+upright edge (`side_at_infinity_edge_span`) is not reached.
+
+**The smallest unit that would close it.** The gap is
+`census::ee_lines_closest`'s: `|e·n|/s` (`gap_from_ends`, `s` the root
+of `|d × e|²`) less a hand rounding charge (marked
+`bare-rounding: re-pose`), taken from four end pairs and intersected by
+`max`/`min` (`both_enclose`), clipped at `0`. Every member's gap is
+`0.19`, and the read encloses `[0, 0.88]` at `± 0.25`. Under ERROR-DESIGN
+E12 (no site re-spelled for the box's sake) the site is not to be
+re-posed into a form the door reads. The unit is therefore the door's.
+Trace which part of this expression the read's certified enclosure does
+not carry (the absolute value, the root, the four-way `max`/`min`, or
+the charge, which is owed a re-posing on its own account and is
+probably not the box's), and make the tier enclose it. Then re-take the
+winding at `± 0.12`, which is the next stop. The trace is not taken
+here.
+The design fork, stated and not weighed: whether the read door's
+expression enclosure carries piecewise operations (`abs`, `max`, `min`)
+and roots, or such a margin is read as opaque. The row's other arm, a
+wall's aim stepped from an edge that does not move, is HONEJOIN's
+ground and is still an alternative; it changes where aims land at `f64`.
+
+**Correction to the re-take (2026-12-20).** The re-take's "smallest
+unit" reads as if the edge gap were the first stop and the turn the
+next. At main `3cee88e99a` the turn binds first, at `± 0.12`
+(`side_at_infinity_winding`), before the gap (from `± 0.15`).
+
+## 2026-12-20: decided by two designers, built, closed
+
+Two designers weighed the fork independently and agreed after two
+rounds (record: `analysis/design-fork/gap-a-read-encloses`, both
+rounds' reports under it). The read door encloses every operation the
+re-take named; the width came from the first-order form never learning
+from its range. Built on `boxfinish/form-remainder-bound`: `sym::read`'s
+`make` keeps the meet of the form's own remainder band and its range's,
+`mid(v) ± (rad(v) + Σ|kᵢ|)`.
+
+**The closing test holds.** Both rows read all six aims at `± 0.25`
+(`side_reader::boxed_brick_rows::a_lined_boxed_brick_reads_by_every_faces_own_ray`,
+`sweep`'s `an_aimed_ray_over_boxed_door_bodies::a_door_slab_reads_its_side_by_every_faces_own_ray_over_a_wide_box`,
+both renamed for what they now assert). Measured on both remeasure rows
+(ε 1e-9), each wall's first stop:
+
+| half-width | caps | walls |
+|---|---|---|
+| `± 0.025` … `± 0.25` | `Out` | `Out` |
+| `± 0.3` | `Out` | `side_at_infinity_winding`, `[−5.08, 4.21]`, value invalid |
+| `± 0.45`, `± 0.46` | `Out` | `side_at_infinity_edge` |
+| `± 0.5`, `± 0.6` | top `Out`, bottom `side_at_infinity_edge` | `side_at_infinity_edge` |
+
+**What is left**, filed on READREACH: the turn at `± 0.3`
+(`a-walls-ray-stops-at-the-top-caps-turn-past-three-tenths`; not
+`an-invalid-value-the-door-reads-defined-and-straddling-is-undecided`,
+since a `Held` walk reads the same width), the edge gap at `± 0.45`
+(`the-read-doors-exact-method-reads-the-plain-form-where-a-selects-atoms-have-no-enclosure`),
+and its condition (`the-early-forms-are-not-forgotten-when-a-bracket-moves`).

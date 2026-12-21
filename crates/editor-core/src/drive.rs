@@ -2838,13 +2838,13 @@ mod tests {
         };
         let mut arena: slotmap::SlotMap<SurfaceKey, Surface<Interval>> =
             slotmap::SlotMap::with_key();
-        let k1 = arena.insert(s1.map_scalar(geom_core::lift::Stated(&lift)));
-        let k2 = arena.insert(s2.map_scalar(geom_core::lift::Stated(&lift)));
+        let k1 = arena.insert(s1.fixture_at(geom_core::lift::Stated(&lift)));
+        let k2 = arena.insert(s2.fixture_at(geom_core::lift::Stated(&lift)));
         let carrier = Curve3::line(
             Point3::new(x, 0.0, 0.0),
             geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
         )
-        .map_scalar(geom_core::lift::Stated(&lift));
+        .fixture_at(geom_core::lift::Stated(&lift));
         let (t0, t1) = (lift(0.0), lift(1.0));
         let (p0, p1) = (carrier.eval(t0), carrier.eval(t1));
         let spec = EdgeCurveSpec {

@@ -27,8 +27,8 @@
 //! closed spline shell's faces carry; a wrong `sense` on a built spline
 //! face is the void row's below
 //! (`a_subtracted_spline_void_carries_its_walls_reverted`) and the
-//! at-rest gate's, whose shell roles read it through rays that cross
-//! the spline walls
+//! at-rest gate's, whose sense check reads each spline wall's bit
+//! against its loops' traversal in its chart
 //! (`a_cavity_with_its_spline_walls_unreversed_is_refused_at_the_gate`).
 //!
 //! The operands: the loft prism (`V = 9`), the lofted cylinder
@@ -45,7 +45,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
-use geom_core::{Band, Point2, Point3, RigidMotion, Tol, Vec3};
+use geom_core::{Band, Interval, Point2, Point3, RigidMotion, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop};
 use sweep::test_support::{
@@ -531,14 +531,51 @@ fn a_subtracted_spline_void_carries_its_walls_reverted() {
     );
 }
 
+/// The faces `refused` names in check 6's sense finding
+/// (`CurvedSenseInverted`), sorted; panics on any other finding, so a
+/// row reading it holds that the refusal is check 6's alone.
+fn sense_refused(refused: &topo::NotFinished) -> Vec<topo::FaceKey> {
+    let mut faces: Vec<topo::FaceKey> = refused
+        .as_slice()
+        .iter()
+        .map(|e| match e {
+            topo::ValidationError::CurvedSenseInverted { face } => *face,
+            other => panic!("only check 6's sense finding refuses here; got {other:?}"),
+        })
+        .collect();
+    faces.sort();
+    faces
+}
+
+/// `cavity` with the walls `mask` picks out of `walls` flipped back
+/// through the sense door, and those walls, sorted.
+fn flipped<T: topo::AtRestPolicy>(
+    cavity: &topo::Body<T>,
+    walls: &[topo::FaceKey],
+    mask: u32,
+) -> (topo::Body<T>, Vec<topo::FaceKey>) {
+    let mut wrong = cavity.clone();
+    let mut picked = Vec::new();
+    for (i, &k) in walls.iter().enumerate() {
+        if mask & (1 << i) != 0 {
+            wrong = wrong
+                .flipped_face_sense_for_tests(k, geom_core::Tol::witness())
+                .unwrap();
+            picked.push(k);
+        }
+    }
+    picked.sort();
+    (wrong, picked)
+}
+
 /// **A cavity whose spline walls carry the wrong `sense` is refused at
-/// the at-rest gate** (adopted from PR 6476's review;
+/// the at-rest gate, by each wall** (adopted from PR 6476's review;
 /// `work/verdict/m6-sense-gate-recorded-residuals.md`, residual 3).
 /// `brick ∖ prism` builds a cavity with sense-false NURBS walls; flipping
 /// each back — what a reversal that ignored `sense` on spline faces would
-/// build — leaves the cavity's shell reading as a second outer shell, now
-/// that the side reader's rays cross the spline walls and read their
-/// sense: the gate refuses it `SolidOuterShells`.
+/// build — leaves every wall's bit disagreeing with its loops' traversal
+/// in its chart, and the gate's sense check refuses each wall by name
+/// (`CurvedSenseInverted`) before any shell's role is read.
 #[test]
 fn a_cavity_with_its_spline_walls_unreversed_is_refused_at_the_gate() {
     let t = tol();
@@ -555,17 +592,196 @@ fn a_cavity_with_its_spline_walls_unreversed_is_refused_at_the_gate() {
         walls.iter().all(|&(_, sense)| !sense),
         "the cavity's walls are sense-false"
     );
-    let mut wrong = cavity;
-    for &(k, _) in &walls {
-        wrong = wrong
-            .flipped_face_sense_for_tests(k, geom_core::Tol::witness())
-            .unwrap();
-    }
+    let keys: Vec<topo::FaceKey> = walls.iter().map(|&(k, _)| k).collect();
+    let (wrong, picked) = flipped(&cavity, &keys, 0b1111);
     let refused = topo::finish(topo::Built::of(wrong), t)
         .expect_err("the gate refuses the wrong-sense cavity");
+    assert_eq!(
+        sense_refused(&refused),
+        picked,
+        "the gate refuses each flipped wall by its sense: {refused:?}"
+    );
+}
+
+/// The cavity [`a_cavity_with_its_spline_walls_unreversed_is_refused_at_the_gate`]
+/// builds, with the walls `mask` picks out of [`spline_walls`]' order
+/// flipped back, held to a refusal by exactly those walls.
+fn walls_flipped_are_refused(mask: u32) {
+    let t = tol();
+    let (around, prism) = prism_in_a_brick();
+    let Ok(BooleanResult::Body(cavity)) = topo::subtract(&around, &prism, t) else {
+        panic!("brick ∖ prism builds");
+    };
+    let cavity: topo::Body<f64> = (*cavity.body).clone();
+    let keys: Vec<topo::FaceKey> = spline_walls(&cavity).iter().map(|&(k, _)| k).collect();
+    assert_eq!(keys.len(), 4, "the cavity's four NURBS walls");
+    let (wrong, picked) = flipped(&cavity, &keys, mask);
+    let refused = topo::finish(topo::Built::of(wrong), t)
+        .expect_err("the gate refuses the cavity with these walls flipped");
+    assert_eq!(
+        sense_refused(&refused),
+        picked,
+        "walls {mask:04b} flipped: refused by those walls' sense: {refused:?}"
+    );
+}
+
+/// **The cavity with wall 1 alone flipped back is refused by that wall**
+/// (walls counted from 0 in [`spline_walls`]' order). Of the fifteen
+/// subsets this one, wall 3 alone and walls 1 and 3 are the three whose
+/// shells' roles read as an honest cavity's (the side reader's deciding
+/// ray crosses a wall whose `sense` is right), so without the gate's
+/// sense check the gate accepts them.
+#[test]
+fn the_cavity_with_wall_1_alone_flipped_is_refused() {
+    walls_flipped_are_refused(0b0010);
+}
+
+/// **The cavity with wall 3 alone flipped back is refused by that wall**,
+/// as [`the_cavity_with_wall_1_alone_flipped_is_refused`] says.
+#[test]
+fn the_cavity_with_wall_3_alone_flipped_is_refused() {
+    walls_flipped_are_refused(0b1000);
+}
+
+/// **The cavity with walls 1 and 3 flipped back is refused by both**, as
+/// [`the_cavity_with_wall_1_alone_flipped_is_refused`] says.
+#[test]
+fn the_cavity_with_walls_1_and_3_flipped_is_refused() {
+    walls_flipped_are_refused(0b1010);
+}
+
+/// **Every subset of the cavity's walls flipped back is refused by those
+/// walls, and by no other face, at both scalars.** The cavity above, at
+/// `f64` and at `Interval`: each of the fifteen non-empty subsets of its
+/// four NURBS walls flipped through the sense door is refused at the
+/// gate's sense check naming exactly the flipped walls, whichever face a
+/// ray would cross first; the honest cavity passes.
+#[test]
+fn every_subset_of_the_cavitys_walls_flipped_is_refused_by_those_walls() {
+    fn every_subset<T: topo::AtRestPolicy>(scalar: &str, cavity: &topo::Body<T>) {
+        let t = tol();
+        let walls: Vec<topo::FaceKey> = cavity
+            .faces()
+            .filter(|(k, _)| matches!(cavity.face_surface(*k), Ok(geom::Surface::Nurbs(_))))
+            .map(|(k, _)| k)
+            .collect();
+        assert_eq!(walls.len(), 4, "{scalar}: the cavity's four NURBS walls");
+        for mask in 1..16 {
+            let (wrong, picked) = flipped(cavity, &walls, mask);
+            let refused = topo::finish(topo::Built::of(wrong), t)
+                .expect_err("the gate refuses a wrong-sense wall");
+            assert_eq!(
+                sense_refused(&refused),
+                picked,
+                "{scalar}, walls {mask:04b} flipped: refused by those walls: {refused:?}"
+            );
+        }
+        assert!(
+            topo::finish(topo::Built::of(cavity.clone()), t).is_ok(),
+            "{scalar}: the honest cavity passes"
+        );
+    }
+    let t = tol();
+    let (around, prism) = prism_in_a_brick();
+    let Ok(BooleanResult::Body(cavity)) = topo::subtract(&around, &prism, t) else {
+        panic!("brick ∖ prism builds at f64");
+    };
+    every_subset("f64", &cavity.body);
+    let prism =
+        sweep::loft_body::<Interval>(
+            &sweep::test_support::lift_sections::<Interval>(
+                &sweep::test_support::loft_prism_sections(),
+            ),
+            &sweep::test_support::lift_places::<Interval>(
+                &stacked_at(&sweep::test_support::PRISM_Z),
+                t,
+            ),
+            sweep::test_support::PRISM_V_DEGREE,
+            t,
+        )
+        .expect("the prism skins at Interval");
+    let prism = topo::test_support::finished("the Interval prism", prism.body.into_body(), t);
+    let around = topo::test_support::finished(
+        "the Interval brick around",
+        sweep::test_support::brick::<Interval>((-3.0, 3.0), (-3.0, 3.0), (-1.0, 3.0), t),
+        t,
+    );
+    let Ok(BooleanResult::Body(cavity)) = topo::subtract(&around, &prism, t) else {
+        panic!("brick ∖ prism builds at Interval");
+    };
+    every_subset("Interval", &cavity.body);
+}
+
+/// The loft prism's sections scaled to `h` (the square `2h` across, the
+/// trapezoid's bottom corners flared to `±1.375h`), lofted over
+/// `z ∈ [0, 2]` at the prism's v-degree: a needle `2h` across.
+fn needle(h: f64) -> topo::Body<f64> {
+    let section = |s: f64| {
+        vec![ProfileLoop::polygon(
+            [(-s, -h), (s, -h), (h, h), (-h, h)]
+                .into_iter()
+                .map(|(x, y)| Point2::new(x, y)),
+        )]
+    };
+    sweep::loft_body::<f64>(
+        &[section(h), section(1.375 * h), section(h)],
+        &stacked_at(&[0.0, 1.0, 2.0]),
+        2,
+        tol(),
+    )
+    .expect("the needle lofts")
+    .body
+    .into_body()
+}
+
+/// **A wrong-sense cavity whose every aimed ray is set aside is refused
+/// at the gate** (`work/boxfinish/a-shell-whose-rays-read-nothing-takes-its-role-off-its-own-volume-so-a-wrong-sense-cavity-can-pass-check-10.md`).
+/// `brick ∖ needle`, the needle [`needle`] `60ε` across, builds a cavity
+/// with sense-false NURBS walls; flipping each back leaves the cavity's
+/// shell wound the wrong way, as in
+/// [`a_cavity_with_its_spline_walls_unreversed_is_refused_at_the_gate`].
+/// Here no aimed ray at any of the shell's six faces reads its side:
+/// each passes in band of the needle's edges and is set aside, so the
+/// side reader would take the shell's role off its own volume, which a
+/// spline face's winding-derived flux signs the same whatever its
+/// `sense`. The gate's sense check reads each wall's bit against its
+/// loops' traversal in its chart instead, and refuses each flipped wall
+/// by name whatever the rays read.
+#[test]
+fn a_wrong_sense_cavity_whose_rays_are_all_set_aside_is_refused_at_the_gate() {
+    let t = tol();
+    let band = Band::linear(t).expect("the run's band");
+    let needle = finished("the needle", needle(30.0 * t.eps()), t);
+    let (b, _) = brick((-1.0, 1.0), (-1.0, 1.0), (-1.0, 3.0));
+    let around = finished("the brick around", b, t);
+    let Ok(BooleanResult::Body(cavity)) = topo::subtract(&around, &needle, t) else {
+        panic!("brick ∖ needle builds");
+    };
+    let cavity: topo::Body<f64> = (*cavity.body).clone();
+    let walls = spline_walls(&cavity);
+    assert_eq!(walls.len(), 4, "the cavity's four NURBS walls");
     assert!(
-        format!("{refused:?}").contains("SolidOuterShells"),
-        "the cavity's shell reads as a second outer shell: {refused:?}"
+        walls.iter().all(|&(_, sense)| !sense),
+        "the cavity's walls are sense-false"
+    );
+    let keys: Vec<topo::FaceKey> = walls.iter().map(|&(k, _)| k).collect();
+    let (wrong, picked) = flipped(&cavity, &keys, 0b1111);
+    let shells = topo::test_support::shell_aims(&wrong, band);
+    assert_eq!(
+        shells
+            .iter()
+            .filter(|s| s.starts_with("Ok(Unread { aimed: 6,"))
+            .count(),
+        1,
+        "every aimed ray at the cavity's six faces is set aside: {shells:?}"
+    );
+    let Err(refused) = topo::finish(topo::Built::of(wrong), t) else {
+        panic!("the gate refuses the wrong-sense cavity, and accepted it");
+    };
+    assert_eq!(
+        sense_refused(&refused),
+        picked,
+        "the gate refuses each flipped wall by its sense: {refused:?}"
     );
 }
 
@@ -920,4 +1136,66 @@ fn a_brick_turned_within_eps_of_a_rims_seam_corners_refuses_at_the_edges_end() {
             join.error()
         );
     }
+}
+
+/// **One wall's flipped bit turns its four creases, each a legal wedge
+/// still, and no other edge's.** The measurement check 4's comment
+/// rests on (`validate.rs`, the wedge arm): on the honest cavity every
+/// edge of wall 1 reads a concave crease; with wall 1's bit flipped each
+/// reads a convex one, both definite, and every other edge of the body
+/// reads as before. So the wedge arm has nothing to refuse, and the
+/// flipped wall is check 6's alone to name.
+#[test]
+fn one_walls_flipped_bit_turns_its_four_creases_and_no_other_edge() {
+    let t = tol();
+    let band = Band::linear(t).expect("the run's band");
+    let (around, prism) = prism_in_a_brick();
+    let Ok(BooleanResult::Body(cavity)) = topo::subtract(&around, &prism, t) else {
+        panic!("brick ∖ prism builds");
+    };
+    let cavity = cavity.body.clone();
+    let keys: Vec<topo::FaceKey> = spline_walls(&cavity).iter().map(|&(k, _)| k).collect();
+    let (wrong, _) = flipped(&cavity, &keys, 0b0010);
+    let convexity = |body: &topo::Body<f64>, edge| match topo::edge_wedge(body, edge, band) {
+        Some(geom_brep::WedgeVerdict::Crease { convexity, .. }) => Some(convexity),
+        _ => None,
+    };
+    let turned: Vec<_> = cavity
+        .edges()
+        .map(|(edge, _)| (convexity(&cavity, edge), convexity(&wrong, edge)))
+        .filter(|(honest, flipped)| honest != flipped)
+        .collect();
+    assert_eq!(
+        turned,
+        vec![
+            (
+                Some(geom_brep::Convexity::Concave),
+                Some(geom_brep::Convexity::Convex)
+            );
+            4
+        ],
+        "wall 1's four edges, concave honest and convex flipped"
+    );
+}
+
+/// **A wall with a window wider than half its face reads its side off
+/// the outer loop less the ring.** `prism ∖ brick`, the brick through
+/// one wall of the loft prism leaving a frame of it: the wall's ring
+/// bounds most of the chart area its outer loop does. The gate's sense
+/// check reads the wall's side with the ring taken off once and passes
+/// it; the body stops only at check 7, which reads no ring on a curved
+/// face. A ring taken off twice would turn the wall's side and the sense
+/// check would name it.
+#[test]
+fn a_walls_wide_window_is_taken_off_its_side_once() {
+    let t = tol();
+    let prism = finished("the loft prism", loft_prism(t), t);
+    let (b, _) = brick((-0.9, 0.9), (0.5, 1.6), (0.1, 1.9));
+    let window = finished("the brick through a wall", b, t);
+    let refused = topo::subtract(&prism, &window, t).expect_err("check 7 reads no ring on a wall");
+    let shown = format!("{refused:?}");
+    assert!(
+        shown.contains("RingOnCurvedFace") && !shown.contains("CurvedSenseInverted"),
+        "the framed wall passes the sense check and stops at the volume: {shown}"
+    );
 }

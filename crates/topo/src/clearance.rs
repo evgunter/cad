@@ -1085,7 +1085,12 @@ pub enum EngineRefusal {
     },
     /// A face whose chart collapses a side to a point (a null edge's
     /// vertex, or one tier 3 placed on the chart's singular set) near a
-    /// touching pair: the monotone arm reads no collapsed spline chart.
+    /// touching pair that no reading at the side decides. The blow-up
+    /// reads a spline net's collapsed side, of two cells apart along it
+    /// that share no edge, and of two cells that meet, a null edge's
+    /// vertex included. It refuses here where the chart leaves the side
+    /// at no first order at a cell's middle, for two cells apart that
+    /// share an edge, and at the side of any chart but a spline net's.
     CollapsedChart {
         /// The face.
         face: FaceKey,
@@ -1527,8 +1532,8 @@ impl EngineRefusal {
                 side.of(sides)(f)?;
                 write!(
                     f,
-                    " collapses a chart side to its vertex {vertex:?} near a touching pair, and the \
-                     monotone certificate reads no collapsed chart"
+                    " collapses a chart side to its vertex {vertex:?} near a touching pair, and no \
+                     certificate reads the chart there"
                 )
             }
             Self::MaterialUnread { side, face, what } => {
@@ -1603,6 +1608,10 @@ pub enum CertificateArm {
     /// no run, a stuck face, or the vertex of a lens its pencil does not
     /// read.
     SecondOrder,
+    /// Within one spline face, at a side its chart collapses to a
+    /// vertex: the blow-up `S − x = t·D`, a plane through the side's point
+    /// parting two cells apart along it.
+    CollapsedSide,
 }
 
 impl CertificateArm {
@@ -1613,6 +1622,7 @@ impl CertificateArm {
             Self::Monotone => "monotone",
             Self::Departure => "departure",
             Self::SecondOrder => "second_order",
+            Self::CollapsedSide => "collapsed_side",
         }
     }
 }
@@ -3379,18 +3389,16 @@ where
             };
             if meet || near.is_some() {
                 let outcome = if meet {
-                    let hull = (
-                        (pair.a.u.0.min(pair.b.u.0), pair.a.u.1.max(pair.b.u.1)),
-                        (pair.a.v.0.min(pair.b.v.0), pair.a.v.1.max(pair.b.v.1)),
-                    );
+                    let hull = injective::hull_of((pair.a.u, pair.a.v), (pair.b.u, pair.b.v));
                     if injective::monotone(&x.surface, hull.0, hull.1) {
                         Outcome::Certified { corner: false }
                     } else {
-                        Outcome::Split {
-                            arm: CertificateArm::Monotone,
-                            shared: SharedCell::Face(x.face),
-                            refine: None,
-                        }
+                        injective::monotone_at_collapse(&x.surface, &x.boundary, x.face, hull, band)
+                            .unwrap_or(Outcome::Split {
+                                arm: CertificateArm::Monotone,
+                                shared: SharedCell::Face(x.face),
+                                refine: None,
+                            })
                     }
                 } else if let Some((near, la, lb, routed)) = &near {
                     let (px, py) = (piece_of(x, pair.a, la), piece_of(y, pair.b, lb));
@@ -5693,6 +5701,15 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
         );
     }
     let singular = singular_lines(stored, &surface, (u, v));
+    // A boundary read through a motion is still the stored one, beside a
+    // moved carrier: its chart readings at the pair are the stored
+    // plane's, so they do not carry (as a pose's do not).
+    let mut boundary = boundary;
+    if placed.is_some() {
+        for rim in &mut boundary.edges {
+            rim.pair_chart = Default::default();
+        }
+    }
     Ok(Window {
         face,
         cap,
@@ -5791,18 +5808,17 @@ fn winds_nowhere<T: Decide>(body: &Body<T>, f: FaceView<'_, T>) -> bool {
     crate::joint::Winding::of(elements).is_zero()
 }
 
-/// The crossing every lifted value of a face is read through, and the
-/// one door that makes it ([`certified_lift`]): its field is private
-/// here, so a reader taking a [`Lift`] cannot be handed one that asks
-/// nothing.
+/// The bracket read every value of a face is read through, and the one
+/// door that makes it ([`certified_lift`]): its field is private here, so
+/// a reader taking a [`Lift`] cannot be handed one that asks nothing.
 mod lift {
     use geom_core::CertifiedBounds;
     use geom_core::interval::Interval;
-    use geom_core::lift::CertifiedNoting;
+    use geom_core::scalar_map::Reads;
 
-    /// A crossing through [`Interval::from_certified`] whose refusals
-    /// [`certified_lift`] records.
-    pub(super) struct Lift<'a, T>(CertifiedNoting<'a>, core::marker::PhantomData<fn(T)>);
+    /// The lanes' bracket read ([`geom_core::CertifiedEnclosure::bracket_read`])
+    /// whose uncertified reads [`certified_lift`] records.
+    pub(super) struct Lift<'a, T>(&'a core::cell::Cell<bool>, core::marker::PhantomData<fn(T)>);
 
     impl<T> Clone for Lift<'_, T> {
         fn clone(&self) -> Self {
@@ -5812,30 +5828,28 @@ mod lift {
 
     impl<T> Copy for Lift<'_, T> {}
 
-    impl<'a, T: CertifiedBounds> Lift<'a, T> {
-        /// `x` crossed.
+    impl<T: CertifiedBounds> Lift<'_, T> {
+        /// `x`'s bracket ([`Reads::read_brackets_noting`] of a scalar).
         pub(super) fn of(self, x: T) -> Interval {
-            geom_core::lift::Lift::of(&self.0, x)
+            x.read_brackets_noting(self.0)
         }
 
-        /// The crossing as the sealed lift a surface crosses through.
-        pub(super) fn sealed(self) -> CertifiedNoting<'a> {
-            self.0
+        /// Every bracket `x` holds, in one walk
+        /// ([`Reads::read_brackets_noting`]).
+        pub(super) fn brackets<X: Reads<T>>(self, x: &X) -> X::At<Interval> {
+            x.read_brackets_noting(self.0)
         }
     }
 
-    /// **`lift` with every scalar it reads crossed through
-    /// [`Interval::from_certified`]**, `None` when any crossing does not
-    /// certify: at `T = Interval` a refused value crosses with its
-    /// ordinary endpoints under `Trv`, and the engine reads endpoints.
+    /// **`lift` with every scalar it reads read as its bracket**, `None`
+    /// when any bracket does not certify: at `T = Interval` a refused
+    /// value is read with its ordinary endpoints, and the engine reads
+    /// endpoints.
     pub(super) fn certified_lift<T: CertifiedBounds, X>(
         lift: impl FnOnce(Lift<'_, T>) -> X,
     ) -> Option<X> {
         let refused = core::cell::Cell::new(false);
-        let lifted = lift(Lift(
-            CertifiedNoting::new(&refused),
-            core::marker::PhantomData,
-        ));
+        let lifted = lift(Lift(&refused, core::marker::PhantomData));
         (!refused.get()).then_some(lifted)
     }
 }
@@ -5852,8 +5866,8 @@ mod lift {
 /// it. `None` where a crossing does not certify ([`certified_lift`]).
 fn carrier_lifted<T: CertifiedBounds>(stored: &Surface<T>) -> Option<Surface<Interval>> {
     certified_lift(|lift| match stored.spline_chart() {
-        Some(net) => Surface::Nurbs(std::sync::Arc::new(net.map_scalar(|x| lift.of(x)))),
-        None => stored.map_scalar(lift.sealed()),
+        Some(net) => Surface::Nurbs(std::sync::Arc::new(lift.brackets(net))),
+        None => lift.brackets(stored),
     })
 }
 
@@ -6035,7 +6049,7 @@ pub(crate) fn posed_extents_holding(
 ) -> Option<Vec<Option<bool>>> {
     let stored = body.face(face)?.surface().ok()?;
     let (_, boundary) = boundary_of(body, face)?;
-    let surface = certified_lift(|lift: Lift<'_, f64>| stored.map_scalar(lift.sealed()))?;
+    let surface = certified_lift(|lift: Lift<'_, f64>| lift.brackets(stored))?;
     let p = point.map(|x| Interval::from_bounds(x, x));
     Some(injective::posed_extents_holding(
         &surface,
@@ -6080,6 +6094,10 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         let mut out = Boundary {
             sense: f.sense(),
             ..Boundary::default()
+        };
+        let plane = match f.surface() {
+            Ok(Surface::Plane { frame }) => Some(*frame),
+            _ => None,
         };
         let mut halves: BTreeMap<EdgeKey, Vec<HalfEdgeKey>> = BTreeMap::new();
         let mut images: BTreeMap<HalfEdgeKey, Image> = BTreeMap::new();
@@ -6186,7 +6204,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             let curve = e.certified()?;
             let (t0, t1) = curve.params();
             let span = (lift.of(t0), lift.of(t1));
-            let carrier = curve.carrier().map_scalar(lift.sealed()).with_span_memo();
+            let carrier = lift.brackets(curve.carrier()).with_span_memo();
             // cover-reader: refuses — each edge's cover over its span is a piece of the face's boundary region, whose supports along the chart's directions its carrier window is read off: a bigger cover widens the window, still a superset of the face, so it never grants a pair; but a window even an ulp wider moves every halving off the points it lands on and can turn a holding body into a refusal (a cell a rounding off a curved edge, measured on the tour's budfillet), and an unbounded one refuses as not a finite rectangle; a smaller one leaves part of the face outside its window
             arcs.push(crate::cover::arc_cover(&carrier, span).ok()?);
             let ends = <[_; 2]>::from(crate::query::edge_ends(body, ek));
@@ -6211,9 +6229,10 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 })
                 .collect();
             out.edges.push(Rim {
+                pair_chart: pair_chart(plane.as_ref(), curve.carrier(), (t0, t1)),
                 key: ek,
                 stated: (T::WITNESS == geom_core::Witness::Inexact)
-                    .then(|| stated_carrier(curve.carrier()))
+                    .then(|| curve.carrier().stated_lower_ends())
                     .flatten(),
                 arc: Some((carrier, span)),
                 ends,
@@ -6234,6 +6253,63 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         Some((region, out))
     })
     .flatten()
+}
+
+/// [`boundary_of`]'s lifted boundary of `face`, for the rows.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door;
+// reads no bracket of T and carries the bound to call boundary_of, which does
+#[cfg(test)]
+pub(crate) fn boundary_for_rows<T: Decide + CertifiedBounds>(
+    body: &Body<T>,
+    face: FaceKey,
+) -> Option<Boundary> {
+    boundary_of(body, face).map(|(_, b)| b)
+}
+
+/// Each window's rims as the sweep reads them, `side`'s faces read
+/// through `at`, for the rows.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door;
+// reads no bracket of T and carries the bound to call windows_at, which does
+#[cfg(test)]
+pub(crate) fn window_rims_for_rows<T: geom_core::Certifies + CertifiedBounds>(
+    body: &Body<T>,
+    faces: Vec<FaceKey>,
+    at: Option<&RigidMotion<T>>,
+) -> Option<Vec<Vec<Rim>>> {
+    let windows = Side { body, faces }.windows_at(Which::First, at).ok()?;
+    Some(windows.of.into_iter().map(|w| w.boundary.edges).collect())
+}
+
+/// **A plane line edge's chart image at the pair** ([`Rim::pair_chart`]):
+/// its carrier's ends at `t0` and `t1`, each chart coordinate
+/// `(p − origin)·u_ref`, `·v_ref` computed in the body's scalar, so a
+/// parameter the point and the plane's origin both carry enters the
+/// coordinate once, and read through the read door
+/// ([`geom_core::CertifiedEnclosure::door_bracket`]). A coordinate that
+/// does not move over the box reads `None`, and the lifted carrier's
+/// chart image is its read; at a scalar with no door
+/// ([`geom_core::CertifiedEnclosure::DOOR`]) nothing is computed.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door,
+// reading a chart coordinate over a box through E12's read door (Ev, PR 8421: a lift at the pair
+// reads the door's bracket); the bracket is an enclosure the lift meets, and decides nothing here
+fn pair_chart<T: Decide + CertifiedBounds>(
+    plane: Option<&geom::Frame<T>>,
+    carrier: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+) -> [[Option<Interval>; 2]; 2] {
+    let Some(frame) = plane.filter(|_| T::DOOR && !carrier.is_curved()) else {
+        return Default::default();
+    };
+    let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
+    let read = |x: T| {
+        x.door_bracket()
+            .map(|(lo, hi)| Interval::from_bounds(lo, hi))
+    };
+    let chart = |t: T| {
+        let d = carrier.eval(t) - origin;
+        [read(d.dot(u_ref)), read(d.dot(v_ref))]
+    };
+    [chart(t0), chart(t1)]
 }
 
 /// **Each row's two chart ends, in its edge's forward order**: at each
@@ -6348,7 +6424,7 @@ fn row_of<T: CertifiedBounds>(
     let axes = if monotone == [true, true] {
         [AxisRead::Ends; 2]
     } else {
-        let w = pcurve.map_scalar(lift.sealed()).chart_box(t0, t1);
+        let w = lift.brackets(pcurve).chart_box(t0, t1);
         let boxed = [
             injective::bounds(w.u_min, w.u_max)?,
             injective::bounds(w.v_min, w.v_max)?,
@@ -6597,7 +6673,7 @@ fn row_at_interval<T: CertifiedBounds>(
 ) -> Option<(Pcurve<Interval>, (f64, f64))> {
     match p {
         Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => None,
-        _ => Some((p.map_scalar(lift.sealed()), (t0.lo(), t1.hi()))),
+        _ => Some((lift.brackets(p), (t0.lo(), t1.hi()))),
     }
 }
 
@@ -6614,7 +6690,7 @@ fn iso_of<T: CertifiedBounds>(p: &Pcurve<T>, lift: Lift<'_, T>) -> Option<IsoIma
     ) {
         return None;
     }
-    let p = p.map_scalar(lift.sealed());
+    let p = lift.brackets(p);
     let held = p.coordinate_line()?.line;
     let angle = match p {
         Pcurve::Harmonic { u, v } => matches!(
@@ -8589,40 +8665,6 @@ pub fn embedded<
         receipt: report.receipt,
     }
 }
-
-/// **The door's WIRING**: which function each field of
-/// [`ClearanceLane::certified`] holds. Why a wiring row compares
-/// pointers rather than outputs: `certified_enclosure_impl_census`'s
-/// module doc.
-/// **A line or conic carrier as the body stores it**, each scalar its
-/// bracket's lower end: the stored carrier itself where the body's
-/// scalar is a point scalar. `None` for any other kind, which no stated
-/// reading compares ([`crate::injective`]'s `one_stated_conic` and
-/// `stated_parallel`), and where a size's bracket straddles zero
-/// ([`geom_core::lift::LowerEnd`]).
-// sole-bounds: payload — a line or conic carrier as the body stores it, each scalar its bracket's
-// lower end, for `injective`'s stated-conic equality and stated parallel lines: an `f64` payload
-// compared bit for bit, and `None` where a size's bracket straddles zero
-// (`geom_core::lift::LowerEnd`)
-fn stated_carrier<T: Bounds>(carrier: &geom::Curve3<T>) -> Option<geom::Curve3<f64>> {
-    use geom::Curve3;
-    let lo = |x: T| Bounds::lo(x);
-    let sizes = geom_core::lift::LowerEnd;
-    match carrier {
-        Curve3::Line(l) => Some(Curve3::Line(geom::Line {
-            origin: l.origin.map(lo),
-            dir: l.dir.map_scalar(lo),
-        })),
-        Curve3::Circle(c) => Some(Curve3::Circle(
-            c.try_map_scalar(|at| at.map_scalar(lo), &sizes)?,
-        )),
-        Curve3::Ellipse(e) => Some(Curve3::Ellipse(
-            e.try_map_scalar(|at| at.map_scalar(lo), &sizes)?,
-        )),
-        _ => None,
-    }
-}
-
 /// **Which point set a side of a clearance selects** (ERROR-DESIGN E3):
 /// a body reference its material, a face reference its face alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -9268,6 +9310,10 @@ mod buried_rows {
         assert!(what.contains("boundary"), "read on the boundary: {what}");
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::panic, clippy::expect_used)]
+mod cylinder_window_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
@@ -11580,7 +11626,7 @@ mod support_rows {
             ),
         ];
         for (what, s, v) in surfaces {
-            let s = s.map_scalar(geom_core::lift::Embed);
+            let s = s.fixture_at(geom_core::lift::Embed);
             for (u, v, small) in [
                 ((0.30, 0.35), v, true),
                 ((0.0, core::f64::consts::FRAC_PI_2), (v.0, v.0 + 0.5), false),
@@ -11738,11 +11784,11 @@ mod support_rows {
             frame: geom::Frame::new(Point3::new(0.0, -r, 0.0), Vec3::unit_z(), Vec3::unit_y()),
             radius: geom::Radius::fixture(r, Tol::witness()),
         }
-        .map_scalar(geom_core::lift::Embed);
+        .fixture_at(geom_core::lift::Embed);
         let plane = Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         }
-        .map_scalar(geom_core::lift::Embed);
+        .fixture_at(geom_core::lift::Embed);
         let a = Cell::bare(&cylinder, (-0.008, -0.005), (-6e-5 * k, 6e-5 * k));
         let b = Cell::bare(&plane, (1.5e-4 * k, 3e-4 * k), (-3e-7 * k, 6e-5 * k));
         let (ha, hb) = (Hull::of(&cylinder, a), Hull::of(&plane, b));
@@ -14438,7 +14484,7 @@ mod collapse_rows {
 
         use super::{meets, singular_lines};
         let tol = Tol::witness();
-        let lift = |s: &Surface<f64>| s.map_scalar(geom_core::lift::Embed);
+        let lift = |s: &Surface<f64>| s.fixture_at(geom_core::lift::Embed);
         let mid = |(lo, hi): (f64, f64)| geom::mid_param(lo, hi);
 
         for (what, major) in [("lemon", -0.5), ("apple", 0.4)] {
@@ -14540,7 +14586,7 @@ mod radial_rows {
     }
 
     fn lift(surface: Surface<f64>) -> Surface<Interval> {
-        surface.map_scalar(geom_core::lift::Embed)
+        surface.fixture_at(geom_core::lift::Embed)
     }
 
     fn read(surface: Surface<f64>, u: (f64, f64), v: (f64, f64)) -> Read {
@@ -16054,6 +16100,7 @@ mod one_chart_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod self_join_rows {
+    use geom_core::scalar_map::Included as _;
     use std::sync::Arc;
 
     use geom::{NurbsSurface, Surface};
@@ -16069,7 +16116,7 @@ mod self_join_rows {
     }
 
     fn lifted(net: &NurbsSurface<f64>) -> Surface<Interval> {
-        Surface::Nurbs(Arc::new(net.map_scalar(Interval::from_f64)))
+        Surface::Nurbs(Arc::new(net.included::<geom_core::Interval>()))
     }
 
     /// A wall ruled in `v` over the unit segment in `x`, its ruling at

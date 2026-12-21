@@ -47,3 +47,9 @@ change (a line records its director and signed length, `profile::Stride`)
 moves none of them, and moves `frozen` 46 → 104, which no column pins.
 The bisect owed above stands: which merge after `3220734c95` moved them
 is not known.
+
+**2026-12-20 (BOXFINISH fillet-seam, PR 9656): main moved again; re-pinned at main's reading plus the PR's own.**
+- **Main's reading.** `origin/main` at `8c379f2334` (hosted probe run 50657843061, default ε) reads `SymCounts { symbolic: 1630, numeric: 2455, retried: 5, frozen: 104 }` against the pin 1566. The bracket's leaf reads `[1435, 2166, 0, 4]` against `[1419, 1623, 0, 4]` at the default budget. The row stops there, so the `LADDER_TERMS` entry is unread on main.
+- **PR 9656's own delta**, measured against main at `cc6194288e`, where the pins held: +8 `symbolic` on the ladder and +2 on the bracket's leaf at both budgets, plus `frozen` +1 at 64 terms. These are the fillet seams' touches, decided at `Sym` and proved `Zero` instead of being decided at `Interval` outside the tally. No verdict moved.
+- **The pins PR 9656 takes:** 1638; `[1437, 2166, 0, 4]`; `[1435, 2168, 0, 21]`.
+- **Still open:** which merge between `cc6194288e` and `8c379f2334` moved main is not known.

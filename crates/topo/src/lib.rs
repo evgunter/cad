@@ -177,6 +177,14 @@ mod contain;
 mod contain_loop;
 pub mod containment;
 pub mod copy_out;
+mod over_base;
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+mod over_base_delta_rows;
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+mod over_base_review_rows;
+pub use over_base::OverBase;
 pub mod cover;
 pub mod entity;
 pub mod euler;
@@ -397,6 +405,20 @@ pub mod test_support {
 
     use crate::body::Body;
 
+    /// **The side a spline face's loops encode in its chart**
+    /// ([`crate::spline_trim::chart_side`], check 6's spline reading):
+    /// `Ok(sign)` where it decides a side, else why not
+    /// (`ChartSideUnread`, a face off a spline chart among them), as text.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn spline_chart_side<T: geom_core::Decide>(
+        body: &Body<T>,
+        face: crate::FaceKey,
+        tol: geom_core::Tol,
+    ) -> Result<geom_core::Sign, String> {
+        let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
+        crate::spline_trim::chart_side(body, face, band).map_err(|e| format!("{e:?}"))
+    }
+
     /// **Where two edges' interiors meet at one point, by the census's one
     /// reading of the pair** ([`crate::census::RecordConfirm::edges_meet`]):
     /// `None` where they meet nowhere, along a run, at more than one
@@ -463,7 +485,8 @@ pub mod test_support {
         };
         let spec = approx
             .surface()
-            .spec_at(geom_core::test_support::fixture::<T>);
+            .fixture_at(geom_core::test_support::fixture::<T>)
+            .spec();
         crate::SurfaceSlot::stale_for_tests(spec, held, classified)
     }
 
@@ -1078,11 +1101,9 @@ pub mod test_support {
         }
     }
 
-    /// A replay is a dual's finished body and a box scalar's leaf
-    /// ([`crate::AtRestPolicy::leaf`]): taken through the one taker door
-    /// ([`crate::take`]), which at a dual passes it through and at the
-    /// box scalars finishes it (a `⊔`'s gate once per value, relogged at
-    /// each take).
+    /// A replay is a box scalar's leaf ([`crate::AtRestPolicy::leaf`]):
+    /// taken through the one taker door ([`crate::take`]), which finishes
+    /// it (a `⊔`'s gate once per value, relogged at each take).
     impl<T: crate::AtRestPolicy<Leaf = crate::Replay<T>>> Finishing for crate::Replay<T>
     where
         T::Finished: Clone,
@@ -1093,6 +1114,24 @@ pub mod test_support {
         #[track_caller]
         fn finished(self, what: &str, tol: geom_core::Tol) -> T::Finished {
             match crate::take::<T>(&std::sync::Arc::new(self), tol) {
+                Ok(body) => std::sync::Arc::unwrap_or_clone(body),
+                Err(e) => panic!("{what} is not a finished body: {e:?}"),
+            }
+        }
+    }
+
+    /// A dual's leaf ([`crate::OverBase`]): taken through the one taker
+    /// door, the base's taker on its base leaf.
+    impl<S, B> Finishing for crate::OverBase<S, B>
+    where
+        S: crate::AtRestPolicy<Leaf = Self>,
+    {
+        type Scalar = S;
+
+        #[allow(clippy::panic)]
+        #[track_caller]
+        fn finished(self, what: &str, tol: geom_core::Tol) -> S::Finished {
+            match crate::take::<S>(&std::sync::Arc::new(self), tol) {
                 Ok(body) => std::sync::Arc::unwrap_or_clone(body),
                 Err(e) => panic!("{what} is not a finished body: {e:?}"),
             }

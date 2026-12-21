@@ -1025,11 +1025,16 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// and spells its three joints through `Construct::fuse`, whose move
 /// decides nothing with the copy already on the key (PR 9413): the full
 /// washer reads 291 / 394, symbolic and numeric both lower, none moved
-/// from the first count to the second; the partial is unchanged.
+/// from the first count to the second; the partial is unchanged. The
+/// faces' contact along each edge is then read once over the whole
+/// edge (C7, `geom_brep::contact`), by the joint's wedge fold
+/// (`edge_wedge::fold`) and again by the certificate's crease check
+/// (`certify::edge_contact`): signs of definite crease margins, numeric
+/// only, the full washer 394 → 570 and the partial 640 → 872.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
-    assert_eq!(washer_counts(true), (true, 291, 394), "the full washer");
-    assert_eq!(washer_counts(false), (true, 497, 640), "the partial washer");
+    assert_eq!(washer_counts(true), (true, 291, 570), "the full washer");
+    assert_eq!(washer_counts(false), (true, 497, 872), "the partial washer");
 }
 
 /// A plane turned 0.4 about `x` and lifted 2: no axis of it is a world
