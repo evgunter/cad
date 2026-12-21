@@ -1,0 +1,13 @@
+# Round 3 — text only
+
+Behaviour is now agreed: tier 3 refuses a decided crossing; refuses undecided an in-band sector reading at a decided meeting; escalates ("whether these two edges meet is undecided", never nearness) a pair of boundary parts that share no end where it cannot decide whether they meet; curved pairs sharing an end get the crossing reading only; touches are handed to the gate (keep no fact); the loop arm's and ring arms' undecided escalations retire together once the embedding question runs in `finish` (one follow-up row).
+
+The one difference: does the undecided-pair escalation belong in the ratified sentence?
+
+**A's text:** "The face covers no point of its surface twice: its surface boundary's cycles bound the region once. Where they meet other than at the vertex joining two consecutive edges, the parts of the face beside the meeting (its sectors there) either lie apart, a touch, or two of them overlap, a crossing. Tier 3 refuses a crossing. It also refuses, as undecided, two parts of the boundary that share nothing where it cannot decide whether they meet. A touch is the solid meeting itself, and so is a tie (below): tier 3 finds it, hands it to the gate and keeps no fact of it, today as it hands on a coincidence. The gate reads the tie that states the touch, a shared point key or a contact record, and nothing else."
+
+**B's text:** "The face covers no point of its surface twice: its cycles bound the region once. Where a cycle meets itself other than at the vertex joining two consecutive edges, the face's sectors there lie apart (a touch) or two of them overlap (a crossing). Tier 3 refuses a crossing, and where it reads a meeting but cannot read its sectors it refuses, undecided. A touch is the solid meeting itself, and so is a tie (below): tier 3 finds it, hands it to the gate and keeps no fact of it, and the gate reads the tie that states it, a shared point key or a contact record, and nothing else. Parts of a face's boundary that tier 3 does not read as meeting are the embedding question's (below): tier 3 states no distance between them." B's reason: A's sentence ratifies the interim as tier 3's own statement, so retiring it later would need a second ruling; B's last sentence lets the ring arms' escalation retire without one, and the interim escalation (a meeting undecided) states no distance, so it does not contradict it.
+
+A's reason for its sentence (round 2): D4 escalate-never-guess applies to a question tier 3 asks itself; until the embedding question is in finish, silence is an unread Ok; one rule for one question (rings and loop).
+
+Answer in ≤30 lines: which text, or a merge, and why. If you accept the other's, say so plainly. Same rules.
