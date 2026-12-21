@@ -254,6 +254,7 @@ row: two designers agree that check 6 should read a spline face's sense
 bit against its chart's signed loop area. On main `69edb32daf`, three
 bodies with one or two flipped spline walls pass `topo::finish`. The
 record is on BOXFINISH's log (2026-12-20 08:30).
+- 2026-12-21 — **Closed `tier-3-admits-two-solids-of-one-body-whose-material-overlaps`** on the measurement (lane `restfront/two-solids-measure`, orchestrator's read: tests only): superseded by Ev's PR 7068 rule (an overlap between pieces is reported, not refused) and tier 3's locality. Its residue, a bare `finish` of overlapping solids passing silently, went as a section onto HELDRECORDS's gate-flip row. Five pin rows land with it.
 
 ## 2026-12-21 — sitting opens (RESTFRONT orchestrator)
 
