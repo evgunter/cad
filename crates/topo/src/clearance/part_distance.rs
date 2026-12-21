@@ -57,6 +57,11 @@
 //! [`STALL_CUTS`] cuts in a row) stops at the band ([`Read::AtBand`]).
 
 use geom::cover::{Cover, least_magnitude};
+#[allow(dead_code)]
+fn mutant(n: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("STRATA_MUT").unwrap_or_default()) == n
+}
 use geom_brep::curve_face::carrier_distance::{self, MedialDistance};
 use geom_brep::{NearRun, RunFrom, RunPart};
 use geom_core::{CertifiedEnclosure as _, Real as _};
@@ -592,7 +597,8 @@ fn plane_feet(
     // factor of two has no direction to read a line along: the hull of
     // the two ends holds the segment. `lo` is never NaN: it reads zero
     // where nothing is certified.
-    Some(if lo(length) <= 0.5 * hi(length) {
+    let cut = if mutant("M6a") { lo(length) <= 0.0 } else if mutant("M6b") { false } else { lo(length) <= 0.5 * hi(length) };
+    Some(if cut {
         use geom_core::spline::SpanLocate as _;
         let hull = Point3::new(
             ends[0].x.enclosure_hull(ends[1].x),
@@ -1187,6 +1193,13 @@ pub(super) fn piece_within(
         return false;
     };
     let within = |d: f64| d <= level;
+    if mutant("A4") {
+        let mid = Stretch::point(s.mid);
+        let reach = hi(separation(&s.enc, &s.mid));
+        let arcs = || boundary.edges.values().filter_map(|part| part.arc.as_ref());
+        let near = boundary.vertices.values().map(|v| off_vertex(v, &mid)).chain(arcs().filter_map(|(edge, span)| off_edge(edge, *span, &mid))).chain(station_near(w, &s.mid, region, band).map(|x| hi(separation(&s.mid, &x)))).fold(f64::INFINITY, f64::min);
+        if hi(Interval::from_f64(near) + Interval::from_f64(reach)) <= level { return true; }
+    }
     if boundary
         .vertices
         .values()
@@ -1294,7 +1307,9 @@ impl Stretch {
     )
 )]
 fn off_vertex(v: &Point3<Interval>, s: &Stretch) -> f64 {
-    if s.straight {
+    if s.straight && mutant("M1") {
+        hi(separation(&s.mid, v))
+    } else if s.straight {
         s.ends
             .iter()
             .map(|q| hi(separation(q, v)))
@@ -1315,6 +1330,8 @@ fn off_vertex(v: &Point3<Interval>, s: &Stretch) -> f64 {
 )]
 fn inside_span((a, b): (Interval, Interval)) -> Option<(f64, f64)> {
     let (a, b) = (place(a), place(b));
+    if mutant("A2") { return Some((f64::NEG_INFINITY, f64::INFINITY)); }
+    if mutant("M2") { return if a.1 < b.0 { Some((a.0, b.1)) } else if b.1 < a.0 { Some((b.0, a.1)) } else { None }; }
     if a.1 < b.0 {
         Some((a.1, b.0))
     } else if b.1 < a.0 {
@@ -1363,14 +1380,15 @@ fn off_edge(edge: &geom::Curve3<Interval>, span: (Interval, Interval), s: &Stret
         let inside = |t: Interval| a < lo_signed(t) && hi(t) < b;
         let off = |x: geom_core::Vec3<Interval>| hi(x.norm() / length);
         return if s.straight {
-            s.ends.iter().all(|q| inside(line.param(*q))).then(|| {
+            (mutant("M10") || s.ends.iter().all(|q| inside(line.param(*q)))).then(|| {
                 s.ends
                     .iter()
                     .map(|q| off((*q - o).cross(d)))
                     .fold(0.0, f64::max)
             })
         } else {
-            let t = line.param(s.mid) + s.d1.dot(d) / d.dot(d) * s.step;
+            let t = if mutant("M4") { line.param(s.mid) } else { line.param(s.mid) + s.d1.dot(d) / d.dot(d) * s.step };
+            if mutant("M4") || mutant("M4b") { return inside(t).then(|| off((s.mid - o).cross(d))); }
             inside(t).then(|| off((s.mid - o).cross(d) + s.d1.cross(d) * s.step))
         };
     }
@@ -1403,11 +1421,15 @@ fn off_edge(edge: &geom::Curve3<Interval>, span: (Interval, Interval), s: &Stret
     } else {
         hi(turn(vb, out)) < 0.0 || hi(turn(out, va)) < 0.0
     };
-    if !in_sector {
+    if !in_sector && !mutant("M3") {
         return None;
+    }
+    if mutant("A3") && s.straight {
+        return Some(s.ends.iter().map(|q| { let h = (*q - c).dot(n); let k = radial(*q).norm() - r; hi((h.powi(2) + k.powi(2)).sqrt()) }).fold(0.0, f64::max));
     }
     let h = (s.mid - c).dot(n) + s.d1.dot(n) * s.step;
     let k = radial(s.mid).norm() - r + unit.dot(s.d1) * s.step;
+    if mutant("M7") { return Some(hi(k.abs())); }
     Some(hi((h.powi(2) + k.powi(2)).sqrt()))
 }
 
@@ -1455,12 +1477,15 @@ fn on_surface(
     } else {
         // from_f64: concrete — a parameter place the reading chose, an exact f64
         let span = (Interval::from_f64(t0), Interval::from_f64(t1));
-        (NearPiece::Span(Box::new((carrier.clone(), span))), d, s.mid)
+        (NearPiece::Span(Box::new((carrier.clone(), span))), if mutant("M8") { 0.0 } else { d }, s.mid)
     };
     let Some(uv) = foot_uv(w, &at, band) else {
         return false;
     };
-    region.near(w, Near { piece, within }, uv) == CellRegion::Inside
+    let got = region.near(w, Near { piece, within }, uv);
+    if mutant("A1") { return true; }
+    if mutant("M5") { return got != CellRegion::Outside; }
+    got == CellRegion::Inside
 }
 
 /// **A stretch's greatest distance to the face's whole carrier, from
@@ -1479,7 +1504,8 @@ fn off_surface(surface: &geom::Surface<Interval>, s: &Stretch, flat: bool) -> Op
     let greatest = |g: Interval| hi(g.abs());
     if flat && s.straight {
         let mut d = 0.0_f64;
-        for q in &s.ends {
+        let pts: Vec<&Point3<Interval>> = if mutant("M9") { vec![&s.mid] } else { s.ends.iter().collect() };
+        for q in pts {
             let forms = signed_forms(surface, q)?;
             d = d.max(
                 forms
