@@ -1887,18 +1887,6 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// here clamps it) or a refused cell; a refused restriction or ratio
     /// leaves its channel uncertified.
     pub(crate) fn jet(&self, w: UvWindow, order: JetOrder) -> Option<geom::SurfaceJet<Interval>> {
-        if self.clamped(w) != w {
-            return None;
-        }
-        let (ku, kv) = self.cell_knots();
-        let range = self.cells(w);
-        let cut = |k: &KnotVector, span: usize, r: ParamRange| {
-            let (&ta, &tb) = k.knots().get(span).zip(k.knots().get(span + 1))?;
-            let (a, b) = (r.start().max(ta), r.end().min(tb));
-            // A side met in no point keeps the cell out; the whole span is
-            // read uncut.
-            Some((a <= b).then_some((a > ta || b < tb).then_some(((ta, tb), (a, b)))))
-        };
         let refused = || {
             Vec3::new(
                 Interval::refused(),
@@ -1906,16 +1894,9 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
                 Interval::refused(),
             )
         };
-        let mut out: Option<geom::SurfaceJet<Interval>> = None;
-        for su in range.u.0..=range.u.1 {
-            for sv in range.v.0..=range.v.1 {
-                if !(ku.span_is_nonempty(su) && kv.span_is_nonempty(sv)) {
-                    continue;
-                }
-                let (Some(cu), Some(cv)) = (cut(ku, su, w.u)?, cut(kv, sv, w.v)?) else {
-                    continue;
-                };
-                let cuts = (cu, cv);
+        self.hull_cells(
+            w,
+            |su, sv, cuts| {
                 let at = self.points.get((su, sv), || {
                     let block = self.block(su, sv)?;
                     Some(CellPointAt {
@@ -1951,9 +1932,49 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
                     piece.duv = ratio_hull(&uv)?;
                     piece.dvv = ratio_hull(&vv)?;
                 }
+                Some(piece)
+            },
+            |acc, piece| hull_jet(&acc, &piece),
+        )
+    }
+
+    /// **Each knot cell `w` touches, read and hulled**: `read` on every
+    /// nonempty cell `w` meets, with the cut that keeps `w`'s part of it,
+    /// and the readings folded by `merge`. The one cut rule of
+    /// [`Self::jet`] and [`Self::third_mixed`]. `None` for a rectangle not
+    /// inside the knot rectangle (no reading here clamps it), or where
+    /// `read` refuses a cell; `None` too where no cell is touched.
+    fn hull_cells<R>(
+        &self,
+        w: UvWindow,
+        mut read: impl FnMut(usize, usize, (Option<AxisCut>, Option<AxisCut>)) -> Option<R>,
+        merge: impl Fn(R, R) -> R,
+    ) -> Option<R> {
+        if self.clamped(w) != w {
+            return None;
+        }
+        let (ku, kv) = self.cell_knots();
+        let range = self.cells(w);
+        let cut = |k: &KnotVector, span: usize, r: ParamRange| {
+            let (&ta, &tb) = k.knots().get(span).zip(k.knots().get(span + 1))?;
+            let (a, b) = (r.start().max(ta), r.end().min(tb));
+            // A side met in no point keeps the cell out; the whole span is
+            // read uncut.
+            Some((a <= b).then_some((a > ta || b < tb).then_some(((ta, tb), (a, b)))))
+        };
+        let mut out: Option<R> = None;
+        for su in range.u.0..=range.u.1 {
+            for sv in range.v.0..=range.v.1 {
+                if !(ku.span_is_nonempty(su) && kv.span_is_nonempty(sv)) {
+                    continue;
+                }
+                let (Some(cu), Some(cv)) = (cut(ku, su, w.u)?, cut(kv, sv, w.v)?) else {
+                    continue;
+                };
+                let piece = read(su, sv, (cu, cv))?;
                 out = Some(match out {
                     None => piece,
-                    Some(acc) => hull_jet(&acc, &piece),
+                    Some(acc) => merge(acc, piece),
                 });
             }
         }
@@ -1965,35 +1986,15 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// [`geom_core::spline::CellThirdNet`] cut to it, as [`Self::jet`]
     /// cuts the second order, and hulled. Built per call, uncached.
     pub(crate) fn third_mixed(&self, w: UvWindow) -> Option<[Vec3<Interval>; 2]> {
-        if self.clamped(w) != w {
-            return None;
-        }
-        let (ku, kv) = self.cell_knots();
-        let range = self.cells(w);
-        let cut = |k: &KnotVector, span: usize, r: ParamRange| {
-            let (&ta, &tb) = k.knots().get(span).zip(k.knots().get(span + 1))?;
-            let (a, b) = (r.start().max(ta), r.end().min(tb));
-            Some((a <= b).then_some((a > ta || b < tb).then_some(((ta, tb), (a, b)))))
-        };
-        let mut out: Option<[Vec3<Interval>; 2]> = None;
-        for su in range.u.0..=range.u.1 {
-            for sv in range.v.0..=range.v.1 {
-                if !(ku.span_is_nonempty(su) && kv.span_is_nonempty(sv)) {
-                    continue;
-                }
-                let (Some(cu), Some(cv)) = (cut(ku, su, w.u)?, cut(kv, sv, w.v)?) else {
-                    continue;
-                };
+        self.hull_cells(
+            w,
+            |su, sv, cuts| {
                 let net = self.block(su, sv)?.read(cell_third_net)?;
-                let [uuv, uvv] = net.cut((cu, cv))?;
-                let piece = [ratio_hull(&uuv)?, ratio_hull(&uvv)?];
-                out = Some(match out {
-                    None => piece,
-                    Some([a, b]) => [hull_vec3(a, piece[0]), hull_vec3(b, piece[1])],
-                });
-            }
-        }
-        out
+                let [uuv, uvv] = net.cut(cuts)?;
+                Some([ratio_hull(&uuv)?, ratio_hull(&uvv)?])
+            },
+            |[a, b], [c, d]| [hull_vec3(a, c), hull_vec3(b, d)],
+        )
     }
 
     /// **The wall's points over the closed rectangle**, enclosed per
@@ -2723,10 +2724,16 @@ pub fn rect_third_mixed<T: CertifiedBounds>(
 /// enclosed: [`NurbsBoxes::jet`] at [`JetOrder::Second`], each touched
 /// knot cell's restricted nets read once and hulled, the partials each
 /// span's own. A rectangle of no width on an axis reads that axis's line.
-/// It is the restricted-net reading of the second partials that the
-/// surface's own [`NurbsSurface::rect_jet`] stops short of, so it
-/// narrows with the rectangle, where the interval evaluation
-/// [`NurbsSurface::ders`] at the rectangle's intervals does not. `None`
+///
+/// **Which door reads what.** [`NurbsSurface::rect_jet`] is the canonical
+/// reading of `S_u`, `S_v` and `S_uv` over a rectangle of positive width
+/// on both axes (its first partials meet the quotient-slope bound, so they
+/// are the tighter there); it reads no `S_uu` or `S_vv`, and no rectangle
+/// of no width. This door is the canonical reading of `S_uu` and `S_vv`,
+/// and of every partial on a line (a rectangle of no width on an axis),
+/// which `rect_jet` does not read. Both narrow with the rectangle, where
+/// the interval evaluation [`NurbsSurface::ders`] at the rectangle's
+/// intervals does not. `None`
 /// as [`NurbsBoxes::jet`]: a rectangle not inside the knot rectangle, an
 /// inverted one, or a refused cell.
 pub fn rect_second_jet<T: CertifiedBounds>(
@@ -5755,6 +5762,18 @@ pub(super) mod tests {
         (0.52, 0.52, 0.61, 0.61),
     ];
 
+    /// Windows of no width on one axis, at the domain's edges and on the
+    /// patches' interior knot `0.5`: the lines the readings at a collapsed
+    /// side read (a side line, a cell's reach along it).
+    const LINE_WINDOWS: [(f64, f64, f64, f64); 6] = [
+        (0.0, 0.0, 0.1, 0.9),
+        (1.0, 1.0, 0.1, 0.9),
+        (0.1, 0.9, 0.0, 0.0),
+        (0.1, 0.9, 1.0, 1.0),
+        (0.5, 0.5, 0.1, 0.9),
+        (0.1, 0.9, 0.5, 0.5),
+    ];
+
     /// **The jet over a closed rectangle holds the wall's jet at every
     /// point of it** ([`NurbsBoxes::jet`]), on the varied and wide-weight
     /// nets, the rational wall, the two-span patch, and a patch whose
@@ -5827,7 +5846,7 @@ pub(super) mod tests {
         nets.push(("two-span patch", multiplicity_2_patch()));
         nets.push(("equal then unequal weights", mixed_weight_patch()));
         for (name, s) in &nets {
-            for w in JET_WINDOWS {
+            for w in JET_WINDOWS.into_iter().chain(LINE_WINDOWS) {
                 let got = rect_third_mixed(s, (w.0, w.1), (w.2, w.3)).expect("the door reads");
                 let n = 4;
                 for i in 0..=n {
@@ -5837,7 +5856,7 @@ pub(super) mod tests {
                         let j3 = s.ders3(u, v);
                         for (k, (g, x)) in got.iter().zip([j3.duuv, j3.duvv]).enumerate() {
                             for (c, x) in [g.x, g.y, g.z].iter().zip([x.x, x.y, x.z]) {
-                                let slack = 1e-9 * x.abs().max(1.0);
+                                let slack = 64.0 * f64::EPSILON * x.abs().max(1.0);
                                 assert!(
                                     c.is_certified() && c.lo() - slack <= x && x <= c.hi() + slack,
                                     "{name}: channel {k} {x} at ({u}, {v}) outside [{}, {}] over {w:?}",
@@ -5869,7 +5888,7 @@ pub(super) mod tests {
             ("equal then unequal weights", mixed_weight_patch()),
         ] {
             let boxes = NurbsBoxes::new(&s);
-            for w in JET_WINDOWS {
+            for w in JET_WINDOWS.into_iter().chain(LINE_WINDOWS) {
                 let door = rect_second_jet(&s, (w.0, w.1), (w.2, w.3)).expect("the door reads");
                 let jet = boxes.jet(win(w), JetOrder::Second).expect("the jet reads");
                 let bits = |j: &geom::SurfaceJet<Interval>| {

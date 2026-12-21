@@ -1892,6 +1892,10 @@ pub fn cell_third_net<T: Real>(
     block: CellBlock<'_, T>,
 ) -> Option<CellThirdNet<T>> {
     let ends = (Axis::of(axes.0)?.ends(), Axis::of(axes.1)?.ends());
+    // `Second::All` forms `uv` too, which the third order discards:
+    // `second_raised` and `second_native` read all three, and the cost is
+    // one more product on a cell the collapsed-side readings ask of a few
+    // times per pair.
     let whole = cell_whole(axes, block, Second::All)?;
     let unit = whole.unit;
     let [uu, _, vv] = if unit {

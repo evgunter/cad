@@ -99,13 +99,14 @@ Each kills a mutant. Each reading has a row only it certifies: the planar lune f
 - `a_wall_whose_rulings_part_at_second_order_is_parted_at_its_collapsed_side`
 - `the_order_two_parting_reads_each_cells_heading_along_t`
 - `a_cells_heading_holding_zero_concedes_only_a_depth_within_the_band`
-- `the_order_two_reading_reads_no_cell_grown_across_a_knot`
+- `the_order_two_reading_reads_no_cell_grown_across_a_knot`, at both readings
 - `a_wall_whose_bends_fold_back_is_not_parted_where_they_overlap`
 - `a_planar_lune_at_its_collapsed_side_is_certified_by_its_turn_alone`
 - `the_turn_one_order_down_concedes_only_a_fold_within_the_band`
+- `the_folds_reach_is_read_in_full_near_the_band`: `|S_t|` of three and `ρ` at 0.8 ε and 1.1 ε, so a reach read low by its `½`, by `sup|S_t|` or by `α`'s upper end goes red
 - `bends_turning_past_a_half_turn_are_parted_by_a_plane_and_by_no_turn`
 - `a_wall_whose_rulings_leave_its_side_in_one_heading_splits_at_depth_two`
-- the doors' containment rows: `the_second_jet_door_is_the_boxes_jet`, `the_third_mixed_partials_hold_the_sampled_ones`
+- the doors' containment rows, `the_second_jet_door_is_the_boxes_jet` and `the_third_mixed_partials_hold_the_sampled_ones`, at 64 ulps' slack, over windows of positive width and of none (on the domain's edges and on an interior knot)
 
 ### Measured on the pinned joint
 
