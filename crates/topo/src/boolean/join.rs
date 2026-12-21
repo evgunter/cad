@@ -2620,8 +2620,10 @@ pub(super) fn germ_locus<T: crate::props::AtRestPolicy>(
     // test a curved edge.
     if let Some(along) = along_edge_conic((a, b), germ)? {
         return match along.carrier {
-            geom::Curve3::Line(_) => Ok(GermLocus::Straight),
-            ref conic @ (geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_)) => {
+            geom::Curve3::Line(_) | geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_) => {
+                Ok(GermLocus::Straight)
+            }
+            ref conic @ (geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_)) if false => {
                 geom_brep::CarriedComponent::closed_loop(conic, [false, false])
                     .map(|carrier| GermLocus::Edge(EdgeLoop { carrier }))
                     .ok_or(BooleanError::JoinDesync {
