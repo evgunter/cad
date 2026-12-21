@@ -1653,6 +1653,12 @@ fn unanimous_rim_side<T: Decide, L: RimLevel<T>>(
 /// with `A` the signed chart area the flux is `R·(R·A) + origin·A⃗` and
 /// the area `R·|A|` — `R²·(−Σ∮ v du) + origin·A⃗`, each ring summed with
 /// its own winding, no sense bit read (the traversal carries the side).
+///
+/// `origin` is read as a point: where the caller slid it to a place
+/// (`surface_anchored_at`), the flux's real value moves with that place
+/// by `δ·(â·A⃗)` for a slide `δ` along the axis, zero for a boundary on
+/// the cylinder and of the band's order for one on it within the band
+/// (`work/nearpoint/a-cylinder-faces-flux-reads-its-slid-axis-point-as-a-point.md`).
 fn cylinder_face<T: Decide>(
     origin: Point3<T>,
     axis: UnitVec3<T>,

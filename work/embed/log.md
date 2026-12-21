@@ -2271,3 +2271,23 @@ still calls the bar less the ring untraced — the carrier moves it.
     - It also changes which point a corner is spelled from.
     - If a kind were miscounted, or the origin chosen where the pins do not hold, a corner off the separator would be signed. That is a silent wrong `Embedded`.
 
+
+## 2026-12-21 02:20Z — the flat cone and the strut finished; the rest head's placement and strata to review (orchestrator)
+
+- **PR 9652** (the flat cone) merged at 01:46:16Z. Its second-reviewer row is its last commit. R1's three remaining NOTEs are filed at P3 (`the-flat-cone-pr-leaves-three-small-notes`).
+- **PR 9703** (the strut):
+  - R1's delta check closed with no MAJOR or MINOR left.
+  - Main is merged in, and R1's two doc NOTEs are fixed.
+  - The row is its last commit, and it merges on `gate ok`.
+- **PR 9706** (the moving corner, part 2):
+  - Both reviews are APPROVE-WITH-FIXES, and the blind tally is 0.
+  - The unpinned production chain is taken at MAJOR (R1's severity).
+  - The fix pass is with a fresh lane.
+- **The rest head's placement** (`embed/rest-trim-bound`, row B: `near_region_lifted`, which places a piece's feet in a face's region by a near run) is stacked on PR 9669. It goes to review as its own unit once 9669 merges and the branch takes main.
+  - **Review tier: dual, letter H** (a concurrent pair on the frozen head the lane reports).
+  - Reason: the placement decides whether a foot lies inside a face's trim, and so which part of the face a rest's distance is read against. A foot placed Inside when it is outside reads a rest's distance against surface the face does not have. The rest then reads Clear where it touches: a silent wrong verdict.
+- **The rest head's three strata** (`embed/rest-head-strata`, row C's third item) are built at 167066003d, stacked on the placement.
+  - The head now reads three strata, cheapest first: a vertex, then a boundary edge where the feet lie inside its span, then the surface within the level, placed by the above. The Lipschitz arm stays last.
+  - On EMBEDCORNER's 48 bodies, the junction's and the ruling's InBand rests (24 and 54) all read Clear. The taper's head reaches its floor in 313 cuts.
+  - **Review tier: dual, letter H.** It is reviewed as its own unit after the placement, against the placement's head.
+  - Reason: each stratum is a lower bound on a distance. One read too large (a foot taken inside a span or a sector it is not in, or a mean-value bound missing a term) lets a head pass a stop it should not. A rest then reads Clear where its piece touches a face: a silent wrong verdict.

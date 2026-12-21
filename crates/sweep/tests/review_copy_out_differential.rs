@@ -3,7 +3,8 @@
 //! `Dual64` and at `Dual<Interval>`: a ball, a hemisphere on a flat, a
 //! D-profile rod, a rod filleted along a crease, and a loft whose wall
 //! is a spline (an arc-sided one at `Dual64`, a straight one at
-//! `Dual<Interval>`, where an arc section does not loft).
+//! `Dual<Interval>`, where an arc section does not loft), and at `Dual64`
+//! a loft whose junctions are smooth shared rows.
 //!
 //! Each fixture's driving number is seeded with a tangent of one where
 //! the fixture takes a scalar, so a scalar read off the tangent, or with
@@ -207,6 +208,84 @@ fn curved_bodies_with_live_tangents_copy_out_at_dual64() {
 #[test]
 fn curved_bodies_with_live_tangents_copy_out_at_dual_interval() {
     every_body::<Dual<Interval>>("Dual<Interval>");
+}
+
+/// A circle of four quarter arcs lofted at v-degree 2 through three
+/// sections, its middle section's scale the driving number: its four
+/// junctions are smooth, each one row of both walls it parts.
+fn smooth_junction_loft<T: Driven>() -> sweep::Lofted<T, Body<T>> {
+    let polygon = sweep::test_support::arc_polygon(4, 1.0, Point2::new(0.0, 0.0));
+    let section = |k: T| {
+        vec![bulge_loop(
+            polygon
+                .iter()
+                .map(|&(p, bulge)| {
+                    (
+                        Point2::new(k * T::from_f64(p.x), k * T::from_f64(p.y)),
+                        T::from_f64(bulge),
+                    )
+                })
+                .collect(),
+        )]
+    };
+    let at = |z: f64| SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::from_f64(z)));
+    sweep::test_support::loft_body_construction::<T>(
+        &[
+            section(T::one()),
+            section(T::driven(1.4)),
+            section(T::one()),
+        ],
+        &[at(0.0), at(1.0), at(2.0)],
+        2,
+        Tol::witness(),
+    )
+    .expect("the circle of arcs lofts")
+}
+
+/// How many of `body`'s edges are stated as a shared row.
+fn shared_rows<T: geom_core::Real>(body: &Body<T>) -> usize {
+    body.edges()
+        .filter(|(_, edge)| {
+            matches!(
+                body.get_curve_geom(edge.curve)
+                    .and_then(topo::CurveGeom::certified)
+                    .map(|c| c.description()),
+                Some(geom_brep::EdgeDescription::Intersection {
+                    selector: geom_brep::CurveSelector::Structural(
+                        geom_brep::Structural::SharedRow(_)
+                    ),
+                    ..
+                })
+            )
+        })
+        .count()
+}
+
+/// **A loft's smooth junctions are shared rows at a dual as at its
+/// base** (DUAL-DESIGN DL3): the junctions of a circle of arcs, read
+/// touching on the value channel, are stated as one row of both walls
+/// at `Dual64` and at `f64` alike, none held on one wall, and the dual
+/// body copies out to the plain build's.
+///
+/// Red where a dual build states a junction its base states as a shared
+/// row on one wall, as when the reader's net identity is read off the
+/// tangent.
+#[test]
+fn a_smooth_junction_loft_copies_out_at_dual64() {
+    let dual = smooth_junction_loft::<Dual<f64>>();
+    let plain = smooth_junction_loft::<f64>();
+    for (scalar, held, shared) in [
+        ("Dual64", &dual.one_wall_junctions, shared_rows(&dual.body)),
+        ("f64", &plain.one_wall_junctions, shared_rows(&plain.body)),
+    ] {
+        assert_eq!(*held, [], "{scalar}: no junction is held on one wall");
+        assert_eq!(
+            shared, 4,
+            "{scalar}: each junction is one row of both walls"
+        );
+    }
+    let failed = copies_out("a smooth-junction loft at Dual64", &dual.body, &plain.body);
+    assert!(failed.is_empty(), "{failed:#?}");
 }
 
 /// **A moved body's rows are derived again, not carried**: a rod, a

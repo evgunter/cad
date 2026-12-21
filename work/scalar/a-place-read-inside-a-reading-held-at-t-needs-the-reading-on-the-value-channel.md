@@ -19,3 +19,14 @@ Found by `a-place-is-an-f64-argument-answered-on-the-value-channel`. Each site b
 Whether any of these readings keeps what it evaluates was traced by reading only (consumers named above); none was found stored in a body.
 
 `topo/src/ring_path/spline_wall.rs` was on this list (`SplineWall::outward`, `SplineWall::piece`) and is done: the wall, its pieces and its paths are declared over a scalar with no tangent (`V: Real<Value = V>`), a build reaches them as `SplineWall<T::Value>`, and its readers are handed a lean's `Sign` and a parity (`ring_path::CarrierPath`). That is the shape the sites above are owed: the reading that holds the place moves to the value view whole, and what leaves it is a selection.
+
+**2026-12-20 (`boxfinish/place-node`, PR 9653).** A place the code
+chose now has `Real::from_place` (at `Sym` a node the read door takes at
+its number); a value found by iteration stays `from_computed`. Every
+site this row owns enters a chosen number, so each is `from_place`'s
+when it moves: `pair_section/ruling.rs` `Cell::new` (a cell end),
+`sweep/src/blend/reach.rs` `new`, `prism_inside` and `band_reach` (a
+cell corner), `chart_region.rs` `interior_witness` (a place read at
+`T`), `pcurves_rings.rs` `Ring::side` (a chart window's half-width).
+Each reader still answers for the place condition: the decision's
+sign must not depend on which place was chosen.

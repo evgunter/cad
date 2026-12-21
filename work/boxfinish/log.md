@@ -4862,3 +4862,128 @@ Class (s9), noted: a `from_*_parts` / `into_parts` pair on a witness type is a d
 PR 9693 (an undecided same-side overlap), head `b27eb98244`, green at every step. The trace: on main, the four aligned pairs of two cubes pushed in by a mid-band `d` (or by a box of both signs at `Sym<Interval>`) were named by no arm. Only anonymous escalations and one solid-pair refusal kept the census loud. The arm now records an undecided overlap on a decided carrier as an unread pair, with `UnreadOf::{Carrier, Area}`. The editor-core gather (BORDERS territory, announced in the PR) drops the census's duplicate where the flush door names the pair.
 
 The lane filed `an-opposed-pair-door-one-reads-undecided-over-a-box-is-called-thin-in-band` (P2 M): `in_band_reading` treats every `Undecided` as in band, which exempts vertices from arm 2's probe. The review is asked whether that lets a real overlap pass; if so, it is a soundness hole on main and its priority rises. The FULL review on Fable is dispatched on that head (brief `probe/briefs/review-same-side-overlap-undecided.md`).
+
+## 2026-12-20 23:30 — PR 9698 to its dual review
+
+PR 9698 (a collapsed-side spline wall reads its side), head `891a4f3e68`, `gate ok` green. The lever over the whole window is replaced by tiles of the chart's Bézier cells, quartered where the area element is not shown positive. A layer-cake floor on the metric area sits over a per-channel bound on the metric perimeter (Floater's bound), decided through the same predicate.
+- `NoLever` over the sweep fast set went 39 → 0 at `f64` and 4 → 0 at `Interval`; no read changed sign.
+- The wedge row is un-ignored, and each flipped wall is refused by name.
+- The body argues that the old gauge `2λA/P` was not a lower bound in general.
+The concurrent pair is dispatched on that frozen head, per `docs/SECOND-REVIEWER-PROTOCOL.md` (letter H, logged 21:08). The brief is `probe/briefs/review-collapsed-side-lever.md`. The record is on `analysis/second-reviewer/boxfinish-collapsed-side-lever`.
+
+## 2026-12-21 00:06 — PR 9702 merged: the washer's numeric count re-pinned
+
+PR 9702 merged as `365818c565`, on the orchestrator's read of a test-only re-pin with its cause; `gate ok` was green, and the slow set ran the row.
+- **The bisect:** green at `46f92ad1cb`, red at `cee484d9fd` (PR 9514, EMBEDSMOOTH's contact reader). That is the only src-touching merge in the range, so BOXFINISH's PRs 9657, 9650, 9656 and 9641 are cleared.
+- **The cause:** every added decision is under C7's `geom_brep::contact`, read twice per edge, once by `edge_wedge::fold` and once by the certificate's `certify::edge_contact`. They are signs of definite crease margins, so they are numeric only.
+- **The new pins:** full washer (291, 570), partial (497, 872). The partial is read again for the first time since the red.
+- **Rows:** both green rows on the washer are closed.
+
+Left with the lane's note, not filed: each edge's contact is read twice, once by the fold and once by the certificate. That looks like the certificate's intended independence, and it is EMBEDSMOOTH's ground.
+
+Blind spot, noted: other `SymCounts` pins in files PR 9514 did not edit may have moved too. Those slow rows run only at the nightly, and no nightly has run since PR 9514. Read the next nightly's reds with this in mind. PR 9690's lane was told to keep main's copy of the green row.
+
+## 2026-12-21 00:20 — PR 9690 review adjudicated
+
+The review returned APPROVE-WITH-FIXES with no MAJOR. In 22 box builds no stored frame missed a member, all six mutants were seen, and `f64` moved by ulps only. The finding that matters (MINOR 1): the walls are exact on `SketchPlane::xy()` only. On a plane turned 0.4, a normal vector over a box stores walls 6.98e-2 wide (0.399 on the base), and a leaning vector is still refused at the obliquity gate. `v·u` and `v·v` cancel only over the reals, and the stored `lean` is the plain enclosure, not the read door's identity.
+
+Decided: the read door first, if it is small. Otherwise file the residue, and the row does not close as "exact". The rest of the fix list:
+- merge the reviewer's rows (an independent truth that sees the spin's sign) and main (the washer re-pin);
+- correct the body's tour and bit-move claims;
+- rewrite the LATHE row with the payloads a build shows, and file the `Invalid` margin inside a `SliverJoin` over a box;
+- add a note to EMBED's main red, whose three generic-axis rows the PR moves;
+- fix the names and style items.
+
+Class, filed by the fix pass: a door that reads a world vector against a frame cancels only over the reals, as `v/‖v‖` did. Where to look next: `skin.rs`'s path tangents and the callers of `Placing::direction`.
+
+The brief named the rows branch wrongly (`review-vecwalls-weights-seal`), a replace slip in brief-making; it also hit PR 9698's pair, corrected at 23:31.
+
+## 2026-12-21 00:25 — PR 9692 delta read APPROVE
+
+The delta read returned APPROVE, both closures shown by execution:
+- `from_point_parts` refuses at `f64`, `Interval`, `Sym<Interval>`, `Sym<f64>` and `Dual64`, by `new`'s own `certified`.
+- `NetLift` is no longer a `Walk` (E0277 pin).
+- A fuzz of 14,964 knot-algebra operations per scalar at `f64`, `Dual64` and `Sym<f64>` hit 0 panics on the one remaining `unreachable!`.
+The last small set, read by the orchestrator:
+- d1: `from_point_parts` does not check that the channel is the held values' value channel. Check it or file it.
+- d4: `Weights::selected` panics on an out-of-range index. Make it crate-private, or have it refuse typed.
+- Make the "D9: no panic path" comment true.
+- Correct the caller count in the body.
+The reviewer is archived.
+
+## 2026-12-21 00:50 — PR 9696 to its review; early signals on PR 9693 and PR 9698
+
+- **PR 9696** (drive totals), head `0b93c381ed`, `gate ok` green.
+  - The `Budget` refusal carries `stopped_on: Option<StoppedOn { node, unsettled }>`.
+  - A part's run is keyed by `DocRef` and counted once. That over-count was latent: the public drive has no part resolver, so no total moves. It is pinned through a test-support door.
+  - Filed: UX and PYDOOR follow-ups, and a GREEN pick-fuzzer flake (`gui1_pick_r2` at ε 1e-6, seed `0x38ea01570dfdf287`, answers `Ambiguous`), which can red any PR's gate.
+  - The STYLE review on Fable is dispatched (brief `probe/briefs/review-drive-totals.md`).
+- **PR 9693's reviewer, early signal.** The unit's claim is falsified by execution: an aligned pair whose area does not read and whose cells' touches do not escalate is still named by nothing. Separately, the filed row's hole is demonstrated on main at `Sym`: a brick sunk up to 1e-2 into a cube over a box leaves one `ThinInBand` and no `MayOverlap`. That is a soundness hole, and its P2 will rise. Adjudication waits for the full report.
+- **PR 9698, early signal from one slot:** one soundness gap. Past a closed chart's cells, the uncovered boundary is metered at the covered tiles' speeds; the sign is unaffected. There is also no tile-count cap. Adjudication waits for both reports.
+
+## 2026-12-21 01:05 — PR 9692 merged
+
+PR 9692 (`Knots` and `Weights` cross scalars by the sealed walk only) merged as `cdfae0ee2e`, on the orchestrator's read of the last set at `809c3f6910`; `gate ok` and the closure were green. The last set:
+- `from_point_parts` became `Weights::points(values)`. It takes no channel: it refuses a weight wider than a point and reads the `f64` channel off the held values, so the two cannot disagree. The plan applier reads its channel the same way.
+- `Weights::selected` answers `None` out of range.
+- The `remove_knot_u` comment names its one `unreachable!`.
+The P1 row is closed in the PR, and so is NURBS's `weights-from-point-parts` row, raised to P1 by the review. Filed by the unit:
+- QUAD's `of_image` closure read (P2);
+- NURBS's `Knots::map`/`restructure` plain `assert!` (P3).
+Both sessions are archived.
+
+## 2026-12-21 01:10 — PR 9698 dual review adjudicated, fix pass out
+
+- Both reviews are in on the frozen head `891a4f3e68`. One is APPROVE-WITH-FIXES and the other NOT-MERGEABLE-AS-IS, and both have the same MAJOR. The length bound reads no speed where the loops' window runs past a closed chart's cells: the sups fold over tiles only, and the uncovered part of the window has none. The sign stays A's, so no honest body is refused, but the stated soundness of the band posture is false. One review exhibits it reaching `chart_side` on `spline_region_rows`' square tube.
+- Taken as must-fix:
+  - that bound: read the window through the period, as `read_window` does, or exempt by name;
+  - the PR's own row calls `face_surface` and turns the slow-set scan row red;
+  - a named cap on tile work (a chart with no element costs ~0.5 s a cell before `NoLever`);
+  - folds are newly decided (a bow-tie and `folded_top` were `NoLever` and now read `Positive`): argue the sign there or exempt;
+  - quartering serves the margin, not only zero-element tiles.
+- Fixes: one rung array, one `side` closure, a real tiling under `isometric`, stale docs (`side_reader.rs:764`, README:58, `NoLever`, `Thin`), the body's claims, and the mutant table (five mutants the PR saw no row for now have rows on both review branches).
+- Class, logged: a single global sup ceiling over the window meters every piece at the worst tile's rate. It is a fresh instance of the defect the unit closed (a rational patch reads 0.0017 against 0.97). It is fixed in the fix pass or filed P2.
+- The lens-blade red on the merge base is main's and is already filed (`work/green/a-lofted-lens-blade-row-fails-in-a-release-build-and-no-row-holds-it.md`).
+- Fix list: `probe/briefs/fix-collapsed-side-lever.md` @ `fefe9d340b`. Both reviewers hold for the delta read.
+
+## 2026-12-21 01:20 — PR 9696 review adjudicated
+
+- The STYLE review on `0b93c381ed` is APPROVE-WITH-FIXES: MINOR 2, NOTE 3, style 8. Gate and closure are green on that head; the two closure-red bot comments were for earlier heads.
+- MINOR-1, demonstrated: a part reached through two documents runs twice in one replay, and the total keeps it once. A one-leaf total reads 9241 against a receipt of 13338. Ruled once per reference: that is the unit's "once per key", since a duplicate is not a second result. The reviewer's row flips to pin it, and four texts that said once per run or once per leaf are corrected, `sym.rs` `identities_alone` among them.
+- MINOR-2: hole 1's row pinned one arm only. The drive-side `Resolution` and a `Failed`-kind refusal get rows.
+- Style taken:
+  - one type for the (deciding node, `Unsettled`) pair, which is spelled three ways today;
+  - one `Bisect` → refusal function in place of two hand-reconciled sites. Logged as a class: the next field on a refusal would need the same double edit;
+  - a cheaper parts row;
+  - doc fixes.
+- Fix list sent to the implementer; the reviewer holds for the delta read.
+
+## 2026-12-21 01:20 — PR 9690 fix pass in, delta read out
+
+- Head `6c3df60189`, gate green. MINOR 1 is fixed: a sketch coordinate whose expression proves zero is spelled zero (`Expression::proves_zero`) before both the gate and the lean. "Exact" stands, scoped to planes whose frame orthogonality is an identity.
+- Rows: the reviewer's rows are merged, and the holed slab went to the slow set.
+- Filed: LATHE's `a-sliver-join-over-a-box-carries-an-invalid-margin` (P3 M) and the class row, BOXFINISH `a-door-reading-a-world-vector-against-a-frame-cancels-only-over-the-reals` (P2 E).
+- The reviewer reads the delta, asked in particular whether `proves_zero` can spell zero what is not, and whether `permuted`'s `unreachable!` should be a typed refusal.
+
+## 2026-12-21 01:45 — PR 9690 merged
+
+- Delta read: APPROVE. `proves_zero` is sound as far as the reviewer could reach. It also proves orthogonality on a plane turned about a generic axis, and the f64 dump is bit-identical. `permuted`'s `unreachable!` is right: only constant pairs reach it.
+- One MINOR, text: the fix covers a coordinate that is zero, so a vector leaning across a plane's turning axis over a boxed rise still refuses, loudly, at `extrusion_obliquity`. Every member builds at f64. I took the reviewer's row, which pins today's truth, named the residue in the class row and the body, and closed the unit row in the PR.
+- Merged `a13f58ba1c` at `724caf2484`. That head adds a test and tracker text over the green `6c3df60189`; the reviewer ran the new row green. Both sessions archived.
+
+## 2026-12-21 01:55 — PR 9693 review adjudicated
+
+- FULL review on `b27eb98244`: NOT-MERGEABLE-AS-IS, narrowly. The code is a sound, strict improvement, with every moved finding explained and nothing honest refused. But the done-when is unmet (M1, demonstrated): an unread aligned pair is named only where a touch of its cells escalates. A brick clear in a through hole with coplanar tops reads `(Area, MayOverlap)`, has an empty census, and validates `Ok`.
+- No real overlap was found passing silently: arm 2 caught every overlapping variant tried.
+- Taken:
+  - name every unread aligned pair, deciding a pair apart by more than the band by separation first, so no disjoint honest body is newly refused;
+  - one classifier of `same_side_overlap`'s `Err` by cause, shared with `flush_pairs` (the texts named a cause the arm never read);
+  - the gather drops only the arm's area finding, keyed through `named_face_pair`;
+  - `step-import` de-duplicates the same way;
+  - `row4_b` asserts the pairs it expects, and its dead half goes;
+  - the README "Unread pairs." page is re-worded with the change;
+  - GREEN's nextest line, with a note on GREEN's log.
+- Claim 7 is demonstrated on main: an opposed pair over a `Sym` box `d ∈ [−1e-2, 1e-2]` reads one `ThinInBand`, which switches arm 2's probe off while members sink the brick 1e-2. A false certificate over a box. The row is raised to P1 in the PR, and dispatched after 9693's fix pass lands, which reshapes the same arm. Not stacked now.
+- Class, logged: "a list recorded for one conditional reader" is how M1 escaped a sweep shaped for `Err`-as-absence. The fix pass looks at `FacePairs.apart` and `pass.held`.
+- The review met two `coincidence_door` slow rows red with the PR's changes switched off. The fix pass checks them on main and files them if unnamed.
+- Fix list: `probe/briefs/fix-same-side-overlap-undecided.md` @ `66c541f5ca`. The reviewer holds for the delta read.
