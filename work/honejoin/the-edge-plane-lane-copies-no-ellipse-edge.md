@@ -2,10 +2,12 @@
 id: the-edge-plane-lane-copies-no-ellipse-edge
 kind: issue
 title: The edge-plane lane copies no ellipse edge: a germ along an ellipse rim inside a curved face refuses as a section invariant
-status: open
+status: closed
 opened: 2026-10-12
+closed: 2026-12-21
 priority: P1
 cost: M
+branch: honejoin/ellipse-edge-chord
 ---
 
 
@@ -137,3 +139,40 @@ form, at every pinned spin, both orders, at ε 1e-9. The pins are renamed
 against `PAD_CEILING`; the loose ends are gone. The ellipse copy itself
 landed in SPLITDOOR's change above, and this fixture no longer witnesses
 anything else of the title.
+
+## Closed (2026-12-21, `honejoin/ellipse-edge-chord`)
+
+**The title no longer reproduces on main `bcbb563e08`.**
+`chord_join::along_edge_spec` copies every carrier past a line and a
+circle as the edge's own spec (`EdgeCurve::restated_spec`), run back
+where the chord runs against it (`run_back`, a spline by its reflected
+net), with a line or a circle minted as scaffold beside a spline. The
+`"…has no chord lane (only lines and circles are copied)"` refusal
+exists nowhere in the tree, so neither an ellipse nor a spline carrier
+reaches an invariant there: there is nothing left to refuse typed.
+Every op of `crates/sweep/tests/crossing_equal_rods.rs` builds SOUND at
+its closed form at every pinned pose (spins `(0.4, 0.3)`, `(1.0, −0.7)`,
+`(0, 0)` from `x = 0.2`, and `(0.4, 0.3)` from `x = 0.5`), both orders,
+at ε 1e-9, 1e-6 and 1e-12.
+
+**The enclosure's width, the row's last residue, was a reading of the
+pins, not of the kernel.** The pins held every body to a hand ceiling
+(`PAD_CEILING = 1e-3`), and `differential::claimed` re-measures at a
+finer resolution only when the pinned measurement is wider than the
+ceiling it is read against, so it never refined. Held to
+`differential::VOLUME_PAD_BUDGET` (`1e-7`), the re-measure gives at most
+`9.1e-8` at ε 1e-9 and `2.1e-8` at 1e-12 over all 24 runs. At 1e-6 the
+finest resolution `differential` asks is ε itself, so the half-width
+floors at `ε·A/2` (measured to `1.5e-5`). The pins now read
+`pad_ceiling(tol) = max(VOLUME_PAD_BUDGET, ε·AREA/2)`, `AREA` the stated
+bound on the operands' surface area (53 m²): at ε ≤ 1e-9 that is the
+shared budget. `PAD_CEILING` and `MIDPOINT` are gone, and
+`crossing_rods_at_rest_spins_hold_a_bounded_enclosure`, which then read
+the `(0, 0)` pose exactly as `…_at_every_spin` does, is deleted (and its
+slow-set entry with it).
+
+Pinned by `crossing_rods_build_past_the_ellipse_edge_copy`,
+`crossing_rods_build_past_the_ellipse_edge_copy_at_every_spin` and
+`a_rod_cut_obliquely_and_glued_back_is_the_rod`. The sweep's hit list
+(an arm admitting a carrier its consumer then refuses as an invariant)
+is in the PR body; no hit is a live instance.
