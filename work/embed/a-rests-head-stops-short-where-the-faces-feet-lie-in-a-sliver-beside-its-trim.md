@@ -136,3 +136,94 @@ ruling witness's 136, the turned pose's `B ∖ A`, and the taper with P's
 chart turned 45° (expected to stop near 1.1e-5 today, independent of
 the stop's true clearance).
 
+
+## Built: item 3, the head's three strata (2026-12-21, `embed/rest-head-strata`)
+
+`part_distance::piece_within` reads the other face's closure in three
+strata, cheap first, then the middle:
+- **a vertex** (`off_vertex`): a straight piece by its ends, a curved one
+  by its enclosure;
+- **a boundary edge** (`off_edge`), where the piece's feet lie strictly
+  inside the edge's span, past its end vertices' brackets
+  (`inside_span`):
+  - a line: a straight piece by both ends (feet and distance are affine
+    and convex); a curved one by the mean value of its foot parameter
+    and its offset `(c − o) × d`;
+  - a circle: the height over its plane and the radial distance by the
+    mean value (`ρ′ = ρ̂ · c′`); the feet's directions in the arc's
+    sector;
+  - any other carrier (an ellipse, a spline): none;
+- **the surface** (`on_surface`): the distance to the carrier within the
+  level (`off_surface`: a straight piece over a plane by its ends, any
+  other by the mean value of each signed form), and the feet placed
+  `Inside` by `cell_region::near_region_lifted`. A straight piece over a
+  plane is placed by its projection at no reach (`plane_feet`, which
+  `by_projection` now shares); any other piece by itself, at its
+  distance;
+- **last, about the middle**: the middle's distance to a vertex, to a
+  line's or circle's foot in its span, or to the station the point door
+  places, plus the piece's reach.
+
+The station arm, the plane chart-box arm and `foot_on` are gone.
+
+**A defect found on the way, in item 4's projection.** A projection
+whose chord is about as short as its ends' enclosures are wide was read
+as a line with no decided direction, so it was placed `Undecided`.
+`plane_feet` now reads such feet as the hull of the two ends whenever the
+chord's length is not decided within a factor of two. Without that fix,
+twelve of the pyramid's apex heads crept toward their leave by a few ulps
+per piece and spent `RUN_CUTS`.
+
+Measured at opt-level 1, f64, with the rest ask not wired (`rest_census`
+reads every rest). Head cuts and seconds, before (48f75dc8b6) and after:
+
+| Body | Heads' cuts | Heads' time | Rests' time | Rests |
+|---|---|---|---|---|
+| cube | 3168 → 3168 | 0.064 → 0.021 s | 0.000 → 0.000 s | 48 Clear |
+| pyramid s=1e-3 | 10196 → 10348 | 0.285 → 1.045 s | 0.007 → 0.006 s | 144 Clear |
+| pyramid s=1e-6 | 10048 → 10314 | 0.291 → 0.754 s | 0.007 → 0.006 s | 144 Clear |
+| neck 100 band | 3160 → 3152 | 0.131 → 0.090 s | 0.008 → 0.007 s | 48 Clear |
+| neck 0.5 band | 3180 → 3176 | 0.128 → 0.080 s | 0.002 → 0.002 s | 40 Clear, 8 InBand |
+| tongue | 6130 → 5700 | 0.225 → 0.397 s | 0.002 → 0.002 s | 84 Clear |
+
+The pyramid's heads cost about three times as much per cut: each piece
+the surface stratum reads is placed by a near run per stop of the wall.
+
+The taper's head on `5v1` against `P` (`the_tapers_heads_measured`):
+
+| Taper | Before | After |
+|---|---|---|
+| as built | 0.00287 (`Cuts`, 4305 cuts) | 0.2200001 of a leave at 0.2200001 (`Floor`, 313 cuts) |
+| turned | 0.00285 (`Cuts`) | 0.2200001 (`Floor`, 314 cuts) |
+| P's chart turned 45° | 0.00058 (`Cuts`) | 0.2200001 (`Floor`, 313 cuts) |
+
+The same at `Interval`. Most of the cuts take the last piece to the
+floor at the leave; how many it takes to pass the stop's error was not
+counted apart.
+
+The EMBEDCORNER junction and ruling witnesses (`rest_census` on four
+ops, ∪ ∩ and both differences, at three of the box's `z` spans, at rest
+and turned, f64): every rest of all 48 bodies reads `Clear`. That
+includes `B ∖ A` at rest over `z ∈ (0, 1)`, 60 of 60, where the design's
+probe read 8 `InBand`. Over the 48 bodies the heads take 21 s and the
+rests 356 s.
+
+The lens wall (`rest_census` on the sliver in four poses, f64): the rim
+read against the section plane stops at the vertex's reach (`1.1e-8`) and
+reads `InBand 1.4e-9` (`AtBand` turned). The section's boundary is an
+ellipse, which has no closed-form foot, so only the Lipschitz arm reads
+it. With item 1 that rest refuses on its budget. The ellipse read
+against the cap reaches `2.4e-4` through the rim circle's arm and clears.
+
+Rows: `part_distance::rows::a_piece_is_read_against_an_edge_only_where_its_feet_lie_in_its_span`,
+`…::a_piece_is_within_the_level_of_a_face_where_one_stratum_decides_it`,
+and `near_run_bodies` `the_tapers_head_reaches_where_its_edge_leaves_the_level`
+and `the_turned_tapers_head_reaches_…`. Mutants:
+- the surface arm read without the placement: caught (the face row);
+- an edge's span check dropped: caught (both rows);
+- "both ends" read on a circle: caught (the edge row's chord);
+- the Lipschitz arm moved first: survived. Every arm is sound, so the
+  order moves only the cost. The taper's cuts are unchanged at 313.
+
+Items 1 and 4 are not this build's: item 1 is the 9669 fix lane's, item
+4 is built on `embed/rest-trim-bound`.
