@@ -3215,6 +3215,35 @@ fn review_one(
         Err(e) => format!("HELPER[{tag}]: RED: {}\n", review_msg(e)),
     };
     out += &verdict("as listed", listed);
+    // FIX-PASS PROBE: each check on the moved cut end alone.
+    let fix_split = |list: &[geom_brep::SectionComponent<f64>], mult: f64| {
+        let e = list[0].cut_ends.unwrap()[0];
+        let c = &carried.components()[0];
+        let got = [c.carrier.eval(c.span.0), c.carrier.eval(c.span.1)];
+        let g = if (got[0] - e).norm() <= (got[1] - e).norm() {
+            got[0]
+        } else {
+            got[1]
+        };
+        let t = geom_brep::implicit_gradient(a, e)
+            .cross(geom_brep::implicit_gradient(b, e))
+            .normalize();
+        let cos = t.dot((e - region.center()).normalize()).abs();
+        let gap = (g - e).norm();
+        let bound = (2.0 * esc + zero) / cos + zero;
+        format!(
+            "SPLIT[{mult}]: radial {} ({:+.3} Keps) gap {} ({:.3} of bound, cos {:.3})\n",
+            if off(e).abs() <= 2.0 * esc {
+                "GREEN"
+            } else {
+                "RED"
+            },
+            off(e) / esc,
+            if gap <= bound { "GREEN" } else { "RED" },
+            gap / bound,
+            cos
+        )
+    };
     if helper_mutants {
         // (a) each component's two cut ends are one point (its first).
         let mut dup = listed.to_vec();
@@ -3245,6 +3274,7 @@ fn review_one(
                 &format!("a cut end moved {mult} K-eps along the section"),
                 &moved,
             );
+            out += &fix_split(&moved, mult);
             let mut moved = listed.to_vec();
             if let Some(e) = moved[0].cut_ends {
                 let t = geom_brep::implicit_gradient(a, e[0])
@@ -3256,6 +3286,7 @@ fn review_one(
                 &format!("a cut end moved -{mult} K-eps along the section"),
                 &moved,
             );
+            out += &fix_split(&moved, -mult);
         }
     }
     out
