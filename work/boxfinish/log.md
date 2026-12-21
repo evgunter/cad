@@ -5016,3 +5016,20 @@ Both sessions are archived.
 - Dispatched:
   - **The plate past the junction** (P1 M, `session_013QoYWVPepGqGjGvZhvPPhF`, brief `unit-plate-past-the-junction.md` @ `454b0a249e`): trace the row's three remaining stops (`positive_volume_exact` 17, `props_meridian_on_surface` 9, `carrier_line_circle` 5). Fix what loses a cancellation, file what is another program's, and name a true straddle. Tier set on its report, by what it changes. The switch deletion stays parked on this row.
   - **The rounding bound reads no place** (P2 E, `session_013QoYWUPHDQt2qKsSpwVC2v`, orchestrator's read). The row's close condition looks met: PR 9016 landed, and `certify_role` reaches `rounding_bound` only where `quad_lane` is `None` (the duals, whose `anchor_place` is `None`). The lane confirms that, makes it hold by construction, and removes the one licensed "NOT admitted" `#[expect]`. Tail work this context makes cheap.
+
+## 2026-12-21 05:10 — PR 9698 delta reads out; PR 9716 read
+
+- **PR 9698:** the fix pass is in at `e33037882c`, gate and closure green.
+  - Tiles now read the window in the chart's cover, and a piece is metered at the tiles its control box meets.
+  - `TILE_READS = 64`.
+  - Folds are exempt by name (`ChartSideUnread::Fold`; 0 in the corpus).
+  - Quartering is on one `CHART_RUNGS` array, by what costs the margin.
+  - 21 mutants are each red under a topo row. Every former `NoLever` decides, with no sign change.
+  - Filed: the curved rational chart's width (P2, the global-ceiling class).
+  - Delta reads went to both reviewers with identical briefs (`probe/briefs/delta-collapsed-side-lever.md` @ `69eaf7a203`) on the frozen head `e33037882c`.
+- **PR 9716 (the rounding bound reads no place), orchestrator's read:**
+  - The lane confirmed that `rounding_bound`'s one production caller reaches it only where `quad_lane()` is `None` (the duals, with no place).
+  - It now takes no place. The cylinder's lever is `anchored_at(origin, Forgets::Axis, anchor)`, the place-free slide. The other kinds read as before, and the "NOT admitted" `#[expect]` and its ledger paragraph are gone.
+  - A new row pins the dual bound equal to `f64`'s bit for bit at slides 0 and 1e6. Main's slide gives the same bits there.
+  - I read the diff and agree. I added a dated note to the anchor-unknowns row (P3), whose two premises moved with PRs 9716 and 9653.
+  - Merge on closure green.
