@@ -2410,13 +2410,14 @@ fn judge_joints<T: Decide>(
 
 /// Containment of point `p` in the loop with segments `segs`. A loop
 /// whose segments are all arcs of one circle (**`carrier_circles_identity`**
-/// between each arc and the next, as a joint reads it) bounds that
-/// circle's disc, and `p` is inside it where it stands nearer the centre
-/// than the radius (**`circle_side`**): decisions about the loops
-/// themselves, with no ray chosen whose own carrier question can turn
-/// over a box while the containment does not. Every other loop, and a
-/// point those decisions leave open, is read by ray parity, retrying
-/// grazing rays deterministically (module docs).
+/// between each arc and the next, the question the simplicity pass
+/// asked of each such pair) bounds that circle's disc, and `p` is inside
+/// it where it stands nearer the centre than the radius
+/// (**`circle_side`**): decisions about the loops themselves, with no ray
+/// chosen whose own carrier question can turn over a box while the
+/// containment does not. Either undecided escalates, as a touch the
+/// simplicity pass let through would. Every other loop is read by ray
+/// parity, retrying grazing rays deterministically (module docs).
 fn point_in_loop<T: Decide>(
     p: Point2<T>,
     segs: &[Seg<T>],
@@ -2424,11 +2425,12 @@ fn point_in_loop<T: Decide>(
     loop_index: usize,
     against_loop: usize,
 ) -> Result<bool, ProfileError> {
-    if let Some(disc) = one_circle(segs, band) {
-        match seg::circle_side(disc, p, band) {
-            Ok(Sign::Negative) => return Ok(true),
-            Ok(Sign::Positive) => return Ok(false),
-            Ok(Sign::Zero) | Err(_) => {}
+    let escalated = |e| ProfileError::escalated(EscalationSite::Loop { loop_index }, e);
+    if let Some(disc) = one_circle(segs, band).map_err(escalated)? {
+        match seg::circle_side(disc, p, band).map_err(escalated)? {
+            Sign::Negative => return Ok(true),
+            Sign::Positive => return Ok(false),
+            Sign::Zero => {}
         }
     }
     'ray: for (c, s) in RAYS {
@@ -2450,25 +2452,28 @@ fn point_in_loop<T: Decide>(
 
 /// The circle a loop of arcs lies on, where every arc and the next
 /// decide one carrier; `None` for a loop with a line, or arcs on
-/// circles that differ or are not decided one.
-fn one_circle<T: Decide>(segs: &[Seg<T>], band: Band) -> Option<&seg::ArcGeom<T>> {
-    let arcs: Vec<&seg::ArcGeom<T>> = segs
+/// circles that differ.
+fn one_circle<T: Decide>(
+    segs: &[Seg<T>],
+    band: Band,
+) -> Result<Option<&seg::ArcGeom<T>>, Escalation> {
+    let Some(arcs) = segs
         .iter()
         .map(|s| match &s.kind {
             SegKind::Arc(g) => Some(g),
             SegKind::Line => None,
         })
-        .collect::<Option<_>>()?;
-    let first = *arcs.first()?;
-    arcs.windows(2)
-        .all(|w| {
-            let identity = seg::carrier_pair(w[0], w[1]).pair().identity();
-            matches!(
-                decide(Gate::CarrierCirclesIdentity, Margin::of(identity), band),
-                Ok(Sign::Zero | Sign::Negative)
-            )
-        })
-        .then_some(first)
+        .collect::<Option<Vec<&seg::ArcGeom<T>>>>()
+    else {
+        return Ok(None);
+    };
+    for w in arcs.windows(2) {
+        let identity = seg::carrier_pair(w[0], w[1]).pair().identity();
+        if decide(Gate::CarrierCirclesIdentity, Margin::of(identity), band)? == Sign::Positive {
+            return Ok(None);
+        }
+    }
+    Ok(arcs.first().copied())
 }
 
 /// Compares two points in the canonical lexicographic order (least x,
