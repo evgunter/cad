@@ -8,4 +8,4 @@ const SCALAR: &str = "Interval";
 // list a body generic over the scalar carries to the verdict door.
 #[allow(clippy::duplicate_mod)]
 #[path = "rows.rs"]
-mod rows;
+pub(crate) mod rows;
