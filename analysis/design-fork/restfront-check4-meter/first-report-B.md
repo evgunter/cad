@@ -9,3 +9,5 @@
 - Alternatives: B lesser run, keep fold; C census's largest gap; D leave to gate; E m2 written into the arm.
 - Off-question: spanned raise must move into tier 3's kept run (closes work/embed/a-spanning-faces-run-is-raised-by-the-question-and-not-kept-by-tier-3.md); run_from_edge_by_covers test-only; other "farther" readers to audit (wedge_reach::Farther in boolean, sweep README one-cap end, pcurves::decision::edge_reach).
 - Tokens: not reported by the harness for this agent at hand-back.
+
+Check4 designer B (Opus) first-report tokens: 170088.
