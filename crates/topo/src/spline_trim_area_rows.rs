@@ -914,3 +914,54 @@ fn a_small_element_is_quartered_where_it_costs_the_margin() {
         Ok(Sign::Positive)
     );
 }
+
+/// **A window past a closed chart's seam reads its side through the cells
+/// it wraps onto.** A ruled ring of height one over a regular decagon of
+/// radius one, ten linear cells closed in `u` with period one: `|S_u|` is
+/// ten edges `s = 2·sin(π/10)` long, `|S_v|` one, at right angles. The
+/// loop is the rectangle `[0.5, 1.3] x [0, 1]`, eight edges wide, a
+/// period past the seam as a lift holds it: a mean width of
+/// `8s/(8s + 1) = 0.83`, which the reading meets exactly on this chart.
+/// It reads its side at a band of `0.4` to `0.45`, and none at `0.9`.
+///
+/// *Breaks if* the window past the seam is not tiled by the cells it
+/// wraps onto (the boundary there meets no tile and the reading has no
+/// lever).
+#[test]
+fn a_window_past_a_closed_charts_seam_reads_its_side_through_the_cells_it_wraps_onto() {
+    use geom_core::spline::KnotVector;
+    let corner = |i: usize| {
+        let a = core::f64::consts::TAU * (i % 10) as f64 / 10.0;
+        [a.cos(), a.sin()]
+    };
+    let control: Vec<_> = (0..=10)
+        .flat_map(|i| {
+            let [x, y] = corner(i);
+            [0.0, 1.0].map(move |z| geom_core::Point3::new(x, y, z))
+        })
+        .collect();
+    let mut ku = vec![0.0; 2];
+    ku.extend((1..10).map(|i| f64::from(i) / 10.0));
+    ku.extend([1.0; 2]);
+    let ring = geom::NurbsSurface::new(
+        KnotVector::clamped(ku, 1).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        control,
+        vec![1.0; 22],
+    )
+    .unwrap();
+    let cells = super::bezier_cells(&ring).unwrap();
+    let window = super::Rect {
+        u: (0.5, 1.3),
+        v: (0.0, 1.0),
+    };
+    let read = |zero: f64| {
+        super::chart_winding(
+            polygon::<f64>(&[[0.5, 0.0], [1.3, 0.0], [1.3, 1.0], [0.5, 1.0]]),
+            super::Tiling::of(&cells, window, [Some(1.0), None]).unwrap(),
+            geom_core::Band::new(zero, zero * 1.1).unwrap(),
+        )
+    };
+    assert_eq!(read(0.4), Ok(Sign::Positive));
+    assert_eq!(read(0.9), Err(ChartSideUnread::Thin));
+}
