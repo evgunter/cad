@@ -5240,3 +5240,9 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
   - `placed` takes one premise;
   - docs, renames, and the reproducers asserting their finding.
 - **Class note:** a point whose position was decided on one quantity, then checked on another (distance against residual), at either edge of the band.
+
+**2026-12-21 22:55Z — PR 9742 fix pass in (f6438d4d7b, gate green). Delta read out to the same reviewer.**
+- The tangent-pair panic is fixed at its cause. `in_overlap_closure` holds a touch that was only read in band on neither carrier, so `placement` claims nothing of it.
+- CENSUSREAD's row was claimed and closed in the PR.
+- `station_place` was argued safe: its locus was decided Zero. Not filed.
+- Main merged to clear the conflict.
