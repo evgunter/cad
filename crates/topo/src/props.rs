@@ -879,16 +879,17 @@ pub(crate) fn measure_to<'b, T: AtRestPolicy + geom_core::Bounds>(
 /// question's faces refined widest first ([`walk_set`]), until `step`
 /// settles or stops in the band, or the question can refine no further.
 ///
-/// **A settlement is confirmed on the round re-derived in interval
-/// arithmetic** ([`Round::interval_volume`]) at every scalar that
-/// certifies, whatever lane the walk was measured through, as a sign is
-/// ([`Round::certify`]); at a dual, whose lane holds no values, on the
-/// walk's own enclosure. The
-/// walk's own sums round at its scalar, so `step` reads the re-derived
-/// enclosure again, its ends carried into the scalar as computed values
-/// and metered over the area's upper end. A settlement the
-/// re-derivation does not confirm refines on, and a re-derivation that
-/// does not certify confirms nothing.
+/// **A settlement is read as the scalar reads a volume's sign**
+/// ([`AtRestPolicy::VOLUME_SIGN`]). Where the scalar's sums are
+/// enclosures, the walk's own settlement stands. Where they round, it is
+/// confirmed on the round re-derived in interval arithmetic
+/// ([`Round::interval_volume`]), whatever lane the walk was measured
+/// through, as a sign is ([`Round::certify`]): `step` reads the
+/// re-derived enclosure again, its ends carried into the scalar as
+/// computed values and metered over the area's upper end. A settlement
+/// the re-derivation does not confirm refines on, and a re-derivation
+/// that does not certify confirms nothing. At a dual, whose lane holds
+/// no values, the walk's own enclosure is read again.
 ///
 /// # Errors
 ///
@@ -902,7 +903,7 @@ fn deciding_walk<T: AtRestPolicy>(
     let walked = walk_set(&mut [&mut *certificate], |rounds| {
         let round = &rounds[0];
         let read = match step(round.props().enclosure()) {
-            settle::Step::Settled(_) => match round.interval_volume() {
+            settled @ settle::Step::Settled(_) => match round.interval_volume() {
                 Some(Ok((volume, area))) if volume.is_certified() && area.is_certified() => {
                     step(VolumeEnclosure {
                         // from_computed: owed(volume-bracket-ends-are-t-fields-built-from-f64-bounds) — deciding_walk:
@@ -914,6 +915,7 @@ fn deciding_walk<T: AtRestPolicy>(
                 }
                 Some(Ok(_)) => settle::Step::Refine,
                 Some(Err(source)) => return Ask::Decided(Err(source)),
+                None if T::VOLUME_SIGN == VolumeSignRead::OwnSum => settled,
                 None => step(round.props().enclosure()),
             },
             read => read,
@@ -1528,16 +1530,40 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
     }
 }
 
+/// **What a volume's sign is read off at a scalar**
+/// ([`AtRestPolicy::VOLUME_SIGN`]).
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VolumeSignRead {
+    /// The role walk's own sum, through the scalar's own sign read (the
+    /// read door at `Sym<Interval>`): at a scalar whose sums are
+    /// enclosures (`Interval`, `Sym<Interval>`). Every decision on the
+    /// walk's path decided or refused, so the sum is interval arithmetic
+    /// along branches every member of the box takes, and it keeps what
+    /// the faces share, which a bracket of each coordinate drops.
+    OwnSum,
+    /// The walk's round re-derived in interval arithmetic ([`rederive`]):
+    /// at a scalar that rounds (`f64`, `Sym<f64>`, a probe), whose sums
+    /// round with no pad to say so, and whose stored body the
+    /// re-derivation lifts exactly.
+    Rederived,
+    /// At the scalar's base ([`AtRestPolicy::roles_at_base`]): a dual,
+    /// whose lane holds no values.
+    AtBase,
+}
+
 /// **One round of a sign walk, as its `settle` reads it**: the walk's
-/// own sums, and the same round re-derived in interval arithmetic.
+/// own sums, and, at a scalar that rounds, the same round re-derived in
+/// interval arithmetic.
 ///
-/// The two are different claims. [`Self::reading`] is summed at the
-/// walk's scalar, where at `f64` a closed-form face's flux and the fold
-/// round with no pad to say so. [`Self::certify`] reads the role off the
-/// re-derivation, which encloses the divergence sum about a corner of the
-/// body: over the stored geometry lifted, or, for a curved closed-form
-/// face at a scalar whose sums are enclosures, the walk's own sum
-/// ([`rederive`], [`certify_role`]).
+/// What certifies the round's sign is the scalar's
+/// ([`AtRestPolicy::VOLUME_SIGN`]). Where the scalar's sums are
+/// enclosures, [`Self::reading`] is the certified value and
+/// [`Self::certify`] reads its sign through the scalar's own sign read.
+/// Where they round (at `f64` a closed-form face's flux and the fold
+/// round with no pad to say so), [`Self::certify`] reads the role off the
+/// re-derivation, which encloses the divergence sum of the stored
+/// geometry about a corner of the body ([`rederive`], [`certify_role`]).
 pub(crate) struct Round<'r, 'b, T: AtRestPolicy> {
     body: &'b Body<T>,
     band: Band,
@@ -1558,13 +1584,18 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
 
     /// This round re-derived in interval arithmetic ([`rederive`])
     /// through the scalar's own lane ([`AtRestPolicy::quad_lane`]),
-    /// whatever lane the walk was measured through; `None` at a dual,
-    /// whose lane holds no values.
+    /// whatever lane the walk was measured through, at a scalar that
+    /// rounds; `None` at one whose sums are enclosures, whose own sums
+    /// are what a decision reads, and at a dual, whose lane holds no
+    /// values.
     ///
     /// # Errors
     ///
     /// [`rederive`]'s.
     pub(crate) fn interval_volume(&self) -> Option<Result<(Interval, Interval), MassPropsError>> {
+        if T::VOLUME_SIGN != VolumeSignRead::Rederived {
+            return None;
+        }
         let lane = T::quad_lane()?;
         Some(
             lane.rederive(self.body, self.band, self.tol, self.runs, true)
@@ -1572,11 +1603,25 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
         )
     }
 
-    /// The role this round certifies ([`certify_role`]): off the round's
-    /// interval re-derivation, through the scalar's own lane
-    /// ([`AtRestPolicy::quad_lane`]), under `certified`; at a dual, whose
-    /// lane holds no values, off its sums under `names`.
+    /// The role this round certifies, by the scalar's
+    /// ([`AtRestPolicy::VOLUME_SIGN`]), under `certified` wherever it
+    /// certifies: where its sums are enclosures, the sign of its own sum
+    /// ([`read_sign`]); where they round, off the round's interval
+    /// re-derivation through the scalar's own lane ([`certify_role`]). A
+    /// record names the check it certifies, not the read, so a witness
+    /// that rounds and its leaf over a box record one check under one
+    /// name. At a dual, whose lane holds no values, off its sums under
+    /// `names`.
     pub(crate) fn certify(&self, names: RoleNames, certified: RoleNames) -> Certified {
+        if T::VOLUME_SIGN == VolumeSignRead::OwnSum {
+            return match read_sign(self.reading(), certified) {
+                RoleRead::Decided(role) => Certified::Role(role),
+                RoleRead::Unread(unread) if unread.poisoned() => Certified::Poisoned(unread),
+                // The sum is the certified value itself, so what holds
+                // zero is the body's, or the box's: no measurement limit.
+                RoleRead::Unread(unread) => Certified::Open(unread),
+            };
+        }
         certify_role(
             self.reading(),
             |tight| {
@@ -1818,10 +1863,11 @@ impl SignLimit {
     }
 }
 
-/// **A role, certified**: read off `interval` — the walk's faces
-/// re-derived in interval arithmetic through the scalar's own lane — at
-/// every scalar that certifies, and off the walk's own sums `reading`
-/// only at a dual, whose lane holds no values.
+/// **A role, certified, at a scalar that rounds**: read off `interval` —
+/// the walk's faces re-derived in interval arithmetic through the
+/// scalar's own lane — and off the walk's own sums `reading` only at a
+/// dual, whose lane holds no values. A scalar whose sums are enclosures
+/// reads its own sum's sign and does not come here ([`Round::certify`]).
 ///
 /// **The sign alone decides** (D10: the volume's sign is certified by its
 /// enclosure alone, never held against the band): every read is
@@ -1831,7 +1877,7 @@ impl SignLimit {
 /// - **At a certifying scalar**, the re-derivation encloses the divergence sum
 ///   about a vertex of the body ([`rederive`] says which value, and
 ///   which faces it reads off the stored geometry and which off the
-///   walk). One that holds zero is [`Certified::Open`] where every
+///   quadrature). One that holds zero is [`Certified::Open`] where every
 ///   face was taken about the body in closed form, its width the body's
 ///   own rounding, and [`Certified::Unresolved`] where a face kept its
 ///   world-origin width or a quadrature face its last round's
@@ -2063,6 +2109,14 @@ fn closed_form_or_carried<T: Decide>(
 /// whether every face was taken about its `c`, and whether a face was
 /// read off its quadrature ([`Rederived`]).
 ///
+/// **Only at a scalar that rounds** ([`VolumeSignRead::Rederived`]): its
+/// lift ([`QuadLane::lift`]) embeds one stored body exactly, so the
+/// re-derivation reads the exact value of that body's geometry, which the
+/// walk's own sums round. Over a box the same lift brackets each
+/// coordinate and drops the expression the faces share, so a scalar
+/// whose sums are enclosures reads its walk's own sum instead
+/// ([`Round::certify`]) and never asks this.
+///
 /// **What the volume encloses**:
 /// - **a shell of planes bounded by lines** ([`shell_polygons`]): the
 ///   exact volume its faces' closure rings bound read through their
@@ -2072,9 +2126,7 @@ fn closed_form_or_carried<T: Decide>(
 ///   ([`quad_lane::polygon_face_about`]), which encloses the same value;
 /// - **otherwise** the divergence sum about `c` of the faces as stored:
 ///   each closed-form face's flux about `c` from its surface and loops
-///   lifted exactly and moved by `−c`, or, for a curved face at a scalar
-///   whose own sums are enclosures, the flux the walk read
-///   ([`walked_closed_form`]) (a plane as its distance from `c`
+///   lifted exactly and moved by `−c` (a plane as its distance from `c`
 ///   along its stored normal times its loops' signed area, widened by the
 ///   loops' tilt off the plane, so the term encloses the loops' own flux:
 ///   `quad_lane::planar_face_about`), and each quadrature face measured
@@ -2216,14 +2268,11 @@ fn rederive_faces<T: geom_core::Certifies>(
                     Err(_) => enclosure,
                 }
             }
-            None => match walked_closed_form(lane, surface, &run.contribution) {
-                Some(read) => read,
-                None => {
-                    let (read, moved) = lifted_closed_form(body, band, lane, run)?;
-                    recentred &= moved;
-                    read
-                }
-            },
+            None => {
+                let (read, moved) = lifted_closed_form(body, band, lane, run)?;
+                recentred &= moved;
+                read
+            }
         };
         flux = flux + f;
         area = area + a;
@@ -2234,31 +2283,6 @@ fn rederive_faces<T: geom_core::Certifies>(
         recentred,
         quadrature,
     })
-}
-
-/// **A curved closed-form face's flux and area as the walk read them**,
-/// lifted, at a scalar whose sums are certified enclosures
-/// ([`geom_core::Witness::Exact`]): there the face's premises are
-/// decided once, by the walk. `None` at a scalar that rounds and for a
-/// plane, which [`lifted_closed_form`] reads.
-///
-/// Such a face holds no pad: a carry lands on a quadrature region's
-/// first face ([`References`]), which holds an enclosure.
-fn walked_closed_form<T: geom_core::Certifies>(
-    lane: QuadLane<T>,
-    surface: &Surface<T>,
-    walked: &FaceFlux<T>,
-) -> Option<(Interval, Interval)> {
-    if T::WITNESS != geom_core::Witness::Exact || matches!(surface, Surface::Plane { .. }) {
-        return None;
-    }
-    debug_assert!(
-        walked.flux_pad == 0.0 && walked.area_pad == 0.0,
-        "a closed-form face carries a pad: {} on its flux, {} on its area",
-        walked.flux_pad,
-        walked.area_pad
-    );
-    Some((lane.lift(walked.flux), lane.lift(walked.area)))
 }
 
 /// **A closed-form face's flux and area read again at the interval
@@ -2665,6 +2689,9 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
     /// that rounds are not. `None` at a dual, whose lane holds no values,
     /// or where the re-derivation refuses.
     pub(crate) fn interval_volume(&self) -> Option<(f64, f64)> {
+        if T::VOLUME_SIGN != VolumeSignRead::Rederived {
+            return None;
+        }
         let lane = T::quad_lane()?;
         lane.rederive(self.body, self.band, self.tol, &self.runs, true)
             .ok()
@@ -4463,8 +4490,9 @@ pub fn every_door(
 pub struct ClosedFormRead {
     /// The face.
     pub face: FaceKey,
-    /// The walk's own sums as intervals ([`walked_closed_form`]); `None`
-    /// at a scalar that rounds.
+    /// The walk's own sums as intervals, at a scalar whose sums are
+    /// enclosures ([`VolumeSignRead::OwnSum`]); `None` at a scalar that
+    /// rounds.
     pub walked: Option<[(f64, f64); 2]>,
     /// The closed form run again at the interval scalar over the face's
     /// geometry lifted ([`lifted_closed_form`]), or its refusal.
@@ -4508,7 +4536,12 @@ pub fn closed_form_reads<T: CertifiedPolicy + geom_core::CertifiedBounds>(
         }
         reads.push(ClosedFormRead {
             face: run.face,
-            walked: walked_closed_form(lane, surface, &run.contribution).map(ends),
+            walked: (T::VOLUME_SIGN == VolumeSignRead::OwnSum).then(|| {
+                ends((
+                    lane.lift(run.contribution.flux),
+                    lane.lift(run.contribution.area),
+                ))
+            }),
             lifted: lifted_closed_form(body, band, lane, run).map(|(read, _)| ends(read)),
         });
     }
@@ -4548,11 +4581,7 @@ pub fn volume_role_reading<T: CertifiedPolicy + geom_core::CertifiedBounds>(
         Err(RoleWalkRefusal::Refused(source)) => return Err(source),
         Err(RoleWalkRefusal::Poisoned(_) | RoleWalkRefusal::Unread { .. }) => None,
     };
-    let exact = rederive(body, band, tol, lane, &certificate.runs, true)?.volume;
-    Ok((
-        role,
-        (geom_core::Bounds::lo(exact), geom_core::Bounds::hi(exact)),
-    ))
+    Ok((role, certificate.outward_volume()))
 }
 
 /// One door [`every_door`] entered: its name, what it answered, and every
@@ -5272,7 +5301,7 @@ fn edges_of<T: Decide>(loops: &[FlatLoop<T>]) -> Vec<Vec<LoopEdge<T>>> {
 /// sphere (which also reads its sense). The face walk runs it
 /// at the walk's scalar, and at a scalar that rounds [`QuadLane`]'s
 /// `closed_form` runs it again at the interval scalar over the same
-/// geometry lifted ([`walked_closed_form`] says which scalar).
+/// geometry lifted ([`rederive`]).
 fn closed_form_of<U: Decide>(
     surface: &Surface<U>,
     loops: &[Vec<LoopEdge<U>>],
@@ -7987,9 +8016,8 @@ pub struct QuadLane<T: geom_core::Certifies> {
     /// `quad_lane::closed_form` (`wiring_rows` pins the pointer). The
     /// closed forms run at the walk's scalar, where an `f64` sum rounds
     /// with no pad to say so; this is the enclosure a decision about a
-    /// rounding-scale sign reads instead ([`rederive`]), of every plane
-    /// and of every curved face the walk read at a scalar that rounds
-    /// ([`walked_closed_form`]).
+    /// rounding-scale sign reads instead at a scalar that rounds
+    /// ([`rederive`]), of every closed-form face.
     closed_form: ClosedFormAt<T>,
     /// A value of the walk's scalar as the interval holding it —
     /// `Interval::from_certified` (`wiring_rows` pins the pointer).
@@ -8830,6 +8858,14 @@ pub trait AtRestPolicy:
     /// derivation is written.
     fn shell_door() -> Option<Self::ShellDoor>;
 
+    /// **What a volume's sign is read off at this scalar** (check 7, a
+    /// shell's role, a settled relation; [`Round::certify`]). A scalar
+    /// whose own sums are enclosures reads them ([`VolumeSignRead::OwnSum`]);
+    /// one that rounds reads its round re-derived in interval arithmetic
+    /// ([`VolumeSignRead::Rederived`]); a dual reads its roles at its
+    /// base ([`VolumeSignRead::AtBase`]).
+    const VOLUME_SIGN: VolumeSignRead;
+
     /// What this scalar holds [`AtRestPolicy::quad_lane`]'s lane as: the
     /// lane where the scalar certifies, [`geom_core::NoLane`] at a dual.
     type QuadLane: QuadLaneOf<Self>;
@@ -9329,6 +9365,9 @@ impl AtRestPolicy for f64 {
         Some(ShellDoor::certified())
     }
 
+    /// It rounds: its round is re-derived.
+    const VOLUME_SIGN: VolumeSignRead = VolumeSignRead::Rederived;
+
     type QuadLane = QuadLane<Self>;
 
     fn quad_lane() -> Option<Self::QuadLane> {
@@ -9487,6 +9526,9 @@ impl AtRestPolicy for geom_core::Probe {
         Some(ShellDoor::certified())
     }
 
+    /// It rounds, as `f64` does.
+    const VOLUME_SIGN: VolumeSignRead = VolumeSignRead::Rederived;
+
     type QuadLane = QuadLane<Self>;
 
     fn quad_lane() -> Option<Self::QuadLane> {
@@ -9639,6 +9681,9 @@ impl AtRestPolicy for geom_core::interval::Interval {
     fn shell_door() -> Option<Self::ShellDoor> {
         Some(ShellDoor::certified())
     }
+
+    /// Its sums are enclosures: the walk's own is read.
+    const VOLUME_SIGN: VolumeSignRead = VolumeSignRead::OwnSum;
 
     type QuadLane = QuadLane<Self>;
 
@@ -9811,6 +9856,10 @@ where
     fn shell_door() -> Option<Self::ShellDoor> {
         Some(ShellDoor::certified())
     }
+
+    /// Its base's: the tier changes how a margin decides, not what it
+    /// is read off.
+    const VOLUME_SIGN: VolumeSignRead = T::VOLUME_SIGN;
 
     type QuadLane = QuadLane<Self>;
 
@@ -10000,6 +10049,9 @@ where
     fn shell_door() -> Option<Self::ShellDoor> {
         None
     }
+
+    /// Its roles are read at its base.
+    const VOLUME_SIGN: VolumeSignRead = VolumeSignRead::AtBase;
 
     type QuadLane = geom_core::NoLane;
 

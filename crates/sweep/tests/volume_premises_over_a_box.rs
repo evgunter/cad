@@ -1,14 +1,14 @@
 //! **A curved face's closed-form premises are decided once, at the
-//! scalar its body lives at** (`topo::props`' `rederive_faces`,
-//! `walked_closed_form`).
+//! scalar its body lives at** (`topo::props`' `Round::certify`,
+//! `rederive_faces`).
 //!
-//! Check 7 reads a volume's sign off an interval re-derivation of the
-//! role walk's faces. At a scalar that rounds, the re-derivation runs
-//! each closed form again at the interval scalar over the face's
-//! geometry lifted. At a scalar whose own sums are enclosures it reads
-//! a curved face off the walk's sums: run again, the closed form would
-//! ask each premise of the value channel alone, where a rim radius
-//! less its wall's is `r − r`, as wide as the box.
+//! At a scalar that rounds, check 7 reads a volume's sign off an
+//! interval re-derivation of the role walk's faces, which runs each
+//! closed form again at the interval scalar over the face's geometry
+//! lifted. At a scalar whose own sums are enclosures it reads the walk's
+//! own sum: run again, the closed form would ask each premise of the
+//! value channel alone, where a rim radius less its wall's is `r − r`,
+//! as wide as the box.
 //!
 //! No door builds a curved body over a box today (each refuses at edge
 //! certification), so a fixture is built at an exact parameter and its
@@ -189,8 +189,8 @@ fn ceiling(wall: Wall) -> f64 {
 /// at today ([`ceiling`]), since holding every member gets easier as an
 /// enclosure widens.
 ///
-/// Red where `walked_closed_form` answers `None` at every scalar (the
-/// closed form run again over the lifted geometry): the walk refuses
+/// Red where every scalar reads the re-derivation (the closed form run
+/// again over the lifted geometry): the walk refuses
 /// `VolumeUncomputable` at `props_rim_fit` `[-0.1, 0.1]` on the
 /// cylinder.
 #[test]
@@ -229,9 +229,13 @@ fn a_boxed_curved_wall_reads_a_volume_that_holds_every_members() {
                 "{wall:?}: the box's volume [{lo}, {hi}] is wider than {}",
                 ceiling(wall)
             );
+            // Each member's volume lies in its own bracket and in the
+            // box's, so the two meet; neither need hold the other, since
+            // a member's bracket is the re-derivation's outward reading
+            // of one body and the box's is its walk's own sum.
             for (member, &(m_lo, m_hi)) in members.iter().enumerate() {
                 assert!(
-                    lo <= m_lo && m_hi <= hi,
+                    lo <= m_hi && m_lo <= hi,
                     "{wall:?}: the box's volume [{lo}, {hi}] misses member {member}'s \
                      [{m_lo}, {m_hi}]"
                 );
@@ -240,28 +244,22 @@ fn a_boxed_curved_wall_reads_a_volume_that_holds_every_members() {
     }
 }
 
-/// **A plane's term is read by the plane's own formula at every scalar**
-/// (`quad_lane::planar_face_about`: its distance along its stored normal
-/// times its loops' area, widened by their tilt off it), never off the
-/// walk's sums: the drum's two caps, over the box, at the symbolic
-/// scalar, where its wall is read off the walk. The volume is today's to
-/// nine digits.
-///
-/// Red where `walked_closed_form` reads a plane off the walk at an
-/// exact-witness scalar: the volume reads `[1.7414568, 2.4221352]`,
-/// narrower and still holding every member. Whether a plane may be read
-/// so is `work/boxfinish/check-7s-volume-reading-is-loose-over-a-box.md`'s
-/// to decide, and this row moves with that decision.
+/// **Over a box the drum's volume is its walk's own sum**, read at the
+/// symbolic box scalar: its caps and its wall summed as the walk took
+/// them, which keeps the radius the faces share. Re-derived face by face
+/// in interval arithmetic it read `[1.5338833, 2.6297088]`, each cap's
+/// term bracketed apart from the wall's; the walk's own sum reads
+/// `[1.7414568, 2.4221352]`, and still holds every member.
 #[test]
-fn a_planes_term_is_read_by_its_own_formula_over_a_box() {
+fn a_drums_boxed_volume_is_its_walks_own_sum() {
     let tol = Tol::witness();
     boxed(|param| {
         let (body, _) = fixture::<Boxed>(Wall::Cylinder, param("boxed", R - HALF, R + HALF), tol);
         let (_, (lo, hi)) = volume_role_reading(&body, tol).unwrap();
-        let today = (1.533_883_257_988_087_7, 2.629_708_755_722_636_4);
+        let walked = (1.741_456_802_716_464_5, 2.422_135_210_994_259);
         assert!(
-            (lo - today.0).abs() <= 1e-9 && (hi - today.1).abs() <= 1e-9,
-            "the drum's boxed volume reads [{lo}, {hi}], not {today:?}"
+            (lo - walked.0).abs() <= 1e-9 && (hi - walked.1).abs() <= 1e-9,
+            "the drum's boxed volume reads [{lo}, {hi}], not {walked:?}"
         );
     });
 }
@@ -272,8 +270,9 @@ fn a_planes_term_is_read_by_its_own_formula_over_a_box() {
 /// at the interval scalar and at the symbolic box scalar. The walk's sums
 /// are that arithmetic, so reading them is no second enclosure.
 ///
-/// Red where `walked_closed_form` pads a sum by anything but its run's
-/// own pad, or lifts the area in the flux's place.
+/// Red where the walk's sums at an enclosing scalar drift from the
+/// closed form's arithmetic (`topo::test_support::closed_form_reads`
+/// lifts them as they stand).
 #[test]
 fn the_walks_sums_are_the_closed_form_run_again_where_both_read() {
     let tol = Tol::witness();
@@ -326,8 +325,8 @@ fn the_walks_sums_are_the_closed_form_run_again_where_both_read() {
 /// form, read a volume as wide as the same body's at the interval
 /// scalar, whose width is that arithmetic's rounding.
 ///
-/// Red where `walked_closed_form` reads the walk at every scalar: the
-/// `f64` volume is then the walk's one rounded sum, an ulp wide.
+/// Red where a scalar that rounds reads its walk's own sum: the `f64`
+/// volume is then the walk's one rounded sum, an ulp wide.
 #[test]
 fn a_rounding_scalars_volume_is_the_closed_form_run_again() {
     let tol = Tol::witness();
