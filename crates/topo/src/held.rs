@@ -71,7 +71,8 @@ impl<T: Decide> Held<T> {
     ///   carrier against another. At the zero edge the two part on their
     ///   last bits or by the residual's curvature (`g² / 2r` at a gap `g`
     ///   off a wall of radius `r`), so the residual need not read `Zero`;
-    ///   it stands about `k` times short of the escalate edge.
+    ///   it stands a few `ε` off at most, short of the escalate edge `k·ε`
+    ///   where `k` is well above those few, as at the ratified `K = 10`.
     ///
     /// Not for a point whose other quantity was only read in band: at the
     /// escalate edge the same excess carries the residual definitely off.
@@ -88,14 +89,15 @@ impl<T: Decide> Held<T> {
         self.at
     }
 
-    /// **The premise, checked where debug assertions are on**: the point's implicit
-    /// residual against `surface` ([`geom_brep::implicit_residual`]),
-    /// classified at `band` outside the log (F38), places the point within
-    /// the zero band of the carrier for a constructed or decided point,
-    /// and never definitely off it for one held in band. Skipped only
-    /// where the residual is honestly unavailable: a carrier with no
-    /// implicit form, a spline or an approximated one (not
-    /// [`geom_brep::is_analytic`]), or a poison residual.
+    /// **The premise, checked where debug assertions are on**: the point's
+    /// implicit residual against `surface`
+    /// ([`geom_brep::implicit_residual`]), classified at `band` outside the
+    /// log (F38), places the point within the zero band of the carrier for
+    /// a constructed or decided point, and never definitely off it for one
+    /// held in band. Skipped only where the residual is honestly
+    /// unavailable: a carrier with no implicit form, a spline or an
+    /// approximated one (not [`geom_brep::is_analytic`]), or a poison
+    /// residual.
     ///
     /// **What each read can show.** The residual is a length, the point's
     /// offset from the carrier (linearized on a curved one), read against
@@ -135,8 +137,8 @@ impl<T: Decide> Held<T> {
     ///
     /// # Panics
     ///
-    /// With debug assertions on, where the premise does not hold: a construction
-    /// that no longer puts its point on the carrier, a defect.
+    /// With debug assertions on, where the premise does not hold: a
+    /// construction that no longer puts its point on the carrier, a defect.
     #[track_caller]
     #[expect(
         clippy::disallowed_methods,

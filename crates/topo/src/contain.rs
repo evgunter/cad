@@ -1018,9 +1018,9 @@ pub(crate) fn face_placement_charted<T: geom_brep::ScalarLanes>(
 
 /// **Where a point the caller holds on `face`'s carrier lies against
 /// the face** ([`crate::held::Held`]): its premise checked where
-/// debug assertions are on, then [`placement_unheld`]. On a plane it decides no on-plane
-/// margin; what a curved face's `OffCarrier` means at a held point is
-/// the caller's to say, at the call.
+/// debug assertions are on, then [`placement_unheld`]. On a plane it
+/// decides no on-plane margin; what a curved face's `OffCarrier` means at
+/// a held point is the caller's to say, at the call.
 ///
 /// # Errors
 ///

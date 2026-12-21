@@ -47,3 +47,7 @@ where a reading decided the point near the carrier, as `census::placed`
 states it; `placement_unheld` where that reading may itself be in band, as
 `census::in_overlap_closure` places its touch; or a reason the offset is
 rounding alone, at the call. The panic is the only outcome that moves.
+
+**Beside it.** `census::placement` and `contain::placement_unheld` are
+near-copies: each dispatches a plane to its containment door and a curved
+face to its region, with nothing said of the carrier.
