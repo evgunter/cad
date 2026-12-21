@@ -73,12 +73,12 @@ const TWISTED_REATTACH_RESIDUAL: f64 = 2.847541864867139e-11;
 /// The same quantity for the `d = −D` arm. The pull-back translates the
 /// net along `−d·n₀`, so the two signs put the base on opposite sides
 /// of the saddle and the normal drift `d·(n(u,v) − n₀)` CAN peak at a
-/// different sample; on this fixture, twisted by the `0.05` its section
-/// is written at, the two arms measure the same value bit for bit. The
-/// rows pin PER SIGN all the same — a single constant would have to be
-/// the max of the two, which would let the smaller arm drift by the
-/// difference in silence the day they part.
-const TWISTED_REATTACH_RESIDUAL_NEG: f64 = 2.847541864867139e-11;
+/// different sample. On this fixture, twisted by the `0.05` its section
+/// is written at, the two arms differ in their last digits. The rows
+/// pin PER SIGN, as a single
+/// constant would have to be the max of the two, which would let the
+/// smaller arm drift by the difference in silence.
+const TWISTED_REATTACH_RESIDUAL_NEG: f64 = 2.847_549_645_329_683_6e-11;
 
 /// The measured threshold for the sign in play.
 fn residual_for(d: f64) -> f64 {
@@ -115,7 +115,7 @@ fn twisted_approx() -> Option<(Body<f64>, Vec<FaceKey>)> {
             Some((body, faces))
         }
         Err(r) => {
-            assert_honest_reattach_refusal(&r, D);
+            assert_honest_reattach_refusal(&body, &r, D);
             None
         }
     }
@@ -123,8 +123,9 @@ fn twisted_approx() -> Option<(Body<f64>, Vec<FaceKey>)> {
 
 /// The below-threshold arm's whole content: the refusal is the named,
 /// typed one, at the check that owns it, and the residual that caused
-/// it is the measured constant — bit for bit.
-fn assert_honest_reattach_refusal(r: &ReattachRefusal, d: f64) {
+/// it is the measured constant — bit for bit. A shared row's refusal
+/// names the wall its image is off, which is an `Approx` chart.
+fn assert_honest_reattach_refusal(body: &Body<f64>, r: &ReattachRefusal, d: f64) {
     let expected = residual_for(d);
     assert!(
         !above_threshold(d),
@@ -140,8 +141,15 @@ fn assert_honest_reattach_refusal(r: &ReattachRefusal, d: f64) {
             r.error
         );
     };
+    let row_off = matches!(
+        error,
+        geom_brep::CertifyError::Row {
+            surface,
+            refusal: geom_brep::RowRefusal::Image(Some(geom_brep::PcurveCheck::ChartIncidence)),
+        } if matches!(body.get_surface(*surface), Ok(Surface::Approx(_)))
+    );
     assert!(
-        edge_read_off(error, Some(geom::SurfaceKind::Approx), None),
+        row_off || edge_read_off(error, Some(geom::SurfaceKind::Approx), None),
         "below the threshold the residual DEFINITELY exceeds the band, and the re-attached \
          carrier is off the wall's fit by more than it, which the refused meter's incidence \
          read ends — got {error:?}"
@@ -297,7 +305,7 @@ fn a_curved_approx_walled_body_validates_at_tier_three() {
             Err(r) => {
                 // Below the threshold the surgery cannot build the
                 // body at all; the refusal is the claim.
-                assert_honest_reattach_refusal(&r, d);
+                assert_honest_reattach_refusal(&body, &r, d);
                 continue;
             }
         };

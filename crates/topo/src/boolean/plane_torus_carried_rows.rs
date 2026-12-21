@@ -179,7 +179,7 @@ fn a_plane_torus_pair_is_never_framed_by_its_kinds() {
         };
         for extent in [
             FrameExtent::Radii,
-            FrameExtent::Cone(geom_brep::Reach::fixture(Point3::origin(), 1.0)),
+            FrameExtent::Region(geom_brep::ExtentBall::fixture(Point3::origin(), 1.0)),
         ] {
             let got = pair_section_frame_at(&plane, &torus, extent, b);
             assert!(

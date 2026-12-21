@@ -43,3 +43,12 @@ to the Boolean.
 The Boolean's chord readers of a plane×cone pair take the glue door's
 reading, or refuse typed where their own reading disagrees with it,
 with a row that reaches the disagreement.
+
+- 2026-12-18 (`sectcone/plane-cone-on-the-value`): the held reading is now
+  the section value (`SectionTable::held`, `PairPose::PlaneCone`), read over
+  the operation's region ball. `apex_line`, `germ_loops`,
+  `apex_germ_on_a_line` and `cone_frame_rows` are gone: a germ rides a
+  carried component, and the apex of a line pair is the value's node, read
+  through `node::apex_node` / `apex_arc`. The chord readers this item names
+  are unchanged and still read `wall_section` at the face's reach, so the
+  disagreement it describes is now between the value and the chord.

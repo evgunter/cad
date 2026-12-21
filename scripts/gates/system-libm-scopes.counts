@@ -70,7 +70,7 @@ crates/sweep/src/blend/reach.rs 1
 crates/sweep/src/blend/surgery.rs 6
 crates/sweep/src/lib.rs 1
 crates/topo/src/boolean/contact_verify.rs 3
-crates/topo/src/boolean/join.rs 3
+crates/topo/src/boolean/join.rs 2
 crates/topo/src/boolean/mod.rs 1
 crates/topo/src/boolean/ops.rs 1
 crates/topo/src/boolean/point_touch.rs 1
@@ -90,7 +90,7 @@ crates/topo/src/injective.rs 4
 crates/topo/src/lib.rs 2
 crates/topo/src/offset_axial.rs 5
 crates/topo/src/pcurves/site.rs 1
-crates/topo/src/props.rs 7
+crates/topo/src/props.rs 6
 crates/topo/src/readback.rs 1
 crates/topo/src/region.rs 3
 crates/topo/src/replace_face.rs 1
