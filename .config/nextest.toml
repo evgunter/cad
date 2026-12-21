@@ -1561,13 +1561,13 @@ failure-output = "immediate-final"
 # work/embedgate/a-pair-sharing-a-vertex-alone-routed-to-the-certificate-cannot-be-told-a-touch-away-from-it.md
 # is fixed:
 #   >9960 s  topo clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier
-# The pinned joint at v-degree 1, whose self pair at its collapsed side the
-# walk splits to the work bound since the early RulingsWithinBand refusal
-# went (dev, alone, about 630 s on the gate before that refusal landed).
-# It stays red, asserting main's build, until the order-two reading
-# certifies it
-# (work/embedgate/a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate.md):
-#   ~630 s  sweep::all pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one
+# The pinned joint at v-degree 1. The order-two readings certify its
+# collapsed faces' self pairs, and the walk then spends the cell-pair budget
+# on the two-face pair 5v1 x 8v1 (local, gate env, opt 1, --profile ci, at
+# the head of embedgate/second-order-collapse). It stays red, asserting
+# main's build, on
+# work/embedgate/the-pinned-joints-two-face-pair-at-its-moving-slab-spends-the-pair-budget.md:
+#   231.5 s  sweep::all pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one
 default-filter = """
 not (
   (binary_id(sweep::all) & test(=pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one)) |

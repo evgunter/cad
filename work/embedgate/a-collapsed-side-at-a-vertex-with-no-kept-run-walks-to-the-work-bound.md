@@ -2,10 +2,11 @@
 id: a-collapsed-side-at-a-vertex-with-no-kept-run-walks-to-the-work-bound
 kind: issue
 title: A collapsed side at a vertex tier 3 keeps no run from walks to the work bound, where its rulings leave in one heading
-status: open
+status: closed
 opened: 2026-12-21
 priority: P2
 refs: [a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate, no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question, tier-3-keeps-no-run-for-the-embedding-question]
+closed: 2026-12-21
 ---
 
 
@@ -17,7 +18,7 @@ Tier 3 keeps a vertex run only at a vertex it decided: a fan, where more than th
 
 EMBED's `no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question` and `tier-3-keeps-no-run-for-the-embedding-question` would delete the kept runs. That would silence the two readings everywhere.
 
-**Moot since `embedgate/second-order-collapse`**: the two readings and `RulingsWithinBand` are removed, so no collapsed side refuses by a run any more, kept or not. Every such wall now splits to the work bound until the order-two reading certifies it. This row can close with that removal's merge.
+**Closed by `embedgate/second-order-collapse` (PR 9743).** The two readings and `RulingsWithinBand` are removed, so no collapsed side refuses by a run any more, kept or not, and nothing reads `vertex_run` at a collapsed side. A wall of this shape now splits until the order-two readings certify it or the walk's budgets refuse it, as any pair does.
 
 ## What would settle it
 
