@@ -1167,6 +1167,230 @@ mod tests {
 }
 
 #[cfg(test)]
+mod crossing_rows {
+    #![allow(clippy::unwrap_used, clippy::panic)]
+    use core::f64::consts::{FRAC_PI_3, FRAC_PI_4};
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    use super::NodePair;
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn cone(apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> geom::Surface<f64> {
+        let axis = axis.normalize();
+        geom::Surface::Cone {
+            frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
+            half_angle: geom::HalfAngle::fixture(alpha),
+        }
+    }
+
+    fn cylinder(origin: Point3<f64>, axis: Vec3<f64>, r: f64) -> geom::Surface<f64> {
+        let axis = axis.normalize();
+        geom::Surface::Cylinder {
+            frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
+            radius: geom::Radius::fixture(r, Tol::witness()),
+        }
+    }
+
+    /// `x` moved off every frame: turned `0.9` about `(1, 0.4, −0.7)`,
+    /// then moved by `(0.3, −0.2, 0.5)`.
+    fn moved(x: Point3<f64>) -> Point3<f64> {
+        Point3::new(0.3, -0.2, 0.5) + turned(x - Point3::origin())
+    }
+
+    fn turned(v: Vec3<f64>) -> Vec3<f64> {
+        let k = Vec3::new(1.0, 0.4, -0.7).normalize();
+        let (s, c) = 0.9_f64.sin_cos();
+        v * c + k.cross(v) * s + k * (k.dot(v) * (1.0 - c))
+    }
+
+    /// The crossing poses: the 45° cone about `z` and, tangent to it from
+    /// inside at `(0, ½, ½)`, a rod of radius `½` along `x` and turned
+    /// `0.6` and `π/3` toward the generator, a narrow cone (half-angle
+    /// `0.2`, apex two metres back along `−x`), and the rod along `x`
+    /// with the cone, both moved off every frame.
+    fn poses() -> Vec<(&'static str, geom::Surface<f64>, geom::Surface<f64>)> {
+        let at = Point3::new(0.0, 0.5, 0.5);
+        let n = Vec3::new(0.0, -1.0, 1.0).normalize();
+        let g = Vec3::new(0.0, 1.0, 1.0).normalize();
+        let k = || cone(Point3::origin(), Vec3::unit_z(), FRAC_PI_4);
+        let rod = |theta: f64| {
+            cylinder(
+                at + n * 0.5,
+                Vec3::unit_x() * theta.cos() + g * theta.sin(),
+                0.5,
+            )
+        };
+        let beta = 0.2_f64;
+        vec![
+            ("the rod along x", k(), rod(0.0)),
+            ("the rod at 0.6", k(), rod(0.6)),
+            ("the rod at 60°", k(), rod(FRAC_PI_3)),
+            (
+                "the narrow cone",
+                k(),
+                cone(
+                    at - Vec3::unit_x() * 2.0,
+                    Vec3::unit_x() * beta.cos() + n * beta.sin(),
+                    beta,
+                ),
+            ),
+            (
+                "the moved rod",
+                cone(moved(Point3::origin()), turned(Vec3::unit_z()), FRAC_PI_4),
+                cylinder(moved(at + n * 0.5), turned(Vec3::unit_x()), 0.5),
+            ),
+        ]
+    }
+
+    /// The point `q + t·d` on `s`, `t` by Newton's steps from zero, the
+    /// residual's derivative along `d` read by a central difference.
+    fn onto(s: &geom::Surface<f64>, q: Point3<f64>, d: Vec3<f64>) -> f64 {
+        let f = |t: f64| geom_brep::implicit_residual(s, q + d * t);
+        let mut t = 0.0;
+        for _ in 0..30 {
+            let slope = (f(t + 1e-7) - f(t - 1e-7)) / 2e-7;
+            t -= f(t) / slope;
+        }
+        assert!(f(t).abs() < 1e-12, "the step lands on the surface");
+        t
+    }
+
+    /// **A crossing's runs are B's sectors inside A's material, in their
+    /// turn** (C5, `ruling_crossing_turn`, `ruling_crossing_side`): every
+    /// crossing pose above, in both orders, read on the value (the narrow
+    /// cone at ε 1e-9 and 1e-12 only). For each
+    /// pair of face senses the two runs `vtxfac::node_runs` reads off the
+    /// node are opposite sectors whose middle, stepped `h` along B's
+    /// surface, stands on A's material side of A (the step along the
+    /// node's normal that lands it on A is positive where A's outward
+    /// normal is the node's), each starting at the bound counterclockwise
+    /// of its end about B's outward normal: the surfaces' own residuals
+    /// the oracle. Red against `crossing_side` with its sides swapped
+    /// (every run then reads the sectors outside), and against
+    /// `crossing_turn` that never reverses the second line (a pose whose
+    /// lines turn clockwise then reads its rays out of turn).
+    #[test]
+    fn a_crossings_runs_are_bs_sectors_inside_as_material() {
+        let region = geom_brep::ExtentBall::fixture(Point3::origin(), 5.0);
+        for (what, a, b) in poses() {
+            // At ε 1e-6 the narrow cone's section escalates its ruling
+            // tangency before listing the crossing
+            // (`work/sectcone/a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band.md`).
+            if what == "the narrow cone" && band().zero() > 1e-7 {
+                continue;
+            }
+            for (label, x, y) in [("cone first", &a, &b), ("cone second", &b, &a)] {
+                let label = format!("{what}, {label}");
+                let section = match geom_brep::pair_section(
+                    x,
+                    y,
+                    Some(region),
+                    None::<geom_core::NoLane>,
+                    band(),
+                ) {
+                    Ok(geom_brep::SectionRead::Built(section)) => section,
+                    other => panic!("{label}: {other:?}"),
+                };
+                assert!(
+                    matches!(NodePair::of((x.kind(), y.kind())), Some(NodePair::Cone)),
+                    "{label}: a cone node pair"
+                );
+                assert!(NodePair::Cone.mints(&section).unwrap(), "{label}: minted");
+                assert_eq!(section.nodes().len(), 1, "{label}: one crossing");
+                let listed = section.counted().unwrap();
+                for (n, node) in section.nodes().iter().enumerate() {
+                    super::node_arcs(listed.iter().map(|c| c.shape), n).unwrap();
+                    let rays = node.rays();
+                    for (a_along, b_along) in
+                        [(true, true), (true, false), (false, true), (false, false)]
+                    {
+                        let runs = super::super::vtxfac::node_runs(node, a_along, b_along);
+                        assert_eq!(
+                            (runs[1].0, runs[1].1),
+                            ((runs[0].0 + 2) % 4, (runs[0].1 + 2) % 4),
+                            "{label}: opposite sectors"
+                        );
+                        let n_b = if b_along { node.normal } else { -node.normal };
+                        for (s0, e0) in runs {
+                            let m = (rays[s0] + rays[e0]).normalize();
+                            let h = 1e-2;
+                            let q0 = node.point + m * h;
+                            let q = q0 + node.normal * onto(y, q0, node.normal);
+                            let up = onto(x, q, node.normal);
+                            assert!(
+                                (up > 0.0) == a_along,
+                                "{label}: run ({s0}, {e0}), senses ({a_along}, {b_along}): \
+                                 B's sector inside A's material, A {up:e} along the normal"
+                            );
+                            assert!(
+                                rays[e0].cross(rays[s0]).dot(n_b) > 0.1,
+                                "{label}: run ({s0}, {e0}): it starts counterclockwise of its \
+                                 end about B's outward normal"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// **Which kinds' pairs the pass reads, and which of their nodes it
+    /// mints** ([`NodePair`]): two cylinders and a cone with a cylinder,
+    /// cone or sphere, either way round, and no other pair; a cone
+    /// pair's crossings, not its apex node. A wall through the 45° cone's
+    /// apex crossing it there lists the apex as a node, which the pass
+    /// leaves to the pierce. Red against a pass that mints the apex node
+    /// here (`UntaggedBoundary` at the cone's apex vertex, in the
+    /// boolean), or reads no cone pair.
+    #[test]
+    fn the_pass_reads_a_cone_pairs_crossings_and_leaves_its_apex() {
+        use geom::SurfaceKind::{Cone, Cylinder, Nurbs, Plane, Sphere, Torus};
+        for (kinds, want) in [
+            ((Cylinder, Cylinder), Some(NodePair::Walls)),
+            ((Cone, Cylinder), Some(NodePair::Cone)),
+            ((Cylinder, Cone), Some(NodePair::Cone)),
+            ((Cone, Cone), Some(NodePair::Cone)),
+            ((Cone, Sphere), Some(NodePair::Cone)),
+            ((Sphere, Cone), Some(NodePair::Cone)),
+            ((Sphere, Sphere), None),
+            ((Cylinder, Sphere), None),
+            ((Cone, Plane), None),
+            ((Cone, Torus), None),
+            ((Cone, Nurbs), None),
+        ] {
+            assert_eq!(NodePair::of(kinds), want, "{kinds:?}");
+        }
+        let region = geom_brep::ExtentBall::fixture(Point3::origin(), 5.0);
+        let k = cone(Point3::origin(), Vec3::unit_z(), FRAC_PI_4);
+        // The wall of radius `0.3` about the line through `(0.3, 0, 0)`
+        // along `y`, through the apex: its tangent plane there, `x = 0`,
+        // meets the cone in the rulings `y = ±z`, the cone's form
+        // indefinite on it.
+        let wall = cylinder(Point3::new(0.3, 0.0, 0.0), Vec3::unit_y(), 0.3);
+        for (x, y) in [(&k, &wall), (&wall, &k)] {
+            let section = match geom_brep::pair_section(
+                x,
+                y,
+                Some(region),
+                None::<geom_core::NoLane>,
+                band(),
+            ) {
+                Ok(geom_brep::SectionRead::Built(section)) => section,
+                other => panic!("{other:?}"),
+            };
+            assert_eq!(section.nodes().len(), 1, "the apex node");
+            assert!(
+                !NodePair::Cone.mints(&section).unwrap(),
+                "the apex is the pierce's"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
 mod apex_rows {
     #![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
     use geom_core::{Band, Point3, Tol, Vec3};
