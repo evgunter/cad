@@ -1288,22 +1288,6 @@ pub fn in_band(diag: &Indeterminate) -> bool {
     }
 }
 
-/// **Whether an undecided reading is undecided for lying in the band,
-/// not for being wide**: no value it holds reaches the band's escalation
-/// edge. A point margin is, and so is an enclosure inside that edge on
-/// both sides, one straddling zero included: every member stands within
-/// the band. An enclosure reaching the edge (a box wider than the band,
-/// a bound summing past it, [`data_beneath_sum`]) holds members the band
-/// may not answer for, and a poisoned margin holds nothing.
-///
-/// [`in_band`] asks the narrower question a subdivision driver asks:
-/// whether no finer reading can decide it, which an enclosure
-/// straddling zero inside the band does not satisfy.
-#[must_use]
-pub fn within_band(diag: &Indeterminate) -> bool {
-    diag.margin.short_of_escalation(diag.band)
-}
-
 /// **Why [`argmin_decided`] picked no minimum.**
 #[derive(Clone, Debug, PartialEq)]
 pub enum Unpicked<C, E> {
@@ -2307,59 +2291,67 @@ mod tests {
         );
     }
 
-    /// **An undecided reading is within the band where no member reaches
-    /// its edge** ([`super::within_band`]), and only there. A point in the
+    /// **An undecided reading reaches the band's edge on the side its end
+    /// stands at or past** ([`Indeterminate::edge_reach`]). A point in the
     /// sliver band, an enclosure inside it, and one straddling zero inside
-    /// the edge are; an enclosure reaching the edge, one past it on one
-    /// side, and a poisoned reading are not. The straddle of zero is where
-    /// it parts from [`super::in_band`]. Red if the verdict reads the
-    /// subdivision question, or reads the edge as inside.
+    /// both edges reach neither; an enclosure ending on the edge, one past
+    /// it on one side, a box past both, and a poisoned reading reach what
+    /// they touch. The straddle of zero is where inside parts from
+    /// [`super::in_band`]. Red if the verdict reads the subdivision
+    /// question, reads the edge as inside, or reads one side for both.
     #[test]
-    fn an_undecided_reading_is_within_the_band_where_no_member_reaches_its_edge() {
-        use crate::{Decide, Interval};
+    fn an_undecided_reading_reaches_the_edge_its_end_stands_at() {
+        use crate::{Decide, EdgeReach, Interval};
         let band = band();
         let undecided = |x: Interval| x.sign_within(band).expect_err("undecided");
-        let mid = 0.5 * (band.zero() + band.escalate());
-        let point = 5e-9_f64.sign_within(band).expect_err("in the sliver band");
+        let (e, mid) = (band.escalate(), 0.5 * (band.zero() + band.escalate()));
+        let reach = |below, above| EdgeReach { below, above };
         let cases = [
-            ("a point in the sliver band", point, true, true),
+            (
+                "a point in the sliver band",
+                5e-9_f64.sign_within(band).expect_err("in the sliver band"),
+                reach(false, false),
+                true,
+            ),
             (
                 "an enclosure inside the sliver band",
                 undecided(Interval::from_bounds(2e-9, mid)),
-                true,
+                reach(false, false),
                 true,
             ),
             (
-                "an enclosure straddling zero inside the edge",
+                "an enclosure straddling zero inside both edges",
                 undecided(Interval::from_bounds(-mid, mid)),
-                true,
+                reach(false, false),
                 false,
             ),
             (
-                "an enclosure reaching the edge",
-                undecided(Interval::from_bounds(-mid, band.escalate())),
-                false,
+                "an enclosure ending on the upper edge",
+                undecided(Interval::from_bounds(-mid, e)),
+                reach(false, true),
                 false,
             ),
             (
-                "a box wider than the band",
+                "an enclosure past the lower edge alone",
+                undecided(Interval::from_bounds(-3.0 * e, 0.5 * e)),
+                reach(true, false),
+                false,
+            ),
+            (
+                "a box past both edges",
                 undecided(Interval::from_bounds(-1e-3, 1e-3)),
-                false,
+                reach(true, true),
                 false,
             ),
             (
                 "a poisoned reading",
                 f64::NAN.sign_within(band).expect_err("poison"),
-                false,
+                reach(true, true),
                 false,
             ),
         ];
-        for (label, diag, within, subdivision) in cases {
-            assert_eq!(
-                super::within_band(&diag),
-                within,
-                "{label}: within the band"
-            );
+        for (label, diag, edges, subdivision) in cases {
+            assert_eq!(diag.edge_reach(), edges, "{label}: the edges reached");
             assert_eq!(
                 super::in_band(&diag),
                 subdivision,

@@ -449,8 +449,8 @@ fn opposed_walls_over_the_reviews_hundredth_box_answer_for_no_vertex_in_band() {
     let (findings, unread) = walls_over_a_box(1e-2, "same_side_review_wall_hundredth");
     let walls = unread
         .iter()
-        .find(|p| p.read == UnreadOf::Carrier)
-        .unwrap_or_else(|| panic!("the walls' pair is unread on its carriers: {unread:?}"));
+        .find(|p| p.read == UnreadOf::Spread)
+        .unwrap_or_else(|| panic!("the walls' pair reads over a span past the band: {unread:?}"));
     assert_eq!(
         walls.reason,
         Undecidable::MayOverlap,

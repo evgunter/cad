@@ -2849,13 +2849,22 @@ impl MarginDiag {
         }
     }
 
-    /// **Whether no value this reading holds reaches `band`'s escalation
-    /// edge**, the edge the classifier held it against: a verdict, read
-    /// as a bit, for [`crate::ladder::within_band`] alone. `false` for a
-    /// poisoned reading.
-    pub(crate) fn short_of_escalation(self, band: Band) -> bool {
-        self.magnitudes()
-            .is_some_and(|(_, far)| far < band.escalate)
+    /// [`Indeterminate::edge_reach`] of this reading against `band`.
+    fn edge_reach(self, band: Band) -> EdgeReach {
+        let (lo, hi) = match self.0 {
+            Reading::Value(m, ..) => (m, m),
+            Reading::Enclosure { lo, hi, .. } => (lo, hi),
+            Reading::Invalid => {
+                return EdgeReach {
+                    below: true,
+                    above: true,
+                };
+            }
+        };
+        EdgeReach {
+            below: lo <= -band.escalate,
+            above: hi >= band.escalate,
+        }
     }
 
     /// The reading's nearer and farther distance from zero, or `None` for
@@ -3510,7 +3519,46 @@ impl fmt::Display for IndeterminatePayload<'_> {
     }
 }
 
+/// **Which escalation edges of its band an undecided reading reaches**
+/// ([`Indeterminate::edge_reach`]): on each side, whether some value
+/// the reading holds stands at or past the edge the classifier held it
+/// against. A verdict, read as two bits, never the number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EdgeReach {
+    /// Some value lies at or below `-escalate`.
+    pub below: bool,
+    /// Some value lies at or above `escalate`.
+    pub above: bool,
+}
+
+impl EdgeReach {
+    /// Neither edge is reached: every value the reading holds lies
+    /// strictly inside the band.
+    #[must_use]
+    pub const fn inside(self) -> bool {
+        !self.below && !self.above
+    }
+}
+
 impl Indeterminate {
+    /// **Which of the band's escalation edges this reading reaches**
+    /// ([`EdgeReach`]): whether it is undecided for lying in the band, or
+    /// for spanning past it. A point margin the classifier left undecided
+    /// reaches neither. An enclosure reaches the side its end stands on
+    /// at or past the edge: a box wider than the band, or a straddle (a
+    /// bound decided past the band beside a datum decided zero,
+    /// [`crate::ladder::data_beneath_sum`]), whose hull is no set of
+    /// values but whose upper end the band does not answer for. A
+    /// poisoned reading holds nothing, and reaches both.
+    ///
+    /// It differs from [`crate::ladder::in_band`], the subdivision
+    /// question, on an enclosure straddling zero inside both edges: every
+    /// value lies in the band, and a finer reading may still decide it.
+    #[must_use]
+    pub fn edge_reach(&self) -> EdgeReach {
+        self.margin.edge_reach(self.band)
+    }
+
     /// Attaches a predicate's static name, so an escalation names the
     /// *decision* that classified the margin rather than just the numbers.
     /// A leaf predicate attaches its own name at its definition site:

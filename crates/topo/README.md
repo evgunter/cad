@@ -2060,12 +2060,10 @@ face) may have escalated anywhere along them, and that escalation
 stands. The finding's reason says whether the
 pair may hide an overlap. An opposed pair in band hides none thicker
 than the band: its two materials lie on either side
-(`Undecidable::ThinInBand`). Door 1's reading is in band only where no
-value it holds reaches the band's edge (`geom_core::ladder::within_band`):
-one undecided for being wider than the band, a box some of whose
-members stand past it, is no in-band premise, so an opposed pair over it
-reads `MayOverlap`, and an aligned one reads what `aligned_unread` reads
-of it, with no region door. An aligned pair has both materials behind
+(`Undecidable::ThinInBand`). The census reads how deep a corner of one
+face sinks into the other's solid (`opposed_sink`): a pair one corner of
+which sinks past the band's edge, or whose reading of the depth spans
+past it, as over a box wider than the band, reads `MayOverlap`. An aligned pair has both materials behind
 both faces, so where the two share area the solids overlap: it is an
 overlap where the region door reads a positive area, `ThinInBand` only
 where they share no area thicker than the band (`thin_overlap`), and

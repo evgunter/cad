@@ -2424,6 +2424,9 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             crate::census::unread_sample(face, face, reason),
         ));
     }
+    for (name, finding) in crate::census::depth_unread_samples(face, face) {
+        s.push((format!("CensusUndecidable/depth/{name}"), finding));
+    }
     for (name, finding) in crate::census::area_unread_samples(face, face) {
         s.push((format!("CensusUndecidable/area/{name}"), finding));
     }

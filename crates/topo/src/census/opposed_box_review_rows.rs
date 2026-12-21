@@ -1,7 +1,7 @@
 //! **Opposed walls over a box: the review's probes** of
-//! [`super::in_band_reading`]. Door 1's undecided reading is in band only
-//! where no member of the box reaches the band's edge
-//! ([`geom_core::ladder::within_band`]). Each row builds a body over a
+//! [`super::undecided_carriers`]. An opposed pair Door 1 leaves undecided
+//! is thin only where no corner of one face sinks into the other's solid
+//! past the band's edge ([`super::opposed_sink`]). Each row builds a body over a
 //! box at the symbolic scalar and reads the face-pair arm's unread pairs
 //! and the census's findings. Red where a box some of whose members sink
 //! one solid into the other past the band reads `ThinInBand`, or where a
@@ -113,12 +113,13 @@ fn assert_wide(label: &str, (findings, unread): &(Vec<ValidationError>, Vec<Unre
 }
 
 /// **A one-sided box inside the band stays thin; one past it may
-/// overlap.** `d` over `[0, w]`: every member sinks the brick into the
-/// cube, by at most `w`. Red where the verdict reads the near end, where
-/// every undecided opposed pair reads in band, and where every one reads
-/// `MayOverlap`. A box wide on the gap side alone (`d` over `[-3e,
-/// e/2]`) reads `MayOverlap` though no member sinks the brick past the
-/// band: the offset is a magnitude, and this row pins that as it is.
+/// overlap; one wide on the gap side alone stays thin.** `d` over
+/// `[0, w]`: every member sinks the brick into the cube, by at most `w`.
+/// `d` over `[-3e, e/2]`: members part the two by up to three bands, and
+/// none sinks the brick past half of one. Red where the verdict reads the
+/// near end, reads the offset's magnitude rather than the sinking side,
+/// reads every undecided opposed pair in band, or reads every one
+/// `MayOverlap`.
 #[test]
 fn a_one_sided_sinking_box_is_thin_inside_the_edge_and_may_overlap_past_it() {
     let e = band().escalate();
@@ -146,7 +147,22 @@ fn a_one_sided_sinking_box_is_thin_inside_the_edge_and_may_overlap_past_it() {
         let d = boxed("opp_review_one_sided_parting", -3.0 * e, 0.5 * e);
         cube_and_brick((0.25, 0.75), move |_, _, _| d)
     });
-    assert_wide("wide on the gap side alone", &parting);
+    assert!(
+        matches!(
+            parting.1[..],
+            [UnreadPair {
+                reason: Undecidable::ThinInBand,
+                read: UnreadOf::Carrier,
+                ..
+            }]
+        ),
+        "wide on the gap side alone: no member sinks the brick past the band: {parting:?}"
+    );
+    assert!(
+        !may_overlap(&parting.0),
+        "wide on the gap side alone: nothing may overlap: {:?}",
+        parting.0
+    );
 }
 
 /// **A box whose sinking end stands at the band's edge may overlap.**
@@ -226,10 +242,9 @@ fn a_wall_against_a_holes_rim_over_a_hundredth_box_may_overlap() {
 /// `[-1e-2, 1e-2]`: the two tops face `+z` on one carrier to the box,
 /// sharing `[½, 1] × [¼, ¾]`, and the brick lies half inside the cube.
 /// Every member overlaps, and some finding may overlap. Red where the
-/// arm reads a wide aligned pair thin. It does not go red with the
-/// aligned gate of [`in_band_reading`] reverted alone: the region door
-/// refuses this pair over the box, and [`aligned_unread`] answers
-/// either way.
+/// arm reads a wide aligned pair thin. The region door refuses this pair
+/// over the box, as its carrier gate refuses every pair whose standoff
+/// spans past the band, and [`aligned_unread`] answers.
 #[test]
 fn aligned_tops_over_a_wide_box_sharing_area_may_overlap() {
     let read = read_over(|| {
@@ -260,4 +275,63 @@ fn aligned_tops_over_a_wide_box_sharing_area_may_overlap() {
         body
     });
     assert_wide("aligned tops sharing area", &read);
+}
+
+/// **A corner sinking past the band, under walls in band, may overlap.**
+/// The brick moved `d` into the cube and sheared about its wall's middle,
+/// `x ↦ x - d - t (z - ½)`: `d` a box of both signs reaching `0.99 e`, `t`
+/// a box of both signs half the zero edge wide, so Door 1 reads the walls'
+/// tilt zero and their offset undecided, while the deepest member sinks a
+/// corner `0.99 e + t/4` past the band's edge. At `f64`, that member:
+/// the corner is decided sunk past the band. Both may overlap. Red where
+/// the pair is read thin off Door 1's offset at the wall's middle, which
+/// does not see the tilt's lever to the corner.
+#[test]
+fn a_corner_sinking_past_the_band_under_walls_in_band_may_overlap() {
+    let (e, z) = (band().escalate(), band().zero());
+    let (dw, tw) = (0.99 * e, 0.5 * z);
+    let boxed_read = read_over(|| {
+        let d = boxed("opp_review_corner_d", -dw, dw);
+        let t = boxed("opp_review_corner_t", -tw, tw);
+        let lift = |v: f64| geom_core::test_support::fixture::<S>(v);
+        cube_and_brick((0.25, 0.75), move |_, _, pz| d + t * (lift(pz) - lift(0.5)))
+    });
+    assert_wide("a corner over the box", &boxed_read);
+    let tol = Tol::witness();
+    let member = {
+        let mut body = Body::<f64>::new();
+        prism_ops(
+            &mut body,
+            &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+            (0.0, 1.0),
+            Point3::new,
+            FaceGeometry::Certified,
+            tol,
+        );
+        prism_ops(
+            &mut body,
+            &[(0.0, 0.25), (1.0, 0.25), (1.0, 0.75), (0.0, 0.75)],
+            (0.25, 0.75),
+            |x, y, pz| Point3::new(x + 1.0 - dw - tw * (pz - 0.5), y, pz),
+            FaceGeometry::Certified,
+            tol,
+        );
+        describe_as_intersections(&mut body, tol);
+        body
+    };
+    let geo = snapshot(&member);
+    let cands = Candidates::build(&member, &geo, band(), CensusStrategy::Realized, None);
+    let lane = <f64 as crate::props::AtRestPolicy>::region_lane();
+    let unread = planar_face_pairs(&member, &geo, band(), lane, &cands).unread;
+    assert!(
+        matches!(
+            unread[..],
+            [UnreadPair {
+                reason: Undecidable::MayOverlap,
+                read: UnreadOf::Sunk,
+                ..
+            }]
+        ),
+        "f64, the deepest member: the walls' pair, a corner sunk past the band: {unread:?}"
+    );
 }
