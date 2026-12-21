@@ -204,7 +204,7 @@ pub struct Tier3Facts<T: geom_core::Real> {
     /// decided where the scalar certifies ([`HeldResidual`]).
     vertices_on_plane: SecondaryMap<FaceKey, BTreeMap<VertexKey, HeldResidual<T>>>,
     /// **Each edge's two end pins as its re-certification decided them**
-    /// (check 2, the certificate's check 3,
+    /// (check 2, the certificate's endpoint pinning,
     /// [`geom_brep::Certificate::ends`]): the carrier's distance from its
     /// vertex at its start and at its end, held where the scalar
     /// certifies.
@@ -648,7 +648,6 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     }
 }
 
-/// `item` kept under `key` once: a second keeping of it is the first.
 /// `item` kept under `key` with its `held` residual, the first reading
 /// standing where one is already kept.
 fn keep_first<K: slotmap::Key, I: Ord, H>(
@@ -663,6 +662,7 @@ fn keep_first<K: slotmap::Key, I: Ord, H>(
     map[key].entry(item).or_insert(held);
 }
 
+/// `item` kept under `key` once: a second keeping of it is the first.
 fn keep_once<K: slotmap::Key, V: PartialEq>(map: &mut SecondaryMap<K, Vec<V>>, key: K, item: V) {
     if !map.contains_key(key) {
         map.insert(key, Vec::new());

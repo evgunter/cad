@@ -3971,14 +3971,15 @@ struct Presented<'a> {
 /// Beside the verdict it carries the residuals a composed read sums where
 /// the separator's anchor is another cell ([`corner_on_its_anchor`]): the
 /// residual the tier-3 check decided (`held`), and for an edge its end
-/// pin at the vertex (`pin`, its certificate's check 3), each crossed onto
+/// pin at the vertex the corner is at, with that vertex (`pin`, from its
+/// re-certification's end pinning, [`Facts::end_pins`]), each crossed onto
 /// this lane with how it was decided ([`geom_brep::Recorded`]).
 #[derive(Clone, Copy, Debug)]
 struct Origin {
     at: anchored::Anchor,
     on_plane: bool,
     held: Option<geom_brep::Recorded<Interval>>,
-    pin: Option<geom_brep::Recorded<Interval>>,
+    pin: Option<(VertexKey, geom_brep::Recorded<Interval>)>,
 }
 
 /// What a presentation reads of its whole rectangle, once.
@@ -8906,7 +8907,7 @@ fn present_plane<'a>(
                 at: anchored::Anchor::Through(r.key),
                 on_plane: held.is_some(),
                 held: held.copied().flatten(),
-                pin: facts.and_then(|f| f.pin(r, vtx)),
+                pin: facts.and_then(|f| f.pin(r, vtx)).map(|pin| (vtx, pin)),
             }
         };
         // Spelled off `e1` only where tier 3 holds both edges' end pins at
@@ -20540,7 +20541,7 @@ fn sign_on(
                         && (psi
                             .corner_value(p.corner(*s, *t))
                             .is_some_and(|x| is_zero(x / psi.gradient_norm(), band))
-                            || corner_on_its_anchor(psi, p, (*s, *t), band).ok()?)
+                            || corner_on_its_anchor(psi, p, (*s, *t), band))
                 }
                 None => psi
                     .value(p.corner(*s, *t))
@@ -20560,10 +20561,10 @@ fn sign_on(
     }
 }
 
-/// **A corner spelled from its separator's own anchor, read in three
-/// parts** ([`sign_on`]'s [`Zero::Point`] arm, where the corner's value
-/// leaves it unsettled): whether the plane `ψ = n·(x − q)` holds the
-/// corner `c` at order zero, at every member.
+/// **A corner spelled from its separator's own anchor, read in parts**
+/// ([`sign_on`]'s [`Zero::Point`] arm, where the corner's value leaves it
+/// unsettled): whether the plane `ψ = n·(x − q)` holds the corner `c` at
+/// order zero, at every member.
 ///
 /// It applies where the separator holds a cell by its construction
 /// ([`anchored::Anchor`]): the line edge `E`'s line, or the vertex `V`'s
@@ -20578,8 +20579,8 @@ fn sign_on(
 ///
 /// `ψ(c) = n·(p − q) + n·(a − p) + n·(Q(a) − a) + n·(P − Q)(a)`,
 ///
-/// `Q` the orthogonal projection onto the plane. Each part is read by
-/// what already decided it:
+/// `Q` the orthogonal projection onto the plane. Each of the four parts
+/// is read by what already decided it:
 /// - **along the anchor**, `n·(p − q)`: zero at every member by the
 ///   separator's construction, and not read, since its enclosures carry
 ///   the family's motion twice;
@@ -20587,101 +20588,61 @@ fn sign_on(
 ///   origin is spelled from the anchor itself. Where the separator is
 ///   anchored at the vertex `V` and the origin is spelled from the shared
 ///   edge `E`'s end, it is `E`'s carrier end from `V`'s stored point, at
-///   most `E`'s end pin at `V` (its certificate's check 3,
+///   most `E`'s end pin at `V` (its re-certification's end pinning,
 ///   [`Facts::end_pins`]);
 /// - **the spelled cell's offset off its face**, `Q(a) − a`: within ε of
 ///   the plane at every member, tier 3's decision, check 5 for an edge's
 ///   end in the span it read ([`Facts::on_plane`]), check 3 for a stored
 ///   vertex ([`Facts::vertices_on_plane`]);
-/// - **the frame's part**, `(P − Q)(x) = A·(I − G⁻¹)·o`, `G = AᵀA`: decided
-///   by the frame's type. A plane's frame is a [`geom_core::RigidMotion`],
-///   and at an enclosure scalar every mint of one encloses a rotation at
-///   each member of its inputs' box (`RigidMotion`'s mint invariant), so
-///   `G = I` and the part is zero at each member. The chart is that
-///   frame's own: the plane places `(x, y)` at `O + x·u + y·v`
-///   ([`Surface::eval`]), and the origin's chart point is read through
-///   the same legs ([`plane_point`]). What remains is the frame's
-///   rounding, the type's a-priori bound on how far its stored axes may
-///   be from that rotation ([`geom::Frame::rounding`]), zero at an
-///   enclosure scalar. No value of `G` is read: over a family whose frame
-///   turns, `G`'s enclosure is as wide as the turn, though each member's
-///   is `I`.
+/// - **the frame's part**, `(P − Q)(x) = A·(I − G⁻¹)·o`, `G = AᵀA`: zero
+///   at each member by the frame's type. A plane's frame is a
+///   [`geom_core::RigidMotion`], and at an enclosure scalar every mint of
+///   one encloses a rotation at each member of its inputs' box
+///   (`RigidMotion`'s mint invariant, its rounding zero by its witness),
+///   so `G = I` at each member. The chart is that frame's own: the plane
+///   places `(x, y)` at `O + x·u + y·v` ([`Surface::eval`]), and the
+///   origin's chart point is read through the same legs
+///   ([`plane_point`]). No value of `G` is read: over a family whose
+///   frame turns, `G`'s enclosure is as wide as the turn, though each
+///   member's is `I`.
 ///
 /// **One fact, the origin spelled from the anchor**: the offset off the
 /// face is tier 3's verdict alone, the error of the shared edge or vertex
 /// itself, held beside the order-zero concession and not summed with it
 /// (`[topology.tiers]`, "A side, and the order it is read at"), so it is
 /// not decided again over the cell. **Two facts, the vertex's separator
-/// and the edge's spelling**: the end pin and the offset off the face
-/// are two residuals at one point, so their recorded values are summed,
-/// each counted by how its zero was decided
-/// ([`geom_brep::Recorded::charge`]: an identity nothing, a value read
-/// its enclosure, a pass at the band the band), and the sum is decided
-/// within the band once, here. Two passes at the band sum past it, so a
-/// read holding two never decides.
+/// and the edge's spelling**: the end pin at that vertex and the offset
+/// off the face are two residuals at one point, so their recorded values
+/// are summed, each counted by how its zero was decided
+/// ([`geom_brep::Recorded::count`]: an identity nothing, a value read its
+/// enclosure, a pass at the band the band), and the sum is decided within
+/// the band once, here. Two passes at the band sum past it, so a read
+/// holding two never decides.
 ///
-/// `Ok(false)` anywhere else: the corner is then read by its value
-/// alone. **Refused** ([`AnchorRefused`]) where the frame's rounding is not
-/// exactly zero, never read by value in its stead.
-fn corner_on_its_anchor(
-    psi: &Psi,
-    p: &Presented<'_>,
-    (s, t): (Side, Side),
-    band: Band,
-) -> Result<bool, AnchorRefused> {
-    let (Psi::Anchored(plane), Some(from), Map::Affine { .. }, Surface::Plane { frame }) =
+/// `false` anywhere else: the corner is then read by its value alone.
+fn corner_on_its_anchor(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band: Band) -> bool {
+    let (Psi::Anchored(plane), Some(from), Map::Affine { .. }, Surface::Plane { .. }) =
         (*psi, p.origin, p.map, p.surface)
     else {
-        return Ok(false);
+        return false;
     };
     let at_origin = matches!((s, t), (Side::XLo, Side::YLo)) && p.x.0 == 0.0 && p.y.0 == 0.0;
     if !from.on_plane || !at_origin {
-        return Ok(false);
+        return false;
     }
-    let parts = match (plane.anchor(), from.at) {
-        (anchor, at) if anchor == at => Parts::Anchor,
-        (anchored::Anchor::At(_), anchored::Anchor::Through(_)) => match (from.pin, from.held) {
-            (Some(pin), Some(held)) => Parts::Composed([pin, held]),
-            _ => return Ok(false),
+    match (plane.anchor(), from.at) {
+        (anchor, at) if anchor == at => true,
+        (anchored::Anchor::At(v), anchored::Anchor::Through(_)) => match (from.pin, from.held) {
+            (Some((w, pin)), Some(held)) if w == v => is_zero(
+                [pin, held]
+                    .iter()
+                    .fold(at(0.0), |sum, r| sum + r.count(band)),
+                band,
+            ),
+            _ => false,
         },
-        _ => return Ok(false),
-    };
-    // The frame's part: a rotation at each member by its type, so only
-    // its rounding remains, read only where it is zero.
-    let (axis, seam) = frame.rounding();
-    if ![axis, seam].iter().all(|r| r.lo() == 0.0 && r.hi() == 0.0) {
-        return Err(AnchorRefused::FrameNotARotation);
+        _ => false,
     }
-    Ok(match parts {
-        Parts::Anchor => true,
-        Parts::Composed(residuals) => is_zero(
-            residuals
-                .iter()
-                .fold(at(0.0), |sum, r| sum + r.charge(band)),
-            band,
-        ),
-    })
-}
-
-/// **How a corner spelled from a cell of the pair is read off its
-/// separator** ([`corner_on_its_anchor`]): the cell is the anchor, or two
-/// recorded residuals lie between them.
-enum Parts {
-    Anchor,
-    Composed([geom_brep::Recorded<Interval>; 2]),
-}
-
-/// **Why a corner spelled from its separator's anchor is refused** rather
-/// than read by its value ([`corner_on_its_anchor`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum AnchorRefused {
-    /// The plane's frame does not hold a rotation at each member to no
-    /// rounding ([`geom::Frame::rounding`] not exactly zero), so the frame's
-    /// part of the corner is not zero by its type. No frame reaches it
-    /// today: the read is at `Interval`, an enclosure scalar, where every
-    /// mint of a [`geom_core::RigidMotion`] encloses a rotation and its
-    /// rounding is zero by its witness.
-    FrameNotARotation,
 }
 
 /// **Whether a zero side or curve that runs past the shared cell is

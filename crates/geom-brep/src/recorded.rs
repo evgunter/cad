@@ -2,20 +2,21 @@
 //! decided** ([`Recorded`]): the value the check read and the kind of
 //! decision that let it pass ([`DecidedBy`]). A later read that needs
 //! more than one such residual at one point composes them by kind
-//! ([`Recorded::charge`]) and decides the sum once, at its own level, so
+//! ([`Recorded::count`]) and decides the sum once, at its own level, so
 //! no decision is taken twice and none is taken here.
 //!
 //! A residual is held only where the scalar certifies (the `geom-core`
 //! README, DL5.3: no dual reaches a certificate): a record is built from
-//! a [`geom_core::Certifies`] scalar's decision ([`Recorded::of`]) and
-//! travels in [`geom_core::Real::Carries`], which a dual holds as
-//! [`geom_core::Uncertified`]. The derive path, generic over every
-//! deciding scalar, holds none.
+//! a [`geom_core::Certifies`] scalar's decision ([`Recorded::of`]), is
+//! read onto another scalar only if that one certifies too
+//! ([`Recorded::crossed`]), and travels in [`geom_core::Real::Carries`],
+//! which a dual holds as [`geom_core::Uncertified`]. The derive path,
+//! generic over every deciding scalar, holds none.
 
-use geom_core::{Band, Certifies, Decided, Real, Witness};
+use geom_core::{Band, Certifies, Decided, Real, Sign, Witness};
 
 /// **How a residual's zero was decided**, which is what a composed read
-/// may count it as ([`Recorded::charge`]).
+/// may count it as ([`Recorded::count`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DecidedBy {
     /// The symbolic tier proved the residual identically zero
@@ -26,14 +27,21 @@ pub enum DecidedBy {
     /// itself.
     Value,
     /// A point scalar passed it within the band ([`Witness::Inexact`]):
-    /// its value is a rounded reading with no enclosure, so all it shows
-    /// is that the residual is within the band, and it counts the band.
+    /// its value is a rounded reading with no enclosure, and it counts
+    /// the band. What the pass shows is the residual within the band plus
+    /// whatever rounding the check discounted before it decided: check 5
+    /// decides its distance less that rounding (`charged_distance` in
+    /// `pcurve_cache`), so its pass bounds the residual by `band.zero`
+    /// and that discount, not by `band.zero` alone. This is the same
+    /// concession a one-fact read of a corner makes, which takes check
+    /// 5's verdict as it stands. An end pin is decided with no discount,
+    /// so its pass is within `band.zero`.
     Band,
 }
 
 /// **A residual a certifying check decided zero**, with how
 /// ([module docs](self)): built only from a [`Certifies`] scalar's
-/// decision.
+/// decision of zero.
 #[derive(Clone, Copy, Debug)]
 pub struct Recorded<T> {
     value: T,
@@ -43,8 +51,19 @@ pub struct Recorded<T> {
 impl<T: Certifies> Recorded<T> {
     /// `value`, decided zero by `decided`: [`DecidedBy::Identity`] where
     /// the symbolic tier proved it, else by the scalar's witness kind.
+    ///
+    /// A decision other than zero is no residual's pass, and handing one
+    /// in is a caller's bug: it is refused here, by name, rather than
+    /// recorded as a pass.
     #[must_use]
     pub fn of(value: T, decided: &Decided) -> Self {
+        if decided.sign != Sign::Zero {
+            unreachable!(
+                "Recorded::of: a record holds a residual decided zero, and this one was decided \
+                 {:?}",
+                decided.sign
+            );
+        }
         let by = if decided.margin.proven() {
             DecidedBy::Identity
         } else {
@@ -78,7 +97,7 @@ impl<T: Real> Recorded<T> {
     /// the read's level is one decision; two passes at the band sum past
     /// it, so a sum holding two never decides.
     #[must_use]
-    pub fn charge(&self, band: Band) -> T {
+    pub fn count(&self, band: Band) -> T {
         match self.by {
             DecidedBy::Identity => T::zero(),
             DecidedBy::Value => self.value.abs(),
@@ -86,10 +105,10 @@ impl<T: Real> Recorded<T> {
         }
     }
 
-    /// The record at another scalar, its value read through `f` and its
-    /// kind kept: the crossing a reader at another lane makes.
+    /// The record at another certifying scalar, its value read through
+    /// `f` and its kind kept: the crossing a reader at another lane makes.
     #[must_use]
-    pub fn crossed<U>(&self, f: impl FnOnce(T) -> U) -> Recorded<U> {
+    pub fn crossed<U: Certifies>(&self, f: impl FnOnce(T) -> U) -> Recorded<U> {
         Recorded {
             value: f(self.value),
             by: self.by,

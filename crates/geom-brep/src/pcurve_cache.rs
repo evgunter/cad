@@ -12932,16 +12932,28 @@ pub fn read_edge_incidence<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<(), PcurveCertifyError> {
+    edge_incidence(carrier, t0, t1, surface, band).map(drop)
+}
+
+/// [`read_edge_incidence`]'s one body: its verdict, and where the read is a
+/// line's on an analytic chart, the supremum of the line's distance from
+/// the chart over the span with its decision ([`incidence::incident_read`]).
+fn edge_incidence<T: Decide>(
+    carrier: &Curve3<T>,
+    t0: T,
+    t1: T,
+    surface: &Surface<T>,
+    band: Band,
+) -> Result<Option<(T, Decided)>, PcurveCertifyError> {
     if surface.spline_chart().is_none() && carrier.kind() == geom::CurveKind::Nurbs {
-        return read_incidence(carrier, t0, t1, surface, band);
+        return read_incidence(carrier, t0, t1, surface, band).map(|()| None);
     }
-    incidence::incident_as(
+    incidence::incident_read(
         carrier,
         surface,
         Placement::over((t0, t1), carrier, surface).edge_only(),
         band,
     )
-    .map(|_| ())
 }
 
 /// **The mint's incidence read of one point** (D3): whether `point` lies
@@ -12963,10 +12975,18 @@ pub fn read_point_incidence<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<(), PcurveCertifyError> {
-    match incidence::point_incident(point, surface, band)? {
-        Incidence::On => Ok(()),
-        Incidence::Off(margin) => Err(point_off(margin, point, surface)),
-    }
+    point_incidence(point, surface, band).map(drop)
+}
+
+/// [`read_point_incidence`]'s one body: its verdict, and on an analytic
+/// chart the point's distance from it with its decision
+/// ([`incidence::point_read`]).
+fn point_incidence<T: Decide>(
+    point: Point3<T>,
+    surface: &Surface<T>,
+    band: Band,
+) -> Result<Option<(T, Decided)>, PcurveCertifyError> {
+    incidence::point_read(point, surface, band)?.map_err(|margin| point_off(margin, point, surface))
 }
 
 /// The refusal of a point read off the chart.
@@ -12986,15 +13006,34 @@ fn point_off<T: geom_core::Real>(
     )
 }
 
+/// **A read's held distance as a record, minted where the scalar
+/// certifies** ([`crate::Recorded`]): the distance a read decided zero,
+/// with its decision. The read itself is generic and runs at every
+/// scalar; only the record is a certify half, so a dual reads the same
+/// verdict and holds none (the `geom-core` README, DL5.3).
+struct Mint<T>(Option<(T, Decided)>);
+
+impl<T: geom_core::Real> geom_core::CertifyHalf<T> for Mint<T> {
+    type Record = Option<crate::Recorded<T>>;
+    type Finding = PcurveCertifyError;
+    // bounds: certify-half — 2026-12-03 (PR 8100), the certify half (geom-core README DL5.3): the
+    // clause on CertifyHalf::run, which makes a half no function at a dual; reads no bracket
+    fn run(self) -> Result<Self::Record, PcurveCertifyError>
+    where
+        T: geom_core::Certifies + geom_core::CertifiedBounds,
+    {
+        Ok(self
+            .0
+            .map(|(value, decided)| crate::Recorded::of(value, &decided)))
+    }
+}
+
 /// **[`read_edge_incidence`], its residual held where the scalar
-/// certifies**: the same read and the same verdict; on a certifying
-/// scalar, a line read on an analytic chart keeps the supremum of its
-/// distance from the chart over the span with how its zero was decided
-/// ([`crate::Recorded`]), and every other read keeps `None`. A residual
-/// is held only where the scalar certifies (the `geom-core` README, DL5.3:
-/// no dual reaches a certificate): the record travels in
-/// [`geom_core::Real::Carries`], and a dual reads [`read_edge_incidence`]
-/// and holds none.
+/// certifies**: the one read, its verdict, and on a certifying scalar the
+/// record of what it decided ([`Mint`]): for a line read on an analytic
+/// chart, the supremum of its distance from the chart over the span with
+/// how its zero was decided ([`crate::Recorded`]); `None` for every other
+/// read.
 ///
 /// # Errors
 ///
@@ -13006,51 +13045,15 @@ pub fn read_edge_incidence_held<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<T::Carries<Option<crate::Recorded<T>>>, PcurveCertifyError> {
-    struct Held<'a, T: geom_core::Real> {
-        carrier: &'a Curve3<T>,
-        span: (T, T),
-        surface: &'a Surface<T>,
-        band: Band,
-        ran: &'a mut bool,
-    }
-    impl<T: geom_core::Real> geom_core::CertifyHalf<T> for Held<'_, T> {
-        type Record = Option<crate::Recorded<T>>;
-        type Finding = PcurveCertifyError;
-        // bounds: certify-half — 2026-12-03 (PR 8100), the certify half (geom-core README DL5.3): the
-        // clause on CertifyHalf::run, which makes a half no function at a dual; reads no bracket
-        fn run(self) -> Result<Self::Record, PcurveCertifyError>
-        where
-            T: geom_core::Certifies + geom_core::CertifiedBounds,
-        {
-            *self.ran = true;
-            let (t0, t1) = self.span;
-            match incidence::line_recorded(self.carrier, self.surface, self.span, self.band) {
-                Some(read) => read.map(Some),
-                None => read_edge_incidence(self.carrier, t0, t1, self.surface, self.band)
-                    .map(|()| None),
-            }
-        }
-    }
-    let mut ran = false;
-    let held = T::certified(Held {
-        carrier,
-        span: (t0, t1),
-        surface,
-        band,
-        ran: &mut ran,
-    })?;
-    if !ran {
-        read_edge_incidence(carrier, t0, t1, surface, band)?;
-    }
-    Ok(held)
+    let held = edge_incidence(carrier, t0, t1, surface, band)?;
+    Ok(T::certified(Mint(held))?)
 }
 
 /// **[`read_point_incidence`], its residual held where the scalar
-/// certifies**: the same read and the same verdict; on a certifying
-/// scalar, a point read on an analytic chart keeps its distance from the
-/// chart with how its zero was decided ([`crate::Recorded`]), and a read on
-/// a spline chart keeps `None`. Held as [`read_edge_incidence_held`]
-/// holds its record (DL5.3).
+/// certifies**: the one read, its verdict, and on a certifying scalar the
+/// record of what it decided ([`Mint`]): on an analytic chart, the point's
+/// distance from it with how its zero was decided ([`crate::Recorded`]);
+/// `None` on a spline chart.
 ///
 /// # Errors
 ///
@@ -13060,42 +13063,8 @@ pub fn read_point_incidence_held<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<T::Carries<Option<crate::Recorded<T>>>, PcurveCertifyError> {
-    struct Held<'a, T: geom_core::Real> {
-        point: Point3<T>,
-        surface: &'a Surface<T>,
-        band: Band,
-        ran: &'a mut bool,
-    }
-    impl<T: geom_core::Real> geom_core::CertifyHalf<T> for Held<'_, T> {
-        type Record = Option<crate::Recorded<T>>;
-        type Finding = PcurveCertifyError;
-        // bounds: certify-half — 2026-12-03 (PR 8100), the certify half (geom-core README DL5.3): the
-        // clause on CertifyHalf::run, which makes a half no function at a dual; reads no bracket
-        fn run(self) -> Result<Self::Record, PcurveCertifyError>
-        where
-            T: geom_core::Certifies + geom_core::CertifiedBounds,
-        {
-            *self.ran = true;
-            match incidence::point_recorded(self.point, self.surface, self.band) {
-                Some(read) => match read? {
-                    Ok(recorded) => Ok(Some(recorded)),
-                    Err(margin) => Err(point_off(margin, self.point, self.surface)),
-                },
-                None => read_point_incidence(self.point, self.surface, self.band).map(|()| None),
-            }
-        }
-    }
-    let mut ran = false;
-    let held = T::certified(Held {
-        point,
-        surface,
-        band,
-        ran: &mut ran,
-    })?;
-    if !ran {
-        read_point_incidence(point, surface, band)?;
-    }
-    Ok(held)
+    let held = point_incidence(point, surface, band)?;
+    Ok(T::certified(Mint(held))?)
 }
 
 /// The sampled incidence test of a spline carrier: [`chart_incidence`]'s,
@@ -15367,6 +15336,30 @@ fn incidence_at<T: Decide>(
     slack: T,
     band: Band,
 ) -> Result<Incidence, PcurveCertifyError> {
+    Ok(
+        match incidence_read_at(name, surface, ts, at, slack, band)? {
+            Ok(_) => Incidence::On,
+            Err(margin) => Incidence::Off(margin),
+        },
+    )
+}
+
+/// **[`incidence_at`]'s one body**: the distance it decides and its
+/// decision where it is not read off (`Ok`), the margin where it is
+/// (`Err`). The distance is what a certifying read holds
+/// ([`Mint`]).
+///
+/// # Errors
+///
+/// As [`incidence_at`].
+fn incidence_read_at<T: Decide>(
+    name: &'static str,
+    surface: &Surface<T>,
+    ts: impl IntoIterator<Item = T>,
+    at: impl Fn(T) -> Point3<T>,
+    slack: T,
+    band: Band,
+) -> Result<Result<(T, Decided), geom_core::MarginDiag>, PcurveCertifyError> {
     let charged = charged_distance(surface, ts, at, slack, band);
     match geom_core::k_stats::decide_reported(name, Margin::of(charged), band)
         .map_err(incidence_escalated)?
@@ -15374,8 +15367,8 @@ fn incidence_at<T: Decide>(
         Decided {
             sign: Sign::Positive,
             margin,
-        } => Ok(Incidence::Off(margin)),
-        Decided { .. } => Ok(Incidence::On),
+        } => Ok(Err(margin)),
+        decided => Ok(Ok((charged, decided))),
     }
 }
 
@@ -15436,36 +15429,6 @@ fn charged_distance<T: Decide>(
     }
 }
 
-/// **[`incidence_at`] where the scalar certifies, its residual held**
-/// ([`crate::Recorded`]): the same distance and the same decision, the
-/// distance kept with how its zero was decided. `Ok(Err(margin))` is
-/// [`Incidence::Off`]'s reading. Bounded on [`geom_core::Certifies`], so
-/// no dual reaches it (the `geom-core` README, DL5.3): the derive path
-/// reads [`incidence_at`], which holds nothing.
-///
-/// # Errors
-///
-/// As [`incidence_at`].
-fn incidence_recorded_at<T: geom_core::Certifies>(
-    name: &'static str,
-    surface: &Surface<T>,
-    ts: impl IntoIterator<Item = T>,
-    at: impl Fn(T) -> Point3<T>,
-    slack: T,
-    band: Band,
-) -> Result<Result<crate::Recorded<T>, geom_core::MarginDiag>, PcurveCertifyError> {
-    let charged = charged_distance(surface, ts, at, slack, band);
-    match geom_core::k_stats::decide_reported(name, Margin::of(charged), band)
-        .map_err(incidence_escalated)?
-    {
-        Decided {
-            sign: Sign::Positive,
-            margin,
-        } => Ok(Err(margin)),
-        decided => Ok(Ok(crate::Recorded::of(charged, &decided))),
-    }
-}
-
 /// **The one door to the general lane** (D3): a lane choice picks between
 /// images of a carrier ON the chart, so before a class reading that did
 /// not show one of the chart's own classes may take the general lane, or
@@ -15482,12 +15445,10 @@ mod incidence {
     use geom_core::Band;
 
     /// The carrier's incidence test on its chart did not show it off the
-    /// chart. Built only by [`incident_as`]. A residual is held only where
-    /// the scalar certifies (`geom-core` DL5.3: no dual reaches a
-    /// certificate), so this witness of the derive path, built at every
-    /// deciding scalar, holds none; the certifying reads that hold one
-    /// are [`line_recorded`] and [`point_recorded`]
-    /// ([`crate::Recorded`]).
+    /// chart. Built only by [`incident_as`]. It holds no margin and no
+    /// distance: a residual is held only where the scalar certifies
+    /// (`geom-core` DL5.3: no dual reaches a certificate), as a record
+    /// minted from [`incident_read`]'s distance (`super::Mint`).
     #[derive(Clone, Copy, Debug)]
     pub(super) struct Incident(());
 
@@ -15666,24 +15627,36 @@ mod incidence {
 
     /// **The chart's incidence test of one point** ([`super::read_point_incidence`]):
     /// the point's distance from an analytic chart, decided by
-    /// [`incidence_over_span`](super::incidence_over_span_as) in the point's
-    /// own frame ([`anchored`]); from a spline chart, by its control hulls
-    /// (`spline_incidence`).
-    pub(super) fn point_incident<T: Decide>(
+    /// [`incidence_at`](super::incidence_at)'s body in the point's own
+    /// frame ([`anchored`]), that distance and its decision where it is not
+    /// read off; from a spline chart, by its control hulls
+    /// (`spline_incidence`), which hold no distance. `Err` is the margin of
+    /// a point read off.
+    ///
+    /// # Errors
+    ///
+    /// As [`super::read_point_incidence`].
+    pub(super) fn point_read<T: Decide>(
         point: geom_core::Point3<T>,
         surface: &Surface<T>,
         band: Band,
-    ) -> Result<Incidence, PcurveCertifyError> {
+    ) -> Result<Result<Option<(T, geom_core::Decided)>, geom_core::MarginDiag>, PcurveCertifyError>
+    {
         if let Some(chart) = surface.spline_chart() {
             #[cfg(test)]
             if super::mutants::spline_shown_unread() {
-                return Ok(Incidence::On);
+                return Ok(Ok(None));
             }
-            return super::spline_incidence::spline_point_incidence_as(
-                "pcurve_spline_point_incident",
-                chart,
-                point,
-                band,
+            return Ok(
+                match super::spline_incidence::spline_point_incidence_as(
+                    "pcurve_spline_point_incident",
+                    chart,
+                    point,
+                    band,
+                )? {
+                    Incidence::On => Ok(None),
+                    Incidence::Off(margin) => Err(margin),
+                },
             );
         }
         let probe = point_probe(point);
@@ -15691,30 +15664,46 @@ mod incidence {
             Some((_, moved, slack, _)) => (moved, slack),
             None => (surface.clone(), T::zero()),
         };
-        super::incidence_over_span_as(
+        Ok(super::incidence_read_at(
             "pcurve_point_chart_incident",
             &moved,
-            (T::zero(), T::zero()),
+            super::sample_schedule((T::zero(), T::zero())),
             |_| geom_core::Point3::origin(),
             slack,
             band,
-        )
+        )?
+        .map(Some))
     }
 
+    /// [`incident_read`]'s verdict alone.
     pub(super) fn incident_as<T: Decide>(
         carrier: &Curve3<T>,
         surface: &Surface<T>,
         place: Placement<T>,
         band: Band,
     ) -> Result<Incident, PcurveCertifyError> {
+        incident_read(carrier, surface, place, band).map(|_| Incident(()))
+    }
+
+    /// **The carrier's incidence test on its chart**: `Ok` where it is not
+    /// shown off, with the distance the test decided and its decision
+    /// where the read is a line's on an analytic chart (the supremum of
+    /// its distance from the chart over the span), and `None` for every
+    /// other read, a read already taken (`Placement::shown`) included.
+    pub(super) fn incident_read<T: Decide>(
+        carrier: &Curve3<T>,
+        surface: &Surface<T>,
+        place: Placement<T>,
+        band: Band,
+    ) -> Result<Option<(T, geom_core::Decided)>, PcurveCertifyError> {
         // A placement carrying the read already taken on this chart is
         // not read again (`Placement::shown`).
-        if let Some(read) = place.shown {
-            return Ok(read);
+        if place.shown.is_some() {
+            return Ok(None);
         }
         #[cfg(test)]
         if super::mutants::skip_incidence() {
-            return Ok(Incident(()));
+            return Ok(None);
         }
         // A spline chart is a bounded patch, so the read is the span's
         // whatever the carrier ([`super::spline_incidence`]).
@@ -15726,7 +15715,7 @@ mod incidence {
             return match super::spline_incidence::spline_incidence_as(
                 name, chart, carrier, place.span, band,
             )? {
-                Incidence::On => Ok(Incident(())),
+                Incidence::On => Ok(None),
                 Incidence::Off(margin) => Err(OffChart(
                     "the carrier's points are not on the spline chart (a sample's distance from \
                      its control hulls is past the band)",
@@ -15756,13 +15745,12 @@ mod incidence {
                 } else {
                     (T::zero(), T::tau())
                 };
-                return cone_conic_incidence(carrier, surface, turn, slack, band)
-                    .map(|()| Incident(()));
+                return cone_conic_incidence(carrier, surface, turn, slack, band).map(|()| None);
             }
             (Curve3::Line(_), _) => {
                 let (t0, t1) = place.span;
                 return line_incidence(carrier, surface, (t0 - shift, t1 - shift), slack, band)
-                    .map(|()| Incident(()));
+                    .map(Some);
             }
             (_, Surface::Sphere { .. }) => (
                 SPHERE_INCIDENT,
@@ -15793,7 +15781,7 @@ mod incidence {
             (false, Some(super::RevolvedTube::Ring) | None) => (T::zero(), T::tau()),
         };
         match chart_incidence(name, carrier, surface, turn, slack, band)? {
-            Incidence::On => Ok(Incident(())),
+            Incidence::On => Ok(None),
             Incidence::Off(margin) => {
                 Err(OffChart(off_why).with_margin(super::OffMargin::Past(margin), surface, carrier))
             }
@@ -15811,21 +15799,19 @@ mod incidence {
         span: (T, T),
         slack: T,
         band: Band,
-    ) -> Result<(), PcurveCertifyError> {
+    ) -> Result<(T, geom_core::Decided), PcurveCertifyError> {
         let Curve3::Line(line) = carrier else {
             unreachable!("line_incidence: the line arm reads a line")
         };
-        match super::incidence_at(
+        super::incidence_read_at(
             "pcurve_line_chart_incident",
             surface,
             line_params(line, surface, span),
             |t| carrier.eval(t),
             slack,
             band,
-        )? {
-            Incidence::Off(margin) => Err(line_off(margin, surface, carrier)),
-            Incidence::On => Ok(()),
-        }
+        )?
+        .map_err(|margin| line_off(margin, surface, carrier))
     }
 
     /// **The parameters a line's distance from the chart can peak at over
@@ -15862,72 +15848,6 @@ mod incidence {
              band somewhere in its span)",
         )
         .with_margin(super::OffMargin::Past(margin), surface, carrier)
-    }
-
-    /// **[`incident_as`]'s line arm where the scalar certifies, its
-    /// residual held** ([`crate::Recorded`]): the same move into the
-    /// line's frame, the same parameters and the same decision, the
-    /// supremum of the line's distance from the chart over `span` kept
-    /// with how its zero was decided. `None` where the read is not a
-    /// line's on an analytic chart: the caller reads [`incident_as`].
-    pub(super) fn line_recorded<T: geom_core::Certifies>(
-        carrier: &Curve3<T>,
-        surface: &Surface<T>,
-        span: (T, T),
-        band: Band,
-    ) -> Option<Result<crate::Recorded<T>, PcurveCertifyError>> {
-        if surface.spline_chart().is_some() || !matches!(carrier, Curve3::Line(_)) {
-            return None;
-        }
-        let anchored = anchored(carrier, surface, span);
-        let (carrier, surface, slack, shift) = anchored
-            .as_ref()
-            .map_or((carrier, surface, T::zero(), T::zero()), |(c, s, e, m)| {
-                (c, s, *e, *m)
-            });
-        let Curve3::Line(line) = carrier else {
-            unreachable!("line_recorded: a line moved into its own frame is a line")
-        };
-        let span = (span.0 - shift, span.1 - shift);
-        Some(
-            super::incidence_recorded_at(
-                "pcurve_line_chart_incident",
-                surface,
-                line_params(line, surface, span),
-                |t| carrier.eval(t),
-                slack,
-                band,
-            )
-            .and_then(|read| read.map_err(|margin| line_off(margin, surface, carrier))),
-        )
-    }
-
-    /// **[`point_incident`] where the scalar certifies, its residual
-    /// held** ([`crate::Recorded`]): the same move into the point's frame
-    /// and the same decision, the point's distance from the chart kept
-    /// with how its zero was decided, and `Err(margin)` where it is read
-    /// off. `None` on a spline chart: the caller reads [`point_incident`].
-    pub(super) fn point_recorded<T: geom_core::Certifies>(
-        point: geom_core::Point3<T>,
-        surface: &Surface<T>,
-        band: Band,
-    ) -> Option<Result<Result<crate::Recorded<T>, geom_core::MarginDiag>, PcurveCertifyError>> {
-        if surface.spline_chart().is_some() {
-            return None;
-        }
-        let probe = point_probe(point);
-        let (moved, slack) = match anchored(&probe, surface, (T::zero(), T::zero())) {
-            Some((_, moved, slack, _)) => (moved, slack),
-            None => (surface.clone(), T::zero()),
-        };
-        Some(super::incidence_recorded_at(
-            "pcurve_point_chart_incident",
-            &moved,
-            super::sample_schedule((T::zero(), T::zero())),
-            |_| geom_core::Point3::origin(),
-            slack,
-            band,
-        ))
     }
 
     /// [`general_lane`] for a class reading that landed in band: the
