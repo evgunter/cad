@@ -740,3 +740,54 @@ fn a_foreign_joint_on_a_hinge_builds_pinned_with_it() {
     // and the top rim each cut in two, and the wall above in two.
     assert_eq!(census(&l), (12, 20, 10), "census");
 }
+
+/// **Each spline wall of the two-section wedge, its bit flipped alone,
+/// is refused at the sense gate by name**: the two warped quads beside
+/// the open side, and the two triangle walls with a collapsed side at
+/// the hinge's ends. A triangle wall's loop bounds as definite a chart
+/// area as a quad's.
+#[test]
+#[ignore = "red at PR 9650's head 07c9569ec6: a wall with a collapsed side reads no lever \
+            (`ChartSideUnread::NoLever`), is exempt, and its lone flip passes the sense check: \
+            `work/boxfinish/a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it.md`. \
+            Run: cargo nextest run -p sweep --test all --run-ignored only -E \
+            'test(=pinned_corners_build::each_wall_of_the_wedge_flipped_alone_is_refused_at_the_sense_gate)'"]
+fn each_wall_of_the_wedge_flipped_alone_is_refused_at_the_sense_gate() {
+    let tol = Tol::witness();
+    let l = build(
+        "wedge",
+        &vec![square(); 2],
+        &[Affine3::identity(), hinge(0.5)],
+        1,
+    );
+    let walls: Vec<topo::FaceKey> = l
+        .body
+        .faces()
+        .filter(|(k, _)| {
+            l.body
+                .face_surface(*k)
+                .is_ok_and(|s| s.spline_chart().is_some())
+        })
+        .map(|(k, _)| k)
+        .collect();
+    assert_eq!(walls.len(), 3, "the wedge's three spline walls");
+    let unnamed: Vec<(topo::FaceKey, Result<(), Vec<topo::ValidationError>>)> = walls
+        .iter()
+        .filter_map(|&wall| {
+            let flipped = l.body.flipped_face_sense_for_tests(wall, tol).unwrap();
+            let report = topo::validate_geometric(&flipped, tol);
+            let named = report
+                .as_ref()
+                .err()
+                .into_iter()
+                .flatten()
+                .any(|e| *e == topo::ValidationError::CurvedSenseInverted { face: wall });
+            (!named).then_some((wall, report))
+        })
+        .collect();
+    assert_eq!(
+        unnamed,
+        vec![],
+        "the walls whose lone flip the sense check does not name, each with its report"
+    );
+}

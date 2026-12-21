@@ -117,7 +117,7 @@ Production crossings by class. The compiler is the census of record: every produ
 - **Bracket read:** the lanes' sites, listed on `tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it` (re-listed 2026-12-19). A loop edge and a traversed carrier are each read by one read of the record.
 - **Named carries:** the signed-zero fold (`UnitVec3`, `RigidMotion`, `Frame<f64>`), `topo::transform::map_approx`'s isometry carry (of an approximating surface's spec), and `VertexPoints::moved` (any map of a point to a point at one scalar; its caller translates).
 - **Named reads:** `read_brackets` (`_whole`, `_noting`), `point_values`, `certified_points` (`_whole`, `_at_a_point`), `lower_ends` (`_at_a_point`), `bracket_middles`, `scalar_map::numbers`, `Curve3::stated_lower_ends`.
-- **Debts, left on their rows:** `skin::minted` and `squared_as_stated` (`f64-data-left-lifted-when-the-built-at-t-unit-closed`); `Knots::lift` and `Weights::lift` (`knots-and-weights-lift-cross-scalars-unchecked-outside-the-sealed-walk`); `Size`/`Radius`/`HalfAngle`/`RingTorus`/`SpindleSheet::lifted` and `UnitVec2::lifted` (`size-radius-ring-sheet-lifted-and-unitvec2-lifted-are-crossing-doors-beside-the-two`); the profile records' `value_channel` reads (above); a wrapper of a proof type through the named reads (`a-wrapper-record-carries-a-proof-type-through-the-named-reads`).
+- **Debts, left on their rows:** `skin::minted` and `squared_as_stated` (`f64-data-left-lifted-when-the-built-at-t-unit-closed`); `Size`/`Radius`/`HalfAngle`/`RingTorus`/`SpindleSheet::lifted` and `UnitVec2::lifted` (`size-radius-ring-sheet-lifted-and-unitvec2-lifted-are-crossing-doors-beside-the-two`); the profile records' `value_channel` reads (above); a wrapper of a proof type through the named reads (`a-wrapper-record-carries-a-proof-type-through-the-named-reads`).
 - **Tests:** 94 sites that read `f64` geometry at `Interval` call `included()`. The rest build fixtures through `fixture_at`, by argument (approximate):
 
   | argument | count |
@@ -133,7 +133,6 @@ Production crossings by class. The compiler is the census of record: every produ
 - **The name sweep** finds none left in production: no `map_scalar`, `crossed_to`, `on_value_channel`, or `without_tangent(self) -> X<T::Value>` view. A doc's compile-fail pin names `map_scalar`, and `Real::without_tangent` and `Sym`'s are the scalar's own.
 - **The `Fn(T) -> U` sweep** finds public closure crossings only in the kept class, leaf maps with public fields: `Point2/3`, `Vec2/3`, `Mat3`, `Affine3`, `StoredHarmonic`. It also finds:
   - `Knots::map` (a constructor that re-validates);
-  - `Knots::lift` and `Weights::lift` (their row);
   - `AssertionVerdict::map` (a verdict's payload);
   - crate-private walks (`walk_by`, `SsiTube::map`).
 - Main brought `LoopEdge::lifted` and `VertexPoints::map`. They are gone: a loop edge is a mapped record read by one named read, and a vertex table moves at one scalar by `VertexPoints::moved`.

@@ -1572,7 +1572,7 @@ pub enum ValidationError {
     /// whose face sense disagrees with its winding is INSIDE-OUT, and
     /// this is the check that refuses it — nothing else can, since the
     /// signed volume is itself winding-derived and therefore blind to
-    /// a lone `sense` flip. (The analytic curved kinds get the same
+    /// a lone `sense` flip. (The curved kinds, analytic and spline, get the same
     /// statement from this check's curved arm,
     /// [`Self::CurvedSenseInverted`] — M6-6.) `Zero` and escalated
     /// windings are exempt (an orientation probe, not a thinness gate —
@@ -1592,15 +1592,19 @@ pub enum ValidationError {
     /// [`crate::Face::sense`] bit **definitely disagrees** with the
     /// material side its own boundary encodes, or, for a sphere face
     /// whose own boundary encodes none, its seam region's — the
-    /// [`Self::LoopRoleInverted`] sibling for the analytic curved kinds
-    /// (cylinder, cone, sphere, torus). The face's two orientation
+    /// [`Self::LoopRoleInverted`] sibling for the curved kinds (cylinder,
+    /// cone, sphere, torus, and a spline chart: `Nurbs`, or `Approx`
+    /// through its fit). The face's two orientation
     /// encodings are the S10 `sense` bit and the stored loop traversal
     /// (interior-left), read per kind off the quantity its flux
     /// integrates (`geom_brep::props::boundary_material_sign_holding`:
     /// the chart Green form's area, the cone's axial vector area, the
     /// sphere's Gauss–Bonnet area or the side holding its own singular
-    /// vertices, a wrap tip's among them); a face where the
-    /// two disagree is INSIDE-OUT at that face. Tier 3 refuses it here,
+    /// vertices, a wrap tip's among them; on a spline chart the sign of
+    /// the loops' signed area in the chart, metered by their length to a
+    /// width and decided as a planar loop's winding is,
+    /// `crate::spline_trim::chart_side`); a face where the two disagree
+    /// is INSIDE-OUT at that face. Tier 3 refuses it here,
     /// per face: on every kind but the sphere the flux is
     /// traversal-derived, so a lone `sense` flip there is BIT-IDENTICAL
     /// in volume (executed truth table, M6-6 substrate — washer walls,
@@ -1621,7 +1625,8 @@ pub enum ValidationError {
     ///
     /// The comparison is **combinatorial** — two exact ±1s, no
     /// comparand, no new margin: the derived side reuses the flux
-    /// lanes' already-length-metered named decides. Posture inherited
+    /// lanes' already-length-metered named decides, and on a spline chart
+    /// the planar winding's (`bool_ring_run_winding`). Posture inherited
     /// from check 7: only a DEFINITE disagreement refuses; an
     /// escalated/degenerate/out-of-inventory derivation is exempt.
     ///
@@ -1657,10 +1662,28 @@ pub enum ValidationError {
     ///   holds a pole that is no vertex of it or bounds another valid
     ///   body (check 7 reads an inside-out one);
     /// * a face the rotational lane does not read either (a torus face
-    ///   no closed form parses, a refusal or an escalation of the lane),
-    ///   and NURBS. A cylinder or sphere face whose trims no closed form
-    ///   parses (a section curve, an ellipse) is otherwise read through
-    ///   the lane.
+    ///   no closed form parses, a refusal or an escalation of the lane).
+    ///   A cylinder or sphere face whose trims no closed form parses (a
+    ///   section curve, an ellipse) is otherwise read through the lane;
+    /// * a spline face whose chart area reads no side, each cause a
+    ///   variant of `crate::spline_trim::ChartSideUnread`, which
+    ///   `crate::spline_trim::chart_side`'s `# Errors` cites: a pending
+    ///   face; a chart decided closed in a channel it states no period
+    ///   for, or another; an outer loop that lifts to no row, or a loop
+    ///   that winds a closed channel and so bounds no chart polygon; a
+    ///   loop whose rows do not lift (a row unstored, a joint element
+    ///   missing); a row moved by a period the chart does not decide
+    ///   closed, or onto the twin sheet; an image of a kind the trim reads
+    ///   no pieces of; a weight not shown positive or a coordinate with no
+    ///   finite bracket; a chart whose Bézier cells do not cut; a chart
+    ///   whose inf-side arms over the loops' window are not gated positive
+    ///   (every wall with a collapsed side there: BOXFINISH's
+    ///   `a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it`);
+    ///   and an area decided `Zero` (thinner than the band), or still in
+    ///   band at the finest cut the reading reaches (its last rung, or the
+    ///   last under its piece cap). The rest is
+    ///   filed as RESTFRONT's
+    ///   `a-wrong-sense-spline-wall-whose-loops-wind-a-closed-channel-passes-check-6`.
     ///
     /// S11's honest `sense: false` faces (a washer's bore, a die's
     /// dimples) PASS: their traversals already place the material on
@@ -7138,9 +7161,11 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   check 9's nesting arm, on every planar face, through the parity
 ///   walk that reads each edge of the loop on its own carrier
 ///   ([`crate::containment::point_in_loop`]).
-///   The **curved analytic** kinds' orientation half is covered by
-///   check 6's curved arm (M6-6: boundary material side vs the sense
-///   bit), and their NESTING half — each surface cycle on the face's side
+///   The **curved** kinds' orientation half, analytic and spline, is
+///   covered by check 6's curved arm (M6-6: boundary material side vs
+///   the sense bit, each exemption listed on
+///   [`ValidationError::CurvedSenseInverted`]), and the analytic kinds'
+///   NESTING half — each surface cycle on the face's side
 ///   of every other, a torus's essential cycles one pair — by check 9's
 ///   arm off the plane ([`crate::one_region`]).
 ///
@@ -9122,7 +9147,12 @@ pub(crate) fn tier3_local_checks_marked<
         // and must — a crease's sign and a tangency's material side ARE
         // the face orientation. Its class reads neither, and is
         // revert-invariant; reverting a body maps `Cusp` ↔ `Slit` and
-        // convex ↔ concave, the ruling's own symmetry.
+        // convex ↔ concave, the ruling's own symmetry. So a lone face's
+        // flipped bit turns each crease it borders into the crease of
+        // the other convexity, a legal wedge beside a spline face as
+        // beside any other: this check cannot see the flip, and check 6
+        // refuses it (`sweep`'s
+        // `spline_subtract_intersect_census::one_walls_flipped_bit_turns_its_four_creases_and_no_other_edge`).
         let spline_beside = s_plus.spline_chart().is_some() || s_minus.spline_chart().is_some();
         // The must-carry rule's demand keys on the description's FORM:
         // a conventional form claims the pair under-determines the
@@ -9285,7 +9315,7 @@ pub(crate) fn tier3_local_checks_marked<
 
     // ------------------------------------------------------------------
     // Tier 3, check 6, CURVED arm (M6-6): the sense-vs-boundary
-    // material-side gate for the analytic curved kinds. The same
+    // material-side gate for the curved kinds, analytic and spline. The same
     // statement as the planar arm — the face's two orientation
     // encodings must agree — but the boundary's encoding is read the
     // way the flux lanes read it:
@@ -9357,11 +9387,22 @@ pub(crate) fn tier3_local_checks_marked<
         let Some(surface) = body.get_surface(face.surface).ok() else {
             continue;
         };
-        if matches!(surface, Surface::Plane { .. }) || surface.spline_chart().is_some() {
-            // Planar: the Newell arm above. Spline charts: the quadrature lane
-            // is winding-derived end to end, bit-free by design (S10
-            // module docs) — recorded residual, out of this arm's
-            // scope. A spline face with a collapsed side is kept for the
+        if matches!(surface, Surface::Plane { .. }) {
+            continue; // the Newell arm above
+        }
+        if surface.spline_chart().is_some() {
+            // A spline face's side is the sign of its loops' signed area
+            // in its chart, metered and decided as a planar loop's
+            // winding is (`crate::spline_trim::chart_side`), held against
+            // the bit as the analytic kinds' is. A face whose side does
+            // not read is exempt, its cause typed and not kept (the
+            // posture above; the classes listed on `CurvedSenseInverted`).
+            if let Ok(side) = crate::spline_trim::chart_side(body, face_key, band)
+                && (side == Sign::Positive) != face.sense.same_sense()
+            {
+                errors.push(ValidationError::CurvedSenseInverted { face: face_key });
+            }
+            // A spline face with a collapsed side is kept for the
             // chart-singularity arm below, which reads its loops alone.
             // One whose loops do not flatten is kept in `unflattened`, as
             // a spindle face is, and its sides refused there unshown.
@@ -10072,7 +10113,8 @@ pub(crate) fn tier3_local_checks_marked<
     // other, read by the face's point-in-face door cut to that cycle
     // (`crate::one_region`, which states the cuts, the readings and the
     // exemptions), past the faces check 6 refused for their orientation
-    // (`orientation_refused`). On a plane the nesting arm above is that
+    // (`orientation_refused`, spline faces among them, which this arm
+    // does not read anyway). On a plane the nesting arm above is that
     // statement's reading.
     // ------------------------------------------------------------------
     let inverted: Vec<FaceKey> = orientation_refused(&errors).collect();

@@ -575,3 +575,54 @@ fn a_point_that_reads_on_is_inside_a_shallow_bracket_or_no_candidate() {
         );
     }
 }
+
+/// **Past the exact binomials' degree the composite arm refuses, typed.**
+/// The straight segment of the ring row (10 m by 1 m, sine `10⁻²`) as a
+/// Bézier carrier of rising degree: against a torus the composite has
+/// four times the carrier's degree and its slope row `N′D − ND′` twice
+/// that less one, which the exact binomials
+/// ([`geom_core::spline::derivative::QUOTIENT_MAX_DEGREE`]) hold through
+/// carrier degree 7 (a slope row of degree 55). Degree 7 is crossed
+/// inside the span; degree 8, the next on the torus's step of four, and
+/// degree 9 are refused with the arm's own reason, as is degree 40,
+/// whose slope row's binomials would pass even a `u128` fold. None
+/// panics, and none is read from wrapped weights.
+#[test]
+fn past_the_exact_binomials_the_composite_arm_refuses_typed() {
+    let (ring, cubic, _) = leaving_the_equator(10.0, 1.0, 1e-2);
+    let (a, b) = (cubic.eval(0.0), cubic.eval(1.0));
+    let answer = |degree: usize| {
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(segment(degree, a, b)));
+        cross(&Span::new(&carrier, (0.0, 1.0)), &ring, band())
+    };
+    match answer(7) {
+        Ok(found) => assert!(
+            matches!(found.meetings[..], [m] if matches!(m.on_span, OnSpan::Inside)),
+            "degree 7: one crossing inside: {:?}",
+            found.meetings
+        ),
+        Err(refused) => panic!("degree 7 is within the exact binomials: {refused:?}"),
+    }
+    for degree in [8, 9, 40] {
+        let refused = match answer(degree) {
+            Ok(found) => panic!("degree {degree} is past the exact binomials: {found:?}"),
+            Err(refused) => refused,
+        };
+        assert!(
+            refused.found.is_empty()
+                && matches!(
+                    refused.windows[..],
+                    [ref w] if matches!(
+                        w.why,
+                        CrossWhy::Method {
+                            fault: MeetFault::Unsupported {
+                                pose: "the composite's degree passes the exact binomials' degree"
+                            },
+                            ..
+                        }
+                    )
+                ),
+            "degree {degree}: refused for the binomials' degree: {refused:?}"
+        );
+    }
+}

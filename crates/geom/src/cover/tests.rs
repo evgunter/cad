@@ -1053,7 +1053,7 @@ fn the_lattice_keeps_what_was_proved_and_what_was_not_known() {
     }
     let kv = || {
         geom_core::spline::Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
-            .lift(f64::from_f64)
+            .fixture_at(f64::from_f64)
     };
     let infinite = crate::NurbsSurface::new(
         kv(),

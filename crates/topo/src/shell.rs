@@ -882,9 +882,14 @@ fn cavity_refusal_said(
         R::Sliver { near: Some(_), .. } => {
             "a part of a wall's boundary was found within the band of a wall it meets".into()
         }
-        R::BandGap { .. } => {
+        R::BandGap { near: None, .. } => {
             "two walls that share nothing may stand within the ambiguity band's width: \
              the least their distance can be is inside it"
+                .into()
+        }
+        R::BandGap { near: Some(_), .. } => {
+            "a part of a wall's boundary may stand within the ambiguity band's width of a wall \
+             it meets: the least its distance can be is inside it"
                 .into()
         }
         R::Budget { .. } => {
@@ -6965,7 +6970,7 @@ mod tests {
             .unwrap();
             let one = S::one();
             let c = geom::NurbsCurve3::new(
-                geom_core::spline::Knots::from(kv).lift(S::from_f64),
+                geom_core::spline::Knots::from(kv).fixture_at(S::from_f64),
                 control(1.0),
                 vec![one, one, w, one, one],
             )

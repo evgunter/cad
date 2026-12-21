@@ -10,6 +10,7 @@
 thread_local! {
     static RIGID_MAPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     static JUDGEMENTS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    static EVALUATIONS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// One body the evaluator mapped by a rigid motion into another frame
@@ -28,6 +29,12 @@ pub(crate) fn judgements(n: usize) {
     let _ = n;
 }
 
+/// One run of [`crate::evaluate`] over a whole document.
+pub(crate) fn evaluation() {
+    #[cfg(debug_assertions)]
+    EVALUATIONS.with(|n| n.set(n.get().saturating_add(1)));
+}
+
 /// **The evaluator's builds on this thread so far.**
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct EvalCounters {
@@ -37,6 +44,8 @@ pub struct EvalCounters {
     /// Pairwise judgements of a union's or an intersect's members. A
     /// pair certified apart is not judged.
     pub judgements: u64,
+    /// Runs of [`crate::evaluate`], each over a whole document.
+    pub evaluations: u64,
 }
 
 impl EvalCounters {
@@ -47,6 +56,7 @@ impl EvalCounters {
         Self {
             rigid_maps: RIGID_MAPS.with(std::cell::Cell::get),
             judgements: JUDGEMENTS.with(std::cell::Cell::get),
+            evaluations: EVALUATIONS.with(std::cell::Cell::get),
         }
     }
 
@@ -56,6 +66,7 @@ impl EvalCounters {
         Self {
             rigid_maps: self.rigid_maps - before.rigid_maps,
             judgements: self.judgements - before.judgements,
+            evaluations: self.evaluations - before.evaluations,
         }
     }
 }

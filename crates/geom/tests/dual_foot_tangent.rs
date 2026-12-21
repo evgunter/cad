@@ -57,7 +57,7 @@ fn sliding_line<T: SpanLocate>(shift: T) -> NurbsCurve3<T> {
     ];
     let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     NurbsCurve3::new(
-        Knots::from(knots).lift(geom_core::Real::from_f64),
+        Knots::from(knots).fixture_at(geom_core::Real::from_f64),
         control,
         vec![Real::one(); 2],
     )
@@ -73,8 +73,8 @@ fn sliding_patch<T: SpanLocate>(shift: T) -> NurbsSurface<T> {
     let ku = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     NurbsSurface::new(
-        Knots::from(ku).lift(geom_core::Real::from_f64),
-        Knots::from(kv).lift(geom_core::Real::from_f64),
+        Knots::from(ku).fixture_at(geom_core::Real::from_f64),
+        Knots::from(kv).fixture_at(geom_core::Real::from_f64),
         control,
         vec![Real::one(); 4],
     )
