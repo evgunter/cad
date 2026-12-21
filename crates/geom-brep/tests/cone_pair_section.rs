@@ -3075,3 +3075,243 @@ fn a_carried_loop_winds_as_its_claim_on_both_carriers() {
         }
     }
 }
+
+// ===================================================================
+// REVIEW PROBES (review of PR 9723; not for merge). Each ends in a
+// panic carrying its data, so the hosted log prints it.
+// ===================================================================
+
+fn review_msg(e: Box<dyn std::any::Any + Send>) -> String {
+    let s = e
+        .downcast_ref::<String>()
+        .cloned()
+        .or_else(|| e.downcast_ref::<&str>().map(|s| (*s).to_owned()))
+        .unwrap_or_else(|| "<panic>".to_owned());
+    s.chars().take(300).collect()
+}
+
+fn review_short<T: std::fmt::Debug>(x: &T) -> String {
+    format!("{x:?}").chars().take(300).collect()
+}
+
+fn review_poses() -> Vec<(String, [Surface<f64>; 2], ExtentBall<f64>)> {
+    let rod = (p(0.0, 1.3, 1.0), Vec3::unit_x(), 0.4);
+    let bite = || [unit_cone(), cylinder(rod.0, rod.1, rod.2)];
+    let mut poses = vec![
+        (
+            "cut-open r0.6".to_owned(),
+            bite(),
+            ExtentBall::fixture(p(0.0, 1.3, 1.0), 0.6),
+        ),
+        (
+            "ball(0.15,1.2,1.1) r0.685".to_owned(),
+            bite(),
+            ExtentBall::fixture(p(0.15, 1.2, 1.1), 0.685),
+        ),
+        (
+            "axis ball r0.875".to_owned(),
+            bite(),
+            ExtentBall::fixture(p(0.0, 1.3, 1.0), 0.875),
+        ),
+    ];
+    for (i, m) in [
+        Motion::new([1.0, 1.0, 1.0], 1.3, [0.2, 0.1, -0.3]),
+        Motion::new([0.2, -1.0, 0.4], 2.4, [-0.3, 0.5, 0.1]),
+    ]
+    .iter()
+    .enumerate()
+    {
+        poses.push((
+            format!("motion {i}"),
+            m.pose(rod),
+            ExtentBall::fixture(m.point(p(0.0, 1.3, 1.0)), 0.6),
+        ));
+    }
+    poses
+}
+
+/// One pose, one order: the measurements, the helper's verdict, and
+/// (where `helper_mutants`) the helper's verdict on doctored lists.
+fn review_one(
+    what: &str,
+    (a, b): (&Surface<f64>, &Surface<f64>),
+    region: ExtentBall<f64>,
+    helper_mutants: bool,
+) -> String {
+    use std::fmt::Write;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+    let mut out = format!("\n## {what}\n");
+    let section = match catch_unwind(AssertUnwindSafe(|| read(a, b, region))) {
+        Ok(Ok(SectionRead::Built(s))) => s,
+        Ok(other) => {
+            let _ = writeln!(out, "READ: {}", review_short(&other));
+            return out;
+        }
+        Err(e) => {
+            let _ = writeln!(out, "READ PANIC: {}", review_msg(e));
+            return out;
+        }
+    };
+    let carried = match catch_unwind(AssertUnwindSafe(|| {
+        section.carry(Some(SsiLane::marched()), band())
+    })) {
+        Ok(Ok(c)) => c,
+        Ok(Err(e)) => {
+            let _ = writeln!(out, "CARRY: {}", review_short(&e));
+            return out;
+        }
+        Err(e) => {
+            let _ = writeln!(out, "CARRY PANIC: {}", review_msg(e));
+            return out;
+        }
+    };
+    let listed = section.counted().unwrap();
+    let off = |x: Point3<f64>| (x - region.center()).norm() - region.radius();
+    let (zero, esc) = (band().zero(), band().escalate());
+    for (i, (c, l)) in carried.components().iter().zip(listed).enumerate() {
+        let Some(ends) = l.cut_ends else {
+            let _ = writeln!(out, "c{i}: no cut ends");
+            continue;
+        };
+        let (t0, t1) = c.span;
+        let got = [c.carrier.eval(t0), c.carrier.eval(t1)];
+        let _ = writeln!(
+            out,
+            "c{i}: pad {:.4} march-off/zero [{:+.3}, {:+.3}]",
+            c.pad,
+            off(got[0]) / zero,
+            off(got[1]) / zero
+        );
+        for e in ends {
+            let near: Vec<f64> = got.iter().map(|g| (*g - e).norm()).collect();
+            let g = if near[0] <= near[1] { got[0] } else { got[1] };
+            let tangent = geom_brep::implicit_gradient(a, e)
+                .cross(geom_brep::implicit_gradient(b, e))
+                .normalize();
+            let cos = tangent.dot((e - region.center()).normalize()).abs();
+            let gap = (g - e).norm();
+            let bound = (off(e) - off(g)).abs() / cos + zero;
+            let _ = writeln!(
+                out,
+                "   cut-off/Keps {:+.3} cos {:.3} gap {:.3e} gap/bound {:.3} gap/eps {:.2} nearer-end {} other-end-dist {:.3e} resid [{:.1e},{:.1e}]",
+                off(e) / esc,
+                cos,
+                gap,
+                gap / bound,
+                gap / zero,
+                usize::from(near[1] < near[0]),
+                near[0].max(near[1]),
+                geom_brep::implicit_residual(a, e),
+                geom_brep::implicit_residual(b, e),
+            );
+        }
+    }
+    let verdict = |tag: &str, list: &[geom_brep::SectionComponent<f64>]| match catch_unwind(
+        AssertUnwindSafe(|| {
+            cut_ends_meet_the_marchs_ends(what, (a, b), region, &carried, list);
+        }),
+    ) {
+        Ok(()) => format!("HELPER[{tag}]: GREEN\n"),
+        Err(e) => format!("HELPER[{tag}]: RED: {}\n", review_msg(e)),
+    };
+    out += &verdict("as listed", listed);
+    if helper_mutants {
+        // (a) each component's two cut ends are one point (its first).
+        let mut dup = listed.to_vec();
+        for l in &mut dup {
+            if let Some(e) = l.cut_ends {
+                l.cut_ends = Some([e[0], e[0]]);
+            }
+        }
+        out += &verdict("both cut ends the same point", &dup);
+        // (b) the two components' cut ends exchanged.
+        if listed.len() == 2 {
+            let mut swap = listed.to_vec();
+            swap[0].cut_ends = listed[1].cut_ends;
+            swap[1].cut_ends = listed[0].cut_ends;
+            out += &verdict("the two arcs' cut ends exchanged", &swap);
+        }
+        // (c) one cut end moved along the section's tangent by d, staying
+        // (to first order) on the section: d·cos off the sphere.
+        for mult in [1.0, 3.0, 10.0, 100.0] {
+            let mut moved = listed.to_vec();
+            if let Some(e) = moved[0].cut_ends {
+                let t = geom_brep::implicit_gradient(a, e[0])
+                    .cross(geom_brep::implicit_gradient(b, e[0]))
+                    .normalize();
+                moved[0].cut_ends = Some([e[0] + t * (mult * esc), e[1]]);
+            }
+            out += &verdict(
+                &format!("a cut end moved {mult} K-eps along the section"),
+                &moved,
+            );
+            let mut moved = listed.to_vec();
+            if let Some(e) = moved[0].cut_ends {
+                let t = geom_brep::implicit_gradient(a, e[0])
+                    .cross(geom_brep::implicit_gradient(b, e[0]))
+                    .normalize();
+                moved[0].cut_ends = Some([e[0] + t * (-mult * esc), e[1]]);
+            }
+            out += &verdict(
+                &format!("a cut end moved -{mult} K-eps along the section"),
+                &moved,
+            );
+        }
+    }
+    out
+}
+
+fn review_all(shift_milli: i64, helper_mutants: bool) -> String {
+    geom_brep::REVIEW_SETTLE_SHIFT_MILLI.store(shift_milli, std::sync::atomic::Ordering::Relaxed);
+    let mut out = format!(
+        "\nREVIEW PROBE shift {shift_milli}/1000 K-eps; eps {:e} zero {:e} escalate {:e}\n",
+        Tol::witness().eps(),
+        band().zero(),
+        band().escalate()
+    );
+    for (what, [k, rod], region) in &review_poses() {
+        for (order, (a, b)) in [("", (k, rod)), (", rod first", (rod, k))] {
+            out += &review_one(&format!("{what}{order}"), (a, b), *region, helper_mutants);
+        }
+    }
+    out
+}
+
+#[test]
+fn review_probe_baseline() {
+    let mut out = review_all(0, true);
+    // The filed desync's pose and its neighbours.
+    let rod = cylinder(p(0.0, 1.3, 1.0), Vec3::unit_x(), 0.4);
+    let k = unit_cone();
+    for r in [0.86, 0.88, 0.8825] {
+        for (order, (a, b)) in [("", (&k, &rod)), (", rod first", (&rod, &k))] {
+            out += &review_one(
+                &format!("FILED axis ball r{r}{order}"),
+                (a, b),
+                ExtentBall::fixture(p(0.0, 1.3, 1.0), r),
+                false,
+            );
+        }
+    }
+    panic!("{out}");
+}
+
+#[test]
+fn review_probe_shift_p3() {
+    panic!("{}", review_all(3000, false));
+}
+
+#[test]
+fn review_probe_shift_m3() {
+    panic!("{}", review_all(-3000, false));
+}
+
+#[test]
+fn review_probe_shift_p1500() {
+    panic!("{}", review_all(1500, false));
+}
+
+#[test]
+fn review_probe_shift_m1500() {
+    panic!("{}", review_all(-1500, false));
+}
