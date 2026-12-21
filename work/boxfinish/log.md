@@ -4997,3 +4997,12 @@ Both sessions are archived.
   - The parts row now costs 11.8 s, down from about 56 s.
   - `docs/ERROR-DESIGN.md`'s drive sketch names the node, as a re-wording that follows the code.
 - The reviewer reads the delta.
+
+## 2026-12-21 02:55 — PR 9696 merged
+
+- Delta read: APPROVE.
+  - `Unsplit::refusal` changes nothing but the node: the same arm order, and a byte-identical goldening for `reads_no_variable`.
+  - The subnormal-width `Resolution` row is a real path, `bisect`'s grid arm. It cannot go silent: a change to it turns it red.
+  - The ERROR-DESIGN edit is a re-wording that follows the code. The body lacked the provenance sentence, so I added it: the line dates from the draft `c249851f5f`, and its sibling `ReadsNoVariable` landed the same way in `581b4e1090`.
+- Merged `de61ee7575` at `a451823d0b`. That head adds the two rows closed, and the body edit, over the green `7d79b777c7`. Both sessions are archived.
+- Dependency to know: the `Failed` deciding node in `e6_split_reads_interval`'s budget row, and in its three `arc_loft` siblings, is the arc loft's open INLANE defect (`an-enclosure-carrier-holds-point-weights-and-knots`). When that lands, those rows go red together and need another failing node.
