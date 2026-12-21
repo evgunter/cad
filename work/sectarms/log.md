@@ -1603,3 +1603,5 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - **Fix pass sent to the imgcost lane.** Ruling: no face that 7537 builds may refuse under 9425. Allot cells by need, falling back to the old layout when the coarse read can't pass the gate.
   - Also: in-band assertions in place of the dropped pins, a test that the price is charged, a unit test that can see an unsound pad, the body's mechanism corrected (the pad is asymmetric), the 1e-6 census run locally, the quad items updated, doc fixes.
 - Dispatched the m7537 lane (Opus): merge main into `sectarms/one-image-function` in parallel with the 9425 fix pass (`lane-7537main.md`).
+
+- 2026-12-21 ~10:00Z — imgcost lane handed back the PR 9425 fix pass at `43a86b17c4`, hosted CI green. M1 is fixed by rungs `[1, 8, ∞]` with the last rung being 7537's layout; 1:7:1 and 1:40:1 rows are in the slow set. n1, m1, m2, n2 and m3 are addressed; Q7 is left as is; the 1e-12 tour is unrun and over its bar. Resumed the Fable reviewer (a38277e) for the re-review. m7537 main merge still running.
