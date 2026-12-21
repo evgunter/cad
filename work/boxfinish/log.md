@@ -4987,3 +4987,13 @@ Both sessions are archived.
 - Class, logged: "a list recorded for one conditional reader" is how M1 escaped a sweep shaped for `Err`-as-absence. The fix pass looks at `FacePairs.apart` and `pass.held`.
 - The review met two `coincidence_door` slow rows red with the PR's changes switched off. The fix pass checks them on main and files them if unnamed.
 - Fix list: `probe/briefs/fix-same-side-overlap-undecided.md` @ `66c541f5ca`. The reviewer holds for the delta read.
+
+## 2026-12-21 02:40 — PR 9696 fix pass in, delta read out
+
+- Head `7d79b777c7`, gate and closure green. What changed:
+  - Once per reference is said truly in four texts. The reviewer's row is flipped to pin it.
+  - `Depth` and drive-side `Resolution` refusals naming a `Failed` node are pinned (`e6_split_reads_interval`).
+  - One type, `Deciding { node, unsettled }`, across `Bisect`, `ReadsNoVariable` and `Budget`. `Unsplit::refusal` is the one conversion, used by drive and range.
+  - The parts row now costs 11.8 s, down from about 56 s.
+  - `docs/ERROR-DESIGN.md`'s drive sketch names the node, as a re-wording that follows the code.
+- The reviewer reads the delta.
