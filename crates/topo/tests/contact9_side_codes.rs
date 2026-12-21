@@ -557,15 +557,11 @@ fn a_sector_sliver_two_bands_deep_is_certified_in_every_pose_that_builds() {
 
 /// The poses of [`SLIVER_POSES`] (by index) the sliver `depth`·ε deep
 /// builds in at `scalar` and `eps`, as measured at 1e-6, 1e-9 and 1e-12:
-/// within two bands the boolean escalates poses 2 and 4; at ε 1e-12 the
+/// within two bands the boolean escalates poses 2 and 4; at a fine ε the
 /// turned `Interval` fixtures past pose 1 (pose 2 at 25ε) do not decide
-/// their faces' corners on one plane, and at ε 1e-9 the same poses
-/// escalate where a wedge's long edge ends on the block's top: its
-/// crossing of that plane, enclosed over micrometres at the edge's tilt,
-/// is placed against the end neither by its chord nor by its run
-/// (`curve_pair_span_end_chord`).
+/// their faces' corners on one plane.
 fn sliver_poses_built(depth: f64, scalar: &str, eps: f64) -> Vec<usize> {
-    let fine_interval = scalar == "Interval" && eps < 1e-7;
+    let fine_interval = scalar == "Interval" && eps < 1e-10;
     match (depth > 20.0, fine_interval) {
         (false, false) => vec![0, 1, 3, 5, 6, 7, 8],
         (false, true) => vec![0, 1],

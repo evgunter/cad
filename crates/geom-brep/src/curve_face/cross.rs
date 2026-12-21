@@ -1415,8 +1415,18 @@ pub fn cross<T: crate::ScalarLanes>(
     // `reaches`): on a line near-tangent to a cylinder, with an end within
     // the band of the wall, it refuses there where this gate would not
     // (`work/oneround/the-line-door-refuses-a-near-tangent-line-whose-end-stands-on-the-wall.md`).
+    // A line's run from a root to an end on a plane is read at the end
+    // alone ([`super::carrier_distance::line_run_from_a_root`]).
     let three_ways = matches!(door, Door::ConicTorus | Door::ConicQuadric);
-    let on = |run| match super::carrier_distance::run_reading(surface, span.carrier(), run, band) {
+    let affine = matches!(
+        (span.carrier(), surface),
+        (geom::Curve3::Line(_), geom::Surface::Plane { .. })
+    );
+    let on = |run| match if affine {
+        super::carrier_distance::line_run_from_a_root(surface, span.carrier(), run, band)
+    } else {
+        super::carrier_distance::run_reading(surface, span.carrier(), run, band)
+    } {
         RunReading::Uncertified(_) if !three_ways => RunReading::Off,
         reading => reading,
     };

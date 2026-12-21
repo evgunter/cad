@@ -1629,7 +1629,9 @@ Implemented: the table (`curve_face::route`), the end rule
 (`curve_pair::Span::place_root`, which `cross` places every root by and
 the pose reads a graze's place by, its run read on a plane, a sphere, a
 cylinder and a ring torus by `curve_face::carrier_distance::run_on` and
-on no cone or spline surface; a root so joined is `OnSpan::Joined`, its
+on no cone or spline surface (a line's run from its root on a plane by
+the end's own offset, `line_run_from_a_root`: the offset is affine and
+zero at the root); a root so joined is `OnSpan::Joined`, its
 run with it, so a root `50ε` inside the span from an end `0.5ε` off the
 surface is that end's meeting and no inside one. The root is read on the
 turn from the span's start (`Span::on_turn`), its sides deciding its
@@ -1648,13 +1650,18 @@ is on the value channel, where every reader of it decides. The run is
 read on the carrier, so each reader says what it is to a face: the
 boolean's face reading, which a spline span's reading goes through,
 takes a joined end as its vertex's where the face's boundary is clear
-of the run, and where it is not read the run's part on the span through
-the trim by the stretch reading (below): a root past that part, in the
-end's stretch or in a piece off the face is the end's, one in a piece
-the face holds or in a boundary meeting's stretch a meeting there for
-the trim to place, and one in a piece no placement reads, or a run the
-reading cannot read, refuses (a member the pass cannot read with the
-pass's own why). The stretch reading walks a run at the body's scalar:
+of the run, and where it is not read the run from the root to the end
+through the trim by the stretch reading (below). A joined root is its
+end's: where the face's boundary reaches the run, that end's meeting is
+on the face along its run and is read as an end touch is, its boundary
+meetings the boundary's; never a meeting at the root. Where a boundary
+meeting lies on the run between a root on the face and its end, the
+event is that boundary meeting's, which the face reading does not place,
+and it refuses as unbuilt
+(`work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`);
+a root in a piece no placement reads, or a run the reading cannot read,
+refuses (a member the pass cannot read with the pass's own why). The
+stretch reading walks a run at the body's scalar:
 a solved root's run directly, and a searched root's inside its place's
 door (`Place::decide`), on the search's own parameter, answering a
 selection (a verdict, a `CrossWhy`, or a fault's words); a run joining

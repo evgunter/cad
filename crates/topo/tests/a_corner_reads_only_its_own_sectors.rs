@@ -148,8 +148,8 @@ fn assert_corner_crossing(
 /// The generic and hinged corner poses and the needle pose, at two tilts
 /// scaled to the run's band, through every op in both orders: each the
 /// corner's crossing refusal on the arm's tilt, but the tilted needle swept
-/// first, which refuses on the corner's bound
-/// ([`assert_bound_at_the_corner`]).
+/// first, which refuses on its far long edge's run first
+/// ([`assert_the_far_edges_run_refused`]).
 ///
 /// Above ε 1e-7 the two tool poses meet the tool's own fixture first:
 /// its short edge `c` leans `1e-4` m off the block's corner, and its long
@@ -183,7 +183,7 @@ fn an_unglued_pair_parallel_at_the_arm_refuses_on_the_arms_tilt() {
             for (op, out) in six(&bodies, tol) {
                 let label = format!("needle, tilt {tilt:?}, span {span:?}, θ = {k}ε, {op}");
                 if tilt == (0.6, -0.8) && op.starts_with('A') {
-                    assert_bound_at_the_corner(&label, &out);
+                    assert_the_far_edges_run_refused(&label, &out);
                 } else {
                     assert_corner_crossing(&label, &out, margin, band);
                 }
@@ -192,24 +192,28 @@ fn an_unglued_pair_parallel_at_the_arm_refuses_on_the_arms_tilt() {
     }
 }
 
-/// Asserts `out` is the corner's bound read in band (`bool_chord_side`):
-/// the tilted needle swept first. `A`'s far long edge, at `y = 1` mm, ends
-/// at the corner within the band of `B`'s top and rises off it toward its
-/// far end, crossing the plane a millimetre along inside `B`'s face. Its
-/// run back to the corner end lies on the plane and `B`'s boundary
-/// reaches it, so the face reading places that crossing in the face and
-/// the sweep splits there, leaving a piece along the plane; the corner's
-/// bound on it is read in band before the corner's crossing question.
-fn assert_bound_at_the_corner(label: &str, out: &Result<topo::BooleanResult<f64>, BooleanError>) {
-    let Err(BooleanError::Escalated { decision, diag }) = out else {
-        panic!("{label}: refuses on an escalation: {out:?}");
-    };
-    assert_eq!(
-        *decision,
-        BooleanDecision::Coincidence(Coincide::CornerBound, DeclarationRead::Moot),
-        "{label}: the corner's bound: {diag:?}"
+/// Asserts `out` is the typed frontier on `A`'s far long edge against
+/// `B`'s top: the tilted needle swept first. That edge, at `y = 1` mm,
+/// ends within the band of `B`'s top off its face and stays in band past
+/// the `60°` edge into it, crossing the plane a millimetre along inside
+/// the face. The crossing is the end's (C5's end rule), and `B`'s
+/// boundary cuts the run between it and the end: the event is the
+/// boundary's meeting, which the face reading does not place, and it
+/// refuses ahead of the corner.
+fn assert_the_far_edges_run_refused(
+    label: &str,
+    out: &Result<topo::BooleanResult<f64>, BooleanError>,
+) {
+    assert!(
+        matches!(
+            out,
+            Err(BooleanError::CurvedPierceUnsupported {
+                operand: topo::Operand::A,
+                ..
+            })
+        ),
+        "{label}: the typed frontier on the far edge's run: {out:?}"
     );
-    assert_eq!(diag.predicate, Some("bool_chord_side"), "{label}");
 }
 
 /// Asserts `out` is the tool pose's edge contact read in band
