@@ -146,3 +146,5 @@ Moved from TOPO to TOPOTAIL when TOPO dropped to P2 and split on its priority se
 Stage 4 F (`declared-pairs-retire`) retired every boolean declaration: no author can declare a pair, the glue is what the margins decide, and the declare offer, the flush detector and the carried declarations are gone. What this row waited on has fired; re-read it against that tree.
 
 - 2026-11-02 — moved from TOPOTAIL to TOPO by `git mv` when TOPOTAIL merged into TOPO, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and TOPOTAIL had fallen far under it).
+
+- 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): `SelfCheck::ArcFacing` and `bool_join_arc_facing` are gone with `rotational_sense`; `self_check_rows` keeps `RingWinding`. A germ's heading along a conic edge is decided as a join coincidence (`bool_join_edge_heading`), as a carried germ's is (`bool_join_foot_heading`).

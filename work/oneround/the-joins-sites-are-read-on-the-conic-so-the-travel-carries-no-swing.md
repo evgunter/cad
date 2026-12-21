@@ -2,11 +2,12 @@
 id: the-joins-sites-are-read-on-the-conic-so-the-travel-carries-no-swing
 kind: issue
 title: The join's travel reads each site on the conic at the conic's own parameter, so its off-conic swing goes
-status: open
+status: closed
 opened: 2026-11-22
 priority: P2
 cost: H
 refs: [7410, 7141]
+closed: 2026-12-21
 ---
 
 
@@ -57,3 +58,7 @@ conic answers both.
 `travel` carries no swing: each site is read at its parameter on the
 conic, `off_conic_slack` is gone, and `travel_rows`' two dozen bands at
 aspect 60 order instead of escalating.
+
+## Closed (2026-12-21, SECTCONE U4, `sectcone/turn-lane-retires`)
+
+Done as the row says: `travel` and `off_conic_slack` are gone, each site is read at its parameter on the conic (its orthogonal foot on the carrier: a carried component, or the closed conic of the edge a germ runs along, `join::edge_facing`), and two feet order by their difference metered at the carrier's speed (`bool_join_foot_travel`). The records condition: no record gains a field. A germ's partner reading is the carried lane's existing `Along` (travel, foot, the carrier's speed floor, the site), and the conic is read from the germ's own locus (the edge it runs along), which the germ record already names. Successor of `travel_rows`' two dozen bands at aspect 60: `join::edge_foot_rows::a_site_moved_across_the_conic_keeps_its_order`.
