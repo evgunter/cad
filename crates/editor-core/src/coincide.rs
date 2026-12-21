@@ -644,14 +644,18 @@ pub enum Recourse {
     /// has no name, or assert the coincidence where an assertion says
     /// it: the residual the replay read is a constant times the
     /// difference of two free variables of one kind and equal value, or
-    /// its absolute value, so read as one variable it is zero (the offer
-    /// a typed value draws, in edit form). `to` is the one the document
-    /// declared first.
+    /// its absolute value, so read as one variable it is zero. This is
+    /// the edit the properties pane offers when a typed value equals an
+    /// existing variable's. `to` is the named one where one of the two
+    /// is named, else the one the document declared first.
     OneVariable {
         /// The variable whose slot would read the other.
         from: crate::VarId,
         /// The variable it would read.
         to: crate::VarId,
+        /// Whether the document names `to`, so the edit needs no
+        /// naming step first.
+        to_named: bool,
     },
     /// Assert the coincidence where an assertion says it, else build it
     /// as a construction the door reads: the door has no form of the
@@ -713,23 +717,24 @@ impl Recourse {
                 Some(claim) => crate::sentence!(ONE_CONSTRUCTION, ", or assert ", claim),
                 None => crate::Sentence::from(ONE_CONSTRUCTION),
             },
-            Self::OneVariable { from, to } => {
-                // Two slots read an anonymous variable only once it is
-                // named (VR2), as the offer it is asks.
-                let edit = match by.held_var(to).name() {
-                    Some(_) => crate::sentence!(
+            Self::OneVariable { from, to, to_named } => {
+                // A second slot reads an anonymous variable only once it
+                // is named (VR2).
+                let edit = if to_named {
+                    crate::sentence!(
                         "Recourse: make the slot reading ",
                         by.said_var(from),
                         " read ",
                         by.said_var(to)
-                    ),
-                    None => crate::sentence!(
+                    )
+                } else {
+                    crate::sentence!(
                         "Recourse: name ",
                         by.said_var(to),
                         " and make the slot reading ",
                         by.said_var(from),
                         " read it"
-                    ),
+                    )
                 };
                 let edit = crate::sentence!(
                     edit,

@@ -1830,19 +1830,24 @@ fn two_variables_typed_equal_are_one_constant_to_the_analysis_lane_and_two_symbo
 /// `blocks_on_one_floor` stands two unit cubes on one floor, each
 /// extruded by a height of its own typed one metre, so the union's
 /// flush tops differ by the two heights' difference alone: the door
-/// reads that residual off the replay, `|h₀ − h₁|`, and names both, the
-/// second cube's height to read the first's, the one declared first.
-/// The finding says the edit, naming the first height, which no name
-/// holds, before the second slot reads it. Making the second extrude
-/// read the first height, named, proves the tops.
+/// reads that residual off the replay, `|h₀ − h₁|`, and names both.
 ///
-/// Red if the residual stops naming the two heights, names them the
-/// other way round, the finding stops saying the edit, or the edit it
-/// names does not prove the row.
+/// - **Neither named**: the second cube's height reads the first's, the
+///   one declared first, and the finding names the first height before
+///   the second slot reads it (an anonymous variable has one reader).
+/// - **The first named**: the same pair, and the finding names no
+///   naming step.
+/// - **The second named alone**: the first cube's height reads the
+///   named one, so no naming step is needed.
+/// - **The edit applied** (the second extrude reads the first height,
+///   named): the tops prove.
+///
+/// Red if the residual stops naming the two heights, picks the other
+/// one to read, says a naming step for a named variable or none for an
+/// anonymous one, or the edit it names does not prove the row.
 #[test]
 fn two_heights_typed_equal_name_the_edit_that_reads_one_for_both() {
     let cd = crate::corpus::blocks_on_one_floor::document();
-    let ev = run(&cd.doc);
     let extrudes: Vec<RecipeNodeId> = cd
         .doc
         .ids()
@@ -1858,67 +1863,102 @@ fn two_heights_typed_equal_name_the_edit_that_reads_one_for_both() {
     let [_, first, second] = extrudes[..] else {
         panic!("three extrudes: {extrudes:?}")
     };
-    let named: Vec<(NamedCoincidence, coincide::Recourse)> = proved_rows(&cd.doc, &ev)
-        .into_iter()
-        .flat_map(|(_, rows, proofs)| rows.into_iter().zip(proofs))
-        .filter_map(|(row, proof)| match proof {
-            Proof::Unproven {
-                recourse: recourse @ coincide::Recourse::OneVariable { .. },
-                ..
-            } => Some((row, recourse)),
-            Proof::Unproven { .. } | Proof::Structural(_) => None,
-        })
-        .collect();
-    let (from, to) = (height(second), height(first));
-    assert_eq!(
-        named.iter().map(|(_, r)| *r).collect::<Vec<_>>(),
-        [coincide::Recourse::OneVariable { from, to }],
-        "the tops alone, the second height to read the first: {named:?}"
-    );
-    let (row, _) = &named[0];
-    // An unnamed variable is said by its id, and named before a second
-    // slot reads it.
-    let edit = format!(
-        "name #{} and make the slot reading #{} read it",
-        to.0, from.0
-    );
-    let findings: Vec<String> = unproven(&cd.doc, &ev)
-        .iter()
-        .filter(|f| {
-            matches!(&f.evidence, CheckEvidence::UnprovenCoincidence { row: r, .. } if **r == *row)
-        })
-        .map(ToString::to_string)
-        .collect();
-    assert!(
-        findings.len() == 1 && findings[0].contains(&edit),
-        "the tops' finding names the edit {edit:?}: {findings:?}"
-    );
-    let (doc, _) = crate::fixture::step(
-        cd.doc.clone(),
-        editor_core::DocEdit::RenameVar {
-            var: to.into(),
-            name: Some(editor_core::VarName::new("cube").expect("a name")),
-        },
-    );
+    let (h0, h1) = (height(first), height(second));
+    let rename = |doc: ProfileDoc, var: editor_core::VarId, name: &str| {
+        crate::fixture::step(
+            doc,
+            editor_core::DocEdit::RenameVar {
+                var: var.into(),
+                name: Some(editor_core::VarName::new(name).expect("a name")),
+            },
+        )
+        .0
+    };
+    // The rows the door names a variable edit for, and the finding each
+    // draws, said with the document's names.
+    let edits = |doc: &ProfileDoc| {
+        let ev = run(doc);
+        let rows: Vec<(NamedCoincidence, coincide::Recourse)> = proved_rows(doc, &ev)
+            .into_iter()
+            .flat_map(|(_, rows, proofs)| rows.into_iter().zip(proofs))
+            .filter_map(|(row, proof)| match proof {
+                Proof::Unproven {
+                    recourse: recourse @ coincide::Recourse::OneVariable { .. },
+                    ..
+                } => Some((row, recourse)),
+                Proof::Unproven { .. } | Proof::Structural(_) => None,
+            })
+            .collect();
+        let findings: Vec<String> = unproven(doc, &ev)
+            .iter()
+            .filter(|f| {
+                matches!(&f.evidence, CheckEvidence::UnprovenCoincidence { row, .. }
+                    if rows.iter().any(|(r, _)| **row == *r))
+            })
+            .map(|f| {
+                editor_core::Said(f, editor_core::Speaker::of(doc))
+                    .sentence()
+                    .to_string()
+            })
+            .collect();
+        (rows, findings)
+    };
+    let one = |from, to, to_named| coincide::Recourse::OneVariable { from, to, to_named };
+    let cases = [
+        (
+            "neither named",
+            cd.doc.clone(),
+            one(h1, h0, false),
+            format!("name #{} and make the slot reading #{} read it", h0.0, h1.0),
+        ),
+        (
+            "the first named",
+            rename(cd.doc.clone(), h0, "cube"),
+            one(h1, h0, true),
+            format!("Recourse: make the slot reading #{} read cube", h1.0),
+        ),
+        (
+            "the second named alone",
+            rename(cd.doc.clone(), h1, "top"),
+            one(h0, h1, true),
+            format!("Recourse: make the slot reading #{} read top", h0.0),
+        ),
+    ];
+    let mut tops = None;
+    for (case, doc, want, edit) in cases {
+        let (rows, findings) = edits(&doc);
+        assert_eq!(
+            rows.iter().map(|(_, r)| *r).collect::<Vec<_>>(),
+            [want],
+            "{case}: the tops alone name the edit: {rows:?}"
+        );
+        assert!(
+            findings.len() == 1 && findings[0].contains(&edit),
+            "{case}: the tops' finding says {edit:?}: {findings:?}"
+        );
+        tops = Some(rows[0].0.clone());
+    }
+    let tops_row = tops.expect("three cases");
+    let doc = rename(cd.doc.clone(), h0, "cube");
     let (doc, _) = crate::fixture::step(
         doc,
         editor_core::DocEdit::SetParam {
             node: second,
             slot: editor_core::SlotId::Distance,
-            value: Formula::var(to, editor_core::Dimension::Length).into(),
+            value: Formula::var(h0, editor_core::Dimension::Length).into(),
             fresh: Vec::new(),
         },
     );
     let ev = run(&doc);
-    let tops: Vec<Proof> = proved_rows(&doc, &ev)
+    let proofs: Vec<Proof> = proved_rows(&doc, &ev)
         .into_iter()
         .flat_map(|(_, rows, proofs)| rows.into_iter().zip(proofs))
-        .filter(|(r, _)| r.cells == row.cells && r.relation == row.relation)
+        .filter(|(r, _)| r.cells == tops_row.cells && r.relation == tops_row.relation)
         .map(|(_, proof)| proof)
         .collect();
     assert!(
-        matches!(tops[..], [Proof::Structural(_)]),
-        "one height read twice proves the tops: {tops:?}"
+        matches!(proofs[..], [Proof::Structural(_)]),
+        "the edit applied: one height read twice proves the tops: {proofs:?}"
     );
 }
 
@@ -2006,8 +2046,8 @@ fn census_the_door_per_row_over_the_corpus() {
 }
 
 /// **A proof in the census's words**: the rung that proved it, or
-/// `unproven/<replay>/<recourse>`.
-fn proof_words(proof: &Proof) -> String {
+/// `unproven/<replay>/<recourse>`, a variable edit by its kind alone.
+pub(crate) fn proof_words(proof: &Proof) -> String {
     match proof {
         Proof::Structural(rung) => format!("{rung:?}"),
         Proof::Unproven {
@@ -3038,8 +3078,7 @@ fn pin_in_bore_cannot_be_looked_at(cd: &crate::corpus::CorpusDoc) {
 /// make the three outputs one: the door reads each wall pair's axes as
 /// one, `housing.axis` read twice. Each wall's radius is its own literal
 /// coordinate, so its own symbol, and the row is unproven at its radius,
-/// which the finding names, with the edit that reads one coordinate for
-/// both. [`shaft_and_bearing::one_radius`] reads one
+/// which the finding names. [`shaft_and_bearing::one_radius`] reads one
 /// `bore` for the three radii, and its two wall rows are proven by the
 /// carrier verdict, the axes as the mates state them; the seams on the
 /// walls then prove too.
@@ -3054,7 +3093,7 @@ fn two_copies_on_one_axis_glue_their_walls_on_one_axis() {
     use coincide::{Axes, Component};
     let cd = crate::corpus::shaft_and_bearing::document();
     let (rows, lines) = door_lines(&cd);
-    let walls = "SameOpposite CarrierLadder unproven/Numeric/OneVariable";
+    let walls = "SameOpposite CarrierLadder unproven/Numeric/OneConstruction";
     let on = "OnCarrier VertexFusion unproven/Numeric/OneConstruction";
     let meet = "Meet VertexFusion unproven/Numeric/OneConstruction";
     assert_eq!(
@@ -3139,9 +3178,8 @@ fn two_copies_on_one_axis_glue_their_walls_on_one_axis() {
 /// shoulder on the socket's floor and the body's top, are unproven, as
 /// is every rim the fusion decides. The socket and the spigot are one
 /// axis (two bands of the revolve, about its `axis` output, which the
-/// copy's mate reads twice); their radii are two literal coordinates
-/// typed equal, so the wall row is unproven at its radius and names the
-/// edit that reads one for both.
+/// copy's mate reads twice); their radii are two literal coordinates,
+/// so the wall row is unproven at its radius.
 ///
 /// Red if the scene's rows change in kind, site or proof, or the wall
 /// row's axes stop reading as one.
@@ -3151,7 +3189,7 @@ fn a_bushing_stacked_on_its_own_axis_glues_its_walls() {
     let (rows, lines) = door_lines(&cd);
     let bores = "SameOriented CarrierLadder CarrierVerdict";
     let rest = "SameOpposite PlaneLadder unproven/Numeric/OneConstruction";
-    let walls = "SameOpposite CarrierLadder unproven/Numeric/OneVariable";
+    let walls = "SameOpposite CarrierLadder unproven/Numeric/OneConstruction";
     let on = "OnCarrier VertexFusion unproven/Numeric/OneConstruction";
     let mut want = vec![bores, rest, walls, rest, bores];
     want.extend([on; 8]);
@@ -3531,8 +3569,7 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
 /// top, every row unproven. The two axes are one line in the symbols,
 /// each revolve's own `axis` output; each radius is a literal coordinate
 /// less `ax`, its own symbol, so the bores and the walls are left at the
-/// radius, each naming the edit that reads one of its two coordinates,
-/// typed equal, for both.
+/// radius.
 ///
 /// Red if the scene's rows change in kind, site or proof, or the walls'
 /// residual stops naming the radius.
@@ -3540,7 +3577,7 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
 fn two_revolves_reading_one_axis_glue_unproven() {
     let cd = crate::corpus::revolves_on_one_axis::document();
     let (_, lines) = door_lines(&cd);
-    let carrier = "SameOriented CarrierLadder unproven/Numeric/OneVariable";
+    let carrier = "SameOriented CarrierLadder unproven/Numeric/OneConstruction";
     let on = "OnCarrier VertexFusion unproven/Numeric/OneConstruction";
     assert_eq!(
         lines,

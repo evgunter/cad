@@ -357,22 +357,27 @@ fn prove_row(
         .map(|()| Rung::MarginIdentity)
         .map_err(|why| {
             let (replay, recourse) = numeric(why);
-            let recourse = match recourse {
-                Recourse::OneConstruction => one_variable(doc, replayed.margin).unwrap_or(recourse),
-                recourse => recourse,
+            // Where a carrier component is left, its own words give the
+            // whole edit (a revolved wall's two ends among them), and the
+            // deciding margin is not the row's whole residual.
+            let recourse = match (recourse, component) {
+                (Recourse::OneConstruction, None) => {
+                    one_variable(doc, replayed.margin).unwrap_or(recourse)
+                }
+                (recourse, _) => recourse,
             };
             ((replay, recourse), component)
         }))
 }
 
-/// **The variable edit a deciding margin names** (the recourse's first
-/// form): where its form is a constant times the difference of two
-/// symbols ([`deferred::difference_of_two_symbols`]), each a free
-/// variable of `doc` ([`crate::analysis::symbol_in`]), the two of one
-/// kind, the slot reading the one declared later reads the other. Their
-/// values are equal: each binds its value plus its symbol
-/// ([`crate::analysis::var_env_symbolic`]), so the two values cancelled
-/// in the form. `None` for any other margin.
+/// **The variable edit a deciding margin names**: where its form is a
+/// constant times the difference of two symbols
+/// ([`deferred::difference_of_two_symbols`]), each a free variable of
+/// `doc` ([`crate::analysis::symbol_in`]), the two of one kind, the slot
+/// reading one reads the other: the named one where one of the two is
+/// named, else the one declared first. Their values are equal: each
+/// binds its value plus its symbol ([`crate::analysis::var_env_symbolic`]),
+/// so the two values cancelled in the form. `None` for any other margin.
 fn one_variable(
     doc: &crate::doc::Doc<ProfileProgram>,
     margin: geom_core::MarginDiag,
@@ -389,14 +394,19 @@ fn one_variable(
     if kind(a)? != kind(b)? {
         return None;
     }
-    let declared = doc.var_ids();
-    let place = |v| declared.iter().position(|&held| held == v);
-    let (from, to) = if place(a)? < place(b)? {
-        (b, a)
-    } else {
-        (a, b)
+    let named = |v| doc.var_name(v).is_some();
+    // `VarId`s order by their mint ordinal: declaration order.
+    let (from, to) = match (named(a), named(b)) {
+        (false, true) => (a, b),
+        (true, false) => (b, a),
+        _ if a < b => (b, a),
+        _ => (a, b),
     };
-    Some(Recourse::OneVariable { from, to })
+    Some(Recourse::OneVariable {
+        from,
+        to,
+        to_named: named(to),
+    })
 }
 
 /// The name a traced sweep's heading off its traced face's axis is

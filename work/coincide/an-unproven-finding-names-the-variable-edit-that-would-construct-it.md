@@ -30,8 +30,21 @@ Where no such edit exists (imported geometry with fixed numbers, a value inside 
 One case of the search is built: a residual that is a constant times
 the difference of two free variables of one kind and equal value (or
 its absolute value) recourses `coincide::Recourse::OneVariable { from,
-to }`, "make the slot reading `from` read `to`", naming `to` first
-where it is anonymous. The viewer does not yet offer it as a one-click
-edit (its coincidence offer is the assertion's `Commit` alone,
-`crates/viewer/src/recourse.rs`), and every other residual is still
-the open question here.
+to, to_named }`, "make the slot reading `from` read `to`", where `to`
+is the named one of the two if exactly one is named, else the one
+declared first, and is named first where it is anonymous. It is not
+offered where a cylinder component is left (a revolved wall's two
+ends are two values the deciding margin does not read; the component's
+own words give the edit). The viewer does not yet offer it as a
+one-click edit (its coincidence offer is the assertion's `Commit`
+alone, `crates/viewer/src/recourse.rs`), and every other residual is
+still the open question here.
+
+Two shapes the built case says no single slot edit for, which a viewer
+offer has to answer:
+- both variables named, and `from` read by several slots: "the slot
+  reading `from`" is each of them, and the edit that makes them one is
+  every reader of `from` reading `to` (or `from` defined as `to`);
+- `from` read by no slot, only through another variable's definition
+  (`c = from + 0 mm`, `c` read by the slot): there is no slot reading
+  `from` to edit, and the edit is to the definition.

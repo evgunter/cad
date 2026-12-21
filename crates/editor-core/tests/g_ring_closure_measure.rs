@@ -593,16 +593,7 @@ fn flush_tops_on_one_long_span(terms: usize, sloped: bool) -> Vec<String> {
     rows.iter()
         .zip(&proofs[0])
         .map(|(row, proof)| {
-            let proof = match proof {
-                editor_core::Proof::Structural(rung) => format!("{rung:?}"),
-                editor_core::Proof::Unproven {
-                    residual,
-                    recourse: editor_core::coincide::Recourse::OneVariable { .. },
-                } => format!("unproven/{:?}/OneVariable", residual.replay),
-                editor_core::Proof::Unproven { residual, recourse } => {
-                    format!("unproven/{:?}/{recourse:?}", residual.replay)
-                }
-            };
+            let proof = crate::coincidence_door::proof_words(proof);
             format!("{:?} {:?} {proof}", row.relation, row.site)
         })
         .collect()

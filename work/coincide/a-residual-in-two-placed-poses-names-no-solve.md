@@ -59,13 +59,24 @@ solve.
   that would state the pair, as the axis reading already does for two
   axes (`checks.rs`, `Component::Axis`: "Edit, for the axis: mate X's
   axis onto Y"), extended to a plane pair (a rest or a flush mate of
-  one copy's face onto the other's).
+  one copy's face onto the other's). Its cost: reading the cells, not
+  the form, it fires wherever two placed copies meet, whatever their
+  residual says. `blocks_on_one_floor`'s tops are two such cells (two
+  rests), and their residual is `|h₀ − h₁|`, two heights, which no
+  mate between the copies makes one: `OneVariable` is the right
+  recourse there, and B would have to yield to it or name the wrong
+  edit.
 - **C.** Retire the clause as superseded by stage 3: the door reads
   what the mates state (`[placement.placement]`), and a placed pair
   with no statement is one the user states by a mate, which the axis
   edit already names where it can; any other placed residual recourses
   one construction or the assertion.
 
-B is the narrowest build, reads no form, and has a precedent on the
-door's own ground; C changes what the ratified paragraph decides, so
-it is Ev's.
+A and B each also decide what "two placed poses" means (A: by the
+symbols the form holds, B: by the maps the cells were read through),
+which the ratified paragraph does not say, and C decides that it means
+nothing to build. So the whole question, not only C, goes to the
+designer pair and then Ev. B is the narrowest build and has a precedent
+on the door's own ground, at the cost above; A reads the residual the
+recourse is about, at the cost of a symbol-to-coordinate map; C changes
+what the ratified paragraph decides.
