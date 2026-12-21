@@ -69,3 +69,16 @@
   - The PR body must be re-worded.
 - **R1 delta check** dispatched at 02:45Z to `session_018u3gVHoWcHMJ7LAGespGtW`, on `3c27c4b997`.
 - Hosted CI at `3c27c4b997` is red, with E0560 `origin_edge` on the merge ref. PR 9652, merged to main at 01:46Z, adds `Presented` constructions under the old field name, which this branch renames to `origin`. Commented on the PR (7899929023). The fix, merging main with the rename, waits until R1's delta check reports.
+- **R1 delta**, recorded verbatim in `PR-moving-corner-anchored/R1-delta.md`. **CLOSED** on `3c27c4b997`.
+  - No MAJOR or MINOR is left.
+  - R6–R11 are red on committed rows.
+  - The slot rows reach 12 composed reads per pose with real Identity pins and held residuals, and the check-3 row is the must-refuse guard.
+  - At the gate profile the slot rows take 0.153–0.173 s.
+  - R1 corrects its round-1 timings: they were taken at opt 0. `a_straight_corner…` takes 0.055 s at the gate profile.
+  - NOTEs:
+    - n1: S6 and D1 are equivalent mutants;
+    - n2: the read's distance leaves `mod incidence` transiently at a dual, and no record holds it;
+    - n3: `Recorded::stated` is still `T: Real` behind `test-support`;
+    - n4: the mutant re-runs;
+    - n5: the rows file's name.
+  - The PR body is stale.
