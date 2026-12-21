@@ -24,19 +24,18 @@ It is not PR 9557's routing of a vertex-only pair
 (`a-pair-sharing-a-vertex-alone-routed-to-the-certificate-cannot-be-told-a-touch-away-from-it`):
 with the gate's routing condition put back on the merge it is still red.
 
-**First suspect, the merge's own resolution.** Main's dual pair
-(`crates/topo/src/over_base.rs`) holds a finished body at the base scalar
-beside the dual body. The gate's `FinishedBody::operand` and
-`LeafBody::operand` (a finished arrival's embedding facts, whose solids the
-gate asks none of the pairs of) were answered `None` at the pair, and the
-copy's `Arrivals.whole` left empty, so the base's gate asks every pair of a
-dual's arrivals, where at `f64` it would carry a finished arrival whole. A
-fillet at a dual grafts finished arrivals, so the gate now asks the pair at
-`20v1` that the `f64` lane carries. Untested.
+**Not the dual's `operand: None` either** (tested 2026-12-21). The `f64`
+twin of the same fillet,
+`sweep::all m5_pr12_fix_pass::f4_an_oblique_trihedron_builds_and_passes_tier_3`
+(slow set, `crates/sweep/tests/m5_pr12_fix_pass.rs:231`), is refused the
+same way on the merge, locally at dev in 37 s: `Uncertified { 7v1, 14v7,
+Vertex(20v1), Departure }`. The `f64` lane never reaches `OverBase`, so the
+merge's `operand: None` at a dual is not the cause. Both refuse a pair of
+faces sharing the vertex `20v1` alone, at the fillet's corner. Whether the
+`f64` twin is green on the gate tip was not run.
 
 ## Fix
 
-Run the fillet at `f64` on the merge: if it builds there, the dual's
-`operand: None` is the cause, and the pair wants the base's operand carried
-across (a design of the dual's embedding facts) or the gate's departure
-reading to certify `7v1 × 14v7` at `20v1`.
+Read the departure at `7v1 × 14v7` beside `20v1` on the `f64` twin, the
+cheaper of the two: which arm refuses it, and what of main's merged since
+2026-12-17 it reads differently from the gate's.
