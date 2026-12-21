@@ -525,9 +525,9 @@ pub(crate) fn enclosed_winding_with<T: geom_core::Certifies>(
 /// perimeter: a planar cycle's enclosed bulges here, and a spline face's
 /// loops in its chart (`crate::spline_trim::chart_side`), whose rungs
 /// are its curved pieces' halvings.
-pub(crate) fn winding_refined<E>(
-    rungs: &[usize],
-    mut margin: impl FnMut(usize) -> Result<Margin<geom_core::Interval>, E>,
+pub(crate) fn winding_refined<R: Copy, E>(
+    rungs: &[R],
+    mut margin: impl FnMut(R) -> Result<Margin<geom_core::Interval>, E>,
     band: geom_core::Band,
 ) -> Result<Result<Decided, Indeterminate>, E> {
     let Some((&finest, coarser)) = rungs.split_last() else {

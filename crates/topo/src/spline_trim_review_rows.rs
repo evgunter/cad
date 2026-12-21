@@ -105,13 +105,26 @@ fn true_width(s: &NurbsSurface<f64>, r: Rect) -> (f64, f64, f64) {
     (2.0 * area / length, area, length)
 }
 
-fn tiling(s: &NurbsSurface<f64>, window: Rect) -> Option<Tiling<f64>> {
-    Tiling::of(&super::bezier_cells(s).unwrap(), window)
+fn tiling(s: &NurbsSurface<f64>, window: Rect, periods: [Option<f64>; 2]) -> Tiling<f64> {
+    Tiling::of(&super::bezier_cells(s).unwrap(), window, periods).unwrap()
 }
 
 /// The rectangle `r` of `s`'s chart read at a band whose zero is `z`.
 fn read_at(s: &NurbsSurface<f64>, r: Rect, z: f64) -> Result<Sign, ChartSideUnread> {
-    super::chart_winding(rect_loop(r), tiling(s, r).unwrap(), band(z, z * 1.0001))
+    super::chart_winding(
+        rect_loop(r),
+        tiling(s, r, [None, None]),
+        band(z, z * 1.0001),
+    )
+}
+
+/// [`read_at`] on a chart closed in `u` with period `1`.
+fn read_closed_at(s: &NurbsSurface<f64>, r: Rect, z: f64) -> Result<Sign, ChartSideUnread> {
+    super::chart_winding(
+        rect_loop(r),
+        tiling(s, r, [Some(1.0), None]),
+        band(z, z * 1.0001),
+    )
 }
 
 const UNIT: Rect = Rect {
@@ -311,10 +324,6 @@ fn spiked_tube(leg: f64) -> NurbsSurface<f64> {
 /// along `u` over an area element of a thousandth of that. The tiles
 /// cover `[0.5, 1]`, isometric.
 #[test]
-#[ignore = "red at 891a4f3e68 (PR 9698): the sups are read over the tiles alone, so the length of \
-            the boundary past the cells is metered at the covered tiles' speeds; at leg 200 the \
-            chart reads a side at a band of 0.0035, its true width, and up to 0.277. \
-            Run: cargo test -p topo --lib -- --ignored a_window_past_a_closed_charts_cells_reads_under_its_true_width"]
 fn a_window_past_a_closed_charts_cells_reads_under_its_true_width() {
     for leg in [1.0, 20.0, 200.0] {
         let s = spiked_tube(leg);
@@ -324,7 +333,7 @@ fn a_window_past_a_closed_charts_cells_reads_under_its_true_width() {
         };
         let (truth, area, length) = true_width(&s, r);
         assert_ne!(
-            read_at(&s, r, truth * 1.01),
+            read_closed_at(&s, r, truth * 1.01),
             Ok(Sign::Positive),
             "leg {leg}: a side past its width {truth} (A_m {area}, P_m {length})"
         );
@@ -332,11 +341,7 @@ fn a_window_past_a_closed_charts_cells_reads_under_its_true_width() {
 }
 
 fn tile(area: f64, element: f64, sup: f64) -> super::Tile {
-    super::Tile {
-        area: Interval::from_f64(area),
-        element,
-        sup: [sup, sup],
-    }
+    super::Tile::anywhere(area, element, [sup, sup])
 }
 
 fn band(zero: f64, escalate: f64) -> geom_core::Band {
@@ -396,24 +401,67 @@ fn dome() -> NurbsSurface<f64> {
     surface((1, 2), (1, 2), &grid, None)
 }
 
-/// **The window no tile covers is held back at `Interval` as at `f64`.**
-/// The dome on `[0, 1]²` read over `[−0.5, 1] x [0, 1]` at the enclosure
-/// scalar: half the window is past the cells.
+/// **The window no tile covers is held back, at `Interval` as at
+/// `f64`, and read so.** The dome on `[0, 1]²` read over
+/// `[−0.5, 1] x [0, 1]`: its tiles hold the unit square, and the half of
+/// the window left of it, past the domain on a channel the chart is not
+/// closed in, is uncovered. Read through a reading, the unit square
+/// there holds back the uncovered half.
 ///
-/// *Red under* the uncovered area dropped at `Interval` alone.
+/// *Red under* the uncovered area dropped (at `Interval` alone, or at
+/// both), or read as the whole window.
 #[test]
 fn a_window_past_the_cells_holds_back_what_no_tile_covers_at_interval() {
-    let chart = dome().fixture_at(Interval::from_f64);
-    let cells = super::bezier_cells(&chart).unwrap();
     let window = Rect {
         u: (-0.5, 1.0),
         v: (0.0, 1.0),
     };
-    let tiling = Tiling::of(&cells, window).unwrap();
-    assert!(
-        (0.5..0.5 + 1e-12).contains(&tiling.uncovered),
-        "the rest of the window: {}",
-        tiling.uncovered
+    let check = |scalar: &str, uncovered: f64, held: f64| {
+        assert!(
+            (held - 1.0).abs() < 1e-12,
+            "{scalar}: the tiles hold the chart: {held}"
+        );
+        assert!(
+            (0.5..0.5 + 1e-12).contains(&uncovered),
+            "{scalar}: the rest of the window: {uncovered}"
+        );
+    };
+    let held = |t: &[super::Tile]| t.iter().map(|t| t.area.hi()).sum::<f64>();
+    let at_f64 = Tiling::of(&super::bezier_cells(&dome()).unwrap(), window, [None, None]).unwrap();
+    check("f64", at_f64.uncovered, held(&at_f64.read_tiles()));
+    let chart = dome().fixture_at(Interval::from_f64);
+    let cells = super::bezier_cells(&chart).unwrap();
+    let tiling = Tiling::of(&cells, window, [None, None]).unwrap();
+    check("Interval", tiling.uncovered, held(&tiling.read_tiles()));
+    // Through a reading: over `[0, 1]²` alone the unit square's margin is
+    // a point `m`; over the wider window the uncovered half is held back,
+    // `m·(1 ± 0.5)`, so at a band of `0.7·m` it is undecided.
+    let over = |w: Rect| {
+        move |z: f64| {
+            let tiling = Tiling::of(&super::bezier_cells(&dome()).unwrap(), w, [None, None]);
+            super::chart_winding(rect_loop(UNIT), tiling.unwrap(), band(z, z * 1.0001))
+        }
+    };
+    let (mut lo, mut hi) = (1e-6, 2.0);
+    for _ in 0..40 {
+        let mid = 0.5 * (lo + hi);
+        if over(UNIT)(mid) == Ok(Sign::Positive) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    assert_eq!(
+        over(UNIT)(0.7 * lo),
+        Ok(Sign::Positive),
+        "over the domain, at {}",
+        0.7 * lo
+    );
+    assert_eq!(
+        over(window)(0.7 * lo),
+        Err(ChartSideUnread::Undecided),
+        "over the wider window, at {}",
+        0.7 * lo
     );
 }
 
@@ -462,7 +510,7 @@ fn an_interval_tile_is_read_at_its_elements_floor_and_its_speeds_ceilings() {
             .collect();
         super::chart_winding(
             chain,
-            Tiling::of(&cells, UNIT).unwrap(),
+            Tiling::of(&cells, UNIT, [None, None]).unwrap(),
             band(z, z * (1.0 + part / 16.0)),
         )
     };

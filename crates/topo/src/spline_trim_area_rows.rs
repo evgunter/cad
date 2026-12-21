@@ -7,7 +7,7 @@
 
 use super::{ChartSideUnread, Node, Piece};
 use crate::pcurves::SplineTrimGap;
-use geom_core::{Bounds, Decide, Interval, Real, Sign};
+use geom_core::{Decide, Interval, Real, Sign};
 
 /// The node at `(u, v)` with weight `w`, in homogeneous form.
 fn node<S: Decide<Value = S>>(u: f64, v: f64, w: f64) -> Node<S> {
@@ -39,9 +39,11 @@ fn reversed<S: Decide<Value = S>>(chain: Vec<Piece<S>>) -> Vec<Piece<S>> {
 /// [`super::chart_winding`] on a chart whose unit is a metre, at the
 /// witness band.
 fn signed_area_sign<S: Decide<Value = S>>(chain: Vec<Piece<S>>) -> Result<Sign, ChartSideUnread> {
+    // A chain with no box reads none before the tiles are asked.
+    let window = super::Trim::reach_of(&chain).unwrap_or(super::Rect::point(0.0, 0.0));
     super::chart_winding(
         chain,
-        super::Tiling::isometric(),
+        super::Tiling::isometric(window),
         geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
     )
 }
@@ -49,11 +51,7 @@ fn signed_area_sign<S: Decide<Value = S>>(chain: Vec<Piece<S>>) -> Result<Sign, 
 /// A tile of chart area `area` whose area element is at least `element`,
 /// on an isometric chart's speeds.
 fn tile(area: f64, element: f64) -> super::Tile {
-    super::Tile {
-        area: Interval::from_f64(area),
-        element,
-        sup: [1.0, 1.0],
-    }
+    super::Tile::anywhere(area, element, [1.0, 1.0])
 }
 
 const SQUARE: [[f64; 2]; 4] = [[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]];
@@ -486,36 +484,6 @@ fn a_tile_with_a_small_element_holds_back_only_its_own_area() {
     );
 }
 
-/// **A window past the chart's cells is tiled where the cells are, and
-/// the rest is held back.** The domed cube's top on `[0, 1]²` read over
-/// the window `[−0.5, 1] x [0, 1]`: its tiles hold the unit square, and
-/// the half of the window left of it is uncovered.
-///
-/// *Breaks if* the uncovered part is read as zero, or as the whole
-/// window.
-#[test]
-fn a_window_past_the_charts_cells_holds_back_what_no_tile_covers() {
-    let (body, top) = cube_with_top_over(1.0);
-    let surface = body.face_surface(top).unwrap();
-    let chart = surface.spline_chart().unwrap();
-    let cells = super::bezier_cells(&chart.value_view()).unwrap();
-    let window = super::Rect {
-        u: (-0.5, 1.0),
-        v: (0.0, 1.0),
-    };
-    let tiling = super::Tiling::of(&cells, window).unwrap();
-    let held: f64 = tiling.read.iter().map(|t| t.area.hi()).sum();
-    assert!(
-        (held - 1.0).abs() < 1e-12,
-        "the tiles hold the chart: {held}"
-    );
-    assert!(
-        (0.5..0.5 + 1e-12).contains(&tiling.uncovered),
-        "the rest of the window: {}",
-        tiling.uncovered
-    );
-}
-
 /// **The floor's element is the level its hold-back was taken at.** The
 /// unit square over a tile of nine tenths reading an element of `0.5`
 /// and a tenth reading `1`. The floor at `t = 0.5` holds nothing back:
@@ -637,7 +605,7 @@ fn an_enclosures_tile_reads_its_elements_floor_and_its_speeds_ceilings() {
     let read = |zero: f64| {
         super::chart_winding(
             square(),
-            super::Tiling::of(&cells, window).unwrap(),
+            super::Tiling::of(&cells, window, [None, None]).unwrap(),
             geom_core::Band::new(zero, zero * 1.0001).unwrap(),
         )
     };
@@ -697,9 +665,9 @@ fn a_one_cell_wall_with_a_collapsed_side_reads_its_side_off_its_quartered_tiles(
         u: (0.0, 1.0),
         v: (0.0, 1.0),
     };
-    let tiling = || super::Tiling::of(&cells, window).unwrap();
+    let tiling = || super::Tiling::of(&cells, window, [None, None]).unwrap();
     assert!(
-        tiling().read.is_empty() && tiling().unread.len() == 1,
+        tiling().read_tiles().is_empty() && tiling().unread_tiles().len() == 1,
         "the one tile holds the apex"
     );
     let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
@@ -731,11 +699,6 @@ fn a_one_cell_wall_with_a_collapsed_side_reads_its_side_off_its_quartered_tiles(
 /// (`|S_u| ≤ 11` there, against `2·10⁴` past the seam): the reading
 /// decides a side up to a band of `0.076`.
 #[test]
-#[ignore = "red at PR 9698's head 891a4f3e68: the speeds are read over the tiles alone, so the \
-            boundary past a closed chart's seam is bounded by no speed and the face reads \
-            `Positive` at a band ten times its width. \
-            Run: cargo nextest run -p topo --run-ignored only -E \
-            'test(=spline_trim::area_rows::a_window_past_a_closed_charts_seam_reads_no_width_its_boundary_does_not_have)'"]
 fn a_window_past_a_closed_charts_seam_reads_no_width_its_boundary_does_not_have() {
     use geom_core::spline::KnotVector;
     let ring = [
@@ -777,7 +740,7 @@ fn a_window_past_a_closed_charts_seam_reads_no_width_its_boundary_does_not_have(
     };
     let read = super::chart_winding(
         polygon::<f64>(&[[0.4, 0.0], [1.3, 0.0], [1.3, 1.0], [0.4, 1.0]]),
-        super::Tiling::of(&cells, window).unwrap(),
+        super::Tiling::of(&cells, window, [None, None]).unwrap(),
         geom_core::Band::new(0.01, 0.0101).unwrap(),
     );
     assert!(
