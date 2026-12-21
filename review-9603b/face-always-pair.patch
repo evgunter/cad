@@ -1,0 +1,17 @@
+diff --git a/crates/topo/src/boolean/join.rs b/crates/topo/src/boolean/join.rs
+index be9a24fc66d..4b1f7d7bb01 100644
+--- a/crates/topo/src/boolean/join.rs
++++ b/crates/topo/src/boolean/join.rs
+@@ -2872,10 +2872,8 @@ fn line_pair_at_the_face<T: crate::props::AtRestPolicy>(
+     else {
+         return false;
+     };
+-    matches!(
+-        geom_brep::plane_cone_section(plane, cone, &reach, band),
+-        Ok(geom_brep::PlaneConeSection::ApexLinePair { .. })
+-    )
++    let _ = geom_brep::plane_cone_section(plane, cone, &reach, band);
++    true
+ }
+ 
+ /// **The germ's own loop** of its pair's section

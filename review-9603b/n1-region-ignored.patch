@@ -1,0 +1,22 @@
+diff --git a/crates/geom-brep/src/pair_section/plane_cone.rs b/crates/geom-brep/src/pair_section/plane_cone.rs
+index 8be1a9a9609..e108e87034c 100644
+--- a/crates/geom-brep/src/pair_section/plane_cone.rs
++++ b/crates/geom-brep/src/pair_section/plane_cone.rs
+@@ -221,7 +221,7 @@ pub(super) fn plane_cone<T: Decide>(
+     let components: Vec<SectionComponent<T>> = match &pose.section {
+         PlaneConeSection::TiltedEllipse(c) | PlaneConeSection::AxisNormalCircle(c) => {
+             (placement(Occupant::ball(closed_form_ball(c)), region, band)
+-                != RegionPlacement::Outside)
++                != RegionPlacement::Outside || true)
+                 .then(|| {
+                     SectionComponent::closed_form(
+                         ComponentShape::Loop,
+@@ -257,7 +257,7 @@ pub(super) fn plane_cone<T: Decide>(
+         )
+         .into_iter()
+         .collect(),
+-        PlaneConeSection::ApexPoint(at) => held(*at)
++        PlaneConeSection::ApexPoint(at) => (held(*at) || true)
+             .then(|| {
+                 SectionComponent::closed_form(
+                     ComponentShape::Point,
