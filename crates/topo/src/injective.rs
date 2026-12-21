@@ -252,6 +252,20 @@
 //! ([`read_apart`]'s argument), and a corner at a vertex the separator
 //! does not list is read nowhere, however near it lies.
 //!
+//! **The sliver past a corner's unspelled rim.** A plane face's two-line
+//! corner is presented as a frame whose rims are chords from the spelled
+//! vertex to each edge's far end (`two_edges`), so the face's part may lie
+//! past a rim not spelled from its edge by a wedge `r` wide at the vertex,
+//! `r` that edge's end's distance from the spelled vertex, tapering to
+//! nothing at the far end. Past `s = (|ψ(c)| + r)/sin α` from the vertex,
+//! `α` the lesser departure sine read at the corner, the wedge is on the
+//! face's side by the corner's first-order sign. Within it, a point of
+//! the wedge may lie past the separator by up to `|ψ(c)| + r`: two
+//! residuals, each decided at the band, conceded together near the
+//! vertex. The value read of a corner carries the same sliver, from
+//! before the corner was read in parts
+//! (`work/embed/the-two-edge-frame-concedes-an-unstated-sliver-past-its-second-rim.md`).
+//!
 //! The graph separator at a vertex the pair shares alone ([`graphs_of`])
 //! lists that vertex, the end of the arc it is built over, and reads a
 //! corner there the same way, by value. Its `ψ` has no closed form, so
@@ -8582,10 +8596,8 @@ fn present_plane<'a>(
         // holds over the wedge past `s = (|ψ(c)| + r)/sin α` from the
         // vertex. Nearer, a point of it may lie past the separator by
         // `|ψ(c)| + r`: the corner's offset and the rim's miss, two
-        // residuals at one point, which the order-zero read does not
-        // compose as passes at the band. Neither is read today: the wedge
-        // is the concession the frame made before it was stated, and the
-        // row stays open on where its crossing is held.
+        // residuals at one point, conceded together near the vertex: the
+        // module docs, "The sliver past a corner's unspelled rim".
         let facts = b.facts.as_ref();
         let through = |r: &Rim| {
             let held = facts.and_then(|f| f.on_plane.get(&r.key));

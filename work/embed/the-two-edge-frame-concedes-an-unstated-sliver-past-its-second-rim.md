@@ -35,3 +35,11 @@ None of them states the sliver. The code's comment calls `o` "the vertex".
 3. Pin it with a row. A poke past a rim at the vertex end, within the residual, is held. A residual-wide poke at mid-rim is not held (designer B, round 6).
 
 The moving-corner build presents a vertex-alone corner at the stored vertex `P_F(v)`. There both rims are chords, each conceding its own edge's end residual. That build cites this row for item 2 and does not settle it alone. The sliver predates the fork, and S3 does not widen it.
+
+## Stated, and what stays open (2026-12-21)
+
+The moving-corner build (`embed/moving-corner-anchored`) states the sliver at `two_edges`, at each hold claim, and among the module's ε concessions (`crates/topo/src/injective.rs`, "The sliver past a corner's unspelled rim"). Where its crossing is conceded is (a): past `s = (|ψ(c)| + r)/sin α` from the vertex the corner's first-order sign holds over the wedge. Within that distance a wedge point may lie past the separator by up to `|ψ(c)| + r`, two residuals each decided at the band. A poke at the vertex end within the residual is pinned as held (`the_read_is_reached_through_the_presentation`). A residual-wide poke at mid-rim has no fixture: each rim is a chord to its own edge's far end, so a line edge's miss tapers to nothing there.
+
+Open:
+- Whether a vertex's concession should be held to one band, by (b) (the rim's `r` added to the corner's recorded sum, which at a point scalar is a pass at the band and so would undecide one-fact reads that settle today) or by another means.
+- The value read of a corner carries the same sliver, from before this unit.

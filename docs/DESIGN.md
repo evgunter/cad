@@ -1131,7 +1131,9 @@ tiers".
     band; or each part read by what already decided it, where a plane
     face's corner is spelled once from what its pair shares (a shared
     line edge's end, else the stored vertex) and a plane separator holds
-    that cell by its construction. Along the cell the offset is zero by
+    that cell by its construction. It is spelled so only where tier 3
+    holds both edges' end pins at the vertex, and otherwise from the end
+    of the first edge read, as before. Along the cell the offset is zero by
     the plane's construction. Off the face it is the cell's own error
     as tier 3 decided it, check 5 for the edge and check 3 for the
     vertex. The frame's part is zero at each member by the frame's type,
