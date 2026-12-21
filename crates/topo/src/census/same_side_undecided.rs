@@ -254,3 +254,63 @@ fn the_flush_doors_finding_is_held_once_and_nothing_else_is_dropped() {
     with_flush_findings(&mut census, vec![meeting(b, a), region.clone()]);
     assert_eq!(census, vec![meeting(a, b), arm_one, region]);
 }
+
+/// **Each cause the area reading meets is its own finding**
+/// ([`AreaUnread::of`], [`area_unread_finding`]): an escalation of the
+/// region door and an undecided faces' reading are one undecided
+/// meeting, with the pair's reason; a reading not built and a normal
+/// that does not read are each their own text, `MayOverlap`; any other
+/// region refusal is the door's own typed refusal. Red if the causes
+/// collapse into one text, or a kernel fault reads as the band's.
+#[test]
+fn each_cause_of_an_unread_area_is_its_own_finding() {
+    let (_body, pairs) = beside::<f64>(0.0, Tol::witness());
+    let (a, b) = pairs[0];
+    let band = Band::linear(Tol::witness()).expect("the witness band");
+    let escalated = ChartRegionError::Escalated(
+        decide(
+            "same_side_undecided_cause",
+            Margin::of(0.5 * band.escalate()),
+            band,
+        )
+        .expect_err("a margin inside the band escalates"),
+    );
+    let finding = |unread| {
+        let cause = AreaUnread::of(unread);
+        let reason = cause.reason(|| Undecidable::ThinInBand);
+        area_unread_finding(a, b, &cause, reason)
+    };
+    let undecidable = |what, reason| ValidationError::CensusUndecidable {
+        a: EntityId::Face(a),
+        b: EntityId::Face(b),
+        what,
+        reason,
+    };
+    for (unread, want) in [
+        (
+            SameSideUnread::Region(escalated),
+            undecidable(FLUSH_MEETING_UNDECIDED, Undecidable::ThinInBand),
+        ),
+        (
+            SameSideUnread::Interiors(InteriorsUnread::Undecided),
+            undecidable(FLUSH_MEETING_UNDECIDED, Undecidable::ThinInBand),
+        ),
+        (
+            SameSideUnread::Interiors(InteriorsUnread::Unbuilt),
+            undecidable(FLUSH_UNREAD, Undecidable::MayOverlap),
+        ),
+        (
+            SameSideUnread::Interiors(InteriorsUnread::NormalFault),
+            undecidable(FLUSH_NORMAL_FAULT, Undecidable::MayOverlap),
+        ),
+        (
+            SameSideUnread::Region(ChartRegionError::RayExhausted),
+            ValidationError::CensusUnsupported {
+                subject: CensusSubject::FacePair(a, b),
+                cause: CensusUnsupportedCause::ChartRegion(ChartRegionError::RayExhausted),
+            },
+        ),
+    ] {
+        assert_eq!(finding(unread), want);
+    }
+}

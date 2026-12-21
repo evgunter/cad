@@ -1337,22 +1337,8 @@ mod gate3_rows {
             &brick::<f64>((1.5, 2.5), (0.5, 1.5), (0.0, 2.0), tol),
         )
         .expect("the plug grafts beside the block");
-        let instance: std::collections::BTreeMap<topo::SolidKey, u32> =
-            body.solids().map(|(solid, _)| solid).zip(0..).collect();
-        let census = topo::record_at_rest(
-            &body,
-            &topo::ContactRecords::default(),
-            |records| {
-                topo::validate_pseudomanifold(&body, records, tol)
-                    .err()
-                    .unwrap_or_default()
-            },
-            &|solid| instance.get(&solid).copied(),
-        );
         let file = geom_core::FileCoincidence::new(tol.eps());
-        let Err(StepImportError::TierInvalid { errors, .. }) =
-            gate3_findings(&body, tol, &instance, census.rows, census.findings, file)
-        else {
+        let Err(StepImportError::TierInvalid { errors, .. }) = gate3(body, tol, file) else {
             panic!("the plug's undecided pairs refuse the gate");
         };
         let pairs: Vec<[topo::FaceKey; 2]> = errors
