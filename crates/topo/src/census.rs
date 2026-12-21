@@ -2245,6 +2245,8 @@ fn in_overlap_closure<T: geom_brep::ScalarLanes>(
     // carrier: a face whose carrier it is off does not hold it.
     let mut at = [FaceContainment::Out; 2];
     for (at, f) in at.iter_mut().zip([fx, fy]) {
+        // question-mark: not-a-search — both faces' placements are needed, and a refusal is
+        // pushed.
         *at = match placement(body, f, q, band, errors)? {
             CurvedPlacement::OffCarrier | CurvedPlacement::Trim(Some(FaceContainment::Out)) => {
                 return Some(false);

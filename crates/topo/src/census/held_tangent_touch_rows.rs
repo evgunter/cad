@@ -17,7 +17,9 @@ test_utils::gated_to![
 ];
 
 use super::*;
-use crate::test_support_fixtures::{CylFrame, brick, cyl_wall_sheet, set_sheet_sense};
+use crate::test_support_fixtures::{
+    CylFrame, FaceGeometry, cyl_wall_sheet, identity_map, prism_ops, set_sheet_sense,
+};
 
 /// The census's findings over the wall of radius `r` and the brick whose
 /// corner stands `gap` off the wall, radially, the pair recorded.
@@ -36,25 +38,23 @@ fn corner_off_a_tangent_wall(r: f64, gap: f64) -> Vec<ValidationError> {
         tol,
     );
     set_sheet_sense(&mut body, wall, geom_brep::FaceSense::ALONG, tol);
-    let block = brick::<f64>((r, 2.0 * r), (-0.3 * r, along), (0.0, r), tol);
-    let keys = crate::graft_disjoint_all_keyed(&mut body, &block).expect("the two are apart");
-    let side = block
-        .faces()
-        .find(|(_, f)| match block.get_surface(f.surface) {
-            Ok(geom::Surface::Plane { frame, .. }) => {
-                frame.axis().x.abs() > 0.5 && (frame.origin().x - r).abs() < 0.1 * r
-            }
-            _ => false,
-        })
-        .and_then(|(k, _)| keys.face(k))
-        .expect("the brick's face on the tangent plane");
-    let record: ContactRecords = [crate::Cited::new(
-        crate::Contact::new(&body, crate::Cell::Face(wall), crate::Cell::Face(side))
-            .expect("two faces of the body"),
-        crate::Cites::decided(0),
-    )]
-    .into_iter()
-    .collect();
+    let block = prism_ops(
+        &mut body,
+        &[
+            (r, -0.3 * r),
+            (2.0 * r, -0.3 * r),
+            (2.0 * r, along),
+            (r, along),
+        ],
+        (0.0, r),
+        identity_map,
+        FaceGeometry::Certified,
+        tol,
+    );
+    // The profile's last segment, on the tangent plane `x = r`.
+    let side = block.sides[3].face;
+    let record =
+        crate::test_support::records(&body, [(crate::Cell::Face(wall), crate::Cell::Face(side))]);
     census_and_certify(&body, &record, band, tol, None)
 }
 
