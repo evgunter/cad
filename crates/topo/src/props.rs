@@ -1614,7 +1614,17 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
     /// `names`.
     pub(crate) fn certify(&self, names: RoleNames, certified: RoleNames) -> Certified {
         if T::VOLUME_SIGN == VolumeSignRead::OwnSum {
-            return match read_sign(self.reading(), certified) {
+            // One check is one verdict at every scalar: a quadrature
+            // bracket is read as its hull, one value, as the re-derivation
+            // a scalar that rounds reads is.
+            let reading = match self.reading() {
+                SignReading::Bracket(e) => SignReading::exact(
+                    geom_core::SpanLocate::enclosure_hull(e.volume_lo, e.volume_hi),
+                    e.surface_area,
+                ),
+                exact @ SignReading::Exact { .. } => exact,
+            };
+            return match read_sign(reading, certified) {
                 RoleRead::Decided(role) => Certified::Role(role),
                 RoleRead::Unread(unread) if unread.poisoned() => Certified::Poisoned(unread),
                 // The sum is the certified value itself, so what holds
