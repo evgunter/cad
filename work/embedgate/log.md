@@ -765,3 +765,9 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - Agreed: no distance-based tell; the prototype is dropped.
   - Round 1 is out. B's round-1 reply: build A first, then B as an add-on (lean B).
   - Defect raised: the census's edge-on-face lane certifies an overlap without the edge–face record (census.rs:233-236, :4737-4760). To file.
+- 2026-12-21 15:50Z: fork 1 converged in two rounds. Proposal: after "An edge with no rest refuses", add that an edge which the census's own readings place in or along the other face is told `UnrecordedContact`, naming the edge and the face. The record must be the contact's own.
+  - `[ev]` PR 9737 is open to main, with its fork-log row; I'm subscribed.
+  - Prerequisite either way: wire the rest ask (main, `embed/rest-of-an-edge`).
+  - The gate lane is told: pin the four record_ties rows to any Err; the depth cap stands; correct the issue text.
+  - Filed CENSUSREAD P2 (PR 9736): the edge-on-face lane certifies an overlap without its record.
+  - Filed on the gate (PR 9738): the early-refusal row is reframed, and a P2 row says CollapsedChart's shared-edge and unread-chart refusals owe a proof of futility.
