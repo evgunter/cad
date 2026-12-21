@@ -21,11 +21,11 @@ use crate::test_support_fixtures::{
     CylFrame, FaceGeometry, cyl_wall_sheet, identity_map, prism_ops, set_sheet_sense,
 };
 
-/// The census's findings over the wall of radius `r` and the brick whose
-/// corner stands `gap` off the wall, radially, the pair recorded.
-fn corner_off_a_tangent_wall(r: f64, gap: f64) -> Vec<ValidationError> {
+/// The wall of radius `r` and the brick whose corner stands `gap` off the
+/// wall, radially, with the wall's face and the brick's on the tangent
+/// plane.
+fn a_corner_beside_a_tangent_wall(r: f64, gap: f64) -> (Body<f64>, FaceKey, FaceKey) {
     let tol = Tol::witness();
-    let band = Band::linear(tol).expect("the witness band");
     // The corner `(r, along)` is `r + gap` from the wall's axis, and the
     // wall ends on the ruling at the corner's own azimuth.
     let along = ((r + gap).powi(2) - r * r).sqrt();
@@ -52,7 +52,15 @@ fn corner_off_a_tangent_wall(r: f64, gap: f64) -> Vec<ValidationError> {
         tol,
     );
     // The profile's last segment, on the tangent plane `x = r`.
-    let side = block.sides[3].face;
+    (body, wall, block.sides[3].face)
+}
+
+/// The census's findings over [`a_corner_beside_a_tangent_wall`], the
+/// pair recorded.
+fn corner_off_a_tangent_wall(r: f64, gap: f64) -> Vec<ValidationError> {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let (body, wall, side) = a_corner_beside_a_tangent_wall(r, gap);
     let record =
         crate::test_support::records(&body, [(crate::Cell::Face(wall), crate::Cell::Face(side))]);
     census_and_certify(&body, &record, band, tol, None)
@@ -99,5 +107,30 @@ fn a_corner_at_the_escalate_edge_off_a_tangent_wall_escalates() {
             "a corner at the escalate edge",
             "the residual's excess over the gap is below rounding",
         );
+    }
+}
+
+/// **A point definitely off the wall is outside the tangent pair's
+/// closure**, on either side of the wall and in either face order, with
+/// nothing refused; the tangent line's own point is inside it. Asked of
+/// the reading itself: a census touch lies in band of a cell bounding
+/// each face, which the boundary pass reads before the carrier. Red (a
+/// panic) where the reading holds its point on the faces' carriers.
+#[test]
+fn a_point_definitely_off_a_tangent_wall_is_outside_the_closure() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let (r, clear) = (0.1, 3.0 * tol.k() * tol.eps());
+    let (body, wall, side) = a_corner_beside_a_tangent_wall(r, 0.01 * r);
+    let geo = snapshot(&body);
+    let cells = (EntityId::Face(wall), EntityId::Face(side));
+    for (off, want) in [(0.0, true), (clear, false), (-clear, false)] {
+        for pair in [(wall, side), (side, wall)] {
+            let q = Point3::new(r + off, 0.0, 0.5 * r);
+            let mut errors = Vec::new();
+            let got = in_overlap_closure(&body, &geo, pair, cells, q, band, &mut errors);
+            assert_eq!(got, Some(want), "off {off:e}, {pair:?}: {errors:?}");
+            assert!(errors.is_empty(), "off {off:e}, {pair:?}: {errors:?}");
+        }
     }
 }
