@@ -100,3 +100,7 @@ PR 9603's map, checked against the tree at `e270ca79ca`:
 
 Against main `a045fe24d0`, hosted probes with the slow set: every row red on the head is red on main the same way, and no other, at the default ε (`topo`, `sweep` and `geom-brep` in full), 1e-6 and 1e-12 (the touched rows: those the edge-lane-straight mutant turns red, and the join, carried-lane, plane × cone and `pair_section::` rows). Run ids on the PR and in `work/sectcone/log.md`.
 
+
+## Fix pass (2026-12-21, PR 9734's dual review)
+
+The edge lane's desync guard is restored in `germ_locus` and the foot cache holds each foot with its lane (`FootLane`); rows pin the heading's scale, an all-mutual conic round, the two rounds the half-turn ordered otherwise, a near-line straight germ and the antipode's half period. Filed from the review: `two-sites-on-one-conic-edge-give-pairs-of-one-chord-that-now-tie`, `a-conic-edge-reads-no-foot-on-a-tight-or-a-kilometre-ellipse`. Measured again on `093516bda7e` against main `ffbf7a45e42` at the default ε (`topo`, `sweep`, `geom-brep` whole), 1e-6 and 1e-12 (the touched rows): the same rows red on both, and no other (`work/sectcone/log.md`).
