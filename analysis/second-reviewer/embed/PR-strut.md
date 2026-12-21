@@ -100,3 +100,4 @@
 - After the delta, the orchestrator merged main (`056f57eddef`; textually clean, and topo and sweep tests build) and fixed R1's delta N1 and N2 in `de25323ffff` (docs only). The body rewrite and the row are drafting.
 - **Row** committed last at `f4147722fa`, after the body was rewritten to the branch at `de25323ffff`. It merges on `gate ok`.
 - `gate ok` was green at the row commit `f4147722fa` (02:4xZ), but the merge was refused for a conflict with main in `.config/nextest.toml`: both sides added comment blocks. Main merged, both kept, `59cd96a056`. It merges on `gate ok` there.
+- **Merged** 2026-12-21T03:02:56Z as `07222ed4f99`, on `gate ok` at `59cd96a056`.
