@@ -2,7 +2,7 @@
 id: a-joint-pinned-in-one-slab-only-runs-past-seventeen-minutes-on-the-gate-after-mains-merge
 kind: issue
 title: A joint pinned in one slab only runs past seventeen minutes on the gate after main's merge, where main's spline-wall certificate cleared the other pinned-corner rows
-status: review
+status: open
 opened: 2026-12-20
 priority: P1
 cost: E
@@ -85,4 +85,6 @@ On `embedgate/area-floor-bound`, two readings refuse `RulingsWithinBand`, a vari
 
 The run now refuses typed in 0.4 s. The pin stays red, asserting the build main makes, and the second-order row holds it. Main asks no at-rest question there (`asked_at_stall` is the gate's), so this is no main bug, and main's own callers of `area_floor` never reach it.
 
-**Where it still walks to the bound.** At a collapsed side whose vertex tier 3 kept no run from (no fan, tied to nothing), both readings stay silent, and such a wall still splits to the work bound: `a-collapsed-side-at-a-vertex-with-no-kept-run-walks-to-the-work-bound`. Whether DESIGN records this class of early band refusal is `early-band-refusals-the-design-does-not-record`.
+**Reopened (2026-12-21, `embedgate/second-order-collapse`).** `RulingsWithinBand` and its two readings are removed: a refusal before the budget must lose no certificate a deeper walk would make, and their band test did not meet that (`early-band-refusals-the-design-does-not-record`). The pin again splits its self pair to the work bound, about ten minutes, so it moves to the slow set (`.config/nextest.toml`) until the order-two reading certifies it (`a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate`).
+
+**Where it still walks to the bound (before the removal).** At a collapsed side whose vertex tier 3 kept no run from (no fan, tied to nothing), both readings stay silent, and such a wall still splits to the work bound: `a-collapsed-side-at-a-vertex-with-no-kept-run-walks-to-the-work-bound`. Whether DESIGN records this class of early band refusal is `early-band-refusals-the-design-does-not-record`.

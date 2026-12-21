@@ -18,7 +18,7 @@ Does DESIGN record the class of early band refusals, and if so, how?
 The embedding question ends the walk early, typed, in at least three places where a cell pair can only be read by an order or a reading that is not built:
 - `injective::unled_at_collapse` → `CollapsedChart`: the chart leaves a collapsed side at no first order at a cell's middle;
 - `injective::opens_within_band` → `OpensWithinBand`: a corner whose opening every lever below the pair reads within the band;
-- `injective::one_heading_at_collapse` and `unturned_at_collapse` → `RulingsWithinBand` (`embedgate/area-floor-bound`): rulings leaving a collapsed side within the band of one heading.
+- `injective::one_heading_at_collapse` and `unturned_at_collapse` → `RulingsWithinBand` (`embedgate/area-floor-bound`): rulings leaving a collapsed side within the band of one heading. **Removed on `embedgate/second-order-collapse`** (2026-12-21): the early-refusal fork converged, over two rounds and three designers, on "a refusal before the budget must lose no certificate a deeper walk would make" (`[ev]` PR 9735 carries the DESIGN sentence), and its band test does not meet that. Today's DESIGN text, "Where neither resolves, the walk's budgets refuse it", already allows the removal.
 
 DESIGN `[topology.tiers]` says what the walk does with a pair it cannot read: "A pair neither certified nor shown to cross is split. Where neither resolves, the walk's budgets refuse it." Where a reading is not enough, it says "The next order is then read". It records no refusal the walk takes before its budgets, in place of the next order. Each of the three:
 - refuses and never certifies;

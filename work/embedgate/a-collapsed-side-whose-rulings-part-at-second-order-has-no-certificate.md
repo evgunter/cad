@@ -89,13 +89,17 @@ The readings:
 
 On this row's wall, `β ≈ ½·|h|·|A₁″(1) − A₀″(1)|⊥ ≠ 0`, since `F` lies in ½·hull(`S_ttr`), and `|α|` encloses the residue, so `ρ` is ~1e-17 m.
 
-### 3. Where the two readings go, and the refusals they gate
+### 3. Where the readings go; the refusal is removed
 
-Both go after the first-order reading fails and before the refusals: in `certify_self`'s collapsed branch after `parted_at_collapse`, and in `monotone_at_collapse` after `monotone_blown`.
+Reading 1 goes after the first-order reading fails, in `certify_self`'s collapsed branch after `parted_at_collapse`. Reading 2, when it is wired, goes in `monotone_at_collapse` after `monotone_blown`.
 
-`one_heading_at_collapse` and `unturned_at_collapse` must not refuse a pair that a deeper cell would certify at order two. Kept as they are, a shallow pair whose hulls are still too wide refuses `RulingsWithinBand` before the depth where the second order parts it. So each gains a second gate. The weighing found that a lever on `S_tt⊥`'s angle does not measure the second-order parting, so the gate is a sign with no lever, per DESIGN's "An order is not enough where its derivative's enclosure holds zero at a point of what is shared. No smaller cell holding that point changes that. The next order is then read" (`docs/DESIGN.md:1138-1141`). At the same side points the readings already sample, take each point's `S_tt` part square to `h`, a point jet at the side. The refusal stands only where those parts are **not decided apart**: for some pair of sample points, the [`bisector`] across them does not sign the two parts strictly opposite off their enclosures. At points enclosed at the side as points, no smaller cell changes that reading. Where every pair is decided apart, the pair splits, and the order-two reading certifies it once the cells' hulls narrow. The refusal then states "the rulings leave in one heading within the band, and their bends are not decided apart". The order past that is the one DESIGN does not read.
+**`RulingsWithinBand` is removed** (ruling 2026-12-21, after both weighings), and with it `one_heading_at_collapse`, `unturned_at_collapse` and `rulings_one`. The early-refusal design fork converged, over two rounds and three designers, on this rule: a refusal before the budget must lose no certificate a deeper walk would make (`[ev]` PR 9735 carries the DESIGN sentence). The refusal's band test does not meet that rule, since it is a linearisation over the face's run. Today's DESIGN text ("Where neither resolves, the walk's budgets refuse it") already allows the removal.
 
-A second-order analogue of `unled_at_collapse` (`S_tt` square to `h` holding zero at the cell's middle) is not added. A wall whose bend vanishes at a side point is outside this row, and it splits to the budget as a first-order zero off a cell's middle does today.
+A pair at a collapsed side that no reading certifies therefore splits until the walk's budget refuses it. The pinned joint is such a pair until order two certifies it: about ten minutes to the work bound, so its pin is in the slow set.
+
+**No gate on a refusal now.** The spec's `S_tt⊥` heading gate is not built. It would turn a fast typed refusal into a work-bound run on a zero-bend wall, and it does not match reading 2, whose order-two operand is `S_ttr` against `h`, not `S_tt⊥`'s heading. A refusal may come back later, with order two, only in one form: the exact negation of its own certificate, read at the side points the cell holds, on point jets. Every descendant holding those points has hulls holding the point values, so "no depth certifies" is then a fact, not a linearisation. That is DESIGN's "An order is not enough where its derivative's enclosure holds zero at a point of what is shared. No smaller cell holding that point changes that", and `unled_at_collapse` already has this shape at order one. For reading 1 that negation is: at two side points, one in each cell's reach, the bends' parts square to `h` are not signed strictly opposite by their [`bisector`]. Drafted only.
+
+A second-order analogue of `unled_at_collapse` (`S_tt` square to `h` holding zero at the cell's middle) is not added.
 
 ### Predicate audit rows (docs/predicate-dimension-audit.md)
 
@@ -105,7 +109,6 @@ A second-order analogue of `unled_at_collapse` (`S_tt` square to `h` holding zer
 | `self_intersection_collapse_depth` | `max\|S_t·n\|²/(2·min\|S_tt·n\|)` at the side | m | OK (DESIGN's depth through `order_two::depth_within`, decided within ε) |
 | `self_intersection_collapse_monotone_two` | `det[P S_t, ½·P S_ttr]` over the grown cell, both along `t` | m²/([t]³[r]), sign alone | OK (a sign) |
 | `self_intersection_collapse_fold` | `min(t₀, t_far)·sup\|S_t\|`, `t₀ = (−σα)⁺/(σβ)` | m | OK (a distance beside the shared point, decided within ε) |
-| `self_intersection_collapse_bends_apart` (gate) | `S_tt⊥` at two side points against their bisector | m/[t]², sign alone | OK (a sign; refusal only) |
 
 ### Rows to pin it (each kills a mutant)
 
@@ -114,7 +117,7 @@ A second-order analogue of `unled_at_collapse` (`S_tt` square to `h` holding zer
 - **The depth is decided:** a blown net whose heading `h` is tilted off the plane by a set angle, so that its depth `(h·n)²/(2m)` is past K·ε, does not certify (it splits or refuses). That kills the depth reading dropped.
 - **The fold is decided:** a cell whose order-one turn `α` is opposite `β` and large enough that `ρ > K·ε` does not certify. That kills the fold reading dropped. The same cell with `α` of `β`'s sign certifies.
 - **The span gate:** a cell grown across a `t` knot of full multiplicity is not read. That kills the span check.
-- **The refusal gate:** a wall whose bends are also one heading still refuses `RulingsWithinBand`, and the pinned joint's shallow pair splits rather than refusing.
+- **No early refusal:** a wall whose rulings leave in one heading and do not bend splits at every depth (`a_wall_whose_rulings_leave_its_side_in_one_heading_splits_to_the_budget`).
 
 ### After it, by expectation
 

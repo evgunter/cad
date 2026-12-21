@@ -17,6 +17,8 @@ Tier 3 keeps a vertex run only at a vertex it decided: a fan, where more than th
 
 EMBED's `no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question` and `tier-3-keeps-no-run-for-the-embedding-question` would delete the kept runs. That would silence the two readings everywhere.
 
+**Moot since `embedgate/second-order-collapse`**: the two readings and `RulingsWithinBand` are removed, so no collapsed side refuses by a run any more, kept or not. Every such wall now splits to the work bound until the order-two reading certifies it. This row can close with that removal's merge.
+
 ## What would settle it
 
 A lever for the readings that is read off the face itself rather than tier 3's kept facts: the face's extent from the side's point, read off its cover. Or the second-order reading (`a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate`), which retires both readings.
