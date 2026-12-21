@@ -5066,3 +5066,14 @@ Both sessions are archived.
 - One premise to check first: whether the plate's 31 stops are refused finishes, or finishes that passed by aimed rays while the drive bisects on a logged escalation. The latter is a second defect, to be filed.
 - Brief: `probe/briefs/plate-check-7-decided.md` @ 4787c88d63, sent to the plate lane. Both designers are archived.
 - **Review tier, logged before the draw: dual, letter H.** PR 9719 changes what certifies check 7 for every body at an enclosing scalar, and touches profile containment and the symbolic decision read.
+
+## 2026-12-21 07:10 — PR 9693 delta read: APPROVE-WITH-FIXES; second fix list out
+- The delta read of `187089470e` closes the first MAJOR for its case. Separation is sound on what was run: 2,698 randomized bodies against a computed truth, with no thick overlap read clean. All 9 mutants are caught.
+- Taken as fixes:
+  - d1 (MINOR, DEMONSTRATED): a brick clear of a hole's rim by 1.05–3.39 widths is newly refused. The separation clears only past band + 2 pads, while the region door escalates whatever the distance for a swallowed face.
+  - d2: that rejection is the ring deduction, but it reads as a band meeting.
+  - d4: a pair named alone is not a standing finding, so the README's "blocks" is untrue of it.
+  - S1: `flush_pairs` keeps a hand-written copy of the classifier.
+- d3, the implementer's call that `ThinInBand`, `Unbuilt` and typed `Region` are named only on an escalation, is accepted. `ThinInBand` is proved by `thin_overlap`. For the other two, silence rests on arm 2's and arm 1's completeness, as on main. The lane states that argument and files the residue as a P2 row.
+- d5: the census panics (`held.check`, `held_on_carrier` Indeterminate) on 2 of 1,200 posed bodies. To be filed as a P1 row after a run on main.
+- Brief `probe/briefs/fix2-same-side-overlap-undecided.md` @ 00dafbbc22. The orchestrator reads the delta; the reviewer holds.
