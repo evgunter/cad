@@ -5222,3 +5222,9 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
   - CENSUSREAD `a-tangent-pairs-touch-in-band-can-read-definitely-off-the-other-carrier-and-panic` (P3).
 - Single Opus FULL review, session_013QoYWYEA9ZjdEnVdkFh8ub.
 - **Class:** a point held on a carrier "by construction" when only a band decision put it there.
+
+**2026-12-21 21:55Z — PR 9731 fix pass in (6d705b64b9). Delta read out to the same reviewer.**
+- Gate is green except the slow set. Its two reds are inherited from main and held by GREEN rows: `main-red-a-withdrawn-offer-meets-a-march-refusal…` and `main-red-the-square-wall-arm-search-mismatches…`.
+- The pass adds real logic: `opposed_sink`, which reads each polygon face's deepest corner through the reader door. It answers MINOR-2 (the gap-side over-refusal) and, for polygon faces, the e + zero slack.
+- The aligned gate is removed, with the reason stated at the site.
+- Filed on CENSUSREAD: `an-opposed-pair-with-a-curved-edge-reads-thin-off-door-ones-offset-to-the-band-plus-zero` (P2).
