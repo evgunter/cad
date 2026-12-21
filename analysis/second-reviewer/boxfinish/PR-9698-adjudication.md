@@ -31,3 +31,26 @@ Written 2026-12-21T01:07Z, after both reports and before the blind coder's resul
 
 - A single global ceiling or floor over a window meters every piece at the worst tile's rate (R1 S3). It is a fresh instance of the defect the unit closed; it is fixed or filed via item 5.
 - Exemption classes cited by their row id in several docs (R2): the implementer greps for them under item 7.
+
+## Delta reads at `e33037882c` (both NOT-MERGEABLE-AS-IS), adjudicated 2026-12-21 06:15Z
+
+Fix list: `probe/briefs/fix2-collapsed-side-lever.md` on `boxfinish/briefs` @ `53ff2e96ac`, sent 06:15Z.
+
+| finding | R1 | R2 | call |
+|---|---|---|---|
+| Tile cap caps the first tiling; >64 cells read `NoLever`, flipped top passes (regression vs main) | M-1 | D1 | TAKEN, MAJOR, bilateral |
+| `f64` outward rounding loses a far-side face by one ulp (regression vs main) | — | D2 | TAKEN, MAJOR, R2 only |
+| Honest walls read `Fold` (budget's end read as a fold; corner tangency) | m-1, m-2 | D3 | TAKEN, bilateral |
+| Fold beside a collapsed side reads a side; claim 3 false | m-3 | D4 | TAKEN (fix, or narrow and file), bilateral |
+| Cap's row held by wall clock, not red at opt 1 | m-4 | D5 | TAKEN, bilateral |
+| No row pinned the open-channel check | — | D6 | TAKEN (row pushed), R2 only |
+| Cap has no name of its own in `ChartSideUnread` | S1 | style | TAKEN, folded into item 3 |
+| Two notions of collapsed side | S2 | style | TAKEN |
+| `read_tile` returns `Option<(Tile, ())>` | S4 | style | TAKEN |
+| `on_collapse` rests on float `==` | — | style | TAKEN (state or carry a flag) |
+| `Tile::anywhere` never exercises `speeds_over` | — | style | TAKEN |
+| `TILE_READS` also bounds `shifts` | S5 | — | TAKEN (light) |
+| Margin closure about 90 lines | S6 (unsure) | — | not taken (taste) |
+| `moved_out` at `f64` against the module's posture | — | style | DUPLICATE of D2 |
+
+Both reads executed: probes on main and the head, mutants by runtime switch, corpus slices at several ε. The delta reads are not blind-coded (rule 7 measures the concurrent first reviews); they are recorded here.
