@@ -3428,3 +3428,106 @@ fn a_cut_circles_pieces_on_a_cylinder_end_at_the_rows_value_at_the_cut() {
         );
     }
 }
+
+/// **A U with a tetrahedron resting on its two inner tips**: the U-prism
+/// over `(0, 0)–(3, 0)–(3, 2)–(2, 2)–(2, ½)–(1, ½)–(1, 2)–(0, 2)`, `z ∈
+/// (0, 1)`, whose top is one face, and a tetrahedron with its edge on
+/// `P₁ = (1, 2, 1)` and `P₂ = (2, 2, 1)`, the U's inner tip corners, its
+/// other two vertices above the top. The tetrahedron meets the U at
+/// `P₁` and `P₂` alone. Its two faces on that edge share those two
+/// vertices with the U's top and nothing else, and the edge runs between
+/// them across the U's open end, outside the top's trim. A post in the
+/// U's base and a bar into the tetrahedron join them into one solid,
+/// clear of both tips.
+fn a_tetrahedron_on_a_us_two_tips() -> AtRestBody<f64> {
+    let u = crate::test_support::prism_z::<f64>(
+        &[
+            (0.0, 0.0),
+            (3.0, 0.0),
+            (3.0, 2.0),
+            (2.0, 2.0),
+            (2.0, 0.5),
+            (1.0, 0.5),
+            (1.0, 2.0),
+            (0.0, 2.0),
+        ],
+        0.0,
+        1.0,
+        tol(),
+    );
+    let u = crate::finish(crate::Built::of(u.body), tol()).expect("the U finishes");
+    let tetrahedron = crate::test_support_meeting::posed_pyramid_kept::<f64>(
+        &[[1.0, 2.0, 1.0], [2.0, 2.0, 1.0], [1.5, 2.6, 1.6]],
+        [1.5, 1.6, 1.6],
+        &crate::test_support_meeting::Pose::rest(),
+        tol(),
+    )
+    .expect("the tetrahedron finishes");
+    all_united(&[
+        u,
+        tetrahedron,
+        block((1.45, 1.55), (0.1, 0.3), (0.5, 1.5)),
+        block((1.45, 1.55), (0.1, 2.0), (1.4, 1.5)),
+    ])
+}
+
+/// **A chord between two shared vertices that leaves the other face's
+/// trim is no coincidence.** The tetrahedron resting on the U's two inner
+/// tips ([`a_tetrahedron_on_a_us_two_tips`]): its two faces on the edge
+/// `P₁P₂` share `P₁` and `P₂` alone with the U's top, a straight rim
+/// between them, but the rim runs across the U's open end, outside the
+/// top's trim. The pair stays the certificate's
+/// (`clearance::spans_shared_vertices` reads the rim's middle off the
+/// top), so the body is never told it meets itself. Red where a straight
+/// rim between two shared vertices is read as a shared segment without
+/// its middle placed in the other face.
+#[test]
+fn a_chord_between_two_shared_vertices_outside_the_other_trim_is_no_coincidence() {
+    let body = a_tetrahedron_on_a_us_two_tips();
+    let b: &Body<f64> = &body;
+    assert_eq!(b.solids().count(), 1, "the post and the bar make one solid");
+    let refinished = refinished(b, body.records().clone());
+    assert!(
+        !refinished.as_ref().err().is_some_and(|r| r
+            .as_slice()
+            .iter()
+            .any(|f| matches!(f, crate::ValidationError::BoundaryMeetsItself { .. }))),
+        "the U and the tetrahedron are never told they meet: {refinished:?}"
+    );
+    // The pair itself: the U's top against each of the tetrahedron's two
+    // faces on `P₁P₂` shares those two vertices and a straight rim between
+    // them, and is still routed, the rim's middle being off the top.
+    let g = body.geometric();
+    let plane = |f: crate::FaceKey| match b.face(f).and_then(|f| f.surface().ok()) {
+        Some(geom::Surface::Plane { frame }) => Some(*frame),
+        _ => None,
+    };
+    let on = |frame: &geom::Frame<f64>, p: [f64; 3]| {
+        let d = geom_core::Point3::new(p[0], p[1], p[2]) - frame.origin();
+        d.dot(frame.axis_unit().get()).abs() < 1e-9
+    };
+    let (p1, p2) = ([1.0, 2.0, 1.0], [2.0, 2.0, 1.0]);
+    let faces: Vec<_> = b.faces().map(|(k, _)| k).collect();
+    let top = *faces
+        .iter()
+        .find(|&&f| plane(f).is_some_and(|fr| fr.axis_unit().get().z.abs() > 0.99 && on(&fr, p1)))
+        .expect("the U's top");
+    let on_the_edge: Vec<_> = faces
+        .iter()
+        .copied()
+        // The U's arm ends lie in `y = 2`, through `P₁P₂` too.
+        .filter(|&f| {
+            f != top
+                && plane(f).is_some_and(|fr| {
+                    fr.axis_unit().get().y.abs() < 0.99 && on(&fr, p1) && on(&fr, p2)
+                })
+        })
+        .collect();
+    assert_eq!(on_the_edge.len(), 2, "the tetrahedron's two faces on P₁P₂");
+    for f in on_the_edge {
+        assert!(
+            !crate::clearance::spans_shared_vertices_of(&g, (top, f), band()),
+            "the top against {f:?}: the chord is off the top, so the pair is routed"
+        );
+    }
+}
