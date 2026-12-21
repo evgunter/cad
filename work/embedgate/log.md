@@ -775,3 +775,6 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - Added a row: a one-heading wall splits to the budget.
   - The pinned joint is in the slow set, and the seventeen-minute row is reopened.
   - Next: the second weighing's fixes in the spec row, then the depth measurements, before any code for reading 2.
+- 2026-12-21 16:58Z: Ev approved PR 9737 ("sounds good!"), and it is merged to main. An edge with no rest that the census reads on the other face is told `UnrecordedContact`.
+  - The fork log has the answer and the mapping (A = Fable 5.2, B = Opus 5.5).
+  - The gate lane is told to record the row's two-step final state: wire the rest ask, then the census tell, which needs the CENSUSREAD defect fixed.
