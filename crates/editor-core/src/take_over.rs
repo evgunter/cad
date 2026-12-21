@@ -267,12 +267,13 @@ impl Recording<'_, ProfileProgram> {
             return Ok(taken);
         }
         // A body that reads a selection the takeover moves (a fillet of
-        // the copy, a mirror whose plane is on it) does not evaluate
-        // until that selection is rebound, so a name read in it cannot be
-        // checked in that round's run. Only then does the door evaluate
-        // again, from that run, and rebind what the body's table now
-        // answers; a round that left no such name unchecked is the last,
-        // so where nothing reads such a body the door evaluates once.
+        // the copy, a mirror whose plane is on it), or reads at any
+        // depth a body that does, does not evaluate until that selection
+        // is rebound, so a name read in it cannot be checked in that
+        // round's run. Only then does the door evaluate again, from that
+        // run, and rebind what the body's table now answers; a round
+        // that left no such name unchecked is the last, so where nothing
+        // reads such a body the door evaluates once.
         // Each round takes the names it moved out of the document, so the
         // rounds end within the depth of the reads.
         let mut run = Answered::evaluate(Arc::new(doc.clone()), prior, cancel, opts, self.tol());
@@ -342,29 +343,23 @@ fn rebinds_of(
             })
             .unwrap_or_default()
     };
-    let by_copy: BTreeMap<RecipeNodeId, BTreeMap<StableName, StableName>> = taken
-        .copies
-        .iter()
-        .map(|(&copy, taken)| (copy, successors_of(taken)))
-        .collect();
-    // A source's selections are read in the body it reads now, so a name
-    // moved where the result carries it.
-    let by_source: BTreeMap<VarId, BTreeMap<StableName, StableName>> = taken
-        .sources
-        .iter()
-        .map(|(&source, taken)| (source, successors_of(taken)))
-        .collect();
     // Where each chain body's names moved, whether or not its table
     // could be asked: a name read downstream has somewhere to move by
-    // these alone.
-    let carried: BTreeMap<VarId, &BTreeMap<StableName, StableName>> = bodies
+    // these alone. A source's selections are read in the body it reads
+    // now, so a name moved where the result carries it.
+    let carried: BTreeMap<VarId, BTreeMap<StableName, StableName>> = bodies
         .iter()
-        .filter_map(|(&var, root)| Some((var, by_copy.get(root)?)))
-        .chain(by_source.iter().map(|(&var, map)| (var, map)))
+        .filter_map(|(&var, root)| Some((var, successors_of(taken.copies.get(root)?))))
+        .chain(
+            taken
+                .sources
+                .iter()
+                .map(|(&source, taken)| (source, successors_of(taken))),
+        )
         .collect();
     let in_body: BTreeMap<VarId, BTreeMap<StableName, StableName>> = carried
         .iter()
-        .map(|(&var, &map)| {
+        .map(|(&var, map)| {
             (
                 var,
                 map.iter()
@@ -379,9 +374,9 @@ fn rebinds_of(
     let mut unchecked = false;
     let edits = crate::refactor::rebinds_at_sites(doc, |site, name| {
         let body = site?;
-        let (candidate, to) = match (carried.get(&body), in_body.get(&body)) {
-            (Some(all), Some(map)) => (all.get(name).cloned(), map.get(name).cloned()),
-            _ => (
+        let (candidate, to) = match carried.get(&body) {
+            Some(all) => (all.get(name).cloned(), in_body[&body].get(name).cloned()),
+            None => (
                 crate::names::recarried(name, &carried),
                 crate::names::recarried(name, &in_body).filter(|to| one(body, to)),
             ),
@@ -437,8 +432,9 @@ struct Round {
     /// Where the chain nodes' names moved, as far as this round knows.
     moved: Moved,
     /// Whether a name read in a body that did not evaluate had
-    /// somewhere to move: the body reads a selection this round rebinds,
-    /// and the next round's run can ask its table.
+    /// somewhere to move: the body reads, itself or through the bodies
+    /// it reads, a selection this round rebinds, and the next round's
+    /// run can ask its table.
     unchecked: bool,
 }
 

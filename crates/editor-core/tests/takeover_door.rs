@@ -496,6 +496,75 @@ fn a_reader_downstream_of_a_mirror_of_the_copy_is_rebound() {
     let (doc, u) = union(doc, vec![b, f]);
     let (doc, copy) = insert(doc, stood(b));
     let plane = crate::fixture::plane_on(&doc, copy, [0.0, 1.0, 0.5], [1.0, 0.0, 0.0]);
+    let (doc, mirror, joined, shell, through_mirror) = past_a_mirror(doc, b, copy, plane);
+    let mirror_out = out(&doc, mirror);
+    let joined_out = out(&doc, joined);
+    let o = EvalOptions::default();
+    let before = crate::fixture::run(&doc, &o);
+    assert!(
+        before
+            .table(joined_out)
+            .is_some_and(|t| t.lookup(&through_mirror).is_some()),
+        "the union carries the mirror's top before the takeover"
+    );
+    // No reader outside the document holds a name on the mirror, so no
+    // round runs for the mirror's own sake.
+    let mut run = editor_core::Recording::start(&doc, Tol::witness());
+    let taken = run
+        .take_over(
+            &[source(&doc, copy)],
+            &Operand::Node(u),
+            &[],
+            (&o, &editor_core::CancelToken::new()),
+            None,
+            &|_| false,
+        )
+        .expect("the takeover applies");
+    let done = run.finish().expect("the action finishes").doc;
+    let top = taken
+        .moved
+        .of(mirror, &cap(b, CapEnd::End))
+        .expect("the mirror's top is answered moved")
+        .clone();
+    let ev = crate::fixture::run(&done, &o);
+    assert_eq!(
+        held_in(&done, joined_out),
+        [StableName {
+            kind: EntityKind::Face,
+            node: joined,
+            path: vec![RoleSeg::From {
+                read: mirror_out,
+                of: editor_core::NameRef::new(top),
+            }],
+        }],
+        "the shell's name is rebound onto the mirror's moved top"
+    );
+    assert!(
+        held_in(&done, joined_out).iter().all(|n| matches!(
+            ev.table(joined_out).and_then(|t| t.lookup(n)),
+            Some(editor_core::names::Entry::Unique(_))
+        )),
+        "and resolves in the union as one entity after the takeover"
+    );
+    assert!(ev.node_error(shell).is_none(), "and the shell evaluates");
+}
+
+/// `b`'s copy mirrored across `plane`, the mirror unioned with a world
+/// copy of a block apart from it, and a shell holding `b`'s top as the
+/// union carries it from the mirror (`From { read: mirror, of: top }`).
+/// Answers the mirror, the union, the shell and the shell's name.
+fn past_a_mirror(
+    doc: ProfileDoc,
+    b: RecipeNodeId,
+    copy: RecipeNodeId,
+    plane: editor_core::pose::RoleRead<Operand>,
+) -> (
+    ProfileDoc,
+    RecipeNodeId,
+    RecipeNodeId,
+    RecipeNodeId,
+    StableName,
+) {
     let (doc, mirror) = insert(
         doc,
         Node::Mirror {
@@ -507,7 +576,7 @@ fn a_reader_downstream_of_a_mirror_of_the_copy_is_rebound() {
     let (doc, apart) = insert(doc, stood(apart));
     let (doc, joined) = union(doc, vec![mirror, apart]);
     let joined_out = out(&doc, joined);
-    let held = StableName {
+    let through_mirror = StableName {
         kind: EntityKind::Face,
         node: joined,
         path: vec![RoleSeg::From {
@@ -515,24 +584,51 @@ fn a_reader_downstream_of_a_mirror_of_the_copy_is_rebound() {
             of: editor_core::NameRef::new(cap(b, CapEnd::End)),
         }],
     };
-    let (doc, _) = insert(
+    let (doc, shell) = insert(
         doc,
         Node::Shell {
             thickness: len(0.01),
-            open: Operand::select(Operand::Var(joined_out), vec![held.clone()]),
+            open: Operand::select(Operand::Var(joined_out), vec![through_mirror.clone()]),
         },
     );
+    (doc, mirror, joined, shell, through_mirror)
+}
+
+/// The names the selection of `body` holds: the one selection in `doc`
+/// that reads it.
+fn held_in(doc: &ProfileDoc, body: editor_core::VarId) -> Vec<StableName> {
+    doc.vars()
+        .values()
+        .filter_map(|v| v.def().select())
+        .find(|s| s.body.read == body)
+        .expect("a selection of the body")
+        .names
+        .clone()
+}
+
+/// **A mirror that never evaluates costs the door one fruitless
+/// round**: the mirror's plane is on `b`'s wall the result swallows, so
+/// the plane has no successor and the mirror never evaluates; a shell
+/// reads `b`'s top downstream through the mirror and a second shell
+/// reads it in the copy. The first round rebinds the second shell, and
+/// the first shell's name has somewhere to move through the mirror's
+/// names, so the door runs a second round. That round rebinds nothing
+/// and the door ends: two evaluations, one rebind, the downstream name
+/// as it was. Today's count, which the free door (every chain node
+/// held) already made; goes red if the door stops after one round here
+/// or loops.
+#[test]
+fn a_mirror_that_never_evaluates_costs_one_fruitless_round() {
+    let doc = ProfileDoc::empty_derived("takeover-mirror-never", Tol::witness());
+    let (doc, b) = block(doc, (0.0, 4.0), (0.0, 2.0), 1.0);
+    let (doc, f) = block_on(doc, b, (3.0, 6.0), (0.0, 2.0), 0.0, 1.0);
+    let (doc, u) = union(doc, vec![b, f]);
+    let (doc, copy) = copy_with_held_top(doc, b);
+    let plane = crate::fixture::plane_on(&doc, copy, [4.0, 1.0, 0.5], [1.0, 0.0, 0.0]);
+    let (doc, _, joined, _, through_mirror) = past_a_mirror(doc, b, copy, plane);
     let o = EvalOptions::default();
-    let before = crate::fixture::run(&doc, &o);
-    assert!(
-        before
-            .table(joined_out)
-            .is_some_and(|t| t.lookup(&held).is_some()),
-        "the union carries the mirror's top before the takeover"
-    );
-    // No reader outside the document holds a name on the mirror, so no
-    // round runs for the mirror's own sake.
     let mut run = editor_core::Recording::start(&doc, Tol::witness());
+    let counted = editor_core::EvalCounters::on_this_thread();
     run.take_over(
         &[source(&doc, copy)],
         &Operand::Node(u),
@@ -542,21 +638,16 @@ fn a_reader_downstream_of_a_mirror_of_the_copy_is_rebound() {
         &|_| false,
     )
     .expect("the takeover applies");
-    let done = run.finish().expect("the action finishes").doc;
-    let ev = crate::fixture::run(&done, &o);
-    let now = done
-        .vars()
-        .values()
-        .filter_map(|v| v.def().select())
-        .find(|s| s.body.read == joined_out)
-        .expect("the shell's selection");
-    assert_ne!(now.names, [held], "the shell's name is rebound");
-    assert!(
-        now.names
-            .iter()
-            .all(|n| ev.table(joined_out).is_some_and(|t| t.lookup(n).is_some())),
-        "and resolves in the union after the takeover: {:?}",
-        now.names
+    let evaluations = editor_core::EvalCounters::on_this_thread()
+        .since(counted)
+        .evaluations;
+    let done = run.finish().expect("the action finishes");
+    assert_eq!(evaluations, 2, "the door evaluates twice");
+    assert_eq!(rebinds_in(&done.edits), 1, "and rebinds the copy's shell");
+    assert_eq!(
+        held_in(&done.doc, out(&done.doc, joined)),
+        [through_mirror],
+        "the downstream name stays as it was"
     );
 }
 
