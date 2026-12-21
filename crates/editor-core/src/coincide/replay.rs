@@ -596,6 +596,13 @@ fn unestablished(why: Unestablished) -> Left {
 /// point is read by the margin that decided it, which the replay
 /// computes from the cells' symbolic carriers ([`Rung::MarginIdentity`]).
 ///
+/// Two planes whose verdict over their faces does not discharge are
+/// also read over the ball enclosing them
+/// ([`topo::boolean::seated_planes_over_ball`]): that bound is zero as a
+/// form wherever the two carriers are one plane as forms, where the gap
+/// over a curved boundary edge is read through the edge's crests, a
+/// choice of arm the tier keeps even where both arms are zero.
+///
 /// Two cylinders are also read by their axis and the numbers a rigid
 /// motion keeps ([`one_cylinder`]), the axis as the mates state it
 /// where `stated` (`[placement.placement]`: the door "reads by what its
@@ -623,10 +630,18 @@ fn carrier_verdict(
     let (Ok(a_in), Ok(b_in)) = (computing.seat(a), computing.seat(b)) else {
         return Some(Err(CarrierFail::Frame));
     };
-    let kernel = || match topo::boolean::seated_pair_decided((a_in, fa), (b_in, fb), band) {
-        Ok(Ok(topo::boolean::PairVerdict::One(verdict))) if verdict.relation() == wanted => {
-            Some(deferred::discharge_or_why(verdict.margin()).map_err(CarrierFail::Undischarged))
+    let over_ball = || match topo::boolean::seated_planes_over_ball((a_in, fa), (b_in, fb), band) {
+        Ok(Some(Ok(geom_brep::CarrierVerdict::One { relation, margin }))) if relation == wanted => {
+            Some(deferred::discharge_or_why(margin))
         }
+        _ => None,
+    };
+    let kernel = || match topo::boolean::seated_pair_decided((a_in, fa), (b_in, fb), band) {
+        Ok(Ok(topo::boolean::PairVerdict::One(verdict))) if verdict.relation() == wanted => Some(
+            deferred::discharge_or_why(verdict.margin())
+                .or_else(|why| over_ball().unwrap_or(Err(why)))
+                .map_err(CarrierFail::Undischarged),
+        ),
         _ => None,
     };
     match one_cylinder((a_in, fa), (b_in, fb), wanted, band, stated) {

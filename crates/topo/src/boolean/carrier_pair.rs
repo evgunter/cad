@@ -361,6 +361,36 @@ fn seated_carriers<T: Decide>(
     ))
 }
 
+/// **Two planar faces' verdict over the ball enclosing them**, each
+/// read from its seat: [`seated_pair_decided`]'s ladder with no face
+/// read ([`geom_brep::carrier_eq::pair_door_reading`]). Its bound,
+/// `‖n₁ × n₂‖·R + |e|`, is zero as an expression at a symbolic scalar
+/// wherever the normals' cross product and the pair's offset are, where
+/// the faces' own reading of the gap over a curved boundary edge passes
+/// through the edge's crests and is not. A reader asking whether two
+/// planes are one whatever the values reads them here. `None` where
+/// either face is not on a plane.
+///
+/// # Errors
+///
+/// As [`carrier_pair_relation`]'s [`PairUnread`].
+pub fn seated_planes_over_ball<T: geom_brep::ScalarLanes>(
+    (a, fa): (Seat<'_, T>, FaceKey),
+    (b, fb): (Seat<'_, T>, FaceKey),
+    band: Band,
+) -> Result<Option<Result<CarrierVerdict, CarrierEqError>>, PairUnread> {
+    let (ca, cb) = seated_carriers((a, fa), (b, fb))?;
+    if !matches!((&ca, &cb), (CarrierDesc::Plane(_), CarrierDesc::Plane(_))) {
+        return Ok(None);
+    }
+    let extent = seated_extent((a, fa), (b, fb), band).map_err(PairUnread::Extent)?;
+    let reading = geom_brep::carrier_eq::pair_door_reading(&ca, &cb, &extent.consumed(), band);
+    Ok(Some(reading.map(|reading| match reading {
+        geom_brep::carrier_eq::PairDoorReading::Verdict(verdict) => verdict,
+        geom_brep::carrier_eq::PairDoorReading::RingApart { by, .. } => CarrierVerdict::Apart(by),
+    })))
+}
+
 /// **The arm [`carrier_pair_decided`] levers the pair's angular data
 /// at**: the reach of the ball enclosing both faces, from the pivot the
 /// ladder reads the pair's position datum at (two cylinders: the foot of

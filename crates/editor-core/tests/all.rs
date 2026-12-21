@@ -373,6 +373,8 @@ mod takeover_door;
 mod the_comparison_reads_its_checks_before_the_branch_parts;
 #[path = "the_lanes_record_alike_at_the_nominal_interval.rs"]
 mod the_lanes_record_alike_at_the_nominal_interval;
+#[path = "two_caps_flush_on_one_plane.rs"]
+mod two_caps_flush_on_one_plane;
 
 #[path = "rv_matehead_probes.rs"]
 mod rv_matehead_probes;
