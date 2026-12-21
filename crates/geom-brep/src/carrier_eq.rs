@@ -450,7 +450,7 @@ impl PairDoorReading {
     /// The reading as the ladder's verdict: the ring apart is two
     /// carriers, on its datum's reading.
     #[must_use]
-    pub(crate) const fn verdict(self) -> CarrierVerdict {
+    pub const fn verdict(self) -> CarrierVerdict {
         match self {
             Self::Verdict(verdict) => verdict,
             Self::RingApart { by, .. } => CarrierVerdict::Apart(by),
