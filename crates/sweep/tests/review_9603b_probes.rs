@@ -224,14 +224,23 @@ fn run(name: &str, poses: &[Pose]) {
                     }
                 }
             };
-            lines.push(format!(
+            let line = format!(
                 "R2|{name}|eps={eps:e}|a={:.4} apex={} y=({},{}) w={} off={} bx0=({},{}) bx1=({},{}) posed={}|{op}|{verdict}",
-                q.alpha, q.apex_y, y0, y1, q.w, q.off, q.bx[0].0, q.bx[0].1, q.bx[1].0, q.bx[1].1, q.posed
-            ));
+                q.alpha,
+                q.apex_y,
+                y0,
+                y1,
+                q.w,
+                q.off,
+                q.bx[0].0,
+                q.bx[0].1,
+                q.bx[1].0,
+                q.bx[1].1,
+                q.posed
+            );
+            eprintln!("{line}");
+            lines.push(line);
         }
-    }
-    for l in &lines {
-        eprintln!("{l}");
     }
     panic!("R2 probe {name}: {} lines", lines.len());
 }
@@ -271,7 +280,7 @@ fn review_9603b_table_far_b() {
 #[test]
 fn review_9603b_cone() {
     let mut v = Vec::new();
-    for scale in [1.0, 1000.0] {
+    for scale in [1.0, 100.0] {
         for w in [0.1, 0.5] {
             for off in [0.0, 0.5, -0.5, 3.0, -3.0, 30.0, -30.0] {
                 let mut q = std_pose(-0.3, w, off);
@@ -309,6 +318,10 @@ fn review_9603b_other_side_flipped_small() {
             q = std_pose(-0.3, w.min(0.3), off);
             q.alpha = PI / 8.0;
             v.push(q);
+            // a frustum starting just past its apex
+            q = std_pose(-0.3, w, off);
+            q.y = (-0.299, 1.0);
+            v.push(q);
             // unposed
             q = std_pose(-0.3, w, off);
             q.posed = false;
@@ -318,7 +331,7 @@ fn review_9603b_other_side_flipped_small() {
             v.push(q);
             // a huge box on a frustum: a wide region
             q = std_pose(-0.3, w, off);
-            q.bx = [(0.0, 2000.0), (-2000.0, 2000.0), (-2000.0, 2000.0)];
+            q.bx = [(0.0, 200.0), (-200.0, 200.0), (-200.0, 200.0)];
             v.push(q);
         }
     }
