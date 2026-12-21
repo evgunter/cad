@@ -39,9 +39,9 @@ jobs:
       matrix:
         include:
           - {name: tables-head, base: "", patch: "", package: "sweep", filter: "test(/review_9603b_(table|cone|other)/)", eps: "default 1e-6 1e-12", slow: true}
-          - {name: tables-main, base: "48aea303da0", patch: "", package: "sweep", filter: "test(/review_9603b_(table|cone|other)/)", eps: "default 1e-6 1e-12", slow: true}
+          - {name: tables-main, base: "48aea303da001ce0cbf6bb3c7b14ebc9a8240597", patch: "", package: "sweep", filter: "test(/review_9603b_(table|cone|other)/)", eps: "default 1e-6 1e-12", slow: true}
           - {name: tip-head, base: "", patch: "", package: "sweep", filter: "test(/review_9603b_tip/)", eps: "default 1e-6 1e-12", slow: true}
-          - {name: tip-main, base: "48aea303da0", patch: "", package: "sweep", filter: "test(/review_9603b_tip/)", eps: "default 1e-6 1e-12", slow: true}
+          - {name: tip-main, base: "48aea303da001ce0cbf6bb3c7b14ebc9a8240597", patch: "", package: "sweep", filter: "test(/review_9603b_tip/)", eps: "default 1e-6 1e-12", slow: true}
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
