@@ -84,3 +84,7 @@
   - The PR body is stale.
 - After the delta, the orchestrator merged main in at `f1571553a2`, with main's two new `origin_edge: None` written as `origin: None`. topo (all features, tests) and mesh `budget` build. The body rewrite and the row are drafting.
 - **Row** committed last at `707bfeab93`; the body was rewritten to the branch. It merges on `gate ok`. The DESIGN means sentence is this PR's and PR 9666's wording, not Ev's (checked with `git log -S`), so it lands with the code.
+
+## Merged (04:08:50Z)
+
+PR 9706 merged as `8e57f74293` on gate ok at `b6570890a5`. That head is the post-row main merge, which also sets `toward: None` on the corner row's `Piece` literal: main's `Piece` gained the field after the branch's last main merge, and CI at the row commit `707bfeab93` failed with E0063. Comment 7900889406 gives the fix and its checks.
