@@ -1,0 +1,13 @@
+diff --git a/crates/topo/src/boolean/join.rs b/crates/topo/src/boolean/join.rs
+index 744b2f27acd..4e57aa5fdd3 100644
+--- a/crates/topo/src/boolean/join.rs
++++ b/crates/topo/src/boolean/join.rs
+@@ -2676,7 +2676,7 @@ fn on_one_line<T: Decide>(
+                 == Sign::Zero,
+         )
+     };
+-    for line in lines {
++    for line in &lines[..1] {
+         if on(line, p)? && on(line, q)? {
+             return Ok(true);
+         }

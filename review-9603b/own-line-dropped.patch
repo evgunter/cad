@@ -1,0 +1,13 @@
+diff --git a/crates/topo/src/boolean/join.rs b/crates/topo/src/boolean/join.rs
+index 744b2f27acd..9baaab943f0 100644
+--- a/crates/topo/src/boolean/join.rs
++++ b/crates/topo/src/boolean/join.rs
+@@ -2590,7 +2590,7 @@ fn partners<T: crate::props::AtRestPolicy>(
+                 // off it, and the lean carried along the chord stands
+                 // past the band.
+                 Faced::Straight => match face_line_pair(red, &rga, band)? {
+-                    Some(lines) if !on_one_line(&lines, p_c, p_e, band)? => Faced::Apart,
++                    Some(lines) if false && !on_one_line(&lines, p_c, p_e, band)? => Faced::Apart,
+                     _ => Faced::Straight,
+                 },
+                 faced => faced,

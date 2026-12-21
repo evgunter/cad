@@ -1,0 +1,13 @@
+diff --git a/crates/geom-brep/src/pair_section.rs b/crates/geom-brep/src/pair_section.rs
+index 063d8bb050b..0d7f7a8d25d 100644
+--- a/crates/geom-brep/src/pair_section.rs
++++ b/crates/geom-brep/src/pair_section.rs
+@@ -4406,7 +4406,7 @@ impl<T: Decide> CarriedComponent<T> {
+             self.shape,
+             ComponentShape::Open { ends } if ends.nodes.start.is_some() || ends.nodes.end.is_some()
+         );
+-        if self.carrier.as_line().is_some() && from_a_node {
++        if self.carrier.as_line().is_some() && (from_a_node || !self.closed()) {
+             let span = Span::new(&self.carrier, self.span);
+             let clear = clear_of(&span, t, SpanEnd::Start, along, band)?
+                 && clear_of(&span, t, SpanEnd::Stop, along, band)?;

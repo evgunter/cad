@@ -1,0 +1,19 @@
+diff --git a/crates/topo/src/boolean/join.rs b/crates/topo/src/boolean/join.rs
+index 744b2f27acd..dbee018cb3d 100644
+--- a/crates/topo/src/boolean/join.rs
++++ b/crates/topo/src/boolean/join.rs
+@@ -2881,7 +2881,13 @@ pub(super) fn face_pair_section_loops<T: crate::props::AtRestPolicy>(
+             )
+         };
+         return match pair_at_the_face((body_a, face_a), (body_b, face_b), band)? {
+-            Some(geom_brep::PlaneConeSection::ApexLinePair { .. }) => Ok(None),
++            Some(geom_brep::PlaneConeSection::ApexLinePair { .. }) if false => Ok(None),
++            Some(geom_brep::PlaneConeSection::ApexLinePair { .. }) => {
++                match sections.carried((body_a, face_a), (body_b, face_b)) {
++                    Some(Err(why)) => Err(faces_section_unbuilt(why, (body_a, face_a), (body_b, face_b))),
++                    _ => Err(BooleanError::JoinDesync { what: "mutant" }),
++                }
++            }
+             Some(geom_brep::PlaneConeSection::OpenConic(section)) => {
+                 Err(unminted(match section.conic() {
+                     geom_brep::OpenConic::Parabola => geom_brep::NoCarrier::Parabola,
