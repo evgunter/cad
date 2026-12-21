@@ -57,3 +57,24 @@
     - MINOR 5: `each_solid_is_embedded` passes on an empty union.
     - Style: the doc's length; "which no reading bounds"; `graph_read` reads `rect_jet` twice; `span_rows`' history doc; `#[track_caller]`.
   - **Runs:** R1 ran 7 mutants and a bound probe of 4,000 pairs on 7 charts. R2 ran 8 mutants, a probe of 28,000 samples, and the strut row at three ε. Both reproduce the author's three mutants.
+- Blind coding delivered at 00:48Z (`PR-strut/blind-coding.md`; general-purpose subagent, Fable 5.2; it read only rules-5-6, A, B and the format example): **tally 0** (A-only 0, B-only 0).
+  - 31 findings: 16 BILATERAL, 8 UNI-A, 7 UNI-B.
+  - A's M1, the stale filing, is UNI-A but a doc or claim, so it fails (b).
+  - B's MAJOR 1 is BILATERAL with A's m1 (MAJOR against MINOR), so it fails (a).
+  - Close calls: if A's M1 were coded as contract or test gap, the tally would be 1 for A. If B's mutant 3 (partials at their middles) were split from A's `mid` (the norm's middle), it would be 1 for B.
+  - Factual disagreements: whether the filing is true; whether `verdicts` checks that the union is non-empty; what the author reported as not run.
+- **Adjudication (UNBLINDED), 00:48Z:**
+  - TAKEN:
+    - A M1 and the red-pin text (the filing made true at the head, and the P1 item's status set);
+    - the upper end pinned (B MAJOR 1, A m1), red under `mid` and B's mutants 3 and 7;
+    - the widening pinned (A m2, B MINOR 2);
+    - the bound's doc made true ("exact on a cylinder", "sharp on every chart", what each caller hands);
+    - `rect_jet`'s doc and the zero gap under a whole jet (B MINOR 3);
+    - the audit doc (A m4, B MINOR 4);
+    - a non-empty union asserted (B MINOR 5; the factual disagreement goes to the lane to check);
+    - the past-`R` concession filed at P3 (A N2, B NOTE 1);
+    - one home for the funnel decision, and one name for the jet with no shadow;
+    - `span_rows`' doc.
+  - ARGUED DOWN: `rect_jet` read twice (cached); `Margin::of`'s door (not new); `#[track_caller]`.
+  - A m5 and B NOTE 2 (the misnamed doc paragraph) and the body's "its pin is unchanged" are the orchestrator's, fixed in the body.
+- **Fix pass dispatched** 00:48Z to a fresh Opus 5.5 session (configured `opus`), brief `briefs/fix-strut.md` @ 7876861576e.
