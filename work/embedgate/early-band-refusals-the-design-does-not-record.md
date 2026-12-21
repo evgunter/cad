@@ -1,32 +1,37 @@
 ---
 id: early-band-refusals-the-design-does-not-record
 kind: issue
-title: Early band refusals the walk takes in place of an unbuilt reading are a class DESIGN does not record (unled_at_collapse, OpensWithinBand, RulingsWithinBand)
+title: A refusal before the walk's budgets is admitted only by a proof of futility, and DESIGN's budget sentence reads as if the budgets were the only refusal
 status: open
 opened: 2026-12-21
 priority: P2
-refs: [a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate, a-joint-pinned-in-one-slab-only-runs-past-seventeen-minutes-on-the-gate-after-mains-merge]
+refs: [a-collapsed-chart-refusal-at-a-shared-edge-or-unread-chart-owes-a-proof-of-futility, a-refusing-ask-runs-on-to-its-whole-budget-looking-for-a-verified-crossing, a-failed-local-certificate-answers-split-with-no-ground, a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate, a-joint-pinned-in-one-slab-only-runs-past-seventeen-minutes-on-the-gate-after-mains-merge]
 ---
 
+## The question (to Ev, `[ev]` PR 9735)
 
-## The question (to Ev by [ev] PR)
-
-Does DESIGN record the class of early band refusals, and if so, how?
+Should DESIGN's sentence "A pair neither certified nor shown to cross is split. Where neither resolves, the walk's budgets refuse it" be replaced? The replacement splits a pair only where a smaller pair of cells could change what failed. Where none could, by any reading the question has, it refuses the pair at once, typed, naming the contact and the reading it lacks; such a refusal never certifies and loses no certificate a deeper walk would make.
 
 ## Finding
 
-The embedding question ends the walk early, typed, in at least three places where a cell pair can only be read by an order or a reading that is not built:
-- `injective::unled_at_collapse` → `CollapsedChart`: the chart leaves a collapsed side at no first order at a cell's middle;
-- `injective::opens_within_band` → `OpensWithinBand`: a corner whose opening every lever below the pair reads within the band;
-- `injective::one_heading_at_collapse` and `unturned_at_collapse` → `RulingsWithinBand` (`embedgate/area-floor-bound`): rulings leaving a collapsed side within the band of one heading.
+The embedding question refuses a cell pair typed, before its budgets, in three places:
+- `injective::unled_at_collapse` → `CollapsedChart` (PR 9654, main);
+- `injective::opens_within_band` → `OpensWithinBand` (PR 9512, main);
+- `injective::one_heading_at_collapse` and `unturned_at_collapse` → `RulingsWithinBand` (PR 9720, this branch only).
 
-DESIGN `[topology.tiers]` says what the walk does with a pair it cannot read: "A pair neither certified nor shown to cross is split. Where neither resolves, the walk's budgets refuse it." Where a reading is not enough, it says "The next order is then read". It records no refusal the walk takes before its budgets, in place of the next order. Each of the three:
-- refuses and never certifies;
-- can lose a build a deeper walk or a higher order would make;
-- ends the walk, so it can mask a crossing elsewhere (`work/embedcorner/a-depth-0-typed-refusal-ends-the-walk-before-a-crossing-elsewhere-is-reached.md`).
+None was ruled on by Ev individually. The rule they stand on was: on PR 7309, a split carries its ground, and "a failure with no ground refuses that cell at once, typed" (`work/embedwalk/a-failed-local-certificate-answers-split-with-no-ground.md`). DESIGN's tangency sentences apply that rule (PR 8624). The budget sentence above (agent-written, commit 18cfa927944, PR 9184) reads as if the budgets were the only way a pair is refused.
 
-Each was added because the budget refusal it replaces costs minutes on a body the gate meets in its own tests: ten minutes on the pinned joint that found the third.
+The band is not what these refusals share. `unled_at_collapse` reads no band; it reads a sign. What they share is a proof at the site that splitting further is futile.
+
+A design fork (three designers, two rounds, `analysis/design-fork/early-band-refusals`) found:
+- `CollapsedChart` from `unled_at_collapse` passes: the chart's rate off the side is enclosed holding zero at a point every smaller cell holds.
+- `OpensWithinBand` passes, on the six-step proof at its site (`injective.rs` ~20905-20958). That proof is unchecked by the designers.
+- `RulingsWithinBand` fails: its own doc says it "may refuse here where a deeper walk would have certified it, and lose a build". It is removed now, which today's text allows as well. Its final state is the second-order reading at a collapsed side, with the band reading as that reading's concession (`a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate`).
+
+Masking (a refusal that ends the walk before a crossing elsewhere is found) is not this class's. It comes from the walk ending at its first finding, which is PR 7309's interim. That ruling's "later" step (read on until a verified crossing) is tracked separately.
 
 ## What would settle it
 
-A ruling from Ev on whether DESIGN states the class (a band refusal in place of an unbuilt order, typed, never a certificate, with its masking hazard), or whether each such refusal must instead wait for the order it stands in for. This row only asks the question; it decides nothing.
+Ev's answer on PR 9735. Then:
+- `RulingsWithinBand` is gone from this branch;
+- the other uses of `CollapsedChart` either carry their proof or get their own variant (`a-collapsed-chart-refusal-at-a-shared-edge-or-unread-chart-owes-a-proof-of-futility`).
