@@ -208,7 +208,7 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
 /// guard that sets a job's carried watch and restores the job thread's
 /// own on drop (`carried`). Each watch module ([`margin_watch`],
 /// [`door_watch`]) expands it over its own `Shared`, and [`Watches`]
-/// carries them all into [`par_map`]'s jobs as one value.
+/// carries them all into [`par_map`](crate::scope::par_map)'s jobs as one value.
 #[cfg(feature = "test-support")]
 macro_rules! watch_slot {
     () => {
@@ -241,7 +241,7 @@ macro_rules! watch_slot {
 use watch_slot;
 
 /// **Every test-only watch open on the spawning thread**, carried into a
-/// parallel job as one value ([`par_map`]).
+/// parallel job as one value ([`par_map`](crate::scope::par_map)).
 #[cfg(feature = "test-support")]
 #[derive(Clone)]
 pub(crate) struct Watches {
@@ -272,7 +272,7 @@ impl Watches {
 /// question [`read_in_turn`] answered, for a row that compares a leaf's
 /// route with its witness's (the record holds the answer and not the
 /// route, so only an instrument can say which attempt it was). Carried
-/// into the jobs of a recorded parallel map ([`par_map`]) as the margin
+/// into the jobs of a recorded parallel map ([`par_map`](crate::scope::par_map)) as the margin
 /// watch is. With the feature off there is no watch and no branch.
 #[cfg(feature = "test-support")]
 pub mod door_watch {
