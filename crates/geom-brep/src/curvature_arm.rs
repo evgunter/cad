@@ -19,8 +19,9 @@
 //! elsewhere, each a site with a number where a carrier belongs.
 
 use geom::{Circle, Curve3, NurbsSurface, Surface};
+use geom_core::interval::certified_hi;
 use geom_core::spline::SpanLocate;
-use geom_core::{Lever, Point3, Real, poison};
+use geom_core::{Interval, Lever, Point3, Real, poison};
 
 /// The local curvature lever arm of `s` at `p` (`implicit`'s module
 /// docs): the chart's own length scale, `f64::MAX` for a plane (the practical
@@ -153,12 +154,18 @@ pub(crate) fn chart_arm_over<T: geom_core::Decide>(
         let [x, y, z] = [mid.x, mid.y, mid.z].map(bracket);
         let [(x0, x1), (y0, y1), (z0, z1)] =
             [x.ok_or(poisoned)?, y.ok_or(poisoned)?, z.ok_or(poisoned)?];
-        let centre = |lo: f64, hi: f64| lo + (hi - lo) * 0.5;
+        let centre = |lo: f64, hi: f64| geom_core::bracket_mid((lo, hi));
         // Each width is at least twice the centre's farthest offset from
-        // its ends, so their sum bounds the box's half-diagonal with room
-        // for the sum's own rounding.
-        let widths = (x1 - x0) + (y1 - y0) + (z1 - z0);
-        let slack = (bracket(far).ok_or(poisoned)?.1 + widths) * (1.0 + 4.0 * f64::EPSILON);
+        // its ends (a point's centre is the point), so their sum, rounded
+        // up, bounds the box's half-diagonal.
+        let width =
+            |lo: f64, hi: f64| Interval::from_bounds(hi, hi) - Interval::from_bounds(lo, lo);
+        let far_hi = bracket(far).ok_or(poisoned)?.1;
+        let far_hi = Interval::from_bounds(far_hi, far_hi);
+        let slack = certified_hi(far_hi + width(x0, x1) + width(y0, y1) + width(z0, z1));
+        if !slack.is_finite() {
+            return Err(poisoned);
+        }
         let p = geom_core::Point3::new(centre(x0, x1), centre(y0, y1), centre(z0, z1));
         cells.arm_within(p, slack, reach)
     };
