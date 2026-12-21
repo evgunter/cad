@@ -2022,6 +2022,9 @@ fn parted_at_collapse_two(
 /// ([`SELF_INTERSECTION_COLLAPSE_SIDE`]), or holding zero there with its
 /// depth decided within ε; decided negative, it is not read.
 fn conceded_at_collapse(rate: Interval, bend: Interval, band: Band) -> bool {
+    if !(rate.is_certified() && bend.is_certified()) {
+        return false;
+    }
     if enclosure_sign_as(bend, SELF_INTERSECTION_COLLAPSE_BEND) != Some(Sign::Positive) {
         return false;
     }
@@ -42409,9 +42412,12 @@ mod presentation_rows {
     /// ten times the band's upper end. Within ε it is conceded; past the
     /// band it is not. A heading decided positive needs no depth however
     /// large, one decided negative is not read, and a bend not decided
-    /// positive reads nothing, whatever the heading. Red if the depth is
-    /// not decided, or not read where the heading holds zero, or if the
-    /// bend's sign is not read.
+    /// positive reads nothing, whatever the heading. A bend enclosed over
+    /// `[1, 10⁶]` is read at its least magnitude, `1`: on the second cell,
+    /// oriented positive, that is `−hi(S_tt·n)`. An operand that is not
+    /// certified reads nothing. Red if the depth is not decided, or not read
+    /// where the heading holds zero, if the bend's sign is not read, or if
+    /// the bend is read at its far end.
     #[test]
     fn a_cells_heading_holding_zero_concedes_only_a_depth_within_the_band() {
         let b = band();
@@ -42432,6 +42438,14 @@ mod presentation_rows {
             Interval::from_bounds(-1.0, 1.0),
             b
         ));
+        // The bend's least magnitude, not its far end: read at the far end
+        // the depth would be within ε, and conceded.
+        let wide = Interval::from_bounds(1.0, 1e6);
+        assert!(!conceded_at_collapse(pm((20.0 * upper).sqrt()), wide, b));
+        // An operand that is not certified reads nothing.
+        let refused = geom_core::test_support::refused_point(1.0);
+        assert!(!conceded_at_collapse(at(1.0), refused, b));
+        assert!(!conceded_at_collapse(refused, bend, b));
     }
 
     /// **A wall whose bends fold back is not parted where they overlap**:

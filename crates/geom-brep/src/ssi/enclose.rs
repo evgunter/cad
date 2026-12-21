@@ -5749,6 +5749,39 @@ pub(super) mod tests {
         }
     }
 
+    /// **The public door is the boxes' second-order jet and holds the
+    /// wall's jet** ([`rect_second_jet`]): on the rational wall, the
+    /// two-span patch and the equal-then-unequal patch, over each of
+    /// [`JET_WINDOWS`], windows of no width on an axis among them, the door
+    /// reads [`NurbsBoxes::jet`] at [`JetOrder::Second`] bit for bit, and
+    /// holds `ders`' jet at every sample. An inverted window reads nothing.
+    /// Red if the door reads another order, or a window other than the one
+    /// it is given.
+    #[test]
+    fn the_second_jet_door_is_the_boxes_jet() {
+        for (name, s) in [
+            ("rational wall", rational_wall(0.0)),
+            ("two-span patch", multiplicity_2_patch()),
+            ("equal then unequal weights", mixed_weight_patch()),
+        ] {
+            let boxes = NurbsBoxes::new(&s);
+            for w in JET_WINDOWS {
+                let door = rect_second_jet(&s, (w.0, w.1), (w.2, w.3)).expect("the door reads");
+                let jet = boxes.jet(win(w), JetOrder::Second).expect("the jet reads");
+                let bits = |j: &geom::SurfaceJet<Interval>| {
+                    channels(j)
+                        .iter()
+                        .flatten()
+                        .map(|c| (c.lo().to_bits(), c.hi().to_bits()))
+                        .collect::<Vec<_>>()
+                };
+                assert_eq!(bits(&door), bits(&jet), "{name}: the door at {w:?}");
+                holds_samples(name, &s, &door, w);
+            }
+            assert!(rect_second_jet(&s, (0.6, 0.4), (0.0, 1.0)).is_none());
+        }
+    }
+
     /// **A jet on a refined grid holds the wall's jet**: the rational
     /// wall and the equal-then-unequal patch on grids with knots
     /// inserted along both axes ([`NurbsBoxes::on_grid`]), whose cells
