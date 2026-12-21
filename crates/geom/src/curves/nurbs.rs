@@ -525,7 +525,7 @@ macro_rules! nurbs_curve {
                 net::carrier_knots(&knots)?;
                 let weight_channel = net::weight_channel(&weights)?;
                 net::validate_counts(knots.structure().control_count(), control.len(), &weight_channel)?;
-                let weights = Weights::from_point_parts(weights, weight_channel);
+                let weights = Weights::points(weights)?;
                 Ok(Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $($spans: None,)? })
             }
 
@@ -732,29 +732,29 @@ macro_rules! nurbs_curve {
             #[cfg(any(test, feature = "test-support"))]
             #[must_use]
             pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> $Curve<U> {
-                self.walk_by(f)
+                self.walk_by(&geom_core::lift::Stated(f))
             }
 
-            /// The same curve read at another scalar: `f` applied to
-            /// every control coordinate, every weight and once per knot
-            /// breakpoint ([`Knots::lift`]), the knot structure and the
-            /// weights' value channel carried over. Construction goes
+            /// The same curve read at another scalar by a record walk:
+            /// every control coordinate through `walk`, the knots and
+            /// the weights by their own record walks
+            /// ([`geom_core::scalar_map::MapScalar`]), their structure
+            /// and value channel carried over. Construction goes
             /// through [`Self::from_validated_parts`], which states why
             /// no re-validation is run.
             ///
-            /// A structural map, not an evaluation: `f` is a lift that
-            /// keeps every value's point (`Real::from_f64`,
-            /// `Dual::constant`, an interval's point), and then the
-            /// lifted curve evaluates to the source and its structure is
-            /// still its values' value channel. What a poisoned net
-            /// lifts to is argued once, in
-            /// `crate::scalar_lift`'s module docs.
+            /// A structural map, not an evaluation: the walk is sealed
+            /// and keeps every value's point, so the lifted curve
+            /// evaluates to the source and its structure is still its
+            /// values' value channel. What a poisoned net lifts to is
+            /// argued once, in `crate::scalar_lift`'s module docs.
             #[must_use]
-            pub(crate) fn walk_by<U: Real>(&self, f: impl Fn(T) -> U) -> $Curve<U> {
+            pub(crate) fn walk_by<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> $Curve<W::To> {
+                use geom_core::scalar_map::MapScalar;
                 $Curve::from_validated_parts(
-                    self.knots.lift(&f),
-                    self.control.iter().map(|p| p.map(&f)).collect(),
-                    self.weights.lift(&f),
+                    self.knots.walked(walk),
+                    self.control.iter().map(|p| p.map(|x| walk.of(x))).collect(),
+                    self.weights.walked(walk),
                 )
             }
 
@@ -831,10 +831,11 @@ macro_rules! nurbs_curve {
             /// Each step's coefficient, weight and `λ` formed at `T`
             /// from the held knots and weights
             /// ([`spline::CurvePlan::apply_rational`]), points via
-            /// `lerp(x, y, λ)`, the fixed association. The weights'
-            /// value channel is the final plan's, which the plans
-            /// computed on the channel with the same operations, and
-            /// whose every written weight the plan admitted
+            /// `lerp(x, y, λ)`, the fixed association. The weights are
+            /// points at a projective scalar, so their value channel is
+            /// read off them ([`Weights::points`]), the plans' own
+            /// computed by the same operations; every written weight the
+            /// plan admitted
             /// (`geom_core::spline::algebra`'s written-weight check:
             /// strictly positive and finite, or the plan refused). That
             /// holds of reference plans, the only ones a carrier at a
@@ -847,9 +848,9 @@ macro_rules! nurbs_curve {
                 T: ProjectiveScalar,
             {
                 let PlanChain { curve, plans, fresh } = self;
-                let Some(last) = plans.last() else {
+                if plans.is_empty() {
                     return Ok(curve.clone());
-                };
+                }
                 if !plans.iter().all(spline::CurvePlan::is_reference) {
                     return Err(KnotAlgebraError::StandInPlan);
                 }
@@ -865,7 +866,8 @@ macro_rules! nurbs_curve {
                     );
                     knots = knots.restructure(plan.knots().clone(), fresh);
                 }
-                Ok($Curve::from_validated_parts(knots, control, Weights::from_point_parts(weights, last.weights().to_vec())))
+                let weights = Weights::points(weights).map_err(KnotAlgebraError::Structure)?;
+                Ok($Curve::from_validated_parts(knots, control, weights))
             }
 
             /// The net as `(w·P, w)` through
@@ -2387,7 +2389,7 @@ mod tests {
             let mut k = vec![0.0, 0.0];
             k.extend((1..n - 1).map(|i| f64::from(u32::try_from(i).unwrap())));
             k.extend([f64::from(u32::try_from(n - 1).unwrap()); 2]);
-            Knots::lift(
+            Knots::fixture_at(
                 &Knots::from(KnotVector::clamped(k, 1).unwrap()),
                 Interval::from_f64,
             )
@@ -2489,7 +2491,7 @@ mod tests {
         weights: impl Fn(usize) -> U,
     ) -> NurbsCurve3<U> {
         NurbsCurve3::new(
-            Knots::lift(c.knot_values(), &lift),
+            Knots::fixture_at(c.knot_values(), &lift),
             c.control().iter().map(|p| p.map(&lift)).collect(),
             (0..c.control().len()).map(weights).collect(),
         )

@@ -2515,8 +2515,18 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
             return None;
         }
     };
-    let (fw, fww) = p.along_twice(axis);
-    let second = psi.second(p.whole(), fw, fww)?;
+    let (fx, fy, _) = p.jet();
+    let fw = match axis {
+        Axis::U => fx,
+        Axis::V => fy,
+    };
+    let second = match psi.linear() {
+        Some(n) => p.dotted(n, p.x, p.y).twice(axis),
+        None => {
+            let (fw, fww) = p.along_twice(axis);
+            psi.second(p.whole(), fw, fww)?
+        }
+    };
     Some(second / (psi.gradient_norm() * fw.norm_squared()))
 }
 
@@ -2544,8 +2554,10 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
 /// `(max(L, 0) − max(L⁻, 0))/(|∇ψ|·S)`: where `L > 0` the coefficients
 /// `g_aa, g_bb` are positive, so `L⁻ < 0` and it is `L/(|∇ψ|·S)`; the
 /// other way about it is `−L⁻/(|∇ψ|·S)`; and where neither is positive
-/// it holds zero, which [`curves_off`] reads as no curvature. `g_ab` is
-/// read by polarization, `(ψ∘Φ)″` along the diagonal less the two axes',
+/// it holds zero, which [`curves_off`] reads as no curvature. Under a
+/// linear `ψ` each coefficient is `n·Φ_ab` ([`Presented::dotted`]), in
+/// the carrier's frame where the chart has one. Under a curved `ψ`
+/// `g_ab` is read by polarization, `(ψ∘Φ)″` along the diagonal less the two axes',
 /// each enclosed over `R` on its own: sound, but looser than `g_ab`'s
 /// own enclosure, so a wide rectangle may leave a corner undecided that
 /// a narrower one decides.
@@ -2553,14 +2565,23 @@ fn cornered(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band: Band) -> O
     if !psi.value(p.corner(s, t)).is_some_and(|v| is_zero(v, band)) {
         return None;
     }
-    let image = p.whole();
-    let ((fx, fxx), (fy, fyy)) = (p.along_twice(Axis::U), p.along_twice(Axis::V));
-    let (_, _, fxy) = p.jet();
-    let gaa = psi.second(image, fx, fxx)?;
-    let gbb = psi.second(image, fy, fyy)?;
-    let diagonal = psi.second(image, fx + fy, fxx + fxy * at(2.0) + fyy)?;
+    let (fx, fy, fxy) = p.jet();
     let (xs, ys) = Side::by_axis(s, t);
-    let gab = (diagonal - gaa - gbb) * at(0.5 * xs.into() * ys.into());
+    let sign = at(xs.into() * ys.into());
+    let (gaa, gbb, gab) = match psi.linear() {
+        Some(n) => {
+            let d = p.dotted(n, p.x, p.y);
+            (d.xx, d.yy, d.xy * sign)
+        }
+        None => {
+            let image = p.whole();
+            let ((fx, fxx), (fy, fyy)) = (p.along_twice(Axis::U), p.along_twice(Axis::V));
+            let gaa = psi.second(image, fx, fxx)?;
+            let gbb = psi.second(image, fy, fyy)?;
+            let diagonal = psi.second(image, fx + fy, fxx + fxy * at(2.0) + fyy)?;
+            (gaa, gbb, (diagonal - gaa - gbb) * at(0.5) * sign)
+        }
+    };
     let floor =
         |aa: Interval, bb: Interval, ab: Interval| (aa.min(bb) + ab.min(at(0.0))).max(at(0.0));
     let speed = psi.gradient_norm() * (fx.norm_squared() + fy.norm_squared());
@@ -3128,10 +3149,11 @@ fn tied_curve(
 }
 
 /// **A tied side read off its jets** ([`tied_side`], [`tied_curve`]):
-/// the face leaving `ψ` across side `s` of its rectangle, along `f`, the
-/// chart's derivative across `s` over the whole rectangle
-/// ([`Presented::leaving`]), at a sine decided one strict sign
-/// ([`departing`]); the side's slope at `place` and its bend over each
+/// the face leaving `ψ` across side `s` of its rectangle at a sine
+/// decided one strict sign ([`departing`]): `ψ`'s rate across `s` over
+/// the whole rectangle ([`rate_on`]) over `|∇ψ|·|f|`, `f` the chart's
+/// derivative across `s` there ([`Presented::leaving`]), which the lean
+/// and the offset read too; the side's slope at `place` and its bend over each
 /// arm, from `jets` (the side's velocity and acceleration over a
 /// parameter span: the chart's own along a side, the image's along a
 /// curve).
@@ -3148,9 +3170,9 @@ fn tied_read(
         Axis::U => p.x.1 - p.x.0,
         Axis::V => p.y.1 - p.y.0,
     };
-    let Some(Departs::At(side, sine)) =
-        departing(psi.rate(p.whole(), f) / (psi.gradient_norm() * f.norm()))
-    else {
+    let Some(Departs::At(side, sine)) = departing(
+        rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into()) / (psi.gradient_norm() * f.norm()),
+    ) else {
         return None;
     };
     let (r, a) = (tie.ray, tie.parting_dir);
@@ -3879,6 +3901,122 @@ enum Map {
     },
 }
 
+impl Map {
+    /// **The chain rule through the map**: a chart's first and second
+    /// partials in its own coordinates `(u, v)` taken to presentation
+    /// coordinates. The map is affine, so it adds no second-order term
+    /// of its own: `Φ_d = S_u·d_u + S_v·d_v` and
+    /// `Φ_de = S_uu·d_u·e_u + S_uv·(d_u·e_v + d_v·e_u) + S_vv·d_v·e_v`
+    /// for the directions `d, e` among `a, b`.
+    fn chained<T>(self, j: Partials<T>) -> Partials<T>
+    where
+        T: Copy + core::ops::Add<Output = T> + core::ops::Mul<Interval, Output = T>,
+    {
+        let Self::Affine { a, b, .. } = self else {
+            return j;
+        };
+        let first = |d: [Interval; 2]| j.x * d[0] + j.y * d[1];
+        let second = |d: [Interval; 2], e: [Interval; 2]| {
+            j.xx * (d[0] * e[0]) + j.xy * (d[0] * e[1] + d[1] * e[0]) + j.yy * (d[1] * e[1])
+        };
+        Partials {
+            x: first(a),
+            y: first(b),
+            xx: second(a, a),
+            xy: second(a, b),
+            yy: second(b, b),
+        }
+    }
+}
+
+/// **A chart's first and second partials over a rectangle**, each
+/// enclosed: `Φ_x, Φ_y, Φ_xx, Φ_xy, Φ_yy` in presentation coordinates
+/// ([`Map::chained`] of the chart's own), as vectors or dotted with a
+/// direction ([`Presented::dotted`]).
+#[derive(Clone, Copy, Debug)]
+struct Partials<T> {
+    x: T,
+    y: T,
+    xx: T,
+    xy: T,
+    yy: T,
+}
+
+impl<T: Copy> Partials<T> {
+    /// The first partial along `axis`.
+    fn along(&self, axis: Axis) -> T {
+        match axis {
+            Axis::U => self.x,
+            Axis::V => self.y,
+        }
+    }
+
+    /// The second partial along `axis` twice.
+    fn twice(&self, axis: Axis) -> T {
+        match axis {
+            Axis::U => self.xx,
+            Axis::V => self.yy,
+        }
+    }
+}
+
+impl Partials<Vec3<Interval>> {
+    /// A chart jet's partials, in the chart's coordinates.
+    fn of(j: &geom::SurfaceJet<Interval>) -> Self {
+        Self {
+            x: j.du,
+            y: j.dv,
+            xx: j.duu,
+            xy: j.duv,
+            yy: j.dvv,
+        }
+    }
+
+    /// Each partial dotted with `n`.
+    fn dot(&self, n: Vec3<Interval>) -> Partials<Interval> {
+        Partials {
+            x: n.dot(self.x),
+            y: n.dot(self.y),
+            xx: n.dot(self.xx),
+            xy: n.dot(self.xy),
+            yy: n.dot(self.yy),
+        }
+    }
+}
+
+/// A [`Presented::dotted`] reading's key: `n`'s bounds and whether each
+/// component certifies (a reading certifies only off a certified `n`, and
+/// no reader reads a decoration past that cut), and the rectangle's
+/// bounds.
+type DottedKey = ([(u64, u64, bool); 3], [u64; 4]);
+
+/// **Which of `n·Φ`'s partials a reader reads** ([`Presented::dotted`]):
+/// the first ones and the mixed one, or all five.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Order {
+    First,
+    Second,
+}
+
+/// **`n·Φ`'s first partials and its mixed one over a rectangle**
+/// ([`Presented::dotted_first`]).
+#[derive(Clone, Copy, Debug)]
+struct FirstPartials {
+    x: Interval,
+    y: Interval,
+    xy: Interval,
+}
+
+impl FirstPartials {
+    /// The first partial along `axis`.
+    fn along(&self, axis: Axis) -> Interval {
+        match axis {
+            Axis::U => self.x,
+            Axis::V => self.y,
+        }
+    }
+}
+
 /// **A face's part of a cell, presented**: a rectangle `R` whose image
 /// holds every point of the face in the cell, and where in `R` the
 /// separator vanishes ([`Zero`]): sides of `R` on the shared cell, or a
@@ -3916,6 +4054,9 @@ struct OriginEdge {
 struct Cache {
     jet: std::cell::OnceCell<RectJet>,
     image: std::cell::OnceCell<Point3<Interval>>,
+    /// [`Presented::dotted`]'s last few readings, by direction,
+    /// rectangle and order: a cell's readers ask the same few again.
+    dotted: std::cell::RefCell<Vec<(DottedKey, Order, Partials<Interval>)>>,
 }
 
 /// What presenting a face in a cell came to.
@@ -4120,6 +4261,22 @@ impl<'a> Presented<'a> {
         speeds(self.jet())
     }
 
+    /// **The chart rectangle `u × v` of `surface` as itself**, a
+    /// presentation in the chart's own coordinates with no zero: what a
+    /// reader of the face alone ([`monotone`]) reads its partials through.
+    fn bare(surface: &'a Surface<Interval>, u: (f64, f64), v: (f64, f64)) -> Self {
+        Self {
+            surface,
+            map: Map::Chart,
+            x: u,
+            y: v,
+            zero: Zero::None,
+            corner: false,
+            cache: Cache::default(),
+            origin_edge: None,
+        }
+    }
+
     /// `(Φ_x, Φ_y, Φ_xy)` over the rectangle.
     fn jet(&self) -> RectJet {
         *self.cache.jet.get_or_init(|| self.jet_on(self.x, self.y))
@@ -4130,21 +4287,103 @@ impl<'a> Presented<'a> {
     fn jet_on(&self, x: (f64, f64), y: (f64, f64)) -> RectJet {
         if let Map::Chart = self.map {
             let flat = !(x.0 < x.1 && y.0 < y.1);
-            if flat && matches!(self.surface, Surface::Nurbs(_)) {
+            if flat && matches!(self.surface, Surface::Nurbs(_)) && (x, y) != (self.x, self.y) {
                 return self.jet();
             }
             return rect_jet(self.surface, x, y);
         }
+        let j = self.partials(x, y);
+        (j.x, j.y, j.xy)
+    }
+
+    /// The chart's partials over `x × y` off its jet at the rectangle's
+    /// intervals, in presentation coordinates.
+    fn partials(&self, x: (f64, f64), y: (f64, f64)) -> Partials<Vec3<Interval>> {
         let (u, v) = self.chart(iv(x), iv(y));
-        let j = self.surface.jet(u, v);
-        match self.map {
-            Map::Chart => (j.du, j.dv, j.duv),
-            Map::Affine { a, b, .. } => (
-                j.du * a[0] + j.dv * a[1],
-                j.du * b[0] + j.dv * b[1],
-                j.duu * (a[0] * b[0]) + j.duv * (a[0] * b[1] + a[1] * b[0]) + j.dvv * (a[1] * b[1]),
-            ),
+        self.map.chained(Partials::of(&self.surface.jet(u, v)))
+    }
+
+    /// **`n·Φ`'s first and second partials over `x × y`**: the one place
+    /// a linear separator's rates are read. On a chart with a frame they
+    /// are read in the carrier's frame ([`geom::Surface::jet_along`]),
+    /// a rigid invariant of the carrier and `n` together (to rounding),
+    /// so a body turned reads what it reads as built. On a chart with
+    /// none (a spline), and where that reading does not certify, they
+    /// are the world jets dotted with `n`: `Φ_x, Φ_y, Φ_xy` as
+    /// [`Self::jet_on`] reads them, the two others off the chart's jet.
+    fn dotted(&self, n: Vec3<Interval>, x: (f64, f64), y: (f64, f64)) -> Partials<Interval> {
+        self.dotted_to(Order::Second, n, x, y)
+    }
+
+    /// [`Self::dotted`] for a reader of the first partials and the mixed
+    /// one alone: off the world jets the two others are not read.
+    fn dotted_first(&self, n: Vec3<Interval>, x: (f64, f64), y: (f64, f64)) -> FirstPartials {
+        let Partials { x, y, xy, .. } = self.dotted_to(Order::First, n, x, y);
+        FirstPartials { x, y, xy }
+    }
+
+    fn dotted_to(
+        &self,
+        order: Order,
+        n: Vec3<Interval>,
+        x: (f64, f64),
+        y: (f64, f64),
+    ) -> Partials<Interval> {
+        let key = {
+            let cell = [x.0, x.1, y.0, y.1].map(f64::to_bits);
+            let enclosure = |c: Interval| (c.lo().to_bits(), c.hi().to_bits(), c.is_certified());
+            ([n.x, n.y, n.z].map(enclosure), cell)
+        };
+        if let Some((_, _, d)) = self
+            .cache
+            .dotted
+            .borrow()
+            .iter()
+            .find(|(k, o, _)| *k == key && (*o == order || *o == Order::Second))
+        {
+            return *d;
         }
+        let (u, v) = self.chart(iv(x), iv(y));
+        let read = match self
+            .surface
+            .jet_along(n, (u.lo(), u.hi()), (v.lo(), v.hi()))
+        {
+            Some(j) => self.map.chained(Partials {
+                x: j.du,
+                y: j.dv,
+                xx: j.duu,
+                xy: j.duv,
+                yy: j.dvv,
+            }),
+            None => {
+                let (fx, fy, fxy) = if (x, y) == (self.x, self.y) {
+                    self.jet()
+                } else {
+                    self.jet_on(x, y)
+                };
+                let (fxx, fyy) = match order {
+                    Order::Second => {
+                        let j = self.partials(x, y);
+                        (j.xx, j.yy)
+                    }
+                    Order::First => (whole_space(), whole_space()),
+                };
+                let world = Partials {
+                    x: fx,
+                    y: fy,
+                    xx: fxx,
+                    xy: fxy,
+                    yy: fyy,
+                };
+                world.dot(n)
+            }
+        };
+        let mut cache = self.cache.dotted.borrow_mut();
+        if cache.len() == 8 {
+            cache.remove(0);
+        }
+        cache.push((key, order, read));
+        read
     }
 
     fn bound(&self, side: Side) -> f64 {
@@ -4189,20 +4428,8 @@ impl<'a> Presented<'a> {
         x: (f64, f64),
         y: (f64, f64),
     ) -> (Vec3<Interval>, Vec3<Interval>) {
-        let (u, v) = self.chart(iv(x), iv(y));
-        let j = self.surface.jet(u, v);
-        let (a, b) = match self.map {
-            Map::Chart => ([at(1.0), at(0.0)], [at(0.0), at(1.0)]),
-            Map::Affine { a, b, .. } => (a, b),
-        };
-        let d = match axis {
-            Axis::U => a,
-            Axis::V => b,
-        };
-        (
-            j.du * d[0] + j.dv * d[1],
-            j.duu * (d[0] * d[0]) + j.duv * (at(2.0) * d[0] * d[1]) + j.dvv * (d[1] * d[1]),
-        )
+        let j = self.partials(x, y);
+        (j.along(axis), j.twice(axis))
     }
 
     /// The parameters side `s` runs over: the rectangle's along the
@@ -19212,8 +19439,8 @@ impl Psi {
     ///
     /// - plane and linear: `n·v`, each component of `v` read over its
     ///   own enclosure, so a dot that is the small difference of large
-    ///   components is read wide ([`rates_on`] meets it with its centred
-    ///   form);
+    ///   components is read wide (a chart's rates under a linear `ψ` are
+    ///   read through [`Presented::dotted`] instead);
     /// - cylinder: the radial unit against `v` less its part along the
     ///   axis ([`square_to`]). The radial unit is square to the axis at
     ///   every point, so the two dots agree; a box's enclosure of it holds
@@ -19452,18 +19679,12 @@ fn centred(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option
 }
 
 /// **`ψ`'s rate along each chart axis of `axes` over `x × y`**,
-/// `∇ψ·Φ_w`: [`Psi::rate`] over the image's box, and for a linear `ψ` on
-/// a chart that is C¹ inside every cell ([`c1_chart`]) [`meet`] with
-/// its centred form, `n·Φ_w` at the middle plus `n·Φ_wx` and `n·Φ_wy`
-/// over the rectangle times the half-spans (the mean value theorem on
-/// `n·Φ_w`, the rectangle being convex). The box reads `Φ_w`'s components
-/// apart, so where `n·Φ_w` is the small difference of large parts, as a
-/// cone's ruling direction against a plane through its apex near a graze
-/// is (its axial part against its radial), the box's width swamps it; the
-/// centred form's width is `n·Φ_w`'s own variation over the rectangle.
-/// On a cone `Φ_vv` is zero, so along a ruling the cross term
-/// `n·Φ_uv·Δu` is the only second-order one. The jets are read once for
-/// every axis asked.
+/// `∇ψ·Φ_w`. For a linear `ψ` (`n·p`) it is `n·Φ_w` as
+/// [`Presented::dotted_first`] reads it: in the carrier's frame each
+/// azimuth harmonic's range is taken whole, so it is the rate's own range
+/// but for `v`'s functions read apart; on a chart with no frame, the
+/// world jets dotted. Any other `ψ` reads [`Psi::rate`] over the image's
+/// box.
 fn rates_on<const N: usize>(
     psi: &Psi,
     p: &Presented<'_>,
@@ -19471,31 +19692,20 @@ fn rates_on<const N: usize>(
     x: (f64, f64),
     y: (f64, f64),
 ) -> [Interval; N] {
-    let whole = x == p.x && y == p.y;
-    let (fx, fy, fxy) = if whole { p.jet() } else { p.jet_on(x, y) };
-    let image = if whole { p.whole() } else { p.image(x, y) };
-    let along = |axis: Axis, (fx, fy): (Vec3<Interval>, Vec3<Interval>)| match axis {
-        Axis::U => fx,
-        Axis::V => fy,
+    let Some(n) = psi.linear() else {
+        let whole = x == p.x && y == p.y;
+        let (fx, fy, _) = if whole { p.jet() } else { p.jet_on(x, y) };
+        let image = if whole { p.whole() } else { p.image(x, y) };
+        return axes.map(|axis| {
+            let f = match axis {
+                Axis::U => fx,
+                Axis::V => fy,
+            };
+            psi.rate(image, f)
+        });
     };
-    let boxed = axes.map(|axis| psi.rate(image, along(axis, (fx, fy))));
-    let Some(n) = psi.linear().filter(|_| c1_chart(p.surface)) else {
-        return boxed;
-    };
-    let (xm, ym) = (geom::mid_param(x.0, x.1), geom::mid_param(y.0, y.1));
-    let (mx, my, _) = p.jet_on((xm, xm), (ym, ym));
-    let (sx, sy) = (iv((x.0 - xm, x.1 - xm)), iv((y.0 - ym, y.1 - ym)));
-    let mut out = boxed;
-    for (read, axis) in out.iter_mut().zip(axes) {
-        let (_, fww) = p.along_twice_on(axis, x, y);
-        let (dx, dy) = match axis {
-            Axis::U => (fww, fxy),
-            Axis::V => (fxy, fww),
-        };
-        let centred = n.dot(along(axis, (mx, my))) + n.dot(dx) * sx + n.dot(dy) * sy;
-        *read = meet(*read, centred);
-    }
-    out
+    let d = p.dotted_first(n, x, y);
+    axes.map(|axis| d.along(axis))
 }
 
 /// [`rates_on`] along one axis.
@@ -19504,37 +19714,13 @@ fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64
     rate
 }
 
-/// **Whether `surface`'s chart is C¹ inside every cell**, so its first
-/// derivatives have no jump a mean value form would step over: every
-/// analytic chart, and a spline one whose knots hold no crease run
-/// (`KnotStructure::crease_runs`, a run of multiplicity at least the
-/// degree). The kernel holds every face chart C¹ by its knot structure
-/// (`docs/DESIGN.md`, "a wall keeps the cuts its author wrote … except
-/// where a face or edge carrier is not C¹"; the skin cuts at its joints
-/// and import splits at its door), so this guards a chart built past
-/// those doors; an approximated chart is not read.
-fn c1_chart(surface: &Surface<Interval>) -> bool {
-    match surface {
-        Surface::Plane { .. }
-        | Surface::Cylinder { .. }
-        | Surface::Cone { .. }
-        | Surface::Sphere { .. }
-        | Surface::Torus { .. }
-        | Surface::Spindle { .. } => true,
-        Surface::Nurbs(s) => [s.knot_values_u(), s.knot_values_v()]
-            .iter()
-            .all(|k| k.structure().crease_runs().next().is_none()),
-        Surface::Approx(_) => false,
-    }
-}
-
 /// **The meet of two enclosures of one value**: where both certify, the
 /// part they share; where either does not, the first, which is the
 /// reading the second only tightens. Two certified enclosures of one
 /// value share it, so disjoint ones are a defect in one of them: that
 /// meet asserts in a debug build and reads not-a-number, which certifies
-/// nothing. The one meet of [`rates_on`], [`Psi::gradient_norm`]'s
-/// graph arm and [`moved`].
+/// nothing. The one meet of [`Psi::gradient_norm`]'s
+/// graph arm and of [`moved`].
 fn meet(a: Interval, b: Interval) -> Interval {
     let both = shared_part(a, b);
     debug_assert!(
@@ -19559,20 +19745,17 @@ fn shared_part(a: Interval, b: Interval) -> Interval {
     }
 }
 
-/// **`rates_on`'s centred form holds the rate and decides it near a
-/// graze.** A 45° cone about `z` (`Φ = v·D(u)`, `D = sin α·radial(u) +
-/// cos α·z`) against a plane through its apex holding the ruling at
-/// `u₀ = 0.7`, turned `δ` off the cone's tangent plane there. Each row
-/// samples `n·Φ_w` on a 9 × 9 grid of a rectangle from the chart's
-/// closed form, never through the jets `rates_on` reads, and asks that
-/// the enclosure holds every sample. The rectangles are chosen so each
-/// term of the form carries weight: the cross term `n·Φ_uv` across a
-/// tall cell along `v` (the only second-order term there, `Φ_vv` being
-/// zero), the own term `n·Φ_uu` along `u` across a wide one, and both at
-/// the apex. Red if a term is dropped, the middle read alone, or the
-/// half-spans narrowed: the enclosure misses a sample.
-/// [`the_centred_rate_decides_a_ruling_near_a_graze_where_the_box_does_not`]
-/// is the row that goes red with the form off.
+/// **`rates_on` holds the rate and decides it near a graze.** A 45°
+/// cone about `z` (`Φ = v·D(u)`, `D = sin α·radial(u) + cos α·z`)
+/// against a plane through its apex holding the ruling at `u₀ = 0.7`,
+/// turned `δ` off the cone's tangent plane there. Each row samples
+/// `n·Φ_w` on a 9 × 9 grid of a rectangle from the chart's closed form,
+/// never through the jets `rates_on` reads, and asks that the enclosure
+/// holds every sample. The cone has a frame, so the rate is read in it
+/// ([`Presented::dotted`]): across a tall cell along `v`, a wide one
+/// along `u`, and at the apex. Red if a harmonic's range is read short
+/// of its crest or a leg's sign is wrong: the enclosure misses a
+/// sample.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod rates_on_rows {
@@ -19674,22 +19857,23 @@ pub(crate) mod rates_on_rows {
     }
 
     #[test]
-    fn the_centred_rate_holds_the_rate_on_every_term() {
+    fn the_cones_rate_holds_the_rate_on_every_cell() {
         let missed = misses();
         assert!(missed.is_empty(), "the rate is held: {missed:#?}");
     }
 
-    /// **The centred rate decides a ruling near a graze where the box does
+    /// **The rate decides a ruling near a graze where the box does
     /// not**: the plane two thousandths off the tangent plane, the cell
     /// `u ∈ (u₀ + 0.015, u₀ + 0.02)`, `v ∈ (0.5, 0.6)`, past the plane's
     /// second ruling (about `u₀ + 0.0057`). There
     /// `n·Φ_v = n·D(u) = sin α·(sin δ·sin(u − u₀) − cos δ·cos α·(1 − cos(u − u₀)))`
     /// runs from about `−3.5e-5` to `−7.2e-5`; the box reads `D`'s
     /// components apart, each about `2.5e-3` wide, and holds zero. The
-    /// centred form, `n·Φ_uv` over the cell times the half-span, excludes
-    /// it. Red with the centred form off.
+    /// carrier's frame reads `n·Φ_v` as one harmonic in `u` over the cell
+    /// ([`Presented::dotted`]) and excludes it. Red if the rate is read
+    /// off the box.
     #[test]
-    fn the_centred_rate_decides_a_ruling_near_a_graze_where_the_box_does_not() {
+    fn the_framed_rate_decides_a_ruling_near_a_graze_where_the_box_does_not() {
         let surface = cone();
         let (n, psi) = plane(2e-3);
         let (x, y) = ((U0 + 0.015, U0 + 0.02), (0.5, 0.6));
@@ -19704,7 +19888,7 @@ pub(crate) mod rates_on_rows {
         let (lo, hi) = (truth(n, Axis::V, x.0, y.0), truth(n, Axis::V, x.1, y.0));
         assert!(
             read.is_certified() && (read.lo() > 0.0 || read.hi() < 0.0),
-            "the centred rate excludes zero: {read:?} (the rate runs {lo} to {hi})"
+            "the rate excludes zero: {read:?} (it runs {lo} to {hi})"
         );
     }
 
@@ -19717,10 +19901,9 @@ pub(crate) mod rates_on_rows {
     /// `u₀ + 0.412`, inside `u ∈ (u₀, u₀ + 0.9)`, `v ∈ (0.74, 0.76)`.
     /// Neither cell may be signed. The controls narrow each cell off its
     /// crossing (`u₀ + 0.2` to `u₀ + 0.5` at the apex, `u₀` to `u₀ + 0.3`
-    /// on the ruling's side) and are signed. Lifted from the review of PR
-    /// 8840 (hosted run `48515774241`): dropping the cross term, the own
-    /// term, both, or halving the half-spans signs a crossing cell; with
-    /// the centred form off, the apex control is not signed.
+    /// on the ruling's side) and are signed. The cone has a frame, so each
+    /// rate is read in it ([`Presented::dotted`]). Red if a crossing cell
+    /// is signed or a control is not.
     #[test]
     fn a_cell_holding_the_planes_crossing_is_never_signed_and_its_control_is() {
         use super::margin_rows::{along, band};
@@ -19779,32 +19962,22 @@ pub(crate) mod rates_on_rows {
     /// `v`, through `(0, 0)`, `(0.5, 0)` and `(1, 0.5)` in `u`: a double
     /// knot at `u = 0.5` (multiplicity the degree), a C⁰ crease where
     /// `y`'s slope jumps from 0 to 1, each piece straight, so each piece's
-    /// second derivatives are certified zeros. With `flat` the knot is
-    /// dropped and the sheet is one straight piece.
-    fn sheet(flat: bool) -> Surface<Interval> {
+    /// second derivatives are certified zeros.
+    fn sheet() -> Surface<Interval> {
         use geom_core::Real as _;
         use geom_core::spline::{KnotVector, Knots};
         let knots = |k: Vec<f64>, degree: usize| {
-            Knots::from(KnotVector::clamped(k, degree).unwrap()).lift(Interval::from_f64)
+            Knots::from(KnotVector::clamped(k, degree).unwrap()).fixture_at(Interval::from_f64)
         };
         let p = |x: f64, y: f64, z: f64| Point3::new(at(x), at(y), at(z));
-        let (u_knots, row): (Vec<f64>, Vec<(f64, f64)>) = if flat {
-            (
-                vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
-                vec![(0.0, 0.0), (0.5, 0.25), (1.0, 0.5)],
-            )
-        } else {
-            (
-                vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0],
-                vec![
-                    (0.0, 0.0),
-                    (0.25, 0.0),
-                    (0.5, 0.0),
-                    (0.75, 0.25),
-                    (1.0, 0.5),
-                ],
-            )
-        };
+        let u_knots = vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0];
+        let row = [
+            (0.0, 0.0),
+            (0.25, 0.0),
+            (0.5, 0.0),
+            (0.75, 0.25),
+            (1.0, 0.5),
+        ];
         let points: Vec<Point3<Interval>> = row
             .iter()
             .flat_map(|&(x, y)| [p(x, y, 0.0), p(x, y, 1.0)])
@@ -19821,25 +19994,33 @@ pub(crate) mod rates_on_rows {
         ))
     }
 
-    /// **A chart is C¹ by its knots or the centred form is not asked.**
-    /// `c1_chart` reads the analytic cone and the straight sheet C¹ and
-    /// the creased sheet not, and the rate along `u` across the crease
-    /// holds both pieces' slopes, 0 and 1. Red if `c1_chart` misreads
-    /// either sheet, or if the guard is inverted (the cone rows above then
-    /// lose their centred form). Dropping the guard at `rates_on` leaves
-    /// this row green, measured on PR 8840 (hosted run `48530673258`): the
-    /// spline jet over a cell across the crease reads the second
-    /// derivative over `[−789, 730]` and even the middle's first over
-    /// `[0, 1]`, so the centred form is never the narrower reading there
-    /// and the guard holds the premise in place of the jet rather than
-    /// changing a reading today.
+    /// **A spline rectangle with no extent reads its jet as the whole
+    /// line**: [`sheet`] presented over the side `u = 0.3`, its own whole
+    /// rectangle flat, reads `(Φ_x, Φ_y, Φ_xy)` as the whole space, which
+    /// decides nothing. Red if the flat rectangle defers to its own whole
+    /// rectangle's jet ([`Presented::jet_on`] reading [`Presented::jet`]
+    /// while that jet is being read): the jet's cell is then initialised
+    /// from inside itself, which panics.
     #[test]
-    fn the_centred_rate_is_asked_only_on_a_chart_c1_by_its_knots() {
-        use super::c1_chart;
-        assert!(c1_chart(&cone()), "the cone is C¹");
-        assert!(c1_chart(&sheet(true)), "the straight sheet is C¹");
-        assert!(!c1_chart(&sheet(false)), "the creased sheet is not");
-        let surface = sheet(false);
+    fn a_flat_spline_rectangle_reads_its_jet_as_the_whole_line() {
+        let surface = sheet();
+        let (fx, fy, fxy) = presented(&surface, (0.3, 0.3), (0.2, 0.4)).jet();
+        assert!(
+            [fx, fy, fxy].iter().all(|w| [w.x, w.y, w.z]
+                .iter()
+                .all(|c| c.lo() == f64::NEG_INFINITY && c.hi() == f64::INFINITY)),
+            "the whole space: {fx:?} {fy:?} {fxy:?}"
+        );
+    }
+
+    /// **A rate across a spline's crease holds both pieces' slopes**:
+    /// [`sheet`] against the plane `y = 0`, over a cell across the crease
+    /// at `u = 0.5`, reads the rate along `u` over an enclosure holding 0
+    /// and 1. Red if the spline's jet over the cell is read as one smooth
+    /// piece's.
+    #[test]
+    fn a_rate_across_a_spline_crease_holds_both_pieces_slopes() {
+        let surface = sheet();
         let psi = Psi::Linear {
             n: Vec3::new(at(0.0), at(1.0), at(0.0)),
             q: Point3::new(at(0.0), at(0.0), at(0.0)),
@@ -19889,8 +20070,10 @@ pub(crate) mod rates_on_rows {
 /// `ψ∘Φ` over a side `x × y` of the presentation. On an analytic chart
 /// whose coordinate line there is a circle ([`iso_circle`]), `ψ` along
 /// that circle's closed form ([`Trig::psi`]): a side lying in `ψ`'s zero
-/// set reads rounding at any width, where the centred form's error
-/// grows with the side's length squared. A linear `ψ` on a spline chart
+/// set reads rounding at any width. The centred form reads a linear
+/// `ψ`'s rate in the carrier's frame and may read such a side zero too
+/// (a meridian in a plane through the axis); under a curved `ψ` its
+/// error grows with the side's length squared. A linear `ψ` on a spline chart
 /// is the hull of its values at the side's restricted control points
 /// ([`geom::NurbsSurface::rect_net`]): `ψ` is affine and the side's
 /// points are convex combinations of those, so the hull encloses it,
@@ -20163,7 +20346,12 @@ impl On {
 /// the rectangle: its sign is the face's own side ([`departing`]), and its
 /// magnitude is the face's share of how the pair parts, which the
 /// caller sums and bands ([`parts`]). A face with no zero side is read
-/// by `ψ`'s value over it, a distance, at the band.
+/// by `ψ`'s value over it, a distance, at the band. Under a linear `ψ`
+/// on an analytic chart the numerator is read in the carrier's frame
+/// ([`rate_on`], [`Presented::dotted`]) and the divisor `|Φ_a|` (at a
+/// corner, `|Φ_xy|`) off the world jets, so the sine's sign is a rigid
+/// invariant and its magnitude, an under-reading where the norm is
+/// wide, is not.
 ///
 /// With the other face's carrier as `ψ` and the zero side on the shared
 /// edge, `Φ_a` is the face's direction across the edge, and the sine is
@@ -20372,7 +20560,7 @@ fn sign_on(
             if !((side(*s, a) && side(*t, b)) || banded()) {
                 return None;
             }
-            let sine = n.dot(fxy) / (n.norm() * fxy.norm());
+            let sine = p.dotted_first(n, p.x, p.y).xy / (n.norm() * fxy.norm());
             departing(sine * at(Side::into(*s) * Side::into(*t)))
         }
         Zero::Curve(s, c) => {
@@ -22457,7 +22645,7 @@ fn plane_side(
         n: plane.1,
         q: plane.0,
     };
-    departing(psi.rate(q.whole(), q.leaving(*s)))
+    departing(rate_on(&psi, q, s.axis(), q.x, q.y) * at(Side::into(*s)))
         .map(|d| d.side())
         .ok_or(Unsided::Undecided)
 }
@@ -24162,9 +24350,9 @@ pub(crate) fn monotone(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)
     let (i11, i12, i22) = (r22 / rdet, -r12 / rdet, r11 / rdet);
     let l1 = lift(a * i11 + b * i12);
     let l2 = lift(a * i12 + b * i22);
-    let (ju, jv, _) = rect_jet(surface, u, v);
-    let (su, sv) = (ju * at(du), jv * at(dv));
-    let (m11, m12, m21, m22) = (l1.dot(su), l1.dot(sv), l2.dot(su), l2.dot(sv));
+    let rect = Presented::bare(surface, u, v);
+    let (j1, j2) = (rect.dotted_first(l1, u, v), rect.dotted_first(l2, u, v));
+    let (m11, m12, m21, m22) = (j1.x * at(du), j1.y * at(dv), j2.x * at(du), j2.y * at(dv));
     let half = at(0.5);
     let p12 = (m12 + m21) * half;
     let least = (m11 + m22) * half - (((m11 - m22) * half).powi(2) + p12.powi(2)).sqrt();
@@ -24650,7 +24838,7 @@ mod presentation_rows {
         use geom_core::spline::{KnotVector, Knots};
         let knots = || {
             Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
-                .lift(Interval::from_f64)
+                .fixture_at(Interval::from_f64)
         };
         let p = |x: f64, z: f64| Point3::new(iv0(x), iv0(0.0), iv0(z));
         Surface::Nurbs(std::sync::Arc::new(
@@ -28147,7 +28335,7 @@ mod presentation_rows {
             use geom_core::spline::{KnotVector, Knots};
             let knots = || {
                 Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
-                    .lift(Interval::from_f64)
+                    .fixture_at(Interval::from_f64)
             };
             let p = |x: f64, z: f64| Point3::new(iv0(x), iv0(0.0), iv0(z));
             Surface::Nurbs(std::sync::Arc::new(
@@ -37924,7 +38112,7 @@ mod presentation_rows {
         use geom_core::spline::{KnotVector, Knots};
         let knots = || {
             Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
-                .lift(Interval::from_f64)
+                .fixture_at(Interval::from_f64)
         };
         let (c, s) = (theta.cos(), theta.sin());
         let points = [(0.0, 0.0), (c, s), (1.0, 0.0), (1.0 + c, s)]
@@ -41835,7 +42023,7 @@ mod presentation_rows {
         use geom_core::spline::{KnotVector, Knots};
         let clamp = |k: &[f64], p: usize| {
             let clamped = [&vec![k[0]; p][..], k, &vec![k[k.len() - 1]; p][..]].concat();
-            Knots::from(KnotVector::clamped(clamped, p).unwrap()).lift(lift)
+            Knots::from(KnotVector::clamped(clamped, p).unwrap()).fixture_at(lift)
         };
         let weights = vec![iv0(1.0); control.len()];
         let s = Surface::Nurbs(std::sync::Arc::new(
@@ -42777,7 +42965,7 @@ mod presentation_rows {
         use geom_core::spline::{KnotVector, Knots};
         let knots = || {
             Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
-                .lift(Interval::from_f64)
+                .fixture_at(Interval::from_f64)
         };
         let p = |x: f64, z: f64| Point3::new(iv0(x), iv0(0.0), iv0(z));
         let fan = Surface::Nurbs(std::sync::Arc::new(
@@ -50343,7 +50531,7 @@ mod presentation_rows {
         let zero = band().zero();
         let knots = || {
             Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("knots"))
-                .lift(Interval::from_f64)
+                .fixture_at(Interval::from_f64)
         };
         let p3 = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
         let pole = p3(0.0, 0.0, 1.0);
@@ -51301,7 +51489,7 @@ mod presentation_rows {
     fn sheared_arc_wall(w: Interval, shear: f64) -> Surface<Interval> {
         use geom_core::spline::{KnotVector, Knots};
         let knots = |p: usize, k: Vec<f64>| {
-            Knots::from(KnotVector::clamped(k, p).unwrap()).lift(Interval::from_f64)
+            Knots::from(KnotVector::clamped(k, p).unwrap()).fixture_at(Interval::from_f64)
         };
         let p = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(shear.mul_add(y, z)));
         Surface::Nurbs(std::sync::Arc::new(
@@ -52505,14 +52693,17 @@ mod presentation_rows {
         );
     }
 
-    /// **A side on a torus's meridian reads a plane through it as zero
-    /// off the circle's closed form** ([`on_side`], [`iso_circle`]): the
-    /// meridian `u = 0.7` of [`ring`]`(2)` lies in the plane through the
-    /// axis there, and a quarter-turn side of it reads rounding, where the
-    /// centred form's error, the length squared, reads it nonzero. The
-    /// face below the side departs that plane to its negative side.
+    /// **A side on a torus's meridian reads a plane through it as zero**
+    /// ([`on_side`]): the meridian `u = 0.7` of [`ring`]`(2)` lies in the
+    /// plane through the axis there, and a quarter-turn side of it reads
+    /// rounding. The circle's closed form ([`iso_circle`]) and the centred
+    /// form, read in the carrier's frame, each read it so. The face below
+    /// the side departs that plane to its negative side, and a plane a
+    /// milliradian off the meridian does not read zero. The closed form
+    /// alone decides under a curved separator
+    /// (`tied_rows::a_cylinder_tangent_to_a_torus_along_its_equator_is_read_apart_at_second_order`).
     #[test]
-    fn a_side_on_a_meridian_reads_a_plane_through_it_off_its_closed_form() {
+    fn a_side_on_a_meridian_reads_a_plane_through_it_as_zero() {
         let (u0, sv) = (0.7, (0.0, 0.25));
         let torus = ring(2.0);
         let meridian = Psi::Carrier(Implicit::Plane {
@@ -52531,11 +52722,6 @@ mod presentation_rows {
         };
         let along = on_side(&meridian, &p, (u0, u0), sv).unwrap();
         assert!(is_zero(along, band()), "the meridian reads zero: {along:?}");
-        let first_order = centred(&meridian, &p, (u0, u0), sv).unwrap();
-        assert!(
-            !is_zero(first_order, band()),
-            "the centred form does not read the side zero: {first_order:?}"
-        );
         assert_eq!(
             signed(&meridian, None, &p, None, arm(1.0), band()),
             Some(Sign::Negative),
@@ -53850,6 +54036,82 @@ mod presentation_rows {
             ),
         ] {
             assert!(matches!(got, Outcome::Certified { .. }), "{what}: {got:?}");
+        }
+    }
+
+    /// **A notch's second piece is read at its vertex by its corner's
+    /// value** ([`notch_apart`], which tags it for [`parted_at_its_vertex`]):
+    /// the fat bar's notch against its end square, the cells of
+    /// [`a_notch_is_certified_where_its_one_run_is_not_read`], read by
+    /// [`notch_apart`] alone, the corner `V`'s stored point moved `k·ε` in
+    /// both faces while each presents its corner where its edges meet.
+    /// Moved along `±y`, off the end square's plane, as review A's
+    /// near-tangent bodies hold their vertex off the cube face: parted at
+    /// `k = 0.5`, not at `2`. Moved within the square's plane, `3ε` along
+    /// `x` or `z`, the plane through `V` still holds both corners: parted. Red if the corner is read by membership at
+    /// the listed vertex: the `±y` legs past ε part.
+    #[test]
+    fn a_notchs_second_piece_reads_its_corner_by_its_value_within_the_band() {
+        let eps = Tol::witness().eps();
+        let s = fat::torus();
+        let plane = fat::square();
+        let local = at_the_corner();
+        let (u, v) = (fat::ye().atan2(fat::W), fat::tv());
+        let (d, w) = (0.01, 0.001);
+        let unposed = Poses::of(Box::leak(Box::default()));
+        let near = Near {
+            edges: vec![(0, 0)],
+            vertices: vec![vertex(1)],
+        };
+        let parted = |dir: [f64; 3], k: f64| {
+            let at = fat::p(
+                fat::W + dir[0] * k * eps,
+                fat::ye() + dir[1] * k * eps,
+                fat::W + dir[2] * k * eps,
+            );
+            let mut b = fat::notched(false, false, geom_brep::FaceSense::AGAINST);
+            let mut pb = fat::square_face(false, false, geom_brep::FaceSense::AGAINST);
+            b.vertices.insert(vertex(1), at);
+            pb.vertices.insert(vertex(1), at);
+            let x = Piece {
+                face: face(1),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: (u - d, u + d),
+                v: (v - d, v + d),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            let y = Piece {
+                face: face(2),
+                surface: &plane,
+                whole: false,
+                boundary: &pb,
+                u: (fat::W - w, fat::W + w),
+                v: (-fat::W - w, -fat::W + w),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            let px = present(&x, &[0], &near.vertices, band(), &unposed);
+            let py = present(&y, &[0], &near.vertices, band(), &unposed);
+            let extent = extent_of(&x, &y, &near);
+            notch_apart(&x, &y, &near, (&[0], &[0]), (&px, &py), extent, band())
+        };
+        for (k, want) in [(0.5, true), (2.0, false)] {
+            for dir in [PY, MY] {
+                assert_eq!(
+                    parted(dir, k),
+                    want,
+                    "V {k}ε along {dir:?}, off the square's plane"
+                );
+            }
+        }
+        for dir in [PX, PZ] {
+            assert!(
+                parted(dir, 3.0),
+                "V 3ε along {dir:?}, in the square's plane"
+            );
         }
     }
 
@@ -57603,6 +57865,12 @@ mod presentation_rows {
     /// the cone's at `A` about `u = π`, where they share `A` and are near
     /// the shared ruling: [`certify_pair`]'s outcome.
     fn wedge_at_the_apex(far: (f64, f64)) -> Outcome {
+        wedge_cornered_at(far, origin())
+    }
+
+    /// [`wedge_at_the_apex`], the plane face's two edges from the apex
+    /// starting at `corner` instead, its vertex 1 still stored at the apex.
+    fn wedge_cornered_at(far: (f64, f64), corner: Point3<Interval>) -> Outcome {
         let s2 = core::f64::consts::FRAC_1_SQRT_2;
         let pi = core::f64::consts::PI;
         let p3 = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
@@ -57690,8 +57958,8 @@ mod presentation_rows {
             corners: Vec::new(),
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![
-                unread(1, [1, 2], line(apex, p0), false),
-                unread(4, [1, 4], line(apex, q), true),
+                unread(1, [1, 2], line(corner, p0), false),
+                unread(4, [1, 4], line(corner, q), true),
                 unread(5, [4, 2], line(q, p0), true),
             ],
             vertices: BTreeMap::from([(vertex(1), apex), (vertex(2), p0), (vertex(4), q)]),
@@ -57758,6 +58026,58 @@ mod presentation_rows {
             !matches!(got, Outcome::Certified { .. }),
             "the faces meet along the ruling at u = π: {got:?}"
         );
+    }
+
+    /// **The one-shared-vertex arm reads a corner at its vertex by its
+    /// value** ([`first_order`]'s plane through the pair's one shared
+    /// vertex, [`parted_at_its_vertex`]): [`wedge_at_the_apex`]'s pair,
+    /// which that arm alone certifies, the plane face's two edges from the
+    /// apex starting `k·ε` off it, its vertex 1 still stored at the apex,
+    /// so the cone's collapsed side is still at the vertex and the plane
+    /// face presents its corner where its edges meet. Moved along `±x`,
+    /// across the plane through the apex, the corner is parted at
+    /// `k = 0`, `0.5` and `0.9`, and not at `1.5`, `2` and `3`; moved
+    /// along `±z`, which that plane holds, it is parted at `k = 3`. Red if
+    /// the corner is read by membership at the listed vertex: the `±x`
+    /// legs past ε part.
+    #[test]
+    fn the_one_shared_vertex_arm_reads_a_corner_by_its_value_within_the_band() {
+        let eps = Tol::witness().eps();
+        let at = |d: [f64; 3], k: f64| {
+            Point3::new(
+                iv0(d[0] * k * eps),
+                iv0(d[1] * k * eps),
+                iv0(d[2] * k * eps),
+            )
+        };
+        let parted = |corner| {
+            matches!(
+                wedge_cornered_at((1.0, 0.0), corner),
+                Outcome::Certified { .. }
+            )
+        };
+        for (k, want) in [
+            (0.0, true),
+            (0.5, true),
+            (0.9, true),
+            (1.5, false),
+            (2.0, false),
+            (3.0, false),
+        ] {
+            for d in [PX, MX] {
+                assert_eq!(
+                    parted(at(d, k)),
+                    want,
+                    "the corner {k}ε along {d:?}, across the plane"
+                );
+            }
+        }
+        for d in [PZ, MZ] {
+            assert!(
+                parted(at(d, 3.0)),
+                "the corner 3ε along {d:?}, on the plane"
+            );
+        }
     }
 
     /// **A cone cell across both nappes at its apex is presented on the
@@ -67224,7 +67544,7 @@ mod tied_rows {
     fn parabola(sign: f64) -> Surface<Interval> {
         use geom_core::spline::{KnotVector, Knots};
         let knots = |degree: usize, at: Vec<f64>| {
-            Knots::from(KnotVector::clamped(at, degree).unwrap()).lift(Interval::from_f64)
+            Knots::from(KnotVector::clamped(at, degree).unwrap()).fixture_at(Interval::from_f64)
         };
         let m = 15.0;
         let net = [(0.0, 0.0), (sign * m / 2.0, 0.0), (sign * m, 2.0 * m * m)];
@@ -72085,6 +72405,234 @@ mod narrows_rows {
         ] {
             assert_eq!(narrows(arcs, true), want, "{arcs:?} in a wide cell");
             assert!(!narrows(arcs, false), "{arcs:?} inside the ball");
+        }
+    }
+}
+
+/// **A linear separator's rates at each reader, on a turned carrier**: a
+/// face's chart read through [`Presented::dotted`] at every site that
+/// reads `n·Φ`'s partials ([`curving`], [`cornered`], [`sign_on`]'s
+/// corner, [`tied_read`], [`monotone`]), each body as built and under
+/// one generic rotation, with `n` off the carrier's axis. Each asks a
+/// cell wide enough that the world jets dotted with `n` do not read the
+/// verdict the carrier's frame reads, so a site that reads the world jets
+/// again is red in the turned pose; and each verdict is a rate's sign.
+#[cfg(test)]
+mod framed_rows {
+    use super::margin_rows::{along, band, iv0, key, on};
+    use super::presentation_rows::arm;
+    use super::*;
+    use geom_core::Tol;
+
+    /// The rotation about `(2, 3, 6)/7` by `0.7` when `turned`, else the
+    /// identity (Rodrigues' formula at `f64`).
+    fn posed(turned: bool, v: [f64; 3]) -> [f64; 3] {
+        if !turned {
+            return v;
+        }
+        let k = [2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0];
+        let (s, c) = 0.7f64.sin_cos();
+        let kv = k[0] * v[0] + k[1] * v[1] + k[2] * v[2];
+        let kxv = [
+            k[1] * v[2] - k[2] * v[1],
+            k[2] * v[0] - k[0] * v[2],
+            k[0] * v[1] - k[1] * v[0],
+        ];
+        core::array::from_fn(|i| v[i] * c + kxv[i] * s + k[i] * kv * (1.0 - c))
+    }
+
+    fn vec(turned: bool, v: [f64; 3]) -> Vec3<Interval> {
+        let w = posed(turned, v);
+        Vec3::new(iv0(w[0]), iv0(w[1]), iv0(w[2]))
+    }
+
+    fn point(turned: bool, v: [f64; 3]) -> Point3<Interval> {
+        Point3::origin() + vec(turned, v)
+    }
+
+    fn frame(turned: bool, o: [f64; 3], axis: [f64; 3], u_ref: [f64; 3]) -> geom::Frame<Interval> {
+        geom::Frame::new(point(turned, o), vec(turned, axis), vec(turned, u_ref))
+    }
+
+    fn chart<'s>(
+        surface: &'s Surface<Interval>,
+        x: (f64, f64),
+        y: (f64, f64),
+        zero: Zero,
+    ) -> Presented<'s> {
+        Presented {
+            surface,
+            map: Map::Chart,
+            x,
+            y,
+            zero,
+            corner: false,
+            cache: Cache::default(),
+            origin_edge: None,
+        }
+    }
+
+    /// The cylinder of radius `1/2` about `z`, its seam along `x`.
+    fn cylinder(turned: bool) -> Surface<Interval> {
+        Surface::Cylinder {
+            frame: frame(turned, [0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+            radius: geom::Radius::fixture(iv0(0.5), Tol::witness()),
+        }
+    }
+
+    /// The unit sphere about the origin, its axis `z`, its seam along `x`.
+    fn sphere(turned: bool) -> Surface<Interval> {
+        Surface::Sphere {
+            frame: frame(turned, [0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+            radius: geom::Radius::fixture(iv0(1.0), Tol::witness()),
+        }
+    }
+
+    /// The plane tangent to a carrier of reach `r` along its seam, `n`
+    /// the seam's radial direction, square to the axis.
+    fn tangent(turned: bool, r: f64) -> Psi {
+        Psi::Linear {
+            n: vec(turned, [1.0, 0.0, 0.0]),
+            q: point(turned, [r, 0.0, 0.0]),
+        }
+    }
+
+    /// **[`curving`] reads a turned cylinder's side off its tangent plane
+    /// in its frame**: the cylinder's cell `u ∈ [0, 1.5]` beside its seam
+    /// ruling, against the plane tangent along it. `n·Φ_uu = −r·cos u`
+    /// runs from `−0.5` to `−0.035`, so the face curves to the plane's
+    /// negative side. Red in the turned pose if `curving` reads `n·Φ_uu`
+    /// off the world jets (it then straddles zero), and in both if the
+    /// radial leg's `cos`/`sin` are swapped (it then reaches zero).
+    #[test]
+    fn curving_reads_a_turned_cylinders_side_in_its_frame() {
+        for turned in [false, true] {
+            let c = cylinder(turned);
+            let p = chart(&c, (0.0, 1.5), (0.0, 1.0), Zero::Side(Side::XLo, along(1)));
+            let kappa = curving(&tangent(turned, 0.5), &p, band());
+            assert!(
+                kappa.is_some_and(|k| k.hi() < 0.0),
+                "turned {turned}: the face curves off negative: {kappa:?}"
+            );
+        }
+    }
+
+    /// **[`cornered`] reads a turned sphere's corner off its tangent plane
+    /// in its frame**: the unit sphere's cell `[0, 0.6]²` at its corner on
+    /// the seam's equator point, against the plane tangent there. Every
+    /// coefficient `n·Φ_ab` but the mixed one is negative over the cell,
+    /// so the corner curves off negative. Red in the turned pose if the
+    /// coefficients are read off the world jets (the bound then reaches
+    /// zero), and in both if the radial leg's `cos`/`sin` are swapped.
+    #[test]
+    fn cornered_reads_a_turned_spheres_corner_in_its_frame() {
+        for turned in [false, true] {
+            let s = sphere(turned);
+            let p = chart(
+                &s,
+                (0.0, 0.6),
+                (0.0, 0.6),
+                Zero::Point(Side::XLo, Side::YLo, key(2)),
+            );
+            let kappa = curving(&tangent(turned, 1.0), &p, band());
+            assert!(
+                kappa.is_some_and(|k| k.hi() < 0.0),
+                "turned {turned}: the corner curves off negative: {kappa:?}"
+            );
+        }
+    }
+
+    /// **The corner's sine at a pole is read in the carrier's frame**
+    /// ([`sign_on`]'s [`Zero::Corner`]): the unit sphere's lune
+    /// `u ∈ [0, 1.2]` within `0.1` of its north pole, against the plane of
+    /// the meridian `u = 0`, its side `u = 0` regular and its pole side
+    /// collapsed. `n·Φ_uv = −cos u·sin v` is negative over the lune, so it
+    /// leaves the plane positive. Red in the turned pose if `n·Φ_uv` is
+    /// read off the world jets (no sign), and in both if the tangential
+    /// leg's sign is flipped (the other sign) or the legs' `cos`/`sin`
+    /// swapped (no sign).
+    #[test]
+    fn a_corners_sine_at_a_turned_pole_is_read_in_its_frame() {
+        let pole = core::f64::consts::FRAC_PI_2;
+        for turned in [false, true] {
+            let s = sphere(turned);
+            let meridian = Psi::Linear {
+                n: vec(turned, [0.0, 1.0, 0.0]),
+                q: point(turned, [0.0; 3]),
+            };
+            let zero = Zero::Corner((Side::XLo, along(1)), (Side::YHi, Along::at(key(7))));
+            let p = chart(&s, (0.0, 1.2), (pole - 0.1, pole), zero);
+            assert_eq!(
+                signed(
+                    &meridian,
+                    Some(&on(&[1, 2], &[7])),
+                    &p,
+                    None,
+                    arm(1.0),
+                    band()
+                ),
+                Some(Sign::Positive),
+                "turned {turned}: the lune leaves the meridian's plane positive"
+            );
+        }
+    }
+
+    /// **A tied side's departure is read in the carrier's frame**
+    /// ([`tied_side`], [`tied_read`]): the unit cylinder about `x` whose
+    /// seam ruling lies on `z = 0` along `+x` from the origin, the cell
+    /// `u ∈ [0, 1]` beside it. The face leaves the plane across the ruling
+    /// along its tangential leg, `n·Φ_u = cos(u + π/6)`, positive over the
+    /// cell. Red in the turned pose if the rate is read off the world jets
+    /// (no sign), and in both if the tangential leg's sign is flipped or
+    /// the legs' `cos`/`sin` swapped (the other sign, or none).
+    #[test]
+    fn a_tied_sides_departure_is_read_in_its_frame() {
+        let h = 0.75f64.sqrt();
+        for turned in [false, true] {
+            let leaning = Surface::Cylinder {
+                frame: frame(turned, [0.0, -h, -0.5], [1.0, 0.0, 0.0], [0.0, h, 0.5]),
+                radius: geom::Radius::fixture(iv0(1.0), Tol::witness()),
+            };
+            let floor = Psi::Linear {
+                n: vec(turned, [0.0, 0.0, 1.0]),
+                q: point(turned, [0.0; 3]),
+            };
+            let tie = Tie {
+                edges: [key(1), key(2)],
+                ends: [End::Start; 2],
+                ray: vec(turned, [1.0, 0.0, 0.0]),
+                parting_dir: vec(turned, [0.0, 1.0, 0.0]),
+                arm: geom_core::test_support::fixture_lever(iv0(1.0)),
+            };
+            let p = chart(
+                &leaning,
+                (0.0, 1.0),
+                (0.0, 1.0),
+                Zero::Point(Side::XLo, Side::YLo, key(1)),
+            );
+            let read = tied_side(&floor, &p, key(1), point(turned, [0.0; 3]), &tie, band());
+            assert!(
+                read.as_ref()
+                    .is_some_and(|t| t.side == Sign::Positive && t.sine.lo() > 0.0),
+                "turned {turned}: the face leaves the floor positive: {:?}",
+                read.map(|t| (t.side, t.sine))
+            );
+        }
+    }
+
+    /// **[`monotone`] reads a turned cylinder's cell in its frame**: the
+    /// cylinder's cell `u ∈ [0, 1.5]`, `v ∈ [0, 1]`, a turn of `1.5` rad,
+    /// is one-to-one by its Jacobian's symmetric part. Red in the turned
+    /// pose if its dots are read off the world jets (the least eigenvalue
+    /// is then not decided), and in both if the tangential leg's sign is
+    /// flipped.
+    #[test]
+    fn monotone_reads_a_turned_cylinders_cell_in_its_frame() {
+        for turned in [false, true] {
+            assert!(
+                monotone(&cylinder(turned), (0.0, 1.5), (0.0, 1.0)),
+                "turned {turned}: monotone"
+            );
         }
     }
 }

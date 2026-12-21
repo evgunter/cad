@@ -5951,8 +5951,8 @@ mod inf_arms {
         ];
         Surface::Nurbs(Arc::new(
             NurbsSurface::new(
-                geom_core::spline::Knots::from(kv.clone()).lift(geom_core::Real::from_f64),
-                geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(kv.clone()).fixture_at(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 control,
                 vec![geom_core::Real::one(); 4],
             )
@@ -5978,8 +5978,8 @@ mod inf_arms {
         ];
         Surface::Nurbs(Arc::new(
             NurbsSurface::new(
-                geom_core::spline::Knots::from(ku).lift(geom_core::Real::from_f64),
-                geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(ku).fixture_at(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 control,
                 vec![geom_core::Real::one(); 6],
             )
@@ -6151,8 +6151,8 @@ mod inf_arms {
         ];
         let s: Surface<f64> = Surface::Nurbs(Arc::new(
             NurbsSurface::new(
-                geom_core::spline::Knots::from(ku).lift(geom_core::Real::from_f64),
-                geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(ku).fixture_at(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 control,
                 vec![geom_core::Real::one(); 6],
             )
@@ -6231,8 +6231,8 @@ mod inf_arms {
         }
         let s: Surface<f64> = Surface::Nurbs(Arc::new(
             NurbsSurface::new(
-                geom_core::spline::Knots::from(ku).lift(geom_core::Real::from_f64),
-                geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(ku).fixture_at(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 control,
                 vec![geom_core::Real::one(); 8],
             )
@@ -6436,8 +6436,8 @@ mod inf_arms_interval {
         ];
         let s: Surface<Interval> = Surface::Nurbs(Arc::new(
             NurbsSurface::new(
-                geom_core::spline::Knots::from(ku).lift(geom_core::Real::from_f64),
-                geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(ku).fixture_at(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 control,
                 vec![geom_core::Real::one(); 6],
             )
