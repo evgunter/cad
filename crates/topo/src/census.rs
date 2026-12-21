@@ -7371,7 +7371,7 @@ pub(crate) enum UnreadOf {
     /// face is decided sunk into the other's solid past the band
     /// ([`Sink::Past`]).
     Sunk,
-    /// Door 1 left the carriers undecided, and how far the two stand
+    /// Door 1 did not decide the carriers, and how far the two stand
     /// apart, or one sinks into the other, reads only to within a span
     /// wider than the band ([`Sink::Spread`]): a box of positions, or a
     /// bound that does not close. The span, not the tolerance, keeps it
@@ -7523,11 +7523,21 @@ const SUNK_PAST_THE_BAND: &str = "their planes lie within the tolerance band of 
     behind them. Recourse: move one of them clear of the other, or onto the other's plane";
 
 /// What the census says of a pair whose reading spans past the band
-/// ([`UnreadOf::Spread`]).
+/// and may hide an overlap ([`UnreadOf::Spread`]).
 const SPREAD_PAST_THE_BAND: &str = "how far they stand apart, and so whether the parts overlap \
-    behind them, reads only to within a range wider than the tolerance band, such as the \
-    positions a range of parameter values allows, and part of that range may overlap. Recourse: \
-    narrow that range, or move one of them clear of the other";
+    behind them, reads only to within a range wider than the tolerance band (the positions a \
+    range of parameter values allows, or a bound on their distance that does not close), and \
+    part of that range may overlap. Recourse: narrow the parameters' range, or move one of them \
+    clear of the other or onto the other's plane";
+
+/// What the census says of a pair whose reading spans past the band
+/// but which shares no area thicker than it ([`UnreadOf::Spread`],
+/// [`Undecidable::ThinInBand`]).
+const SPREAD_BUT_THIN: &str = "how far they stand apart reads only to within a range wider \
+    than the tolerance band (the positions a range of parameter values allows, or a bound on \
+    their distance that does not close), but the area they share is no thicker than the band, \
+    so where their boundaries meet cannot be read. Recourse: narrow the parameters' range, or \
+    move one of them clear of the other or onto the other's plane";
 
 /// **An unread pair's one finding** (`[assertions]`): it names the two
 /// faces, what did not read and why, and whether it may hide an overlap
@@ -7545,7 +7555,10 @@ fn unread_finding(pair: &UnreadPair) -> ValidationError {
             Undecidable::MayOverlap => IN_BAND_MAY_OVERLAP,
         }),
         UnreadOf::Sunk => undecidable(SUNK_PAST_THE_BAND),
-        UnreadOf::Spread => undecidable(SPREAD_PAST_THE_BAND),
+        UnreadOf::Spread => undecidable(match pair.reason {
+            Undecidable::ThinInBand => SPREAD_BUT_THIN,
+            Undecidable::MayOverlap => SPREAD_PAST_THE_BAND,
+        }),
         UnreadOf::Area(cause) => area_unread_finding(pair.a, pair.b, cause, pair.reason),
     }
 }
@@ -7568,18 +7581,17 @@ pub(crate) fn unread_sample(a: FaceKey, b: FaceKey, reason: Undecidable) -> Vali
 /// sample per text (`test_support_samples`).
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn depth_unread_samples(a: FaceKey, b: FaceKey) -> Vec<(&'static str, ValidationError)> {
-    [("sunk", UnreadOf::Sunk), ("spread", UnreadOf::Spread)]
-        .into_iter()
-        .map(|(name, read)| {
-            let pair = UnreadPair {
-                a,
-                b,
-                reason: Undecidable::MayOverlap,
-                read,
-            };
-            (name, unread_finding(&pair))
-        })
-        .collect()
+    [
+        ("sunk", UnreadOf::Sunk, Undecidable::MayOverlap),
+        ("spread", UnreadOf::Spread, Undecidable::MayOverlap),
+        ("spread/thin", UnreadOf::Spread, Undecidable::ThinInBand),
+    ]
+    .into_iter()
+    .map(|(name, read, reason)| {
+        let pair = UnreadPair { a, b, reason, read };
+        (name, unread_finding(&pair))
+    })
+    .collect()
 }
 
 /// [`area_unread_finding`] of the pair `a`, `b` for each cause that is a
@@ -7969,6 +7981,10 @@ enum UndecidedCarriers {
 ///   door's answer: its carrier gate decides the two planes one only
 ///   where every value of their standoff lies in the zero band.
 /// - Anything else Door 1 refused may hide an overlap.
+///
+/// A pair whose Door 1 reading spans past the band's edge (a box wider
+/// than the band, or a straddle) is read as [`UnreadOf::Spread`], so its
+/// finding names the span rather than the tolerance.
 fn undecided_carriers<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -7983,12 +7999,21 @@ fn undecided_carriers<T: geom_brep::ScalarLanes>(
 ) -> UndecidedCarriers {
     use geom_brep::{CarrierEqError, CarrierRelation, CoincidenceMeasure};
     let unread = |reason, read| UndecidedCarriers::Unread(reason, read);
+    // A reading that spans past the band's edge, other than a poisoned
+    // one: its finding names the span, not the tolerance.
+    let of = |diag: &Indeterminate| {
+        if !diag.margin.is_invalid() && !diag.edge_reach().inside() {
+            UnreadOf::Spread
+        } else {
+            UnreadOf::Carrier
+        }
+    };
     let CarrierEqError::Undecided {
         coincidence: CoincidenceMeasure::Undecided(diag),
         relation,
     } = door_one
     else {
-        return unread(Undecidable::MayOverlap, UnreadOf::Carrier);
+        return unread(Undecidable::MayOverlap, of(&door_one.reported()));
     };
     match relation {
         CarrierRelation::SameOpposite => match opposed_sink(body, geo, (fa, fb), &diag, band) {
@@ -8001,12 +8026,7 @@ fn undecided_carriers<T: geom_brep::ScalarLanes>(
             match same_side_overlap(body, geo, read, fa, fb, premise, band) {
                 Ok(true) => UndecidedCarriers::Overlap(diag.margin),
                 Ok(false) => unread(Undecidable::ThinInBand, UnreadOf::Carrier),
-                Err(_) => match aligned_unread(geo, fa, fb, band) {
-                    Undecidable::MayOverlap if !diag.edge_reach().inside() => {
-                        unread(Undecidable::MayOverlap, UnreadOf::Spread)
-                    }
-                    reason => unread(reason, UnreadOf::Carrier),
-                },
+                Err(_) => unread(aligned_unread(geo, fa, fb, band), of(&diag)),
             }
         }
         CarrierRelation::Distinct => unread(Undecidable::MayOverlap, UnreadOf::Carrier),

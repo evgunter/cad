@@ -195,6 +195,13 @@ fn tilted_walls_over_a_box_may_overlap() {
         cube_and_brick((0.25, 0.75), move |_, _, z| t * (lift(z) - lift(0.5)))
     });
     assert_wide("tilted walls", &read);
+    assert!(
+        read.1
+            .iter()
+            .any(|p| p.read == UnreadOf::Spread && p.reason == Undecidable::MayOverlap),
+        "tilted walls: the escalated pair's finding names the box's span: {:?}",
+        read.1
+    );
 }
 
 /// **Unequal walls over the review's hundredth box may overlap.** The
@@ -275,6 +282,69 @@ fn aligned_tops_over_a_wide_box_sharing_area_may_overlap() {
         body
     });
     assert_wide("aligned tops sharing area", &read);
+    assert!(
+        read.1
+            .iter()
+            .any(|p| p.read == UnreadOf::Spread && p.reason == Undecidable::MayOverlap),
+        "aligned tops: the pair's finding names the box's span: {:?}",
+        read.1
+    );
+}
+
+/// **Aligned tops over a wide box that share no area read thin, and
+/// name the span.** The unit cube and a brick `[1, 2] × [¼, ¾] × [0, 1 -
+/// d]` beside it, `d` over `[-1e-2, 1e-2]`: the tops face `+z` over a
+/// box wider than the band and meet only along `x = 1`, so whatever they
+/// share is no thicker than the band. The pair is `ThinInBand`, and its
+/// words name the box's span, not the tolerance. Red where a wide aligned
+/// pair is read in band, or read `MayOverlap` though it shares no area.
+#[test]
+fn aligned_tops_over_a_wide_box_sharing_no_area_read_thin_and_name_the_span() {
+    let read = read_over(|| {
+        let tol = Tol::witness();
+        let d = boxed("opp_review_aligned_beside", -1e-2, 1e-2);
+        let lift = |v: f64| geom_core::test_support::fixture::<S>(v);
+        let mut body = Body::<S>::new();
+        prism_ops(
+            &mut body,
+            &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+            (0.0, 1.0),
+            |x, y, z| Point3::new(lift(x), lift(y), lift(z)),
+            FaceGeometry::Certified,
+            tol,
+        );
+        prism_ops(
+            &mut body,
+            &[(1.0, 0.25), (2.0, 0.25), (2.0, 0.75), (1.0, 0.75)],
+            (0.0, 1.0),
+            |x, y, z| {
+                let z = if z > 0.5 { lift(z) - d } else { lift(z) };
+                Point3::new(lift(x), lift(y), z)
+            },
+            FaceGeometry::Certified,
+            tol,
+        );
+        describe_as_intersections(&mut body, tol);
+        body
+    });
+    let tops = read
+        .1
+        .iter()
+        .find(|p| p.read == UnreadOf::Spread)
+        .unwrap_or_else(|| panic!("the tops are unread over the box's span: {:?}", read.1));
+    assert_eq!(
+        tops.reason,
+        Undecidable::ThinInBand,
+        "the tops share no area: {tops:?}"
+    );
+    assert!(
+        read.0.iter().all(|f| !matches!(
+            f,
+            ValidationError::CensusUndecidable { what, .. } if what.contains("is within the tolerance band")
+        )),
+        "no finding says the box lies within the band: {:?}",
+        read.0
+    );
 }
 
 /// **A corner sinking past the band, under walls in band, may overlap.**
@@ -333,5 +403,54 @@ fn a_corner_sinking_past_the_band_under_walls_in_band_may_overlap() {
             }]
         ),
         "f64, the deepest member: the walls' pair, a corner sunk past the band: {unread:?}"
+    );
+}
+
+/// **One face sunk past the band, the other inside it: thin.** At `f64`,
+/// the brick moved `d` into the cube and sheared about its wall's middle
+/// by `t`, half the zero edge, with `d = e - z/5`: the cube's wall,
+/// read against the brick's plane, reaches it at its corners `d + t/2`
+/// deep, decided past the edge, while the brick's own corners sink
+/// `d + t/4`, inside the band. Over the area the two share, the brick's
+/// corners bound the depth, so the pair hides nothing thicker than the
+/// band and is `ThinInBand`. Red where the first face's cause wins over a
+/// face that reads shallow.
+#[test]
+fn a_face_inside_the_band_reads_thin_beside_one_sunk_past_it() {
+    let (e, z) = (band().escalate(), band().zero());
+    let (d, t) = (e - 0.2 * z, 0.5 * z);
+    let tol = Tol::witness();
+    let mut body = Body::<f64>::new();
+    prism_ops(
+        &mut body,
+        &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+        (0.0, 1.0),
+        Point3::new,
+        FaceGeometry::Certified,
+        tol,
+    );
+    prism_ops(
+        &mut body,
+        &[(0.0, 0.25), (1.0, 0.25), (1.0, 0.75), (0.0, 0.75)],
+        (0.25, 0.75),
+        |x, y, pz| Point3::new(x + 1.0 - d - t * (pz - 0.5), y, pz),
+        FaceGeometry::Certified,
+        tol,
+    );
+    describe_as_intersections(&mut body, tol);
+    let geo = snapshot(&body);
+    let cands = Candidates::build(&body, &geo, band(), CensusStrategy::Realized, None);
+    let lane = <f64 as crate::props::AtRestPolicy>::region_lane();
+    let unread = planar_face_pairs(&body, &geo, band(), lane, &cands).unread;
+    assert!(
+        matches!(
+            unread[..],
+            [UnreadPair {
+                reason: Undecidable::ThinInBand,
+                read: UnreadOf::Carrier,
+                ..
+            }]
+        ),
+        "the brick's corners sink inside the band: the walls' pair is thin: {unread:?}"
     );
 }
