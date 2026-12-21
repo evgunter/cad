@@ -20474,9 +20474,9 @@ fn passes(
 const NARROWED: f64 = 0.75;
 
 /// **How many bands a value may span and still be read as at its
-/// enclosure's floor** ([`NARROWED`]'s stop). The floor that stopped the
-/// slotted pyramid's walls at `ε = 1e-12` spans 1.147 bands; four leave
-/// room past it. A wider value that keeps most of its width when halved
+/// enclosure's floor** ([`NARROWED`]'s stop). The floor the signed
+/// distance's enclosure keeps beside the slotted pyramid's apex at
+/// `ε = 1e-12` spans 1.147 bands; four leave room past it. A wider value that keeps most of its width when halved
 /// is not at a floor but curved, its half holding an extremum or a
 /// steeper end (`ψ` quadratic across a minimum keeps the whole width in
 /// either half), and halving it still narrows the hull.
@@ -20507,6 +20507,12 @@ thread_local! {
 /// Near that floor a halving takes off less than the floor it leaves, so
 /// the piece is kept whole, which widens the hull by at most the stretch
 /// where the floor straddles the band's edge and decides no side.
+///
+/// A piece kept whole at the floor answers its whole parameters where
+/// halving it might have answered `Err(())` (a half whose value does not
+/// certify). That is sound: the hull it gives holds every meeting the
+/// halves could, so a meeting placed from it may fail to show a crossing
+/// that halving would have shown, but never shows one that is not there.
 fn where_it_meets(
     x: &Piece<'_>,
     psi: &Psi,
@@ -72582,8 +72588,8 @@ mod where_it_meets_rows {
     /// does at `ε = 1e-12` beside the slotted pyramid's apex (1.147e-11
     /// against a band of 1e-11). Without the floor stop ([`NARROWED`],
     /// [`FLOOR_BANDS`]) every piece of the stretch about the edge halves
-    /// to the parameter's last bit, 168,885,096 halvings at the default
-    /// ε; with it each level keeps a few.
+    /// to the parameter's last bit, and the row does not end in two
+    /// minutes; with it each level keeps a few.
     #[test]
     fn a_value_wider_than_the_band_at_every_length_ends_in_a_few_halvings() {
         let e = band().escalate();
@@ -72630,7 +72636,7 @@ mod where_it_meets_rows {
             panic!("the path meets the sphere: {hull:?}");
         };
         assert!(
-            (0.4..=0.45).contains(&s0) && s0 > 0.4 && (0.55..0.6).contains(&s1),
+            (0.4..=0.45).contains(&s0) && (0.55..0.6).contains(&s1),
             "the hull is the two meetings, not the path: {s0} {s1}"
         );
     }

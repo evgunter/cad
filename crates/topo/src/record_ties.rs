@@ -221,6 +221,16 @@ fn refinished(
     crate::finish(crate::Built::of(body.clone()).recording(records), tol())
 }
 
+/// Whether a refinish is refused and never tells a crossing: every finding
+/// an undecided embedding (`EmbeddingUncertified`), none a meeting.
+fn refused_never_told_crossing(refinish: &Result<AtRestBody<f64>, crate::NotFinished>) -> bool {
+    refinish.as_ref().err().is_some_and(|e| {
+        e.as_slice()
+            .iter()
+            .all(|f| matches!(f, crate::ValidationError::EmbeddingUncertified { .. }))
+    })
+}
+
 /// `body`'s records but the edge–edge records `drop` names.
 fn without(
     body: &AtRestBody<f64>,
@@ -1008,17 +1018,21 @@ fn a_vertex_tied_inside_a_face_is_read_where_it_rests_and_nowhere_else() {
 ///   every pair tied;
 /// - **Crosses**: the tied partial part with a block through the face
 ///   `y = 0` elsewhere, or through the part's edge past the span;
-/// - **not embedded**: the partial part with its span untied (its ends
-///   still tied);
+/// - **refused, never told it crosses**: the partial part with its span
+///   untied (its ends still tied);
 /// - **refused, naming the span**: the three edges with one pair's span
 ///   untied, which the other two would otherwise join; and two cuts
 ///   inside the span each recorded on one edge alone, which the edges
 ///   then name apart, though each holds as many pieces over it.
 ///
-/// An edge with no rest refuses (DESIGN `[topology.tiers]`, PR 9737); the
-/// untied partial span is pinned refused, any refusal, until the rest ask is wired in
-/// (`embed/rest-of-an-edge`), when it tightens to the no-rest refusal naming
-/// the edge, and then to `UnrecordedContact` once the census tells it
+/// The untied partial span is pinned refused and never told it crosses: at the
+/// question a refusal, neither embedded nor crossing; at the refinish every
+/// finding an undecided embedding, none a meeting. What ends its walk
+/// today is the pair budget. An edge with no rest refuses (DESIGN
+/// `[topology.tiers]`, PR 9737): the pin tightens to that refusal, naming
+/// the edge, once the rest ask is wired in
+/// (`work/embed/the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band.md`),
+/// and to `UnrecordedContact` once the census tells it
 /// (`work/embedgate/a-pair-sharing-a-vertex-alone-routed-to-the-certificate-cannot-be-told-a-touch-away-from-it.md`).
 #[test]
 fn two_edges_tied_along_part_of_one_line_are_one_edge_over_the_span_only() {
@@ -1223,8 +1237,8 @@ fn two_edges_tied_along_part_of_one_line_are_one_edge_over_the_span_only() {
     untied.spans.clear();
     let got = embedded(&s, untied);
     assert!(
-        !matches!(got, Embedding::Embedded),
-        "partial, the span untied: {got:?}"
+        matches!(got, Embedding::Refused(_)),
+        "partial, the span untied is refused, never told it crosses: {got:?}"
     );
     for (what, block) in [
         (
@@ -1343,13 +1357,17 @@ fn wedges_along_part_of_a_line() -> AtRestBody<f64> {
 /// with an edge–edge record of the span and a vertex–edge record at each
 /// end of it inside an edge. With every record the gate finishes it,
 /// `self_ties` reading one span tie. With the edge–edge record dropped,
-/// the gate refuses it; with an end's vertex–edge record dropped, it
+/// the gate refuses it, never telling it crosses; with an end's vertex–edge record dropped, it
 /// refuses `EdgeSpanEndUnrecorded`.
 ///
-/// An edge with no rest refuses (DESIGN `[topology.tiers]`, PR 9737); the
-/// untied span is pinned refused, any refusal, until the rest ask is wired in
-/// (`embed/rest-of-an-edge`), when it tightens to the no-rest refusal naming
-/// the edge, and then to `UnrecordedContact` once the census tells it
+/// The untied span is pinned refused and never told it crosses: at the
+/// question a refusal, neither embedded nor crossing; at the refinish every
+/// finding an undecided embedding, none a meeting. What ends its walk
+/// today is the pair budget. An edge with no rest refuses (DESIGN
+/// `[topology.tiers]`, PR 9737): the pin tightens to that refusal, naming
+/// the edge, once the rest ask is wired in
+/// (`work/embed/the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band.md`),
+/// and to `UnrecordedContact` once the census tells it
 /// (`work/embedgate/a-pair-sharing-a-vertex-alone-routed-to-the-certificate-cannot-be-told-a-touch-away-from-it.md`).
 #[test]
 fn a_recorded_span_is_shared_and_only_there() {
@@ -1362,7 +1380,10 @@ fn a_recorded_span_is_shared_and_only_there() {
         "one span tie, nothing refuses: {read:?}"
     );
     let refusal = refinished(body, without(&joined, |_, _| true));
-    assert!(refusal.is_err(), "the span untied is refused: {refusal:?}");
+    assert!(
+        refused_never_told_crossing(&refusal),
+        "the span untied is refused, never told it crosses: {refusal:?}"
+    );
     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let ends: crate::ContactRecords = joined
         .records()
@@ -1662,16 +1683,20 @@ fn cube_floor(body: &Body<f64>, parts: &[VertexKey]) -> crate::FaceKey {
 ///   through the part's edge past the face; and the rim-to-rim slit with a
 ///   block through the face on either side of it, which the question still
 ///   reads as the face's;
-/// - **not embedded**: the slit untied (its ends still tied);
+/// - **refused, never told it crosses**: the slit untied (its ends still
+///   tied);
 /// - **refused, typed**: an edge running on through a corner of the face
 ///   (partly over, or through two corners), which the question's
 ///   departure arm does not part at the corner.
 ///
-/// An edge with no rest refuses (DESIGN `[topology.tiers]`, PR 9737); the
-/// untied slit is pinned not embedded, any refusal, until the rest ask is
-/// wired in (`embed/rest-of-an-edge`), when it tightens to the no-rest
-/// refusal naming the edge, and then to `UnrecordedContact` once the
-/// census tells it
+/// The untied slit is pinned refused and never told it crosses: at the
+/// question a refusal, neither embedded nor crossing; at the refinish every
+/// finding an undecided embedding, none a meeting. What ends its walk
+/// today is the pair budget. An edge with no rest refuses (DESIGN
+/// `[topology.tiers]`, PR 9737): the pin tightens to that refusal, naming
+/// the edge, once the rest ask is wired in
+/// (`work/embed/the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band.md`),
+/// and to `UnrecordedContact` once the census tells it
 /// (`work/embedgate/a-pair-sharing-a-vertex-alone-routed-to-the-certificate-cannot-be-told-a-touch-away-from-it.md`).
 #[test]
 fn a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else() {
@@ -1864,7 +1889,11 @@ fn a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else() {
                 assert!(matches!(got, Embedding::Refused(_)), "{}: {got:?}", r.what)
             }
             (false, _) if !r.tied => {
-                assert!(!matches!(got, Embedding::Embedded), "{}: {got:?}", r.what)
+                assert!(
+                    matches!(got, Embedding::Refused(_)),
+                    "{}: refused, never told it crosses: {got:?}",
+                    r.what
+                )
             }
             (false, _) => assert!(matches!(got, Embedding::Crosses(_)), "{}: {got:?}", r.what),
         }
@@ -1996,13 +2025,17 @@ fn a_ridge_on_its_floor() -> AtRestBody<f64> {
 /// **A line edge a record ties along a face's interior is a slit of it,
 /// and only there.** The ridge on its floor: with every record the gate
 /// finishes it, `self_ties` reading one slit; with the edge–face record
-/// dropped, the gate refuses it; with an end's vertex–face record
+/// dropped, the gate refuses it, never telling it crosses; with an end's vertex–face record
 /// dropped, it refuses `EdgeFaceEndUnrecorded`.
 ///
-/// An edge with no rest refuses (DESIGN `[topology.tiers]`, PR 9737); the
-/// untied slit is pinned refused, any refusal, until the rest ask is wired in
-/// (`embed/rest-of-an-edge`), when it tightens to the no-rest refusal naming
-/// the edge, and then to `UnrecordedContact` once the census tells it
+/// The untied slit is pinned refused and never told it crosses: at the
+/// question a refusal, neither embedded nor crossing; at the refinish every
+/// finding an undecided embedding, none a meeting. What ends its walk
+/// today is the pair budget. An edge with no rest refuses (DESIGN
+/// `[topology.tiers]`, PR 9737): the pin tightens to that refusal, naming
+/// the edge, once the rest ask is wired in
+/// (`work/embed/the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band.md`),
+/// and to `UnrecordedContact` once the census tells it
 /// (`work/embedgate/a-pair-sharing-a-vertex-alone-routed-to-the-certificate-cannot-be-told-a-touch-away-from-it.md`).
 #[test]
 fn a_recorded_slit_is_shared_and_only_there() {
@@ -2034,7 +2067,10 @@ fn a_recorded_slit_is_shared_and_only_there() {
         // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         dropping(&|k| matches!(k, crate::ContactKind::EdgeFace(..))),
     );
-    assert!(refusal.is_err(), "the slit untied is refused: {refusal:?}");
+    assert!(
+        refused_never_told_crossing(&refusal),
+        "the slit untied is refused, never told it crosses: {refusal:?}"
+    );
     let refusal = refinished(
         body,
         // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them

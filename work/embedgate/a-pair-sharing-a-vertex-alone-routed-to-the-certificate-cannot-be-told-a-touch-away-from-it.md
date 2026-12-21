@@ -1,7 +1,7 @@
 ---
 id: a-pair-sharing-a-vertex-alone-routed-to-the-certificate-cannot-be-told-a-touch-away-from-it
 kind: issue
-title: Two faces that share a vertex alone: the certificate's walk beside their vertex now ends, and the gate's untied span and slit rows and main's slotted pyramid are refused
+title: Two faces that share a vertex alone: the certificate's walk beside their vertex ends, and the gate's untied span and slit rows and main's slotted pyramid are refused
 status: open
 opened: 2026-12-21
 priority: P1
@@ -30,7 +30,7 @@ cases (`a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else
 `a_recorded_slit_is_shared_and_only_there`,
 `a_recorded_span_is_shared_and_only_there`,
 `two_edges_tied_along_part_of_one_line_are_one_edge_over_the_span_only`)
-pin `BoundaryMeetsItself` and read `Budget { Pairs 65536 }` on the merge
+pinned `BoundaryMeetsItself` on the merge and read `Budget { Pairs 65536 }`
 (CI kernel job 156425260579, every ε). In the span row with its
 edge–edge record dropped, the end ties cut the two axis edges, so the
 pieces share only the tie points `4v1` and `8v1`; the walk routes 64,922
@@ -43,8 +43,8 @@ condition put back on the merge, all 28 `record_ties` rows pass.
 `topo clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier`
 (main's, absent on the gate) at 1e-12 runs past 9,960 s on the merge (the
 kernel job's 1e-12 leg was stopped at the 6 h cap with it running), the
-certificate splitting beside the apex (now bounded: see "The bound"
-below). With the gate's condition it ends in
+certificate splitting beside the apex (the walk ends since: see "The walk
+ends" below). With the gate's condition it ends in
 6 s told `BoundaryMeetsItself` at `4v1 × 8v1`: a crossing told of a valid
 slotted pyramid, which is what PR 9557 exists to prevent. At the default
 ε it is refused either way (`Uncertified { 3v1, 6v1, Vertex(9v1),
@@ -65,7 +65,7 @@ alone, which does not end where the two faces also touch away from it:
 ## Fix
 
 Make the walk on that route end. It ends now (`injective::where_it_meets`'s
-floor stop, "The bound" below), refusing at the depth floor or the pair
+floor stop, "The walk ends" below), refusing at the depth floor or the pair
 budget. What the untied rows should read is DESIGN's, not this route's
 (PR 9737, "The four untied rows' final state" below).
 
@@ -75,15 +75,19 @@ dev profile) the row passes in 0.08 s; main's nightly ran it at the default
 that is the row's own pair asks alone; on the merge the gate's at-rest
 finish asks the whole body, and main's routing made that ask take hours.
 
-The pyramid row is in the slow set (`.config/nextest.toml`), red: its
-fixture's finish is refused at every ε but 1e-6 (traced below). It blocks the gate's landing. The probes are kept with the lane, not
-committed.
+The pyramid row is pinned refused and never told it crosses, green at every
+leg, and sits in the slow set (`.config/nextest.toml`). That the gate
+refuses main's valid body is a landing blocker, held by the landing census
+in `work/embedgate/the-at-rest-gate-certifies-embedding.md`; why its
+whole-body ask cannot certify the pyramid is
+`work/embedgate/the-gates-whole-body-ask-cannot-certify-the-slotted-pyramid-at-the-default-eps.md`.
+The probes are not committed; their readings are in this row.
 
 ## The span prototype, parked (2026-12-21)
 
-The fix's second branch was tried and is parked on
-`embedgate/vertex-alone-span-prototype` (`4c524db1e7`), pending Ev's
-reading of DESIGN. The prototype is `clearance::spans_shared_vertices`:
+A distance-based tell was tried and is parked on
+`embedgate/vertex-alone-span-prototype` (`75bd2af3ad` with the reviews'
+fixes), and is not revived. The prototype is `clearance::spans_shared_vertices`:
 where both faces are planes, and one face's rim runs straight between two
 vertices the pair shares (read from the carrier), and the rim's middle
 places inside the other face's trim, the pair is not routed and is left to
@@ -115,16 +119,18 @@ lying in that face or along an edge of it from its two ends
 no record of its own, the gate tells it unrecorded, naming the edge and
 the face." The rows reach that in two steps:
 
-1. The rest ask is wired in, from main's `embed/rest-of-an-edge`, which
-   is blocked there on three rows. The four rows then refuse typed,
+1. The rest ask is wired in
+   (`work/embed/the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band.md`),
+   which is blocked on main on three rows. The four rows then refuse typed,
    naming the edge.
 2. The census tells `UnrecordedContact`. This also needs CENSUSREAD's
    `an-edge-on-face-overlap-is-certified-from-its-bounds-without-its-record`
    fixed, or the untied slit would be confirmed rather than told.
 
-Until then the four rows are pinned refused, any refusal (an `Err` at
-the refinish, or not embedded at the question), naming no variant, and
-sit in the slow set.
+Until then the four rows are pinned refused and never told they cross: at
+the question a refusal, neither embedded nor crossing; at the refinish
+every finding an undecided embedding, none a meeting. What ends their
+walks today is the pair budget. They sit in the slow set.
 
 ## The pyramid, traced (2026-12-21)
 
@@ -204,10 +210,12 @@ Readings (local, CI's build settings, each row alone, at the default ε,
 
 The pyramid refuses at 1e-12 on the depth floor, at the default ε and
 1e-9 on `first_order`'s "stuck together, no lens" arm; the four rows on the
-pair budget. All five sit in the slow set, pinned refused, any refusal.
+pair budget. All five sit in the slow set, pinned refused and never told
+they cross.
 The drums row keeps its typed refusal at every leg.
 
-
 Why the whole-body ask cannot certify a slotted pyramid at the default ε
-is the next unit. The fixture stays as it is: it is main's valid body, and
-the gate refusing it is a landing blocker.
+is its own row,
+`work/embedgate/the-gates-whole-body-ask-cannot-certify-the-slotted-pyramid-at-the-default-eps.md`.
+The fixture stays as it is: it is main's valid body, and the gate refusing
+it is a landing blocker.

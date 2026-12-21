@@ -18275,7 +18275,9 @@ mod vertex_alone_rows {
     ///
     /// On the gate the body is refused at its finish at every ε but 1e-6,
     /// the whole-body ask ending on a bound: the row then pins that it is
-    /// refused, never told it crosses, and asks no pair.
+    /// refused, never told it crosses, and asks no pair. At 1e-6 it
+    /// finishes, and that leg is the one that asks the pairs above; the row
+    /// is red there if the finish refuses.
     #[test]
     fn a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier() {
         use super::{
@@ -18307,6 +18309,13 @@ mod vertex_alone_rows {
                         .iter()
                         .all(|f| matches!(f, crate::ValidationError::EmbeddingUncertified { .. })),
                     "the slotted pyramid is refused, never told it crosses: {e:?}"
+                );
+                // At 1e-6 the whole-body ask certifies the pyramid, and that
+                // leg is where the pair asks below run: a refusal there is a
+                // regression, not the gate's standing refusal.
+                assert!(
+                    tol().eps() != 1e-6,
+                    "the slotted pyramid finishes at 1e-6, where its pair asks run: {e:?}"
                 );
                 return;
             }
@@ -18504,5 +18513,86 @@ mod vertex_alone_rows {
                 "the pyramid at s = {s}: {whole:?}"
             );
         }
+    }
+}
+
+/// **What a walk records of the pairs of two faces that share a vertex
+/// alone** ([`CellReceipt::vertex_alone_deepest`]).
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod vertex_alone_deepest_rows {
+    use geom_core::{Band, Tol};
+
+    use super::{Budgets, DEFAULT_MAX_CELL_DEPTH, DEFAULT_MAX_DECISIONS, Embedding, embedded};
+    use crate::FaceKey;
+    use crate::test_support_meeting::{Pose, posed_box, posed_pyramid};
+
+    fn tol() -> Tol {
+        Tol::witness()
+    }
+
+    fn whole(body: &crate::AtRestBody<f64>) -> super::EmbeddingReport {
+        embedded(
+            &body.geometric(),
+            body.faces().map(|(f, _)| f).collect::<Vec<FaceKey>>(),
+            Band::linear(tol()).expect("the witness band"),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 1 << 16,
+                max_decisions: DEFAULT_MAX_DECISIONS,
+            },
+        )
+    }
+
+    /// **A walk records how deep it read the pairs of two faces that share
+    /// a vertex alone, within the depth floor.** The slotted pyramid with a
+    /// slot of half-width `0.1`, its apex `(0, 0, 1)`: its two faces over
+    /// `x = 3` lie in one plane and share the apex alone, and the walk
+    /// splits their cell pairs beside it before it certifies the body, so
+    /// the receipt's deepest such pair is above zero and within twice the
+    /// cell depth floor (a pair's split count halves each of its two cells
+    /// at most that often). A box's faces share an edge or nothing, so its
+    /// walk records none. Red where the walk stops recording the route, or
+    /// records a pair that shares an edge.
+    #[test]
+    fn a_walk_records_how_deep_it_read_a_pair_sharing_a_vertex_alone() {
+        let s = 0.1;
+        let pyramid = posed_pyramid(
+            &[
+                [-1.0, -1.0, 0.0],
+                [3.0, -1.0, 0.0],
+                [3.0, -s, 0.0],
+                [0.5, -s, 0.0],
+                [0.5, s, 0.0],
+                [3.0, s, 0.0],
+                [3.0, 1.0, 0.0],
+                [-1.0, 1.0, 0.0],
+            ],
+            [0.0, 0.0, 1.0],
+            &Pose::rest(),
+            tol(),
+        );
+        let read = whole(&pyramid);
+        assert!(
+            matches!(read.verdict, Embedding::Embedded),
+            "{:?}",
+            read.verdict
+        );
+        let deepest = read.receipt.vertex_alone_deepest;
+        assert!(
+            0 < deepest && deepest <= 2 * DEFAULT_MAX_CELL_DEPTH,
+            "the pyramid's walk read its faces over x = 3 beside the apex: {deepest}"
+        );
+        let cube = posed_box("the cube", [(0.0, 1.0); 3], &Pose::rest(), tol());
+        let read = whole(&cube);
+        assert!(
+            matches!(read.verdict, Embedding::Embedded),
+            "{:?}",
+            read.verdict
+        );
+        assert_eq!(
+            read.receipt.vertex_alone_deepest, 0,
+            "a box's faces share an edge or nothing"
+        );
     }
 }
