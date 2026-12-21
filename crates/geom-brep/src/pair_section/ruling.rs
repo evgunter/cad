@@ -2569,7 +2569,14 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
         let at = |phi: f64| self.ruled.meeting(&Cell::at(phi), sheet);
         for _ in 0..SETTLE {
             let mid = geom::mid_param(lo, hi);
-            let past = self.side(&Cell::at(mid), sheet);
+            // REVIEW PROBE MUTANT: the sphere the settle reads is moved by
+            // `REVIEW_SETTLE_SHIFT_MILLI`/1000 escalation edges (0 = unmutated).
+            let shift = T::from_f64(
+                crate::REVIEW_SETTLE_SHIFT_MILLI.load(core::sync::atomic::Ordering::Relaxed) as f64
+                    * 1e-3
+                    * self.band.escalate(),
+            );
+            let past = self.side(&Cell::at(mid), sheet).shift(T::zero() - shift);
             match (self.reads(Row::Cut, past), entering) {
                 // Outside at `mid`: the root lies on the inside's side.
                 (Some(Reads::Above), true) | (Some(Reads::Below), false) => lo = mid,
