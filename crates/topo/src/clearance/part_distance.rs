@@ -517,8 +517,6 @@ fn foot_station(
     p: Point3<Interval>,
     band: Band,
 ) -> Option<(f64, f64)> {
-    // question-mark: not-a-search — `None` hands the part to the next reading, which reads it
-    // whole: a fallback, never a refusal ahead of a later reading that could answer
     let foot = surface.chart_point(p, band).ok()?;
     (!foot.singular).then(|| (place_mid(foot.uv.x), place_mid(foot.uv.y)))
 }

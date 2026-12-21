@@ -188,6 +188,9 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// it lies past every stop's error: a door that places it on the trim
 /// (`OnEdge`, `OnVertex`) contradicts step 1, and names no side, so the
 /// set is undecided; so is a door that does not read it.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs); no bracket of T is branched on, the bound carries the
+// body to the point door
 fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
@@ -745,12 +748,12 @@ pub(crate) fn one_disc_radius(surface: &Surface<Interval>) -> Option<f64> {
 /// **How far a piece lies from the carrier, from above**: the greatest
 /// distance of its points to it. A straight piece beside a plane is read
 /// at its two ends, the distance being affine along it; any other piece
-/// at its enclosure. `None` where the carrier has no distance read here
-/// (`carrier_distance::distance`), the piece is a spline's, or the
-/// bound does not certify.
+/// by its cover's ball, the distance moving no faster than the point.
+/// `None` where the carrier has no distance read here
+/// (`carrier_distance::distance`), the piece has no cover, or the bound
+/// does not certify.
 pub(crate) fn piece_off_carrier(surface: &Surface<Interval>, piece: &NearPiece) -> Option<f64> {
     use geom_core::Real as _;
-    use geom_core::spline::SpanLocate as _;
     let far = |p: Point3<Interval>| {
         let (d, _, _) = geom_brep::curve_face::carrier_distance::distance(surface, p)?;
         geom_core::CertifiedEnclosure::certified_bracket(d.abs()).map(|(_, hi)| hi)
@@ -759,14 +762,14 @@ pub(crate) fn piece_off_carrier(surface: &Surface<Interval>, piece: &NearPiece) 
         NearPiece::Point(p) => far(*p),
         NearPiece::Span(arc) => {
             let (curve, (t0, t1)) = (&arc.0, arc.1);
-            if matches!(curve, geom::Curve3::Nurbs(_)) {
-                None
-            } else if matches!(surface.kind(), geom::SurfaceKind::Plane)
-                && curve.as_line().is_some()
-            {
+            if matches!(surface.kind(), geom::SurfaceKind::Plane) && curve.as_line().is_some() {
                 Some(far(curve.eval(t0))?.max(far(curve.eval(t1))?))
             } else {
-                far(curve.eval(t0.enclosure_hull(t1)))
+                let (centre, radius) = curve
+                    .cover_over(geom::cover::ParamWindow::new(t0, t1))
+                    .ok()?
+                    .ball();
+                Some(far(centre)? + geom_core::CertifiedEnclosure::certified_bracket(radius)?.1)
             }
         }
     }
