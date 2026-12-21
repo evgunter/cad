@@ -1341,7 +1341,6 @@ impl Stretch {
             enc: p,
             straight: true,
             d1: geom_core::Vec3::zero(),
-            // from_f64: concrete — no step, exactly
             step: Interval::from_f64(0.0),
         }
     }
@@ -1415,6 +1414,10 @@ const PAST_A_HALF_TURN: f64 = 3.2;
         reason = "read by the rest ask, wired beside the part ask in a follow-up"
     )
 )]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a decision on the circle's stored centre (its height and radial distance about it), owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+)]
 fn off_edge(edge: &geom::Curve3<Interval>, span: (Interval, Interval), s: &Stretch) -> Option<f64> {
     let (a, b) = inside_span(span)?;
     if let Some(line) = edge.as_line() {
@@ -1436,7 +1439,7 @@ fn off_edge(edge: &geom::Curve3<Interval>, span: (Interval, Interval), s: &Stret
     }
     let circle = edge.as_circle()?;
     let (c, n, r) = (
-        circle.centre().coordinates(),
+        circle.frame().origin(),
         circle.axis_unit().get(),
         circle.radius(),
     );
@@ -1445,7 +1448,7 @@ fn off_edge(edge: &geom::Curve3<Interval>, span: (Interval, Interval), s: &Stret
         x - n * x.dot(n)
     };
     let out = radial(s.enc);
-    let off_axis = out.norm();
+    let (unit, off_axis) = out.direction_and_length();
     if lo(off_axis) <= 0.0 {
         return None;
     }
@@ -1467,7 +1470,7 @@ fn off_edge(edge: &geom::Curve3<Interval>, span: (Interval, Interval), s: &Stret
         return None;
     }
     let h = (s.mid - c).dot(n) + s.d1.dot(n) * s.step;
-    let k = radial(s.mid).norm() - r + (out / off_axis).dot(s.d1) * s.step;
+    let k = radial(s.mid).norm() - r + unit.dot(s.d1) * s.step;
     Some(hi((h.powi(2) + k.powi(2)).sqrt()))
 }
 
@@ -1486,10 +1489,6 @@ fn off_edge(edge: &geom::Curve3<Interval>, span: (Interval, Interval), s: &Stret
         dead_code,
         reason = "read by the rest ask, wired beside the part ask in a follow-up"
     )
-)]
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the stretch as its edge reads it, the face read against, and the level"
 )]
 fn on_surface(
     carrier: &geom::Curve3<Interval>,
