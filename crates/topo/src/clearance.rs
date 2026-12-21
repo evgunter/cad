@@ -7927,9 +7927,8 @@ fn apart_by_support(
 }
 
 /// **Two plane faces sharing vertices alone, one of whose straight rims
-/// spans two of them** (prototype, awaiting a ruling): two plane faces sharing vertices alone, one of whose
-/// straight rims runs between two of them: the faces hold that segment in
-/// common, so the pair is not the certificate's.
+/// spans two of them** (prototype, awaiting a ruling): the faces hold that
+/// segment in common, so the pair is not the certificate's.
 fn spans_shared_vertices<T: Real>(x: &Window<'_, T>, y: &Window<'_, T>) -> bool {
     let plane = |w: &Window<'_, T>| matches!(w.surface, Surface::Plane { .. });
     if !plane(x) || !plane(y) {
