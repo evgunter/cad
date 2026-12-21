@@ -17,9 +17,11 @@
 //!   the guard's, not the table's;
 //! - the germ mint ([`super::join::germ_branch`]), which takes a site's
 //!   component, its foot's on the carried section;
-//! - the join's matcher, which takes a site's foot on its component,
-//!   once per germ ([`SectionTable::germ_foot`]), keyed by the germ's
-//!   operand, its half-edge and the pair it was read on.
+//! - the join's matcher, which takes a site's foot once per germ
+//!   ([`SectionTable::germ_foot`]): on its component of the carried
+//!   section, or on the closed conic of the conic edge the germ runs
+//!   along; keyed by the germ's operand, its half-edge and the pair it
+//!   was read on, and held with the lane that read it ([`FootLane`]).
 //!
 //! A pair the value reads elsewhere in its pose (a closed form, or
 //! none) is held among neither its sections nor its refusals, and only
@@ -144,6 +146,19 @@ pub(crate) struct GermFoot<T: Real> {
     pub(crate) up: bool,
 }
 
+/// **Which lane read a germ's foot** ([`SectionTable::germ_foot`]): the
+/// carried lane, on a component of the pair's carried section, or the
+/// edge lane, on the closed conic of the conic edge the germ runs along
+/// (`join::edge_foot`). A germ rides one lane, so a foot held from one
+/// and asked by the other is a desync, never the other lane's answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FootLane {
+    /// A component of the pair's carried section.
+    Carried,
+    /// The closed conic of a conic edge.
+    Edge,
+}
+
 /// Why a germ has no place on its section.
 #[derive(Clone, Debug)]
 pub(crate) enum FootRefusal {
@@ -172,7 +187,7 @@ pub(crate) struct SectionTable<T: crate::props::AtRestPolicy> {
     pairs: BTreeMap<PairKey, Held<T>>,
     lane: Option<T::SsiLane>,
     region: Option<ExtentBall<T>>,
-    feet: RefCell<BTreeMap<FootKey, Result<GermFoot<T>, FootRefusal>>>,
+    feet: RefCell<BTreeMap<FootKey, (FootLane, Result<GermFoot<T>, FootRefusal>)>>,
     /// Whether a glue door read the table ([`Self::reader`]), not a
     /// sweep-only door's empty one (`Default`).
     at_a_door: bool,
@@ -433,7 +448,9 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
     /// on the first ask and held for the operation: a germ's site and
     /// direction do not move while the join matches, so every candidate
     /// pairing reads the one answer. Held by operand, half-edge and pair
-    /// ([`FootKey`]).
+    /// ([`FootKey`]), with the lane that read it ([`FootLane`]): a foot
+    /// asked by another lane than the one that read it is
+    /// [`FootRefusal::Desync`], so one lane never reads another's foot.
     ///
     /// # Panics
     ///
@@ -444,18 +461,26 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         (side, he): (Operand, HalfEdgeKey),
         a: (&Body<T>, FaceKey),
         b: (&Body<T>, FaceKey),
-        read: impl FnOnce() -> Result<GermFoot<T>, FootRefusal>,
+        (lane, read): (FootLane, impl FnOnce() -> Result<GermFoot<T>, FootRefusal>),
     ) -> Result<GermFoot<T>, FootRefusal> {
         let key = FootKey {
             side,
             he,
             pair: Self::key(a, b),
         };
-        if let Some(held) = self.feet.borrow().get(&key) {
-            return held.clone();
+        if let Some((held_by, held)) = self.feet.borrow().get(&key) {
+            return if *held_by == lane {
+                held.clone()
+            } else {
+                Err(FootRefusal::Desync(
+                    "a germ's foot read on one lane was asked by the other",
+                ))
+            };
         }
         let answer = read();
-        self.feet.borrow_mut().insert(key, answer.clone());
+        self.feet
+            .borrow_mut()
+            .insert(key, (lane, answer.clone()));
         answer
     }
 
@@ -491,7 +516,7 @@ pub(crate) enum Uncarried<'t> {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
-    use super::{FootRefusal, SectionTable};
+    use super::{FootLane, FootRefusal, SectionTable};
     use crate::boolean::Operand;
     use crate::entity::HalfEdgeKey;
 
@@ -519,9 +544,12 @@ mod tests {
         let (a, fa, ga) = twins();
         let (b, fb, _) = twins();
         let foot = |side, (fa, fb), what| {
-            table.germ_foot((side, he), (&a, fa), (&b, fb), || {
-                Err(FootRefusal::Desync(what))
-            })
+            table.germ_foot(
+                (side, he),
+                (&a, fa),
+                (&b, fb),
+                (FootLane::Carried, || Err(FootRefusal::Desync(what))),
+            )
         };
         assert!(matches!(
             foot(Operand::A, (fa, fb), "A's"),
@@ -544,5 +572,41 @@ mod tests {
             ),
             "a second ask reads the held answer"
         );
+    }
+
+    /// **A germ's foot is the lane's that read it**: a foot the carried
+    /// lane read and the edge lane asks for is a desync, never the
+    /// carried lane's answer, and the carried lane still reads its own.
+    /// (Red on a cache that serves any lane the held foot.)
+    #[test]
+    fn a_foot_read_on_one_lane_is_a_desync_on_the_other() {
+        let table = SectionTable::<f64>::default();
+        let he = HalfEdgeKey::default();
+        let (a, fa, _) = twins();
+        let (b, fb, _) = twins();
+        let foot = |lane, what| {
+            table.germ_foot(
+                (Operand::A, he),
+                (&a, fa),
+                (&b, fb),
+                (lane, || Err(FootRefusal::Desync(what))),
+            )
+        };
+        assert!(matches!(
+            foot(FootLane::Carried, "carried"),
+            Err(FootRefusal::Desync("carried"))
+        ));
+        let edge = foot(FootLane::Edge, "edge");
+        assert!(
+            matches!(
+                edge,
+                Err(FootRefusal::Desync(what)) if what != "carried" && what != "edge"
+            ),
+            "the edge lane asked the carried lane's foot: {edge:?}"
+        );
+        assert!(matches!(
+            foot(FootLane::Carried, "again"),
+            Err(FootRefusal::Desync("carried"))
+        ));
     }
 }

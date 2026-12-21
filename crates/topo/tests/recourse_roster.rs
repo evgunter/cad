@@ -646,7 +646,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ),
     // `geom_brep`'s pose doors (`ConeTorusPose::decide`,
     // `ConeRuledPose::decide*`) take the two surfaces first, not a name.
-    ("boolean/join.rs: conic_section_frame_at: sa", NOT_A_NAME),
+    ("boolean/join.rs: conic_section_straight_at: sa", NOT_A_NAME),
     (
         "boolean/offer_rows.rs: -: Vec3::new(1.0, 0.0, 0.0)",
         NOT_A_NAME,

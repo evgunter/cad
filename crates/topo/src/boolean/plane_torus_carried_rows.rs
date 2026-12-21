@@ -8,7 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use super::join::{
-    FrameError, FrameExtent, face_pair_section_loops, germ_rides_carried, pair_section_frame_at,
+    StraightError, StraightExtent, face_pair_straight, germ_rides_carried, pair_section_straight_at,
     site_refusal,
 };
 use super::section_table::{SectionTable, Uncarried};
@@ -145,7 +145,7 @@ fn the_table_holds_every_pose_through_the_production_path() {
                 "k = {k}, {label}: a germ inside both faces rides the carried lane, got {rides:?}"
             );
             for (table, at) in [(&door, "at the door"), (&SectionTable::default(), "unread")] {
-                let got = face_pair_section_loops(table, (body_a, fa), (body_b, fb), b);
+                let got = face_pair_straight(table, (body_a, fa), (body_b, fb), b);
                 assert!(
                     matches!(got, Err(BooleanError::JoinDesync { .. })),
                     "k = {k}, {label}, {at}: no frame is read, got {got:?}"
@@ -178,12 +178,12 @@ fn a_plane_torus_pair_is_never_framed_by_its_kinds() {
             frame: geom::Frame::new(Point3::origin(), normal, normal.orthonormal_basis().0),
         };
         for extent in [
-            FrameExtent::Radii,
-            FrameExtent::Region(geom_brep::ExtentBall::fixture(Point3::origin(), 1.0)),
+            StraightExtent::Radii,
+            StraightExtent::Region(geom_brep::ExtentBall::fixture(Point3::origin(), 1.0)),
         ] {
-            let got = pair_section_frame_at(&plane, &torus, extent, b);
+            let got = pair_section_straight_at(&plane, &torus, extent, b);
             assert!(
-                matches!(got, Err(FrameError::Desync(_))),
+                matches!(got, Err(StraightError::Desync(_))),
                 "{what}: plane×torus by its kinds, got {got:?}"
             );
         }
@@ -273,7 +273,7 @@ fn a_tangent_circle_or_no_section_is_refused_on_the_carried_lane() {
                     "{what}, {label}: a site on the tube's top reads on no component, got {site:?}"
                 );
             }
-            let got = face_pair_section_loops(&door, (body_a, fa), (body_b, fb), b);
+            let got = face_pair_straight(&door, (body_a, fa), (body_b, fb), b);
             assert!(
                 matches!(got, Err(BooleanError::JoinDesync { .. })),
                 "{what}, {label}: no frame is read, got {got:?}"

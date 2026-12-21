@@ -172,3 +172,54 @@ fn a_ring_run_along_a_spline_edge_refuses_at_the_ring_run() {
         );
     }
 }
+
+/// **A germ along conic edges of both solids rides the edge's conic, and
+/// one whose mint named a carried section's component is a desync**
+/// ([`germ_locus`]): such a germ was minted against another reading of
+/// its face pair's section, so its foot must not be read on the edge's
+/// conic (where the carried lane's cached foot could then be read by
+/// the edge lane's reader). The sheets are two sphere caps, each bounded
+/// by its rim circle in two half-circle edges. Red where the guard is
+/// dropped (the germ reads the edge's conic).
+#[test]
+fn a_germ_along_conic_edges_naming_a_carried_component_is_a_desync() {
+    let (a, _) = crate::test_support_fixtures::sphere_cap(0.0, Tol::witness());
+    let (b, _) = crate::test_support_fixtures::sphere_cap(0.5, Tol::witness());
+    let circle = |body: &Body<f64>| {
+        body.edges()
+            .map(|(k, _)| k)
+            .find(|&e| {
+                body.edge(e)
+                    .and_then(crate::live::EdgeView::certified)
+                    .is_some_and(|c| matches!(c.carrier(), geom::Curve3::Circle(_)))
+            })
+            .expect("a cap's rim is a circle")
+    };
+    let (ea, eb) = (circle(&a), circle(&b));
+    let (fa, _) = plus_side(&a, ea);
+    let (fb, _) = plus_side(&b, eb);
+    let germ = |branch| HalfGerm {
+        he: HalfEdgeKey::default(),
+        a_face: fa,
+        b_face: fb,
+        a_locus: Locus::OnEdge(ea),
+        b_locus: Locus::OnEdge(eb),
+        dir: Vec3::new(0.0, 1.0, 0.0),
+        branch,
+    };
+    let table = super::super::section_table::SectionTable::default();
+    let read = |branch| germ_locus(&table, (&a, &b), &germ(branch), band());
+    assert!(
+        matches!(read(SectionPick::Only), Ok(super::GermLocus::Edge(_))),
+        "a germ along the rims rides A's rim's conic: {:?}",
+        read(SectionPick::Only)
+    );
+    assert!(
+        matches!(
+            read(SectionPick::Component(0)),
+            Err(BooleanError::JoinDesync { .. })
+        ),
+        "a germ naming a carried component: {:?}",
+        read(SectionPick::Component(0))
+    );
+}

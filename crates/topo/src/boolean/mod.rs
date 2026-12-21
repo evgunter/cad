@@ -4601,7 +4601,7 @@ pub enum BooleanError {
     ///   germ frame ([`BooleanError::GermFrameUnsupported`]).
     ///
     ///   **A wider dispatch sits beside it and must not be confused
-    ///   with it.** `join::pair_section_frame` — the pair-general
+    ///   with it.** `join::pair_section_straight` — the pair-general
     ///   SECTION-FRAME dispatch — names the plane×plane and the two
     ///   cones through one apex; every pair the section value builds is
     ///   matched on its section (`boolean::section_table`), not on a
@@ -4772,7 +4772,7 @@ pub enum BooleanError {
     /// surfaces: the section value lists each branch with no carrier, so
     /// the pair's germs ride the plane wall lane, and a germ whose frame
     /// the join reads is refused there, as the carry refuses the branch
-    /// (`join::face_pair_section_loops`, `join::section_unbuilt`).
+    /// (`join::face_pair_straight`, `join::section_unbuilt`).
     ///
     /// A limit: a section not built (row 2).
     GermSectionOpenConic {
