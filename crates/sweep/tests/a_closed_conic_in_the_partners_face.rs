@@ -2579,3 +2579,85 @@ fn a_peg_in_a_pocket_tangent_to_its_rim_builds_its_unions_and_intersections() {
         }
     }
 }
+
+/// REVIEW PROBE (PR 9734, not for merge): how a boolean's outcome reads.
+fn review_9734_short(r: &Result<BooleanResult<f64>, BooleanError>) -> String {
+    match r {
+        Ok(BooleanResult::Body(_)) => "builds a body".to_string(),
+        Ok(_) => "builds (no body)".to_string(),
+        Err(e) => format!(
+            "Err {}",
+            format!("{e:?}").chars().take(420).collect::<String>()
+        ),
+    }
+}
+
+/// REVIEW PROBE (PR 9734, not for merge): a tilted boss's ellipse rim
+/// lying in a plate's top, by the boss's radius and tilt. The rim is an
+/// ellipse edge of semi-axes `r / cos` and `r`; the join reads it as a
+/// one-site loop along a conic edge.
+#[test]
+fn review_9734_probe_tilted_boss_rims() {
+    let slab = fin(
+        "the slab",
+        brick((-4.0, 4.0), (-4.0, 4.0), (0.0, 1.0), tol()),
+    );
+    let band = geom_core::Band::linear(tol()).expect("the band");
+    let mut out = format!(
+        "PROBE P1 band zero={:e} escalate={:e}\n",
+        band.zero(),
+        band.escalate()
+    );
+    for (r, deg) in [
+        (0.3, 17.19),
+        (0.1, 60.0),
+        (0.01, 80.0),
+        (1e-3, 85.0),
+        (1e-3, 88.0),
+        (1e-3, 89.0),
+        (1e-3, 89.5),
+        (3e-4, 85.0),
+        (2e-4, 87.7),
+        (1e-4, 85.0),
+        (1e-4, 60.0),
+        (5e-5, 80.0),
+        (3e-5, 60.0),
+    ] {
+        let theta = f64::to_radians(deg);
+        let case = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let tilt = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), theta);
+            let tall = fin(
+                "the tall boss",
+                moved(&extruded(vec![circle(0.0, 0.0, r, 0.0)], -3.0, 6.0), &tilt),
+            );
+            let boss = match topo::intersect(&tall, &slab, tol()) {
+                Ok(BooleanResult::Body(res)) => res.body.clone(),
+                other => {
+                    return format!(
+                        "\n    the boss does not build: {}",
+                        review_9734_short(&other)
+                    );
+                }
+            };
+            let p: AtRestBody<f64> = plate();
+            let mut line = String::new();
+            for (name, got) in [
+                ("A∪B", topo::union(&boss, &p, tol())),
+                ("B∪A", topo::union(&p, &boss, tol())),
+                ("A∩B", topo::intersect(&boss, &p, tol())),
+                ("A∖B", topo::subtract(&boss, &p, tol())),
+                ("B∖A", topo::subtract(&p, &boss, tol())),
+            ] {
+                line.push_str(&format!("\n    {name}: {}", review_9734_short(&got)));
+            }
+            line
+        }));
+        let case = case.unwrap_or_else(|_| "\n    panicked".to_string());
+        out.push_str(&format!(
+            "PROBE P1 r={r:e} tilt={deg} a={:e} b2/a={:e}:{case}\n",
+            r / theta.cos(),
+            r * theta.cos()
+        ));
+    }
+    panic!("\n{out}");
+}
