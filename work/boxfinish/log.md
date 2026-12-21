@@ -4931,3 +4931,17 @@ The P1 row is closed in the PR, and so is NURBS's `weights-from-point-parts` row
 - QUAD's `of_image` closure read (P2);
 - NURBS's `Knots::map`/`restructure` plain `assert!` (P3).
 Both sessions are archived.
+
+## 2026-12-21 01:20 — PR 9698 dual review adjudicated, fix pass out
+
+- Both reviews are in on the frozen head `891a4f3e68`. One is APPROVE-WITH-FIXES and the other NOT-MERGEABLE-AS-IS, and both have the same MAJOR. The length bound reads no speed where the loops' window runs past a closed chart's cells: the sups fold over tiles only, and the uncovered part of the window has none. The sign stays A's, so no honest body is refused, but the stated soundness of the band posture is false. One review exhibits it reaching `chart_side` on `spline_region_rows`' square tube.
+- Taken as must-fix:
+  - that bound: read the window through the period, as `read_window` does, or exempt by name;
+  - the PR's own row calls `face_surface` and turns the slow-set scan row red;
+  - a named cap on tile work (a chart with no element costs ~0.5 s a cell before `NoLever`);
+  - folds are newly decided (a bow-tie and `folded_top` were `NoLever` and now read `Positive`): argue the sign there or exempt;
+  - quartering serves the margin, not only zero-element tiles.
+- Fixes: one rung array, one `side` closure, a real tiling under `isometric`, stale docs (`side_reader.rs:764`, README:58, `NoLever`, `Thin`), the body's claims, and the mutant table (five mutants the PR saw no row for now have rows on both review branches).
+- Class, logged: a single global sup ceiling over the window meters every piece at the worst tile's rate. It is a fresh instance of the defect the unit closed (a rational patch reads 0.0017 against 0.97). It is fixed in the fix pass or filed P2.
+- The lens-blade red on the merge base is main's and is already filed (`work/green/a-lofted-lens-blade-row-fails-in-a-release-build-and-no-row-holds-it.md`).
+- Fix list: `probe/briefs/fix-collapsed-side-lever.md` @ `fefe9d340b`. Both reviewers hold for the delta read.
