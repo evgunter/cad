@@ -54,7 +54,7 @@ permissions:
 
 env:
   NEXTEST_VERSION: "0.9.140"
-  CAD_FUZZ_SEED: "0x99f909ef73689c02"
+  CAD_FUZZ_SEED: "0x44886351ab3958f6"
   CAD_FUZZ_EFFORT: "1"
 
 jobs:
