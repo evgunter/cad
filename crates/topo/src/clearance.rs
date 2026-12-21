@@ -3564,6 +3564,7 @@ where
                 if !near.is_empty() {
                     Some((near, la, lb, false))
                 } else if !same
+                    && !spans_shared_vertices(x, y)
                     && !{
                         let region = &mut self.region;
                         let mut off = |side_b: bool, p: (f64, f64)| {
@@ -7923,6 +7924,27 @@ fn apart_by_support(
     support_separation((x, a, ha), (y, b, hb)).is_some_and(|five| {
         apart(five.1) || (search && apart(searched_separation(ha, hb, five, apart)))
     })
+}
+
+/// **Two plane faces sharing vertices alone, one of whose straight rims
+/// spans two of them** (prototype, awaiting a ruling): two plane faces sharing vertices alone, one of whose
+/// straight rims runs between two of them: the faces hold that segment in
+/// common, so the pair is not the certificate's.
+fn spans_shared_vertices<T: Real>(x: &Window<'_, T>, y: &Window<'_, T>) -> bool {
+    let plane = |w: &Window<'_, T>| matches!(w.surface, Surface::Plane { .. });
+    if !plane(x) || !plane(y) {
+        return false;
+    }
+    let shared =
+        |k: &VertexKey| x.boundary.vertices.contains_key(k) && y.boundary.vertices.contains_key(k);
+    let spans = |w: &Window<'_, T>| {
+        w.boundary.edges.iter().any(|r| {
+            r.ends[0] != r.ends[1]
+                && r.ends.iter().all(shared)
+                && r.arc.as_ref().is_some_and(|(c, _)| !c.is_curved())
+        })
+    };
+    spans(x) || spans(y)
 }
 
 /// Whether one of the distance path's clears past the box and the
