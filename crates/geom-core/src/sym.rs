@@ -2800,8 +2800,8 @@ impl NodeRecord {
 
     /// This record's identities alone: what a reader of a result
     /// receives where the result's counts are entered elsewhere (a
-    /// part's run is counted once in a leaf, however many instance
-    /// nodes read it).
+    /// part's run is counted on the run, not on the instance nodes
+    /// that read it).
     #[must_use]
     pub fn identities_alone(&self) -> Self {
         Self::made(
