@@ -295,7 +295,7 @@ fn report<
 ) {
     let level = head_level(band());
     let start = std::time::Instant::now();
-    let lines = crate::clearance::rest_census(body, band());
+    let lines = crate::clearance::rest_census(body, band(), crate::clearance::STALL_CUTS);
     let census = start.elapsed().as_secs_f64();
     let door = crate::geometric(body, tol()).map(|g| {
         let all: Vec<_> = body.faces().map(|(k, _)| k).collect();

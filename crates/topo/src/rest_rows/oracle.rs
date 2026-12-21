@@ -312,9 +312,11 @@ fn the_cubes_rests_hold_against_the_closed_form_distance() {
 ///   caps' long edges within the level of the long walls end to end,
 ///   eight edges with no rest; past the level, none.
 ///
-/// It also pins the stall's margin (`part_distance::STALL_CUTS`): the
-/// longest run of idle cuts a paying cut ended in these rests' readings
-/// stands under half of it.
+/// It also pins the stall's margin (`part_distance::STALL_CUTS`): every
+/// rest is read stopped at half of it, and none stops there (no kind
+/// above is `AtBand`). A reading that decides before half the stall's
+/// idle cuts come in a row decides as it would under the whole stall, so
+/// the rows above hold of the ask's own readings too.
 #[test]
 fn every_rest_of_the_planar_bodies_holds_against_the_closed_form_distance() {
     let pyramid = |s: f64| -> Body<f64> {
@@ -352,18 +354,8 @@ fn every_rest_of_the_planar_bodies_holds_against_the_closed_form_distance() {
             vec![want],
         ));
     }
-    let mut paid = 0;
     for (name, body, want) in &bodies {
-        let lines = rest_census(body, band());
-        paid = lines.iter().map(|l| l.paid_run).fold(paid, u32::max);
-        let got = oracle(name, body, lines);
+        let got = oracle(name, body, rest_census(body, band(), STALL_CUTS / 2));
         assert!(want.contains(&got), "{name}: {got:?}, not one of {want:?}");
     }
-    // The stall's margin: its run is over twice the longest idle run a
-    // cut that paid ended here (75 cuts at ε 1e-9, 105 at 1e-12, the
-    // longest of any reading that decides).
-    assert!(
-        (32..=STALL_CUTS / 2).contains(&paid),
-        "the longest idle run that then paid, {paid} cuts, against the stall at {STALL_CUTS}"
-    );
 }

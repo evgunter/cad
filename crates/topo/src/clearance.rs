@@ -414,9 +414,8 @@ macro_rules! asks_of_at {
 /// against, the edge and its carrier over its span, its heads per end
 /// ([`Within`], `None` for an end off what they share), the split they
 /// make ([`part_distance::Split`], which carries how each head ended),
-/// the rest's reading where it has one with the longest run of idle cuts
-/// a paying cut ended in it (`part_distance::STALL_CUTS`), and the
-/// seconds of the heads and of the rest.
+/// the rest's reading where it has one, and the seconds of the heads and
+/// of the rest.
 #[cfg(test)]
 #[derive(Clone, Debug)]
 pub(crate) struct RestLine {
@@ -427,7 +426,6 @@ pub(crate) struct RestLine {
     pub(crate) heads: [Option<Within>; 2],
     pub(crate) split: part_distance::Split,
     pub(crate) rest: Option<part_distance::Read>,
-    pub(crate) paid_run: u32,
     pub(crate) secs: (f64, f64),
 }
 
@@ -457,14 +455,15 @@ macro_rules! rests_of_at {
             ) -> Result<[Vec<RestLine>; 2], EngineRefusal> {
                 let x = window_of(self, faces[0], Which::First, None)?;
                 let y = window_of(self, faces[1], Which::Second, None)?;
-                Ok(rest_reads(&x, &y, band))
+                Ok(rest_reads(&x, &y, band, part_distance::STALL_CUTS))
             }
         }
     };
 }
 
 /// Each face's rests against the other, over two windows: the heads by
-/// [`part_distance::split`], and the rest asked as a part is.
+/// [`part_distance::split`], and the rest asked as a part is, stopped at
+/// the band after `stall` idle cuts in a row.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
 // bracket; the bound carries the windows to the region memo, which reads them
 #[cfg(test)]
@@ -472,6 +471,7 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
     x: &Window<'_, T>,
     y: &Window<'_, T>,
     band: Band,
+    stall: u32,
 ) -> [Vec<RestLine>; 2] {
     use crate::injective::near_run::{Keyed, PartAt};
     let mut memo = RegionMemo::at(band);
@@ -508,19 +508,16 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
             );
             let head_secs = start.elapsed().as_secs_f64();
             let start = std::time::Instant::now();
-            let (read, paid_run) = match split {
-                Split::Rest { span: (a, b), .. } => {
-                    let (read, run) = part_distance::read_to_face(
-                        &PartAt::Edge(rest.carrier, (Interval::from_f64(a), Interval::from_f64(b))),
-                        face,
-                        theirs,
-                        &mut regions,
-                        band,
-                        part_distance::STALL_CUTS,
-                    );
-                    (Some(read), run)
-                }
-                Split::NoRest => (None, 0),
+            let read = match split {
+                Split::Rest { span: (a, b), .. } => Some(part_distance::read_to_face(
+                    &PartAt::Edge(rest.carrier, (Interval::from_f64(a), Interval::from_f64(b))),
+                    face,
+                    theirs,
+                    &mut regions,
+                    band,
+                    stall,
+                )),
+                Split::NoRest => None,
             };
             out[k].push(RestLine {
                 faces: of,
@@ -530,7 +527,6 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
                 heads,
                 split,
                 rest: read,
-                paid_run,
                 secs: (head_secs, start.elapsed().as_secs_f64()),
             });
         }
@@ -540,13 +536,16 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
 
 /// **Every rest of every pair of `body`'s faces that share an edge or a
 /// vertex, read** (test support): each pair's windows built as the walk
-/// builds them, at `band`. A pair whose window is not built is skipped.
+/// builds them, at `band`, each rest stopped at the band after `stall`
+/// idle cuts in a row (the ask's: [`STALL_CUTS`]). A pair whose window is
+/// not built is skipped.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
 // bracket; the bound carries the body to window_of and the region memo, which read it
 #[cfg(test)]
 pub(crate) fn rest_census<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
+    stall: u32,
 ) -> Vec<RestLine> {
     let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
     let mut out = Vec::new();
@@ -561,7 +560,7 @@ pub(crate) fn rest_census<T: geom_core::Certifies + CertifiedBounds + geom_brep:
             if Shared::of(&x.boundary, &y.boundary, false).is_empty() {
                 continue;
             }
-            out.extend(rest_reads(&x, &y, band).into_iter().flatten());
+            out.extend(rest_reads(&x, &y, band, stall).into_iter().flatten());
         }
     }
     out

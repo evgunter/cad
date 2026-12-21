@@ -643,12 +643,11 @@ pub(super) fn distance_to_face(
     region: &mut Regions<'_>,
     band: Band,
 ) -> Read {
-    read_to_face(at, w, boundary, region, band, STALL_CUTS).0
+    read_to_face(at, w, boundary, region, band, STALL_CUTS)
 }
 
-/// [`distance_to_face`], stalled at `stall` idle cuts in a row, with the
-/// longest run of idle cuts a paying cut ended ([`STALL_CUTS`]): the
-/// rows that measure the stall read it here.
+/// [`distance_to_face`], stopped at the band after `stall` idle cuts in a
+/// row ([`STALL_CUTS`] is the ask's).
 pub(super) fn read_to_face(
     at: &PartAt<'_, Interval>,
     w: &FaceRead<'_>,
@@ -656,20 +655,6 @@ pub(super) fn read_to_face(
     region: &mut Regions<'_>,
     band: Band,
     stall: u32,
-) -> (Read, u32) {
-    let mut longest = 0u32;
-    let read = read_with(at, w, boundary, region, band, stall, &mut longest);
-    (read, longest)
-}
-
-fn read_with(
-    at: &PartAt<'_, Interval>,
-    w: &FaceRead<'_>,
-    boundary: &Keyed<Interval>,
-    region: &mut Regions<'_>,
-    band: Band,
-    stall: u32,
-    longest: &mut u32,
 ) -> Read {
     let (from, first) = match at {
         PartAt::Edge(carrier, span) => {
@@ -882,12 +867,7 @@ fn read_with(
         // end or takes one pair off those tied at the least low.
         let paid = high.map_or(f64::INFINITY, hi) < high_at
             || live[kept..].iter().all(|p| p.low > pair.low);
-        if paid {
-            *longest = (*longest).max(idle);
-            idle = 0;
-        } else {
-            idle += 1;
-        }
+        idle = if paid { 0 } else { idle + 1 };
     }
 }
 
@@ -1278,7 +1258,7 @@ fn foot_uv(w: &FaceRead<'_>, p: &Point3<Interval>, band: Band) -> Option<(f64, f
 /// 1e-9) and 105 over the rests (the slotted pyramid's walls at ε 1e-12,
 /// 75 at 1e-9;
 /// `rest_rows::oracle::every_rest_of_the_planar_bodies_holds_against_the_closed_form_distance`
-/// pins it). The constant stands over twice that. The slit ring's edge
+/// reads them at half the stall). The constant stands over twice that. The slit ring's edge
 /// at the band, which no cut decides, runs idle past it and stalls
 /// (`share_nothing_rows::a_slit_ring_is_refused_by_the_caps_edge_across_its_slit`).
 ///
@@ -2516,6 +2496,111 @@ mod rows {
         assert!(
             matches!(rest, Some(Read::Clear)),
             "the shallow segment's rest: {rest:?}"
+        );
+    }
+
+    /// **A frontier of more pairs than the stall tied at the least low,
+    /// worked through, is no stall.** A point over a plane face whose
+    /// region decides no cell, every cell's part read at a gap the row
+    /// chooses: at half the band (tied at the least low) or at twice it
+    /// X
+    /// cell cut, and every half past it seventeen cuts down. The tied
+    /// frontier grows by half each level to more than [`STALL_CUTS`]
+    /// pairs, each taken off it by a cut whose halves both rise, until
+    /// none is left and the reading clears. Red where a cut that takes a
+    /// pair off the tied frontier counts as idle: the least low then
+    /// stands still for every cut and the reading stops at the band.
+    #[test]
+    fn a_tied_frontier_wider_than_the_stall_worked_through_is_no_stall() {
+        use super::super::{
+            Cell, CellRegion, FaceRead, PartGap, RegionAnswer, RegionAsk, Regions, enclosure,
+        };
+        use super::{Read, STALL_CUTS, read_to_face};
+        use crate::injective::near_run::{Keyed, PartAt};
+        let band = geom_core::Band::linear(Tol::witness()).unwrap();
+        let (tied, risen) = (0.5 * band.escalate(), 2.0 * band.escalate());
+        // The face's chart, about a hundredth of the band across (a power
+        // of two, so every cut halves it exactly): every point of it is far
+        // closer to the point than the gaps read.
+        let side = (0.01 * band.escalate()).log2().round().exp2();
+        const LEVELS: i32 = 17;
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+        }
+        .fixture_at(geom_core::lift::Certified);
+        let boundary = crate::injective::Boundary::default();
+        let face = FaceRead {
+            face: crate::FaceKey::default(),
+            surface: &plane,
+            boundary: &boundary,
+            root: Cell {
+                u: (0.0, side),
+                v: (0.0, side),
+                enc: enclosure(&plane, (0.0, side), (0.0, side)),
+                capped: false,
+            },
+            posed: false,
+            side_b: true,
+            cell_on: Box::new(|u, v| Cell {
+                u,
+                v,
+                enc: enclosure(&plane, u, v),
+                capped: false,
+            }),
+        };
+        // Per level, how many cells were read tied.
+        let mut at_level = [0u32; LEVELS as usize];
+        let mut read = |_: &FaceRead<'_>, ask: RegionAsk| match ask {
+            RegionAsk::Cell(_) => RegionAnswer::Cell(CellRegion::Undecided),
+            RegionAsk::Station(_) => RegionAnswer::Station(Some(crate::FaceContainment::Out)),
+            RegionAsk::Part(cell, ..) => {
+                let (wu, wv) = (cell.u.1 - cell.u.0, cell.v.1 - cell.v.0);
+                let level = |w: f64| (side / w).log2().round() as i32;
+                let depth = level(wu) + level(wv);
+                // The cell cut to make this one: u is halved first, so a
+                // cell narrower in u than in v was cut along u.
+                let slot = |lo: f64, w: f64| (lo / w).floor() as u64;
+                let parent = if wu < wv {
+                    (slot(cell.u.0, 2.0 * wu), slot(cell.v.0, wv))
+                } else {
+                    (slot(cell.u.0, wu), slot(cell.v.0, 2.0 * wv))
+                };
+                // A quarter of the parents, by the top bits of a mix.
+                let hash = ((parent.0 << 40) ^ (parent.1 << 20) ^ depth as u64)
+                    .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                    >> 62;
+                let rises = depth >= LEVELS || (depth > 0 && hash == 0);
+                if !rises {
+                    at_level[depth as usize] += 1;
+                }
+                RegionAnswer::Part(PartGap::Low(if rises { risen } else { tied }))
+            }
+        };
+        let over = Point3::new(
+            Interval::from_bounds(side / 2.0, side / 2.0),
+            Interval::from_bounds(side / 2.0, side / 2.0),
+            Interval::from_bounds(0.0, 0.0),
+        );
+        let got = read_to_face(
+            &PartAt::Point(over),
+            &face,
+            &Keyed::of(&boundary),
+            &mut Regions { read: &mut read },
+            band,
+            STALL_CUTS,
+        );
+        assert!(
+            matches!(got, Read::Clear),
+            "a tied frontier worked through to its end: {got:?}"
+        );
+        let widest = at_level.iter().copied().max().unwrap_or(0);
+        assert!(
+            widest > STALL_CUTS,
+            "the tied frontier reaches {widest} pairs at a level: {at_level:?}"
         );
     }
 
