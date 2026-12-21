@@ -143,8 +143,9 @@
 //! scan order picks among pairs only where the round is all mutual, which
 //! leaves the matching the same in every order, and a tie elsewhere
 //! refuses. The criterion
-//! reads only record data — loci, senses, site points, section
-//! frames — and the segments are decided before any chord is minted.
+//! reads only record data — loci, senses, site points, the feet of
+//! sites on their section's components or their edge's conic — and the
+//! segments are decided before any chord is minted.
 //! Surgery moves no site, but a chord dividing a face moves the
 //! face covers a section frame is levered at ([`frame_extent`]),
 //! so every frame and kind arm the join reads is read in that
@@ -931,9 +932,10 @@ fn germ_site<T: crate::props::AtRestPolicy>(
 /// [`closes_at_its_site`]'s table, stated there alone; this reads the
 /// records [`matched_records`]' quiescence left.
 ///
-/// A record is read on its section's frame where the pair has one, and
-/// otherwise on the component of its carried section both germs stand
-/// on ([`carried_foot`]), read only once [`closes_at_its_site`] admits it.
+/// A record is read on the closed conic of the edge its germs run along
+/// ([`EdgeLoop`], [`edge_foot`]), and otherwise on the component of its
+/// carried section both germs stand on ([`carried_foot`]), read only
+/// once [`closes_at_its_site`] admits it.
 ///
 /// A pierced face holds the loop as a disc of its own: a loop that winds
 /// round the face's surface (round its axis, or a torus's meridian round
@@ -941,20 +943,20 @@ fn germ_site<T: crate::props::AtRestPolicy>(
 /// its chart, and reaches no pierce cell. That premise is tier 3's, and a
 /// seamless band would break it
 /// (`work/pcert/a-seamless-band-mints-and-passes-tier-3-though-loopwraps-says-no-constructor-makes-one.md`).
-/// A frame's loop is a closed conic, which winds round every cylinder,
-/// cone and torus, so a frame record piercing one is a kernel fault; a
+/// An edge's loop is a closed conic, which winds round every cylinder,
+/// cone and torus, so an edge record piercing one is a kernel fault; a
 /// carried record's component, or the node-joined set holding it, says
 /// whether it winds ([`component_winds`]).
 ///
 /// Where a record is taken, these are kernel bugs, refused as
 /// [`BooleanError::JoinDesync`]: another record naming its locus pair
-/// on the same loop of its section ([`SectionLoop`]; each loop is one
-/// closed curve, which the record's two germs then cover alone); B germs
-/// whose loci are not the A germs'; and two
-/// germs that agree in sense or turn one way round the loop, read about
-/// the frame's axis or along the carried component (insertion mints a
-/// null edge's two germs facing apart), or stand on two components; and
-/// a loop piercing a face whose surface it winds round.
+/// on the same loop of its section (each loop is one closed curve, which
+/// the record's two germs then cover alone); B germs whose loci are not
+/// the A germs'; and two germs that agree in sense or turn one way round
+/// the loop, read along the edge's conic or the carried component
+/// (insertion mints a null edge's two germs facing apart), or stand on
+/// two components; and a loop piercing a face whose surface it winds
+/// round.
 fn one_site_segments<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     open: &[OpenRecord<T>],
@@ -2164,8 +2166,8 @@ fn own_nearest<T: Decide>(
 
 /// **The pair [`find_match`] commits this round**, from each germ's
 /// nearest partner (`own`, keyed by germ, each naming `(partner,
-/// germ)`): the nearest of those pairs by the half-turn, then the chord
-/// ([`nearest_sign`]), through the decided argmin
+/// germ)`): the nearest of those pairs by the chord ([`nearest_sign`]),
+/// through the decided argmin
 /// ([`argmin_decided`]).
 ///
 /// **Free of ties and in-band readings where `own` is all mutual**
