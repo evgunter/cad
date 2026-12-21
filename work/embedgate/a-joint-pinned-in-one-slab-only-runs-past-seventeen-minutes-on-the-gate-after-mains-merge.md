@@ -2,7 +2,7 @@
 id: a-joint-pinned-in-one-slab-only-runs-past-seventeen-minutes-on-the-gate-after-mains-merge
 kind: issue
 title: A joint pinned in one slab only runs past seventeen minutes on the gate after main's merge, where main's spline-wall certificate cleared the other pinned-corner rows
-status: open
+status: review
 opened: 2026-12-20
 priority: P1
 cost: E
@@ -56,3 +56,19 @@ on a net with a collapsed side, and how long it takes. If it does not,
 the floor wants a bound at a collapsed side, or the trim's window arms
 want to skip a floor they cannot read. Then place the work on the row
 that owns `area_floor`.
+
+## Cause (measured on `embedgate/area-floor-bound`)
+
+The hypothesis does not hold, and nothing in `area_floor` searches without end:
+- `area_floor` reads a fixed grid of pieces (`STRETCH_PIECE_SPLITS` halvings per axis). Instrumented, each computation took 0.1 ms on the degree (2, 1) walls, never in a symbolic session.
+- It showed in the samples because the station reads rebuild the same ~100 walls, about 7,000 floors a second.
+
+The run is no hang either: it ends at the at-rest walk's work bound. Alone, in dev, after 630 s it refuses
+`EmbeddingUncertified { Budget { Decisions { max_decisions: 2^26 } }, a: 4v1, b: 4v1 }`,
+charged throughout (23k tasks to depth 16, ~105k decisions a second). So the question met `[topology.tiers]`'s one fixed bound on its work as written; the bound was ten minutes of work here.
+
+What spends it: face `4v1`'s self-pair at its collapsed side, where the rulings leave the side in one heading and part only at second order. PR 9654's first-order blow-up certifies no cell pair there at any depth, so the walk split them until the bound. The detail is in `a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate`.
+
+## Fix
+
+On `embedgate/area-floor-bound`, two readings refuse `CollapsedChart` where the rulings part by less than the band across the face's run, so no depth can certify: `one_heading_at_collapse` for a pair, `unturned_at_collapse` for one cell. The run now refuses typed in 0.4 s. The pin stays red, asserting the build main makes, and the second-order row holds it. Main asks no at-rest question there (`asked_at_stall` is the gate's), so this is no main bug, and main's own callers of `area_floor` never reach it.

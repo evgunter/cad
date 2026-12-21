@@ -31,6 +31,8 @@ Before PR 9654 the pair refused `CollapsedChart` in 0.6 s. After it, the walk sp
 
 **A second pin of the same shape.** `pinned_corners_at_the_loft_door::a_full_turns_pinned_vertex_builds` (`:89`) lofts a circle turned about the tangent at its vertex. The quarter walls beside the pinned vertex leave it in one heading, for the same reason. On the gate it was already red before `embedgate/area-floor-bound`, refusing `Uncertified { a: 1v1, b: 2v1, arm: Departure }` at the shared vertex (1.0 s, dev). With `one_heading_at_collapse` its first finding is `CollapsedChart { face: 3v1 }` (0.8 s). Both are refusals, so this is no build → refused within the gate, and the second-order reading is what builds it.
 
+**A third.** `pinned_corners_build::a_pinned_sub_arc_joint_builds_as_a_pinned_corner` (the half disc) was red on the gate refusing at the Departure arm. With the readings, its finding is the collapsed side's, `CollapsedChart`.
+
 ## Next
 
 Spec a second-order blow-up at a collapsed side. Where `S_tr` holds zero along the side's reach in a cell, read `S_r = t²·F` and certify on `F`: the plane parting reads `F`'s headings, and the monotone reading reads the determinant of `S_t` against `F_r`. Then the pin builds as on main, and `one_heading_at_collapse` and `unturned_at_collapse` refuse only where the second order does not part either.
