@@ -17,9 +17,9 @@ exempt, `NoLever`.
 
 `topo::spline_trim::Tiling::speeds_over` refuses a piece whose control
 box reaches past the knot domain on a channel the chart is not closed
-in. The box and the domain are both held about the chart's start
-(`held_out`), so a polynomial piece on the domain's end is inside at
-`f64`. A rational piece's nodes come out of homogeneous form as
+in. The box is the chains' own, held about the chart's start as the
+chains are; the domain and the tiles are held about it by `held_out`, so
+a polynomial piece on the domain's end is inside at `f64`. A rational piece's nodes come out of homogeneous form as
 `((c − s)·w)/w`, which at `f64` is not `c − s`. Its box can end an ulp
 past the held domain, and the face reads `NoLever` where `main` reads
 its side.

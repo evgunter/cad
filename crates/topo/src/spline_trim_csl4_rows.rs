@@ -363,6 +363,10 @@ fn a_wound_band_reads_no_side_past_its_true_width() {
 /// counts; asserts only that every honest read that names a side names
 /// `Positive`.
 #[test]
+#[ignore = "a measurement (about a minute unoptimised); it asserts only that no read names a \
+            wrong side, which the far-side rows hold. Run: cargo nextest run -p topo \
+            --run-ignored only -E 'test(=spline_trim::csl4_rows::measure_rational_far_sides)' \
+            --no-capture"]
 fn measure_rational_far_sides() {
     let mut state: u64 = 4242;
     let mut next = |m: u64| {
@@ -417,7 +421,7 @@ fn measure_rational_far_sides() {
             )
             .unwrap()
             .held_about([(a, a), (a, a)]);
-            let read = super::chart_winding(chain, tiling, witness());
+            let read = super::chart_winding_by(chain, tiling, witness(), super::AreaForm::Green);
             match read {
                 Ok(Sign::Positive) => {}
                 Ok(_) => wrong += 1,
@@ -489,7 +493,8 @@ fn a_held_dome_loop_reads_its_side_on_short_far_domains() {
                 let tiling = super::Tiling::of(&cells, Rect { u, v }, [None, None])
                     .unwrap()
                     .held_about([(u.0, u.0), (v.0, v.0)]);
-                let read = super::chart_winding(chain, tiling, witness());
+                let read =
+                    super::chart_winding_by(chain, tiling, witness(), super::AreaForm::Green);
                 if read != Ok(want) {
                     out.push(format!("{u:?} x {v:?}: {read:?}, want {want:?}"));
                 }

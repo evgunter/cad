@@ -1684,7 +1684,8 @@ pub enum ValidationError {
     ///   bound, no tile of the window reading a positive area element by
     ///   the finest rung, or boundary past the domain on a channel the
     ///   chart is not closed in); the same where the quartering ran out of
-    ///   its budget first (`Spent`); two tiles that share an edge reading
+    ///   its budget first (`Spent`, whose doc on `ChartSideUnread` is the
+    ///   one home of which name an unread margin takes); two tiles that share an edge reading
     ///   `S_u × S_v` against itself where the element vanishes, a fold
     ///   (`Fold`); and
     ///   a width bound decided `Zero` (in band: only the bound, not
@@ -1692,7 +1693,7 @@ pub enum ValidationError {
     ///   band at the finest cut the reading reaches (its last rung, or the
     ///   last under its piece cap). The rest is
     ///   filed as RESTFRONT's
-    ///   `a-wrong-sense-spline-wall-whose-loops-wind-a-closed-channel-passes-check-6`.
+    ///   `a-wrong-sense-spline-wall-whose-windings-the-strip-form-does-not-read-passes-check-6`.
     ///
     /// S11's honest `sense: false` faces (a washer's bore, a die's
     /// dimples) PASS: their traversals already place the material on

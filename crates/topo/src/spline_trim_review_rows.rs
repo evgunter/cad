@@ -1,5 +1,5 @@
 //! **The tiled chart-side reading against quadrature and against its
-//! own terms** ([`super::Tiling`], [`super::chart_winding`]): a tile's
+//! own terms** ([`super::Tiling`], [`super::chart_winding_by`]): a tile's
 //! element and sups over dense samples of the tile, the reading under a
 //! region's metric mean width, and the terms no row of `area_rows` holds
 //! (the level a floor is taken at, the tiles the sups are read over, the
@@ -111,19 +111,21 @@ fn tiling(s: &NurbsSurface<f64>, window: Rect, periods: [Option<f64>; 2]) -> Til
 
 /// The rectangle `r` of `s`'s chart read at a band whose zero is `z`.
 fn read_at(s: &NurbsSurface<f64>, r: Rect, z: f64) -> Result<Sign, ChartSideUnread> {
-    super::chart_winding(
+    super::chart_winding_by(
         rect_loop(r),
         tiling(s, r, [None, None]),
         band(z, z * 1.0001),
+        super::AreaForm::Green,
     )
 }
 
 /// [`read_at`] on a chart closed in `u` with period `1`.
 fn read_closed_at(s: &NurbsSurface<f64>, r: Rect, z: f64) -> Result<Sign, ChartSideUnread> {
-    super::chart_winding(
+    super::chart_winding_by(
         rect_loop(r),
         tiling(s, r, [Some(1.0), None]),
         band(z, z * 1.0001),
+        super::AreaForm::Green,
     )
 }
 
@@ -393,7 +395,12 @@ fn a_window_past_the_cells_holds_back_what_no_tile_covers_at_interval() {
     let over = |w: Rect| {
         move |z: f64| {
             let tiling = Tiling::of(&super::bezier_cells(&dome()).unwrap(), w, [None, None]);
-            super::chart_winding(rect_loop(UNIT), tiling.unwrap(), band(z, z * 1.0001))
+            super::chart_winding_by(
+                rect_loop(UNIT),
+                tiling.unwrap(),
+                band(z, z * 1.0001),
+                super::AreaForm::Green,
+            )
         }
     };
     // A tenth of the threshold is all the row needs, so a few geometric

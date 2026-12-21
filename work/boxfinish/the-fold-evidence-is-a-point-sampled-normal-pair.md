@@ -51,6 +51,11 @@ since its apex tiles are unresolved at every depth:
   (max 42 ms);
 - step-import's total went from 10.5 to 627 ms over 716 reads;
 - a one-cell triangle wall went from 0.8 to 13 ms.
+- a 12-gon pyramid on `u ∈ [3.25, 3.75]` (period 0.5), with its floor on
+  the apex and its roof a period on, reads `Undecided` both ways. On
+  `[0, 1]`, `[0, 2.5]`, `[−1.3, 0.7]` and `[1e6, 1e6 + 1]` it reads its
+  side; `main` reads `NoLever`. The cause is the budget at an apex 1.7
+  periods long (one of PR 9698's last confirming reviews).
 
 ## What would close it
 

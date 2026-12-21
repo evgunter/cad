@@ -36,15 +36,16 @@ fn reversed<S: Decide<Value = S>>(chain: Vec<Piece<S>>) -> Vec<Piece<S>> {
     chain.into_iter().rev().map(Piece::reversed).collect()
 }
 
-/// [`super::chart_winding`] on a chart whose unit is a metre, at the
+/// [`super::chart_winding_by`] on a chart whose unit is a metre, at the
 /// witness band.
 fn signed_area_sign<S: Decide<Value = S>>(chain: Vec<Piece<S>>) -> Result<Sign, ChartSideUnread> {
     // A chain with no box reads none before the tiles are asked.
     let window = super::Trim::reach_of(&chain).unwrap_or(super::Rect::point(0.0, 0.0));
-    super::chart_winding(
+    super::chart_winding_by(
         chain,
         super::Tiling::isometric(window),
         geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        super::AreaForm::Green,
     )
 }
 
@@ -446,10 +447,11 @@ fn a_stretched_charts_face_reads_its_width_in_metres() {
 fn a_tile_with_a_small_element_holds_back_only_its_own_area() {
     let band = |zero, escalate| geom_core::Band::new(zero, escalate).unwrap();
     let read = |chain: Vec<Piece<f64>>, band| {
-        super::chart_winding(
+        super::chart_winding_by(
             chain,
             super::Tiling::of_tiles(vec![tile(0.75, 1.0), tile(0.25, 0.01)]),
             band,
+            super::AreaForm::Green,
         )
     };
     let square = || polygon::<f64>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]);
@@ -469,17 +471,32 @@ fn a_tile_with_a_small_element_holds_back_only_its_own_area() {
         ..super::Tiling::of_tiles(vec![tile(0.75, 1.0)])
     };
     assert_eq!(
-        super::chart_winding(square(), uncovered(), band(0.3, 0.35)),
+        super::chart_winding_by(
+            square(),
+            uncovered(),
+            band(0.3, 0.35),
+            super::AreaForm::Green
+        ),
         Ok(Sign::Positive),
         "uncovered"
     );
     assert_eq!(
-        super::chart_winding(square(), uncovered(), band(0.4, 0.45)),
+        super::chart_winding_by(
+            square(),
+            uncovered(),
+            band(0.4, 0.45),
+            super::AreaForm::Green
+        ),
         Err(ChartSideUnread::Undecided),
         "uncovered"
     );
     assert_eq!(
-        super::chart_winding(square(), super::Tiling::of_tiles(vec![]), band(0.3, 0.35)),
+        super::chart_winding_by(
+            square(),
+            super::Tiling::of_tiles(vec![]),
+            band(0.3, 0.35),
+            super::AreaForm::Green
+        ),
         Err(ChartSideUnread::NoLever),
         "no tile reads an element"
     );
@@ -498,10 +515,11 @@ fn a_tile_with_a_small_element_holds_back_only_its_own_area() {
 fn a_floor_reads_the_element_its_hold_back_was_taken_at() {
     let band = |zero, escalate| geom_core::Band::new(zero, escalate).unwrap();
     let read = |band| {
-        super::chart_winding(
+        super::chart_winding_by(
             polygon::<f64>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]),
             super::Tiling::of_tiles(vec![tile(0.9, 0.5), tile(0.1, 1.0)]),
             band,
+            super::AreaForm::Green,
         )
     };
     assert_eq!(read(band(0.2, 0.22)), Ok(Sign::Positive));
@@ -526,10 +544,11 @@ fn a_tile_held_back_from_the_area_still_bounds_the_boundarys_speed() {
         ..tile(0.25, 0.01)
     };
     let read = |band| {
-        super::chart_winding(
+        super::chart_winding_by(
             polygon::<f64>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]),
             super::Tiling::of_tiles(vec![tile(0.75, 1.0), fast]),
             band,
+            super::AreaForm::Green,
         )
     };
     assert_eq!(read(band(0.1, 0.12)), Err(ChartSideUnread::Thin));
@@ -647,10 +666,11 @@ fn an_enclosures_tile_reads_its_elements_floor_and_its_speeds_ceilings() {
     let square =
         || -> Vec<Piece<Interval>> { polygon(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]) };
     let read = |zero: f64| {
-        super::chart_winding(
+        super::chart_winding_by(
             square(),
             super::Tiling::of(&cells, window, [None, None]).unwrap(),
             geom_core::Band::new(zero, zero * 1.0001).unwrap(),
+            super::AreaForm::Green,
         )
     };
     assert_eq!(read(zero), Err(ChartSideUnread::Thin), "at {zero}");
@@ -672,7 +692,12 @@ fn window_no_tile_covers_is_held_back_at_an_enclosure_scalar() {
     };
     let square = polygon::<Interval>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]);
     assert_eq!(
-        super::chart_winding(square, tiling, geom_core::Band::new(0.4, 0.45).unwrap()),
+        super::chart_winding_by(
+            square,
+            tiling,
+            geom_core::Band::new(0.4, 0.45).unwrap(),
+            super::AreaForm::Green
+        ),
         Err(ChartSideUnread::Undecided)
     );
 }
@@ -717,11 +742,11 @@ fn a_one_cell_wall_with_a_collapsed_side_reads_its_side_off_its_quartered_tiles(
     let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
     let square = || polygon::<f64>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]);
     assert_eq!(
-        super::chart_winding(square(), tiling(), band),
+        super::chart_winding_by(square(), tiling(), band, super::AreaForm::Green),
         Ok(Sign::Positive)
     );
     assert_eq!(
-        super::chart_winding(reversed(square()), tiling(), band),
+        super::chart_winding_by(reversed(square()), tiling(), band, super::AreaForm::Green),
         Ok(Sign::Negative)
     );
 }
@@ -782,10 +807,11 @@ fn a_window_past_a_closed_charts_seam_reads_no_width_its_boundary_does_not_have(
         u: (0.4, 1.3),
         v: (0.0, 1.0),
     };
-    let read = super::chart_winding(
+    let read = super::chart_winding_by(
         polygon::<f64>(&[[0.4, 0.0], [1.3, 0.0], [1.3, 1.0], [0.4, 1.0]]),
         super::Tiling::of(&cells, window, [None, None]).unwrap(),
         geom_core::Band::new(0.01, 0.0101).unwrap(),
+        super::AreaForm::Green,
     );
     assert!(
         !matches!(read, Ok(Sign::Positive | Sign::Negative)),
@@ -811,10 +837,11 @@ fn read_over(chart: &geom::NurbsSurface<f64>) -> Result<Sign, ChartSideUnread> {
         v: (0.0, 1.0),
     };
     let cells = super::bezier_cells(chart).unwrap();
-    super::chart_winding(
+    super::chart_winding_by(
         polygon::<f64>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]),
         super::Tiling::of(&cells, unit, [None, None]).unwrap(),
         geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        super::AreaForm::Green,
     )
 }
 
@@ -901,10 +928,11 @@ fn a_piece_is_metered_at_the_speeds_of_the_tiles_it_meets() {
     let cells = super::bezier_cells(&chart).unwrap();
     let window = super::Trim::reach_of(&ell()).unwrap();
     let read = |chain| {
-        super::chart_winding(
+        super::chart_winding_by(
             chain,
             super::Tiling::of(&cells, window, [None, None]).unwrap(),
             geom_core::Band::new(0.05, 0.06).unwrap(),
+            super::AreaForm::Green,
         )
     };
     assert_eq!(read(ell()), Ok(Sign::Positive));
@@ -953,7 +981,12 @@ fn a_small_element_is_quartered_where_it_costs_the_margin() {
     );
     let square = || polygon::<f64>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]);
     assert_eq!(
-        super::chart_winding(square(), whole, geom_core::Band::new(1e-3, 1.1e-3).unwrap()),
+        super::chart_winding_by(
+            square(),
+            whole,
+            geom_core::Band::new(1e-3, 1.1e-3).unwrap(),
+            super::AreaForm::Green
+        ),
         Ok(Sign::Positive)
     );
 }
@@ -999,10 +1032,11 @@ fn a_window_past_a_closed_charts_seam_reads_its_side_through_the_cells_it_wraps_
         v: (0.0, 1.0),
     };
     let read = |zero: f64| {
-        super::chart_winding(
+        super::chart_winding_by(
             polygon::<f64>(&[[0.5, 0.0], [1.3, 0.0], [1.3, 1.0], [0.5, 1.0]]),
             super::Tiling::of(&cells, window, [Some(1.0), None]).unwrap(),
             geom_core::Band::new(zero, zero * 1.1).unwrap(),
+            super::AreaForm::Green,
         )
     };
     assert_eq!(read(0.4), Ok(Sign::Positive));
@@ -1052,13 +1086,14 @@ fn dome_on(cells: usize, (from, to): (f64, f64)) -> geom::NurbsSurface<f64> {
 /// the chart's knots.** The domed cube's top with its knots over
 /// `[0.1, 0.7]` either way: the loop runs along the chart's four sides.
 /// Its pieces are held about the domain's start, and `0.7 − 0.1` is not
-/// a float, so the far side's box moved back outward ends an ulp past
-/// `0.7`. The face is the unit dome all the same, and `main` reads its
-/// side.
+/// a float, so the far side's held coordinate is not the far end moved
+/// by any one rounding of the chart's coordinates. The face is the unit
+/// dome all the same, and `main` reads its side.
 ///
-/// *Breaks if* a box an ulp past the domain by its own rounding is read
-/// as boundary where no tile is: the face reads no lever, and its flipped
-/// bit passes.
+/// *Breaks if* the box and the domain, or the box and the tiles, are
+/// read in different coordinates: the far side's box is read past the
+/// domain or past its tile, the face reads no lever, and its flipped bit
+/// passes.
 #[test]
 fn a_face_along_the_far_side_of_a_chart_off_zero_reads_its_side() {
     let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
@@ -1110,10 +1145,11 @@ fn a_fold_in_a_tile_on_a_collapsed_side_reads_no_side() {
         u: (0.0, 1.0),
         v: (0.0, 1.0),
     };
-    let read = super::chart_winding(
+    let read = super::chart_winding_by(
         polygon::<f64>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]),
         super::Tiling::of(&cells, window, [None, None]).unwrap(),
         geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        super::AreaForm::Green,
     );
     // `Fold`, or `Spent` where quartering the tiles along the fold ran
     // the budget out: no side either way.
@@ -1139,10 +1175,11 @@ fn boundary_past_an_open_channels_domain_reads_no_lever() {
         u: (-0.5, 1.0),
         v: (0.0, 1.0),
     };
-    let read = super::chart_winding(
+    let read = super::chart_winding_by(
         polygon::<f64>(&[[-0.5, 0.5], [1.0, 0.0], [1.0, 1.0]]),
         super::Tiling::of(&cells, window, [None, None]).unwrap(),
         geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        super::AreaForm::Green,
     );
     assert_eq!(read, Err(ChartSideUnread::NoLever));
 }
@@ -1166,10 +1203,11 @@ fn a_stated_tile_meters_only_the_pieces_whose_boxes_meet_it() {
         super::Tile::over(rect(2.0, 3.0), 1.0, 1.0, [100.0, 100.0]),
     ]);
     assert_eq!(
-        super::chart_winding(
+        super::chart_winding_by(
             polygon::<f64>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]),
             tiling,
             geom_core::Band::new(0.4, 0.45).unwrap(),
+            super::AreaForm::Green,
         ),
         Ok(Sign::Positive)
     );
@@ -1196,18 +1234,19 @@ fn dome_between((from, to): (f64, f64)) -> geom::NurbsSurface<f64> {
 /// `[−2.45, −0.63]`, `[−0.7, −0.1]` and `[−1.83, 1.32]`, each end knot
 /// the stated number. The chains are held about the domain's start, and
 /// the far side's held coordinate `to − from` is rounded at a coarser
-/// ulp than `to`'s own: moved back it lies an ulp of `to` past the
-/// domain, where no tile is. The face is the unit dome all the same, and
-/// `main` reads its side.
+/// ulp than `to`'s own: moved back into the chart it would lie an ulp of
+/// `to` past the domain. The box is read held, against the domain and the
+/// tiles held by the same step, so it is not moved back. The face is the
+/// unit dome all the same, and `main` reads its side.
 ///
 /// ([`dome_on`] writes its end knot as `from + (to − from)`, the held
 /// coordinate moved back, so
 /// `a_face_along_the_far_side_of_a_chart_off_zero_reads_its_side` reads
 /// these domains with that rounding already in the knots.)
 ///
-/// *Breaks if* the far side's box, moved back into the chart, meets no
-/// tile: the face reads no lever, or spends its budget, and its flipped
-/// bit passes.
+/// *Breaks if* the far side's box is moved back into the chart to meet
+/// the tiles: it meets none, the face reads no lever or spends its
+/// budget, and its flipped bit passes.
 #[test]
 fn a_face_along_the_far_side_of_a_chart_ending_near_zero_reads_its_side() {
     use crate::validate::ValidationError;
@@ -1259,10 +1298,11 @@ fn a_rational_piece_along_the_far_side_reads_its_side() {
         .unwrap()
         .held_about([(from, from), (from, from)]);
     assert_eq!(
-        super::chart_winding(
+        super::chart_winding_by(
             chain,
             tiling,
-            geom_core::Band::linear(geom_core::Tol::witness()).unwrap()
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            super::AreaForm::Green
         ),
         Ok(Sign::Positive)
     );
@@ -1303,10 +1343,11 @@ fn a_wall_to_an_apex_from_a_sharply_turning_rim_reads_its_side() {
         u: (0.0, 1.0),
         v: (0.0, 1.0),
     };
-    let read = super::chart_winding(
+    let read = super::chart_winding_by(
         polygon::<f64>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]),
         super::Tiling::of(&cells, window, [None, None]).unwrap(),
         geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        super::AreaForm::Green,
     );
     assert_eq!(read, Ok(Sign::Positive));
 }
@@ -1371,10 +1412,11 @@ fn tiles_meeting_at_a_corner_alone_are_no_folds_pair() {
         ..super::Tile::over(rect(1.0, 1.0), 0.01, 0.0, [1.0, 1.0])
     };
     assert_eq!(
-        super::chart_winding(
+        super::chart_winding_by(
             polygon::<f64>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]),
             super::Tiling::of_tiles(vec![up, down]),
             geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            super::AreaForm::Green,
         ),
         Ok(Sign::Positive)
     );
@@ -1536,8 +1578,11 @@ fn the_strip_form_reads_loops_winding_one_channel_of_a_chart_open_across_it() {
 /// as a collapsed side's are. It reads `Positive`, run the other way
 /// `Negative`.
 ///
-/// *Breaks if* the strip form is read past the tiling, or a wound band's
-/// window is not tiled through the period.
+/// *Breaks if* the strip form is read past the tiling (its sum skipped,
+/// or its sign swapped). The window here is the domain itself, so no copy
+/// through the period meets it: review 3's
+/// `a_wound_band_beside_a_collapsed_side_reads_its_side_anywhere_on_the_period`
+/// holds the copies.
 #[test]
 fn a_wound_band_beside_a_collapsed_side_reads_its_side_through_the_tiles() {
     use geom_core::spline::KnotVector;
@@ -1585,4 +1630,34 @@ fn a_wound_band_beside_a_collapsed_side_reads_its_side_through_the_tiles() {
     };
     assert_eq!(read(band()), Ok(Sign::Positive));
     assert_eq!(read(reversed(band())), Ok(Sign::Negative));
+}
+
+/// **The shift between held and chart coordinates rounds outward at an
+/// origin that is a bracket.** `[1, 2]` held about an origin bracketed in
+/// `[0.1, 0.3]` is every `x − o` for `x` in it and `o` in the bracket:
+/// `[0.7, 1.9]`, which the held rect must enclose; moved back, `[1.1,
+/// 2.3]`. An unbounded end stays unbounded.
+///
+/// *Breaks if* an end is moved by the bracket's nearer end (the held
+/// rect `[0.9, 1.7]`, inside the truth).
+#[test]
+fn the_shift_between_held_and_chart_coordinates_rounds_outward_at_a_bracket() {
+    let r = super::Rect {
+        u: (1.0, 2.0),
+        v: (f64::NEG_INFINITY, 5.0),
+    };
+    let origin = [(0.1, 0.3), (0.0, 0.0)];
+    let held = super::held_out(r, origin);
+    assert!(
+        held.u.0 <= 0.7 && held.u.1 >= 1.9 && held.u.0 > 0.69 && held.u.1 < 1.91,
+        "held {:?}",
+        held.u
+    );
+    let chart = super::moved_out(r, origin);
+    assert!(
+        chart.u.0 <= 1.1 && chart.u.1 >= 2.3 && chart.u.0 > 1.09 && chart.u.1 < 2.31,
+        "moved {:?}",
+        chart.u
+    );
+    assert_eq!(held.v.0, f64::NEG_INFINITY, "an unbounded end");
 }
