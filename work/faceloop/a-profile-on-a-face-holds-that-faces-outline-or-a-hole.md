@@ -186,8 +186,15 @@ refuses.
 variant (names are forever), and a lowering read at three lanes whose
 joints must never be re-decided.
 
-- 2026-12-20 — U1 closed on `faceloop/joint-off-the-body`
-  (`topo::face_loop_joints`; its `## Closed` has the first check's
-  measurements), so this row is no longer parked on it. The plan's open
-  questions 1–3 are still open on it, hence `design: true`.
+## 2026-12-20: unparked, U1 closed (cross-program sitting)
 
+U1 closed on `faceloop/joint-off-the-body` (`topo::face_loop_joints`;
+its `## Closed` has the first check's measurements), so this row is no
+longer parked on it. Plan question 4 is settled by that check: a
+sweep stores `TangentIntersection` at a drawn tangent joint, read at
+every lane including `Sym<Interval>` over a box of width. The plan's
+questions 1–3 are still open on it, hence `design: true`. The joint
+read does not reach a filleted body at `Sym<Interval>` over a box of
+width, because the fillet does not build there
+(`work/boxfinish/a-filleted-box-does-not-finish-over-a-box-of-width.md`);
+this row's lanes (`f64`, `Interval`, the `Sym` replay) all build it.

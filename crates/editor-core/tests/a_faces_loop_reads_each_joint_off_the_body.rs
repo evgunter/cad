@@ -2,10 +2,10 @@
 //! (`topo::face_loop_joints`; FACELOOP U1). Each joint of a planar
 //! face's loop is the edge between its two walls: a corner where that
 //! edge stores a transverse `Intersection`, a tangent where the walls
-//! lie on one surface record or the edge stores a `TangentIntersection`.
-//! Neither reads a margin, so each fixture reads alike at `f64`, at
-//! `Interval`, at `Sym<Interval>` over the box of its variables, and in
-//! the door's replay with every variable a symbol
+//! lie on one surface record or the edge stores a `TangentIntersection`
+//! that the fold read beside it does not refute as an end. Each fixture
+//! is read at `f64`, at `Interval`, at `Sym<Interval>` over the box of
+//! its variables, and in the door's replay with every variable a symbol
 //! (`coincide::with_replay_session`).
 //!
 //! - **A box's top**: four corners, each stored.
@@ -16,9 +16,11 @@
 //!   drawn tangent joint as a `TangentIntersection`.
 //! - **A box with its four vertical edges filleted, read on its top**:
 //!   eight joints, each between a wall and a blend, whose contact edge
-//!   the blend stores as a `TangentIntersection`. Over a box of width at
-//!   `Sym<Interval>` the fillet itself refuses, so that lane is not read
-//!   (`work/boxfinish/a-filleted-boxs-contact-edge-escalates-its-tangent-hull-over-a-box-of-width.md`).
+//!   the blend stores as a `TangentIntersection`. Over a box of width
+//!   the fillet does not build, so that lane pins its refusal
+//!   (`work/boxfinish/a-filleted-box-does-not-finish-over-a-box-of-width.md`).
+//! - **A lune drawn with a cusp**: the kiss stores a tangency where the
+//!   fold decides an end, which the read refuses as a cusp.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -33,7 +35,7 @@ use editor_core::{
 use geom_core::{Band, Interval, Sym, SymRules, Tol};
 use topo::{JointRead, LoopJointKind, LoopRole};
 
-use crate::fixture::{insert, len, step};
+use crate::fixture::{ang, insert, len, step};
 
 /// A free length of tolerance `±1e-9`: an axis of the analyzed box.
 fn var(doc: ProfileDoc, name: &'static str, value: f64) -> (ProfileDoc, Formula) {
@@ -136,34 +138,25 @@ fn a_pipe() -> Fixture {
     }
 }
 
-/// A stadium, its four joints drawn tangent, extruded; read on its
-/// end cap.
+/// A stadium `L` long and `D` wide, each a free length, its four
+/// joints drawn tangent, extruded; read on its end cap.
 fn a_stadium() -> Fixture {
-    use geom_core::Point2;
-    use profile::{Open, Start};
-    let t = Tol::witness();
-    let steps = Open
-        .at(Point2::new(0.0, 0.0))
-        .angle(0.0, t)
-        .unwrap()
-        .line(2.0, t)
-        .unwrap()
-        .tangent()
-        .tangent_arc_to(Point2::new(2.0, 2.0), t)
-        .unwrap()
-        .tangent()
-        .line(2.0, t)
-        .unwrap()
-        .tangent()
-        .tangent_arc_to(Start.arrives_tangent(), t)
-        .unwrap()
-        .program;
-    let doc = ProfileDoc::empty_derived("joint-stadium", t);
-    let (doc, node) = extruded(
-        doc,
-        vec![LoopProgram::from_recorded(&steps).unwrap()],
-        len(1.0),
-    );
+    use editor_core::{ProgramStep as S, ProgramTarget};
+    let doc = ProfileDoc::empty_derived("joint-stadium", Tol::witness());
+    let (doc, long) = var(doc, "L", 2.0);
+    let (doc, wide) = var(doc, "D", 2.0);
+    let chain = LoopProgram::Chain(vec![
+        S::At([len(0.0), len(0.0)]),
+        S::Angle(ang(0.0)),
+        S::Line(long.clone()),
+        S::Tangent,
+        S::TangentArcTo(ProgramTarget::Point([long.clone(), wide])),
+        S::Tangent,
+        S::Line(long),
+        S::Tangent,
+        S::TangentArcTo(ProgramTarget::StartArriving),
+    ]);
+    let (doc, node) = extruded(doc, vec![chain], len(1.0));
     Fixture {
         doc,
         node,
@@ -171,14 +164,39 @@ fn a_stadium() -> Fixture {
     }
 }
 
-/// [`a_box`] with its four vertical edges filleted at `0.2`; read on
-/// the box's top as the fillet carries it.
+/// The lune between the internally tangent circles `(0, 1)` radius 1
+/// and `(0, 2)` radius 2, drawn with a `Cusp` at their kiss, extruded;
+/// read on its end cap.
+fn a_lune() -> Fixture {
+    use editor_core::{ProgramStep as S, ProgramTarget};
+    use std::f64::consts::FRAC_PI_2;
+    let chain = LoopProgram::Chain(vec![
+        S::At([len(0.0), len(4.0)]),
+        S::Angle(ang(-FRAC_PI_2)),
+        S::Line(len(2.0)),
+        S::Turn(ang(FRAC_PI_2)),
+        S::TangentArcTo(ProgramTarget::Point([len(0.0), len(0.0)])),
+        S::Cusp,
+        S::TangentArcTo(ProgramTarget::Start),
+    ]);
+    let doc = ProfileDoc::empty_derived("joint-lune", Tol::witness());
+    let (doc, node) = extruded(doc, vec![chain], len(1.0));
+    Fixture {
+        doc,
+        node,
+        face: end_cap(node),
+    }
+}
+
+/// [`a_box`] with its four vertical edges filleted at `f`, a free
+/// length; read on the box's top as the fillet carries it.
 fn a_filleted_box() -> Fixture {
     let Fixture {
         doc,
         node: the_box,
         face: top,
     } = a_box();
+    let (doc, radius) = var(doc, "f", 0.2);
     let f64_run = |doc: &ProfileDoc| -> Evaluation<f64> {
         evaluate(
             doc,
@@ -194,7 +212,7 @@ fn a_filleted_box() -> Fixture {
         .map(|(n, _)| n.clone())
         .collect();
     assert_eq!(vertical.len(), 4, "the box's vertical edges: {vertical:?}");
-    let (doc, node) = insert(doc, Node::fillet(the_box, len(0.2), vertical));
+    let (doc, node) = insert(doc, Node::fillet(the_box, radius, vertical));
     let face = crate::fixture::table(&f64_run(&doc), node)
         .iter()
         .find_map(|(n, _)| match n.path.as_slice() {
@@ -216,11 +234,27 @@ enum Read {
 /// A loop's role and each of its joints' kind and read.
 type Loops = Vec<(LoopRole, Vec<(LoopJointKind, Read)>)>;
 
+/// Why a fixture's face has no joints read.
+#[derive(Debug, PartialEq)]
+enum Refused {
+    /// The node does not build: its refusal, spelled.
+    Node(String),
+    /// The read refuses.
+    Joint(topo::LoopJointRefusal),
+}
+
 /// The fixture's face read joint by joint in `ev`.
-fn joints<T: geom_core::Decide + topo::AtRestPolicy>(ev: &Evaluation<T>, f: &Fixture) -> Loops {
+fn joints<T: geom_core::Decide + topo::AtRestPolicy>(
+    ev: &Evaluation<T>,
+    f: &Fixture,
+) -> Result<Loops, Refused> {
     let value = match ev.result(f.node) {
         Some(NodeResult::Ok(v)) => v,
-        other => panic!("the node builds: {other:?}"),
+        Some(NodeResult::Failed(e)) => return Err(Refused::Node(format!("{e:?}"))),
+        Some(NodeResult::Poisoned { through }) => {
+            return Err(Refused::Node(format!("{:?}", ev.result(*through))));
+        }
+        other => panic!("the node builds or refuses: {other:?}"),
     };
     let body = value.payload.output_body(0).unwrap().body();
     let face = match ev.table_at(f.node).and_then(|t| t.lookup(&f.face)) {
@@ -231,8 +265,8 @@ fn joints<T: geom_core::Decide + topo::AtRestPolicy>(ev: &Evaluation<T>, f: &Fix
         other => panic!("{:?} is not uniquely named: {other:?}", f.face),
     };
     let band = Band::linear(Tol::witness()).unwrap();
-    topo::face_loop_joints(body, face, band)
-        .unwrap_or_else(|e| panic!("the face's joints read: {e}"))
+    let loops = topo::face_loop_joints(body, face, band).map_err(Refused::Joint)?;
+    Ok(loops
         .into_iter()
         .map(|l| {
             let joints = l
@@ -249,10 +283,10 @@ fn joints<T: geom_core::Decide + topo::AtRestPolicy>(ev: &Evaluation<T>, f: &Fix
                 .collect();
             (l.role, joints)
         })
-        .collect()
+        .collect())
 }
 
-fn at_f64(f: &Fixture) -> Loops {
+fn at_f64(f: &Fixture) -> Result<Loops, Refused> {
     let ev: Evaluation<f64> = evaluate(
         &f.doc,
         None,
@@ -263,7 +297,7 @@ fn at_f64(f: &Fixture) -> Loops {
     joints(&ev, f)
 }
 
-fn at_interval(f: &Fixture) -> Loops {
+fn at_interval(f: &Fixture) -> Result<Loops, Refused> {
     let ev: Evaluation<Interval> = evaluate(
         &f.doc,
         None,
@@ -275,7 +309,7 @@ fn at_interval(f: &Fixture) -> Loops {
 }
 
 /// At `Sym<Interval>` over the analyzed box of the fixture's variables.
-fn over_the_box(f: &Fixture) -> Loops {
+fn over_the_box(f: &Fixture) -> Result<Loops, Refused> {
     let analyzed = analyzed_box(&f.doc, &AnalysisPolicy::default());
     assert!(
         !analyzed.params().is_empty(),
@@ -298,7 +332,7 @@ fn over_the_box(f: &Fixture) -> Loops {
 }
 
 /// In the door's replay: `Sym<f64>`, every variable a symbol.
-fn in_the_replay(f: &Fixture) -> Loops {
+fn in_the_replay(f: &Fixture) -> Result<Loops, Refused> {
     let symbols = EvalOptions {
         symbols: true,
         ..EvalOptions::default()
@@ -320,23 +354,23 @@ const CORNER_STORED: (LoopJointKind, Read) = (LoopJointKind::Corner, Read::Store
 const TANGENT_STORED: (LoopJointKind, Read) = (LoopJointKind::Tangent, Read::Stored);
 const TANGENT_BY_IDENTITY: (LoopJointKind, Read) = (LoopJointKind::Tangent, Read::OneSurface);
 
-fn box_top() -> Loops {
-    vec![(LoopRole::Outer, all(4, CORNER_STORED))]
+fn box_top() -> Result<Loops, Refused> {
+    Ok(vec![(LoopRole::Outer, all(4, CORNER_STORED))])
 }
 
-fn pipe_cap() -> Loops {
-    vec![
+fn pipe_cap() -> Result<Loops, Refused> {
+    Ok(vec![
         (LoopRole::Outer, all(2, TANGENT_BY_IDENTITY)),
         (LoopRole::Ring(0), all(2, TANGENT_BY_IDENTITY)),
-    ]
+    ])
 }
 
-fn stadium_cap() -> Loops {
-    vec![(LoopRole::Outer, all(4, TANGENT_STORED))]
+fn stadium_cap() -> Result<Loops, Refused> {
+    Ok(vec![(LoopRole::Outer, all(4, TANGENT_STORED))])
 }
 
-fn filleted_top() -> Loops {
-    vec![(LoopRole::Outer, all(8, TANGENT_STORED))]
+fn filleted_top() -> Result<Loops, Refused> {
+    Ok(vec![(LoopRole::Outer, all(8, TANGENT_STORED))])
 }
 
 #[test]
@@ -376,6 +410,15 @@ fn a_stadiums_drawn_tangent_joints_read_stored_at_f64_interval_and_in_the_replay
 }
 
 #[test]
+fn a_stadiums_drawn_tangent_joints_read_stored_over_its_box() {
+    assert_eq!(
+        over_the_box(&a_stadium()),
+        stadium_cap(),
+        "Sym<Interval> over the box of L and D"
+    );
+}
+
+#[test]
 fn a_filleted_boxs_top_reads_eight_stored_tangents_at_f64_and_interval() {
     let f = a_filleted_box();
     assert_eq!(at_f64(&f), filleted_top(), "f64");
@@ -386,4 +429,47 @@ fn a_filleted_boxs_top_reads_eight_stored_tangents_at_f64_and_interval() {
 fn a_filleted_boxs_top_reads_eight_stored_tangents_in_the_replay() {
     let f = a_filleted_box();
     assert_eq!(in_the_replay(&f), filleted_top(), "the replay");
+}
+
+/// **Over a box of width the filleted box does not build**, so its top
+/// is never read there: the fillet refuses at its finish, the volume of
+/// a blend face whose chart junction escalates
+/// (`work/boxfinish/a-filleted-box-does-not-finish-over-a-box-of-width.md`).
+/// The measured answer at this lane, not a goal: when that row closes,
+/// this row fails, and the lane reads [`filleted_top`].
+#[test]
+fn a_filleted_box_refuses_over_its_box_at_a_blend_faces_volume() {
+    match over_the_box(&a_filleted_box()) {
+        Err(Refused::Node(said)) => assert!(
+            said.contains("VolumeUncomputable") && said.contains("props_chart_junction_closed"),
+            "the fillet refuses at a blend face's chart junction: {said}"
+        ),
+        other => panic!("the filleted box over its box: {other:?}"),
+    }
+}
+
+/// **A drawn cusp is no tangent joint**: the lune's kiss stores a
+/// tangency (the two walls are tangent cylinders), and the fold decides
+/// an end there, so the read refuses it as a cusp, at every lane.
+#[test]
+fn a_lunes_drawn_cusp_refuses_as_a_cusp_at_f64_interval_and_in_the_replay() {
+    let f = a_lune();
+    for (lane, read) in [
+        ("f64", at_f64(&f)),
+        ("Interval", at_interval(&f)),
+        ("the replay", in_the_replay(&f)),
+    ] {
+        match read {
+            Err(Refused::Joint(topo::LoopJointRefusal::Cusp {
+                arriving,
+                leaving,
+                between,
+                ..
+            })) => assert!(
+                between != arriving && between != leaving,
+                "{lane}: the edge between the walls is no loop edge"
+            ),
+            other => panic!("{lane}: the lune's cusp refuses: {other:?}"),
+        }
+    }
 }

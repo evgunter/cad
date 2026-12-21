@@ -14,10 +14,16 @@ when it opens). The build in all: U1 3 + U2 8 + click 3 + Python 1 = 15.
 A cross-program sitting worked `a-faces-loop-reads-each-joint-off-the-body`
 while the program is `ready`, on `faceloop/joint-off-the-body`:
 `topo::face_loop_joints`, the joint at each vertex of a face's loops
-read off the edge between its walls. The first check passed both ways:
-the pipe's rim joints read by surface identity, and a sweep stores
-`TangentIntersection` on the lateral edge at a drawn tangent joint, so
-plan question 4 does not block. U2 is unparked and carries
-`design: true` for the plan's questions 1–3. Filed on BOXFINISH: the
-filleted box refuses at `Sym<Interval>` over a box of width at its
-fillet's contact edge. (cross-program sitting)
+read off the edge between its walls. The first check passed both ways
+at every lane, `Sym<Interval>` over a box of width included: the
+pipe's rim joints read by surface identity, and an extruded stadium
+whose length and width are free lengths stores `TangentIntersection`
+on its lateral edges at its drawn tangent joints, so plan question 4
+does not block U2. (The stadium's box lane builds only on main after
+PR 9656; before it, the extrude refused there at the lateral edge's
+`TangentHull`.) U2 is unparked and carries `design: true` for the
+plan's questions 1–3. The filleted box builds and reads at `f64`,
+`Interval` and the replay, but not at `Sym<Interval>` over a box of
+width, where its finish escalates a blend face's volume: filed on
+BOXFINISH as `a-filleted-box-does-not-finish-over-a-box-of-width`.
+(cross-program sitting)
