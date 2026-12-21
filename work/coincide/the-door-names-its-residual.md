@@ -8,6 +8,7 @@ opened: 2026-10-11
 priority: P1
 cost: M
 branch: coincide/door-names-its-residual
+pr: 9714
 ---
 
 Ratified scope, deferred rather than new: the "recourse (Q3)" paragraph
