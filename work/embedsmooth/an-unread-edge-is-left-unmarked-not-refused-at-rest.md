@@ -50,5 +50,6 @@ and the three `edge_contact` rows. One demo breaks (the skinned scene),
 filed P0 as `the-skinned-scenes-twisted-loft-is-refused-at-rest-its-arms-unread`.
 What it leaves unread is filed: `a-ruled-walls-collapsed-corner-reads-no-crossing-arm`,
 `the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex`,
-`rational-lens-walls-crossings-are-unread-at-interval` and
-`a-plane-cut-near-a-cone-apex-is-refused-at-rest-at-eps-1e-6`.
+`rational-lens-walls-crossings-are-unread-at-interval`,
+`a-plane-cut-near-a-cone-apex-is-refused-at-rest-at-eps-1e-6` and
+`the-slow-sets-elbows-and-full-turn-pinned-vertex-are-refused-at-rest`.
