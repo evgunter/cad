@@ -2,12 +2,13 @@
 id: a-budget-refusal-drops-the-node-it-stopped-on
 kind: issue
 title: A Budget refusal for depth or grid drops the node it stopped on and what that node was unsettled on
-status: dispatched
+status: closed
 opened: 2026-11-24
 priority: P2
 cost: E
 pr: 9696
 branch: boxfinish/drive-totals
+closed: 2026-12-21
 ---
 
 

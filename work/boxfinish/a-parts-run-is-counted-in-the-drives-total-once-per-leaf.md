@@ -2,12 +2,13 @@
 id: a-parts-run-is-counted-in-the-drives-total-once-per-leaf
 kind: issue
 title: A part's run is counted in the drive's total once per leaf
-status: dispatched
+status: closed
 opened: 2026-11-29
 priority: P2
 cost: E
 pr: 9696
 branch: boxfinish/drive-totals
+closed: 2026-12-21
 ---
 
 Left by the node-store unit (`boxfinish/node-store`). The drive's
