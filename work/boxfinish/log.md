@@ -5213,3 +5213,12 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
 - Both review branches merge, with overlapping rows deduped.
 - -2 is archived; -1 does the delta read.
 - `delete-the-box-scalar-sweep-leaf-switch` waits for the fix pass, because item 7 reshapes the policy it would build on.
+
+**2026-12-21 21:15Z — census held-panic: PR 9742 up; review out.**
+- Head is e9c79474ae, and `gate ok` is green.
+- The fix is one line: the touch of a confirmed pair is held `in_band`, not `constructed`. That premise was false; the debug check itself was right.
+- Filed:
+  - ONECOPY `the-boolean-holds-another-cells-point-on-a-carrier-by-construction` (P2), seven sites with the same false premise;
+  - CENSUSREAD `a-tangent-pairs-touch-in-band-can-read-definitely-off-the-other-carrier-and-panic` (P3).
+- Single Opus FULL review, session_013QoYWYEA9ZjdEnVdkFh8ub.
+- **Class:** a point held on a carrier "by construction" when only a band decision put it there.
