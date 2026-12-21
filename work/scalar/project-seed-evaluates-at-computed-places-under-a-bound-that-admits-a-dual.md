@@ -18,3 +18,8 @@ Two readings of the `projection_policy` doctest `still_admitted` (it compiles `p
 - A width no production caller uses: the one caller in `crates/*/src` is `project`, at `T: CertifiedBounds`. DESIGN `[unrepresentable]`: a bound is not widened to every scalar the body compiles at.
 
 Under either, the sweep could take its samples as places on the geometry without its tangent (`value_view()` then `eval_at`), and the doctest stand. That needs the bracket on `T::Value`, and this is the wall: `Real::Value` is bounded `Decide<Value = Self::Value>` only (`geom-core/src/real.rs`, `type Value`), so `T: Bounds` does not give `T::Value: Bounds`, though every scalar's `Value` carries one (DL5.1: the bracket is the base scalar's, bit for bit). Adding `Bounds` to `Value`'s item bound is one bound, but it is the compound `Decide + Bounds` on one parameter that `scripts/gates/bounds-allowlist.sh` refuses and the `Bounds` scope rule reserves for ratification, and it would hand a bracket read to every generic body through `T::Value`. So it is a question for Ev, not a fix: either that bound, or a `where T::Value: Bounds` at each bracket-reading place site (the gate's grouping would read it as a second target, `T::Value`, carrying `Bounds` alone; untested), or the sweep left as it is with the doctest's reasoning written into DL5.2's place row as a named exception.
+
+**2026-12-20 (`boxfinish/place-node`, PR 9653).** The seed sweep's
+samples are places the code chose, so their destination is
+`Real::from_place` (at a dual a zero tangent, at `Sym` a node the door
+reads at its number), once the bound no longer admits a dual.

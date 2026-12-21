@@ -132,7 +132,7 @@ fn a_scalar_that_is_its_own_value_channel_views_itself() {
 }
 
 #[test]
-fn at_sym_the_view_borrows_and_each_place_is_its_own_unknown() {
+fn at_sym_the_view_borrows_and_each_evaluated_number_is_its_own_unknown() {
     use geom_core::sym::with_session;
     use geom_core::{Sym, SymBudget};
     let budget = SymBudget {
@@ -151,6 +151,6 @@ fn at_sym_the_view_borrows_and_each_place_is_its_own_unknown() {
             b.x.value().to_bits(),
             "the same number"
         );
-        assert!(a.x.node() != b.x.node(), "one unknown per place");
+        assert!(a.x.node() != b.x.node(), "one unknown per evaluated number");
     });
 }
