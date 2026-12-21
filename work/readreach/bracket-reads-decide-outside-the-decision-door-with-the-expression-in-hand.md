@@ -48,3 +48,15 @@ Signed: (BOXFINISH orchestrator)
 - By kind: `is_poison` 12.9 M, `certified_bracket` 11.0 M, `lo` and `hi` 7.6 M each, `is_bounded` 7.2 M, lifts 6.7 M, `told` 3.1 M.
 
 - 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).
+- 2026-12-21 — **One instance closed: check 7's lift** (BOXFINISH,
+  PR 9719). Check 7 re-derived a box scalar's volume through
+  `QuadLane::lift`: `Interval::from_certified` of each coordinate's value
+  channel, with the expression in hand dropped, deciding the sign outside
+  the read door. At an enclosing scalar it now reads the walk's own sum
+  through the scalar's sign read (`AtRestPolicy::VOLUME_SIGN`). The lift
+  remains only at a scalar that rounds, where it embeds one stored body
+  exactly.
+  The closed gate row
+  `work/boxfinish/nothing-stops-a-new-reader-from-consulting-a-box-values-bracket-outside-the-read-door.md`
+  did not catch `QuadLane::lift` at a box value. Either its reach or its
+  exemption list is wider than its title says. (boxfinish/plate-past-the-junction lane)

@@ -1,9 +1,10 @@
 ---
 id: the-two-parameter-plates-volume-refuses-on-a-junction-margin-that-is-not-a-number
 kind: issue
-title: The two-parameter plate certifies nothing with the switch's box arm off; every replay now stops first at positive_volume_exact, check 7's interval re-derivation reading each face about a box-valued corner, and which reading certifies the volume there is a design fork
-status: dispatched
+title: The two-parameter plate certifies nothing with the switch's box arm off: its stops were a chosen ray, a select read term by term, and check 7's re-derivation over a box
+status: closed
 opened: 2026-11-24
+closed: 2026-12-21
 priority: P1
 cost: M
 branch: boxfinish/plate-past-the-junction
@@ -309,3 +310,32 @@ box certifies whole, and the test's `splits >= 1` ("a box wider than
 the certification width should not certify whole") is then the wrong
 assertion: the hole never meets the square over this box, so nothing in
 it turns. It is re-cut with the volume's unit.
+
+## Closed (2026-12-21, PR 9719)
+
+The third stop was decided as a design fork without Ev, by two designers in agreement
+(`analysis/design-fork/check-7-volume-over-a-box`). At an enclosing scalar, check 7 reads the
+role walk's own sum through the scalar's sign read, which at `Sym<Interval>` is the read door.
+The interval re-derivation certifies only at scalars that round. Built in PR 9719 beside the two
+fixes above.
+
+Re-taken with the switch's box arm off, ε 1e-9, as the 2026-12-21 section took it:
+
+| | main (the place node) | PR 9719 |
+|---|---|---|
+| receipt | certified 0, refused 16, splits 15 | certified 1, refused 0, splits 0 |
+| first escalations | `positive_volume_exact` 17, `props_meridian_on_surface` 9, `carrier_line_circle` 5 | none |
+| invalid asks left undecided | `side_at_infinity_denom` 62, `side_at_infinity_winding` 32 | none on the one replay's path to a stop |
+
+With the switch on the plate certifies whole too. Its whole-certifying half-width is now about
+0.244, where it was 0.148.
+
+The test, renamed
+`the_two_parameter_drive_certifies_the_plate_whole_and_accounts_for_all_of_it`, asserts that the
+box certifies whole. `a_band_parameter_certifies_normally_and_prices_nothing` moved to ±0.245 so
+that it still splits.
+
+What the change costs elsewhere: the tilted cut's leaves now part where the pair walk's parting
+was latent behind the undecided volume check. That is ATTEMPTS'
+`the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`,
+whose 2026-12-21 note lists the six rows. (boxfinish/plate-past-the-junction lane)

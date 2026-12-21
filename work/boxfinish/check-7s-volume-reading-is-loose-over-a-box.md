@@ -2,11 +2,12 @@
 id: check-7s-volume-reading-is-loose-over-a-box
 kind: issue
 title: Check 7's volume reading encloses a slab of volume [0.95, 1.05] as [-1.62, 4.13] over a ±0.05 box, and reads only below width 0.03
-status: open
+status: closed
 opened: 2026-11-14
+closed: 2026-12-21
 priority: P2
 cost: M
-design: true
+pr: 9719
 ---
 
 
@@ -137,3 +138,34 @@ reading and moves with the answer.
 A reported range is one of the reads ERROR-DESIGN E12 (Ev, PR 7852)
 sends through the value's expression; the volume is taken with
 `a-reported-measures-range-over-a-box-is-its-values-bracket`.
+
+## Closed (2026-12-21, PR 9719)
+
+**The sign half is answered.** It was decided by two designers, in
+agreement and without Ev (`analysis/design-fork/check-7-volume-over-a-box`).
+This also answers the row's third question, whether the reading may use the
+symbolic channel: it reads the expression wherever the scalar's sums are
+enclosures.
+
+- **Enclosing scalars** (`Interval`, `Sym<Interval>`): check 7 reads the role
+  walk's own sum through the scalar's own sign read, which at `Sym<Interval>`
+  is the read door.
+- **Scalars that round:** the interval re-derivation stays their certifying
+  read.
+- **The policy:** `topo::AtRestPolicy::VOLUME_SIGN` holds the choice.
+  `walked_closed_form` is gone.
+- **The name:** the record keeps `positive_volume_exact` as the check's
+  certified name at every certifying scalar.
+- **A quadrature bracket** is read as its hull, one value.
+
+What it reads now:
+
+- the drum of `sweep`'s `volume_premises_over_a_box`: `[1.7414568, 2.4221352]`,
+  against `[1.5338833, 2.6297088]` before;
+- the two-parameter plate: whole, in one leaf.
+
+**The reported-range half is READREACH's.** The bracket an unresolved sign
+reports is now, at an enclosing scalar, the walk's own enclosure stepped
+outward (`SignCertificate::outward_volume`). It is named on
+`work/readreach/a-reported-measures-range-over-a-box-is-its-values-bracket.md`.
+(boxfinish/plate-past-the-junction lane)
