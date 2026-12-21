@@ -3029,7 +3029,7 @@ pub(super) fn pair_section_frame<T: Decide>(
 /// **The loop a germ rides** ([`SectionPick`]), decided where the germ
 /// is minted, at its site `site` (the A copy's point) with its face pair
 /// `(face_a, face_b)` and its loci: a germ along an edge rides that
-/// edge's own curve ([`germ_section_loops`]). A germ inside a face of
+/// edge's own curve ([`germ_locus`]). A germ inside a face of
 /// each operand on a pair the operation's section table holds rides the
 /// component of the pair's carried section its site has its foot on
 /// ([`geom_brep::CarriedSection::site`], [`SectionPick::Component`]),
