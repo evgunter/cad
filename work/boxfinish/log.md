@@ -4970,3 +4970,20 @@ Both sessions are archived.
 - Delta read: APPROVE. `proves_zero` is sound as far as the reviewer could reach. It also proves orthogonality on a plane turned about a generic axis, and the f64 dump is bit-identical. `permuted`'s `unreachable!` is right: only constant pairs reach it.
 - One MINOR, text: the fix covers a coordinate that is zero, so a vector leaning across a plane's turning axis over a boxed rise still refuses, loudly, at `extrusion_obliquity`. Every member builds at f64. I took the reviewer's row, which pins today's truth, named the residue in the class row and the body, and closed the unit row in the PR.
 - Merged `a13f58ba1c` at `724caf2484`. That head adds a test and tracker text over the green `6c3df60189`; the reviewer ran the new row green. Both sessions archived.
+
+## 2026-12-21 01:55 — PR 9693 review adjudicated
+
+- FULL review on `b27eb98244`: NOT-MERGEABLE-AS-IS, narrowly. The code is a sound, strict improvement, with every moved finding explained and nothing honest refused. But the done-when is unmet (M1, demonstrated): an unread aligned pair is named only where a touch of its cells escalates. A brick clear in a through hole with coplanar tops reads `(Area, MayOverlap)`, has an empty census, and validates `Ok`.
+- No real overlap was found passing silently: arm 2 caught every overlapping variant tried.
+- Taken:
+  - name every unread aligned pair, deciding a pair apart by more than the band by separation first, so no disjoint honest body is newly refused;
+  - one classifier of `same_side_overlap`'s `Err` by cause, shared with `flush_pairs` (the texts named a cause the arm never read);
+  - the gather drops only the arm's area finding, keyed through `named_face_pair`;
+  - `step-import` de-duplicates the same way;
+  - `row4_b` asserts the pairs it expects, and its dead half goes;
+  - the README "Unread pairs." page is re-worded with the change;
+  - GREEN's nextest line, with a note on GREEN's log.
+- Claim 7 is demonstrated on main: an opposed pair over a `Sym` box `d ∈ [−1e-2, 1e-2]` reads one `ThinInBand`, which switches arm 2's probe off while members sink the brick 1e-2. A false certificate over a box. The row is raised to P1 in the PR, and dispatched after 9693's fix pass lands, which reshapes the same arm. Not stacked now.
+- Class, logged: "a list recorded for one conditional reader" is how M1 escaped a sweep shaped for `Err`-as-absence. The fix pass looks at `FacePairs.apart` and `pass.held`.
+- The review met two `coincidence_door` slow rows red with the PR's changes switched off. The fix pass checks them on main and files them if unnamed.
+- Fix list: `probe/briefs/fix-same-side-overlap-undecided.md` @ `66c541f5ca`. The reviewer holds for the delta read.
