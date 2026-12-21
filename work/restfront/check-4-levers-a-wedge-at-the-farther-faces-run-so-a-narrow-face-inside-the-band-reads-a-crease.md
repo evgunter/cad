@@ -7,6 +7,7 @@ opened: 2026-11-22
 priority: P1
 cost: M
 design: true
+branch: restfront/check4-meter-ev
 ---
 
 ## Finding
@@ -45,3 +46,20 @@ readers? All three designers thought so and left it out of PR 7456 as
 tier 3's own question. No README or DESIGN sentence was found that
 ratifies "farther"; `crates/geom-core/README.md`'s "a lever is never
 shorter than the region its verdict governs" is the nearest.
+
+## The recommendation (2026-12-21)
+
+Weighed together with its sibling row by three designers (fork-log
+row on the `[ev]` PR from `restfront/check4-meter-ev`), who agreed
+after three rounds. Check 4 calls the tangent planes apart (a crease)
+only where the greatest parting the first two orders give across the
+edge over the narrower face's run R,
+max over 0 ≤ s ≤ R of (sin θ·s − ½|κ_rel|·s²), is past the band:
+a crease reads it from below (R from below, |κ_rel| from above, where
+κ1 + κ2 bounds it) and a tangency from above (R from above, the jet's
+lower bound on |κ_rel|). κ_rel is unsigned. The principle goes into
+`crates/topo/README.md` tier 3 in place of "bounded away from the ends
+by θ = ε/r". The run is computed in tier 3; whether the embedding
+question keeps reading a kept run is PR 8537's. Measured consequence:
+`restfront/check4-tangent-measure`, and the program log's entry of
+this date.

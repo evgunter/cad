@@ -784,8 +784,17 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    ban is independent: a promoted detached cycle ring disconnects a
    shell with neither an empty loop nor a strut).
 3. **Tier 3 "geometric"** — [tolerance.residuals] residual certification, plus the
-   **material wedge-angle predicate**: at every edge the material wedge
-   ∈ (0, 2π), bounded away from the ends by θ = ε/r; wedge = π is the
+   **material wedge-angle predicate**: at every edge the two faces'
+   tangent planes either part, a **crease**, or are one plane, a
+   **tangency**. They part only where no move within the band takes the
+   edge off either face or turns their surfaces tangent beside it.
+   Today's means: the greatest parting the first two orders give
+   across the edge over the narrower face's run R from it,
+   max over 0 ≤ s ≤ R of (sin θ·s − ½|κ_rel|·s²), held against the
+   band, with θ the angle between the tangent planes and κ_rel the
+   surfaces' relative normal curvature across the edge, unsigned; a
+   crease reads it from below and a tangency from above. At a crease
+   the material wedge ∈ (0, 2π); at a tangency wedge = π is the
    legal smooth-seam case; and the ends carry a **second-order arm**:
    wedge = 0 (a cusp) and wedge = 2π (a knife slit, an isolated cusp's
    `revert` image — legal together or not at all) are legal iff the tangency is

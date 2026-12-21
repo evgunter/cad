@@ -19,3 +19,15 @@
 - ONEROUND's conic-distance-walk unit threads the run's `Tol` to the conic walk through 57 production signatures, mechanically, with no meaning changed (each listed in `analysis/oneround/conic-distance-walk/threading-sigs.md` on `oneround/conic-distance-walk-wip-alt-probe`). In this program's territory: `crates/topo/src/splitting/{finish,classify,mod}.rs` (callers of `ContactRecords::carried_*`, e.g. `carried_across`, pass the `tol` they hold). Public topo doors gaining `tol: Tol` beside `band`: `ContactRecords::carried_through`, `carried_through_removing`, `MergeFaces::carry_contacts`, `ReplaceFace::carry_contacts`, and `boolean::trace::circle_crossings_to`. A unit of yours editing these signatures before that PR lands will meet a merge conflict there, nothing more.
 - 2026-12-19 — `coincident-edge-and-edge-in-face-wedges-are-read-by-two-readers` worked by a cross-program sitting while HONEONE is `ready` (branch `honeone/one-wedge-reader-on-a-line`): pass 4's edge in a face of its own solid, planar or curved, now reads by pass 5's wedge reading (`census::wedge`, `strictly_inside`), a wall on the face's plane descending to the touch analysis only against a planar face; `edge_in_curved_face` folded in, its missed hanging-wedge crossing read. Filed `arm-twos-line-touches-are-read-by-the-touch-analysis-where-pass-five-reads-the-wedges` (P1, M); evidence added to `the-census-reads-a-wall-tangent-to-a-curved-face-as-undecided-where-the-parting-reads-its-bend`. (cross-program sitting)
 - 2026-12-20 — the review's folds on PR 9625, same branch, while HONEONE is `ready`: an edge with a cylinder or cone face it is a ruling of, lying in a planar face, stays on the chord reading (the wedge reading's tangent at the edge's length read a wall tilted inside `K·z/L < |α| ≤ z/ℓ` the wrong way both ways); a curved witness for the fixed miss; `touch_reading` shared by the fallback and the agreement test; filed `censusread/a-wedge-reading-refused-in-band-drops-its-margin`. (cross-program sitting)
+
+## 2026-12-21 — from RESTFRONT: your parallelism-check row is Q2 of a RESTFRONT `[ev]` PR
+
+RESTFRONT's check 4 fork (three designers, agreed) recommends that a
+declared tangency's parallelism residual be sin θ levered at the lesser
+of the narrower face's run and 1/|κ_rel|, which is
+`a-declared-tangencys-parallelism-check-is-levered-at-a-curvature-arm-the-reach-never-caps`'s
+question. It is asked as Q2 on the `[ev]` PR from
+`restfront/check4-meter-ev`, answerable on its own; the row stays
+HONEONE's. Before building it, measure: at R ≲ 4.5e-6 certification
+refuses `NotSecondOrderSeparated` before parallelism is read, so the
+cap alone may move no verdict there.
