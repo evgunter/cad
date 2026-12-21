@@ -108,10 +108,12 @@ fn block_and_brick(x: (f64, f64), y: (f64, f64), z: (f64, f64), tol: Tol) -> Bod
 
 /// Each aligned pair of `body` shares no area, and the arm owes it one
 /// of three outcomes: the reading says so; the region door's reading
-/// does not, and the census's separation reading proves the two faces
-/// apart, so nothing names them; or the pair is the census's finding by
-/// name. Returns the census's findings. Red where a pair's area does not
-/// read, the faces are not proved apart, and nothing names the pair.
+/// does not, and the faces' own reading decides they share none
+/// ([`face_interiors_meet`]) or the census's separation reading proves
+/// the two faces apart, so nothing names them; or the pair is the
+/// census's finding by name. Returns the census's findings. Red where a
+/// pair's area does not read, neither reading decides it, and nothing
+/// names the pair.
 fn assert_read_or_named(
     label: &str,
     body: &Body<f64>,
@@ -129,10 +131,17 @@ fn assert_read_or_named(
         match read {
             Ok(false) => {}
             Ok(true) => panic!("{label}: {a:?}, {b:?} share no area, and read an overlap"),
-            Err(_) if faces_apart((body, a), (body, b), &[], sweep_pad(band), band) => assert!(
-                !names(&findings, a, b),
-                "{label}: {a:?}, {b:?} are apart, and a finding names them: {findings:?}"
-            ),
+            Err(_)
+                if face_interiors_meet(body, &snapshot(body), a, b, Facing::Same, band)
+                    == Ok(false)
+                    || faces_apart((body, a), (body, b), &[], sweep_pad(band), band) =>
+            {
+                assert!(
+                    !names(&findings, a, b),
+                    "{label}: {a:?}, {b:?} share no interior, and a finding names them: \
+                     {findings:?}"
+                );
+            }
             Err(why) => assert!(
                 names(&findings, a, b),
                 "{label}: {a:?}, {b:?} read no area ({why}) and no finding names the pair: \
@@ -178,11 +187,31 @@ fn a_brick_clear_in_a_hole_reads_no_overlap_or_is_named() {
 /// door escalates on both pairs, the arm records them unread, and the
 /// census names neither (it reports the four wall rests and refuses the
 /// two solids on their corners).
+///
+/// The region door's escalation is its area gate's rejection of a Zero
+/// it decided less the hole, a deduction and not a reading in the band:
+/// the faces' own reading decides each pair shares no interior, so
+/// neither is named, and the body is named by the census's other
+/// findings: arm 2's refusal of the two solids on their corners. (The
+/// row first asked for the pairs to be named; the second fix list asks
+/// that the deduction not read as a meeting in the band.)
 #[test]
 fn a_plug_filling_a_hole_reads_no_overlap_or_is_named() {
     let tol = Tol::witness();
     let body = block_and_brick((1.5, 2.5), (0.5, 1.5), (0.0, 2.0), tol);
-    let _ = assert_read_or_named("a plug filling the hole", &body, tol, 2);
+    let findings = assert_read_or_named("a plug filling the hole", &body, tol, 2);
+    assert!(
+        findings.iter().any(|f| matches!(
+            f,
+            ValidationError::CensusUndecidable {
+                a: EntityId::Solid(_),
+                b: EntityId::Solid(_),
+                reason: Undecidable::MayOverlap,
+                ..
+            }
+        )),
+        "a plug filling the hole: arm 2 refuses the two solids: {findings:?}"
+    );
 }
 
 /// **A definite reading stands as it stood.** Two unit cubes beside each

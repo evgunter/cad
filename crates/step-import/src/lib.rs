@@ -1315,32 +1315,35 @@ fn gate3_findings(
     }
 }
 
-/// **The aggregate gate holds each pair's finding once.** A block with a
-/// square hole through it and a plug filling the hole exactly, two
-/// instances: the plug's top and bottom lie in the block's, facing the
-/// same way, sharing the hole's rim and no area that reads. The census's
-/// aligned face-pair arm and the flush door both read each such pair,
-/// by one reading, and the gate's refusal names it once. Red if the
-/// gate adds the flush door's finding beside the census's own.
+/// **The aggregate gate holds each pair's finding once.** A unit cube
+/// and one stacked on it a gap inside the band above, two instances: the
+/// caps read one carrier in band, and each pair of side walls lies on one
+/// plane facing the same way with its boundaries a band apart, so where
+/// they meet does not read. The census's aligned face-pair arm and the
+/// flush door both read each wall pair, by one reading, and the gate's
+/// refusal names it once. Red if the gate adds the flush door's finding
+/// beside the census's own.
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod gate3_rows {
     use super::*;
-    use topo::test_support::{brick, describe_as_intersections, holed_block};
+    use topo::test_support::prism_z;
 
     #[test]
     fn a_pair_both_doors_name_is_one_finding_of_the_gate() {
         let tol = Tol::witness();
-        let mut body = holed_block::<f64>(4.0, &[2.0], tol);
-        describe_as_intersections(&mut body, tol);
+        let band = geom_core::Band::linear(tol).expect("the witness band");
+        let gap = (band.zero() * band.escalate()).sqrt();
+        let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let mut body = prism_z::<f64>(&square, 0.0, 1.0, tol).body;
         topo::graft_disjoint(
             &mut body,
-            &brick::<f64>((1.5, 2.5), (0.5, 1.5), (0.0, 2.0), tol),
+            &prism_z::<f64>(&square, 1.0 + gap, 2.0 + gap, tol).body,
         )
-        .expect("the plug grafts beside the block");
+        .expect("the cube grafts above the other");
         let file = geom_core::FileCoincidence::new(tol.eps());
         let Err(StepImportError::TierInvalid { errors, .. }) = gate3(body, tol, file) else {
-            panic!("the plug's undecided pairs refuse the gate");
+            panic!("the stacked cubes' undecided pairs refuse the gate");
         };
         let pairs: Vec<[topo::FaceKey; 2]> = errors
             .iter()
@@ -1358,8 +1361,8 @@ mod gate3_rows {
         once.dedup();
         assert_eq!(
             once.len(),
-            2,
-            "the plug's top and bottom are each named: {errors:?}"
+            5,
+            "the caps' pair and the four walls' are each named: {errors:?}"
         );
         assert_eq!(
             pairs.len(),

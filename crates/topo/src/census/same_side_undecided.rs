@@ -261,7 +261,9 @@ fn the_flush_doors_finding_is_held_once_and_nothing_else_is_dropped() {
 /// **Each cause the area reading meets is its own finding**
 /// ([`AreaUnread::of`], [`area_unread_finding`]): an escalation of the
 /// region door and an undecided faces' reading are one undecided
-/// meeting, with the pair's reason; a reading not built and a normal
+/// meeting, with the pair's reason; the area gate's rejection of the
+/// sign it decided less the holes is its own deduction; a reading not
+/// built and a normal
 /// that does not read are each their own text, `MayOverlap`; any other
 /// region refusal is the door's own typed refusal. An undecided meeting
 /// that may hide an overlap and a kernel fault are named with no
@@ -280,6 +282,13 @@ fn each_cause_of_an_unread_area_is_its_own_finding() {
             band,
         )
         .expect_err("a margin inside the band escalates"),
+    );
+    // The area gate's rejection of a decided Negative area, as a face
+    // swallowed by the other's hole reads it: a deduction, never a reading
+    // in the band.
+    let deduced = ChartRegionError::Escalated(
+        crate::validate::decide_positive("chart_region_area", Margin::of(-0.25_f64), band)
+            .expect_err("a decided Negative is the positive gate's rejection"),
     );
     let finding = |unread| {
         let cause = AreaUnread::of(unread);
@@ -300,6 +309,10 @@ fn each_cause_of_an_unread_area_is_its_own_finding() {
         (
             SameSideUnread::Interiors(InteriorsUnread::Undecided),
             undecidable(FLUSH_MEETING_UNDECIDED, Undecidable::ThinInBand),
+        ),
+        (
+            SameSideUnread::Region(deduced),
+            undecidable(AREA_DEDUCED, Undecidable::MayOverlap),
         ),
         (
             SameSideUnread::Interiors(InteriorsUnread::Unbuilt),
@@ -324,6 +337,7 @@ fn each_cause_of_an_unread_area_is_its_own_finding() {
         (AreaUnread::Meeting, Undecidable::MayOverlap, true),
         (AreaUnread::Meeting, Undecidable::ThinInBand, false),
         (AreaUnread::NormalFault, Undecidable::MayOverlap, true),
+        (AreaUnread::Deduced, Undecidable::MayOverlap, false),
         (AreaUnread::Unbuilt, Undecidable::MayOverlap, false),
         (
             AreaUnread::Region(ChartRegionError::RayExhausted),
@@ -333,4 +347,106 @@ fn each_cause_of_an_unread_area_is_its_own_finding() {
     ] {
         assert_eq!(cause.named(reason), named, "{cause:?}, {reason:?}");
     }
+}
+
+/// The block `[0, 4] × [0, 2] × [0, 2]` with the square hole
+/// `[1.5, 2.5] × [0.5, 1.5]` through it, and a brick standing in the hole
+/// clear of its rim by `g` on every side, its top in the block's top.
+fn brick_in_the_hole<T: crate::props::AtRestPolicy>(g: T, tol: Tol) -> Body<T> {
+    let mut body = crate::test_support_fixtures::holed_block::<T>(4.0, &[2.0], tol);
+    let lift = |x: f64| geom_core::test_support::fixture::<T>(x);
+    let side = |lo: f64, u: f64| lift(lo) + g + lift(u) * (lift(1.0) - g - g);
+    prism_ops(
+        &mut body,
+        &SQUARE,
+        (1.0, 2.0),
+        |u, v, z| Point3::new(side(1.5, u), side(0.5, v), lift(z)),
+        FaceGeometry::Certified,
+        tol,
+    );
+    describe_as_intersections(&mut body, tol);
+    body
+}
+
+/// The gaps the scan reads, in escalation widths: inside the zero, in
+/// the band, just past it, and past the separation's width (the band and
+/// both pads, about 3.4 widths).
+const GAPS: [f64; 8] = [0.05, 0.5, 1.05, 2.0, 3.0, 3.39, 3.41, 5.0];
+
+/// **A brick clear of its neighbour by more than the band reads no
+/// overlap, at every gap** (`aligned_area`). Two families, a brick in a
+/// block's hole with its top in the block's, and a cube beside a cube,
+/// each at every gap of [`GAPS`]: past the band the census holds
+/// nothing; inside it, something stands. Red where a clear body is
+/// refused in the window between the band and the separation's width,
+/// as it was with the separation alone answering a swallowed face.
+#[test]
+fn a_brick_clear_by_more_than_the_band_reads_no_overlap_at_every_gap() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let lane = <f64 as crate::props::AtRestPolicy>::region_lane();
+    let census = |body: &Body<f64>| census_and_certify(body, &Default::default(), band, tol, lane);
+    let mut table = Vec::new();
+    for w in GAPS {
+        let g = w * band.escalate();
+        for (family, body) in [
+            ("in the hole", brick_in_the_hole::<f64>(g, tol)),
+            ("beside", beside::<f64>(-g, tol).0),
+        ] {
+            let findings = census(&body);
+            table.push(format!(
+                "{family:12} {w:5.2} widths: {} findings",
+                findings.len()
+            ));
+            if w > 1.0 {
+                assert!(
+                    findings.is_empty(),
+                    "{family}, {w} widths clear: nothing is refused: {findings:?}"
+                );
+            } else if w > band.zero() / band.escalate() {
+                assert!(
+                    !findings.is_empty(),
+                    "{family}, {w} widths, in the band: something stands"
+                );
+            }
+        }
+    }
+    eprintln!("{}", table.join("\n"));
+}
+
+/// **Over a box, a brick in a hole reads no overlap where every member is
+/// clear by more than the band, and is refused where the box reaches into
+/// it** ([`brick_in_the_hole`] at the symbolic scalar): the gap a box of
+/// one width about 5 widths, about 2 widths, and about half a width.
+#[test]
+fn a_brick_in_a_hole_over_a_box_reads_as_its_members_do() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 16,
+    };
+    let e = band.escalate();
+    let mut table = Vec::new();
+    for (c, clear) in [(5.0, true), (2.0, true), (0.5, false)] {
+        let (lo, hi) = ((c - 0.45) * e, (c + 0.45) * e);
+        let ((), _) = geom_core::sym::with_session(budget, || {
+            let g = Sym::param_over(
+                ParamSymbol::new(test_utils::symbol_id("same_side_undecided_gap")),
+                Interval::from_bounds(lo, hi),
+                lo,
+                hi,
+            );
+            let body = brick_in_the_hole::<Sym<Interval>>(g, tol);
+            let lane = <Sym<Interval> as crate::props::AtRestPolicy>::region_lane();
+            let findings = census_and_certify(&body, &Default::default(), band, tol, lane);
+            table.push(format!("box about {c} widths: {} findings", findings.len()));
+            assert_eq!(
+                findings.is_empty(),
+                clear,
+                "gap in [{lo:e}, {hi:e}]: {findings:?}"
+            );
+        });
+    }
+    eprintln!("{}", table.join("\n"));
 }
