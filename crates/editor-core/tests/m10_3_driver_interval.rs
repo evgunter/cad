@@ -59,8 +59,8 @@ use editor_core::analysis::{
     AnalysisPolicy, AnalyzedBox, BoxAxis, ParamBox, analyzed_box, var_env_over,
 };
 use editor_core::drive::{
-    BudgetKind, DEFAULT_MAX_DEPTH, DriveConfig, DriveRefusal, FlipEvidence, ReasonClass,
-    RefusalReason, StoppedOn, SymbolicDials, Turn, VerdictVector, drive,
+    BudgetKind, DEFAULT_MAX_DEPTH, Deciding, DriveConfig, DriveRefusal, FlipEvidence, ReasonClass,
+    RefusalReason, SymbolicDials, Turn, VerdictVector, drive,
 };
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
@@ -1632,7 +1632,7 @@ fn an_exhausted_depth_budget_refuses_the_whole_box() {
     match v.refused().first().map(|l| &l.reason) {
         Some(RefusalReason::Budget {
             kind: BudgetKind::Depth { max_depth: 0 },
-            stopped_on: Some(StoppedOn { node, .. }),
+            stopped_on: Some(Deciding { node, .. }),
         }) => assert_eq!(*node, extrudes[0], "the refusal names the extrude"),
         other => panic!("expected a depth refusal naming its node: {other:?}"),
     }
@@ -1671,7 +1671,7 @@ fn a_budget_refusal_after_a_replay_names_its_node_and_kind_in_the_type_and_the_g
         })
         .map(|(node, _)| node)
         .expect("premise: the extrude reads the depth");
-    let stopped = Some(StoppedOn {
+    let stopped = Some(Deciding {
         node: extrude,
         unsettled: editor_core::drive::Unsettled::Undecided,
     });

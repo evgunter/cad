@@ -726,28 +726,24 @@ pub enum RefusalReason {
     Budget {
         /// Which bound stopped the refinement.
         kind: BudgetKind,
-        /// The leaf's deciding node and what it did instead of
-        /// settling, which the refinement ran out of room to settle.
-        /// `None` only for a box the leaf budget refused before it was
-        /// replayed, which decided nothing.
-        stopped_on: Option<StoppedOn>,
+        /// The leaf's deciding node, which the bound left unsettled.
+        /// Present on every leaf that was replayed, at every kind;
+        /// `None` only for a box the leaf budget refused before
+        /// replaying it, which decided nothing.
+        stopped_on: Option<Deciding>,
     },
-    /// The leaf's deciding node, the first node in evaluation order
-    /// that did not settle, reads no variable of the box, so both
+    /// The leaf's deciding node reads no variable of the box, so both
     /// halves of any split replay it on the inputs it had here. Not a
     /// budget: no setting changes it.
-    ReadsNoVariable {
-        /// The deciding node.
-        node: RecipeNodeId,
-        /// What it did instead of settling.
-        unsettled: Unsettled,
-    },
+    ReadsNoVariable(Deciding),
 }
 
-/// The deciding node a budget stopped the refinement on.
+/// **A leaf's deciding node**: the first node in evaluation order that
+/// did not settle, whose reads choose the split, and how it left the
+/// leaf unsettled.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StoppedOn {
-    /// The node: the first in evaluation order that did not settle.
+pub struct Deciding {
+    /// The node.
     pub node: RecipeNodeId,
     /// What it did instead of settling.
     pub unsettled: Unsettled,
@@ -778,7 +774,7 @@ impl RefusalReason {
             Self::Bifurcation(_) => ReasonClass::Bifurcation,
             Self::Infeasible => ReasonClass::Infeasible,
             Self::Budget { .. } => ReasonClass::Budget,
-            Self::ReadsNoVariable { .. } => ReasonClass::ReadsNoVariable,
+            Self::ReadsNoVariable(_) => ReasonClass::ReadsNoVariable,
         }
     }
 }
@@ -793,8 +789,10 @@ pub enum BudgetKind {
         /// The bound.
         max_depth: u32,
     },
-    /// The drive had reached [`DriveConfig::max_leaves`]; this box was
-    /// still on the frontier and is refused rather than forgotten.
+    /// The drive had reached [`DriveConfig::max_leaves`]: a box still on
+    /// the frontier, refused before it was replayed, or a replayed leaf
+    /// whose two halves the bound would not admit. Refused rather than
+    /// forgotten.
     Leaves {
         /// The bound.
         max_leaves: usize,
@@ -978,9 +976,12 @@ impl ParamBoxVerdict {
 
     /// **The E12 receipt**: how this drive's predicate decisions were
     /// answered — `symbolic` against `numeric`, with `frozen` beside
-    /// them. Each distinct node result and each part's run is counted
-    /// once however many leaves hold it, and a node's refusal before
-    /// its keys once per leaf that made it.
+    /// them. Each distinct node result is counted once however many
+    /// leaves hold it, each part once by the reference it ran however
+    /// many runs of it the leaves made, and a node's refusal before its
+    /// keys once per leaf that made it. So the total can fall below a
+    /// single leaf's receipt: a leaf that runs one part under two
+    /// documents holds both runs, and the total holds one.
     ///
     /// **`frozen` is the odd one out**: the decision columns are sums
     /// over what the leaves hold, and `frozen` is a SET — the DISTINCT nodes
@@ -1146,7 +1147,7 @@ impl ParamBoxVerdict {
                 .refused
                 .iter()
                 .filter_map(|leaf| match &leaf.reason {
-                    RefusalReason::ReadsNoVariable { node, unsettled } => Some((*node, unsettled)),
+                    RefusalReason::ReadsNoVariable(d) => Some((d.node, &d.unsettled)),
                     _ => None,
                 })
                 .collect();
@@ -1782,30 +1783,29 @@ pub(crate) fn drive_scheduled(
                 //
                 // A deciding node that reads nothing of the box is asked
                 // first: no budget is why that leaf stops.
-                LeafVerdict::Bisect {
-                    deciding,
-                    unsettled,
-                } => {
+                LeafVerdict::Bisect(deciding) => {
                     let pending = level - i - 1;
                     let committed = certified.len() + refused.len() + pending + next.len();
                     // Every node an evaluation orders is a node of the
                     // document, and `free_reads` holds every one.
                     debug_assert!(
-                        memo.reads.reads(deciding).is_some(),
+                        memo.reads.reads(deciding.node).is_some(),
                         "the deciding node {deciding:?} is in no read set"
                     );
                     let split = bisect(
                         &b,
                         &root,
-                        memo.reads.reads(deciding).unwrap_or(&BTreeSet::new()),
+                        memo.reads.reads(deciding.node).unwrap_or(&BTreeSet::new()),
                         config.max_depth,
                     );
-                    let budget = match split {
-                        Err(Unsplit::Unread) => None,
-                        _ if committed + 2 > config.max_leaves => Some(BudgetKind::Leaves {
-                            max_leaves: config.max_leaves,
-                        }),
-                        Err(Unsplit::Budget(kind)) => Some(kind),
+                    let unsplit = match split {
+                        Err(Unsplit::Unread) => Unsplit::Unread,
+                        _ if committed + 2 > config.max_leaves => {
+                            Unsplit::Budget(BudgetKind::Leaves {
+                                max_leaves: config.max_leaves,
+                            })
+                        }
+                        Err(unsplit) => unsplit,
                         Ok((a, c)) => {
                             splits += 1;
                             next.push(a);
@@ -1813,19 +1813,7 @@ pub(crate) fn drive_scheduled(
                             continue;
                         }
                     };
-                    let reason = match budget {
-                        None => RefusalReason::ReadsNoVariable {
-                            node: deciding,
-                            unsettled,
-                        },
-                        Some(kind) => RefusalReason::Budget {
-                            kind,
-                            stopped_on: Some(StoppedOn {
-                                node: deciding,
-                                unsettled,
-                            }),
-                        },
-                    };
+                    let reason = unsplit.refusal(deciding);
                     refused.push(RefusedLeaf {
                         box_: b.box_,
                         reason,
@@ -1923,13 +1911,9 @@ struct Box_ {
 pub(crate) enum LeafVerdict {
     Certified(CertifiedLeaf),
     Refused(RefusalReason),
-    /// Unsettled at `deciding`, the first node in evaluation order
-    /// that did not settle: the node whose reads choose the split
+    /// Unsettled at its deciding node, whose reads choose the split
     /// ([`bisect`]).
-    Bisect {
-        deciding: RecipeNodeId,
-        unsettled: Unsettled,
-    },
+    Bisect(Deciding),
 }
 
 /// The leaf protocol: replay this box at the configured lane scalar and
@@ -2146,10 +2130,9 @@ fn rests<T: topo::AtRestPolicy + geom_core::Decide>(
 /// **The drive's `decisions` total** (E6: "the drive's total counts
 /// each distinct node result once"): each distinct node result's
 /// record once, by the key the store holds it under; each part's run
-/// once, by the reference it ran, since a part takes no arguments
-/// (AQ4) and so runs the same in every leaf of one drive at one ε; and
-/// a node's refusal before its keys per leaf, there being no key to
-/// count it by. All are read off what each leaf's results hold, built
+/// once by the reference it ran, however many runs of it the leaves
+/// made; and a node's refusal before its keys per leaf, there being no
+/// key to count it by. All are read off what each leaf's results hold, built
 /// or served, so the total is the same with the node store on or off
 /// and under either schedule; a duplicate is not a second result.
 /// `frozen` is the drive's set, written once at the end.
@@ -2309,13 +2292,13 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
                     .as_ref()
                     .is_some_and(Comparison::turned) => {}
             _ => {
-                return LeafVerdict::Bisect {
-                    deciding: node,
+                return LeafVerdict::Bisect(Deciding {
+                    node,
                     unsettled: Unsettled::Failed {
                         class: err.kind.class(),
                         cause: err.kind_spoken(doc),
                     },
-                };
+                });
             }
         }
     }
@@ -2447,10 +2430,10 @@ impl Undecided {
             Self::Sliver(predicate) => {
                 LeafVerdict::Refused(RefusalReason::SliverTerminal { predicate })
             }
-            Self::Refinable => LeafVerdict::Bisect {
-                deciding: node,
+            Self::Refinable => LeafVerdict::Bisect(Deciding {
+                node,
                 unsettled: Unsettled::Undecided,
-            },
+            }),
         }
     }
 }
@@ -2472,11 +2455,27 @@ fn indeterminate(source: &geom_core::Indeterminate) -> Undecided {
 }
 
 /// Why a box was not split.
-enum Unsplit {
+pub(crate) enum Unsplit {
     /// The deciding node reads no variable of the box.
     Unread,
-    /// Every variable it reads is at a bound.
+    /// Every variable it reads is at a bound, or the split would not
+    /// fit the leaf budget.
     Budget(BudgetKind),
+}
+
+impl Unsplit {
+    /// **What a leaf unsettled at `deciding` is refused as**, when it
+    /// is not split for this reason: the one spelling the drive and the
+    /// range search ([`crate::range`]) both refuse by.
+    pub(crate) fn refusal(self, deciding: Deciding) -> RefusalReason {
+        match self {
+            Self::Unread => RefusalReason::ReadsNoVariable(deciding),
+            Self::Budget(kind) => RefusalReason::Budget {
+                kind,
+                stopped_on: Some(deciding),
+            },
+        }
+    }
 }
 
 /// The D9 split: of the variables in `reads` (the deciding node's,
@@ -2749,22 +2748,23 @@ fn render_reason(r: &RefusalReason) -> String {
                 BudgetKind::Resolution => "resolution".to_owned(),
             };
             match stopped_on {
-                Some(at) => format!("budget {kind} {}", render_unsettled(at.node, &at.unsettled)),
+                Some(deciding) => format!("budget {kind} {}", render_deciding(deciding)),
                 None => format!("budget {kind}"),
             }
         }
-        RefusalReason::ReadsNoVariable { node, unsettled } => {
-            format!("reads_no_variable {}", render_unsettled(*node, unsettled))
+        RefusalReason::ReadsNoVariable(deciding) => {
+            format!("reads_no_variable {}", render_deciding(deciding))
         }
     }
 }
 
 /// A deciding node and how it left its leaf unsettled, as the goldening
 /// form spells them.
-fn render_unsettled(node: RecipeNodeId, unsettled: &Unsettled) -> String {
-    match unsettled {
-        Unsettled::Undecided => format!("{} undecided", node.full()),
-        Unsettled::Failed { class, .. } => format!("{} failed:{class:?}", node.full()),
+fn render_deciding(deciding: &Deciding) -> String {
+    let node = deciding.node.full();
+    match &deciding.unsettled {
+        Unsettled::Undecided => format!("{node} undecided"),
+        Unsettled::Failed { class, .. } => format!("{node} failed:{class:?}"),
     }
 }
 
@@ -3076,10 +3076,10 @@ mod tests {
             vector.key(),
             SymCounts::default(),
         );
-        let LeafVerdict::Bisect {
-            deciding,
+        let LeafVerdict::Bisect(Deciding {
+            node: deciding,
             unsettled: Unsettled::Failed { cause, .. },
-        } = &verdict
+        }) = &verdict
         else {
             panic!("the failed extrude does not settle the leaf");
         };
@@ -3169,7 +3169,7 @@ mod tests {
         match verdict {
             LeafVerdict::Refused(reason) => render_reason(reason),
             LeafVerdict::Certified(_) => "certified".to_owned(),
-            LeafVerdict::Bisect { deciding, .. } => format!("bisect {}", deciding.full()),
+            LeafVerdict::Bisect(deciding) => format!("bisect {}", deciding.node.full()),
         }
     }
 
@@ -3401,10 +3401,10 @@ mod tests {
         assert!(
             matches!(
                 verdict_on(&slab, &analyzed, &witness, &leaf),
-                LeafVerdict::Bisect {
-                    deciding,
+                LeafVerdict::Bisect(Deciding {
+                    node,
                     unsettled: Unsettled::Failed { .. },
-                } if deciding == slab.block
+                }) if node == slab.block
             ),
             "a failure after the witness's own decisions is not proven definite"
         );
@@ -3701,7 +3701,7 @@ mod tests {
         );
         let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
         assert!(
-            matches!(verdict, LeafVerdict::Bisect { deciding, .. } if deciding == slab.block),
+            matches!(verdict, LeafVerdict::Bisect(Deciding { node, .. }) if node == slab.block),
             "an unsettled failure bisects at the block: {}",
             printed(&verdict)
         );
@@ -3862,8 +3862,8 @@ mod tests {
         assert!(
             matches!(
                 verdict,
-                LeafVerdict::Bisect { deciding, unsettled: Unsettled::Failed { .. } }
-                    if deciding == assertion
+                LeafVerdict::Bisect(Deciding { node, unsettled: Unsettled::Failed { .. } })
+                    if node == assertion
             ),
             "the failed assertion leaves the leaf unsettled: {}",
             printed(&verdict)

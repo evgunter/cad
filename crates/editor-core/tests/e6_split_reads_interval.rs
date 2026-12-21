@@ -15,7 +15,8 @@ use std::collections::BTreeSet;
 use crate::fixture;
 use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
 use editor_core::drive::{
-    BudgetKind, DriveConfig, ParamBoxVerdict, ReasonClass, Receipt, RefusalReason, Unsettled, drive,
+    BudgetKind, Deciding, DriveConfig, ParamBoxVerdict, ReasonClass, Receipt, RefusalReason,
+    Unsettled, drive,
 };
 use editor_core::{
     Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node, ProfileDoc,
@@ -96,6 +97,11 @@ fn declare_in_eps(r: &mut Recorder, name: &'static str, (nominal, half): (f64, f
 /// (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`),
 /// and it reads no variable.
 fn arc_loft(r: &mut Recorder) -> RecipeNodeId {
+    arc_loft_slid(r, len(1.0))
+}
+
+/// [`arc_loft`] with its second section slid `by`.
+fn arc_loft_slid(r: &mut Recorder, by: Formula) -> RecipeNodeId {
     let mut sections = Vec::new();
     for _ in 0..2 {
         sections.push(r.insert(Node::Profile(ProfileProgram {
@@ -114,7 +120,7 @@ fn arc_loft(r: &mut Recorder) -> RecipeNodeId {
             profile: sections[1].into(),
             station: vec![editor_core::StationMove::Slide {
                 along: editor_core::Axis3::Z,
-                by: len(1.0),
+                by,
             }],
         }],
         v_degree: Formula::count(1),
@@ -309,6 +315,76 @@ fn assert_spoken_under_its_class(
     );
 }
 
+/// **A budget refusal names a node that failed, at the depth bound and
+/// at the `f64` grid.** The arc loft with its second section slid by a
+/// toleranced `w`: its sections refuse at `Interval` whatever the box,
+/// so the loft fails in every leaf, and it reads `w`, so the drive
+/// splits `w` until a bound stops it. At a depth budget of zero the
+/// root refuses at the depth bound; over a box two subnormals wide the
+/// one split there is room for leaves halves the grid cannot split. Either way the refusal names the loft,
+/// failed with its class, and the goldening form spells both.
+///
+/// Mutant: a budget refusal at the grid that keeps no node
+/// (`Unsplit::refusal`'s `Budget` arm with `stopped_on: None` for
+/// `Resolution`); one that keeps the node and calls it undecided.
+#[test]
+fn a_budget_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid() {
+    for (half, config, kind, spelled) in [
+        (
+            eps() / 16.0,
+            DriveConfig {
+                max_depth: 0,
+                ..DriveConfig::default()
+            },
+            BudgetKind::Depth { max_depth: 0 },
+            "depth=0",
+        ),
+        // The least subnormal: the box's offsets are `-m, 0, m`, split
+        // once at zero into halves whose midpoint lands on an end.
+        (
+            f64::from_bits(1),
+            DriveConfig::default(),
+            BudgetKind::Resolution,
+            "resolution",
+        ),
+    ] {
+        let mut r = Recorder::new();
+        declare(&mut r, "w", 1.0, half);
+        let loft = arc_loft_slid(&mut r, read("w"));
+        let v = run(&r.doc, config);
+        assert!(v.receipt().holds(), "{spelled}: {:?}", v.receipt());
+        assert!(
+            !v.refused().is_empty(),
+            "{spelled}: premise: a leaf refuses"
+        );
+        for leaf in v.refused() {
+            assert!(
+                matches!(
+                    &leaf.reason,
+                    RefusalReason::Budget {
+                        kind: k,
+                        stopped_on: Some(Deciding {
+                            node,
+                            unsettled: Unsettled::Failed {
+                                class: editor_core::NodeErrorClass::Skin,
+                                ..
+                            },
+                        }),
+                    } if *k == kind && *node == loft
+                ),
+                "{spelled}: the refusal names the failed loft: {:?}",
+                leaf.reason
+            );
+        }
+        let line = format!("budget {spelled} {} failed:Skin", loft.full());
+        assert!(
+            v.serialize().contains(&line),
+            "{spelled}: the goldening form names the node and its failure:\n{}",
+            v.serialize()
+        );
+    }
+}
+
 /// **A deciding node that reads no variable of the box refuses the
 /// leaf, naming the node**: at the root, and at a child. The arc loft
 /// is undecided at every box and reads nothing.
@@ -341,10 +417,10 @@ fn a_deciding_node_that_reads_nothing_refuses_naming_it_at_the_root_and_at_a_chi
     );
     // The loft did not come back undecided: it failed, and the reason
     // says which failure.
-    let RefusalReason::ReadsNoVariable {
+    let RefusalReason::ReadsNoVariable(Deciding {
         node,
         unsettled: Unsettled::Failed { class, cause },
-    } = &v.refused()[0].reason
+    }) = &v.refused()[0].reason
     else {
         panic!(
             "the root refuses for a node that failed: {:?}",
@@ -388,7 +464,7 @@ fn a_deciding_node_that_reads_nothing_refuses_naming_it_at_the_root_and_at_a_chi
         .refused()
         .iter()
         .filter(|l| {
-            matches!(&l.reason, RefusalReason::ReadsNoVariable { node, unsettled: Unsettled::Failed { .. } } if *node == loft)
+            matches!(&l.reason, RefusalReason::ReadsNoVariable(Deciding { node, unsettled: Unsettled::Failed { .. } }) if *node == loft)
         })
         .collect();
     assert!(
@@ -397,10 +473,10 @@ fn a_deciding_node_that_reads_nothing_refuses_naming_it_at_the_root_and_at_a_chi
         v.refused().iter().map(|l| &l.reason).collect::<Vec<_>>()
     );
     let analyzed = analyzed_box(&r.doc, &AnalysisPolicy::default());
-    let RefusalReason::ReadsNoVariable {
+    let RefusalReason::ReadsNoVariable(Deciding {
         unsettled: Unsettled::Failed { cause, .. },
         ..
-    } = &named[0].reason
+    }) = &named[0].reason
     else {
         unreachable!("filtered above");
     };
@@ -463,7 +539,7 @@ fn a_read_set_at_its_depth_budget_refuses_budget_and_splits_nothing_else() {
     assert!(
         reasons
             .iter()
-            .all(|r| !matches!(r, RefusalReason::ReadsNoVariable { .. })),
+            .all(|r| !matches!(r, RefusalReason::ReadsNoVariable(_))),
         "a spent read set is a budget, not a node that reads nothing: {reasons:?}"
     );
 }

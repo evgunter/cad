@@ -1956,12 +1956,15 @@ pub struct Lanes {
     pub first: Option<(crate::RecipeNodeId, crate::resolve::NodeComparison)>,
 }
 
-/// **A drive's `decisions` total over `boxes`, its leaves replaying
-/// `resolver`'s parts**: each box replayed as a leaf of one drive at the
-/// default dials, on one table and one node store, and totalled as
-/// [`crate::drive()`] totals its leaves; with each leaf's own receipt,
-/// in `boxes`' order. [`crate::drive()`] opens with no part resolver,
-/// so a part's run reaches a drive's total through this door alone.
+/// **The decision columns of a drive's total over `boxes`, its leaves
+/// replaying `resolver`'s parts**: each box replayed as a leaf of one
+/// drive at the default dials, on one table and one node store, and
+/// what each leaf rests on summed by the drive's own rule; with each
+/// leaf's own receipt, in `boxes`' order. Its `frozen` is zero, where a
+/// drive writes its frozen set, and `boxes` need not tile anything:
+/// they are leaves the caller chose. [`crate::drive()`] opens with no
+/// part resolver, so a part's run reaches the drive's total rule
+/// through this door alone.
 ///
 /// # Panics
 ///

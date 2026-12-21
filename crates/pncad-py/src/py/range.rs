@@ -619,7 +619,7 @@ impl NotDecided {
                 | a::RefusalReason::FlipCrossing { .. }
                 | a::RefusalReason::Parted { .. }
                 | a::RefusalReason::Bifurcation(_)
-                | a::RefusalReason::ReadsNoVariable { .. }
+                | a::RefusalReason::ReadsNoVariable(_)
                 | a::RefusalReason::Infeasible,
             )
             | a::Unproven::Unfinished { .. }
@@ -638,7 +638,7 @@ impl NotDecided {
                 | a::RefusalReason::Parted { .. }
                 | a::RefusalReason::Bifurcation(_)
                 | a::RefusalReason::Infeasible
-                | a::RefusalReason::ReadsNoVariable { .. }
+                | a::RefusalReason::ReadsNoVariable(_)
                 | a::RefusalReason::Budget { .. },
             )
             | a::Unproven::Unfinished { .. }

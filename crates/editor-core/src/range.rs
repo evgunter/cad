@@ -181,9 +181,9 @@ use crate::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
 use crate::distribution::Distribution;
 use crate::doc::{Doc, FreeVar};
 use crate::drive::{
-    BudgetKind, DriveConfig, DriveMemos, DriveRefusal, FlipEvidence, LeafVerdict, RefusalReason,
-    StoppedOn, SymbolicDials, VerdictVector, VerdictVectorKey, certifying_vector, classify,
-    does_not_build, witness_build,
+    BudgetKind, Deciding, DriveConfig, DriveMemos, DriveRefusal, FlipEvidence, LeafVerdict,
+    RefusalReason, SymbolicDials, Unsplit, VerdictVector, VerdictVectorKey, certifying_vector,
+    classify, does_not_build, witness_build,
 };
 use crate::edit::{DocEdit, EditError, apply};
 use crate::eval::Evaluation;
@@ -1449,28 +1449,11 @@ impl RangeSearch {
             LeafVerdict::Refused(RefusalReason::FlipCrossing { flipped }) => flip(cell, flipped),
             LeafVerdict::Refused(reason) => Ground::Floor(reason),
             // A deciding node that reads nothing of the axis is not
-            // settled by halving it, at any depth (as in `drive`).
-            LeafVerdict::Bisect {
-                deciding,
-                unsettled,
-            } if !self.reads_axis.contains(&deciding) => {
-                Ground::Floor(RefusalReason::ReadsNoVariable {
-                    node: deciding,
-                    unsettled,
-                })
+            // settled by halving it, at any depth.
+            LeafVerdict::Bisect(deciding) if !self.reads_axis.contains(&deciding.node) => {
+                Ground::Floor(Unsplit::Unread.refusal(deciding))
             }
-            LeafVerdict::Bisect {
-                deciding,
-                unsettled,
-            } => halves(
-                cell,
-                axis,
-                self.budget.max_depth,
-                StoppedOn {
-                    node: deciding,
-                    unsettled,
-                },
-            ),
+            LeafVerdict::Bisect(deciding) => halves(cell, axis, self.budget.max_depth, deciding),
         })
     }
 }
@@ -1512,14 +1495,9 @@ fn flip(cell: &Cell, flipped: Box<FlipEvidence>) -> Ground {
 }
 
 /// What an undecided interval becomes: its halves, nearer first, or the
-/// floor that forbids halving it, stopped on the node `deciding`.
-fn halves(cell: &Cell, axis: BoxAxis, max_depth: u32, deciding: StoppedOn) -> Ground {
-    let floor = |kind| {
-        Ground::Floor(RefusalReason::Budget {
-            kind,
-            stopped_on: Some(deciding),
-        })
-    };
+/// floor that forbids halving it, refused at `deciding`.
+fn halves(cell: &Cell, axis: BoxAxis, max_depth: u32, deciding: Deciding) -> Ground {
+    let floor = |kind| Ground::Floor(Unsplit::Budget(kind).refusal(deciding));
     if cell.depth >= max_depth {
         return floor(BudgetKind::Depth { max_depth });
     }
@@ -1564,8 +1542,8 @@ mod tests {
     }
 
     /// The deciding node every undecided interval here stopped on.
-    fn stopped() -> StoppedOn {
-        StoppedOn {
+    fn stopped() -> Deciding {
+        Deciding {
             node: node(7),
             unsettled: crate::drive::Unsettled::Undecided,
         }
