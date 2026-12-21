@@ -31,8 +31,8 @@ fn patch<T: geom_core::SpanLocate>(lift: impl Fn(f64) -> T) -> NurbsSurface<T> {
         }
     }
     NurbsSurface::new(
-        Knots::from(ku).lift(&lift),
-        Knots::from(kv).lift(&lift),
+        Knots::from(ku).fixture_at(&lift),
+        Knots::from(kv).fixture_at(&lift),
         control,
         weights,
     )
