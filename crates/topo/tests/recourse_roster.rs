@@ -589,8 +589,6 @@ const CLOSURE_FORWARDS: &str = "a closure bound in this `fn` hands on its caller
                                 keyed by its `fn` until the census keys a closure by its binding \
                                 (`work/onecopy/the-census-keys-no-closure-forwarder-by-its-binding.md`)";
 
-const SAME_NAMED_STRADDLE: &str = "factored_crossing.rs's local `straddle`, a bool sharing the \
-                                   declared `straddle` carrier's token, read up to its `if` arm";
 const SAME_NAMED_SINE: &str = "the revolved notch rows' fixture `sine()`, which shares the declared \
                                `sine` carrier's token and takes no name";
 const SAME_NAMED_AHEAD: &str = "link/second_order.rs's closure `ahead_of`, which shares the \
@@ -1122,10 +1120,6 @@ const INDIRECT: &[(&str, &str)] = &[
     ),
     ("vertex_section.rs: decide_vertex_on_plane: name", FORWARDS),
     ("vertex_section.rs: side_as: name", FORWARDS),
-    (
-        "boolean/factored_crossing.rs: plane_reads: Vec::new()",
-        SAME_NAMED_STRADDLE,
-    ),
     (
         "boolean/ops/interior_cuts.rs: closing_meridians: name",
         CLOSURE_FORWARDS,
