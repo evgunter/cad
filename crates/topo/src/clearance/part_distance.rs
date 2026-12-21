@@ -175,9 +175,11 @@ pub(crate) enum Read {
     /// Neither, where the reading stopped ([`RunStop`]).
     Undecided(RunStop),
     /// **Stalled at the band**: the bracket `(low, high)` of the
-    /// distance, its low end in the band, when [`STALL_CUTS`] cuts in a
-    /// row moved neither end. Its high end may be past the band: a
-    /// deeper reading might clear it.
+    /// distance, its low end in the band, after [`STALL_CUTS`] idle cuts
+    /// in a row: cuts that lowered no end and left a half at the low of
+    /// the pair they cut, so took no pair off those tied at the least
+    /// low. Its high end may be past the band: a deeper reading might
+    /// clear it.
     AtBand((f64, f64)),
 }
 
@@ -2503,11 +2505,13 @@ mod rows {
     /// worked through, is no stall.** A point over a plane face whose
     /// region decides no cell, every cell's part read at a gap the row
     /// chooses: at half the band (tied at the least low) or at twice it
-    /// X
-    /// cell cut, and every half past it seventeen cuts down. The tied
-    /// frontier grows by half each level to more than [`STALL_CUTS`]
-    /// pairs, each taken off it by a cut whose halves both rise, until
-    /// none is left and the reading clears. Red where a cut that takes a
+    /// (past it). Both halves of a cut share one fate: they rise where
+    /// the top two bits of a multiplicative mix of the cut cell's place
+    /// and the halves' depth are zero (a quarter of the cuts), else stay
+    /// tied, and every half rises seventeen cuts down. The tied frontier
+    /// grows by about half each level to more than [`STALL_CUTS`] pairs,
+    /// each taken off it by a cut whose halves both rise, until none is
+    /// left and the reading clears. Red where a cut that takes a
     /// pair off the tied frontier counts as idle: the least low then
     /// stands still for every cut and the reading stops at the band.
     #[test]
