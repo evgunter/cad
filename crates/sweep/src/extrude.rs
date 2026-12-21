@@ -106,8 +106,8 @@ use geom::Curve3;
 use geom::Surface;
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, MappedCurve, MappedSource, WedgeRefusal};
 use geom_core::{
-    ArcSweep, Band, BandError, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion,
-    Sign, Tol, Vec2, Vec3,
+    ArcSweep, Band, BandError, Decide, Expression, Indeterminate, Margin, Point2, Point3, Real,
+    RigidMotion, Sign, Tol, Vec2, Vec3,
 };
 use profile::{SegmentKind, ValidatedLoop, ValidatedProfile};
 use topo::construction::{FaceSurface, MevCreated, MevSite};
@@ -1080,9 +1080,16 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
             // In-plane component: must be coincident with zero (normal
             // extrusion only at M2 — crate docs). It is read as the
             // vector's sketch coordinates, so no part of `v` along the
-            // normal is subtracted back out of it.
+            // normal is subtracted back out of it, and a coordinate its
+            // expression proves zero is spelled zero: over a box the
+            // products of a boxed rise with the frame's components cancel
+            // in the expression and not in the value.
             let (su, sv) = (place.u().get(), place.v().get());
-            let (a, b) = (v.dot(su), v.dot(sv));
+            let spelled = |c: T| match c.expression().and_then(Expression::proves_zero) {
+                Some(_) => T::zero(),
+                None => c,
+            };
+            let (a, b) = (spelled(v.dot(su)), spelled(v.dot(sv)));
             match decide("extrusion_obliquity", Margin::norm2(Vec2::new(a, b)), band)
                 .map_err(|source| ExtrudeError::ExtrusionEscalated { source })?
             {

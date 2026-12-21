@@ -1131,27 +1131,16 @@ fn a_holed_slab_along_a_boxed_vector_holds_every_members_walls_and_struts() {
     }
 }
 
-/// **Off `SketchPlane::xy()` the vector arm still stores a width the
-/// truth does not have.** A slab along a boxed vector normal to the
-/// [`tilted`] plane, `n · [0.95, 1.05]`, sweeps the same walls for every
-/// rise, and a depth over the same box stores them exact there. The
-/// vector arm reads the vector's sketch coordinates `v · u` and `v · v`
-/// as products of the boxed rise with frame components that cancel only
-/// over the reals, so its lean is an enclosure of zero about 0.07 wide
-/// and every wall's normal stores it (measured: 6.98e-2; 0.40 before the
-/// arm leaned the sketch frame). On `xy` those components are 0 and 1
-/// and the products cancel exactly, which is all
-/// `a_slab_along_a_boxed_vector_stores_exact_caps_and_walls` reads.
-///
-/// The row states today's truth on both sides: every wall holds every
-/// member, exact `u_ref`s, and normals at least
-/// [`TILTED_VECTOR_WALL_WIDTH`] wide. It goes red when the arm stores
-/// the truth on a tilted plane, and that is its purpose: re-cut it then
-/// to exact walls.
-const TILTED_VECTOR_WALL_WIDTH: f64 = 0.05;
-
+/// **Off `SketchPlane::xy()` a slab along a boxed vector normal to its
+/// sketch stores exact walls.** On the [`tilted`] plane, along
+/// `n · [0.95, 1.05]`, the vector's sketch coordinates `v · u` and
+/// `v · v` are products of the boxed rise with frame components that
+/// cancel in the expression and not in the value (an enclosure of zero
+/// about 0.07 wide), so the door spells a coordinate its expression
+/// proves zero as zero, and every wall is the sketch frame turned:
+/// exact, and holding every member's.
 #[test]
-fn a_slab_along_a_boxed_vector_normal_to_a_tilted_plane_stores_wide_walls() {
+fn a_slab_along_a_boxed_vector_normal_to_a_tilted_plane_stores_exact_walls() {
     let (lo, hi) = (0.95, 1.05);
     let builds: Vec<Extruded<f64>> = members(lo, hi)
         .iter()
@@ -1164,53 +1153,62 @@ fn a_slab_along_a_boxed_vector_normal_to_a_tilted_plane_stores_wide_walls() {
             Vec3::new(lit(0.0), lit(0.0), boxed(0x9f1, lo, hi)),
         )
         .expect("a boxed vector normal to the tilted plane extrudes");
-        let mut widest = 0.0_f64;
         for (l, walls) in slab.walls.iter().enumerate() {
             for (i, wall) in walls.iter().enumerate() {
                 let what = format!("tilted loop {l} wall {i}");
-                let [n, u, _] = wall_and_strut(&slab.body, wall);
+                let [n, u, strut] = wall_and_strut(&slab.body, wall);
+                assert_exact_unit(&format!("{what} normal"), n);
                 assert_exact_unit(&format!("{what} u_ref"), u);
+                assert_exact_unit(&format!("{what} strut"), strut);
                 for m in &builds {
-                    let [mn, mu, _] = wall_and_strut(&m.body, &m.walls[l][i]);
+                    let [mn, mu, ms] = wall_and_strut(&m.body, &m.walls[l][i]);
                     assert_holds(&format!("{what} normal"), n, mn);
                     assert_holds(&format!("{what} u_ref"), u, mu);
+                    assert_holds(&format!("{what} strut"), strut, ms);
                 }
-                widest = widest.max(width(n.x)).max(width(n.y)).max(width(n.z));
             }
         }
-        assert!(
-            widest >= TILTED_VECTOR_WALL_WIDTH,
-            "the widest wall normal is {widest:e}: today's truth on a tilted plane"
-        );
     });
 }
 
-/// **Off `SketchPlane::xy()` a leaning vector over a boxed rise does not
-/// build**: on the [`tilted`] plane, `(ε/2, 0, [0.95, 1.05])` in sketch
-/// coordinates is refused at `extrusion_obliquity`, whose enclosure of
-/// the in-plane part reaches the same uncancelled products (measured:
-/// `[5e-10, 3.6e-2]`), though every member builds at `f64`. Today's
-/// truth, as the row above: it goes red when the gate reads the in-plane
-/// part on a tilted plane as it does on `xy`.
+/// **Off `SketchPlane::xy()` a leaning vector over a boxed rise builds
+/// and stores its tilt and no more**: on the [`tilted`] plane,
+/// `(ε/2, 0, [0.95, 1.05])` in sketch coordinates passes the obliquity
+/// gate (the uncancelled product in `v · v` is proved zero and spelled
+/// so), every wall's `u_ref` is exact, and every wall's normal and strut
+/// hold every member's within [`SLACK`] of the members' spread.
 #[test]
-fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_refuses_at_the_obliquity_gate() {
+fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_more() {
     let (lo, hi) = (0.95, 1.05);
     let lean = 0.5 * tol().eps();
-    for z in members(lo, hi) {
-        skew_along(tilted(), false, Vec3::new(lean, 0.0, z)).expect("every member builds");
-    }
+    let builds: Vec<Extruded<f64>> = members(lo, hi)
+        .iter()
+        .map(|&z| skew_along(tilted(), false, Vec3::new(lean, 0.0, z)).expect("a member builds"))
+        .collect();
     in_session(|| {
-        let refused = skew_along(
+        let slab = skew_along(
             tilted::<S>(),
             false,
             Vec3::new(lit(lean), lit(0.0), boxed(0x9f2, lo, hi)),
         )
-        .expect_err("today the box is refused");
-        assert!(
-            matches!(refused, ExtrudeError::ExtrusionEscalated { ref source }
-                if source.predicate == Some("extrusion_obliquity")),
-            "{refused:?}"
-        );
+        .expect("the box builds");
+        for (l, walls) in slab.walls.iter().enumerate() {
+            for (i, wall) in walls.iter().enumerate() {
+                let what = format!("tilted leaning loop {l} wall {i}");
+                let [n, u, strut] = wall_and_strut(&slab.body, wall);
+                let of: Vec<[Vec3<f64>; 3]> = builds
+                    .iter()
+                    .map(|m| wall_and_strut(&m.body, &m.walls[l][i]))
+                    .collect();
+                let pick = |j: usize| -> Vec<Vec3<f64>> { of.iter().map(|m| m[j]).collect() };
+                assert_exact_unit(&format!("{what} u_ref"), u);
+                for m in pick(1) {
+                    assert_holds(&format!("{what} u_ref"), u, m);
+                }
+                assert_encloses(&format!("{what} normal"), n, &pick(0), (0.0, 0.0));
+                assert_encloses(&format!("{what} strut"), strut, &pick(2), (0.0, 0.0));
+            }
+        }
     });
 }
 
