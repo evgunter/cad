@@ -515,3 +515,273 @@ fn a_window_past_the_charts_cells_holds_back_what_no_tile_covers() {
         tiling.uncovered
     );
 }
+
+/// **The floor's element is the level its hold-back was taken at.** The
+/// unit square over a tile of nine tenths reading an element of `0.5`
+/// and a tenth reading `1`. The floor at `t = 0.5` holds nothing back:
+/// `0.5·1`. The floor at `t = 1` holds back the nine tenths: `1·0.1`.
+/// The first is taken, a margin of `2·0.5/4 = 0.25`: thin at a band of
+/// `0.3` to `0.35`, a side at `0.2` to `0.22`.
+///
+/// *Breaks if* the largest element is read with another level's
+/// hold-back (`2·1·1/4 = 0.5`, a side at `0.3`).
+#[test]
+fn a_floor_reads_the_element_its_hold_back_was_taken_at() {
+    let band = |zero, escalate| geom_core::Band::new(zero, escalate).unwrap();
+    let read = |band| {
+        super::chart_winding(
+            polygon::<f64>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]),
+            super::Tiling::of_tiles(vec![tile(0.9, 0.5), tile(0.1, 1.0)]),
+            band,
+        )
+    };
+    assert_eq!(read(band(0.2, 0.22)), Ok(Sign::Positive));
+    assert_eq!(read(band(0.3, 0.35)), Err(ChartSideUnread::Thin));
+}
+
+/// **A tile held back from the area still bounds the boundary's
+/// speed.** The unit square over three quarters of an isometric chart
+/// and a quarter whose element reads `0.01` and whose speeds reach `10`
+/// either way. The boundary may run through the quarter, so its metric
+/// length is at most `10·2 + 10·2 = 40`, and the margin is
+/// `2·1·(1 ± 0.25)/40`, under `0.0625`: thin at a band of `0.1` to
+/// `0.12`.
+///
+/// *Breaks if* the speeds are read over the tiles the floor keeps alone
+/// (a length of `4`, a margin of `0.375`, a side at `0.1`).
+#[test]
+fn a_tile_held_back_from_the_area_still_bounds_the_boundarys_speed() {
+    let band = |zero, escalate| geom_core::Band::new(zero, escalate).unwrap();
+    let fast = super::Tile {
+        sup: [10.0, 10.0],
+        ..tile(0.25, 0.01)
+    };
+    let read = |band| {
+        super::chart_winding(
+            polygon::<f64>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]),
+            super::Tiling::of_tiles(vec![tile(0.75, 1.0), fast]),
+            band,
+        )
+    };
+    assert_eq!(read(band(0.1, 0.12)), Err(ChartSideUnread::Thin));
+    assert_eq!(read(band(0.005, 0.006)), Ok(Sign::Positive));
+}
+
+/// The cells of `chart` at `Interval`, each control coordinate widened
+/// by `pad` either way and each weight the point it is.
+fn widened_cells(chart: &geom::NurbsSurface<f64>, pad: f64) -> Vec<super::Patch<Interval>> {
+    let wide = |x: f64| Interval::from_bounds(x - pad, x + pad);
+    super::bezier_cells(chart)
+        .unwrap()
+        .into_iter()
+        .map(|cell| super::Patch {
+            rect: cell.rect,
+            pu: cell.pu,
+            pv: cell.pv,
+            net: cell
+                .net
+                .iter()
+                .map(|h| [wide(h[0]), wide(h[1]), wide(h[2]), Interval::from_f64(h[3])])
+                .collect(),
+            centre: geom_core::Vec3::new(
+                Interval::from_f64(cell.centre.x),
+                Interval::from_f64(cell.centre.y),
+                Interval::from_f64(cell.centre.z),
+            ),
+        })
+        .collect()
+}
+
+/// **At an enclosure scalar a tile reads its element's floor and its
+/// speeds' ceilings.** The flat unit square as a bilinear chart whose
+/// control coordinates are each held `0.01` wide either way: every
+/// surface in the enclosure has its own area element and speeds, and the
+/// tile's brackets hold them all. The loop is the unit square, so the
+/// margin is `element / (sup_u + sup_v)`: the least any of those
+/// surfaces reads is the bracket's floor over its ceilings. The band is
+/// set between that and the nearer of the two readings that take one
+/// bracket at its other end, so the face is thin there.
+///
+/// *Breaks if* the element is read at its bracket's top, or a speed at
+/// its bracket's floor: either margin is past the band's zero.
+#[test]
+fn an_enclosures_tile_reads_its_elements_floor_and_its_speeds_ceilings() {
+    use geom_core::spline::KnotVector;
+    use geom_core::spline::SpanLocate;
+    let k = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control = [[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]]
+        .map(|[x, y]| geom_core::Point3::new(x, y, 0.0))
+        .to_vec();
+    let flat = geom::NurbsSurface::new(k(), k(), control, vec![1.0; 4]).unwrap();
+    let cells = widened_cells(&flat, 0.01);
+    let window = super::Rect {
+        u: (0.0, 1.0),
+        v: (0.0, 1.0),
+    };
+    let inf = geom_brep::chart_stretch_inf(&cells[0].surface().unwrap());
+    let bracket = |x: Interval| x.structure_bracket().unwrap();
+    let ((e_lo, e_hi), (u_lo, u_hi), (v_lo, v_hi)) = (
+        bracket(inf.area_inf),
+        bracket(inf.sup_u),
+        bracket(inf.sup_v),
+    );
+    assert!(
+        e_lo > 0.0 && e_hi > 1.1 * e_lo && u_hi > 1.02 * u_lo && v_hi > 1.02 * v_lo,
+        "the brackets are wide: {e_lo} {e_hi}, {u_lo} {u_hi}, {v_lo} {v_hi}"
+    );
+    let honest = e_lo / (u_hi + v_hi);
+    let other = (e_hi / (u_hi + v_hi)).min(e_lo / (u_lo + v_lo));
+    let zero = (honest * other).sqrt();
+    let square =
+        || -> Vec<Piece<Interval>> { polygon(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]) };
+    let read = |zero: f64| {
+        super::chart_winding(
+            square(),
+            super::Tiling::of(&cells, window).unwrap(),
+            geom_core::Band::new(zero, zero * 1.0001).unwrap(),
+        )
+    };
+    assert_eq!(read(zero), Err(ChartSideUnread::Thin), "at {zero}");
+    assert_eq!(read(honest * 0.9), Ok(Sign::Positive), "under {honest}");
+}
+
+/// **Window no tile covers is held back at an enclosure scalar too.**
+/// The unit square at `Interval` over three quarters of an isometric
+/// chart and a quarter of window no tile covers: the margin is
+/// `[0.375, 0.625]`, undecided at a band of `0.4` to `0.45`.
+///
+/// *Breaks if* the uncovered area is held back at `f64` alone (a margin
+/// of `0.5`, a side at `0.4`).
+#[test]
+fn window_no_tile_covers_is_held_back_at_an_enclosure_scalar() {
+    let tiling = super::Tiling::<Interval> {
+        uncovered: 0.25,
+        ..super::Tiling::of_tiles(vec![tile(0.75, 1.0)])
+    };
+    let square = polygon::<Interval>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]);
+    assert_eq!(
+        super::chart_winding(square, tiling, geom_core::Band::new(0.4, 0.45).unwrap()),
+        Err(ChartSideUnread::Undecided)
+    );
+}
+
+/// **A wall of one cell with a collapsed side reads its side off its
+/// quartered tiles.** A biquadratic triangle patch, its `u = 0` row one
+/// point: the one tile the cell is reads no positive area element (it
+/// holds the apex), so the side is read where the ladder has quartered
+/// it and only the tiles along the collapsed side are held back. The
+/// loop is the whole chart, counterclockwise.
+///
+/// *Breaks if* no tile is quartered, or a tile whose element is not
+/// shown positive is filed as read: the wall reads no lever.
+#[test]
+fn a_one_cell_wall_with_a_collapsed_side_reads_its_side_off_its_quartered_tiles() {
+    use geom_core::spline::KnotVector;
+    let k = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let control = [
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0],
+        [0.5, -0.25, 0.3],
+        [0.5, 0.0, 0.5],
+        [0.5, 0.25, 0.3],
+        [1.0, -0.5, 0.0],
+        [1.0, 0.0, 0.2],
+        [1.0, 0.5, 0.0],
+    ]
+    .map(|[x, y, z]| geom_core::Point3::new(x, y, z))
+    .to_vec();
+    let wall = geom::NurbsSurface::new(k(), k(), control, vec![1.0; 9]).unwrap();
+    let cells = super::bezier_cells(&wall).unwrap();
+    let window = super::Rect {
+        u: (0.0, 1.0),
+        v: (0.0, 1.0),
+    };
+    let tiling = || super::Tiling::of(&cells, window).unwrap();
+    assert!(
+        tiling().read.is_empty() && tiling().unread.len() == 1,
+        "the one tile holds the apex"
+    );
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+    let square = || polygon::<f64>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]);
+    assert_eq!(
+        super::chart_winding(square(), tiling(), band),
+        Ok(Sign::Positive)
+    );
+    assert_eq!(
+        super::chart_winding(reversed(square()), tiling(), band),
+        Ok(Sign::Negative)
+    );
+}
+
+/// **A window past a closed chart's seam reads no speed where no tile
+/// is.** A tube closed along `u` (its first and last control rows one
+/// row), ten cells: over `u` in `[0, 0.3]` it runs a thousand metres out
+/// and back at a `v` speed of a millionth, and over the rest it rings
+/// round at a `v` speed of one. The loop is the rectangle
+/// `[0.4, 1.3] x [0, 1]`, a period past the seam as a lift holds it. Its
+/// tiles are the cells under `[0.4, 1]`; the window past the seam,
+/// `[1, 1.3]`, is the chart over `[0, 0.3]`, where the boundary runs four
+/// thousand metres. The region's metric area is `1.91` and its boundary
+/// `4007` (quadrature over the wrapped window), a mean width of
+/// `9.5·10⁻⁴`: at a band of `0.01` the face is thinner than the band and
+/// reads no side.
+///
+/// *Breaks if* the boundary's speed is bounded over the tiles alone
+/// (`|S_u| ≤ 11` there, against `2·10⁴` past the seam): the reading
+/// decides a side up to a band of `0.076`.
+#[test]
+#[ignore = "red at PR 9698's head 891a4f3e68: the speeds are read over the tiles alone, so the \
+            boundary past a closed chart's seam is bounded by no speed and the face reads \
+            `Positive` at a band ten times its width. \
+            Run: cargo nextest run -p topo --run-ignored only -E \
+            'test(=spline_trim::area_rows::a_window_past_a_closed_charts_seam_reads_no_width_its_boundary_does_not_have)'"]
+fn a_window_past_a_closed_charts_seam_reads_no_width_its_boundary_does_not_have() {
+    use geom_core::spline::KnotVector;
+    let ring = [
+        [0.0, 0.0],
+        [1000.0, 0.0],
+        [1000.0, 0.01],
+        [0.0, 0.01],
+        [-0.3, 0.1],
+        [-0.6, 0.3],
+        [-0.6, 0.6],
+        [-0.3, 0.8],
+        [0.3, 0.8],
+        [0.6, 0.5],
+        [0.4, 0.1],
+        [0.0, 0.0],
+    ];
+    let rise = [
+        1e-6, 1e-6, 1e-6, 1e-6, 1e-6, 1.0, 1.0, 1.0, 1.0, 1.0, 1e-6, 1e-6,
+    ];
+    let control: Vec<_> = (0..12)
+        .flat_map(|i| {
+            [0.0, rise[i]].map(move |z| geom_core::Point3::new(ring[i][0], ring[i][1], z))
+        })
+        .collect();
+    let mut ku = vec![0.0; 3];
+    ku.extend((1..10).map(|i| f64::from(i) / 10.0));
+    ku.extend([1.0; 3]);
+    let tube = geom::NurbsSurface::new(
+        KnotVector::clamped(ku, 2).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        control,
+        vec![1.0; 24],
+    )
+    .unwrap();
+    let cells = super::bezier_cells(&tube).unwrap();
+    let window = super::Rect {
+        u: (0.4, 1.3),
+        v: (0.0, 1.0),
+    };
+    let read = super::chart_winding(
+        polygon::<f64>(&[[0.4, 0.0], [1.3, 0.0], [1.3, 1.0], [0.4, 1.0]]),
+        super::Tiling::of(&cells, window).unwrap(),
+        geom_core::Band::new(0.01, 0.0101).unwrap(),
+    );
+    assert!(
+        !matches!(read, Ok(Sign::Positive | Sign::Negative)),
+        "a face a tenth of the band wide reads a side: {read:?}"
+    );
+}
