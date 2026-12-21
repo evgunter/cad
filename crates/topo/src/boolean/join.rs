@@ -184,6 +184,41 @@ use geom_core::Tol;
 use geom_core::ladder::{Climb, FreeOf, Rung, Undecided, argmin_decided, climb_agreeing};
 use geom_core::scalar_map::MapScalar as _;
 
+// REVIEW PROBE (not for merge): a runtime mutant switch read by the probe rows.
+#[cfg(test)]
+thread_local! {
+    static PROBE_MUTANT: core::cell::Cell<u8> = const { core::cell::Cell::new(0) };
+}
+fn probe_mutant(n: u8) -> bool {
+    #[cfg(test)]
+    {
+        PROBE_MUTANT.with(|m| m.get() == n)
+    }
+    #[cfg(not(test))]
+    {
+        let _ = n;
+        false
+    }
+}
+#[cfg(test)]
+fn probe_run(rows: &[(&str, fn())], mutants: &[u8]) -> String {
+    let mut out = String::new();
+    for &m in mutants {
+        for (name, row) in rows {
+            PROBE_MUTANT.with(|c| c.set(m));
+            let red = std::panic::catch_unwind(*row).is_err();
+            PROBE_MUTANT.with(|c| c.set(0));
+            let line = format!(
+                "PROBE T5 mutant {m} {name}: {}\n",
+                if red { "RED" } else { "green" }
+            );
+            eprint!("{line}");
+            out.push_str(&line);
+        }
+    }
+    out
+}
+
 /// The K funnel name of a germ plane's normal-length decision: the
 /// boolean reads a plane carrier's normal into the section lanes, and
 /// decides its length there because the carrier's unit length is an
@@ -2012,14 +2047,14 @@ fn along_sign<T: Decide>(
     };
     match (cand.ahead, best.ahead) {
         (Ahead::Foot(c), Ahead::Foot(b)) => {
-            if !one_site(c.site, b.site)? {
+            if !probe_mutant(6) && !one_site(c.site, b.site)? {
                 let floor = c.speed.between(b.at, c.at);
                 let ahead = Margin::metered(c.travel - b.travel, floor);
                 return decide("bool_join_foot_travel", ahead, band).map_err(join_escalate);
             }
         }
         (Ahead::Line(c), Ahead::Line(b)) => {
-            if !one_site(c.site, b.site)? {
+            if !probe_mutant(3) && !one_site(c.site, b.site)? {
                 let ahead = Margin::of(c.travel - b.travel);
                 return decide("bool_join_line_travel", ahead, band).map_err(join_escalate);
             }
@@ -3902,7 +3937,7 @@ fn foot_travel<T: Decide>(
     let ahead = Margin::metered(forward, speed.between(t1, t2));
     let travel = match decide("bool_join_foot_ahead", ahead, band).map_err(join_escalate)? {
         Sign::Positive => forward,
-        Sign::Negative if component.closed() => forward + (hi - lo),
+        Sign::Negative if component.closed() && !probe_mutant(4) => forward + (hi - lo),
         Sign::Negative => return Ok(Faced::Apart),
         Sign::Zero => {
             return Err(BooleanError::JoinDesync {
@@ -3974,7 +4009,12 @@ fn edge_foot_of<T: crate::props::AtRestPolicy>(
         ));
     };
     let tangent = carrier.carrier.ders1(t).1;
-    let heading = Margin::of(dir.dot(tangent.map(Real::without_tangent)));
+    let probe_tv = tangent.map(Real::without_tangent);
+    let heading = if probe_mutant(5) {
+        Margin::of(dir.dot(probe_tv) / probe_tv.norm())
+    } else {
+        Margin::of(dir.dot(probe_tv))
+    };
     let up = match decide("bool_join_edge_heading", heading, band) {
         Ok(Sign::Positive) => true,
         Ok(Sign::Negative) => false,
@@ -3985,6 +4025,7 @@ fn edge_foot_of<T: crate::props::AtRestPolicy>(
         }
         Err(diag) => return Err(FootRefusal::Heading(diag)),
     };
+    let up = up != probe_mutant(1);
     Ok(GermFoot {
         foot: geom_brep::SiteFoot {
             component: 0,
@@ -4059,7 +4100,11 @@ fn straight_facing<T: Decide>(
             == Sign::Positive;
     Ok(if faces {
         Faced::Line(OnLine {
-            travel: g1.dir.dot((p2 - p1).map(Real::without_tangent)),
+            travel: if probe_mutant(2) {
+                chord.norm()
+            } else {
+                g1.dir.dot((p2 - p1).map(Real::without_tangent))
+            },
             site: p2,
         })
     } else {
@@ -6269,6 +6314,305 @@ mod edge_foot_rows {
             );
         }
     }
+
+    // ---- REVIEW PROBES (not for merge) ----
+
+    fn probe_short(s: String) -> String {
+        s.chars().take(260).collect()
+    }
+
+    fn probe_ellipse(a: f64, b: f64, pl: Placed) -> Option<EdgeLoop<f64>> {
+        let size = |s: f64| geom_core::Size::fixture(s);
+        let curve = geom::Curve3::ellipse(
+            pl.point(Point3::origin()),
+            pl.vec(Vec3::unit_z()),
+            size(a),
+            size(b),
+            pl.vec(Vec3::unit_x()),
+        )
+        .ok()?;
+        Some(EdgeLoop {
+            carrier: geom_brep::CarriedComponent::closed_loop(&curve, [false, false])?,
+        })
+    }
+
+    fn probe_at(a: f64, b: f64, t: f64, off: f64, pl: Placed) -> (Point3<f64>, Vec3<f64>) {
+        let tangent = Vec3::new(-a * t.sin(), b * t.cos(), 0.0);
+        let tangent = tangent * (1.0 / tangent.norm());
+        let normal = Vec3::new(tangent.y, -tangent.x, 0.0);
+        let p = Point3::new(a * t.cos(), b * t.sin(), 0.0) + normal * off;
+        (pl.point(p), pl.vec(tangent))
+    }
+
+    fn probe_partner(
+        edge: &EdgeLoop<f64>,
+        (gp, gd): Germ<f64>,
+        (sp, sd): Germ<f64>,
+        band: Band,
+    ) -> Result<PartnerDistance<f64>, String> {
+        let g = edge_foot_of(&edge.carrier, (gd, gp), band)
+            .map_err(|e| probe_short(format!("germ foot: {e:?}")))?;
+        let s = edge_foot_of(&edge.carrier, (sd, sp), band)
+            .map_err(|e| probe_short(format!("site foot: {e:?}")))?;
+        if g.up == s.up {
+            return Err("same way".to_string());
+        }
+        match foot_travel(&edge.carrier, ((g.foot.t, g.up), (s.foot.t, sp)), band) {
+            Ok(Faced::Along(along)) => Ok(PartnerDistance {
+                chord: (sp - gp).norm(),
+                ahead: Ahead::Foot(along),
+            }),
+            Ok(_) => Err("apart".to_string()),
+            Err(e) => Err(probe_short(format!("travel: {e:?}"))),
+        }
+    }
+
+    fn probe_show(p: &Result<PartnerDistance<f64>, String>) -> String {
+        match p {
+            Ok(pd) => match pd.ahead {
+                Ahead::Foot(a) => format!(
+                    "travel={:.17e} at={:.17e} chord={:e}",
+                    a.travel, a.at, pd.chord
+                ),
+                Ahead::Line(_) => "line".to_string(),
+            },
+            Err(e) => format!("Err {e}"),
+        }
+    }
+
+    #[test]
+    fn probe_t1_thin_ellipse_heading() {
+        let mut out = String::new();
+        for (bname, b) in [
+            ("witness", band()),
+            ("1e-6", Band::new(1e-6, 1e-5).unwrap()),
+        ] {
+            out.push_str(&format!(
+                "PROBE T1 band {bname}: zero={:e} escalate={:e}\n",
+                b.zero(),
+                b.escalate()
+            ));
+            for pl in placements() {
+                for (a, s) in [
+                    (1.0, 1e-1),
+                    (1.0, 1e-2),
+                    (1.0, 1e-3),
+                    (1.0, 1e-4),
+                    (1.0, 1e-5),
+                    (1.0, 1e-6),
+                    (1.0, 1e-7),
+                    (1.0, 1e-8),
+                    (1e3, 1.0),
+                    (1e5, 1.0),
+                ] {
+                    let Some(edge) = probe_ellipse(a, s, pl) else {
+                        out.push_str(&format!(
+                            "PROBE T1 band={bname} pl={pl:?} a={a:e} b={s:e}: no ellipse\n"
+                        ));
+                        continue;
+                    };
+                    for t in [0.0, 1e-3, FRAC_PI_4, FRAC_PI_2, PI] {
+                        let (p, d) = probe_at(a, s, t, 0.0, pl);
+                        let brief = match edge_foot_of(&edge.carrier, (d, p), b) {
+                            Ok(g) => format!("Ok up={} t={:e}", g.up, g.foot.t),
+                            Err(e) => probe_short(format!("Err {e:?}")),
+                        };
+                        out.push_str(&format!(
+                            "PROBE T1 band={bname} pl={pl:?} a={a:e} b={s:e} t={t:e}: {brief}\n"
+                        ));
+                    }
+                }
+            }
+        }
+        panic!("\n{out}");
+    }
+
+    #[test]
+    fn probe_t2_seam() {
+        let mut out = String::new();
+        let b = band();
+        for pl in placements() {
+            for k in [10.0, 1.0001, 60.0] {
+                let edge = ellipse::<f64>(k, pl);
+                let edge_i = ellipse::<geom_core::Interval>(k, pl);
+                for t in [
+                    0.0,
+                    1e-15,
+                    -1e-15,
+                    1e-12,
+                    -1e-12,
+                    arc(k, 0.0, 3.0),
+                    -arc(k, 0.0, 3.0),
+                ] {
+                    for off in [0.0, 0.9 * b.zero(), -0.9 * b.zero()] {
+                        let (p, d) = at(k, t, off, pl);
+                        let brief = match edge_foot_of(&edge.carrier, (d, p), b) {
+                            Ok(g) => format!("Ok up={} t={:.17e}", g.up, g.foot.t),
+                            Err(e) => probe_short(format!("Err {e:?}")),
+                        };
+                        let (pi, di) = lift::<geom_core::Interval>((p, d));
+                        let brief_i = match edge_foot_of(&edge_i.carrier, (di, pi), b) {
+                            Ok(g) => probe_short(format!("Ok up={} t={:?}", g.up, g.foot.t)),
+                            Err(e) => probe_short(format!("Err {e:?}")),
+                        };
+                        out.push_str(&format!(
+                            "PROBE T2 foot pl={pl:?} k={k} t={t:e} off={off:e}: f64 {brief} | interval {brief_i}\n"
+                        ));
+                    }
+                }
+                // A germ at 0.3 leaving clockwise, its partners either side of the seam.
+                let (gp, gd) = at(k, 0.3, 0.0, pl);
+                let ts = [
+                    arc(k, 0.0, 12.0),
+                    0.0,
+                    -arc(k, 0.0, 12.0),
+                    -arc(k, 0.0, 40.0),
+                ];
+                let ps: Vec<_> = ts
+                    .iter()
+                    .map(|&t| probe_partner(&edge, (gp, -gd), at(k, t, 0.0, pl), b))
+                    .collect();
+                for (i, p) in ps.iter().enumerate() {
+                    out.push_str(&format!(
+                        "PROBE T2 cw pl={pl:?} k={k} partner {i} t={:e}: {}\n",
+                        ts[i],
+                        probe_show(p)
+                    ));
+                }
+                for i in 0..ps.len() - 1 {
+                    if let (Ok(x), Ok(y)) = (&ps[i], &ps[i + 1]) {
+                        out.push_str(&probe_short(format!(
+                            "PROBE T2 cw pl={pl:?} k={k} order {i} vs {}: {:?}",
+                            i + 1,
+                            along_sign(*x, *y, b)
+                        )));
+                        out.push('\n');
+                    }
+                }
+                // A germ just below the seam leaving counter-clockwise, across it.
+                let (gp, gd) = at(k, -arc(k, 0.0, 3.0), 0.0, pl);
+                let ts = [0.2, 0.2 + arc(k, 0.2, 24.0)];
+                let ps: Vec<_> = ts
+                    .iter()
+                    .map(|&t| {
+                        let (sp, sd) = at(k, t, 0.0, pl);
+                        probe_partner(&edge, (gp, gd), (sp, -sd), b)
+                    })
+                    .collect();
+                for (i, p) in ps.iter().enumerate() {
+                    out.push_str(&format!(
+                        "PROBE T2 ccw pl={pl:?} k={k} partner {i} t={:e}: {}\n",
+                        ts[i],
+                        probe_show(p)
+                    ));
+                }
+                if let (Ok(x), Ok(y)) = (&ps[0], &ps[1]) {
+                    out.push_str(&probe_short(format!(
+                        "PROBE T2 ccw pl={pl:?} k={k} order 0 vs 1: {:?}",
+                        along_sign(*x, *y, b)
+                    )));
+                    out.push('\n');
+                }
+            }
+        }
+        panic!("\n{out}");
+    }
+
+    #[test]
+    fn probe_t3_offset_and_antipode() {
+        let mut out = String::new();
+        let b = band();
+        let z = b.zero();
+        let mut worst_foot = 0.0f64;
+        let mut worst_anti = 0.0f64;
+        for pl in placements() {
+            let c = pl.point(Point3::origin());
+            for k in [1.5, 10.0, 60.0, 1e3, 1e4] {
+                let Some(edge) = probe_ellipse(k, 1.0, pl) else {
+                    out.push_str(&format!("PROBE T3 pl={pl:?} k={k}: no ellipse\n"));
+                    continue;
+                };
+                let half = (edge.carrier.span.1 - edge.carrier.span.0) / 2.0;
+                for t in [0.0, 1e-3, -FRAC_PI_4, FRAC_PI_2, 3.0] {
+                    let speed = (k * k * t.sin().powi(2) + t.cos().powi(2)).sqrt();
+                    let (p0, d0) = probe_at(k, 1.0, t, 0.0, pl);
+                    let base = match edge_foot_of(&edge.carrier, (d0, p0), b) {
+                        Ok(base) => base,
+                        Err(e) => {
+                            out.push_str(&probe_short(format!(
+                                "PROBE T3 pl={pl:?} k={k} t={t:e} base: Err {e:?}"
+                            )));
+                            out.push('\n');
+                            continue;
+                        }
+                    };
+                    for off in [
+                        0.0,
+                        0.9 * z,
+                        -0.9 * z,
+                        0.99 * z,
+                        -0.99 * z,
+                        1.5 * z,
+                        0.5 * (z + b.escalate()),
+                        1.01 * b.escalate(),
+                        -1.01 * b.escalate(),
+                    ] {
+                        let (p, d) = probe_at(k, 1.0, t, off, pl);
+                        match edge_foot_of(&edge.carrier, (d, p), b) {
+                            Ok(g) => {
+                                let moved = (g.foot.t - base.foot.t) * speed / z;
+                                let anti = edge.carrier.carrier.eval(g.foot.t + half);
+                                let old = c + (c - p);
+                                let diff = (anti - old).norm() / z;
+                                if off.abs() <= z {
+                                    worst_foot = worst_foot.max(moved.abs());
+                                    worst_anti = worst_anti.max(diff);
+                                }
+                                out.push_str(&format!(
+                                    "PROBE T3 pl={pl:?} k={k} t={t:e} off={:.3}z: foot moved {moved:e} zeros along; antipode differs from c+(c-p) by {diff:e} zeros\n",
+                                    off / z
+                                ));
+                            }
+                            Err(e) => {
+                                out.push_str(&probe_short(format!(
+                                    "PROBE T3 pl={pl:?} k={k} t={t:e} off={:.3}z: Err {e:?}",
+                                    off / z
+                                )));
+                                out.push('\n');
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        out.push_str(&format!(
+            "PROBE T3 SUMMARY worst foot move (|off|<=zero) {worst_foot:e} zeros; worst antipode difference {worst_anti:e} zeros\n"
+        ));
+        panic!("\n{out}");
+    }
+
+    #[test]
+    fn probe_t5_mutants() {
+        let rows: [(&str, fn()); 4] = [
+            (
+                "edge_foot_rows::the_partner_nearer_along_the_conic_is_taken_where_the_chord_says_the_other",
+                the_partner_nearer_along_the_conic_is_taken_where_the_chord_says_the_other,
+            ),
+            (
+                "edge_foot_rows::a_site_moved_across_the_conic_keeps_its_order",
+                a_site_moved_across_the_conic_keeps_its_order,
+            ),
+            (
+                "edge_foot_rows::a_partner_past_the_half_turn_is_ordered_by_its_travel",
+                a_partner_past_the_half_turn_is_ordered_by_its_travel,
+            ),
+            (
+                "edge_foot_rows::a_heading_across_the_conic_refuses_and_a_site_off_it_desyncs",
+                a_heading_across_the_conic_refuses_and_a_site_off_it_desyncs,
+            ),
+        ];
+        panic!("\n{}", super::probe_run(&rows, &[0, 1, 4, 5, 6]));
+    }
 }
 
 /// **The join's self-check refuses as the kernel's own**, at its site:
@@ -7583,6 +7927,88 @@ mod first_pair_rows {
             first_round
         );
     }
+
+    /// REVIEW PROBE: main's order among pairs, the half-turn then the chord.
+    fn probe_main_pick(
+        own: BTreeMap<Slot, Met<f64>>,
+    ) -> Result<Option<(Slot, Slot)>, BooleanError> {
+        let key = |m: &Met<f64>| {
+            let behind = match m.1.ahead {
+                Ahead::Foot(a) => a.travel > core::f64::consts::PI,
+                Ahead::Line(_) => false,
+            };
+            (behind, m.1.chord)
+        };
+        let mut mets: Vec<Met<f64>> = own.into_values().collect();
+        mets.sort_by_key(|&(at, ..)| at);
+        let mut best: Option<Met<f64>> = None;
+        for m in mets {
+            best = Some(match best {
+                Some(b) if key(&b) <= key(&m) => b,
+                _ => m,
+            });
+        }
+        Ok(best.map(|(_, _, m)| m))
+    }
+
+    #[test]
+    fn probe_t6_pair_order() {
+        let band = Band::new(1e-6, 1e-5).unwrap();
+        let d = f64::to_radians;
+        let f1 = [
+            (d(10.0), true),
+            (d(-10.0), true),
+            (d(0.0), false),
+            (d(5.0), false),
+        ];
+        let f2 = [
+            (d(0.0), false),
+            (d(20.0), true),
+            (d(250.0), true),
+            (d(300.0), false),
+        ];
+        let mut out = String::new();
+        for (name, germs) in [("F1", &f1[..]), ("F2", &f2[..])] {
+            let head = conic_rounds(germs, band, |own| first_pair(own, band));
+            let rev = conic_rounds(germs, band, |own| last_pick(own, band));
+            let main = conic_rounds(germs, band, probe_main_pick);
+            out.push_str(&format!(
+                "PROBE T6 {name}: head {head:?}; head reversed {rev:?}; main-order {main:?}\n"
+            ));
+        }
+        panic!("\n{out}");
+    }
+
+    #[test]
+    fn probe_t5_mutants() {
+        let rows: [(&str, fn()); 6] = [
+            (
+                "first_pair_rows::a_mutual_pairs_two_entries_read_one_distance_or_desync",
+                a_mutual_pairs_two_entries_read_one_distance_or_desync,
+            ),
+            (
+                "first_pair_rows::a_round_not_all_mutual_with_one_nearest_pair_builds",
+                a_round_not_all_mutual_with_one_nearest_pair_builds,
+            ),
+            (
+                "first_pair_rows::an_in_band_order_is_free_exactly_where_the_round_is_all_mutual",
+                an_in_band_order_is_free_exactly_where_the_round_is_all_mutual,
+            ),
+            (
+                "first_pair_rows::a_tie_among_a_germs_partners_refuses_before_first_pair",
+                a_tie_among_a_germs_partners_refuses_before_first_pair,
+            ),
+            (
+                "first_pair_rows::a_tie_between_mutual_pairs_beside_a_non_mutual_germ_refuses",
+                a_tie_between_mutual_pairs_beside_a_non_mutual_germ_refuses,
+            ),
+            (
+                "first_pair_rows::an_all_mutual_rounds_matching_is_free_of_the_commit_order",
+                an_all_mutual_rounds_matching_is_free_of_the_commit_order,
+            ),
+        ];
+        panic!("\n{}", super::probe_run(&rows, &[0, 1, 4, 5, 6]));
+    }
 }
 
 /// **The Boolean's own decision for a join's reading of a section end**
@@ -7948,6 +8374,29 @@ mod foot_rows {
             FootSpeed::of(&back, (0.0, 1.0), band()).is_err(),
             "a floor that is not positive refuses"
         );
+    }
+
+    #[test]
+    fn probe_t5_mutants() {
+        let rows: [(&str, fn()); 4] = [
+            (
+                "foot_rows::the_straight_facing_test_hands_the_partners_foot_on_the_germs_line",
+                the_straight_facing_test_hands_the_partners_foot_on_the_germs_line,
+            ),
+            (
+                "foot_rows::a_straight_germs_partners_order_by_their_feet_on_its_line",
+                a_straight_germs_partners_order_by_their_feet_on_its_line,
+            ),
+            (
+                "foot_rows::a_foot_tie_is_closed_by_a_nearer_candidate_and_refuses_at_the_nearest",
+                a_foot_tie_is_closed_by_a_nearer_candidate_and_refuses_at_the_nearest,
+            ),
+            (
+                "foot_rows::a_floor_that_is_not_positive_meters_no_travel",
+                a_floor_that_is_not_positive_meters_no_travel,
+            ),
+        ];
+        panic!("\n{}", super::probe_run(&rows, &[0, 2, 3, 6]));
     }
 }
 
