@@ -1585,7 +1585,7 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
                         .map(|r| (SignReading::exact(r.volume, r.area), r.limit()))
                 })
             },
-            || rounding_bound(self.body, self.runs, T::anchor_place()),
+            || rounding_bound(self.body, self.runs),
             names,
             certified,
         )
@@ -1922,11 +1922,7 @@ pub(crate) fn certify_role<T: Decide>(
 /// a stated bound, not a certificate: a dual, whose lane holds no values,
 /// has none to give, and what this read certifies is only that the sums'
 /// sign is not within the rounding the model puts on them.
-fn rounding_bound<T: Decide>(
-    body: &Body<T>,
-    runs: &[FaceRun<T>],
-    place: Option<geom_brep::AnchorPlace<T>>,
-) -> Result<T, MassPropsError> {
+fn rounding_bound<T: Decide>(body: &Body<T>, runs: &[FaceRun<T>]) -> Result<T, MassPropsError> {
     let one_norm = |x: T, y: T, z: T| x.abs() + y.abs() + z.abs();
     let mut bound = T::zero();
     for run in runs {
@@ -1937,27 +1933,25 @@ fn rounding_bound<T: Decide>(
         let about = |p: Point3<T>| one_norm(p.x - c.x, p.y - c.y, p.z - c.z);
         // A plane is read through its record at its own anchor
         // (`[geom-brep.face-anchored.plane]`), so its spread is the
-        // face's own extent.
+        // face's own extent. A cylinder's axis origin is taken at the
+        // anchor's foot on the axis, the point the closed form slides it
+        // to; it is the anchor whole, read at no place of it. Every other
+        // anchor is the stored datum.
         let anchor = match surface {
             Surface::Plane { .. } => geom_brep::props::loops_anchor(&loops).map(|a| a.at()),
-            _ => {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "anchor_place: NOT admitted. The lever below reads the slid origin back as a point, a second place read whose number differs with the place (work/boxfinish/the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point.md)"
-                )]
-                let surface = match geom_brep::props::loops_anchor(&loops) {
-                    Some(anchor) => geom_brep::surface_anchored_at(surface, anchor.at(), place),
-                    None => surface.clone(),
-                };
-                match surface {
-                    Surface::Cylinder { frame, .. } => Some(frame.origin()),
-                    Surface::Cone { frame, .. } => Some(frame.origin()),
-                    Surface::Sphere { frame, .. }
-                    | Surface::Torus { frame, .. }
-                    | Surface::Spindle { frame, .. } => Some(frame.origin()),
-                    Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
-                }
-            }
+            Surface::Cylinder { frame, .. } => Some(match geom_brep::props::loops_anchor(&loops) {
+                Some(anchor) => geom_brep::anchored_at(
+                    frame.origin(),
+                    geom_brep::Forgets::Axis(frame.axis_unit()),
+                    anchor.at(),
+                ),
+                None => frame.origin(),
+            }),
+            Surface::Cone { frame, .. }
+            | Surface::Sphere { frame, .. }
+            | Surface::Torus { frame, .. }
+            | Surface::Spindle { frame, .. } => Some(frame.origin()),
+            Surface::Nurbs(_) | Surface::Approx(_) => None,
         };
         // One plus the face's edge count, kept in `T`.
         let mut terms = T::one();
@@ -10673,8 +10667,7 @@ mod face_list_door_tests {
             slide_plane_records(&mut body, slide);
             let runs = walked_runs(&body, tol);
             let volume = fold_runs(&runs).volume;
-            let bound =
-                rounding_bound(&body, &runs, <f64 as AtRestPolicy>::anchor_place()).unwrap();
+            let bound = rounding_bound(&body, &runs).unwrap();
             let polygons = shell_polygons(&body, lane, &runs).unwrap().unwrap();
             let exact = quad_lane::exact_record_volume(&polygons).unwrap();
             let miss = (volume - exact.lo()).max(exact.hi() - volume).max(0.0);
@@ -10695,15 +10688,54 @@ mod face_list_door_tests {
             slide_plane_records(&mut dual, slide);
             let runs = walked_runs(&dual, tol);
             let dual_volume = fold_runs(&runs).volume.value;
-            let dual_bound = rounding_bound(&dual, &runs, <D as AtRestPolicy>::anchor_place())
-                .unwrap()
-                .value;
+            let dual_bound = rounding_bound(&dual, &runs).unwrap().value;
             assert_eq!(
                 (dual_volume.to_bits(), dual_bound.to_bits()),
                 (volume.to_bits(), bound.to_bits()),
                 "slide {slide:e}: the dual walk reads the f64 walk's volume and bound"
             );
         }
+    }
+
+    /// **A cylinder's lever in the stated rounding is its anchor's foot on
+    /// the axis, read alike at `f64` and at a dual**: a seamed drum whose
+    /// cylinder record is slid `1e6` along its axis keeps its
+    /// [`rounding_bound`] to within the slide's rounding, where a lever
+    /// taken at the stored origin would grow it a millionfold; and the dual
+    /// walk's bound is the `f64` walk's bit for bit, slid or not.
+    #[test]
+    fn a_cylinder_records_origin_slid_along_its_axis_keeps_the_bound_at_f64_and_a_dual() {
+        type D = geom_core::Dual64;
+        let tol = Tol::witness();
+        fn slide_cylinders<T: AtRestPolicy>(body: &mut Body<T>, slide: f64) {
+            for (_, slot) in body.surfaces.iter_mut() {
+                if let Some(Surface::Cylinder { frame, .. }) = slot.plain_mut_for_tests() {
+                    *frame = frame.translated(frame.axis() * T::from_f64(slide));
+                }
+            }
+        }
+        let mut read = Vec::new();
+        for slide in [0.0, 1e6] {
+            let mut body = crate::test_support_fixtures::seamed_drum::<f64>(0.7, 1.3, tol);
+            let mut dual = crate::test_support_fixtures::seamed_drum::<D>(0.7, 1.3, tol);
+            slide_cylinders(&mut body, slide);
+            slide_cylinders(&mut dual, slide);
+            let bound = rounding_bound(&body, &walked_runs(&body, tol)).unwrap();
+            let dual_bound = rounding_bound(&dual, &walked_runs(&dual, tol))
+                .unwrap()
+                .value;
+            assert_eq!(
+                dual_bound.to_bits(),
+                bound.to_bits(),
+                "slide {slide:e}: the dual walk's bound {dual_bound:e} is the f64 walk's {bound:e}"
+            );
+            read.push(bound);
+        }
+        let (home, slid) = (read[0], read[1]);
+        assert!(
+            home > 0.0 && (slid - home).abs() <= 1e-6 * home,
+            "the cylinder record slid 1e6 along its axis moves the bound from {home:e} to {slid:e}"
+        );
     }
 
     /// **A reading of a face takes no datum its record's kind forgets**
@@ -10774,8 +10806,7 @@ mod face_list_door_tests {
                     slide_plane_records(&mut slid, far);
                     let runs = walked_runs(&slid, tol);
                     let volume = fold_runs(&runs).volume;
-                    let bound = rounding_bound(&slid, &runs, <f64 as AtRestPolicy>::anchor_place())
-                        .unwrap();
+                    let bound = rounding_bound(&slid, &runs).unwrap();
                     let lane = QuadLane::<f64>::certified();
                     let polygons = shell_polygons(&slid, lane, &runs).unwrap().unwrap();
                     let exact = quad_lane::exact_record_volume(&polygons).unwrap();
