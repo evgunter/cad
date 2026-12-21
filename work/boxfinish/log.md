@@ -5159,3 +5159,22 @@ Both sessions are archived.
 - All 12 TAKEN items are done. The outward shift now has one home, `shifted_out`, and leaves store their held rects.
 - Filed on PCERT: `a-spline-chart-short-and-far-from-zero-fails-pcurve-certification` (P3).
 - Delta read sent to -4.
+
+**2026-12-21 19:15Z — PR 9731: Opus FULL review in at APPROVE-WITH-FIXES, no MAJOR; fix pass out.**
+
+TAKEN:
+- **MINOR-1.** The aligned (`SameOriented`) gate has no row that can go red. Pin it, or state at the site why none can be built.
+- **MINOR-2.** A box wide only on its gap side over-refuses against main: MayOverlap, and validate aborts. The offset is read as a magnitude; read the sinking side instead.
+- **MINOR-3.** The slow-filter entries rest on dev-profile timings.
+- **MINOR-4.** The refusal text over a wide box names tolerance as the cause, not box width.
+- **NOTE-6.** Door 1's docs omit the wide-enclosure route.
+- **NOTE-7.** `one_carrier` and `confirm_face_pair` are the sweep's blind spot: fix, or file.
+- **NOTE-5, filed as a class.** ThinInBand's certificate holds to e + zero, not e. This predates the PR; the ratified README sentence is untouched.
+- **Style S1/S2.** "in band" names several sets: rename `within_band`.
+- **Style S3.** One home for `short_of_escalation`.
+- **Style S5.** Straddle ≠ members.
+
+ARGUED DOWN:
+- S4: the probe evidence goes through the `unread` reasons, which is adequate.
+
+Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta read.
