@@ -2592,7 +2592,9 @@ impl<T: Decide> EdgeLoop<T> {
     /// half a turn of it is that point), so no centre is read.
     pub(super) fn antipode(&self, t: T) -> Point3<T> {
         let (lo, hi) = self.carrier.span;
-        self.carrier.carrier.eval(t + (hi - lo) / (T::one() + T::one()))
+        self.carrier
+            .carrier
+            .eval(t + (hi - lo) / (T::one() + T::one()))
     }
 }
 
@@ -6346,9 +6348,8 @@ mod edge_foot_rows {
         let b = band();
         // A unit direction leaning off `normal` toward `along` by the
         // cosine `c`.
-        let lean = |along: Vec3<f64>, normal: Vec3<f64>, c: f64| {
-            along * c + normal * (1.0 - c * c).sqrt()
-        };
+        let lean =
+            |along: Vec3<f64>, normal: Vec3<f64>, c: f64| along * c + normal * (1.0 - c * c).sqrt();
         for pl in placements() {
             // Speed 10 at (0, 1): the derivative is (−10, 0).
             let fast = sized::<f64>((10.0, 1.0), pl);
@@ -6773,13 +6774,18 @@ mod frame_dispatch_tests {
             Point3::new(-3.0, -3.0, -3.0),
             Point3::new(3.0, 3.0, 3.0),
         ));
-        let frame = |a: &geom::Surface<f64>, b: &geom::Surface<f64>, extent: StraightExtent<f64>| {
-            pair_section_straight_at(a, b, extent, band())
-        };
+        let frame =
+            |a: &geom::Surface<f64>, b: &geom::Surface<f64>, extent: StraightExtent<f64>| {
+                pair_section_straight_at(a, b, extent, band())
+            };
         let parallel = cone(Point3::new(1.0, 0.0, 0.0));
         let on_axis = ball(Point3::new(0.0, 0.0, 2.0));
         for (what, other, extent) in [
-            ("a sphere on the cone's axis", &on_axis, StraightExtent::Radii),
+            (
+                "a sphere on the cone's axis",
+                &on_axis,
+                StraightExtent::Radii,
+            ),
             (
                 "a cone of one aperture on a parallel axis",
                 &parallel,
@@ -7641,7 +7647,10 @@ mod first_pair_rows {
             (last, false),
         ];
         for (order, got) in [
-            ("scan", conic_rounds(&germs, band, |own| first_pair(own, band))),
+            (
+                "scan",
+                conic_rounds(&germs, band, |own| first_pair(own, band)),
+            ),
             (
                 "reversed",
                 conic_rounds(&germs, band, |own| last_pick(own, band)),
@@ -7659,9 +7668,7 @@ mod first_pair_rows {
     /// main's code): a pair whose partner lies past the germ's half-turn
     /// round the conic stands after every pair whose partner does not,
     /// then the chord; the pair met first kept on an exact tie.
-    fn half_turn_pick(
-        own: BTreeMap<Slot, Met<f64>>,
-    ) -> Result<Option<(Slot, Slot)>, BooleanError> {
+    fn half_turn_pick(own: BTreeMap<Slot, Met<f64>>) -> Result<Option<(Slot, Slot)>, BooleanError> {
         let key = |m: &Met<f64>| {
             let past = match m.1.ahead {
                 Ahead::Foot(a) => a.travel > core::f64::consts::PI,
@@ -7704,7 +7711,10 @@ mod first_pair_rows {
             (d(5.0), false),
         ];
         for (order, got) in [
-            ("scan", conic_rounds(&germs, band, |own| first_pair(own, band))),
+            (
+                "scan",
+                conic_rounds(&germs, band, |own| first_pair(own, band)),
+            ),
             (
                 "reversed",
                 conic_rounds(&germs, band, |own| last_pick(own, band)),
@@ -7742,7 +7752,10 @@ mod first_pair_rows {
             (d(300.0), false),
         ];
         for (order, got) in [
-            ("scan", conic_rounds(&germs, band, |own| first_pair(own, band))),
+            (
+                "scan",
+                conic_rounds(&germs, band, |own| first_pair(own, band)),
+            ),
             (
                 "reversed",
                 conic_rounds(&germs, band, |own| last_pick(own, band)),

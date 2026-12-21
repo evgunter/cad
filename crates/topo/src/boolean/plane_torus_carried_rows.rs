@@ -8,8 +8,8 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use super::join::{
-    StraightError, StraightExtent, face_pair_straight, germ_rides_carried, pair_section_straight_at,
-    site_refusal,
+    StraightError, StraightExtent, face_pair_straight, germ_rides_carried,
+    pair_section_straight_at, site_refusal,
 };
 use super::section_table::{SectionTable, Uncarried};
 use super::{BooleanError, HalfGerm, Locus};

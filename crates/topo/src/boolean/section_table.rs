@@ -152,12 +152,16 @@ pub(crate) struct GermFoot<T: Real> {
 /// (`join::edge_foot`). A germ rides one lane, so a foot held from one
 /// and asked by the other is a desync, never the other lane's answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum FootLane {
+pub(in crate::boolean) enum FootLane {
     /// A component of the pair's carried section.
     Carried,
     /// The closed conic of a conic edge.
     Edge,
 }
+
+/// A germ's foot as the cache holds it: the lane that read it, and its
+/// reading.
+type HeldFoot<T> = (FootLane, Result<GermFoot<T>, FootRefusal>);
 
 /// Why a germ has no place on its section.
 #[derive(Clone, Debug)]
@@ -187,7 +191,7 @@ pub(crate) struct SectionTable<T: crate::props::AtRestPolicy> {
     pairs: BTreeMap<PairKey, Held<T>>,
     lane: Option<T::SsiLane>,
     region: Option<ExtentBall<T>>,
-    feet: RefCell<BTreeMap<FootKey, (FootLane, Result<GermFoot<T>, FootRefusal>)>>,
+    feet: RefCell<BTreeMap<FootKey, HeldFoot<T>>>,
     /// Whether a glue door read the table ([`Self::reader`]), not a
     /// sweep-only door's empty one (`Default`).
     at_a_door: bool,
@@ -478,9 +482,7 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
             };
         }
         let answer = read();
-        self.feet
-            .borrow_mut()
-            .insert(key, (lane, answer.clone()));
+        self.feet.borrow_mut().insert(key, (lane, answer.clone()));
         answer
     }
 
