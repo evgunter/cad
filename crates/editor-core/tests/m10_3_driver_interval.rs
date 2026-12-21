@@ -1648,6 +1648,86 @@ fn an_exhausted_depth_budget_refuses_the_whole_box() {
     // non-deterministic in the budget's shadow.
 }
 
+/// **A split the leaf budget refuses names the node it stopped on, with
+/// what the node was unsettled on, and the goldening form spells both**
+/// (a reviewer's row). The slab of the depth row above at a leaf budget
+/// of one: the root is replayed, its extrude comes back undecided, and
+/// the two halves do not fit. At a depth budget of zero the same leaf
+/// stops on the same node for the other bound.
+///
+/// Red when the split-admission refusal carries no node (only a box the
+/// budget refused before replaying it has none); when a budget refusal
+/// names its node and drops or misstates what it was unsettled on; and
+/// when the goldening form of a budget refusal spells only its bound.
+#[test]
+fn a_budget_refusal_after_a_replay_names_its_node_and_kind_in_the_type_and_the_goldening_form() {
+    let doc = slab(20.0 * eps(), 40.0 * eps());
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let extrude = doc
+        .free_reads()
+        .into_iter()
+        .find(|(node, reads)| {
+            !reads.is_empty() && matches!(doc.node(*node), Some(Node::Extrude { .. }))
+        })
+        .map(|(node, _)| node)
+        .expect("premise: the extrude reads the depth");
+    let stopped = Some(StoppedOn {
+        node: extrude,
+        unsettled: editor_core::drive::Unsettled::Undecided,
+    });
+    for (config, kind, spelled) in [
+        (
+            DriveConfig {
+                max_leaves: 1,
+                ..DriveConfig::default()
+            },
+            BudgetKind::Leaves { max_leaves: 1 },
+            "leaves=1",
+        ),
+        (
+            DriveConfig {
+                max_depth: 0,
+                ..DriveConfig::default()
+            },
+            BudgetKind::Depth { max_depth: 0 },
+            "depth=0",
+        ),
+    ] {
+        let v = drive(
+            &doc,
+            &analyzed,
+            &config,
+            &editor_core::Stop::default(),
+            Tol::witness(),
+        )
+        .unwrap();
+        let [leaf] = v.refused() else {
+            panic!(
+                "{spelled}: premise: the root is the one leaf: {:?}",
+                v.receipt()
+            );
+        };
+        assert!(
+            leaf.decisions.decisions() > 0,
+            "{spelled}: premise: the leaf was replayed"
+        );
+        assert_eq!(
+            leaf.reason,
+            RefusalReason::Budget {
+                kind,
+                stopped_on: stopped.clone(),
+            },
+            "{spelled}: the refusal names the extrude, undecided"
+        );
+        let line = format!("budget {spelled} {} undecided", extrude.full());
+        assert!(
+            v.serialize().contains(&line),
+            "{spelled}: the goldening form names the node and its kind:\n{}",
+            v.serialize()
+        );
+    }
+}
+
 // ------------------------------------------------------- band pricing
 
 /// **Certification is measure-free; pricing is not.** With a `Band`
