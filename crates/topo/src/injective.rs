@@ -2305,6 +2305,11 @@ fn rect_jet(s: &Surface<Interval>, u: (f64, f64), v: (f64, f64)) -> RectJet {
             let whole = whole_space();
             (whole, whole, whole)
         }),
+        Surface::Cone { .. } if review_mutant() == "oneslant" => {
+            let near = if v.0.abs() <= v.1.abs() { v.0 } else { v.1 };
+            let j = s.jet(iv(u), iv((near, near)));
+            (j.du, j.dv, j.duv)
+        }
         _ => {
             let j = s.jet(iv(u), iv(v));
             (j.du, j.dv, j.duv)
@@ -12410,11 +12415,15 @@ fn present_walls<'a>(
     let vertex = shifted(pe, ke);
     let po = co.at(at(to));
     let ko = turns_to([true; 2], po, vertex);
-    let jet = rect_jet(
-        piece.surface,
-        widened(cell.0, vertex[0]),
-        widened(cell.1, vertex[1]),
-    );
+    let jet = if review_mutant() == "unwidened" {
+        rect_jet(piece.surface, cell.0, cell.1)
+    } else {
+        rect_jet(
+            piece.surface,
+            widened(cell.0, vertex[0]),
+            widened(cell.1, vertex[1]),
+        )
+    };
     if !on_vertex(shifted(po, ko), vertex, jet, band) {
         return Err(Unpresented::Local(None));
     }
@@ -12705,8 +12714,32 @@ fn one_vertex(gap: Interval, band: Band) -> bool {
 /// of second order in the gap, and on a spline net creased there nothing
 /// bounds it
 /// (`work/embed/a-corners-vertex-gap-past-its-rectangles-side-is-read-with-the-rectangles-partials.md`).
+fn review_mutant() -> &'static str {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("STRUT_MUTANT").unwrap_or_default())
+}
+
 fn on_vertex(a: [Interval; 2], b: [Interval; 2], (fu, fv, _): RectJet, band: Band) -> bool {
-    one_vertex((fu * (a[0] - b[0]) + fv * (a[1] - b[1])).norm(), band)
+    let gap = (fu * (a[0] - b[0]) + fv * (a[1] - b[1])).norm();
+    let (d0, d1) = (a[0] - b[0], a[1] - b[1]);
+    let (su, sv) = (at(fu.norm().hi()), at(fv.norm().hi()));
+    let gap = match review_mutant() {
+        "sum" => (d0 * su).abs() + (d1 * sv).abs(),
+        "rootsq" => ((d0 * su).powi(2) + (d1 * sv).powi(2)).sqrt(),
+        "diag" => (fu.norm_squared() * d0.powi(2) + fv.norm_squared() * d1.powi(2)).sqrt(),
+        "mid" => at(mid(gap)),
+        "lo" => at(gap.lo()),
+        "midpartials" => {
+            let m = |v: Vec3<Interval>| Vec3::new(at(mid(v.x)), at(mid(v.y)), at(mid(v.z)));
+            (m(fu) * d0 + m(fv) * d1).norm()
+        }
+        "noguard" => {
+            let w = fu * d0 + fv * d1;
+            (w.x * w.x + w.y * w.y + w.z * w.z).sqrt()
+        }
+        _ => gap,
+    };
+    one_vertex(gap, band)
 }
 
 /// The funnel site of a corner's depth ([`bends_onto_face`],
