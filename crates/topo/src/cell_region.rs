@@ -953,9 +953,11 @@ mod margin_rows {
     /// - a segment across the edge: `Undecided`;
     /// - a segment leaving the edge's line at a thousandth of a radian,
     ///   `1e-4` to `9e-4` off it (the taper's sliver): `Inside`;
-    /// - a segment `2ε` over the face, read at a reach of `2ε`, at
-    ///   `y = 10ε`: `Inside`; at `y = 2ε`: `Undecided` (`2√2 ε` from the
-    ///   edge, less its reach, is within the stop's error).
+    /// - a segment `2ε` over the face, read at a reach of `3ε` (at least
+    ///   its height, as `Near`'s premise asks, with room for the rounding
+    ///   of `1 + 2ε`), at `y = 10ε`: `Inside`; at `y = 2ε`: `Undecided`
+    ///   (`2√2 ε` from the edge, less its reach, is under the stop's
+    ///   error).
     ///
     /// Red where step 1 is skipped, where a stop is cleared at no error
     /// (the `ε/2` rows are placed), or where the reach is not taken off
@@ -1028,7 +1030,7 @@ mod margin_rows {
                 read(
                     [0.2, 10.0 * eps, 1.0 + 2.0 * eps],
                     [0.8, 10.0 * eps, 1.0 + 2.0 * eps],
-                    2.0 * eps,
+                    3.0 * eps,
                 ),
                 CellRegion::Inside,
                 "2ε over, 10ε in",
@@ -1037,7 +1039,7 @@ mod margin_rows {
                 read(
                     [0.2, 2.0 * eps, 1.0 + 2.0 * eps],
                     [0.8, 2.0 * eps, 1.0 + 2.0 * eps],
-                    2.0 * eps,
+                    3.0 * eps,
                 ),
                 CellRegion::Undecided,
                 "2ε over, 2ε in",

@@ -264,7 +264,7 @@ fn every_rest_of_the_slotted_pyramid_clears_at_every_slot_width() {
             test_utils::vacuity::stood_down(
                 "the slotted pyramid's rests at Interval",
                 &format!(
-                    "s = {s} at eps = {eps}: s·eps under {PROJECTION_WIDTH_LIMIT}, where the \
+                    "s = {s:e} at eps = {eps:e}: s·eps under {PROJECTION_WIDTH_LIMIT:e}, where the \
                      projection onto the wall is as wide as two rests' margin"
                 ),
             );
