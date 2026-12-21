@@ -456,6 +456,10 @@ pub fn stop(tol: Tol) -> TourStop {
             azim: -55.0,
             up: 'z',
         },
-        bodies: vec![SceneBody::plain("bracket", [0.36, 0.56, 0.86], body).named(&ev, rims)],
+        bodies: vec![
+            SceneBody::plain("bracket", [0.36, 0.56, 0.86], body)
+                .named(&ev, rims)
+                .from_node(&ev, rims, tol),
+        ],
     }
 }

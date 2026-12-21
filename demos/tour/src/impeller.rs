@@ -528,7 +528,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                     azim: -55.0,
                     up: 'z',
                 },
-                bodies: vec![SceneBody::plain(name, [0.66, 0.58, 0.44], body)],
+                bodies: vec![
+                    SceneBody::plain(name, [0.66, 0.58, 0.44], body).from_node(ev, r.solid, tol),
+                ],
             }
         })
         .collect()

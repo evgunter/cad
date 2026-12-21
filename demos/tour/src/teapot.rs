@@ -2156,11 +2156,16 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     );
 
     // ---- the sealed hollow: the document's own value ----
-    let pot = body_at(&ev, r.pot, tol);
+    let pot = finished_at(&ev, r.pot, tol);
     let crate::StepRoundTrip {
         voids: sealed_voids,
         volume: sealed_volume,
-    } = crate::step_round_trip("teapot_sealed", &pot, tol);
+    } = crate::read_back(
+        "teapot_sealed",
+        &crate::node_step("teapot_sealed", &ev, r.pot, tol),
+        &pot,
+        tol,
+    );
     let (pv, pe, pf) = (
         pot.vertices().count(),
         pot.edges().count(),
@@ -3176,16 +3181,26 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                     records_at(&ev, r.joined),
                 )
                 .transparent(45)
-                .named(&ev, r.joined),
-                SceneBody::plain("teapotlid", [0.58, 0.64, 0.72], rolled).named(&ev, r.lid),
+                .named(&ev, r.joined)
+                .from_node(&ev, r.joined, tol),
+                SceneBody::plain("teapotlid", [0.58, 0.64, 0.72], rolled)
+                    .named(&ev, r.lid)
+                    .from_node(&ev, r.lid, tol),
             ],
             None => vec![
                 SceneBody::plain("teapotvessel", [0.72, 0.70, 0.66], cup)
                     .transparent(45)
-                    .named(&ev, r.cup),
-                SceneBody::plain("teapotlid", [0.58, 0.64, 0.72], rolled).named(&ev, r.lid),
-                SceneBody::plain("teapotspout", [0.72, 0.70, 0.66], spout).named(&ev, r.spout),
-                SceneBody::plain("teapothandle", [0.58, 0.64, 0.72], handle).named(&ev, r.handle),
+                    .named(&ev, r.cup)
+                    .from_node(&ev, r.cup, tol),
+                SceneBody::plain("teapotlid", [0.58, 0.64, 0.72], rolled)
+                    .named(&ev, r.lid)
+                    .from_node(&ev, r.lid, tol),
+                SceneBody::plain("teapotspout", [0.72, 0.70, 0.66], spout)
+                    .named(&ev, r.spout)
+                    .from_node(&ev, r.spout, tol),
+                SceneBody::plain("teapothandle", [0.58, 0.64, 0.72], handle)
+                    .named(&ev, r.handle)
+                    .from_node(&ev, r.handle, tol),
             ],
         },
     }]

@@ -331,6 +331,10 @@ pub fn stop(tol: Tol) -> TourStop {
             azim: -50.0,
             up: 'y',
         },
-        bodies: vec![SceneBody::plain("clevis", [0.62, 0.48, 0.80], body).named(&ev, r.part)],
+        bodies: vec![
+            SceneBody::plain("clevis", [0.62, 0.48, 0.80], body)
+                .named(&ev, r.part)
+                .from_node(&ev, r.part, tol),
+        ],
     }
 }

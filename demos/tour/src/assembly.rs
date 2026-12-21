@@ -1063,6 +1063,7 @@ fn layout_scene(ws: &Workspace, doc: &ProfileDoc, pattern: RecipeNodeId, tol: To
         assembly.body,
         assembly.contacts,
     )
+    .from_product(doc, &ev, tol)
 }
 
 /// The assembled bench at its authored swing: the near post's world
@@ -1205,24 +1206,35 @@ fn stand_scene(ws: &Workspace, stand: &Stand, bench: &Bench, tol: Tol) -> Evalua
 /// The bench's material: two posts, a shelf and a crate.
 const BENCH_VOLUME: f64 = 2.0 * POST_VOLUME + SHELF_VOLUME + CRATE_VOLUME;
 
+/// The stop that renders the bench at its `i`th swing of [`SWINGS`].
+fn bench_stop(i: usize) -> &'static str {
+    match i {
+        0 => "bench",
+        1 => "bench60",
+        _ => "bench90",
+    }
+}
+
 /// **The three poses**: one `SetVarValue` on `swing` each, every
 /// evaluation fed the one before it as its memo.
 ///
 /// A swing re-runs the four instances the turntable places, and
 /// nothing else. Each pose is checked against the chain composed here,
 /// its volume
-/// against the bench's material, and its at-rest check is run again.
+/// against the bench's material, and its at-rest check is run again,
+/// and its product is written as the STEP file of the stop [`bench_stop`]
+/// names.
 fn poses(
     ws: &Workspace,
     stand: &Stand,
     bench: &Bench,
     authored: Evaluation<f64>,
     tol: Tol,
-) -> Vec<(f64, AtRest, String)> {
+) -> Vec<(f64, AtRest, String, String)> {
     let mut doc = bench.doc.clone();
     let mut prior = authored;
     let mut out = Vec::new();
-    for degrees in SWINGS {
+    for (i, degrees) in SWINGS.into_iter().enumerate() {
         edit(
             &mut doc,
             &DocEdit::SetVarValue {
@@ -1294,7 +1306,8 @@ fn poses(
             "a swing moves material and makes none: {BENCH_VOLUME} m^3, measured {volume}"
         );
         let gate = at_rest(&doc, &ev, tol);
-        out.push((degrees, gate, counters));
+        let step = crate::product_step(bench_stop(i), &doc, &ev, tol);
+        out.push((degrees, gate, step, counters));
         prior = ev;
     }
     out
@@ -2367,18 +2380,12 @@ pub fn stops(work: &Path, tol: Tol) -> Vec<TourStop> {
     posed
         .into_iter()
         .enumerate()
-        .map(|(i, (degrees, gate, counters))| {
-            let name: &'static str = match i {
-                0 => "bench",
-                1 => "bench60",
-                _ => "bench90",
-            };
-            let mut bodies = vec![SceneBody::at_rest(
-                name,
-                [0.55, 0.44, 0.30],
-                gate.body,
-                gate.contacts,
-            )];
+        .map(|(i, (degrees, gate, step, counters))| {
+            let name = bench_stop(i);
+            let mut bodies = vec![
+                SceneBody::at_rest(name, [0.55, 0.44, 0.30], gate.body, gate.contacts)
+                    .with_step(step),
+            ];
             let montage = i == 0;
             let (caption, story, ops, note) = if montage {
                 bodies.extend(layout_body.take());
