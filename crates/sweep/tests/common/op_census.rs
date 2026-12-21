@@ -32,7 +32,8 @@ const WIDER_THAN_ITS_BAND: &str = "a bracket wider than its band";
 pub const COARSE: &[f64] = &[1e-6];
 
 /// **How a result the census cannot measure to its band stops** at the
-/// rows it is pinned at ([`Unmeasured`]).
+/// rows it is pinned at ([`Unmeasured`]), or, for [`Stops::InBand`], the
+/// band a result that does measure to it is held to there.
 #[derive(Clone, Copy, Debug)]
 pub enum Stops {
     /// Its bracket is wider than its band: the reading is returned with
@@ -40,6 +41,10 @@ pub enum Stops {
     Wide,
     /// The measure stops with a panic saying this, whatever the volume.
     Panics(&'static str),
+    /// Its bracket is within its band: held to [`band`] itself where
+    /// [`measure`] would accept a bracket as wide as ε over the boundary,
+    /// so a later loosening that a met measure still allows goes red.
+    InBand,
 }
 
 /// **The results a census builds and cannot measure to its band**, each
@@ -340,6 +345,17 @@ pub fn result_volume(what: &str, r: &BooleanResult<f64>, pins: &Unmeasured) -> O
             assert!(
                 m.volume_pad > band(m.volume),
                 "{what}: pinned as {WIDER_THAN_ITS_BAND}, and it is within: V = {} ± {:e}",
+                m.volume,
+                m.volume_pad
+            );
+            Some((m.volume, m.volume_pad))
+        }
+        Some(Stops::InBand) => {
+            let m = topo::test_support::volume_at(what, body, Tol::witness(), resolution());
+            assert!(
+                m.volume_pad <= band(m.volume),
+                "{what}: pinned within its band {:e}, and it is wider: V = {} ± {:e}",
+                band(m.volume),
                 m.volume,
                 m.volume_pad
             );
