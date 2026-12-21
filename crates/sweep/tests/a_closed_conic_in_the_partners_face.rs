@@ -2579,3 +2579,33 @@ fn a_peg_in_a_pocket_tangent_to_its_rim_builds_its_unions_and_intersections() {
         }
     }
 }
+
+#[test]
+fn r2_probe_edge_lane_mutants() {
+    let rows: [(&str, fn()); 2] = [
+        ("a_boss_on_a_plate", a_boss_on_a_plate as fn()),
+        (
+            "a_boss_beside_a_ring_and_over_a_hole",
+            a_boss_beside_a_ring_and_over_a_hole as fn(),
+        ),
+    ];
+    let mut out = String::new();
+    for m in [100u8, 7, 1, 6, 0] {
+        topo::R2_MUTANT.store(m, std::sync::atomic::Ordering::Relaxed);
+        for (name, row) in rows {
+            let t0 = std::time::Instant::now();
+            let red = std::thread::Builder::new()
+                .stack_size(64 << 20)
+                .spawn(row)
+                .unwrap()
+                .join()
+                .is_err();
+            out += &format!(
+                "R2PROBE sweep mutant={m} row={name} {} ({:.1}s)\n",
+                if red { "RED" } else { "green" },
+                t0.elapsed().as_secs_f64()
+            );
+        }
+    }
+    panic!("\n{out}");
+}

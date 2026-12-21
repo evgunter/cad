@@ -664,3 +664,40 @@ fn prof(pts: &[(f64, f64)]) -> Body<f64> {
         tol(),
     )
 }
+
+#[test]
+fn r2_probe_antipode_mutants() {
+    let rows: [(&str, fn()); 3] = [
+        (
+            "rods_sharing_a_wall",
+            rods_sharing_a_wall_at_different_lengths_are_sided_by_their_extent as fn(),
+        ),
+        (
+            "rods_overlapping",
+            rods_overlapping_over_part_of_their_length_build as fn(),
+        ),
+        (
+            "rod_on_a_step",
+            a_rod_standing_on_a_step_builds_every_op as fn(),
+        ),
+    ];
+    let mut out = String::new();
+    for m in [100u8, 6, 9] {
+        topo::R2_MUTANT.store(m, std::sync::atomic::Ordering::Relaxed);
+        for (name, row) in rows {
+            let t0 = std::time::Instant::now();
+            let red = std::thread::Builder::new()
+                .stack_size(64 << 20)
+                .spawn(row)
+                .unwrap()
+                .join()
+                .is_err();
+            out += &format!(
+                "R2PROBE sweep mutant={m} row={name} {} ({:.1}s)\n",
+                if red { "RED" } else { "green" },
+                t0.elapsed().as_secs_f64()
+            );
+        }
+    }
+    panic!("\n{out}");
+}

@@ -1405,6 +1405,13 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             let (t, _) = edge_foot(reading, edge, (&germ, p), band)?;
             let half = edge.carrier.span.1 - edge.carrier.span.0;
             let half = half / (T::one() + T::one());
+            let half = if r2m(6) {
+                T::zero()
+            } else if r2m(9) {
+                half / (T::one() + T::one())
+            } else {
+                half
+            };
             Some(geom_brep::ExtentBall::point(
                 edge.carrier.carrier.eval(t + half),
             ))
@@ -1968,6 +1975,11 @@ impl<T: Decide> FootSpeed<T> {
     }
 }
 
+/// Review probe switch.
+fn r2m(k: u8) -> bool {
+    crate::R2_MUTANT.load(core::sync::atomic::Ordering::Relaxed) == k
+}
+
 /// A join coincidence the band cannot decide.
 fn join_escalate(diag: geom_core::Indeterminate) -> BooleanError {
     BooleanError::coincidence(Coincide::Join, DeclarationRead::Moot, diag)
@@ -2012,7 +2024,7 @@ fn along_sign<T: Decide>(
     };
     match (cand.ahead, best.ahead) {
         (Ahead::Foot(c), Ahead::Foot(b)) => {
-            if !one_site(c.site, b.site)? {
+            if !r2m(4) && !one_site(c.site, b.site)? {
                 let floor = c.speed.between(b.at, c.at);
                 let ahead = Margin::metered(c.travel - b.travel, floor);
                 return decide("bool_join_foot_travel", ahead, band).map_err(join_escalate);
@@ -2020,7 +2032,13 @@ fn along_sign<T: Decide>(
         }
         (Ahead::Line(c), Ahead::Line(b)) => {
             if !one_site(c.site, b.site)? {
-                let ahead = Margin::of(c.travel - b.travel);
+                let ahead = if r2m(3) {
+                    Margin::of(
+                        Real::without_tangent(cand.chord) - Real::without_tangent(best.chord),
+                    )
+                } else {
+                    Margin::of(c.travel - b.travel)
+                };
                 return decide("bool_join_line_travel", ahead, band).map_err(join_escalate);
             }
         }
@@ -2257,6 +2275,13 @@ fn first_pair<T: Decide>(
         .map(|(_, &m)| m)
         .collect();
     met.sort_by_key(|&(at, ..)| at);
+    if r2m(0)
+        && !mutual
+        && met.len() >= 2
+        && met.iter().any(|m| matches!(m.1.ahead, Ahead::Foot(_)))
+    {
+        panic!("R2PROBE-NONMUTUAL pairs={}", met.len());
+    }
     let cmp = |a: &Met<T>, b: &Met<T>| {
         nearest_sign(a.1, b.1, band)
             .map_err(|diag| Undecided::of(diag).map(|diag| Box::new(join_escalate(diag))))
@@ -2622,6 +2647,7 @@ pub(super) fn germ_locus<T: crate::props::AtRestPolicy>(
     if let Some(along) = along_edge_conic((a, b), germ)? {
         return match along.carrier {
             geom::Curve3::Line(_) => Ok(GermLocus::Straight),
+            geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_) if r2m(7) => Ok(GermLocus::Straight),
             ref conic @ (geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_)) => {
                 geom_brep::CarriedComponent::closed_loop(conic, [false, false])
                     .map(|carrier| GermLocus::Edge(EdgeLoop { carrier }))
@@ -3974,7 +4000,12 @@ fn edge_foot_of<T: crate::props::AtRestPolicy>(
         ));
     };
     let tangent = carrier.carrier.ders1(t).1;
-    let heading = Margin::of(dir.dot(tangent.map(Real::without_tangent)));
+    let r2_tan = tangent.map(Real::without_tangent);
+    let heading = if r2m(5) {
+        Margin::of(dir.dot(r2_tan) / r2_tan.norm())
+    } else {
+        Margin::of(dir.dot(r2_tan))
+    };
     let up = match decide("bool_join_edge_heading", heading, band) {
         Ok(Sign::Positive) => true,
         Ok(Sign::Negative) => false,
@@ -3985,6 +4016,7 @@ fn edge_foot_of<T: crate::props::AtRestPolicy>(
         }
         Err(diag) => return Err(FootRefusal::Heading(diag)),
     };
+    let up = if r2m(1) { !up } else { up };
     Ok(GermFoot {
         foot: geom_brep::SiteFoot {
             component: 0,
@@ -4059,7 +4091,11 @@ fn straight_facing<T: Decide>(
             == Sign::Positive;
     Ok(if faces {
         Faced::Line(OnLine {
-            travel: g1.dir.dot((p2 - p1).map(Real::without_tangent)),
+            travel: if r2m(2) {
+                chord.norm()
+            } else {
+                g1.dir.dot((p2 - p1).map(Real::without_tangent))
+            },
             site: p2,
         })
     } else {
@@ -6269,6 +6305,268 @@ mod edge_foot_rows {
             );
         }
     }
+
+    // ---- review probes (r2) ----
+
+    fn r2_rows() -> Vec<(&'static str, fn())> {
+        vec![
+            (
+                "edge::nearer_along",
+                the_partner_nearer_along_the_conic_is_taken_where_the_chord_says_the_other as fn(),
+            ),
+            ("edge::moved_across", a_site_moved_across_the_conic_keeps_its_order as fn()),
+            (
+                "edge::past_half_turn",
+                a_partner_past_the_half_turn_is_ordered_by_its_travel as fn(),
+            ),
+            (
+                "edge::heading",
+                a_heading_across_the_conic_refuses_and_a_site_off_it_desyncs as fn(),
+            ),
+            (
+                "foot::straight_facing_hands_foot",
+                super::foot_rows::the_straight_facing_test_hands_the_partners_foot_on_the_germs_line as fn(),
+            ),
+            (
+                "foot::straight_order_by_feet",
+                super::foot_rows::a_straight_germs_partners_order_by_their_feet_on_its_line as fn(),
+            ),
+            (
+                "foot::foot_tie",
+                super::foot_rows::a_foot_tie_is_closed_by_a_nearer_candidate_and_refuses_at_the_nearest as fn(),
+            ),
+            (
+                "first_pair::tie_beside_non_mutual",
+                super::first_pair_rows::a_tie_between_mutual_pairs_beside_a_non_mutual_germ_refuses as fn(),
+            ),
+            (
+                "first_pair::in_band_free",
+                super::first_pair_rows::an_in_band_order_is_free_exactly_where_the_round_is_all_mutual as fn(),
+            ),
+            (
+                "first_pair::all_mutual_free",
+                super::first_pair_rows::an_all_mutual_rounds_matching_is_free_of_the_commit_order as fn(),
+            ),
+            (
+                "first_pair::tie_among_partners",
+                super::first_pair_rows::a_tie_among_a_germs_partners_refuses_before_first_pair as fn(),
+            ),
+            (
+                "tests::facing_on_crossing_lines",
+                super::tests::facing_on_crossing_lines_pairs_only_along_the_germs_own_line as fn(),
+            ),
+        ]
+    }
+
+    #[test]
+    fn r2_probe_mutants() {
+        let mut out = String::new();
+        for m in [100u8, 1, 2, 3, 4, 5] {
+            crate::R2_MUTANT.store(m, core::sync::atomic::Ordering::Relaxed);
+            for (name, row) in r2_rows() {
+                let red = std::thread::spawn(row).join().is_err();
+                out += &format!(
+                    "R2PROBE mutant={m} row={name} {}\n",
+                    if red { "RED" } else { "green" }
+                );
+            }
+        }
+        panic!("\n{out}");
+    }
+
+    fn r2_loop(a: f64, b: f64, pl: Placed) -> EdgeLoop<f64> {
+        let size = |x: f64| geom_core::Size::fixture(x);
+        let curve = if a == b {
+            geom::Curve3::circle(
+                pl.point(Point3::origin()),
+                pl.vec(Vec3::unit_z()),
+                size(a),
+                pl.vec(Vec3::unit_x()),
+            )
+        } else {
+            geom::Curve3::ellipse(
+                pl.point(Point3::origin()),
+                pl.vec(Vec3::unit_z()),
+                size(a),
+                size(b),
+                pl.vec(Vec3::unit_x()),
+            )
+            .unwrap()
+        };
+        EdgeLoop {
+            carrier: geom_brep::CarriedComponent::closed_loop(&curve, [false, false]).unwrap(),
+        }
+    }
+
+    fn r2_at(a: f64, b: f64, t: f64, off: f64, pl: Placed) -> (Point3<f64>, Vec3<f64>) {
+        let tangent = Vec3::new(-a * t.sin(), b * t.cos(), 0.0);
+        let tangent = tangent * (1.0 / tangent.norm());
+        let normal = Vec3::new(tangent.y, -tangent.x, 0.0);
+        let p = Point3::new(a * t.cos(), b * t.sin(), 0.0) + normal * off;
+        (pl.point(p), pl.vec(tangent))
+    }
+
+    fn r2_short(s: String) -> String {
+        s.chars().take(260).collect()
+    }
+
+    /// One case: "ok", or a class-prefixed description.
+    fn r2_case(
+        (a, b): (f64, f64),
+        pl: Placed,
+        (tg, ccw): (f64, bool),
+        s: (f64, f64),
+        off: (f64, f64, f64),
+    ) -> String {
+        let edge = r2_loop(a, b, pl);
+        let sgn = if ccw { 1.0 } else { -1.0 };
+        let (gp, gd) = r2_at(a, b, tg, off.0, pl);
+        let germ = (gp, gd * sgn);
+        let read = |s: f64, o: f64| {
+            let (p, d) = r2_at(a, b, tg + sgn * s, o, pl);
+            partner(&edge, germ, (p, d * (-sgn)), band())
+        };
+        match (read(s.0, off.1), read(s.1, off.2)) {
+            (Ok(n), Ok(f)) => {
+                let travels = match (n.ahead, f.ahead) {
+                    (Ahead::Foot(x), Ahead::Foot(y)) => (x.travel, y.travel),
+                    _ => (f64::NAN, f64::NAN),
+                };
+                let t_err = (travels.0 - s.0).abs().max((travels.1 - s.1).abs());
+                match (along_sign(n, f, band()), along_sign(f, n, band())) {
+                    (Ok(Sign::Negative), Ok(Sign::Positive)) => {
+                        if t_err * b > 4.0 * band().zero() {
+                            r2_short(format!("TRAVELOFF by {:e} (param), ordered", t_err))
+                        } else {
+                            "ok".to_string()
+                        }
+                    }
+                    (Ok(x), Ok(y)) => r2_short(format!(
+                        "WRONG {x:?}/{y:?} travels {:e} {:e} want {:e} {:e}",
+                        travels.0, travels.1, s.0, s.1
+                    )),
+                    (x, y) => r2_short(format!("ERR-ORDER {x:?} / {y:?}")),
+                }
+            }
+            (Err(e), _) | (_, Err(e)) => r2_short(format!("ERR-READ {e:?}")),
+        }
+    }
+
+    #[test]
+    fn r2_probe_feet() {
+        use std::collections::BTreeMap;
+        let zero = band().zero();
+        let shapes = [
+            (1.0, 1.0),
+            (1e-3, 1e-3),
+            (1e3, 1e3),
+            (3.0, 1.0),
+            (10.0, 1.0),
+            (60.0, 1.0),
+            (1e3, 1.0),
+            (1e4, 1.0),
+            (60e-3, 1e-3),
+        ];
+        let tgs = [
+            0.0,
+            1e-7,
+            -1e-7,
+            FRAC_PI_2,
+            PI,
+            PI - 1e-7,
+            0.3,
+            -2.0,
+            2.0 * PI - 3e-7,
+        ];
+        let mut out = format!("zero={zero:e} escalate={:e}\n", band().escalate());
+        for (a, b) in shapes {
+            let gap = 40.0 * zero / b;
+            let s1s = [
+                50.0 * gap,
+                0.3,
+                PI - 0.01,
+                PI,
+                PI + 0.01,
+                2.0 * PI - 0.3,
+                2.0 * PI - 100.0 * gap,
+            ];
+            let e = 0.9 * zero;
+            let offs = [(0.0, 0.0, 0.0), (0.0, e, -e), (e, -e, e)];
+            let mut classes: BTreeMap<String, (usize, Vec<String>)> = BTreeMap::new();
+            for pl in placements() {
+                for tg in tgs {
+                    for ccw in [true, false] {
+                        for s1 in s1s {
+                            for off in offs {
+                                let got = std::panic::catch_unwind(|| {
+                                    r2_case((a, b), pl, (tg, ccw), (s1, s1 + gap), off)
+                                })
+                                .unwrap_or_else(|p| {
+                                    let msg = p
+                                        .downcast_ref::<String>()
+                                        .cloned()
+                                        .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
+                                        .unwrap_or_default();
+                                    r2_short(format!("PANIC {msg}"))
+                                });
+                                let class = got.split(' ').next().unwrap_or("").to_string();
+                                let entry = classes.entry(class).or_default();
+                                entry.0 += 1;
+                                if entry.1.len() < 4 {
+                                    entry.1.push(format!(
+                                        "tg={tg} ccw={ccw} s1={s1} off={off:?} pl={}: {got}",
+                                        if pl.vec(Vec3::unit_x()).x == 1.0 {
+                                            "id"
+                                        } else {
+                                            "obl"
+                                        }
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            out += &format!("R2FEET shape a={a:e} b={b:e} gap={gap:e}\n");
+            for (class, (n, samples)) in classes {
+                out += &format!("  {class}: {n}\n");
+                if class != "ok" {
+                    for s in samples {
+                        out += &format!("      {s}\n");
+                    }
+                }
+            }
+        }
+        // Claim 5: the antipode at t + pi against c + (c - p).
+        let mut worst = (0.0f64, 0.0f64);
+        for (a, b) in shapes {
+            for pl in placements() {
+                let edge = r2_loop(a, b, pl);
+                let c = pl.point(Point3::origin());
+                for i in 0..40 {
+                    let t = 0.157 * f64::from(i) - 3.0;
+                    for off in [0.0, 0.9 * zero, -0.9 * zero] {
+                        let (p, d) = r2_at(a, b, t, off, pl);
+                        if let Ok(g) = edge_foot_of(&edge.carrier, (d, p), band()) {
+                            let new = edge.carrier.carrier.eval(g.foot.t + PI);
+                            let old = c + (c - p);
+                            let diff = (new - old).norm();
+                            if off == 0.0 {
+                                worst.0 = worst.0.max(diff / a);
+                            } else {
+                                worst.1 = worst.1.max(diff / zero);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        out += &format!(
+            "R2ANTIPODE worst on-conic diff/a = {:e}; worst off-conic diff/zero = {:e}\n",
+            worst.0, worst.1
+        );
+        panic!("\n{out}");
+    }
 }
 
 /// **The join's self-check refuses as the kernel's own**, at its site:
@@ -6949,7 +7247,7 @@ mod tests {
     /// branch check.
     #[test]
     #[allow(clippy::expect_used)]
-    fn facing_on_crossing_lines_pairs_only_along_the_germs_own_line() {
+    pub(super) fn facing_on_crossing_lines_pairs_only_along_the_germs_own_line() {
         use geom_core::{Point3, Tol, Vec3};
         let band = Band::linear(Tol::witness()).expect("a linear band");
         let germ = |dir: Vec3<f64>, branch| HalfGerm {
@@ -7164,7 +7462,7 @@ mod first_pair_rows {
     /// reading in contention, and it escalates on `bool_join_nearest`. A
     /// poisoned chord escalates even where the order is free.
     #[test]
-    fn an_in_band_order_is_free_exactly_where_the_round_is_all_mutual() {
+    pub(super) fn an_in_band_order_is_free_exactly_where_the_round_is_all_mutual() {
         let zero = 1e-6;
         let band = Band::new(zero, 10.0 * zero).unwrap();
         let got = first_pair(by_germ(two_pairs(zero)), band);
@@ -7293,7 +7591,7 @@ mod first_pair_rows {
     /// [`first_pair`]. Red where a germ's nearest partner keeps the one
     /// met first on a tie.
     #[test]
-    fn a_tie_among_a_germs_partners_refuses_before_first_pair() {
+    pub(super) fn a_tie_among_a_germs_partners_refuses_before_first_pair() {
         let points = [
             (1.6374561303759052, 0.5775992446059082),
             (0.40233212126666984, 0.3418720853489539),
@@ -7480,7 +7778,7 @@ mod first_pair_rows {
     /// complete, on two matchings. [`first_pair`] refuses in either scan
     /// order. Red where the tie is freed outside an all-mutual round.
     #[test]
-    fn a_tie_between_mutual_pairs_beside_a_non_mutual_germ_refuses() {
+    pub(super) fn a_tie_between_mutual_pairs_beside_a_non_mutual_germ_refuses() {
         let band = Band::new(1e-6, 1e-5).unwrap();
         let d = f64::to_radians;
         let site = |t: f64| Point3::new(10.0 * t.cos(), t.sin(), 0.0);
@@ -7546,7 +7844,7 @@ mod first_pair_rows {
     /// nothing, or still reads `K > 2` (both escalate here on
     /// `bool_join_nearest`).
     #[test]
-    fn an_all_mutual_rounds_matching_is_free_of_the_commit_order() {
+    pub(super) fn an_all_mutual_rounds_matching_is_free_of_the_commit_order() {
         let points = [
             (29.917238827326724, 27.87786026681649),
             (7.4858152912142355, 4.322009183593643),
@@ -7836,7 +8134,7 @@ mod foot_rows {
     /// origin leaving along `x`, its partner at `(1, 0.3)` leaving back
     /// toward it, reads `1` along the line where the chord is `1.044`.
     #[test]
-    fn the_straight_facing_test_hands_the_partners_foot_on_the_germs_line() {
+    pub(super) fn the_straight_facing_test_hands_the_partners_foot_on_the_germs_line() {
         let germ = |dir| super::HalfGerm {
             he: crate::entity::HalfEdgeKey::default(),
             a_face: crate::entity::FaceKey::default(),
@@ -7872,7 +8170,7 @@ mod foot_rows {
     /// line ties are decided equally near, and a partner read on a
     /// carrier beside one read on the line is a desync.
     #[test]
-    fn a_straight_germs_partners_order_by_their_feet_on_its_line() {
+    pub(super) fn a_straight_germs_partners_order_by_their_feet_on_its_line() {
         let (off, on) = (
             on_line(Point3::new(1.0, 0.3, 0.0)),
             on_line(Point3::new(1.02, 0.0, 0.0)),
@@ -7905,7 +8203,7 @@ mod foot_rows {
     /// (which would part them by their sites' offsets); with a third
     /// nearer along, it is taken, and with none the pick refuses as tied.
     #[test]
-    fn a_foot_tie_is_closed_by_a_nearer_candidate_and_refuses_at_the_nearest() {
+    pub(super) fn a_foot_tie_is_closed_by_a_nearer_candidate_and_refuses_at_the_nearest() {
         let tied = || vec![(partner(0.5, 1e-3), 0), (partner(0.5, -2e-3), 1)];
         let sign = |c, b| along_sign(c, b, band());
         let mut three = tied();

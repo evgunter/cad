@@ -1884,3 +1884,7 @@ mod pending_face_rows;
 mod revolved_notch_bodies;
 #[cfg(test)]
 mod share_nothing_rows;
+
+/// Review probe switch (never merged).
+#[doc(hidden)]
+pub static R2_MUTANT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
