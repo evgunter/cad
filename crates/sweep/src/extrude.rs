@@ -685,9 +685,9 @@ enum Course<T: Real> {
         /// normalized once.
         dir: Unit3<T>,
         /// The vector's in-plane part per unit of its travel along the
-        /// signed normal, a length the gates hold under `1/K`: zero for
-        /// a vector normal to the sketch, so its direction and walls are
-        /// the sketch frame's whatever its length.
+        /// signed normal, a ratio the two gates hold under `1/K`: zero
+        /// for a vector normal to the sketch, whose direction and walls
+        /// are then the sketch frame's.
         lean: Vec3<T>,
         /// `dir` points against the sketch normal.
         reversed: bool,
@@ -1389,12 +1389,24 @@ struct LoopSwept {
     walls: Vec<SideWall>,
 }
 
+/// **A frame's axes re-chosen among its own**
+/// ([`RigidMotion::with_signed_axes`], the one permutation door). Its
+/// `None` is two indices naming one axis or an index past the third,
+/// which the constant pairs this file passes never are.
+fn permuted<T: Real>(frame: RigidMotion<T>, u: (usize, bool), v: (usize, bool)) -> RigidMotion<T> {
+    let Some(frame) = frame.with_signed_axes(u, v) else {
+        unreachable!("two distinct axes, each one of three")
+    };
+    frame
+}
+
 /// The surface spec of the wall over collapsed segment `j`, from the
 /// loop's [`swept::Join`]s and the walls minted so far (`faces`, in
 /// segment order). A line is one wall on a fresh plane through its
-/// start vertex: its normal `d × dir` for the swept direction `d`,
-/// outward for a material-left loop, its chart along the swept
-/// segment's direction. An arc is one wall on a fresh cylinder
+/// middle: the sketch frame turned onto the segment, its normal the
+/// segment's right normal for a material-left loop, tilted about the
+/// segment by a vector's lean so it holds the vector, its chart along the
+/// swept segment's direction. An arc is one wall on a fresh cylinder
 /// (turn-signed axis, crate docs) whose `u_ref` is the frame turning
 /// the arc's radial at its start vertex — except across a circle's
 /// canonical cut ([`swept::Join::Cut`]), where each wall after the
@@ -1451,32 +1463,26 @@ fn side_surface<T: Decide>(
             // course's), `v` the station's normal reversed. Either way
             // `u` is the direction and `v` the signed sketch normal.
             let wall = if course.reversed() {
-                let turned = place.frame_onto(stride.director());
-                turned.with_signed_axes((0, false), (2, true))
+                permuted(place.frame_onto(stride.director()), (0, false), (2, true))
             } else {
                 let turned = place.frame_onto(swept::sketch_right_normal(stride));
-                turned.with_signed_axes((1, false), (2, false))
-            };
-            let Some(wall) = wall else {
-                unreachable!("two distinct axes")
+                permuted(turned, (1, false), (2, false))
             };
             let wall = match course {
                 Course::Normal { .. } => wall,
-                // The vector is `rise · (v + lean)`: the wall holds it
-                // where its `v` turns about `u` toward `v + (lean · w)·w`,
-                // so the frame cycled onto `(v, w, u)` is spun toward
-                // `(1, lean · w)` and cycled back. A zero lean spins by
-                // nothing, and the wall is the depth arm's.
+                // Writing the wall frame's axes `(d, m, r)`: `d` the
+                // segment's direction, `m` the signed sketch normal, `r`
+                // the wall's normal. The extrusion runs along
+                // `m + lean`, which the wall holds once `m` turns about
+                // `d` toward `m + (lean · r)·r`: so the frame cycled onto
+                // `(m, r, d)` is spun toward `(1, lean · r)` and cycled
+                // back. A zero lean spins by nothing, and the wall is the
+                // depth arm's.
                 Course::Vector { lean, .. } => {
-                    let Some(about_u) = wall.with_signed_axes((1, false), (2, false)) else {
-                        unreachable!("v and w are two axes")
-                    };
-                    let tilt = lean.dot(about_u.v().get());
-                    let spun = about_u.spun_toward(Vec2::new(T::one(), tilt));
-                    let Some(wall) = spun.with_signed_axes((2, false), (0, false)) else {
-                        unreachable!("w and u are two axes")
-                    };
-                    wall
+                    let about_d = permuted(wall, (1, false), (2, false));
+                    let tilt = lean.dot(about_d.v().get());
+                    let spun = about_d.spun_toward(Vec2::new(T::one(), tilt));
+                    permuted(spun, (2, false), (0, false))
                 }
             };
             let frame = geom::Frame::of_motion(&wall.with_origin(origin));
