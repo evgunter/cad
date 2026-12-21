@@ -734,3 +734,10 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - One P1 blocks the gate's landing: the certificate's walk beside a vertex shared alone does not end. It holds the 4 untied record_ties rows (now Budget) and the pyramid at 1e-12.
   - The pyramid goes to the slow set so the kernel job fits the cap.
   - Merge 9689 on the final commit's lint.
+- 2026-12-21 06:45Z: PR 9689 (main into the gate, with 9562) merged into the gate at dcc8374f38. Lint's only red is the reader-door ratchet, main's carry (CIW P1, filed in 9694); the steps after it ran locally. New P1s blocking landing:
+  - the vertex-alone route's walk: (A) ruled; holds record_ties ×4 and the pyramid, now in the slow set;
+  - the octant dual's Departure: the operand suspect is ruled out;
+  - the thin-frustum RunCuts;
+  - the sub-arc joint;
+  - the second-order collapsed side.
+  The pinned joint's fix (embedgate/area-floor-bound) is in its fix pass.
