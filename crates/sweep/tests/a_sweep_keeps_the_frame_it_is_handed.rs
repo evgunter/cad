@@ -1212,6 +1212,42 @@ fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_m
     });
 }
 
+/// **A vector leaning across the tilted plane's turning axis, over a
+/// boxed rise, is still refused.** The row above leans along sketch `x`,
+/// which on the [`tilted`] plane is the world axis it was turned about,
+/// so that coordinate is the lean itself and the other is proved zero.
+/// A lean along sketch `y`, `(0, ε/2, [0.95, 1.05])`, reads `v · v` as
+/// the lean plus the same uncancelled products of the boxed rise: not
+/// zero, so not spelled, and its enclosure is as wide as before
+/// (measured: `[0, 3.6e-2]`; the same for a lean in both coordinates,
+/// and for either coordinate on a plane turned about a generic axis).
+/// Every member builds at `f64`. Today's truth
+/// (`work/boxfinish/a-door-reading-a-world-vector-against-a-frame-cancels-only-over-the-reals.md`):
+/// the row goes red when a coordinate that is not zero is read without
+/// the products that cancel, and is then re-cut to hold its members.
+#[test]
+fn a_vector_leaning_across_a_tilted_planes_turning_axis_over_a_boxed_rise_refuses_at_the_obliquity_gate()
+ {
+    let (lo, hi) = (0.95, 1.05);
+    let lean = 0.5 * tol().eps();
+    for z in members(lo, hi) {
+        skew_along(tilted(), false, Vec3::new(0.0, lean, z)).expect("every member builds");
+    }
+    in_session(|| {
+        let refused = skew_along(
+            tilted::<S>(),
+            false,
+            Vec3::new(lit(0.0), lit(lean), boxed(0x9f3, lo, hi)),
+        )
+        .expect_err("today the box is refused");
+        assert!(
+            matches!(refused, ExtrudeError::ExtrusionEscalated { ref source }
+                if source.predicate == Some("extrusion_obliquity")),
+            "{refused:?}"
+        );
+    });
+}
+
 /// The largest distance of a planar face's loop vertices from its
 /// stored plane, over every planar face.
 fn worst_vertex_off_plane(body: &Body<f64>) -> f64 {
