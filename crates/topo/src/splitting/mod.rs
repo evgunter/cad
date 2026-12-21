@@ -87,11 +87,12 @@ use geom_brep::recourse::{LeverOnly, Reading, RefusedArm};
 use geom_core::{Band, BandError, Indeterminate, MarginDiag, Point3, Real, UnitVec3, Vec3};
 
 use crate::body::Body;
-use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
+use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, ShellKey, SolidKey, VertexKey};
 use crate::euler::EulerOpError;
 use crate::null::NullEdge;
 use geom_core::Tol;
 use slotmap::SecondaryMap;
+use std::collections::BTreeMap;
 
 use crate::chord_join::{ApexSectionReading, JoinError};
 pub use finish::{
@@ -1454,8 +1455,16 @@ where
 {
     let band = geom_core::Band::linear(tol).map_err(SplitReduceError::from)?;
     let records = crate::FinishedBody::records(operand);
+    // Each operand face's solid, where the operand holds two or more: the
+    // pipeline reads the operand as one solid, and each side's shells are
+    // then sorted into pieces by the solid they descend from.
+    let operand_solids = operand
+        .solids()
+        .nth(1)
+        .is_some()
+        .then(|| solid_of_face(operand));
     let flat;
-    let operand: &Body<F::Scalar> = if operand.solids().nth(1).is_some() {
+    let operand: &Body<F::Scalar> = if operand_solids.is_some() {
         let mut body = Body::clone(operand);
         body.merge_all_solids()
             .map_err(|e| SplitError::Finish(finish::SplitFinishError::from(e)))?;
@@ -1466,8 +1475,12 @@ where
     };
     let (above, below, naming, mut coincidences, mints) =
         split_direct(operand, plane, tol)?.into_parts();
+    let [above_descent, below_descent] = match &operand_solids {
+        Some(of) => shell_descent(&above, &below, &naming, of),
+        None => [BTreeMap::new(), BTreeMap::new()],
+    };
     // Each side sorted into its pieces.
-    let sorted = |side, part| match part {
+    let sorted = |side, part, descent: BTreeMap<ShellKey, SolidKey>| match part {
         finish::RawPart::Body(mut body) => {
             // The sort reads stored rows on a spline face, which no
             // closed-form lift derives, so it reads them completed. A
@@ -1487,6 +1500,7 @@ where
                     tol,
                     <F::Scalar as crate::props::AtRestPolicy>::quad_lane(),
                     None,
+                    Some(&|shell| descent.get(&shell).copied()),
                 )
             })
             .map_err(|fed| match fed {
@@ -1498,8 +1512,8 @@ where
         finish::RawPart::Empty => Ok(None),
     };
     let (above, below) = (
-        sorted(PlaneSide::Above, above)?,
-        sorted(PlaneSide::Below, below)?,
+        sorted(PlaneSide::Above, above, above_descent)?,
+        sorted(PlaneSide::Below, below, below_descent)?,
     );
     // The split's lineage, stated once over both sides.
     let sides = finish::Sides::of(above.as_ref(), below.as_ref(), &naming);
@@ -1535,6 +1549,54 @@ where
         below: at_rest(PlaneSide::Below, below, carried.below, minted.below)?,
         naming,
         coincidences,
+    })
+}
+
+/// The solid of `body` each of its faces lies in.
+fn solid_of_face<T: Real>(body: &Body<T>) -> BTreeMap<FaceKey, SolidKey> {
+    body.shells()
+        .flat_map(|(_, shell)| shell.faces.iter().map(|&f| (f, shell.solid)))
+        .collect()
+}
+
+/// **Which operand solid each shell of each side descends from**
+/// (`[above, below]`): the solid of every operand face whose image, read
+/// through the split's lineage, is one of the shell's faces. A shell
+/// whose faces descend from two operand solids, or from none (section
+/// faces only), names none, and the sort probes it against every shell.
+fn shell_descent<T: Real>(
+    above: &finish::RawPart<T>,
+    below: &finish::RawPart<T>,
+    naming: &finish::SplitNaming,
+    solid_of_face: &BTreeMap<FaceKey, SolidKey>,
+) -> [BTreeMap<ShellKey, SolidKey>; 2] {
+    let (above, below) = (above.body(), below.body());
+    let sides = finish::Sides::of(above, below, naming);
+    let lineage = sides.lineage();
+    let mut face_solids: BTreeMap<FaceKey, Vec<SolidKey>> = BTreeMap::new();
+    for (&face, &solid) in solid_of_face {
+        for image in lineage.images(crate::Cell::Face(face)) {
+            if let crate::Cell::Face(g) = image {
+                let of = face_solids.entry(g).or_default();
+                if !of.contains(&solid) {
+                    of.push(solid);
+                }
+            }
+        }
+    }
+    [above, below].map(|side| {
+        side.into_iter()
+            .flat_map(Body::shells)
+            .filter_map(|(key, shell)| {
+                let mut named = shell
+                    .faces
+                    .iter()
+                    .filter_map(|f| face_solids.get(f))
+                    .flatten();
+                let first = *named.next()?;
+                named.all(|&s| s == first).then_some((key, first))
+            })
+            .collect()
     })
 }
 

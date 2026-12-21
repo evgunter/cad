@@ -1,5 +1,5 @@
 //! **Ops over an overlapping `⊔`, through the document** (the rule of
-//! `work/embedgate/an-op-over-an-assembly-answers-only-for-what-it-made.md`;
+//! `work/bypiece/an-op-over-an-assembly-answers-only-for-what-it-made.md`;
 //! DESIGN `[topology.tiers]`, `[operations.operators]`,
 //! `[topology.records]`): an assembly keeps its pieces separate, its
 //! overlap is one interference finding at the `⊔`, and an op over it
@@ -316,28 +316,71 @@ fn a_split_of_the_crossed_bars_keeps_each_bars_pieces_and_the_one_finding() {
     }
 }
 
-/// **A split of a tee whose end lies inside its neighbour refuses its
-/// pieces as overlapping**: the bar `y` stopped at y = −0.3, inside `x`,
-/// split across y at 0 or across z at 0.5. The rule builds each side as
-/// the `⊔`'s pieces, the finding kept at the `⊔`; today the piece sort
-/// reads two overlapping outers as one solid and refuses, at f64 and at
-/// Interval. Across x at 0.25 it builds. Moves under
-/// `work/embedgate/a-split-of-an-overlapping-assemble-refuses-its-pieces-as-overlapping.md`.
+/// **A split of a tee whose end lies inside its neighbour splits each
+/// piece on its own, and keeps the `⊔`'s one finding**: the bar `y`
+/// stopped at y = −0.3, inside `x`, split across y at 0, across z at 0.5
+/// and across x at 0.25; each side holds one piece of each bar at their
+/// volumes, and the check reads the overlap once, at the `⊔`. Red on a
+/// piece sort that reads `y`'s piece as standing inside `x`'s material
+/// (`Split(Pieces(Overlapping))`).
 #[test]
-fn a_split_of_a_tee_whose_end_lies_inside_its_neighbour_refuses_today() {
-    for (what, origin, normal) in [
-        ("across y", [0.0, 0.0, 0.5], [0.0, 1.0, 0.0]),
-        ("across z", [0.0, 0.0, 0.5], [0.0, 0.0, 1.0]),
+fn a_split_of_a_tee_whose_end_lies_inside_its_neighbour_splits_each_piece() {
+    for (what, origin, normal, [above, below]) in [
+        // Above y = 0: x's 2.0 and y's 2.0; below: x's 2.0 and y's 0.3.
+        ("across y", [0.0, 0.0, 0.5], [0.0, 1.0, 0.0], [4.0, 2.3]),
+        // Above z = 0.5: x's 2.0 and y's 0.75 × 2.3; below: 2.0 and 0.25 × 2.3.
+        ("across z", [0.0, 0.0, 0.5], [0.0, 0.0, 1.0], [3.725, 2.575]),
+        // Above x = 0.25: x's 1.75 and y's 0.25 × 2.3; below: 2.25 and 0.75 × 2.3.
+        (
+            "across x",
+            [0.25, 0.0, 0.5],
+            [1.0, 0.0, 0.0],
+            [2.325, 3.975],
+        ),
     ] {
         let (doc, _, _, asm) = bars("tee-split", (-0.3, 2.0));
         let (doc, cut) = split(doc, asm, origin, normal);
-        assert_refused(what, &doc, cut, "Split(Pieces(Overlapping");
+        for (port, volume) in [(0, above), (1, below)] {
+            let what = format!("{what}, side {port}");
+            assert_built(&what, &doc, cut, port, 2, volume);
+            assert_eq!(
+                interference(&doc, cut, port),
+                1,
+                "{what}: the ⊔'s one finding"
+            );
+        }
     }
-    let (doc, _, _, asm) = bars("tee-split", (-0.3, 2.0));
-    let (doc, cut) = split(doc, asm, [0.25, 0.0, 0.5], [1.0, 0.0, 0.0]);
-    // Above: x's 1.75 and y's 0.25 × 2.3; below: x's 2.25 and y's 0.75 × 2.3.
-    assert_built("across x, above", &doc, cut, 0, 2, 1.75 + 0.575);
-    assert_built("across x, below", &doc, cut, 1, 2, 2.25 + 1.725);
+}
+
+/// **A split that leaves one piece's part wholly inside the other's
+/// keeps both**: the bar `y` 1 × 2.3 × 0.5 from z 0.25, its end inside
+/// `x`, split across y at 0; below, `y`'s 0.3 × 0.5 stub lies wholly
+/// inside `x`'s half, an outer straight inside another piece's outer,
+/// and stays a piece of its own beside it. Red on a piece sort that
+/// probes one operand solid's shells against another's.
+#[test]
+fn a_split_leaving_one_piece_buried_in_the_other_keeps_both() {
+    let doc = ProfileDoc::empty_derived("buried-split", Tol::witness());
+    let (doc, x) = block(doc, (-2.0, 2.0), (-0.5, 0.5), 1.0);
+    let (doc, x) = stand(doc, x);
+    let (doc, y) = block_on(doc, x, (-0.5, 0.5), (-0.3, 2.0), 0.25, 0.5);
+    let (doc, asm) = insert(
+        doc,
+        Node::Assemble {
+            members: Bodies::spelled(vec![x.into(), y.into()]),
+        },
+    );
+    let (doc, cut) = split(doc, asm, [0.0, 0.0, 0.5], [0.0, 1.0, 0.0]);
+    // Above: x's 2.0 and y's 2.0 × 0.5; below: x's 2.0 and y's 0.3 × 0.5.
+    for (port, volume) in [(0, 3.0), (1, 2.15)] {
+        let what = format!("side {port}");
+        assert_built(&what, &doc, cut, port, 2, volume);
+        assert_eq!(
+            interference(&doc, cut, port),
+            1,
+            "{what}: the ⊔'s one finding"
+        );
+    }
 }
 
 /// **A cut or a meet of the `⊔` by a tool through both bars is right
@@ -533,7 +576,7 @@ fn a_fillet_reaching_the_neighbouring_piece_refuses_today() {
 /// `x` builds against a split side of `x` alone, or of a `⊔` whose bars
 /// are apart. The rule builds the cut and the meet piece by piece (the
 /// `∪` is pin 4's). Moves under
-/// `work/embedgate/a-boolean-of-a-body-whose-solids-overlap-refuses.md`.
+/// `work/bypiece/a-boolean-of-a-body-whose-solids-overlap-refuses.md`.
 #[test]
 fn a_whole_body_boolean_of_a_side_holding_both_crossed_bars_refuses() {
     let below = |doc, of| {

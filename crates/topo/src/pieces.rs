@@ -52,6 +52,12 @@
 //! apart cannot nest and are never probed against each other (`Screen`),
 //! so its pieces side by side cost no probe and record no decision;
 //! `split` hands none, and every pair of its shells is probed.
+//! `split` hands instead the operand solid each shell descends from
+//! ([`Descent`]), and two shells of different operand solids are never
+//! probed against each other either: an operand's solids are separate
+//! pieces, overlapping or not, and a piece of one is never a cavity's
+//! island or an overlap of another (DESIGN `[operations.operators]`, a
+//! one-input operation over an assembly acts on its pieces).
 //! A probe reads a ray that crosses nothing off
 //! the shell's role, already decided ([`ShellRead`]), rather than off a
 //! closed-form volume a curved face may not certify.
@@ -210,7 +216,10 @@ impl std::error::Error for PieceSortError {}
 /// `face_box`, when given, is a certified padded box of a face: two
 /// shells whose faces' boxes hull apart are never probed against each
 /// other ([`Screen`]). The boolean passes its sweep's boxes; a caller
-/// without them passes `None` and every pair is probed.
+/// without them passes `None` and every pair is probed. `descent`, when
+/// given, names the operand solid each shell descends from, and two
+/// shells of different operand solids are never probed against each
+/// other.
 ///
 /// # Errors
 ///
@@ -222,12 +231,13 @@ pub(crate) fn sort_into_pieces<T: Decide + crate::props::AtRestPolicy>(
     quad: Option<T::QuadLane>,
     // cover-reader: prunes — the screen's face boxes for each shell: a bigger box costs a point-in-solid probe, never an answer
     face_box: Option<FaceBox<'_, T>>,
+    descent: Option<Descent<'_>>,
 ) -> Result<(), PieceSortError> {
     let solids: Vec<SolidKey> = body.solids().map(|(k, _)| k).collect();
     let mut moves = Vec::new();
     for solid in solids {
         // cover-reader: prunes — the screen's face boxes for each shell: a bigger box costs a point-in-solid probe, never an answer
-        moves.extend(pieces_of(body, solid, band, tol, quad, face_box)?);
+        moves.extend(pieces_of(body, solid, band, tol, quad, face_box, descent)?);
     }
     for piece in moves {
         body.move_shells_to_new_solid(&piece)
@@ -246,6 +256,7 @@ fn pieces_of<T: Decide + crate::props::AtRestPolicy>(
     quad: Option<T::QuadLane>,
     // cover-reader: prunes — the boolean's exit builds the face-box closure the screen reads: a bigger box costs a probe, never an answer
     face_box: Option<FaceBox<'_, T>>,
+    descent: Option<Descent<'_>>,
 ) -> Result<Vec<Vec<ShellKey>>, PieceSortError> {
     let Some(shells) = body.shells_of_solid(solid) else {
         return Ok(Vec::new());
@@ -281,7 +292,7 @@ fn pieces_of<T: Decide + crate::props::AtRestPolicy>(
     let reads = read.into_iter().collect::<Result<Vec<_>, _>>()?;
 
     // cover-reader: prunes — the boolean's exit builds the face-box closure the screen reads: a bigger box costs a probe, never an answer
-    let screen = Screen::of(body, &reads, face_box);
+    let screen = Screen::of(body, &reads, face_box, descent);
     let mut enclosers: Vec<Option<Vec<usize>>> = vec![None; reads.len()];
     let mut owner: Vec<Option<usize>> = vec![None; reads.len()];
     for i in 0..reads.len() {
@@ -375,12 +386,22 @@ fn read_enclosers<T: Decide + crate::props::AtRestPolicy>(
 /// the boolean's sweep boxes ([`crate::boxes::face_box`]).
 pub(crate) type FaceBox<'a, T> = &'a dyn Fn(&Body<T>, FaceKey) -> Option<bvh::Aabb>;
 
+/// The operand solid a shell of the sorted body descends from, `None`
+/// where the caller cannot name one.
+pub(crate) type Descent<'a> = &'a dyn Fn(ShellKey) -> Option<SolidKey>;
+
 /// Each shell's box — the hull of its faces' [`FaceBox`]es — so two
 /// shells whose boxes are certified apart are never probed against each
 /// other: one cannot lie inside the other. A shell whose box does not
 /// build, or every shell when no `FaceBox` is given, is screened out of
-/// nothing.
-struct Screen(Vec<Option<bvh::Aabb>>);
+/// nothing by its box. Each shell's [`Descent`] too: two shells
+/// descending from different operand solids are separate pieces and are
+/// never probed against each other; a shell with none is screened out of
+/// nothing by it.
+struct Screen {
+    boxes: Vec<Option<bvh::Aabb>>,
+    descent: Vec<Option<SolidKey>>,
+}
 
 impl Screen {
     fn of<T: Decide>(
@@ -388,31 +409,40 @@ impl Screen {
         reads: &[ShellRead],
         // cover-reader: prunes — the piece sort's screen over the result's face boxes: two shells whose boxes clear are never probed against each other; a bigger box costs a probe
         face_box: Option<FaceBox<'_, T>>,
+        descent: Option<Descent<'_>>,
     ) -> Self {
-        Self(
-            reads
-                .iter()
-                .map(|r| {
-                    // cover-reader: prunes — the piece sort's screen over the result's face boxes: two shells whose boxes clear are never probed against each other; a bigger box costs a probe
-                    let face_box = face_box?;
-                    r.sel
-                        .faces()
-                        .iter()
-                        .try_fold(None, |hull: Option<bvh::Aabb>, &f| {
-                            // cover-reader: prunes — the piece sort's screen over the result's face boxes: two shells whose boxes clear are never probed against each other; a bigger box costs a probe
-                            let b = face_box(body, f)?;
-                            Some(Some(hull.map_or(b, |h| h.hull(&b))))
-                        })?
-                })
-                .collect(),
-        )
+        let boxes = reads
+            .iter()
+            .map(|r| {
+                // cover-reader: prunes — the piece sort's screen over the result's face boxes: two shells whose boxes clear are never probed against each other; a bigger box costs a probe
+                let face_box = face_box?;
+                r.sel
+                    .faces()
+                    .iter()
+                    .try_fold(None, |hull: Option<bvh::Aabb>, &f| {
+                        // cover-reader: prunes — the piece sort's screen over the result's face boxes: two shells whose boxes clear are never probed against each other; a bigger box costs a probe
+                        let b = face_box(body, f)?;
+                        Some(Some(hull.map_or(b, |h| h.hull(&b))))
+                    })?
+            })
+            .collect();
+        let descent = reads
+            .iter()
+            .map(|r| descent.and_then(|of| of(r.shell)))
+            .collect();
+        Self { boxes, descent }
     }
 
     fn may_meet(&self, i: usize, t: usize) -> bool {
-        match (&self.0[i], &self.0[t]) {
-            (Some(a), Some(b)) => a.overlaps(b),
-            _ => true,
-        }
+        let apart = match (&self.boxes[i], &self.boxes[t]) {
+            (Some(a), Some(b)) => !a.overlaps(b),
+            _ => false,
+        };
+        let separate = match (self.descent[i], self.descent[t]) {
+            (Some(a), Some(b)) => a != b,
+            _ => false,
+        };
+        !apart && !separate
     }
 }
 
@@ -449,7 +479,7 @@ mod tests {
         body: &mut Body<T>,
     ) -> Result<(), PieceSortError> {
         let tol = Tol::witness();
-        sort_into_pieces(body, Band::linear(tol).unwrap(), tol, None, None)
+        sort_into_pieces(body, Band::linear(tol).unwrap(), tol, None, None, None)
     }
 
     /// **A cavity no piece surrounds refuses**: two side-by-side cubes
@@ -518,6 +548,48 @@ mod tests {
             Err(PieceSortError::Overlapping { shell }) if shell == inner
         ));
         assert_eq!(body.solids().count(), 1, "nothing moved");
+    }
+
+    /// **Shells of different operand solids are never probed against
+    /// each other**: a hollow cube, a cube buried in its wall and a cube
+    /// in its cavity, each named its own operand solid by the descent
+    /// (the hollow cube's cavity its own), sort into three pieces, the
+    /// cavity kept with its owner; with no descent the buried cube is
+    /// overlapping material.
+    #[test]
+    fn a_descent_keeps_each_operand_solids_shells_its_own_piece() {
+        let shells = [
+            ([(0.0, 6.0), (0.0, 6.0), (0.0, 6.0)], false),
+            ([(1.0, 5.0), (1.0, 5.0), (1.0, 5.0)], true),
+            ([(0.2, 0.8), (0.2, 0.8), (0.2, 0.8)], false),
+            ([(2.0, 4.0), (2.0, 4.0), (2.0, 4.0)], false),
+        ];
+        let mut body = one_solid(&shells);
+        let order: Vec<_> = body.shells().map(|(k, _)| k).collect();
+        let mut named = slotmap::SlotMap::<crate::entity::SolidKey, ()>::with_key();
+        let piece = [named.insert(()), named.insert(()), named.insert(())];
+        let of = [piece[0], piece[0], piece[1], piece[2]];
+        let descent = |shell| order.iter().position(|&s| s == shell).map(|i| of[i]);
+        let mut plain = body.clone();
+        assert!(matches!(
+            sort(&mut plain),
+            Err(PieceSortError::Overlapping { shell }) if shell == order[2]
+        ));
+        let tol = Tol::witness();
+        sort_into_pieces(
+            &mut body,
+            Band::linear(tol).unwrap(),
+            tol,
+            None,
+            None,
+            Some(&descent),
+        )
+        .unwrap();
+        let mut filed: Vec<_> = body.solids().map(|(_, s)| s.shells.clone()).collect();
+        filed.sort();
+        let mut want = vec![order[..2].to_vec(), vec![order[2]], vec![order[3]]];
+        want.sort();
+        assert_eq!(filed, want, "three pieces, the cavity with its owner");
     }
 
     /// **A thin sheet reads its role off its pair**: beside two cubes, a

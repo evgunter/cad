@@ -7394,7 +7394,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     let face_box = |body: &Body<T>, f| Some(crate::boxes::face_box(body, f, pad, band));
     crate::finish::fed(&mut body, Some(held.contacts), tol, |body| {
         // cover-reader: refuses — the cylinder-face arm clears a face box against the ball's extent before refusing by kind: a bigger box refuses an operation whose faces never meet
-        crate::pieces::sort_into_pieces(body, band, tol, T::quad_lane(), Some(&face_box))
+        crate::pieces::sort_into_pieces(body, band, tol, T::quad_lane(), Some(&face_box), None)
     })
     .map_err(|fed| match fed {
         crate::finish::Fed::NotFinished(findings) => BooleanError::ResultInvalid { findings },

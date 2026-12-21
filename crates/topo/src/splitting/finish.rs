@@ -161,6 +161,16 @@ pub(crate) enum RawPart<T: Real> {
     Empty,
 }
 
+impl<T: Real> RawPart<T> {
+    /// The side's material, if it holds any.
+    pub(crate) fn body(&self) -> Option<&Body<T>> {
+        match self {
+            Self::Body(b) => Some(b),
+            Self::Empty => None,
+        }
+    }
+}
+
 pub(in crate::splitting) use raw::RawSplit;
 
 /// [`RawSplit`] and the one way to make one: its record is the reduce's
