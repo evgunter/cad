@@ -2,7 +2,7 @@
 id: the-gates-whole-body-ask-cannot-certify-the-slotted-pyramid-at-the-default-eps
 kind: issue
 title: The gate's whole-body ask cannot certify main's slotted pyramid at the default ε: first_order's 'stuck together, no lens' arm refuses its slot walls
-status: open
+status: dispatched
 opened: 2026-12-21
 priority: P1
 cost: M
