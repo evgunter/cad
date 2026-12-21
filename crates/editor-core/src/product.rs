@@ -1924,7 +1924,7 @@ fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
         &aggregate, &names, &copies, flush.rows,
     ));
     let mut census = recorded_findings;
-    census.extend(flush.findings);
+    topo::with_flush_findings(&mut census, flush.findings);
     // A meeting inside one arrival a door already decided is that
     // door's (D10 `[assertions]`): a `⊔`'s pieces were censused at its
     // own door, and an instance's copy at its part's. The kernel's

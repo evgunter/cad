@@ -2,10 +2,11 @@
 id: tier-3-admits-two-solids-of-one-body-whose-material-overlaps
 kind: issue
 title: Tier 3 admits two solids of one body whose material overlaps; only tier 3' census refuses it
-status: open
+status: closed
 opened: 2026-10-03
 priority: P1
 cost: M
+closed: 2026-12-21
 ---
 
 Filed by FUSE's PR 3891 (the piece rule's sort), from its dual
@@ -47,3 +48,15 @@ own shell, passes tier 3′ too.
 
 
 - 2026-11-02 — moved from RESTSHELL to RESTFRONT by `git mv` when RESTSHELL merged into RESTFRONT, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and RESTSHELL had fallen far under it).
+
+## Closed
+
+2026-12-21: superseded, measured on main `73c398b400` (lane `restfront/two-solids-measure`).
+
+- **Tier 3 is local by design.** `validate_geometric`'s banner ("Tier 3 is local") gives any check across two solids to the census.
+- **An overlap between pieces is reported, not refused.** Ev's ruling on PR 7068 (DESIGN `[operations.operators]`, `[topology.tiers]`; fork-log row 287) supersedes this row's premise ("the pieces of one body never overlap"). The `⊔` gate (`finish_assembled`) finishes both witnesses and reports `InstanceInterference` (and `UnrecordedContact` ×4 for the crossing pair).
+- **The blend witness no longer builds.** It refuses `BlendError::FaceClearance` (PR 4143). The behaviour Ev ruled for, a fillet reaching a neighbouring piece building with a finding, is `work/band/a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance.md` (parked).
+
+Pins: `crates/topo/tests/two_solids_whose_material_overlaps.rs`.
+
+**Residue.** A bare `topo::finish(Built::of(b))` of a grafted body whose solids overlap finishes silently at `Bar::Tier3`, with no record and no finding. It is filed as a section on HELDRECORDS's `the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build` ("2026-12-21 — from RESTFRONT"), because variant (ii) of that flip exempts every finding between two solids and so would not catch it. Two rows pin that residue and flip with it: `a_cube_nested_in_a_cube_as_a_second_solid_finishes_bare` and `a_brick_crossing_a_cube_as_a_second_solid_finishes_bare`. (RESTFRONT orchestrator)
