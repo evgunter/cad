@@ -2577,11 +2577,12 @@ fn partners<T: crate::props::AtRestPolicy>(
                 // pairs the two rulings' rim germs across the apex.
                 Faced::Straight
                     if two_rulings(red, &rga, band)?
-                        || false && held_off_the_value(
-                            &red.sections,
-                            (&red.a, rga.a_face),
-                            (&red.b, rga.b_face),
-                        ) =>
+                        || false
+                            && held_off_the_value(
+                                &red.sections,
+                                (&red.a, rga.a_face),
+                                (&red.b, rga.b_face),
+                            ) =>
                 {
                     let off = rga.dir.cross((p_e - p_c).map(Real::without_tangent)).norm();
                     match decide("bool_join_on_ruling", Margin::of(off), band)
