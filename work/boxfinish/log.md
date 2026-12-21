@@ -5048,3 +5048,11 @@ Both sessions are archived.
 - The fix pass reported at `187089470e` (gate and closure green). It made one reading (`aligned_area`), with separation by `faces_apart`, one cause classifier shared with `flush_pairs`, and one de-duplication helper for both sites. All 9 mutants are caught.
 - It made a judgement call against the fix list. `MayOverlap` and a kernel fault are always named. `ThinInBand`, unbuilt and not-searched are named only where a cell escalates, because naming them regardless refused two honest bodies that pass on main. This is the delta read's first claim to falsify.
 - It filed a GREEN main red (the roster reads the collapse consts). The delta read is out to the reviewer: `probe/briefs/delta-same-side-overlap-undecided.md` @ 792c4b6641.
+
+## 2026-12-21 06:50 — The plate past the junction stops at a design fork; two designers out
+- PR 9719 (`ab452380ec`, gate and closure green) fixes two of the three stops, each with a row red on main:
+  - a ray that straddles a chosen carrier: a one-circle loop is read as its disc (PROFILE's ground);
+  - a perfect-square decision read term by term: it is now read through its root (SYM's ground).
+- The third stop is check 7's `positive_volume_exact`, now 31 first escalations. The plain-`Interval` re-derivation reads each face about a corner that moves with the box, and lifts each flux to a bare interval before summing. It reads `[−1.80, 4.72]` against a true `[1.29, 1.64]`; the planes carry 17.2 of the 19.56 width.
+- The lane stopped rather than choose what certifies check 7 at a box scalar, since that changes it for every box-scalar body. I take it as a fork.
+- Draw at 06:49:12Z, bytes 111, 242: two designers, record `analysis/design-fork/check-7-volume-over-a-box`. The brief, `probe/briefs/designer-check-7-volume-over-a-box.md` @ 910f212c83, gives the problem only, without the lane's options or prototype. The implementer holds.
