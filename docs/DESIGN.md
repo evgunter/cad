@@ -1128,12 +1128,23 @@ tiers".
     separator through it where its offset is decided within ε. Today's
     means: the value of the separator's implicit at the point the corner
     is presented from, over its gradient's length, decided zero at the
-    band; or, each part read by what already decided it, where a plane
-    face's corner is presented from the end of the line edge a plane
-    separator was built through: zero along the edge by the plane's
-    construction, off the face the edge's own error as tier 3 decided
-    it, and the frame's departure from orthonormal decided zero at the
-    band.
+    band; or each part read by what already decided it, where a plane
+    face's corner is spelled once from what its pair shares (a shared
+    line edge's end, the first edge read's where both are shared, else
+    the stored vertex) and a plane separator holds that cell by its
+    construction. It is spelled so only where tier 3 holds both edges'
+    end pins at the vertex, and otherwise from the end of the first edge
+    read. Along the cell the offset is zero by
+    the plane's construction. Off the face it is the cell's own error
+    as tier 3 decided it, check 5 for the edge and check 3 for the
+    vertex. The frame's part is zero at each member by the frame's type,
+    a rigid motion whose rounding is zero at an enclosure scalar. Where
+    the separator is through the vertex and the corner is spelled from
+    the edge's end, the edge's end pin and its offset off the face are
+    two residuals at one point. Their recorded values are summed, each
+    as its decision counts it (an identity nothing, a value read its
+    enclosure, a pass at the band the band), and the sum is decided zero
+    at the band, so a sum holding two passes never decides.
 
   An order is not enough where its derivative's enclosure holds zero
   at a point of what is shared. No smaller cell holding that point

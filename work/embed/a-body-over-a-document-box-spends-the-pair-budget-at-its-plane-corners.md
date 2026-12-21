@@ -247,7 +247,7 @@ Built from the means three designers agreed: the order-zero read of
   whether tier 3's check 5 read that edge on the face's plane. That is a
   new fact, `Tier3Facts::on_plane`.
 - `sign_on`'s `Zero::Point` arm reads such a corner in parts
-  (`injective::corner_on_its_edge`) where the two edges are one. The
+  (`injective::corner_on_its_anchor`) where the two edges are one. The
   along-part is not read. The edge's offset off its face is check 5's.
   The frame's departure from orthonormal, `A·(I − G⁻¹)·o`, is decided
   within ε. Elsewhere the corner is read by its value, as before.
@@ -280,3 +280,7 @@ asks refused on `1v1`/`4v1`.
 
 **The `where_it_meets` blow-up** found on the way is filed:
 `shown-to-cross-halves-a-path-without-end-where-a-familys-value-never-narrows`.
+
+## Asks 11 and 17 certify with part 2 (2026-12-21)
+
+The line-plane read above (S1) alone does not certify asks 11 and 17. The moving corner's part 2 (`embed/moving-corner-anchored`, PR 9706) adds the vertex-alone plane's anchor and the composed read of a corner spelled from the shared edge's end under the vertex's plane; with them both asks read `Embedded` at `Sym<Interval>` in 0.16 s. The measurement, what was not measured, where its harness lives and what re-takes it are on the open round-hole row, `a-round-hole-over-a-document-box-spends-the-pair-budget-on-the-departure-at-its-notch-corners`.
