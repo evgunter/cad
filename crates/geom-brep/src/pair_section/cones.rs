@@ -1363,3 +1363,98 @@ pub(super) fn above_where(
         _ => cone.other(),
     }
 }
+
+#[cfg(test)]
+mod crossing_rows {
+    #![allow(clippy::unwrap_used, clippy::panic)]
+    use geom_core::{Band, Tol, Vec3};
+
+    use super::{CROSSING_SIDE, CROSSING_TURN, PairSide, SectionError};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// The middle of the escalation band at a unit lever: decided neither
+    /// way.
+    fn in_band() -> f64 {
+        0.5 * (band().zero() + band().escalate())
+    }
+
+    /// **A crossing's lines are put in their turn, decided**
+    /// ([`super::crossing_turn`]): `l₁` a quarter turn counterclockwise of
+    /// `l₀` about `n` stays; clockwise it is reversed; a sine in band
+    /// escalates `ruling_crossing_turn`, and one decided `Zero` refuses
+    /// `Unordered`. Red against a turn that never reverses the second line,
+    /// or reads an undecided sine as either side.
+    #[test]
+    fn a_crossings_lines_are_turned_on_a_decided_sine() {
+        let lever = geom_core::test_support::fixture_lever(1.0);
+        let n = Vec3::unit_z();
+        let (l0, l1) = (Vec3::unit_x(), Vec3::unit_y());
+        let (flip, second) = super::crossing_turn([l0, l1], n, lever, band()).unwrap();
+        assert!(!flip && (second - l1).norm() < 1e-15, "counterclockwise");
+        let (flip, second) = super::crossing_turn([l0, -l1], n, lever, band()).unwrap();
+        assert!(flip && (second - l1).norm() < 1e-15, "clockwise, reversed");
+        let near = |sine: f64| Vec3::new((1.0 - sine * sine).sqrt(), sine, 0.0);
+        assert!(
+            matches!(
+                super::crossing_turn([l0, near(in_band())], n, lever, band()),
+                Err(SectionError::Escalated(why)) if why.predicate == Some(CROSSING_TURN)
+            ),
+            "a sine in band"
+        );
+        assert!(
+            matches!(
+                super::crossing_turn([l0, near(0.5 * band().zero())], n, lever, band()),
+                Err(SectionError::Unordered { predicate }) if predicate == CROSSING_TURN
+            ),
+            "a sine decided Zero"
+        );
+    }
+
+    /// **A crossing's sector 0 names the surface on the normal's side,
+    /// decided** ([`super::crossing_side`]): a positive relative curvature
+    /// is the cone, a negative one the partner, either side the cone is
+    /// on; the sagitta `κ·L²/2` in band escalates `ruling_crossing_side`,
+    /// and one decided `Zero` refuses `Unordered`. At a lever of `2` a
+    /// curvature `in_band / 2` is in band, where the bare curvature would
+    /// be decided `Zero`. Red against a side swapped, or read off the
+    /// curvature unlevered.
+    #[test]
+    fn a_crossings_side_is_read_on_its_decided_sagitta() {
+        let lever = geom_core::test_support::fixture_lever(1.0);
+        for cone in [PairSide::First, PairSide::Second] {
+            assert_eq!(
+                super::crossing_side(0.5, cone, lever, band()).unwrap(),
+                cone
+            );
+            assert_eq!(
+                super::crossing_side(-0.5, cone, lever, band()).unwrap(),
+                cone.other()
+            );
+        }
+        assert!(
+            matches!(
+                super::crossing_side(2.0 * in_band(), PairSide::First, lever, band()),
+                Err(SectionError::Escalated(why)) if why.predicate == Some(CROSSING_SIDE)
+            ),
+            "a sagitta in band"
+        );
+        assert!(
+            matches!(
+                super::crossing_side(band().zero(), PairSide::First, lever, band()),
+                Err(SectionError::Unordered { predicate }) if predicate == CROSSING_SIDE
+            ),
+            "a sagitta decided Zero"
+        );
+        let long = geom_core::test_support::fixture_lever(2.0);
+        assert!(
+            matches!(
+                super::crossing_side(in_band() / 2.0, PairSide::First, long, band()),
+                Err(SectionError::Escalated(why)) if why.predicate == Some(CROSSING_SIDE)
+            ),
+            "the sagitta at twice the lever"
+        );
+    }
+}
