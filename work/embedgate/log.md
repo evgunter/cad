@@ -771,3 +771,7 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - The gate lane is told: pin the four record_ties rows to any Err; the depth cap stands; correct the issue text.
   - Filed CENSUSREAD P2 (PR 9736): the edge-on-face lane certifies an overlap without its record.
   - Filed on the gate (PR 9738): the early-refusal row is reframed, and a P2 row says CollapsedChart's shared-edge and unread-chart refusals owe a proof of futility.
+- 2026-12-21 16:30Z: the RulingsWithinBand removal is pushed as its own commit, embedgate/second-order-collapse @ 19cfaa3374, on top of reading 1 (f8994961c2).
+  - Added a row: a one-heading wall splits to the budget.
+  - The pinned joint is in the slow set, and the seventeen-minute row is reopened.
+  - Next: the second weighing's fixes in the spec row, then the depth measurements, before any code for reading 2.
