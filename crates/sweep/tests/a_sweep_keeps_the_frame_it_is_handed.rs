@@ -1009,9 +1009,11 @@ fn a_vector_slabs_walls_hold_the_vector_and_face_out_of_the_material() {
     /// A wall's normal against its vector, both unit: rounding.
     const ACROSS: f64 = 5e-14;
     let e = tol().eps();
-    let planes: [(&str, fn() -> SketchPlane<f64>); 2] =
-        [("xy", SketchPlane::xy), ("tilted", tilted)];
-    for (on, sketch) in planes {
+    for on in ["xy", "tilted"] {
+        let sketch = || match on {
+            "xy" => SketchPlane::<f64>::xy(),
+            _ => tilted(),
+        };
         for flipped in [false, true] {
             for (name, [a, b], (lo, _)) in skew_vectors() {
                 let what = format!("{name} on {on}, flipped {flipped}");
