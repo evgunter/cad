@@ -14056,17 +14056,20 @@ mod lens_pencil_rows {
     /// **A plane's side undecided over a wide cell splits the lens, and is
     /// never refused at once**: the lens at `θ = 0.5`, radius 1, re-posed
     /// by a generic rigid motion (`verbs_germarms2`'s re-pose), its wall
-    /// asked over the cell reaching `1.5` up both its chart axes from the
-    /// node, and the other face over the cell reaching `1.5` down `u` and
-    /// up `v`. The pose is what widens the rate's enclosure: as built the
-    /// same cells read the side. Neither cell reaches boundary other than the node's arcs, and
+    /// asked over the cell reaching `1.7` up both its chart axes from the
+    /// node, and the other face over the cell reaching `1.7` down `u` and
+    /// up `v`. Neither cell reaches boundary other than the node's arcs, and
     /// both reach far past the ball the pencil concedes. Over that wide a
     /// rectangle the rate of arc 0's plane across the arc straddles zero,
     /// so its side is undecided. A smaller cell holding the node decides
-    /// it: over the cells reaching `0.75` the side is read. So the pair
-    /// splits `SecondOrder` at the node. Red if an undecided side is read
-    /// as a presentation no smaller cell changes, or if the pencil answers
-    /// it `Unread`: the pair is then refused at once.
+    /// it: over the cells reaching `1.5` the rate, sampled, runs about
+    /// `[0.069, 0.97]`, and the side is read positive, as on the lens as
+    /// built. So the wide pair splits `SecondOrder` at the node. Red if an
+    /// undecided side is read as a presentation no smaller cell changes,
+    /// or if the pencil answers it `Unread`: the pair is then refused at
+    /// once. Red too if the re-posed lens's side over the cells reaching
+    /// `1.5` is not read `Positive`: a rate read wider than the pose-free
+    /// reading gives.
     #[test]
     fn a_plane_side_undecided_over_a_wide_cell_splits_the_lens() {
         let (done, node) = re_posed_lens();
@@ -14087,7 +14090,7 @@ mod lens_pencil_rows {
                 },
             )
         };
-        let (side, got) = ask(1.5);
+        let (side, got) = ask(1.7);
         assert_eq!(
             side,
             Some(Err(injective::Unsided::Undecided)),
@@ -14104,10 +14107,11 @@ mod lens_pencil_rows {
             ),
             "the wide pair splits SecondOrder at the node: {got:?}"
         );
-        let (side, _) = ask(0.75);
-        assert!(
-            matches!(side, Some(Ok(_))),
-            "over the cells half as wide, arc 0's side is read: {side:?}"
+        let (side, _) = ask(1.5);
+        assert_eq!(
+            side,
+            Some(Ok(Sign::Positive)),
+            "over the cells reaching 1.5, arc 0's side is read positive"
         );
     }
 
