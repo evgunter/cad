@@ -1406,7 +1406,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             let half = edge.carrier.span.1 - edge.carrier.span.0;
             let half = half / (T::one() + T::one());
             Some(geom_brep::ExtentBall::point(
-                edge.carrier.carrier.eval(t + half),
+                edge.carrier.carrier.eval(t + half * T::zero()),
             ))
         } else {
             None
