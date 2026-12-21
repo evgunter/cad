@@ -783,3 +783,6 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - Reading 2 (prototype): the self pairs certify at depth 0–1. The pin then refuses Pairs 65,536 on the two-face pair 5v1 × 8v1 at 241 s.
   - Ruled: build reading 2 with a general third-order door. Its ρ-within-ε concession is licensed by DESIGN 1085-1086 (PR 8533), so no `[ev]`. Reading 1 stays.
   - 5v1 × 8v1 is out of scope. The lane is to find or file its row; the pin stays red on that row.
+- 2026-12-21 19:10Z: 9721's rework probe found that the gated ¾ stop alone ends the vertex-alone walks. Deepest unrefused pair: 25 / 25 / 45 at the three ε; refused walks reach 78–80. The pyramid at 1e-12 refuses at the floor in 34 s.
+  - A cap at 56 would change the drums row's typed refusal at 1e-6. A cap that spares it (≥ 77) stops where the floor already does.
+  - Ruled: drop the separate cap and keep the ¾ stop. Pins: untied rows "any Err", pyramid "refused" without naming the variant, drums keeps its typed refusal.
