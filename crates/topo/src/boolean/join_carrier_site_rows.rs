@@ -10,7 +10,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::super::{BooleanError, EdgeCarrierSite, HalfGerm, Locus, Operand};
-use super::{IslandClosing, germ_section_loops, ring_run_ccw};
+use super::{IslandClosing, germ_locus, ring_run_ccw};
 use crate::chord_join::SegmentCurve;
 use crate::test_support_fixtures::{bezier_arc_sheet, spiric_cap};
 use crate::{Body, EdgeKey, FaceKey, HalfEdgeKey};
@@ -99,7 +99,7 @@ fn a_germ_along_a_curved_edge_refuses_at_the_germ_frame() {
             branch: SectionPick::Only,
         };
         assert_site(
-            germ_section_loops(
+            germ_locus(
                 &super::super::section_table::SectionTable::default(),
                 (&body, &other),
                 &germ(Operand::A),
@@ -110,7 +110,7 @@ fn a_germ_along_a_curved_edge_refuses_at_the_germ_frame() {
             &format!("a {name} edge of A"),
         );
         assert_site(
-            germ_section_loops(
+            germ_locus(
                 &super::super::section_table::SectionTable::default(),
                 (&other, &body),
                 &germ(Operand::B),

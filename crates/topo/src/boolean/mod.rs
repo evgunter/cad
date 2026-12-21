@@ -4838,7 +4838,7 @@ pub enum BooleanError {
     /// join does not pick one by scan order. A precision limit (row
     /// 1(b)): the two lie within the band's zero along the germ line
     /// (`bool_join_nearest`, `bool_join_foot_travel`,
-    /// `bool_join_arc_travel`), so a tighter tolerance may part them.
+    /// `bool_join_line_travel`), so a tighter tolerance may part them.
     JoinPartnersTied,
     /// **Two germs' nearest pairs are decided equally near**, in a round
     /// where committing either first can move the matching
