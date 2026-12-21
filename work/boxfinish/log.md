@@ -5281,6 +5281,7 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
 - Filed, pre-existing:
   - `quad/net.rs` `widen` rounds to nearest (D3), the same class as the 20:50 line;
   - if uncovered, the read door's enclosure, which no row holds against members (D6).
+
 **2026-12-21 23:50Z — PR 9742 lands.** I read the text pass at 726117620e: renames and docs only, and true.
 - No plane check was restored, with the reason stated: a touch's offset from the plane can pass k·ε through its cell's own offset with nothing wrong.
 - The row and the claimed CENSUSREAD row are closed.
