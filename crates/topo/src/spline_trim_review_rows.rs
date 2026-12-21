@@ -763,3 +763,199 @@ fn no_side_is_read_past_a_tile_that_may_yet_be_quartered() {
         "a side across the fold: {read:?}"
     );
 }
+
+// ---- The third delta read's rows (PR 9698 at 04203a1f66) ----
+
+/// The unit dome (`x`, `y` along its sides, a bump of `0.4` at its
+/// middle) in `cells x cells` quadratic cells, its knots over `u` and
+/// `v`, each end knot the stated number.
+fn dome_over(cells: usize, u: (f64, f64), v: (f64, f64)) -> NurbsSurface<f64> {
+    let unit: Vec<f64> = [0.0; 3]
+        .into_iter()
+        .chain((1..cells).map(|i| i as f64 / cells as f64))
+        .chain([1.0; 3])
+        .collect();
+    let at: Vec<f64> = (0..cells + 2)
+        .map(|i| 0.5 * (unit[i + 1] + unit[i + 2]))
+        .collect();
+    let control: Vec<_> = at
+        .iter()
+        .flat_map(|&x| {
+            at.iter()
+                .map(move |&y| Point3::new(x, y, 1.0 + 6.4 * x * (1.0 - x) * y * (1.0 - y)))
+        })
+        .collect();
+    let knots = |(from, to): (f64, f64)| {
+        let k = unit
+            .iter()
+            .map(|&t| match t {
+                0.0 => from,
+                1.0 => to,
+                t => from + (to - from) * t,
+            })
+            .collect();
+        KnotVector::clamped(k, 2).unwrap()
+    };
+    let n = control.len();
+    NurbsSurface::new(knots(u), knots(v), control, vec![1.0; n]).unwrap()
+}
+
+/// Seeded two-decimal domains in `[−10, 10]`, at least `0.01` long
+/// (splitmix64 from `seed`).
+fn two_decimal_domains(seed: u64, count: usize) -> Vec<(f64, f64)> {
+    let mut state = seed;
+    let mut next = move || {
+        state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    };
+    let mut hundredths = move || i32::try_from(next() % 2001).unwrap() - 1000;
+    let mut out = Vec::new();
+    while out.len() < count {
+        let (a, b) = (hundredths(), hundredths());
+        if a != b {
+            out.push((f64::from(a.min(b)) / 100.0, f64::from(a.max(b)) / 100.0));
+        }
+    }
+    out
+}
+
+/// **A face reads its side on any two-decimal knot domain, each channel
+/// its own.** The domed cube's top on 150 seeded pairs of domains in
+/// `[−10, 10]`, in one cell and in two: each reads `Positive` and its
+/// flipped top is named.
+///
+/// *Red under* a far-side box moved back into chart coordinates to meet
+/// the tiles (`Tiling::speeds_over` matching `moved_out(held, origin)`
+/// against the tiles' own rects): 125 of 400 such pairs read no side.
+#[test]
+fn a_face_reads_its_side_on_seeded_two_decimal_domains_each_channel_its_own() {
+    use crate::validate::ValidationError;
+    let tol = geom_core::Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let domains = two_decimal_domains(0x9698_0003, 300);
+    let misses: Vec<_> = domains
+        .chunks(2)
+        .enumerate()
+        .filter_map(|(i, pair)| {
+            let (u, v, cells) = (pair[0], pair[1], 1 + i % 2);
+            let (body, top) = crate::test_support_fixtures::cube_topped_by(dome_over(cells, u, v));
+            let side = super::chart_side(&body, top, band);
+            let flipped = body.flipped_face_sense_for_tests(top, tol).unwrap();
+            let named = crate::validate_geometric(&flipped, tol)
+                .err()
+                .into_iter()
+                .flatten()
+                .any(|e| matches!(e, ValidationError::CurvedSenseInverted { face } if face == top));
+            (side != Ok(Sign::Positive) || !named).then_some((cells, u, v, side, named))
+        })
+        .collect();
+    assert_eq!(misses, []);
+}
+
+/// A pyramid of height one over a regular `sides`-gon, closed along `u`
+/// on the knot domain `(u0, u1)`, its `v = 0` side the apex.
+fn pyramid_over(sides: usize, (u0, u1): (f64, f64)) -> NurbsSurface<f64> {
+    let corner = |i: usize| {
+        let a = core::f64::consts::TAU * (i % sides) as f64 / sides as f64;
+        [a.cos(), a.sin()]
+    };
+    let control: Vec<_> = (0..=sides)
+        .flat_map(|i| {
+            let [x, y] = corner(i);
+            [Point3::new(0.0, 0.0, 1.0), Point3::new(x, y, 0.0)]
+        })
+        .collect();
+    let mut ku = vec![u0; 2];
+    ku.extend((1..sides).map(|i| u0 + (u1 - u0) * i as f64 / sides as f64));
+    ku.extend([u1; 2]);
+    NurbsSurface::new(
+        KnotVector::clamped(ku, 1).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        control,
+        vec![1.0; 2 * (sides + 1)],
+    )
+    .unwrap()
+}
+
+/// **A wound band beside a collapsed side reads its side through the
+/// tiles wherever it lies on the period.** Pyramids closed along `u` on
+/// `[0, 1]`, `[0, 2.5]`, `[−1.3, 0.7]` and `[10⁶, 10⁶ + 1]`, each band
+/// floor in `+u` and roof in `−u`, by the strip form along `u`: the
+/// whole chart; a period from `0.3` round, past the seam; the roof a
+/// period on from the floor; a floor that dips to the apex at one point;
+/// a curved floor whose control net reaches the apex; and a band `0.05`
+/// wide along the apex. Each reads `Positive`, run the other way
+/// `Negative`.
+///
+/// *Red under* the strip sum skipped (a wound band read as no area), or
+/// the window not tiled through the period.
+#[test]
+fn a_wound_band_beside_a_collapsed_side_reads_its_side_anywhere_on_the_period() {
+    let seg = |a: [f64; 2], b: [f64; 2]| Piece::segment(node(a[0], a[1]), node(b[0], b[1]));
+    let mut read = Vec::new();
+    for (sides, dom) in [
+        (10, (0.0, 1.0)),
+        (10, (0.0, 2.5)),
+        (7, (-1.3, 0.7)),
+        (10, (1.0e6, 1.0e6 + 1.0)),
+    ] {
+        let cells = super::bezier_cells(&pyramid_over(sides, dom)).unwrap();
+        let (a, p) = (dom.0, dom.1 - dom.0);
+        let at = |t: f64| a + p * t;
+        let bands = [
+            vec![
+                seg([at(0.0), 0.0], [at(1.0), 0.0]),
+                seg([at(1.0), 1.0], [at(0.0), 1.0]),
+            ],
+            vec![
+                seg([at(0.3), 0.0], [at(1.3), 0.0]),
+                seg([at(1.3), 1.0], [at(0.3), 1.0]),
+            ],
+            vec![
+                seg([at(0.3), 0.0], [at(1.3), 0.0]),
+                seg([at(2.0), 0.6], [at(1.0), 0.6]),
+            ],
+            vec![
+                seg([at(0.0), 0.5], [at(0.5), 0.0]),
+                seg([at(0.5), 0.0], [at(1.0), 0.5]),
+                seg([at(1.0), 0.9], [at(0.0), 0.9]),
+            ],
+            vec![
+                Piece {
+                    net: vec![
+                        [at(0.2), 0.5, 1.0],
+                        [at(0.7), 0.0, 1.0],
+                        [at(1.2), 0.5, 1.0],
+                    ],
+                },
+                seg([at(1.2), 0.9], [at(0.2), 0.9]),
+            ],
+            vec![
+                seg([at(0.0), 0.0], [at(1.0), 0.0]),
+                seg([at(1.0), 0.05], [at(0.0), 0.05]),
+            ],
+        ];
+        for (k, chain) in bands.into_iter().enumerate() {
+            let back: Vec<Piece<f64>> = chain.iter().rev().cloned().map(Piece::reversed).collect();
+            for (chain, want) in [(chain, Sign::Positive), (back, Sign::Negative)] {
+                let window = super::Trim::reach_of(&chain).unwrap();
+                let got = super::chart_winding_by(
+                    chain,
+                    Tiling::of(&cells, window, [Some(p), None]).unwrap(),
+                    geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+                    super::AreaForm::Strip {
+                        along: super::Channel::U,
+                        anchor: geom_core::mid_param(window.v.0, window.v.1),
+                    },
+                );
+                if got != Ok(want) {
+                    read.push((sides, dom, k, want, got));
+                }
+            }
+        }
+    }
+    assert_eq!(read, []);
+}
