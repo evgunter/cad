@@ -1869,6 +1869,70 @@ pub fn cell_second_net<T: Real>(
     })
 }
 
+/// **A cell block's third-order mixed nets, formed once**: `S_uuv` and
+/// `S_uvv`, each the derivative across the other axis of
+/// [`CellSecondNet`]'s `S_uu` and `S_vv`. Over a rational block each is
+/// the quotient rule on the second-order quotient `M/W³`,
+/// `(M_x·W³ − M·(W³)_x)/W⁶`, every term a Bernstein product on the
+/// block, so its coefficient ratios hull it as the second order's do; at
+/// equal weights (`Homogeneous::unit`) it is `A_uuv` (or `A_uvv`) over
+/// one at its own degree. At the interval scalar [`CellThirdNet::cut`]
+/// reads both on any closed sub-rectangle of the block.
+#[derive(Clone, Debug)]
+pub struct CellThirdNet<T> {
+    third: [Raised<T, 3>; 2],
+    unit: bool,
+}
+
+/// The third-order mixed nets of `block` along `axes`, formed once over
+/// the block. `None` as [`cell_second_net`], or where the common degree
+/// `6·max(p, q)` of a rational block passes [`QUOTIENT_MAX_DEGREE`].
+pub fn cell_third_net<T: Real>(
+    axes: (CellAxis<'_, T>, CellAxis<'_, T>),
+    block: CellBlock<'_, T>,
+) -> Option<CellThirdNet<T>> {
+    let ends = (Axis::of(axes.0)?.ends(), Axis::of(axes.1)?.ends());
+    let whole = cell_whole(axes, block, Second::All)?;
+    let unit = whole.unit;
+    let [uu, _, vv] = if unit {
+        whole.second_native()?
+    } else {
+        let s = whole.second_raised()?;
+        [s.uu, s.uv, s.vv]
+    };
+    let across = |q: &Raised<T, 3>, along_u: bool| -> Option<Raised<T, 3>> {
+        let at = if along_u { ends.0 } else { ends.1 };
+        let numer = derived_or_zero(&q.numer, along_u, at)?;
+        if unit {
+            return Some(Raised::over_one(&numer));
+        }
+        let denom = derived_or_zero(&q.denom, along_u, at)?;
+        let m =
+            product(&numer, &q.denom, by_weight)?.minus(&product(&q.numer, &denom, by_weight)?)?;
+        Raised::of(&m, product(&q.denom, &q.denom, weight_times)?)
+    };
+    Some(CellThirdNet {
+        third: [across(&uu, false)?, across(&vv, true)?],
+        unit,
+    })
+}
+
+/// `grid`'s derivative along `u` (`along_u`) or `v` ([`Grid::derived`]),
+/// stated over `ends`; along an axis of degree 0, where the grid is
+/// constant, the zero grid of its shape less that axis.
+fn derived_or_zero<T: Real, const D: usize>(
+    grid: &Grid<T, D>,
+    along_u: bool,
+    ends: (T, T),
+) -> Option<Grid<T, D>> {
+    let (du, dv) = grid.degree();
+    if (along_u && du == 0) || (!along_u && dv == 0) {
+        let (nu, nv) = if along_u { (1, dv + 1) } else { (du + 1, 1) };
+        return Grid::new(nv, vec![Vector([T::zero(); D]); nu * nv]);
+    }
+    grid.derived(along_u, ends)
+}
+
 impl<T> CellPointNet<T> {
     /// Whether the block's weights are equal, so the net holds its own
     /// first partials ([`CellPointNet::cut_first`]).
@@ -1920,6 +1984,19 @@ impl CellSecondNet<Interval> {
     ) -> Option<[QuotientPiece<Interval, 3>; 3]> {
         let [uu, uv, vv] = &self.second;
         cut_over([uu, uv, vv], !self.unit, cuts)
+    }
+}
+
+impl CellThirdNet<Interval> {
+    /// `S_uuv` and `S_uvv` over the part of the block `cuts` keeps, each as
+    /// one piece, as [`CellSecondNet::cut`] reads the second order.
+    #[must_use]
+    pub fn cut(
+        &self,
+        cuts: (Option<AxisCut>, Option<AxisCut>),
+    ) -> Option<[QuotientPiece<Interval, 3>; 2]> {
+        let [uuv, uvv] = &self.third;
+        cut_over([uuv, uvv], !self.unit, cuts)
     }
 }
 

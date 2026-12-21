@@ -71,6 +71,15 @@ On this row's wall, `h·n` encloses the 1e-17 residue, so the depth is ~1e-34 m.
 
 ### 2. One cell, or two that meet: monotone at order two (`monotone_blown_two`)
 
+**Built** (ruling 2026-12-21, after the measurements): in `monotone_at_collapse` after `monotone_blown`, and in `certify_self`'s collapsed branch over the hull of a pair apart, after reading 1. Over the hull, the face is one-to-one on the hull grown to the side but within the fold's reach of `x`, so the two cells meet only there. `S_ttr` is read off a third-order restricted net, through the new door `geom_brep::ssi::enclose::rect_third_mixed` (`geom_core::spline::cell_third_net`, the quotient rule on the second-order quotient `M/W³`, `(M_x·W³ − M·(W³)_x)/W⁶`). It is general, not exact only at v-degree 1, and has a containment row of its own (`the_third_mixed_partials_hold_the_sampled_ones`).
+
+**The licence** (the orchestrator's ruling, no `[ev]`). Reading 2 certifies only where `ρ = min(t₀, t_far)·M` is decided within ε, beside `x`, the collapsed side's point, which is what the cells share. That is DESIGN `[topology.tiers]` (`docs/DESIGN.md:1085-1086`) word for word: "a **distance**, decided within ε where the proof concedes it beside what the cells share", approved by Ev on PR 8533. The second weighing asked for a DESIGN sentence, because reading 2 has no side and no separator. That reads the sentence more narrowly than its text: the sentence names a distance beside what is shared, not a side. No rate is multiplied by a length the walk chose. `t₀` is a ratio of the reading's own operands, `α/β`, which carries one `[t]`, and `sup|S_t|` carries `m/[t]`. So `ρ` is in metres, invariant under any reparametrisation of `t` and of `r`, and scales with the body as a length.
+
+**Each reading has a row only it certifies:**
+- Reading 2: a planar lune, bends of one heading but turning in size, which no plane parts at either order (`a_planar_lune_at_its_collapsed_side_is_certified_by_its_turn_alone`).
+- Reading 1: bends round three sides of a square, whose turn holds no one sign over the side, where reading 2 over the hull fails (`bends_turning_past_a_half_turn_are_parted_by_a_plane_and_by_no_turn`).
+- The fold row runs on all four sides, low and high (`the_turn_one_order_down_concedes_only_a_fold_within_the_band`).
+
 **Orientation (weighing, MUST).** The reading is not even in `t`'s sign. `α = det[PA, Pḡ]` is even, while `β` is odd. So on a high side (`u = 1`, this row's wall) `S_t` and `S_tr` are read along `t`, both negated from the chart's own, before `α` and `β` are formed. Otherwise `t₀` reads 0 where `σα` is negative, and a real fold is missed. The fold row is pinned on a low side and a high side.
 
 "Order" here counts the power of `t` in `S_r`: `S_r = t·g + t²·F` is the blow-up's second order, the turn of the side's rulings. It is not DESIGN's order of contact three, which is not read.
@@ -82,7 +91,7 @@ Take 9654's proof, for `p = (t₁, r₁)` and `q = (t₂, r₂)` in the grown re
 where `α = det[PA, Pḡ]` and `β = det[PA, PF̄]`, each enclosed over its hulls.
 
 The readings:
-- **Sign** `SELF_INTERSECTION_COLLAPSE_MONOTONE_TWO`: `β` is decided one sign, `σ`, off its enclosure. Dimension `m²/([t]³[r])`, read for its sign alone.
+- **Sign** `SELF_INTERSECTION_COLLAPSE_MONOTONE_TWO`: `β` is decided positive off its enclosure. As built, `e` is taken along `F`'s part square to `c`, so a decided `β` is positive, and `σ` is `1`. Dimension `m²/([t]³[r])`, read for its sign alone.
 - **Distance** `SELF_INTERSECTION_COLLAPSE_FOLD`: the fold's reach `ρ = min(t₀, t_far)·M`, with `t₀ = max(0, −lo(σα))/lo(σβ)`, `t_far` the grown cell's far `t`, and `M` the upper bound of `|S_t|` over the grown cell, in metres, decided within ε (`decide(…, Margin::of(ρ))` reads `Zero`).
 
 **Why it certifies.** For `t₂ > t₀` the determinant is one sign, so `S(p) = S(q)` forces `Δt = 0` and `Δr = 0`. Any other coincidence has both points at `t ≤ t₀`. Their images then lie within `t₀·max|D| ≤ ρ` of `x`, since `|S − x| = t·|D|` with `D` in the hull of `S_t`: a crossing beside `x`, conceded within ε. The license is DESIGN `[topology.tiers]`'s "a **distance**, decided within ε where the proof concedes it beside what the cells share" (`docs/DESIGN.md:1085-1086`, Ev on PR 8533). The fold joins the module's list of ε concessions beside the depth. `α` is the order-one turn, zero to within the stored data, and `β` is the order-two turn. `ρ` is in metres: `α/β` carries `[t]` and `M` carries `m/[t]`, so it is invariant under reparametrising `t` and `r` and scales as a length. `c` is `S_t`'s middle heading and `e` the part of `F`'s middle square to it, choices the sign decides.

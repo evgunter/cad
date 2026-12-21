@@ -92,7 +92,7 @@ use geom_core::spline::algebra::certainly_positive;
 use geom_core::spline::{
     AxisCut, CellAxis, CellBlock, CellFirstQuotients, CellPointNet, CellSecondNet, IntervalPieces,
     KnotVector, Knots, ParamRange, QuotientPiece, RingRefinement, Span, TensorNet,
-    basis::basis_funs_in, cell_first_quotients, cell_point_net, cell_second_net,
+    basis::basis_funs_in, cell_first_quotients, cell_point_net, cell_second_net, cell_third_net,
 };
 use geom_core::{CertifiedBounds, CertifiedEnclosure, Interval, Point3, SupSpeed, Vec3};
 
@@ -1960,6 +1960,42 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         out
     }
 
+    /// **The wall's third-order mixed partials over the closed
+    /// rectangle** ([`rect_third_mixed`]): each touched cell's
+    /// [`geom_core::spline::CellThirdNet`] cut to it, as [`Self::jet`]
+    /// cuts the second order, and hulled. Built per call, uncached.
+    pub(crate) fn third_mixed(&self, w: UvWindow) -> Option<[Vec3<Interval>; 2]> {
+        if self.clamped(w) != w {
+            return None;
+        }
+        let (ku, kv) = self.cell_knots();
+        let range = self.cells(w);
+        let cut = |k: &KnotVector, span: usize, r: ParamRange| {
+            let (&ta, &tb) = k.knots().get(span).zip(k.knots().get(span + 1))?;
+            let (a, b) = (r.start().max(ta), r.end().min(tb));
+            Some((a <= b).then_some((a > ta || b < tb).then_some(((ta, tb), (a, b)))))
+        };
+        let mut out: Option<[Vec3<Interval>; 2]> = None;
+        for su in range.u.0..=range.u.1 {
+            for sv in range.v.0..=range.v.1 {
+                if !(ku.span_is_nonempty(su) && kv.span_is_nonempty(sv)) {
+                    continue;
+                }
+                let (Some(cu), Some(cv)) = (cut(ku, su, w.u)?, cut(kv, sv, w.v)?) else {
+                    continue;
+                };
+                let net = self.block(su, sv)?.read(cell_third_net)?;
+                let [uuv, uvv] = net.cut((cu, cv))?;
+                let piece = [ratio_hull(&uuv)?, ratio_hull(&uvv)?];
+                out = Some(match out {
+                    None => piece,
+                    Some([a, b]) => [hull_vec3(a, piece[0]), hull_vec3(b, piece[1])],
+                });
+            }
+        }
+        out
+    }
+
     /// **The wall's points over the closed rectangle**, enclosed per
     /// coordinate: [`Self::jet`]'s point at [`JetOrder::Point`], each
     /// touched cell's point net restricted to the rectangle about the
@@ -2667,6 +2703,22 @@ struct CellPointAt {
     net: CellPointNet<Interval>,
 }
 
+/// **A spline wall's third-order mixed partials over a closed chart
+/// rectangle**, enclosed: `(S_uuv, S_uvv)`, each touched knot cell's
+/// third-order net ([`geom_core::spline::cell_third_net`]) restricted to
+/// the rectangle and hulled, the partials each span's own, as
+/// [`rect_second_jet`] reads the second order. A rectangle of no width on
+/// an axis reads that axis's line. `None` as [`rect_second_jet`], or
+/// where a cell's net does not form (a rational cell past the degree
+/// ceiling).
+pub fn rect_third_mixed<T: CertifiedBounds>(
+    surface: &NurbsSurface<T>,
+    u: (f64, f64),
+    v: (f64, f64),
+) -> Option<[Vec3<Interval>; 2]> {
+    NurbsBoxes::new(surface).third_mixed(UvWindow::new(u.0, u.1, v.0, v.1)?)
+}
+
 /// **A spline wall's jet to second order over a closed chart rectangle**,
 /// enclosed: [`NurbsBoxes::jet`] at [`JetOrder::Second`], each touched
 /// knot cell's restricted nets read once and hulled, the partials each
@@ -2706,6 +2758,15 @@ fn ratio_hull(piece: &QuotientPiece<Interval, 3>) -> Option<Vec3<Interval>> {
         .into_iter()
         .reduce(|a, b| core::array::from_fn(|c| Interval::hull(a[c], b[c])))
         .map(|[x, y, z]| Vec3::new(x, y, z))
+}
+
+/// Two vectors hulled channel by channel.
+fn hull_vec3(a: Vec3<Interval>, b: Vec3<Interval>) -> Vec3<Interval> {
+    Vec3::new(
+        Interval::hull(a.x, b.x),
+        Interval::hull(a.y, b.y),
+        Interval::hull(a.z, b.z),
+    )
 }
 
 /// Two jets hulled channel by channel.
@@ -5746,6 +5807,49 @@ pub(super) mod tests {
                     "{name}: a channel past the order asked reads"
                 );
             }
+        }
+    }
+
+    /// **The third-order mixed partials over a closed rectangle hold the
+    /// wall's at every point of it** ([`rect_third_mixed`]), on the varied
+    /// and wide-weight nets, the rational wall, the two-span patch and the
+    /// equal-then-unequal patch, over each of [`JET_WINDOWS`]: `S_uuv` and
+    /// `S_uvv` from `ders3`'s `f64` jet at a 12 × 12 grid of samples lie in
+    /// the enclosure up to their own rounding. An inverted window reads
+    /// nothing. Red if a channel reads the other's net, if the quotient
+    /// rule drops a term on a rational cell, or if a cut keeps the wrong
+    /// part.
+    #[test]
+    fn the_third_mixed_partials_hold_the_sampled_ones() {
+        let mut nets = varied_nets();
+        nets.extend(wide_weight_nets());
+        nets.push(("rational wall", rational_wall(0.0)));
+        nets.push(("two-span patch", multiplicity_2_patch()));
+        nets.push(("equal then unequal weights", mixed_weight_patch()));
+        for (name, s) in &nets {
+            for w in JET_WINDOWS {
+                let got = rect_third_mixed(s, (w.0, w.1), (w.2, w.3)).expect("the door reads");
+                let n = 12;
+                for i in 0..=n {
+                    for j in 0..=n {
+                        let u = w.0 + (w.1 - w.0) * f64::from(i) / f64::from(n);
+                        let v = w.2 + (w.3 - w.2) * f64::from(j) / f64::from(n);
+                        let j3 = s.ders3(u, v);
+                        for (k, (g, x)) in got.iter().zip([j3.duuv, j3.duvv]).enumerate() {
+                            for (c, x) in [g.x, g.y, g.z].iter().zip([x.x, x.y, x.z]) {
+                                let slack = 1e-9 * x.abs().max(1.0);
+                                assert!(
+                                    c.is_certified() && c.lo() - slack <= x && x <= c.hi() + slack,
+                                    "{name}: channel {k} {x} at ({u}, {v}) outside [{}, {}] over {w:?}",
+                                    c.lo(),
+                                    c.hi()
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            assert!(rect_third_mixed(s, (0.6, 0.4), (0.0, 1.0)).is_none());
         }
     }
 

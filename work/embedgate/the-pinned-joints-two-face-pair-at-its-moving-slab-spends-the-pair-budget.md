@@ -5,6 +5,7 @@ title: The pinned joint at v-degree 1, its self pairs certified at order two, sp
 status: open
 opened: 2026-12-21
 priority: P1
+refs: [a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate, a-pinned-sub-arc-joint-loft-is-refused-at-rest-on-the-gate, a-pair-sharing-a-vertex-alone-routed-to-the-certificate-cannot-be-told-a-touch-away-from-it]
 ---
 
 ## Finding
@@ -13,7 +14,13 @@ priority: P1
 
 On `embedgate/second-order-collapse`, a prototype of the order-two monotone reading certifies the self pairs of both collapsed faces at depth 0 to 2: `4v1` (high side `u = 1`) and `5v1` (low side `u = 0`, the moving slab's). The loft then refuses `EmbeddingUncertified { Budget { Pairs { max_cell_pairs: 65536 } }, a: 5v1, b: 8v1 }` after 241 s (dev, alone). That is a two-face pair, which spends the whole cell-pair budget. The measurement is in `a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate`, "Measured on the pinned joint".
 
-Not read yet: which face `8v1` is, what `5v1` and `8v1` share (by the shape, the pinned vertex, or an edge leaving it), and which arm splits them. It is plausibly the same class as the full turn's and the sub-arc joint's two-face `Departure` at a pinned vertex (`a-pinned-sub-arc-joint-loft-is-refused-at-rest-on-the-gate`).
+Not read yet: which face `8v1` is, what `5v1` and `8v1` share (by the shape, the pinned vertex, or an edge leaving it), and which arm splits them. It is plausibly the same class as one of two existing rows, neither confirmed:
+- the full turn's and the sub-arc joint's two-face `Departure` at a pinned vertex (`a-pinned-sub-arc-joint-loft-is-refused-at-rest-on-the-gate`);
+- the pair budget spent beside a vertex two faces share alone (`a-pair-sharing-a-vertex-alone-routed-to-the-certificate-cannot-be-told-a-touch-away-from-it`, whose rows refuse on the same `Pairs` budget).
+
+If it is the second, PR 9721's cap would end it typed sooner, but would not build it.
+
+The pin stays red and in the slow set on this row.
 
 ## What would settle it
 
