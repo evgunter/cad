@@ -4932,7 +4932,7 @@ The P1 row is closed in the PR, and so is NURBS's `weights-from-point-parts` row
 - NURBS's `Knots::map`/`restructure` plain `assert!` (P3).
 Both sessions are archived.
 
-## 2026-12-21 01:20 — PR 9698 dual review adjudicated, fix pass out
+## 2026-12-21 01:10 — PR 9698 dual review adjudicated, fix pass out
 
 - Both reviews are in on the frozen head `891a4f3e68`. One is APPROVE-WITH-FIXES and the other NOT-MERGEABLE-AS-IS, and both have the same MAJOR. The length bound reads no speed where the loops' window runs past a closed chart's cells: the sups fold over tiles only, and the uncovered part of the window has none. The sign stays A's, so no honest body is refused, but the stated soundness of the band posture is false. One review exhibits it reaching `chart_side` on `spline_region_rows`' square tube.
 - Taken as must-fix:
