@@ -212,11 +212,7 @@ fn align(from: Vec3<f64>, to: Vec3<f64>) -> Affine3<f64> {
         }
         return Affine3::rotation_about_axis(Point3::origin(), from.orthonormal_basis().0, PI);
     }
-    Affine3::rotation_about_axis(
-        Point3::origin(),
-        axis,
-        from.dot(to).clamp(-1.0, 1.0).acos(),
-    )
+    Affine3::rotation_about_axis(Point3::origin(), axis, from.dot(to).clamp(-1.0, 1.0).acos())
 }
 
 fn place(body: &AtRestBody<f64>, m: &Affine3<f64>, what: &str, tol: Tol) -> AtRestBody<f64> {
