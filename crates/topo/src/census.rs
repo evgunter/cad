@@ -9147,6 +9147,8 @@ fn escalated(errors: &[ValidationError]) -> Vec<&'static str> {
 }
 #[cfg(test)]
 mod held_on_carrier_panic_rows;
+#[cfg(test)]
+mod held_tangent_touch_rows;
 pub(crate) mod point;
 #[cfg(test)]
 mod same_side_review_rows;
