@@ -676,10 +676,23 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
             for (op, r, _) in &cells {
                 match r {
                     Ok(_) => eprintln!("PROBE {cut} | {op} | Built"),
-                    Err(e) => eprintln!("PROBE {cut} | {op} | {:?} | standing {:?} | {e:?}", Answer::of(r), e.refusal()),
+                    Err(e) => eprintln!(
+                        "PROBE {cut} | {op} | {:?} | standing {:?} | {e:?}",
+                        Answer::of(r),
+                        e.refusal()
+                    ),
                 }
             }
-            if std::env::var("PROBE_ONLY").is_ok() || true { let _ = (&owes, &mut built, &mut ring_refused, &mut splits, &mut lunes); continue; }
+            if std::env::var("PROBE_ONLY").is_ok() || true {
+                let _ = (
+                    &owes,
+                    &mut built,
+                    &mut ring_refused,
+                    &mut splits,
+                    &mut lunes,
+                );
+                continue;
+            }
             for (op, r, _) in &cells {
                 assert!(
                     !r.as_ref().is_err_and(|e| e.refusal().is_err()),
