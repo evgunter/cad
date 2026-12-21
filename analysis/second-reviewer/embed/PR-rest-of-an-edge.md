@@ -47,3 +47,4 @@
   - Checks: fmt, clippy (four configurations), rustdoc, run-gates (a closure renamed for the engine-leaves gate), topo fast set 5464/5464, the slow oracle row (19.3 s) and the slit ring row (18.5 s), and work.py lint.
   - No reviewer delta was asked for this pass. It closes a non-blocking MINOR with a row, and removes test scaffolding from a production signature.
 - **Main merged after the row** (2026-12-21, 01:53Z). PR 9652's merge left a conflict in `.config/nextest.toml` (the flat-cone row renamed on main). It is resolved to main's line, and the branch's own slow-set edits are kept. Head `787b7a7c1c`. The row (`5d9e060cf0`) stays the PR's last commit of its own; only main's merge follows it.
+- **Merged** 2026-12-21T02:42:03Z as `d96775f6fa`, on `gate ok` at `787b7a7c1c`.
