@@ -26,6 +26,11 @@ The circle's cover reads the gap through `geom::curves::boxes::ArcWindow::extent
 
 ## What is open
 
-Whether `select(d, x, x)` may fold to `x`. At `f64`, `select_le_zero(NaN, x, x)` is NaN (`crates/geom-core/src/real.rs`), so the fold changes the function where `d` is not describable. Whether that matters under E12's conditioning (a theorem only where the construction takes the decisions it took) is this program's call, which the code comment leaves open.
+Two ways the atom goes, either of them this program's call:
 
-The coincidence door no longer waits on this for planes. It reads two planes over their ball (`topo::boolean::seated_planes_over_ball`), whose bound is zero as a form wherever the carriers are. Any other reading of a quantity through an arc's crests that a door asks the tier about meets the same atom: a margin read over a curved region whose function vanishes identically.
+1. **Fold `select(d, x, x)` to `x`.** At `f64`, `select_le_zero(NaN, x, x)` is NaN (`crates/geom-core/src/real.rs`), so the fold changes the function where `d` is not describable. Whether that matters under E12's conditioning (a theorem only where the construction takes the decisions it took) is the question the code comment leaves open.
+2. **Fold the decision, a closed constant.** Both decisions quoted above are constants with no symbol in them. `min(−abs(π) + π, 0)` needs only `abs(π) → π`; `min(π − 2·abs(atan(1)), 0)` needs the sign of a constant. An A0-family constant fold (cf. the closed `a0-leaves-max-and-min-of-constants-opaque`, which taught A0 `max` and `min` of two constants) would read each decision exactly and fold the `Select` on its value, with no NaN question, since a closed constant is describable.
+
+The coincidence door no longer waits on this for planes. It reads two planes over their ball (`topo::boolean::seated_planes_over_ball`), whose bound is zero as a form wherever the carriers are.
+
+Consumers that would read this atom away: `topo::one_record`'s class reading (`PlaneGap::of` over a merged face's region), and `editor_core::coincide::replay::prove_row`'s second rung, which reads the row's own margin (for a plane glue row, the same faces' gap) to discharge it and to say why not. Any other reading of a quantity through an arc's crests that a door asks the tier about meets the same atom: a margin read over a curved region whose function vanishes identically.

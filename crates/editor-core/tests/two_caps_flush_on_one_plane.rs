@@ -8,8 +8,8 @@
 
 use crate::fixture::{self, insert, len};
 use editor_core::{
-    Bodies, BodyRead, Formula, LoopProgram, Node, Operand, ProfileDoc, ProfileProgram,
-    RecipeNodeId, TargetAxis,
+    Bodies, BodyRead, Formula, LoopProgram, NamedCoincidence, Node, Operand, ProfileDoc,
+    ProfileProgram, Proof, RecipeNodeId, TargetAxis,
 };
 use geom_core::Tol;
 
@@ -40,6 +40,11 @@ fn extruded(
 /// pin, a 1 mm circle at `x = −3 mm` 10 mm long: the GUI's defaults
 /// and the values typed in the drive.
 fn plate_and_pin() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+    plate_and_pin_of(0.01)
+}
+
+/// [`plate_and_pin`] with the pin `depth` long.
+fn plate_and_pin_of(depth: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("two-caps-flush", Tol::witness());
     let (doc, plate) = extruded(
         doc,
@@ -56,14 +61,18 @@ fn plate_and_pin() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
             centre: [len(-0.003), len(0.0)],
             radius: len(0.001),
         },
-        0.01,
+        depth,
     );
     (doc, plate, pin)
 }
 
-/// The subtract of `tool` from the plate, and each of its rows with the
+/// The subtract of `tool` from the plate: each of its rows with the
 /// door's proof.
-fn cut(doc: ProfileDoc, plate: RecipeNodeId, tool: Bodies<BodyRead<Formula>>) -> Vec<String> {
+fn cut(
+    doc: ProfileDoc,
+    plate: RecipeNodeId,
+    tool: Bodies<BodyRead<Formula>>,
+) -> Vec<(NamedCoincidence, Proof)> {
     let (doc, cut) = insert(
         doc,
         Node::Subtract {
@@ -84,8 +93,13 @@ fn cut(doc: ProfileDoc, plate: RecipeNodeId, tool: Bodies<BodyRead<Formula>>) ->
         &editor_core::Stop::default(),
     )
     .expect("door");
+    rows.into_iter().zip(proofs[0].iter().cloned()).collect()
+}
+
+/// Each row in the census's words: its relation, its site and its
+/// proof.
+fn lines(rows: &[(NamedCoincidence, Proof)]) -> Vec<String> {
     rows.iter()
-        .zip(&proofs[0])
         .map(|(row, proof)| {
             format!(
                 "{:?} {:?} {}",
@@ -104,10 +118,10 @@ fn row(doc: ProfileDoc, pin: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
 }
 
 /// The proofs of the plane rows among `rows`.
-fn planes(rows: &[String]) -> Vec<&str> {
+fn planes(rows: &[(NamedCoincidence, Proof)]) -> Vec<String> {
     rows.iter()
-        .filter(|r| r.contains("PlaneLadder"))
-        .map(|r| r.rsplit(' ').next().unwrap())
+        .filter(|(row, _)| row.site == topo::DecisionSite::PlaneLadder)
+        .map(|(_, proof)| crate::coincidence_door::proof_words(proof))
         .collect()
 }
 
@@ -122,7 +136,7 @@ fn planes(rows: &[String]) -> Vec<&str> {
 fn a_pins_cap_flush_with_a_plates_proves_one_carrier() {
     let (doc, plate, pin) = plate_and_pin();
     let (doc, stood) = fixture::stood_in(doc, pin, plate);
-    let rows = cut(doc, plate, Bodies::spelled(vec![stood.into()]));
+    let rows = lines(&cut(doc, plate, Bodies::spelled(vec![stood.into()])));
     assert_eq!(
         rows,
         [
@@ -138,8 +152,10 @@ fn a_pins_cap_flush_with_a_plates_proves_one_carrier() {
 /// as the Pattern and Boolean tools write it: four pins stepped along
 /// `x` in the pin's space, fused and the union stood in the plate's
 /// space, or one member stood there alone. Each member's start cap on
-/// the plate's is proven; the rows member 3 leaves where it grazes the
-/// plate's side wall are values, and are not read here. Red as
+/// the plate's is proven, and so are their rims' fusions on it; the
+/// rows member 3 leaves where it grazes the plate's side wall (two
+/// tangency witnesses, an on-carrier and a meeting fusion) are values,
+/// unproven with one construction as the recourse. Red as
 /// [`a_pins_cap_flush_with_a_plates_proves_one_carrier`] is.
 #[test]
 fn a_row_of_pins_flush_with_a_plate_proves_each_cap_one_carrier() {
@@ -166,9 +182,62 @@ fn a_row_of_pins_flush_with_a_plate_proves_each_cap_one_carrier() {
         ),
     );
     let one = cut(doc, plate, Bodies::spelled(vec![member.into()]));
+    let fused = lines(&fused);
+    let cap = "SameOriented PlaneLadder CarrierVerdict";
+    let rim = "OnCarrier VertexFusion MarginIdentity";
     assert_eq!(
-        (planes(&fused), planes(&one)),
-        (vec!["CarrierVerdict"; 4], vec!["CarrierVerdict"]),
-        "fused {fused:#?}, one member {one:#?}"
+        fused,
+        [
+            cap,
+            cap,
+            cap,
+            cap,
+            "SurfaceTangent TangentWitness unproven/Numeric/OneConstruction",
+            "SurfaceTangent TangentWitness unproven/Numeric/OneConstruction",
+            "OnCarrier VertexFusion unproven/Numeric/OneConstruction",
+            "Meet VertexFusion unproven/Numeric/OneConstruction",
+            rim,
+            rim,
+            rim,
+            rim,
+            rim,
+            rim,
+        ],
+        "fused {fused:#?}"
+    );
+    assert_eq!(
+        planes(&one),
+        ["CarrierVerdict"],
+        "one member {:#?}",
+        lines(&one)
+    );
+}
+
+/// **A pin as deep as the plate proves its start cap and names one
+/// variable at its end cap**: both start caps on `z = 0`, one plane at
+/// every value, and the two end caps on the plate's depth and the
+/// pin's, each its own value typed alike, so the end caps and their
+/// rim's fusions hold at these values and are one plane where one value
+/// is read for both. Red where the end caps' recourse is read off the
+/// gap over the faces' boundaries, whose form over the pin's circular
+/// rim is no difference of two symbols: that row reads
+/// `unproven/Numeric/OneConstruction` beside its fusions' `OneVariable`.
+#[test]
+fn a_pin_as_deep_as_the_plate_names_one_variable_at_its_end_cap() {
+    let (doc, plate, pin) = plate_and_pin_of(0.003);
+    let (doc, stood) = fixture::stood_in(doc, pin, plate);
+    let rows = lines(&cut(doc, plate, Bodies::spelled(vec![stood.into()])));
+    let end = "unproven/Numeric/OneVariable";
+    assert_eq!(
+        rows,
+        [
+            format!("SameOriented PlaneLadder {end}"),
+            "SameOriented PlaneLadder CarrierVerdict".to_owned(),
+            "OnCarrier VertexFusion MarginIdentity".to_owned(),
+            "OnCarrier VertexFusion MarginIdentity".to_owned(),
+            format!("OnCarrier VertexFusion {end}"),
+            format!("OnCarrier VertexFusion {end}"),
+        ],
+        "{rows:#?}"
     );
 }
