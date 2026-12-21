@@ -1426,9 +1426,7 @@ fn a_root_at_an_undecided_side_is_answered_only_where_its_readings_agree() {
 /// start's meeting, and does not escalate. Red where a whole-turn span
 /// opens a gap region beside its seam: there the run to the stop is the
 /// start's own arc a turn on, the root reads joined to both, the
-/// readings part and it escalates on its side (the strut's union,
-/// `sweep`'s `the_strut_unions_are_embedded_through_their_seam_vertex`,
-/// refused on that).
+/// readings part and it escalates on its side.
 #[test]
 fn a_root_at_a_whole_turns_seam_reads_inside_and_does_not_escalate() {
     let z = band().zero();

@@ -2,11 +2,13 @@
 id: a-curved-cell-parted-at-the-depth-floor-leaves-its-union-refusing-departure-at-the-shared-section-edge
 kind: issue
 title: Once the depth floor parts review_curved's and the strut's cylinder cells along a searched direction, their unions refuse Uncertified(Departure) at the cylinder's shared section edge
-status: dispatched
+status: closed
 opened: 2026-12-10
+closed: 2026-12-21
 priority: P1
 cost: M
 refs: [the-support-test-reads-five-fixed-directions-and-misses-the-one-that-parts-a-curved-cell-from-its-partner, curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented]
+pr: 9703
 branch: embed/strut-departure
 ---
 
@@ -209,14 +211,27 @@ poses read `Embedded`. Pose 0's deepest wall/top split is then at depth
 `review_curved`'s `A ∪ B` refusal (plane `1v1` against cylinder `6v1`
 at `Edge(1v1)`) does not move under the switch. Its cause is another.
 
-## The strut, built (2026-12-20, `embed/strut-departure`)
+## Closed (2026-12-21, PR 9703)
 
 `on_vertex` now measures a corner's vertex gap by the first fundamental
 form: the length of `Φ_u·d_u + Φ_v·d_v`, with the chart's partials
-enclosed over the rectangle. That is `√(dᵀ G d)`, sharp on every chart,
-and it no longer sums the two axes' levered gaps.
+enclosed over the rectangle, its upper end decided. That bounds
+`√(dᵀ G d)` from above wherever the segment lies in the rectangle. It
+is exact on a plane's chart, and on a curved chart it tends to the true
+length as the rectangle narrows. It no longer sums the two axes'
+levered gaps.
 - The strut's pin is now
   `a_split_through_a_wrap_edges_vertex::the_strut_unions_are_embedded_through_their_seam_vertex`.
   All six poses are `Embedded`, at ε 1e-6, 1e-9 and 1e-12.
-- `review_curved`'s `A ∪ B` does not move. It is filed as
-  `review-curveds-union-refuses-departure-at-its-plane-and-wall-cylinders-section-edge-unmoved-by-the-vertex-gaps-length`.
+- `review_curved`'s unions no longer refuse either. At the PR's head all
+  four verdicts read `Embedded` (`lb` 0.04 and 0.4, `A ∪ B` and
+  `B ∪ A`), under the new measure and under the sum alike, so the
+  vertex gap's measure is not what moved them. Their pin,
+  `review_curved_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor`,
+  is red on this branch and on main. That red is GREEN's open
+  `main-red-review-curveds-union-now-embeds-where-its-departure-pin-refuses`,
+  and this PR leaves it there.
+- Nothing this item names still refuses.
+- The case where the other edge's end lies past the rectangle's side is
+  filed as
+  `a-corners-vertex-gap-past-its-rectangles-side-is-read-with-the-rectangles-partials`.
