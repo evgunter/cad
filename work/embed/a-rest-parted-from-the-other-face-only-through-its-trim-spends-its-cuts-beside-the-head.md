@@ -8,9 +8,11 @@ priority: P1
 closed: 2026-12-20
 ---
 
-Found by `embed/rest-of-an-edge` while it wired the rest ask
-(`crates/topo/src/clearance/part_distance.rs:1774`, `ask`). The rest is
-read at `:1821` by `distance_to_face` (`:640`).
+Found by `embed/rest-of-an-edge` while it wired the rest ask beside the
+part ask in `ask` (`crates/topo/src/clearance/part_distance.rs`, `ask`,
+:1796; unwired there). The rest is read as a part, by
+`distance_to_face` (:639), and on that branch only by the test door
+`rest_reads` (`crates/topo/src/clearance.rs`, :471).
 
 **What it blocks.** With the rest ask wired, `topo::all`'s
 `the_fin_crown_winds_as_a_solid::the_fin_crown_is_embedded_at_the_gates_budgets`
@@ -32,7 +34,7 @@ it.
   - Count and cost: 4 rests at rest, 8 at each other pose, about
     0.8 s each (opt-level 1).
 - **The slotted pyramid at `s = 1e-6`**
-  (`crates/topo/src/rest_rows/rows.rs:138`, `base`).
+  (`crates/topo/src/rest_rows/mod.rs`, `slotted_base`, :11).
   - 4 of its 144 rests: the edges from the apex to `(3, ±s, 0)`.
   - Each is coplanar with the face it is read against: carrier
     distance `[-7.8e-16, 6.7e-16]`.

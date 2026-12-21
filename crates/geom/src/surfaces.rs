@@ -54,6 +54,7 @@
 //!   (unit; `u_ref ⊥ axis`, ⊥ `normal`), unchecked per the crate
 //!   docs' rule.
 
+pub mod along;
 pub mod approx;
 pub mod boxes;
 pub mod half_angle;
@@ -74,6 +75,7 @@ use crate::datum::{AnalyticData, DatumValue};
 use crate::frame::Frame;
 
 use crate::azimuth;
+pub use along::JetAlong;
 pub use approx::{
     ApproxSurface, ApproxWindow, OffsetCertificate, OffsetClassification, SurfaceDescription,
     SurfaceSpec,

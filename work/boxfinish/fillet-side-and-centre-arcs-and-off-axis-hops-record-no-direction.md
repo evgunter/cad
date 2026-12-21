@@ -2,12 +2,13 @@
 id: fillet-side-and-centre-arcs-and-off-axis-hops-record-no-direction
 kind: issue
 title: Fillet, side and Center arcs and off-axis hops record no direction, so they still reach the doors as a quotient with width
-status: parked
+status: closed
 opened: 2026-11-14
+closed: 2026-12-20
 priority: P1
 cost: M
 refs: [6963, a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners]
-blocked_on: [a-boxed-fillets-tangent-seam-refuses-its-touch-hull-at-the-extrude-door]
+pr: 9656
 ---
 
 
@@ -278,3 +279,12 @@ waits on `a-boxed-fillets-tangent-seam-refuses-its-touch-hull-at-the-extrude-doo
 seam, turn `a_boxed_filleted_rectangle_keeps_its_fillet_axes` on and
 close. The seam row is raised to P1 for that reason (a blocker takes
 the band of what waits on it, `work/README.md`).
+
+## Closed (2026-12-20, PR 9656)
+
+The extrude door certifies a boxed fillet's tangent seam
+(`a-boxed-fillets-tangent-seam-refuses-its-touch-hull-at-the-extrude-door`),
+so `sweep` `a_boxed_filleted_rectangle_keeps_its_fillet_axes` is
+un-ignored. It builds at `h = 0.01` and `0.1`, and every fillet wall's
+`u_ref` has no width. The side-arc recording stays on
+`a-fillet-side-arc-records-its-radials-once-a-tangent-arc-pair-validates-over-a-box`.

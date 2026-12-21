@@ -9,25 +9,16 @@
 //! refuses a loop that comes within the band of itself.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use geom::{Curve3, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
 use geom_core::{Point3, Tol, Vec3};
 
-use crate::Body;
-use crate::construction::{FaceSurface, MefSite, MevSite};
-use crate::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
-
-type P = [f64; 3];
-/// A body with its faces and corners by name.
-pub(crate) struct Built<T: geom_core::Real> {
-    pub(crate) body: Body<T>,
-    pub(crate) faces: BTreeMap<&'static str, FaceKey>,
-    pub(crate) vertices: BTreeMap<&'static str, VertexKey>,
-}
-
-type Faces = [(&'static str, &'static [&'static str])];
+use crate::EdgeKey;
+use crate::construction::FaceSurface;
+pub(crate) use crate::polyhedron_by_euler_ops::Built;
+use crate::polyhedron_by_euler_ops::{Faces, P, topology};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -35,130 +26,6 @@ fn tol() -> Tol {
 
 fn pt<T: geom_core::Decide>(p: P) -> Point3<T> {
     Point3::new(T::from_f64(p[0]), T::from_f64(p[1]), T::from_f64(p[2]))
-}
-
-/// **A polyhedron's topology by Euler ops** from named corners and faces
-/// (each a CCW cycle about its outward normal), every edge `spec(from,
-/// to)`: greedy, a face closed by `mef` once one edge of it is missing.
-fn topology<T: geom_core::Decide + crate::props::AtRestPolicy>(
-    corners: &[(&'static str, P)],
-    faces: &Faces,
-    spec: &dyn Fn(&str, &str) -> EdgeCurveSpec<T>,
-) -> Built<T> {
-    let pos: BTreeMap<&str, P> = corners.iter().copied().collect();
-    let t = tol();
-    let nxt = |body: &Body<T>, he: HalfEdgeKey| body.get_half_edge(he).unwrap().next;
-    let start = |body: &Body<T>, he: HalfEdgeKey| body.get_half_edge(he).unwrap().start;
-    let mut body = Body::new();
-    let f0 = faces[0].1;
-    let seed = body
-        .mvfs(pt(pos[f0[0]]), geom_brep::FaceSense::ALONG)
-        .unwrap();
-    let big = seed.face;
-    let mut verts: BTreeMap<&'static str, VertexKey> = BTreeMap::new();
-    verts.insert(f0[0], seed.vertex);
-    let m = body
-        .mev(
-            MevSite::Lone {
-                r#loop: seed.r#loop,
-            },
-            pt(pos[f0[1]]),
-            spec(f0[0], f0[1]),
-            t,
-        )
-        .unwrap();
-    verts.insert(f0[1], m.vertex);
-    let mut edges: BTreeSet<(&str, &str)> = BTreeSet::new();
-    let ek = |a: &'static str, b: &'static str| if a < b { (a, b) } else { (b, a) };
-    edges.insert(ek(f0[0], f0[1]));
-    let mut closed: BTreeMap<&'static str, FaceKey> = BTreeMap::new();
-    let mut guard = 0;
-    while closed.len() < faces.len() - 1 {
-        guard += 1;
-        assert!(guard < 1000, "builder stuck");
-        let mut progressed = false;
-        for &(name, cyc) in faces {
-            if closed.contains_key(name) || !cyc.iter().all(|c| verts.contains_key(c)) {
-                continue;
-            }
-            let k = cyc.len();
-            let missing: Vec<usize> = (0..k)
-                .filter(|&i| !edges.contains(&ek(cyc[i], cyc[(i + 1) % k])))
-                .collect();
-            if missing.len() != 1 {
-                continue;
-            }
-            let r = (missing[0] + 1) % k;
-            let rot: Vec<&'static str> = (0..k).map(|i| cyc[(r + i) % k]).collect();
-            let Some(he1) = body.find_half_edge(big, verts[rot[0]], verts[rot[1]]) else {
-                continue;
-            };
-            let mut he = he1;
-            let mut ok = true;
-            for corner in &rot[..k - 1] {
-                if start(&body, he) != verts[corner] {
-                    ok = false;
-                    break;
-                }
-                he = nxt(&body, he);
-            }
-            if !ok || start(&body, he) != verts[rot[k - 1]] {
-                continue;
-            }
-            let face = body
-                .lifting_rechart_refusals_for_tests(|body| {
-                    body.mef(
-                        MefSite::Chords { he1, he2: he },
-                        spec(rot[0], rot[k - 1]),
-                        FaceSurface::Inherit,
-                        t,
-                    )
-                })
-                .unwrap();
-            edges.insert(ek(rot[0], rot[k - 1]));
-            closed.insert(name, face.face);
-            progressed = true;
-            break;
-        }
-        if progressed {
-            continue;
-        }
-        'outer: for &(name, cyc) in faces {
-            if closed.contains_key(name) {
-                continue;
-            }
-            let k = cyc.len();
-            for i in 0..k {
-                let (a, b, c) = (cyc[(i + k - 1) % k], cyc[i], cyc[(i + 1) % k]);
-                if verts.contains_key(c) || !edges.contains(&ek(a, b)) {
-                    continue;
-                }
-                let Some(inb) = body.find_half_edge(big, verts[a], verts[b]) else {
-                    continue;
-                };
-                let h = nxt(&body, inb);
-                let s = body
-                    .mev(MevSite::Fan { he1: h, he2: h }, pt(pos[c]), spec(b, c), t)
-                    .unwrap();
-                verts.insert(c, s.vertex);
-                edges.insert(ek(b, c));
-                progressed = true;
-                break 'outer;
-            }
-        }
-        assert!(progressed, "no move");
-    }
-    let last = faces
-        .iter()
-        .find(|(n, _)| !closed.contains_key(n))
-        .unwrap()
-        .0;
-    closed.insert(last, big);
-    Built {
-        body,
-        faces: closed,
-        vertices: verts,
-    }
 }
 
 /// **The neck prism at `d`**, its faces by name: `X` the top cap, `Xb`
@@ -211,11 +78,14 @@ pub(crate) fn neck<T: geom_core::Decide + crate::props::AtRestPolicy>(d: f64) ->
             _ => EdgeCurveSpec::line_between(pt(pos[a]), pt(pos[b])),
         }
     };
-    let Built {
-        mut body,
-        faces: names,
-        vertices,
-    } = topology::<T>(&corners, faces, &spec);
+    let (
+        Built {
+            mut body,
+            faces: names,
+            vertices,
+        },
+        _,
+    ) = topology::<T>(&corners, faces, &spec);
     crate::test_support_fixtures::plane_every_face(&mut body, tol());
     let cyl = Surface::Cylinder {
         frame: geom::Frame::new(
