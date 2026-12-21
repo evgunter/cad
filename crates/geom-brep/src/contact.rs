@@ -209,6 +209,16 @@ impl<T: Decide> AlongFaces<'_, T> {
     /// each the least over the faces it bounds (`None` where no face
     /// bounds one); `None` where a face's is not read.
     fn over(self, p: &Piece<T>) -> Option<Bounds<T>> {
+        let (a, b) = (p.param(p.num), p.param(p.num + 1));
+        self.over_stretch((a.min(b), a.max(b)))
+    }
+
+    /// The faces' arms over the whole edge ([`Self::over`]).
+    fn over_edge(self) -> Option<Bounds<T>> {
+        self.over_stretch(self.span)
+    }
+
+    fn over_stretch(self, piece: (T, T)) -> Option<Bounds<T>> {
         let ruling = matches!(self.carrier, Curve3::Line(_));
         self.faces
             .into_iter()
@@ -217,10 +227,7 @@ impl<T: Decide> AlongFaces<'_, T> {
                 // Only a cone's arm varies along the carrier; any other
                 // face's is one over every stretch, the edge's.
                 let stretch = match face {
-                    Surface::Cone { .. } => {
-                        let (a, b) = (p.param(p.num), p.param(p.num + 1));
-                        (a.min(b), a.max(b))
-                    }
+                    Surface::Cone { .. } => piece,
                     _ => self.span,
                 };
                 let (l, h) = crate::curvature_arm::arms_along(face, self.carrier, stretch)?;
@@ -842,9 +849,10 @@ fn factor_crosses<T: Decide>(
 
 /// **The crossing's sign over `factors`**: positive, then negative, each
 /// where every factor is decided off zero with it ([`factor_crosses`]).
-/// The reader door's question, which records its answer once; every
-/// `CONTACT_CROSSING` decision is one of its attempts, so the door's
-/// name is the decision's.
+/// The reader door's question, which records its answer once, under the
+/// name of the one decision each attempt takes. A crossing piece's
+/// verdict takes those decisions again at the sign this answered
+/// ([`record`]), outside the door: the same question, answered.
 fn crossing_sign<T: Decide>(
     factors: &[Factor<'_, T>],
     norms: (T, T),
@@ -909,7 +917,7 @@ fn classify<T: Decide>(
 /// **A factor of a piece that touches an end of the edge, read one order
 /// down there** (C7): the form's lower orders at the end conceded at the
 /// band, as a distance within ε of the vertex (their part of the form
-/// bounded over the piece and decided a touch at the factor's reach),
+/// bounded over the piece and decided a touch at `conceding`),
 /// and the quotient by the next order decided off zero
 /// (`"contact_end_order"`), with the crease's sign. Order one, then two.
 /// In Bernstein form the quotient is exact:
@@ -918,6 +926,7 @@ fn classify<T: Decide>(
 /// order two.
 fn end_read_factor<T: Decide>(
     f: &Factor<'_, T>,
+    conceding: crate::ReachBounds<'_, T>,
     (least, most): (T, T),
     end: End,
     band: Band,
@@ -933,7 +942,7 @@ fn end_read_factor<T: Decide>(
             .iter()
             .fold(T::zero(), |m, b| m.max(b.abs()));
         if !matches!(
-            touch(lower * most, f.touching, band),
+            touch(lower * most, conceding, band),
             Ok(geom_core::k_stats::Magnitude::Zero)
         ) {
             return None;
@@ -996,11 +1005,23 @@ fn end_read<T: Decide>(
     band: Band,
 ) -> Option<NonzeroSign> {
     let norms = norm_bounds(p);
+    // The sine's lower orders are conceded at the edge's arms, not the
+    // piece's: an arm alone closes no end but a ruling's at its apex, so
+    // a face's arm shrinking toward an end concedes nothing the edge's
+    // arms do not.
+    let edge_touching = match faces.map(AlongFaces::over_edge) {
+        Some(Some((_, Some(hi)))) => arms.touching.folded(hi),
+        _ => arms.touching,
+    };
     let mut sign = None;
     for f in &factors(p, arms, faces) {
+        let conceding = match f.closes {
+            Closes::EitherEnd => edge_touching,
+            Closes::Apex(_) => f.touching,
+        };
         let closing = f
             .closes_at(end)
-            .then(|| end_read_factor(f, norms, end, band));
+            .then(|| end_read_factor(f, conceding, norms, end, band));
         let read = closing
             .flatten()
             .or_else(|| crossing_sign(core::slice::from_ref(f), norms, band))?;
@@ -1040,7 +1061,13 @@ fn crossing_margin<T: Decide>(
 }
 
 /// Records, in the caller's frame, the decisions that read `p` as `got`:
-/// its crossing's, its touch's, or its reading one order down.
+/// its crossing's, its touch's, or its reading one order down. A touch
+/// records the one factor decided within the band, never the factors
+/// before it left undecided.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the factor a touch is decided by is found aside, and its decision then taken again in the caller's frame"
+)]
 fn record<T: Decide>(
     p: &Piece<T>,
     got: PieceRead,
@@ -1064,7 +1091,19 @@ fn record<T: Decide>(
                 let _recorded = factor_crosses(f, sign, norms, band);
             }
         }
-        PieceRead::Touching | PieceRead::Undecided(_) => {
+        PieceRead::Touching => {
+            let factors = factors(p, arms, faces);
+            let zero = factors.iter().find(|f| {
+                matches!(
+                    geom_core::k_stats::detached(|| factor_touch(f, norms, band)).0,
+                    Ok(geom_core::k_stats::Magnitude::Zero)
+                )
+            });
+            if let Some(f) = zero {
+                let _recorded = factor_touch(f, norms, band);
+            }
+        }
+        PieceRead::Undecided(_) => {
             for f in &factors(p, arms, faces) {
                 if let Ok(geom_core::k_stats::Magnitude::Zero) = factor_touch(f, norms, band) {
                     break;

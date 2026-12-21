@@ -324,16 +324,17 @@ fn a_pair_whose_kappa_rel_varies_along_the_carrier_decides_at_a_later_station() 
         MustCarryVerdict::JetDeterminate,
         "one station that is not definitely positive denies the whole edge"
     );
-    // The verdict is the whole answer, and the only number that rides
-    // with it is the DECIDING station's, inside `InBand`'s payload. A
-    // reading taken at station 1 would be definitely positive here
-    // (`stations[0]`, asserted through `deciding > 0` above), so a
+    // The verdict is the whole answer, and no station's number rides
+    // with it. A reading taken at station 1 would be definitely positive
+    // here (`stations[0]`, asserted through `deciding > 0` above), so a
     // caller reporting it as the cause would report a margin that
-    // passed: {kappas:?} is the spread that makes that concrete.
-    // The carrier leaves the cylinder, so a station can read a corner
-    // where the one reading of the faces' contact along the carrier reads
-    // a touch: that disagreement refuses as the two readings' own, and
-    // carries no station's number either.
+    // passed: {kappas:?} is the spread that makes that concrete. The
+    // carrier leaves the cylinder, so its stations read a corner where
+    // the one reading of the faces' contact along the carrier reads a
+    // touch: the edge refuses as those two readings' disagreement, whole.
+    // That an in-band refusal carries the deciding station's margin is
+    // read where the rule escalates on a carrier both faces hold
+    // (`contact_edge_must_carry::a_contact_in_the_bands_octave_refuses_typed_with_the_predicate_and_the_lever`).
     assert_eq!(
         answer,
         MustCarryVerdict::Mixed(geom_brep::MixedStations::Contrary { crossing: false }),

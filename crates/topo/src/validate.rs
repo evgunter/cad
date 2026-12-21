@@ -1396,11 +1396,13 @@ pub enum ValidationError {
     /// edge is certifiable as neither a corner nor a smooth join,
     /// whatever its description. Along a tangency, the stations' material
     /// pairings or ends can also differ ([`geom_brep::MixedStations`]),
-    /// a material verdict the stations never established.
+    /// a material verdict the stations never established, and the
+    /// stations can disagree with the contact reader's one reading of
+    /// the whole edge.
     MixedDihedral {
         /// The mixed edge.
         edge: EdgeKey,
-        /// The two neighbouring stations that disagree.
+        /// The readings that disagree.
         stations: geom_brep::MixedStations,
     },
     /// Tier 3, **the transience fence** (U2's Q2 as corrected by Ev
@@ -5397,14 +5399,11 @@ impl ValidationError {
             Self::SliverDihedral { check, cause, .. } => {
                 write!(f, "{}. {}", check.lead(), at_rest(check.end(cause)))
             }
-            Self::MixedDihedral { stations, .. } if stations.is_first_order() => {
-                write!(f, "along an edge, {stations}. Recourse: {}", WEDGE.lever)
-            }
-            // A pairing or an end that differs along a tangency: a
-            // material verdict no edit is known to reach.
-            Self::MixedDihedral { stations, .. } => {
-                write!(f, "along an edge, {stations}. {DEFECT}")
-            }
+            Self::MixedDihedral { stations, .. } => write!(
+                f,
+                "along an edge, {stations}. {}",
+                stations.ending(format_args!("Recourse: {}", WEDGE.lever), DEFECT)
+            ),
             Self::TransverseNotIntrinsic { .. } => write!(
                 f,
                 "an edge where two faces cross is stored as a conventional curve, though \
@@ -6327,13 +6326,7 @@ impl ValidationError {
                 | Merge::KeptBoundaryMixed { .. }
                 | Merge::KeptBoundaryUndecided { .. } => Err(Aborts),
             },
-            Self::MixedDihedral { stations, .. } => {
-                if stations.is_first_order() {
-                    Ok(Refusal::InBand)
-                } else {
-                    Err(Aborts)
-                }
-            }
+            Self::MixedDihedral { stations, .. } => stations.refusal(Refusal::InBand),
             // Within the band of a half-sphere threshold.
             Self::SeamRegionCoverUnresolved { .. } => Ok(Refusal::InBand),
             Self::CensusUndecidable { reason, .. } => match reason {

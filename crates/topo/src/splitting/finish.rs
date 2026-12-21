@@ -1404,8 +1404,9 @@ pub enum SplitFinishError {
     SmoothJoinRefuted {
         /// The section-boundary edge.
         edge: EdgeKey,
-        /// The two neighbouring stations that disagree, where one reads
-        /// smooth; `None` where every station reads a corner.
+        /// The readings that disagree, where one station reads smooth or
+        /// the contact reader disagrees with them; `None` where every
+        /// station reads a corner.
         mixed: Option<geom_brep::MixedStations>,
     },
     /// A section loop's winding about its chart normal has no sign, so
@@ -1819,8 +1820,11 @@ impl SplitFinishError {
                 ..
             } => write!(
                 f,
-                "along an edge the cut leaves between two faces, {stations}. Recourse: {}",
-                super::SPLIT_COINCIDENCE_RECOURSE
+                "along an edge the cut leaves between two faces, {stations}. {}",
+                stations.ending(
+                    format_args!("Recourse: {}", super::SPLIT_COINCIDENCE_RECOURSE),
+                    geom_core::KERNEL_DEFECT_ENDING,
+                )
             ),
             Self::SmoothJoinRefuted { mixed: None, .. } => write!(
                 f,

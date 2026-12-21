@@ -72,4 +72,4 @@ a cone along a ruling carries its parallel radius as an exact factor of
 the piece's margin (`Ruling`), read one order down only at the apex.
 A decided `Contrary` reaches `MixedStations::Contrary` at check 4,
 must-carry and the boolean (`MixedSeam`, a kernel fault), not `Span`.
-Probes P1–P5 are rows in `edge_wedge::cone_ruling_rows`.
+Probes P1–P5 are four rows in `edge_wedge::cone_ruling_rows` (P1 and P2 share one).

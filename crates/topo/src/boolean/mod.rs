@@ -6939,20 +6939,14 @@ impl BooleanError {
             Self::MixedSeam {
                 stations: Some(stations),
                 ..
-            } if !stations.is_first_order() => {
-                write!(
-                    f,
-                    "along a seam of the result, {stations}. {KERNEL_DEFECT_ENDING}"
-                )
-            }
-            Self::MixedSeam {
-                stations: Some(stations),
-                ..
             } => {
                 write!(
                     f,
-                    "along a seam of the result, {stations}. Recourse: {}",
-                    refusal_routes::SEAM_WEDGE.lever
+                    "along a seam of the result, {stations}. {}",
+                    stations.ending(
+                        format_args!("Recourse: {}", refusal_routes::SEAM_WEDGE.lever),
+                        KERNEL_DEFECT_ENDING,
+                    )
                 )
             }
             Self::MixedSeam { stations: None, .. } => write!(
@@ -13335,7 +13329,7 @@ mod tests {
                     terminal_sliver: false,
                 },
             },
-            seam_contrary(),
+            mixed_seam(geom_brep::MixedStations::Contrary { crossing: true }),
             BooleanError::TornComponent {
                 operand: Operand::A,
                 shell: ShellKey::default(),
@@ -13599,29 +13593,60 @@ mod tests {
         );
     }
 
-    /// A smooth seam whose contact reader decides a crossing over it.
-    fn seam_contrary() -> BooleanError {
+    /// A seam of the result whose readings disagree as `stations`.
+    fn mixed_seam(stations: geom_brep::MixedStations) -> BooleanError {
         BooleanError::MixedSeam {
             edge: EdgeKey::default(),
-            stations: Some(geom_brep::MixedStations::Contrary { crossing: true }),
+            stations: Some(stations),
         }
     }
 
-    /// **A seam the contact reader and the stations read differently
-    /// refuses as a disagreement**, a kernel fault and not a limit: the
-    /// message says the two readings disagree and ends where the kernel
-    /// has no way through, and it says nothing undecided or unreadable,
-    /// and offers no move of the operands. Red where it renders as a seam
-    /// nothing reads, or as a mixed seam's recourse.
+    /// **A seam whose disagreement no edit is known to reach ends as a
+    /// kernel defect, with no recourse; a first-order one keeps the move
+    /// of the operands** ([`geom_brep::MixedStations::ending`]). The
+    /// contact reader against the stations
+    /// ([`geom_brep::MixedStations::Contrary`], whose real path the
+    /// describe pass's row `a_seam_off_its_carrier_aborts_as_two_readings_that_disagree`
+    /// reads), and a pairing or an end that differs along a tangency, a
+    /// material verdict tier 3 and the blend refuse with no recourse too,
+    /// each say nothing undecided and offer no move. A class or a sign
+    /// that differs ends with the seam's lever. Red where the Boolean
+    /// offers its move for a disagreement no move settles, or withholds
+    /// it from one a move does.
     #[test]
-    fn a_contrary_seam_refuses_as_a_disagreement() {
-        let error = seam_contrary();
-        assert!(error.refusal().is_err(), "a kernel fault: {error:?}");
-        let message = error.render(geom_brep::recourse::Reading::Build);
-        assert!(message.contains("the two readings disagree"), "{message}");
-        assert!(message.ends_with(KERNEL_DEFECT_ENDING), "{message}");
-        for word in ["undecided", "invalid", "could not be read", "Recourse"] {
-            assert!(!message.contains(word), "{word}: {message}");
+    fn a_seam_ends_by_whether_a_move_settles_its_disagreement() {
+        use geom_brep::MixedStations;
+        for stations in [
+            MixedStations::Contrary { crossing: true },
+            MixedStations::Contrary { crossing: false },
+            MixedStations::Pairing {
+                aligned: 1,
+                opposed: 2,
+            },
+            MixedStations::End { cusp: 1, slit: 2 },
+        ] {
+            let error = mixed_seam(stations);
+            let message = error.render(geom_brep::recourse::Reading::Build);
+            assert!(message.ends_with(KERNEL_DEFECT_ENDING), "{message}");
+            for word in ["undecided", "invalid", "could not be read", "Recourse"] {
+                assert!(!message.contains(word), "{word}: {message}");
+            }
+        }
+        for stations in [
+            MixedStations::Class {
+                transverse: 1,
+                smooth: 2,
+            },
+            MixedStations::Sign {
+                convex: 1,
+                concave: 2,
+            },
+        ] {
+            let message = mixed_seam(stations).render(geom_brep::recourse::Reading::Build);
+            assert!(
+                message.ends_with(&format!("Recourse: {}", refusal_routes::SEAM_WEDGE.lever)),
+                "{message}"
+            );
         }
     }
 

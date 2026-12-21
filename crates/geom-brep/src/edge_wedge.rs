@@ -115,8 +115,9 @@ pub enum WedgeVerdict {
     /// Tangent with the outward normals opposed and the jets osculating
     /// at a station: conformal contact along the locus.
     Lamina,
-    /// Neighbouring stations disagree about the class, the sign, the
-    /// pairing or the end.
+    /// Readings of the edge disagree: neighbouring stations about the
+    /// class, the sign, the pairing or the end, or the stations and the
+    /// contact reader about the class.
     Mixed(MixedStations),
     /// A decision at a station escalated.
     InBand(WedgeEscalation),
@@ -3283,10 +3284,9 @@ mod cone_ruling_rows {
     /// **P1, P2: a ruling D1 reads tangent at every point reads a touch.**
     /// Over `(1e-4, 1e-3)` the margin is at most `sin θ · 4.8e-4`, within
     /// ε at `θ = 1e-7` and `3.3e-7` (`0.05ε` and `0.16ε`): D1 reads
-    /// smooth at every station, and so must the reader. Red where the ruling is levered at the
-    /// reach (a crossing, the touch read contrary) or at the parallel
-    /// radius bounded over the whole edge, and where must-carry refuses
-    /// the edge at its span.
+    /// smooth at every station, and so must the reader. Red where the
+    /// ruling is levered at the reach (a crossing, the touch read
+    /// contrary), and where must-carry refuses the edge at its span.
     #[test]
     fn a_ruling_near_the_apex_within_the_band_reads_a_touch() {
         let (cone, carrier) = (cone(), ruling());
