@@ -3038,7 +3038,8 @@ fn pin_in_bore_cannot_be_looked_at(cd: &crate::corpus::CorpusDoc) {
 /// make the three outputs one: the door reads each wall pair's axes as
 /// one, `housing.axis` read twice. Each wall's radius is its own literal
 /// coordinate, so its own symbol, and the row is unproven at its radius,
-/// which the finding names. [`shaft_and_bearing::one_radius`] reads one
+/// which the finding names, with the edit that reads one coordinate for
+/// both. [`shaft_and_bearing::one_radius`] reads one
 /// `bore` for the three radii, and its two wall rows are proven by the
 /// carrier verdict, the axes as the mates state them; the seams on the
 /// walls then prove too.
@@ -3053,7 +3054,7 @@ fn two_copies_on_one_axis_glue_their_walls_on_one_axis() {
     use coincide::{Axes, Component};
     let cd = crate::corpus::shaft_and_bearing::document();
     let (rows, lines) = door_lines(&cd);
-    let walls = "SameOpposite CarrierLadder unproven/Numeric/OneConstruction";
+    let walls = "SameOpposite CarrierLadder unproven/Numeric/OneVariable";
     let on = "OnCarrier VertexFusion unproven/Numeric/OneConstruction";
     let meet = "Meet VertexFusion unproven/Numeric/OneConstruction";
     assert_eq!(
@@ -3138,8 +3139,9 @@ fn two_copies_on_one_axis_glue_their_walls_on_one_axis() {
 /// shoulder on the socket's floor and the body's top, are unproven, as
 /// is every rim the fusion decides. The socket and the spigot are one
 /// axis (two bands of the revolve, about its `axis` output, which the
-/// copy's mate reads twice); their radii are two literal coordinates,
-/// so the wall row is unproven at its radius.
+/// copy's mate reads twice); their radii are two literal coordinates
+/// typed equal, so the wall row is unproven at its radius and names the
+/// edit that reads one for both.
 ///
 /// Red if the scene's rows change in kind, site or proof, or the wall
 /// row's axes stop reading as one.
@@ -3149,7 +3151,7 @@ fn a_bushing_stacked_on_its_own_axis_glues_its_walls() {
     let (rows, lines) = door_lines(&cd);
     let bores = "SameOriented CarrierLadder CarrierVerdict";
     let rest = "SameOpposite PlaneLadder unproven/Numeric/OneConstruction";
-    let walls = "SameOpposite CarrierLadder unproven/Numeric/OneConstruction";
+    let walls = "SameOpposite CarrierLadder unproven/Numeric/OneVariable";
     let on = "OnCarrier VertexFusion unproven/Numeric/OneConstruction";
     let mut want = vec![bores, rest, walls, rest, bores];
     want.extend([on; 8]);
@@ -3529,7 +3531,8 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
 /// top, every row unproven. The two axes are one line in the symbols,
 /// each revolve's own `axis` output; each radius is a literal coordinate
 /// less `ax`, its own symbol, so the bores and the walls are left at the
-/// radius.
+/// radius, each naming the edit that reads one of its two coordinates,
+/// typed equal, for both.
 ///
 /// Red if the scene's rows change in kind, site or proof, or the walls'
 /// residual stops naming the radius.
@@ -3537,7 +3540,7 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
 fn two_revolves_reading_one_axis_glue_unproven() {
     let cd = crate::corpus::revolves_on_one_axis::document();
     let (_, lines) = door_lines(&cd);
-    let carrier = "SameOriented CarrierLadder unproven/Numeric/OneConstruction";
+    let carrier = "SameOriented CarrierLadder unproven/Numeric/OneVariable";
     let on = "OnCarrier VertexFusion unproven/Numeric/OneConstruction";
     assert_eq!(
         lines,
