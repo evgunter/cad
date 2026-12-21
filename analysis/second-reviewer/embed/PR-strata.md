@@ -11,3 +11,11 @@
 
 - **The R2 byte is 78.** Even, so R2 is the FO pair's (R1 Fable, R2 Opus).
 - **The blind byte is 224.** Even, so A = R1.
+
+## Dispatch (05:06Z)
+
+- PR 9718 is opened with base `embed/rest-trim-bound`.
+- The brief is `briefs/review-strata.md` on `embed/w3-briefs` @ `7c7dbf5ccf`.
+- Both reviewers were dispatched together, at 05:06:41Z and 05:06:44Z:
+  - R1 (Fable): `session_018u3gVGvEeFBVL8qPGJ1QW6`
+  - R2 (Opus, by draw): `session_018u3gVJK1PLwUebqJA7W5kr`
