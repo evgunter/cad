@@ -20,8 +20,14 @@ Before, such a root was split at its own place (`JoinedRead::Inside`), which man
 
 ## Reach (measured on the lane's branch)
 
-- Unit rows: `reduce::end_rule_rows::a_joined_run_the_faces_boundary_reaches_refuses_typed` (a line over a sphere cap's rim), `a_joined_run_a_plane_faces_edge_cuts_near_its_far_end_refuses_typed` (a line over a brick's top edge), `the_spline_count_reads_a_joined_end_through_the_trim` and its dual (a cubic over the same edge).
-- Bodies: the tilted needle of `a_corner_reads_only_its_own_sectors::an_unglued_pair_parallel_at_the_arm_refuses_on_the_arms_tilt`, `A` swept first, its far long edge in band of `B`'s top across `B`'s `60°` edge: a refusal (it was `CornerCrossing` before the line arm read `cross`).
+Each witness below is pinned to the typed refusal this row owes, and moves when the boundary meeting is read as its event:
+
+- Unit rows, in `topo::boolean::reduce::end_rule_rows`:
+  - `a_joined_run_the_faces_boundary_reaches_refuses_typed`: a line over a sphere cap's rim (the curved lane, `Unsettled`).
+  - `a_joined_run_a_plane_faces_edge_cuts_near_its_far_end_refuses_typed`: a line over a brick's top edge (`Unsettled`).
+  - `the_spline_count_reads_a_joined_end_through_the_trim`: a cubic over the same edge, started `18K·ε` outside it (`SplineCrossingUnsettled`).
+  - `a_joined_ends_searched_root_reads_at_a_dual_as_its_base_build`: the same cubic at `Dual64`, which refuses as its base build does.
+- Bodies: the tilted needle of `topo::a_corner_reads_only_its_own_sectors::an_unglued_pair_parallel_at_the_arm_refuses_on_the_arms_tilt`, tilt `(0.6, −0.8)`, span `(30°, 60°)`: its three `A`-first cells (`A ∪ B`, `A ∩ B`, `A ∖ B`) at every θ the row reads. `A`'s far long edge ends in band of `B`'s top off the face and stays in band past `B`'s `60°` edge into it. Each refuses `CurvedPierceUnsupported { operand: A }` (`assert_the_far_edges_run_refused`). On main they answer the corner's crossing refusal, as the `B`-first cells still do.
 
 ## Where
 

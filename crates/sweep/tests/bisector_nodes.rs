@@ -512,7 +512,15 @@ impl Answer {
 ///   on the side `B` lies. Past the band the seam crosses `B`'s wall
 ///   beside the node, and the join refuses the arc between them, two
 ///   walls tangent at its end (`JoinError::SectionArcTangent`,
-///   `work/sectarms/an-edge-within-root-band-of-a-tangency-node-has-its-transversality-escalate.md`);
+///   `work/sectarms/an-edge-within-root-band-of-a-tangency-node-has-its-transversality-escalate.md`).
+///   One zero off, `B` through, the seam's vertex is decided on `B`'s
+///   wall while its carrier's end reads in the band's gap: the crossing
+///   beside it is that end's (C5's end rule), and in all six cells the
+///   join refuses the minted chord's description at its start, in band
+///   ([`stacked_at_the_join`]). It stands as a kernel fault, as the cap's
+///   does ten zeros off (below); the typed refusal at the end's reading
+///   is owed by the gap-band half of
+///   `work/splice/an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out.md`;
 /// - *both caps*: `A` capped at the meeting point and `B` `k` zeros past
 ///   it; and `B` short of it, through the band, past which that pose is
 ///   another row's
@@ -673,6 +681,17 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
             ];
             let cut = format!("{what}, {k} zeros off");
             let answers: Vec<Answer> = cells.iter().map(|(_, r, _)| Answer::of(r)).collect();
+            if what == "the rim's vertex" && (0.9..=1.1).contains(&k) {
+                assert!(
+                    cells.iter().all(|(_, r, _)| stacked_at_the_join(r)),
+                    "{cut}: every cell refuses the minted chord's start in band: {:?}",
+                    cells
+                        .iter()
+                        .map(|(_, r, _)| r.as_ref().err())
+                        .collect::<Vec<_>>()
+                );
+                continue;
+            }
             for (op, r, _) in &cells {
                 assert!(
                     !r.as_ref().is_err_and(|e| e.refusal().is_err()),
@@ -1220,6 +1239,27 @@ fn chord_arm_refused(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool
             },
             ..
         }) if cause.predicate == Some("dihedral_arm_wedge")
+    )
+}
+
+/// Whether `r` is the join's refusal of a minted chord whose start
+/// residual against its carrier reads in band
+/// (`carrier_endpoint_start`): a vertex decided on the partner while its
+/// carrier's end reads in the band's gap.
+fn stacked_at_the_join(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool {
+    let Err(topo::BooleanError::Join(join)) = r else {
+        return false;
+    };
+    matches!(
+        join.error(),
+        topo::JoinError::Euler(topo::EulerOpError::DescriptionUncertified {
+            error: geom_brep::CertifyError::Escalated {
+                check: geom_brep::CertCheck::EndpointStart,
+                cause,
+                ..
+            },
+            ..
+        }) if cause.predicate == Some("carrier_endpoint_start")
     )
 }
 

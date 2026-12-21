@@ -24,3 +24,8 @@ The row's offsets (…7, 15…) skip `k = 10`; its doc names this row as the off
 ## Fix
 
 The join's Euler refusal over a minted edge's description stands as that description's own standing (an in-band width is row 1, ranked by its margin), not as a kernel fault; or the width the faces' angle is measured across is read at a sample the band decides. Then add `k = 10` to the row's offsets.
+
+## A second instance (2026-12-21)
+
+The same row, pose *the rim's vertex* (`B` through), one zero off, on SPLICE's `one-owner-of-an-end` branch (PR 9688). There a joined root is its end's on the plane door. All six cells end `BooleanError::Join` on a minted chord's description: `Escalated { check: EndpointStart }`, predicate `carrier_endpoint_start`, margin about `1.0000002e-9` in the band `(1e-9, 1e-8)`, `refusal()` `Err(Aborts)`. On main (`29a9975d36`) those cells escalate `Crossing(OnEdge)` and stand `Margin`. The row pins the cell apart (`stacked_at_the_join`). This row's fix, giving the join's Euler refusal its description's own standing, would make it stand `Margin` there too.
+
