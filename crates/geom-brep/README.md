@@ -328,10 +328,12 @@ With none certified, the narrowest rung probed speaks: its enclosure
 decided by the rule below where it did not clear, `SsiError::TubeNotOneArc` with what it found where
 it was a graph but not one arc. For
 plane×NURBS the chain is the
-wall pcurve's per-span windows, padded along each chart axis by the
-radius over that axis's chart speed (minted once over the wall's domain,
-refusing a zero or non-finite axis by name), and the enclosure is the
-chart form `∇φ·e⊥ / ‖chart stretch‖`. For NURBS×NURBS the chain is
+wall pcurve's windows, each the hull of a run of consecutive spans
+(a run grows while its hull stays within its pad along each chart axis,
+so a span wider than its pad is a run alone), padded along each chart
+axis by the radius over that axis's chart speed (minted once over the
+wall's domain, refusing a zero or non-finite axis by name), and the
+enclosure is the chart form `∇φ·e⊥ / ‖chart stretch‖`. For NURBS×NURBS the chain is
 of boxes in the ℝ⁴ state space, each the product of the two pcurves'
 padded windows over a run of consecutive spans (at most
 `PAIR_TUBE_BOXES` of them, the same windows hulled), and the enclosure

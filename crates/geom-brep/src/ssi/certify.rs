@@ -67,8 +67,9 @@
 //! D2's "the branch of S₁∩S₂ through the witness" is only
 //! checkable if branch-uniqueness near the cache is **proved**. Over a
 //! chain of boxes covering the carrier with certified radius ρ — in the
-//! chart form, the pcurve's per-span windows padded along each axis by
-//! ρ over that axis's chart speed, the pad [`SsiTube::Chart`] records —
+//! chart form, the pcurve's windows over runs of its spans padded along
+//! each axis by ρ over that axis's chart speed, the pad
+//! [`SsiTube::Chart`] records —
 //! this module proves what the enclosures actually support — stated exactly,
 //! because a slightly-too-strong claim here is the one that would
 //! matter:
@@ -239,11 +240,12 @@ pub enum SsiTube<T> {
         /// chain's last box ([`cube_ends`]); `None` at any other end.
         nodes: CubeHalves,
     },
-    /// The chart arm (plane × NURBS): a per-span window chain around
-    /// the wall's pcurve, padded per axis in chart units. The rung is
-    /// the ladder radius in metres that was tried, a label and not a
-    /// metre bound on the region; the pads are that radius divided by
-    /// each axis's chart speed, and they are the proved region.
+    /// The chart arm (plane × NURBS): a chain of windows over runs of
+    /// the wall pcurve's spans ([`chart_tube_windows`]), padded per axis
+    /// in chart units. The rung is the ladder radius in metres that was
+    /// tried, a label and not a metre bound on the region; the pads are
+    /// that radius divided by each axis's chart speed, and they are the
+    /// proved region.
     Chart {
         /// The ladder rung tried, in metres.
         rung: T,
@@ -2309,32 +2311,38 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
     })
 }
 
-/// One span of a pcurve's chart tube: the span's hull padded per axis,
-/// and the span's parameter midpoint, where the probe reads the
-/// pcurve's tangent; or, at an end that is a node, the box about the
-/// node its own reading holds.
+/// One run of spans of a pcurve's chart tube ([`chart_tube_windows`]):
+/// the run's hull padded per axis, and the run's parameter midpoint,
+/// where the probe reads the pcurve's tangent; or, at an end that is a
+/// node, the box about the node its own reading holds.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ChartWindow {
     /// The padded window, in chart units.
     pub(crate) rect: UvRect,
-    /// The span's parameter midpoint.
+    /// The run's parameter midpoint.
     pub(crate) mid: f64,
-    /// The span's parameter ends.
+    /// The run's parameter ends.
     pub(crate) ends: (f64, f64),
     /// Whether it is a node's box (C2's node end): limb 3's claim over
     /// it is the node's own reading, not the transverse enclosure.
     pub(crate) node: bool,
 }
 
-/// The chart tube's windows: **one padded rectangle per nonempty span**
-/// of the pcurve, the span's hull widened by `pad = (pad_u, pad_v)`.
-/// Limb 3's probe proves over exactly these, and the accounting pass
-/// banks exactly these, so the two read one region.
+/// The chart tube's windows: **one padded rectangle per run of
+/// consecutive nonempty spans** of the pcurve, the run's hull widened by
+/// `pad = (pad_u, pad_v)`, a run growing while its hull's extent along
+/// each axis stays within that axis's pad (a span wider than its pad is
+/// a run alone). Limb 3's probe proves over exactly these, and the
+/// accounting pass banks exactly these, so the two read one region.
 ///
-/// Per span, deliberately — not one rectangle around the whole pcurve:
+/// Per run, deliberately — not one rectangle around the whole pcurve:
 /// a bounding box of a curve that wanders across its domain contains
 /// regions the curve never enters, and the accounting pass would
-/// account for cells nobody proved anything about.
+/// account for cells nobody proved anything about; a window of several
+/// spans is at most three of its pads across. Nor one window per span:
+/// the one-arc proof walks every window's boundary, so its cost grows
+/// with their count, and a pcurve refined to a fine band holds many
+/// spans to a pad.
 ///
 /// `None` when any span's hull is refused: a refused hull is NaI, and
 /// its NaN endpoints are no window. No span of such a pcurve is
@@ -2398,14 +2406,14 @@ pub(crate) const NODE_PAD_REACH: f64 = 1.0;
 pub(crate) const NODE_BOX_REACH: f64 = 2.0;
 
 /// **The chart tube's windows, graded toward its node ends** (C2): one
-/// window per nonempty span of the pcurve, as [`chart_tube_windows`]
-/// pads them, except that
+/// window per run of the pcurve's nonempty spans, as
+/// [`chart_tube_windows`] lays and pads them, except that
 ///
 /// - at an end that is a node, with the half-widths `nodes` records
 ///   ([`SsiTube::Chart`]), the end span's window is the box of those
 ///   half-widths about the pcurve's end, the node's ([`ChartWindow::node`]);
 /// - every other window's pad along each axis is at most
-///   [`NODE_PAD_SHARE`] of its span hull's distance from the nearest
+///   [`NODE_PAD_SHARE`] of its run hull's distance from the nearest
 ///   node ([`NODE_PAD_SHARE_NEAR`] within [`NODE_PAD_REACH`] of the
 ///   node box's half-widths), read in metres through the pads' own
 ///   ratio (each pad is the rung over that axis's chart speed), so the
@@ -2432,32 +2440,12 @@ pub(crate) fn chart_tube<T: geom_core::CertifiedBounds>(
     if graded && hulls.len() < 2 {
         return None;
     }
-    let n = hulls.len();
-    let mut out = Vec::with_capacity(n);
-    for (k, SpanHull { hull, mid, ends }) in hulls.into_iter().enumerate() {
-        let end = match k {
-            0 => Some(0),
-            _ if k == n - 1 => Some(1),
-            _ => None,
-        };
-        if let Some(e) = end
-            && let (Some(c), Some(h)) = (centres[e], nodes[e])
-        {
-            out.push(ChartWindow {
-                rect: UvRect {
-                    u: (c.0 - h.0, c.0 + h.0),
-                    v: (c.1 - h.1, c.1 + h.1),
-                },
-                mid,
-                ends,
-                node: true,
-            });
-            continue;
-        }
-        // The hull's distance from the nearest node, in rungs (each
-        // axis's gap over that axis's pad), times the share of it the pad
-        // may be there: [`NODE_PAD_SHARE_NEAR`] within [`NODE_PAD_REACH`]
-        // of the node box's half-widths, [`NODE_PAD_SHARE`] past it.
+    // The pad about a hull: each axis's pad times the share of the
+    // hull's distance from the nearest node it may be there, in rungs
+    // (each axis's gap over that axis's pad): [`NODE_PAD_SHARE_NEAR`]
+    // within [`NODE_PAD_REACH`] of the node box's half-widths,
+    // [`NODE_PAD_SHARE`] past it.
+    let padded = |hull: UvRect| {
         let gap = |(lo, hi): (f64, f64), c: f64| (lo - c).max(c - hi).max(0.0);
         let share = centres
             .iter()
@@ -2474,18 +2462,85 @@ pub(crate) fn chart_tube<T: geom_core::CertifiedBounds>(
                 k * libm::hypot(gu / pad.0, gv / pad.1)
             })
             .fold(1.0_f64, f64::min);
-        let (pu, pv) = (pad.0 * share, pad.1 * share);
+        (pad.0 * share, pad.1 * share)
+    };
+    let join = |a: UvRect, b: UvRect| UvRect {
+        u: (a.u.0.min(b.u.0), a.u.1.max(b.u.1)),
+        v: (a.v.0.min(b.v.0), a.v.1.max(b.v.1)),
+    };
+    let n = hulls.len();
+    let node_at = |k: usize| match k {
+        0 => centres[0].zip(nodes[0]),
+        _ if k == n - 1 => centres[1].zip(nodes[1]),
+        _ => None,
+    };
+    let mut out = Vec::with_capacity(n);
+    let mut k = 0;
+    while k < n {
+        if let Some((c, h)) = node_at(k) {
+            out.push(ChartWindow {
+                rect: UvRect {
+                    u: (c.0 - h.0, c.0 + h.0),
+                    v: (c.1 - h.1, c.1 + h.1),
+                },
+                mid: hulls[k].mid,
+                ends: hulls[k].ends,
+                node: true,
+            });
+            k += 1;
+            continue;
+        }
+        // A run grows while its hull stays within its own pad along
+        // each axis; a span wider than its pad is a run alone.
+        let (mut hull, mut ends) = (hulls[k].hull, hulls[k].ends);
+        let mut pads = padded(hull);
+        let mut m = k + 1;
+        while m < n && node_at(m).is_none() {
+            let grown = join(hull, hulls[m].hull);
+            let p = padded(grown);
+            if grown.u.1 - grown.u.0 > p.0 || grown.v.1 - grown.v.0 > p.1 {
+                break;
+            }
+            (hull, ends, pads) = (grown, (ends.0, hulls[m].ends.1), p);
+            m += 1;
+        }
+        let (pu, pv) = pads;
         out.push(ChartWindow {
             rect: UvRect {
                 u: (hull.u.0 - pu, hull.u.1 + pu),
                 v: (hull.v.0 - pv, hull.v.1 + pv),
             },
-            mid,
+            mid: geom::mid_param(ends.0, ends.1),
             ends,
             node: false,
         });
+        k = m;
     }
     Some(out)
+}
+
+/// One window per nonempty span of the pcurve, its hull widened by
+/// `pad`: the two-chart chain's ([`pair_tube_chain`]), which hulls the
+/// two pcurves' windows in runs of one length on their shared spans.
+/// `None` where [`span_hulls`] refuses.
+fn span_windows<T: geom_core::CertifiedBounds>(
+    pcurve: &NurbsCurve2<T>,
+    (pu, pv): (f64, f64),
+) -> Option<Vec<ChartWindow>> {
+    Some(
+        span_hulls(pcurve)?
+            .into_iter()
+            .map(|SpanHull { hull, mid, ends }| ChartWindow {
+                rect: UvRect {
+                    u: (hull.u.0 - pu, hull.u.1 + pu),
+                    v: (hull.v.0 - pv, hull.v.1 + pv),
+                },
+                mid,
+                ends,
+                node: false,
+            })
+            .collect(),
+    )
 }
 
 /// One nonempty span of a pcurve: its hull, its parameter midpoint and
@@ -2502,7 +2557,7 @@ struct SpanHull {
 pub(crate) type NodeHalves = [Option<(f64, f64)>; 2];
 
 /// Each nonempty span of the pcurve ([`SpanHull`]). `None` when any
-/// span's hull is refused ([`chart_tube_windows`]).
+/// span's hull is refused ([`chart_tube_windows`], [`span_windows`]).
 fn span_hulls<T: geom_core::CertifiedBounds>(pcurve: &NurbsCurve2<T>) -> Option<Vec<SpanHull>> {
     let kv = pcurve.knots_f64_interim();
     let coords = pcurve.certified_coords();
@@ -2665,7 +2720,7 @@ fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
 pub(crate) const PAIR_TUBE_BOXES: usize = 16;
 
 /// **The two-chart tube's chain**: each box the product of the two
-/// pcurves' padded span windows ([`chart_tube_windows`]), consecutive
+/// pcurves' padded span windows ([`span_windows`]), consecutive
 /// spans hulled in runs so the chain has at most [`PAIR_TUBE_BOXES`],
 /// with the parameter midpoint of each run. Limb 3 proves over exactly
 /// these and the section's accounting banks exactly these.
@@ -2677,8 +2732,8 @@ pub(crate) fn pair_tube_chain<T: geom_core::CertifiedBounds>(
     (pa, pb): (&NurbsCurve2<T>, &NurbsCurve2<T>),
     (pad_a, pad_b): PairPads,
 ) -> Option<Vec<(super::four::Box4, f64)>> {
-    let wa = chart_tube_windows(pa, pad_a)?;
-    let wb = chart_tube_windows(pb, pad_b)?;
+    let wa = span_windows(pa, pad_a)?;
+    let wb = span_windows(pb, pad_b)?;
     if wa.len() != wb.len() || wa.is_empty() || wa.iter().zip(&wb).any(|(a, b)| a.ends != b.ends) {
         return None;
     }
@@ -2715,7 +2770,7 @@ type PairPads = ((f64, f64), (f64, f64));
 /// Limb 3's enclosure probe for the **NURBS × NURBS** arm: the graph
 /// criterion in ℝ⁴ ([`super::four::graph_margin`]) over a chain of
 /// boxes, each the product of the two pcurves' padded span windows
-/// ([`chart_tube_windows`] on each, the spans shared because both
+/// ([`span_windows`] on each, the spans shared because both
 /// pcurves were fitted on the carrier's parameter), and, where it is
 /// zero-free, the one-arc proof over the chain cut to the product of
 /// the two knot rectangles ([`super::four::one_arc_pair`]).
@@ -5415,6 +5470,59 @@ mod tests {
             got, want,
             "window {:?} mid {}: u must widen by pad_u and v by pad_v",
             w.rect, w.mid
+        );
+    }
+
+    /// **A window hulls a run of spans while the run stays within its
+    /// pad.** A linear pcurve of eight spans, each `0.1` along `u` at a
+    /// constant `v`: at a pad of `0.25` a run of two spans (`0.2`) fits
+    /// and one of three (`0.3`) does not, so four windows, each two
+    /// spans' hull widened by the pad, their parameter ends abutting; at
+    /// a pad of `0.05` every span is wider than its pad and is a window
+    /// alone, eight of them.
+    #[test]
+    #[allow(clippy::unwrap_used, clippy::expect_used, clippy::cast_precision_loss)]
+    fn a_window_hulls_a_run_of_spans_within_its_pad() {
+        use geom::NurbsCurve2;
+        use geom_core::Point2;
+        use geom_core::spline::KnotVector;
+
+        use super::chart_tube_windows;
+
+        let knots = [0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 8.0];
+        let pc = NurbsCurve2::new(
+            KnotVector::clamped(knots.to_vec(), 1).unwrap(),
+            (0..9)
+                .map(|k| Point2::new(0.1 + 0.1 * k as f64, 0.5))
+                .collect(),
+            vec![geom_core::Real::one(); 9],
+        )
+        .unwrap();
+        let wide = chart_tube_windows(&pc, (0.25, 0.25)).expect("certified hulls");
+        let ends: Vec<(f64, f64)> = wide.iter().map(|w| w.ends).collect();
+        assert_eq!(
+            ends,
+            [(0.0, 2.0), (2.0, 4.0), (4.0, 6.0), (6.0, 8.0)],
+            "runs of two spans at a pad of 0.25"
+        );
+        let first = wide[0];
+        assert!(
+            (first.rect.u.0 - (0.1 - 0.25)).abs() < 1e-12
+                && (first.rect.u.1 - (0.3 + 0.25)).abs() < 1e-12
+                && (first.rect.v.0 - 0.25).abs() < 1e-12
+                && (first.rect.v.1 - 0.75).abs() < 1e-12
+                && first.mid == 1.0,
+            "the first window is its two spans' hull widened by the pad: {:?} mid {}",
+            first.rect,
+            first.mid
+        );
+        let narrow = chart_tube_windows(&pc, (0.05, 0.05)).expect("certified hulls");
+        assert_eq!(
+            narrow.iter().map(|w| w.ends).collect::<Vec<_>>(),
+            (0..8)
+                .map(|k| (f64::from(k), f64::from(k + 1)))
+                .collect::<Vec<_>>(),
+            "a span wider than its pad is a window alone"
         );
     }
 
