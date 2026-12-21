@@ -1108,21 +1108,7 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
     sweep_conformal_patches(body, &geo, &declared, band, region, &mut errors);
     sweep_same_solid_tangent_lines(body, &declared, band, &cands, &mut errors);
     sweep_self_touch_points(body, &geo, &declared, band, &mut errors);
-    // An aligned pair whose area did not read where it met the band or a
-    // kernel fault, and that may hide an overlap, is its own one finding
-    // whether or not a touch of its cells escalated: where one did, the
-    // finding already stands for it (`Declared::absorb`). Every other
-    // unread area is found where its cells escalate (`AreaUnread::named`).
-    // It is pushed before arm 2 runs, so it stands among the findings
-    // arm 2 reads (`blocks`).
-    for pair in &found.unread {
-        if matches!(&pair.read, UnreadOf::Area(cause) if cause.named(pair.reason)) {
-            let finding = unread_finding(pair);
-            if !errors.contains(&finding) {
-                errors.push(finding);
-            }
-        }
-    }
+    name_unread_areas(&found.unread, &mut errors);
     sweep_cross_solid_backstop(
         body,
         &geo,
@@ -1145,6 +1131,22 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         &mut errors,
     );
     errors
+}
+
+/// **The aligned pairs whose area did not read that are their own
+/// finding alone** ([`AreaUnread::named`]): each such pair of `unread`
+/// pushes its one finding unless a touch of its cells escalated and
+/// already stands for it ([`Declared::absorb`]). The census runs it
+/// before arm 2, so arm 2 reads each as a standing finding (`blocks`).
+fn name_unread_areas(unread: &[UnreadPair], errors: &mut Vec<ValidationError>) {
+    for pair in unread {
+        if matches!(&pair.read, UnreadOf::Area(cause) if cause.named(pair.reason)) {
+            let finding = unread_finding(pair);
+            if !errors.contains(&finding) {
+                errors.push(finding);
+            }
+        }
+    }
 }
 
 /// The declaration index: v-v pairs normalized to arena order is NOT

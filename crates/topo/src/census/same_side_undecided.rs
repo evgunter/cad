@@ -377,9 +377,11 @@ const GAPS: [f64; 8] = [0.05, 0.5, 1.05, 2.0, 3.0, 3.39, 3.41, 5.0];
 /// overlap, at every gap** (`aligned_area`). Two families, a brick in a
 /// block's hole with its top in the block's, and a cube beside a cube,
 /// each at every gap of [`GAPS`]: past the band the census holds
-/// nothing; inside it, something stands. Red where a clear body is
-/// refused in the window between the band and the separation's width,
-/// as it was with the separation alone answering a swallowed face.
+/// nothing, and the arm records no aligned pair unread; inside it,
+/// something stands. Red where a clear body is refused in the window
+/// between the band and the separation's width, as it was with the
+/// separation alone answering a swallowed face, or where its area does
+/// not read (the faces' own reading not asked).
 #[test]
 fn a_brick_clear_by_more_than_the_band_reads_no_overlap_at_every_gap() {
     let tol = Tol::witness();
@@ -402,6 +404,18 @@ fn a_brick_clear_by_more_than_the_band_reads_no_overlap_at_every_gap() {
                 assert!(
                     findings.is_empty(),
                     "{family}, {w} widths clear: nothing is refused: {findings:?}"
+                );
+                // Read, not merely unnamed: the arm records no unread area.
+                let geo = snapshot(&body);
+                let cands = Candidates::build(&body, &geo, band, CensusStrategy::Realized, None);
+                let found = planar_face_pairs(&body, &geo, band, lane, &cands);
+                assert!(
+                    !found
+                        .unread
+                        .iter()
+                        .any(|p| matches!(p.read, UnreadOf::Area(_))),
+                    "{family}, {w} widths clear: every aligned pair's area reads: {:?}",
+                    found.unread
                 );
             } else if w > band.zero() / band.escalate() {
                 assert!(
@@ -449,4 +463,55 @@ fn a_brick_in_a_hole_over_a_box_reads_as_its_members_do() {
         });
     }
     eprintln!("{}", table.join("\n"));
+}
+
+/// **An unread area that may hide an overlap is its own finding with no
+/// escalation to stand for it, once** ([`name_unread_areas`]): over
+/// synthetic unread pairs, an undecided meeting that may hide an overlap
+/// and a kernel fault are pushed, the meeting not twice where its
+/// finding already stands; a thin meeting, a deduction, a reading not
+/// built and an in-band pair are not. Red if the arm stops naming an
+/// unread area alone, or names one twice.
+#[test]
+fn an_unread_area_that_may_hide_an_overlap_is_named_alone_once() {
+    let (_body, pairs) = beside::<f64>(0.0, Tol::witness());
+    let pair = |(a, b): (FaceKey, FaceKey), read, reason| UnreadPair { a, b, reason, read };
+    let meeting = pair(
+        pairs[0],
+        UnreadOf::Area(AreaUnread::Meeting),
+        Undecidable::MayOverlap,
+    );
+    let fault = pair(
+        pairs[1],
+        UnreadOf::Area(AreaUnread::NormalFault),
+        Undecidable::MayOverlap,
+    );
+    let quiet = [
+        pair(
+            pairs[2],
+            UnreadOf::Area(AreaUnread::Meeting),
+            Undecidable::ThinInBand,
+        ),
+        pair(
+            pairs[2],
+            UnreadOf::Area(AreaUnread::Deduced),
+            Undecidable::MayOverlap,
+        ),
+        pair(
+            pairs[3],
+            UnreadOf::Area(AreaUnread::Unbuilt),
+            Undecidable::MayOverlap,
+        ),
+        pair(pairs[3], UnreadOf::Carrier, Undecidable::MayOverlap),
+    ];
+    let unread: Vec<UnreadPair> = [meeting.clone(), fault.clone()]
+        .into_iter()
+        .chain(quiet)
+        .collect();
+    let mut errors = vec![unread_finding(&meeting)];
+    name_unread_areas(&unread, &mut errors);
+    assert_eq!(
+        errors,
+        vec![unread_finding(&meeting), unread_finding(&fault)]
+    );
 }
