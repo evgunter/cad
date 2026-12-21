@@ -1101,6 +1101,7 @@ failure-output = "immediate-final"
 #   40 s    geom-brep::all cone_pair_section::a_moved_crossing_is_carried_to_it (same reading: the lobes off the cone's frame, both orders)
 #   66 s    geom-brep::all cone_pair_section::a_crossing_near_the_generator_is_carried_to_it (same reading: a rod at 60° to x, both orders)
 #   42 s    geom-brep::all cone_pair_section::a_cone_pairs_crossing_is_carried_to_it (same reading: a narrow cone's crossing, both orders)
+#   23 s    geom-brep::all cone_pair_section::a_listed_cut_end_meets_its_marchs_end_where_the_ball_cuts_obliquely (sectcone/cone-cut-end-bound, this box, alone, debug, default ε: four poses of the rod's bite, two cut arcs each, carried in both orders; 5.0 s at 1e-6)
 #  143 s    sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_rod_crossing_a_cones_side_refuses_its_node_unbuilt_in_every_order (same reading: six booleans of a cone body and a rod crossing-tangent to its side, each refused at the chord join; PR 9559's fix pass refuses each NodeUnbuilt at the node pass instead, 29.8 s in the gate's slow set at the default ε, run 50225655221)
 # Three rows of PR 9559's fix pass, rigid motions of the crossing poses, each
 # carried or refused in both orders (the gate's slow set at the default ε,
@@ -1577,6 +1578,20 @@ failure-output = "immediate-final"
 #   37.5 s  topo injective::lap_review_rows::a_second_lap_crossing_the_first_is_two_runs
 #    4.7 s  topo injective::lap_review_rows::a_run_read_as_one_graph_is_monotone_over_its_parameters
 #    4.7 s  topo injective::lap_review_rows::lapped_is_reduceds_reading_on_every_deck_and_lap
+# The tiled chart side's review rows of PR 9698 (hosted gate, alone, scaled to the median runner):
+#    0.70 s  topo spline_trim::review_rows::a_reading_is_under_the_true_width_by_quadrature
+#    0.32 s  topo spline_trim::review_rows::a_tiles_element_and_sups_bound_dense_samples_of_it
+#    0.46 s  topo spline_trim::review_rows::a_window_past_the_cells_holds_back_what_no_tile_covers_at_interval
+#    0.90 s  topo spline_trim::review_rows::a_rectangle_anywhere_on_a_closed_charts_cover_reads_under_its_true_width
+#    0.34 s  topo spline_trim::review_rows::a_bodys_face_across_a_closed_charts_seam_reads_under_its_true_width
+#    0.27 s  sweep::all pinned_corners_build::a_hinge_in_its_first_middle_or_last_slab_builds (its collapsed walls now read their sides)
+# PR 9698's merged review rows (local, debug, alone; the gate's opt-1 runner reads about a quarter of these):
+#  113 s    topo spline_trim::csl4_rows::a_dome_reads_its_side_over_the_reviewers_domains
+#    7.7 s  topo spline_trim::csl4_rows::a_dome_reads_its_side_over_seeded_two_decimal_domains
+#    5.0 s  topo spline_trim::review_rows::a_face_reads_its_side_on_seeded_two_decimal_domains_each_channel_its_own (0.8 s at opt 1)
+#    3.0 s  topo spline_trim::review_rows::a_wound_band_beside_a_collapsed_side_reads_its_side_anywhere_on_the_period (0.3 s at opt 1)
+#    0.8 s  topo spline_trim::csl4_rows::a_wound_band_reads_no_side_past_its_true_width
+#    0.8 s  topo spline_trim::csl4_rows::a_band_dipping_to_the_apex_reads_its_side_on_any_period
 # The strip form's rows (this box, debug, alone):
 #    0.28 s  topo spline_trim::area_rows::a_wound_band_thinner_than_the_band_reads_no_side
 #    0.52 s  topo::all a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6
@@ -1594,10 +1609,18 @@ failure-output = "immediate-final"
 #    0.33 s  geom-brep::all spline_pair_arc_rim::an_in_band_pick_reads_the_fitted_image_at_interval
 #    0.28 s  geom-brep::all spline_pair_arc_rim::an_in_band_certificate_reads_the_fitted_image_at_interval
 #    0.26 s  geom-brep pcurve_cache::carrier_image_rows::a_carrier_along_a_crease_or_through_an_apex_is_a_foot_not_read
+# The slab crossing one section circle four times, under every boolean,
+# past the bar when PR 9734's fix pass edited its file's module doc (the
+# gate's re-run alone, PR 9734's first head, run 50789251559):
+#    0.657 s sweep::all four_crossings_on_one_section_circle::a_slab_crossing_one_section_circle_four_times_builds_under_every_boolean
 default-filter = """
 not (
   (binary_id(geom-brep::all) & (test(=spline_pair_arc_rim::an_in_band_pick_reads_the_fitted_image_at_interval) | test(=spline_pair_arc_rim::an_in_band_certificate_reads_the_fitted_image_at_interval))) |
   (binary_id(geom-brep) & test(=pcurve_cache::carrier_image_rows::a_carrier_along_a_crease_or_through_an_apex_is_a_foot_not_read)) |
+  (binary_id(sweep::all) & test(=four_crossings_on_one_section_circle::a_slab_crossing_one_section_circle_four_times_builds_under_every_boolean)) |
+  (binary_id(topo) & (test(=spline_trim::review_rows::a_reading_is_under_the_true_width_by_quadrature) | test(=spline_trim::review_rows::a_tiles_element_and_sups_bound_dense_samples_of_it) | test(=spline_trim::review_rows::a_window_past_the_cells_holds_back_what_no_tile_covers_at_interval) | test(=spline_trim::review_rows::a_rectangle_anywhere_on_a_closed_charts_cover_reads_under_its_true_width) | test(=spline_trim::review_rows::a_bodys_face_across_a_closed_charts_seam_reads_under_its_true_width))) |
+  (binary_id(sweep::all) & test(=pinned_corners_build::a_hinge_in_its_first_middle_or_last_slab_builds)) |
+  (binary_id(topo) & (test(=spline_trim::csl4_rows::a_dome_reads_its_side_over_the_reviewers_domains) | test(=spline_trim::csl4_rows::a_dome_reads_its_side_over_seeded_two_decimal_domains) | test(=spline_trim::review_rows::a_face_reads_its_side_on_seeded_two_decimal_domains_each_channel_its_own) | test(=spline_trim::review_rows::a_wound_band_beside_a_collapsed_side_reads_its_side_anywhere_on_the_period) | test(=spline_trim::csl4_rows::a_wound_band_reads_no_side_past_its_true_width) | test(=spline_trim::csl4_rows::a_band_dipping_to_the_apex_reads_its_side_on_any_period))) |
   (binary_id(editor-core::all) & (test(=a_faces_loop_reads_each_joint_off_the_body::a_pipes_end_cap_reads_each_joint_a_seam_by_identity_over_its_box_and_in_the_replay) | test(=a_faces_loop_reads_each_joint_off_the_body::a_filleted_boxs_top_reads_eight_stored_tangents_in_the_replay) | test(=a_faces_loop_reads_each_joint_off_the_body::a_filleted_boxs_top_reads_eight_stored_tangents_at_f64_and_interval) | test(=a_faces_loop_reads_each_joint_off_the_body::a_filleted_box_refuses_over_its_box_at_a_blend_faces_volume) | test(=a_faces_loop_reads_each_joint_off_the_body::a_stadiums_drawn_tangent_joints_read_stored_over_its_box) | test(=a_faces_loop_reads_each_joint_off_the_body::a_stadiums_drawn_tangent_joints_read_stored_at_f64_interval_and_in_the_replay) | test(=a_faces_loop_reads_each_joint_off_the_body::a_lunes_drawn_cusp_refuses_as_a_cusp_at_f64_interval_and_in_the_replay))) |
   (binary_id(sweep::all) & test(=germ_sphere_torus_placements::the_rings_solid_is_embedded_through_its_sections_join)) |
   (binary_id(topo) & (test(=injective::lap_review_rows::a_second_lap_crossing_the_first_is_two_runs) | test(=injective::lap_review_rows::a_run_read_as_one_graph_is_monotone_over_its_parameters) | test(=injective::lap_review_rows::lapped_is_reduceds_reading_on_every_deck_and_lap))) |
@@ -1775,7 +1798,7 @@ not (
   (binary_id(sweep::all) & (test(=a_cone_with_a_ball_or_a_cone_in_every_order::a_cone_and_a_ball_off_its_axis_build_in_every_order) | test(=a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_or_a_rod_through_the_cones_apex_reads_its_node_in_every_order) | test(=a_cone_with_a_ball_or_a_cone_in_every_order::two_cones_in_general_pose_build_in_every_order) | test(=a_cone_with_a_ball_or_a_cone_in_every_order::a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order) | test(=a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order))) |
   (binary_id(sweep::all) & test(=a_rod_crossing_a_cones_side_at_a_tangency::a_rod_crossing_a_cones_side_refuses_its_node_unbuilt_in_every_order)) |
   (binary_id(sweep::all) & (test(=cone_operand_rows::the_bite_rides_the_carried_cone_cylinder_section) | test(=a_cone_with_a_tilted_seam::a_cone_with_a_tilted_seam_builds_its_true_body_or_refuses_typed))) |
-  (binary_id(geom-brep::all) & (test(=cone_pair_section::a_cone_pairs_components_are_carried_on_both_surfaces) | test(=cone_pair_section::a_carried_loop_winds_as_its_claim_on_both_carriers) | test(=cone_pair_section::a_nodes_arcs_are_carried_to_the_apex) | test(=cone_pair_section::a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node) | test(=cone_pair_section::a_narrow_cones_node_is_carried_by_climbing_its_grades) | test(=cone_pair_section::a_narrow_oblique_cone_against_a_wall_exhausts_its_grades_at_the_widest_band) | test(=cone_pair_section::a_partner_near_the_critical_tilt_on_an_oblique_axis_is_covered) | test(=cone_pair_section::a_crossing_tangencys_arcs_are_carried_to_it) | test(=cone_pair_section::a_crossings_lobes_are_carried_to_it) | test(=cone_pair_section::a_moved_crossing_is_carried_to_it) | test(=cone_pair_section::a_crossing_near_the_generator_is_carried_to_it) | test(=cone_pair_section::a_cone_pairs_crossing_is_carried_to_it) | test(=cone_pair_section::a_moved_cone_pairs_crossing_is_carried_to_it) | test(=cone_pair_section::a_turned_graze_carries_or_refuses_its_seed_in_a_node) | test(=cone_pair_section::moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node))) |
+  (binary_id(geom-brep::all) & (test(=cone_pair_section::a_cone_pairs_components_are_carried_on_both_surfaces) | test(=cone_pair_section::a_listed_cut_end_meets_its_marchs_end_where_the_ball_cuts_obliquely) | test(=cone_pair_section::a_carried_loop_winds_as_its_claim_on_both_carriers) | test(=cone_pair_section::a_nodes_arcs_are_carried_to_the_apex) | test(=cone_pair_section::a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node) | test(=cone_pair_section::a_narrow_cones_node_is_carried_by_climbing_its_grades) | test(=cone_pair_section::a_narrow_oblique_cone_against_a_wall_exhausts_its_grades_at_the_widest_band) | test(=cone_pair_section::a_partner_near_the_critical_tilt_on_an_oblique_axis_is_covered) | test(=cone_pair_section::a_crossing_tangencys_arcs_are_carried_to_it) | test(=cone_pair_section::a_crossings_lobes_are_carried_to_it) | test(=cone_pair_section::a_moved_crossing_is_carried_to_it) | test(=cone_pair_section::a_crossing_near_the_generator_is_carried_to_it) | test(=cone_pair_section::a_cone_pairs_crossing_is_carried_to_it) | test(=cone_pair_section::a_moved_cone_pairs_crossing_is_carried_to_it) | test(=cone_pair_section::a_turned_graze_carries_or_refuses_its_seed_in_a_node) | test(=cone_pair_section::moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node))) |
   (binary_id(sweep::all) & test(=a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size::a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size)) |
   (binary_id(topo) & (test(=chord_join::cone_ring_rows::a_cone_ring_run_winds_its_island_as_the_oracle_does) | test(=chord_join::cone_ring_rows::a_path_escalating_by_a_corner_hands_re_homing_to_the_next) | test(=chord_join::torus_ring_rows::a_ring_on_the_runs_planes_off_its_arcs_stays))) |
   (binary_id(geom-brep::all) & test(=cone_torus_pose::the_meridian_triangles_cone_crosses_its_torus_certified)) |

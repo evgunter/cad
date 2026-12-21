@@ -10,7 +10,7 @@
 //!
 //! The new predicate's two-arm pin is still not here. It is
 //! `topo::boolean::join`'s `frame_dispatch_interval_tests`, which calls
-//! `pair_section_frame` at `Interval` directly and reaches both arms —
+//! `pair_section_straight` at `Interval` directly and reaches both arms —
 //! meeting axes to `Zero`/the nodes, skew axes to a definite sign/`NoArm`.
 //! That is the certified-scalar statement about the frame's coplanarity
 //! row (`cc_axes_coplanar`, the section table's, which the frame asks);
