@@ -20435,7 +20435,7 @@ fn passes(
         return None;
     }
     let along = |t: f64| (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
-    let (s0, s1) = where_it_meets(x, &psi, (p, q), (0.0, 1.0), band, f64::INFINITY)
+    let (s0, s1) = where_it_meets(x, &psi, (p, q), (0.0, 1.0), band, f64::INFINITY, &mut 0)
         .ok()
         .flatten()?;
     let (a, b) = (along(s0), along(s1));
@@ -20485,6 +20485,8 @@ const NARROWED: f64 = 0.75;
 /// last bit of the parameter: a count of pieces doubling with each bit.
 /// A halving that no longer narrows the value reads nothing new, so the
 /// piece is kept whole.
+///
+/// `halvings` counts the pieces halved, for the rows.
 fn where_it_meets(
     x: &Piece<'_>,
     psi: &Psi,
@@ -20492,6 +20494,7 @@ fn where_it_meets(
     s: (f64, f64),
     band: Band,
     parent: f64,
+    halvings: &mut usize,
 ) -> Result<Option<(f64, f64)>, ()> {
     let (p, q) = ends;
     let at = |t: f64| (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
@@ -20515,8 +20518,9 @@ fn where_it_meets(
     {
         return Ok(Some(s));
     }
-    let lo = where_it_meets(x, psi, ends, (s.0, mid), band, width)?;
-    let hi = where_it_meets(x, psi, ends, (mid, s.1), band, width)?;
+    *halvings += 1;
+    let lo = where_it_meets(x, psi, ends, (s.0, mid), band, width, halvings)?;
+    let hi = where_it_meets(x, psi, ends, (mid, s.1), band, width, halvings)?;
     Ok(match (lo, hi) {
         (Some(l), Some(h)) => Some((l.0, h.1)),
         (l, h) => l.or(h),
@@ -72490,5 +72494,90 @@ mod lap_review_rows {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
+mod where_it_meets_rows {
+    use super::*;
+    use geom_core::Tol;
+
+    fn iv0(x: f64) -> Interval {
+        Interval::from_bounds(x, x)
+    }
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).expect("the witness band")
+    }
+
+    /// **A value whose enclosure keeps a width past the band however short
+    /// the piece ends in a few halvings, deciding no side.** The plane
+    /// `z = 0`, `(u, v) ↦ (u, v, 0)`, read on the path `u ∈ [−1, 1]`,
+    /// `v = 0`, against `ψ = x − c`, with `c` an interval of width one and
+    /// a half bands about the band's edge: every piece's value keeps that
+    /// width, so neither the within-the-band stop nor the
+    /// spans-no-more-than-the-band stop holds where it straddles the edge,
+    /// as the signed distance's enclosure does at `ε = 1e-12` beside the
+    /// slotted pyramid's apex (1.147e-11 against a band of 1e-11). Without
+    /// the narrowing stop ([`NARROWED`]) every piece of the stretch about
+    /// the edge halves to the parameter's last bit, hundreds of millions
+    /// of halvings at the default ε; with it each level keeps a few, so
+    /// the count is about a few times the bits it takes to bring a piece
+    /// to the floor's scale.
+    #[test]
+    fn a_value_wider_than_the_band_at_every_length_ends_in_a_few_halvings() {
+        let band = band();
+        let e = band.escalate();
+        let floor = 1.5 * e;
+        let surface = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+        };
+        let (boundary, local) = (Boundary::default(), Local::default());
+        let zero = Point3::new(iv0(0.0), iv0(0.0), iv0(0.0));
+        let x = Piece {
+            face: FaceKey::default(),
+            surface: &surface,
+            whole: false,
+            boundary: &boundary,
+            u: (-1.0, 1.0),
+            v: (0.0, 0.0),
+            local: &local,
+            ball: Ball::holding(zero, zero),
+        };
+        let psi = Psi::Linear {
+            n: Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            q: Point3::new(
+                Interval::from_bounds(e - 0.5 * floor, e + 0.5 * floor),
+                iv0(0.0),
+                iv0(0.0),
+            ),
+        };
+        let mut halvings = 0;
+        let hull = where_it_meets(
+            &x,
+            &psi,
+            ((-1.0, 0.0), (1.0, 0.0)),
+            (0.0, 1.0),
+            band,
+            f64::INFINITY,
+            &mut halvings,
+        );
+        let Ok(Some((s0, s1))) = hull else {
+            panic!("the stretch about the edge is undecided: {hull:?}");
+        };
+        // The path's parameter `s` is `(u + 1) / 2`, so the edge sits at
+        // `s = (1 + e) / 2`, inside the hull.
+        let edge = 0.5 * (1.0 + e);
+        assert!(s0 <= edge && edge <= s1, "{s0} {s1} against {edge}");
+        assert!(s1 - s0 < 1e-3, "the hull keeps to the stretch: {s0} {s1}");
+        assert!(
+            halvings < 400,
+            "a few halvings a level, not every bit of the stretch: {halvings}"
+        );
     }
 }

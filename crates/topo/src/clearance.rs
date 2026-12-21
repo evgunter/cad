@@ -551,6 +551,32 @@ pub const GATE_BUDGETS: Budgets = Budgets {
 /// pairs. A recorded run dial.
 pub const CUSP_DEPTH: u32 = 10;
 
+/// **How many splits one walk spends on cell pairs routed to the
+/// certificate beside a vertex their faces share alone**
+/// ([`CellBudget::VertexAloneSplits`]). Such a pair's faces share no edge
+/// to part along, so where the two also touch away from the vertex, or
+/// lie within the band of each other beside it (two faces of one plane
+/// meeting at an apex), the certificate splits toward the vertex with a
+/// frontier that doubles every few levels, and nothing else bounds it
+/// short of the depth floor: the slotted pyramid's two faces over its
+/// slotted side split 52,525 times at `ε = 1e-12` before another pair met
+/// that floor. DESIGN `[topology.tiers]` leaves such a touch to "the
+/// walk's budgets"; this is the budget that refuses it, read before the
+/// pair splits.
+///
+/// It is a cap standing beside the question's bound on work
+/// ([`Budgets::max_decisions`], DESIGN's per-question constant read for
+/// work), not that bound: it caps one route's share of the walk, in that
+/// route's splits.
+///
+/// **Why 1,024.** The most any built body's walk spends on the route,
+/// measured over the workspace's fast set at the default ε (2026-12-21,
+/// the gate at `dcc8374f38`), is under 512 (the three-lune ball turned
+/// inside out, between 256 and 511); 1,024 is twice that. The walks that
+/// spend more (up to the pair budget's 65,536) are of bodies the gate
+/// refuses or of rows that read any refusal as not embedded.
+pub const MAX_VERTEX_ALONE_SPLITS: usize = 1024;
+
 /// The whole-query cell-pair budget of ONE [`min_separation`] query.
 ///
 /// A recorded run dial. The bracket a budget buys is honest at any
@@ -1539,6 +1565,17 @@ impl EngineRefusal {
                              the bound",
                         )
                     }
+                    CellBudget::VertexAloneSplits {
+                        max_vertex_alone_splits,
+                    } => {
+                        write!(
+                            f,
+                            "the query split {max_vertex_alone_splits} cell pairs beside a vertex \
+                             their faces share alone, that route's budget, with pairs still \
+                             undecided, the first of them of "
+                        )?;
+                        pair(f)
+                    }
                 }
             }
             Self::Unsupported {
@@ -1884,6 +1921,13 @@ pub enum CellBudget {
     /// not halve (its midpoint lands on an end), before its budget: the
     /// `f64` grid itself is the bound.
     WitnessFloor,
+    /// The walk had split [`MAX_VERTEX_ALONE_SPLITS`] cell pairs routed to
+    /// the certificate beside a vertex their faces share alone, its cap,
+    /// and this pair would split again.
+    VertexAloneSplits {
+        /// The bound.
+        max_vertex_alone_splits: usize,
+    },
 }
 
 /// The predicate name of an escalation whose enclosure sits WHOLLY
@@ -3010,6 +3054,8 @@ struct Walk {
     /// count from zero is the question's: the roots' seeding and the
     /// candidates' pruning included, the walk's tasks after them.
     decisions_at_start: u64,
+    /// The splits charged to [`MAX_VERTEX_ALONE_SPLITS`] so far.
+    vertex_alone_splits: usize,
 }
 
 impl Walk {
@@ -3089,6 +3135,7 @@ fn walk<T: Real, Q: Question<T>>(
         // read from zero, so what was decided before the walk began is
         // charged to it too.
         decisions_at_start: 0,
+        vertex_alone_splits: 0,
     };
     let mut deepest = 0;
     while !frontier.is_empty() {
@@ -3706,6 +3753,23 @@ where
                         // other: three pairs, two splits' worth of
                         // leaves. Each child roots a subtree the distance
                         // test may decide.
+                        // A pair routed beside a vertex its faces share
+                        // alone is charged to its route's cap first.
+                        if near.as_ref().is_some_and(|(near, _, _, routed)| {
+                            *routed && near.side(false).is_empty()
+                        }) {
+                            if walk.vertex_alone_splits >= MAX_VERTEX_ALONE_SPLITS {
+                                walk.receipt.refused += 1;
+                                return self.refuse_below(EngineRefusal::Budget {
+                                    stop: CellBudget::VertexAloneSplits {
+                                        max_vertex_alone_splits: MAX_VERTEX_ALONE_SPLITS,
+                                    },
+                                    a: x.face,
+                                    b: y.face,
+                                });
+                            }
+                            walk.vertex_alone_splits += 1;
+                        }
                         let itself = same && pair.a.same_cell(&pair.b);
                         let fresh = |pair: CellPair| CellPair {
                             fresh: true,
@@ -12674,6 +12738,7 @@ mod trv_rows {
                 left: 0,
                 next: Vec::new(),
                 decisions_at_start: 0,
+                vertex_alone_splits: 0,
             };
             let _ =
                 <Bracket as Question<Interval>>::pair(&mut q, &mut walk, task(ca, cb), &wa, &wb);
@@ -14897,6 +14962,7 @@ mod bracket_rows {
             left: 0,
             next: Vec::new(),
             decisions_at_start: 0,
+            vertex_alone_splits: 0,
         };
         let task = Task {
             k: 0,
@@ -15417,6 +15483,7 @@ mod first_finding_rows {
             left: 0,
             next: Vec::new(),
             decisions_at_start: 0,
+            vertex_alone_splits: 0,
         };
         let task = Task {
             k: 0,
@@ -17001,6 +17068,7 @@ mod pole_part_rows {
             left: 0,
             next: Vec::new(),
             decisions_at_start: 0,
+            vertex_alone_splits: 0,
         };
         let mut t = task(i, j, a, b);
         t.pair.depth = 20;
@@ -18369,6 +18437,7 @@ mod vertex_alone_rows {
                 left: 0,
                 next: Vec::new(),
                 decisions_at_start: geom_core::scope::decisions(),
+                vertex_alone_splits: 0,
             };
             let task = Task {
                 k: 0,

@@ -140,10 +140,28 @@ issue.
      pair-depths, 306 pairs at depth 40 and 9,834 at 60, and nothing
      bounds it short of the cell-depth floor.
 
-The bound being added is a named `CellBudget` stop for the vertex-alone
-route, charged on that route's split count and sized from a workspace
-probe. With it the walk refuses fast, as DESIGN's "the walk's budgets
-refuse it" allows.
+## The bound (2026-12-21, `embedgate/vertex-alone-walk`)
+
+The route has a named cap now, `CellBudget::VertexAloneSplits`
+(`clearance::MAX_VERTEX_ALONE_SPLITS`, 1,024). It is charged on each
+split of a cell pair routed beside a vertex its faces share alone, read
+before the pair splits, and refuses `Budget { VertexAloneSplits }`. It is
+a cap beside the question's bound on work (`max_decisions`), not that
+bound. A workspace fast-set probe at the default ε sized it: the most any
+built body's walk spends on the route is under 512 (the three-lune ball
+turned inside out), and the constant is twice that. The walks that spend
+more, up to the pair budget, are of bodies the gate refuses, or of rows
+that read any refusal as not embedded.
+
+With it (local, CI's build settings):
+
+- the pyramid at 1e-12 refuses `Budget { VertexAloneSplits 1024 }` on
+  `4v1 × 8v1` in 1.1 s;
+- the default ε and 1e-9 refuse as before in about 1 s, and 1e-6 passes;
+- the four untied `record_ties` rows fail in 0.1–0.2 s each, held red by
+  this issue pending Ev.
+
+The pyramid stays in the slow set, about 1 s against the fast set's bar.
 
 Why the whole-body ask cannot certify a slotted pyramid at the default ε
 is the next unit. The fixture stays as it is: it is main's valid body, and
