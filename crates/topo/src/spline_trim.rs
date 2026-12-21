@@ -2069,3 +2069,7 @@ mod chart_side_rows {
         assert_eq!(signed_area_sign(collinear), Err(ChartSideUnread::Thin));
     }
 }
+
+#[cfg(test)]
+#[path = "spline_trim_review_rows.rs"]
+mod review_rows;
