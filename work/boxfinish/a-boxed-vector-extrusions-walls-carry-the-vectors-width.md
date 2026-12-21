@@ -2,12 +2,13 @@
 id: a-boxed-vector-extrusions-walls-carry-the-vectors-width
 kind: issue
 title: A slab extruded along a boxed vector stores its line walls' normals as wide as the vector's box though the truth is fixed: the vector arm normalizes a length the box moves
-status: dispatched
+status: closed
 opened: 2026-11-15
 priority: P2
 cost: E
 branch: boxfinish/boxed-vector-walls
 pr: 9690
+closed: 2026-12-21
 ---
 
 Found by the review of BOXFINISH's `boxfinish/sweep-frames` (PR 6972,

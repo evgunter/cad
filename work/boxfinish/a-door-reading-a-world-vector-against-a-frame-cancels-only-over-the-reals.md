@@ -21,12 +21,23 @@ but not in the value's enclosure. A vector normal to a sketch turned
 as an enclosure of zero about 0.07 wide. This is the same shape as
 `v / ‖v‖`, which divides by a length the box moves.
 
-PR 9690 closes the one instance it was about. `extrude`'s vector arm
-spells a coordinate its expression proves zero as zero
+PR 9690 closes the case where a coordinate is zero. `extrude`'s
+vector arm spells a coordinate its expression proves zero as zero
 (`Expression::proves_zero`, the licence `profile`'s `axis_of` uses).
 Its rows on a tilted plane
 (`a_slab_along_a_boxed_vector_normal_to_a_tilted_plane_stores_exact_walls`
-and the leaning row beside it) hold that.
+and the leaning row beside it, which leans along the axis the plane
+was turned about) hold that.
+
+A coordinate that is not zero keeps its uncancelled products, so a
+vector leaning any other way over a boxed rise on a turned plane still
+refuses, loudly, at `extrusion_obliquity`. The delta read of PR 9690
+measured it: on `tilted()`, a lean along sketch y gives a margin of
+`[5.5e-10, 3.59e-2]`; on a plane turned about a generic axis, a lean
+along x gives `[0, 3.09e-2]`. Every member builds at `f64`.
+`a_vector_leaning_across_a_tilted_planes_turning_axis_over_a_boxed_rise_refuses_at_the_obliquity_gate`
+pins today's truth. Reading the coordinates through the read door is
+what would close it; the row is then re-cut to hold its members.
 
 Not yet looked at, the reviewer's two places:
 
