@@ -93,3 +93,9 @@
     - The two cusp-loft rows are named by open EMBEDSMOOTH and RESTFRONT rows.
     - The lens-blade row is GREEN's P3 `a-lofted-lens-blade-row-fails-in-a-release-build-and-no-row-holds-it`.
     - The PR touches none of their files.
+- **R1 DELTA2 addendum**, recorded verbatim in `PR-flat-cone/R1-delta2-addendum.md`. It answers the orchestrator's two points by reading the code; nothing new was run.
+  - The verdict stands.
+  - The premise "a spline is presented only in its own chart" is held by convention, not by the code.
+    - `quadrant` builds `Map::Affine` on any surface.
+    - If a spline did arrive there, soundness would not suffer; a refusal could.
+  - No topo reader reads more of a cached decoration than `is_certified()`.
