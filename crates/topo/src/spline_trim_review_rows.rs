@@ -396,9 +396,11 @@ fn a_window_past_the_cells_holds_back_what_no_tile_covers_at_interval() {
             super::chart_winding(rect_loop(UNIT), tiling.unwrap(), band(z, z * 1.0001))
         }
     };
-    let (mut lo, mut hi) = (1e-6, 2.0);
-    for _ in 0..40 {
-        let mid = 0.5 * (lo + hi);
+    // A tenth of the threshold is all the row needs, so a few geometric
+    // halvings find it.
+    let (mut lo, mut hi) = (1e-6_f64, 2.0_f64);
+    for _ in 0..10 {
+        let mid = (lo * hi).sqrt();
         if over(UNIT)(mid) == Ok(Sign::Positive) {
             lo = mid;
         } else {

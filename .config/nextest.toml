@@ -1541,8 +1541,13 @@ failure-output = "immediate-final"
 #   37.5 s  topo injective::lap_review_rows::a_second_lap_crossing_the_first_is_two_runs
 #    4.7 s  topo injective::lap_review_rows::a_run_read_as_one_graph_is_monotone_over_its_parameters
 #    4.7 s  topo injective::lap_review_rows::lapped_is_reduceds_reading_on_every_deck_and_lap
+# The tiled chart side's review rows of PR 9698 (hosted gate, alone, scaled to the median runner):
+#    0.70 s  topo spline_trim::review_rows::a_reading_is_under_the_true_width_by_quadrature
+#    0.32 s  topo spline_trim::review_rows::a_tiles_element_and_sups_bound_dense_samples_of_it
+#    0.46 s  topo spline_trim::review_rows::a_window_past_the_cells_holds_back_what_no_tile_covers_at_interval
 default-filter = """
 not (
+  (binary_id(topo) & (test(=spline_trim::review_rows::a_reading_is_under_the_true_width_by_quadrature) | test(=spline_trim::review_rows::a_tiles_element_and_sups_bound_dense_samples_of_it) | test(=spline_trim::review_rows::a_window_past_the_cells_holds_back_what_no_tile_covers_at_interval))) |
   (binary_id(sweep::all) & test(=germ_sphere_torus_placements::the_rings_solid_is_embedded_through_its_sections_join)) |
   (binary_id(topo) & (test(=injective::lap_review_rows::a_second_lap_crossing_the_first_is_two_runs) | test(=injective::lap_review_rows::a_run_read_as_one_graph_is_monotone_over_its_parameters) | test(=injective::lap_review_rows::lapped_is_reduceds_reading_on_every_deck_and_lap))) |
   (binary_id(topo) & (test(=near_run_bodies::at_f64::rows::a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness) | test(=near_run_bodies::at_interval::rows::a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness) | test(=near_run_bodies::cap_rows::a_cap_past_the_band_clears_and_one_within_it_refuses_on_three_charts) | test(=near_run_bodies::cap_rows::the_cap_scan_clears_past_the_band_on_every_chart_free_of_the_count) | test(=near_run_bodies::cap_rows::a_point_off_the_cap_is_no_witness_for_it) | test(=revolved_notch_bodies::at_f64::rows::the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses) | test(=revolved_notch_bodies::at_interval::rows::the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses) | test(=revolved_notch_bodies::at_f64::rows::a_proved_crossing_outranks_a_refusal_the_asks_hold) | test(=revolved_notch_bodies::at_interval::rows::a_proved_crossing_outranks_a_refusal_the_asks_hold) | test(=revolved_notch_bodies::at_f64::rows::a_refusal_the_asks_hold_is_never_lifted_by_the_walk) | test(=revolved_notch_bodies::at_interval::rows::a_refusal_the_asks_hold_is_never_lifted_by_the_walk))) |

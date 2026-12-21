@@ -1126,14 +1126,7 @@ struct Tiling<T: Decide<Value = T>> {
 }
 
 impl<T: Decide<Value = T>> Tiling<T> {
-    /// The window `window` of the chart cut into `cells`, closed with
-    /// period `periods[k]` along each channel `k` that has one.
-    ///
-    /// # Errors
-    ///
-    /// `NoLever` where the window overlaps no cell with area, a cell is
-    /// not a surface, a speed has no finite upper bound, or the window
-    /// asks for more tiles than [`TILE_READS`].
+    /// [`Self::of_chart`] with no collapsed side of the chart's own.
     #[cfg(test)]
     fn of(
         cells: &[Patch<T>],
@@ -1143,11 +1136,18 @@ impl<T: Decide<Value = T>> Tiling<T> {
         Self::of_chart(cells, window, periods, [false; 4])
     }
 
-    /// [`Self::of`], `collapsed` the chart's own collapsed sides (`u` low,
-    /// `u` high, `v` low, `v` high:
-    /// [`geom_brep::chart_singularity::collapsed_sides`]), as validation
-    /// reads them; a cell's own side whose control row is one point on the
-    /// value channel is collapsed too.
+    /// The window `window` of the chart cut into `cells`, closed with
+    /// period `periods[k]` along each channel `k` that has one;
+    /// `collapsed` the chart's own collapsed sides (`u` low, `u` high, `v`
+    /// low, `v` high: [`geom_brep::chart_singularity::collapsed_sides`]),
+    /// as validation reads them. A cell's own side whose control row is
+    /// one point on the value channel is collapsed too.
+    ///
+    /// # Errors
+    ///
+    /// `NoLever` where the window overlaps no cell with area, a cell is
+    /// not a surface, a speed has no finite upper bound, or the window
+    /// asks for more tiles than [`TILE_READS`].
     fn of_chart(
         cells: &[Patch<T>],
         window: Rect,
