@@ -1,12 +1,11 @@
 ---
 id: a-pair-sharing-a-vertex-alone-routed-to-the-certificate-cannot-be-told-a-touch-away-from-it
 kind: issue
-title: A pair of faces sharing a vertex alone, routed to the certificate since main's PR 9557, is never told a touch away from it: the gate's untied span and slit rows refuse on the pair budget, and main's slotted pyramid runs 2.75 h at 1e-12
+title: Beside a vertex two faces share alone, the certificate's walk does not end: the gate's untied span and slit rows refuse on the pair budget, and main's slotted pyramid runs past 2.75 h at 1e-12
 status: open
 opened: 2026-12-21
 priority: P1
 cost: M
-design: true
 ---
 
 
@@ -50,21 +49,33 @@ slotted pyramid, which is what PR 9557 exists to prevent. At the default
 ε it is refused either way (`Uncertified { 3v1, 6v1, Vertex(9v1),
 Departure }`, its fixture not finished).
 
-## The question
+## The ruling (EMBEDGATE's orchestrator, 2026-12-21)
 
-At a vertex two faces share alone, where the faces also touch away from it:
-- **(A) main's 9557:** the certificate's. No coincidence by distance, so a
-  shallow parting is never a false crossing; a true touch away from the
-  vertex is split, shown to cross, or refused, and here it is refused on a
-  budget after a long walk. The untied span and slit rows read a budget
-  refusal (no unsoundness), and the pyramid at 1e-12 runs for hours, which
-  puts every gate kernel job past GitHub's 6 h cap.
-- **(B) the gate's before:** distance clears and tells coincidences for a
-  vertex-only pair. The `record_ties` rows pass; the pyramid at 1e-12 is
-  told a false crossing.
-- **(C)** keep (A) and bound the certificate's walk beside a vertex shared
-  alone (a budget of its own for that route, or a reading of the touch
-  along a tie's segment that `shown_to_cross` does not make today).
+(A), main's PR 9557, stands. It implements DESIGN's ratified injectivity
+text, that distance only clears beside what two faces share; the gate's
+`shares_edge` condition was the gap that text closes, and the gate's
+reading tells a valid body a false crossing. The merge keeps it.
 
-It blocks the gate's landing. The probes are kept with the lane, not
+So the defect is the certificate's walk beside a vertex two faces share
+alone, which does not end where the two faces also touch away from it:
+64,922 routed cell pairs in the span row, all `Departure` splits on
+`5v1`/`3v1` against `8v1`/`10v1`.
+
+## Fix
+
+Bound that route. It wants a reading that ends, either
+- a budget of its own for the routed pair beside a vertex shared alone,
+  refusing typed where it is spent; or
+- `shown_to_cross` reading the touch along the tie's segment, which it
+  does not make today, so the untied rows read `BoundaryMeetsItself` again.
+
+**The pyramid's time is the gate's.** On main `1f6c5958fc` at 1e-12 (local,
+dev) the row passes in 0.08 s; main's nightly ran it at the default ε in
+0.02 s. On the merge, main's routing and the gate's at-rest finish
+together make the hours.
+
+The pyramid row is in the slow set (`.config/nextest.toml`) until this is
+fixed, so the kernel job finishes inside its cap. The slow-set job runs
+it at the default ε only, where it refuses in about 6 s; the nightly's
+1e-12 shards, which take the slow set, still meet it. It blocks the gate's landing. The probes are kept with the lane, not
 committed.
