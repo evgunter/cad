@@ -62,7 +62,14 @@ nothing priced it: 8.1 to 8.4 s of a brick face's round 0 at the default
 of them by its u reach (at least one), about `64·(64k + n)` cells for `k`
 loops' `n` chords: 12,032 cells and 0.19 s for the same face. The lane
 charges the cells it read to the call's entry (`Run::charge_entry`) at
-`w_trimmed_area`, measured per chart degree.
+`w_trimmed_area`, measured per chart degree. The share is only the first
+rung (`AREA_SHARES`). Where its enclosure is not positive, or is wider
+than a 16th of its middle (`area_settled`), the pass climbs to 8× the
+share and then to 64 cells a chord, the old layout, and charges each
+rung it reads. So a face the old layout accepted is accepted (PR 9425's
+review: a rational (2, 1) wall with weights 1 : 7 : 1 along `u` read
+`[−0.099, 1.347]` at the share alone, and the gate refused it). Every
+census face settles at the share, on the same brackets.
 
 Measured on `sectarms/image-area-cost` against PR 7537's head merged
 with main, one box, the same build profile:
@@ -75,6 +82,10 @@ with main, one box, the same build profile:
   785 s. Evaluate's cost is in limb 3 (`probe_tube_chart` per image
   span), not in the quadrature.
 
+The area items this changes are updated in place:
+`work/quad/the-trimmed-lanes-area-rule-reads-a-long-rational-chart-for-a-minute.md`,
+`work/quad/a-trimmed-face-windowed-at-a-round-recomputes-its-area-at-that-round.md`
+and `work/quad/the-area-pass-never-refines-beside-a-converged-volume.md`.
 The pre-check before round 0 is filed apart
 (`work/quad/a-faces-round-zero-is-not-priced-before-it-runs.md`), as are
 the rectangle lanes' area passes, which are still not counted

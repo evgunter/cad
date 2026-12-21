@@ -68,9 +68,11 @@ pub fn narrower(a: Interval, b: Interval) -> bool {
 /// once each; each entry re-derives the face's setup, which the
 /// uninterrupted run derives once.
 ///
-/// The window's first round runs whatever it costs: its caller admitted
-/// it, having read its cost ([`LaneRun::next_cost`]). A later round runs
-/// only if the work of the call's rounds through it fits `budget`.
+/// The window's first round, and the entry work a lane charges with it
+/// ([`Run::charge_entry`]), runs whatever it costs: its caller admitted
+/// it, having read its cost ([`LaneRun::next_cost`], which carries the
+/// entry). A later round runs only if the work of the call through it,
+/// its entry included, fits `budget`.
 #[derive(Clone, Copy, Debug)]
 pub struct RoundWindow {
     /// The first round to run. `0` starts the schedule; a higher value
@@ -81,8 +83,8 @@ pub struct RoundWindow {
     /// at that round, unless a ring the round leaves undecided can be
     /// decided by a later one ([`Run::ringed`]).
     pub last: usize,
-    /// The most the call's rounds spend, its first included, in
-    /// [`KERNEL_QUESTION_WORK`]'s unit.
+    /// The most the call spends, its first round and its entry work
+    /// included, in [`KERNEL_QUESTION_WORK`]'s unit.
     pub budget: usize,
 }
 

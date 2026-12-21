@@ -39,3 +39,13 @@ The label half is now `Stop::Met`, "every face met the resolution"
 the flux alone (`mean_boundary_displacement`,
 `crates/topo/src/props/quad_lane.rs:513`), so `Met` still says nothing
 about the area beside it.
+
+## The trimmed lane too (2026-12-21, PR 9425)
+
+The trimmed lane's area (`chord_polygon_area`) has the same shape: it is
+taken once at a call's entering round and never refines with the
+rounds. Since PR 9425 its resolution is each chord's share of 64 `u`
+cells across the region. It climbs to 64 cells a chord only where that
+enclosure is wider than a 16th of its middle or not positive
+(`area_settled`), so a converged trimmed face can carry an area up to a
+16th wide.
