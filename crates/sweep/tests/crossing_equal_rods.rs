@@ -605,7 +605,8 @@ fn sloped_off(shift: f64) -> AtRestBody<f64> {
 /// joined to it by a run on the plane, so it is that end's meeting (C5's
 /// end rule), and the endpoint posture reads the end on the partner wall:
 /// its distance from the plane times the plane's lever, about `1.1ζ`, in
-/// the gap. The factored read refuses on it, typed.
+/// the gap (`bool_factored_end_on_partner`). The factored read refuses on
+/// it, typed.
 ///
 /// Red where the joined root is read at its own place (a window on the
 /// end's chord), and where the end is held on the partner wall by its
@@ -627,7 +628,7 @@ fn a_rim_whose_bisector_window_is_refused_escalates_on_it() {
                         _
                     ),
                     diag,
-                }) if diag.predicate == Some("bool_factored_plane_side")
+                }) if diag.predicate == Some("bool_factored_end_on_partner")
             ),
             "shift {shift:e}: A ∪ B escalates on the rim's end on the partner wall, got {r:?}"
         );
