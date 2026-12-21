@@ -21,7 +21,10 @@ const SQUARE: [(f64, f64); 4] = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
 /// solids of one body, and the four pairs, one face of each, that lie on
 /// one plane facing the same way: the floors, the roofs, and the walls
 /// at `y = 0` and at `y = 1` (`SQUARE`'s sides 0 and 2).
-fn beside<T: crate::props::AtRestPolicy>(d: T, tol: Tol) -> (Body<T>, Vec<(FaceKey, FaceKey)>) {
+pub(super) fn beside<T: crate::props::AtRestPolicy>(
+    d: T,
+    tol: Tol,
+) -> (Body<T>, Vec<(FaceKey, FaceKey)>) {
     let mut body = Body::<T>::new();
     let lift = |x: f64| geom_core::test_support::fixture::<T>(x);
     let first = prism_ops(

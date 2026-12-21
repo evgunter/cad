@@ -1,0 +1,356 @@
+//! **What the aligned face-pair arm owes a pair whose shared area it
+//! reads, and one it does not** ([`super::planar_face_pairs`]): rows from
+//! the review of the undecided reading.
+//!
+//! - A definite reading stands as it stood: no shared area records
+//!   nothing, a shared area is the overlap.
+//! - An area that does not read is the pair's finding whether or not a
+//!   touch of its cells escalates. Two bodies hold such a pair with no
+//!   escalation: a brick standing clear in a block's through hole with
+//!   its top in the block's top plane, and a plug filling the hole
+//!   exactly.
+//! - A pair of opposed walls a box wider than the band parts or sinks
+//!   into each other may hide an overlap.
+
+#![allow(clippy::expect_used, clippy::panic)]
+
+use super::same_side_undecided::beside;
+use super::*;
+use crate::test_support_fixtures::{
+    FaceGeometry, brick, describe_as_intersections, holed_block, prism_ops,
+};
+use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
+
+/// How [`same_side_overlap`] read one aligned pair.
+type Reading = Result<bool, String>;
+
+/// Every pair of planar faces of two solids of `body` that Door 1
+/// decides on one carrier facing the same way, with the reading of the
+/// area they share.
+fn aligned_pairs<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    band: Band,
+) -> Vec<(FaceKey, FaceKey, Reading)> {
+    let lane = T::region_lane().expect("a certifying scalar holds a region door");
+    let geo = snapshot(body);
+    let mut out = Vec::new();
+    for (i, fa) in geo.faces.iter().enumerate() {
+        for fb in geo.faces.iter().skip(i + 1) {
+            if body.solid_of_face(fa.key) == body.solid_of_face(fb.key) {
+                continue;
+            }
+            let Ok(Ok(Some(one))) =
+                crate::boolean::carrier_pair_decided(body, fa.key, body, fb.key, band)
+                    .map(|reading| reading.map(|verdict| verdict.one()))
+            else {
+                continue;
+            };
+            if !one.aligned() {
+                continue;
+            }
+            let read = same_side_overlap(
+                body,
+                &geo,
+                |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
+                    lane.declared_overlap(body, x.key, body, y.key, premise, band)
+                },
+                fa,
+                fb,
+                crate::chart_region::CarrierPremise::Decided,
+                band,
+            )
+            .map_err(|unread| match unread {
+                SameSideUnread::Region(cause) => format!("the region door: {cause:?}"),
+                SameSideUnread::Interiors(cause) => format!("the faces' reading: {cause:?}"),
+            });
+            out.push((fa.key, fb.key, read));
+        }
+    }
+    out
+}
+
+/// The census's findings over `body`, at the scalar's region door.
+fn census<T: Decide + crate::props::AtRestPolicy + Bounds>(
+    body: &Body<T>,
+    tol: Tol,
+    band: Band,
+) -> Vec<ValidationError> {
+    census_and_certify(body, &Default::default(), band, tol, T::region_lane())
+}
+
+/// Whether a finding names the face pair `a`, `b` as one it could not
+/// read.
+fn names(findings: &[ValidationError], a: FaceKey, b: FaceKey) -> bool {
+    findings.iter().any(|f| {
+        matches!(
+            *f,
+            ValidationError::CensusUndecidable {
+                a: EntityId::Face(x),
+                b: EntityId::Face(y),
+                ..
+            } if (x, y) == (a, b) || (x, y) == (b, a)
+        )
+    })
+}
+
+/// The block `[0, 4] × [0, 2] × [0, 2]` with the square hole
+/// `[1.5, 2.5] × [0.5, 1.5]` through it, and a brick beside it in one
+/// body.
+fn block_and_brick(x: (f64, f64), y: (f64, f64), z: (f64, f64), tol: Tol) -> Body<f64> {
+    let mut body = holed_block::<f64>(4.0, &[2.0], tol);
+    describe_as_intersections(&mut body, tol);
+    crate::instance::graft_disjoint(&mut body, &brick::<f64>(x, y, z, tol))
+        .expect("the brick grafts beside the block");
+    body
+}
+
+/// Each aligned pair of `body` shares no area, and the arm owes it one
+/// of two outcomes: the reading says so, or the pair is the census's
+/// finding by name. Red where a pair's area does not read and nothing
+/// names it.
+fn assert_read_or_named(label: &str, body: &Body<f64>, tol: Tol, at_least: usize) {
+    let band = Band::linear(tol).expect("the witness band");
+    let pairs = aligned_pairs(body, band);
+    assert!(
+        pairs.len() >= at_least,
+        "{label}: the fixture holds its aligned pairs: {pairs:?}"
+    );
+    let findings = census(body, tol, band);
+    for (a, b, read) in pairs {
+        match read {
+            Ok(false) => {}
+            Ok(true) => panic!("{label}: {a:?}, {b:?} share no area, and read an overlap"),
+            Err(why) => assert!(
+                names(&findings, a, b),
+                "{label}: {a:?}, {b:?} read no area ({why}) and no finding names the pair: \
+                 {findings:?}"
+            ),
+        }
+    }
+}
+
+/// **A brick standing clear in a block's hole, its top in the block's
+/// top plane.** The two tops lie on one plane facing the same way and
+/// share no area: the brick's is inside the hole, a quarter clear of its
+/// rim. No cell of one is near a cell of the other, so no sweep
+/// escalates.
+///
+/// Red on PR 9693's head `b27eb98244` and on its merge base: the region
+/// door escalates on the pair, the arm records it unread, and the census
+/// returns no finding at all.
+#[test]
+fn a_brick_clear_in_a_hole_reads_no_overlap_or_is_named() {
+    let tol = Tol::witness();
+    let body = block_and_brick((1.75, 2.25), (0.75, 1.25), (1.0, 2.0), tol);
+    assert_read_or_named("a brick clear in the hole", &body, tol, 1);
+}
+
+/// **A plug filling a block's hole exactly.** Its top and bottom lie in
+/// the block's, facing the same way, and fill the hole: each pair shares
+/// the hole's rim and no area. Every touch of their cells decides (a
+/// rest of the plug's walls on the hole's), so no sweep escalates.
+///
+/// Red on PR 9693's head `b27eb98244` and on its merge base: the region
+/// door escalates on both pairs, the arm records them unread, and the
+/// census names neither (it reports the four wall rests and refuses the
+/// two solids on their corners).
+#[test]
+fn a_plug_filling_a_hole_reads_no_overlap_or_is_named() {
+    let tol = Tol::witness();
+    let body = block_and_brick((1.5, 2.5), (0.5, 1.5), (0.0, 2.0), tol);
+    assert_read_or_named("a plug filling the hole", &body, tol, 2);
+}
+
+/// **A definite reading stands as it stood.** Two unit cubes beside each
+/// other: flush (`d = 0`), their four aligned pairs share an edge and no
+/// area, so the arm records nothing of them and no finding names them;
+/// a quarter into each other, the four share a strip, so each is an
+/// overlap and none is unread.
+///
+/// Red if the arm records a pair whose reading is `Ok(false)` as unread
+/// or as an overlap, or a pair whose reading is `Ok(true)` as unread.
+#[test]
+fn an_aligned_pair_whose_area_reads_is_recorded_as_it_read() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let lane = <f64 as crate::props::AtRestPolicy>::region_lane();
+    for (d, overlap) in [(0.0, false), (0.25, true)] {
+        let (body, pairs) = beside::<f64>(d, tol);
+        let geo = snapshot(&body);
+        let cands = Candidates::build(&body, &geo, band, CensusStrategy::Realized, None);
+        let read = aligned_pairs(&body, band);
+        for &(a, b) in &pairs {
+            assert!(
+                read.iter().any(
+                    |(x, y, r)| ((*x, *y) == (a, b) || (*x, *y) == (b, a)) && *r == Ok(overlap)
+                ),
+                "d = {d}: {a:?}, {b:?} reads {overlap}: {read:?}"
+            );
+        }
+        let found = planar_face_pairs(&body, &geo, band, lane, &cands);
+        assert_eq!(
+            found.same_side.len(),
+            if overlap { 4 } else { 0 },
+            "d = {d}: the overlaps the arm decides"
+        );
+        assert!(
+            found.unread.iter().all(|p| p.read != UnreadOf::Area),
+            "d = {d}: an area that read is no unread pair: {:?}",
+            found.unread
+        );
+        let findings = census(&body, tol, band);
+        for &(a, b) in &pairs {
+            assert!(
+                !names(&findings, a, b),
+                "d = {d}: no finding calls {a:?}, {b:?} unread: {findings:?}"
+            );
+        }
+        assert_eq!(
+            findings
+                .iter()
+                .any(|f| matches!(f, ValidationError::SameSideInterference { .. })),
+            overlap,
+            "d = {d}: the overlap is the census's finding exactly where the strip is: \
+             {findings:?}"
+        );
+    }
+}
+
+/// **An aligned pair whose strip is a box inside the zero band hides no
+/// overlap.** The cubes of [`beside`] at the symbolic scalar, `d` a box
+/// of both signs no wider than the band's zero: the strip's reading does
+/// not decide, and every member's strip is thinner than the band, so
+/// each pair's finding is the thin one ([`aligned_unread`]).
+///
+/// Red if the arm gives an unread area `MayOverlap` whatever the two
+/// share (the reason read off no slab).
+#[test]
+fn an_aligned_pair_whose_strip_is_a_box_inside_the_zero_band_is_thin_at_sym() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 16,
+    };
+    let w = band.zero();
+    let ((), _) = geom_core::sym::with_session(budget, || {
+        let d = Sym::param_over(
+            ParamSymbol::new(test_utils::symbol_id("same_side_review_thin_d")),
+            Interval::from_bounds(-w, w),
+            -w,
+            w,
+        );
+        let (body, pairs) = beside::<Sym<Interval>>(d, tol);
+        let geo = snapshot(&body);
+        let cands = Candidates::build(&body, &geo, band, CensusStrategy::Realized, None);
+        let lane = <Sym<Interval> as crate::props::AtRestPolicy>::region_lane();
+        let found = planar_face_pairs(&body, &geo, band, lane, &cands);
+        let findings = census(&body, tol, band);
+        for (a, b) in pairs {
+            let pair = found
+                .unread
+                .iter()
+                .copied()
+                .find(|p| (p.a, p.b) == (a, b) || (p.a, p.b) == (b, a))
+                .unwrap_or_else(|| panic!("{a:?}, {b:?} is unread: {:?}", found.unread));
+            assert_eq!(
+                (pair.read, pair.reason),
+                (UnreadOf::Area, Undecidable::ThinInBand),
+                "{a:?}, {b:?} shares no slab wider than the band"
+            );
+            assert!(
+                findings.contains(&unread_finding(pair)),
+                "the census names {a:?}, {b:?} with the thin text: {findings:?}"
+            );
+        }
+    });
+}
+
+/// The unit cube and a brick `[1 - d, 2 - d] × [¼, ¾] × [¼, ¾]` against
+/// its wall `x = 1`: the two walls square to `x` are the one pair on one
+/// carrier, opposed.
+fn against_the_wall<T: crate::props::AtRestPolicy>(d: T, tol: Tol) -> Body<T> {
+    let mut body = Body::<T>::new();
+    let lift = |x: f64| geom_core::test_support::fixture::<T>(x);
+    prism_ops(
+        &mut body,
+        &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+        (0.0, 1.0),
+        |x, y, z| Point3::new(lift(x), lift(y), lift(z)),
+        FaceGeometry::Certified,
+        tol,
+    );
+    prism_ops(
+        &mut body,
+        &[(0.0, 0.25), (1.0, 0.25), (1.0, 0.75), (0.0, 0.75)],
+        (0.25, 0.75),
+        |x, y, z| Point3::new(lift(x + 1.0) - d, lift(y), lift(z)),
+        FaceGeometry::Certified,
+        tol,
+    );
+    describe_as_intersections(&mut body, tol);
+    body
+}
+
+/// Whether some finding says the census cannot clear an overlap.
+fn may_overlap(findings: &[ValidationError]) -> bool {
+    findings.iter().any(|f| {
+        matches!(
+            f,
+            ValidationError::CensusUndecidable {
+                reason: Undecidable::MayOverlap,
+                ..
+            }
+        )
+    })
+}
+
+/// **Opposed walls in the band hide no overlap; opposed walls over a box
+/// wider than the band may.** At `f64`, the brick `d` into the cube with
+/// `d` in the middle of the band: the walls' pair is the one finding,
+/// thin. At the symbolic scalar, `d` a box of both signs a thousandth
+/// wide: members of the box sink the brick a thousandth into the cube,
+/// far past the band, so some finding owes `MayOverlap`.
+///
+/// The symbolic half is red on PR 9693's head `b27eb98244` and on its
+/// merge base: the census's one finding is the walls' pair,
+/// `ThinInBand`
+/// (`work/boxfinish/an-opposed-pair-door-one-reads-undecided-over-a-box-is-called-thin-in-band.md`).
+#[test]
+fn opposed_walls_over_a_box_wider_than_the_band_may_overlap() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let mid = 0.5 * (band.zero() + band.escalate());
+    let plain = census(&against_the_wall::<f64>(mid, tol), tol, band);
+    assert!(
+        matches!(
+            plain[..],
+            [ValidationError::CensusUndecidable {
+                a: EntityId::Face(_),
+                b: EntityId::Face(_),
+                reason: Undecidable::ThinInBand,
+                ..
+            }]
+        ),
+        "f64, d mid band: the walls' pair, thin, is the one finding: {plain:?}"
+    );
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 16,
+    };
+    let w = 1e-3;
+    let ((), _) = geom_core::sym::with_session(budget, || {
+        let d = Sym::param_over(
+            ParamSymbol::new(test_utils::symbol_id("same_side_review_wall_d")),
+            Interval::from_bounds(-w, w),
+            -w,
+            w,
+        );
+        let boxed = census(&against_the_wall::<Sym<Interval>>(d, tol), tol, band);
+        assert!(
+            may_overlap(&boxed),
+            "Sym<Interval>, d in [-1e-3, 1e-3]: members sink the brick a thousandth into the \
+             cube, and no finding says the two may overlap: {boxed:?}"
+        );
+    });
+}
