@@ -9629,6 +9629,10 @@ mod buried_rows {
 mod cylinder_window_rows;
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod strata_probe;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod image_end_rows {
     use geom_brep::{Channel, Pcurve};
