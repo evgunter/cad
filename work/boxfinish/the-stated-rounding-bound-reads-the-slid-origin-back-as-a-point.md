@@ -2,11 +2,13 @@
 id: the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point
 kind: issue
 title: The stated rounding bound reads a face's slid origin back as a point, so the anchor's place leaves the slide through its lever
-status: open
+status: closed
 opened: 2026-12-13
 priority: P2
 cost: E
 refs: [9047, 9016, 7835]
+closed: 2026-12-21
+pr: 9716
 ---
 
 Found by `boxfinish/anchor-place` (PR 9047), which reads a face's anchor
