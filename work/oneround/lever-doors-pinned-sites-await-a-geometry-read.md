@@ -140,3 +140,5 @@ The link's departure unit (PR 8333) moved one `ExtentBall::point` site, it did n
 - 2026-12-18 (`sectcone/plane-cone-on-the-value`): `boolean::join::frame_reading`
   and `boolean::join::surface_pair_reach` are deleted with the plane × cone
   frame lane; the Boolean reads that pair over the operation's region ball.
+
+- 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): `bool_connect`'s antipode site no longer mirrors `p` through a loop record's axis origin: it is the edge carrier's point half a period on from the site's foot (`join::EdgeLoop`). The `ExtentBall::point` count in `join.rs` is unchanged.
