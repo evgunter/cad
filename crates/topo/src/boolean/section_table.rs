@@ -460,7 +460,7 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
     ///
     /// Where `a`'s or `b`'s face, a germ's face the join reads, does not
     /// resolve ([`Self::key`]).
-    pub(crate) fn germ_foot(
+    pub(in crate::boolean) fn germ_foot(
         &self,
         (side, he): (Operand, HalfEdgeKey),
         a: (&Body<T>, FaceKey),
