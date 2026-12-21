@@ -80,10 +80,26 @@ fn offsets() -> (f64, f64, f64) {
     (eps, 0.5 * (1.0 + k) * eps, 3.0 * k * eps)
 }
 
+/// How many edges the census finds piercing a face.
+fn pierces(findings: &[ValidationError]) -> usize {
+    let pierce = |e: &&ValidationError| {
+        matches!(
+            e,
+            ValidationError::UnrecordedContact {
+                contact: CensusContact::EdgeFacePierce { .. },
+                ..
+            }
+        )
+    };
+    findings.iter().filter(pierce).count()
+}
+
 /// The brick `[-½ − 3k·ε, 1 − ε] × [-1, 3] × [½ + mid, 1 − ε]`, turned
 /// 0.81 about `y` and 0.6 about `x`: it overlaps the prism through its
-/// thickness, its top `ε` under the prism's. Red where the census holds
-/// the touch on the faces' carriers by construction.
+/// thickness, its top `ε` under the prism's. Three edges pierce clear of
+/// the band: the prism's uprights at `(0, 0)` and `(0, 2)` its floor, and
+/// its floor's edge at `x = 1 − ε` the prism's wall `y = 0`. Red where the
+/// census holds the touch on the faces' carriers by construction.
 #[test]
 fn a_posed_brick_a_zero_width_under_a_prisms_top_is_read() {
     let (zero, mid, three) = offsets();
@@ -95,15 +111,15 @@ fn a_posed_brick_a_zero_width_under_a_prisms_top_is_read() {
         ),
         (0.37 + 0.11 * 4.0, 0.53 + 0.07 * 1.0),
     );
-    assert!(
-        !findings.is_empty(),
-        "the two overlap, so the census says something"
-    );
+    assert_eq!(pierces(&findings), 3, "{findings:#?}");
 }
 
 /// The brick `[½ + 3k·ε, 1 − ε] × [1, 3] × [-1 + ε, 3k·ε]`, turned 0.37
 /// about `y` and 0.74 about `x`: it stands under the prism's floor, three
-/// escalation widths into it. Red as the row above is.
+/// escalation widths into it. Three edges pierce clear of the band: its
+/// upright at `(½, 1)` the prism's floor, its top's edge at `x = ½` the
+/// prism's wall `y = 2`, and the floor's edge on that wall its side
+/// `x = ½`. Red as the row above is.
 #[test]
 fn a_posed_brick_a_zero_width_short_of_a_prisms_wall_is_read() {
     let (zero, _, three) = offsets();
@@ -111,10 +127,7 @@ fn a_posed_brick_a_zero_width_short_of_a_prisms_wall_is_read() {
         ((0.5 + three, 1.0 - zero), (1.0, 3.0), (-1.0 + zero, three)),
         (0.37 + 0.11 * 0.0, 0.53 + 0.07 * 3.0),
     );
-    assert!(
-        !findings.is_empty(),
-        "the two overlap, so the census says something"
-    );
+    assert_eq!(pierces(&findings), 3, "{findings:#?}");
 }
 
 /// **The search over posed bodies**: 1200 bodies, each the L-shaped

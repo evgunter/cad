@@ -64,9 +64,8 @@ fn escalates(errors: &[ValidationError]) -> bool {
         .any(|e| matches!(e, ValidationError::CensusEscalated { .. }))
 }
 
-/// A corner in the middle of the band off the wall escalates, and is not
-/// a panic. Red where the census holds the touch on the faces' carriers
-/// by construction.
+/// A corner in the middle of the band off the wall escalates. Red where
+/// the census holds the touch on the faces' carriers by construction.
 #[test]
 fn a_corner_in_mid_band_off_a_tangent_wall_escalates() {
     let tol = Tol::witness();
@@ -76,24 +75,29 @@ fn a_corner_in_mid_band_off_a_tangent_wall_escalates() {
     }
 }
 
-/// A corner whose gap is a hair inside the escalate edge `k·ε`. The
-/// wall's implicit residual, `(ρ² − r²) / 2r`, exceeds the radial gap `g`
-/// by `g² / 2r`, so the gap reads in band and the residual definitely
-/// off: the in-band premise panics in `Held::check`. At ε = 1e-12 that
-/// excess is below rounding, and the row stands down.
+/// **Corners whose gap is a hair inside the escalate edge `k·ε` escalate,
+/// at every radius.** The wall's implicit residual, `(ρ² − r²) / 2r`,
+/// exceeds the radial gap `g` by `g² / 2r`, so the gap reads in band and
+/// the residual definitely off. Red where the census holds such a touch in
+/// band of the wall. Where the excess is below rounding (every radius at
+/// ε = 1e-12) the row stands down.
 #[test]
-#[ignore = "panics in census::placed: work/censusread/a-tangent-pairs-touch-in-band-can-read-definitely-off-the-other-carrier-and-panic.md"]
 fn a_corner_at_the_escalate_edge_off_a_tangent_wall_escalates() {
     let tol = Tol::witness();
     let edge = tol.k() * tol.eps();
-    let r = 0.01;
-    if edge * edge / (2.0 * r) < 1e-15 {
+    let mut read = 0;
+    for r in [1.0, 0.1, 0.01, 0.001] {
+        if edge * edge / (2.0 * r) < 1e-15 {
+            continue;
+        }
+        read += 1;
+        let errors = corner_off_a_tangent_wall(r, edge * (1.0 - edge / (4.0 * r)));
+        assert!(escalates(&errors), "r = {r}: {errors:?}");
+    }
+    if read == 0 {
         test_utils::vacuity::stood_down(
             "a corner at the escalate edge",
             "the residual's excess over the gap is below rounding",
         );
-        return;
     }
-    let errors = corner_off_a_tangent_wall(r, edge * (1.0 - edge / (4.0 * r)));
-    assert!(escalates(&errors), "{errors:?}");
 }

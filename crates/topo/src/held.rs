@@ -6,9 +6,11 @@
 //! the caller does not already know it (`contain`'s
 //! `face_placement`, and the unheld placement beside it, where an
 //! `OffCarrier` is a reading). A [`Held`] point is one the caller
-//! knows: its construction put it there, or the caller decided it.
-//! Each constructor names that premise, and the placement checks it in
-//! debug builds rather than deciding it again: a probe of every
+//! knows: its construction put it there, the caller decided it, or a
+//! reading leaves it not definitely off. Each constructor names that
+//! premise, and the placement checks it where debug assertions are on
+//! (this workspace's release profile included) rather than deciding it
+//! again: a probe of every
 //! trusting site over topo, sweep and editor-core at both ε read none
 //! of about 51,000 calls off its carrier, `Interval` among them
 //! (`work/onecopy/carrier-held-points-are-trusted-not-decided.md`), so
@@ -34,8 +36,7 @@ enum Premise {
     Constructed(&'static str),
     /// The caller decided the point's margin from the carrier `Zero`.
     Decided(MarginDiag),
-    /// The caller read the margin in band and goes on to place the point,
-    /// refusing the coincidence after: it is not definitely off.
+    /// A reading of the caller's leaves the point not definitely off.
     InBand,
 }
 
@@ -44,8 +45,8 @@ impl<T: Decide> Held<T> {
     /// `by` names that construction ("a vertex of this face", "the foot
     /// of the ball on the face's carrier"), and the call says why it
     /// holds. Not for a point found near the face, which is not held, nor
-    /// for a point of another cell that touches it, which is held
-    /// [in band](Held::in_band).
+    /// for a point of another cell that touches it
+    /// ([`Held::in_band`]).
     pub(crate) fn constructed(at: Point3<T>, by: &'static str) -> Self {
         Self {
             at,
@@ -62,15 +63,19 @@ impl<T: Decide> Held<T> {
         }
     }
 
-    /// A point whose margin from the face's carrier the caller read in
-    /// band, and places all the same: not definitely off it.
-    /// `boolean::vtxfac`'s held reading, which refuses the coincidence
-    /// after; and a point that lies on another cell, which touches this
-    /// face's carrier only as closely as a reading of the two said: the
-    /// census's `meets_at` (Door 1's levered carrier equality) and
-    /// `in_overlap_closure` (the touch of two cells). A bound decided on
-    /// one quantity is not re-read on another as `Zero`: a touch at the
-    /// band's zero stands an ulp past it as the implicit residual rounds.
+    /// A point not definitely off the face's carrier, by a reading that
+    /// says so of the implicit residual [`Held::check`] reads:
+    ///
+    /// - that residual itself, read in band; or
+    /// - another quantity, decided `Zero`: the gap to another cell, one
+    ///   carrier against another. At the zero edge the two part on their
+    ///   last bits or by the residual's curvature (`g² / 2r` at a gap `g`
+    ///   off a wall of radius `r`), so the residual need not read `Zero`;
+    ///   it stands about `k` times short of the escalate edge.
+    ///
+    /// Not for a point whose other quantity was only read in band: at the
+    /// escalate edge the same excess carries the residual definitely off.
+    /// Such a point is placed unheld, its `OffCarrier` a reading.
     pub(crate) fn in_band(at: Point3<T>) -> Self {
         Self {
             at,
@@ -83,7 +88,7 @@ impl<T: Decide> Held<T> {
         self.at
     }
 
-    /// **The premise, checked in debug builds**: the point's implicit
+    /// **The premise, checked where debug assertions are on**: the point's implicit
     /// residual against `surface` ([`geom_brep::implicit_residual`]),
     /// classified at `band` outside the log (F38), places the point within
     /// the zero band of the carrier for a constructed or decided point,
@@ -130,12 +135,12 @@ impl<T: Decide> Held<T> {
     ///
     /// # Panics
     ///
-    /// In debug builds, where the premise does not hold: a construction
+    /// With debug assertions on, where the premise does not hold: a construction
     /// that no longer puts its point on the carrier, a defect.
     #[track_caller]
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, assertion (ledger row F38): a debug check of a held point's premise, which a release build does not run"
+        reason = "reader door, assertion (ledger row F38): a debug assertion on a held point's premise, no decision of the build's"
     )]
     pub(crate) fn check(self, surface: &Surface<T>, band: Band) {
         if !cfg!(debug_assertions) || !geom_brep::is_analytic(surface) {
