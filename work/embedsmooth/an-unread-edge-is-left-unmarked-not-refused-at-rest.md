@@ -2,7 +2,10 @@
 id: an-unread-edge-is-left-unmarked-not-refused-at-rest
 kind: issue
 title: An edge no means reads is left unmarked, not refused at rest
-status: dispatched
+status: closed
+branch: embedsmooth/unread-refusal
+pr: 9707
+closed: 2026-12-21
 opened: 2026-12-20
 priority: P1
 cost: H
@@ -40,3 +43,12 @@ census logs in `.../census/run2/`), 28 kernel rows and 1 demo go red:
 **Done when** the reader reads these creases, the refusal lands with
 C7's paragraph (taken out of PR 9374 at 30336892f3), and no demo
 breaks, or at most two, each filed P0 (Ev's threshold on 9374).
+
+**Closed by PR 9707.** The refusal lands with C7's paragraph, and the reader
+reads the interval creases, most pinned-corner and collapsed-side lofts,
+and the three `edge_contact` rows. One demo breaks (the skinned scene),
+filed P0 as `the-skinned-scenes-twisted-loft-is-refused-at-rest-its-arms-unread`.
+What it leaves unread is filed: `a-ruled-walls-collapsed-corner-reads-no-crossing-arm`,
+`the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex`,
+`rational-lens-walls-crossings-are-unread-at-interval` and
+`a-plane-cut-near-a-cone-apex-is-refused-at-rest-at-eps-1e-6`.
