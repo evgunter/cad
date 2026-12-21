@@ -2300,6 +2300,11 @@ fn rect_jet(
             let whole = whole_space();
             (whole, whole, whole)
         }),
+        Surface::Cone { .. } if probe_mutant() == 5 => {
+            let near = if v.0.abs() <= v.1.abs() { v.0 } else { v.1 };
+            let j = s.jet(iv(u), iv((near, near)));
+            (j.du, j.dv, j.duv)
+        }
         _ => {
             let j = s.jet(iv(u), iv(v));
             (j.du, j.dv, j.duv)
@@ -12409,11 +12414,27 @@ fn present_walls<'a>(
     let vertex = shifted(pe, ke);
     let po = co.at(at(to));
     let ko = turns_to([true; 2], po, vertex);
-    let jet = rect_jet(
-        piece.surface,
-        widened(cell.0, vertex[0]),
-        widened(cell.1, vertex[1]),
-    );
+    let jet = if probe_mutant() == 4 {
+        rect_jet(piece.surface, cell.0, cell.1)
+    } else {
+        rect_jet(
+            piece.surface,
+            widened(cell.0, vertex[0]),
+            widened(cell.1, vertex[1]),
+        )
+    };
+    if std::env::var("STRUT_TRACE").is_ok() {
+        let (pa, pb) = (shifted(po, ko), vertex);
+        let img = (piece.surface.eval(pa[0], pa[1]) - piece.surface.eval(pb[0], pb[1])).norm();
+        let sp = speeds(jet);
+        eprintln!(
+            "[strut-trace present_walls] d=({:e},{:e}) new={:e} sum={:e} image={:e}",
+            mid(pa[0] - pb[0]), mid(pa[1] - pb[1]),
+            (jet.0 * (pa[0] - pb[0]) + jet.1 * (pa[1] - pb[1])).norm().hi(),
+            ((pa[0] - pb[0]) * at(sp[0])).abs().hi() + ((pa[1] - pb[1]) * at(sp[1])).abs().hi(),
+            img.hi()
+        );
+    }
     if !on_vertex(shifted(po, ko), vertex, jet, band) {
         return Err(Unpresented::Local(None));
     }
@@ -12686,17 +12707,49 @@ pub(crate) const SELF_INTERSECTION_CORNER_VERTEX: &str = "self_intersection_corn
 /// The callers hand `R`'s jet, and the other edge's end may lie past
 /// `R`'s side at the line by the gap itself, the concession above; there
 /// the bound is `R`'s carried over that gap, which no reading bounds.
+fn probe_mutant() -> u8 {
+    static M: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+    *M.get_or_init(|| {
+        std::env::var("STRUT_MUTANT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    })
+}
+
 fn on_vertex(
     a: [Interval; 2],
     b: [Interval; 2],
     (fu, fv, _): (Vec3<Interval>, Vec3<Interval>, Vec3<Interval>),
     band: Band,
 ) -> bool {
-    let gap = (fu * (a[0] - b[0]) + fv * (a[1] - b[1])).norm();
+    let gap = vertex_gap(a, b, (fu, fv, fu));
     matches!(
         decide(SELF_INTERSECTION_CORNER_VERTEX, Margin::of(gap), band),
         Ok(Sign::Zero)
     )
+}
+
+fn vertex_gap(
+    a: [Interval; 2],
+    b: [Interval; 2],
+    (fu, fv, _): (Vec3<Interval>, Vec3<Interval>, Vec3<Interval>),
+) -> Interval {
+    let (du, dv) = (a[0] - b[0], a[1] - b[1]);
+    let mids = |f: Vec3<Interval>| Vec3::new(at(mid(f.x)), at(mid(f.y)), at(mid(f.z)));
+    let gap = match probe_mutant() {
+        1 => (du * at(fu.norm().hi())).abs() + (dv * at(fv.norm().hi())).abs(),
+        2 => ((du * at(fu.norm().hi())).powi(2) + (dv * at(fv.norm().hi())).powi(2)).sqrt(),
+        3 => (mids(fu) * du + mids(fv) * dv).norm(),
+        7 => at(mid((fu * du + fv * dv).norm())),
+        8 => at((fu * du + fv * dv).norm().lo()),
+        6 => {
+            let w = fu * du + fv * dv;
+            (w.x * w.x + w.y * w.y + w.z * w.z).sqrt()
+        }
+        _ => (fu * du + fv * dv).norm(),
+    };
+    gap
 }
 
 /// The funnel site of a corner's depth ([`bends_onto_face`],
@@ -14297,6 +14350,19 @@ fn leaving_edge(
     let jet = rect_jet(surface, r.0, r.1);
     let speed = speeds(jet);
     let (near, far) = (shifted([near.x, near.y], k), shifted([far.x, far.y], k));
+    if std::env::var("STRUT_TRACE").is_ok() {
+        let (pa, pb) = (near, vertex);
+        let img = (surface.eval(pa[0], pa[1]) - surface.eval(pb[0], pb[1])).norm();
+        eprintln!(
+            "[strut-trace leaving_edge] d=({:e},{:e}) new={:e} sum={:e} image={:e} r={:?} in_r={}",
+            mid(pa[0] - pb[0]), mid(pa[1] - pb[1]),
+            (jet.0 * (pa[0] - pb[0]) + jet.1 * (pa[1] - pb[1])).norm().hi(),
+            ((pa[0] - pb[0]) * at(speed[0])).abs().hi() + ((pa[1] - pb[1]) * at(speed[1])).abs().hi(),
+            img.hi(), r,
+            [within(pa[0], r.0) && within(pa[1], r.1), within(pb[0], r.0) && within(pb[1], r.1)]
+                .iter().map(|b| if *b { "y" } else { "n" }).collect::<String>()
+        );
+    }
     if !on_vertex(near, vertex, jet, band) {
         return None;
     }
@@ -73197,5 +73263,200 @@ mod carrier_lap_rows {
         );
         let p = zero(&circle).params.expect("params");
         assert!(p.lap_width.is_none(), "a conic's repeats by a turn: {p:?}");
+    }
+}
+
+#[cfg(test)]
+mod strut_review_probe {
+    #![allow(clippy::unwrap_used, clippy::panic, clippy::print_stderr)]
+    use super::*;
+
+    fn iv0(x: f64) -> Interval {
+        Interval::from_bounds(x, x)
+    }
+    fn band() -> Band {
+        Band::linear(geom_core::Tol::witness()).unwrap()
+    }
+    fn frame() -> geom::Frame<Interval> {
+        geom::Frame::new(
+            Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+        )
+    }
+    fn knots(v: Vec<f64>, d: usize) -> geom_core::spline::Knots<Interval> {
+        use geom_core::spline::{KnotVector, Knots};
+        Knots::from(KnotVector::clamped(v, d).unwrap()).lift(Interval::from_f64)
+    }
+    fn skewed(theta: f64) -> Surface<Interval> {
+        let (c, s) = (theta.cos(), theta.sin());
+        let points = [(0.0, 0.0), (c, s), (1.0, 0.0), (1.0 + c, s)]
+            .iter()
+            .map(|&(x, y)| Point3::new(iv0(x), iv0(y), iv0(0.0)))
+            .collect();
+        Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(
+                knots(vec![0.0, 0.0, 1.0, 1.0], 1),
+                knots(vec![0.0, 0.0, 1.0, 1.0], 1),
+                points,
+                vec![iv0(1.0); 4],
+            )
+            .unwrap(),
+        ))
+    }
+    fn bumpy() -> Surface<Interval> {
+        let raw = [
+            (0.0, 0.0, 0.0), (0.2, 0.6, 0.5), (0.0, 1.0, 0.0),
+            (0.5, 0.1, 0.7), (0.9, 0.5, -1.5), (0.6, 1.2, 0.4),
+            (1.0, 0.0, 0.0), (1.4, 0.4, 0.9), (1.1, 1.0, 0.0),
+        ];
+        let w = [1.0, 0.6, 1.0, 1.7, 0.5, 1.2, 1.0, 2.0, 1.0];
+        Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(
+                knots(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2),
+                knots(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2),
+                raw.iter().map(|&(x, y, z)| Point3::new(iv0(x), iv0(y), iv0(z))).collect(),
+                w.iter().map(|&x| iv0(x)).collect(),
+            )
+            .unwrap(),
+        ))
+    }
+    fn kinked() -> Surface<Interval> {
+        let xs = [0.0, 0.5, 500.5];
+        let points = xs
+            .iter()
+            .flat_map(|&x| [0.0, 1.0].map(|y| Point3::new(iv0(x), iv0(y), iv0(0.0))))
+            .collect();
+        Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(
+                knots(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1),
+                knots(vec![0.0, 0.0, 1.0, 1.0], 1),
+                points,
+                vec![iv0(1.0); 6],
+            )
+            .unwrap(),
+        ))
+    }
+
+    fn charts() -> Vec<(&'static str, Surface<Interval>, (f64, f64), (f64, f64))> {
+        let tol = geom_core::Tol::witness();
+        vec![
+            ("plane", Surface::Plane { frame: frame() }, (-3.0, 3.0), (-3.0, 3.0)),
+            (
+                "cylinder",
+                Surface::Cylinder { frame: frame(), radius: geom::Radius::fixture(iv0(1.7), tol) },
+                (-3.0, 3.0),
+                (-3.0, 3.0),
+            ),
+            (
+                "cone",
+                Surface::Cone { frame: frame(), half_angle: geom::HalfAngle::fixture(iv0(0.5)) },
+                (-3.0, 3.0),
+                (1e-9, 3.0),
+            ),
+            (
+                "sphere",
+                Surface::Sphere { frame: frame(), radius: geom::Radius::fixture(iv0(1.3), tol) },
+                (-3.0, 3.0),
+                (-1.5, 1.5),
+            ),
+            (
+                "torus",
+                Surface::Torus {
+                    frame: geom::Frame::new(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), Vec3::unit_x()),
+                    ring: geom::RingTorus::fixture(2.0, 0.5, tol),
+                }
+                .fixture_at(geom_core::lift::Embed),
+                (-3.0, 3.0),
+                (-3.0, 3.0),
+            ),
+            ("skewed", skewed(0.2), (0.0, 1.0), (0.0, 1.0)),
+            ("bumpy", bumpy(), (0.0, 1.0), (0.0, 1.0)),
+        ]
+    }
+
+    /// Claim 1: the measure bounds the image distance from above, for
+    /// two chart points in the rectangle whose jet is handed.
+    #[test]
+    fn the_gap_bounds_the_image_distance_on_every_chart() {
+        let mut seed = 0x9E37_79B9_7F4A_7C15_u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((seed >> 11) as f64) / ((1u64 << 53) as f64)
+        };
+        for (name, s, du, dv) in charts() {
+            let (mut worst, mut n, mut tightest) = (0.0_f64, 0usize, f64::INFINITY);
+            for _ in 0..4000 {
+                let size = 10f64.powf(-9.0 * rnd());
+                let pick = |dom: (f64, f64), r: f64, size: f64| {
+                    let w = (dom.1 - dom.0) * size;
+                    let lo = dom.0 + (dom.1 - dom.0 - w) * r;
+                    (lo, lo + w)
+                };
+                let (x, y) = (pick(du, rnd(), size), pick(dv, rnd(), size));
+                if !(x.0 < x.1 && y.0 < y.1) {
+                    continue;
+                }
+                let jet = rect_jet(&s, x, y);
+                let frac = 10f64.powf(-6.0 * rnd());
+                let inr = |r: (f64, f64), t: f64| (r.0 + (r.1 - r.0) * t).clamp(r.0, r.1);
+                let (au, av) = (inr(x, rnd()), inr(y, rnd()));
+                let (bu, bv) = (
+                    (au + (x.1 - x.0) * frac * (2.0 * rnd() - 1.0)).clamp(x.0, x.1),
+                    (av + (y.1 - y.0) * frac * (2.0 * rnd() - 1.0)).clamp(y.0, y.1),
+                );
+                let gap = vertex_gap([iv0(au), iv0(av)], [iv0(bu), iv0(bv)], jet);
+                let image = (s.point_eval(au, av) - s.point_eval(bu, bv)).norm();
+                if !(gap.hi().is_finite()) {
+                    continue;
+                }
+                n += 1;
+                let ratio = image.lo() / gap.hi();
+                if gap.hi() > 0.0 {
+                    worst = worst.max(ratio);
+                    tightest = tightest.min(ratio);
+                }
+                assert!(
+                    image.lo() <= gap.hi(),
+                    "{name}: image {:e} past the gap {:e} at a=({au},{av}) b=({bu},{bv}) R={x:?}x{y:?}",
+                    image.lo(),
+                    gap.hi()
+                );
+            }
+            eprintln!("[probe] {name}: {n} finite samples, max image/gap {worst:.6}, min {tightest:.3e}");
+        }
+    }
+
+    /// The conceded case: the other end past `R`'s side, on a net whose
+    /// speed jumps at that side.
+    #[test]
+    fn a_gap_past_the_rectangles_side_on_a_kinked_net() {
+        let s = kinked();
+        let jet = rect_jet(&s, (0.4, 0.5), (0.4, 0.6));
+        let d = 1e-11;
+        let (a, b) = ([iv0(0.5), iv0(0.5)], [iv0(0.5 + d), iv0(0.5)]);
+        let gap = vertex_gap(a, b, jet);
+        let image = (s.point_eval(0.5 + d, 0.5) - s.point_eval(0.5, 0.5)).norm();
+        eprintln!(
+            "[probe kinked] jet.0={:?} gap={:e} image={:e} on_vertex={}",
+            jet.0,
+            gap.hi(),
+            image.lo(),
+            on_vertex(a, b, jet, band())
+        );
+    }
+
+    /// A zero gap under a jet that is the whole line.
+    #[test]
+    fn a_zero_gap_under_a_whole_jet() {
+        let s = skewed(0.2);
+        let jet = rect_jet(&s, (0.5, 0.5), (0.4, 0.6));
+        let a = [iv0(0.5), iv0(0.5)];
+        eprintln!(
+            "[probe whole] jet.0.x={:?} zero-gap on_vertex={} tiny-gap on_vertex={}",
+            jet.0.x,
+            on_vertex(a, a, jet, band()),
+            on_vertex(a, [iv0(0.5), iv0(0.5 + 1e-13)], jet, band())
+        );
     }
 }
