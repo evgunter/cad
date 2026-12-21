@@ -20,3 +20,12 @@
 - Both reviewers were dispatched together, at 03:33:32Z and 03:33:34Z:
   - R1 (Fable): `session_018u3gVJHJhbMvwySVEFVghT`
   - R2 (Fable, by draw): `session_018u3gVFNiniedGGTv54JVM5`
+
+## R1's report (04:06Z)
+
+Saved verbatim in `PR-placement-R1-report.md`. R1 approves with fixes, no MAJOR, and five MINORs:
+1. `Near`'s connectivity claim;
+2. the stand-down's bound, red at ε = 1e-10;
+3. five mutants survive;
+4. the author's mutants are undefined;
+5. the timings disagree.
