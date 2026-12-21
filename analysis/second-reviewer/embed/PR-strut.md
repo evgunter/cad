@@ -11,3 +11,14 @@
 - **Dispatched 2026-12-21T00:00Z**, brief `briefs/review-strut.md` @ 516260c84f0 (`embed/w3-briefs`). Both reviewers get the same brief, concurrently, on the same frozen head:
   - R1 Fable 5.2 (`claude-fable-5-2`), `session_018u3gVK4Efk2kV3cmbxAhec`, 00:00:38Z;
   - R2 Fable 5.2 (`claude-fable-5-2`, arm FF), `session_018u3gVKVoJKiT6DKFDXNLB8`, 00:00:41Z.
+- **R1 delivered 2026-12-21T00:31:51Z** (`PR-strut/R1-report.md`, verbatim): **APPROVE-WITH-FIXES**. Probe branch `embed/strut-review-1e65e5` @ `09f5a1153e`. About 30 min.
+  - 1 MAJOR, M1 (doc or claim, DEMONSTRATED): the filed P2 item reports a `review_curved` refusal that is not there at the head, where all four verdicts are `Embedded`. The same stale claim is in the P1 item, the PR body and `departure_floor.rs`'s module doc.
+  - 5 MINOR:
+    - m1: the upper end of the gap is unpinned (`mid` survives);
+    - m2: `present_walls`' widening is unpinned (`unwidened` survives), pre-existing;
+    - m3: "exact on a cylinder" is false, since the box over-reads |Φ_u| (38 of 272 readings refused by it);
+    - m4: `docs/predicate-dimension-audit.md:832` is stale;
+    - m5: the body names the wrong doc paragraph as edited.
+  - 5 NOTEs.
+  - Rubric 4/4/2.
+  - Executed: 7 mutants, a bound probe of 4,000 random pairs on 7 charts, the strut's closed form agreeing to 4 digits, and the strut row.
