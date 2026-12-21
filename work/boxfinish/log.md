@@ -4957,3 +4957,10 @@ Both sessions are archived.
   - a cheaper parts row;
   - doc fixes.
 - Fix list sent to the implementer; the reviewer holds for the delta read.
+
+## 2026-12-21 01:20 — PR 9690 fix pass in, delta read out
+
+- Head `6c3df60189`, gate green. MINOR 1 is fixed: a sketch coordinate whose expression proves zero is spelled zero (`Expression::proves_zero`) before both the gate and the lean. "Exact" stands, scoped to planes whose frame orthogonality is an identity.
+- Rows: the reviewer's rows are merged, and the holed slab went to the slow set.
+- Filed: LATHE's `a-sliver-join-over-a-box-carries-an-invalid-margin` (P3 M) and the class row, BOXFINISH `a-door-reading-a-world-vector-against-a-frame-cancels-only-over-the-reals` (P2 E).
+- The reviewer reads the delta, asked in particular whether `proves_zero` can spell zero what is not, and whether `permuted`'s `unreachable!` should be a typed refusal.
