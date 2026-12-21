@@ -1617,3 +1617,8 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - Teapot wall 3: 0 of 80 reads climbed; finish takes 142 s at 1e-12 (it was 199 s).
   - The F3 row pins the exact spend.
   Resumed the Fable reviewer (a38277e) for a focused delta review.
+
+- 2026-12-21 ~12:20Z — 9425 second re-review (Fable): APPROVE. F1, F2 and F3 are closed, and the reviewer re-ran the mutations itself.
+  - Merged 9425 into `sectarms/one-image-function` at `de2b6a50b4` and unsubscribed from the PR.
+  - Told m7537 the base moved: merge it before pushing.
+  - Filed N1 (the gate half of `area_settled` is unpinned) and N2 (stale docs; the gate is now asked off the accepted round) as `work/sectarms/the-trimmed-area-share-asks-the-extent-gate-off-the-accepted-round.md`.
