@@ -4067,7 +4067,7 @@ impl<'a> Presented<'a> {
     ) -> (Vec3<Interval>, Vec3<Interval>, Vec3<Interval>) {
         if let Map::Chart = self.map {
             let flat = !(x.0 < x.1 && y.0 < y.1);
-            if flat && matches!(self.surface, Surface::Nurbs(_)) && (x, y) != (self.x, self.y) {
+            if flat && matches!(self.surface, Surface::Nurbs(_)) && ((x, y) != (self.x, self.y) || geom::surfaces::along::review_mutant("flat_guard")) {
                 return self.jet();
             }
             return rect_jet(self.surface, x, y);
@@ -4111,23 +4111,34 @@ impl<'a> Presented<'a> {
     ) -> Partials<Interval> {
         let key = {
             let cell = [x.0, x.1, y.0, y.1].map(f64::to_bits);
-            let enclosure = |c: Interval| (c.lo().to_bits(), c.hi().to_bits(), c.is_certified());
+            let enclosure = |c: Interval| {
+                (c.lo().to_bits(), c.hi().to_bits(), c.is_certified() || geom::surfaces::along::review_mutant("key_bounds_only"))
+            };
             ([n.x, n.y, n.z].map(enclosure), cell)
         };
-        if let Some((_, _, d)) = self
+        let world = geom::surfaces::along::review_mutant("world");
+        let check = geom::surfaces::along::review_mutant("cache_check");
+        let hit = self
             .cache
             .dotted
             .borrow()
             .iter()
             .find(|(k, o, _)| *k == key && (*o == order || *o == Order::Second))
+            .map(|(_, o, d)| (*o, *d));
+        if let Some((_, d)) = hit
+            && !world
+            && !check
         {
-            return *d;
+            return d;
         }
         let (u, v) = self.chart(iv(x), iv(y));
-        let read = match self
-            .surface
-            .jet_along(n, (u.lo(), u.hi()), (v.lo(), v.hi()))
-        {
+        let framed_read = if world {
+            None
+        } else {
+            self.surface
+                .jet_along(n, (u.lo(), u.hi()), (v.lo(), v.hi()))
+        };
+        let read = match framed_read {
             Some(j) => self.map.chained(Partials {
                 x: j.du,
                 y: j.dv,
@@ -4158,6 +4169,28 @@ impl<'a> Presented<'a> {
                 world.dot(n)
             }
         };
+        if let Some((o, d)) = hit
+            && check
+        {
+            let bits = |p: &Partials<Interval>, all: bool| {
+                let mut v = vec![p.x, p.y, p.xy];
+                if all {
+                    v.extend([p.xx, p.yy]);
+                }
+                v.into_iter()
+                    .map(|c| (c.lo().to_bits(), c.hi().to_bits(), c.is_certified()))
+                    .collect::<Vec<_>>()
+            };
+            let all = o == order;
+            assert!(
+                bits(&d, all) == bits(&read, all),
+                "review cache check: a cached reading {d:?} ({o:?}) differs from a fresh one {read:?} ({order:?})"
+            );
+            return d;
+        }
+        if world {
+            return read;
+        }
         let mut cache = self.cache.dotted.borrow_mut();
         if cache.len() == 8 {
             cache.remove(0);
@@ -19374,6 +19407,44 @@ fn rates_on<const N: usize>(
         });
     };
     let d = p.dotted_first(n, x, y);
+    if geom::surfaces::along::review_mutant("meet_probe")
+        && let Surface::Nurbs(s) = p.surface
+        && [s.knot_values_u(), s.knot_values_v()]
+            .iter()
+            .all(|k| k.structure().crease_runs().next().is_none())
+    {
+        use std::io::Write as _;
+        let (xm, ym) = (geom::mid_param(x.0, x.1), geom::mid_param(y.0, y.1));
+        let (sx, sy) = (iv((x.0 - xm, x.1 - xm)), iv((y.0 - ym, y.1 - ym)));
+        let m = p.dotted_first(n, (xm, xm), (ym, ym));
+        let w = p.dotted(n, x, y);
+        let mut lines = String::new();
+        for axis in axes {
+            let (wx, wy) = match axis {
+                Axis::U => (w.xx, w.xy),
+                Axis::V => (w.xy, w.yy),
+            };
+            let direct = d.along(axis);
+            let centred = m.along(axis) + wx * sx + wy * sy;
+            let both = direct.is_certified() && centred.is_certified();
+            let (lo, hi) = (direct.lo().max(centred.lo()), direct.hi().min(centred.hi()));
+            let narrower = both && (lo > direct.lo() || hi < direct.hi());
+            let straddles = direct.lo() <= 0.0 && direct.hi() >= 0.0;
+            let decides = narrower && straddles && (lo > 0.0 || hi < 0.0);
+            lines.push_str(&format!(
+                "{} {} {:e} {:e}\n",
+                u8::from(narrower),
+                u8::from(decides),
+                direct.hi() - direct.lo(),
+                hi - lo
+            ));
+        }
+        if let Ok(path) = std::env::var("CAD_REVIEW_MEET_LOG")
+            && let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path)
+        {
+            let _ = f.write_all(lines.as_bytes());
+        }
+    }
     axes.map(|axis| d.along(axis))
 }
 

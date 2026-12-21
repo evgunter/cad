@@ -4,6 +4,13 @@
 use geom_core::{Bounds, Interval, Real, Vec3};
 
 use super::Surface;
+
+/// Reviewer switch (PR 9652 second delta check): `CAD_REVIEW_MUTANT`.
+#[doc(hidden)]
+pub fn review_mutant(name: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("CAD_REVIEW_MUTANT").unwrap_or_default()) == name
+}
 use crate::curves::boxes::ArcWindow;
 use crate::frame::Frame;
 
@@ -84,6 +91,12 @@ impl Surface<Interval> {
         // `(R(u), T(u), z)` over the window.
         let legs = |frame: &Frame<Interval>| {
             let (p, q) = (n.dot(frame.u_ref()), n.dot(frame.v_ref()));
+            if review_mutant("leg_sign") {
+                return Some((harmonic(p, q)?, harmonic(-q, p)?, n.dot(frame.axis())));
+            }
+            if review_mutant("cos_sin") {
+                return Some((harmonic(q, p)?, harmonic(q, -p)?, n.dot(frame.axis())));
+            }
             Some((harmonic(p, q)?, harmonic(q, -p)?, n.dot(frame.axis())))
         };
         // A revolved circle of radius `minor` about a centre `major` off
