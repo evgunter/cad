@@ -5085,3 +5085,12 @@ Both sessions are archived.
   2. Deciding the volume unmasks a latent parting at the subtract in the tilted-cut family, which a row's doc already attributes to ATTEMPTS' pair walk. One row goes from certified 16 to 0, and no verdict flips. Held: the lane traces each row under the name fix before I rule whether BOXFINISH takes the pair-walk row first.
   3. A filleted-box pin now reads `Ok(Outer)`.
 - The draft build certifies the plate whole with the switch on and off (certified 1, splits 0). The drum reads [1.741, 2.422], as the designers predicted.
+
+## 2026-12-21 08:40 — PR 9698 second fix pass in; second delta reads out
+- Head `d7676ab601`, gate and closure green.
+  - The cap now counts only quarter reads past the first tiling.
+  - `held_domain` rounds the domain outward with the box, so a far-side face reads.
+  - New `Spent`: `Fold` needs evidence, opposite normals across a shared edge.
+  - The fold beside a collapsed side is closed for c ≥ 0.1. The rest is filed P2 (`a-fold-the-tiles-do-not-resolve-reads-a-side`), and claim 3 is narrowed.
+  - Corpus: every former `NoLever` reads a side except 12 elbow reads, which end `Spent`. No read changed sign.
+- The mutant table was not re-run. Both reviewers read the delta concurrently on identical briefs (`delta2-collapsed-side-lever.md` @ e3f3213eb4). The implementer holds.
