@@ -2300,6 +2300,11 @@ fn rect_jet(
             let whole = whole_space();
             (whole, whole, whole)
         }),
+        Surface::Cone { .. } if review_mutant() == "oneslant" => {
+            let near = if v.0.abs() <= v.1.abs() { v.0 } else { v.1 };
+            let j = s.jet(iv(u), iv((near, near)));
+            (j.du, j.dv, j.duv)
+        }
         _ => {
             let j = s.jet(iv(u), iv(v));
             (j.du, j.dv, j.duv)
@@ -12409,11 +12414,15 @@ fn present_walls<'a>(
     let vertex = shifted(pe, ke);
     let po = co.at(at(to));
     let ko = turns_to([true; 2], po, vertex);
-    let jet = rect_jet(
-        piece.surface,
-        widened(cell.0, vertex[0]),
-        widened(cell.1, vertex[1]),
-    );
+    let jet = if review_mutant() == "unwidened" {
+        rect_jet(piece.surface, cell.0, cell.1)
+    } else {
+        rect_jet(
+            piece.surface,
+            widened(cell.0, vertex[0]),
+            widened(cell.1, vertex[1]),
+        )
+    };
     if !on_vertex(shifted(po, ko), vertex, jet, band) {
         return Err(Unpresented::Local(None));
     }
@@ -12686,6 +12695,11 @@ pub(crate) const SELF_INTERSECTION_CORNER_VERTEX: &str = "self_intersection_corn
 /// The callers hand `R`'s jet, and the other edge's end may lie past
 /// `R`'s side at the line by the gap itself, the concession above; there
 /// the bound is `R`'s carried over that gap, which no reading bounds.
+fn review_mutant() -> &'static str {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("STRUT_MUTANT").unwrap_or_default())
+}
+
 fn on_vertex(
     a: [Interval; 2],
     b: [Interval; 2],
@@ -12693,10 +12707,37 @@ fn on_vertex(
     band: Band,
 ) -> bool {
     let gap = (fu * (a[0] - b[0]) + fv * (a[1] - b[1])).norm();
-    matches!(
+    let (d0, d1) = (a[0] - b[0], a[1] - b[1]);
+    let (su, sv) = (at(fu.norm().hi()), at(fv.norm().hi()));
+    let gap = match review_mutant() {
+        "sum" => (d0 * su).abs() + (d1 * sv).abs(),
+        "rootsq" => ((d0 * su).powi(2) + (d1 * sv).powi(2)).sqrt(),
+        "diag" => (fu.norm_squared() * d0.powi(2) + fv.norm_squared() * d1.powi(2)).sqrt(),
+        "mid" => at(mid(gap)),
+        "noguard" => {
+            let w = fu * d0 + fv * d1;
+            (w.x * w.x + w.y * w.y + w.z * w.z).sqrt()
+        }
+        _ => gap,
+    };
+    let read = matches!(
         decide(SELF_INTERSECTION_CORNER_VERTEX, Margin::of(gap), band),
         Ok(Sign::Zero)
-    )
+    );
+    if std::env::var_os("STRUT_TRACE").is_some() {
+        let sum = (d0 * su).abs() + (d1 * sv).abs();
+        let old = matches!(
+            decide(SELF_INTERSECTION_CORNER_VERTEX, Margin::of(sum), band),
+            Ok(Sign::Zero)
+        );
+        if old != read || gap.hi() > 1e-12 && gap.hi() < 1e-7 {
+            eprintln!(
+                "[strut-trace] new={read} old={old} gap={:e} sum={:e} a=[{:?},{:?}] b=[{:?},{:?}] d=({:e},{:e}) S=({:e},{:e}) zero={:e}",
+                gap.hi(), sum.hi(), mid(a[0]), mid(a[1]), mid(b[0]), mid(b[1]), mid(d0), mid(d1), su.hi(), sv.hi(), band.zero()
+            );
+        }
+    }
+    read
 }
 
 /// The funnel site of a corner's depth ([`bends_onto_face`],
@@ -38300,6 +38341,57 @@ mod presentation_rows {
             ),
             "the gap is one point"
         );
+    }
+
+    /// REVIEW PROBE: the measure `on_vertex` decides on bounds the image
+    /// distance from above for random pairs in random rectangles of each
+    /// chart kind.
+    #[test]
+    fn review_probe_the_measure_bounds_the_image_distance() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut rnd = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((seed >> 11) as f64) / ((1u64 << 53) as f64)
+        };
+        let kinds: Vec<(&str, Surface<Interval>, (f64, f64), (f64, f64))> = vec![
+            ("cylinder", cylinder(), (-3.0, 3.0), (-2.0, 2.0)),
+            ("cone", cone_at(0.0), (-3.0, 3.0), (1e-9, 3.0)),
+            ("sphere", unit_sphere(), (-3.0, 3.0), (-1.57, 1.57)),
+            ("torus", ring_torus(), (-3.0, 3.0), (-3.0, 3.0)),
+            ("skew0.2", skewed_net(0.2), (0.0, 1.0), (0.0, 1.0)),
+            ("skew2.9", skewed_net(2.9), (0.0, 1.0), (0.0, 1.0)),
+            ("floor", floor(), (-3.0, 3.0), (-3.0, 3.0)),
+        ];
+        let mut worst = 0.0_f64;
+        for (name, s, du, dv) in &kinds {
+            for i in 0..4000 {
+                let scale = [1.0, 1e-3, 1e-6, 1e-9][i % 4];
+                let pick = |r: &mut dyn FnMut() -> f64, (lo, hi): (f64, f64)| {
+                    let c = lo + (hi - lo) * r();
+                    let w = (hi - lo) * scale * r();
+                    ((c - w).max(lo), (c + w).min(hi))
+                };
+                let (ru, rv) = (pick(&mut rnd, *du), pick(&mut rnd, *dv));
+                if !(ru.0 < ru.1 && rv.0 < rv.1) {
+                    continue;
+                }
+                let pt = |r: &mut dyn FnMut() -> f64| {
+                    [ru.0 + (ru.1 - ru.0) * r(), rv.0 + (rv.1 - rv.0) * r()]
+                };
+                let (a, b) = (pt(&mut rnd), pt(&mut rnd));
+                let (fu, fv, _) = rect_jet(s, ru, rv);
+                let bound = (fu * (iv0(a[0]) - iv0(b[0])) + fv * (iv0(a[1]) - iv0(b[1]))).norm();
+                let image = (s.point_eval(a[0], a[1]) - s.point_eval(b[0], b[1])).norm();
+                assert!(
+                    image.lo() <= bound.hi(),
+                    "{name}: {a:?} {b:?} in {ru:?} x {rv:?}: image {image:?} past bound {bound:?}"
+                );
+                if image.lo() > 0.0 && bound.hi().is_finite() {
+                    worst = worst.max(image.lo() / bound.hi());
+                }
+            }
+        }
+        println!("[review-probe] tightest image/bound ratio {worst}");
     }
 
     /// **Two enclosures of one chart point are one vertex** ([`on_vertex`]):

@@ -497,3 +497,17 @@ fn review_reflex() {
     }
     report(bad, none);
 }
+
+/// REVIEW PROBE: every verdict of review_curved's unions, none asserted.
+#[test]
+fn review_probe_review_curved_union_verdicts() {
+    for lb in [0.04, 0.4] {
+        let (a, b) = curved_pose(0.05, -0.05, lb, 1e-3);
+        for (op, x, y) in [("A ∪ B", &a, &b), ("B ∪ A", &b, &a)] {
+            let built = topo::union(x, y, tol());
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                each_solid_refuses_departure(&format!("lb={lb}: {op}"), built, tol());
+            }));
+        }
+    }
+}
