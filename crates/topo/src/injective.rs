@@ -19903,7 +19903,7 @@ pub(crate) mod rates_on_rows {
         use geom_core::Real as _;
         use geom_core::spline::{KnotVector, Knots};
         let knots = |k: Vec<f64>, degree: usize| {
-            Knots::from(KnotVector::clamped(k, degree).unwrap()).lift(Interval::from_f64)
+            Knots::from(KnotVector::clamped(k, degree).unwrap()).fixture_at(Interval::from_f64)
         };
         let p = |x: f64, y: f64, z: f64| Point3::new(at(x), at(y), at(z));
         let (u_knots, row): (Vec<f64>, Vec<(f64, f64)>) = if flat {
@@ -24857,7 +24857,7 @@ mod presentation_rows {
         use geom_core::spline::{KnotVector, Knots};
         let knots = || {
             Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
-                .lift(Interval::from_f64)
+                .fixture_at(Interval::from_f64)
         };
         let p = |x: f64, z: f64| Point3::new(iv0(x), iv0(0.0), iv0(z));
         Surface::Nurbs(std::sync::Arc::new(
@@ -28354,7 +28354,7 @@ mod presentation_rows {
             use geom_core::spline::{KnotVector, Knots};
             let knots = || {
                 Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
-                    .lift(Interval::from_f64)
+                    .fixture_at(Interval::from_f64)
             };
             let p = |x: f64, z: f64| Point3::new(iv0(x), iv0(0.0), iv0(z));
             Surface::Nurbs(std::sync::Arc::new(
@@ -38131,7 +38131,7 @@ mod presentation_rows {
         use geom_core::spline::{KnotVector, Knots};
         let knots = || {
             Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
-                .lift(Interval::from_f64)
+                .fixture_at(Interval::from_f64)
         };
         let (c, s) = (theta.cos(), theta.sin());
         let points = [(0.0, 0.0), (c, s), (1.0, 0.0), (1.0 + c, s)]
@@ -41931,7 +41931,7 @@ mod presentation_rows {
         use geom_core::spline::{KnotVector, Knots};
         let clamp = |k: &[f64], p: usize| {
             let clamped = [&vec![k[0]; p][..], k, &vec![k[k.len() - 1]; p][..]].concat();
-            Knots::from(KnotVector::clamped(clamped, p).unwrap()).lift(lift)
+            Knots::from(KnotVector::clamped(clamped, p).unwrap()).fixture_at(lift)
         };
         let weights = vec![iv0(1.0); control.len()];
         let s = Surface::Nurbs(std::sync::Arc::new(
@@ -42873,7 +42873,7 @@ mod presentation_rows {
         use geom_core::spline::{KnotVector, Knots};
         let knots = || {
             Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
-                .lift(Interval::from_f64)
+                .fixture_at(Interval::from_f64)
         };
         let p = |x: f64, z: f64| Point3::new(iv0(x), iv0(0.0), iv0(z));
         let fan = Surface::Nurbs(std::sync::Arc::new(
@@ -50439,7 +50439,7 @@ mod presentation_rows {
         let zero = band().zero();
         let knots = || {
             Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("knots"))
-                .lift(Interval::from_f64)
+                .fixture_at(Interval::from_f64)
         };
         let p3 = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
         let pole = p3(0.0, 0.0, 1.0);
@@ -51397,7 +51397,7 @@ mod presentation_rows {
     fn sheared_arc_wall(w: Interval, shear: f64) -> Surface<Interval> {
         use geom_core::spline::{KnotVector, Knots};
         let knots = |p: usize, k: Vec<f64>| {
-            Knots::from(KnotVector::clamped(k, p).unwrap()).lift(Interval::from_f64)
+            Knots::from(KnotVector::clamped(k, p).unwrap()).fixture_at(Interval::from_f64)
         };
         let p = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(shear.mul_add(y, z)));
         Surface::Nurbs(std::sync::Arc::new(
@@ -53907,6 +53907,82 @@ mod presentation_rows {
             ),
         ] {
             assert!(matches!(got, Outcome::Certified { .. }), "{what}: {got:?}");
+        }
+    }
+
+    /// **A notch's second piece is read at its vertex by its corner's
+    /// value** ([`notch_apart`], which tags it for [`parted_at_its_vertex`]):
+    /// the fat bar's notch against its end square, the cells of
+    /// [`a_notch_is_certified_where_its_one_run_is_not_read`], read by
+    /// [`notch_apart`] alone, the corner `V`'s stored point moved `k·ε` in
+    /// both faces while each presents its corner where its edges meet.
+    /// Moved along `±y`, off the end square's plane, as review A's
+    /// near-tangent bodies hold their vertex off the cube face: parted at
+    /// `k = 0.5`, not at `2`. Moved within the square's plane, `3ε` along
+    /// `x` or `z`, the plane through `V` still holds both corners: parted. Red if the corner is read by membership at
+    /// the listed vertex: the `±y` legs past ε part.
+    #[test]
+    fn a_notchs_second_piece_reads_its_corner_by_its_value_within_the_band() {
+        let eps = Tol::witness().eps();
+        let s = fat::torus();
+        let plane = fat::square();
+        let local = at_the_corner();
+        let (u, v) = (fat::ye().atan2(fat::W), fat::tv());
+        let (d, w) = (0.01, 0.001);
+        let unposed = Poses::of(Box::leak(Box::default()));
+        let near = Near {
+            edges: vec![(0, 0)],
+            vertices: vec![vertex(1)],
+        };
+        let parted = |dir: [f64; 3], k: f64| {
+            let at = fat::p(
+                fat::W + dir[0] * k * eps,
+                fat::ye() + dir[1] * k * eps,
+                fat::W + dir[2] * k * eps,
+            );
+            let mut b = fat::notched(false, false, geom_brep::FaceSense::AGAINST);
+            let mut pb = fat::square_face(false, false, geom_brep::FaceSense::AGAINST);
+            b.vertices.insert(vertex(1), at);
+            pb.vertices.insert(vertex(1), at);
+            let x = Piece {
+                face: face(1),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: (u - d, u + d),
+                v: (v - d, v + d),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            let y = Piece {
+                face: face(2),
+                surface: &plane,
+                whole: false,
+                boundary: &pb,
+                u: (fat::W - w, fat::W + w),
+                v: (-fat::W - w, -fat::W + w),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            let px = present(&x, &[0], &near.vertices, band(), &unposed);
+            let py = present(&y, &[0], &near.vertices, band(), &unposed);
+            let extent = extent_of(&x, &y, &near);
+            notch_apart(&x, &y, &near, (&[0], &[0]), (&px, &py), extent, band())
+        };
+        for (k, want) in [(0.5, true), (2.0, false)] {
+            for dir in [PY, MY] {
+                assert_eq!(
+                    parted(dir, k),
+                    want,
+                    "V {k}ε along {dir:?}, off the square's plane"
+                );
+            }
+        }
+        for dir in [PX, PZ] {
+            assert!(
+                parted(dir, 3.0),
+                "V 3ε along {dir:?}, in the square's plane"
+            );
         }
     }
 
@@ -57660,6 +57736,12 @@ mod presentation_rows {
     /// the cone's at `A` about `u = π`, where they share `A` and are near
     /// the shared ruling: [`certify_pair`]'s outcome.
     fn wedge_at_the_apex(far: (f64, f64)) -> Outcome {
+        wedge_cornered_at(far, origin())
+    }
+
+    /// [`wedge_at_the_apex`], the plane face's two edges from the apex
+    /// starting at `corner` instead, its vertex 1 still stored at the apex.
+    fn wedge_cornered_at(far: (f64, f64), corner: Point3<Interval>) -> Outcome {
         let s2 = core::f64::consts::FRAC_1_SQRT_2;
         let pi = core::f64::consts::PI;
         let p3 = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
@@ -57747,8 +57829,8 @@ mod presentation_rows {
             corners: Vec::new(),
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![
-                unread(1, [1, 2], line(apex, p0), false),
-                unread(4, [1, 4], line(apex, q), true),
+                unread(1, [1, 2], line(corner, p0), false),
+                unread(4, [1, 4], line(corner, q), true),
                 unread(5, [4, 2], line(q, p0), true),
             ],
             vertices: BTreeMap::from([(vertex(1), apex), (vertex(2), p0), (vertex(4), q)]),
@@ -57815,6 +57897,58 @@ mod presentation_rows {
             !matches!(got, Outcome::Certified { .. }),
             "the faces meet along the ruling at u = π: {got:?}"
         );
+    }
+
+    /// **The one-shared-vertex arm reads a corner at its vertex by its
+    /// value** ([`first_order`]'s plane through the pair's one shared
+    /// vertex, [`parted_at_its_vertex`]): [`wedge_at_the_apex`]'s pair,
+    /// which that arm alone certifies, the plane face's two edges from the
+    /// apex starting `k·ε` off it, its vertex 1 still stored at the apex,
+    /// so the cone's collapsed side is still at the vertex and the plane
+    /// face presents its corner where its edges meet. Moved along `±x`,
+    /// across the plane through the apex, the corner is parted at
+    /// `k = 0`, `0.5` and `0.9`, and not at `1.5`, `2` and `3`; moved
+    /// along `±z`, which that plane holds, it is parted at `k = 3`. Red if
+    /// the corner is read by membership at the listed vertex: the `±x`
+    /// legs past ε part.
+    #[test]
+    fn the_one_shared_vertex_arm_reads_a_corner_by_its_value_within_the_band() {
+        let eps = Tol::witness().eps();
+        let at = |d: [f64; 3], k: f64| {
+            Point3::new(
+                iv0(d[0] * k * eps),
+                iv0(d[1] * k * eps),
+                iv0(d[2] * k * eps),
+            )
+        };
+        let parted = |corner| {
+            matches!(
+                wedge_cornered_at((1.0, 0.0), corner),
+                Outcome::Certified { .. }
+            )
+        };
+        for (k, want) in [
+            (0.0, true),
+            (0.5, true),
+            (0.9, true),
+            (1.5, false),
+            (2.0, false),
+            (3.0, false),
+        ] {
+            for d in [PX, MX] {
+                assert_eq!(
+                    parted(at(d, k)),
+                    want,
+                    "the corner {k}ε along {d:?}, across the plane"
+                );
+            }
+        }
+        for d in [PZ, MZ] {
+            assert!(
+                parted(at(d, 3.0)),
+                "the corner 3ε along {d:?}, on the plane"
+            );
+        }
     }
 
     /// **A cone cell across both nappes at its apex is presented on the
@@ -67279,7 +67413,7 @@ mod tied_rows {
     fn parabola(sign: f64) -> Surface<Interval> {
         use geom_core::spline::{KnotVector, Knots};
         let knots = |degree: usize, at: Vec<f64>| {
-            Knots::from(KnotVector::clamped(at, degree).unwrap()).lift(Interval::from_f64)
+            Knots::from(KnotVector::clamped(at, degree).unwrap()).fixture_at(Interval::from_f64)
         };
         let m = 15.0;
         let net = [(0.0, 0.0), (sign * m / 2.0, 0.0), (sign * m, 2.0 * m * m)];

@@ -498,7 +498,7 @@ fn jet2<T: SpanLocate>(c: &NurbsCurve2<T>, t: T, bits: fn(T) -> Vec<u64>, what: 
 }
 fn lift2<T: SpanLocate>(c: &NurbsCurve3<f64>) -> NurbsCurve2<T> {
     NurbsCurve2::new(
-        c.knot_values().lift(T::from_f64),
+        c.knot_values().fixture_at(T::from_f64),
         c.control()
             .iter()
             .map(|p| Point2::new(T::from_f64(p.x), T::from_f64(p.y)))
