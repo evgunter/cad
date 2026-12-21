@@ -2,11 +2,12 @@
 id: main-red-the-recourse-roster-has-no-line-for-9654s-collapsed-side-names
 kind: issue
 title: Main red: topo's recourse_roster has no line for PR 9654's SELF_INTERSECTION_COLLAPSE_SIDE and _MONOTONE
-status: open
+status: closed
 opened: 2026-12-21
 priority: P0
 cost: E
 refs: [9654, 9689]
+closed: 2026-12-21
 ---
 
 ## Finding
@@ -31,3 +32,7 @@ or row names it.
 Add a roster line for each name, carrying the recourse the roster's
 form asks for.
 
+
+## Closed
+
+The roster's const-carrier list now names both: `SELF_INTERSECTION_COLLAPSE_SIDE` and `SELF_INTERSECTION_COLLAPSE_MONOTONE` sit beside `SELF_INTERSECTION_MONOTONE` in `crates/topo/tests/recourse_roster.rs`. `recourse_roster::every_decided_name_has_its_door_and_every_site_is_read` passes.
