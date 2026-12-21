@@ -1363,6 +1363,21 @@ pub fn ends_agree<T: Decide>(
         };
         let carrier_end = super::carrier_distance::distance(surface, span.carrier().eval(t))
             .map(|(dist, ..)| decide(END_AGREEMENT, Margin::of(dist), band));
+        let what = if off {
+            "met-vertex-off"
+        } else {
+            "vertex-on-unmet"
+        };
+        let how = match carrier_end {
+            Some(Err(_)) => "escalated",
+            Some(Ok(Sign::Zero)) if unmet => "carrier-end-zero-pass",
+            _ => "contradiction",
+        };
+        crate::scratch_ctr(&format!(
+            "AGREE\t{what}\t{:?}\t{:?}\t{how}",
+            span.carrier().kind(),
+            surface.kind()
+        ));
         return Err(match carrier_end {
             Some(Err(diag)) => MeetFault::Escalated(diag),
             Some(Ok(Sign::Zero)) if unmet => continue,
