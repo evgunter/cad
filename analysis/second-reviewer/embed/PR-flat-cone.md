@@ -78,3 +78,4 @@
   - `FirstPartials` is added and `Dotted` collapses to `Partials<Interval>`.
   - The cache key is each component's (lo bits, hi bits, `is_certified()`).
   - Topo fast set 5503/5503; the new rows take 0.005–0.006 s each.
+- **9652 FIGURES** at `aac005abb8` (docs and work only, on top of `c643906a5d`): the flat-cone row at k = 100 takes 0.95 s, with splits 0 as built and 31/23/52/52 turned. The tracker figures are marked as measured at 25ε. The row doc's ±0.56 claim is reworded to what was measured.
