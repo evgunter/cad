@@ -959,8 +959,7 @@ mod margin_rows {
     ///   (`2√2 ε` from the edge, less its reach, is under the stop's
     ///   error).
     ///
-    /// Red where step 1 is skipped, where a stop is cleared at no error
-    /// (the `ε/2` rows are placed), or where the reach is not taken off
+    /// Red where step 1 is skipped, or where the reach is not taken off
     /// (the `2ε` over, `2ε` in row is placed).
     #[test]
     fn a_set_about_a_piece_is_placed_past_the_trims_certified_error() {
