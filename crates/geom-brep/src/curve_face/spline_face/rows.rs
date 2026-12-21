@@ -1089,7 +1089,7 @@ fn flat_family(w: f64) -> NurbsSurface<geom_core::Interval> {
     use geom_core::{Interval, Real as _};
     let knots = || {
         geom_core::spline::Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
-            .lift(Interval::from_f64)
+            .fixture_at(Interval::from_f64)
     };
     let control = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
         .map(|(x, y)| {
