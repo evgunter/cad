@@ -2469,6 +2469,7 @@ fn one_circle<T: Decide>(
     };
     for w in arcs.windows(2) {
         let identity = seg::carrier_pair(w[0], w[1]).pair().identity();
+        // question-mark: not-a-search — every pair must decide one carrier for the loop to be one circle, and the simplicity pass asked each pair the same question
         if decide(Gate::CarrierCirclesIdentity, Margin::of(identity), band)? == Sign::Positive {
             return Ok(None);
         }
