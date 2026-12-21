@@ -661,11 +661,6 @@ fn cube_topped_on(u: (f64, f64), v: (f64, f64)) -> (crate::Body<f64>, crate::Fac
 /// each reads `Positive` and its flipped top is named, as do all 150
 /// seeded domains these four were found among.
 #[test]
-#[ignore = "red at d7676ab601 (PR 9698): a piece on the far side, moved back into chart coordinates \
-            (`moved_out` in `Tiling::speeds_over`), lies strictly past its tile's edge, meets no \
-            tile and has no speed bound, so the face reads `NoLever` or `Spent` and its flipped \
-            bit passes check 6. \
-            Run: cargo test -p topo --lib -- --ignored a_face_reads_its_side_whatever_its_charts_knot_domain"]
 fn a_face_reads_its_side_whatever_its_charts_knot_domain() {
     use crate::validate::ValidationError;
     let tol = geom_core::Tol::witness();
@@ -715,9 +710,9 @@ fn tent(h: f64) -> NurbsSurface<f64> {
 /// side) with normals against each other, at every depth. A blunt tent
 /// (`h = 0.6`, `61°`) reads its side.
 #[test]
-#[ignore = "red at d7676ab601 (PR 9698): the pair of tiles across the ridge at the apex is read as \
-            a fold at every depth, the quartering spends its budget on it, and the wall reads \
-            `Spent`. \
+#[ignore = "red at this PR's head: the pair of tiles across the ridge at the apex reads as a \
+            fold at every depth and the wall ends `Spent`; held by BOXFINISH's \
+            `the-fold-evidence-is-a-point-sampled-normal-pair`. \
             Run: cargo test -p topo --lib -- --ignored a_sharp_crease_into_a_collapsed_side_is_not_read_as_a_fold"]
 fn a_sharp_crease_into_a_collapsed_side_is_not_read_as_a_fold() {
     assert_eq!(read_at(&tent(0.6), UNIT, 1e-9), Ok(Sign::Positive));

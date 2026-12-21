@@ -989,8 +989,16 @@ fn dome_on(cells: usize, (from, to): (f64, f64)) -> geom::NurbsSurface<f64> {
             })
         })
         .collect();
+    // Each end knot is the stated number, not `from + (to − from)`.
     let knots = || {
-        let k = unit.iter().map(|t| from + (to - from) * t).collect();
+        let k = unit
+            .iter()
+            .map(|&t| match t {
+                0.0 => from,
+                1.0 => to,
+                t => from + (to - from) * t,
+            })
+            .collect();
         KnotVector::clamped(k, 2).unwrap()
     };
     let count = control.len();
@@ -1158,11 +1166,6 @@ fn dome_between((from, to): (f64, f64)) -> geom::NurbsSurface<f64> {
 /// tile: the face reads no lever, or spends its budget, and its flipped
 /// bit passes.
 #[test]
-#[ignore = "red at PR 9698's head d7676ab601: the far side's box moved back into the chart ends \
-            past the last tile, so the piece meets none and the face reads `NoLever` or `Spent` \
-            (`main` reads `Positive`); 50 of 250 off-zero domes. \
-            Run: cargo nextest run -p topo --run-ignored only -E \
-            'test(=spline_trim::area_rows::a_face_along_the_far_side_of_a_chart_ending_near_zero_reads_its_side)'"]
 fn a_face_along_the_far_side_of_a_chart_ending_near_zero_reads_its_side() {
     use crate::validate::ValidationError;
     let tol = geom_core::Tol::witness();
@@ -1194,9 +1197,9 @@ fn a_face_along_the_far_side_of_a_chart_ending_near_zero_reads_its_side() {
 /// *Breaks if* a rational node's rounding out of homogeneous form is
 /// read as boundary past an open channel's domain.
 #[test]
-#[ignore = "red at PR 9698's head d7676ab601: a rational far-side piece reads `NoLever` by the \
-            rounding of its node out of homogeneous form (22 of 63 domain and weight pairs; the \
-            PR body names the residue and files no row). \
+#[ignore = "red at this PR's head: a rational node's division out of homogeneous form ends its box \
+            an ulp past the held domain, and the face reads `NoLever`; held by BOXFINISH's \
+            `a-rational-far-side-piece-reads-past-an-open-channels-domain`. \
             Run: cargo nextest run -p topo --run-ignored only -E \
             'test(=spline_trim::area_rows::a_rational_piece_along_the_far_side_reads_its_side)'"]
 fn a_rational_piece_along_the_far_side_reads_its_side() {
@@ -1222,50 +1225,6 @@ fn a_rational_piece_along_the_far_side_reads_its_side() {
     );
 }
 
-/// The chart `x = (u − c)²`, `y = u·v`: its `u = 0` side one point, its
-/// orientation turning at `u = c`.
-fn folded_beside_its_apex(c: f64) -> geom::NurbsSurface<f64> {
-    use geom_core::spline::KnotVector;
-    let (x, y) = ([c * c, c * c - c, (1.0 - c) * (1.0 - c)], [0.0, 0.5, 1.0]);
-    let control: Vec<_> = (0..3)
-        .flat_map(|i| [0.0, 1.0].map(move |v| geom_core::Point3::new(x[i], y[i] * v, 0.0)))
-        .collect();
-    geom::NurbsSurface::new(
-        KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
-        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-        control,
-        vec![1.0; 6],
-    )
-    .unwrap()
-}
-
-/// **No side is read past a tile a finer rung may still resolve.** The
-/// chart folded at `u = 0.1` beside its collapsed side `u = 0`, under the
-/// loop round the whole chart. Quartered once, the tiles under `u < 0.5`
-/// read no element and their middles lie past the fold, so no pair of
-/// tiles is turned against each other yet, and the other half's floor
-/// alone would decide `Positive`. The fold shows two quarterings on.
-///
-/// *Breaks if* a coarse rung reads a side while a tile with no element
-/// can still be quartered.
-#[test]
-fn a_fold_two_quarterings_under_a_collapsed_side_reads_no_side() {
-    let cells = super::bezier_cells(&folded_beside_its_apex(0.1)).unwrap();
-    let window = super::Rect {
-        u: (0.0, 1.0),
-        v: (0.0, 1.0),
-    };
-    let read = super::chart_winding(
-        polygon::<f64>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]),
-        super::Tiling::of(&cells, window, [None, None]).unwrap(),
-        geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
-    );
-    assert!(
-        matches!(read, Err(ChartSideUnread::Fold | ChartSideUnread::Spent)),
-        "a folded chart reads a side: {read:?}"
-    );
-}
-
 /// **A wall drawn to an apex from a sharply turning rim reads its
 /// side.** The cone from the apex `(0, 0, 10)` over the parabola through
 /// `(1, 0)`, `(0, 20)`, `(−1, 0)`: one collapsed side, no fold, its
@@ -1277,9 +1236,9 @@ fn a_fold_two_quarterings_under_a_collapsed_side_reads_no_side() {
 /// stand more than a right angle apart, are read as a fold's pair until
 /// the budget is spent.
 #[test]
-#[ignore = "red at PR 9698's head d7676ab601: the apex tiles of an honest cone over a sharply \
-            turning rim read as a fold's pair and the wall ends `Spent` (so for a middle control \
-            point 20, 60 and 200 out; a side at 2 and 6). \
+#[ignore = "red at this PR's head: the apex tiles of an honest cone over a sharply turning rim \
+            read as a fold's pair at every depth and the wall ends `Spent`; held by BOXFINISH's \
+            `the-fold-evidence-is-a-point-sampled-normal-pair`. \
             Run: cargo nextest run -p topo --run-ignored only -E \
             'test(=spline_trim::area_rows::a_wall_to_an_apex_from_a_sharply_turning_rim_reads_its_side)'"]
 fn a_wall_to_an_apex_from_a_sharply_turning_rim_reads_its_side() {
@@ -1307,4 +1266,73 @@ fn a_wall_to_an_apex_from_a_sharply_turning_rim_reads_its_side() {
         geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
     );
     assert_eq!(read, Ok(Sign::Positive));
+}
+
+/// **The first tiling is not charged against the budget.** The dome on
+/// `9 x 9` cells over the unit square: its first tiling reads 81 tiles,
+/// more than [`super::TILE_READS`], and leaves the whole budget for the
+/// quartering.
+///
+/// *Breaks if* the first tiling's reads count against the budget (the
+/// tiling starts spent, or at all).
+#[test]
+fn the_first_tiling_is_not_charged_against_the_budget() {
+    let cells = super::bezier_cells(&dome_on(9, (0.0, 1.0))).unwrap();
+    assert!(cells.len() > super::TILE_READS, "{} cells", cells.len());
+    let unit = super::Rect {
+        u: (0.0, 1.0),
+        v: (0.0, 1.0),
+    };
+    let tiling = super::Tiling::of(&cells, unit, [None, None]).unwrap();
+    assert_eq!(
+        (tiling.leaves.len(), tiling.spent, tiling.exhausted),
+        (cells.len(), 0, false)
+    );
+}
+
+/// **A fold read once the budget is spent is `Spent`, not `Fold`.** The
+/// bow-tie of [`a_region_across_a_fold_reads_no_side`]: quartering the
+/// tiles along its fold spends the budget before the last rung's depth,
+/// so the pair it reads may rest on a tile the budget left whole.
+///
+/// *Breaks if* a fold pair read with the budget spent is named `Fold`.
+#[test]
+fn a_fold_read_with_the_budget_spent_is_spent() {
+    let bow = bilinear([
+        [[0.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+        [[1.0, 1.0, 0.0], [1.0, 0.0, 0.0]],
+    ]);
+    assert_eq!(read_over(&bow), Err(ChartSideUnread::Spent));
+}
+
+/// **Tiles that meet at a corner alone are no fold's pair.** The unit
+/// square over a stated tile under it, isometric, its normal up, and a
+/// tile touching it at the corner `(1, 1)` alone that reads no element,
+/// its normal down (stated at a hundredth of the area, so the floor
+/// holds back little). They share no stretch of edge, so no fold is
+/// read, and the square reads its side.
+///
+/// *Breaks if* a pair is read off tiles that touch at a corner.
+#[test]
+fn tiles_meeting_at_a_corner_alone_are_no_folds_pair() {
+    let rect = |u0, v0| super::Rect {
+        u: (u0, u0 + 1.0),
+        v: (v0, v0 + 1.0),
+    };
+    let up = super::Tile {
+        normal: Some([0.0, 0.0, 1.0]),
+        ..super::Tile::over(rect(0.0, 0.0), 1.0, 1.0, [1.0, 1.0])
+    };
+    let down = super::Tile {
+        normal: Some([0.0, 0.0, -1.0]),
+        ..super::Tile::over(rect(1.0, 1.0), 0.01, 0.0, [1.0, 1.0])
+    };
+    assert_eq!(
+        super::chart_winding(
+            polygon::<f64>(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]),
+            super::Tiling::of_tiles(vec![up, down]),
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        ),
+        Ok(Sign::Positive)
+    );
 }

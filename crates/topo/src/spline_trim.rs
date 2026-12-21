@@ -886,9 +886,8 @@ pub(crate) enum ChartSideUnread {
     NoLever,
     /// The quartering stopped at [`TILE_READS`] rather than at the
     /// finest rung's depth, and what it left reads no side: no tile reads
-    /// an element, a piece has no speed bound, or a pair of tiles reads a
-    /// fold that may rest on a tile the budget left whole. The reading ran
-    /// out of its budget.
+    /// a positive element, or a pair of tiles reads a fold that may rest
+    /// on a tile the budget left whole. The reading ran out of its budget.
     Spent,
     /// Two tiles that share an edge read `S_u × S_v` against itself where
     /// the element vanishes ([`Tiling::folds`]), with the budget left: the
@@ -1028,6 +1027,31 @@ pub(crate) fn chart_side<T: Decide>(
     chart_winding(pieces, tiling, band)
 }
 
+/// `r`, a chart rectangle, in coordinates held about `origin`: its ends
+/// moved by the origin's brackets, rounded outward. The one step that
+/// holds the domain and the tiles ([`Tiling::speeds_over`]).
+fn held_out(r: Rect, origin: [(f64, f64); 2]) -> Rect {
+    let at = |(a, b): (f64, f64), (o0, o1): (f64, f64)| {
+        let point = |x: f64| Interval::from_bounds(x, x);
+        // An unbounded end (a row's stated tile) stays unbounded.
+        let lo = if a.is_finite() {
+            (point(a) - point(o1)).lo()
+        } else {
+            a
+        };
+        let hi = if b.is_finite() {
+            (point(b) - point(o0)).hi()
+        } else {
+            b
+        };
+        (lo, hi)
+    };
+    Rect {
+        u: at(r.u, origin[0]),
+        v: at(r.v, origin[1]),
+    }
+}
+
 /// `held`, a box in coordinates held about `origin`, in the chart's: its
 /// ends moved by the origin's brackets, rounded outward.
 fn moved_out(held: Rect, origin: [(f64, f64); 2]) -> Rect {
@@ -1128,9 +1152,10 @@ struct Tiling<T: Decide<Value = T>> {
     /// Where the chains are held: the chart coordinates of their origin,
     /// bracketed.
     origin: [(f64, f64); 2],
-    /// The domain as the chains are held, its ends moved by the origin's
-    /// brackets outward: a chain's coordinate on the domain's end is held
-    /// by the same step, so it is inside at `f64` as at `Interval`.
+    /// The domain as the chains are held ([`held_out`]): a chain's
+    /// coordinate on the domain's end is held by the same step, so it is
+    /// inside at `f64` as at `Interval`; the tiles are matched held the
+    /// same way.
     held_domain: Rect,
     /// An upper bound on the window's area past the domain on a channel
     /// the chart is not closed in.
@@ -1238,17 +1263,9 @@ impl<T: Decide<Value = T>> Tiling<T> {
     /// The tiling held about `origin`: the chains it meters are read at
     /// `origin` plus their own coordinates.
     fn held_about(self, origin: [(f64, f64); 2]) -> Self {
-        let held = |(d0, d1): (f64, f64), (o0, o1): (f64, f64)| {
-            let point = |x: f64| Interval::from_bounds(x, x);
-            ((point(d0) - point(o1)).lo(), (point(d1) - point(o0)).hi())
-        };
-        let held_domain = Rect {
-            u: held(self.domain.u, origin[0]),
-            v: held(self.domain.v, origin[1]),
-        };
         Self {
             origin,
-            held_domain,
+            held_domain: held_out(self.domain, origin),
             ..self
         }
     }
@@ -1371,10 +1388,11 @@ impl<T: Decide<Value = T>> Tiling<T> {
                 return None;
             }
         }
-        let b = moved_out(held, self.origin);
+        // The tiles are held as the domain is, by the one step: a box the
+        // domain holds meets the tiles that cover that part of it.
         let (mut sup, mut from) = ([0.0_f64; 2], [usize::MAX; 2]);
         for (i, leaf) in self.leaves.iter().enumerate() {
-            if touches(leaf.tile.rect, b) {
+            if touches(held_out(leaf.tile.rect, self.origin), held) {
                 for k in 0..2 {
                     if from[k] == usize::MAX || leaf.tile.sup[k] > sup[k] {
                         (sup[k], from[k]) = (leaf.tile.sup[k], i);

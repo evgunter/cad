@@ -1,0 +1,65 @@
+---
+id: the-fold-evidence-is-a-point-sampled-normal-pair
+kind: issue
+title: The fold evidence is a point-sampled normal pair, so an honest wall to an apex spends its budget and reads Spent
+status: open
+opened: 2026-12-21
+priority: P2
+cost: H
+refs: [a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it, a-fold-the-tiles-do-not-resolve-reads-a-side, 9698]
+---
+
+Filed by BOXFINISH's `boxfinish/collapsed-side-lever` (PR 9698), third
+fix pass, item 3. Nothing `main` read is lost: `main` read these walls
+`NoLever`. Check 6 refuses nothing because of it.
+
+## What
+
+`topo::spline_trim::Tiling::folds` reads a fold off two tiles that share
+a stretch of edge, one of them reading no positive element, whose
+normals at their middles point against each other. The test is:
+- one point-sampled normal per tile (`middle_normal`, the value channel
+  of `S_u × S_v` at the tile's middle);
+- compared with a raw `< 0.0`, with no band.
+
+While such a pair stands, short of the last rung no side is read
+(`Tiling::unresolved`), and the pair's tiles are quartered first. A
+tile on a collapsed side reads no element at any depth. So where an
+honest wall's normals at an apex stand more than a right angle apart
+across a crease or a sharp rim, the pair never resolves: the quartering
+runs to `TILE_READS` and the wall reads `Spent`.
+
+`Fold` versus `Spent` is decided by whether the budget ran out first. So
+no fixture measured reads `Fold` by name, and `Fold` is in effect
+reachable only on charts small enough to reach the last rung's depth
+within the budget.
+
+Fixtures (both `#[ignore]`d on this row):
+- `spline_trim_review_rows.rs`' `a_sharp_crease_into_a_collapsed_side_is_not_read_as_a_fold`:
+  a tent creased into a collapsed side, wings 99° to 164° apart.
+- `spline_trim_area_rows.rs`' `a_wall_to_an_apex_from_a_sharply_turning_rim_reads_its_side`:
+  a cone from an apex over a rim whose middle control point is 20 to
+  200 out.
+
+Both read `Spent` at every ε.
+
+## Cost (PR 9698's third fix pass)
+
+Every collapsed-side wall now runs its quartering to the budget's end,
+since its apex tiles are unresolved at every depth:
+- the former-`NoLever` median on one slice went from 65 µs to 3.2 ms
+  (max 42 ms);
+- step-import's total went from 10.5 to 627 ms over 716 reads;
+- a one-cell triangle wall went from 0.8 to 13 ms.
+
+## What would close it
+
+- **A signed reading of the element over a tile:** the sign of
+  `(S_u × S_v)·d` from the Bernstein form of the cross product's net.
+  This shares its means with `a-fold-the-tiles-do-not-resolve-reads-a-side`.
+  A tile whose signed element is one-signed holds no fold, whatever its
+  magnitude does at an apex. That also gives the cheaper stopping rule:
+  a collapsed-side tile shown one-signed is resolved and is not
+  quartered again.
+- **The test's band:** a band on the normals' dot product, so a pair
+  nearly at right angles is not read either way.
