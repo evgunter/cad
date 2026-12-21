@@ -422,6 +422,8 @@ mod surgery_carries_records;
 mod the_given_channel_is_the_nary_doors_own;
 #[path = "two_long_tops_beside_a_wall.rs"]
 mod two_long_tops_beside_a_wall;
+#[path = "two_solids_whose_material_overlaps.rs"]
+mod two_solids_whose_material_overlaps;
 #[path = "union_flush_onto_edge_contact.rs"]
 mod union_flush_onto_edge_contact;
 #[path = "vertex_on_edge_records.rs"]
