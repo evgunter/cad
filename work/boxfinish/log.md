@@ -5194,3 +5194,22 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
 - Tier: single FULL review, on Opus during the Fable outage (Ev's 16:13 answer). Reason: a loud-failure fix whose rule — refuse typed, or read within the band — needs a reader to believe, not just read.
 - The 9698 lane freed the slot.
 - Still parked: `delete-the-box-scalar-sweep-leaf-switch`, which waits on 9719's review, since that review can still reshape it.
+
+**2026-12-21 20:50Z — PR 9719: both Opus reviews in, union adjudicated, fix pass out (19 items).**
+- Both reviews APPROVE-WITH-FIXES; neither has a MAJOR. Own-sum soundness held in both differentials.
+- TAKEN, soundness and taxonomy:
+  - The own sum reads a quadrature face off a rebuilt mid ± pad rounded to nearest. That can miss the stored enclosure by one ulp (684/200k in a simulation). Read the stored enclosure instead, add a row, and sweep the `mid_pad` users. **This is a class: an interval rebuilt from mid ± pad at round-to-nearest.**
+  - The OwnSum arm drops the SignLimit (Quadrature/WorldOrigin → Open), a silent move of the failure taxonomy.
+  - An f64 re-derivation refusal is swallowed by `outward_volume`'s `.ok()`.
+  - `MassProperties::enclosure`'s contract is now false.
+  - The OwnSum doc overclaims, and the reported bracket widened on the plate box.
+  - The loosened sphere row is restored to its closed-form assertion.
+- TAKEN, structure:
+  - `VOLUME_SIGN` is derived from `Real::WITNESS`/`quad_lane`, and read by `match`.
+  - The `interval_volume` gate gets one home, and the certify read mapping one home.
+  - `square_tightened` meets rather than replaces.
+  - `one_circle`'s pair check.
+- TAKEN, text: four rows named for the opposite of what they assert; the README re-wording; READREACH's dated note; a stale audit citation; the GREEN row head; body wording.
+- Both review branches merge, with overlapping rows deduped.
+- -2 is archived; -1 does the delta read.
+- `delete-the-box-scalar-sweep-leaf-switch` waits for the fix pass, because item 7 reshapes the policy it would build on.
