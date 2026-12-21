@@ -36,3 +36,81 @@ Before PR 9654 the pair refused `CollapsedChart` in 0.6 s. After it, the walk sp
 ## Next
 
 Spec a second-order blow-up at a collapsed side. Where `S_tr` holds zero along the side's reach in a cell, read `S_r = t²·F` and certify on `F`: the plane parting reads `F`'s headings, and the monotone reading reads the determinant of `S_t` against `F_r`. Then the pinned joint's pin builds as on main (its only finding is the self pair's), and `one_heading_at_collapse` and `unturned_at_collapse` refuse only where the second order does not part either. The full turn and the sub-arc joint may then refuse at their two-face pairs' Departure, which this row does not cover.
+
+## Spec: the blow-up read one order down
+
+Nothing below is built yet. It is a new certificate, so it is weighed before code.
+
+### Coordinates and what is already conceded
+
+`t` is the chart coordinate across the collapsed side, measured from it (on a high side `t = side − u`, so odd-order `t` partials flip sign and even ones do not), and `r` runs along the side. As in PR 9654's blow-up, the side's image is read as the one point `x`, so `S(0, r) = x` and `S_r(0, r) = 0`. That is the blow-up's order-zero reading, conceded where `singular_ends` decides the vertex's offset from `x` within the band (DESIGN `[topology.tiers]`: "Order zero is among the lower orders"). Nothing here adds to it.
+
+Write `h(r) = S_t(0, r)` for the heading the chart leaves the side along, and `g(r) = S_tr(0, r)` for its turn along the side. The first order is what 9654 reads. This row's wall has `h` one direction and `g = 0`, to the rounding of the stored net. Both are only *zero to within the stored data*: the net's residue is about 1e-17. So no exact certificate exists at second order, since the residue's sign is undecidable at `f64` and either sign is possible. A wrong sign folds the chart in a ball of radius ~1e-17 about `x`. The second order therefore concedes a distance, as DESIGN's order two does ("The lower orders are zero on what is shared only to within the stored data. How far they could carry the piece across the separator is bounded as one distance and decided within ε"). Each reading below is a sign read off its enclosure, or a distance decided within ε beside what the cells share, which is `x`. No length gates a sign, and no rate is multiplied by a length.
+
+**Where Taylor holds.** Both readings expand in `t` from the side. So they are asked only where the rectangle grown to the side ([`blown_jet`]'s growth) lies in the knot span next to the side along `t`, where `S_t` and `S_tr` are smooth. Along `r` the hulls may span knots: every expansion is along `t` at fixed `r`, and every average along `r` is of a piecewise-smooth function.
+
+**The hulls.** The second and third partials are hulled over the grown rectangle by the interval jets the chart already has: `NurbsSurface::ders` (`S_tt`) and `NurbsSurface::ders3` (`S_ttr`) at the rectangle's two intervals. They hull every knot cell the rectangle meets. They are wider than `rect_jet`'s restricted net, but they narrow with the cell. A tighter restricted-net hull of the second partials is an optimisation and not needed for soundness.
+
+### 1. Two cells that do not meet: parted by a plane at order two (`parted_at_collapse_two`)
+
+The separator is a plane through `x`, square to a unit `n`. `f = (S − x)·n` is a height in metres. Along each ray from the side at fixed `r`, `f(0) = 0` and `f_t(0) = h(r)·n`, and Taylor gives
+
+`f(t) ≥ (h·n)·t + ½·m·t² ≥ −(h·n)²/(2m)`,
+
+where `m` is the least of `S_tt·n` over the grown cell. That is DESIGN's **depth**, "(the largest first derivative on what is shared)² ÷ (2 × the least second derivative over the piece)", with `crate::order_two::depth_within`'s reading as it stands. The function is already in metres, so `metres_per_unit = 1`.
+
+The readings, over cells `X` and `Y`:
+- `n` is the unit part, square to `h`'s middle heading, of the difference of the two cells' middle `S_tt` headings, themselves taken square to `h`. It is a choice the signs then decide; any `n` is sound.
+- **Sign** `SELF_INTERSECTION_COLLAPSE_BEND`: `S_tt·n` over `X` grown to the side is decided positive, and over `Y` decided negative, off the enclosure. Dimension `m/[t]²`, read for its sign alone.
+- **Distance** `SELF_INTERSECTION_COLLAPSE_DEPTH`: each cell's depth `max|h·n|²/(2·|m|)`, with `h` hulled over the cell's reach on the side, in metres. Each is decided within ε on its own (`depth_within`, `Zero`), and the two are not summed (DESIGN: "held within ε on its own").
+
+**Why it certifies.** Off the side, `f > −d_X` over `X` and `f < d_Y` over `Y`. So the two cells meet only where both are within their depths of the plane: at the side, which is `x`, or in the conceded crossing. That crossing is also confined beside `x`. Over `X`, `f ≤ d_Y` forces `t ≤ (|h·n| + √((h·n)² + 2m·d_Y))/m`, so it lies within that `t` times `max|S_t|` of `x`. The depth is invariant under any reparametrisation of `t`, since `(h·n)²/m` carries `[t]` out. It scales with the body as a length.
+
+On this row's wall, `h·n` encloses the 1e-17 residue, so the depth is ~1e-34 m. `S_tt` at the side is `(1 − v)·A₀″(1) + v·A₁″(1)`. Its part square to `h` sweeps monotonically through the turn between the two sections' curvature vectors. So two cells whose reaches along the side are apart have `S_tt` headings on two strict sides of a plane through `h`, once their hulls narrow.
+
+### 2. One cell, or two that meet: monotone at order two (`monotone_blown_two`)
+
+Take 9654's proof, for `p = (t₁, r₁)` and `q = (t₂, r₂)` in the grown rectangle with `t₂ ≥ t₁` (swap the points if not), along `(t₁, r₁) → (t₂, r₁) → (t₂, r₂)`. That gives `S(p) − S(q) = Δt·A + Δr·S̄_r(t₂)`, with `A` in the hull of `S_t`. Now one order further: `S_r(t, r) = t·g(r) + t²·F(t, r)`, where `F = ∫₀¹(1 − τ)·S_ttr(τt, r) dτ` lies in ½·hull(`S_ttr`). So `S̄_r = t₂·(ḡ + t₂·F̄)`. Projected on a plane `(c, e)`:
+
+`P(S(p) − S(q)) = [P A, P(ḡ + t₂F̄)]·(Δt, t₂Δr)`, with determinant `α + t₂·β`,
+
+where `α = det[PA, Pḡ]` and `β = det[PA, PF̄]`, each enclosed over its hulls.
+
+The readings:
+- **Sign** `SELF_INTERSECTION_COLLAPSE_MONOTONE_TWO`: `β` is decided one sign, `σ`, off its enclosure. Dimension `m²/([t]³[r])`, read for its sign alone.
+- **Distance** `SELF_INTERSECTION_COLLAPSE_FOLD`: the fold's reach `ρ = t₀·M`, with `t₀ = max(0, −lo(σα))/lo(σβ)` and `M` the upper bound of `|S_t|` over the grown cell, in metres, decided within ε (`decide(…, Margin::of(ρ))` reads `Zero`).
+
+**Why it certifies.** For `t₂ > t₀` the determinant is one sign, so `S(p) = S(q)` forces `Δt = 0` and `Δr = 0`. Any other coincidence has both points at `t ≤ t₀`. Their images then lie within `t₀·max|D| ≤ ρ` of `x`, since `|S − x| = t·|D|` with `D` in the hull of `S_t`: a crossing beside `x`, conceded within ε. `α` is the order-one turn, zero to within the stored data, and `β` is the order-two turn. `ρ` is in metres: `α/β` carries `[t]` and `M` carries `m/[t]`, so it is invariant under reparametrising `t` and `r` and scales as a length. `c` is `S_t`'s middle heading and `e` the part of `F`'s middle square to it, choices the sign decides.
+
+On this row's wall, `β ≈ |h|·|A₁″(1) − A₀″(1)|⊥ ≠ 0` and `|α|` encloses the residue, so `ρ` is ~1e-17 m.
+
+### 3. Where the two readings go, and the refusals they gate
+
+Both go after the first-order reading fails and before the refusals: in `certify_self`'s collapsed branch after `parted_at_collapse`, and in `monotone_at_collapse` after `monotone_blown`.
+
+`one_heading_at_collapse` and `unturned_at_collapse` must not refuse a pair that a deeper cell would certify at order two. Kept as they are, a shallow pair whose hulls are still too wide refuses `RulingsWithinBand` before the depth where the second order parts it. So each gains a second gate. It refuses only where the rulings are one heading to second order too: `rulings_one` read again on `S_tt`'s part square to `h` at the same side points, with the same lever (`sin θ × run`, refusal only, same site family). The refusal then states "the rulings and their bends are one within the band", and the third order, which DESIGN does not read ("a contact of order three or more is not"), is what it stands in for. Where the first-order gate holds and the second does not, the pair splits, and the second-order reading certifies it at depth.
+
+A second-order analogue of `unled_at_collapse` (`S_tt` square to `h` holding zero at the cell's middle) is not added. A wall whose bend vanishes at a side point is outside this row, and it splits to the budget as a first-order zero off a cell's middle does today.
+
+### Predicate audit rows (docs/predicate-dimension-audit.md)
+
+| site | quantity | dimension | verdict |
+|---|---|---|---|
+| `self_intersection_collapse_bend` | `S_tt·n` over a cell grown to the side, `n` unit | m/[t]², sign alone | OK (a sign held against no band) |
+| `self_intersection_collapse_depth` | `max\|S_t·n\|²/(2·min\|S_tt·n\|)` at the side | m | OK (DESIGN's depth through `order_two::depth_within`, decided within ε) |
+| `self_intersection_collapse_monotone_two` | `det[P S_t, ½·P S_ttr]` over the grown cell | m²/([t]³[r]), sign alone | OK (a sign) |
+| `self_intersection_collapse_fold` | `t₀·sup\|S_t\|`, `t₀ = (−σα)⁺/(σβ)` | m | OK (a distance beside the shared point, decided within ε) |
+| `self_intersection_collapse_one_heading` (amended) | also `sin θ × run` between `S_tt⊥` headings | m | OK (refusal only, as now) |
+
+### Rows to pin it (each kills a mutant)
+
+- **The pinned joint builds:** the existing pin, green.
+- **The order-two parting reads `S_tt`:** a blown net with `h` one heading and `S_tt⊥` turning certifies, and fails with the bend reading dropped.
+- **The depth is decided:** a blown net whose heading `h` is tilted off the plane by a set angle, so that its depth `(h·n)²/(2m)` is past K·ε, does not certify (it splits or refuses). That kills the depth reading dropped.
+- **The fold is decided:** a cell whose order-one turn `α` is opposite `β` and large enough that `ρ > K·ε` does not certify. That kills the fold reading dropped. The same cell with `α` of `β`'s sign certifies.
+- **The span gate:** a cell grown across a `t` knot of full multiplicity is not read. That kills the span check.
+- **The refusal gate:** a wall whose bends are also one heading still refuses `RulingsWithinBand`, and the pinned joint's shallow pair splits rather than refusing.
+
+### After it, by expectation
+
+The pinned joint builds, as on main. Its only finding was the self pair's. The full turn and the sub-arc joint stop refusing at the self pair, and may refuse at their two-face Departure, which this row does not cover. The census records what they do.
