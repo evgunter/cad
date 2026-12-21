@@ -2415,19 +2415,17 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             },
         ));
     }
-    for read in [
-        crate::census::UnreadOf::Carrier,
-        crate::census::UnreadOf::Area,
+    for reason in [
+        crate::validate::Undecidable::ThinInBand,
+        crate::validate::Undecidable::MayOverlap,
     ] {
-        for reason in [
-            crate::validate::Undecidable::ThinInBand,
-            crate::validate::Undecidable::MayOverlap,
-        ] {
-            s.push((
-                format!("CensusUndecidable/unread/{read:?}/{reason:?}"),
-                crate::census::unread_sample(face, face, read, reason),
-            ));
-        }
+        s.push((
+            format!("CensusUndecidable/unread/{reason:?}"),
+            crate::census::unread_sample(face, face, reason),
+        ));
+    }
+    for (name, finding) in crate::census::area_unread_samples(face, face) {
+        s.push((format!("CensusUndecidable/area/{name}"), finding));
     }
     s.push((
         "FaceThroughEdgeWedge".to_owned(),

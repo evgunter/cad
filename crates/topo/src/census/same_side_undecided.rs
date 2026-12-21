@@ -57,8 +57,9 @@ pub(super) fn beside<T: crate::props::AtRestPolicy>(
 }
 
 /// What one fixture says about its aligned pairs: those whose shared
-/// area [`same_side_overlap`] does not read, on the carrier Door 1
-/// decides; what the arm made of the body; and the census's findings.
+/// area does not read on the carrier Door 1 decides, by the arm's own
+/// reading ([`aligned_area`]); what the arm made of the body; and the
+/// census's findings.
 struct Read {
     undecided: Vec<(FaceKey, FaceKey)>,
     found: FacePairs,
@@ -83,18 +84,7 @@ fn read<T: crate::props::AtRestPolicy>(
             let (Some(fa), Some(fb)) = (planar_face(&geo, a), planar_face(&geo, b)) else {
                 panic!("the cubes' faces are planar");
             };
-            same_side_overlap(
-                body,
-                &geo,
-                |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
-                    lane.declared_overlap(body, x.key, body, y.key, premise, band)
-                },
-                fa,
-                fb,
-                crate::chart_region::CarrierPremise::Decided,
-                band,
-            )
-            .is_err()
+            aligned_area(body, &geo, lane, fa, fb, band).is_err()
         })
         .collect();
     let found = planar_face_pairs(body, &geo, band, Some(lane), cands);
@@ -106,10 +96,15 @@ fn read<T: crate::props::AtRestPolicy>(
 }
 
 /// **Which arm reports each pair**: every aligned pair whose area does
-/// not read is the face-pair arm's own finding by name, and arm 2 of
-/// the backstop refuses the two solids; nothing decides an overlap or
+/// not read is the face-pair arm's own finding by name, an undecided
+/// meeting that may hide an overlap; nothing decides an overlap or
 /// clears one. Red if the arm reads the undecided area as no overlap
 /// (the pair goes unnamed), or if the fixture stops being undecided.
+///
+/// Arm 2's refusal of the two solids is this fixture's, not the arm's:
+/// the cubes' edges escalate in the band and over the box, and `blocks`
+/// reads them. A strip inside the band's zero refuses no solid
+/// (`same_side_review_rows`' thin row).
 fn assert_reported(label: &str, r: &Read) {
     assert_eq!(
         r.undecided.len(),
@@ -126,7 +121,6 @@ fn assert_reported(label: &str, r: &Read) {
             .found
             .unread
             .iter()
-            .copied()
             .find(|p| (p.a, p.b) == (a, b) || (p.a, p.b) == (b, a))
             .unwrap_or_else(|| {
                 panic!(
@@ -135,8 +129,11 @@ fn assert_reported(label: &str, r: &Read) {
                 )
             });
         assert_eq!(
-            (pair.read, pair.reason),
-            (UnreadOf::Area, Undecidable::MayOverlap),
+            (&pair.read, pair.reason),
+            (
+                &UnreadOf::Area(AreaUnread::Meeting),
+                Undecidable::MayOverlap
+            ),
             "{label}: {a:?}, {b:?} is an area that did not read, and may hide an overlap"
         );
         assert!(
@@ -226,4 +223,34 @@ fn an_aligned_pair_whose_strip_is_a_box_of_both_signs_is_named_at_sym() {
             &read(&body, &pairs, band, &cands, findings),
         );
     });
+}
+
+/// **The flush door's finding is added once, and only where it is the
+/// census's own** ([`with_flush_findings`]). Over one face pair: the
+/// census holds the aligned arm's undecided meeting and arm 1's own
+/// refusal; the flush door says the same meeting, its faces in the other
+/// order, and the region door's typed refusal of another pair. The
+/// meeting is held once; arm 1's refusal and the other pair's stand.
+/// Red if the merge drops a census finding the flush door does not say,
+/// or adds one it already holds.
+#[test]
+fn the_flush_doors_finding_is_held_once_and_nothing_else_is_dropped() {
+    let (_body, pairs) = beside::<f64>(0.0, Tol::witness());
+    let [(a, b), (c, d), ..] = pairs[..] else {
+        panic!("the cubes hold four aligned pairs");
+    };
+    let meeting = |x, y| area_unread_finding(x, y, &AreaUnread::Meeting, Undecidable::MayOverlap);
+    let arm_one = ValidationError::CensusUndecidable {
+        a: EntityId::Face(a),
+        b: EntityId::Face(b),
+        what: Undecided::CurvedWithinReach.what(),
+        reason: Undecidable::MayOverlap,
+    };
+    let region = ValidationError::CensusUnsupported {
+        subject: CensusSubject::FacePair(c, d),
+        cause: CensusUnsupportedCause::ChartRegion(ChartRegionError::RayExhausted),
+    };
+    let mut census = vec![meeting(a, b), arm_one.clone()];
+    with_flush_findings(&mut census, vec![meeting(b, a), region.clone()]);
+    assert_eq!(census, vec![meeting(a, b), arm_one, region]);
 }

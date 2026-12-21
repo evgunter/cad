@@ -16,7 +16,7 @@ for an undecided reading turned into a fact (`.ok()`, `matches!`,
 `if let Ok(`). It is the one hit that sweep left open.
 
 **What is there.** In the census's aligned face-pair arm
-(`CarrierRelation::SameOriented`, `crates/topo/src/census.rs:6554`),
+(`planar_face_pairs`, `crates/topo/src/census.rs`, its `SameOriented` branch),
 `if let Ok(true) = same_side_overlap(..)` records a finding on a
 definite overlap and records nothing on `Err`. So an overlap the
 reading could not decide leaves no row.

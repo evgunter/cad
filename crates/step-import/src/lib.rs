@@ -1302,7 +1302,7 @@ fn gate3_findings(
             ..topo::FlushAtRest::default()
         },
     };
-    findings.extend(flush.findings);
+    topo::with_flush_findings(&mut findings, flush.findings);
     if findings.is_empty() {
         rows.extend(flush.rows);
         Ok(rows)
@@ -1312,6 +1312,73 @@ fn gate3_findings(
             errors: findings,
             file,
         })
+    }
+}
+
+/// **The aggregate gate holds each pair's finding once.** A block with a
+/// square hole through it and a plug filling the hole exactly, two
+/// instances: the plug's top and bottom lie in the block's, facing the
+/// same way, sharing the hole's rim and no area that reads. The census's
+/// aligned face-pair arm and the flush door both read each such pair,
+/// by one reading, and the gate's refusal names it once. Red if the
+/// gate adds the flush door's finding beside the census's own.
+#[cfg(test)]
+mod gate3_rows {
+    use super::*;
+    use topo::test_support::{brick, describe_as_intersections, holed_block};
+
+    #[test]
+    fn a_pair_both_doors_name_is_one_finding_of_the_gate() {
+        let tol = Tol::witness();
+        let mut body = holed_block::<f64>(4.0, &[2.0], tol);
+        describe_as_intersections(&mut body, tol);
+        topo::graft_disjoint(
+            &mut body,
+            &brick::<f64>((1.5, 2.5), (0.5, 1.5), (0.0, 2.0), tol),
+        )
+        .expect("the plug grafts beside the block");
+        let instance: std::collections::BTreeMap<topo::SolidKey, u32> =
+            body.solids().map(|(solid, _)| solid).zip(0..).collect();
+        let census = topo::record_at_rest(
+            &body,
+            &topo::ContactRecords::default(),
+            |records| {
+                topo::validate_pseudomanifold(&body, records, tol)
+                    .err()
+                    .unwrap_or_default()
+            },
+            &|solid| instance.get(&solid).copied(),
+        );
+        let file = geom_core::FileCoincidence::new(tol.eps());
+        let Err(StepImportError::TierInvalid { errors, .. }) =
+            gate3_findings(&body, tol, &instance, census.rows, census.findings, file)
+        else {
+            panic!("the plug's undecided pairs refuse the gate");
+        };
+        let pairs: Vec<[topo::FaceKey; 2]> = errors
+            .iter()
+            .filter_map(|e| match *e {
+                topo::ValidationError::CensusUndecidable {
+                    a: topo::EntityId::Face(a),
+                    b: topo::EntityId::Face(b),
+                    ..
+                } => Some([a.min(b), a.max(b)]),
+                _ => None,
+            })
+            .collect();
+        let mut once = pairs.clone();
+        once.sort();
+        once.dedup();
+        assert_eq!(
+            once.len(),
+            2,
+            "the plug's top and bottom are each named: {errors:?}"
+        );
+        assert_eq!(
+            pairs.len(),
+            once.len(),
+            "each pair is one finding: {errors:?}"
+        );
     }
 }
 

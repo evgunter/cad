@@ -1121,6 +1121,17 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         trace,
         &mut errors,
     );
+    // An aligned pair whose area did not read is its own one finding
+    // whether or not a touch of its cells escalated: where one did, the
+    // finding already stands for it (`Declared::absorb`).
+    for pair in &found.unread {
+        if matches!(pair.read, UnreadOf::Area(_)) {
+            let finding = unread_finding(pair);
+            if !errors.contains(&finding) {
+                errors.push(finding);
+            }
+        }
+    }
     confirm_records(
         body,
         &geo,
@@ -1277,9 +1288,9 @@ impl Declared {
 
     /// Adds the unread pairs the face-pair arm found.
     fn add_unread(&mut self, pairs: &[UnreadPair]) {
-        for &pair in pairs {
-            self.unread.insert((pair.a, pair.b), pair);
-            self.unread.insert((pair.b, pair.a), pair);
+        for pair in pairs {
+            self.unread.insert((pair.a, pair.b), pair.clone());
+            self.unread.insert((pair.b, pair.a), pair.clone());
         }
     }
 
@@ -1324,7 +1335,7 @@ impl Declared {
             .flat_map(|&fx| {
                 y.as_ref()
                     .iter()
-                    .filter_map(move |&fy| self.unread.get(&(fx, fy)).copied())
+                    .filter_map(move |&fy| self.unread.get(&(fx, fy)).cloned())
             })
             .min_by_key(|pair| pair.reason != Undecidable::MayOverlap);
         match pair {
@@ -1332,7 +1343,7 @@ impl Declared {
                 if !pass.answered.contains(&((p, q), pair.reason)) {
                     pass.answered.push(((p, q), pair.reason));
                 }
-                let finding = unread_finding(pair);
+                let finding = unread_finding(&pair);
                 if !errors.contains(&finding) {
                     errors.push(finding);
                 }
@@ -7306,9 +7317,10 @@ struct FacePairs {
     /// two solids' materials, which arm 2 of
     /// [`sweep_cross_solid_backstop`] reports.
     same_side: Vec<FoundPair>,
-    /// The pairs the census cannot look at: each its own one finding,
-    /// where an escalation of its faces' cells stands for it
-    /// ([`Declared::absorb`]).
+    /// The pairs the census cannot look at: each its own one finding.
+    /// A pair Door 1 left undecided is found where an escalation of its
+    /// faces' cells stands for it ([`Declared::absorb`]); an aligned pair
+    /// whose area did not read is found whether or not one does.
     unread: Vec<UnreadPair>,
     /// The curved aligned pairs whose interiors are certified apart
     /// ([`curved_same_side_pairs`]), both orientations: no overlap, so
@@ -7328,7 +7340,7 @@ struct CurvedSameSide {
 /// **A planar face pair the census cannot look at** ([`planar_face_pairs`]):
 /// its two faces, in the arm's order, what did not read, and what its
 /// one finding leaves open.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 struct UnreadPair {
     a: FaceKey,
     b: FaceKey,
@@ -7337,13 +7349,86 @@ struct UnreadPair {
 }
 
 /// What an unread pair's reading did not decide.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum UnreadOf {
-    /// Door 1 read the two carriers in band.
+    /// Door 1 did not decide one carrier: it read the two in band, or
+    /// escalated, or read a datum it could not.
     Carrier,
     /// Door 1 decided one carrier, the faces facing the same way, and
-    /// the area the two share did not read ([`same_side_overlap`]).
-    Area,
+    /// the area the two share did not read, for this cause.
+    Area(AreaUnread),
+}
+
+/// **Why the area two aligned faces on one carrier share did not read**:
+/// [`same_side_overlap`]'s refusal, read by its cause. The one reading
+/// the aligned face-pair arm ([`planar_face_pairs`]) and the flush door
+/// ([`flush_pairs`]) give it, and the one finding each says of it
+/// ([`area_unread_finding`]).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum AreaUnread {
+    /// Where the boundaries meet, and so whether the interiors do, is
+    /// not decided: a region-door escalation, or the faces' own reading
+    /// undecided.
+    Meeting,
+    /// The faces' own reading is not built for this shape.
+    Unbuilt,
+    /// A face's normal did not read at a point of the meeting: a
+    /// kernel fault.
+    NormalFault,
+    /// The region door refused typed, for this cause.
+    Region(ChartRegionError),
+}
+
+impl AreaUnread {
+    /// The cause of `unread`.
+    fn of(unread: SameSideUnread) -> Self {
+        match unread {
+            SameSideUnread::Interiors(InteriorsUnread::Undecided)
+            | SameSideUnread::Region(ChartRegionError::Escalated(_)) => Self::Meeting,
+            SameSideUnread::Interiors(InteriorsUnread::Unbuilt) => Self::Unbuilt,
+            SameSideUnread::Interiors(InteriorsUnread::NormalFault) => Self::NormalFault,
+            SameSideUnread::Region(cause) => Self::Region(cause),
+        }
+    }
+
+    /// What the pair may hide: an undecided meeting hides what
+    /// `meeting` reads of the two (`aligned_unread` on two planar
+    /// faces); every other cause read nothing of it.
+    fn reason(&self, meeting: impl FnOnce() -> Undecidable) -> Undecidable {
+        match self {
+            Self::Meeting => meeting(),
+            Self::Unbuilt | Self::NormalFault | Self::Region(_) => Undecidable::MayOverlap,
+        }
+    }
+}
+
+/// **The one finding of an aligned pair whose area did not read**
+/// (`[assertions]`), at either door that reads one ([`AreaUnread`]):
+/// an undecided meeting, a reading not built, and a kernel fault are
+/// each a [`ValidationError::CensusUndecidable`] naming the two faces
+/// with its own text; a region door's typed refusal is the door's own
+/// [`ValidationError::CensusUnsupported`].
+fn area_unread_finding(
+    a: FaceKey,
+    b: FaceKey,
+    cause: &AreaUnread,
+    reason: Undecidable,
+) -> ValidationError {
+    let undecidable = |what| ValidationError::CensusUndecidable {
+        a: EntityId::Face(a),
+        b: EntityId::Face(b),
+        what,
+        reason,
+    };
+    match cause {
+        AreaUnread::Meeting => undecidable(FLUSH_MEETING_UNDECIDED),
+        AreaUnread::Unbuilt => undecidable(FLUSH_UNREAD),
+        AreaUnread::NormalFault => undecidable(FLUSH_NORMAL_FAULT),
+        AreaUnread::Region(cause) => ValidationError::CensusUnsupported {
+            subject: CensusSubject::FacePair(a, b),
+            cause: CensusUnsupportedCause::ChartRegion(cause.clone()),
+        },
+    }
 }
 
 /// What the census says of a pair whose carriers read in band and whose
@@ -7358,46 +7443,99 @@ const IN_BAND_MAY_OVERLAP: &str = "whether they lie on one plane, and so whether
     overlap behind them, cannot be read at this tolerance. Recourse: move one of them clear of \
     the band, or onto the other's plane";
 
-/// What the census says of an aligned pair on one plane whose shared
-/// area does not read and hides no overlap thicker than the band
-/// ([`unread_finding`]).
-const AREA_THIN: &str = "they lie on one plane facing the same way and share no area thicker \
-    than the tolerance band, but where their boundaries meet cannot be read. Recourse: move one \
-    of them clear of the other's boundary by more than the band, or onto it";
-
-/// What the census says of an aligned pair on one plane whose shared
-/// area does not read and may hide an overlap ([`unread_finding`]).
-const AREA_MAY_OVERLAP: &str = "they lie on one plane facing the same way, but whether they \
-    share area, and so whether the parts overlap behind them, cannot be read. Recourse: move one \
-    of them clear of the other's boundary by more than the band, or onto it";
-
 /// **An unread pair's one finding** (`[assertions]`): it names the two
-/// faces, what did not read, and whether it may hide an overlap of the
-/// two solids ([`Undecidable`]).
-fn unread_finding(pair: UnreadPair) -> ValidationError {
-    ValidationError::CensusUndecidable {
-        a: EntityId::Face(pair.a),
-        b: EntityId::Face(pair.b),
-        what: match (pair.read, pair.reason) {
-            (UnreadOf::Carrier, Undecidable::ThinInBand) => IN_BAND,
-            (UnreadOf::Carrier, Undecidable::MayOverlap) => IN_BAND_MAY_OVERLAP,
-            (UnreadOf::Area, Undecidable::ThinInBand) => AREA_THIN,
-            (UnreadOf::Area, Undecidable::MayOverlap) => AREA_MAY_OVERLAP,
+/// faces, what did not read and why, and whether it may hide an overlap
+/// of the two solids ([`Undecidable`]).
+fn unread_finding(pair: &UnreadPair) -> ValidationError {
+    match &pair.read {
+        UnreadOf::Carrier => ValidationError::CensusUndecidable {
+            a: EntityId::Face(pair.a),
+            b: EntityId::Face(pair.b),
+            what: match pair.reason {
+                Undecidable::ThinInBand => IN_BAND,
+                Undecidable::MayOverlap => IN_BAND_MAY_OVERLAP,
+            },
+            reason: pair.reason,
         },
-        reason: pair.reason,
+        UnreadOf::Area(cause) => area_unread_finding(pair.a, pair.b, cause, pair.reason),
     }
 }
 
-/// [`unread_finding`] of the pair `a`, `b`, for `read` and `reason`: one
-/// sample per text (`test_support_samples`).
+/// [`unread_finding`] of an in-band pair `a`, `b` with `reason`: one
+/// sample per text (`test_support_samples`); the area texts are the
+/// flush door's samples.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn unread_sample(
-    a: FaceKey,
-    b: FaceKey,
-    read: UnreadOf,
-    reason: Undecidable,
-) -> ValidationError {
-    unread_finding(UnreadPair { a, b, reason, read })
+pub(crate) fn unread_sample(a: FaceKey, b: FaceKey, reason: Undecidable) -> ValidationError {
+    unread_finding(&UnreadPair {
+        a,
+        b,
+        reason,
+        read: UnreadOf::Carrier,
+    })
+}
+
+/// [`area_unread_finding`] of the pair `a`, `b` for each cause that is a
+/// text of its own, and the meeting at each reason: one sample per text
+/// (`test_support_samples`).
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn area_unread_samples(a: FaceKey, b: FaceKey) -> Vec<(&'static str, ValidationError)> {
+    vec![
+        (
+            "meeting/ThinInBand",
+            area_unread_finding(a, b, &AreaUnread::Meeting, Undecidable::ThinInBand),
+        ),
+        (
+            "meeting/MayOverlap",
+            area_unread_finding(a, b, &AreaUnread::Meeting, Undecidable::MayOverlap),
+        ),
+        (
+            "unbuilt",
+            area_unread_finding(a, b, &AreaUnread::Unbuilt, Undecidable::MayOverlap),
+        ),
+        (
+            "normal fault",
+            area_unread_finding(a, b, &AreaUnread::NormalFault, Undecidable::MayOverlap),
+        ),
+    ]
+}
+
+/// **Door 1's reading of a face pair** (the face-pair door's carrier
+/// reading, `boolean::carrier_pair::carrier_pair_decided`), as the
+/// census's face-pair readers take it: one carrier decided, which way
+/// the senses lie and the margin that decided it; a reading Door 1
+/// could not decide; or neither (two carriers, or a pair Door 1 has no
+/// datum to read).
+enum DoorOne {
+    /// One carrier, a margin decided Zero.
+    One {
+        /// The two faces' materials lie on one side of it.
+        aligned: bool,
+        /// The margin that decided it.
+        margin: MarginDiag,
+    },
+    /// Door 1's refusal of the coincidence or the relation.
+    Undecided(geom_brep::CarrierEqError),
+    /// Two carriers, or no reading.
+    Neither,
+}
+
+/// [`DoorOne`] of the faces `fa`, `fb` of `body`.
+fn door_one<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    fa: FaceKey,
+    fb: FaceKey,
+    band: Band,
+) -> DoorOne {
+    match crate::boolean::carrier_pair_decided(body, fa, body, fb, band)
+        .map(|reading| reading.map(|verdict| verdict.one()))
+    {
+        Ok(Ok(Some(one))) => DoorOne::One {
+            aligned: one.aligned(),
+            margin: one.margin(),
+        },
+        Ok(Err(err)) => DoorOne::Undecided(err),
+        Ok(Ok(None)) | Err(_) => DoorOne::Neither,
+    }
 }
 
 /// **The planar face-pair arm** (`[assertions]`): two planar faces of
@@ -7418,14 +7556,18 @@ pub(crate) fn unread_sample(
 ///   faces share. That is interference however the boundaries coincide
 ///   around it, which is the case it exists for: two coincident copies,
 ///   or one nested flush in another, have no vertex strictly inside
-///   either and no pierce, only coincidences. An area the reading does
-///   not decide is the pair's own one finding, as an aligned pair's in
-///   band is (below), never "no overlap": it hides none thicker than the
-///   band where the two share no wider slab ([`aligned_unread`]), and
-///   may hide one otherwise. The sweeps and arm 2 of
+///   either and no pierce, only coincidences. Two faces the census's
+///   separation reading proves apart share no area, however the area
+///   reads ([`aligned_area`]). Any other area the reading does not
+///   decide is never "no overlap": it is the pair's own one finding,
+///   pushed whether or not a touch of its cells escalates, saying the
+///   cause the reading met ([`AreaUnread`], the flush door's one finding
+///   of the same pair, [`area_unread_finding`]). An undecided meeting
+///   hides no overlap thicker than the band where the two share no
+///   wider slab ([`aligned_unread`]), and may hide one otherwise; every
+///   other cause may hide one. The sweeps and arm 2 of
 ///   [`sweep_cross_solid_backstop`] read the pair's cells and its two
-///   solids as they read any others; what the finding adds is the pair's
-///   name on the escalations of its cells.
+///   solids as they read any others.
 ///
 /// - **In band**: Door 1 reads the carriers' coincidence in band, or
 ///   escalates, and the pair is one the census cannot look at, its own
@@ -7477,41 +7619,37 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
             if sa == sb {
                 continue;
             }
-            let verdict =
-                match crate::boolean::carrier_pair_decided(body, fa.key, body, fb.key, band)
-                    .map(|reading| reading.map(|verdict| verdict.one()))
-                {
-                    Ok(Ok(Some(one))) => one,
-                    Ok(Err(err)) => {
-                        let unread = |reason| UnreadPair {
+            let (aligned, margin) = match door_one(body, fa.key, fb.key, band) {
+                DoorOne::One { aligned, margin } => (aligned, margin),
+                DoorOne::Undecided(err) => {
+                    let unread = |reason| UnreadPair {
+                        a: fa.key,
+                        b: fb.key,
+                        reason,
+                        read: UnreadOf::Carrier,
+                    };
+                    match in_band_reading(
+                        body,
+                        geo,
+                        |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
+                            lane.declared_overlap(body, x.key, body, y.key, premise, band)
+                        },
+                        (fa, fb),
+                        err,
+                        band,
+                    ) {
+                        InBand::Overlap(margin) => found.same_side.push(FoundPair {
                             a: fa.key,
                             b: fb.key,
-                            reason,
-                            read: UnreadOf::Carrier,
-                        };
-                        match in_band_reading(
-                            body,
-                            geo,
-                            |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
-                                lane.declared_overlap(body, x.key, body, y.key, premise, band)
-                            },
-                            (fa, fb),
-                            err,
-                            band,
-                        ) {
-                            InBand::Overlap(margin) => found.same_side.push(FoundPair {
-                                a: fa.key,
-                                b: fb.key,
-                                margin,
-                            }),
-                            InBand::Unread(reason) => found.unread.push(unread(reason)),
-                        }
-                        continue;
+                            margin,
+                        }),
+                        InBand::Unread(reason) => found.unread.push(unread(reason)),
                     }
-                    _ => continue,
-                };
-            let margin = verdict.margin();
-            if !verdict.aligned() {
+                    continue;
+                }
+                DoorOne::Neither => continue,
+            };
+            if !aligned {
                 let area = |x, y| {
                     matches!(
                         lane.declared_overlap(
@@ -7533,28 +7671,18 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                     });
                 }
             } else {
-                match same_side_overlap(
-                    body,
-                    geo,
-                    |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
-                        lane.declared_overlap(body, x.key, body, y.key, premise, band)
-                    },
-                    fa,
-                    fb,
-                    crate::chart_region::CarrierPremise::Decided,
-                    band,
-                ) {
+                match aligned_area(body, geo, lane, fa, fb, band) {
                     Ok(true) => found.same_side.push(FoundPair {
                         a: fa.key,
                         b: fb.key,
                         margin,
                     }),
                     Ok(false) => {}
-                    Err(_) => found.unread.push(UnreadPair {
+                    Err(cause) => found.unread.push(UnreadPair {
                         a: fa.key,
                         b: fb.key,
-                        reason: aligned_unread(geo, fa, fb, band),
-                        read: UnreadOf::Area,
+                        reason: cause.reason(|| aligned_unread(geo, fa, fb, band)),
+                        read: UnreadOf::Area(cause),
                     }),
                 }
             }
@@ -7657,16 +7785,13 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
                 Some(Ok(_)) => true,
                 Some(Err(_)) => continue,
             };
-            let Ok(Ok(Some(verdict))) =
-                crate::boolean::carrier_pair_decided(body, fa, body, fb, band)
-                    .map(|reading| reading.map(|verdict| verdict.one()))
+            let DoorOne::One {
+                aligned: true,
+                margin,
+            } = door_one(body, fa, fb, band)
             else {
                 continue;
             };
-            if !verdict.aligned() {
-                continue;
-            }
-            let margin = verdict.margin();
             if apart {
                 out.apart.extend([(fa, fb), (fb, fa)]);
                 continue;
@@ -7803,6 +7928,46 @@ fn aligned_unread<T: Decide>(
     } else {
         Undecidable::MayOverlap
     }
+}
+
+/// **Whether two planar faces on a carrier Door 1 decided, facing the
+/// same way, share interior**: the one reading the aligned face-pair arm
+/// ([`planar_face_pairs`]) and the flush door ([`flush_pairs`]) give such
+/// a pair. [`same_side_overlap`] reads the area on Door 1's decided
+/// premise; where it reads none, two faces the census's separation
+/// reading proves apart ([`faces_apart`], arm 1's) share none, and any
+/// other pair's area did not read, for its cause ([`AreaUnread`]).
+///
+/// The separation is read only where the area is not: it is what
+/// answers two faces clear of each other on one plane, a brick standing
+/// in a block's hole with its top in the block's, whose area the region
+/// door asks for exactly and escalates on.
+fn aligned_area<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    lane: T::RegionLane,
+    fa: &FaceGeo<T>,
+    fb: &FaceGeo<T>,
+    band: Band,
+) -> Result<bool, AreaUnread> {
+    same_side_overlap(
+        body,
+        geo,
+        |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
+            lane.declared_overlap(body, x.key, body, y.key, premise, band)
+        },
+        fa,
+        fb,
+        crate::chart_region::CarrierPremise::Decided,
+        band,
+    )
+    .or_else(|unread| {
+        if faces_apart((body, fa.key), (body, fb.key), &[], sweep_pad(band), band) {
+            Ok(false)
+        } else {
+            Err(AreaUnread::of(unread))
+        }
+    })
 }
 
 /// Why [`same_side_overlap`] read no verdict.
@@ -13205,12 +13370,53 @@ pub struct FlushAtRest {
     pub findings: Vec<ValidationError>,
 }
 
-/// What [`flush_at_rest`] says of a pair on one carrier, Door 1 decided,
-/// whose boundaries' meeting or interiors a reading in the band left
-/// open.
+/// **The census's findings and the flush door's over one body, as one
+/// list** ([`flush_at_rest`]): `census` with each of `flush`'s findings
+/// it does not already hold. The flush door and the census's aligned
+/// face-pair arm read an aligned pair whose area does not read by one
+/// reading and say one finding of it ([`aligned_area`],
+/// [`area_unread_finding`]), so where both read the pair, its finding is
+/// held once. A finding is held already where it is the same finding,
+/// its two faces in either order; every other finding of either door
+/// stands, other findings on the same pair included.
+pub fn with_flush_findings(census: &mut Vec<ValidationError>, flush: Vec<ValidationError>) {
+    for finding in flush {
+        if !census.iter().any(|held| same_finding(held, &finding)) {
+            census.push(finding);
+        }
+    }
+}
+
+/// Whether `x` and `y` are one finding: equal, or one face pair's
+/// [`ValidationError::CensusUndecidable`] with its two faces swapped.
+fn same_finding(x: &ValidationError, y: &ValidationError) -> bool {
+    match (x, y) {
+        (
+            ValidationError::CensusUndecidable {
+                a: xa,
+                b: xb,
+                what: xw,
+                reason: xr,
+            },
+            ValidationError::CensusUndecidable {
+                a: ya,
+                b: yb,
+                what: yw,
+                reason: yr,
+            },
+        ) => xw == yw && xr == yr && ((xa, xb) == (ya, yb) || (xa, xb) == (yb, ya)),
+        _ => x == y,
+    }
+}
+
+/// What the census says of a pair on one carrier, Door 1 decided,
+/// facing the same way, whose boundaries' meeting or interiors no reading
+/// decided ([`AreaUnread::Meeting`]), at the flush door and the aligned
+/// face-pair arm alike.
 const FLUSH_MEETING_UNDECIDED: &str = "they lie on one surface facing the same way, but where \
-    their boundaries meet, and so whether their interiors do, is within the tolerance band. \
-    Move one of them clear of the other's boundary by more than the band, or onto it";
+    their boundaries meet, and so whether their interiors do, is not decided: within the \
+    tolerance band, or across the range its parameters span. Recourse: move one of them clear \
+    of the other's boundary, or onto it";
 
 /// [`FLUSH_UNREAD`]'s kernel-defect twin: the normal of a face read to
 /// hold a point of the meeting aborts ([`InteriorsUnread::NormalFault`]).
@@ -13322,11 +13528,12 @@ fn flush_pairs<T: crate::props::AtRestPolicy>(
             if ga == gb {
                 continue;
             }
-            let margin = match crate::boolean::carrier_pair_decided(body, fa, body, fb, band)
-                .map(|reading| reading.map(|verdict| verdict.one()))
-            {
-                Ok(Ok(Some(verdict))) if verdict.aligned() => verdict.margin(),
-                _ => continue,
+            let DoorOne::One {
+                aligned: true,
+                margin,
+            } = door_one(body, fa, fb, band)
+            else {
+                continue;
             };
             let planar = planar_face(geo, fa).zip(planar_face(geo, fb));
             let reason = || match planar {
@@ -13366,20 +13573,10 @@ fn flush_pairs<T: crate::props::AtRestPolicy>(
                         });
                         continue;
                     };
-                    same_side_overlap(
-                        body,
-                        geo,
-                        |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
-                            lane.declared_overlap(body, x.key, body, y.key, premise, band)
-                        },
-                        x,
-                        y,
-                        crate::chart_region::CarrierPremise::Decided,
-                        band,
-                    )
+                    aligned_area(body, geo, lane, x, y, band)
                 }
                 None => face_interiors_meet(body, geo, fa, fb, Facing::Same, band)
-                    .map_err(SameSideUnread::Interiors),
+                    .map_err(|unread| AreaUnread::of(SameSideUnread::Interiors(unread))),
             };
             match reading {
                 Ok(true) => {}
@@ -13389,21 +13586,10 @@ fn flush_pairs<T: crate::props::AtRestPolicy>(
                     crate::DecisionSite::CensusAtRest,
                     margin,
                 )),
-                Err(
-                    SameSideUnread::Interiors(InteriorsUnread::Undecided)
-                    | SameSideUnread::Region(ChartRegionError::Escalated(_)),
-                ) => out.findings.push(unread(FLUSH_MEETING_UNDECIDED, reason())),
-                Err(SameSideUnread::Interiors(InteriorsUnread::Unbuilt)) => out
-                    .findings
-                    .push(unread(FLUSH_UNREAD, Undecidable::MayOverlap)),
-                Err(SameSideUnread::Interiors(InteriorsUnread::NormalFault)) => out
-                    .findings
-                    .push(unread(FLUSH_NORMAL_FAULT, Undecidable::MayOverlap)),
-                Err(SameSideUnread::Region(cause)) => {
-                    out.findings.push(ValidationError::CensusUnsupported {
-                        subject: CensusSubject::FacePair(fa, fb),
-                        cause: CensusUnsupportedCause::ChartRegion(cause),
-                    });
+                Err(cause) => {
+                    let reason = cause.reason(reason);
+                    out.findings
+                        .push(area_unread_finding(fa, fb, &cause, reason));
                 }
             }
         }
@@ -14449,7 +14635,7 @@ mod tests {
             reason: Undecidable::ThinInBand,
             read: UnreadOf::Carrier,
         };
-        declared.add_unread(&[pair]);
+        declared.add_unread(&[pair.clone()]);
         let edge = geo
             .edges
             .iter()
@@ -14487,7 +14673,7 @@ mod tests {
                 out.push(escalation("pm_census_vf_residual"));
             },
         );
-        assert_eq!(errors, vec![pierce, unread_finding(pair)]);
+        assert_eq!(errors, vec![pierce, unread_finding(&pair)]);
         assert_eq!(pass.answered.len(), 2, "{:?}", pass.answered);
     }
 
@@ -14523,7 +14709,7 @@ mod tests {
                 reason: Undecidable::MayOverlap,
                 read: UnreadOf::Carrier,
             };
-            declared.add_unread(&[thin, may]);
+            declared.add_unread(&[thin, may.clone()]);
             let mut pass = UnreadPass::default();
             let mut errors = Vec::new();
             let v = geo.verts[0].0;
@@ -14534,7 +14720,7 @@ mod tests {
                 &mut errors,
                 |out| out.push(escalation("pm_census_vf_residual")),
             );
-            assert_eq!(errors, vec![unread_finding(may)], "{first:?} first");
+            assert_eq!(errors, vec![unread_finding(&may)], "{first:?} first");
         }
     }
 

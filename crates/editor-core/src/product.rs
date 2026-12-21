@@ -1923,21 +1923,8 @@ fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     coincidences.extend(crate::checks::at_rest::copy_rows(
         &aggregate, &names, &copies, flush.rows,
     ));
-    // A face pair the flush door names is its one finding: the census's
-    // own reading of the same pair (an aligned area it could not read)
-    // says less, as the flush door carries the cause it read.
-    let flushed: std::collections::BTreeSet<[topo::FaceKey; 2]> =
-        flush.findings.iter().filter_map(named_face_pair).collect();
     let mut census = recorded_findings;
-    census.retain(|finding| match *finding {
-        ValidationError::CensusUndecidable {
-            a: topo::EntityId::Face(a),
-            b: topo::EntityId::Face(b),
-            ..
-        } => !flushed.contains(&[a.min(b), a.max(b)]),
-        _ => true,
-    });
-    census.extend(flush.findings);
+    topo::with_flush_findings(&mut census, flush.findings);
     // A meeting inside one arrival a door already decided is that
     // door's (D10 `[assertions]`): a `⊔`'s pieces were censused at its
     // own door, and an instance's copy at its part's. The kernel's
@@ -1973,27 +1960,6 @@ fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
         pieces: None,
         parts: 0,
     })
-}
-
-/// The face pair a finding names as its subject, smaller key first:
-/// an unread pair, or a pair a census arm could not read.
-fn named_face_pair(finding: &ValidationError) -> Option<[topo::FaceKey; 2]> {
-    let [a, b] = match *finding {
-        ValidationError::CensusUndecidable {
-            a: topo::EntityId::Face(a),
-            b: topo::EntityId::Face(b),
-            ..
-        } => [a, b],
-        ValidationError::CensusUnsupported {
-            subject: topo::CensusSubject::FacePair(a, b),
-            ..
-        }
-        | ValidationError::CensusLaneUnsupported {
-            subject: topo::CensusSubject::FacePair(a, b),
-        } => [a, b],
-        _ => return None,
-    };
-    Some([a.min(b), a.max(b)])
 }
 
 /// **The census rows a gather reads**: named off the door's value, or

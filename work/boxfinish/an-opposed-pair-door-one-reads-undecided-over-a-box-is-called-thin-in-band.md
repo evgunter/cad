@@ -4,7 +4,7 @@ kind: issue
 title: An opposed planar pair Door 1 reads undecided over a box is called ThinInBand, though its members overlap by the box's width
 status: open
 opened: 2026-12-20
-priority: P2
+priority: P1
 cost: M
 refs: [an-undecided-same-side-overlap-records-nothing-in-the-aligned-face-pair-arm]
 ---
@@ -34,11 +34,24 @@ In this fixture the two solids are still refused (`blocks` reads the
 other findings), so it is not silent here; nothing shows that holds
 for every body.
 
-**The same reading at its siblings.** `in_band_reading`'s aligned
-branch reads `Ok(false)` as `ThinInBand` on the same premise;
-`drop_shadows`' `near` and `thin_overlap` read a `decide` `Err` as "in
-band", which is what `Err` means at a point scalar and not over a box
-whose enclosure straddles the margin.
+**The review's measurement** (PR 9693's FULL review, claim 7, on main
+and on the PR's head alike): a unit cube and a brick
+`[1 - d, 2 - d] × [¼, ¾]²` at `Sym<Interval>`, `d ∈ [-1e-2, 1e-2]`. The
+census's whole output is one `CensusUndecidable { Face, Face,
+ThinInBand }` ("hides no overlap thicker than the band"), which
+switches arm 2's probe off at the brick's vertices, while members of the
+box sink the brick 1e-2 into the cube: a million bands. A false
+certificate over a box, hence P1. The pin is
+`census::same_side_review_rows::opposed_walls_over_a_box_wider_than_the_band_may_overlap`
+(1e-3 box), `#[ignore]`d red in its `Sym` half until this row closes.
+
+**Its siblings, read and not this defect.** `thin_overlap` reads a
+`decide` `Err` as "not thin", so an aligned pair's reason is
+`MayOverlap`: the conservative side. `drop_shadows`' `near` reads it as
+near, which drops only an escalation an unread pair's finding already
+stands for. `in_band_reading`'s aligned branch reads a decided empty
+area as `ThinInBand` on the same in-band premise as the opposed one, so
+it closes with it.
 
 **What closes it.** Read whether Door 1's undecided coincidence is
 undecided because the margin is in the band or because the box is wide
