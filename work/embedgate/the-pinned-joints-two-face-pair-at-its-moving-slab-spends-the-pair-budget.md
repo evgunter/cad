@@ -14,7 +14,7 @@ refs: [a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate, a
 
 `sweep::all pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one` (`crates/sweep/tests/pinned_corners_at_the_loft_door.rs:188`) lofts a half disc at v-degree 1. Its section 1 is section 0 turned about the apex tangent (`:197`). Main builds it, asking no at-rest question.
 
-On `embedgate/second-order-collapse` (PR 9743), the order-two readings at a collapsed side certify the self pairs of both collapsed faces at depth 0 to 2: `4v1` (high side `u = 1`) and `5v1` (low side `u = 0`, the moving slab's). The loft then refuses `EmbeddingUncertified { Budget { Pairs { max_cell_pairs: 65536 } }, a: 5v1, b: 8v1 }` after 231.5 s (local, gate env, opt 1, `--profile ci`, at that branch's head). That is a two-face pair, which spends the whole cell-pair budget.
+On `embedgate/second-order-collapse` (PR 9743), the order-two readings at a collapsed side certify the self pairs of both collapsed faces at depth 0 to 2: `4v1` (high side `u = 1`) and `5v1` (low side `u = 0`, the moving slab's). The loft then refuses `EmbeddingUncertified { Budget { Pairs { max_cell_pairs: 65536 } }, a: 5v1, b: 8v1 }` after 248.1 s (local, gate env, opt 1, `--profile ci`, at that branch's head). That is a two-face pair, which spends the whole cell-pair budget.
 
 Not read yet: which face `8v1` is, what `5v1` and `8v1` share (by the shape, the pinned vertex, or an edge leaving it), and which arm splits them. It is plausibly the same class as one of two existing rows, neither confirmed:
 - the full turn's and the sub-arc joint's two-face `Departure` at a pinned vertex (`a-pinned-sub-arc-joint-loft-is-refused-at-rest-on-the-gate`);

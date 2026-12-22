@@ -1573,7 +1573,7 @@ failure-output = "immediate-final"
 # the head of embedgate/second-order-collapse). It stays red, asserting
 # main's build, on
 # work/embedgate/the-pinned-joints-two-face-pair-at-its-moving-slab-spends-the-pair-budget.md:
-#   231.5 s  sweep::all pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one
+#   248.1 s  sweep::all pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one
 default-filter = """
 not (
   (binary_id(sweep::all) & test(=pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one)) |
