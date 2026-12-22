@@ -8814,14 +8814,14 @@ mod a_pairs_flush_line {
             let [one] = at.as_slice() else {
                 panic!("swap {swap}: one vertex at the crossing: {at:?}");
             };
-            read.push(one.clone());
+            runs.push(one.clone());
         }
         assert_eq!(
-            read[0], read[1],
+            runs[0], runs[1],
             "trading the edges' names moves the crossing's reading"
         );
         assert_eq!(
-            read[0],
+            runs[0],
             (BTreeSet::from([*x, *y]), BTreeSet::from([up])),
             "the crossing cites both edges and enters along the one running up"
         );
