@@ -1450,6 +1450,10 @@ impl KeyWriter {
                         self.f64(pole.at());
                     }
                 }
+                // The ends a net on a cone reads on the apex: its azimuth
+                // there is the end span's reduced radial's.
+                let apex = image.apex();
+                self.u8(u8::from(apex.start) | (u8::from(apex.end) << 1));
             }
         }
     }
@@ -1971,6 +1975,73 @@ mod tests {
             w.0
         };
         assert_ne!(key(&leaving), key(&arriving), "the key reads the pole end");
+    }
+
+    /// **The key reads a projected image's apex ends.** A net of two spans
+    /// on a cone leaving its apex, imaged with its start stated on the apex and
+    /// with both ends stated: one carrier, one partition and one deck, the
+    /// images differing only in the ends they read on the apex (the second
+    /// reads its last span's azimuth off that span's reduced radial). The
+    /// key tells them apart (red if the key drops the apex ends).
+    #[test]
+    fn the_key_reads_a_projected_images_apex_ends() {
+        let (s, c) = 0.5_f64.atan().sin_cos();
+        let k = core::f64::consts::FRAC_1_SQRT_2;
+        let net = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+                .unwrap(),
+            // `t·((1 − t²)·sin α, 2t·sin α, (1 + t²)·cos α)`, its radial
+            // part turned by `−π/4` so every piece reads one branch.
+            vec![
+                Point3::origin(),
+                Point3::new(k * s / 3.0, -k * s / 3.0, c / 3.0),
+                Point3::new(4.0 * k * s / 3.0, 0.0, 2.0 * c / 3.0),
+                Point3::new(2.0 * k * s, 2.0 * k * s, 2.0 * c),
+            ],
+            vec![1.0; 4],
+        )
+        .unwrap()
+        .refine_knots(&[0.5])
+        .unwrap();
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(net));
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(0.5_f64.atan()),
+        };
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let image = |end| {
+            let ends = geom_brep::SingularEnds { start: true, end };
+            geom_brep::chart_pcurve_over_ends(&carrier, 0.0, 1.0, ends, &cone, band).unwrap()
+        };
+        let (leaving, both) = (image(false), image(true));
+        let stated = |p: &Pcurve<f64>| p.projected().map(|i| i.apex());
+        assert_eq!(
+            stated(&leaving),
+            Some(geom_brep::SingularEnds {
+                start: true,
+                end: false
+            })
+        );
+        assert_eq!(
+            stated(&both),
+            Some(geom_brep::SingularEnds {
+                start: true,
+                end: true
+            })
+        );
+        let (a, b) = (
+            leaving.projected().expect("projected"),
+            both.projected().expect("projected"),
+        );
+        assert_eq!(a.breaks(), b.breaks(), "one partition");
+        assert_eq!(a.azimuth(), b.azimuth(), "one set of branch centres");
+        assert_eq!(a.deck(), b.deck(), "one deck");
+        let key = |p: &Pcurve<f64>| {
+            let mut w = KeyWriter::default();
+            w.pcurve(p);
+            w.0
+        };
+        assert_ne!(key(&leaving), key(&both), "the key reads the apex ends");
     }
 
     /// **The key reads every scalar the surface walk yields.** Each

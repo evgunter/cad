@@ -101,23 +101,25 @@ fn pad_ceiling(tol: Tol) -> f64 {
     if tol.eps() >= 1e-6 { 5e-6 } else { 1e-6 }
 }
 
-/// The pad a body may carry whatever its volume: `2·ε` over a square
-/// metre. A small body's pad does not shrink with its volume: the
+/// The pad a body through the apex may carry whatever its volume, read
+/// by the apex rows alone ([`through_the_apex_builds`]): `2·ε` over a
+/// square metre. A small body's pad does not shrink with its volume: the
 /// intersections through the apex below, `2.4e-5` to `9.2e-5` m³, carry
 /// `1.1e-10` to `1.7e-10` at ε 1e-9 (`7e-6` of the smallest), the same
-/// pad their unions carry.
-fn pad_floor(tol: Tol) -> f64 {
+/// pad their unions carry. Every other row's bodies are held to
+/// [`pad_ceiling`] alone (a floor of zero).
+fn apex_pad_floor(tol: Tol) -> f64 {
     2.0 * tol.eps()
 }
 
 /// A body's measured volume and pad, the pad within [`pad_ceiling`] of
-/// its volume and [`pad_floor`].
-fn volume(body: &AtRestBody<f64>, tol: Tol) -> (f64, f64) {
+/// its volume and `floor` (zero but on the apex rows, [`apex_pad_floor`]).
+fn volume(body: &AtRestBody<f64>, tol: Tol, floor: f64) -> (f64, f64) {
     let m = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
         .unwrap_or_else(|e| panic!("the body does not measure: {e:?}"))
         .enclosure;
     assert!(
-        m.volume_pad <= pad_ceiling(tol) * m.volume.abs() + pad_floor(tol),
+        m.volume_pad <= pad_ceiling(tol) * m.volume.abs() + floor,
         "the volume {} carries a pad {} past its ceiling",
         m.volume,
         m.volume_pad
@@ -133,13 +135,14 @@ fn outcome(
     label: &str,
     got: Result<topo::BooleanResult<f64>, topo::BooleanError>,
     tol: Tol,
+    floor: f64,
 ) -> (Option<(f64, f64)>, String) {
     match got {
         Ok(got) => (
             Some(got.body().map_or((0.0, 0.0), |b| {
                 topo::validate_geometric(&b.body, tol)
                     .unwrap_or_else(|e| panic!("{label}: the built body is invalid: {e:?}"));
-                volume(&b.body, tol)
+                volume(&b.body, tol, floor)
             })),
             "built".to_owned(),
         ),
@@ -157,17 +160,18 @@ fn outcome(
 
 /// Every op in both orders of `k` and `other`, each run's outcome against
 /// `pinned` (∪, ∩, ∖ with the cone first, then with the other first), the
-/// volumes closed where an order builds, `∩` a part of each.
+/// volumes closed where an order builds, `∩` a part of each, each result's
+/// pad within its ceiling and `floor` ([`volume`]).
 fn every_order(
     what: &str,
     (k, other): (&AtRestBody<f64>, &AtRestBody<f64>),
     v_other: f64,
     pinned: [&str; 6],
-    tol: Tol,
+    (tol, floor): (Tol, f64),
 ) {
     let v_cone = 2.0 * PI / 3.0;
-    let (vk, pk) = volume(k, tol);
-    let (vo, po) = volume(other, tol);
+    let (vk, pk) = volume(k, tol, 0.0);
+    let (vo, po) = volume(other, tol, 0.0);
     assert!(
         (vk - v_cone).abs() <= pk + 1e-9 && (vo - v_other).abs() <= po + 1e-9,
         "{what}: the operands measure as their closed forms: {vk} ± {pk}, {vo} ± {po}"
@@ -177,16 +181,23 @@ fn every_order(
         ("the cone first", k, other, vk, pk),
         ("the other first", other, k, vo, po),
     ] {
-        let (u, ou) = outcome(&format!("{what}, {name}: ∪"), topo::union(a, b, tol), tol);
+        let (u, ou) = outcome(
+            &format!("{what}, {name}: ∪"),
+            topo::union(a, b, tol),
+            tol,
+            floor,
+        );
         let (i, oi) = outcome(
             &format!("{what}, {name}: ∩"),
             topo::intersect(a, b, tol),
             tol,
+            floor,
         );
         let (d, od) = outcome(
             &format!("{what}, {name}: ∖"),
             topo::subtract(a, b, tol),
             tol,
+            floor,
         );
         got.extend([ou, oi, od]);
         let (Some((vu, pu)), Some((vi, pi)), Some((vd, pd))) = (u, i, d) else {
@@ -228,7 +239,7 @@ fn a_cone_and_a_ball_off_its_axis_build_in_every_order() {
         (&k, &ball),
         4.0 * PI * 0.4f64.powi(3) / 3.0,
         PINNED,
-        tol,
+        (tol, 0.0),
     );
     // The ball's part of the cone, slice by slice across the cone's axis:
     // the ball's slice a disc about a centre `0.9` off the axis at height
@@ -262,7 +273,7 @@ fn a_cone_and_a_ball_off_its_axis_build_in_every_order() {
                 "{name}, {op}: the certificate"
             );
             if op == "∩" {
-                let (v, pad) = volume(&out.body, tol);
+                let (v, pad) = volume(&out.body, tol, 0.0);
                 println!(
                     "[oracle] {name}: |K ∩ ball| = {v} ± {pad:e}, slices {want} ± {error:e}, off {:e}",
                     v - want
@@ -284,7 +295,7 @@ fn two_cones_in_general_pose_build_in_every_order() {
         (&cone(Affine3::identity(), tol), &crossing_cone(tol)),
         2.0 * PI / 3.0,
         PINNED,
-        tol,
+        (tol, 0.0),
     );
 }
 
@@ -330,7 +341,7 @@ fn a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
                     "{label}: the cone's seam pierces the ball's face"
                 ),
                 other => {
-                    let (_, shown) = outcome(&label, other, tol);
+                    let (_, shown) = outcome(&label, other, tol, 0.0);
                     panic!("{label}: {shown}, not the cone's pierce of the ball's face");
                 }
             }
@@ -420,7 +431,10 @@ type ApexPose = (
 /// silent at every rung, so the join refuses the minted edge's
 /// description, before any pcurve is minted
 /// (`work/sectcone/a-mirrored-ball-on-the-moved-cones-apex-mints-an-edge-whose-tube-probe-is-silent-at-1e-12.md`);
-/// the other order builds.
+/// the other order builds. The same three runs refuse the same way with
+/// the cone's stated apex ends switched off, main's reading before the
+/// apex image (measured by PR 9745's review), so the wall is not the
+/// image's.
 const TUBE_SILENT: &str = "Join(BooleanJoin(Euler(DescriptionUncertified { edge: Minted, error: \
     AnalyticRung3(Tube(ProbeSilent { rungs: 20, refused: 20 })) })))";
 
@@ -448,7 +462,7 @@ fn apex_pins(what: &str, tol: Tol) -> [&'static str; 6] {
 fn through_the_apex_builds(poses: &[ApexPose], tol: Tol) {
     for (what, k, other, v_other, oracle) in poses {
         let pins = apex_pins(what, tol);
-        every_order(what, (k, other), *v_other, pins, tol);
+        every_order(what, (k, other), *v_other, pins, (tol, apex_pad_floor(tol)));
         let Some((want, error)) = *oracle else {
             continue;
         };
@@ -464,7 +478,7 @@ fn through_the_apex_builds(poses: &[ApexPose], tol: Tol) {
             let out = r
                 .body()
                 .unwrap_or_else(|| panic!("{what}, {name}: ∩ is a body"));
-            let (v, pad) = volume(&out.body, tol);
+            let (v, pad) = volume(&out.body, tol, apex_pad_floor(tol));
             println!(
                 "[oracle] {what}, {name}: |∩| = {v} ± {pad:e}, the slices {want} ± {error:e}, \
                  off {:e}",
@@ -632,7 +646,7 @@ fn a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order()
                 Err(topo::BooleanError::Escalated { diag, .. })
                     if diag.predicate == Some("ruling_branch_cut_straddle") => {}
                 other => {
-                    let (_, shown) = outcome(&label, other, tol);
+                    let (_, shown) = outcome(&label, other, tol, 0.0);
                     panic!("{label}: {shown}, not the ruling's straddle read in band");
                 }
             }
@@ -695,7 +709,7 @@ fn a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in
                         ),
                         Err(topo::BooleanError::CurvedPierceUnsupported { .. }) if !sphere => {}
                         other => {
-                            let (_, shown) = outcome(&label, other, tol);
+                            let (_, shown) = outcome(&label, other, tol, 0.0);
                             panic!("{label}: {shown}, not the typed refusal");
                         }
                     }

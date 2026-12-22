@@ -4017,7 +4017,7 @@ pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::Cer
         v_off: cross(image.v_off),
         v_sign: cross(image.v_sign),
         pole: None,
-        apex: image.apex,
+        apex: projected::ApexEnds::of(&lifted_net, image.apex.stated),
     };
     let (lower, uncertified) = (certified_lower, uncertified_over);
     let knots = image.breaks.knots();
@@ -4035,7 +4035,7 @@ pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::Cer
                 _ => f64::INFINITY,
             };
             PieceHull {
-                x_lo: lower(lifted.sector_margin(&fb), ok),
+                x_lo: lower(fb.x.0, ok),
                 tube_lo,
             }
         })
@@ -9204,11 +9204,12 @@ fn placement_terms<T: Decide>(
         return Ok((T::zero(), T::zero()));
     }
     let (arm_u, arm_v) = chart_sup_arms_at(surface, &stored.chart_box(t0, t1));
-    // A row read off a pole end or an apex end is placed against the
-    // image derived off those same ends.
+    // A row read off a pole end is placed against the image derived off
+    // that same end, at the parameter the row stores, and a row read off
+    // apex ends against the image derived off those same ends.
     let ends = match stored {
-        Pcurve::Projected(image) => image.stated_ends(),
-        _ => SingularEnds::default(),
+        Pcurve::Projected(image) => image.ends_read(),
+        _ => projected::EndsRead::Stated(SingularEnds::default()),
     };
     let derived = chart_image(carrier, Some((t0, t1)), ends, surface, band)?;
     let at = stored.eval(t0);
@@ -12357,7 +12358,13 @@ pub fn chart_pcurve<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<Pcurve<T>, PcurveCertifyError> {
-    chart_image(carrier, None, SingularEnds::default(), surface, band)
+    chart_image(
+        carrier,
+        None,
+        projected::EndsRead::Stated(SingularEnds::default()),
+        surface,
+        band,
+    )
 }
 
 /// [`chart_pcurve`] for an edge over `[t0, t1]`: the same image for
@@ -12379,7 +12386,7 @@ pub fn chart_pcurve_over<T: Decide>(
     chart_image(
         carrier,
         Some((t0, t1)),
-        SingularEnds::default(),
+        projected::EndsRead::Stated(SingularEnds::default()),
         surface,
         band,
     )
@@ -12405,13 +12412,19 @@ pub fn chart_pcurve_over_ends<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<Pcurve<T>, PcurveCertifyError> {
-    chart_image(carrier, Some((t0, t1)), ends, surface, band)
+    chart_image(
+        carrier,
+        Some((t0, t1)),
+        projected::EndsRead::Stated(ends),
+        surface,
+        band,
+    )
 }
 
 fn chart_image<T: Decide>(
     carrier: &Curve3<T>,
     span: Option<(T, T)>,
-    ends: SingularEnds,
+    ends: projected::EndsRead<T>,
     surface: &Surface<T>,
     band: Band,
 ) -> Result<Pcurve<T>, PcurveCertifyError> {

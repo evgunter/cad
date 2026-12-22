@@ -20,8 +20,11 @@
 //!
 //! Mutants, by hand (each named on the row it turns red): the azimuth
 //! read off the carrier's own radial at an apex end, the apex part read
-//! as any part, and the levers and the sector decided on their own
-//! scale rather than over the part's reach.
+//! as any part, the levers and the sector decided in metres against the
+//! band rather than by their sign, a two-span net's shared knot read as a
+//! span that is both, the apex part's whole bound zeroed, the rate box's
+//! apex guard dropped, and the apex cuts let collapse onto the span's
+//! end.
 
 use geom_core::{Bounds, Interval};
 
@@ -82,6 +85,30 @@ fn bezier(a: &[f64]) -> Vec<f64> {
 /// its apex ends: to `10⁻⁶` at scale `0.7`, to `10⁻³` on a carrier inside
 /// the band's few thousand zeros of the apex ([`cases`]).
 fn carrier(surface: &Surface<f64>, ends: Ends, sigma: f64, phi: f64, c: f64) -> Curve3<f64> {
+    let graded = [
+        1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9,
+    ];
+    let first = if c < 0.1 { 1e-3 } else { 1e-6 };
+    let graded: Vec<f64> = graded.into_iter().filter(|&k| k >= first).collect();
+    let mut add = graded.clone();
+    add.extend(graded.iter().rev().map(|k| 1.0 - k).filter(|k| *k > 0.9));
+    add.sort_by(f64::total_cmp);
+    add.dedup();
+    net_on(surface, ends, (sigma, phi, c), &add, (1.0, 0.0))
+}
+
+/// The carrier (module docs) on `surface`'s nappe `sigma`, radial part
+/// turned by `phi`, scale `c`, as one Bézier span on the knot domain
+/// `[shift, shift + 1]`, its `i`-th weight `λⁱ` (a rational net whose
+/// points are the polynomial's reparametrized: the same curve, on the
+/// cone exactly in ℝ), refined at `shift` plus each of `add`.
+fn net_on(
+    surface: &Surface<f64>,
+    ends: Ends,
+    (sigma, phi, c): (f64, f64, f64),
+    add: &[f64],
+    (lambda, shift): (f64, f64),
+) -> Curve3<f64> {
     let Surface::Cone { half_angle, .. } = *surface else {
         unreachable!("the rows' chart is a cone")
     };
@@ -124,26 +151,20 @@ fn carrier(surface: &Surface<f64>, ends: Ends, sigma: f64, phi: f64, c: f64) -> 
         Ends::Arriving => *points.last_mut().unwrap() = o,
     }
     let degree = points.len() - 1;
-    let knots: Vec<f64> = [0.0]
+    let knots: Vec<f64> = [shift]
         .repeat(degree + 1)
         .into_iter()
-        .chain([1.0].repeat(degree + 1))
+        .chain([shift + 1.0].repeat(degree + 1))
         .collect();
-    let net = NurbsCurve3::new(
-        KnotVector::clamped(knots, degree).unwrap(),
-        points.clone(),
-        vec![1.0; points.len()],
-    )
-    .unwrap();
-    let graded = [
-        1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9,
-    ];
-    let first = if c < 0.1 { 1e-3 } else { 1e-6 };
-    let graded: Vec<f64> = graded.into_iter().filter(|&k| k >= first).collect();
-    let mut add = graded.clone();
-    add.extend(graded.iter().rev().map(|k| 1.0 - k).filter(|k| *k > 0.9));
-    add.sort_by(f64::total_cmp);
-    add.dedup();
+    let weights: Vec<f64> = (0..points.len())
+        .map(|i| lambda.powi(i32::try_from(i).unwrap()))
+        .collect();
+    let net =
+        NurbsCurve3::new(KnotVector::clamped(knots, degree).unwrap(), points, weights).unwrap();
+    if add.is_empty() {
+        return Curve3::Nurbs(Arc::new(net));
+    }
+    let add: Vec<f64> = add.iter().map(|k| shift + k).collect();
     Curve3::Nurbs(Arc::new(net.refine_knots(&add).unwrap()))
 }
 
@@ -178,9 +199,9 @@ fn cases() -> Vec<(String, Curve3<f64>, Surface<f64>, Ends)> {
     out
 }
 
-/// The image of `carrier` over its domain with `ends` stated, and its
-/// certificate's envelope, at the scalar `T`, read through `lane` (the
-/// fitted door at `T`, `Some(FittedLane::certified())`).
+/// The image of `carrier` over its domain `[0, 1]` with `ends` stated,
+/// and its certificate's envelope, at the scalar `T`, read through `lane`
+/// (the fitted door at `T`, `Some(FittedLane::certified())`).
 fn certified<T: Decide>(
     carrier: &Curve3<f64>,
     surface: &Surface<f64>,
@@ -188,11 +209,23 @@ fn certified<T: Decide>(
     at: impl Fn(f64) -> T + Copy,
     lane: Option<impl crate::FittedLaneOf<T>>,
 ) -> Result<(ProjectedImage<T>, PcurveCache<T>), PcurveCertifyError> {
+    certified_over(carrier, surface, ends, (0.0, 1.0), at, lane)
+}
+
+/// [`certified`] over the domain `[a, b]`.
+fn certified_over<T: Decide>(
+    carrier: &Curve3<f64>,
+    surface: &Surface<f64>,
+    ends: SingularEnds,
+    (a, b): (f64, f64),
+    at: impl Fn(f64) -> T + Copy,
+    lane: Option<impl crate::FittedLaneOf<T>>,
+) -> Result<(ProjectedImage<T>, PcurveCache<T>), PcurveCertifyError> {
     let (c, s) = (
         carrier.fixture_at(geom_core::lift::Stated(at)),
         surface.fixture_at(geom_core::lift::Stated(&at)),
     );
-    let (t0, t1) = (at(0.0), at(1.0));
+    let (t0, t1) = (at(a), at(b));
     let Pcurve::Projected(image) = chart_pcurve_over_ends(&c, t0, t1, ends, &s, band())? else {
         panic!("a net's image on a cone is the projected one")
     };
@@ -209,8 +242,8 @@ fn certified<T: Decide>(
 /// the band of the apex. Red under each mutant of the module docs: the
 /// azimuth read off the carrier's own radial at an apex end (the
 /// derivation refuses the end piece's sector), the apex part read as any
-/// part (its lever refuses), and the levers or the sector decided on
-/// their own scale (the parts by the apex refuse in band).
+/// part (its lever refuses), and the levers or the sector decided in
+/// metres against the band (the parts by the apex refuse in band).
 #[test]
 fn a_net_ending_at_a_cones_apex_certifies_at_every_scalar() {
     for (name, c, s, ends) in cases() {
@@ -389,8 +422,9 @@ fn the_pole_term_bounds_the_azimuths_move_off_the_carriers_radial() {
         unreachable!("the image's carrier is a net")
     };
     let pole =
-        projected::apex_pole_for_rows(&image, stored, &hull, (at(0.0), at(1.0)), &twin, band())
+        projected::apex_read_for_rows(&image, stored, &hull, (at(0.0), at(1.0)), &twin, band())
             .unwrap()
+            .pole
             .hi();
     let Surface::Cone { half_angle, .. } = s else {
         unreachable!("the rows' chart is a cone")
@@ -414,4 +448,255 @@ fn the_pole_term_bounds_the_azimuths_move_off_the_carriers_radial() {
         pole >= most,
         "the pole term {pole:e} bounds the sampled move {most:e}"
     );
+}
+
+/// **A two-span net with both ends on the apex reads each span at its
+/// shared knot.** The carrier with both ends on the apex refined at one
+/// knot (`0.5` or `0.25`), polynomial and rational (weights `3ⁱ`), on a
+/// cone at rest and turned off every axis with its apex moved: its first
+/// span leaves the apex and its last arrives, so the knot they share is
+/// the far end of each, where `G` points along the carrier's own radial
+/// (`ApexEnds::of`). The image certifies at `f64` and at `Interval`, its
+/// azimuth is continuous through the knot, and sampled densely there and
+/// toward both ends `S(P)` stays within the envelope of `C`. Red under
+/// the reading the PR 9745 review found (mutant `two-span-both`: a point
+/// at the shared knot read on the first span as a span that is both,
+/// which moves `u` there by about `0.2` and the image's point `2e-2` off
+/// the carrier, refused by the certificate's sampled residual).
+#[test]
+fn a_two_span_net_with_both_ends_on_the_apex_reads_each_span_at_its_shared_knot() {
+    for oblique in [false, true] {
+        for knot in [0.5, 0.25] {
+            for lambda in [1.0, 3.0] {
+                let s = cone(0.5_f64.atan(), oblique);
+                let c = net_on(&s, Ends::Both, (1.0, 0.4, 0.7), &[knot], (lambda, 0.0));
+                let name = format!("knot {knot}, λ {lambda}, oblique {oblique}");
+                let stated = Ends::Both.stated();
+                let (image, cert) = certified(
+                    &c,
+                    &s,
+                    stated,
+                    |x| x,
+                    Some(crate::FittedLane::<f64>::certified()),
+                )
+                .unwrap_or_else(|e| panic!("{name}: certifies at f64, got {e:?}"));
+                certified(
+                    &c,
+                    &s,
+                    stated,
+                    Interval::from_f64,
+                    Some(crate::FittedLane::<Interval>::certified()),
+                )
+                .unwrap_or_else(|e| panic!("{name}: certifies at Interval, got {e:?}"));
+                let envelope = cert.certificate().limbs().1;
+                let pcurve = Pcurve::Projected(Box::new(image));
+                let u = |t: f64| pcurve.eval(t).x;
+                for h in [1e-9, 1e-6] {
+                    assert!(
+                        (u(knot - h) - u(knot)).abs() < 1e-5
+                            && (u(knot + h) - u(knot)).abs() < 1e-5,
+                        "{name}: u is continuous through the knot: {} {} {}",
+                        u(knot - h),
+                        u(knot),
+                        u(knot + h)
+                    );
+                }
+                let mut ts: Vec<f64> = (0..=200).map(|i| f64::from(i) / 200.0).collect();
+                for k in 1..=40 {
+                    let h = 0.5_f64.powi(k);
+                    ts.extend([h, 1.0 - h, knot - h, knot + h]);
+                }
+                ts.retain(|t| (0.0..=1.0).contains(t));
+                for t in ts {
+                    let q = pcurve.eval(t);
+                    let miss = s.eval(q.x, q.y).distance(c.eval(t));
+                    assert!(
+                        miss <= envelope,
+                        "{name} at t = {t}: S(P) is {miss:e} off C, past the envelope {envelope:e}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// **The apex part's whole bound holds the part's sampled miss.** The
+/// leaving net of the pole term's row, its apex control moved off the
+/// apex by a tenth of the band's zero, first along the cone's radial and
+/// then along its axis: the net stands off the cone at the apex part by
+/// about that, and the bound `apex_reading` charges the apex part alone
+/// (`|v_P| + |ξ̂|`, its reach off its controls) is at least `|S(P) − C|`
+/// sampled over the part, toward the apex geometrically (red if that
+/// bound is zeroed: every other part's terms bound every certifying
+/// carrier's miss, so no envelope row sees it, PR 9745's review).
+#[test]
+fn the_apex_parts_whole_bound_holds_its_sampled_miss() {
+    let s = cone(0.5_f64.atan(), true);
+    let at = Interval::from_f64;
+    let si = s.fixture_at(geom_core::lift::Stated(&at));
+    let base = carrier(&s, Ends::Leaving, 1.0, 0.4, 0.7);
+    let Curve3::Nurbs(net) = &base else {
+        unreachable!("the carrier is a net")
+    };
+    let (o, e) = projected::chart_frame(&s).unwrap();
+    let delta = 0.1 * band().zero();
+    for (along, off) in [("the radial", e[0]), ("the axis", e[2])] {
+        let mut points = net.control().to_vec();
+        points[0] = o + off * delta;
+        let moved =
+            NurbsCurve3::new(net.knot_values().clone(), points, net.weights().to_vec()).unwrap();
+        let c = Curve3::Nurbs(Arc::new(moved));
+        let ci = c.fixture_at(geom_core::lift::Stated(at));
+        let stated = Ends::Leaving.stated();
+        let Pcurve::Projected(image) =
+            chart_pcurve_over_ends(&ci, at(0.0), at(1.0), stated, &si, band()).unwrap()
+        else {
+            panic!("a net's image on a cone is the projected one")
+        };
+        let twin = orthonormal_chart(&si);
+        let (ot, et) = projected::chart_frame(&twin).unwrap();
+        let Curve3::Nurbs(cn) = &ci else {
+            unreachable!("the carrier is a net")
+        };
+        let twin_net = projected::framed_net(cn, ot, &et);
+        let hull = projected_hull_lane(
+            &image,
+            &twin_net,
+            &twin,
+            Parts::Each(projected::INCIDENCE_CUTS),
+            &projected::apex_cuts_for_rows(&image, &twin_net, band()),
+        )
+        .unwrap();
+        let FramedCarrier::Net(stored) = image.carrier() else {
+            unreachable!("the image's carrier is a net")
+        };
+        let bound =
+            projected::apex_read_for_rows(&image, stored, &hull, (at(0.0), at(1.0)), &twin, band())
+                .unwrap_or_else(|e| panic!("{along}: the apex reading reads, got {e:?}"))
+                .apex_part
+                .hi();
+        let end = hull
+            .spans
+            .iter()
+            .find(|part| part.range.0 <= 0.0)
+            .unwrap()
+            .range
+            .1;
+        let pcurve = Pcurve::Projected(image);
+        let mut most = 0.0_f64;
+        for k in 0..=200 {
+            let t = end * 0.5_f64.powf(f64::from(k) / 8.0);
+            let q = pcurve.eval(at(t));
+            let (u, v) = (0.5 * (q.x.lo() + q.x.hi()), 0.5 * (q.y.lo() + q.y.hi()));
+            most = most.max(s.eval(u, v).distance(c.eval(t)));
+        }
+        assert!(
+            most > 0.1 * delta,
+            "{along}: the miss is there to bound: {most:e}"
+        );
+        assert!(
+            bound >= most,
+            "{along}: the apex part's bound {bound:e} holds its sampled miss {most:e}"
+        );
+    }
+}
+
+/// **An apex image's rate box refuses through the singular set over
+/// every span**, the end span's parts off the apex included: there the
+/// image reads its azimuth off `G`, and the rate box reads the carrier's
+/// own radial, so it names no box of the image's rate
+/// (`ProjectedImage::rate_box`; the speed bound that would read `G` is
+/// filed, `an-apex-images-rate-and-speed-bounds-refuse-through-the-singular-set`).
+/// Red if the guard goes: a span off the apex then returns the carrier
+/// radial's box (PR 9745's review).
+#[test]
+fn an_apex_images_rate_box_refuses_through_the_singular_set_over_every_span() {
+    for oblique in [false, true] {
+        let s = cone(0.5_f64.atan(), oblique);
+        for ends in [Ends::Leaving, Ends::Both] {
+            let c = carrier(&s, ends, 1.0, 0.4, 0.7);
+            let Pcurve::Projected(image) =
+                chart_pcurve_over_ends(&c, 0.0, 1.0, ends.stated(), &s, band()).unwrap()
+            else {
+                panic!("a net's image on a cone is the projected one")
+            };
+            let pcurve = Pcurve::Projected(image);
+            for (a, b) in [(0.0, 1e-7), (1e-7, 2e-7), (0.2, 0.3), (0.0, 1.0)] {
+                assert!(
+                    matches!(
+                        pcurve.rate_box(a, b),
+                        Err(crate::NoSpeedBound::ThroughSingularSet)
+                    ),
+                    "{ends:?}, oblique {oblique}, [{a:e}, {b:e}]: refuses through the singular set, \
+                     got {:?}",
+                    pcurve.rate_box(a, b)
+                );
+            }
+        }
+    }
+}
+
+/// **On a knot domain far from zero the apex cuts stay distinct, and the
+/// part they leave refuses typed.** The leaving net on the domain
+/// `[10⁹, 10⁹ + 1]` (whose knots' resolution is `1.2e-7`), at a scale of
+/// `300`: the schedule's halvings reach that resolution long before the
+/// apex part's reach falls under its share of the band's zero, so the
+/// cuts end where the next would not fall strictly inside the span, each
+/// strictly inside it and each nearer the apex; the apex part keeps a reach past the
+/// band at every ε, and check 4 refuses at its incidence term, never
+/// certifying (`projected::apex_cuts`; the reading relative to the span's
+/// start is filed,
+/// `an-apex-end-span-on-a-knot-domain-far-from-zero-cannot-be-graded-under-the-band`).
+#[test]
+fn an_apex_end_far_from_zero_cuts_distinctly_and_refuses_at_the_apex_parts_incidence() {
+    let shift = 1e9;
+    for oblique in [false, true] {
+        let s = cone(0.5_f64.atan(), oblique);
+        let c = net_on(&s, Ends::Leaving, (1.0, 0.4, 300.0), &[0.5], (1.0, shift));
+        let stated = Ends::Leaving.stated();
+        let Pcurve::Projected(image) =
+            chart_pcurve_over_ends(&c, shift, shift + 1.0, stated, &s, band()).unwrap()
+        else {
+            panic!("a net's image on a cone is the projected one")
+        };
+        let twin = orthonormal_chart(&s);
+        let (ot, et) = projected::chart_frame(&twin).unwrap();
+        let Curve3::Nurbs(cn) = &c else {
+            unreachable!("the carrier is a net")
+        };
+        let twin_net = projected::framed_net(cn, ot, &et);
+        let cuts = projected::apex_cuts_for_rows(&image, &twin_net, band());
+        assert!(!cuts.is_empty(), "oblique {oblique}: the span is graded");
+        let mut last = shift + 0.5;
+        for &cut in &cuts {
+            assert!(
+                shift < cut && cut < last,
+                "oblique {oblique}: the cuts are distinct, toward the apex, inside the span: \
+                 {cuts:?}"
+            );
+            last = cut;
+        }
+        let got = certified_over(
+            &c,
+            &s,
+            stated,
+            (shift, shift + 1.0),
+            |x| x,
+            Some(crate::FittedLane::<f64>::certified()),
+        );
+        assert!(
+            matches!(
+                got,
+                Err(PcurveCertifyError::ResidualExceeded {
+                    check: PcurveCheck::EnvelopeTerm(EnvelopeTerm::Incidence),
+                    ..
+                } | PcurveCertifyError::Escalated {
+                    check: PcurveCheck::EnvelopeTerm(EnvelopeTerm::Incidence),
+                    ..
+                })
+            ),
+            "oblique {oblique}: refuses at the apex part's incidence, got {:?}",
+            got.map(|(_, cert)| cert.certificate().limbs().1)
+        );
+    }
 }

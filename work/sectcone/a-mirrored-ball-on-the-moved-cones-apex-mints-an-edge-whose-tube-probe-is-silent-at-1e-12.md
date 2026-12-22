@@ -19,7 +19,7 @@ Filed by `sectcone/apex-arc-chart` (PR 9745), 2026-12-22, from its hosted probe 
 
 and the ball-first order builds all three. At the default ε and at 1e-6 all six build (runs 50932378830, 50932386287), as do the other seven balls through the apex at 1e-12. The refusal is the join's: the minted section edge's analytic rung-3 certificate finds no tube at any of its 20 rungs, before any pcurve of the result is minted, so the cone chart's apex end (PR 9745) is not reached. The row pins it there (`TUBE_SILENT`, `apex_pins`).
 
-Not measured: whether the same pose refuses the same way on main at 1e-12 (on main it stopped later, at the finish, at every ε measured, so this wall was behind that one or arrived with the same mint), which edge of the section it is (the arc through the apex or another), and its tube's margins.
+Measured on main's reading (PR 9745's review, 2026-12-22, probe branch `sectcone/review-9745-r1`, run 50986395220): with the cone's stated apex ends switched off (`reads_singular_ends` answering no spline on a cone, as on main), the same pose with the cone first refuses the identical `TUBE_SILENT` in all three ops at ε 1e-12. The wall is the join's own and does not depend on the apex image. Not measured: which edge of the section it is (the arc through the apex or another), and its tube's margins.
 
 ## Done when
 
