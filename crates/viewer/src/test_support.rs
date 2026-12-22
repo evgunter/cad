@@ -876,8 +876,9 @@ pub fn square_vertices() -> Vec<[f64; 2]> {
     vec![[0.0, 0.0], [0.01, 0.0], [0.01, 0.01], [0.0, 0.01]]
 }
 
-/// **An unfinished chain whose provisional close is refused on its
-/// geometry**, and what the preview draws of it and says.
+/// **An unfinished chain whose last leg lands where the close back to
+/// its start is refused on its geometry**, and what the preview draws
+/// of it and says.
 #[cfg(test)]
 pub struct RefusedClose {
     /// The chain, every step of which replays.
@@ -886,6 +887,8 @@ pub struct RefusedClose {
     pub vertices: Vec<[f64; 2]>,
     /// Whether the author's own last leg closes the drawn loop.
     pub closes: bool,
+    /// Where the drawing ends, and the way the chain goes on there.
+    pub tip: ([f64; 2], [f64; 2]),
     /// The kind of the close's refusal the chain says; `None` where it
     /// says the end-of-program refusal, its last leg being the close in
     /// all but spelling.
@@ -895,32 +898,25 @@ pub struct RefusedClose {
 /// **Every shape of close refused on its geometry**, from `(0, 0)`: a
 /// last leg onto the start point, whose close would have no length,
 /// after an entry that opens with `at` (a triangle and a square) and
-/// after one that opens with a direction; and a pending `fillet` and
-/// `arc_fillet` whose arrival the close would bind, finding no corner,
-/// drawn as the legs before them.
+/// after one that opens with a direction; and a last leg with the start
+/// behind it on its own line, whose close would run back along it.
 #[cfg(test)]
 pub fn geometry_refused_closes() -> Vec<RefusedClose> {
-    let legs_then = |tail: Step<f64>| {
-        let mut steps = two_legs(0.0, 0.0);
-        steps.extend([tail, Step::At(Point2::new(-0.005, 0.02))]);
-        steps
+    let onto_the_start = |steps, vertices| RefusedClose {
+        steps,
+        vertices,
+        closes: true,
+        tip: ([0.0, 0.0], [1.0, 0.0]),
+        said: None,
     };
-    let two = || vec![[0.0, 0.0], [0.01, 0.0], [0.01, 0.01]];
     vec![
-        RefusedClose {
-            steps: [two_legs(0.0, 0.0), vec![line_to(0.0, 0.0)]].concat(),
-            vertices: two(),
-            closes: true,
-            said: None,
-        },
-        RefusedClose {
-            steps: square_onto_the_start(),
-            vertices: square_vertices(),
-            closes: true,
-            said: None,
-        },
-        RefusedClose {
-            steps: vec![
+        onto_the_start(
+            [two_legs(0.0, 0.0), vec![line_to(0.0, 0.0)]].concat(),
+            vec![[0.0, 0.0], [0.01, 0.0], [0.01, 0.01]],
+        ),
+        onto_the_start(square_onto_the_start(), square_vertices()),
+        onto_the_start(
+            vec![
                 Step::Angle(0.0),
                 Step::At(Point2::new(0.0, 0.0)),
                 Step::Line(0.01),
@@ -928,24 +924,19 @@ pub fn geometry_refused_closes() -> Vec<RefusedClose> {
                 line_to(0.0, 0.01),
                 line_to(0.0, 0.0),
             ],
-            vertices: square_vertices(),
-            closes: true,
-            said: None,
-        },
+            square_vertices(),
+        ),
         RefusedClose {
-            steps: legs_then(Step::Fillet { radius: 0.002 }),
-            vertices: two(),
+            steps: vec![
+                Step::At(Point2::new(0.0, 0.0)),
+                line_to(0.005, 0.01),
+                line_to(0.005, 0.0),
+                line_to(0.01, 0.0),
+            ],
+            vertices: vec![[0.0, 0.0], [0.005, 0.01], [0.005, 0.0], [0.01, 0.0]],
             closes: false,
-            said: Some(PathErrorKind::NoCornerOfPair),
-        },
-        RefusedClose {
-            steps: legs_then(crate::sketch::fresh_step_at(
-                Verb::ArcFillet,
-                Some(TipState::DirectedPoint),
-            )),
-            vertices: two(),
-            closes: false,
-            said: Some(PathErrorKind::NoCornerForFillet),
+            tip: ([0.01, 0.0], [1.0, 0.0]),
+            said: Some(PathErrorKind::JunctionCusp),
         },
     ]
 }
@@ -1020,7 +1011,7 @@ pub fn fused_entry_then(last: Step<f64>) -> Vec<Step<f64>> {
 }
 
 /// **Every unclosable tip state** — one an unfinished chain can end on
-/// that no `line_to` leaves, so the provisional close is ill-typed
+/// that no `line_to` leaves, so a close is ill-typed
 /// there — read off the lattice table over the kernel's census of
 /// states (`profile::test_support`). `Closed` refuses `line_to` too,
 /// and is finished.

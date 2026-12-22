@@ -5238,9 +5238,9 @@ mod tests {
         let mut swapped: Vec<Option<Step<f64>>> = filleted_chain().into_iter().map(Some).collect();
         swapped.swap(1, 2);
         vec![
-            // The provisional close refused at its own leg: the tip is on the start.
+            // The close it lacks refused at its own leg: the tip is on the start.
             vec![at, l(0.03, 0.0), l(0.03, 0.02), l(0.0, 0.0)],
-            // ... and at an authored step: a trailing fillet too big for the close.
+            // ... and a trailing fillet, its next side not written, so no close is asked.
             vec![
                 at,
                 l(0.03, 0.0),
@@ -5363,10 +5363,10 @@ mod tests {
     }
 
     /// **the lane's three falsify cases.** A
-    /// chain whose provisional close is refused at its own leg (the tip
-    /// is on the start) builds all its steps; one whose close is
-    /// refused at an authored step (a trailing fillet too big for it)
-    /// builds the steps before it; and in a list refused at step 1
+    /// chain whose close is refused at its own leg (the tip
+    /// is on the start) builds all its steps; so does one ending on a
+    /// fillet whose next side is not written, whatever its radius;
+    /// and in a list refused at step 1
     /// with a blank row past it, a move past the refusal is live while
     /// one that breaks step 0 is greyed.
     #[test]
@@ -5382,9 +5382,8 @@ mod tests {
             Some(4),
             "the preview agrees: unfinished, not refused"
         );
-        // A trailing fillet too big for the provisional close: the close
-        // is refused, and `close.step()` is the close's own leg, capped at
-        // the length, so the fillet counts as built.
+        // A trailing fillet: nothing says how big it may be until the side
+        // after it is written, so it counts as built.
         assert_eq!(sketch::replayable_prefix(&steps(&lists[1]), tol), 4);
         assert_eq!(shown_prefix(&steps(&lists[1]), tol), Some(4));
         eprintln!(
@@ -5581,7 +5580,7 @@ mod tests {
     /// number per frame.** Six rows: per frame, the count of every
     /// replay the move check runs (`sketch::PREFIX_REPLAYS`: the whole
     /// list's, the open replays of the rows before a written one, and
-    /// each spelling of the provisional close), and of tip replays
+    /// each spelling of the close asked), and of tip replays
     /// (`tip_state_at`), while the rows are laid out, while a row's menu
     /// is opened and open, and through a drag.
     #[test]

@@ -60,9 +60,7 @@ use pncad::document::{
     ValuePayload, WrittenLoop, WrittenLoopFault, WrittenLoops, WrittenPlace, resolve_written_loops,
 };
 use pncad::geom_core::{Arc2, Point2, Point3, Tell, Tol, Vec2};
-use pncad::profile::path::prefix::{
-    Closed, Recorded, drawable_prefix_by, replay_provisionally_closed_by,
-};
+use pncad::profile::path::prefix::{Drawn, Recorded, drawable_prefix, provisional_close};
 use pncad::profile::path::program::{FilletConstruction, replay_drawn_recording};
 use pncad::profile::{
     ArcData, ArcMode, ArcSide, ArcSweep, ConstructedLoop, ConstructedProfile, PathErrorKind,
@@ -1097,10 +1095,9 @@ pub fn trace_preview(marks: &pncad::trace::TraceMarks, plane: SketchPlane<f64>) 
 pub struct PreviewLoop {
     /// The flattened polyline, in sketch-plane metres.
     ///
-    /// Only authored legs contribute points. A loop that does not
-    /// close ([`LoopEnd::closes`]) was replayed under a provisional
-    /// closing leg that adds no point of its own, so declining to wrap
-    /// is all it takes to leave it undrawn.
+    /// Only authored legs contribute points: a loop that does not close
+    /// ([`LoopEnd::closes`]) ends at its last leg's end, and a drawing
+    /// of it does not wrap.
     pub points: Vec<[f64; 2]>,
     /// Where in [`PreviewLoop::points`] the loop's OWN vertices sit —
     /// the leg ends, as against the subdivisions a flattened arc adds
@@ -1194,10 +1191,10 @@ pub enum LoopEnd {
     /// no closing verb yet. What is missing is a step nobody has
     /// written.
     ///
-    /// `None` when the whole chain is drawn under the provisional
-    /// close; a cut, over the prefix a refused step would draw
-    /// ([`drawable_prefix_by`]), when the close is refused ([`preview`] says
-    /// which refusal it carries).
+    /// `None` when only the close is missing: the chain ends at a leg
+    /// end the straight close can leave. Otherwise a cut saying what
+    /// else stops it ([`preview`] says which refusal it carries). Either
+    /// way what is drawn is what its steps draw ([`drawable_prefix`]).
     Unfinished(Option<Cut>),
     /// **Refused**: replay refused a step the author wrote, and the cut
     /// names it. What is drawn is the longest prefix before that step
@@ -1211,11 +1208,11 @@ pub enum LoopEnd {
     Refused(Cut),
 }
 
-/// **A chain drawn short of its last step**: the refusal that cut it
-/// there, and how the drawn prefix ends.
+/// **What stops a chain that does not close, or a refused one**: the
+/// refusal, and how the drawn prefix ends.
 #[derive(Clone, Debug)]
 pub struct Cut {
-    /// The refusal that cut the chain short.
+    /// The refusal that stops the chain.
     pub refusal: PreviewError,
     /// Whether the drawn prefix closes by the author's own steps — a
     /// chain that closed and then went on, or whose last drawn leg
@@ -1224,9 +1221,8 @@ pub struct Cut {
 }
 
 impl LoopEnd {
-    /// **Whether the last point joins the first.** Otherwise the loop
-    /// was drawn under a provisional close nobody authored, and its leg
-    /// is the one a consumer must not draw.
+    /// **Whether the last point joins the first.** Otherwise no leg back
+    /// to the start is written, and a consumer must not draw one.
     #[must_use]
     pub fn closes(&self) -> bool {
         match self {
@@ -1316,9 +1312,6 @@ pub struct ProfilePreview {
     /// ([`LoopEnd::is_whole`]): validation is a verdict on a profile,
     /// and a chain the author has not finished, or that refused, is
     /// not one yet.
-    /// The provisional close this module draws it under is the
-    /// viewer's, not the author's, so validating through it would
-    /// report on a shape nobody wrote.
     pub invalid: Option<ProfileError>,
 }
 
@@ -1376,8 +1369,8 @@ impl ProfilePreview {
 /// answer, carrying its own sentence (`Display`) and its own tone.
 #[derive(Clone, Copy, Debug)]
 pub enum PreviewHold<'a> {
-    /// A chain has not closed yet. It is in the viewport, drawn under
-    /// the provisional close, so the shape can be looked at while it
+    /// A chain has not closed yet. Its legs are in the viewport, so the
+    /// shape can be looked at while it
     /// is written; what it is not yet is a loop, and the commit door
     /// refuses a program that does not close. Its sentence says which
     /// of the two this is, rather than leaving a disabled button with
@@ -1387,9 +1380,9 @@ pub enum PreviewHold<'a> {
     /// refusal ([`LoopEnd::Refused`]), and the sentence is that
     /// refusal's own.
     Refusal(&'a PreviewError),
-    /// What is drawn of an unfinished chain is the prefix before its
-    /// tip, whose close is refused ([`LoopEnd::unfinished_refusal`]),
-    /// and the sentence is that refusal's own: [`Self::OpenChain`]'s
+    /// An unfinished chain that lacks more than its close: its tip takes
+    /// no close yet, or refuses it ([`LoopEnd::unfinished_refusal`]), and
+    /// the sentence is that refusal's own: [`Self::OpenChain`]'s
     /// would ask for a close the tip cannot take, or hide what stops it.
     Unfinished(&'a PreviewError),
     /// The loops closed and validation refused them.
@@ -1515,8 +1508,8 @@ pub enum PreviewError {
         vertex: usize,
     },
     /// A leg's geometry refused — the driver's own refusal. The leg
-    /// can be the provisional close an unfinished chain is drawn
-    /// under, whose step is one past the chain's last.
+    /// can be the close an unfinished chain lacks ([`provisional_close`]),
+    /// whose step is one past the chain's last.
     Geometry {
         /// Which loop refused.
         loop_: usize,
@@ -1671,36 +1664,31 @@ impl PreviewError {
 /// step that does not work fails at that step. Either way the steps
 /// before the failure are what an author looks at to see what to write
 /// or change next. Nothing about the lattice is re-implemented to draw
-/// them: every drawing is the driver's own `replay` of authored steps,
-/// at most with a PROVISIONAL close appended ([`replay_provisionally_closed`],
-/// this module's, never recorded), whose leg contributes no point and
-/// is not drawn.
+/// them: every drawing is the driver's own replay of authored steps,
+/// closed or open.
 ///
-/// - An **unfinished** chain ([`PreviewError::is_unfinished`]) is
-///   replayed whole under the provisional close and ends
-///   [`LoopEnd::Unfinished`]. What the close resolves on the way — a
-///   pending fillet against its leg — is what closing there would
-///   draw, and no step written says otherwise. When the close is
-///   refused, the chain is drawn as the prefix a refused step would be
-///   ([`drawable_prefix_by`]) and carries why. That is the close's own
-///   refusal when it is refused on its geometry and names what stops
-///   it: a pending fillet with no corner, a close of no length. It is
-///   the end-of-program refusal naming the tip when the close is
-///   ill-typed there (an unclosable tip), or when the author's own last
-///   leg closes the loop and only its spelling is unfinished.
+/// - An **unfinished** chain ([`PreviewError::is_unfinished`]) is drawn
+///   as what its steps fix ([`drawable_prefix`]) and ends
+///   [`LoopEnd::Unfinished`]: every leg with both ends written, and
+///   every fillet between two sides that both are. The last side,
+///   while its fillet is pending, is drawn as far as its anchor and not
+///   trimmed; the pending fillet and the missing close are not drawn.
+///   At a leg end the close is asked ([`provisional_close`]), and
+///   where its geometry refuses the chain carries why, as a last leg
+///   whose close would run back along it. At any other tip, or where the
+///   author's own last leg closes the loop and only its spelling is
+///   unfinished, it carries the end-of-program refusal naming the tip.
 /// - A chain **refused** at step `k` is drawn as the longest prefix
-///   whose drawing its own steps fix ([`drawable_prefix_by`]) and ends
+///   its own steps fix ([`drawable_prefix`]) and ends
 ///   [`LoopEnd::Refused`] carrying the refusal.
 ///
 /// # Errors
 ///
 /// [`PreviewError`], per arm — everything that leaves some loop with
-/// nothing to draw: a lowering or resolve refusal; a refused loop, or
-/// an unfinished one whose close is refused, no prefix of which can be
-/// drawn; and a loop with a point no picture can put anywhere ([`PreviewError::Unflattenable`], the
+/// nothing to draw: a lowering or resolve refusal; a refused or an
+/// unfinished loop no prefix of which can be drawn; and a loop with a point no picture can put anywhere ([`PreviewError::Unflattenable`], the
 /// one refusal about the PICTURE rather than the profile). A replay
-/// refusal is always the ORIGINAL one, never one about the appended
-/// close.
+/// refusal is always the ORIGINAL one, never one about the close asked.
 ///
 /// Where several loops refuse, the one said is the first refusal of a
 /// written step, whether or not its loop drew a prefix; else the first
@@ -1836,7 +1824,7 @@ fn preview_replayed(
     tol: Tol,
     chord: f64,
 ) -> Result<ProfilePreview, PreviewError> {
-    let mut loops: Vec<ConstructedLoop<f64>> = Vec::with_capacity(resolved.len());
+    let mut loops: Vec<Drawn> = Vec::with_capacity(resolved.len());
     let mut ends: Vec<LoopEnd> = Vec::with_capacity(resolved.len());
     // Every refusal met, in loop order: the refused loops' and the
     // undrawable loops' alike, so the one said is chosen over all.
@@ -1848,49 +1836,30 @@ fn preview_replayed(
     for (index, (steps, replayed)) in resolved.iter().zip(replays).enumerate() {
         let (error, close) = match rung(steps, replayed, tol) {
             Rung::Closed(replayed, structure) => {
-                loops.push(replayed);
+                loops.push(Drawn::Loop(replayed));
                 ends.push(LoopEnd::Closed);
-                owners.push(leg_owners(&structure, steps.len()));
+                owners.push(leg_owners(&structure));
                 continue;
             }
-            Rung::Provisional(Closed {
-                replayed,
-                structure,
-                ..
-            }) => {
-                loops.push(replayed);
-                ends.push(LoopEnd::Unfinished(None));
-                owners.push(leg_owners(&structure, steps.len()));
-                continue;
-            }
-            Rung::Refused { error, close } => (error, close),
+            Rung::Short { error, close } => (error, close),
         };
         let refused = refusal(index, &error);
         let unfinished = refused.is_unfinished();
-        let drawn =
-            drawable_prefix_by(steps, error.raised_at(), tol, &counted_recording).map(|prefix| {
-                let own_close = prefix.closes && prefix.steps == steps.len();
-                let said = match &close {
-                    Some(
-                        close @ ReplayError {
-                            kind: ReplayErrorKind::Path(_),
-                            ..
-                        },
-                    ) if !own_close => refusal(index, close),
-                    Some(_) | None => refused.clone(),
-                };
-                let cut = Cut {
-                    refusal: said,
-                    closes: prefix.closes,
-                };
-                let end = if unfinished {
-                    LoopEnd::Unfinished(Some(cut))
-                } else {
-                    LoopEnd::Refused(cut)
-                };
-                let legs = leg_owners(&prefix.structure, prefix.steps);
-                (prefix.replayed, end, legs)
-            });
+        let drawn = drawable_prefix(steps, error.raised_at(), tol).map(|prefix| {
+            let closes = prefix.drawn.closes();
+            let own_close = closes && prefix.steps == steps.len();
+            let said = match &close {
+                Close::Replays => None,
+                Close::Refused(close) if !own_close => Some(refusal(index, close)),
+                Close::Refused(_) | Close::NotAsked => Some(refused.clone()),
+            };
+            let cut = said.map(|refusal| Cut { refusal, closes });
+            let end = match cut {
+                Some(cut) if !unfinished => LoopEnd::Refused(cut),
+                cut => LoopEnd::Unfinished(cut),
+            };
+            (prefix.drawn, end, leg_owners(&prefix.structure))
+        });
         match drawn {
             Some((replayed, end, legs)) => {
                 if end.refusal().is_some() {
@@ -1918,16 +1887,13 @@ fn preview_replayed(
         .zip(ends)
         .enumerate()
         .map(|(loop_, (lp, end))| {
-            let arcs = lp.segments().iter().map(|s| match *s {
-                pncad::profile::ConstructedSegment::Line { .. } => None,
-                pncad::profile::ConstructedSegment::Arc { arc, .. } => Some(arc),
-            });
-            let (points, vertices) = flatten(lp.vertices(), arcs, chord).map_err(|vertex| {
-                refusals
-                    .first()
-                    .cloned()
-                    .unwrap_or(PreviewError::Unflattenable { loop_, vertex })
-            })?;
+            let (points, vertices) =
+                flatten(&lp.vertices(), lp.arcs(), chord).map_err(|vertex| {
+                    refusals
+                        .first()
+                        .cloned()
+                        .unwrap_or(PreviewError::Unflattenable { loop_, vertex })
+                })?;
             let drawn_legs = if end.closes() {
                 vertices.len()
             } else {
@@ -1944,9 +1910,14 @@ fn preview_replayed(
         })
         .collect::<Result<Vec<_>, PreviewError>>()?;
     // Validation is a verdict on a profile the author has finished
-    // writing; through a provisional close it would report on a leg
-    // nobody wrote.
+    // writing.
     let invalid = if whole {
+        let loops = (loops.into_iter())
+            .filter_map(|lp| match lp {
+                Drawn::Loop(lp) => Some(lp),
+                Drawn::Path(_) => None,
+            })
+            .collect();
         // The loops are the replay's own construction, so validation
         // decides no arc's consistency checks (D1).
         ConstructedProfile::new(plane, loops).validate(tol).err()
@@ -1961,37 +1932,39 @@ fn preview_replayed(
 }
 
 /// **Which authored step drew each piece** a replay recorded
-/// (`ReplayStructure::pieces`), for the first `steps` steps — the
-/// provisional close's own leg belongs to no step and is dropped, as
-/// [`drawn`] draws none — so a fillet's arc and the sides it trims are
-/// their own step's legs, and a circle's two halves are both its one
+/// (`ReplayStructure::pieces`), so a fillet's arc and the sides it trims
+/// are their own step's legs, and a circle's two halves are both its one
 /// step's. [`PreviewLoop::legs`] keeps it only where it maps as many
 /// legs as the drawing has.
-fn leg_owners(structure: &ReplayStructure, steps: usize) -> Vec<usize> {
-    structure
-        .pieces
-        .iter()
-        .map(|piece| piece.step)
-        .filter(|&step| step < steps)
-        .collect()
+fn leg_owners(structure: &ReplayStructure) -> Vec<usize> {
+    structure.pieces.iter().map(|piece| piece.step).collect()
 }
 
-/// **Where a loop lands on the first two rungs of the preview's
-/// ladder** — closed as written, or else, for a chain the author has
-/// not finished, drawn whole under the provisional close — or refused,
-/// with the close's own refusal where one was asked. The one ladder:
+/// **Where a loop lands on the preview's ladder**: closed as written, or
+/// short of that, with what the close it lacks came to. The one ladder:
 /// [`drawn`] draws from it and [`replayable_prefix`] counts by it.
 enum Rung {
     /// The loop closes as written.
     Closed(ConstructedLoop<f64>, ReplayStructure),
-    /// An unfinished chain, drawn whole under the provisional close.
-    Provisional(Closed),
-    /// The replay refused, and so did the provisional close where the
-    /// refusal is that the chain is unfinished.
-    Refused {
+    /// The replay refused: a step the author wrote, or that the chain
+    /// is unfinished.
+    Short {
         error: ReplayError<f64>,
-        close: Option<ReplayError<f64>>,
+        close: Close,
     },
+}
+
+/// **What the close a chain lacks came to** ([`provisional_close`]).
+enum Close {
+    /// Not asked: a written step is refused, or the chain ends short of
+    /// a leg end, on a side or a fillet the steps leave half bound. A
+    /// close from there would bind the rest of it, and what it said
+    /// would be about a side nobody wrote.
+    NotAsked,
+    /// It replays: the close is all the chain lacks.
+    Replays,
+    /// It is refused.
+    Refused(ReplayError<f64>),
 }
 
 /// The rung `steps`, replayed to `replayed`, land on ([`Rung`]).
@@ -2000,16 +1973,17 @@ fn rung(steps: &[Step<f64>], replayed: Recorded, tol: Tol) -> Rung {
         Ok((replayed, structure)) => return Rung::Closed(replayed, structure),
         Err(error) => error,
     };
-    if !refusal(0, &error).is_unfinished() {
-        return Rung::Refused { error, close: None };
-    }
-    match replay_provisionally_closed(steps, tol) {
-        Ok(closed) => Rung::Provisional(closed),
-        Err(close) => Rung::Refused {
-            error,
-            close: Some(close),
+    let close = match error.kind {
+        ReplayErrorKind::Transition {
+            state: TipState::DirectedPoint,
+            verb: None,
+        } => match provisional_close(steps, tol, &counted_recording) {
+            Ok(()) => Close::Replays,
+            Err(close) => Close::Refused(close),
         },
-    }
+        ReplayErrorKind::Transition { .. } | ReplayErrorKind::Path(_) => Close::NotAsked,
+    };
+    Rung::Short { error, close }
 }
 
 /// **Each loop's leg map as the preview of `loops` draws it**
@@ -2089,13 +2063,6 @@ pub fn step_points(steps: &[Step<f64>], drawn: &PreviewLoop) -> Vec<(usize, [f64
 /// counts the close's replays with the rest.
 fn counted_recording(steps: &[Step<f64>], tol: Tol) -> Recorded {
     counted(|| replay_recording(steps, tol))
-}
-
-/// **`steps` replayed under the provisional close**
-/// ([`pncad::profile::path::prefix::replay_provisionally_closed`]),
-/// each spelling counted.
-fn replay_provisionally_closed(steps: &[Step<f64>], tol: Tol) -> Result<Closed, ReplayError<f64>> {
-    replay_provisionally_closed_by(steps, tol, &counted_recording)
 }
 
 /// **One committed outline, flattened for drawing**: a profile, or a
@@ -2864,33 +2831,34 @@ fn stand_in_loops(written: &WrittenLoops, chord: f64) -> Result<(Vec<PreviewLoop
     // Where each loop that drew no leg is, by its index.
     let mut anchors = Vec::with_capacity(written.loops.len());
     for lp in &written.loops {
-        let (drawn, end, anchor) = match lp {
-            WrittenLoop::Closed(lp) => (Some(lp), LoopEnd::Closed, None),
-            WrittenLoop::Cut { drawn, anchor } => (
-                drawn.as_ref().map(|prefix| &prefix.replayed),
-                // A prefix that closes by its own steps is drawn closed;
-                // one under the provisional close is drawn open, the
-                // close being nobody's leg.
-                if drawn.as_ref().is_some_and(|prefix| prefix.closes) {
+        let (vertices, segments, end, anchor) = match lp {
+            WrittenLoop::Closed(lp) => {
+                let lp = Drawn::Loop(lp.clone());
+                (lp.vertices(), lp.arcs(), LoopEnd::Closed, None)
+            }
+            WrittenLoop::Cut {
+                drawn: Some(prefix),
+                anchor,
+            } => (
+                prefix.drawn.vertices(),
+                prefix.drawn.arcs(),
+                if prefix.drawn.closes() {
                     LoopEnd::Closed
                 } else {
                     LoopEnd::Unfinished(None)
                 },
                 *anchor,
             ),
-            WrittenLoop::Unresolved { anchor } => (None, LoopEnd::Unfinished(None), *anchor),
-        };
-        let (points, vertices) = match drawn {
-            Some(lp) => {
-                let carried = lp.segments().iter().map(|s| match *s {
-                    pncad::profile::ConstructedSegment::Line { .. } => None,
-                    pncad::profile::ConstructedSegment::Arc { arc, .. } => Some(arc),
-                });
-                arcs.extend(carried.clone().flatten());
-                flatten(lp.vertices(), carried, chord).map_err(|_| ())?
+            WrittenLoop::Cut {
+                drawn: None,
+                anchor,
             }
-            None => (Vec::new(), Vec::new()),
+            | WrittenLoop::Unresolved { anchor } => {
+                (Vec::new(), Vec::new(), LoopEnd::Unfinished(None), *anchor)
+            }
         };
+        arcs.extend(segments.iter().flatten());
+        let (points, vertices) = flatten(&vertices, segments, chord).map_err(|_| ())?;
         anchors.push(anchor.filter(|_| points.is_empty()));
         loops.push(PreviewLoop::unmapped(points, vertices, end));
     }
@@ -3040,21 +3008,25 @@ pub fn open_prefix(steps: &[Step<f64>], tol: Tol) -> usize {
 
 /// **How many of `steps` replay before one is refused** — the
 /// replayable prefix: all of them for a loop that closes, or a chain
-/// the provisional close draws whole (one the author has not finished
-/// is not refused for that), else the place of the step the replay or
-/// that close refuses: the preview's own ladder ([`Rung`]). A geometric
+/// the author has not finished (it is not refused for that), else the
+/// place of the step the replay or the close it lacks refuses: the
+/// preview's own ladder ([`Rung`]). A geometric
 /// refusal counts as a step order the lattice refuses does.
 #[must_use]
 pub fn replayable_prefix(steps: &[Step<f64>], tol: Tol) -> usize {
     match rung(steps, counted(|| replay_recording(steps, tol)), tol) {
-        Rung::Closed(..) | Rung::Provisional(_) => steps.len(),
-        Rung::Refused {
-            close: Some(refused),
+        Rung::Closed(..)
+        | Rung::Short {
+            close: Close::Replays,
+            ..
+        } => steps.len(),
+        Rung::Short {
+            close: Close::Refused(refused),
             ..
         }
-        | Rung::Refused {
+        | Rung::Short {
             error: refused,
-            close: None,
+            close: Close::NotAsked,
         } => refused.step().min(steps.len()),
     }
 }
@@ -3912,12 +3884,12 @@ fn drawable(point: [f64; 2]) -> bool {
     point[0].is_finite() && point[1].is_finite()
 }
 
-/// One loop as a closed polyline: every vertex, with each arc segment
+/// One loop, or an open path, as a polyline: every vertex, with each arc segment
 /// subdivided finely enough that it sags less than `chord`.
 ///
-/// `arcs` is each vertex's LEAVING segment, the last vertex's the
-/// closing one — `None` for a line, the stored carrier and sweep for an
-/// arc — so this reads the loop exactly as the kernel stores it, and
+/// `arcs` is each vertex's LEAVING segment ([`Drawn::arcs`]), the last
+/// vertex's the closing one, or none at an open path's tip — `None` for
+/// a line, the stored carrier and sweep for an arc — so this reads the loop exactly as the kernel stores it, and
 /// every point along an arc is the kernel's own evaluation of it
 /// ([`Arc2::point_from`] from the segment's start vertex).
 ///
@@ -5112,7 +5084,7 @@ mod tests {
             vec![[0.0, 0.0], [0.01, 0.0], [0.01, 0.01]],
             "the steps before the refused one, and nothing after it"
         );
-        assert!(!only.end.closes(), "the provisional close is not drawn");
+        assert!(!only.end.closes(), "no leg back to the start is drawn");
         assert!(drawn.invalid.is_none(), "a refused loop is not validated");
         let hold = drawn.hold().expect("a refused loop says its refusal");
         assert!(matches!(hold, PreviewHold::Refusal(_)), "{hold:?}");
@@ -5131,7 +5103,7 @@ mod tests {
     /// neither prefix ending on that arrival can be closed, so the walk
     /// back ends before the fused step.
     ///
-    /// Red if [`super::drawable_prefix_by`] tries only `steps[..k]`: the
+    /// Red if [`super::drawable_prefix`] tries only `steps[..k]`: the
     /// preview is then an `Err` and draws nothing.
     #[test]
     fn a_fused_step_refused_at_its_binder_draws_the_chain_before_it() {
@@ -5166,42 +5138,68 @@ mod tests {
         );
     }
 
-    /// **A pending `fillet` is never drawn against a carrier nobody
-    /// wrote.** A line `fillet` whose arrival the author went on to
-    /// bind (`at`, `angle`) and which that binding refuses, or which
-    /// resolves and is followed by an ill-typed step: the prefix
-    /// ending on `fillet, at` replays under the provisional close,
-    /// which would become the fillet's arrival carrier and draw a
-    /// resolved arc beside a sentence saying there is none — the same
-    /// arc whatever angle was typed. What is drawn is the chain up to
-    /// the corner the fillet stands on, with no arc, at every angle.
+    /// **A pending `fillet` is drawn against the side its author wrote,
+    /// and never against another.** A line `fillet`, its arrival bound by
+    /// an `at` and a heading, then a step ill-typed after them: where the
+    /// heading leaves a corner for the fillet, its arc and that side are
+    /// drawn, turning the way the heading says; where it leaves none, the
+    /// chain is drawn up to the corner the fillet stands on. With the
+    /// heading not yet written, the same: no arc, and the sentence is the
+    /// open chain's, not a refusal of a side nobody wrote.
     ///
-    /// Red if [`super::drew_only_its_leg`] accepts a provisional close
-    /// that drew more than its own leg.
+    /// Red if the fillet is resolved against a close back to the start:
+    /// the arc is then the same whatever the heading, and drawn before it
+    /// is written.
     #[test]
-    fn a_pending_fillet_is_not_drawn_against_a_carrier_nobody_wrote() {
-        for angle in [
-            core::f64::consts::FRAC_PI_2,
-            -core::f64::consts::FRAC_PI_2,
-            0.0,
-            2.6,
+    fn a_pending_fillet_is_drawn_against_the_side_written_and_no_other() {
+        let lead = vec![
+            Step::At(Point2::new(0.0, 0.06)),
+            line_to(0.0, 0.0),
+            line_to(0.02, 0.0),
+            line_to(0.02, 0.02),
+            Step::Fillet { radius: 0.004 },
+            Step::At(Point2::new(0.01, 0.05)),
+        ];
+        let legs = vec![[0.0, 0.06], [0.0, 0.0], [0.02, 0.0], [0.02, 0.02]];
+        let drawn = previewed(vec![lead.clone()]).expect("the legs written draw");
+        assert_eq!(drawn.loops[0].points, legs, "the heading is not written");
+        assert!(
+            matches!(
+                drawn.loops[0].end.unfinished_refusal(),
+                Some(PreviewError::Transition {
+                    state: TipState::PlainPoint,
+                    verb: None,
+                    ..
+                })
+            ),
+            "{:?}",
+            drawn.loops[0].end
+        );
+        for (angle, corner) in [
+            (core::f64::consts::FRAC_PI_2, false),
+            (-core::f64::consts::FRAC_PI_2, false),
+            (0.0, false),
+            (2.6, true),
         ] {
-            let steps = vec![
-                Step::At(Point2::new(0.0, 0.06)),
-                line_to(0.0, 0.0),
-                line_to(0.02, 0.0),
-                line_to(0.02, 0.02),
-                Step::Fillet { radius: 0.004 },
-                Step::At(Point2::new(0.01, 0.05)),
-                Step::Angle(angle),
-                Step::LineTo(Target::Start),
-            ];
+            let mut steps = lead.clone();
+            steps.extend([Step::Angle(angle), Step::LineTo(Target::Start)]);
             let (drawn, refused) = refused_loop(vec![steps]);
+            if !corner {
+                assert_eq!(drawn.points, legs, "at angle {angle}: {refused}");
+                continue;
+            }
             assert_eq!(
-                drawn.points,
-                vec![[0.0, 0.06], [0.0, 0.0], [0.02, 0.0], [0.02, 0.02]],
-                "at angle {angle}: the legs up to the fillet's corner and no arc ({refused})"
+                drawn.legs(),
+                Some(&[1, 2, 3, 4, 4, 6][..]),
+                "at angle {angle}: the run in and the arc are the fillet's: {refused}"
             );
+            let side = super::leg_points(&drawn, 5);
+            let [from, to] = side[..] else {
+                panic!("the side is straight: {side:?}")
+            };
+            assert_eq!(to, [0.01, 0.05], "as far as its anchor");
+            let heading = libm::atan2(to[1] - from[1], to[0] - from[0]);
+            assert!((heading - angle).abs() < 1.0e-9, "{heading}, not {angle}");
         }
     }
 
@@ -5210,8 +5208,8 @@ mod tests {
     /// `line_to` is drawn closed, and so is one closed by a bulged
     /// `arc_to Start`, whose arc is kept.
     ///
-    /// Red if a prefix is read only under the provisional close: the
-    /// loop then ends one step early and does not close.
+    /// Red if a prefix is read only as an open path: the loop then ends
+    /// one step early and does not close.
     #[test]
     fn a_chain_that_closed_and_went_on_draws_its_close() {
         let mut after_line = square(0.0, 0.0);
@@ -5248,8 +5246,8 @@ mod tests {
     /// close it is**, whether the entry opens with `at` or with a
     /// direction: every census chain whose last leg closes it
     /// ([`test_support::geometry_refused_closes`]), then a refused
-    /// step. The provisional close from there would be a leg of length
-    /// zero, so read only that way the last leg would be dropped.
+    /// step. Read only as an open path, the drawn tip would stand on its
+    /// own start.
     ///
     /// Red if [`super::closed_on_start`] is not consulted, or if the
     /// start is read only off a first step that is `at`.
@@ -5461,9 +5459,9 @@ mod tests {
     /// shape of such a close ([`test_support::geometry_refused_closes`]).
     /// A last leg onto the start point is drawn as the close it is and
     /// says the end-of-program refusal: only its spelling is
-    /// unfinished. A pending fillet is not drawn against the close,
-    /// and the chain says the close's refusal of it, of the kind the
-    /// kernel gives it, at the fillet's step.
+    /// unfinished. A last leg the close would run back along is drawn,
+    /// and the chain says the close's refusal, of the kind the kernel
+    /// gives it, at the step after the last.
     ///
     /// Red if the chain draws nothing, draws more or fewer legs than
     /// were written, says another refusal, or says it loud.
@@ -5485,21 +5483,12 @@ mod tests {
                     verb: None,
                     ..
                 } if *step == steps.len() => None,
-                // The close's refusal of the pending fillet, at the
-                // fillet's step, naming the close, not a step number
-                // nobody wrote.
                 PreviewError::Geometry {
                     loop_: 0,
                     step,
                     kind,
-                    rendered,
-                } if *step == steps.len() - 2
-                    && rendered.to_string().starts_with(&format!(
-                        "step {step}'s fillet, not resolved at the close: "
-                    )) =>
-                {
-                    Some(*kind)
-                }
+                    ..
+                } if *step == steps.len() => Some(*kind),
                 other => panic!("{steps:?}: {other}"),
             };
             assert_eq!(said, fixture.said, "{steps:?}");
@@ -5519,9 +5508,9 @@ mod tests {
     /// refused at an ill-typed step after it, the drawn tip is the last
     /// leg's end.
     ///
-    /// Red if [`super::replay_provisionally_closed`] reads only
-    /// `line_to Start`, or does not compose its re-spellings: the last
-    /// leg is then dropped, or the chain draws nothing.
+    /// Red if [`super::provisional_close`] reads only `line_to Start`, or
+    /// does not compose its re-spellings: the chain then says a refusal
+    /// it does not have.
     #[test]
     fn a_last_leg_a_close_would_run_tangent_to_is_kept() {
         for (steps, tip) in test_support::tangent_closes() {
@@ -5569,32 +5558,23 @@ mod tests {
         }
     }
 
-    /// **A last leg no close can follow is walked back past**,
+    /// **A last leg no close can follow is drawn like any other**,
     /// unfinished or refused after it:
     ///
     /// - onto the start by a step that does not name the start — a
     ///   `line` by length, a `line_to` `5.5e-17` off it: every close
     ///   from there has no length, and neither step can be spelled as
-    ///   the close;
+    ///   the close, so the drawing is open with its tip on its start;
     /// - with the start behind it on its own line: every close
     ///   reverses it (a cusp) — including a chain that passed through
-    ///   its start and went on, which is drawn as the loop its own
-    ///   steps closed;
-    /// - one that turns inside the kernel's ambiguity band, whose
-    ///   `line_to Start` refuses as undecided. That is said,
-    ///   not re-spelled: where `continue_to Start` would replay (a long
-    ///   leg, a short close, `(0.0010000004, 0.001)`), it is another
-    ///   spelling happening to pass, not the kernel deciding the close
-    ///   runs straight on.
+    ///   its start and went on;
+    /// - one whose close turns inside the kernel's ambiguity band, which
+    ///   refuses as undecided.
     ///
-    /// No replay of the steps written holds that leg, so the chain is
-    /// drawn short of it. Filed as
-    /// `work/doors/a-last-leg-no-close-can-follow-is-dropped`; this is
-    /// the row to re-pin when it is fixed.
-    ///
-    /// Red if any of those legs is drawn.
+    /// Red if any of those legs is dropped, as asking a close of the
+    /// drawing drops it.
     #[test]
-    fn a_last_leg_no_close_can_follow_is_walked_back() {
+    fn a_last_leg_no_close_can_follow_is_drawn() {
         let quarter = core::f64::consts::FRAC_PI_2;
         let mut turned = vec![
             Step::At(Point2::new(0.0, 0.0)),
@@ -5627,26 +5607,27 @@ mod tests {
         // every ε the CI's matrix runs, as `previewed`'s
         // `Tol::witness()` reads it (`0.0010000004` at the default ε).
         banded_short.push(line_to(0.001 + 0.4 * Tol::witness().eps(), 0.001));
-        let square = test_support::square_vertices();
-        let two = || vec![[0.0, 0.0], [0.01, 0.0], [0.01, 0.01]];
-        for (steps, vertices, closes) in [
-            (turned, square.clone(), false),
-            (off, square, false),
-            (
-                reversed,
-                vec![[0.0, 0.0], [0.005, 0.01], [0.005, 0.0]],
-                false,
-            ),
-            (through, two(), true),
-            (banded, vec![[0.0, 0.0], [0.01, 0.01], [0.02, 0.0]], false),
-            (banded_short, two(), false),
-        ] {
+        let mut square = test_support::square_vertices();
+        square.push([0.0, 0.0]);
+        let written = |steps: &[Step<f64>]| -> Vec<[f64; 2]> {
+            (steps.iter())
+                .filter_map(|step| match step {
+                    Step::At(p) | Step::LineTo(Target::Point(p)) => Some(p.to_array()),
+                    _ => None,
+                })
+                .collect()
+        };
+        for steps in [turned, off, reversed, through, banded, banded_short] {
+            let vertices = match steps[2] {
+                Step::Line(_) => square.clone(),
+                _ => written(&steps),
+            };
             let mut refused = steps.clone();
             refused.push(test_support::ill_typed());
             for steps in [steps, refused] {
                 let drawn = previewed(vec![steps.clone()]).expect("the legs before it draw");
                 let only = &drawn.loops[0];
-                assert_eq!(only.end.closes(), closes, "{steps:?}");
+                assert!(!only.end.closes(), "{steps:?}");
                 let got = vertex_points(only);
                 assert_eq!(got.len(), vertices.len(), "{steps:?}: {got:?}");
                 for (got, want) in got.iter().zip(&vertices) {
@@ -5775,13 +5756,13 @@ mod tests {
     /// **every mapped leg lies on
     /// its own step's geometry**, on a closed loop, an unfinished chain,
     /// a pending fillet, and each way a refused chain's prefix is drawn
-    /// (under the provisional close, closed then gone on, closed on its
+    /// (open, closed then gone on, closed on its
     /// start), with lines, fillets and a bulge arc. The oracle is the
     /// geometry, not the replay's record: a `line to`'s leg runs on the
     /// segment from the corner before it to its target; a fillet's leg
     /// is an arc within its radius of the corner it rounds; an arc's
-    /// leg is an arc off its chord. A loop with no map clicks to no
-    /// step and numbers none.
+    /// leg is an arc off its chord. Every case draws, and every drawing
+    /// has a map.
     #[test]
     fn every_mapped_leg_lies_on_its_own_steps_geometry() {
         let p = Point2::new;
@@ -5894,15 +5875,9 @@ mod tests {
             ((m[0] - a.x - t * dx).powi(2) + (m[1] - a.y - t * dy).powi(2)).sqrt()
         };
         let mut bad = Vec::new();
-        let mut unmapped = Vec::new();
         for (name, steps) in cases {
-            let drawn = match previewed(vec![steps.clone()]) {
-                Ok(drawn) => drawn,
-                Err(refused) => {
-                    unmapped.push(format!("{name}: draws nothing ({refused:?})"));
-                    continue;
-                }
-            };
+            let drawn = previewed(vec![steps.clone()])
+                .unwrap_or_else(|refused| panic!("{name}: draws nothing ({refused:?})"));
             let lp = &drawn.loops[0];
             // The corner the chain stands on after each step.
             let mut corners = Vec::with_capacity(steps.len());
@@ -5919,18 +5894,10 @@ mod tests {
                     _ => before,
                 });
             }
-            let Some(legs) = lp.legs.clone() else {
-                let clicks: Vec<Option<usize>> = (0..lp.points.len())
-                    .map(|segment| super::step_of_segment(lp, segment))
-                    .collect();
-                if clicks.iter().any(Option::is_some) || !super::step_points(&steps, lp).is_empty()
-                {
-                    bad.push(format!("{name}: unmapped, yet clicks {clicks:?}"));
-                }
-                unmapped.push(format!("{name}: no map ({:?})", lp.end));
-                continue;
-            };
-            eprintln!("{name}: legs {legs:?}, closes {:?}", lp.end.closes());
+            let legs = lp
+                .legs
+                .clone()
+                .unwrap_or_else(|| panic!("{name}: no map ({:?})", lp.end));
             for (leg, &owner) in legs.iter().enumerate() {
                 let points = super::leg_points(lp, leg);
                 let mid = if points.len() == 2 {
@@ -5985,7 +5952,6 @@ mod tests {
                 }
             }
         }
-        eprintln!("unmapped: {unmapped:#?}");
         assert!(bad.is_empty(), "{bad:#?}");
     }
 }
