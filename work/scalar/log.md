@@ -1801,3 +1801,18 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - SPLICE's open `[ev]` PR 9733 (C5: an end in the band's gap) is kept out of the unit. The lane stops if its change would decide a gap end.
   - SPLICE's P0 on torus ends is on the conic doors, not the spline composite: no overlap.
 - **The old branch** `scalar/a-recorded-end-reads-its-run` (`8c58fa65b7`) stays as the record. Tier unchanged: DUAL M, sequential.
+
+## 2026-12-22 19:23Z — 9245's merge: how a held fit crosses under main's walks (ruled, not a fork)
+
+- **The question.** While 9245 was paused, main rebuilt the scalar crossing (`scalar_map`, BOXFINISH `47a1cfe598e`): one infallible `MapScalar::walked<W: Walk<T>>` behind `projected` and `included`. Main ported `MapScalar for Pcurve`, mapping `Fitted` like `General`, and `SharedRow`/`PcurveCache` cross their images through it. 9245 makes `Fitted` hold `Real::Admits` and crosses a fit as no image. About 10 of the merge's 26 conflicts turn on it.
+- **Ruled from the ratified text.**
+  - DL5.3 on main: "Nothing maps one. A body keeps an admitted value as it was admitted, or derives it again through that door … what a reader computes from it there is held in no `Admits` and is never stored in a body".
+  - scalar_map's own doc: a record that does not cross as itself is written by hand.
+- **What the lane builds:**
+  - A `Pcurve` that can hold a fit has no total `MapScalar`; main's impl goes.
+  - The row's crossing is hand-written. A fit crosses as no image and is earned at the target, for every walk, with the fallibility on the row's image, not on geom-core's trait.
+  - Readers at another scalar read the admitted net.
+- **Stop conditions:** if crossing a row by hand needs a change to `scalar_map`'s trait, or if a reader cannot take the net.
+- **Measured in the PR:** how many crossings now earn a fit, and whether any is on a hot path.
+- **Not Ev's**: it applies ratified text. The shape (where the `Option` sits) is easy to change, and its consequences are plain.
+- **Seam**: BOXFINISH (`scalar_map`, the deleted `Pcurve` impl), announced in the PR.
