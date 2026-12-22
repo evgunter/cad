@@ -718,6 +718,186 @@ fn a_patterned_member_joins_whole() {
     );
 }
 
+/// **A family a feature took one member of joins without it**: the
+/// member split, its two halves join, and the other two by their index.
+///
+/// Red if the member is listed twice, whole and as its halves, or the
+/// members left are dropped.
+#[test]
+fn a_family_with_a_member_cut_joins_as_what_is_drawn() {
+    let (mut session, plate, bolt) = plate_and_bolt("group-family-cut");
+    let copy = rested(&mut session, plate, bolt);
+    let family = common::session_insert(
+        &mut session,
+        SessionOp::AddPattern {
+            input: copy.into(),
+            count: 3,
+            rule: viewer::session::PatternRuleSpec::Linear {
+                direction: viewer::session::PatternDirection::Axis(pncad::document::TargetAxis::X),
+                spacing: common::len(0.01),
+            },
+        },
+    );
+    session.pump();
+    let viewer::session::ToolPlane::Read(plane) = common::cut_across(&session, plate, 0.01) else {
+        panic!("a plane read")
+    };
+    let (doc, split) = common::inserted(
+        session.committed_doc(),
+        pncad::document::Node::Split {
+            target: pncad::document::BodyRead::indexed(
+                Operand::Node(family),
+                vec![pncad::document::Formula::count(1)],
+            ),
+            tool: plane.into(),
+        },
+        Tol::witness(),
+    );
+    let mut session = common::inline_without_door(doc, Tol::witness());
+    session.pump();
+    assert!(!session.run_standing().lacks(split), "the member is cut");
+    add(&mut session, plate);
+    let (_, _, mut listed) = group_of(&session);
+    listed.sort();
+    let mut want = vec![plate, family, family, split, split];
+    want.sort();
+    assert_eq!(listed, want);
+    assert!(
+        session.product_fault().is_none(),
+        "{:?}",
+        session.product_fault()
+    );
+}
+
+/// A world copy of `bolt` resting on `on`, a face of the world's copy
+/// `of`.
+fn rested_in_the_world(
+    session: &mut DocSession,
+    bolt: RecipeNodeId,
+    of: RecipeNodeId,
+    on: StableName,
+) -> RecipeNodeId {
+    let copy = placed(session, bolt);
+    common::into_space(session, copy, VarId::WORLD);
+    session.pump();
+    common::commit_mate(
+        session,
+        SessionOp::AddMate {
+            placement: copy,
+            mate: Box::new(crate::fixture::rest(
+                Operand::select(Operand::Node(bolt), vec![cap(bolt, CapEnd::Start)]),
+                Operand::select(Operand::Node(of), vec![on]),
+            )),
+            values: Vec::new(),
+        },
+    );
+    session.pump();
+    copy
+}
+
+/// **What rests on a member's world copy still rests on it once that
+/// copy is the group's**: a world bolt mated to the plate's copy keeps
+/// its mate and its place.
+///
+/// Red if re-pointing the copy leaves the mate naming a face the copy no
+/// longer has.
+#[test]
+fn what_rests_on_a_members_world_copy_stays_when_it_becomes_the_groups() {
+    let (mut session, plate, place, copy) = on_a_placed_plate("group-rested-on");
+    let doc = session.committed_doc();
+    let bolt = doc
+        .operation_of(
+            doc.through_sources(doc.copied_read(copy).expect("a copy"))
+                .read,
+        )
+        .expect("the bolt");
+    let resting = rested_in_the_world(&mut session, bolt, place, cap(plate, CapEnd::End));
+    let stands = |session: &DocSession| {
+        common::solve(session, session.committed_doc(), Tol::witness())
+            .relative(resting)
+            .expect("the resting bolt stands")
+            .translation
+    };
+    let stood = stands(&session);
+    add(&mut session, copy);
+    assert_eq!(group_of(&session).0, place);
+    assert!(!session.run_standing().lacks(resting), "the mate holds");
+    assert_eq!(stands(&session), stood);
+}
+
+/// **A member a pick names a piece of is not taken out**: a world bolt
+/// rests on the group's piece of the plated bolt, so that bolt stays and
+/// the plate, which nothing picks, still comes out.
+///
+/// Red if the take-out strands the pick, or refuses every member.
+#[test]
+fn a_member_a_pick_names_a_piece_of_is_not_taken_out() {
+    let (mut session, plate, place, copy) = on_a_placed_plate("group-piece-read");
+    add(&mut session, copy);
+    let (_, list, _) = group_of(&session);
+    let doc = session.committed_doc();
+    let bolt = doc
+        .operation_of(
+            doc.through_sources(doc.copied_read(copy).expect("a copy"))
+                .read,
+        )
+        .expect("the bolt");
+    let piece = StableName {
+        kind: EntityKind::Face,
+        node: list,
+        path: vec![RoleSeg::From {
+            read: doc.output(copy, 0).expect("a body"),
+            of: editor_core::NameRef::new(cap(bolt, CapEnd::End)),
+        }],
+    };
+    rested_in_the_world(&mut session, bolt, place, piece);
+    assert!(session.product_fault().is_none());
+    let out = |node| SessionOp::TakeFromProduct { node, body: None };
+    let refused = session.perform(out(copy)).refusal;
+    assert!(
+        matches!(refused, Some(viewer::session::Refusal::PieceRead { .. })),
+        "{refused:?}"
+    );
+    did(&mut session, out(plate));
+    assert_eq!(group_of(&session).2, [copy]);
+}
+
+/// **A part instance is a member like any copy**: a post mated onto a
+/// shelf, both inserted from files, joins with it.
+///
+/// Red if membership reads placements of drawn bodies alone.
+#[test]
+fn part_instances_mated_together_join_as_one_body() {
+    use common::asm;
+    let tol = Tol::witness();
+    let bench = asm::bench("group-parts", tol);
+    let mut session = DocSession::inline(Doc::empty_derived("group-parts-asm", tol), tol);
+    did(
+        &mut session,
+        SessionOp::Save(bench.dir.join("group-parts-asm.pncad")),
+    );
+    let post = common::instance_in(&mut session, bench.post.id);
+    let shelf = common::instance_in(&mut session, bench.shelf.id);
+    let seat = asm::seat_op_under(
+        &bench,
+        post,
+        shelf,
+        asm::seat_values_at(asm::SHELF_LENGTH / 2.0, [0.0; 3]),
+    );
+    let seated = common::perform_in_one_change(&mut session, seat);
+    assert!(seated.refusal.is_none(), "{:?}", seated.refusal);
+    session.pump();
+    let before = session.committed_doc().clone();
+    add(&mut session, shelf);
+    let (_, _, mut listed) = group_of(&session);
+    listed.sort();
+    let mut want = vec![post, shelf];
+    want.sort();
+    assert_eq!(listed, want);
+    untouched(&before, session.committed_doc(), &[]);
+    assert!(session.product_fault().is_none());
+}
+
 /// **"Into a space of its own" is offered only where one press gives the
 /// copy one and breaks nothing**; where it does not, the steps are said.
 ///

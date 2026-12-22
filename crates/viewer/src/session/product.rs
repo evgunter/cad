@@ -13,9 +13,10 @@ use std::collections::BTreeSet;
 
 use pncad::document::{
     Bodies, CancelToken, Doc, DocEdit, EditError, Evaluation, Moved, Node, Operand,
-    ProductErrorKind, ProfileProgram, RecipeNodeId, Recorded, Recording, Speaker, VarId,
+    ProductErrorKind, ProfileProgram, RecipeNodeId, Recorded, Recording, Speaker, VarDef, VarId,
     product_recorded,
 };
+use pncad::prelude::{RoleSeg, StableName};
 
 use super::{
     Current, DocSession, OpOutcome, PlaceTarget, Refusal, SessionOp, Takeover, retarget, select,
@@ -779,9 +780,14 @@ fn taken_out(
     if left.is_empty() {
         return super::write_product(run, &without(copy)).map_err(refused);
     }
-    let picked = doc.vars().keys().copied().find(|&pick| {
-        doc.pick(pick)
-            .is_some_and(|held| held.of.iter().copied().any(is_it))
+    let picked = doc.vars().iter().find_map(|(&var, held)| match held.def() {
+        VarDef::Pick(pick) => pick.of.iter().copied().any(is_it).then_some(var),
+        VarDef::Select(select) => select
+            .names
+            .iter()
+            .any(|name| of_a_piece(name, list, &is_it))
+            .then_some(var),
+        _ => None,
     });
     if let Some(pick) = picked {
         return Err(Refusal::PieceRead {
@@ -796,6 +802,17 @@ fn taken_out(
             members: Bodies::Spelled(left),
         },
     )
+}
+
+/// Whether `name` is an entity of a piece the `⊔` `list` holds by a read
+/// `is_it` answers to, under whatever `⊔` lists that one.
+fn of_a_piece(name: &StableName, list: RecipeNodeId, is_it: &dyn Fn(VarId) -> bool) -> bool {
+    name.path.iter().any(|seg| match seg {
+        RoleSeg::From { read, of } => {
+            (name.node == list && is_it(*read)) || of_a_piece(of, list, is_it)
+        }
+        _ => false,
+    })
 }
 
 fn apply(
