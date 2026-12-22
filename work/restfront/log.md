@@ -410,6 +410,14 @@ added that both "seem to follow directly from 'geometry has to be
 correct to within epsilon'", and were a design question only because
 means had been written as rules. That is so of `[tolerance.epsilon]`,
 which lists each lever arm as what "every angular predicate uses", and
-of `crates/geom-core/README.md`'s list of a lever's sources. An `[ev]`
-PR marks them as today's means, so the next lever is the owning
-program's to correct and not a fork.
+of `crates/geom-core/README.md`'s list of a lever's sources. `[ev]`
+PR 9781 marks them as today's means, so the next lever is the owning
+program's to correct and not a fork. No designers weighed it: it
+carries out Ev's own remark, and Ev's ruling on PR 5737 was the
+principle alone.
+
+Dispatched (2026-12-22), implementers on Opus, single FULL reviews on
+Fable to follow: `restfront/check4-meter` (both check-4 rows, one
+unit) and `restfront/loop-crossing`. The second also measures whether
+PR 9726's question 2 has the gap it claims, a hole whose corner rests
+on the outline; the question goes back to Ev once that is known.
