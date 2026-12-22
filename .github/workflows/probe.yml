@@ -145,3 +145,6 @@ jobs:
       - name: failing tests (name, panic, seed)
         if: failure()
         run: cat "$RUNNER_TEMP/nextest-failures.txt" 2>/dev/null || echo "no nextest row failed; the red is in another step"
+      - name: the comparison's log
+        if: always()
+        run: sort /tmp/crtilt_esc.log 2>/dev/null | uniq -c | sed 's/^/CRTILT /' || true
