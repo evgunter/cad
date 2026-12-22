@@ -267,6 +267,15 @@ Track set `active`. P1 slate as read at pickup, and what each gets:
 - **Unit `a-wrong-sense-spline-wall-whose-loops-wind-a-closed-channel-passes-check-6`** (H): the closed-channel class, read by the strip form. Implementer on Opus 5.5. Review tier: single FULL review on Fable 5.2, because it is a new check arm on spline faces that refuses only a wrong-sense wall, which no door is known to build (plan's review posture: "a single review for a new check arm").
 
 The track is over budget (37/30 at pickup, 34/30 after the two closures by `work.py status`); the split waits until the forks report, since their answers decide which rows survive.
+- 2026-12-21 — **Fork `restfront-loop-simple` reconciled** (two designers, three rounds).
+  - Round 1: agreed the touch is handed to the gate by the coincidence path; crossed on an undecided pair.
+  - Round 2: both settled on escalating a pair sharing no end, as the ring arms do, retiring both once the embedding question is in `finish`.
+  - Round 3: the text is principle first, with that escalation marked as today's means.
+  - Off-question findings to file with the unit:
+    - the extrude height gate admits exactly `K·ε` against "more than K·ε apart" (`review_blend_k_rk_probes`);
+    - the loop and ring arms' undecided escalations retire together once the embedding question runs in `finish`;
+    - the figure-eight fixture's two point keys are already filed (`work/embedgate/the-figure-eight-fixture-mints-two-point-keys-and-no-record-at-its-pinch.md`).
+  - `[ev]` PR asks question 1 (the rule) and question 2 (two loops touching: split A / B / neither).
 
 ## 2026-12-21 — check 4's meter: reconciled, to Ev (RESTFRONT orchestrator)
 
@@ -384,3 +393,13 @@ spiric, NURBS and periodic edges.
 Ev had not commented on either PR when this was written. Both bodies
 are the decision documents; read their comments oldest to newest
 before acting.
+
+## 2026-12-22 — Ev's answers; the track is taken up again (RESTFRONT orchestrator)
+
+PR 9726, question 1: yes ("sounds good!"). The answer does not choose
+among question 2's A, B and neither, so the merged text keeps today's
+"two cycles of one face do not meet", and the question is asked again
+on its own `[ev]` PR. The loop-simple row is specced on
+`restfront/loop-crossing`. Ev asked for the PRs merged and left it to
+me whether to implement; the sitting resumes for the two P1 units the
+answers release, since both build straight on this sitting's forks.
