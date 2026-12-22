@@ -3074,3 +3074,15 @@ message. From now on a ruling to a working lane is sent so that it joins the
 running turn (`priority: next`), and a fix lane that has pushed nothing 20
 minutes after a ruling is checked. Same for no lane waiting on hosted CI
 while its queue is long: `briefs/local-gate.md` already says so.
+
+**22:35Z. 9810's review: the lines work on Ev's two parts; 2 MAJOR** (a
+wedge over the view when looking down a bore, and the wrong line for a datum
+read in another role). Ruled: what is drawn under the pointer is what the
+click would do, asked of the same function. My choices, easy to change:
+- a new mate row takes the kind the person last chose if it reads what was
+  picked, and otherwise the kind the pick itself says, so a round wall shows
+  its axis on the first hover;
+- the row that just landed keeps its marks until the next pick;
+- an axis has an arrowhead, so an upside-down landing can be seen before it
+  happens;
+- a line inside a solid is not dimmed: an axis nearly always is one.
