@@ -230,7 +230,10 @@ fn reads_it_in_every_pose<T: AtRestPolicy + CertifiedBounds>(scalar: &str, inter
 #[test]
 fn measurement_only_lens_1e12_trace() {
     reads_it_in_every_pose::<geom_core::Interval>("Interval", true);
-    panic!("MEASUREMENT ONLY: trace printed above, eps {:e}", tol().eps());
+    panic!(
+        "MEASUREMENT ONLY: trace printed above, eps {:e}",
+        tol().eps()
+    );
 }
 
 mod at_f64 {

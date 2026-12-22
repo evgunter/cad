@@ -6280,9 +6280,27 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 let p = spec.carrier.eval(t);
                 if true {
                     if i == 0 {
-                        eprintln!("LENS arm {}\nLENS carrier {:?}\nLENS stored {:?}\nLENS s1 {:?} {:?}\nLENS s2 {:?} {:?}\nLENS t {:?} {:?}", line!(), spec.carrier, stored, k1, surf1, k2, surf2, t0, t1);
+                        eprintln!(
+                            "LENS arm {}\nLENS carrier {:?}\nLENS stored {:?}\nLENS s1 {:?} {:?}\nLENS s2 {:?} {:?}\nLENS t {:?} {:?}",
+                            line!(),
+                            spec.carrier,
+                            stored,
+                            k1,
+                            surf1,
+                            k2,
+                            surf2,
+                            t0,
+                            t1
+                        );
                     }
-                    eprintln!("LENS i {} t {:?} p {:?} r1 {:?} r2 {:?}", i, t, p, implicit_residual(surf1, lens_point(&spec.carrier, t)), implicit_residual(surf2, lens_point(&spec.carrier, t)));
+                    eprintln!(
+                        "LENS i {} t {:?} p {:?} r1 {:?} r2 {:?}",
+                        i,
+                        t,
+                        p,
+                        implicit_residual(surf1, lens_point(&spec.carrier, t)),
+                        implicit_residual(surf2, lens_point(&spec.carrier, t))
+                    );
                 }
                 check_residual(
                     "carrier_on_surface_1",
@@ -6570,9 +6588,27 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 let p = spec.carrier.eval(t);
                 if true {
                     if i == 0 {
-                        eprintln!("LENS arm {}\nLENS carrier {:?}\nLENS stored {:?}\nLENS s1 {:?} {:?}\nLENS s2 {:?} {:?}\nLENS t {:?} {:?}", line!(), spec.carrier, stored, k1, surf1, k2, surf2, t0, t1);
+                        eprintln!(
+                            "LENS arm {}\nLENS carrier {:?}\nLENS stored {:?}\nLENS s1 {:?} {:?}\nLENS s2 {:?} {:?}\nLENS t {:?} {:?}",
+                            line!(),
+                            spec.carrier,
+                            stored,
+                            k1,
+                            surf1,
+                            k2,
+                            surf2,
+                            t0,
+                            t1
+                        );
                     }
-                    eprintln!("LENS i {} t {:?} p {:?} r1 {:?} r2 {:?}", i, t, p, implicit_residual(surf1, lens_point(&spec.carrier, t)), implicit_residual(surf2, lens_point(&spec.carrier, t)));
+                    eprintln!(
+                        "LENS i {} t {:?} p {:?} r1 {:?} r2 {:?}",
+                        i,
+                        t,
+                        p,
+                        implicit_residual(surf1, lens_point(&spec.carrier, t)),
+                        implicit_residual(surf2, lens_point(&spec.carrier, t))
+                    );
                 }
                 check_residual(
                     "carrier_on_surface_1",
@@ -12369,7 +12405,10 @@ mod edge_contact_tests {
 }
 
 #[allow(clippy::disallowed_methods)]
-fn lens_point<T: geom_core::CertifiedBounds + geom_core::SpanLocate>(c: &Curve3<T>, t: T) -> Point3<T> {
+fn lens_point<T: geom_core::CertifiedBounds + geom_core::SpanLocate>(
+    c: &Curve3<T>,
+    t: T,
+) -> Point3<T> {
     if false {
         c.eval(T::from_f64(0.5 * (t.lo() + t.hi())))
     } else {

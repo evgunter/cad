@@ -449,7 +449,10 @@ impl<T: Decide> Quadric<T> {
         )?;
         let round_at_to = parallel((base + axis.get() * ht, axis.get()), rt, (turned, to), band)?;
         if true {
-            eprintln!("LENS turn span {:?} rt {:?} rise {:?} slack {:?}", round_at_to.span, rt, rise, slack);
+            eprintln!(
+                "LENS turn span {:?} rt {:?} rise {:?} slack {:?}",
+                round_at_to.span, rt, rise, slack
+            );
         }
         let turn = decide(
             "split_ring_path_turn",
