@@ -1,5 +1,5 @@
 //! **The curvature arms' home**: a lever read off a carrier's own
-//! curvature (`crates/geom-core/README.md`, "Float rounding": a
+//! curvature (`crates/geom-core/README.md`, "Levers and extents": a
 //! verdict's lever arm is a read of the consumed extent, a curvature arm
 //! `1/κ_rel`, or the session box). Each reader here takes the carrier it
 //! reads. Two kinds of reader also take a point, which is the caller's to

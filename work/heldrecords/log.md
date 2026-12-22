@@ -688,3 +688,5 @@
   - Merged over the gate's only red, green's main-red `offer_rows` row.
 
 - 2026-12-21 — **Seam (RESTFRONT):** added a section to `the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`: a bare `finish` of a body whose solids overlap finishes silently at `Bar::Tier3`, and variant (ii) of the flip would leave it so. Pins in `crates/topo/tests/two_solids_whose_material_overlaps.rs` (two flip with it). (RESTFRONT orchestrator)
+
+- 2026-12-22 — **Seam (EMBED):** Ev approved PR 9621: within one solid the embedding question is the one search for a meeting no tie states, and the census searches only between solids. Plan step 5's in-solid half is therefore not built through the census; a section on `the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build` says what is left of that row. (EMBED orchestrator)

@@ -12,7 +12,7 @@ closed: 2026-11-22
 pr: 7250
 ---
 
-The rule is `crates/geom-core/README.md`, "Reading a bracket where nothing certifies" (DL5.2, DL5.3), ratified by Ev on PR 7155. The site counts below are two designers' readings (`work/scalar/log.md`, 2026-11-20), mostly not traced to consumers: re-measure before building on one.
+The rule is `crates/geom-core/README.md`, "Numbers in and out of a scalar" (DL5.2, DL5.3), ratified by Ev on PR 7155. The site counts below are two designers' readings (`work/scalar/log.md`, 2026-11-20), mostly not traced to consumers: re-measure before building on one.
 
 ## Scope
 

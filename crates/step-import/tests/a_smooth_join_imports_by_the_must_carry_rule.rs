@@ -14,6 +14,7 @@ use geom_brep::EdgeDescription;
 use geom_core::{Band, Point2, Point3, Tol, Vec2, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, SketchPlane};
+use step_import::InterpretationReading;
 use step_import::{AdoptionCandidate, ImportOptions, StepImport, StepImportError};
 use sweep::{ExtrudeSide, Extrusion, Revolution, RevolveAxis, extrude, revolve};
 use topo::{AtRestBody, Body};
@@ -266,7 +267,8 @@ fn a_join_off_its_surfaces_still_refuses() {
             ..
         }) => {
             assert_eq!(
-                reading, "step_edge_on_description",
+                reading,
+                InterpretationReading::EdgeOnDescription,
                 "the join's own reading"
             );
             assert!(

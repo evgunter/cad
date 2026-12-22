@@ -4,8 +4,6 @@ kind: issue
 title: A sphere or torus chord on a spline wall costs 5 to 12 s to certify at rest in debug: the union of a ball across a loft wall takes 24 s where it refused in 7
 status: parked
 blocked_on: [a-node-arcs-chord-misses-its-at-rest-chart-image]
-pr: 9744
-branch: sectarms/teapot-tour-cost
 opened: 2026-11-12
 priority: P2
 cost: M
@@ -122,3 +120,9 @@ certificate's `decided_miss` (it reads a spline lane's at the band
 today), and the agreement pin re-derives every read in test builds,
 which for a spline lane is the limb 3 walk again.
 
+## What is left once this un-parks (2026-12-22)
+
+PR 9744 merged (`ae84355f96`), so of the two remedies the tube over runs
+of spans is on main. The other is owed: one certificate per support, read
+by each chord cut from the carrier. The table's per-certificate times have
+not been measured again since the runs landed.
