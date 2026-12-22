@@ -5292,3 +5292,4 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
 - The "any Shallow wins" branch is pinned by a new row.
 - The item-6 arms are filed on CENSUSREAD (P3): `the-census-reads-of-a-coincidence-spanning-past-the-band-at-the-crossing-rung-and-the-confirm-pass-have-no-row`.
 - Waiting on a merge of main: the PR conflicts since 9742.
+- 00:15Z: closure is red at fe89f210b4 on the PR's own text. `refusal_concision_at_rest` caps a finding at 75 words, and the lengthened SPREAD texts render 81–93. Sent back, to be fixed together with the merge of main.
