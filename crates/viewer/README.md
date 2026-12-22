@@ -409,12 +409,13 @@ where the script's plain-http LAN server only ever reaches WebGL2.
 
 Four things are known-absent by design:
 
-- **No file I/O.** The browser build links no `rfd`, so Open…/Save As…,
-  and Save for the startup document, are disabled with their reason showing — the same posture a Linux box
-  with no portal and no zenity gets. It opens on an empty untitled
-  document, as the desktop build does, and New… is its only door to
-  another. Document I/O in a browser needs the
-  download/upload or OPFS story GUI-5 owns.
+- **No folder.** The browser build links no `rfd` and keeps nothing
+  between visits, so a document has no file beside it: files are HANDED
+  over instead (*Files in a browser*, below). What only a folder can
+  hold is absent: parts of other documents (`Refusal::NoFile`, in
+  `platform::Folders::None`'s words), the undo history a native save
+  keeps, and the saved view positions. A store the browser keeps
+  (OPFS) is the story GUI-5 owns.
 - **No touch orbit or pan.** A pinch zooms — a touchscreen's, and a
   trackpad's the browser reports as a gesture, through
   `ViewportEvent::Pinch` — but every drag row of the table
@@ -433,6 +434,32 @@ Four things are known-absent by design:
   toolbar's status line on every pointer move. The browser build asks
   it nothing (`gpu::ID_PASS_ASKED`). Picking is the ray path's either
   way; only the check that the GPU agrees with it is gone.
+
+**Files in a browser.** Where a page hands files over
+(`ViewerApp::page`, a `page::PageFiles`; `app::page::of_this_build` answers
+it on wasm32 and nothing elsewhere), four controls differ from the
+desktop's:
+
+- **Save As…** and **Save** download the document as `.pncad`: the text
+  a save writes as the document's file (`docio::text`), byte for byte.
+  That file loads whole by itself (GQ3: a head never depends on its
+  history). The undo history and the view's free moves are not in it, and
+  the button's hover says so before the click, naming only the ones the
+  document has. A download that starts counts as a save for
+  `DocSession::unsaved`; a browser reports only that it started, not that
+  the file was kept.
+- **Copy document**, which the desktop does not draw, puts the same text
+  on the clipboard, and does not count as a save. A browser gives a page
+  the clipboard only in a secure context, so over plain http it is
+  disabled with that reason.
+- **Open…** reads a file the person chooses, up to
+  `page::LARGEST_FILE`, through the loader a file on disk goes through
+  (`docio::open_handed`), so a damaged one is refused in the same words
+  and the open document stands. A file that would load asks first when
+  the open document has changes no file holds.
+
+The acts run after the frame's operations, so a field the click
+committed is in the file.
 
 **Evaluation runs on the main thread.** The seam takes
 `evalseam::InlineEvaluator` here instead of `ThreadEvaluator`, so a
@@ -491,7 +518,7 @@ that decision's members of it, not the file's whole inventory (so
 | Recipe graph, property panel, open/save, evaluation seam, scene | `src/graph.rs`, `src/graph_layout.rs`, `src/tree.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every seam and every worker) with `src/generation.rs` (`Generation`, the counter every seam keys its answers by), `src/scene.rs` |
 | Colour, themes, preferences | `src/theme.rs`, `src/prefs.rs`, `tests/theme.rs` |
 | GQ7 picking | `src/pickindex.rs` (the index and every query over it, up to what a pick MEANS — `PickIndex`, `IdMap`, `EDGE_PICK_RADIUS_PX`, `PickKinds`, `op_for`, `hovered_for`), `src/marks.rs` (what a frame marks over a built index — `highlight`, `edge_overlay`, `compose` with the `Held` picks and `drawn_patch`, `focus`), `src/pickcache.rs` (the index's lifecycle — `IndexInputs`, `PickCache`, `NotIndexed`), `crates/bvh` (`Bvh::ray`) and `camera::cursor_projection` (the id pass's 1×1 target transform, which is projection algebra rather than a mark) |
-| GQ6 toolkit, viewport, docking | `src/app.rs` (the frame loop and `ViewerApp`) with `src/pane/*` (the pane bodies), `src/widgets.rs` and `src/gpu.rs`, all behind the `app` feature; `Cargo.toml`. `src/frame.rs`, `src/platform.rs` and `src/idpass.rs` are vocabularies and are built unconditionally. The authoring vocabularies the panels offer are `src/forms.rs` and `src/drafts.rs`, which name no toolkit type and are behind the feature only because the panels are |
+| GQ6 toolkit, viewport, docking | `src/app.rs` (the frame loop and `ViewerApp`) with `src/pane/*` (the pane bodies), `src/widgets.rs` and `src/gpu.rs`, all behind the `app` feature; `Cargo.toml`. `src/frame.rs`, `src/platform.rs`, `src/page.rs` and `src/idpass.rs` are vocabularies and are built unconditionally. The authoring vocabularies the panels offer are `src/forms.rs` and `src/drafts.rs`, which name no toolkit type and are behind the feature only because the panels are |
 
 ## Module boundaries
 
@@ -558,12 +585,12 @@ gate's own header states the rest of its blind spots.
 
 ### The drivers
 
-**Two drivers, fifteen modules — and the table counts MODULES.** The
+**Two drivers, sixteen modules — and the table counts MODULES.** The
 rule above ratifies two drivers, `session` and `app`; the app driver is
-split for size across fourteen of the rows below (*The app driver, split for
-size*), so the roster is fifteen rows long. A reader who
+split for size across fifteen of the rows below (*The app driver, split for
+size*), so the roster is sixteen rows long. A reader who
 takes the two as a count over this table meets a contradiction, and the
-count that answers to it is **fifteen**.
+count that answers to it is **sixteen**.
 
 **This table is the roster**, not a summary of one:
 `viewer-module-kinds.sh` reads it, requires every module in it to
@@ -573,7 +600,7 @@ side of that pairing — the modules that declare the kind:
 
     rg --files-with-matches '^//! Module kind: \*\*driver\*\*' crates/viewer/src | wc -l
 
-which prints **15**, one per row below; drop the `| wc -l` and it names
+which prints **16**, one per row below; drop the `| wc -l` and it names
 them. That pairing is exactly what the gate holds the two sides to. So a new module OF the app driver is a row
 here plus its own header; a third DRIVER is an amendment to the rule
 above as well, and neither is a header edit alone.
@@ -583,6 +610,7 @@ above as well, and neither is a header edit alone.
 | `session` | the session driver: owns `DocSession`, dispatches `SessionOp` |
 | `app` | the app driver: owns `ViewerApp`, drives the frame |
 | `app::drive` | the scripted driver: the whole app in a context with no window, driven by label (behind `test-support`) |
+| `app::page` | the file controls of a build that runs in a page: what Open…, Save, Save As… and Copy document do there, the question before a chosen file replaces unsaved work, and the browser's own side of it |
 | `pane` | the pane bodies' parent |
 | `pane::create` | the create pane |
 | `pane::graph` | the Recipe graph pane |
@@ -1075,7 +1103,8 @@ neither.
 | `drafts` | `Drafts`, `ProfileEdit`, `RowEdit` and `CommitFault`: the in-flight form state (`ProfileEdit` is a committed profile's program held as written, which the profile editor's step lists edit through each step's view at plain numbers, and `RowEdit` a change to the shape of one of its step lists), its defaults and the editor's loop templates, and its lowering of typed field values to `Expr`, `LoopProgram` and the profile-on-a-face form's `SessionOp` — the same layer as `session::author`, and today the larger half of it |
 | `frame` | The per-frame policies the viewport runs, as values: hand one the values a frame holds and it answers the same way every time, with no window, no session and no process around it — which is what makes a rule about the chrome testable at all, and why the frame loop still decides WHEN to call one and no longer decides what it MEANS. What the chrome has to say and which of its two channels says it (`Subject`, `Message`, `StatusUpdate`, `RankedVerdict`, `Badge`, the doors that build one and the two that spend one — `deliver` for a policy's `StatusUpdate`, `apply` for the ranking's `RankedVerdict`, each taking only its own type, so the compiler rejects a policy's verdict at the ranked door — though a hand-built `RankedVerdict::Show` still passes, which is `work/vnews/the-status-field-is-lent-bare-so-a-pane-can-write-around-both-doors.md`), `frame_status`'s ranking over a frame's news, the badge family including `product_badge`, the draft a refused batch leaves behind (`retype_draft`), the Checks window's rows (`check_rows`, each with its finding's offers), what a folded event stream amounts to (`folded_is_a_camera_event`, `fold_status`), and what a frame says about work outstanding (`progress`). **The charter's exclusions are the half that was missing**: a concern that reads ambient process state is a function of the machine and lives in `platform`; a concern that carries state across frames is not a function of one frame and lives in `idpass`. Both are consumed here (`cursor_status` takes an `idpass::IdStep`) and neither is decided here. This row used to say the charter argues for taking each concern out of `app` and **not** for their being one module — `work/view/frame-module-has-eight-concerns-and-no-holds-row.md` owned the split that sentence deferred, and the split is taken: the charter above is now true of what is here, so the row covers the module rather than confessing that it cannot |
 | `recourse` | **What a failure offers** — the one map from a failure to the acts its recourse names that this viewer can take (`offers`, DESIGN `[one-way.places]`, "A refusal's recourse"), by exhaustive matches over every failure kind with no catch-all arm (a lint error in the module): a check's finding, a product fault and a node's own failure, each a `Ran` only `session::Current` hands out, and only while its run is the committed document's; a refused batch; and a cancel. What it answers is `Offers`: the acts drawn beside the failure — a `Commit` (one click, one undo, its op filled from what the failure carries, so a coincidence's is `SessionOp::AssertQuieting` over the kernel's own `Quieting`), a `Lead` (the form its act is authored in, filled with what the failure determines: the assertion tool seated with an interference's pair, a refused bundle's placement editor) or an `Unoffered` act no door here takes, said in words (the tolerance, read off any run by `node_words`) — and the `Heard` leads a refusal opens as it is heard (the add-variable form on a name, a held target's placement editor). `widgets::offer_controls` is the one drawer, `Drafts::take_lead` and `take_heard` the one taker each, and `ViewerApp::perform_batch` drops a drawn offer an earlier op of its frame outran |
-| `platform` | What the environment the process was started in offers the shell, read once before the first frame. Each value here — the chooser-backend verdict (`ChooserBackend`, whose `unusable` answers the reason a dialog the environment cannot put up gives for being disabled; `chooser_backend`; `chooser_backend_of` over `Zenity` and `SessionBus`), the XDG preferences path (`prefs_path`, `prefs_path_in`) and the WSL probe (`running_under_wsl`) — takes the environment as its ARGUMENT, so none is a function of anything this crate holds and none can be replayed from a value a test builds. That is why they are not `frame`'s and why they are one module: `scripts/gates/no-ambient-env.sh` ratifies that the viewer's runtime environment reads have ONE home and allowlists this file as that home, and its argument against the gate's four rows is an argument about exactly these probes. A module that exists FOR the door is what makes that entry a door rather than a region inside something else |
+| `platform` | What the environment the process was started in offers the shell, read once before the first frame. Each value here — the chooser-backend verdict (`ChooserBackend`, whose `unusable` answers the reason a dialog the environment cannot put up gives for being disabled; `chooser_backend`; `chooser_backend_of` over `Zenity` and `SessionBus`), whether a document can have a folder at all (`Folders`, `folders`), the XDG preferences path (`prefs_path`, `prefs_path_in`) and the WSL probe (`running_under_wsl`) — takes the environment as its ARGUMENT, so none is a function of anything this crate holds and none can be replayed from a value a test builds. That is why they are not `frame`'s and why they are one module: `scripts/gates/no-ambient-env.sh` ratifies that the viewer's runtime environment reads have ONE home and allowlists this file as that home, and its argument against the gate's four rows is an argument about exactly these probes. A module that exists FOR the door is what makes that entry a door rather than a region inside something else |
+| `page` | Files a web page hands over, as values: a file the person chose (`HandedFile`, bounded by `LARGEST_FILE`), what the browser refused (`PageFault`), what comes back later (`PageAnswer`), and the seam they cross (`PageFiles`) with its recorder for tests (`RecordedPage`). The browser itself is `app::page`'s |
 | `idpass` | The GPU id pass's bookkeeping: what query is outstanding, what it was asked about, how its reply travels back, and what that reply is worth when it comes (`IdQueryLog`, `IdSubject`, `IdStep`, `IdChannel`, `IdReply`, `ReadbackFault`, `IdAnswer`, `Disagreement`, `IdNews`, `compare`). The id pass is a round trip — one frame issues a query, a later frame reads the answer, and in between the cursor can move, the picture can be rebuilt and the index can be replaced — so the only thing that can say whether an answer still describes its question is state carried ACROSS frames. That is what puts it here rather than in `frame`, whose policies are values precisely so they can be replayed: everything in this module REMEMBERS, or carries what is remembered from the frame that asked to the frame that reads. That includes the reply's failure, `ReadbackFault`: `gpu` raises it, but the frame reads it and `gpu` is `app`-only, so it is named here, carrying the device's words as text and no driver type. The failure it remembers against is an answer outliving its question, which does not look like a fault — it reports as *the two picking paths disagree* |
 
 ### Two axes: which channel, and what retires it
@@ -1289,7 +1318,8 @@ readers of the sentence would stay green under it. So the population is
 by the Open…, Save and Save As… controls, each a `match` on `no_chooser`
 (Save's beside the session's path, since a Save with a path puts up no
 dialog) that draws the control disabled with the `Some`'s words as its
-reason or live on `None`, and nowhere else. No
+reason or live on `None`, and nowhere else. (A build in a page draws
+those controls from `ViewerApp::page` first and reaches none of them.) No
 reader builds a `Message`, a `Badge` or a notice from it. What the rule
 cannot see is a route that re-probes the environment instead of reading
 the field — `platform::chooser_backend()` has one caller (the
