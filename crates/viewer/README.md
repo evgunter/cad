@@ -3087,7 +3087,16 @@ a copy opens its placement, a pattern's member opens the pattern's
 placement, which the panel names as the pattern (`editing the pattern
 X: 3 members, its values read i`, `PlacementEditor::prompt`), a body
 picked as itself is Place, and a split picked whole asks which half is
-the body (`PlacementEditor::awaiting_half`). **The opening pick only
+the body (`PlacementEditor::awaiting_half`). A pick on a piece of a
+placed `⊔` reaches that member's own placement. The piece also stands
+through the group's, so the Place tool asks which
+(`placement::PlaceAsk::Placement`) and Properties has a button for each,
+said by the body it copies (`edit placement of Extrude`), the piece's
+own first and a level for each placed `⊔` between
+(`world::placements_through`); a member native to the group's space has
+no placement, and its pieces reach the group's alone. While a member's
+placement is open the picture stands before the `⊔` that hides it
+(`world::hiding_group`), so its own space is drawn. **The opening pick only
 chooses the placement**: it seats nothing, and no row is focused when
 the editor opens. With no row focused a pick starts a new mate row, so
 mating a copy cold from the picture takes three picks (the copy, then
@@ -3241,8 +3250,16 @@ target: a live change like any other, judged by the same door and
 undone as one step. The target is picked as a body (its space) or as
 the world or a new space. A mate is a constraint of one placement and
 reads its `to` in that placement's target: a `to` picked in another
-space is held, the panel naming both spaces, with "into <that space>"
-beside it as a target change of its own. A target change keeps every
+space is held, the panel naming both spaces, and each placement that
+would relate them is offered beside it, saying what it strands: "into
+<that space>", a target change of its own, and, where the body picked
+is no copy, "place <that body> here and mate to that copy". Each is
+drawn only where its own scratch run lands in one press
+(`DocSession::relating`); the second is one action,
+`SessionOp::PlaceAndSetBundle`, which places the body into the draft's
+target by the identity bundle, seats the picked entity on that copy and
+writes to nothing already there. Where neither lands, the panel says the
+steps in words. A target change keeps every
 value's number, now on the new target's axes, so changing the target
 back restores the document. It keeps every mate as written; a mate
 whose `to` reads the old space makes the copy fail, so the change is

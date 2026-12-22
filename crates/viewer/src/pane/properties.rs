@@ -1043,11 +1043,15 @@ impl ViewerBehavior<'_> {
         let Some(held) = doc.node(node) else {
             return;
         };
-        let clicks = placement_controls(ui, &crate::tree::constraint_rows(node, held));
+        let doors = placement_doors(
+            doc,
+            &crate::world::placements_through(doc, node, self.session.selection().entity_name()),
+        );
+        let clicks = placement_controls(ui, &crate::tree::constraint_rows(node, held), &doors);
         let opened = if let Some(mate) = clicks.remove {
             crate::placement::PlacementEditor::edit_striking(doc, mate)
-        } else if clicks.edit {
-            crate::placement::PlacementEditor::edit(doc, node)
+        } else if let Some(placement) = clicks.edit {
+            crate::placement::PlacementEditor::edit(doc, placement)
         } else {
             return;
         };
@@ -2102,20 +2106,81 @@ pub(crate) enum EditSurface {
 pub(crate) struct PlacementClicks {
     /// The mate whose remove button was clicked.
     pub(crate) remove: Option<MateRef>,
-    /// Whether the placement editor was asked for.
-    pub(crate) edit: bool,
+    /// The placement whose editor was asked for.
+    pub(crate) edit: Option<RecipeNodeId>,
+}
+
+/// **One door onto the placement editor**: the placement it opens on, and
+/// what its button says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PlacementDoor {
+    pub(crate) placement: RecipeNodeId,
+    pub(crate) says: String,
+    /// What the button says on hover: the body copied, by its tag, which
+    /// tells two of one name apart (G4).
+    pub(crate) hover: Option<String>,
+}
+
+/// **The doors onto the editors of `placements`**
+/// ([`crate::world::placements_through`]): [`EDIT_PLACEMENT`] alone for a
+/// copy of one body, and for a piece of a placed `⊔`, whose placement and
+/// the group's are two, each by the body it copies.
+pub(crate) fn placement_doors(
+    doc: &Doc<ProfileProgram>,
+    placements: &[RecipeNodeId],
+) -> Vec<PlacementDoor> {
+    let grouped = placements
+        .iter()
+        .any(|&at| crate::world::group_copied(doc, at).is_some());
+    placements
+        .iter()
+        .map(|&placement| {
+            let copied = crate::world::copy_source(doc, placement, 0)
+                .filter(|_| grouped)
+                .map(|source| doc.spoken(source.operation));
+            PlacementDoor {
+                placement,
+                says: copied.as_ref().map_or_else(
+                    || EDIT_PLACEMENT.to_owned(),
+                    |body| format!("{EDIT_PLACEMENT} of {}", crate::tree::spelled(body)),
+                ),
+                hover: copied.as_ref().map(crate::tree::node_hover),
+            }
+        })
+        .collect()
+}
+
+/// The doors drawn as buttons, one under another; the placement clicked.
+pub(crate) fn placement_door_buttons(
+    ui: &mut egui::Ui,
+    doors: &[PlacementDoor],
+) -> Option<RecipeNodeId> {
+    let mut clicked = None;
+    for door in doors {
+        let button = ui.small_button(&door.says);
+        let button = match &door.hover {
+            Some(hover) => button.on_hover_text(hover),
+            None => button,
+        };
+        if button.clicked() {
+            clicked = Some(door.placement);
+        }
+    }
+    clicked
 }
 
 /// **A placement's mates and the doors onto its editor, drawn**: one
 /// line per mate of `constraints`, said by its number in the bundle,
 /// with the button that opens the placement editor with it struck out,
-/// then the button that opens the editor as it stands. A value draws
+/// then the buttons that open the editor as it stands, one per placement
+/// of `doors`. A value draws
 /// no line: its freedom is always set, so it has no remove, and its
 /// number is the placement's slot row. Nothing for a node that holds
 /// no constraint.
 pub(crate) fn placement_controls(
     ui: &mut egui::Ui,
     constraints: &[crate::tree::ConstraintRow],
+    doors: &[PlacementDoor],
 ) -> PlacementClicks {
     let mut clicks = PlacementClicks::default();
     if constraints.is_empty() {
@@ -2129,7 +2194,7 @@ pub(crate) fn placement_controls(
             }
         });
     }
-    clicks.edit = ui.small_button(EDIT_PLACEMENT).clicked();
+    clicks.edit = placement_door_buttons(ui, doors);
     clicks
 }
 
@@ -3593,9 +3658,14 @@ mod tests {
             test_constraint_row(NODE, 9, 2, Some(Coord::SPIN)),
             test_constraint_row(NODE, 10, 3, None),
         ];
+        let doors = [super::PlacementDoor {
+            placement: NODE,
+            says: EDIT_PLACEMENT.to_owned(),
+            hover: None,
+        }];
         assert_eq!(
             painted_text(|ui| {
-                placement_controls(ui, &bundle);
+                placement_controls(ui, &bundle, &doors);
             }),
             [
                 "constraint 1: mate",
@@ -3609,7 +3679,7 @@ mod tests {
         );
         assert_eq!(
             painted_text(|ui| {
-                placement_controls(ui, &[]);
+                placement_controls(ui, &[], &doors);
             }),
             "",
             "a node that holds no constraint has no placement to edit"
@@ -3617,7 +3687,7 @@ mod tests {
         let clicked = |target: &str, nth: usize| {
             let asked = Cell::new(PlacementClicks::default());
             painted_after_clicking_nth(target, nth, |ui| {
-                let clicks = placement_controls(ui, &bundle);
+                let clicks = placement_controls(ui, &bundle, &doors);
                 if clicks != PlacementClicks::default() {
                     asked.set(clicks);
                 }
@@ -3629,7 +3699,7 @@ mod tests {
                 clicked(REMOVE_CONSTRAINT, nth),
                 PlacementClicks {
                     remove: Some(mate),
-                    edit: false
+                    edit: None
                 },
                 "remove button {nth} removes its own mate"
             );
@@ -3643,7 +3713,7 @@ mod tests {
             clicked(EDIT_PLACEMENT, 0),
             PlacementClicks {
                 remove: None,
-                edit: true
+                edit: Some(NODE)
             },
             "the editor's door opens the editor and removes nothing"
         );

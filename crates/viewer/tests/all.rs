@@ -126,6 +126,8 @@ mod free_move_box;
 mod gesture_placements;
 #[path = "gesture_table.rs"]
 mod gesture_table;
+#[path = "group_pick.rs"]
+mod group_pick;
 #[path = "gui_variables.rs"]
 mod gui_variables;
 #[path = "index_memo.rs"]

@@ -1511,6 +1511,18 @@ struct SetAside {
     then: Vec<Change>,
 }
 
+/// **The one body, no copy, a draft's `to` picks are on in another
+/// space** ([`PlacementEditor::off_target_body`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct OffTargetBody {
+    /// The node picked.
+    pub node: RecipeNodeId,
+    /// The body as a placement of it reads it.
+    pub read: Operand,
+    /// The space it stands in.
+    pub space: VarId,
+}
+
 /// **What reads a space in the draft**: a live mate row's `to`, or a
 /// loaded value along a direction or about an axis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1638,7 +1650,7 @@ pub struct PlacementEditor {
     /// The body a pick asked to place and the space it stands in, until
     /// the Place is taken ([`Self::take_place`]).
     placing: Option<(Operand, VarId)>,
-    /// What a Place asks the person before it is taken ([`PlaceAsk`]).
+    /// What the opening pick asks the person first ([`PlaceAsk`]).
     asking: Option<PlaceAsk>,
     /// The kind a fresh row opens with.
     kind: VarKind,
@@ -1657,8 +1669,9 @@ impl Default for PlacementEditor {
     }
 }
 
-/// **What a Place asks before it is made** (VARIABLES VR4): the source
-/// the new placement shares is the person's to name or to choose.
+/// **What the editor asks before it opens**: the source a new placement
+/// shares is the person's to name or to choose (VARIABLES VR4), and so is
+/// which placement a piece of a placed `⊔` is edited by.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlaceAsk {
     /// The body's one source is anonymous and already read: the new
@@ -1682,6 +1695,10 @@ pub enum PlaceAsk {
         /// The sources, in id order.
         sources: Vec<VarId>,
     },
+    /// The piece picked stands through several placements, its own in a
+    /// group's space and the group's: each is offered as the one to edit
+    /// ([`crate::world::placements_through`]).
+    Placement(Vec<RecipeNodeId>),
 }
 
 /// A typed editor refusal (closed enum, D4 ¶3).
@@ -2169,6 +2186,9 @@ enum Opening {
     /// A split picked whole: two bodies, so the editor asks which half
     /// is the one placed ([`PlacementEditor::awaiting_half`]).
     Half(SpokenNode),
+    /// A piece of a placed `⊔` that is a copy of its own: its placement
+    /// and the group's, the piece's own first ([`PlaceAsk::Placement`]).
+    Which(Vec<RecipeNodeId>),
 }
 
 /// Who asks which door a pick opens.
@@ -2191,7 +2211,9 @@ enum Purpose {
 ///   `name` ([`member_of`]): its editor — a pick that lands on a copy
 ///   edits that copy's placement, and one on a pattern's member edits
 ///   the pattern's placement, which the panel names as the pattern
-///   ([`PlacementEditor::prompt`]);
+///   ([`PlacementEditor::prompt`]). An opening pick on a piece of a placed
+///   `⊔` that stands through several placements asks which
+///   ([`Opening::Which`]);
 /// - a body picked as itself: Place, whether nothing places it yet or
 ///   the View pane shows it again beside its copies, so a second
 ///   placement is made the way the first one is;
@@ -2213,7 +2235,12 @@ fn door_on(
             });
         }
         Some(placement) if placement.bundle().is_some() => {
-            return Ok(Opening::Edit(node));
+            let through = crate::world::placements_through(doc, node, name);
+            return Ok(if gated && through.len() > 1 {
+                Opening::Which(through)
+            } else {
+                Opening::Edit(node)
+            });
         }
         Some(Node::Split { .. }) if gated && body.is_none() => {
             return Ok(Opening::Half(doc.spoken(node)));
@@ -2680,6 +2707,7 @@ impl PlacementEditor {
     /// opening seats nothing: it only chooses the placement.
     fn open(&mut self, doc: &Doc<ProfileProgram>, opening: Opening) {
         self.awaiting_half = None;
+        self.asking = None;
         match opening {
             Opening::Edit(placement) => {
                 self.reload(doc, placement);
@@ -2689,6 +2717,7 @@ impl PlacementEditor {
                 self.draft = None;
                 self.awaiting_half = Some(Box::new(split));
             }
+            Opening::Which(placements) => self.asking = Some(PlaceAsk::Placement(placements)),
         }
     }
 
@@ -2826,7 +2855,19 @@ impl PlacementEditor {
         self.take_place(doc)
     }
 
-    /// The asked Place abandoned.
+    /// **The placement the person chose** among those the picked piece
+    /// stands through ([`PlaceAsk::Placement`]): the editor opens on it.
+    pub fn edit_chosen(&mut self, doc: &Doc<ProfileProgram>, placement: RecipeNodeId) {
+        let asked = matches!(
+            &self.asking,
+            Some(PlaceAsk::Placement(placements)) if placements.contains(&placement)
+        );
+        if asked {
+            self.open(doc, Opening::Edit(placement));
+        }
+    }
+
+    /// The question abandoned.
     pub fn cancel_ask(&mut self) {
         self.asking = None;
     }
@@ -3060,6 +3101,108 @@ impl PlacementEditor {
             .chain(values)
             .filter(|&(_, space)| Some(space) != target)
             .collect()
+    }
+
+    /// **The one body, no copy, whose picks hold the draft off its
+    /// target**, as its placement would read it, and the space it stands
+    /// in: every reading of another space ([`Self::off_target`]) is a mate
+    /// row whose `to` seats are all picks on that body. `None` where a
+    /// value or a side as written reads another space, a pick is on a
+    /// copy, or two bodies are picked: no one placement relates them.
+    #[must_use]
+    pub fn off_target_body(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        ev: &Evaluation<f64>,
+    ) -> Option<OffTargetBody> {
+        let mut found: Option<OffTargetBody> = None;
+        for (reading, space) in self.off_target(doc, ev) {
+            let Reading::Mate(at) = reading else {
+                return None;
+            };
+            let MateSideDraft::Seated(seats) = &self.rows().get(at)?.to else {
+                return None;
+            };
+            for seat in seats.iter().flatten() {
+                let SeatHold::Picked(held) = seat else {
+                    return None;
+                };
+                let Ok(Opening::Place(read, _)) = door_picked(doc, held.pick(), Purpose::Siding)
+                else {
+                    return None;
+                };
+                let body = OffTargetBody {
+                    node: held.pick().node(),
+                    read,
+                    space,
+                };
+                if found.as_ref().is_some_and(|found| *found != body) {
+                    return None;
+                }
+                found = Some(body);
+            }
+        }
+        found
+    }
+
+    /// **This draft with every `to` picked on `body` picked on `copy`**, a
+    /// placement of it in `doc`: a copy carries its body's names as they
+    /// are, so each pick names the same entity there. A row's seats as
+    /// the bundle wrote them are left as they are.
+    #[must_use]
+    pub fn seated_on_copy(
+        mut self,
+        doc: &Doc<ProfileProgram>,
+        body: RecipeNodeId,
+        copy: RecipeNodeId,
+    ) -> Self {
+        // A copy of one output of a body evaluated once is one body,
+        // whichever port was picked; a family's copy keeps its members.
+        let once = doc.node_reach(body).is_none();
+        let at = |was: u32| if once { 0 } else { was };
+        for row in self.draft.iter_mut().flat_map(|draft| &mut draft.rows) {
+            for held in row.to.picks_mut() {
+                if held.pick().node() != body {
+                    continue;
+                }
+                let pick: MatePick = match held.pick().clone() {
+                    MatePick::Face(face) => FaceSelection {
+                        node: copy,
+                        body: at(face.body),
+                        ..face
+                    }
+                    .into(),
+                    MatePick::Edge(edge) => EdgeSelection {
+                        node: copy,
+                        body: at(edge.body),
+                        ..edge
+                    }
+                    .into(),
+                    MatePick::Vertex(vertex) => VertexSelection {
+                        node: copy,
+                        body: at(vertex.body),
+                        ..vertex
+                    }
+                    .into(),
+                };
+                *held = HeldPick::new(doc, pick);
+            }
+        }
+        self
+    }
+
+    /// **The draft waits on `op`**, a
+    /// [`SessionOp::PlaceAndSetBundle`] that writes the whole of it with
+    /// the placement its mate needs ([`crate::session::PlaceHere`]): it
+    /// settles as the draft's own change does ([`Self::landed`],
+    /// [`Self::refused`]).
+    pub fn land(&mut self, op: SessionOp) {
+        if let Some(draft) = self.draft.as_mut() {
+            draft.offer = Offer::Landing {
+                op: Box::new(op),
+                deferred: Vec::new(),
+            };
+        }
     }
 
     /// **Strike everything in the draft that reads `space`**, as one
@@ -3943,6 +4086,13 @@ impl PlacementEditor {
             .is_some_and(|split| committed.node(split.id()).is_none())
         {
             self.awaiting_half = None;
+        }
+        // A placement gone is no longer one to choose; with one left there
+        // is nothing to ask.
+        if let Some(PlaceAsk::Placement(placements)) = &self.asking
+            && placements.iter().any(|&at| committed.node(at).is_none())
+        {
+            self.asking = None;
         }
         let mut events = Vec::new();
         let rows = self.draft.iter_mut().flat_map(|d| d.rows.iter_mut());

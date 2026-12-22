@@ -850,6 +850,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::CancelFreeMove
         | SessionOp::AddMate { .. }
         | SessionOp::SetBundle { .. }
+        | SessionOp::PlaceAndSetBundle { .. }
         | SessionOp::NewDocument { .. }
         | SessionOp::AddProfile { .. }
         | SessionOp::AddDatum { .. }

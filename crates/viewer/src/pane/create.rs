@@ -869,6 +869,11 @@ fn not_a_face(selection: &Selection) -> Option<&'static str> {
     }
 }
 
+/// What the Place tool asks of a piece of a placed `⊔` that stands
+/// through several placements.
+const WHICH_PLACEMENT: &str = "this piece is placed in its group's space, and the group is placed \
+                               too: choose the placement to edit";
+
 /// **What the placement editor says of a new mate row with a seat
 /// still empty** ([`PlacementEditor::incomplete`]): the bundle leaves it
 /// out, so the rest of the draft commits without it.
@@ -1394,6 +1399,7 @@ impl ViewerBehavior<'_> {
             .landed_pair()
             .map(|(doc, ev)| tool.off_target(doc, ev))
             .unwrap_or_default();
+        let relating = self.session.relating(&tool);
         for (at, row) in tool.rows().iter().enumerate() {
             ui.horizontal(|ui| {
                 if ui
@@ -1457,6 +1463,7 @@ impl ViewerBehavior<'_> {
                     self.off_target_row(
                         ui,
                         &tool,
+                        relating.as_deref(),
                         &mut edited,
                         &format!("mate {}'s to", at + 1),
                         space,
@@ -1477,7 +1484,14 @@ impl ViewerBehavior<'_> {
                         |v| format!("the {} value", v.coord.name()),
                     );
                 super::hold::block(ui, ("value off target", i), |ui| {
-                    self.off_target_row(ui, &tool, &mut edited, &coord, *space);
+                    self.off_target_row(
+                        ui,
+                        &tool,
+                        relating.as_deref(),
+                        &mut edited,
+                        &coord,
+                        *space,
+                    );
                 });
             }
         }
@@ -1682,10 +1696,12 @@ impl ViewerBehavior<'_> {
         ui.separator();
     }
 
-    /// **What a Place asks before it is made** ([`crate::placement::PlaceAsk`],
+    /// **What the Place tool asks before it opens** ([`crate::placement::PlaceAsk`],
     /// VARIABLES VR4): the name field, opened empty, where the body's one
     /// source is anonymous and placing it again shares it (VR2: nothing
-    /// proposes a name); a button per source where several read the body.
+    /// proposes a name); a button per source where several read the body;
+    /// a button per placement where the piece picked stands through
+    /// several, its own and its group's.
     fn place_ask_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -1768,6 +1784,22 @@ impl ViewerBehavior<'_> {
                     self.ops.push(op);
                 }
             }
+            Some(crate::placement::PlaceAsk::Placement(placements)) => {
+                crate::widgets::message_toned(
+                    ui,
+                    ToolKind::Place.says(&WHICH_PLACEMENT),
+                    &self.theme,
+                    Tone::Actionable,
+                );
+                let doors = crate::pane::properties::placement_doors(doc, placements);
+                if let Some(placement) = crate::pane::properties::placement_door_buttons(ui, &doors)
+                {
+                    edited.edit_chosen(doc, placement);
+                }
+                if ui.button(crate::widgets::CANCEL).clicked() {
+                    edited.cancel_ask();
+                }
+            }
         }
     }
 
@@ -1811,11 +1843,17 @@ impl ViewerBehavior<'_> {
 
     /// **One marked reading of another space**: `what` (a mate's `to`, a
     /// value) is in `space` while the placement is into another, said,
-    /// with `"Into <space>"` beside it as a target change of its own.
+    /// with each act that would relate them beside it, where one press of
+    /// it lands ([`crate::session::DocSession::relating`]), and what it
+    /// leaves behind said under its button: `"Into <space>"`, a target
+    /// change of its own, and, where the body picked is no copy,
+    /// `"Place <body> here and mate to that copy"`. Where neither lands,
+    /// the steps are said instead.
     fn off_target_row(
-        &self,
+        &mut self,
         ui: &mut egui::Ui,
         tool: &PlacementEditor,
+        relating: Option<&crate::session::Relating>,
         edited: &mut PlacementEditor,
         what: &str,
         space: pncad::document::VarId,
@@ -1838,16 +1876,40 @@ impl ViewerBehavior<'_> {
             &self.theme,
             Tone::Actionable,
         );
-        if ui
-            .button(format!(
+        // Asked again once the picture answers the document: until then
+        // no act is offered.
+        let Some(relating) = relating else {
+            return;
+        };
+        let here = relating.here.as_ref().filter(|at| at.body.space == space);
+        if here.is_none() && !relating.into.contains_key(&space) {
+            crate::widgets::message(
+                ui,
+                format!("no one press brings them together: pick it again in {into}, or strike it"),
+            );
+        }
+        if let Some(leaves) = relating.into.get(&space) {
+            let into = format!(
                 "Into {read}",
                 read = crate::tree::said(
                     &pncad::document::Said(&read, pncad::document::Speaker::of(doc)).sentence()
                 )
-            ))
-            .clicked()
-        {
-            edited.retarget_into(space);
+            );
+            if ui.button(into).clicked() {
+                edited.retarget_into(space);
+            }
+            crate::widgets::message(ui, leaves);
+        }
+        if let Some(here) = here {
+            let place = format!(
+                "Place {body} here and mate to that copy",
+                body = crate::tree::spelled(&doc.spoken(here.body.node))
+            );
+            if ui.button(place).clicked() {
+                edited.land(here.op.clone());
+                self.ops.push(here.op.clone());
+            }
+            crate::widgets::message(ui, &here.leaves);
         }
     }
 

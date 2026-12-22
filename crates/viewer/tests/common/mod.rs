@@ -1546,7 +1546,7 @@ pub fn product_assemble(session: &DocSession) -> RecipeNodeId {
 /// is open, at the document's end otherwise. A pick on the session's
 /// index then names what the person sees.
 pub fn stand_as_the_tool_does(session: &mut DocSession, tools: &viewer::tools::Tools) {
-    if let Some(stand) = tools.standing(session.display().before()) {
+    if let Some(stand) = tools.standing(session.committed_doc(), session.display().before()) {
         let stood = session.perform(stand);
         assert!(stood.refusal.is_none(), "{:?}", stood.refusal);
     }

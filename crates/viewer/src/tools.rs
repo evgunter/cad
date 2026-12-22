@@ -297,6 +297,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::AddMate { .. }
         | SessionOp::Place { .. }
         | SessionOp::SetBundle { .. }
+        | SessionOp::PlaceAndSetBundle { .. }
         // select-pick: admitted — the tool table's arm, and `Tools::feed` reading picks
         | SessionOp::Select(_)
         | SessionOp::Follow(_)
@@ -736,8 +737,22 @@ impl Tools {
     /// there already. The application puts it first in each frame's
     /// batch, so the tool opening or closing — by its button, a commit,
     /// a node undone away — is what moves the picture.
-    pub fn standing(&self, stood: Option<RecipeNodeId>) -> Option<SessionOp> {
-        let node = self.repick().map(RepickTool::node);
+    ///
+    /// The placement editor open on a copy a placed `⊔` hides stands it
+    /// before that `⊔` ([`crate::world::hiding_group`]): the copy is
+    /// drawn in its own space beside what it is mated to, and the group's
+    /// placed copy, another drawing of the same bodies, is left out. `doc`
+    /// is the committed document.
+    pub fn standing(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        stood: Option<RecipeNodeId>,
+    ) -> Option<SessionOp> {
+        let hiding = || {
+            let door = self.placement().and_then(PlacementEditor::door)?;
+            crate::world::hiding_group(doc, door.placement)
+        };
+        let node = self.repick().map(RepickTool::node).or_else(hiding);
         (stood != node).then_some(SessionOp::ShowBefore { node })
     }
 
@@ -1024,7 +1039,9 @@ impl Tools {
                 tool.placed(doc, placement);
                 Vec::new()
             }
-            (SessionOp::SetBundle { .. }, _) if tool.landing() == Some(op) => {
+            (SessionOp::SetBundle { .. } | SessionOp::PlaceAndSetBundle { .. }, _)
+                if tool.landing() == Some(op) =>
+            {
                 if committed {
                     tool.landed(doc)
                         .into_iter()

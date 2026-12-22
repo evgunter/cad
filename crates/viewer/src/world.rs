@@ -778,6 +778,71 @@ pub fn copy_source(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> 
     })
 }
 
+/// **The `⊔` whose copy `placement` is**, where it places one: a group of
+/// bodies placed as one body.
+pub fn group_copied(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> Option<RecipeNodeId> {
+    copy_source(doc, placement, 0)
+        .map(|source| source.operation)
+        .filter(|&at| matches!(doc.node(at), Some(Node::Assemble { .. })))
+}
+
+/// **The placements a pick on `node` of the entity `name` stands
+/// through**, the picked piece's own first and the copy drawn last. A
+/// piece of a placed `⊔` carries the `⊔`'s name for it, which says the
+/// member ([`pncad::document::member_reading`], A11's walk), so the walk
+/// goes from the group's placement to the member's, and on through a
+/// member that is itself a placed `⊔`. A `⊔` read by a `⊔` with no
+/// placement between adds none: it moves nothing. A member that repeats
+/// is its pattern's one placement, and a member that is no copy, native
+/// to the group's space, adds none. A copy of anything else is one
+/// placement, and a node that is no copy, none.
+pub fn placements_through(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    name: Option<&pncad::prelude::StableName>,
+) -> Vec<RecipeNodeId> {
+    let copies = |at: RecipeNodeId| doc.node(at).is_some_and(Node::makes_a_copy);
+    let mut through: Vec<RecipeNodeId> = copies(node).then_some(node).into_iter().collect();
+    let mut next = name.map(|name| pncad::document::SitedRef::new(node, name.clone()));
+    while let Some(head) = next.take() {
+        let Some((member, inner)) = pncad::document::member_reading(doc, &head) else {
+            break;
+        };
+        let at = member.instance;
+        if !copies(at) {
+            break;
+        }
+        if !through.contains(&at) {
+            through.push(at);
+        }
+        next = group_copied(doc, at).map(|group| pncad::document::SitedRef::new(group, inner));
+    }
+    through.reverse();
+    through
+}
+
+/// **The `⊔` that hides `placement`'s copy in its own space**: one that
+/// reads the copy, itself or through a `⊔` that does, and that some
+/// placement copies, so the picture draws the group where it is placed
+/// and not the copy where it stands. The first in document order, where
+/// several do. The picture standing before it ([`Picture::before`]) draws
+/// the copy, and what stands beside it, in their space.
+pub fn hiding_group(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> Option<RecipeNodeId> {
+    fn placed(doc: &Doc<ProfileProgram>, group: RecipeNodeId) -> bool {
+        !doc.placements_of(group).is_empty() || over(doc, group).any(|over| placed(doc, over))
+    }
+    fn over(
+        doc: &Doc<ProfileProgram>,
+        node: RecipeNodeId,
+    ) -> impl Iterator<Item = RecipeNodeId> + '_ {
+        doc.ids().into_iter().filter(move |&id| {
+            matches!(doc.node(id), Some(Node::Assemble { .. }))
+                && takes(doc, id).iter().any(|&(read, _)| read == node)
+        })
+    }
+    over(doc, placement).find(|&group| placed(doc, group))
+}
+
 /// **Whether `placement` repeats its source**: it reaches an index its
 /// source does not, so it is a pattern's family and its values are the
 /// pattern's rule.

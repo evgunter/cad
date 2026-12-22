@@ -1923,7 +1923,10 @@ impl ViewerApp {
         // Followed here, first in the batch, so the tool opening or
         // closing — by its button, a commit, a node undone away — is
         // what moves it, and nothing else need remember to.
-        if let Some(stand) = self.tools.standing(self.session.display().before()) {
+        if let Some(stand) = self.tools.standing(
+            self.session.committed_doc(),
+            self.session.display().before(),
+        ) {
             ops.insert(0, stand);
         }
         let offered = core::mem::take(&mut self.offered);
@@ -2062,7 +2065,9 @@ impl ViewerApp {
             // and settles the draft whose change landed or was refused.
             if matches!(
                 accepted_op,
-                SessionOp::Place { .. } | SessionOp::SetBundle { .. }
+                SessionOp::Place { .. }
+                    | SessionOp::SetBundle { .. }
+                    | SessionOp::PlaceAndSetBundle { .. }
             ) {
                 let answered = self.tools.answered(
                     &accepted_op,
@@ -11732,6 +11737,53 @@ mod properties_pane_tests {
         assert!(
             !painted.iter().any(|(run, _)| *run == place),
             "the offer is gone once the mate is written: {painted:?}"
+        );
+
+        // A second body, in a space of its own: the written mate keeps the
+        // tube in the world, and a second axis repeats the first's
+        // equations, so neither press lands and the steps are said.
+        let other = crate::session::DocSession::perform(
+            &mut driven.app.session,
+            SessionOp::AddHollowTube {
+                major_radius: crate::test_support::len(0.03),
+                window: pncad::document::TubeWindow::Full,
+                minor_radius: crate::test_support::len(0.005),
+                wall: crate::test_support::len(0.001),
+            },
+        )
+        .made
+        .expect("a ring");
+        driven.app.session.pump();
+        driven
+            .app
+            .tools
+            .placement_mut()
+            .expect("open")
+            .add_mate(pncad::document::VarKind::Axis);
+        let on = rim_of(&driven, tube, placed);
+        driven.select(on);
+        let name =
+            pncad::select::all_edges(driven.app.session.evaluation().expect("landed"), other)
+                .into_iter()
+                .next()
+                .expect("an edge");
+        driven.select(Selection::Edge(crate::session::EdgeSelection {
+            name,
+            node: other,
+            body: 0,
+        }));
+        let painted = driven.quiet();
+        assert!(
+            painted
+                .iter()
+                .any(|(run, _)| run.contains("no one press brings them together")),
+            "the steps are said: {painted:?}"
+        );
+        assert!(
+            !painted.iter().any(|(run, _)| {
+                run.starts_with("Into ") || run.ends_with(" here and mate to that copy")
+            }),
+            "a press that would not land is not drawn: {painted:?}"
         );
     }
 
