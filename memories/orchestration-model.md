@@ -31,7 +31,8 @@ Ev's standing instructions for implementation work:
 - The top-level agent is **orchestrator and (meta-)reviewer**: central
   planning and design decisions stay with it; coding and reviews are
   delegated to subagents, which may spawn their own. **Which model
-  runs a phase**: an implementer and its fix pass run on Opus 5.5,
+  runs a phase**: an implementer and its fix pass run on Opus,
+  whichever version is current (Ev, 2026-12-22),
   and a review on Fable 5.2 unless its tier below says otherwise (Ev,
   2026-12-04, concluding the model comparison); an experiment that specifies a phase's model
   governs it ([[experiments]]); anywhere else, use the default, or
@@ -62,7 +63,7 @@ Ev's standing instructions for implementation work:
     correctness nor style is meaningfully at risk, merges on green CI
     and the orchestrator's own read — no review lane.
   - **Single review** (the default): one reviewer, on the model
-    drawn for it, Opus 5.6 or Fable 5.2, by
+    drawn for it, Opus or Fable, by
     `docs/REVIEWER-COMPARE-PROTOCOL.md` ([[experiments]]), an easy
     unit's review included; read it at dispatch.
     **When Fable's usage limit is exhausted**, a single review the

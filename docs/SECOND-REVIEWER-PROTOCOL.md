@@ -37,7 +37,7 @@ docs/SECOND-REVIEWER-PROTOCOL.md`, after a fetch).
 2. **Spec first, then the draw.** The difficulty letter (H / M / L /
    S, as the dual-review protocol logs it) and the review tier are
    logged where the unit lives BEFORE the draw. The implementer runs
-   on Opus 5.5 with no draw. The draw is one `/dev/urandom` byte at
+   on Opus, whichever version is current, with no draw. The draw is one `/dev/urandom` byte at
    the first review's dispatch: even → the second reviewer is **Opus**
    (arm **FO**), odd → it is a second **Fable** (arm **FF**), 1:1. The
    first reviewer is always Fable.

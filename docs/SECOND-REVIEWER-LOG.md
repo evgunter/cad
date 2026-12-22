@@ -37,3 +37,7 @@ changes, readouts' rulings and the close.
   model at opening. The Opus 5.6 vs Fable 5.2 reviewer question on
   single-review units is a separate experiment,
   `docs/REVIEWER-COMPARE-PROTOCOL.md`.
+- **Protocol change (Ev, in-chat, 2026-12-22): the implementer runs on
+  Opus, with no version named** (rule 2), so a release no longer makes
+  the rule stale. Rows still record the exact version (rule 4), and
+  the release boundary above still splits them.
