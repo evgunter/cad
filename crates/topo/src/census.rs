@@ -2127,47 +2127,59 @@ fn face_cone<T: geom::StoresFoot>(
     }
 }
 
-/// **Where `held` lies against `f`, of any kind**: the census's held
-/// placement, the point checked on the face's carrier in debug builds
-/// ([`crate::held::Held::check`]) and placed with no on-carrier decision
-/// (a planar face by its plane, [`contfp`]; a curved one by its region,
-/// [`crate::contain::curved_face_placement`]). A point read definitely
-/// off a curved face's carrier (a planar face's placement never says so)
-/// breaks the caller's premise, the kernel's fault ([`census_fault`]),
-/// as the boolean's held door answers it. `Some(None)` where no door
-/// reads it; `None` where the door refused (pushed).
-fn placed<T: geom_brep::ScalarLanes>(
+/// **Where `q` lies against `f`, of any kind, with nothing said of its
+/// carrier**: a planar face by its plane ([`contain`]), which decides no
+/// on-plane margin; a curved one by its region
+/// ([`crate::contain::curved_face_placement`]), whose `OffCarrier` is a
+/// reading. `Trim(None)` where no door reads it; `None` where the door
+/// refused (pushed).
+fn placement<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     f: FaceKey,
-    held: crate::held::Held<T>,
+    q: Point3<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
-) -> Option<Option<FaceContainment>> {
-    let plane = body.face(f).and_then(|view| {
-        let surface = view.surface().ok()?;
-        held.check(surface, band);
-        match *surface {
-            geom::Surface::Plane { frame, .. } => {
-                let normal = frame.axis();
-                Some(normal)
-            }
-            _ => None,
-        }
+) -> Option<crate::contain::CurvedPlacement> {
+    use crate::contain::CurvedPlacement;
+    let plane = body.face(f).and_then(|view| match *view.surface().ok()? {
+        geom::Surface::Plane { frame, .. } => Some(frame.axis()),
+        _ => None,
     });
-    let q = held.point();
     match plane {
-        Some(normal) => contain(body, (f, normal), q, band, errors).map(Some),
-        _ => match read_containment(
+        Some(normal) => {
+            contain(body, (f, normal), q, band, errors).map(|at| CurvedPlacement::Trim(Some(at)))
+        }
+        None => read_containment(
             f,
             crate::contain::curved_face_placement(body, f, q, band),
             errors,
-        )? {
-            crate::contain::CurvedPlacement::Trim(at) => Some(at),
-            crate::contain::CurvedPlacement::OffCarrier => census_fault(
-                format_args!("face {f:?}"),
-                "a point the census holds on the face's carrier reads definitely off it",
-            ),
-        },
+        ),
+    }
+}
+
+/// [`placement`] of a point on `f`'s carrier: every caller's `q` is one a
+/// reading decided there within the zero band (an edge's or a pair's
+/// carrier, a touch's gap), so it is held in band
+/// ([`crate::held::Held::in_band`]), and a point read definitely off is
+/// the kernel's fault ([`census_fault`]). A touch only read in band has no
+/// such premise, and goes through [`placement`]. `Some(None)` where no
+/// door reads it; `None` where the door refused (pushed).
+fn placed<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    f: FaceKey,
+    q: Point3<T>,
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) -> Option<Option<FaceContainment>> {
+    if let Some(Ok(surface)) = body.face(f).map(|view| view.surface()) {
+        crate::held::Held::in_band(q).check(surface, band);
+    }
+    match placement(body, f, q, band, errors)? {
+        crate::contain::CurvedPlacement::Trim(at) => Some(at),
+        crate::contain::CurvedPlacement::OffCarrier => census_fault(
+            format_args!("face {f:?}"),
+            "a point the census holds on the face's carrier reads definitely off it",
+        ),
     }
 }
 
@@ -2225,24 +2237,28 @@ fn in_overlap_closure<T: geom_brep::ScalarLanes>(
         });
         None
     };
+    use crate::contain::CurvedPlacement;
     let Some(contact) = pair_contact(body, geo, fx, fy, band) else {
         return unbuilt(errors);
     };
-    // The touch of the pair's cells lies on both faces' carriers: a
-    // confirmed pair is one carrier.
-    let touch = crate::held::Held::constructed(q, "the touch of a confirmed pair's cells");
-    let Some(cx) = placed(body, fx, touch, band, errors)? else {
-        return unbuilt(errors);
-    };
-    if cx == FaceContainment::Out {
-        return Some(false);
+    // The two cells may touch only in band, so `q` is held on neither
+    // carrier, and a curved face whose carrier it is off does not hold it.
+    // A plane's offset is not read: `q` stands off it by no more than its
+    // gap to the face's cell and that cell's own offset, which can pass the
+    // escalate edge by the latter, so off the plane is no defect to check.
+    let mut places = [FaceContainment::Out; 2];
+    for (place, f) in places.iter_mut().zip([fx, fy]) {
+        // question-mark: not-a-search — both faces' placements are needed, and a refusal is
+        // pushed.
+        *place = match placement(body, f, q, band, errors)? {
+            CurvedPlacement::OffCarrier | CurvedPlacement::Trim(Some(FaceContainment::Out)) => {
+                return Some(false);
+            }
+            CurvedPlacement::Trim(Some(within)) => within,
+            CurvedPlacement::Trim(None) => return unbuilt(errors),
+        };
     }
-    let Some(cy) = placed(body, fy, touch, band, errors)? else {
-        return unbuilt(errors);
-    };
-    if cy == FaceContainment::Out {
-        return Some(false);
-    }
+    let [cx, cy] = places;
     let facing = match contact {
         PairContact::Area { aligned: true } => Facing::Same,
         _ => Facing::Opposite,
@@ -5009,10 +5025,9 @@ fn curved_overlap_cells<T: geom_brep::ScalarLanes>(
             }
         }
         let mid = e.p0 + e.dir.get() * geom::mid_param(pair[0], pair[1]);
-        // The midpoint is on `f`'s carrier as the edge is: decided there
-        // above (`line_on_quadric_carrier`, at the ends and the
-        // midpoint), with no margin of the point in hand, so held in band.
-        match placed(body, f, crate::held::Held::in_band(mid), band, errors) {
+        // The midpoint is on `f`'s carrier as the edge is, decided there
+        // above (`line_on_quadric_carrier`).
+        match placed(body, f, mid, band, errors) {
             Some(Some(FaceContainment::In)) => out.push(mid),
             Some(Some(_)) | None => {}
             Some(None) => errors.push(ValidationError::CensusUnsupported {
@@ -5258,13 +5273,7 @@ mod edge_in_face_agreement {
             .filter(|f| f.normal.z.abs() > 1.0 - 1e-12 && (f.origin.z - 1.0).abs() < 1e-12)
             .filter(|f| {
                 matches!(
-                    placed(
-                        body,
-                        f.key,
-                        crate::held::Held::in_band(p),
-                        band,
-                        &mut Vec::new()
-                    ),
+                    placed(body, f.key, p, band, &mut Vec::new()),
                     Some(Some(FaceContainment::In))
                 )
             })
@@ -9143,6 +9152,8 @@ fn escalated(errors: &[ValidationError]) -> Vec<&'static str> {
         })
         .collect()
 }
+#[cfg(test)]
+mod held_tangent_touch_rows;
 pub(crate) mod point;
 #[cfg(test)]
 mod same_side_review_rows;
@@ -9154,6 +9165,8 @@ mod segment_fuzz;
 mod self_touch;
 #[cfg(test)]
 mod self_touch_curved;
+#[cfg(test)]
+mod touch_beside_its_carrier_rows;
 
 /// **A face normal's abort at a census reader renders by its row**: a
 /// touch carries the row ([`TouchUnread::NormalFault`]), the kernel's
@@ -14279,10 +14292,9 @@ fn meets_at<T: geom_brep::ScalarLanes>(
     read: &mut Vec<ValidationError>,
 ) -> Result<bool, InteriorsUnread> {
     let before = read.len();
-    // `q` is a point of `x`'s closure, on `y`'s carrier only within Door
-    // 1's levered carrier-equality band, which decided the two one carrier:
-    // held in band, not by construction.
-    let Some(placed) = placed(body, y, crate::held::Held::in_band(q), band, read) else {
+    // `q` is a point of `x`'s closure, on `y`'s carrier as Door 1 decided
+    // the two one carrier.
+    let Some(placed) = placed(body, y, q, band, read) else {
         return Err(escalated_since(read, before));
     };
     match placed.ok_or(InteriorsUnread::Unbuilt)? {

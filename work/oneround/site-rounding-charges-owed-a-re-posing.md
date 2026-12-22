@@ -525,3 +525,5 @@ where they read the line's start. The wall's and the sphere's charges
 are deleted; the cone's is `line_quadric::ConeCharge` (`charged`,
 `disc_bound`, `slack_at`), as on main. Read the citations above in those
 terms.
+
+- 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): `topo::boolean::join::off_conic_slack` is gone: the join reads each site's orthogonal foot on its carrier, and no slack is charged.

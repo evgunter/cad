@@ -4987,3 +4987,14 @@ Both sessions are archived.
 - Class, logged: "a list recorded for one conditional reader" is how M1 escaped a sweep shaped for `Err`-as-absence. The fix pass looks at `FacePairs.apart` and `pass.held`.
 - The review met two `coincidence_door` slow rows red with the PR's changes switched off. The fix pass checks them on main and files them if unnamed.
 - Fix list: `probe/briefs/fix-same-side-overlap-undecided.md` @ `66c541f5ca`. The reviewer holds for the delta read.
+
+**2026-12-21 20:25Z — PR 9698 lands.**
+- Delta read by -4 at 2e052a2300: APPROVE, no MAJOR or MINOR. Every mutant (A, B, C, M3) reds its rows; the refactor is behaviour-preserving.
+- Its NOTE: mutant C (`uncovered` zeroed) is caught only by an Interval row in the slow set, so the nightly catches it and the PR gate does not. That gap predates this pass and was accepted.
+- Row `a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it` closed.
+- No experiment row: reviews were dispatched during the Fable outage (protocol clause 12).
+
+**2026-12-21 23:50Z — PR 9742 lands.** I read the text pass at 726117620e: renames and docs only, and true.
+- No plane check was restored, with the reason stated: a touch's offset from the plane can pass k·ε through its cell's own offset with nothing wrong.
+- The row and the claimed CENSUSREAD row are closed.
+- No experiment row: Opus review during the Fable outage, clause 12.

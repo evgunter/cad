@@ -31,3 +31,5 @@ Filed by `conic/poly-topo` (2026-12-13), which moved topo's readers of where a c
 - 2026-12-18 (`sectcone/plane-cone-on-the-value`): `pk_section` is gone;
   `germ_section_loops` no longer mints a plane × cone loop axis (the pair
   rides the carried lane).
+
+- 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): `germ_section_loops` and its `SectionLoop` turning axis are gone from `topo` `join.rs`, with `rotational_sense` and `Turn`: a germ along a conic edge is ordered by its foot on the edge's carrier (`join::edge_facing`), and the one-site loop's antipode is the carrier's point half a period on from the site's foot, not `c + (c − p)`. `join.rs` reads no conic centre now (`scripts/gates/conic-centre-datum.counts` loses its line).

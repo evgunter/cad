@@ -2,13 +2,14 @@
 id: the-plane-cone-conic-pairs-on-the-section-value
 kind: unit
 title: Plane × cone is built on the section value and rides the carried lane; its frame arms retire
-status: review
+status: closed
 opened: 2026-12-18
 priority: P1
 cost: H
 parent: conic-germ-pairs-rank-by-the-frames-turn-not-the-foot-parameter
 branch: sectcone/plane-cone-on-the-value
 pr: 9603
+closed: 2026-12-21
 ---
 
 

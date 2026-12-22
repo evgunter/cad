@@ -2,11 +2,12 @@
 id: the-travel-slack-could-be-read-away-near-the-site
 kind: issue
 title: The join's travel margin pays a 2ε cot ψ slack that a tangent projection near the site would not
-status: open
+status: closed
 opened: 2026-10-09
 priority: P3
 cost: M
 refs: [4396]
+closed: 2026-12-21
 ---
 
 
@@ -57,3 +58,7 @@ the antipode lies on the plane, so it needs its own answer.
 From SECT, cut on its priority seam (SECT measured 46 budget points against 31) in a chat-approved refold. Read SECT's step 3 first: SECT's plan says several of these may close by retirement then.
 
 Moved from SECTTAIL to SECT on 2026-11-02, by `git mv`, when SECTTAIL merged back into SECT: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so SECT and the three tracks cut from it (SECTTAIL, SECTRUNG, SECTSITE) came in under one budget.
+
+## Closed (2026-12-21, SECTCONE U4, `sectcone/turn-lane-retires`)
+
+Settled by retirement: `travel`, `turned_past`, `off_conic_slack` and `germ_arm` are gone. The germs that read them, the germs along a circle or ellipse edge, are ordered by their feet's parameter on the edge's carrier (`join::edge_facing`, `foot_travel`, `bool_join_foot_travel`), the orthogonal foot a closed form's loop certifies (`geom_brep::CarriedComponent::reads`), so a site's offset across the conic moves no foot and no slack is charged anywhere. No half-turn is read either, so the antipode's cost goes with it. Successor rows in `join::edge_foot_rows`: two partners 24 bands apart on the flank of aspect 60, each moved up to `0.9ε` either way across the conic, order (`a_site_moved_across_the_conic_keeps_its_order`); partners 24 bands either side of the antipode at aspect 10 order by travel, at `f64` and `Interval` (`a_partner_past_the_half_turn_is_ordered_by_its_travel`).
