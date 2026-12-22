@@ -2,10 +2,11 @@
 id: a-boxed-lofts-finish-reads-no-crease-beside-its-spline-walls-and-leaves-check-4-undecided
 kind: issue
 title: Over a box of any width a loft's finish leaves wedge_chart_span undecided beside every moved spline wall: the span's turn bound is read only off a net of points
-status: open
+status: dispatched
 opened: 2026-12-22
 priority: P1
 cost: M
+branch: boxfinish/a-boxed-loft-certifies
 ---
 
 Found by the switch's deletion (`delete-the-box-scalar-sweep-leaf-switch`), measured on
