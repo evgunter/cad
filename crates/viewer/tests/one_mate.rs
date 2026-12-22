@@ -263,28 +263,30 @@ fn taken(scene: &mut Scene, tool: &mut PlacementEditor, one: &OneMate) {
 fn an_axis_and_a_plane_square_to_it_become_one_frame_mate() {
     struct Case {
         said: &'static str,
-        /// The end of the copy that rests on the target's top.
-        end: CapEnd,
+        /// The end of the copy that rests, and the target's it rests on.
+        ends: [CapEnd; 2],
         turned: f64,
         gap: f64,
         plane_first: bool,
     }
-    let case = |said, end, turned, gap, plane_first| Case {
+    let case = |said, ends, turned, gap, plane_first| Case {
         said,
-        end,
+        ends,
         turned,
         gap,
         plane_first,
     };
+    let on_top = [CapEnd::Start, CapEnd::End];
     for case in [
-        case("butted", CapEnd::Start, 0.0, 0.0, false),
-        case("plane first", CapEnd::Start, 0.0, 0.003, true),
-        case("turned", CapEnd::Start, 0.3, 0.003, false),
-        case("upside down", CapEnd::End, 0.3, 0.003, false),
+        case("butted", on_top, 0.0, 0.0, false),
+        case("plane first", on_top, 0.0, 0.003, true),
+        case("turned", on_top, 0.3, 0.003, false),
+        case("upside down", [CapEnd::End; 2], 0.3, 0.003, false),
+        case("below", [CapEnd::End, CapEnd::Start], 0.0, 0.003, false),
     ] {
         let Case {
             said,
-            end,
+            ends: [end, onto],
             turned,
             gap,
             plane_first,
@@ -301,12 +303,13 @@ fn an_axis_and_a_plane_square_to_it_become_one_frame_mate() {
                 .expect("a turn")
                 .coord
         };
-        let over = end == CapEnd::End;
+        // Like ends face only with the axes run opposite ways.
+        let over = end == onto;
         let axis = (VarKind::Axis, over, scene.axes(EVEN));
         let plane = (
             VarKind::Plane,
             true,
-            [scene.cap(RIGHT, end), scene.cap(LEFT, CapEnd::End)],
+            [scene.cap(RIGHT, end), scene.cap(LEFT, onto)],
         );
         let (first, second) = if plane_first {
             (plane, axis)
@@ -348,8 +351,12 @@ fn an_axis_and_a_plane_square_to_it_become_one_frame_mate() {
         assert_eq!(scene.holds(), (vec![VarKind::Frame], 0), "{said}");
         let at = scene.stands();
         let (corner, height) = (SIDE / 2.0, MATING_HEIGHT[RIGHT]);
-        let resting = if over { height } else { 0.0 };
-        let top = MATING_HEIGHT[LEFT] + gap;
+        let resting = if end == CapEnd::End { height } else { 0.0 };
+        let (outward, face) = match onto {
+            CapEnd::End => (1.0, MATING_HEIGHT[LEFT]),
+            CapEnd::Start => (-1.0, 0.0),
+        };
+        let rests = face + outward * gap;
         let end_at = at.transform_point(Point3::new(MATING_AT[RIGHT] - corner, -corner, resting));
         let other = at.transform_point(Point3::new(
             MATING_AT[RIGHT] - corner,
@@ -357,7 +364,8 @@ fn an_axis_and_a_plane_square_to_it_become_one_frame_mate() {
             height - resting,
         ));
         assert!(
-            near(end_at, [-corner, -corner, top]) && near(other, [-corner, -corner, top + height]),
+            near(end_at, [-corner, -corner, rests])
+                && near(other, [-corner, -corner, rests + outward * height]),
             "{said}: coaxial, butted and outside: {end_at:?} {other:?}"
         );
         // The first mate landed either way round leaves a turn; the

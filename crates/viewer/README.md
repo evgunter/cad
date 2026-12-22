@@ -487,7 +487,7 @@ that decision's members of it, not the file's whole inventory (so
 | G1 layer 2 (document as a value, `DocEdit` + pure `apply`, evaluation service, hit-testing) | `crates/editor-core` (`crates/editor-core/README.md`) |
 | G1 layer 3 values and operations | `src/camera.rs` (`Camera`, `CameraOp`, `camera::apply`), `src/g1.rs` (`Slot`, the preview/commit rules both gestures obey), `src/session.rs` (`DocSession`, `DocSession::perform`, the operation doors) and its vocabularies `session::{select, refuse, op, author, delete, range}` (Module boundaries, below), `src/history.rs` (tree-shaped undo), `src/input.rs` (`ViewportEvent`), `src/tools.rs` and the per-tool modules |
 | G3 free-move and hiding as display state | `src/display.rs` |
-| G3 mate definition | `src/placement.rs` |
+| G3 mate definition | `src/placement.rs`, `src/one_mate.rs` (the one mate offered for two refused together) |
 | Recipe graph, property panel, open/save, evaluation seam, scene | `src/graph.rs`, `src/graph_layout.rs`, `src/tree.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every seam and every worker) with `src/generation.rs` (`Generation`, the counter every seam keys its answers by), `src/scene.rs` |
 | Colour, themes, preferences | `src/theme.rs`, `src/prefs.rs`, `tests/theme.rs` |
 | GQ7 picking | `src/pickindex.rs` (the index and every query over it, up to what a pick MEANS — `PickIndex`, `IdMap`, `EDGE_PICK_RADIUS_PX`, `PickKinds`, `op_for`, `hovered_for`), `src/marks.rs` (what a frame marks over a built index — `highlight`, `edge_overlay`, `compose` with the `Held` picks and `drawn_patch`, `focus`), `src/pickcache.rs` (the index's lifecycle — `IndexInputs`, `PickCache`, `NotIndexed`), `crates/bvh` (`Bvh::ray`) and `camera::cursor_projection` (the id pass's 1×1 target transform, which is projection algebra rather than a mark) |
@@ -3135,6 +3135,25 @@ changed (an undo, a redo, an edit from elsewhere) reloads, said
 (`PlacementEvent::Reloaded`), judged against the committed document; a
 `SetBundle` drafted over a bundle the placement no longer holds is
 refused (`Refusal::BundleStale`).
+
+**Two mates refused together are offered the one mate that says both**
+(`one_mate::OneMate`): where the draft is held as overconstrained over
+exactly two mates, one button under the refusal strikes the rows it
+stands for and puts its mate in, and the draft it leaves is offered as
+any change is, so it is one undo step. An axis mate beside a plane mate
+on faces square to that axis becomes a frame mate, each side the frame
+through its axis and a corner of its face, the plane mate's offset
+the frame's own, and the turn the copy stands at written into it, since
+a frame fixes the turn the two leave. An axis mate beside a point mate
+off that axis becomes the frame mate through the same picks. A direction
+mate beside a mate along the same direction, and any mate beside a frame
+mate that holds it, is struck and the other kept. **The offer is made
+only where it holds the copy where the two would**: the changed draft is
+solved as its commit would be, and the copy so solved must hold both
+mates and stand at the turn it had. So senses that contradict, points
+that cannot meet, and faces not square to the axis are offered nothing,
+nor is a pair whose spin the person drives by a variable or a typed
+number not yet landed, which a frame would freeze.
 
 The draft is **mate rows** (`placement::MateRow`), each a kind of
 `placement::MATE_KINDS` (a plane, an axis, a point, a direction, a
