@@ -4,6 +4,9 @@ kind: issue
 title: a projection's foot can be an interior maximum of the distance
 status: open
 opened: 2026-12-18
+priority: P2
+cost: M
+design: true
 ---
 
 

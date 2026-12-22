@@ -2,11 +2,13 @@
 id: a-coaxial-mate-has-no-visible-path
 kind: issue
 title: nothing shows how to make a coaxial mate: which kind, and which pick reads which axis (an elbow's curved wall reads the torus's axis, not the tube's)
-status: open
+status: review
 opened: 2026-12-18
 priority: P1
 cost: M
 design: true
+branch: ux/mate-marks-2
+pr: 9810
 ---
 
 
