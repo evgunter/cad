@@ -144,6 +144,8 @@ mod mate_door_and_badge;
 mod mate_kinds;
 #[path = "mirror_authoring.rs"]
 mod mirror_authoring;
+#[path = "named_press.rs"]
+mod named_press;
 #[path = "named_source.rs"]
 mod named_source;
 #[path = "placement_editor.rs"]
