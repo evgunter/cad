@@ -1685,7 +1685,7 @@ impl<T: SpanLocate> ProjectedImage<T> {
         side: Option<geom::ParamSide>,
     ) -> Result<ChartWindow<T>, NoSpeedBound> {
         use super::rate::{div_pos, mul, positive, sqr, sub, window};
-        if self.pole.is_some() || self.apex != SingularEnds::default() {
+        if self.pole.is_some() || (self.apex != SingularEnds::default() && !probe(1)) {
             return Err(NoSpeedBound::ThroughSingularSet);
         }
         // The asked span against the domain, before any piece clips it
@@ -3316,6 +3316,12 @@ pub(crate) fn window_of<T: Decide>(
     })
 }
 
+/// REVIEW PROBE: a mutant selector (0: none). Each nextest test is its own process.
+pub(super) static PROBE_MUTANT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+fn probe(k: u8) -> bool {
+    PROBE_MUTANT.load(core::sync::atomic::Ordering::Relaxed) == k
+}
+
 /// The halvings of an apex end span [`apex_cuts`] spends at most.
 const APEX_GRADE: u32 = 60;
 
@@ -3370,8 +3376,20 @@ fn apex_cuts<T: Decide>(
             let degree = (q.len() - 1) as f64;
             Some(degree * far * w_hi / w_lo)
         });
-        let target = band.zero() * APEX_SHARE;
-        for j in 1..=APEX_GRADE {
+        let share_of = if probe(4) {
+            1.0 / 64.0
+        } else if probe(5) {
+            1.0
+        } else if probe(6) {
+            0.5
+        } else if probe(8) {
+            1.0 / 1024.0
+        } else {
+            APEX_SHARE
+        };
+        let target = band.zero() * share_of;
+        let grade = if probe(7) { 20 } else { APEX_GRADE };
+        for j in 1..=grade {
             let share = 0.5_f64.powi(i32::try_from(j).unwrap_or(i32::MAX));
             let cut = if leaves {
                 a + (b - a) * share
@@ -3551,7 +3569,7 @@ fn apex_reading<T: Decide>(
         let reach = part_reach_of::<T>(span);
         let d = gap_over(span.range);
         let v = image.v_off.abs() + image.v_sign.abs() * (reach + d) * (sin.abs() + cos.abs());
-        incidence = incidence.max(v + reach);
+        incidence = incidence.max(if probe(2) { T::zero() } else { v + reach });
     }
     // ---- The parts off the apex. ----
     let (rest, rho_floor) = net_incidence_past(

@@ -415,3 +415,440 @@ fn the_pole_term_bounds_the_azimuths_move_off_the_carriers_radial() {
         "the pole term {pole:e} bounds the sampled move {most:e}"
     );
 }
+
+// ======================= REVIEW PROBES =======================
+
+fn probe_carrier(
+    surface: &Surface<f64>,
+    ends: Ends,
+    sigma: f64,
+    phi: f64,
+    c: f64,
+    add: &[f64],
+    lambda: f64,
+    shift: f64,
+) -> Curve3<f64> {
+    let Surface::Cone { half_angle, .. } = *surface else {
+        unreachable!()
+    };
+    let (sa, ca) = half_angle.sin_cos();
+    let (o, e) = projected::chart_frame(surface).unwrap();
+    let (x, y, z): (Vec<f64>, Vec<f64>, Vec<f64>) = match ends {
+        Ends::Both => (
+            vec![0.0, 1.0, -1.0, -1.0, 1.0],
+            vec![0.0, 0.0, 2.0, -2.0, 0.0],
+            vec![0.0, 1.0, -1.0, 1.0, -1.0],
+        ),
+        Ends::Leaving | Ends::Arriving => (
+            vec![0.0, 1.0, 0.0, -1.0],
+            vec![0.0, 0.0, 2.0, 0.0],
+            vec![0.0, 1.0, 0.0, 1.0],
+        ),
+    };
+    let (bx, by, bz) = (bezier(&x), bezier(&y), bezier(&z));
+    let (cp, sp) = (phi.cos(), phi.sin());
+    let mut points: Vec<Point3<f64>> = (0..bx.len())
+        .map(|i| {
+            let (rx, ry) = (c * sa * bx[i], c * sa * by[i]);
+            o + e[0] * (cp * rx - sp * ry)
+                + e[1] * (sp * rx + cp * ry)
+                + e[2] * (sigma * c * ca * bz[i])
+        })
+        .collect();
+    if matches!(ends, Ends::Arriving) {
+        points.reverse();
+    }
+    match ends {
+        Ends::Both => {
+            let last = points.len() - 1;
+            points[0] = o;
+            points[last] = o;
+        }
+        Ends::Leaving => points[0] = o,
+        Ends::Arriving => *points.last_mut().unwrap() = o,
+    }
+    let degree = points.len() - 1;
+    let knots: Vec<f64> = [shift]
+        .repeat(degree + 1)
+        .into_iter()
+        .chain([shift + 1.0].repeat(degree + 1))
+        .collect();
+    let weights: Vec<f64> = (0..points.len()).map(|i| lambda.powi(i as i32)).collect();
+    let net = NurbsCurve3::new(
+        KnotVector::clamped(knots, degree).unwrap(),
+        points.clone(),
+        weights,
+    )
+    .unwrap();
+    let add: Vec<f64> = add.iter().map(|k| shift + k).collect();
+    if add.is_empty() {
+        Curve3::Nurbs(Arc::new(net))
+    } else {
+        Curve3::Nurbs(Arc::new(net.refine_knots(&add).unwrap()))
+    }
+}
+
+fn probe_certified<T: Decide>(
+    carrier: &Curve3<f64>,
+    surface: &Surface<f64>,
+    ends: SingularEnds,
+    (a, b): (f64, f64),
+    at: impl Fn(f64) -> T + Copy,
+    lane: Option<impl crate::FittedLaneOf<T>>,
+) -> Result<(ProjectedImage<T>, PcurveCache<T>), PcurveCertifyError> {
+    let (c, s) = (
+        carrier.fixture_at(geom_core::lift::Stated(at)),
+        surface.fixture_at(geom_core::lift::Stated(&at)),
+    );
+    let (t0, t1) = (at(a), at(b));
+    let Pcurve::Projected(image) = chart_pcurve_over_ends(&c, t0, t1, ends, &s, band())? else {
+        panic!("projected")
+    };
+    let cert = PcurveCache::certify_projected((*image).clone(), t0, t1, &c, &s, band(), lane)?;
+    Ok((*image, cert))
+}
+
+fn short(e: &PcurveCertifyError) -> String {
+    let s = format!("{e:?}");
+    s.chars().take(170).collect()
+}
+
+/// The sampled max miss of the image against the carrier, with the worst t.
+fn probe_miss(
+    pcurve: &Pcurve<f64>,
+    c: &Curve3<f64>,
+    s: &Surface<f64>,
+    shift: f64,
+    extra: &[f64],
+) -> (f64, f64) {
+    let mut ts: Vec<f64> = (0..=600).map(|i| f64::from(i) / 600.0).collect();
+    for k in 1..=50 {
+        let h = 0.5_f64.powi(k);
+        ts.push(h);
+        ts.push(1.0 - h);
+    }
+    for &k in extra {
+        ts.push(k);
+        ts.push(k - 1e-9);
+        ts.push(k + 1e-9);
+    }
+    let mut worst = (0.0_f64, 0.0_f64);
+    for t in ts {
+        let t = shift + t;
+        if !(shift..=shift + 1.0).contains(&t) {
+            continue;
+        }
+        let q = pcurve.eval(t);
+        let miss = s.eval(q.x, q.y).distance(c.eval(t));
+        if !(miss <= worst.0) {
+            worst = (miss, t);
+        }
+    }
+    worst
+}
+
+#[test]
+fn zz_probe_a_two_span_net_with_both_ends_on_the_apex() {
+    let mut out = String::new();
+    let mut bad = 0;
+    for oblique in [false, true] {
+        for add in [vec![0.5], vec![0.3, 0.7], vec![0.25]] {
+            for lambda in [1.0, 3.0] {
+                let s = cone(0.5_f64.atan(), oblique);
+                let c = probe_carrier(&s, Ends::Both, 1.0, 0.4, 0.7, &add, lambda, 0.0);
+                let stated = Ends::Both.stated();
+                let got = probe_certified(
+                    &c,
+                    &s,
+                    stated,
+                    (0.0, 1.0),
+                    |x| x,
+                    Some(crate::FittedLane::<f64>::certified()),
+                );
+                let head = format!("oblique {oblique} knots {add:?} λ {lambda}");
+                match got {
+                    Err(e) => {
+                        out += &format!("{head}: REFUSED {}\n", short(&e));
+                        // the image alone
+                        if let Ok(Pcurve::Projected(image)) =
+                            chart_pcurve_over_ends(&c, 0.0, 1.0, stated, &s, band())
+                        {
+                            let p = Pcurve::Projected(image);
+                            for &k in &add {
+                                let (l, m, r) = (p.eval(k - 1e-9), p.eval(k), p.eval(k + 1e-9));
+                                let miss = s.eval(m.x, m.y).distance(c.eval(k));
+                                out += &format!(
+                                    "   image only: knot {k}: u- {} u {} u+ {} miss {miss:e}\n",
+                                    l.x, m.x, r.x
+                                );
+                            }
+                        }
+                    }
+                    Ok((image, cert)) => {
+                        let envelope = cert.certificate().limbs().1;
+                        let p = Pcurve::Projected(Box::new(image));
+                        out += &format!("{head}: CERTIFIED envelope {envelope:e}\n");
+                        for &k in &add {
+                            let (l, m, r) = (p.eval(k - 1e-9), p.eval(k), p.eval(k + 1e-9));
+                            let miss = s.eval(m.x, m.y).distance(c.eval(k));
+                            let flag = if miss > envelope {
+                                bad += 1;
+                                "  <-- PAST ENVELOPE"
+                            } else {
+                                ""
+                            };
+                            out += &format!(
+                                "   knot {k}: u- {} u {} u+ {} miss {miss:e}{flag}\n",
+                                l.x, m.x, r.x
+                            );
+                        }
+                        let (worst, t) = probe_miss(&p, &c, &s, 0.0, &add);
+                        out += &format!("   sampled worst miss {worst:e} at t {t}\n");
+                    }
+                }
+            }
+        }
+    }
+    panic!("PROBE-A bad {bad}\n{out}");
+}
+
+fn probe_matrix(mutant: u8) -> String {
+    projected::PROBE_MUTANT.store(mutant, core::sync::atomic::Ordering::Relaxed);
+    let mut out = String::new();
+    let (mut ok, mut refused, mut past) = (0, 0, 0);
+    let mut kinds: std::collections::BTreeMap<String, usize> = Default::default();
+    let graded = [
+        1e-6, 1e-4, 1e-2, 0.1, 0.25, 0.5, 0.75, 0.9, 0.99, 0.9999, 0.999999,
+    ];
+    for oblique in [false, true] {
+        for alpha in [0.5_f64.atan(), 0.05, 1.45] {
+            let s = cone(alpha, oblique);
+            for ends in [Ends::Both, Ends::Leaving, Ends::Arriving] {
+                for (kn, add) in [
+                    ("none", vec![]),
+                    ("half", vec![0.5]),
+                    ("thirds", vec![0.3, 0.7]),
+                    ("graded", graded.to_vec()),
+                ] {
+                    for lambda in [1.0, 4.0, 0.25] {
+                        for shift in [0.0, 1.0e3, 1.0e6] {
+                            for scale in [0.7, 2000.0 * band().zero(), 300.0, 1.0e4] {
+                                if shift > 0.0 && kn == "graded" {
+                                    // 1e-6 graded knots are not representable distinctly enough far out
+                                }
+                                let c =
+                                    probe_carrier(&s, ends, -1.0, 2.9, scale, &add, lambda, shift);
+                                let stated = ends.stated();
+                                let head = format!(
+                                    "{ends:?} α {alpha:.3} obl {oblique} knots {kn} λ {lambda} shift {shift:e} scale {scale:e}"
+                                );
+                                let f = probe_certified(
+                                    &c,
+                                    &s,
+                                    stated,
+                                    (shift, shift + 1.0),
+                                    |x| x,
+                                    Some(crate::FittedLane::<f64>::certified()),
+                                );
+                                match f {
+                                    Ok((image, cert)) => {
+                                        ok += 1;
+                                        let envelope = cert.certificate().limbs().1;
+                                        let p = Pcurve::Projected(Box::new(image));
+                                        let (worst, t) = probe_miss(&p, &c, &s, shift, &add);
+                                        if !(worst <= envelope + 1e-13 * scale.max(1.0)) {
+                                            past += 1;
+                                            out += &format!(
+                                                "PAST f64 {head}: miss {worst:e} at t-shift {} envelope {envelope:e}\n",
+                                                t - shift
+                                            );
+                                        }
+                                    }
+                                    Err(e) => {
+                                        refused += 1;
+                                        let k: String = format!(
+                                            "f64 {kn} shift {shift:e} scale {scale:e}: {}",
+                                            short(&e)
+                                        )
+                                        .chars()
+                                        .take(150)
+                                        .collect();
+                                        *kinds.entry(k).or_default() += 1;
+                                    }
+                                }
+                                if lambda == 1.0 && shift == 0.0 {
+                                    let i = probe_certified(
+                                        &c,
+                                        &s,
+                                        stated,
+                                        (shift, shift + 1.0),
+                                        Interval::from_f64,
+                                        Some(crate::FittedLane::<Interval>::certified()),
+                                    );
+                                    match i {
+                                        Ok(_) => ok += 1,
+                                        Err(e) => {
+                                            refused += 1;
+                                            let k: String = format!(
+                                                "Interval {kn} scale {scale:e}: {}",
+                                                short(&e)
+                                            )
+                                            .chars()
+                                            .take(150)
+                                            .collect();
+                                            *kinds.entry(k).or_default() += 1;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out += &format!("TOTAL ok {ok} refused {refused} past {past}\n");
+    for (k, n) in kinds {
+        out += &format!("  {n:4} x {k}\n");
+    }
+    out
+}
+
+#[test]
+fn zz_probe_b_matrix() {
+    panic!("PROBE-B\n{}", probe_matrix(0));
+}
+
+fn probe_rows(mutant: u8) -> String {
+    projected::PROBE_MUTANT.store(mutant, core::sync::atomic::Ordering::Relaxed);
+    let (mut ok, mut refused, mut past) = (0, 0, 0);
+    let mut first = String::new();
+    let mut kinds: std::collections::BTreeMap<String, usize> = Default::default();
+    let mut env = (f64::INFINITY, 0.0_f64);
+    for (name, c, s, ends) in cases() {
+        let stated = ends.stated();
+        match certified(
+            &c,
+            &s,
+            stated,
+            |x| x,
+            Some(crate::FittedLane::<f64>::certified()),
+        ) {
+            Ok((image, cert)) => {
+                ok += 1;
+                let envelope = cert.certificate().limbs().1;
+                env = (env.0.min(envelope), env.1.max(envelope));
+                let p = Pcurve::Projected(Box::new(image));
+                let (worst, t) = probe_miss(&p, &c, &s, 0.0, &[]);
+                if !(worst <= envelope) {
+                    past += 1;
+                    if first.len() < 600 {
+                        first +=
+                            &format!("PAST {name}: miss {worst:e} at {t} envelope {envelope:e}\n");
+                    }
+                }
+            }
+            Err(e) => {
+                refused += 1;
+                let k: String = format!("f64: {}", short(&e)).chars().take(130).collect();
+                *kinds.entry(k).or_default() += 1;
+            }
+        }
+        match certified(
+            &c,
+            &s,
+            stated,
+            Interval::from_f64,
+            Some(crate::FittedLane::<Interval>::certified()),
+        ) {
+            Ok(_) => ok += 1,
+            Err(e) => {
+                refused += 1;
+                let k: String = format!("Interval: {}", short(&e))
+                    .chars()
+                    .take(130)
+                    .collect();
+                *kinds.entry(k).or_default() += 1;
+            }
+        }
+    }
+    let mut out = format!(
+        "mutant {mutant}: ok {ok} refused {refused} past {past} envelope range {:e}..{:e}\n{first}",
+        env.0, env.1
+    );
+    for (k, n) in kinds {
+        out += &format!("  {n:4} x {k}\n");
+    }
+    out
+}
+
+#[test]
+fn zz_probe_c_rows_baseline() {
+    panic!("PROBE-C\n{}", probe_rows(0));
+}
+#[test]
+fn zz_probe_c_apex_bound_zero() {
+    panic!("PROBE-C\n{}", probe_rows(2));
+}
+#[test]
+fn zz_probe_c_share_64th() {
+    panic!("PROBE-C\n{}", probe_rows(4));
+}
+#[test]
+fn zz_probe_c_share_one() {
+    panic!("PROBE-C\n{}", probe_rows(5));
+}
+#[test]
+fn zz_probe_c_share_half() {
+    panic!("PROBE-C\n{}", probe_rows(6));
+}
+#[test]
+fn zz_probe_c_share_1024th() {
+    panic!("PROBE-C\n{}", probe_rows(8));
+}
+#[test]
+fn zz_probe_c_grade_20() {
+    panic!("PROBE-C\n{}", probe_rows(7));
+}
+
+#[test]
+fn zz_probe_d_rate_box_without_the_apex_guard() {
+    let mut out = String::new();
+    let s = cone(0.5_f64.atan(), true);
+    for ends in [Ends::Leaving, Ends::Both] {
+        let c = carrier(&s, ends, 1.0, 0.4, 0.7);
+        let stated = ends.stated();
+        let Pcurve::Projected(image) =
+            chart_pcurve_over_ends(&c, 0.0, 1.0, stated, &s, band()).unwrap()
+        else {
+            panic!()
+        };
+        let p = Pcurve::Projected(image);
+        for (a, b) in [
+            (0.0, 1.0),
+            (0.0, 1e-7),
+            (0.0, 0.0),
+            (1e-7, 2e-7),
+            (0.2, 0.3),
+        ] {
+            projected::PROBE_MUTANT.store(0, core::sync::atomic::Ordering::Relaxed);
+            let guarded = p.rate_box(a, b);
+            projected::PROBE_MUTANT.store(1, core::sync::atomic::Ordering::Relaxed);
+            let open = p.rate_box(a, b);
+            // a sampled du/dt over the span
+            let mut rate = (f64::INFINITY, f64::NEG_INFINITY);
+            if b > a {
+                for i in 0..200 {
+                    let t = a + (b - a) * (f64::from(i) + 0.5) / 200.0;
+                    let h = (b - a) * 1e-4;
+                    let d = (p.eval(t + h).x - p.eval(t - h).x) / (2.0 * h);
+                    rate = (rate.0.min(d), rate.1.max(d));
+                }
+            }
+            out += &format!(
+                "{ends:?} [{a:e}, {b:e}]: guarded {guarded:?}\n    unguarded {open:?}\n    sampled du/dt {rate:?}\n"
+            );
+        }
+    }
+    panic!("PROBE-D\n{out}");
+}
