@@ -35,6 +35,13 @@ Both leave `docs/` when the experiment concludes.
   MAJOR), and the unit is a row. It succeeds the model comparison
   (Opus vs Fable as implementers and as reviewers), concluded
   2026-12-04; the models that settled are in [[orchestration-model]].
+- **Reviewer comparison** — `docs/REVIEWER-COMPARE-PROTOCOL.md`
+  (**read it before dispatching a single review**) and
+  `docs/REVIEWER-COMPARE-LOG.md`. Opus 5.6 vs Fable 5.2 as reviewers,
+  on quality, time and token cost: every single review draws its
+  reviewer's model, and the unit is a row. It asks the model
+  comparison's reviewer question again of a new Opus; no earlier
+  experiment's rows are pooled with its own.
 
 **Paused** (read only if Ev resumes it): **dual Opus review
 concordance** — `docs/DUAL-REVIEW-PROTOCOL.md` and

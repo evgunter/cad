@@ -23,7 +23,8 @@ standing rules:
   the work", except the switch runbook, which is read only when
   switching.
 - The protocol of each experiment it has in flight
-  (`docs/DESIGN-FORK-PROTOCOL.md`, `docs/SECOND-REVIEWER-PROTOCOL.md`).
+  (`docs/DESIGN-FORK-PROTOCOL.md`, `docs/SECOND-REVIEWER-PROTOCOL.md`,
+  `docs/REVIEWER-COMPARE-PROTOCOL.md`).
 
 Ev's standing instructions for implementation work:
 
@@ -60,10 +61,10 @@ Ev's standing instructions for implementation work:
   - **Orchestrator's read**: a mechanical change, where neither
     correctness nor style is meaningfully at risk, merges on green CI
     and the orchestrator's own read — no review lane.
-  - **Single review** (the default): one reviewer, on Fable 5.2.
-    The orchestrator may put an easy unit's review on Opus 5.5
-    instead, where the change can be read and believed and a missed
-    defect would be cheap; the tier line names the model and why.
+  - **Single review** (the default): one reviewer, on the model
+    drawn for it, Opus 5.6 or Fable 5.2, by
+    `docs/REVIEWER-COMPARE-PROTOCOL.md` ([[experiments]]), an easy
+    unit's review included; read it at dispatch.
     **When Fable's usage limit is exhausted**, a single review the
     orchestrator judges low-risk runs on Opus without asking Ev, and
     the unit's log says so; any other single review waits for Ev,

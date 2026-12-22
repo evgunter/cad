@@ -24,3 +24,16 @@ changes, readouts' rulings and the close.
   show that experiment's Opus + Fable pairs beside these, apart.
   Every agent at opening is Opus 5.5 or Fable 5.2; the rows record
   the version each agent actually ran (protocol rule 4).
+- **Instrument note (Ev, in-chat, 2026-12-22): OPUS 5.6 RELEASE
+  BOUNDARY.** Opus 5.6 was released by 2026-12-22. Every row on main
+  when this note was written (to PR 9749) names Opus 5.5 and none
+  names Opus 5.6. The release changes the FO arm's second reviewer, and
+  the implementer, fix pass and orchestrator in both arms. An analysis
+  of this log must keep rows whose Opus agents are 5.6 SEPARATE from
+  the Opus 5.5 rows, report the eras apart, and say so; it reads each
+  agent's version from the row, not from the date. A unit with an
+  agent on each side of the release (or one agent that ran across it)
+  SPANS it and joins neither era. The protocol's "Opus 5.5" names the
+  model at opening. The Opus 5.6 vs Fable 5.2 reviewer question on
+  single-review units is a separate experiment,
+  `docs/REVIEWER-COMPARE-PROTOCOL.md`.
