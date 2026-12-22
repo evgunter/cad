@@ -6833,6 +6833,58 @@ mod properties_pane_tests {
         );
     }
 
+    /// **A fifth copy folds the lines under the name into one row, and
+    /// moves no row under the pointer.**
+    ///
+    /// *Breaks if* the fold's own row is drawn outside a hold's block.
+    #[test]
+    fn the_copies_folding_moves_no_row_under_the_pointer() {
+        let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
+        let doors = |painted: &[(String, egui::Rect)]| {
+            painted
+                .iter()
+                .find(|(run, _)| run == crate::widgets::DOORS)
+                .map(|(_, rect)| rect.center())
+                .expect("the depth row's doors are painted")
+        };
+        let another = || {
+            vec![
+                SessionOp::Place {
+                    body: extrude().into(),
+                    target: pncad::document::Operand::Var(pncad::document::VarId::WORLD),
+                    name: None,
+                },
+                SessionOp::Select(Selection::Node(extrude())),
+            ]
+        };
+        pane.app.perform_batch(vec![
+            SessionOp::Place {
+                body: extrude().into(),
+                target: pncad::document::Operand::Var(pncad::document::VarId::WORLD),
+                name: Some(pncad::document::VarName::new("plate").expect("a name")),
+            },
+            SessionOp::Select(Selection::Node(extrude())),
+        ]);
+        for _ in 0..2 {
+            pane.app.perform_batch(another());
+        }
+        pane.settled(quiescent, None);
+        let before = doors(&pane.quiet());
+        pane.hovered(before);
+        pane.app.perform_batch(another());
+        pane.settled(quiescent, Some(before));
+        let painted = pane.hovered(before);
+        assert!(
+            painted.iter().any(|(run, _)| run == "5 copies"),
+            "the premise: the copies fold: {painted:?}"
+        );
+        let after = doors(&painted);
+        assert!(
+            (after.y - before.y).abs() < 1.0,
+            "the line under the pointer stays put: {before:?} then {after:?}"
+        );
+    }
+
     /// **A status arriving above the rows moves no row under the
     /// pointer** (P1 of exploratory drive 1): the pointer rests on the
     /// depth's doors line while the depth is set to zero, the extrude

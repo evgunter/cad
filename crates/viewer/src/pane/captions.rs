@@ -265,4 +265,105 @@ mod tests {
         assert_eq!(placed.bottom(), own.top() - GAP);
         assert_eq!(placed.left(), view().left() + GAP);
     }
+
+    /// **No caption is placed over a body part of which is behind the
+    /// eye**: a long bar in its own space, from every camera about its
+    /// middle whose eye is over it, against points of the bar itself.
+    ///
+    /// Reds if a face with a corner behind the eye is boxed by the
+    /// corners in front alone.
+    #[test]
+    fn no_caption_is_over_a_bar_running_behind_the_eye() {
+        use crate::test_support::{inserted_and_evaluated, len, rectangle};
+        use pncad::document::{Doc, Node};
+        use pncad::geom_core::{Point3, Tol};
+        let tol = Tol::witness();
+        const HALF: [f64; 2] = [0.5, 0.02];
+        const TOP: f64 = 0.005;
+        let (doc, profile) = crate::test_support::inserted(
+            &Doc::empty_derived("bar", tol),
+            rectangle([-HALF[0], -HALF[1]], 2.0 * HALF[0], 2.0 * HALF[1]),
+            tol,
+        );
+        let (doc, eval, _) = inserted_and_evaluated(
+            &doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: len(TOP),
+            },
+            tol,
+        );
+        let index = crate::pickindex::PickIndex::build(
+            &doc,
+            &eval,
+            crate::pickindex::PictureKey::of(
+                crate::generation::Generation::FIRST,
+                crate::test_support::corpus_delta(),
+                crate::world::Shown::none(),
+            ),
+            tol,
+        )
+        .expect("the bar is indexed");
+        let display = crate::display::DisplayView::none();
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(844.0, 718.0));
+        let size = crate::input::ViewportSize {
+            width_px: 844.0,
+            height_px: 718.0,
+        };
+        let (mut placed, mut over) = (0, Vec::new());
+        for distance in [0.1, 0.2, 0.3] {
+            for yaw in 0..36u32 {
+                for pitch in 1..12u32 {
+                    let (yaw, pitch) = (f64::from(yaw) * 10.0, f64::from(pitch) * 5.0);
+                    let camera = crate::camera::Camera::new(
+                        Point3::new(0.0, 0.0, 0.0),
+                        distance,
+                        yaw.to_radians(),
+                        pitch.to_radians(),
+                        std::f64::consts::FRAC_PI_4,
+                        0.5,
+                    )
+                    .expect("a camera");
+                    let seen = super::seen(&index, &display, &camera, rect, (size, 1.0))
+                        .expect("the bar is in its own space");
+                    let wanted: Vec<_> = seen
+                        .spaces
+                        .values()
+                        .map(|&about| (vec2(210.0, 14.0), about))
+                        .collect();
+                    let covers = |at: Rect| {
+                        (0..=400u32).any(|i| {
+                            (0..=8u32).any(|j| {
+                                let point = Point3::new(
+                                    HALF[0] * (f64::from(i) / 200.0 - 1.0),
+                                    HALF[1] * (f64::from(j) / 4.0 - 1.0),
+                                    TOP,
+                                );
+                                camera
+                                    .project(point, 844.0 / 718.0)
+                                    .ok()
+                                    .flatten()
+                                    .and_then(|ndc| size.cursor_of([ndc[0], ndc[1]]))
+                                    .is_some_and(|px| at.contains(super::on_screen(rect, px, 1.0)))
+                            })
+                        })
+                    };
+                    for at in place(rect, &wanted, &seen.faces).into_iter().flatten() {
+                        placed += 1;
+                        if covers(at) {
+                            over.push((distance, yaw, pitch, at));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(placed > 0, "the premise: some camera leaves room");
+        assert!(
+            over.is_empty(),
+            "{} of {placed} captions over the bar, the first at (distance, yaw, pitch, rect) \
+             {:?}",
+            over.len(),
+            over.first()
+        );
+    }
 }
