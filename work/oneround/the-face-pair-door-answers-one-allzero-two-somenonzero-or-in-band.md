@@ -2,12 +2,13 @@
 id: the-face-pair-door-answers-one-allzero-two-somenonzero-or-in-band
 kind: unit
 title: The face-pair door answers One(AllZero), Two(SomeNonzero) or in band
-status: dispatched
+status: review
 opened: 2026-12-18
 priority: P1
 cost: H
 parent: a-definite-sign-over-a-face-is-levered-past-its-displacement-arm
 branch: oneround/face-pair-door
+pr: 9767
 ---
 
 
