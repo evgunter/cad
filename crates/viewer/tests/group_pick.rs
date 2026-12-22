@@ -479,6 +479,71 @@ fn each_offer_names_what_the_document_it_makes_leaves_behind() {
     assert_eq!(left(&session, VarId::WORLD), ["stay"]);
 }
 
+/// **"Into" names a reader it would strand**: another copy in the world
+/// is mated to the small box's, so moving the small box out leaves that
+/// mate reading two spaces. The document the press makes fails there, as
+/// said; the place offer moves nothing, and strands nobody.
+///
+/// *Breaks if* the reports of the act are not said, or the place offer
+/// says one.
+#[test]
+fn into_names_the_reader_it_would_strand() {
+    let tol = Tol::witness();
+    let (mut session, _, placed, wide) = held_from_the_world("group-pick-strands", |_, _| {}, tol);
+    let rider = common::xy_box_in(&mut session, SMALL);
+    session.pump();
+    let place = SessionOp::Place {
+        body: rider.into(),
+        target: Operand::Var(VarId::WORLD),
+        name: None,
+    };
+    let ridden = common::placed_by(&mut session, place);
+    let label = Some(pncad::document::Label::new("rider").expect("a label"));
+    let named = session.perform(SessionOp::SetLabel {
+        node: ridden,
+        label,
+    });
+    assert!(named.refusal.is_none(), "{:?}", named.refusal);
+    session.pump();
+    let small = viewer::world::original_of(session.committed_doc(), placed);
+    let face = |node: RecipeNodeId, body: RecipeNodeId| FaceSelection {
+        name: top_of(body),
+        node,
+        body: 0,
+    };
+    let mut editor = PlacementEditor::edit(session.committed_doc(), ridden).expect("a placement");
+    assert!(editor.pick(session.doc(), face(ridden, rider)).is_none());
+    assert!(editor.pick(session.doc(), face(placed, small)).is_none());
+    editor.set_sense(0, false);
+    let mate = offered(&session, &mut editor).expect("the rider's mate passes");
+    assert!(session.perform(mate).refusal.is_none());
+    session.pump();
+
+    let mut tools = Tools::new();
+    tools.open(ToolKind::Place);
+    let editor = tools.placement_mut().expect("open");
+    editor.placed(session.committed_doc(), placed);
+    assert!(editor.pick(session.doc(), face(placed, small)).is_none());
+    assert!(editor.pick(session.doc(), face(wide, wide)).is_none());
+    editor.set_sense(0, false);
+    let offers = relating(&session, &tools);
+    let space = session.committed_doc().node_space(wide).expect("a space");
+    assert_eq!(
+        offers.into.get(&space).map(String::as_str),
+        Some("leaves rider in the world; rider is left reading two spaces and fails")
+    );
+    let here = offers.here.expect("the second offer");
+    assert_eq!(here.leaves, "leaves nothing in the space of Extrude");
+    common::into_space(&mut session, placed, space);
+    session.pump();
+    let built = |node| {
+        let row = common::row_of(&session.tree_rows(), node).status.clone();
+        row == viewer::tree::RowStatus::Ok
+    };
+    assert!(!built(ridden), "the rider fails, as said");
+    assert!(built(placed), "and the box moved does not");
+}
+
 /// **An offer is drawn only where one press of it lands.** A `to` picked
 /// on a copy has no place offer. A body whose one source is anonymous and
 /// read already would ask for a name, so it has none either. A placement
