@@ -785,17 +785,15 @@ pub(super) fn refinable(cause: &geom_core::Indeterminate) -> bool {
 /// since [`PropsError::Escalated`] means an *in-band* margin, not a
 /// degenerate face.
 ///
-/// **Why [`PropsError::DegenerateFace`] is the honest variant** for a
-/// non-positive lever rather than a budget stall: `lever ≤ 0` forces
-/// `area.lo() ≤ 0`, i.e. the enclosure does not certify that the face
-/// has positive extent — exactly the verdict the
-/// `props_quad_face_extent` gate reaches from the same `area.lo()` one
-/// step later, reading the same number: definitely so when the
-/// cancellation is large (an `area.lo()` of −1e20 is nowhere near any
-/// band), and where `area` is exactly `[0, 0]` — the zero-UV-area trim
-/// loop — the extent is not a tolerance question at all, it is zero.
-/// The meter invents no refusal of its own; it reaches the extent
-/// verdict one step earlier, on the same evidence.
+/// **Why [`PropsError::DegenerateFace`]** for a non-positive lever:
+/// `lever ≤ 0` forces `area.lo() ≤ 0`, so the enclosure does not certify
+/// that the face has positive extent; where `area` is exactly `[0, 0]`
+/// (the zero-UV-area trim loop) the extent is zero. The extent gate
+/// reads such an enclosure as degenerate only where its upper bound
+/// lies in the band, and escalates it as a straddle otherwise; this
+/// guard does not tell the two apart
+/// (`work/quad/early-round-decisions-past-convergence-the-extent-gate-and-the-meter-lever.md`,
+/// item 2).
 ///
 /// **Why the midpoint stays the lever** — not `area.hi()`, not a
 /// certified-positive lower lever like `area.lo()`: every face that
