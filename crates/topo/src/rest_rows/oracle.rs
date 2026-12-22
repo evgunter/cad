@@ -14,13 +14,13 @@ use crate::clearance::{Read, RestLine, STALL_CUTS, Split, head_level, rest_censu
 use crate::test_support_fixtures::{FaceGeometry, describe_as_intersections, prism_ops};
 use crate::{Body, FaceKey};
 
-type V = [f64; 3];
+pub(super) type V = [f64; 3];
 
 fn tol() -> Tol {
     Tol::witness()
 }
 
-fn band() -> Band {
+pub(super) fn band() -> Band {
     Band::linear(tol()).unwrap()
 }
 
@@ -34,7 +34,7 @@ fn level() -> f64 {
 /// What rounding may add to a distance rebuilt at `f64` from points of
 /// the body: a head point past the level by more is a point the reading
 /// wrongly claimed.
-const ROUNDING: f64 = 1e-14;
+pub(super) const ROUNDING: f64 = 1e-14;
 
 fn sub(a: V, b: V) -> V {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -117,7 +117,9 @@ fn samples(n: u32) -> Vec<f64> {
 /// and its readings by kind: `Clear`, `InBand`, `AtBand`, `Undecided`,
 /// or `NoRest`.
 ///
-/// - Every sampled point of every head is within the level, to rounding.
+/// - Every sampled point of every head is within the level, to
+///   `rounding`: `far` is the closed-form distance from a point to a face
+///   as trimmed.
 /// - A head that stopped reached at least `0.99` of its true leave, the
 ///   first place along the edge from its end past the level: so a head is
 ///   read out to the level `K·ε + ε` and not to the band alone.
@@ -126,7 +128,12 @@ fn samples(n: u32) -> Vec<f64> {
 ///   no rest, the heads cover the edge and every point of it is within
 ///   the level.
 /// - A rest read clear has every sampled point past the band.
-fn oracle(name: &str, body: &Body<f64>, lines: Vec<RestLine>) -> BTreeMap<&'static str, usize> {
+pub(super) fn oracle(
+    name: &str,
+    lines: Vec<RestLine>,
+    far: &dyn Fn(FaceKey, V) -> f64,
+    rounding: f64,
+) -> BTreeMap<&'static str, usize> {
     let (k, level) = (band().escalate(), level());
     let mut kinds = BTreeMap::new();
     for l in lines {
@@ -141,7 +148,6 @@ fn oracle(name: &str, body: &Body<f64>, lines: Vec<RestLine>) -> BTreeMap<&'stat
             ..
         } = l;
         let what = format!("{name}: {edge:?} against {:?}", faces.1);
-        let poly = polygon(body, faces.1);
         // from_f64: concrete — a parameter place, an exact f64
         let at = |t: f64| {
             carrier
@@ -150,7 +156,7 @@ fn oracle(name: &str, body: &Body<f64>, lines: Vec<RestLine>) -> BTreeMap<&'stat
         };
         let d = |t: f64| {
             let p = at(t);
-            to_polygon([p.x, p.y, p.z], &poly)
+            far(faces.1, [p.x, p.y, p.z])
         };
         let over =
             |(a, b): (f64, f64), n: u32| samples(n).into_iter().map(move |f| a + (b - a) * f);
@@ -160,7 +166,7 @@ fn oracle(name: &str, body: &Body<f64>, lines: Vec<RestLine>) -> BTreeMap<&'stat
             let from = cut[end];
             for t in over((from, head.reached), 400) {
                 assert!(
-                    d(t) <= level + ROUNDING,
+                    d(t) <= level + rounding,
                     "{what}: a head point at {t} is {:e} from the face, past the level {level:e}",
                     d(t)
                 );
@@ -191,7 +197,7 @@ fn oracle(name: &str, body: &Body<f64>, lines: Vec<RestLine>) -> BTreeMap<&'stat
                 assert!(rest.is_none(), "{what}: no rest, yet one read");
                 for t in over(span, 2000) {
                     assert!(
-                        d(t) <= level + ROUNDING,
+                        d(t) <= level + rounding,
                         "{what}: no rest, yet the point at {t} is {:e} from the face",
                         d(t)
                     );
@@ -226,6 +232,18 @@ fn oracle(name: &str, body: &Body<f64>, lines: Vec<RestLine>) -> BTreeMap<&'stat
         *kinds.entry(kind).or_default() += 1;
     }
     kinds
+}
+
+/// [`oracle`] on a body of plane polygons, each face read by its corners.
+fn planar_oracle(
+    name: &str,
+    body: &Body<f64>,
+    lines: Vec<RestLine>,
+) -> BTreeMap<&'static str, usize> {
+    let polygons: BTreeMap<FaceKey, Vec<V>> =
+        body.faces().map(|(f, _)| (f, polygon(body, f))).collect();
+    let far = |f: FaceKey, p: V| to_polygon(p, &polygons[&f]);
+    oracle(name, lines, &far, ROUNDING)
 }
 
 fn prism(profile: &[(f64, f64)]) -> Body<f64> {
@@ -293,7 +311,7 @@ fn the_cubes_rests_hold_against_the_closed_form_distance() {
         );
     }
     assert_eq!(
-        oracle("cube", &cube, lines),
+        planar_oracle("cube", &cube, lines),
         BTreeMap::from([("Clear", 8)]),
         "the cube's top against two walls"
     );
@@ -355,7 +373,7 @@ fn every_rest_of_the_planar_bodies_holds_against_the_closed_form_distance() {
         ));
     }
     for (name, body, want) in &bodies {
-        let got = oracle(name, body, rest_census(body, band(), STALL_CUTS / 2));
+        let got = planar_oracle(name, body, rest_census(body, band(), STALL_CUTS / 2));
         assert!(want.contains(&got), "{name}: {got:?}, not one of {want:?}");
     }
 }
