@@ -137,15 +137,19 @@ fn asked(mut body: Body<f64>, part: Part) -> (Embedding, Vec<crate::ValidationEr
     (verdict_tied(&body, ties), read.sides)
 }
 
-/// Refused at the depth floor, at the shared vertex.
+/// Refused for want of the reading: at the depth floor at the shared
+/// vertex, or, at a coarse ε, on the pair budget the splits there spend
+/// first.
 fn departure(got: &Embedding) -> bool {
     matches!(
         got,
-        Embedding::Refused(EngineRefusal::Uncertified {
-            shared: SharedCell::Vertex(_),
-            arm: CertificateArm::Departure,
-            ..
-        })
+        Embedding::Refused(
+            EngineRefusal::Uncertified {
+                shared: SharedCell::Vertex(_),
+                arm: CertificateArm::Departure,
+                ..
+            } | EngineRefusal::Budget { .. }
+        )
     )
 }
 
@@ -175,54 +179,73 @@ fn slab(theta: f64, up: [f64; 3]) -> Part {
     )
 }
 
-/// **Valid bodies refused for want of the reading**, each embedded: the
-/// two meet at the point alone and part there at first order.
-/// - a wedge whose edge crosses the drum's rim at `1e-2` rad;
-/// - a slab leaning `1e-2` off the plane of its edge and the rim's
-///   tangent;
-/// - a wedge over the bore's rim, which bends to the wedge's side of that
-///   plane: no plane parts this one.
+/// A valid body the question refuses today: its sides rest at tier 3′.
+fn valid_and_refused(body: Body<f64>, part: Part) {
+    let (got, sides) = asked(body, part);
+    assert!(sides.is_empty(), "the sides rest: {sides:?}");
+    assert!(departure(&got), "{got:?}");
+}
+
+/// **A wedge whose edge crosses the drum's rim at `1e-2` rad** is valid
+/// and refused.
 #[test]
-#[ignore = "probe: seconds each"]
-fn a_line_crossing_a_rim_circle_refuses_departure_on_valid_bodies() {
+#[ignore = "probe: seconds, minutes at 1e-6"]
+fn a_line_crossing_a_drums_rim_at_a_shallow_angle_refuses() {
     let phi = 1e-2_f64;
     let d = [phi.cos(), phi.sin(), phi.sin()];
-    let shallow = (
+    let part = (
         [0, 1, 2].map(|i| AT[i] - 0.3 * d[i]),
         d.map(|c| 0.6 * c),
         [0.0, -0.2, 0.4],
         [0.0, -0.4, 0.2],
     );
-    let over_the_bore = (
+    valid_and_refused(drum(), part);
+}
+
+/// **A slab leaning `1e-2` off the plane of its edge and the rim's
+/// tangent** is valid and refused.
+#[test]
+#[ignore = "probe: seconds"]
+fn a_slab_leaning_off_a_drums_rim_refuses() {
+    valid_and_refused(drum(), slab(1e-2, OFF_DRUM));
+}
+
+/// **A wedge over a bore's rim** is valid and refused: the rim bends to
+/// the wedge's side of the plane of the edge and the rim's tangent, so no
+/// plane parts the two
+/// (`work/embedgate/a-line-crossing-a-bores-rim-at-a-tied-point-has-no-plane-that-parts-it.md`).
+#[test]
+#[ignore = "probe: seconds"]
+fn a_wedge_over_a_bores_rim_refuses() {
+    let part = (
         [0.0, -0.5, 0.5],
         [0.0, -1.0, 1.0],
         [0.3, 0.2, 0.2],
         [-0.3, 0.2, 0.2],
     );
-    for (what, body, part) in [
-        ("shallow", drum(), shallow),
-        ("leaning off", drum(), slab(1e-2, OFF_DRUM)),
-        ("over the bore", bored_plate(), over_the_bore),
-    ] {
-        let (got, sides) = asked(body, part);
-        assert!(sides.is_empty(), "{what}: the sides rest: {sides:?}");
-        assert!(departure(&got), "{what}: {got:?}");
-    }
+    valid_and_refused(bored_plate(), part);
 }
 
-/// **The slab's face in the plane of its edge and the rim's tangent, or
-/// off it by 0.3 ε**: the rim leaves the point along a ray inside the
-/// face's corner, the body's tangency, which tier 3 has not read, so
-/// the question must refuse it. The flat one's sides rest at tier 3′; the
-/// other's are in band.
+/// **The slab's face in the plane of its edge and the rim's tangent**: the
+/// rim leaves the point along a ray inside the face's corner, the body's
+/// tangency, which tier 3 has not read, so the question must refuse it.
+/// Tier 3′'s own reading of the sides rests, so nothing else here does.
 #[test]
-#[ignore = "probe: about a minute and a half"]
+#[ignore = "probe: most of a minute, minutes at 1e-6"]
 fn a_rim_tangent_to_a_face_inside_its_corner_is_never_certified() {
-    for lean in [0.0, 0.3 * band().zero()] {
-        let (got, sides) = asked(drum(), slab(lean, OFF_DRUM));
-        assert!(departure(&got), "lean {lean:e}: {got:?}");
-        assert_eq!(sides.is_empty(), lean == 0.0, "lean {lean:e}: {sides:?}");
-    }
+    let (got, sides) = asked(drum(), slab(0.0, OFF_DRUM));
+    assert!(departure(&got), "{got:?}");
+    assert!(sides.is_empty(), "{sides:?}");
+}
+
+/// **The same slab leaning off the plane by 0.3 ε** must be refused too;
+/// tier 3′ reads its sides in band.
+#[test]
+#[ignore = "probe: most of a minute, minutes at 1e-6"]
+fn a_face_within_the_band_of_a_rims_tangent_is_never_certified() {
+    let (got, sides) = asked(drum(), slab(0.3 * band().zero(), OFF_DRUM));
+    assert!(departure(&got), "{got:?}");
+    assert!(!sides.is_empty(), "the sides are in band");
 }
 
 /// **Bodies that cross beside the point are told so**: an edge running

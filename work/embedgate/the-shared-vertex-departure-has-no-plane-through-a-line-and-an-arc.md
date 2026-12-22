@@ -82,12 +82,13 @@ All on the same rim point. "Today" is the question's answer at the default ε, w
 | a wedge whose edge crosses the rim at 1e-3 rad (the row holds it at 1e-2: at ε = 1e-6 tier 3′ ties no meeting this shallow, `EdgeMeetingUnread`) | yes | `Departure` | `Embedded` |
 | a slab leaning 1e-2 off the plane | yes | `Departure` | `Embedded` |
 | a slab with a face **in** the plane | undecidable until tier 3 reads an edge tangent to a face inside its corner | `Departure`, about 40 s | the same |
-| the slab leaning off by 0.3 ε | in band | `Departure` | the same; `Embedded` with `parts` skipped |
+| that slab leaning off by 0.3 ε | in band | `Departure` | the same; `Embedded` with `parts` skipped |
 | the slab leaning in by 1e-2 | no | `Crosses` | the same |
 | an edge running into the drum | no | `Crosses` | the same |
 | over a bore: a slab flat, or leaning off by 1e-2 or 1e-4 | no, the rim bends into it | `Crosses` | the same |
 | over a bore: a wedge | **yes** | `Departure` | the same |
 
+- **At ε = 1e-6** the shallow wedge and the flat slab refuse `Budget { Pairs { max_cell_pairs: 65536 } }` on the same face pair, after minutes, where the finer ε reach the depth floor.
 - **An arc bending into the wedge is not invalid by itself.** The last row is a valid body: the two part at first order, and the rim's bend is second order. The plane cannot part it, and the bend check must refuse it. With that check skipped the prototype certifies this body on a false argument. No body here goes from crossing to certified with the check skipped, so the build owes a witness for it, or a unit row on the reading.
 - **The bore's wedge needs a curved separator**, so this fix leaves it refused. Filed: `work/embedgate/a-line-crossing-a-bores-rim-at-a-tied-point-has-no-plane-that-parts-it.md`.
 - **Order three was not built.** No tie brings one: `census::ties::cuttable` admits lines and circles only, and a circle's bend never vanishes. A spline rim through a real vertex could.

@@ -10,7 +10,7 @@ refs: [the-shared-vertex-departure-has-no-plane-through-a-line-and-an-arc]
 
 ## Finding
 
-A plate with a round bore, and a wedge whose edge passes through the bore's rim circle square to it, at a point inside both, the meeting tied. The body is valid: the two meet at that point alone and part there at first order, and tier 3′'s reading of the sides rests. The question refuses it `Uncertified { shared: Vertex, arm: Departure }`. Row: `record_ties::line_and_arc::a_line_crossing_a_rim_circle_refuses_departure_on_valid_bodies` (`crates/topo/src/record_ties/line_and_arc.rs`, ignored), its case "over the bore".
+A plate with a round bore, and a wedge whose edge passes through the bore's rim circle square to it, at a point inside both, the meeting tied. The body is valid: the two meet at that point alone and part there at first order, and tier 3′'s reading of the sides rests. The question refuses it `Uncertified { shared: Vertex, arm: Departure }`. Row: `record_ties::line_and_arc::a_wedge_over_a_bores_rim_refuses` (`crates/topo/src/record_ties/line_and_arc.rs`, ignored).
 
 It is the drum's case (`work/embedgate/the-shared-vertex-departure-has-no-plane-through-a-line-and-an-arc.md`) with the rim bent the other way, and that row's fix does not reach it:
 - the only plane that could part the faces is the one through the edge and the rim's tangent, since each face's sector holds a whole line of it;

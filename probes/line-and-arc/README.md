@@ -18,6 +18,6 @@ part is off unless its variable is set:
 
 Run `git apply probes/line-and-arc/prototype.patch`, then
 `LA_PROTO=1 cargo test -p topo --lib record_ties::line_and_arc -- --ignored`
-(the valid bodies' row then fails, on `Embedded`), then `git checkout` the
+(the drum's valid bodies' rows then fail, on `Embedded`), then `git checkout` the
 four source files. For the bridge, `LA_TAN=1 LA_LOG=1` with `sweep`'s
 `face_face_touch::a_bridges_floor`.
