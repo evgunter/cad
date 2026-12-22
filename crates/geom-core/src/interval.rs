@@ -425,7 +425,14 @@ pub fn min_bound(a: f64, b: f64) -> f64 {
 /// refused enclosure carries ordinary endpoints.
 #[must_use]
 pub fn certified_hi(x: Interval) -> f64 {
-    if x.is_certified() { x.hi() } else { f64::NAN }
+    x.ends().map_or(f64::NAN, crate::Ends::hi)
+}
+
+/// The lower end of an enclosure, `NaN` when it is refused:
+/// [`certified_hi`]'s other side.
+#[must_use]
+pub fn certified_lo(x: Interval) -> f64 {
+    x.ends().map_or(f64::NAN, crate::Ends::lo)
 }
 
 /// `num / den` rounded UP — an upper bound on the real quotient, which

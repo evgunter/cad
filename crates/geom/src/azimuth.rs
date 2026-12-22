@@ -319,16 +319,15 @@ impl Azimuth<geom_core::Interval> {
     /// enclosure whose spread a quarter-turn centre could leave straddling
     /// its half-plane.
     pub fn about_middle(self) -> Option<geom_core::Interval> {
-        use geom_core::{Bounds, Interval};
-        let mid = |x: Interval| geom_core::mid_param(x.lo(), x.hi());
+        use geom_core::{Bounds, Interval, SpanLocate as _};
         // from_computed: owed(constants-spelled-through-from-computed) — Azimuth::about_middle: a
         //   reference angle chosen at f64 at the concrete Interval, about which the enclosed angle
         //   is read: a choice, from_f64's
-        let theta = Interval::from_computed(Real::atan2(mid(self.y), mid(self.x)));
+        let theta = Interval::from_computed(Real::atan2(self.y.middle()?, self.x.middle()?));
         let (s, c) = theta.sin_cos();
         let along = self.x * c + self.y * s;
         let across = self.y * c - self.x * s;
-        if !(along.is_certified() && along.lo() > 0.0) {
+        if !along.ends().is_some_and(|along| along.lo() > 0.0) {
             return None;
         }
         let out = theta + across.atan2(along);

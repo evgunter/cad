@@ -78,8 +78,7 @@ impl Surface<Interval> {
         );
         let harmonic = |p: Interval, q: Interval| {
             let (lo, hi) = window.extent(zero, p, q);
-            (lo.is_certified() && hi.is_certified())
-                .then(|| Interval::from_bounds(lo.lo(), hi.hi()))
+            Some(Interval::from_bounds(lo.ends()?.lo(), hi.ends()?.hi()))
         };
         // `(R(u), T(u), z)` over the window.
         let legs = |frame: &Frame<Interval>| {

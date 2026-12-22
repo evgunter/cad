@@ -299,8 +299,7 @@ fn along<T: Real>(q: Point3<T>, (c, d1): (Point3<T>, Vec3<T>)) -> (T, T) {
 /// The middle of a value's bracket: the `f64` the search reads, NaN for
 /// poison.
 fn mid<V: Decide>(x: V) -> f64 {
-    x.structure_bracket()
-        .map_or(f64::NAN, geom_core::bracket_mid)
+    x.middle().unwrap_or(f64::NAN)
 }
 
 /// **Whether a foot's residual is posed steep at `f64`** (the geom-core

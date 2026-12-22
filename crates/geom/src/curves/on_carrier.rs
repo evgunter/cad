@@ -875,11 +875,7 @@ impl<T: Decide> Curve3<T> {
         let view = self.value_view();
         let value = |x: T| x.without_tangent();
         let qv = Point3::new(value(q.x), value(q.y), value(q.z));
-        let place = |x: T| {
-            value(x)
-                .structure_bracket()
-                .map_or(f64::NAN, geom_core::bracket_mid)
-        };
+        let place = |x: T| value(x).middle().unwrap_or(f64::NAN);
         let hold_at = hold.map(|(lo, hi)| (place(lo), place(hi)));
         let at_end = hold.map(|(lo, hi)| {
             let view = &view;
@@ -1248,12 +1244,12 @@ fn circle_clearance<T: Decide>(c: &crate::Circle<T>, q: Point3<T>) -> T {
 /// equally near. It is chosen, not solved, and certifies nothing
 /// (`Foot::nearest` is `None` there).
 fn at_a_point<T: Decide>(t: T) -> T {
-    match t.structure_bracket() {
-        Some((lo, hi)) if t.point_value().is_none() => {
+    match t.middle() {
+        Some(middle) if t.point_value().is_none() => {
             // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — at_a_point: an
             //   undefined angle's chosen parameter at an enclosure scalar, a place OnCarrier::On
             //   hands on as its t
-            T::from_computed(crate::mid_param(lo, hi))
+            T::from_computed(middle)
         }
         _ => t,
     }
